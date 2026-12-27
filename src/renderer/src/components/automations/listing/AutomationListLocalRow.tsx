@@ -67,14 +67,13 @@ import {
 } from '@/lib/list-interaction/list-row-interaction'
 import { AutomationListNextRunCell } from './AutomationListNextRunCell'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { wslMovedProjectForAutomation } from '@/store/repos/wsl-moved-projects'
 
 export type AutomationListLocalRowProps = {
   row: AutomationListRow
   capturedOwners?: ReadonlyMap<string, AutomationCapturedOwner>
-  selectedRowKey: string | null | undefined
-  isSelectedLocal: boolean
+  isSelected: boolean
   lastRunByAutomationId: ReadonlyMap<string, AutomationRun>
   relativeNow: number
   repoMap: ReadonlyMap<string, Repo>
@@ -101,11 +100,10 @@ export type AutomationListLocalRowProps = {
 
 const EMPTY_HOST_LABELS: ReadonlyMap<string, string> = new Map()
 
-export function AutomationListLocalRow({
+export const AutomationListLocalRow = React.memo(function AutomationListLocalRow({
   capturedOwners,
   row,
-  selectedRowKey,
-  isSelectedLocal,
+  isSelected,
   lastRunByAutomationId,
   relativeNow,
   repoMap,
@@ -165,9 +163,9 @@ export function AutomationListLocalRow({
   const nextRunTitle = nextRun.scheduledAt
     ? formatAutomationDateTime(nextRun.scheduledAt, t, intlLocale)
     : undefined
-  const isSelected = isSelectedLocal && selectedRowKey === row.key
-  const movedToDistro = useAppStore(
-    (state) => wslMovedProjectForAutomation(state.wslMovedProjects, automation)?.distro ?? null
+  const movedToDistro = useAppStoreKey(
+    'wslMovedProjects',
+    (wslMovedProjects) => wslMovedProjectForAutomation(wslMovedProjects, automation)?.distro ?? null
   )
   const onChatAgent = runsOnChatAgent(automation)
   const agentLabel = automationAgentLabel(automation)
@@ -394,4 +392,4 @@ export function AutomationListLocalRow({
       <ContextMenuContent className="w-48">{actionItems}</ContextMenuContent>
     </ContextMenu>
   )
-}
+})

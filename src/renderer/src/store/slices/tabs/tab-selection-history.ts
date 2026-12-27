@@ -45,6 +45,23 @@ export function pushRecentTabId(recent: string[] | undefined, tabId: string): st
   return filtered
 }
 
+/** Record switching a group's active tab to `nextTabId`, keeping a leaving active tab in MRU when hydration deferred normalizing it. */
+export function recordRecentTabActivation(
+  recent: string[] | undefined,
+  tabOrder: string[],
+  previousActiveTabId: string | null | undefined,
+  nextTabId: string
+): string[] {
+  const sanitized = sanitizeRecentTabIds(recent, tabOrder)
+  const withPrevious =
+    previousActiveTabId &&
+    previousActiveTabId !== nextTabId &&
+    tabOrder.includes(previousActiveTabId)
+      ? pushRecentTabId(sanitized, previousActiveTabId)
+      : sanitized
+  return pushRecentTabId(withPrevious, nextTabId)
+}
+
 /** Prefer previous MRU tab on close; newly hydrated groups may know only the current tab, so fall back to visual neighbor. */
 export function pickNextActiveTab(
   tabOrder: string[],

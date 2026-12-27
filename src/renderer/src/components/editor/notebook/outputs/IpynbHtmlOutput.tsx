@@ -1,7 +1,6 @@
 // @protected-copy: notebook trust and kernel setup copy.
 import { useMemo } from 'react'
 import DOMPurify from 'dompurify'
-import { useTranslation } from 'react-i18next'
 import { useTranslate } from '@/i18n/use-translate'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { INERT_HTML_FRAME_HEAD } from '@/lib/inert-html-frame-head'
@@ -20,8 +19,6 @@ const OUTPUT_DOCUMENT_HEAD = `${INERT_HTML_FRAME_HEAD}
 
 export function IpynbHtmlOutput({ html }: { html: string }): React.JSX.Element {
   const t = useTranslate()
-  // Why: memoized cell outputs skip parent re-renders, so subscribe to language changes here.
-  useTranslation()
   const colorScheme = useDocumentDarkTheme() ? 'dark' : 'light'
   const srcDoc = useMemo(
     () =>

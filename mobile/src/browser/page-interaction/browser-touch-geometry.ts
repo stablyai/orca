@@ -62,6 +62,29 @@ export function computeBrowserFrameGeometry(
   }
 }
 
+export type BrowserTouchAnchor = { point: BrowserPoint; geometry: BrowserFrameGeometry }
+
+// Stay over the first scroller, even if the finger crosses a sticky header.
+export function latchBrowserTouchAnchor(
+  current: BrowserTouchAnchor | null,
+  point: BrowserPoint,
+  geometry: BrowserFrameGeometry | null
+): BrowserTouchAnchor | null {
+  if (current?.geometry === geometry) {
+    return current
+  }
+  if (
+    !geometry ||
+    point.x < geometry.offsetX ||
+    point.x > geometry.offsetX + geometry.renderedWidth ||
+    point.y < geometry.offsetY ||
+    point.y > geometry.offsetY + geometry.renderedHeight
+  ) {
+    return null
+  }
+  return { point, geometry }
+}
+
 export function mapScreenToBrowserPoint(
   x: number,
   y: number,
@@ -118,13 +141,14 @@ export function accumulateBrowserWheelDelta(
   remainder: BrowserWheelDelta,
   geometry: BrowserFrameGeometry | null,
   zoomScale: number
-): { delta: BrowserWheelDelta; remainder: BrowserWheelDelta } {
+): { delta: BrowserWheelDelta; remainder: BrowserWheelDelta; scale: number } {
   const scale = browserScreenToPageCssScale(geometry, zoomScale) ?? 1
   const totalDx = remainder.dx + -screenDx / scale
   const totalDy = remainder.dy + -screenDy / scale
   const dx = Math.trunc(totalDx) || 0
   const dy = Math.trunc(totalDy) || 0
   return {
+    scale,
     delta: { dx, dy },
     remainder: { dx: totalDx - dx, dy: totalDy - dy }
   }

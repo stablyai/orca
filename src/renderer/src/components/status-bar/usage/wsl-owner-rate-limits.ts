@@ -9,6 +9,7 @@ import { createPendingProviderSnapshot } from '../composition/status-bar-provide
 import {
   describeUnverifiableOwner,
   isSetUpHere,
+  isSignInSavedHereOnly,
   mapProviders,
   ownerPlaceholderSnapshot,
   type OwnerUsageFailureReason
@@ -22,7 +23,7 @@ export type WslProviderState =
 
 type WslReadProvider = 'claude' | 'codex' | 'antigravity' | 'copilot'
 
-/** A WSL distro's usage: Claude, Codex, Antigravity, Copilot, plus a saved GLM plan; other locally configured slots fail closed. */
+/** A WSL distro's usage: Claude, Codex, Antigravity, Copilot, plus plans read with a key saved here; other locally configured slots fail closed. */
 export function wslOwnerRateLimits(
   local: RateLimitState,
   distro: string,
@@ -70,20 +71,28 @@ export function wslOwnerRateLimits(
     copilotReading !== null &&
     (copilotReading.status === 'ok' || Boolean(copilotReading.usageMetadata?.account?.id))
   return createEmptyRateLimitState({
-    // Only fail closed for providers actually set up on this desktop; unconfigured ones stay absent.
-    ...mapProviders(notShown),
-    // Why: this desktop owns the distro's accounts, and a GLM plan key saved here is not tied to a runtime.
-    ...(local.zcodePlanApiKeyConfigured
-      ? { zcode: local.zcode, zcodePlanApiKeyConfigured: true }
-      : {}),
+    // Why: a key saved on this desktop is not tied to a runtime, so its reading holds for the distro too.
+    // Others fail closed only when set up on this desktop; unconfigured ones stay absent.
+    ...mapProviders((key) => (isSignInSavedHereOnly(local, key) ? local[key] : notShown(key))),
+    minimaxCookieConfigured: local.minimaxCookieConfigured,
+    minimaxApiKeyConfigured: local.minimaxApiKeyConfigured,
+    zcodePlanApiKeyConfigured: local.zcodePlanApiKeyConfigured,
+    deepseekApiKeyConfigured: local.deepseekApiKeyConfigured,
     claude: resolve('claude', providers.claude),
     codex: resolve('codex', providers.codex),
     antigravity: resolve('antigravity', providers.antigravity),
+    // Rows match these by account id, and a saved account belongs to one distro.
+    inactiveClaudeAccounts: local.inactiveClaudeAccounts,
+    inactiveCodexAccounts: local.inactiveCodexAccounts,
     copilot: copilotReading,
     copilotAuthConfigured,
     claudeTarget: target,
     codexTarget: target,
     antigravityTarget: target,
-    antigravityAccounts
+    antigravityAccounts,
+    // Inactive Antigravity accounts are read only on the host target.
+    inactiveAntigravityReads: antigravityAccounts
+      .filter((account) => !account.active)
+      .map((account) => ({ accountId: account.accountId, status: 'not-read' }))
   })
 }

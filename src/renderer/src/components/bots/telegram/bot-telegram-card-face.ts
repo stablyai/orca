@@ -3,14 +3,22 @@ import { translate } from '@/i18n/i18n'
 import type { BotTelegramView } from '@/lib/bot-telegram-state'
 import type { BotTelegramLink } from '../../../../../shared/bot-types'
 import type { ConnectorTelegramBotStatus } from '../../../../../shared/connector-bot-telegram-contract'
-import type { BotConnectorStatus } from '../bot-connector-row-parts'
+import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
+import {
+  connectorReconnectingStatus,
+  localConnectorStartupError,
+  localConnectorStartupStatus
+} from '../connectors/bot-connector-status'
 import { formatTelegramOwnerLabel } from './telegram-setup-step'
 
 export type TelegramCardKind =
   | 'connected'
+  | 'reconnecting'
   | 'privacy-on'
   | 'conflict'
   | 'auth-error'
+  | 'credentials-unreadable'
+  | 'host-start-failed'
   | 'unclaimed'
   | 'disconnected'
   | 'loading'
@@ -48,6 +56,15 @@ export function telegramCardFace(link: BotTelegramLink, view: BotTelegramView): 
         label: translate('settings.bots.discordStatus.checking', 'Checking'),
         tone: 'neutral'
       },
+      live: null
+    }
+  }
+  const startupError = localConnectorStartupError(view)
+  if (startupError) {
+    return {
+      ...localConnectorStartupStatus(startupError),
+      handle,
+      description: baseDesc,
       live: null
     }
   }
@@ -123,6 +140,15 @@ export function telegramCardFace(link: BotTelegramLink, view: BotTelegramView): 
         label: translate('bots.telegram.card.waitingForPairCode', 'Waiting for the pair code'),
         tone: 'attention'
       },
+      live
+    }
+  }
+  if (live.pollState === 'reconnecting') {
+    return {
+      kind: 'reconnecting',
+      handle,
+      description,
+      status: connectorReconnectingStatus(),
       live
     }
   }

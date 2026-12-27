@@ -1,14 +1,19 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
-import { hasAccountAfter } from '../../../shared/agent-accounts/next-account-in-order'
+import {
+  hasSwitchDestination,
+  type SwitchDestinationAccount
+} from '../../../shared/agent-accounts/switch-destination'
+import { readPausedAccountIds, type PausedAccounts } from '../../../shared/settings/paused-accounts'
 import { hostSelectionId } from './host-account-mutation-queue'
 
 type OtherAccountSettings = Parameters<typeof hostSelectionId>[1] & {
-  claudeManagedAccounts?: readonly { id: string }[]
-  codexManagedAccounts?: readonly { id: string }[]
+  claudeManagedAccounts?: readonly SwitchDestinationAccount[]
+  codexManagedAccounts?: readonly SwitchDestinationAccount[]
+  pausedAccounts?: PausedAccounts
 }
 
-/** Whether another saved account follows the host's, answered once per settings object: settings
- *  updates replace the object (settings-update.ts), so a held chat's republishes never rescan. */
+/** Whether another saved account could take over the host's, answered once per settings object:
+ *  settings updates replace the object (settings-update.ts), so a held chat's republishes never rescan. */
 export function createOtherSavedAccountCheck(
   provider: OrderedAccountProvider
 ): (settings: OtherAccountSettings) => boolean {
@@ -19,7 +24,11 @@ export function createOtherSavedAccountCheck(
       const roster =
         (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ??
         []
-      answer = hasAccountAfter(roster, hostSelectionId(provider, settings))
+      answer = hasSwitchDestination(
+        roster,
+        hostSelectionId(provider, settings),
+        readPausedAccountIds(settings, provider)
+      )
       answers.set(settings, answer)
     }
     return answer

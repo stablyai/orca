@@ -1,12 +1,15 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { netFetchMock, netRequestMock } = vi.hoisted(() => ({
-  netFetchMock: vi.fn(),
+const { mainHttpFetchMock, netRequestMock } = vi.hoisted(() => ({
+  mainHttpFetchMock: vi.fn(),
   netRequestMock: vi.fn()
 }))
 
-vi.mock('electron', () => ({ net: { fetch: netFetchMock, request: netRequestMock } }))
+vi.mock('electron', () => ({ net: { request: netRequestMock } }))
+vi.mock('../../network/http-client', () => ({
+  getMainHttpClient: () => ({ fetch: mainHttpFetchMock, proxySession: () => null })
+}))
 
 const ORIGINAL_PLATFORM = process.platform
 const ORIGINAL_ARCH = process.arch
@@ -15,8 +18,8 @@ const HOURLY = '1.4.281-hourly.202611281800'
 
 const LEGS = [
   { platform: 'darwin', arch: 'arm64', manifest: 'latest-mac.yml' },
-  { platform: 'win32', arch: 'x64', manifest: 'latest.yml' },
-  { platform: 'win32', arch: 'arm64', manifest: 'latest-arm64.yml' },
+  { platform: 'win32', arch: 'x64', manifest: 'stable.yml' },
+  { platform: 'win32', arch: 'arm64', manifest: 'stable-arm64.yml' },
   { platform: 'linux', arch: 'x64', manifest: 'latest-linux.yml' },
   { platform: 'linux', arch: 'arm64', manifest: 'latest-linux-arm64.yml' }
 ] as const
@@ -36,7 +39,7 @@ function manifestYaml(version: string, protocol: number | null): string {
 
 function serveReleases(releases: Release[], manifestName: string, latestStable: string): string[] {
   const manifestUrls: string[] = []
-  netFetchMock.mockImplementation((url: string) => {
+  mainHttpFetchMock.mockImplementation((url: string) => {
     const respond = (status: number, body = '') => Promise.resolve(new Response(body, { status }))
     if (url === `${RELEASES}.atom`) {
       return respond(
@@ -84,7 +87,7 @@ function setPlatform(platform: string, arch: string): void {
 describe.each(LEGS)('daemon protocol guard on $platform $arch', ({ platform, arch, manifest }) => {
   beforeEach(() => {
     vi.resetModules()
-    netFetchMock.mockReset()
+    mainHttpFetchMock.mockReset()
     netRequestMock.mockReset()
     setPlatform(platform, arch)
   })

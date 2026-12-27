@@ -17,7 +17,7 @@ import { AcpRpcError } from '../transport/acp-errors'
 import { acpSpawnWindowKey } from '../launch/acp-launch-gate'
 import { acpReleaseWithChild } from '../launch/acp-structured-launch-preparation'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
-import { acpClientInfo } from '../launch/acp-client-info'
+import { acpConnectionProtocolOptions } from '../launch/acp-client-info'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
@@ -123,7 +123,7 @@ export async function copyAcpConversation(
           env: launch.env,
           envToDelete: launch.envToDelete
         },
-        { clientInfo: acpClientInfo(launch.spec) }
+        acpConnectionProtocolOptions(launch.spec)
       )
       connection.onExit(() => {
         connectionExited = true

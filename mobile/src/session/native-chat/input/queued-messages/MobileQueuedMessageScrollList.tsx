@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Platform, StyleSheet, View, type LayoutRectangle } from 'react-native'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Platform, StyleSheet, View, type LayoutRectangle, type ViewStyle } from 'react-native'
 import Animated, {
   useAnimatedRef,
   useSharedValue,
@@ -8,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { spacing } from '../../../../theme/mobile-theme'
 import { MobileEdgeFade } from '../../../../components/list/MobileEdgeFade'
+import { setDragReorderScrollEnabled } from '../../../../components/reorder/drag-reorder-scroll-lock'
 import { useMobileNativeChatLowerRegion } from '../../lower-region/mobile-native-chat-lower-region-context'
 
 /**
@@ -51,7 +52,11 @@ export function MobileQueuedMessageScrollList({
   const lowerRegion = useMobileNativeChatLowerRegion()
   const scrollOffsetY = useSharedValue(0)
   const scrollContentHeight = useSharedValue(0)
-  const [dragging, setDragging] = useState(false)
+  // Toggled imperatively: a rerender during the drag rebuilds row gestures and can cancel it.
+  const onDragActiveChange = useCallback(
+    (active: boolean) => setDragReorderScrollEnabled(scrollRef, !active),
+    [scrollRef]
+  )
   const metrics = useRef<Metrics>({ offset: 0, viewport: 0, content: 0 })
   const shownIds = useRef<ReadonlySet<string>>(new Set(messageIds))
   const flashed = useRef(false)
@@ -137,8 +142,11 @@ export function MobileQueuedMessageScrollList({
     <View style={styles.inline}>
       <Animated.ScrollView
         ref={scrollRef}
-        style={inlineEditorActive ? styles.inline : styles.scroll}
-        scrollEnabled={!dragging}
+        style={
+          inlineEditorActive
+            ? styles.inline
+            : [styles.scroll, Platform.OS === 'web' && WEB_SCROLL_CONTAIN_STYLE]
+        }
         nestedScrollEnabled
         showsVerticalScrollIndicator
         persistentScrollbar
@@ -160,7 +168,7 @@ export function MobileQueuedMessageScrollList({
             scrollRef,
             scrollOffsetY,
             scrollContentHeight,
-            onDragActiveChange: setDragging
+            onDragActiveChange
           },
           show
         )}
@@ -170,6 +178,9 @@ export function MobileQueuedMessageScrollList({
     </View>
   )
 }
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes CSS overscrollBehaviorY through to DOM styles; only applied when Platform.OS === 'web'.
+const WEB_SCROLL_CONTAIN_STYLE = { overscrollBehaviorY: 'contain' } as ViewStyle
 
 const styles = StyleSheet.create({
   scroll: { maxHeight: QUEUE_LIST_MAX_HEIGHT, flexShrink: 1, minHeight: 0 },

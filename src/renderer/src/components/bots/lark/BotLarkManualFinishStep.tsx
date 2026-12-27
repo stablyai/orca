@@ -12,15 +12,18 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   LARK_CALLBACKS,
   LARK_TENANT_EVENTS,
+  type ConnectorLarkAppStatus,
   type LarkRegion
 } from '../../../../../shared/connector-bot-lark-contract'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { ConnectorTryIt } from '../ConnectorTryIt'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { ConnectorTryIt } from '../connectors/ConnectorTryIt'
 import { LarkErrorAlert, type LarkStepCommon } from './BotLarkSetupSteps'
 import {
   formatLarkPairingCommand,
+  larkAppDisplayName,
   larkAppSettingsUrl,
   larkOpenAppUrl,
+  type LarkSetupError,
   type LarkSetupEvent,
   type LarkSetupStep
 } from './lark-setup-step'
@@ -65,9 +68,16 @@ export async function pollManualFinish(
     const paired = await calls.completePairing({ appId: step.app.appId })
     if (paired.ok && paired.value.paired) {
       void refreshBotLark(hostId)
+      let live = paired.value.app
+      if (!live) {
+        const refreshed = await calls.state().catch(() => null)
+        live = refreshed?.ok
+          ? refreshed.value.apps.find((entry) => entry.appId === step.app.appId)
+          : undefined
+      }
       dispatch({
         type: 'connected',
-        app: { ...step.app, ownerOpenId: paired.value.ownerOpenId }
+        app: { ...step.app, ...live, ownerOpenId: paired.value.ownerOpenId }
       })
       return
     }
@@ -94,14 +104,21 @@ export async function pollManualFinish(
 }
 
 export function LarkConnectedStep(
-  p: LarkStepCommon & { region: LarkRegion; error: string | null; isLocal: boolean }
+  p: LarkStepCommon & {
+    app: ConnectorLarkAppStatus
+    region: LarkRegion
+    error: LarkSetupError | null
+    isLocal: boolean
+  }
 ): React.JSX.Element {
   const t = useTranslate()
+  const appName = larkAppDisplayName(p.app.botName, p.botName)
   const v = { name: p.botName, host: p.hostLabel }
+  const tryVars = { name: appName }
   const dm = t('bots.lark.setup.tryItDmExample', "Summarize today's deploy")
-  const grp = t('bots.lark.setup.tryItGroupExample', '@{{name}} check staging logs', v)
-  const dmLead = t('bots.lark.setup.tryItDm', 'Direct message {{name}}', v)
-  const grpLead = t('bots.lark.setup.tryItGroup', 'or mention in any group {{name}} is in', v)
+  const grp = t('bots.lark.setup.tryItGroupExample', '@{{name}} check staging logs', tryVars)
+  const dmLead = t('bots.lark.setup.tryItDm', 'Direct message {{name}}', tryVars)
+  const grpLead = t('bots.lark.setup.tryItGroup', 'or mention in any group {{name}} is in', tryVars)
   const awake = p.isLocal
     ? t(
         'bots.lark.setup.hostAwakeLocal',
@@ -128,7 +145,7 @@ export function LarkConnectedStep(
         )}
       />
       <p className="text-xs leading-relaxed text-muted-foreground">{awake}</p>
-      <LarkErrorAlert error={p.error} service={p.service} />
+      <LarkErrorAlert error={p.error} service={p.service} hostLabel={p.hostLabel} manual />
       <DialogFooter>
         <Button variant="outline" onClick={() => openAppHttpLink(larkOpenAppUrl(p.region))}>
           {t('bots.lark.setup.openService', 'Open in {{service}}', { service: p.service })}
@@ -148,7 +165,8 @@ export function LarkManualFinishStep(
   }
 ): React.JSX.Element {
   const t = useTranslate()
-  const sv = { name: p.botName, service: p.service, ...HOW_TO_ASK_ESCAPED }
+  const appName = larkAppDisplayName(p.step.app.botName, p.botName)
+  const sv = { name: appName, service: p.service, ...HOW_TO_ASK_ESCAPED }
   const consoleUrl = larkAppSettingsUrl(p.step.region, p.step.app.appId)
   return (
     <div className="space-y-4">
@@ -234,7 +252,7 @@ export function LarkManualFinishStep(
           </p>
         </li>
       </ol>
-      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <LarkErrorAlert error={p.step.error} service={p.service} hostLabel={p.hostLabel} manual />
       <DialogFooter>
         <Button variant="outline" onClick={() => openAppHttpLink(consoleUrl)}>
           {t('bots.lark.manualFinish.openConsole', 'Open {{service}} Console', {

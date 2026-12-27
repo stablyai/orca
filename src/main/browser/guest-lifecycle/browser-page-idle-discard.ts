@@ -36,6 +36,7 @@ export function createBrowserPageIdleDiscard(sources: {
   const pending = new Map<number, { episode: IdleDiscardEpisode | undefined; retired: boolean }>()
   let policy = readBrowserMemorySaverPolicy(null)
   let timer: ReturnType<typeof setTimeout> | undefined
+  let scheduledDeadline: number | undefined
   const unindex = (pageId: string): void => {
     deadlines.delete(pageId)
     urgent.delete(pageId)
@@ -53,13 +54,20 @@ export function createBrowserPageIdleDiscard(sources: {
     }
   }
   const schedule = (): void => {
-    clearTimeout(timer)
-    timer = undefined
     const next = deadlines.peek()
     if (!next || !policy.enabled || !sources.awake() || pending.size >= 4) {
+      clearTimeout(timer)
+      timer = undefined
       return
     }
-    timer = setTimeout(pump, Math.max(0, next.key + policy.idleMs - sources.now()))
+    const deadline = next.key + policy.idleMs
+    const now = sources.now()
+    if (timer !== undefined && scheduledDeadline === deadline) {
+      return
+    }
+    clearTimeout(timer)
+    scheduledDeadline = deadline
+    timer = setTimeout(pump, Math.max(0, deadline - now))
     timer.unref?.()
   }
   const dispatch = (pageId: string, episode: IdleDiscardEpisode, urgent: boolean): void => {

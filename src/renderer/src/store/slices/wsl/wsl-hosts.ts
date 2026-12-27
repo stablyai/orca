@@ -15,7 +15,7 @@ export type WslHostsSlice = {
   /** True only once main answered serve-only; drives the "paused" notice, never a flash in open. */
   wslHostsNewWorkPaused: boolean
   setWslHostsAcceptNewWork: (accepts: boolean) => void
-  /** Stage 2, as main's remote policy reads it: bridge projects move on their own. Off until main answers. */
+  /** Stage 2, as main's switch reads it (the code's rollout, or a cached policy): bridge projects move on their own. Off until main answers. */
   wslMoveAutoMovesBridgeProjects: boolean
   setWslMoveAutoMovesBridgeProjects: (on: boolean) => void
   /** The bridge's end state, as main read it at launch: local bridge projects are offline. Off until main answers. */

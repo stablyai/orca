@@ -4,25 +4,21 @@ import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
-  nativeChatFontScale,
   resetNativeChatTextSettings,
   updateNativeChatTextSettings,
   useNativeChatTextSettingsSnapshot,
   type NativeChatFont
 } from '../session/native-chat/preferences/native-chat-text-settings'
-import { useMobileDefaultSessionViewPreference } from '../session/use-mobile-default-session-view-preference'
 import {
   nativeChatLineSpacingSegments,
   NativeChatTextSizeSlider,
   nativeChatTextSizeLabel,
   StackedRow
 } from './native-chat-text-controls'
-import { NativeChatTextPreview } from './native-chat-text-preview'
 import { SettingsScreen, SettingsSection, settingsScreenStylesSheet } from './settings-screen-frame'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -54,14 +50,9 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const router = useRouter()
   const { settings, stored } = useNativeChatTextSettingsSnapshot()
   const [fontPickerOpen, setFontPickerOpen] = useState(false)
-  // The preview follows a drag; the size saves once when it ends.
   const [draggedSize, setDraggedSize] = useState<number | null>(null)
   const size = draggedSize ?? settings.size
   const fonts = fontOptions(t)
-
-  const { defaultView, setDefaultView } = useMobileDefaultSessionViewPreference()
-  const chatDefault = defaultView === 'chat'
-  const label = t('settings.nativeChatSettingsScreen.openInChat', 'Open agent sessions in chat')
 
   // The slider's gesture needs a root here, as Terminal settings has.
   return (
@@ -80,14 +71,10 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
           />
         }
       >
-        <NativeChatTextPreview fontScale={nativeChatFontScale(size)} />
         <SettingsSection
           first
           title={t('settings.nativeChatText.heading', 'Text')}
-          footer={t(
-            'settings.nativeChatText.footer',
-            'Pinch in a chat to change it; it saves here.'
-          )}
+          footer={t('settings.nativeChatText.footer', 'Pinch to resize text in chat.')}
         >
           <StackedRow
             key="size"
@@ -125,25 +112,6 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
               testIDPrefix="chat-text-spacing-"
             />
           </StackedRow>
-        </SettingsSection>
-
-        <SettingsSection
-          footer={t(
-            'settings.nativeChatSettingsScreen.defaultViewFooter',
-            'Switch one session from its long-press menu.'
-          )}
-        >
-          <ListRow
-            key="chatDefault"
-            title={label}
-            accessory={
-              <MobileSwitch
-                accessibilityLabel={label}
-                value={chatDefault}
-                onValueChange={(next) => setDefaultView(next ? 'chat' : 'terminal')}
-              />
-            }
-          />
         </SettingsSection>
 
         {stored ? (

@@ -5,23 +5,32 @@ import { CircleHelp, UserPlus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-requests'
-import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
-import { BotAvatar } from '@/components/bots/BotAvatar'
-import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
+import { openBotHomePanelFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
+import { beginItemChatFollow } from '@/components/bots/items/opening/bot-item-beside-chat-open'
+import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
+import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   botItemLastRead,
   botItemsLastRead,
-  useBotItems
-} from '@/components/bots/items/use-bot-items'
-import { botItemForChat } from './activity-inbox-chat-item'
+  isBotItemsReadLanded
+} from '@/components/bots/items/list/use-bot-items'
+import {
+  botNeedsYouItemsLastRead,
+  readBotChatItems,
+  useBotNeedsYouItems
+} from './use-bot-needs-you-items'
+import { botItemForChat, chatSessionIdOfTab } from './activity-inbox-chat-item'
+import { isBotDroppedByLiveHost } from './activity-inbox'
 import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
 import { useNow } from '@/lib/window-activity/use-now'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { Bot } from '../../../../../shared/bot-types'
-import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/bot-items'
+import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain-text'
+import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   activityThreadRowCopy,
   activityThreadStatusId,
@@ -30,8 +39,10 @@ import {
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { ActivityInboxRow, RowTimeLeft } from './ActivityInboxRow'
 import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
+import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type ActivityInboxEntry =
   | {
@@ -73,9 +84,6 @@ export type ActivityInboxEntry =
       openedOnly?: true
     }
 
-// Rows show one plain line; inline code and bold markers would otherwise print as literal characters.
-const plainLine = (line: string): string => line.replace(/`|\*\*/g, '')
-
 const botAvatar = (bot: Bot): React.JSX.Element => (
   <BotAvatar bot={bot} className="size-4 rounded-full" />
 )
@@ -93,7 +101,9 @@ type EntryRowProps = {
   isFirst?: boolean
   selected: boolean
   popoverOpen?: boolean
-  onPopoverOpenChange?: (key: string, open: boolean) => void
+  /** Set for an item Unreads keeps past its reply, which reads nothing: whether it is known to have left Needs you. */
+  keptLeft?: boolean
+  onPopoverOpenChange?: (key: string, open: boolean, restoreFocus?: boolean) => void
   onClosePopover?: () => void
   onOpened: (entry: ActivityInboxEntry) => void
   onOpenThread: (thread: AgentPaneThread) => void
@@ -130,6 +140,7 @@ function sameEntryRowProps(prev: EntryRowProps, next: EntryRowProps): boolean {
     prev.isFirst === next.isFirst &&
     prev.selected === next.selected &&
     prev.popoverOpen === next.popoverOpen &&
+    prev.keptLeft === next.keptLeft &&
     prev.onPopoverOpenChange === next.onPopoverOpenChange &&
     prev.onClosePopover === next.onClosePopover &&
     prev.onOpened === next.onOpened &&
@@ -143,6 +154,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
   isFirst = false,
   selected,
   popoverOpen = false,
+  keptLeft,
   onPopoverOpenChange,
   onClosePopover,
   onOpened,
@@ -166,6 +178,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
           isFirst={isFirst}
           selected={selected}
           popoverOpen={popoverOpen}
+          keptLeft={keptLeft}
           onPopoverOpenChange={onPopoverOpenChange}
           onClosePopover={onClosePopover}
           onOpened={onOpened}
@@ -185,6 +198,58 @@ function showBotHomePanel(): void {
   setRightSidebarOpen(true)
 }
 
+const ownsBotHome = (bot: Bot): boolean =>
+  isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)
+
+let pendingBotChatItemLookup: { token: number; controller: AbortController } | null = null
+let nextBotChatItemLookupToken = 0
+
+function cancelPendingBotChatItemLookup(): void {
+  const previous = pendingBotChatItemLookup
+  pendingBotChatItemLookup = null
+  previous?.controller.abort()
+}
+
+/** Opens the item for a bot home chat from cache, or does one chat-scoped read on demand. */
+function openBotChatItem(bot: Bot, thread: AgentPaneThread): void {
+  cancelPendingBotChatItemLookup()
+  const cached =
+    botItemForChat(thread, botNeedsYouItemsLastRead(bot)) ??
+    botItemForChat(thread, botItemsLastRead(bot))
+  if (cached) {
+    openBotItem(bot, cached.uid)
+    return
+  }
+  const ownedHere = ownsBotHome(bot)
+  if (ownedHere) {
+    showBotHomePanel()
+  }
+  const chatId = chatSessionIdOfTab(thread.tab.id)
+  if (!chatId) {
+    return
+  }
+  const token = ++nextBotChatItemLookupToken
+  const controller = new AbortController()
+  pendingBotChatItemLookup = { token, controller }
+  void readBotChatItems(bot, chatId)
+    .catch(() => null)
+    .then((read) => {
+      if (pendingBotChatItemLookup?.token === token) {
+        pendingBotChatItemLookup = null
+      }
+      if (controller.signal.aborted || token !== nextBotChatItemLookupToken || !read) {
+        return
+      }
+      if (ownedHere && useAppStore.getState().activeWorktreeId !== thread.worktree.id) {
+        return
+      }
+      const item = botItemForChat(thread, read.items)
+      if (item) {
+        openBotItem(bot, item.uid)
+      }
+    })
+}
+
 function AgentEntryRow({
   entry,
   isFirst,
@@ -194,7 +259,7 @@ function AgentEntryRow({
 }: RowProps<'agent'> & { onOpenThread: (thread: AgentPaneThread) => void }): React.JSX.Element {
   const { thread, bot } = entry
   const t = useTranslate()
-  const { taskTitle, statusLine, workspaceLabel } = activityThreadRowCopy(thread, t)
+  const { taskTitle, statusLine, statusKind, workspaceLabel } = activityThreadRowCopy(thread, t)
   const where = bot ? taskTitle : workspaceLabel
   const controls = useActivityInboxRowControls(entry)
   return (
@@ -202,12 +267,15 @@ function AgentEntryRow({
       rowKey={entry.key}
       isFirst={isFirst}
       {...controls}
-      avatar={bot ? botAvatar(bot) : <AgentTypeIcon agentType={thread.agentType} size={14} />}
+      avatar={bot ? botAvatar(bot) : <ThreadProjectMark thread={thread} />}
       title={bot ? bot.name : taskTitle}
       timestamp={thread.latestTimestamp}
-      line={statusLine === null ? null : plainLine(statusLine)}
-      contextIcon={<AgentStateDot state={activityThreadStatusId(thread)} size="sm" />}
-      context={`${threadAgentStateLabel(thread, t)} · ${where}`}
+      line={statusKind === 'message' ? markdownPlainText(statusLine) : statusLine}
+      contextIcon={
+        <AgentStateDot state={activityThreadStatusId(thread)} size="sm" unread={thread.unread} />
+      }
+      context={[threadAgentStateLabel(thread, t), where].filter(Boolean).join(' · ')}
+      contextEnd={bot ? undefined : <ThreadAgentMark thread={thread} />}
       badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
       selected={selected}
       onOpen={() => {
@@ -216,17 +284,13 @@ function AgentEntryRow({
         if (entry.gone) {
           return
         }
+        cancelPendingBotChatItemLookup()
         onOpenThread(thread)
         // A chat in the bot's own home: the right side is that bot's page, so open the item this chat is
         // about, else its Home. A workspace nested under the home is no bot page, and an item request
         // nothing takes would fire later, when the bot next opens.
         if (bot && findBotByWorkspace([bot], thread.worktree.id) !== null) {
-          const item = botItemForChat(thread, botItemsLastRead(bot))
-          if (item) {
-            openBotItem(bot, item.uid)
-          } else {
-            showBotHomePanel()
-          }
+          openBotChatItem(bot, thread)
         }
       }}
     />
@@ -237,41 +301,46 @@ function ItemEntryRow({
   entry,
   isFirst,
   selected,
-  popoverOpen,
+  popoverOpen = false,
+  keptLeft,
   onPopoverOpenChange,
   onClosePopover,
   onOpened
-}: RowProps<'item'> & {
-  popoverOpen: boolean
-  onPopoverOpenChange?: (key: string, open: boolean) => void
-  onClosePopover?: () => void
-}): React.JSX.Element {
+}: RowProps<'item'> & Omit<EntryRowProps, 'entry' | 'onOpenThread'>): React.JSX.Element {
   const { bot, item } = entry
+  const gone = entry.gone === true
   const t = useTranslate()
   const ask = item.question?.gist ?? item.waitingAsk
   // Kept only because it was opened, it left Needs you (answered, snoozed or moved on): not proof of an answer.
-  // Said only once a fresh read of the bot's items, from a host live now, shows it; until then (a host
-  // reconnecting or offline) the row keeps its question. Only a kept row reads them.
-  const list = useBotItems(entry.gone ? bot : null)
-  const hostLive = useSyncExternalStore(
-    subscribeToBotChanges,
-    () => entry.gone === true && readBotHostState(bot.hostId) === 'live'
+  // Said only once a fresh read of the bot's Needs you items, from a host live now, shows it; until then (a host
+  // reconnecting or offline) the row keeps its question. Only a kept row reads them, and none that Unreads keeps past its reply.
+  const list = useBotNeedsYouItems(gone && keptLeft === undefined ? bot : null)
+  const watch = gone ? subscribeToBotChanges : subscribeToNothing
+  const live = useSyncExternalStore(watch, () => gone && readBotHostState(bot.hostId) === 'live')
+  const botDropped = useSyncExternalStore(
+    watch,
+    () => gone && isBotDroppedByLiveHost(bot.hostId, bot.id, keptLeft !== undefined)
   )
-  const now = useNow(60_000, entry.gone === true)
+  const now = useNow(60_000, gone && keptLeft === undefined)
   const status =
-    entry.gone && botItemLeftNeedsYou(list, item.uid, now, hostLive)
+    gone && (keptLeft || botItemLeftNeedsYou(list, item.uid, now, live))
       ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
-      : ask
-        ? plainLine(ask)
-        : t('activityInbox.itemNeedsYou', 'Needs you')
-  const canOpenInBot = !(entry.gone && !botItemLastRead(bot, item.uid))
+      : ask || t('activityInbox.itemNeedsYou', 'Needs you')
+  const canOpenInBot =
+    !gone ||
+    (!botDropped && (!isBotItemsReadLanded(bot) || Boolean(botItemLastRead(bot, item.uid))))
   const controls = useActivityInboxRowControls(entry)
   const openFullInBot = (): void => {
     onClosePopover?.()
-    if (!canOpenInBot) {
-      return
+    if (canOpenInBot) {
+      cancelPendingBotChatItemLookup()
+      if (ownsBotHome(bot)) {
+        const follow = gone ? undefined : beginItemChatFollow(bot, item.uid, true)
+        openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid, undefined, follow))
+      } else {
+        openBotItem(bot, item.uid)
+      }
     }
-    openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid))
   }
   return (
     <ActivityInboxBotItemPopover
@@ -279,7 +348,9 @@ function ItemEntryRow({
       item={item}
       open={popoverOpen}
       canOpenInBot={canOpenInBot}
-      onOpenChange={(nextOpen) => onPopoverOpenChange?.(entry.key, nextOpen)}
+      onOpenChange={(nextOpen, restoreFocus) =>
+        onPopoverOpenChange?.(entry.key, nextOpen, restoreFocus)
+      }
       onOpenInBot={openFullInBot}
       renderAnchor={(controlsId, anchorRef) => (
         <ActivityInboxRow
@@ -293,13 +364,13 @@ function ItemEntryRow({
           line={item.title}
           contextIcon={<CircleHelp className="size-3" aria-hidden />}
           context={`${formatBotItemNumber(item.number)} · ${status}`}
-          badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
+          badge={entry.todo && !gone ? t('activityInbox.toDo', 'To do') : undefined}
           selected={selected}
           popupExpanded={popoverOpen}
           popupControlsId={controlsId}
           onOpen={(event) => {
             onOpened(entry)
-            // Answered since it was listed (it shows as you saw it), or removed: open it only while its bot still has it.
+            // Kept after leaving Needs you: open while the bot is live, unless a landed full Items list already dropped it.
             if (!canOpenInBot) {
               onClosePopover?.()
               return
@@ -309,7 +380,7 @@ function ItemEntryRow({
               openFullInBot()
               return
             }
-            onPopoverOpenChange?.(entry.key, !popoverOpen)
+            onPopoverOpenChange?.(entry.key, !popoverOpen, popoverOpen)
           }}
         />
       )}

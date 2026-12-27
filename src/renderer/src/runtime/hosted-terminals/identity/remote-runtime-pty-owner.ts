@@ -1,4 +1,3 @@
-import '../streams/registry/remote-runtime-terminal-multiplexer-registry'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 
 export function getRemoteRuntimeTerminalHandle(ptyId: string): string | null {

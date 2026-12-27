@@ -303,6 +303,7 @@ export const GRAB_BUDGET = {
   nearbyElementsMaxEntries: 6,
   nearbyElementMaxLength: 160,
   selectorMaxLength: 700,
+  capturedAtMaxLength: 100,
   pathMaxLength: 900,
   cssClassesMaxLength: 500,
   selectedTextMaxLength: 500,
@@ -335,11 +336,6 @@ export const GRAB_SAFE_ATTRIBUTE_NAMES = new Set([
   'action',
   'method'
 ])
-
-/** Attribute names matching aria-* are always included. */
-export function isAriaAttribute(name: string): boolean {
-  return name.startsWith('aria-')
-}
 
 /** Redact OAuth/credential-shaped values, not broad words like code/state that match ordinary CSS classes and degrade extraction. */
 export const GRAB_SECRET_PATTERNS = [

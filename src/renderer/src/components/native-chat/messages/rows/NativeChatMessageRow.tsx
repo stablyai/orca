@@ -13,12 +13,19 @@ import type {
 import { isNativeChatOrcaCard } from '../../../../../../shared/native-chat/native-chat-orca-card'
 import { nativeChatBotMessageCardOf } from '../../../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import { nativeChatMessageBotCard } from '../../native-chat-bot-cards'
-import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import {
+  deriveNativeChatRowContent,
+  nativeChatRowRendersContent
+} from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { NativeChatReasoningRow } from '../reasoning/NativeChatReasoningRow'
 import { NativeChatAutomationResultRow } from '../../automation-run/NativeChatAutomationResultRow'
 import { NativeChatWaitEndedRow, NativeChatWaitRow } from '../../automation-run/NativeChatWaitRow'
 import { NativeChatAutomationSavedRow } from '../../automation-run/NativeChatAutomationSavedRow'
 import { NativeChatBotItemNoteRow } from '../../bot-items/NativeChatBotItemNoteRow'
+import { NativeChatBotItemStatusRow } from '../../bot-items/NativeChatBotItemStatusRow'
+import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
+import { isAgentOwnItemStatusNote } from '../../../../../../shared/bots/items/bot-item-note'
+import { nativeChatBotNoteAskedItems } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { NativeChatAutomationRunRow } from '../../automation-run/NativeChatAutomationRunRow'
 import { mergedRunFailures } from '../../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
 import { NativeChatNoticeRow } from '../notices/NativeChatNoticeRow'
@@ -63,6 +70,7 @@ export type NativeChatDeliveryNotice =
       sending?: true
       targetAgent?: AgentType
       text: string
+      content?: React.ReactNode
       detail?: string
       failureKind?: string
       /** A not-signed-in rejection, for the line's Sign in. */
@@ -111,16 +119,6 @@ export type MessageRowProps = {
   workRun?: readonly NativeChatMessage[]
 }
 
-function rowHasContent(content: ReturnType<typeof deriveNativeChatRowContent>): boolean {
-  return (
-    content.markdown.length > 0 ||
-    content.hasImages ||
-    content.tools.length > 0 ||
-    content.subagentGroups.length > 0 ||
-    content.backgroundTasks.length > 0
-  )
-}
-
 /** Memoize settled block identities so stream frames rerender only changed rows. */
 export const MessageRow = memo(function MessageRow(props: MessageRowProps): React.JSX.Element {
   return (
@@ -163,7 +161,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   const { scrollToTop, returnToView } = useNativeChatRowNavigation(rowRef, onScrollMessageToTop)
 
   // Return after all hooks to preserve hook order when content disappears.
-  if (run === undefined && !rowHasContent(content) && !isNativeChatOrcaCard(message)) {
+  if (run === undefined && !nativeChatRowRendersContent(blocks) && !isNativeChatOrcaCard(message)) {
     return null
   }
 
@@ -243,6 +241,21 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   }
 
   if (message.botItemNote) {
+    const asked = nativeChatBotNoteAskedItems(message.botItemNote)
+    if (asked.length > 0) {
+      return (
+        <div ref={rowRef} data-native-chat-message-id={message.id}>
+          <NativeChatBotNeedsYouCards items={asked} ownerBotId={message.botItemNote.owner?.botId} />
+        </div>
+      )
+    }
+    if (!message.botItemNote.run && isAgentOwnItemStatusNote(message.botItemNote)) {
+      return (
+        <div ref={rowRef} data-native-chat-message-id={message.id}>
+          <NativeChatBotItemStatusRow note={message.botItemNote} />
+        </div>
+      )
+    }
     return (
       <div ref={rowRef} data-native-chat-message-id={message.id}>
         <NativeChatBotItemNoteRow
@@ -289,8 +302,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
     }
     // The projection gave it the goal as its words: the owner's message; the rest was context.
     return (
-      // Holds a prompt, so a "New" line under it leaves room for its hover actions.
-      <div data-native-chat-prompt-row className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4">
         {divider}
         <NativeChatUserMessageRow
           message={message}
@@ -352,7 +364,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   if (providerFrame) {
     return (
       <div ref={rowRef}>
-        <ProviderFrameRow block={providerFrame} />
+        <ProviderFrameRow block={providerFrame} revealChevronOnHover />
       </div>
     )
   }

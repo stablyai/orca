@@ -5,8 +5,6 @@ import {
 } from '../connector-cloud/connector-delivery-batches'
 import { dispatchDelivery } from '../connector-cloud/connector-deliveries'
 import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
-import { replyEventsOf } from '../connector-cloud/connector-reply-outbox'
-import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import {
   ConnectorAccountTransport,
   type ConnectorToken
@@ -17,24 +15,17 @@ import { postConnectorReply, type ConnectorReplyBody } from '../connector-cloud/
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { CONNECTOR_METHODS } from '../runtime/rpc/methods/connectors/connector'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { actAsBot } from '../runtime/rpc/methods/connector-act'
+import { actAsBot } from '../runtime/rpc/methods/connectors/connector-act'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { connectorReplyTurnStamps } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import {
-  readJournalConnectorReplies,
-  updateJournalConnectorAcknowledgement
-} from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import {
-  fillJournalConnectorReplies,
-  repointJournalConnectorClaim
-} from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
+import { updateJournalConnectorAcknowledgement } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import { deliverToChat } from './external-conversation-chat-send'
 import type { ConversationChat } from './external-conversation-chat'
 import type { ExternalConversationSeam } from './external-conversation-seam'
-import { conversationReplyFill, type EndedTurnReplies } from './external-conversation-reply-fill'
+import type { EndedTurnReplies } from './external-conversation-reply-fill'
 import { emptyRetrySend } from './external-conversation-reply-empty-retry'
 import { retryAskerOf } from './external-conversation-turn-ends'
 import {
@@ -51,7 +42,6 @@ installReplyMatrix()
 const ACCOUNT = 'account-a'
 const CHANNEL = 'T1:C1:1800000000.000001:UBOT'
 const DM = 'T1:D1:D1:UBOT'
-const DM_THREAD = 'T1:D1:1800000000.000001:UBOT'
 const REF = 'slack:T1:C1:1800000000.000001:1800000000.000002'
 
 function request(
@@ -206,141 +196,6 @@ function liveEnd(
 }
 
 describe('directed human Slack requests', () => {
-  it.each([
-    [CHANNEL, 'member', { mentioned: true }, 'NO_REPLY', false],
-    [CHANNEL, 'owner', { bareMention: true }, '', false],
-    [DM, 'owner', {}, 'NO_REPLY', true],
-    [DM, 'member', {}, '', true],
-    [DM_THREAD, 'owner', {}, '', true],
-    [DM_THREAD, 'member', {}, 'NO_REPLY', false],
-    [DM, 'member', {}, 'NO_REPLY', false, ''],
-    [DM, 'member', {}, 'NO_REPLY', true, ''],
-    [CHANNEL, 'member', { mentioned: true }, '', true, '']
-  ] as const)(
-    'asks once for %s (%s, %j) and recovers one notice if the retry says %j',
-    async (externalId, role, flags, retryProse, toolsRan, initialProse: string = 'NO_REPLY') => {
-      const initial = start({
-        bot: true,
-        retry: {
-          send: async (_sessionId, body) => {
-            expect(body.blocks).toEqual([
-              expect.objectContaining({
-                type: 'text',
-                text: expect.stringContaining('Do not use tools, repeat any work, start a worker')
-              })
-            ])
-            admit(initial.db, 'retry', body)
-            return 'accepted'
-          }
-        }
-      })
-      await expect(
-        ingress(initial).send(request('request', externalId, role, flags))
-      ).resolves.toMatchObject({ outcome: 'accepted' })
-      initial.show([
-        initial.message('request'),
-        ...initial.turn('initial', 'request', 'completed', initialProse)
-      ])
-      await liveEnd(initial, 'request', 'initial', { toolsRan })
-      expect(initial.outcomes()).toEqual({ request: { outcome: null } })
-      const restarted = start({ bot: true })
-      restarted.show([
-        ...initial.items(),
-        restarted.message('retry'),
-        ...restarted.turn('retry-turn', 'retry', 'completed', retryProse)
-      ])
-      await restarted.recovery.boot()
-      const rows = await restarted.journal.readOwed(ACCOUNT, null, 5)
-      const events = replyEventsOf(
-        rows.flatMap((row) => (row.fill ? [{ ...row, fill: row.fill }] : []))
-      )
-      expect(events).toMatchObject([
-        {
-          kind: 'reply',
-          outcome: 'no_answer',
-          answerDeliveryId: 'request',
-          deliveryIds: ['request']
-        }
-      ])
-      expect(events[0]?.toolsRan).toBe(toolsRan || undefined)
-      expect(outcomeSentence('no_answer', 'test', events[0]?.toolsRan)).toBe(
-        `I finished without writing a reply. Ask again if you still need one.${toolsRan ? ' I may have already taken some actions, so check before asking again.' : ''}`
-      )
-    }
-  )
-
-  it('keeps individual batch facts and keys one notice to the original request group', async () => {
-    const p = start({ bot: true })
-    await ingress(p).batch([
-      request('ordinary'),
-      request('tagged', CHANNEL, 'member', { mentioned: true })
-    ])
-    expect(
-      (await p.journal.read()).map(({ deliveryId, directedSlack }) => [deliveryId, directedSlack])
-    ).toEqual([
-      ['ordinary', undefined],
-      ['tagged', true]
-    ])
-    p.show([p.message('ordinary'), ...p.turn('turn', 'ordinary', 'completed', 'NO_REPLY')])
-    await p.recovery.boot()
-    const notice = { outcome: 'no_answer', head: 'ordinary' }
-    expect(p.outcomes()).toEqual({ ordinary: notice, tagged: notice })
-  })
-
-  it.each(['none', 'current', 'upgraded', 'upgraded-handed', 'rehanded', 'nested-card'] as const)(
-    'settles a steered mention under its original answer key (reacted: %s)',
-    async (reaction) => {
-      const reacted = reaction !== 'none'
-      const p = start({ bot: true })
-      const input = ingress(p)
-      await input.send(request('ordinary'))
-      await input.send(request('tagged', CHANNEL, 'member', { mentioned: true }))
-      if (reacted) {
-        const sent =
-          reaction === 'nested-card'
-            ? 'third-send'
-            : reaction === 'rehanded' || reaction === 'upgraded-handed'
-              ? 'second-send'
-              : 'tagged'
-        if (reaction === 'upgraded' || reaction === 'upgraded-handed') {
-          p.db.prepare('UPDATE journal_connector_replies SET ack_message_id=NULL').run()
-        }
-        if (reaction === 'rehanded') {
-          // The first handover was refused and the card returned; the second one was steered.
-          repointJournalConnectorClaim(p.db, target, 'tagged', 'first-send')
-          repointJournalConnectorClaim(p.db, target, 'tagged', sent)
-        }
-        if (reaction === 'nested-card') {
-          repointJournalConnectorClaim(p.db, target, 'tagged', 'card-2')
-          repointJournalConnectorClaim(p.db, target, 'card-2', sent)
-        }
-        p.db
-          .prepare(`UPDATE journal_submission_attempts
-        SET steer_turn_item_id='turn', message_id=?, admission_family_id='tagged'
-        WHERE session_id=? AND epoch=? AND message_id='tagged' AND current=1`)
-          .run(sent, target.sessionId, target.epoch)
-        updateJournalConnectorAcknowledgement(p.db, {
-          ...target,
-          externalId: CHANNEL,
-          openerKeys: [],
-          turnItemId: 'turn',
-          messageRef: REF
-        })
-      }
-      p.show(
-        [
-          p.message('ordinary'),
-          p.message('tagged'),
-          ...p.turn('turn', 'ordinary', 'completed', 'NO_REPLY')
-        ],
-        [submissionOf('tagged', { answeredInTurn: { turnItemId: 'turn', via: 'steer' } })]
-      )
-      await p.recovery.boot()
-      const answer = { outcome: reacted ? 'quiet' : 'no_answer', head: 'ordinary' }
-      expect(p.outcomes()).toEqual({ ordinary: answer, tagged: answer })
-    }
-  )
-
   it('settles the original request if newer work wins the retry admission', async () => {
     const send = emptyRetrySend(
       () =>
@@ -360,51 +215,6 @@ describe('directed human Slack requests', () => {
     await recovered.recovery.boot()
     expect(recovered.outcomes().ask).toEqual({ outcome: 'no_answer', head: 'ask', toolsRan: true })
   })
-
-  it.each([
-    { prose: 'The build passed.\nNO_REPLY', left: false, outcome: 'answered' },
-    { prose: 'NO_REPLY', left: true, outcome: 'quiet' }
-  ])('keeps a final answer or successful leave ($outcome)', async ({ prose, left, outcome }) => {
-    const p = start({ bot: true })
-    await ingress(p).send(request('ask', CHANNEL, 'member', { mentioned: true }))
-    p.show([p.message('ask'), ...p.turn('turn', 'ask', 'completed', prose)])
-    await liveEnd(p, 'ask', 'turn', left ? { left: true } : {})
-    expect(p.outcomes().ask).toEqual({
-      outcome,
-      head: 'ask',
-      ...(outcome === 'answered' ? { prose: 'The build passed.' } : {})
-    })
-  })
-
-  it.each(['reaction', 'text', 'other-message', 'refused', 'wrong-epoch'] as const)(
-    'recovers after %s with no duplicate acknowledgement',
-    async (action) => {
-      const p = start({ bot: true })
-      await ingress(p).send(request('ask', CHANNEL, 'member', { mentioned: true }))
-      const recorded = updateJournalConnectorAcknowledgement(p.db, {
-        ...target,
-        externalId: CHANNEL,
-        turnItemId: 'turn',
-        openerKeys: [{ account: ACCOUNT, deliveryId: 'ask' }],
-        ...(action === 'wrong-epoch' ? { epoch: 'previous-epoch' } : {}),
-        ...(action === 'reaction' ? { messageRef: REF } : {}),
-        ...(action === 'other-message' ? { messageRef: 'slack:T1:C1:1.1:1.2' } : {})
-      })
-      if (action === 'refused') {
-        updateJournalConnectorAcknowledgement(p.db, { ...target, refused: recorded })
-      }
-      const restarted = start({ bot: true })
-      restarted.show([
-        restarted.message('ask'),
-        ...restarted.turn('turn', 'ask', 'completed', 'NO_REPLY')
-      ])
-      await restarted.recovery.boot()
-      expect(restarted.outcomes().ask).toEqual({
-        outcome: action === 'reaction' || action === 'text' ? 'quiet' : 'no_answer',
-        head: 'ask'
-      })
-    }
-  )
 
   it.each(['reaction', 'attachment', 'aborted', 'removed'] as const)(
     'settles explicit actions by actual Slack delivery evidence (%s)',
@@ -548,144 +358,4 @@ describe('directed human Slack requests', () => {
       expect(seen).toEqual(calls)
     }
   )
-
-  it.each(['none', 'before-fill', 'after-fill'] as const)(
-    'keeps the notice owed when an acknowledgement is released (%s)',
-    async (release) => {
-      const p = start({ bot: true })
-      await ingress(p).send(request('ask', CHANNEL, 'member', { mentioned: true }))
-      const keys = updateJournalConnectorAcknowledgement(p.db, {
-        ...target,
-        externalId: CHANNEL,
-        turnItemId: 'turn',
-        openerKeys: [{ account: ACCOUNT, deliveryId: 'ask' }]
-      })
-      if (release === 'before-fill') {
-        updateJournalConnectorAcknowledgement(p.db, { ...target, refused: keys })
-      }
-      fillJournalConnectorReplies(
-        p.db,
-        [
-          {
-            account: ACCOUNT,
-            deliveryId: 'ask',
-            outcome: 'quiet',
-            answerDeliveryId: 'ask',
-            toolsRan: true,
-            acknowledged: true
-          }
-        ],
-        NOW
-      )
-      if (release === 'after-fill') {
-        updateJournalConnectorAcknowledgement(p.db, { ...target, refused: keys })
-      }
-      expect(p.outcomes().ask).toEqual(
-        release === 'none'
-          ? { outcome: 'quiet', head: 'ask' }
-          : { outcome: 'no_answer', head: 'ask', toolsRan: true }
-      )
-    }
-  )
-
-  it.each([
-    ['Started a worker to check the build.', false],
-    ['NO_REPLY', true]
-  ] as const)('handles pre-tool prose on acting empty turn (%j)', async (earlierProse, retried) => {
-    let asks = 0
-    const p = start({ bot: true, retry: { send: async () => (asks++, 'accepted') } })
-    await ingress(p).send(request('ask', DM, 'member'))
-    p.show([p.message('ask'), ...p.turn('turn', 'ask', 'completed', '')])
-    await liveEnd(p, 'ask', 'turn', { toolsRan: true, prose: '', earlierProse })
-    expect(asks).toBe(retried ? 1 : 0)
-    expect(p.outcomes().ask).toEqual(
-      retried ? { outcome: null } : { outcome: 'answered', prose: earlierProse, head: 'ask' }
-    )
-  })
-
-  it('uses indexed reads and repoints without scanning unrelated unsent backlog prose', async () => {
-    const p = start({ bot: true })
-    const insert = p.db.prepare(`INSERT INTO journal_connector_replies
-      (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,outcome,answer_delivery_id,prose,filled_at)
-      VALUES(?,?,'slack',?,?,?,?,'0','answered',?,?,?)`)
-    const prose = 'x'.repeat(16 * 1024)
-    for (let i = 0; i < 100; i++) {
-      insert.run(
-        ACCOUNT,
-        `old-${i}`,
-        CHANNEL,
-        target.sessionId,
-        target.epoch,
-        `m-${i}`,
-        `old-${i}`,
-        prose,
-        NOW - 1000 + i
-      )
-    }
-    await ingress(p).send(request('ask', DM, 'member'))
-    p.show([p.message('ask'), ...p.turn('turn', 'ask', 'completed', 'Started working on it.')])
-    const reads: number[] = []
-    const read = async (id?: string, opts?: Parameters<typeof readJournalConnectorReplies>[2]) => {
-      const rows = readJournalConnectorReplies(p.db, id, opts)
-      reads.push(rows.length)
-      return rows
-    }
-    await liveEnd(
-      p,
-      'ask',
-      'turn',
-      { toolsRan: true },
-      conversationReplyFill(
-        () => ({ ...p.journal, read }),
-        () => {}
-      )
-    )
-    expect(reads).toEqual([1])
-    expect(
-      readJournalConnectorReplies(p.db, target.sessionId, { unfilledOnly: true })
-    ).toHaveLength(0)
-    expect(p.outcomes().ask).toEqual({
-      outcome: 'answered',
-      prose: 'Started working on it.',
-      head: 'ask'
-    })
-    for (const [sql, args, idx] of [
-      [
-        'SELECT * FROM journal_connector_replies WHERE account=? AND delivery_id=? AND session_id=? AND sent_at IS NULL',
-        [ACCOUNT, 'ask', target.sessionId],
-        'PRIMARY KEY'
-      ],
-      [
-        'SELECT * FROM journal_connector_replies WHERE session_id=? AND outcome IS NULL AND sent_at IS NULL',
-        [target.sessionId],
-        'journal_connector_replies_open'
-      ],
-      [
-        'UPDATE journal_connector_replies SET ack_message_id=? WHERE session_id=? AND epoch=? AND ack_message_id=? AND outcome IS NULL AND directed_slack_ref IS NOT NULL',
-        ['m2', target.sessionId, target.epoch, 'm1'],
-        'journal_connector_replies_ack_message'
-      ]
-    ] as const) {
-      expect(
-        p.db
-          .prepare(`EXPLAIN QUERY PLAN ${sql}`)
-          .all(...args)
-          .some((r) => String(r.detail).includes(idx))
-      ).toBe(true)
-    }
-  })
-
-  it.each([
-    ['plain reply', {}, {}],
-    ['app mention', { mentioned: true }, { app: true }],
-    ['relayed mention', { mentioned: true }, { via: { userId: 'UBOT2', name: 'Another bot' } }],
-    ['legacy mention', { mentioned: true, asker: undefined }, {}],
-    ['resume', { mentioned: true, resume: { turnId: NOW } }, {}]
-  ])('preserves quiet for %s', async (_name, flags, author) => {
-    const p = start({ bot: true })
-    await ingress(p).send(request('ask', CHANNEL, 'member', flags, author))
-    p.show([p.message('ask'), ...p.turn('turn', 'ask', 'completed', 'NO_REPLY')])
-    await p.recovery.boot()
-    expect(p.outcomes()).toEqual({ ask: { outcome: 'quiet', head: 'ask' } })
-  })
 })

@@ -1,4 +1,3 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { RateLimitRuntimeTarget } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveLocalAccountRuntimeTarget } from '../../../../../shared/agent-accounts/local-account-runtime'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
@@ -93,8 +92,10 @@ export function toCodexStatusRuntimeTarget(
   return { runtime: 'host', wslDistro: null }
 }
 
+type RuntimeSettings = Parameters<typeof resolveLocalAccountRuntimeTarget>[0]
+
 export function getStatusBarPreferredWslDistro(
-  settings: GlobalSettings | null | undefined,
+  settings: RuntimeSettings | null | undefined,
   wslDistros: string[],
   platform: NodeJS.Platform = getRendererAppPlatform()
 ): string | null {
@@ -108,7 +109,7 @@ export function getStatusBarPreferredWslDistro(
 }
 
 export function shouldIncludeSettingsWslRuntime(
-  settings: GlobalSettings | null | undefined
+  settings: RuntimeSettings | null | undefined
 ): boolean {
   if (!settings) {
     return false

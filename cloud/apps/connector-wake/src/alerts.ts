@@ -12,7 +12,15 @@
 import { cloudflareErrors } from '../../relay-edge/src/alerts-cloudflare'
 import { probeObject, probeUnauthenticatedUpgrade } from '../../relay-edge/src/alerts-probe'
 import { CONNECTOR_WAKE_PATH } from '../../../packages/connector-contract/src/wake-messages'
-import { COLUMNS, RULES, SQL, WINDOW_MIN, thresholds, type Counts, type WakeAlertsEnv } from './alerts-rules'
+import {
+  COLUMNS,
+  RULES,
+  SQL,
+  WINDOW_MIN,
+  thresholds,
+  type Counts,
+  type WakeAlertsEnv
+} from './alerts-rules'
 
 export { RULES, type WakeAlertsEnv }
 
@@ -28,12 +36,17 @@ type Minute = { ago: number; counts: Counts }
 type Firing = Record<string, { since: number; notified: number }>
 
 async function minutes(env: WakeAlertsEnv, fromMin: number, atSec: number): Promise<Minute[]> {
-  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.ACCOUNT_ID}/analytics_engine/sql`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${env.AE_READ_TOKEN}` },
-    body: SQL(env.DATASET, fromMin, atSec)
-  })
-  if (!response.ok) { throw new Error(`analytics query failed: ${response.status}`) }
+  const response = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${env.ACCOUNT_ID}/analytics_engine/sql`,
+    {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.AE_READ_TOKEN}` },
+      body: SQL(env.DATASET, fromMin, atSec)
+    }
+  )
+  if (!response.ok) {
+    throw new Error(`analytics query failed: ${response.status}`)
+  }
   const rows = ((await response.json()) as { data: Record<string, unknown>[] }).data
   return rows.map(({ ago, ...row }) => ({
     ago: Number(ago),
@@ -45,21 +58,34 @@ async function minutes(env: WakeAlertsEnv, fromMin: number, atSec: number): Prom
 function window(rows: Minute[], fromMin: number, toMin: number): Counts {
   const sum: Counts = Object.fromEntries(Object.keys(COLUMNS).map((k) => [k, 0]))
   for (const { ago, counts } of rows) {
-    if (ago < toMin || ago >= fromMin) { continue }
-    for (const [k, v] of Object.entries(counts)) { sum[k] = (sum[k] ?? 0) + v }
+    if (ago < toMin || ago >= fromMin) {
+      continue
+    }
+    for (const [k, v] of Object.entries(counts)) {
+      sum[k] = (sum[k] ?? 0) + v
+    }
   }
   return sum
 }
 
 function rulesOn(env: WakeAlertsEnv): typeof RULES {
-  const off = new Set((env.ALERTS_OFF ?? '').split(',').map((id) => id.trim()).filter(Boolean))
+  const off = new Set(
+    (env.ALERTS_OFF ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean)
+  )
   const unknown = [...off].filter((id) => !RULES.some((rule) => rule.id === id))
-  if (unknown.length > 0) { console.warn(`connector-wake alerts: ALERTS_OFF names no rule: ${unknown.join(', ')}`) }
+  if (unknown.length > 0) {
+    console.warn(`connector-wake alerts: ALERTS_OFF names no rule: ${unknown.join(', ')}`)
+  }
   return RULES.filter((rule) => !off.has(rule.id))
 }
 
 async function readFiring(env: WakeAlertsEnv): Promise<Firing | null> {
-  if (!env.ALERT_STATE) { return null }
+  if (!env.ALERT_STATE) {
+    return null
+  }
   return ((await env.ALERT_STATE.get(STATE_KEY, 'json')) as Firing | null) ?? {}
 }
 
@@ -72,7 +98,9 @@ async function post(env: WakeAlertsEnv, text: string): Promise<boolean> {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ text: `[connector-wake ${env.ENVIRONMENT}] ${text}` })
     })
-    if (response.ok) { return true }
+    if (response.ok) {
+      return true
+    }
     console.error(`connector-wake alerts: webhook answered ${response.status}: ${text}`)
   } catch (error) {
     console.error(`connector-wake alerts: webhook failed (${(error as Error).message}): ${text}`)
@@ -88,25 +116,46 @@ async function post(env: WakeAlertsEnv, text: string): Promise<boolean> {
 export const OBJECT_PROBE_RETRY_MS = 10_000
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-async function probeObjectTwice(base: string, wait: (ms: number) => Promise<void>): Promise<string | null> {
+async function probeObjectTwice(
+  base: string,
+  wait: (ms: number) => Promise<void>
+): Promise<string | null> {
   const first = await probeObject(base)
-  if (!first) { return null }
+  if (!first) {
+    return null
+  }
   await wait(OBJECT_PROBE_RETRY_MS)
   const second = await probeObject(base)
-  return second ? `${second} (retried after ${OBJECT_PROBE_RETRY_MS / 1000} s; first try: ${first})` : null
+  return second
+    ? `${second} (retried after ${OBJECT_PROBE_RETRY_MS / 1000} s; first try: ${first})`
+    : null
 }
 
 async function probes(env: WakeAlertsEnv, wait: (ms: number) => Promise<void>): Promise<string[]> {
-  if (!env.EDGE_PROBE_URL) { return [] }
+  if (!env.EDGE_PROBE_URL) {
+    return []
+  }
   const base = env.EDGE_PROBE_URL.replace(/\/+$/, '')
-  const [edge, object] = await Promise.all([probeUnauthenticatedUpgrade(`${base}${CONNECTOR_WAKE_PATH}`, 'wake', Date.now), probeObjectTwice(base, wait)])
-  return [...(edge ? [`FIRING edge-probe: ${edge}`] : []), ...(object ? [`FIRING object-probe: ${object}`] : [])]
+  const [edge, object] = await Promise.all([
+    probeUnauthenticatedUpgrade(`${base}${CONNECTOR_WAKE_PATH}`, 'wake', Date.now),
+    probeObjectTwice(base, wait)
+  ])
+  return [
+    ...(edge ? [`FIRING edge-probe: ${edge}`] : []),
+    ...(object ? [`FIRING object-probe: ${object}`] : [])
+  ]
 }
 
 // Cloudflare's counts merged into both windows, anchored to the run's schedule like the SQL.
 // Unreadable (or no token): false, so cloudflare-errors is skipped and keeps its state; a failed
 // read also says so hourly.
-async function withCloudflare(env: WakeAlertsEnv, now: Counts, before: Counts, atMs: number, hourly: boolean): Promise<{ read: boolean; warning: string | null }> {
+async function withCloudflare(
+  env: WakeAlertsEnv,
+  now: Counts,
+  before: Counts,
+  atMs: number,
+  hourly: boolean
+): Promise<{ read: boolean; warning: string | null }> {
   try {
     // Never the edge's script, which is the shared module's default. Hibernated socket events that
     // throw are left out: when Cloudflare retires a ConnectorHost every few hours, each hibernated
@@ -114,25 +163,44 @@ async function withCloudflare(env: WakeAlertsEnv, now: Counts, before: Counts, a
     // (scriptThrewException), and the desktop reconnects in about a second. Cloudflare's data cannot
     // tell that apart from our own webSocketMessage/Close/Error throwing, so those no longer page
     // here either; Worker errors and object fetch/RPC errors still count.
-    const counts = await cloudflareErrors({ ...env, CF_SCRIPT_NAME: env.CF_SCRIPT_NAME || DEFAULT_SCRIPT_NAME }, WINDOW_MIN, LAG_MIN, atMs, { skipHibernationErrors: true })
-    if (!counts) { return { read: false, warning: null } }
+    const counts = await cloudflareErrors(
+      { ...env, CF_SCRIPT_NAME: env.CF_SCRIPT_NAME || DEFAULT_SCRIPT_NAME },
+      WINDOW_MIN,
+      LAG_MIN,
+      atMs,
+      { skipHibernationErrors: true }
+    )
+    if (!counts) {
+      return { read: false, warning: null }
+    }
     Object.assign(now, counts[0])
     Object.assign(before, counts[1])
     return { read: true, warning: null }
   } catch (error) {
-    return { read: false, warning: hourly ? `alerts cannot read Cloudflare analytics: ${(error as Error).message}` : null }
+    return {
+      read: false,
+      warning: hourly
+        ? `alerts cannot read Cloudflare analytics: ${(error as Error).message}`
+        : null
+    }
   }
 }
 
 // wait: tests pass one that returns at once.
-export async function evaluate(env: WakeAlertsEnv, scheduledTime: number, wait: (ms: number) => Promise<void> = sleep): Promise<string[]> {
+export async function evaluate(
+  env: WakeAlertsEnv,
+  scheduledTime: number,
+  wait: (ms: number) => Promise<void> = sleep
+): Promise<string[]> {
   if (!env.AE_READ_TOKEN || !env.ALERT_WEBHOOK_URL) {
     console.warn('connector-wake alerts: secrets not set; skipping')
     return []
   }
   const limits = thresholds(env)
   const probeAlerts = await probes(env, wait)
-  for (const text of probeAlerts) { await post(env, text) }
+  for (const text of probeAlerts) {
+    await post(env, text)
+  }
   let rows: Minute[]
   try {
     rows = await minutes(env, 2 * WINDOW_MIN + LAG_MIN, Math.floor(scheduledTime / 1000))
@@ -160,7 +228,9 @@ export async function evaluate(env: WakeAlertsEnv, scheduledTime: number, wait: 
     const was = firing?.[rule.id]
     // No counts to judge it by: it stays as it was.
     if (rule.id === 'cloudflare-errors' && !cloudflare.read) {
-      if (was) { next[rule.id] = was }
+      if (was) {
+        next[rule.id] = was
+      }
       continue
     }
     const breaching = was && rule.holds ? rule.holds(now, limits) : rule.breach(now, limits, before)
@@ -170,9 +240,13 @@ export async function evaluate(env: WakeAlertsEnv, scheduledTime: number, wait: 
     let rejected = was
     if (!breaching) {
       // A start that was never announced has nothing to resolve.
-      if (was?.notified) { text = `RESOLVED ${rule.id}` }
+      if (was?.notified) {
+        text = `RESOLVED ${rule.id}`
+      }
       accepted = undefined
-      if (!was?.notified) { rejected = undefined }
+      if (!was?.notified) {
+        rejected = undefined
+      }
     } else if (!was?.notified) {
       text = `FIRING ${rule.id}: ${rule.describe(now, limits)}`
       const since = was?.since ?? scheduledTime
@@ -186,9 +260,13 @@ export async function evaluate(env: WakeAlertsEnv, scheduledTime: number, wait: 
     let entry = accepted
     if (text) {
       fired.push(text)
-      if (!(await post(env, text))) { entry = rejected }
+      if (!(await post(env, text))) {
+        entry = rejected
+      }
     }
-    if (entry) { next[rule.id] = entry }
+    if (entry) {
+      next[rule.id] = entry
+    }
   }
   if (env.ALERT_STATE && JSON.stringify(next) !== JSON.stringify(firing)) {
     await env.ALERT_STATE.put(STATE_KEY, JSON.stringify(next))

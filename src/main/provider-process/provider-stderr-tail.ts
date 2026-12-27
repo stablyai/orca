@@ -1,7 +1,14 @@
 import { StringDecoder } from 'node:string_decoder'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { detachInheritedReadable, type ProviderChild } from './provider-child'
 
 export const STDERR_TAIL_MAX_CHARS = 8192
+const STDERR_DETAIL_MAX_CHARS = 400
+
+/** A provider's stderr tail as error detail, capped without splitting a surrogate pair. */
+export function providerStderrDetail(stderrTail: string): string {
+  return sliceAtCodeUnitLimit(stderrTail.trim(), STDERR_DETAIL_MAX_CHARS)
+}
 
 export type ProviderStderrTailOptions = {
   onOutput?: () => void

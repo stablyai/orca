@@ -8,7 +8,7 @@ import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/u
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { BranchPicker } from '../branches/BranchPicker'
-import type { PrimaryAction } from '../review/source-control-primary-action-types'
+import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
 import { GitGraphOpenButton } from '../sync/git-graph-open-button'
 import { SourceControlChangeScopeBar } from './change-scope-bar'
 import { ALL_CHANGES_SCOPE, type SourceControlChangeScope } from './change-scope'
@@ -169,11 +169,8 @@ function Panel(scenario: Scenario) {
               blocker={null}
               context={{ target: { kind: 'local' }, worktreeId: 'w', worktreePath: '/w' }}
               repoId="repo"
-              hostId="local"
               hostLabel="This Mac"
               workspaceLabel="settings-panel"
-              workspaces={new Map()}
-              onOpenWorkspace={() => {}}
               onSwitched={() => {}}
             />
           ) : undefined

@@ -26,6 +26,7 @@ export async function confirmFreshPtyForeground(args: {
   fallbackProcess: string | null
   contextPaths: AgentForegroundResolutionOptions['contextPaths']
   decision: boolean
+  onCommandLines?: (lines: readonly string[] | undefined) => void
   anchor: { processName: string; pid: number | null } | null
   anchorAt?: number
 }): Promise<{ resolution: AgentForegroundProcessResolution; processName: string | null }> {
@@ -60,21 +61,31 @@ export async function confirmFreshPtyForeground(args: {
         ? {
             forceProcessScan: true,
             readWindowsConsoleAttachedProcessIds,
-            paneSpawnedAtMs: conptySpawnStartedAtMs(proc)
+            paneSpawnedAtMs: conptySpawnStartedAtMs(proc),
+            ...(args.onCommandLines ? { includeCommandLines: true } : {})
           }
         : {})
     })
   } catch {
     resolution = { available: false, processName: null }
   }
-  return {
-    resolution,
-    processName: args.decision
-      ? reconcileWindowsAgentDecision(resolution, verdict, args.anchor, shellPid)
-      : resolution.available
-        ? resolution.processName
-        : null
+  const processName = args.decision
+    ? reconcileWindowsAgentDecision(resolution, verdict, args.anchor, shellPid)
+    : resolution.available
+      ? resolution.processName
+      : null
+  if (
+    args.onCommandLines &&
+    args.decision &&
+    resolution.available &&
+    resolution.processName !== null &&
+    resolution.commandLines?.length &&
+    processName ===
+      (recognizeAgentProcess(resolution.processName)?.processName ?? resolution.processName)
+  ) {
+    args.onCommandLines(resolution.commandLines)
   }
+  return { resolution, processName }
 }
 
 /** Known direct agent names need no POSIX scan; Windows decisions still require fresh evidence. */

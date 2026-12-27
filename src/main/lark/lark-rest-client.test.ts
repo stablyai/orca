@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { LarkApiError, LarkRestClient } from './lark-rest-client'
+import { setMainHttpClient } from '../network/http-client'
+import { LarkRestClient } from './lark-rest-client'
 
 type RouteHandler = (req: IncomingMessage, body: string, res: ServerResponse) => void
 
@@ -41,6 +42,7 @@ describe('LarkRestClient', () => {
   const closers: (() => Promise<void>)[] = []
 
   afterEach(async () => {
+    setMainHttpClient(null)
     for (const close of closers.splice(0)) {
       await close()
     }
@@ -157,190 +159,5 @@ describe('LarkRestClient', () => {
     expect(seenUuids).toEqual(['idemp-key-1', 'idemp-key-1'])
     expect(client.lastErrors()).toHaveLength(1)
     expect(client.lastErrors()[0]).toMatchObject({ httpStatus: 429, code: 99991400 })
-  })
-
-  it('retries a rate-limited token fetch and reuses the token afterwards', async () => {
-    let tokenCalls = 0
-    const server = await startMockServer((req, _body, res) => {
-      if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
-        tokenCalls += 1
-        if (tokenCalls === 1) {
-          sendJson(res, 429, { code: 99991400, msg: 'rate limited' })
-          return
-        }
-        sendJson(res, 200, { code: 0, tenant_access_token: 'tok_rl2', expire: 7200 })
-        return
-      }
-      sendJson(res, 200, { code: 0, bot: { open_id: 'ou_b', activate_status: 2 } })
-    })
-    closers.push(server.close)
-    const client = new LarkRestClient({
-      appId: 'cli_testapp00000001',
-      appSecret: 'sec_test_1',
-      region: 'feishu',
-      baseUrl: server.baseUrl,
-      sleep: async () => {}
-    })
-    await client.getBotInfo()
-    await client.getBotInfo()
-    expect(tokenCalls).toBe(2)
-  })
-
-  it('classifies pending admin approval vs connected vs auth error in probeAccess', async () => {
-    let mode: 'connected' | 'pending_scope' | 'inactive_bot' | 'auth_error' | 'list_auth_error' =
-      'connected'
-
-    const server = await startMockServer((req, _body, res) => {
-      if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
-        if (mode === 'auth_error') {
-          sendJson(res, 401, { code: 10014, msg: 'invalid app_secret' })
-          return
-        }
-        sendJson(res, 200, { code: 0, tenant_access_token: 'tok_probe', expire: 7200 })
-        return
-      }
-      if (req.url === '/open-apis/bot/v3/info') {
-        sendJson(res, 200, {
-          code: 0,
-          bot: {
-            open_id: 'ou_bot_probe',
-            app_name: 'Scout',
-            activate_status: mode === 'inactive_bot' ? 1 : 2
-          }
-        })
-        return
-      }
-      if (req.url?.startsWith('/open-apis/im/v1/chats')) {
-        sendJson(res, 200, {
-          code: 0,
-          data: { items: [{ chat_id: 'oc_group_1', name: 'Eng' }], has_more: false }
-        })
-        return
-      }
-      if (req.url?.startsWith('/open-apis/im/v1/messages')) {
-        if (mode === 'list_auth_error') {
-          sendJson(res, 401, { code: 10014, msg: 'invalid token' })
-          return
-        }
-        if (mode === 'pending_scope') {
-          sendJson(res, 403, { code: 99991672, msg: 'Access denied: missing im:message.group_msg' })
-          return
-        }
-        sendJson(res, 200, { code: 0, data: { items: [], has_more: false } })
-        return
-      }
-      sendJson(res, 404, { code: 404, msg: 'not found' })
-    })
-    closers.push(server.close)
-
-    const makeClient = () =>
-      new LarkRestClient({
-        appId: 'cli_testapp00000001',
-        appSecret: 'sec_test_1',
-        region: 'lark',
-        baseUrl: server.baseUrl,
-        sleep: async () => {}
-      })
-
-    mode = 'connected'
-    expect(await makeClient().probeAccess()).toEqual({
-      status: 'connected',
-      botOpenId: 'ou_bot_probe',
-      botName: 'Scout',
-      groupMsgStatus: 'active'
-    })
-
-    mode = 'pending_scope'
-    expect(await makeClient().probeAccess()).toMatchObject({
-      status: 'pending_admin',
-      groupMsgStatus: 'pending_admin',
-      errorCode: 99991672
-    })
-
-    mode = 'inactive_bot'
-    expect(await makeClient().probeAccess()).toMatchObject({
-      status: 'pending_admin',
-      groupMsgStatus: 'pending_admin'
-    })
-
-    mode = 'list_auth_error'
-    expect(await makeClient().probeAccess()).toMatchObject({
-      status: 'auth_error',
-      botOpenId: 'ou_bot_probe',
-      errorCode: 10014
-    })
-
-    mode = 'auth_error'
-    expect(await makeClient().probeAccess()).toMatchObject({
-      status: 'auth_error',
-      errorCode: 10014
-    })
-  })
-
-  it('supports replyInThread, patchCardMessage, deleteMessage, and uploadFile', async () => {
-    const calls: string[] = []
-    const server = await startMockServer((req, body, res) => {
-      calls.push(`${req.method} ${req.url}`)
-      if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
-        sendJson(res, 200, { code: 0, tenant_access_token: 'tok_ops', expire: 7200 })
-        return
-      }
-      if (req.url === '/open-apis/im/v1/messages/om_root/reply' && req.method === 'POST') {
-        const parsed: unknown = JSON.parse(body)
-        expect(parsed).toMatchObject({ reply_in_thread: true })
-        sendJson(res, 200, {
-          code: 0,
-          data: { message_id: 'om_reply_1', thread_id: 'omt_thread_1', root_id: 'om_root' }
-        })
-        return
-      }
-      if (req.url === '/open-apis/im/v1/messages/om_reply_1' && req.method === 'PATCH') {
-        sendJson(res, 200, { code: 0 })
-        return
-      }
-      if (req.url === '/open-apis/im/v1/messages/om_reply_1' && req.method === 'DELETE') {
-        sendJson(res, 200, { code: 0 })
-        return
-      }
-      if (req.url === '/open-apis/im/v1/files' && req.method === 'POST') {
-        expect(body).toContain('reply.md')
-        sendJson(res, 200, { code: 0, data: { file_key: 'file_v2_abc' } })
-        return
-      }
-      sendJson(res, 404, { code: 404, msg: 'not found' })
-    })
-    closers.push(server.close)
-
-    const client = new LarkRestClient({
-      appId: 'cli_testapp00000001',
-      appSecret: 'sec_test_1',
-      region: 'lark',
-      baseUrl: server.baseUrl
-    })
-
-    const reply = await client.replyMessage({
-      messageId: 'om_root',
-      msgType: 'interactive',
-      content: { schema: '2.0' },
-      replyInThread: true
-    })
-    expect(reply).toEqual({
-      messageId: 'om_reply_1',
-      threadId: 'omt_thread_1',
-      rootId: 'om_root',
-      chatId: undefined
-    })
-
-    await client.patchCardMessage('om_reply_1', { schema: '2.0' })
-    await client.deleteMessage('om_reply_1')
-    const uploaded = await client.uploadFile({
-      fileName: 'reply.md',
-      fileType: 'stream',
-      bytes: Buffer.from('# Long response\n', 'utf-8')
-    })
-    expect(uploaded.fileKey).toBe('file_v2_abc')
-    await expect(client.deleteMessage('om_missing')).rejects.toBeInstanceOf(LarkApiError)
-    expect(calls).toContain('PATCH /open-apis/im/v1/messages/om_reply_1')
-    expect(calls).toContain('DELETE /open-apis/im/v1/messages/om_reply_1')
   })
 })

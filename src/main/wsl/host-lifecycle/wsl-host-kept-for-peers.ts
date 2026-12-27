@@ -1,5 +1,5 @@
 /**
- * R39: a Remove that kept a WSL host's server for another Orca leaves that server, and anything a
+ * A Remove that kept a WSL host's server for another Orca leaves that server, and anything a
  * move put on it, running. Undo of such a move must not read the removed host as stopped.
  */
 import { join } from 'node:path'
@@ -43,10 +43,6 @@ export function recordWslHostKeptForPeers(userDataPath: string, environmentId: s
     MAX_KEPT_FILE_BYTES,
     { durable: true }
   )
-}
-
-export function wasWslHostKeptForPeers(userDataPath: string, environmentId: string): boolean {
-  return readKeptList(userDataPath).includes(environmentId)
 }
 
 /** A later Remove proved the server stopped: nothing of the host runs on. */

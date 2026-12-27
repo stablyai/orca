@@ -1,50 +1,83 @@
 import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
+import { OMP_LAUNCH_REQUIRED_VALUES } from '../../../agent-launch/permissions/omp-launch-option-names'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import { optionCatalogAgent } from '../option-catalog-agent'
+
+const CLAUDE_FAMILY_REQUIRED_VALUE_OPTIONS = [
+  '--add-dir',
+  '--agent',
+  '--agents',
+  '--allowedTools',
+  '--allowed-tools',
+  '--append-system-prompt',
+  '--append-system-prompt-file',
+  '--betas',
+  '--debug-file',
+  '--disallowedTools',
+  '--disallowed-tools',
+  '--effort',
+  '--fallback-model',
+  '--file',
+  '--input-format',
+  '--json-schema',
+  '--max-budget-usd',
+  '--mcp-config',
+  '--model',
+  '-n',
+  '--name',
+  '--output-format',
+  '--permission-mode',
+  '--permission-prompt-tool',
+  '--plugin-dir',
+  '--prefill',
+  '--session-id',
+  '--setting-sources',
+  '--settings',
+  '--system-prompt',
+  '--system-prompt-file',
+  '--tools'
+]
 
 // Required values consume dash-leading text; boolean and optional-valued options are excluded.
 // Codex (clap) and OpenCode (yargs) never take a dash-leading value, so they have no entry.
 const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>> = {
   claude: [
-    '--add-dir',
-    '--agent',
-    '--agents',
-    '--allowedTools',
-    '--allowed-tools',
-    '--append-system-prompt',
-    '--append-system-prompt-file',
+    ...CLAUDE_FAMILY_REQUIRED_VALUE_OPTIONS,
     '--autocompact',
-    '--betas',
-    '--debug-file',
-    '--disallowedTools',
-    '--disallowed-tools',
-    '--effort',
     '--environment',
-    '--fallback-model',
-    '--file',
-    '--input-format',
-    '--json-schema',
-    '--max-budget-usd',
-    '--mcp-config',
-    '--model',
-    '-n',
-    '--name',
-    '--output-format',
-    '--permission-mode',
     '--permission-prompts',
-    '--permission-prompt-tool',
-    '--plugin-dir',
     '--plugin-url',
     '--remote-control-session-name-prefix',
-    '--session-id',
-    '--setting-sources',
-    '--settings',
-    '--system-prompt',
-    '--system-prompt-file',
-    '--system-prompt-snapshot',
-    '--tools'
+    '--system-prompt-snapshot'
   ],
-  // Pi 1.5.0 parseArgs (dist/cli/args.js); --mode, --use-theme, --tui-mode refuse dash-leading values.
+  // OpenClaude 0.39.1 src/main.tsx; a listed switch would hide a following --yolo from the full-access block.
+  openclaude: [
+    ...CLAUDE_FAMILY_REQUIRED_VALUE_OPTIONS,
+    '--advisor',
+    '--agent-color',
+    '--agent-id',
+    '--agent-name',
+    '--agent-type',
+    '--channels',
+    '--dangerously-load-development-channels',
+    '--deep-link-last-fetch',
+    '--deep-link-repo',
+    '--heartbeat',
+    '--max-thinking-tokens',
+    '--max-turns',
+    '--parent-session-id',
+    '--provider',
+    '--provider-env-file',
+    '--resume-session-at',
+    '--rewind-files',
+    '--sdk-url',
+    '--task-budget',
+    '--team-name',
+    '--teammate-mode',
+    '--thinking',
+    '--workload'
+  ],
+  // Pi 1.12.0 parseArgs (dist/cli/args.js) and --agent-dir; --mode, --use-theme, --tui-mode refuse dash-leading values.
   pi: [
     '--provider',
     '--model',
@@ -57,6 +90,7 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--session-id',
     '--fork',
     '--session-dir',
+    '--agent-dir',
     '--models',
     '--tools',
     '-t',
@@ -70,6 +104,8 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--prompt-template',
     '--theme'
   ],
+  // OMP 19.8.14 src/cli/flag-tables.ts consumes dash-leading values for these string flags.
+  omp: OMP_LAUNCH_REQUIRED_VALUES,
   cursor: [
     '--api-key',
     '-H',
@@ -95,6 +131,8 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--conversation',
     '-effort',
     '--effort',
+    '-hub-port',
+    '--hub-port',
     '-i',
     '--i',
     '-input-format',
@@ -130,11 +168,24 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
   ]
 }
 
-export function agentArgTerminatorIndex(agent: AgentType, tokens: readonly string[]): number {
+export function agentArgTerminatorIndex(
+  agent: AgentType,
+  tokens: readonly string[],
+  startIndex = 0
+): number {
   return (
-    findOptionOccurrence(tokens, ['--'], false, agentRequiredValueOptions(agent))?.index ??
-    tokens.length
+    findOptionOccurrence(tokens, ['--'], false, agentRequiredValueOptions(agent), startIndex)
+      ?.index ?? tokens.length
   )
+}
+
+export function insertBeforeAgentArgTerminator(
+  agent: AgentType,
+  tokens: readonly string[],
+  inserted: readonly string[]
+): string[] {
+  const terminator = agentArgTerminatorIndex(agent, tokens)
+  return [...tokens.slice(0, terminator), ...inserted, ...tokens.slice(terminator)]
 }
 
 export function agentArgOptionTokens(tokens: readonly string[]): readonly string[] {

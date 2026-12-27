@@ -20,19 +20,35 @@ function isCwdAbsent(cwd: string): Promise<boolean> {
   return stat(cwd).then(() => false, isDefinitiveAbsence)
 }
 
-async function noteMissingCwd(error: unknown, cwd: string, signal?: AbortSignal): Promise<void> {
-  if (!isMissingCommandBinaryError(error) || signal?.aborted || knownMissingCwds.has(cwd)) {
-    return
+async function confirmMissingCwd(
+  error: unknown,
+  cwd: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (!isMissingCommandBinaryError(error) || signal?.aborted) {
+    return false
+  }
+  if (knownMissingCwds.has(cwd)) {
+    return true
+  }
+  if (!(await isCwdAbsent(cwd))) {
+    return false
   }
   // Recheck after stat so concurrent failures record and warn once.
-  if (!(await isCwdAbsent(cwd)) || knownMissingCwds.has(cwd)) {
-    return
+  if (knownMissingCwds.has(cwd)) {
+    return true
   }
   knownMissingCwds.add(cwd)
   if (knownMissingCwds.size > MAX_KNOWN_MISSING_CWDS) {
     knownMissingCwds.delete(knownMissingCwds.values().next().value ?? cwd)
   }
   console.warn('[git] repository folder missing; skipping Git there until it returns:', cwd)
+  return true
+}
+
+// Keep the spawn fields callers match on; a bare `spawn git ENOENT` reads as Git not installed.
+function repositoryFolderNotFound(cwd: string, spawnFailure: unknown): Error {
+  return Object.assign(new Error(`Repository folder not found: ${cwd}`), spawnFailure)
 }
 
 /** Answers a known-missing native cwd without starting Git; healthy repos pay one Set lookup. */
@@ -46,7 +62,9 @@ export function runUnlessGitCwdKnownMissing<T>(
   }
   const runAndNote = (): Promise<T> =>
     run().catch(async (error: unknown) => {
-      await noteMissingCwd(error, cwd, options.signal)
+      if (await confirmMissingCwd(error, cwd, options.signal)) {
+        throw repositoryFolderNotFound(cwd, error)
+      }
       throw error
     })
   if (!knownMissingCwds.has(cwd)) {
@@ -57,8 +75,7 @@ export function runUnlessGitCwdKnownMissing<T>(
       knownMissingCwds.delete(cwd)
       return runAndNote()
     }
-    // Preserve the spawn failure shape expected by existing callers.
-    throw Object.assign(new Error('spawn git ENOENT'), {
+    throw repositoryFolderNotFound(cwd, {
       code: 'ENOENT',
       syscall: 'spawn git',
       path: 'git',

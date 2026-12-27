@@ -3,6 +3,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { NativeChatComposerField } from '../editor/NativeChatComposerField'
 import { SettingsSwitchRow } from '../../../settings/form-controls/SettingsFormControls'
@@ -13,7 +14,8 @@ import {
 import { NativeChatComposerDetails } from './NativeChatComposerDetails'
 import { ChatSettingsSection } from '../../../settings/chat/ChatSettingsSection'
 import { ActiveSettingsSectionProvider } from '../../../settings/section-layout/SettingsSection'
-import { LOCAL_SETTINGS_HOST_SCOPE } from '../../../settings/host-scope/settings-host-scope'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
+import { appStoreActions } from '@/store/actions'
 
 const TAB = 'composer-details-tab'
 const repo: Repo = {
@@ -50,7 +52,10 @@ const noop = () => {}
 const ime = { isComposing: () => false, ownsKeyDown: () => false, reset: noop, setComposing: noop }
 
 function ComposerDetailsPreview(): React.JSX.Element {
-  const shown = useAppStore((state) => state.settings?.nativeChatComposerDetails === true)
+  const shown = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatComposerDetails === true
+  )
   const title = getChatBehaviorEntriesByKey().composerDetails.title
   return (
     <div className="flex flex-col gap-3">
@@ -195,8 +200,8 @@ export const turnedOn640 = detailsFixture(640, false, true)
 export const turnedOff260 = detailsFixture(260, true, true)
 
 function ChatSettingsSearchPreview(): React.JSX.Element | null {
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
   return settings ? (
     <ActiveSettingsSectionProvider value="chat">
       <ChatSettingsSection

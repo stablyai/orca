@@ -1,35 +1,81 @@
-/** One re-check timer per distro, replaced whenever its record changes. */
+/**
+ * Per distro, one re-check timer replaced whenever its record changes, and apart from it the
+ * re-check of a move that waits for the user to step away, which no other commit replaces.
+ */
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
-import { wslMoveOrchestratorTimerDelay } from './wsl-move-orchestrator-transitions'
+import {
+  WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS,
+  wslMoveIsWaiting,
+  wslMoveOrchestratorTimerDelay
+} from './wsl-move-orchestrator-transitions'
+import { WslMoveOrchestratorAwayWaits } from './wsl-move-orchestrator-away'
+import type { WslMoveOrchestratorStepEnd } from './wsl-move-orchestrator-step'
 
 export class WslMoveOrchestratorTimers {
   private readonly timers = new Map<string, () => void>()
+  private readonly away: WslMoveOrchestratorAwayWaits
 
   constructor(
-    private readonly ports: Pick<WslMoveOrchestratorPorts, 'now' | 'schedule'>,
-    private readonly fire: (distro: string) => void
-  ) {}
+    private readonly ports: Pick<WslMoveOrchestratorPorts, 'now' | 'schedule' | 'track'>,
+    private readonly fire: (distro: string) => Promise<void> | void
+  ) {
+    this.away = new WslMoveOrchestratorAwayWaits(ports, fire)
+  }
 
   /** Re-arms the distro's timer for `record`; none when its state waits only for a trigger. */
   scheduleFor(key: string, record: WslMoveOrchestratorRecord, disposed: boolean): void {
-    this.cancel(key)
+    this.cancelState(key)
     const delay = wslMoveOrchestratorTimerDelay(record, this.ports.now())
-    if (delay === null || disposed) {
-      return
+    if (delay !== null && !disposed) {
+      this.arm(key, record.distro, delay)
     }
+  }
+
+  /** Arms the waiting records left with no timer: one that fired while automatic moves were off. */
+  resume(records: ReadonlyMap<string, WslMoveOrchestratorRecord>, disposed: boolean): void {
+    for (const [key, record] of records) {
+      if (!this.timers.has(key)) {
+        this.scheduleFor(key, record, disposed)
+      }
+    }
+  }
+
+  private arm(key: string, distro: string, delay: number): void {
     this.timers.set(
       key,
       this.ports.schedule(delay, () => {
         this.timers.delete(key)
-        this.fire(record.distro)
+        void this.fire(distro)
       })
     )
   }
 
+  /**
+   * After a step: the away re-check, armed only when the step waited for the user to step away. A
+   * waiting move whose own timer ended in a step that learned nothing gets the longest one again.
+   */
+  afterStep(
+    key: string,
+    record: WslMoveOrchestratorRecord,
+    end: WslMoveOrchestratorStepEnd,
+    disposed: boolean
+  ): void {
+    this.away.afterStep(key, record, end, disposed)
+    const unwatched = !this.timers.has(key) && !this.away.waits(key)
+    if (wslMoveIsWaiting(record) && unwatched && !disposed) {
+      this.arm(key, record.distro, WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS.at(-1)!)
+    }
+  }
+
+  takeAwayRecheck(key: string): boolean {
+    return this.away.takeRecheck(key)
+  }
+
+  /** A dropped record: its timers, and what its away waits kept of the distro. */
   cancel(key: string): void {
-    this.timers.get(key)?.()
-    this.timers.delete(key)
+    this.cancelState(key)
+    this.away.forget(key)
   }
 
   cancelAll(): void {
@@ -37,5 +83,11 @@ export class WslMoveOrchestratorTimers {
       cancel()
     }
     this.timers.clear()
+    this.away.cancelAll()
+  }
+
+  private cancelState(key: string): void {
+    this.timers.get(key)?.()
+    this.timers.delete(key)
   }
 }

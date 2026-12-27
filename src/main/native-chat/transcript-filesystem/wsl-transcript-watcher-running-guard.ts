@@ -41,7 +41,10 @@ export function createRunningGuardedTranscriptNativeWatcher(
     },
     () => {
       onRetry()
-    }
+    },
+    // macOS directory watches share libuv's FSEvents stream, whose close blocks main for seconds
+    // while fseventsd is slow; a file watch uses kqueue, and replacement rebinds after the drain.
+    { watchParent: process.platform !== 'darwin' }
   )
   return watcher
 }

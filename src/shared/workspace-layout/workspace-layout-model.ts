@@ -31,8 +31,11 @@ type LayoutTabFields = {
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
   isPreview?: boolean
+  sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
 }
+
+export type LayoutLaunchAgent = NonNullable<TerminalTab['launchAgent']>
 
 export type LayoutTerminalCreation = Pick<
   TerminalTab,
@@ -58,15 +61,16 @@ export type TabContentReplacement = {
 
 export type LayoutGroup = { id: string; tabOrder: string[] }
 
-/** An open editor file minus its unsaved draft (the view's), what its tab and workspace hold, and the untitled flags no layout command clears. */
+/** An open editor file minus its unsaved draft (the view's) and what its tab and workspace hold. */
 export type LayoutEditorFile = Omit<
   PersistedOpenFile,
   | 'dirtyDraftContent'
   | 'lastKnownDiskSignature'
+  | 'strandedDrafts'
+  | 'fromProjectMove'
+  | 'workspaceMissing'
   | 'isPreview'
   | 'worktreeId'
-  | 'isUntitled'
-  | 'deleteUntouchedOnClose'
 >
 
 /** A browser tab minus the live page state its host view reports. */
@@ -120,7 +124,7 @@ export type WorkspaceLayout = {
 export type WorkspaceLayoutRecords = {
   defaultTabsAppliedByWorkspace?: Record<string, true>
   clientHostedBrowserPagesByWorkspace?: Record<string, PersistedClientHostedBrowserPage[]>
-  /** Panes main dropped while their terminals may run on (layout-owner builds). */
+  /** Panes main dropped while their terminals may run on. */
   closedTerminalPanesByPaneKey?: ClosedTerminalPanesByPaneKey
 }
 
@@ -146,6 +150,18 @@ export function paneKeyOf(terminalTabId: string, leafId: string): string {
 }
 
 export function tabsInOrder(workspace: WorkspaceLayout): LayoutTab[] {
-  const byId = new Map(workspace.tabs.map((tab) => [tab.id, tab]))
-  return workspace.groups.flatMap((group) => group.tabOrder.flatMap((id) => byId.get(id) ?? []))
+  const byId = new Map<string, LayoutTab>()
+  for (const tab of workspace.tabs) {
+    byId.set(tab.id, tab)
+  }
+  const ordered: LayoutTab[] = []
+  for (const group of workspace.groups) {
+    for (const id of group.tabOrder) {
+      const tab = byId.get(id)
+      if (tab) {
+        ordered.push(tab)
+      }
+    }
+  }
+  return ordered
 }

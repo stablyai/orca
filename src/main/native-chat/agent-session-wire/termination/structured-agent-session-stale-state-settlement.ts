@@ -14,7 +14,7 @@ import { journalPendingSubmissionResolutions } from '../../agent-session-journal
 import { DISPATCH_DOUBT_PROVIDER_EXITED } from '../../agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import type { JournalLifecycleMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import type { ResolveDispatchInput } from '../../agent-session-journal/journal-store-contracts'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { UnopenedSendJournal } from '../delivery/structured-agent-session-unopened-send-withdrawal'
 import type { TurnVerdictJournal } from './structured-agent-session-stale-turn-verdict'
 import { lostLiveWorkJournalBody } from '../../agent-session-journal/item-lifecycle/journal-subagent-liveness'

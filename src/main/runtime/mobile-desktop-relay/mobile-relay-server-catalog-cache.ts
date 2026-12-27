@@ -32,7 +32,9 @@ export async function fetchPairedServerCatalog(
   const opts = {
     timeoutMs: SERVER_FETCH_TIMEOUT_MS,
     expected: host.identity,
-    signal: abortController.signal
+    signal: abortController.signal,
+    // A cache refresh, on a watch or a list: never a wake of an idle-stopped WSL host.
+    background: true
   }
   let partialFailure = false
   const call = async (method: string) => {

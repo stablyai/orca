@@ -39,7 +39,12 @@ async function hasPersistedEphemeralVmState(userDataPath: string): Promise<boole
   return checks.some(Boolean)
 }
 
-export function registerLazyEphemeralVmHandlers(store: Store, pluginService?: PluginService): void {
+export function registerLazyEphemeralVmHandlers(
+  store: Store,
+  pluginService?:
+    | PluginService
+    | (() => PluginService | undefined | Promise<PluginService | undefined>)
+): void {
   let startupReconciled = false
   const reconcileOnce = async (): Promise<void> => {
     if (startupReconciled) {

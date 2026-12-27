@@ -29,7 +29,9 @@ describe('lark-diagnostics strict allowlist redaction', () => {
             ? '/open-apis/im/v1/chats/oc_secret_chat_77/members?user_id_type=open_id'
             : i === 23
               ? '/open-apis/contact/v3/users/ou_secret_user_88'
-              : '/open-apis/im/v1/messages/om_secret_msg_99/reply?access_token=leaked_query_secret',
+              : i === 22
+                ? '/open-apis/im/v1/messages/om_secret_msg_99/resources/raw_secret_key_55?type=file'
+                : '/open-apis/im/v1/messages/om_secret_msg_99/reply?access_token=leaked_query_secret',
         httpStatus: 429,
         code: 99991400,
         apiMessage: 'secret_body_dump'
@@ -57,6 +59,7 @@ describe('lark-diagnostics strict allowlist redaction', () => {
     expect(Object.keys(bundle.wsHistory[0]!).sort()).toEqual(['at', 'state'])
     expect(bundle.apiErrors).toHaveLength(20)
     expect(bundle.apiErrors[0]?.path).toBe('/open-apis/im/v1/messages/:id/reply')
+    expect(bundle.apiErrors[17]?.path).toBe('/open-apis/im/v1/messages/:id/resources/:id')
     expect(bundle.apiErrors[18]?.path).toBe('/open-apis/contact/v3/users/:id')
     expect(bundle.apiErrors[19]?.path).toBe('/open-apis/im/v1/chats/:id/members')
 
@@ -72,6 +75,7 @@ describe('lark-diagnostics strict allowlist redaction', () => {
       'leaked_ws_detail_secret',
       'leaked_query_secret',
       'om_secret_msg_99',
+      'raw_secret_key_55',
       'oc_secret_chat_77',
       'ou_secret_user_88',
       'secret_body_dump'

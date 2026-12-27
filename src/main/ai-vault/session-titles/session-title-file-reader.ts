@@ -1,13 +1,13 @@
 import { wslGatedLstat } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   AI_VAULT_SESSION_TITLE_REQUEST_MAX_COUNT,
+  generatedSessionTitle,
   type AiVaultSessionTitle,
   type AiVaultSessionTitleRequest,
   type AiVaultSessionTitlesResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { parseAgentSessionFileCached } from '../parse-cache/session-scanner-parse-cache'
 import { withSessionParseCacheTrace } from '../parse-cache/session-parse-cache-trace'
-import { generatedSessionTitle } from '../parsing/session-scanner-accumulator'
 
 import {
   codexHomeFromSessionFilePath,
@@ -35,6 +35,18 @@ export type CachedAiVaultSessionTitle = AiVaultSessionTitle & { transcriptPath?:
 export type AiVaultSessionTitleCache = {
   get(request: AiVaultSessionTitleRequest): CachedAiVaultSessionTitle | null
   set(title: CachedAiVaultSessionTitle): void
+}
+
+function cachedSessionTitle(
+  request: AiVaultSessionTitleRequest,
+  cache?: AiVaultSessionTitleCache
+): AiVaultSessionTitle | null {
+  const cached = cache?.get(request)
+  if (!cached) {
+    return null
+  }
+  const { transcriptPath: _transcriptPath, ...title } = cached
+  return title
 }
 
 async function readOneTitle(
@@ -127,8 +139,11 @@ async function readOneTitle(
       }
     }
     const stats = await wslGatedLstat(transcriptPath, 'scan', signal)
-    if (!stats.isFile() || signal?.aborted) {
+    if (signal?.aborted) {
       return null
+    }
+    if (!stats.isFile()) {
+      return cachedSessionTitle(request, cache)
     }
     // Raw lstat matches scanner keys for providers without sidecar content dependencies: Claude, Codex, and Antigravity.
     const candidate = {
@@ -184,7 +199,8 @@ async function readOneTitle(
     cache?.set(title.kind ? title : { ...title, transcriptPath })
     return title
   } catch {
-    return null
+    // Fall back to a warm History title if the transcript path disappears or fails to read after access checks.
+    return signal?.aborted ? null : cachedSessionTitle(request, cache)
   }
 }
 

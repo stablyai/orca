@@ -1,7 +1,8 @@
-import { decodeClaudeTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-claude'
+import { decodeClaudeTranscriptRows } from '../../transcript-decoding/transcript-line-decoders-claude'
 import { decodeCodexTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-codex'
 import { decodeCopilotTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-copilot'
 import { decodeGrokTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-grok'
+import { decodeMuseTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-muse'
 import { decodeOmpChatTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-omp'
 import { createReadStream } from 'node:fs'
 import { decodeTranscriptStream } from '../../transcript-streaming/transcript-stream-lines'
@@ -58,7 +59,7 @@ export async function readLegacyImportTranscript(
         stream,
         input.filePath,
         0,
-        (line, id) => visit(line, id),
+        visit,
         true,
         MAX_LEGACY_IMPORT_RECORD_BYTES
       )
@@ -80,17 +81,18 @@ export async function readLegacyImportTranscript(
     createReadStream(input.filePath, streamOptions),
     input.filePath,
     0,
-    (line, id) => visit(line, id),
+    visit,
     true,
     MAX_LEGACY_IMPORT_RECORD_BYTES
   )
 }
 
 export const TRANSCRIPT_DECODERS = {
-  claude: decodeClaudeTranscriptLine,
+  claude: decodeClaudeTranscriptRows,
   codex: (line: string, fallbackId: string) =>
     decodeCodexTranscriptLine(line, fallbackId, { historyImport: true }),
   copilot: decodeCopilotTranscriptLine,
   grok: decodeGrokTranscriptLine,
+  muse: decodeMuseTranscriptLine,
   omp: decodeOmpChatTranscriptLine
 } as const

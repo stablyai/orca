@@ -8,10 +8,10 @@ import {
 } from '../actions/browser-extension-action-registry'
 import {
   iconFromPathSpec,
-  parseBrowserExtensionColor,
   type BrowserExtensionActionDetails,
   type BrowserExtensionColor
 } from '../actions/browser-extension-action-state'
+import { parseBrowserExtensionColor } from '../actions/browser-extension-color'
 import {
   BrowserExtensionApiError,
   defineBrowserExtensionMethod,

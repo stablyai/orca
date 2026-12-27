@@ -27,6 +27,8 @@ type PredictionState = {
   /** A finished turn nobody was reading, sampled once a reader returns. */
   unreadTurnId?: string
   unsupported?: true
+  /** Cancels the `thread/sample` requests still in flight, so a new turn can stop them. */
+  sampleCancels: Set<() => void>
 }
 
 type NotificationEvent = {
@@ -81,6 +83,10 @@ export class CodexComposerPredictions {
     if (event.method === 'turn/started') {
       state.sourceTurnId = null
       state.unreadTurnId = undefined
+      for (const cancel of state.sampleCancels) {
+        cancel()
+      }
+      state.sampleCancels.clear()
       session.events?.setPromptSuggestion?.(null)
       return
     }
@@ -117,9 +123,11 @@ export class CodexComposerPredictions {
     state: PredictionState,
     turnId: string
   ): Promise<void> {
+    const { connection } = session
+    let cancel: (() => void) | undefined
     let result: unknown
     try {
-      result = await session.connection.request(
+      result = await connection.request(
         'thread/sample',
         {
           threadId: session.threadId,
@@ -130,7 +138,16 @@ export class CodexComposerPredictions {
           turnTrigger: 'composer_predictions',
           responsesapiClientMetadata: { generation_trigger: 'composer_prediction' }
         },
-        { timeoutMs: SAMPLE_TIMEOUT_MS }
+        {
+          timeoutMs: SAMPLE_TIMEOUT_MS,
+          onRequestId: (requestId) => {
+            cancel = () => {
+              // Best effort: the late-result check still discards a sample that keeps running.
+              void connection.request('thread/sample/cancel', { requestId }).catch(() => {})
+            }
+            state.sampleCancels.add(cancel)
+          }
+        }
       )
     } catch (error) {
       // Codex before 0.164 has no `thread/sample`; stop asking that process.
@@ -138,6 +155,10 @@ export class CodexComposerPredictions {
         state.unsupported = true
       }
       return
+    } finally {
+      if (cancel) {
+        state.sampleCancels.delete(cancel)
+      }
     }
     const suggestion = readSampleText(result)
     // A send, a new turn or a relaunch since the request makes the guess stale. A reader that left
@@ -156,7 +177,7 @@ export class CodexComposerPredictions {
   private stateFor(session: CodexSession): PredictionState {
     let state = this.states.get(session)
     if (!state) {
-      state = { sourceTurnId: null }
+      state = { sourceTurnId: null, sampleCancels: new Set() }
       this.states.set(session, state)
     }
     return state

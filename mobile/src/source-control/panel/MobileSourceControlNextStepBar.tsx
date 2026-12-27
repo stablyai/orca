@@ -316,6 +316,7 @@ function CommitComposer({
               pressed && composerInputStyles.pressed
             ]}
             disabled={generateDisabled}
+            accessibilityRole="button"
             accessibilityState={{ disabled: generateDisabled }}
             accessibilityHint={
               generateBlockedByMessage
@@ -348,6 +349,7 @@ function CommitComposer({
           ]}
           onPress={primaryAction.onPress}
           disabled={primaryAction.disabled}
+          accessibilityRole="button"
           accessibilityLabel={primaryAction.accessibilityLabel}
           accessibilityHint={primaryAction.accessibilityHint}
         >

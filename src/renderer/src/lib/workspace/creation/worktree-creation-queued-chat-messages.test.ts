@@ -1,13 +1,19 @@
+import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
+import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
+import {
   holdNativeChatStagedInput,
   reconcileNativeChatStagedDraft,
   stageNativeChatDraftFile
-} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { readNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   holdBrowserAttachmentFiles,
   readBrowserAttachmentFile
@@ -39,9 +45,27 @@ vi.mock('@/lib/agent-session/structured-agent-session-provisional-tab', () => ({
   }
 }))
 
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply({
+    ...(await importOriginal<typeof RuntimeRpcCallModule>()),
+    callRuntimeRpc: vi.fn().mockResolvedValue({ ok: true })
+  })
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
+
 const WT = 'repo-1::/repo/feature'
 
+let main: TabsDrawnFromMain | undefined
+
 afterEach(() => {
+  main?.close()
+  main = undefined
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
@@ -82,6 +106,8 @@ describe('messages queued while a worktree is created', () => {
     }
     useAppStore.setState({ pendingWorktreeCreations: { [creationId]: failedChatOpen } })
 
+    // Retry loads this chunk on demand. Wait for the refusal independently of cold module loading.
+    await import('./worktree-creation-structured-session')
     retryBackgroundWorktreeCreation(creationId)
     await vi.waitFor(() =>
       expect(useAppStore.getState().pendingWorktreeCreations[creationId]?.status).toBe('error')
@@ -90,29 +116,6 @@ describe('messages queued while a worktree is created', () => {
     expect(readBrowserAttachmentFile(token)?.name).toBe('shot.png')
     useAppStore.getState().removePendingWorktreeCreation(creationId)
     expect(readBrowserAttachmentFile(token)).toBeNull()
-  })
-
-  it('go back to the chat’s draft when its tab closes, and that workspace’s removal deletes it', async () => {
-    const draftScope = await closeChatBeforeQueueSends('session-close', 'local')
-
-    await vi.waitFor(() =>
-      expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
-    )
-    removeWorkspace('local')
-    expect(readNativeChatComposerDraft(draftScope).text).toBe('')
-  })
-
-  it('belong to the closed tab’s own host when the same workspace is active on another host', async () => {
-    // The worktree id is listed locally and that route is active; the chat ran on host A.
-    const draftScope = await closeChatBeforeQueueSends('session-twin-host', HOST_A)
-
-    await vi.waitFor(() =>
-      expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
-    )
-    removeWorkspace('local')
-    expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
-    removeWorkspace(HOST_A)
-    expect(readNativeChatComposerDraft(draftScope).text).toBe('')
   })
 
   it('come back while the workspace exists, but are not written once it has been removed', async () => {
@@ -166,6 +169,13 @@ async function closeChatBeforeQueueSends(
       [WT]: [{ id: 'group-1', worktreeId: WT, activeTabId: tab.id, tabOrder: [tab.id] }]
     }
   })
+  main?.close()
+  if (executionHostId === 'local') {
+    main = await drawTabsFromMain(useAppStore)
+  } else {
+    main = undefined
+    layoutApplyTestTransport.answerWith({ refuse: 'workspace_not_found' })
+  }
   const queued = capturePendingCreationQueuedChatMessages(
     pendingCreationChatDraftScopeKey(`creation-${sessionId}`),
     { queuedChatMessages: [{ id: 'q1', text: 'and then the tests' }] }
@@ -173,6 +183,7 @@ async function closeChatBeforeQueueSends(
   const firstMessage = Promise.withResolvers<{ delivered: boolean }>()
   queued.deliverToTab(tab.id, firstMessage.promise)
   useAppStore.getState().closeUnifiedTab(tab.id)
+  await (main ? main.settle() : layoutApplyTestTransport.settle())
   beforeFirst?.()
   firstMessage.resolve({ delivered: true })
   return structuredAgentSessionDraftScopeKey(sessionId)

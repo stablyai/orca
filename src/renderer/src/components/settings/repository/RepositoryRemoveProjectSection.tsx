@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -23,9 +23,10 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { countOpenRepoTerminalTabs } from '@/store/repos/repo-removal'
+import { countOpenRepoTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { getRecipeVmRemovalTargets } from '@/store/repos/recipe-vm-project-removal'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { translate } from '@/i18n/i18n'
@@ -93,7 +94,7 @@ function RemovedCheckoutList({ groups }: { groups: RemovedHostGroup[] }): React.
     <ul className="space-y-2">
       {groups.map((group) => (
         <li key={group.hostId} className="space-y-0.5">
-          <div className="text-xs font-medium text-foreground">{group.label}</div>
+          <div className="text-xs font-medium break-words text-foreground">{group.label}</div>
           {group.setups.map((setup) => (
             <div key={setup.id} className="break-all font-mono text-xs text-muted-foreground">
               {setup.path}
@@ -146,7 +147,7 @@ export function RepositoryRemoveProjectSection({
   const setupWorktrees = useAppStore(
     useShallow((state) => setups.map((setup) => selectWorktreesByRepo(state)[setup.repoId]))
   )
-  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   // Removal can destroy a recipe VM, where "files stay on disk" would be false.
   const removesRecipeVm = useMemo(
     () =>
@@ -251,7 +252,7 @@ export function RepositoryRemoveProjectSection({
         open={dialogOpen}
         onOpenChange={(open) => (open ? setDialogOpen(true) : closeDialog())}
       >
-        <DialogContent surface="security" showCloseButton={false}>
+        <DialogContent size="confirm" surface="security" scrollable>
           <DialogHeader>
             <DialogTitle>
               {t(
@@ -260,8 +261,28 @@ export function RepositoryRemoveProjectSection({
                 { name: searchEntry ? repo.displayName : getSettingsCheckoutFolderName(setups[0]) }
               )}
             </DialogTitle>
-            <DialogDescription>
-              {description} {filesNote}
+            <DialogDescription asChild>
+              <div>
+                <p>
+                  {description} {filesNote}
+                </p>
+                {/* Stays mounted while empty, so a count raised by the recount is announced. */}
+                <div aria-live="polite" aria-atomic="true">
+                  {openTerminalCount > 0 ? (
+                    <p className="mt-3 font-medium text-foreground">
+                      {t(
+                        'auto.components.settings.RepositoryRemoveProjectSection.terminalWarning',
+                        '{{count}} open terminals in this project will be closed.',
+                        {
+                          count: openTerminalCount,
+                          defaultValue_one:
+                            '{{count}} open terminal in this project will be closed.'
+                        }
+                      )}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
             </DialogDescription>
           </DialogHeader>
           {groups.length > 0 ? (
@@ -269,23 +290,11 @@ export function RepositoryRemoveProjectSection({
               <RemovedCheckoutList groups={groups} />
             </div>
           ) : null}
-          {openTerminalCount > 0 ? (
-            <p className="text-xs font-medium text-foreground">
-              {t(
-                'auto.components.settings.RepositoryRemoveProjectSection.terminalWarning',
-                '{{count}} open terminals in this project will be closed.',
-                {
-                  count: openTerminalCount,
-                  defaultValue_one: '{{count}} open terminal in this project will be closed.'
-                }
-              )}
-            </p>
-          ) : null}
           <DialogFooter>
-            <Button variant="ghost" onClick={closeDialog}>
+            <Button variant="ghost" size="sm" onClick={closeDialog}>
               {t('auto.components.settings.RepositoryRemoveProjectSection.cancel', 'Cancel')}
             </Button>
-            <Button variant="destructive" onClick={confirmRemove}>
+            <Button variant="destructive" size="sm" onClick={confirmRemove}>
               {t('auto.components.settings.RepositoryRemoveProjectSection.confirm', 'Remove')}
             </Button>
           </DialogFooter>

@@ -2,7 +2,7 @@ import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PaneCwdMap } from '../../layout/split/resolve-split-cwd'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
-import { copyTerminalSelection } from '../../clipboard/terminal-selection-copy'
+import { copyTerminalSelectionFromUserInput } from '../../clipboard/terminal-selection-copy'
 import { copyTerminalPaneAgentSessionId } from '../../clipboard/terminal-pane-menu-copy-actions'
 import { splitTerminalPaneWithInheritedCwd } from '../../layout/split/terminal-pane-split-with-inherited-cwd'
 import {
@@ -39,6 +39,7 @@ type ActionDispatchContext = {
   armNativeOnlyShortcut: (event: KeyboardEvent) => void
 }
 
+/** Dispatches matched shortcuts while preserving repeat and companion-key ownership. */
 export function dispatchTerminalShortcutAction(
   action: TerminalShortcutAction,
   event: KeyboardEvent,
@@ -91,10 +92,7 @@ export function dispatchTerminalShortcutAction(
     event.stopImmediatePropagation()
     if (!event.repeat) {
       armNativeOnlyShortcut(event)
-      void copyTerminalSelection({
-        terminal: pane.terminal,
-        writeClipboardText: window.api.ui.writeTerminalClipboardText
-      }).catch(() => {})
+      void copyTerminalSelectionFromUserInput(pane.terminal, 'keyboard').catch(() => {})
     }
     return
   }

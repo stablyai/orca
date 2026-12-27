@@ -119,6 +119,7 @@ export function createClaudeStreamedThinking(deps: {
     finalize: (
       envelope: ClaudeMessageEnvelope,
       observedAt: number,
+      /** A relay continuation's final: with no streamed block, its block stop places it. */
       continued = false
     ): ClaudeThinkingFinal[] => {
       const thinking = envelope.content

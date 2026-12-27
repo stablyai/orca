@@ -13,11 +13,10 @@ import {
   isQuietReadyScreenBody
 } from './terminal-wait-detection'
 import { readScreenInputVeto, type RuledScreen } from './screen-input-veto'
-import { screenClearsBlockedTail } from './blocked-tail-screen-clear'
+import { liveTextClearingBlockedTail } from './blocked-tail-screen-clear'
 import {
   detectPaneAntigravityAnnouncement,
-  isAntigravitySigningInScreen,
-  isAntigravitySigningInTail
+  isAntigravityProgramSigningIn
 } from './antigravity-readiness-screen'
 import { isProgramSignInWaitScreen } from './program-sign-in-screen'
 import {
@@ -29,6 +28,7 @@ import type { TuiIdleHookTurn } from './tui-idle-hook-lane'
 import {
   hasTerminalAgentPainted,
   hasTerminalCommandPainted,
+  isCurrentCommandReport,
   isCurrentCommandStatus,
   isCurrentFirstPartyReport,
   isShellInFront
@@ -74,7 +74,7 @@ export type TuiIdleEvidenceSource = {
    *  such read, and once output has moved on. Only the idle polls supply it. */
   getQuietForegroundProcess?(ptyId: string | null | undefined): string | null
   /** The settled screen when it proves the tail's blocked text a dialog erased in place; null keeps the tail. */
-  readScreenClearingBlockedTail?(ptyId: string): string | null
+  readScreenClearingBlockedTail?(ptyId: string, tailText: string): string | null
 }
 
 /** One clock per terminal, read by ptyId. */
@@ -87,10 +87,12 @@ export function outputClockOf(
 
 function evidenceRecord(
   source: TuiIdleEvidenceSource,
-  record: TuiIdleEvidenceRecord & { ptyId: string | null }
+  record: TuiIdleEvidenceRecord &
+    Pick<RuntimePtyWorktreeRecord, 'screenIdleAgent'> & { ptyId: string | null }
 ): TuiIdleEvidenceRecord {
   return {
-    lastAgentStatus: record.lastAgentStatus,
+    // An idle read off the screen must not vouch for a later screen.
+    lastAgentStatus: record.screenIdleAgent ? null : record.lastAgentStatus,
     lastOscTitle: record.lastOscTitle,
     lastOutputAt: outputClockOf(source, record)
   }
@@ -101,11 +103,12 @@ function evidenceRecord(
 function screenReader(
   source: TuiIdleEvidenceSource,
   agent: TuiAgent | null,
-  ptyId: string | null | undefined
+  ptyId: string | null | undefined,
+  readRuled?: () => RuledScreen | null
 ): () => readonly string[] | null {
   let lines: readonly string[] | null | undefined
   const read = readsTrustedScreen(agent)
-    ? () => source.readRuledScreen?.(ptyId)?.lines ?? null
+    ? () => (readRuled ? readRuled() : (source.readRuledScreen?.(ptyId) ?? null))?.lines ?? null
     : () => source.readScreenLines(ptyId)
   return () => (lines === undefined ? (lines = read()) : lines)
 }
@@ -135,16 +138,16 @@ function hookTurnReader(
 }
 
 function screenInputVetoReader(
-  source: TuiIdleEvidenceSource,
   agent: TuiAgent | null,
-  ptyId: string | null | undefined
+  readRuled: () => RuledScreen | null,
+  readCaughtUp: () => RuledScreen | null
 ): () => boolean | null {
   // Why memoized: the OMP lane and the veto over the verdict both ask within one evaluation.
   let read = false
   let veto: boolean | null = null
   return () => {
     if (!read) {
-      veto = readScreenInputVeto(agent, () => source.readRuledScreen?.(ptyId) ?? null)
+      veto = readScreenInputVeto(agent, readRuled, readCaughtUp)
       read = true
     }
     return veto
@@ -198,7 +201,20 @@ export function ptyTuiIdleEvidence(
   let clearingScreenText: string | null = null
   const waitText = () => clearingScreenText ?? tailText()
   const agent = source.getPaneAgent(pty.ptyId)
-  const readScreen = screenReader(source, agent, pty.ptyId)
+  // Memoize screen reads once per evaluation: caughtUp is identical to ruled when caught up.
+  let caughtUpScreen: RuledScreen | null | undefined
+  const readCaughtUp = (): RuledScreen | null =>
+    caughtUpScreen === undefined
+      ? (caughtUpScreen = source.readCaughtUpRuledScreen?.(pty.ptyId) ?? null)
+      : caughtUpScreen
+  let ruledScreen: RuledScreen | null | undefined
+  const readRuled = (): RuledScreen | null => {
+    if (ruledScreen === undefined) {
+      ruledScreen = readCaughtUp() ?? source.readRuledScreen?.(pty.ptyId) ?? null
+    }
+    return ruledScreen
+  }
+  const readScreen = screenReader(source, agent, pty.ptyId, readRuled)
   // Why: an agent's own ready report (explicit idle title, adopted idle, first-party done) from a
   // finished command or from before a reattach speaks for a program that may no longer be there.
   const titleIsCurrent = isCurrentCommandStatus(pty, pty.lastOscTitleEpochMs)
@@ -215,6 +231,8 @@ export function ptyTuiIdleEvidence(
         ? { ...fullRecord, lastOscTitle: null, lastAgentStatus: null }
         : { ...fullRecord, lastOscTitle: null }
   const firstPartyStatus = source.getFirstPartyAgentStatus(pty.ptyId)
+  const currentFirstPartyStatus =
+    firstPartyStatus && isCurrentFirstPartyReport(pty, firstPartyStatus) ? firstPartyStatus : null
   // Why per agent: Claude's corroboration is its own composer marker, which no shell hook can print.
   const readCommandPainted = () =>
     hasTerminalAgentPainted(
@@ -242,12 +260,10 @@ export function ptyTuiIdleEvidence(
       const tail = tailText()
       const reason = detectTerminalWaitBlockedReason(tail)
       if (reason !== null) {
-        clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId) ?? null
+        clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId, tail) ?? null
         if (clearingScreenText === null && !source.readScreenClearingBlockedTail) {
-          const caughtUp = source.readCaughtUpRuledScreen?.(pty.ptyId)
-          if (caughtUp && screenClearsBlockedTail(agent, caughtUp.lines)) {
-            clearingScreenText = caughtUp.lines.join('\n')
-          }
+          const caughtUp = readCaughtUp()
+          clearingScreenText = caughtUp && liveTextClearingBlockedTail(agent, caughtUp, tail)
         }
         if (clearingScreenText === null) {
           return reason
@@ -278,14 +294,14 @@ export function ptyTuiIdleEvidence(
     readQuietReadyBodyEvidence: () =>
       isQuietReadyScreenBody(waitText(), agent, readScreen) && readScreenPainted(),
     readAgentRuleVerdict: () => readAgentRuleVerdict(agent, record, readScreen, waitText),
-    readScreenInputVeto: screenInputVetoReader(source, agent, pty.ptyId),
+    readScreenInputVeto: screenInputVetoReader(agent, readRuled, readCaughtUp),
     readComposerHoldsDraft: agent === 'antigravity' ? readAntigravityComposerDraft : undefined,
     readReusableComposer:
       acceptsMidTurnInput && agent === 'claude'
         ? () => readScreenPainted() && source.hasEmptyInputComposer?.(pty.ptyId) === true
         : acceptsMidTurnInput && agent === 'antigravity'
           ? () => {
-              if (!readScreenPainted() || source.readCaughtUpRuledScreen?.(pty.ptyId) == null) {
+              if (!readScreenPainted() || readCaughtUp() == null) {
                 return false
               }
               const cursor = source.readCursorLineContext?.(pty.ptyId) ?? null
@@ -302,22 +318,26 @@ export function ptyTuiIdleEvidence(
           ) === true
       : undefined,
     readProgramSignInWaitScreen: () => isProgramSignInWaitScreen(waitText()),
-    readProgramSigningIn: () => {
-      // Why scoped: another agent's transcript, or a shell left after agy quit, can quote the splash.
-      if ((agent !== null && agent !== 'antigravity') || isShellInFront(pty)) {
-        return false
-      }
-      const screen = readScreen()
-      return screen !== null
-        ? isAntigravitySigningInScreen(screen)
-        : isAntigravitySigningInTail(waitText())
-    },
+    readProgramSigningIn: (() => {
+      let cached: boolean | undefined
+      return () =>
+        (cached ??=
+          (agent === null || agent === 'antigravity') &&
+          !isShellInFront(pty) &&
+          isAntigravityProgramSigningIn({
+            isAntigravity: agent === 'antigravity',
+            sessionBoundary: currentFirstPartyStatus?.sessionBoundary === true,
+            currentCommandHasWorked:
+              pty.lastAgentStatusWorkingStartedAtEpochMs != null &&
+              isCurrentCommandReport(pty, pty.lastAgentStatusWorkingStartedAtEpochMs),
+            readCaughtUp,
+            readRuled,
+            waitText
+          }))
+    })(),
     titleObservedAtEpochMs: pty.lastOscTitleEpochMs,
     agent,
-    firstPartyStatus:
-      firstPartyStatus && isCurrentFirstPartyReport(pty, firstPartyStatus)
-        ? firstPartyStatus
-        : null,
+    firstPartyStatus: currentFirstPartyStatus,
     readHookTurn: hookTurnReader(source, agent, pty.ptyId),
     quiescenceMs: source.quiescenceMs,
     readCommandPainted,

@@ -1,4 +1,5 @@
 import { Check, X } from 'lucide-react'
+import { useFieldError } from '@/components/ui/field-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
@@ -32,6 +33,7 @@ export function ProjectEnvVarAddRow({
   onCancel
 }: ProjectEnvVarAddRowProps): React.JSX.Element {
   const t = useTranslate()
+  const keyField = useFieldError(fieldError, 'text-2xs text-destructive')
 
   return (
     <ProjectKeyValueRow
@@ -41,7 +43,7 @@ export function ProjectEnvVarAddRow({
           value={newKey}
           disabled={isSaving}
           autoFocus
-          aria-invalid={Boolean(fieldError)}
+          {...keyField.props}
           onChange={(e) => onKeyChange(e.target.value.toUpperCase())}
           onPaste={(e) => {
             const pasted = e.clipboardData.getData('text')
@@ -108,7 +110,7 @@ export function ProjectEnvVarAddRow({
           </Button>
         </>
       }
-      below={fieldError ? <p className="text-2xs text-destructive">{fieldError}</p> : null}
+      below={keyField.hint}
     />
   )
 }

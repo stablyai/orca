@@ -88,6 +88,23 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
     closeSelectPopupForPageInput,
     selectPopupElement
   } = useRemoteBrowserSelectPopup(input)
+  const keyboard = useRemoteBrowserPageKeyboard({
+    pickerAvailable,
+    onGrabToggle,
+    runtimeTarget,
+    lifecycle,
+    runtimeWorktree,
+    keyboardProxyRef,
+    inputQueue,
+    enqueueRemoteInput,
+    createRemoteOperationToken,
+    isCurrentRemoteOperationToken,
+    closeMissingRemotePage,
+    scheduleRemoteTabInfoRefresh,
+    setPaneNotice,
+    closeSelectPopupForPageInput,
+    readSelectPopupAfterKey
+  })
   const rightPressForwardedRef = useRef(false)
   const menuPressRef = useRef<RemoteBrowserHostMenuPress | null>(null)
   // macOS Control+click is a right press, through to its release.
@@ -190,6 +207,8 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
           point,
           button,
           modifiers,
+          shouldWriteClipboard: () => isCurrentRemoteOperationToken(operationToken),
+          onCopied: keyboard.onCopied,
           onBeforeButton: menuPress ? () => hostContextMenus.markPressSent(menuPress) : undefined
         })
         checkSelectListAfterPress({ target, pageId, operationToken, button })
@@ -240,6 +259,8 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
           point,
           button,
           modifiers,
+          shouldWriteClipboard: () => isCurrentRemoteOperationToken(operationToken),
+          onCopied: keyboard.onCopied,
           // Windows hosts open the page menu on the release.
           onBeforeButton: menuPress ? () => hostContextMenus.markPressSent(menuPress) : undefined
         })
@@ -250,24 +271,6 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
       }
     })
   }
-
-  const keyboard = useRemoteBrowserPageKeyboard({
-    pickerAvailable,
-    onGrabToggle,
-    runtimeTarget,
-    lifecycle,
-    runtimeWorktree,
-    keyboardProxyRef,
-    inputQueue,
-    enqueueRemoteInput,
-    createRemoteOperationToken,
-    isCurrentRemoteOperationToken,
-    closeMissingRemotePage,
-    scheduleRemoteTabInfoRefresh,
-    setPaneNotice,
-    closeSelectPopupForPageInput,
-    readSelectPopupAfterKey
-  })
 
   const forwardRemotePointerMove = useRemoteBrowserPageHover({
     busy,

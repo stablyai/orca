@@ -5,7 +5,7 @@ import { startupProgramTokenIndex } from '../../../shared/agent-launch/startup/p
 import { CODEX_EXECUTABLE } from '../../../shared/agent-launch/startup/codex-startup-image-command'
 import { resolveLocalWindowsAgentStartupShell } from '../../../shared/shell/launch/windows-terminal-shell'
 import { resolveCachedWindowsTerminalShell } from './git-bash'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { CODEX_NO_DAEMON_SKIP_ARGS } from '../../../shared/shell/launch/agents/codex-shell-function'
 
 const NO_DAEMON_SKIP_ARGS: ReadonlySet<string> = new Set(CODEX_NO_DAEMON_SKIP_ARGS)

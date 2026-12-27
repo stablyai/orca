@@ -1,10 +1,11 @@
-import { issueBrowserGuestNavigation } from '../host-guest/metadata/browser-guest-metadata-cache'
+import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { withSharedVisualImages } from '@/components/native-chat/media/visuals/native-chat-visual-share'
 import { useLocalBrowserPageSiteDisplaySource } from './toolbar/browser-page-site-display-source'
 import { applyBrowserViewportPreset } from './viewport/browser-viewport-preset-apply'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { BrowserReloadTrigger } from '../navigate/browser-reload-action'
 import BrowserAddressBar from './address-bar/BrowserAddressBar'
 import { BrowserChromeToolbar } from './toolbar/browser-chrome-toolbar'
@@ -38,7 +39,6 @@ import {
   advanceAcrossBrowserPageConversion,
   returnAcrossBrowserPageConversion
 } from '@/lib/browser/history/browser-page-conversion-history'
-import '@/lib/browser/documents/file-preview'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
 import type {
   BrowserChromeElementTools,
@@ -142,7 +142,8 @@ export function BrowserPageToolbar({
     isActive,
     `${currentBrowserUrl}\n${loading}`
   )
-  const extensionDiscoveryTarget = useAppStore(
+  const extensionDiscoveryTarget = useAppStoreFields(
+    ['activeTabType', 'activeBrowserTabId'],
     (state) =>
       isActive && state.activeTabType === 'browser' && state.activeBrowserTabId === workspaceId
   )

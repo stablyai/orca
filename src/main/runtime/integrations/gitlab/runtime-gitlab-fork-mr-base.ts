@@ -1,3 +1,4 @@
+import { localCompareBase } from '../../../git/remotes/compare-base-ref-fetch'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   gitlabMergeRequestHeadLocalRef,
@@ -6,6 +7,7 @@ import {
 import { isTransientReviewHeadFetchError } from '../../../git/remotes/fetch-error-classification'
 import { fetchGitLabMergeRequestHeadRef } from '../../../gitlab/merge-requests/mr-head-tracking-ref'
 import { reviewStartPointFailure } from '../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
+import { errorMessage } from '../../../../shared/errors/error-message'
 type GitExec = (args: string[]) => Promise<{ stdout: string }>
 
 export async function resolveRuntimeGitLabForkMrBase(args: {
@@ -14,8 +16,7 @@ export async function resolveRuntimeGitLabForkMrBase(args: {
   mrIid: number
   localGitExecOptions?: { cwd: string; wslDistro?: string }
   gitExec: GitExec
-  fetchCompareBaseRef: () => Promise<boolean>
-  compareBaseRef?: string
+  targetBranch: string
 }): Promise<{ baseBranch: string; compareBaseRef?: string } | { error: string }> {
   const mrRef = `refs/merge-requests/${args.mrIid}/head`
   let softKeepLocalRefPromise: Promise<string | null> | undefined
@@ -48,23 +49,23 @@ export async function resolveRuntimeGitLabForkMrBase(args: {
     }
   }
   try {
-    const localRef = await fetchGitLabMergeRequestHeadRef(
+    const { localRef, compareBaseRef } = await fetchGitLabMergeRequestHeadRef(
       args.repo,
       args.remote,
       args.mrIid,
+      args.targetBranch,
       args.localGitExecOptions ? { localGitExecOptions: args.localGitExecOptions } : {}
     )
     const sha = await resolveDurableHeadSha(localRef)
     if (!sha) {
       return reviewStartPointFailure('gitlab.forkHeadUnresolved', { number: args.mrIid })
     }
-    const compareBaseFetched = await args.fetchCompareBaseRef()
     return {
       baseBranch: sha,
-      ...(compareBaseFetched ? { compareBaseRef: args.compareBaseRef } : {})
+      ...(compareBaseRef ? { compareBaseRef } : {})
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     if (isTransientReviewHeadFetchError(error)) {
       const localSha = await resolveDurableHeadSha(await resolveSoftKeepLocalRef())
       if (localSha) {
@@ -72,10 +73,10 @@ export async function resolveRuntimeGitLabForkMrBase(args: {
           '[runtime:resolveManagedMrBase] MR head fetch failed; using durable local ref',
           { remote: args.remote, mrIid: args.mrIid, error: message.split('\n')[0] }
         )
-        const compareBaseFetched = await args.fetchCompareBaseRef()
+        const compareBaseRef = await localCompareBase(args.gitExec, args.remote, args.targetBranch)
         return {
           baseBranch: localSha,
-          ...(compareBaseFetched ? { compareBaseRef: args.compareBaseRef } : {})
+          ...(compareBaseRef ? { compareBaseRef } : {})
         }
       }
     }

@@ -2,7 +2,6 @@ import {
   NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
   type NativeChatBlock,
   type NativeChatEditPatch,
-  type NativeChatEditPatchHunk,
   type NativeChatMessage
 } from '../../../shared/native-chat/native-chat-types'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
@@ -10,9 +9,12 @@ import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { imageSourcePathFromText } from '../../../shared/native-chat/transcript/images/native-chat-image-transcript-markers'
-import { claudeContentBlocks, claudeNarratedContent } from './transcript-record-blocks'
+import { claudeEditPatch } from './claude-edit-patch'
+import type { NativeChatDecodedLine } from './transcript-decoded-line'
+import { claudeContentBlocks, claudeNarratedRows } from './transcript-record-blocks'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isKnownRasterImageMimeType } from '../../../shared/file-preview/raster-image-preview-limits'
+import { dropClaudeLeadingSystemReminders } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-leading-system-reminder'
 import { unwrapClaudePastedContentBlock } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-pasted-content'
 import { unwrapClaudeBashInputBlock } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-bash-input'
 import { claudeInterruptedMessageId } from './transcript-turn-markers'
@@ -27,44 +29,6 @@ import {
 import { NATIVE_CHAT_PROVIDER_TURN_START_PRESENTATION } from '../../../shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 import { claudeLocalCommandReplyText } from '../../claude/transcripts/claude-local-command-reply'
 
-const MAX_EDIT_PATCH_HUNKS = 40
-const MAX_EDIT_PATCH_HUNK_LINES = 400
-
-/** Render resolved result hunks; call-side snippet pairs cannot supply real file line numbers. */
-function claudeEditPatch(record: Record<string, unknown>): NativeChatEditPatch | null {
-  const result = asRecord(record.toolUseResult)
-  const raw = result?.structuredPatch
-  if (!Array.isArray(raw) || raw.length === 0) {
-    return null
-  }
-  const hunks: NativeChatEditPatchHunk[] = []
-  for (const entry of raw.slice(0, MAX_EDIT_PATCH_HUNKS)) {
-    const hunk = asRecord(entry)
-    const lines = hunk?.lines
-    if (
-      typeof hunk?.oldStart !== 'number' ||
-      typeof hunk.newStart !== 'number' ||
-      !Array.isArray(lines)
-    ) {
-      continue
-    }
-    hunks.push({
-      oldStart: hunk.oldStart,
-      oldLines: typeof hunk.oldLines === 'number' ? hunk.oldLines : 0,
-      newStart: hunk.newStart,
-      newLines: typeof hunk.newLines === 'number' ? hunk.newLines : 0,
-      lines: lines
-        .slice(0, MAX_EDIT_PATCH_HUNK_LINES)
-        .flatMap((line) => (typeof line === 'string' ? [line] : []))
-    })
-  }
-  if (hunks.length === 0) {
-    return null
-  }
-  const filePath = extractString(result?.filePath)
-  return { ...(filePath ? { filePath } : {}), hunks }
-}
-
 function withEditPatch(blocks: NativeChatBlock[], patch: NativeChatEditPatch): NativeChatBlock[] {
   let attached = false
   return blocks.map((block) => {
@@ -78,20 +42,38 @@ function withEditPatch(blocks: NativeChatBlock[], patch: NativeChatEditPatch): N
 
 export function decodeClaudeTranscriptLine(
   line: string,
-  fallbackId: string,
-  onReasoning?: (message: NativeChatMessage) => void
+  fallbackId: string
 ): NativeChatMessage | null {
   const parsed = parseJsonObject(line)
   if (!parsed) {
     return null
   }
-  return decodeClaudeTranscriptRecord(parsed, fallbackId, onReasoning)
+  return decodeClaudeTranscriptRecord(parsed, fallbackId)
+}
+
+/** What readers show: narration, private thinking and the rest of one record are separate rows. */
+export function decodeClaudeTranscriptRows(
+  line: string,
+  fallbackId: string
+): NativeChatDecodedLine {
+  const parsed = parseJsonObject(line)
+  const message = parsed && decodeClaudeTranscriptRecord(parsed, fallbackId)
+  const rows =
+    message && parsed.type === 'assistant' && message.role !== 'system'
+      ? claudeNarratedRows(asRecord(parsed.message)?.content)
+      : null
+  return message && rows
+    ? rows.map((row, index) => ({
+        ...message,
+        ...row,
+        id: index === rows.length - 1 ? message.id : `${message.id}:${index}`
+      }))
+    : message
 }
 
 function decodeClaudeTranscriptRecord(
   parsed: Record<string, unknown>,
-  fallbackId: string,
-  onReasoning?: (message: NativeChatMessage) => void
+  fallbackId: string
 ): NativeChatMessage | null {
   const record = claudeMessageWithoutSyntheticText(claudeQueuedPromptAsUserRecord(parsed) ?? parsed)
   if (!record) {
@@ -138,10 +120,8 @@ function decodeClaudeTranscriptRecord(
     }
   }
   const message = asRecord(record.message)
-  const editPatch = claudeEditPatch(record)
-  const content = message?.content
-  const narrated = role === 'assistant' ? claudeNarratedContent(content, !!onReasoning) : null
-  const contentBlocks = narrated?.blocks ?? claudeContentBlocks(content)
+  const editPatch = claudeEditPatch(record.toolUseResult)
+  const contentBlocks = claudeContentBlocks(message?.content)
   const decodedBlocks = editPatch ? withEditPatch(contentBlocks, editPatch) : contentBlocks
   if (decodedBlocks.length === 0) {
     return null
@@ -161,43 +141,37 @@ function decodeClaudeTranscriptRecord(
   if (blocks.length === 0) {
     return null
   }
-  const messageId = extractString(record.uuid) ?? extractString(message?.id) ?? fallbackId
-  const placement = { timestamp, source: 'transcript' as const, ...parent }
-  if (narrated?.reasoning.length) {
-    onReasoning?.({
-      id: `${messageId}:reasoning`,
-      role: 'reasoning',
-      blocks: narrated.reasoning,
-      ...placement
-    })
-  }
+  const messageId = extractString(record.uuid) ?? extractString(message?.id)
   return {
-    id: messageId,
-    role: narrated ? 'assistant' : claudeMessageRole(role, blocks, content),
+    id: messageId ?? fallbackId,
+    role: claudeMessageRole(role, blocks, message?.content),
     // Decode ! command echoes so harness filtering cannot hide them and strand the local echo.
     blocks:
       role === 'user'
-        ? blocks.map((block) => unwrapClaudeBashInputBlock(unwrapClaudePastedContentBlock(block)))
+        ? dropClaudeLeadingSystemReminders(blocks).map((block) =>
+            unwrapClaudeBashInputBlock(unwrapClaudePastedContentBlock(block))
+          )
         : blocks,
-    ...placement
+    timestamp,
+    source: 'transcript',
+    ...parent
   }
 }
 
 /** Chat reads keep where Claude resumed on its own, so journal-less turns split there as structured turns do. */
 export function decodeClaudeChatTranscriptLine(
   line: string,
-  fallbackId: string,
-  onReasoning?: (message: NativeChatMessage) => void
-): NativeChatMessage | null {
+  fallbackId: string
+): NativeChatDecodedLine {
   const record = line.includes('task-notification') ? parseJsonObject(line) : null
   const content = asRecord(record?.message)?.content
-  // A notification that also settles a waiting call keeps its results instead.
+  // One row per record: a notification that also settles a waiting call keeps its results instead.
   if (
     !record ||
     !isClaudeTaskNotificationTurnStart(record) ||
     (Array.isArray(content) && content.some(isClaudeToolResultContent))
   ) {
-    return decodeClaudeTranscriptLine(line, fallbackId, onReasoning)
+    return decodeClaudeTranscriptRows(line, fallbackId)
   }
   return {
     id: extractString(record.uuid) ?? fallbackId,

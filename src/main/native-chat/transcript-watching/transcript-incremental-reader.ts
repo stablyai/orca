@@ -2,13 +2,10 @@ import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
 } from '../../../shared/native-chat/native-chat-types'
+import { nativeChatDecodedMessages } from '../transcript-decoding/transcript-decoded-line'
 import { transcriptFallbackId } from '../transcript-streaming/transcript-fallback-id'
 import { extendTranscriptBoundary } from './transcript-file-version'
-import {
-  decodeTranscriptRecord,
-  inTranscriptFileOrder,
-  transcriptRecordRows
-} from '../transcript-streaming/transcript-file-order'
+import { inTranscriptFileOrder } from '../transcript-streaming/transcript-file-order'
 import {
   MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES,
   type NativeChatLineDecoder
@@ -137,19 +134,18 @@ export async function readIncrementalTranscriptMessages(
     if (lifecycle) {
       onLifecycle?.(lifecycle)
     }
-    const { message, reasoning } = decodeTranscriptRecord(decode, line, fallbackId)
-    if (!message) {
-      return
-    }
-    const ordered = inTranscriptFileOrder(
-      message,
-      state.latestTimestamp,
-      sourceOrder ? state.pendingStart : undefined
-    )
-    state.latestTimestamp = ordered.latest
-    messages.push(...transcriptRecordRows(ordered.message, reasoning))
-    if (onBatch && messages.length >= APPEND_BATCH_MESSAGE_LIMIT) {
-      onBatch(messages.splice(0))
+    for (const [index, message] of nativeChatDecodedMessages(decode(line, fallbackId)).entries()) {
+      const ordered = inTranscriptFileOrder(
+        message,
+        state.latestTimestamp,
+        sourceOrder ? state.pendingStart : undefined,
+        sourceOrder ? index : undefined
+      )
+      state.latestTimestamp = ordered.latest
+      messages.push(ordered.message)
+      if (onBatch && messages.length >= APPEND_BATCH_MESSAGE_LIMIT) {
+        onBatch(messages.splice(0))
+      }
     }
   }
 }

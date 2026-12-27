@@ -29,6 +29,18 @@ export type RemoteInstallTransport = {
   ): Promise<void>
 }
 
+/**
+ * The transport will start no command now: a no-boot WSL connect whose distro stopped (its stop
+ * fence), or a cancelled operation. Retrying only spins, so lock waits and probes stop at once.
+ */
+export function isRemoteTransportRefusal(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === 'AbortError' ||
+      ('transportRefused' in error && error.transportRefused === true))
+  )
+}
+
 export function combineInstallSignals(
   operation?: AbortSignal,
   signal?: AbortSignal

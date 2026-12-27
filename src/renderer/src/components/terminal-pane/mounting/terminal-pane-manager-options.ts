@@ -26,7 +26,7 @@ import { buildTerminalKeyboardProtocolOptions } from '@/lib/pane-manager/termina
 import { resolvePaneKeyboardProtocolAgent } from '../input/keyboard/terminal-keyboard-protocol-pane-agent'
 import { UNRESOLVED_OWNER_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
-import { acquireWebviewsDragPassthrough } from '../../browser-pane/host-guest/drag/webview-drag-passthrough'
+import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag-passthrough'
 import { handleTerminalWebLinkClick } from '../links/http/terminal-web-link-click'
 import { createTerminalPaneCreatedHandler } from './terminal-pane-created-handler'
 import { createTerminalPaneClosedHandler } from './terminal-pane-closed-handler'
@@ -35,10 +35,12 @@ import {
   reportActiveRendererPtyForPane,
   syncPaneOutputCadences
 } from '../pty-transport/renderer-active-pty'
-import { resolveTerminalLayoutActiveLeafId } from '../layout/ownership/terminal-layout-active-leaf'
+import {
+  hasPendingPaneStart,
+  resolveTerminalLayoutActiveLeafId
+} from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-context'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { layoutOwnerPaneGestures } from '../layout/ownership/terminal-pane-layout-owner-gestures'
 
 export function createTerminalPaneManagerOptions(
@@ -54,8 +56,7 @@ export function createTerminalPaneManagerOptions(
     panePtyBindingsRef,
     isVisibleRef,
     requestOpenLinksInAppPreference,
-    resolveExternalPaneDropTarget,
-    onExternalPaneDrop
+    beginExternalPaneDrag
   } = deps
   return {
     onPaneCreated: createTerminalPaneCreatedHandler(context),
@@ -64,9 +65,14 @@ export function createTerminalPaneManagerOptions(
     onPaneActivation: (leafId, interaction, changed) =>
       noteBotThreadPaneActivation(tabId, leafId, interaction, changed),
     onActivePaneChange: (pane, interaction) => {
-      const layout = useAppStore.getState().terminalLayoutsByTabId[tabId]
+      const state = useAppStore.getState()
+      const layout = state.terminalLayoutsByTabId[tabId]
       const ptyIdsByLeafId = layout?.ptyIdsByLeafId ?? {}
-      if (Object.keys(ptyIdsByLeafId).length > 0 && !ptyIdsByLeafId[pane.leafId]) {
+      if (
+        Object.keys(ptyIdsByLeafId).length > 0 &&
+        !ptyIdsByLeafId[pane.leafId] &&
+        !hasPendingPaneStart(state.terminalPaneStartsByPaneKey, tabId, pane.leafId)
+      ) {
         const fallbackLeafId = resolveTerminalLayoutActiveLeafId({
           root: layout?.root,
           activeLeafId: pane.leafId,
@@ -100,13 +106,15 @@ export function createTerminalPaneManagerOptions(
         context.deps.updateTabTitle(tabId, paneTitle)
       }
     },
+    restructureWhileUnzoomed: context.deps.restructureWhileUnzoomed,
+    onHostPaneReorder: context.syncPaneLayoutRevision,
     onLayoutChanged: () => {
       scheduleRuntimeGraphSync()
       context.deps.syncExpandedLayout()
       context.syncCanExpandState()
       context.syncPaneCount()
       context.syncPaneLayoutRevision()
-      context.queueResizeAll(false)
+      context.queueResizeAll()
       if (context.shouldPersistLayout()) {
         context.deps.persistLayoutSnapshot()
       }
@@ -120,16 +128,13 @@ export function createTerminalPaneManagerOptions(
       context.releaseWebviewDragPassthrough.current?.()
       context.releaseWebviewDragPassthrough.current = null
     },
-    resolveExternalPaneDropTarget,
-    onExternalPaneDrop,
-    ...(ORCA_LAYOUT_OWNER_IS_MAIN
-      ? layoutOwnerPaneGestures({
-          worktreeId,
-          tabId,
-          managerRef,
-          shouldPersistLayout: context.shouldPersistLayout
-        })
-      : {}),
+    beginExternalPaneDrag,
+    ...layoutOwnerPaneGestures({
+      worktreeId,
+      tabId,
+      managerRef,
+      shouldPersistLayout: context.shouldPersistLayout
+    }),
     terminalLigaturesEnabled: () =>
       resolveTerminalLigaturesEnabled(
         settingsRef.current?.terminalLigatures,

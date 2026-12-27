@@ -1,6 +1,9 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '../../../../shared/shell/launch/environment-overlay'
 
 // Strip inherited account pins so only the session record selects the Keychain identity.
 export function withoutInheritedClaudeConfigDir(
@@ -48,4 +51,16 @@ export function claudeConfigDirEnvPatch(
     return {}
   }
   return { CLAUDE_CONFIG_DIR: resolved }
+}
+
+/** Pin `accountHome` onto `env`, replacing any differently cased alias on Windows. */
+export function withClaudeConfigDirEnv(
+  env: Readonly<Record<string, string>> | undefined,
+  accountHome: string,
+  platform: NodeJS.Platform = process.platform
+): Record<string, string> {
+  const { CLAUDE_CONFIG_DIR } = claudeConfigDirEnvPatch(accountHome, { env, platform })
+  return CLAUDE_CONFIG_DIR
+    ? overlayEnvironmentVariables(env ?? {}, { CLAUDE_CONFIG_DIR }, platform)
+    : { ...env }
 }

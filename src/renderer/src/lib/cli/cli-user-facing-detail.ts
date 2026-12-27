@@ -27,6 +27,11 @@ const KNOWN_CLI_DETAILS: {
     fallback: 'CLI registration is unavailable on this build.'
   },
   {
+    test: 'CLI registration is managed on the Orca server, not in the web browser.',
+    key: 'auto.web.preloadApi.cliManagedOnServer',
+    fallback: 'CLI registration is managed on the Orca server, not in the web browser.'
+  },
+  {
     test: 'WSL CLI registration is unavailable.',
     key: 'auto.lib.cli.detail.wslRegistrationUnavailable',
     fallback: 'WSL CLI registration is unavailable.'
@@ -129,11 +134,36 @@ const KNOWN_CLI_DETAILS: {
     key: 'auto.lib.cli.detail.unreadableSymlink',
     fallback: '{{path}} cannot be read. Register again to repair it.',
     vars: (match) => ({ path: match?.[1] ?? 'orca' })
+  },
+  {
+    test: /^(.+) does not point to the current Orca AppImage payload\.?$/,
+    key: 'auto.lib.cli.detail.appImagePayloadStale',
+    fallback: '{{commandPath}} does not point to the current Orca AppImage payload.',
+    vars: (match) => ({ commandPath: match?.[1] ?? 'orca' })
+  },
+  {
+    test: /^(.+) is no longer an installed WSL distro, so nothing is registered in it\.?$/,
+    key: 'auto.lib.cli.detail.wslDistroRemoved',
+    fallback: '{{distro}} is no longer an installed WSL distro, so nothing is registered in it.',
+    vars: (match) => ({ distro: match?.[1] ?? '' })
+  },
+  {
+    test: /^WSL \((.+)\) did not respond in time\. It may still be starting; refresh to try again\.?$/,
+    key: 'auto.lib.cli.detail.wslNotResponding',
+    fallback:
+      'WSL ({{distro}}) did not respond in time. It may still be starting; refresh to try again.',
+    vars: (match) => ({ distro: match?.[1] ?? '' })
+  },
+  {
+    test: /^WSL \((.+)\) did not respond in time\. It may still be starting; try again\.?$/,
+    key: 'auto.lib.cli.detail.wslNotRespondingRetry',
+    fallback: 'WSL ({{distro}}) did not respond in time. It may still be starting; try again.',
+    vars: (match) => ({ distro: match?.[1] ?? '' })
   }
 ]
 
 function stripElectronInvokePrefix(raw: string): string {
-  const match = raw.match(/Error invoking remote method '[^']+': Error:\s*(.+)$/s)
+  const match = raw.match(/Error invoking remote method '[^']+': [A-Za-z_$][\w$]*:\s*(.+)$/s)
   return match?.[1]?.trim() || raw
 }
 

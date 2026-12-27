@@ -1,4 +1,14 @@
+import { parseEnv } from 'node:util'
+import { join } from 'node:path'
+import { parse as parseToml } from 'smol-toml'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { MAX_AGENT_STATE_FILE_BYTES } from '../../configuration/agent-state-file-reader'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { isCodexSubscriptionAuth } from '../../../codex-accounts/credentials/codex-account-identity'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { isFastServiceTier } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 
 // Bound config reads so a slow app-server cannot hold the model listing.
@@ -9,7 +19,67 @@ type CodexConfiguredLaunchDefaults = {
   effort: string | null
   personality?: string
   serviceTier?: string
+  hostCredentials?: boolean
   authCredentialStore?: string
+  usesLocalModelCatalog?: true
+}
+
+const workloadMarkers = [
+  'OPENAI_FEDERATION_RULE_ID',
+  'OPENAI_IDENTITY_TOKEN_FILE',
+  'OPENAI_IDENTITY_TOKEN_SOURCE',
+  'OPENAI_SPIFFE_AUDIENCE',
+  'OPENAI_SPIFFE_ID'
+]
+
+export function codexEnvironmentOverridesLogin(env: NodeJS.ProcessEnv): boolean {
+  return (
+    Boolean(readEnvironmentVariable(env, 'CODEX_ACCESS_TOKEN')?.trim()) ||
+    workloadMarkers.some((key) => readEnvironmentVariable(env, key) !== undefined)
+  )
+}
+
+function hostProvider(provider: unknown, store: unknown): boolean {
+  return (provider == null || provider === 'openai') && store === 'file'
+}
+
+export async function readCodexHomeFile(home: string, name: string): Promise<string> {
+  try {
+    const file = await readNodeFileWithinLimit(join(home, name), MAX_AGENT_STATE_FILE_BYTES, {
+      regularFileOnly: true
+    })
+    return file.buffer.toString('utf8')
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return ''
+    }
+    throw error
+  }
+}
+
+// Both homes can supply settings during two-way sync. Only the launch home supplies .env.
+export async function codexUsesHostCredentials(
+  home: string,
+  env: NodeJS.ProcessEnv
+): Promise<boolean> {
+  try {
+    if (
+      codexEnvironmentOverridesLogin(env) ||
+      codexEnvironmentOverridesLogin(parseEnv(await readCodexHomeFile(home, '.env')))
+    ) {
+      return false
+    }
+    for (const path of new Set([home, getSystemCodexHomePath()])) {
+      const config = parseToml(await readCodexHomeFile(path, 'config.toml'))
+      if (!hostProvider(config.model_provider, config.cli_auth_credentials_store ?? 'file')) {
+        return false
+      }
+    }
+    const login = await readCodexHomeFile(home, 'auth.json')
+    return !login || isCodexSubscriptionAuth(JSON.parse(login))
+  } catch {
+    return false
+  }
 }
 
 function configuredText(value: unknown): string | null {
@@ -48,10 +118,17 @@ export async function readCodexConfiguredLaunchDefaults(
       'cli_auth_credentials_store' in config
         ? configuredText(config.cli_auth_credentials_store)
         : null
+    const modelCatalogJson =
+      'model_catalog_json' in config ? configuredText(config.model_catalog_json) : null
     return {
+      hostCredentials:
+        'model_provider' in config &&
+        'cli_auth_credentials_store' in config &&
+        hostProvider(config.model_provider, config.cli_auth_credentials_store ?? 'file'),
       ...(personality ? { personality } : {}),
       ...(serviceTier ? { serviceTier } : {}),
       ...(authCredentialStore ? { authCredentialStore } : {}),
+      ...(modelCatalogJson ? { usesLocalModelCatalog: true as const } : {}),
       model: 'model' in config ? configuredText(config.model) : null,
       effort:
         'model_reasoning_effort' in config ? configuredText(config.model_reasoning_effort) : null
@@ -72,13 +149,30 @@ export function applyCodexConfiguredLaunchDefaults(
     : undefined
   if (configured?.model && !configuredModel) {
     // Codex runs a configured model the listing omits, so no listed row is what a launch runs.
-    return models.map((model) => ({ ...model, isDefault: false }))
+    return models.map(({ defaultFastMode: _priorFast, ...model }) => ({
+      ...model,
+      isDefault: false
+    }))
   }
   const defaultModel = configuredModel ?? models.find((model) => model.isDefault)
   const effort = configured?.effort ?? null
   const defaultEffort =
     effort && defaultModel?.efforts.some((choice) => choice.value === effort) ? effort : null
-  if (!configuredModel && !defaultEffort) {
+  const configuredTier = configured?.serviceTier ?? null
+  const defaultFast =
+    configuredTier !== null &&
+    (defaultModel?.serviceTiers?.some(
+      (tier) =>
+        isFastServiceTier(tier) &&
+        (tier.value === configuredTier ||
+          configuredTier === 'priority' ||
+          configuredTier === 'fast')
+    ) === true ||
+      ((configuredTier === 'priority' || configuredTier === 'fast') &&
+        defaultModel?.supportsFastMode === true))
+  const clearFast =
+    configured !== null && !defaultFast && models.some((model) => model.defaultFastMode)
+  if (!configuredModel && !defaultEffort && !defaultFast && !clearFast) {
     return effort && defaultModel
       ? models.map((model) =>
           model === defaultModel ? { ...model, declaredDefaultEffort: null } : model
@@ -87,8 +181,15 @@ export function applyCodexConfiguredLaunchDefaults(
   }
   return models.map((model) => {
     const isDefault = model === defaultModel
+    const { defaultFastMode: _priorFast, ...base } = model
+    const fast = isDefault && defaultFast ? { defaultFastMode: true as const } : {}
     return isDefault && defaultEffort
-      ? { ...model, isDefault, defaultEffort, declaredDefaultEffort: defaultEffort }
-      : { ...model, isDefault, ...(isDefault && effort ? { declaredDefaultEffort: null } : {}) }
+      ? { ...base, isDefault, defaultEffort, declaredDefaultEffort: defaultEffort, ...fast }
+      : {
+          ...base,
+          isDefault,
+          ...(isDefault && effort ? { declaredDefaultEffort: null } : {}),
+          ...fast
+        }
   })
 }

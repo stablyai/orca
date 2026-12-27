@@ -7,14 +7,12 @@ import {
   type NativeChatBlock,
   type NativeChatMessage
 } from '../native-chat-types'
+import { isAskWrittenInProse } from '../input/questions/native-chat-ask-row'
 import { isKnownHarnessInjectedUserTurnText } from '../../agent-session/journal/harness-injected-user-turns'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import { isTaskListProviderFrame } from '../input/task-lists/native-chat-task-list-frames'
 import { isWordlessProviderFrameMessage } from '../transcript/notices/native-chat-provider-frame-summary'
-import {
-  NATIVE_CHAT_NARRATION_TOOLS_SUFFIX,
-  nativeChatNarrationKind
-} from '../transcript/row-content/native-chat-narration'
+import { isNativeChatNarration } from '../transcript/row-content/native-chat-narration'
 import {
   FoldedToolResultSources,
   type NativeChatOrphanOrigin
@@ -88,6 +86,11 @@ export type NativeChatToolFoldKind =
   | 'pass'
   | 'boundary'
 
+export type NativeChatToolFoldKinds = Pick<
+  ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>,
+  'get'
+>
+
 export function nativeChatToolFoldKind(message: NativeChatMessage): NativeChatToolFoldKind {
   if (message.unpairedToolResults) {
     return 'orphan'
@@ -99,7 +102,8 @@ export function nativeChatToolFoldKind(message: NativeChatMessage): NativeChatTo
     return 'tool'
   }
   if (message.role === 'assistant') {
-    return 'assistant'
+    // Like a thought, narration heads no run, so the calls after it fold on their own.
+    return isNativeChatNarration(message.blocks) ? 'boundary' : 'assistant'
   }
   return isSubagentRosterMessage(message) ||
     isBackgroundTaskMessage(message) ||
@@ -113,7 +117,7 @@ export function nativeChatToolFoldKind(message: NativeChatMessage): NativeChatTo
 export function foldToolMessages(
   messages: readonly NativeChatMessage[],
   allocatedIds?: ReadonlySet<string>,
-  kinds?: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>,
+  kinds?: NativeChatToolFoldKinds,
   recordOrphan?: (origin: NativeChatOrphanOrigin) => void
 ): NativeChatMessage[] {
   const output: NativeChatMessage[] = []
@@ -165,7 +169,7 @@ export function foldToolMessages(
       continue
     }
     output.push(message)
-    if (message.role === 'assistant') {
+    if (message.role === 'assistant' && kind !== 'boundary') {
       mutableAssistantIndex = output.length - 1
       clonedAssistantIndex = -1
     } else if (kind !== 'pass') {
@@ -173,43 +177,34 @@ export function foldToolMessages(
       clonedAssistantIndex = -1
     }
   }
-  return sources.project(output).flatMap((message) => {
-    if (message.role !== 'assistant' || !nativeChatNarrationKind(message.blocks)) {
-      return [message]
-    }
-    const { prose, tools } = splitNativeChatBlocks(message.blocks)
-    if (tools.length === 0) {
-      return [message]
-    }
-    // Pair results before detaching work so narration does not keep whole runs visible.
-    const { foldedJournalPosition, ...narration } = message
-    return [
-      { ...narration, blocks: prose },
-      {
-        id: `${message.id}${NATIVE_CHAT_NARRATION_TOOLS_SUFFIX}`,
-        role: 'assistant',
-        timestamp: message.timestamp,
-        source: message.source,
-        journalPosition: message.journalPosition,
-        foldedJournalPosition,
-        blocks: tools
-      }
-    ]
-  })
+  return sources.project(output)
 }
 
 export function splitNativeChatBlocks(blocks: readonly NativeChatBlock[]): {
   prose: NativeChatBlock[]
   tools: NativeChatBlock[]
 } {
-  const prose: NativeChatBlock[] = []
-  const tools: NativeChatBlock[] = []
-  for (const block of blocks) {
-    if (isToolCallBlock(block) || isToolResultBlock(block)) {
-      tools.push(block)
-    } else {
-      prose.push(block)
+  let prose: NativeChatBlock[]
+  let tools: NativeChatBlock[]
+  if (blocks.length === 1) {
+    const block = blocks[0]!
+    const tool = isToolCallBlock(block) || isToolResultBlock(block)
+    prose = tool ? [] : [block]
+    tools = tool ? [block] : []
+  } else {
+    prose = []
+    tools = []
+    for (let i = 0; i < blocks.length; i++) {
+      const block = blocks[i]!
+      if (isToolCallBlock(block) || isToolResultBlock(block)) {
+        tools.push(block)
+      } else {
+        prose.push(block)
+      }
     }
   }
-  return { prose, tools }
+  return {
+    prose,
+    tools: tools.filter((block) => !isAskWrittenInProse(block, blocks))
+  }
 }

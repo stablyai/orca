@@ -46,30 +46,32 @@ function jsonl(record: object): string {
   return `${JSON.stringify(record)}\n`
 }
 
-it('retains reasoning and narration in one worker row on both sides of the cursor', async () => {
+it('keeps narration, reasoning and the answer of one record on both sides of the cursor', async () => {
   const { args, replyOffset, endOffset } = await transcript([narration, reasoning, answer])
   const expected = {
     ok: true,
     nextOffset: endOffset,
     messages: [
       {
-        id: 'reply',
         role: 'assistant',
         blocks: [
           {
             type: 'text',
             text: 'Check the setup script in your terminal.',
             presentation: 'narration'
-          },
-          { type: 'text', text: 'Inspect prerequisites before proceeding.' },
-          { type: 'text', text: 'The environment is ready.' }
+          }
         ]
-      }
+      },
+      {
+        role: 'reasoning',
+        blocks: [{ type: 'text', text: 'Inspect prerequisites before proceeding.' }]
+      },
+      { role: 'assistant', blocks: [{ type: 'text', text: 'The environment is ready.' }] }
     ]
   }
   expect(await readWorkerTranscript(args)).toMatchObject({
     ...expected,
-    turn: { state: 'completed', replyIndex: 0 }
+    turn: { state: 'completed', replyIndex: 2 }
   })
   const first = await readWorkerTranscript({ ...args, offset: 0 })
   expect(first).toMatchObject({ ok: true, nextOffset: replyOffset, limited: true })

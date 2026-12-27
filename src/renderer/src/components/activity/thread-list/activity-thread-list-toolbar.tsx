@@ -13,7 +13,6 @@ import { Toggle } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import './activity-thread-controls'
 import { ActivityThreadOptionsMenu } from './activity-thread-options-menu'
 import type {
   ActivityGroupBy,
@@ -82,6 +81,7 @@ export function ActivityThreadListToolbar({
                   'auto.components.activity.ActivityPrototypePage.795cbf26e2',
                   'Filter...'
                 )}
+                aria-label={t('auto.components.activity.ActivityPrototypePage.search', 'Search')}
                 className={cn(
                   'h-7 w-full pl-6 text-[11px] shadow-none focus-visible:ring-0',
                   query ? 'pr-6' : ''

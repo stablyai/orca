@@ -1,21 +1,24 @@
+import { adoptResolvedGitGraphRefs, gitGraphFilterFor } from './git-graph-filter-state'
 import type { GitGraphHistoryView } from './git-graph-history-view'
 import { GitGraphCommitActionsController } from './git-graph-commit-actions-controller'
-import { gitGraphOwnerKey, switchGitGraphWorkspace } from './git-graph-workspace-navigation'
+import {
+  gitGraphHeadsKey,
+  gitGraphOwnerKey,
+  switchGitGraphWorkspace
+} from './git-graph-workspace-navigation'
 import { createStore } from 'zustand/vanilla'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { gitGraphScope, gitGraphScopeInputs } from '@/lib/source-control/graph/git-graph-tab'
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import { translate } from '@/i18n/i18n'
+import { readGitCommandFailureMessage } from '@/components/right-sidebar/source-control/commit/git-command-failure-message'
 import type {
   GitHistoryRefs,
   GitHistoryResult
 } from '../../../../../shared/git/history/git-history-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-
-const filterFor = (worktreeId: string) =>
-  useAppStore.getState().gitGraphFiltersByWorktree?.[worktreeId] ?? 'all'
 
 export class GitGraphHistoryController {
   readonly actions = new GitGraphCommitActionsController(this)
@@ -32,6 +35,7 @@ export class GitGraphHistoryController {
   graphWidth = 132
   private scope: ReturnType<typeof gitGraphScope>
   private filter: GitHistoryRefs
+  private headsKey: string
   executionHostId: ExecutionHostId | undefined
   private navigation = 0
   private generation = 0
@@ -50,7 +54,8 @@ export class GitGraphHistoryController {
       gitGraphScope(worktreeId, state)?.route.executionHostId ??
       undefined
     this.scope = gitGraphScope(worktreeId, state, this.executionHostId)
-    this.filter = filterFor(worktreeId)
+    this.filter = gitGraphFilterFor(worktreeId)
+    this.headsKey = gitGraphHeadsKey(this.scope, state)
   }
 
   attach(): () => void {
@@ -70,9 +75,6 @@ export class GitGraphHistoryController {
       window.addEventListener(GIT_GRAPH_REFRESH_EVENT, this.onRefresh)
     }
     this.synchronize()
-    if (this.dirty) {
-      void this.retrieve(false, this.initial)
-    }
     return () => {
       this.visible--
     }
@@ -84,11 +86,18 @@ export class GitGraphHistoryController {
     this.executionHostId =
       file?.operationProvenance?.generation.route.executionHostId ?? this.executionHostId
     const scope = gitGraphScope(this.worktreeId, state, this.executionHostId)
-    const filter = filterFor(this.worktreeId)
+    const filter = gitGraphFilterFor(this.worktreeId)
+    const headsKey = gitGraphHeadsKey(scope, state)
+    if (headsKey !== this.headsKey) {
+      this.headsKey = headsKey
+      this.dirty = true
+    }
     if (
       gitGraphOwnerKey(scope) === gitGraphOwnerKey(this.scope) &&
       (filter === this.filter || JSON.stringify(filter) === JSON.stringify(this.filter))
     ) {
+      // Unlike invalidate(), keeps the generation: a background commit must not drop the user's pending action or page.
+      this.retrieveIfDirty()
       return
     }
     this.actions.cancel()
@@ -103,7 +112,11 @@ export class GitGraphHistoryController {
     this.generation++
     this.pending = undefined
     this.dirty = true
-    if (this.visible) {
+    this.retrieveIfDirty()
+  }
+
+  private retrieveIfDirty(): void {
+    if (this.dirty && this.visible && !this.pending) {
       void this.retrieve(false, this.initial)
     }
   }
@@ -197,7 +210,8 @@ export class GitGraphHistoryController {
     const filter = this.filter
     const current = () => !this.disposed && generation === this.generation
     this.initial = false
-    this.dirty = false
+    // A next page doesn't reload the first one, where new commits show.
+    this.dirty &&= append
     this.view.setState({ loading: true, error: undefined })
     const run = async (): Promise<GitHistoryResult | undefined> => {
       let accumulated = append ? previous : undefined
@@ -261,9 +275,8 @@ export class GitGraphHistoryController {
         } while (current())
       } catch (cause) {
         error =
-          cause instanceof Error
-            ? cause.message
-            : translate('gitGraph.loadFailed', 'Failed to load Git history')
+          readGitCommandFailureMessage(cause) ??
+          translate('gitGraph.loadFailed', 'Failed to load Git history')
       }
       if (!current()) {
         return undefined
@@ -287,25 +300,15 @@ export class GitGraphHistoryController {
         selectedId,
         ...(selectionGone ? { revealId: selectedId } : {})
       })
-      if (
-        Array.isArray(filter) &&
-        result?.resolvedRefs &&
-        JSON.stringify(filter) !== JSON.stringify(result.resolvedRefs)
-      ) {
-        const refs = result.resolvedRefs
-        useAppStore.setState((state) => ({
-          gitGraphFiltersByWorktree: {
-            ...state.gitGraphFiltersByWorktree,
-            [this.worktreeId]: refs.length ? refs : 'head'
-          }
-        }))
-      }
+      adoptResolvedGitGraphRefs(this.worktreeId, filter, result)
       return result
     }
     const pending = run().finally(() => {
       if (this.pending === pending) {
         this.pending = undefined
       }
+      // Heads that moved during this load coalesce into one more.
+      this.retrieveIfDirty()
     })
     this.pending = pending
     return pending

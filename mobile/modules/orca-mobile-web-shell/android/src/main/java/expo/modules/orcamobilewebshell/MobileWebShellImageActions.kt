@@ -23,33 +23,47 @@ internal fun presentImageShareSheet(activity: Activity, uri: Uri, mime: String) 
   activity.startActivity(Intent.createChooser(send, null))
 }
 
-/** Copies the image into Pictures/Orca. MediaStore needs no permission for this from Android 10; older versions would need storage access Orca does not ask for. */
+/** Copies the image into Pictures/Orca, or a video into Movies/Orca. MediaStore needs no permission for this from Android 10; older versions would need storage access Orca does not ask for. */
 internal fun saveImageToGallery(context: Context, uri: Uri, mime: String) {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-    throw CodedException("native_verb_failed", "Saving images needs Android 10 or later", null)
+    throw CodedException("native_verb_failed", "Saving to the gallery needs Android 10 or later", null)
   }
+  val isVideo = mime.startsWith("video/")
   val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
   val name = "Orca ${System.currentTimeMillis()}" + (extension?.let { ".$it" } ?: "")
   val resolver = context.contentResolver
   val pending = ContentValues().apply {
     put(MediaStore.MediaColumns.DISPLAY_NAME, name)
     put(MediaStore.MediaColumns.MIME_TYPE, mime)
-    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Orca")
+    put(
+      MediaStore.MediaColumns.RELATIVE_PATH,
+      "${if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES}/Orca"
+    )
     put(MediaStore.MediaColumns.IS_PENDING, 1)
   }
   val target = resolver.insert(
-    MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+    if (isVideo) {
+      MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    } else {
+      MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    },
     pending
-  ) ?: throw CodedException("native_verb_failed", "The gallery refused the image", null)
+  ) ?: throw CodedException("native_verb_failed", "The gallery refused the file", null)
   try {
-    val input = resolver.openInputStream(uri) ?: throw IllegalStateException("the image file is gone")
+    val input = resolver.openInputStream(uri) ?: throw IllegalStateException("the staged file is gone")
     input.use { source ->
       val output = resolver.openOutputStream(target) ?: throw IllegalStateException("the gallery entry is not writable")
       output.use { source.copyTo(it) }
     }
-    resolver.update(target, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+    val published = resolver.update(
+      target,
+      ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+      null,
+      null
+    )
+    check(published == 1) { "the gallery entry was not published" }
   } catch (error: Exception) {
     resolver.delete(target, null, null)
-    throw CodedException("native_verb_failed", "Could not save the image", error)
+    throw CodedException("native_verb_failed", "Could not save to the gallery", error)
   }
 }

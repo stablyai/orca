@@ -1,5 +1,9 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
-import { getOptionalStringFlag, getPresentStringFlag } from '../../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
+  getPresentStringFlag
+} from '../../arguments/flags'
 import { printResult } from '../../output/command-result-output'
 import { renderCommand } from '../recovery/orchestration-mutation-recovery'
 import { RuntimeClientError } from '../../runtime/connection/types'
@@ -32,7 +36,7 @@ async function runtimeLacksAskAtOnce(client: RuntimeClient): Promise<boolean> {
 }
 
 export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
-  'orchestration ask': async ({ flags, client, cwd, json }) => {
+  'orchestration ask': async ({ flags, client, json }) => {
     const parsedTimeoutMs = getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms')
     if (parsedTimeoutMs !== undefined && parsedTimeoutMs > ORCHESTRATION_ASK_MAX_TIMEOUT_MS) {
       throw new RuntimeClientError(
@@ -43,8 +47,9 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
     const timeoutMs = clampOrchestrationAskTimeoutMs(parsedTimeoutMs)
     // An empty --to must not fall back to the coordinator while the caller named another run.
     const toFlag = getPresentStringFlag(flags, 'to')
-    const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
-    const question = getOptionalStringFlag(flags, 'question')
+    const from = await resolveOrchestrationTerminalHandle(flags, client, 'from')
+    // A whitespace-only question passes the server's presence check and would deliver a blank question.
+    const question = getPresentNonBlankStringFlag(flags, 'question')
     const resume = getOptionalStringFlag(flags, 'resume')
     if ((question ? 1 : 0) + (resume ? 1 : 0) !== 1) {
       throw new RuntimeClientError(

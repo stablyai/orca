@@ -13,6 +13,7 @@ export const HostedReviewForBranch = lazyZodSchema(() =>
   z.object({
     repo: requiredString('Missing repo selector'),
     branch: requiredString('Missing branch'),
+    taskFolderWorktreeId: z.string().min(1).optional(),
     force: z.boolean().optional(),
     userRefresh: z.boolean().optional(),
     reportReadOutcome: z.boolean().optional(),
@@ -25,7 +26,9 @@ export const HostedReviewForBranch = lazyZodSchema(() =>
     linkedGitLabMR: z.number().int().positive().nullable().optional(),
     linkedBitbucketPR: z.number().int().positive().nullable().optional(),
     linkedAzureDevOpsPR: z.number().int().positive().nullable().optional(),
-    linkedGiteaPR: z.number().int().positive().nullable().optional()
+    linkedGiteaPR: z.number().int().positive().nullable().optional(),
+    /** A user's Refresh, which may start a stopped WSL distro; older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 

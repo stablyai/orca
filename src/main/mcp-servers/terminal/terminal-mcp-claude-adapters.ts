@@ -10,7 +10,7 @@ import {
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import { getCachedWslHome } from '../../wsl/discovery/wsl-home-cache'
-import { claudeServerConfig } from '../../bots/bot-tools-claude'
+import { claudeServerConfigs } from '../../bots/tools/bot-tools-claude'
 import { forgetClaudeNeedsAuth } from '../../claude/configuration/claude-needs-auth-cache'
 import {
   claudeRefusesMcpConfig,
@@ -163,14 +163,19 @@ async function deliverToClaude(
     return skip('Claude Code’s organization settings refuse --mcp-config', true)
   }
   const platform = platformOf(launch)
-  const mcpServers = Object.fromEntries(
-    launch.servers.map((server) => [server.name, claudeServerConfig(server, platform)])
-  )
+  const mcpServers = await claudeServerConfigs(launch.servers, platform)
   const path = await launchFilePath(launch, 'claude', { mcpServers })
   // One token: --mcp-config takes every value after it, so a prompt after it would be read as one.
+  // After the launch's own options: Claude Code can refuse an option after a userData path (#69344).
   const command =
     path &&
-    withArgs(launch, adapter.executables, [`--mcp-config=${path}`], adapter.launcher?.subcommand)
+    withArgs(
+      launch,
+      adapter.executables,
+      [`--mcp-config=${path}`],
+      adapter.launcher?.subcommand,
+      'claude'
+    )
   if (!command) {
     return skip(NOT_PLAIN)
   }

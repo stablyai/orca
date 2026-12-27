@@ -1,6 +1,7 @@
 import type {
   NativeChatBlock,
   NativeChatImageRefBlock,
+  NativeChatMessage,
   NativeChatToolResultBlock
 } from '../../../shared/native-chat/native-chat-types'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
@@ -19,7 +20,7 @@ function contentString(value: unknown): string | null {
 }
 
 /** Keeps a text block's first-line indent; its edge blank lines would land in copied text. */
-function blockText(value: unknown): string | null {
+export function blockText(value: unknown): string | null {
   if (typeof value !== 'string') {
     return null
   }
@@ -27,7 +28,13 @@ function blockText(value: unknown): string | null {
   if (lead === value.length) {
     return null
   }
-  return (lead ? value.slice(value.lastIndexOf('\n', lead) + 1) : value).trimEnd()
+  const lineBreak = Math.max(
+    value.lastIndexOf('\n', lead),
+    value.lastIndexOf('\r', lead),
+    value.lastIndexOf('\u2028', lead),
+    value.lastIndexOf('\u2029', lead)
+  )
+  return value.slice(lineBreak + 1).trimEnd()
 }
 
 export function toolResultOutput(value: unknown): string {
@@ -88,45 +95,35 @@ export function claudeContentBlocks(content: unknown): NativeChatBlock[] {
   return blocks
 }
 
-export function claudeNarratedContent(
-  content: unknown,
-  splitReasoning: boolean
-): { blocks: NativeChatBlock[]; reasoning: NativeChatBlock[] } | null {
-  if (!Array.isArray(content)) {
+/** A record holding narration as the rows a live turn journals it in; null when it holds none. */
+export function claudeNarratedRows(
+  content: unknown
+): Pick<NativeChatMessage, 'role' | 'blocks'>[] | null {
+  if (!Array.isArray(content) || !content.some((part) => isClaudeNarration(asRecord(part)))) {
     return null
   }
-  const narration = content.map((value) => {
-    const part = asRecord(value)
-    return isClaudeNarration(part) ? (blockText(part?.thinking) ?? blockText(part?.text)) : null
-  })
-  if (!narration.some((text) => text?.trim())) {
-    return null
-  }
-  const blocks: NativeChatBlock[] = []
-  const reasoning: NativeChatBlock[] = []
-  for (const [index, value] of content.entries()) {
-    const text = narration[index]
-    const type = asRecord(value)?.type
-    if (text) {
-      blocks.push(claudeNarrationBlock(text))
-    } else {
-      const target =
-        splitReasoning && (type === 'thinking' || type === 'redacted_thinking') ? reasoning : blocks
-      target.push(...claudeContentBlocks([value]))
+  const rows: { kind: 'narration' | 'reasoning' | 'work'; blocks: NativeChatBlock[] }[] = []
+  for (const part of content) {
+    const record = asRecord(part)
+    const kind = isClaudeNarration(record)
+      ? 'narration'
+      : record?.type === 'thinking'
+        ? 'reasoning'
+        : 'work'
+    const blocks = claudeContentBlocks([part]).map((block) =>
+      kind === 'narration' && block.type === 'text' ? claudeNarrationBlock(block.text) : block
+    )
+    const last = rows.at(-1)
+    if (last?.kind === kind) {
+      last.blocks.push(...blocks)
+    } else if (blocks.length > 0) {
+      rows.push({ kind, blocks })
     }
   }
-  return { blocks, reasoning }
-}
-
-/** Thinking and narration also decode to text blocks, but neither is a provider text reply. */
-export function claudeContentHasReplyText(content: unknown): boolean {
-  if (!Array.isArray(content)) {
-    return contentString(content) !== null
-  }
-  return content.some((part) => {
-    const block = asRecord(part)
-    return contentString(block?.type === 'text' ? block.text : part) !== null
-  })
+  return rows.map(({ kind, blocks }) => ({
+    role: kind === 'reasoning' ? 'reasoning' : 'assistant',
+    blocks
+  }))
 }
 
 function claudeContentBlock(record: Record<string, unknown>): NativeChatBlock | null {

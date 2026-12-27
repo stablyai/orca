@@ -2,7 +2,6 @@ import type { NativeChatSubagentState } from '../../../../shared/native-chat/nat
 import { readCodexSubagentAnnouncements, type CodexChildLaunch } from './codex-subagent-activity'
 import { codexChildTurnState, type CodexSubagentExecutions } from './codex-subagent-executions'
 import { readRecord } from '../../app-server/codex-item-field-readers'
-import '../items/codex-structured-item-translation'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 

@@ -1,6 +1,7 @@
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import { readAutomationRunReceipt } from './launch/automation-run-receipt'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
+import { automationRunFailure } from '../../shared/automations/history/automation-run-failure-copy'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { AutomationService } from './automation-service'
@@ -14,8 +15,9 @@ import {
   AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
   createRuntimeAutomationRunTerminalObserver
 } from './observation/runtime-terminal-run-observer'
+import { createRuntimeTerminalBlockedNotifier } from './observation/automation-run-owner-notice'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
-import { runtimeBotRunsNotLaunched } from '../bots/bot-could-not-finish'
+import { runtimeBotRunsNotLaunched } from '../bots/automations/bot-could-not-finish'
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
 import type { AutomationLaunch, AutomationLauncher } from './launch/automation-launch'
 import type { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
@@ -42,6 +44,7 @@ export function createRuntimeAutomationService(input: {
   /** Only server processes execute remote_host_service schedules. */
   allowRemoteHostScheduling: boolean
   isHostQuitting?: () => boolean
+  onTelemetryTick?: () => unknown
 }): AutomationService {
   const { store, runtime, claudeUsage, codexUsage } = input
   // Launch handles remain usable before pane-key lookup resolves.
@@ -129,15 +132,22 @@ export function createRuntimeAutomationService(input: {
       }
     }
   )
-  const observer = createRuntimeAutomationRunTerminalObserver(runtime, {
-    getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
-    getAcceptedReply: (paneKey, leadTurnKey) => runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
-    subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
-    agentCommandsForRun: (run) =>
-      automationAgentCommands(
-        store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
-      )
-  })
+  const observer = createRuntimeAutomationRunTerminalObserver(
+    runtime,
+    {
+      getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
+      getAcceptedReply: (paneKey, leadTurnKey) =>
+        runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
+      subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
+      awaitLimitSwitch: (paneKey, turnEndedAt) =>
+        runtime.parts.usageLimits.terminalUsageLimit.awaitLimitSwitch(paneKey, turnEndedAt),
+      agentCommandsForRun: (run) =>
+        automationAgentCommands(
+          store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
+        )
+    },
+    createRuntimeTerminalBlockedNotifier(runtime, () => store.listAutomations())
+  )
   const service = new AutomationService(store, {
     claudeUsage,
     codexUsage,
@@ -189,18 +199,14 @@ export function createRuntimeAutomationService(input: {
                     await import('./observation/self-sent-run-restart-recovery')
                   ).selfSentRunReceipt(runtime, run)
                 : null)
-            const agent =
-              tuiAgentDisplayName(
-                store.listAutomations().find((entry) => entry.id === run?.automationId)?.agentId ??
-                  'Agent'
-              ) ?? 'Agent'
+            const agent = tuiAgentDisplayName(automation?.agentId ?? 'Agent') ?? 'Agent'
             if (!receipt) {
               if (automation && bot) {
                 runtimeBotRunsNotLaunched(runtime)(automation)
               }
               return {
                 status: 'dispatch_failed',
-                error: `${agent} could not confirm this run after Orca restarted. Open its workspace before running again.`
+                ...automationRunFailure('agentUnconfirmedAfterRestart', { agent })
               }
             }
             const target =
@@ -217,52 +223,33 @@ export function createRuntimeAutomationService(input: {
                     terminalSessionId: null,
                     terminalPtyId: null
                   }
+            // The code travels with the English so readers can translate both the run and the result.
+            const failure = receipt.accepted
+              ? { error: null }
+              : automationRunFailure('agentCouldNotConfirmPromptOpenRun', { agent })
             run = await service.markDispatchResult({
               ...target,
               runId: run.id,
               status: receipt.accepted ? 'dispatched' : 'dispatch_failed',
-              error: receipt.accepted
-                ? null
-                : `${agent} could not confirm this run's prompt. Open the run before trying again.`
+              ...failure
             })
             if (!receipt.accepted) {
               if (automation && bot) {
                 runtimeBotRunsNotLaunched(runtime)(automation)
               }
-              return { status: 'dispatch_failed', error: run.error }
+              return { status: 'dispatch_failed', ...failure }
             }
             if (receipt.kind === 'terminal') {
               handle = receipt.launch.outcome.handle
             }
           }
           if (run.sessionKind === 'chat') {
-            try {
-              // A bot automation sends its own prompt; any other chat run is launched with a receipt.
-              const sentByRun = Boolean(
-                store.listAutomations().find((entry) => entry.id === run?.automationId)?.bot
-              )
-              const { observeAutomationChatRun } =
-                await import('./observation/runtime-chat-run-observer')
-              if (sentByRun) {
-                const recovery = await import('./observation/self-sent-run-restart-recovery')
-                await recovery.sendRunPromptKeptAtRestart(runtime, run, options.signal)
-              }
-              return await observeAutomationChatRun(runtime, run, options.signal, sentByRun)
-            } catch (error) {
-              if (options.signal.aborted) {
-                throw error
-              }
-              console.error('[automations] chat run observation failed:', error)
-              const agent =
-                tuiAgentDisplayName(
-                  store.listAutomations().find((entry) => entry.id === run?.automationId)
-                    ?.agentId ?? 'Agent'
-                ) ?? 'Agent'
-              return {
-                status: 'dispatch_failed',
-                error: `${agent} stopped reporting this run's result. Open the chat before running again.`
-              }
-            }
+            const automation = store
+              .listAutomations()
+              .find((entry) => entry.id === run?.automationId)
+            const { observeRuntimeAutomationChatRun } =
+              await import('./launch/automation-chat-session-reuse')
+            return await observeRuntimeAutomationChatRun(runtime, run, automation, options.signal)
           }
         }
         const observation = await observer.observeCompletion(handle, { ...options, run })
@@ -294,6 +281,16 @@ export function createRuntimeAutomationService(input: {
   service.wakeGate.settled = () => automationSystemSettled()
   runtime.setAutomationService(service)
   bindBotAutomations(service, store, runtime)
+  if (input.onTelemetryTick) {
+    const withTelemetry = (action: (() => void) | null) => () => {
+      action?.()
+      void Promise.resolve()
+        .then(input.onTelemetryTick)
+        .catch(() => {})
+    }
+    service.onTick = withTelemetry(service.onTick)
+    service.start = withTelemetry(service.start.bind(service))
+  }
   return service
 }
 

@@ -9,7 +9,8 @@ import {
   type BotMember,
   type BotSlackLink,
   type BotTelegramLink
-} from './bots/bot-record-schemas'
+} from './bots/core/bot-record-schemas'
+import { normalizeTelegramUsername } from './connector-bot-telegram-contract'
 
 export {
   BOT_HELD_BACK_AGENTS,
@@ -40,9 +41,7 @@ export {
   type BotNotifications,
   type BotSlackApp,
   type BotLinear,
-  type BotGitHub,
   type BotDiscordServer,
-  type BotTelegramBot,
   type BotLarkApp,
   type Bot,
   type BotSlackLink,
@@ -50,7 +49,7 @@ export {
   type BotDiscordLink,
   type BotTelegramLink,
   type BotLarkLink
-} from './bots/bot-record-schemas'
+} from './bots/core/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
   return BOT_AGENTS.some((entry) => entry === agent)
@@ -61,7 +60,7 @@ export function tidyUpSupported(agent: string): boolean {
   return isBotAgent(agent)
 }
 
-export const UNNAMED_BOT_NAME = 'New bot'
+const UNNAMED_BOT_NAME = 'New bot'
 
 /** `requested`, or with none "New bot", else the first free "New bot 2", "New bot 3"… among `bots`. */
 export function newBotName(requested: string, bots: readonly { name: string }[]): string {
@@ -103,6 +102,16 @@ export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
   return bot.larkApps ?? []
 }
 
+/** "@name" for a linked Telegram bot. */
+export function botTelegramHandle(tg: Pick<BotTelegramLink, 'botUsername'>): string {
+  return `@${normalizeTelegramUsername(tg.botUsername)}`
+}
+
+/** The service a Feishu/Lark app belongs to, by its region. */
+export function botLarkServiceName(app: Pick<BotLarkLink, 'region'>): 'Feishu' | 'Lark' {
+  return app.region === 'feishu' ? 'Feishu' : 'Lark'
+}
+
 /** Whether any cloud connector is attached: Slack, Linear, GitHub, or Discord. */
 export function botHasConnector(
   bot: Pick<
@@ -115,6 +124,34 @@ export function botHasConnector(
     botLinearWorkspaces(bot).length > 0 ||
     bot.github !== null ||
     botDiscordServers(bot).length > 0
+  )
+}
+
+/** Every Bot field that connects an app able to wake the bot from outside Orca. */
+export const BOT_WAKE_CONNECTION_FIELDS = [
+  'slack',
+  'slackApps',
+  'linear',
+  'linearWorkspaces',
+  'github',
+  'discordServers',
+  'telegramBots',
+  'larkApps'
+] as const satisfies readonly (keyof Bot)[]
+
+export type BotWakeConnectionField = (typeof BOT_WAKE_CONNECTION_FIELDS)[number]
+export type BotWakeConnectionOwner = Partial<Pick<Bot, BotWakeConnectionField>>
+
+/** Whether the bot has any app connection (cloud or local) that can wake it from outside Orca. */
+export function botHasWakeConnection(bot: BotWakeConnectionOwner): boolean {
+  return (
+    botSlackApps({ slack: bot.slack ?? null, slackApps: bot.slackApps }).length > 0 ||
+    botLinearWorkspaces({ linear: bot.linear ?? null, linearWorkspaces: bot.linearWorkspaces })
+      .length > 0 ||
+    (bot.github ?? null) !== null ||
+    botDiscordServers({ discordServers: bot.discordServers }).length > 0 ||
+    botTelegramBots({ telegramBots: bot.telegramBots }).length > 0 ||
+    botLarkApps({ larkApps: bot.larkApps }).length > 0
   )
 }
 
@@ -164,7 +201,7 @@ export function botMembersFrom(members: readonly BotMember[], source: string): B
 }
 
 /** One person on a connector's service, as Who can ask names them for removal. */
-export type BotMemberKey = Pick<BotMember, 'id' | 'workspaceId'> & { source: string }
+type BotMemberKey = Pick<BotMember, 'id' | 'workspaceId'> & { source: string }
 
 /** Everyone but that person; a key without a workspace matches them in every workspace of the service. */
 export function withoutBotMember(members: readonly BotMember[], key: BotMemberKey): BotMember[] {
@@ -228,21 +265,36 @@ export function gitHubMembersOf(
   )
 }
 
-/** Drops unreadable records rather than failing the whole profile load. */
-export function normalizePersistedBots(value: unknown): Bot[] {
-  if (!Array.isArray(value)) {
-    return []
-  }
+/** Keep the original rows for share migration and preserve rejected data without exposing it as a Bot. */
+export function partitionPersistedBots(
+  records: readonly unknown[],
+  retry: readonly unknown[]
+): {
+  bots: Bot[]
+  shareRecords: unknown[]
+  unreadable: unknown[]
+} {
   const bots: Bot[] = []
+  const shareRecords: unknown[] = []
+  const unreadable: unknown[] = []
   const seen = new Set<string>()
-  for (const candidate of value) {
-    const parsed = BotSchema.safeParse(candidate)
-    if (parsed.success && !seen.has(parsed.data.id)) {
-      seen.add(parsed.data.id)
-      bots.push(withSlackMembersTagged(parsed.data))
+  for (const source of [records, retry]) {
+    for (const candidate of source) {
+      const parsed = BotSchema.safeParse(candidate)
+      if (!parsed.success) {
+        unreadable.push(candidate)
+        continue
+      }
+      const duplicate = seen.has(parsed.data.id)
+      // Old previews merged shares from duplicate live records, but a recovered copy must not grant access.
+      if (!duplicate || source === records) {
+        shareRecords.push(candidate)
+      }
+      if (!duplicate) {
+        seen.add(parsed.data.id)
+        bots.push(withSlackMembersTagged(parsed.data))
+      }
     }
   }
-  return bots
+  return { bots, shareRecords, unreadable }
 }
-
-export { botFolderName } from './bots/bot-folder-name'

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AgentListPublication } from '../../../../../shared/agent-status/presentation/agent-list-status'
@@ -105,6 +106,14 @@ function startPublisher(): Publisher {
     // Keeps the shared projection attached; each store write only schedules the next flush.
     subscribeActivityThreads('all', schedule)
   ]
+  const unsubscribeBackendReady = window.api.agentStatus.onBackendReady?.(() => {
+    sentReset = false
+    flushedInputs = null
+    flush()
+  })
+  if (unsubscribeBackendReady) {
+    stops.push(unsubscribeBackendReady)
+  }
   schedule()
   return {
     publishNow: () => flush() ?? { publishedAt: lastSentAt, verdicts: tracker.snapshot() },
@@ -137,7 +146,7 @@ export function publishAgentListNow(): Promise<AgentListPublication> {
 
 /** Sends the desktop Agents list's verdicts to main, so worktree.ps shows paired clients the same list. */
 export default function AgentListVerdictPublisher(): null {
-  const ready = useAppStore((s) => s.persistedUIReady)
+  const ready = useAppStoreKey('persistedUIReady')
   useEffect(() => {
     // Unhydrated read stamps would mark every agent unread.
     if (!ready) {

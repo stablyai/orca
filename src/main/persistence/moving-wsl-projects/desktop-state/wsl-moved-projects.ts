@@ -1,6 +1,6 @@
 /**
  * The local projects a WSL host now owns, as the desktop lists them: read-only entries whose
- * existing chats stay on this computer (owner decision, option C). Separate from the repo and
+ * existing chats stay on this computer. Separate from the repo and
  * folder lists so no caller can mistake one for a normal, editable project.
  */
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -14,10 +14,11 @@ import {
 import {
   readWslMovedChatRecord,
   reconcileWslMovedChatRecord,
-  sameWslMovedProjects,
   writeWslMovedChatRecord,
   wslMovedRecordKey
 } from './wsl-moved-chat-record'
+import { journalWslMovedProjects, repairWslMovedChatRecord } from './wsl-moved-chat-record-repair'
+import { sameWslMovedProjects } from '../../../../shared/wsl-move/wsl-moved-project'
 
 type MovedRepoRow = Pick<Repo, 'id' | 'displayName' | 'path' | 'connectionId' | 'executionHostId'>
 type MovedFolderRow = Pick<
@@ -68,20 +69,27 @@ async function listAndRecord(
   userDataPath: string,
   readRows: () => MovedRows
 ): Promise<WslMovedProject[]> {
-  const recorded = await readWslMovedChatRecord(userDataPath)
+  const recorded =
+    (await readWslMovedChatRecord(userDataPath)) ?? (await repairWslMovedChatRecord(userDataPath))
   // Rows and journal read after the await, so the record never lags a move or undo made meanwhile.
   const { repos, folderWorkspaces } = readRows()
   const derived = listWslMovedProjects(repos, folderWorkspaces)
-  if (recorded === null) {
-    // Never overwrite a record this build cannot read; the rows still list what they hold.
-    return derived
-  }
   const localRowKeys = new Set([
     ...repos.filter(isLocalWslMoveRow).map(({ id }) => wslMovedRecordKey({ kind: 'repo', id })),
     ...folderWorkspaces
       .filter(isLocalWslMoveRow)
       .map(({ id }) => wslMovedRecordKey({ kind: 'folder', id }))
   ])
+  // The journal names every row-less moved project too, so an unreadable or lagging record never hides one.
+  const recordedKeys = new Set((recorded ?? []).map(wslMovedRecordKey))
+  const journalRowless = (journalWslMovedProjects(userDataPath) ?? []).filter((project) => {
+    const key = wslMovedRecordKey(project)
+    return !localRowKeys.has(key) && !recordedKeys.has(key)
+  })
+  if (recorded === null) {
+    // Never overwrite a record this build cannot read; the rows and journal still list what they hold.
+    return [...derived, ...journalRowless]
+  }
   const { listed, persisted } = reconcileWslMovedChatRecord({
     derived,
     localRowKeys,
@@ -90,7 +98,7 @@ async function listAndRecord(
       wslMoveHostDistro(
         project.kind === 'repo' ? { repoId: project.id } : { folderWorkspaceId: project.id }
       ) !== null,
-    recorded
+    recorded: [...recorded, ...journalRowless]
   })
   if (!sameWslMovedProjects(recorded, persisted)) {
     try {

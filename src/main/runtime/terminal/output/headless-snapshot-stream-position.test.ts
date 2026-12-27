@@ -39,9 +39,9 @@ it('restores a screen and live suffix without repainting a consumed escape conti
   const runtime = createRuntime()
   const continuation = '1002h\x1b[>4;2m'
   try {
-    runtime.onPtyData('pty-snapshot', partial, 1)
+    runtime.parts.ingestion.onPtyData('pty-snapshot', partial, 1)
     const pending = runtime.serializeHiddenOutputRecoveryBuffer('pty-snapshot')
-    queueMicrotask(() => runtime.onPtyData('pty-snapshot', continuation, 2))
+    queueMicrotask(() => runtime.parts.ingestion.onPtyData('pty-snapshot', continuation, 2))
     const snapshot = await pending
     expect(await replay(snapshot, (partial + continuation).slice(snapshot?.seq))).toEqual([
       'prompt',
@@ -65,7 +65,7 @@ it.each([false, true])(
       serializeBuffer: async () => ({ data: 'prompt\r\n> ', ...grid, seq: 13 })
     })
     try {
-      runtime.onPtyData('pty-seed', partial, 1)
+      runtime.parts.ingestion.onPtyData('pty-seed', partial, 1)
       let snapshot = await runtime.serializeHiddenOutputRecoveryBuffer('pty-seed')
       expect(snapshot?.seq).toBe(13)
       if (reset) {
@@ -76,7 +76,7 @@ it.each([false, true])(
       const expected = reset ? ['prompt', '> hello'] : ['prompt', '>']
       expect(await replay(snapshot, continuation)).toEqual(expected)
 
-      runtime.onPtyData('pty-seed', continuation, 2)
+      runtime.parts.ingestion.onPtyData('pty-seed', continuation, 2)
       const live = await runtime.serializeHiddenOutputRecoveryBuffer('pty-seed')
       expect(await replay(live, '')).toEqual(expected)
     } finally {
@@ -84,7 +84,6 @@ it.each([false, true])(
     }
   }
 )
-
 it('resolves exact continued provider snapshotSeq even while live output advances during reattach', async () => {
   const runtime = createRuntime()
   const ptyId = 'pty-reattach-stream'
@@ -95,14 +94,14 @@ it('resolves exact continued provider snapshotSeq even while live output advance
     ).toBeUndefined()
 
     // Establish provider offset via initial spawn at runtime sequence 10.
-    runtime.onPtyData(ptyId, '0123456789', 1)
+    runtime.parts.ingestion.onPtyData(ptyId, '0123456789', 1)
     runtime.synchronizePtyOutputSequenceFromProvider(ptyId, { value: 0, generation: 'reset' }, 10)
     expect(
       runtime.resolveProviderSnapshotSequence(ptyId, { value: 0, generation: 'reset' })
     ).toBeUndefined()
 
     // Live output advances during reattach (20 chars before snapshot, 10 more after snapshot).
-    runtime.onPtyData(ptyId, 'a'.repeat(30), 2)
+    runtime.parts.ingestion.onPtyData(ptyId, 'a'.repeat(30), 2)
     expect(runtime.getPtyOutputSequence(ptyId)).toBe(40)
     expect(
       runtime.resolveProviderSnapshotSequence(ptyId, { value: 20, generation: 'continued' })
@@ -117,7 +116,7 @@ it('resolves exact continued provider snapshotSeq even while live output advance
     ).toBe(35)
 
     // A dropped connection caps the attach point at the loss; the painted lead still sits past it.
-    runtime.notePtyEndpointLoss(ptyId, 1)
+    runtime.parts.recovery.notePtyEndpointLoss(ptyId, 1)
     expect(
       runtime.resolveProviderSnapshotSequence(ptyId, {
         value: 80,

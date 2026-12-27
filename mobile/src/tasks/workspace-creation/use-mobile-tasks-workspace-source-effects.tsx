@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { legacyBaseRefSearchResult } from '../../../../src/shared/worktree/base-refs/base-ref-search-result'
 import type { WorkspaceCreateProjectionModel } from '../project-board/use-mobile-tasks-workspace-create-projection'
 import type { SparsePreset } from '../../../../src/shared/worktree/create-types'
@@ -88,7 +89,12 @@ export function useMobileTasksWorkspaceSourceEffects<Model extends WorkspaceSour
           setWorkspaceSparsePresetsLoaded(false)
           setWorkspaceSparsePresetId(null)
           setWorkspaceSparsePresetsError(
-            err instanceof Error ? err.message : 'Failed to load sparse presets.'
+            err instanceof Error
+              ? err.message
+              : translate(
+                  'tasks.workspaceCreationErrors.loadSparsePresetsFailed',
+                  'Failed to load sparse presets.'
+                )
           )
         }
       })
@@ -153,7 +159,12 @@ export function useMobileTasksWorkspaceSourceEffects<Model extends WorkspaceSour
         if (!stale) {
           setWorkspaceBaseBranchResults([])
           setWorkspaceBaseBranchError(
-            err instanceof Error ? err.message : 'Failed to search branches.'
+            err instanceof Error
+              ? err.message
+              : translate(
+                  'tasks.workspaceCreationErrors.searchBranchesFailed',
+                  'Failed to search branches.'
+                )
           )
         }
       })

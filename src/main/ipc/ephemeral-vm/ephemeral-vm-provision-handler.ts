@@ -22,17 +22,25 @@ import {
   provisionEphemeralVmRuntime
 } from '../../ephemeral-vm/runtime-service'
 import { connectRuntimeOwnedSshTarget } from '../../ephemeral-vm/runtime-ssh'
-import { getRecipeRepo, resolveRecipeForRepo } from './ephemeral-vm-recipe-context'
+import { getRecipeRepo, resolveRecipeWithSourceForRepo } from './ephemeral-vm-recipe-context'
+import {
+  canUseRepoWideTrust,
+  isOrcaHookContentApproved
+} from '../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { getVmRecipeTrustContent } from '../../../shared/workspace-setup/hooks/orca-hook-vm-recipe-config'
+import { hashOrcaHookTrustContent } from '../../workspace-hooks/created-worktree-setup-trust'
+import { getCommittedStoreTrustedOrcaHooks } from '../../runtime/client/mutate-trusted-orca-hooks'
 import type { PluginService } from '../../plugins/plugin-service'
 import { getApprovedPluginVmRecipes } from '../../plugins/contributions/plugin-approved-vm-recipes'
 import { resolveProvisionedRootSource } from '../../ephemeral-vm/provisioned-root-source'
 import { resolveProjectRuntimeContext } from '../../runtime/project-context/project-runtime-context-resolver'
-import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import {
   ephemeralVmFailure,
   pickEphemeralVmFailureCode,
   type EphemeralVmFailure
 } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type EphemeralVmProvisionIpcResult =
   | {
@@ -69,6 +77,7 @@ export type EphemeralVmProvisionIpcArgs = {
   branch?: string
   ref?: string
   provisionId?: string
+  approvedRecipeHash?: string
 }
 
 const activeProvisionControllers = new Map<string, AbortController>()
@@ -87,7 +96,9 @@ export async function handleEphemeralVmProvision(
   event: IpcMainInvokeEvent,
   args: EphemeralVmProvisionIpcArgs,
   store: Store,
-  pluginService?: PluginService
+  pluginService?:
+    | PluginService
+    | (() => PluginService | undefined | Promise<PluginService | undefined>)
 ): Promise<EphemeralVmProvisionIpcResult> {
   const repo = getRecipeRepo(store, args.repoId)
   if (!repo.ok) {
@@ -109,16 +120,35 @@ export async function handleEphemeralVmProvision(
   }
   // Retain cancellation registration until every signal-consuming provisioning phase settles.
   try {
-    const recipe = await resolveRecipeForRepo(
+    const resolvedPluginService =
+      typeof pluginService === 'function' ? await pluginService() : pluginService
+    if (controller?.signal.aborted) {
+      return provisionFailure(ephemeralVmFailure('provisionCancelled'))
+    }
+    const resolved = await resolveRecipeWithSourceForRepo(
       repo.repo.path,
       args.recipeId,
-      await getApprovedPluginVmRecipes(pluginService)
+      await getApprovedPluginVmRecipes(resolvedPluginService)
     )
     if (controller?.signal.aborted) {
       return provisionFailure(ephemeralVmFailure('provisionCancelled'))
     }
-    if (!recipe) {
+    if (!resolved) {
       return provisionFailure(ephemeralVmFailure('recipeNotFound', { recipeId: args.recipeId }))
+    }
+    const { recipe } = resolved
+    if (resolved.source === 'repo') {
+      const committedTrust = getCommittedStoreTrustedOrcaHooks(store)
+      const currentHash = hashOrcaHookTrustContent(getVmRecipeTrustContent(resolved.repoHooks))
+      const repoTrusted = canUseRepoWideTrust(committedTrust, store.getRepos(), repo.repo.id)
+      const hashApproved =
+        args.approvedRecipeHash === currentHash &&
+        isOrcaHookContentApproved(committedTrust, repo.repo.id, 'vmRecipe', currentHash)
+      if (!repoTrusted && !hashApproved) {
+        return provisionFailure(
+          ephemeralVmFailure('recipeTrustMismatch', { recipeId: args.recipeId })
+        )
+      }
     }
     let recipeRepoUrl = repo.repo.gitRemoteIdentity?.remoteUrl
     let sourceRef = args.ref
@@ -211,7 +241,7 @@ export async function handleEphemeralVmProvision(
         }).catch(() => undefined)
         return {
           ok: false,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
           stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
           stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
         }
@@ -234,7 +264,7 @@ export async function handleEphemeralVmProvision(
       }).catch(() => undefined)
       return {
         ok: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
         stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
         stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
       }

@@ -102,9 +102,17 @@ export function getEffectiveUpstreamStatusCacheKey(
   worktreePath: string,
   branchName: string,
   upstreamName: string | undefined,
+  isUpstreamGone: boolean,
   options: GitRuntimeOptions = {}
 ): string {
-  return [worktreePath, options.wslDistro ?? 'host', branchName, upstreamName ?? ''].join('\0')
+  // A ref that comes back must not read the answer cached while it was gone.
+  return [
+    worktreePath,
+    options.wslDistro ?? 'host',
+    branchName,
+    upstreamName ?? '',
+    isUpstreamGone ? 'gone' : ''
+  ].join('\0')
 }
 
 export function clearEffectiveUpstreamStatusCaches(): void {

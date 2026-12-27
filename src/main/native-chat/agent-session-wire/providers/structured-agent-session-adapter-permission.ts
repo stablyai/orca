@@ -26,6 +26,11 @@ export type StructuredAgentSessionAdapterPermission = {
     sessionId: string,
     mode: AgentChatPermissionChoice
   ): boolean | undefined
+  /** True when the live session cannot accept `mode` and `setOption` should refuse immediately. */
+  permissionModePickRefused?(
+    sessionId: string,
+    mode: AgentChatPermissionChoice
+  ): boolean | undefined
   /** Settle native work without withdrawing previously admitted input; false proves no permission transition. */
   settlePermissionTransition?(input: {
     sessionId: string

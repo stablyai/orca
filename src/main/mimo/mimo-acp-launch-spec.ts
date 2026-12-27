@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { OPENCODE_ACP_DIALECT } from '../acp/acp-dialects/opencode-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
@@ -7,8 +7,25 @@ import {
   OPENCODE_MODEL_LISTING_ARGS,
   parseOpenCodeModelListing
 } from '../opencode/model-launch/opencode-model-catalog-listing'
+import {
+  openCodeUserConfigFiles,
+  type OpenCodeConfigLayout
+} from '../opencode/model-launch/opencode-model-config-files'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { openCodeForkSessionHistory } from '../opencode/transcripts/opencode-session-history'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+
+const MIMO_CONFIG_LAYOUT: OpenCodeConfigLayout = {
+  app: 'mimocode',
+  names: ['mimocode.jsonc', 'mimocode.json'],
+  homeFolders: ['.mimocode'],
+  // MiMo rejects a relative MIMOCODE_HOME, so only an absolute one moves its config.
+  globalDirectory: (env) => {
+    const mimoHome = readEnvironmentVariable(env, 'MIMOCODE_HOME')
+    return mimoHome && isAbsolute(mimoHome) ? join(mimoHome, 'config') : undefined
+  }
+}
 
 // Its ACP takes a variant as a model of its own (`<provider>/<model>/<variant>`), never as an effort.
 function parseMimoModelListing(stdout: string): AgentSessionModelOption[] {
@@ -42,14 +59,11 @@ export const MIMO_LAUNCH_SPEC: AcpLaunchSpec = {
     parse: parseMimoModelListing,
     listingNamesConfiguredModel: false
   },
+  // Project config is left out: one listing serves every folder, so it must not follow any one.
+  modelConfigFiles: (input) => openCodeUserConfigFiles(input, MIMO_CONFIG_LAYOUT),
   // Kept with the session: a reopened conversation keeps the instructions it began with.
   instructions: deliverMimoInstructions,
   compaction: true,
   transcriptImport: null,
-  // Session History does not read MiMo's store, so no row links a chat to its terminal sessions.
-  sessionHistory: {
-    rowAgents: [],
-    rowSessionId: (link) => link.handle.nativeId,
-    parseResumeArgs: () => null
-  }
+  sessionHistory: openCodeForkSessionHistory('mimo-code')
 }

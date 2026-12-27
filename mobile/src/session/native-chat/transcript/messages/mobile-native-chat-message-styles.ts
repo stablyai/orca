@@ -1,15 +1,26 @@
 import { StyleSheet } from 'react-native'
+import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { feedback, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
-
-export const TEXT_SIZE = 17
-export const CHAT_PROSE_SCALE = 1.25
 
 /** Pinch-zoomed type keeps its leading, so zoomed lines never overlap. */
 export function scaledType(size: number, fontScale: number, leading = 6) {
   return { fontSize: size * fontScale, lineHeight: (size + leading) * fontScale }
 }
-export const MONO_SIZE = 12
+export const MONO_SIZE = 13
+
+function scaledRole({ fontSize, lineHeight }: { fontSize: number; lineHeight: number }) {
+  return (fontScale: number) => scaledType(fontSize, fontScale, lineHeight - fontSize)
+}
+/** A status row's words: updates, mail, tools, thinking and the working line. */
+export function chatRowType(fontScale: number) {
+  const { row, rowLeading } = chatReadingSize()
+  return scaledType(row, fontScale, rowLeading - row)
+}
+/** Times and captions beside those words. */
+export const chatMetaType = scaledRole(type.chatMeta)
+/** Larger text drops previews, which would cut to stubs. */
+export const PREVIEW_MAX_SCALE = 1.5
 
 /** A turn line (status, tool run, thinking, live line): 32 pt tall. */
 export const TURN_LINE_HEIGHT = spacing.xxl
@@ -19,33 +30,48 @@ export const turnLineHit = {
   marginVertical: -spacing.xsm,
   paddingVertical: spacing.xsm
 } as const
-/** Half the 20 pt gap a chat's turn line keeps its hairline centred in. */
-export const HALF_RULE_GAP = spacing.lgx / 2
-/** Every glyph line's glyph centres in this slot at the prose edge (a room's 24 pt face fills it)... */
-export const TRANSCRIPT_GLYPH_SLOT = spacing.xl
+/** The same for a bare 20 pt line, which still lays out at 20. */
+export const noticeLineHit = {
+  minHeight: 44,
+  justifyContent: 'center',
+  paddingVertical: spacing.md,
+  marginVertical: -spacing.md
+} as const
+/** Every glyph line's glyph fills this slot on the prose edge, so glyphs and prose share one rail... */
+export const TRANSCRIPT_GLYPH_SLOT = spacing.lg
 /** ...and its words start this far past the edge, so every line shares one text column. */
-export const TRANSCRIPT_TEXT_INDENT = TRANSCRIPT_GLYPH_SLOT + 10
+export const TRANSCRIPT_TEXT_INDENT = TRANSCRIPT_GLYPH_SLOT + spacing.sm
+/** Every disclosure chevron on a transcript line, after its words. */
+export const TRANSCRIPT_CHEVRON_SIZE = 14
+
+/** Scales a transcript glyph with text zoom without crossing the glyph column. */
+export function scaledTranscriptGlyphSize(fontScale: number, size = 16): number {
+  return Math.min(TRANSCRIPT_GLYPH_SLOT, Math.round(size * fontScale))
+}
 
 export const stylesSheet = themedStyleSheet((colors) => ({
+  // No space above or below: the list sets the gap between rows (mobile-native-chat-row-gaps).
   row: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm
+    paddingHorizontal: spacing.lg
   },
   rowUser: {
     alignItems: 'flex-end'
   },
+  // The turn line brings its own inset, so inside a row it steps back out of the row's.
+  statusWithin: { marginHorizontal: -spacing.lg },
   content: {
-    maxWidth: '100%',
-    gap: spacing.sm
+    maxWidth: '100%'
   },
+  // What leads a row: the agent's runs of words sit a paragraph apart, a bubble's images and text closer.
+  lead: { gap: spacing.md },
+  leadUser: { gap: spacing.sm },
+  // The fill alone sets it apart; a one-line message reads as a pill.
   userBubble: {
-    maxWidth: '88%',
+    maxWidth: '85%',
     backgroundColor: colors.chatUserSurface,
-    borderWidth: 1,
-    borderColor: colors.chatUserBorder,
-    borderRadius: radii.surface,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 10
   },
   hostNotice: {
     color: colors.textMuted
@@ -72,12 +98,15 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.pressedOpacity
   },
   reasoningHeadline: {
-    ...type.footnote,
-    color: colors.textMuted,
+    color: colors.textSecondary,
     flexShrink: 1
   },
   reasoningCaretOpen: {
     transform: [{ rotate: '90deg' }]
+  },
+  // Every disclosure chevron sits at its row's end, past the words.
+  rowEnd: {
+    marginLeft: 'auto'
   },
   reasoningBody: {
     maxHeight: 240
@@ -97,32 +126,23 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: 6
   },
-  // Copy and ⋯ sit 4 pt under a reply's last line, on the icon column; with the rows' own padding,
-  // the next update starts 24 pt under them.
-  metaReply: {
-    marginTop: spacing.xs,
-    marginBottom: spacing.lg
+  // Read by screen readers, takes no room on screen: 1 pt, since a zero-size element may be skipped.
+  screenReaderOnly: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden'
   },
-  metaReplyActions: {
-    flexDirection: 'row',
-    alignItems: 'center'
-  },
-  // 32 pt boxes 12 apart so their 44 pt targets meet without overlapping; -8 pt ends Copy's 16 pt glyph on the bubble's edge.
   metaActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    marginRight: -spacing.sm
+    gap: spacing.lg,
+    marginTop: spacing.sm
   },
   unsentNotice: {
     maxWidth: '88%',
     marginTop: spacing.xs,
     color: colors.statusRed,
-    fontSize: typography.metaSize
-  },
-  automationResultsCarried: {
-    marginTop: spacing.xs,
-    color: colors.textMuted,
     fontSize: typography.metaSize
   },
   showFull: {
@@ -136,14 +156,19 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   imageRef: {
     color: colors.textSecondary,
-    fontSize: TEXT_SIZE
+    fontSize: chatReadingSize().body
   },
   imageThumb: {
     width: 200,
-    height: 150,
+    maxWidth: '100%',
+    aspectRatio: 4 / 3,
     borderRadius: radii.surface,
     backgroundColor: colors.bgRaised,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle
+  },
+  imageRetry: {
+    color: colors.textMuted,
+    fontSize: typography.metaSize
   }
 }))

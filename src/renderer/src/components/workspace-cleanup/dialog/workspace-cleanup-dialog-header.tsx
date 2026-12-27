@@ -47,7 +47,8 @@ export function WorkspaceCleanupDialogHeader({
   selectionsKept = false,
   loading,
   checking = false,
-  updatesAvailable = false,
+  leading,
+  meta,
   onRefresh,
   closeLabel,
   onClose
@@ -61,8 +62,10 @@ export function WorkspaceCleanupDialogHeader({
   loading?: boolean
   /** Git answers are still arriving; the icon spins but a refresh stays available. */
   checking?: boolean
-  /** Newer results are waiting; a dot marks the refresh button. */
-  updatesAvailable?: boolean
+  /** Sits before the title, e.g. the select-all checkbox. */
+  leading?: React.ReactNode
+  /** Quiet text before the refresh button, e.g. the shown-row count. */
+  meta?: React.ReactNode
   /** Omitted on steps that have nothing to refresh. */
   onRefresh?: () => void
   closeLabel?: string
@@ -79,9 +82,7 @@ export function WorkspaceCleanupDialogHeader({
   const refreshTooltip =
     checking && !loading
       ? t('components.workspace.cleanup.review.checking', 'Checking for changes')
-      : updatesAvailable
-        ? t('components.workspace.cleanup.review.updatesAvailable', 'Updates available. Refresh')
-        : null
+      : null
   const refreshButton = onRefresh ? (
     <Button
       variant="ghost-muted"
@@ -97,25 +98,26 @@ export function WorkspaceCleanupDialogHeader({
           (loading || checking) && 'animate-spin motion-reduce:animate-none'
         )}
       />
-      <span>{refreshText}</span>
-      {updatesAvailable ? (
-        <span className="size-1.5 rounded-full bg-foreground" aria-hidden="true" />
-      ) : null}
+      <span className="hidden @md:inline">{refreshText}</span>
     </Button>
   ) : null
 
   return (
-    <div className="border-b border-border/60 px-4 py-3">
+    <div className={cn('@container px-4 py-3', !leading && 'border-b border-border/60')}>
       <DialogHeader>
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+        <div className="flex items-center gap-2.5">
+          {leading}
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
             <DialogTitle size="compact" className="min-w-0">
-              {title}
+              <span className="block truncate">{title}</span>
             </DialogTitle>
             {!loading && resolvedFreshness ? (
               <span className="truncate text-xs font-normal tabular-nums text-muted-foreground">
                 {resolvedFreshness}
               </span>
+            ) : null}
+            {meta ? (
+              <span className="ml-auto text-xs tabular-nums text-muted-foreground">{meta}</span>
             ) : null}
           </div>
           <div className="flex shrink-0 items-center gap-1">

@@ -1,7 +1,7 @@
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import { Button } from '../../ui/button'
 import { NoticeCloseButton } from '../../ui/notice-close-button'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -127,7 +127,7 @@ export function UpdateAvailableSimpleContent({
 }): React.JSX.Element {
   const t = useTranslate()
   // The one-time tip carries the continuity note until seen; don't repeat it here.
-  const reassuranceSeen = useAppStore((state) => state.updateReassuranceSeen)
+  const reassuranceSeen = useAppStoreKey('updateReassuranceSeen')
   return (
     <div className="flex flex-col gap-2.5 p-3.5">
       <NoticeCloseButton

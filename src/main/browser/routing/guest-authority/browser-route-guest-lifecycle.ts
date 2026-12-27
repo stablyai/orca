@@ -2,13 +2,14 @@ import {
   startBrowserPageAttach,
   waitForBrowserPageReady
 } from '../../guest-lifecycle/browser-page-memory'
+import { startBrowserGuestHistoryRestore } from '../../guest-lifecycle/browser-guest-history-snapshot'
+import type { History } from '../../guest-lifecycle/browser-page-memory-state'
 import type { BrowserRouteWebContentsRegistryDependencies } from './browser-route-webcontents-registry-dependencies'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import {
   isSameExtensionNavigation,
   parseChromeExtensionUrl
 } from '../../../../shared/browser/extensions/browser-extension-url'
-import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import type { WebContents } from 'electron'
 import {
@@ -17,10 +18,7 @@ import {
   type BrowserRoutePageGuestIdentity
 } from './browser-route-page-authority'
 import { isRouteGuestDestroyed, isValidRoutePageRegistration } from './browser-route-guest-guard'
-import {
-  createBrowserRouteGuestPopupController,
-  type BrowserRouteGuestPopupDependencies
-} from './browser-route-guest-popups'
+import { createBrowserRouteGuestPopupController } from './browser-route-guest-popups'
 import type { BrowserRouteGuestState } from './browser-route-webcontents-state'
 
 export function createBrowserRouteGuestState(
@@ -75,15 +73,23 @@ export function createBrowserRouteGuestState(
 
 export function installBrowserRouteGuestQuarantine(
   state: BrowserRouteGuestState,
-  dependencies: BrowserRouteGuestPopupDependencies & {
-    isPopupNavigationAllowed: (url: string) => boolean
-  }
+  dependencies: BrowserRouteWebContentsRegistryDependencies,
+  isPopupNavigationAllowed: (url: string) => boolean
 ): void {
   const popups = createBrowserRouteGuestPopupController({
     opener: state.guest,
     partition: state.partition,
-    isNavigationAllowed: dependencies.isPopupNavigationAllowed,
-    dependencies
+    isNavigationAllowed: isPopupNavigationAllowed,
+    dependencies: {
+      getPartitionForSession: (routeSession) => dependencies.getPartitionForSession(routeSession),
+      reportBlockedPopup: (blocked) => dependencies.reportBlockedPopup?.(blocked),
+      recordOpenedPopup: (opened) => dependencies.recordOpenedPopup?.(opened),
+      popupReleased: (opener) => dependencies.popupReleased?.(opener),
+      openNewTabPopup: dependencies.openNewTabPopup,
+      releaseAgentLead: dependencies.releaseAgentLead,
+      isAgentCommandShownHere: dependencies.isAgentCommandShownHere,
+      isPersonCommandRunning: dependencies.isPersonCommandRunning
+    }
   })
   state.popups = popups
   state.guest.setWindowOpenHandler(popups.windowOpenHandler)
@@ -135,11 +141,12 @@ export function isBrowserRouteGuestNavigationAllowed(
   }
 }
 
+/** `state` is the registration's current guest, or undefined once it lost its page. */
 export async function navigateBrowserRouteGuest(
   registration: BrowserRoutePageGuestIdentity,
   rawUrl: string,
   state: BrowserRouteGuestState | undefined,
-  isCurrent: () => boolean
+  history?: History
 ): Promise<boolean> {
   const normalized = normalizeBrowserNavigationUrl(rawUrl)
   if (
@@ -148,15 +155,15 @@ export async function navigateBrowserRouteGuest(
     !normalized ||
     normalized.startsWith('file:') ||
     !state.navigationGranted ||
-    browserRoutePageKey(state.registration) !== browserRoutePageKey(registration) ||
-    !isCurrent()
+    browserRoutePageKey(state.registration) !== browserRoutePageKey(registration)
   ) {
     return false
   }
   try {
     await (startBrowserPageAttach(state.guest, normalized)
       ? waitForBrowserPageReady(registration.browserPageId, state.guest)
-      : state.guest.loadURL(normalized))
+      : ((history && startBrowserGuestHistoryRestore(state.guest, history)) ??
+        state.guest.loadURL(normalized)))
     return true
   } catch {
     return false

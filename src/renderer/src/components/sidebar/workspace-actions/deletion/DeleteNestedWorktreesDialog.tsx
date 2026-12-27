@@ -22,7 +22,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import type { GitWorktreeInfo } from '../../../../../../shared/worktree/types'
 import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 import { runWithFinally } from '@/lib/run-with-finally'
 
 export function DeleteNestedWorktreesDialog({
@@ -76,7 +78,7 @@ export function DeleteNestedWorktreesDialog({
       }
     } catch (failure) {
       if (generation === request.current) {
-        setError(failure instanceof Error ? failure.message : String(failure))
+        setError(errorMessage(failure))
       }
     }
   }
@@ -104,10 +106,16 @@ export function DeleteNestedWorktreesDialog({
     await runWithFinally(
       async () => {
         try {
-          const result = await state.removeWorktree(target, true, {
+          const removal = state.removeWorktree(target, true, {
             approvedNestedWorktrees: plan,
             confirmedDiscards
           })
+          // Leave once the parent is marked deleting too, so neither it nor a nested row becomes the successor.
+          leaveActiveWorktreeBeingDeleted([
+            ...nestedRows,
+            { id: target.id, hostId: target.executionHostId ?? undefined }
+          ])
+          const result = await removal
           if (!result.ok) {
             setPlan(null)
             toast.error(
@@ -135,7 +143,7 @@ export function DeleteNestedWorktreesDialog({
               'Failed to delete workspace'
             ),
             {
-              description: failure instanceof Error ? failure.message : String(failure)
+              description: errorMessage(failure)
             }
           )
         }
@@ -148,7 +156,7 @@ export function DeleteNestedWorktreesDialog({
             toast.error(
               t('worktree.nestedRemoval.refreshFailed', 'Could not refresh the workspace list'),
               {
-                description: failure instanceof Error ? failure.message : String(failure)
+                description: errorMessage(failure)
               }
             )
           }

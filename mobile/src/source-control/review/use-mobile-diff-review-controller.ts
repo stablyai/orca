@@ -11,9 +11,12 @@ import {
   type MobileDiffReviewQueueFilter
 } from './diff-state/mobile-diff-review-queue'
 import { useMobileDiffReviewSelection } from './diff-state/use-mobile-diff-review-selection'
+import { buildMobileDiffIdentity } from './diff-state/mobile-diff-review-state'
 import type { MobileDiffReviewInitialTarget } from './diff-state/mobile-diff-review-positioning'
 import { useMobileDiffReviewSnapshot } from './diff-loading/use-mobile-diff-review-snapshot'
 import { useMobileDiffReviewDiffLoading } from './diff-loading/use-mobile-diff-review-diff-loading'
+import { reviewDiffOpenKey } from './diff-loading/mobile-diff-review-open-intent'
+import { noteUserOpen } from '../../query/user-open-intent'
 import { canOpenMobileBranchCompareDiff } from '../branches/mobile-branch-compare'
 import {
   NO_REVIEW_SHEETS,
@@ -25,7 +28,7 @@ import { resolveMobileAgentLaunchAvailability } from '../../session/agent-launch
 import { useMobilePrSidebarController } from './pull-request/use-mobile-pr-sidebar-controller'
 import { useMobileDiffReviewGitHub } from './diff-actions/use-mobile-diff-review-github'
 import { mobileDiffReviewThreadsForItem } from './diff-actions/mobile-diff-review-github'
-import { mobileDiffReviewNotesForItem } from './review-notes/mobile-diff-comments'
+import { mobileDiffReviewNotesForItem } from './review-notes/mobile-diff-review-notes-for-item'
 import { useMobileDiffReviewNoteDraft } from './review-notes/use-mobile-diff-review-note-draft'
 import { workspaceDraftRowKey } from '../../drafts/durable-draft-rows'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
@@ -144,8 +147,14 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   }, [applyViewed, screenState, worktreeId])
 
   const filteredQueue = useMemo(() => filterMobileDiffReviewQueue(queue, filter), [filter, queue])
+  const notePick = useCallback(() => {
+    // A pick made offline is spent, so the reconnect's read stays passive.
+    if (client && connState === 'connected') {
+      noteUserOpen(reviewDiffOpenKey(worktreeId))
+    }
+  }, [client, connState, worktreeId])
   const { currentIndex, currentItem, selectIndex, selectKey, moveSelection } =
-    useMobileDiffReviewSelection(filteredQueue, initialTarget)
+    useMobileDiffReviewSelection(filteredQueue, initialTarget, notePick)
   const reviewedCount = useMemo(
     () => filteredQueue.filter((item) => item.isReviewed).length,
     [filteredQueue]
@@ -164,6 +173,16 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     screenState,
     statusRevision
   })
+
+  const unstagedDiffContent = diffState.kind === 'ready' ? diffState.unstagedDiffContent : undefined
+  // Hashed lazily, once per fetched text, only when a note needs the id.
+  const readUnstagedDiffContentId = useMemo(() => {
+    if (!unstagedDiffContent) {
+      return undefined
+    }
+    let contentId: string | undefined
+    return () => (contentId ??= buildMobileDiffIdentity(unstagedDiffContent))
+  }, [unstagedDiffContent])
 
   // Lines picked in the loaded diff; another file or a reload of this one starts with none.
   const loadedLines = diffState.kind === 'ready' ? diffState.lines : null
@@ -187,9 +206,13 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   )
 
   const comments = screenState.kind === 'ready' ? screenState.comments : NO_COMMENTS
+  const noteContent =
+    diffState.kind === 'too-large' && currentItem?.scope === 'unstaged'
+      ? 'too-large'
+      : readUnstagedDiffContentId
   const { commentsByLine, staleCommentIds } = useMemo(
-    () => mobileDiffReviewNotesForItem(comments, currentItem),
-    [comments, currentItem]
+    () => mobileDiffReviewNotesForItem(comments, currentItem, noteContent),
+    [comments, currentItem, noteContent]
   )
 
   const interactions = useMobileDiffReviewInteractions({
@@ -200,6 +223,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     worktreeId,
     screenState,
     currentItem,
+    readUnstagedDiffContentId,
     queue,
     filteredQueue,
     currentIndex,

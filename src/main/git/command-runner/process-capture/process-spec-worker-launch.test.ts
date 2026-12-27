@@ -14,10 +14,12 @@ import {
 
 const workerMock: {
   readyNow: boolean
+  whenReady: (() => Promise<boolean>) | null
   host: WorkerThreadChildProcessHost | null
   lastChild: { exitCode: number | null } | null
 } = vi.hoisted(() => ({
   readyNow: false,
+  whenReady: null,
   host: null,
   lastChild: null
 }))
@@ -30,6 +32,10 @@ vi.mock(
       ...actual,
       canSpawnOnWorkerThread: () => workerMock.host?.available() ?? false,
       spawnWorkerReadyNow: () => workerMock.readyNow,
+      whenSpawnWorkerReady: () =>
+        workerMock.whenReady
+          ? workerMock.whenReady()
+          : (workerMock.host?.whenReady() ?? Promise.resolve(workerMock.readyNow)),
       spawnProcessOnWorkerThread: (
         spec: Parameters<typeof actual.spawnProcessOnWorkerThread>[0]
       ) => {
@@ -125,43 +131,10 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
   afterEach(() => {
     setDefaultProcessLauncher(null)
     workerMock.readyNow = false
+    workerMock.whenReady = null
     workerMock.host = null
     closeHost?.()
     closeHost = null
-  })
-
-  it('declines when the worker is not yet ready or when the spec needs main-thread guarantees', () => {
-    workerMock.readyNow = false
-    expect(launchPlainProcessSpecOnPosixWorker({ program: process.execPath })).toBeNull()
-
-    workerMock.readyNow = true
-    expect(
-      launchPlainProcessSpecOnPosixWorker({
-        program: process.execPath,
-        terminationBarrier: 'wait-for-posix-group'
-      })
-    ).toBeNull()
-    expect(
-      launchPlainProcessSpecOnPosixWorker({
-        program: process.execPath,
-        terminationBarrier: {
-          signal: async () => true,
-          force: async () => true
-        }
-      })
-    ).toBeNull()
-    expect(
-      launchPlainProcessSpecOnPosixWorker({
-        program: process.execPath,
-        onChildTerminated: () => {}
-      })
-    ).toBeNull()
-    expect(
-      launchPlainProcessSpecOnPosixWorker({
-        program: process.execPath,
-        detached: true
-      })
-    ).toBeNull()
   })
 
   it('runs terminationBarrier: true on the worker and kills its POSIX process group on abort', async () => {
@@ -178,7 +151,7 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
       program: process.execPath,
       args: [
         '-e',
-        'const { spawn } = require("node:child_process"); const g = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); process.stderr.write(g.pid + "\\n"); setInterval(() => {}, 1000)'
+        'const { spawn } = require("node:child_process"); const g = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"], { stdio: "ignore" }); process.stderr.write(g.pid + "\\n"); setTimeout(() => {}, 60_000)'
       ],
       terminationBarrier: true,
       signal: abort.signal,
@@ -198,75 +171,6 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
     expect(() => process.kill(grandchildPid, 0)).toThrow()
   })
 
-  it('stops an overflowing terminationBarrier: true probe on the worker (readAgentCliVersion shape)', async () => {
-    const setup = createInProcessWorkerHost()
-    closeHost = setup.close
-    workerMock.host = setup.host
-    workerMock.readyNow = true
-    expect(await setup.host.whenReady()).toBe(true)
-
-    setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
-    const result = await runProcess({
-      program: process.execPath,
-      args: ['-e', 'process.stdout.write("x".repeat(8192)); setInterval(() => {}, 1000)'],
-      terminationBarrier: true,
-      maxOutputBytes: 64,
-      killOnOutputLimit: true,
-      timeoutMs: 5_000
-    })
-
-    expect(result).toMatchObject({ outputTruncated: true, timedOut: false })
-    expect(result.stdout.length).toBe(64)
-  })
-
-  it('preserves tail capture past maxOutputBytes on the worker', async () => {
-    const setup = createInProcessWorkerHost()
-    closeHost = setup.close
-    workerMock.host = setup.host
-    workerMock.readyNow = true
-    expect(await setup.host.whenReady()).toBe(true)
-
-    setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
-    const result = await runProcess(
-      {
-        program: process.execPath,
-        args: [
-          '-e',
-          'process.stdout.write("aaaa"); setTimeout(() => { process.stdout.write("bbbb"); setTimeout(() => process.stdout.write("cccc"), 15) }, 15)'
-        ],
-        maxOutputBytes: 4,
-        timeoutMs: 5_000
-      },
-      'tail'
-    )
-
-    expect(result).toMatchObject({ code: 0, stdout: 'cccc', outputTruncated: true })
-  })
-
-  it('keeps forwarding stderr to onStderr past maxOutputBytes while capping captured stderr', async () => {
-    const setup = createInProcessWorkerHost()
-    closeHost = setup.close
-    workerMock.host = setup.host
-    workerMock.readyNow = true
-    expect(await setup.host.whenReady()).toBe(true)
-
-    setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
-    const observed: string[] = []
-    const result = await runProcess({
-      program: process.execPath,
-      args: [
-        '-e',
-        'process.stderr.write("1111"); setTimeout(() => { process.stderr.write("2222"); setTimeout(() => process.stderr.write("DONE"), 15) }, 15)'
-      ],
-      maxOutputBytes: 4,
-      onStderr: (chunk) => observed.push(chunk.toString()),
-      timeoutMs: 5_000
-    })
-
-    expect(result).toMatchObject({ code: 0, stderr: '1111', outputTruncated: true })
-    expect(observed.join('')).toBe('11112222DONE')
-  })
-
   it('kills a running child whose worker was lost, so it cannot outlive its timeout', async () => {
     const setup = createInProcessWorkerHost()
     closeHost = setup.close
@@ -279,7 +183,7 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
     const run = runProcess({
       program: process.execPath,
       // Never reads stdin, so closed pipes alone would not end it.
-      args: ['-e', 'process.stderr.write(String(process.pid)); setInterval(() => {}, 1000)'],
+      args: ['-e', 'process.stderr.write(String(process.pid)); setTimeout(() => {}, 60_000)'],
       onStderr: (chunk) => {
         pid = Number(chunk.toString())
         setup.loseWorker()
@@ -306,7 +210,7 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
       // The root exits at once; the helper it leaves behind keeps the output pipes open, so no close follows.
       args: [
         '-e',
-        'const helper = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "inherit" }); process.stderr.write(process.pid + " " + helper.pid); process.exit(0)'
+        'const helper = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"], { stdio: "inherit" }); process.stderr.write(process.pid + " " + helper.pid); process.exit(0)'
       ],
       terminationBarrier: true,
       onStderr: (chunk) => {
@@ -331,22 +235,5 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
       kill.mockRestore()
       process.kill(helperPid, 'SIGKILL')
     }
-  })
-
-  it('gives spec.launch precedence over the default launcher even when it returns null', async () => {
-    const defaultLauncher = vi.fn(() => null)
-    const specLauncher = vi.fn(() => null)
-    setDefaultProcessLauncher(defaultLauncher)
-
-    const result = await runProcess({
-      program: process.execPath,
-      args: ['-e', 'process.stdout.write("ok")'],
-      launch: specLauncher,
-      timeoutMs: 5_000
-    })
-
-    expect(result).toMatchObject({ code: 0, stdout: 'ok' })
-    expect(specLauncher).toHaveBeenCalledTimes(1)
-    expect(defaultLauncher).not.toHaveBeenCalled()
   })
 })

@@ -4,6 +4,7 @@ import { NativeChatMessageList } from '../../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { nativeChatTurnDiffs } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatTurnDiffFile } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 
 const messages: NativeChatMessage[] = [
   {
@@ -77,6 +78,52 @@ export const hideShown = defineFixture({
     frame.ownerDocument.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
     frame.querySelector<HTMLButtonElement>('button[aria-label="Hide"]')?.focus()
   }
+})
+
+const [greeting] = diff.files
+export const singleFile = defineFixture({
+  width: 560,
+  render: () => (
+    <NativeChatTurnDiffRollup
+      diff={{
+        files: [greeting],
+        added: greeting.added,
+        removed: greeting.removed,
+        truncated: false
+      }}
+    />
+  )
+})
+
+function mockFile(
+  path: string,
+  added: number,
+  removed: number,
+  deleted = false
+): NativeChatTurnDiffFile {
+  return { ...greeting, path, added, removed, deleted }
+}
+const manyFiles = [
+  mockFile('mobile/src/home/more/MobileHomeMoreTabSettingsSectionHeader.tsx', 134, 0),
+  mockFile('src/legacy/OldHomeTabs.tsx', 0, 58, true),
+  mockFile('mobile/src/i18n/locales/en.json', 4, 0),
+  ...Array.from({ length: 21 }, (_, index) =>
+    mockFile(`mobile/src/home/tabs/HomeTab${index + 1}.tsx`, 12 + index, index % 3)
+  )
+]
+const manyDiff = {
+  files: manyFiles,
+  added: manyFiles.reduce((sum, file) => sum + file.added, 0),
+  removed: manyFiles.reduce((sum, file) => sum + file.removed, 0),
+  truncated: false
+}
+export const twentyFourFiles = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnDiffRollup diff={manyDiff} />
+})
+export const twentyFourFilesNarrow = defineFixture({
+  width: 320,
+  render: () => <NativeChatTurnDiffRollup diff={manyDiff} />
 })
 
 const session: NativeChatLiveSession = {

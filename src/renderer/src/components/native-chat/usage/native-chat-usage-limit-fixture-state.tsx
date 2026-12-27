@@ -24,6 +24,7 @@ export type UsageLimitFixtureState = {
   /** Minutes until the provider's reset; undefined for an unknown reset. */
   resetIn?: number
   /** Minutes until Orca's own continue, when it differs from the reset. */
+  autoSwitch?: boolean
   autoIn?: number
   auto?: 'off' | 'scheduled' | 'cancelled'
   account?: 'switch' | 'loading'
@@ -137,6 +138,8 @@ export function UsageLimitFixtureProviders({
   )
   const actions = useMemo<UsageLimitActions>(
     () => ({
+      canAutoSwitch: state.autoSwitch,
+      showAutoSwitchLabel: state.agent === 'Codex',
       account:
         state.account === undefined ? null : (
           <ProviderAccountChatButton

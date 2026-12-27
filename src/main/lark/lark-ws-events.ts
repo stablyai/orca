@@ -22,6 +22,8 @@ export type LarkInboundMessageEvent = {
   senderType: string
   mentions: LarkMessageMention[]
   createTime?: string
+  /** Our own assistant wrote it for this person (lark-own-answers.ts). */
+  writtenFor?: { openId: string; appId: string; botName: string }
 }
 
 export type LarkCardActionEvent = {
@@ -47,6 +49,65 @@ export type LarkBotChatEvent = {
   operatorOpenId?: string
 }
 
+export function decodeLarkMentions(raw: unknown): LarkMessageMention[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  const mentions: LarkMessageMention[] = []
+  for (const entry of raw) {
+    const rec = asLarkRecord(entry)
+    const key = asLarkString(rec?.key)
+    if (!rec || !key) {
+      continue
+    }
+    const idRec = asLarkRecord(rec.id)
+    mentions.push({
+      key,
+      openId: asLarkString(rec.id) ?? asLarkString(idRec?.open_id) ?? asLarkString(rec.open_id),
+      name: asLarkString(rec.name)
+    })
+  }
+  return mentions
+}
+
+export type LarkListedMessage = {
+  messageId: string
+  rootId?: string
+  parentId?: string
+  threadId?: string
+  chatId?: string
+  msgType: string
+  createTime?: string
+  deleted?: boolean
+  senderId?: string
+  senderType?: string
+  bodyContent?: string
+  mentions?: LarkMessageMention[]
+}
+
+export function decodeListedLarkMessage(rec: LarkRawRecord): LarkListedMessage | null {
+  const messageId = asLarkString(rec.message_id)
+  if (!messageId) {
+    return null
+  }
+  const sender = asLarkRecord(rec.sender)
+  const mentions = decodeLarkMentions(rec.mentions)
+  return {
+    messageId,
+    rootId: asLarkString(rec.root_id),
+    parentId: asLarkString(rec.parent_id),
+    threadId: asLarkString(rec.thread_id),
+    chatId: asLarkString(rec.chat_id),
+    msgType: asLarkString(rec.msg_type) ?? 'text',
+    createTime: asLarkString(rec.create_time),
+    ...(rec.deleted === true ? { deleted: true } : {}),
+    senderId: asLarkString(sender?.id),
+    senderType: asLarkString(sender?.sender_type),
+    bodyContent: asLarkString(asLarkRecord(rec.body)?.content),
+    ...(mentions.length > 0 ? { mentions } : {})
+  }
+}
+
 export function decodeInboundMessageEvent(
   appId: string,
   raw: unknown
@@ -63,22 +124,6 @@ export function decodeInboundMessageEvent(
   if (!message || !messageId || !chatId) {
     return null
   }
-  const mentions: LarkMessageMention[] = []
-  if (Array.isArray(message.mentions)) {
-    for (const entry of message.mentions) {
-      const rec = asLarkRecord(entry)
-      const key = asLarkString(rec?.key)
-      if (!rec || !key) {
-        continue
-      }
-      const idRec = asLarkRecord(rec.id)
-      mentions.push({
-        key,
-        openId: asLarkString(idRec?.open_id) ?? asLarkString(rec.open_id),
-        name: asLarkString(rec.name)
-      })
-    }
-  }
   return {
     appId,
     eventId: asLarkString(root.event_id),
@@ -92,7 +137,7 @@ export function decodeInboundMessageEvent(
     content: asLarkString(message.content) ?? '',
     senderOpenId: asLarkString(senderId?.open_id) ?? '',
     senderType: asLarkString(sender?.sender_type) ?? 'user',
-    mentions,
+    mentions: decodeLarkMentions(message.mentions),
     createTime: asLarkString(message.create_time)
   }
 }

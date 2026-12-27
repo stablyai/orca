@@ -1,4 +1,4 @@
-import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
+import type { WorkerObservationRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { WorkerDispatchRow } from '../../../../../orchestration/db/orchestration-records'
@@ -6,14 +6,14 @@ import { resolveStructuredWorkerIdentity } from '../../../../../orchestration/te
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
 
 export function workerTerminalLeaseIsCurrent(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   db: OrchestrationDb,
   dispatchId: string,
   resource: WorkerTerminalResourceRow,
   // Probe the live reminted handle; compare durable worker/resource handles only for stored identity.
   liveTerminalHandle: string
 ): boolean {
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (isStructuredWorkerHandle(resource.terminal_handle)) {
     return structuredWorkerTerminalLeaseIsCurrent(db, dispatchId, worker, resource)
   }
@@ -24,12 +24,12 @@ export function workerTerminalLeaseIsCurrent(
     (authority
       ? resource.host_scope === JSON.stringify(authority.hostScope)
       : runtime.getTerminalLivenessVerdict(liveTerminalHandle)?.status === 'exited') &&
-    db.isDispatchProcessCurrent({
+    db.workerStops.isDispatchProcessCurrent({
       dispatchId,
       paneKey: runtime.getTerminalPaneKey(liveTerminalHandle),
       processIncarnation: runtime.getTerminalProcessIncarnation(liveTerminalHandle)
     }) &&
-    !db.workerTerminalResourceHasIdentityConflict(resource.id)
+    !db.terminalTransfers.workerTerminalResourceHasIdentityConflict(resource.id)
   )
 }
 
@@ -46,11 +46,11 @@ function structuredWorkerTerminalLeaseIsCurrent(
     worker?.agent_terminal_handle === resource.terminal_handle &&
     identity &&
     resource.host_scope === JSON.stringify(identity.hostScope) &&
-    db.isDispatchProcessCurrent({
+    db.workerStops.isDispatchProcessCurrent({
       dispatchId,
       paneKey: identity.paneKey,
       processIncarnation: identity.processIncarnation
     }) &&
-    !db.workerTerminalResourceHasIdentityConflict(resource.id)
+    !db.terminalTransfers.workerTerminalResourceHasIdentityConflict(resource.id)
   )
 }

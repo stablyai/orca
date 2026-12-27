@@ -8,7 +8,7 @@ import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fi
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { StructuredAgentSessionTransitionStep } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-transition'
 import { AcpStructuredTurns } from './acp-structured-turns'
-import type { AcpDispatchSettlement } from './acp-turn-dispatch-contract'
+import type { AcpDispatchSettlement, AcpTurnSend } from './acp-turn-dispatch-contract'
 
 const PROVIDER_SESSION_ID = 'acp-sess-1'
 const disposals: (() => void)[] = []
@@ -117,12 +117,13 @@ export async function createAgyHarness({ answersEarlier = true } = {}) {
                 : 'sent'
         ])
       ),
-    send: (clientMessageId: string, text: string) =>
+    send: (clientMessageId: string, text: string, extra?: Partial<AcpTurnSend>) =>
       turns.dispatch(
         {
           clientMessageId,
           prompt: [{ type: 'text', text }],
-          requestedAt: ++clock
+          requestedAt: ++clock,
+          ...extra
         },
         'steer'
       ),

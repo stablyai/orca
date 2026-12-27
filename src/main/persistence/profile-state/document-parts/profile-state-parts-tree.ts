@@ -1,4 +1,4 @@
-import { hashProfileStatePayload, isRecord } from '../documents/profile-state-document-validation'
+import { hashProfileStatePayload } from '../documents/profile-state-document-validation'
 import type { PreparedProfileStateDomainPatch } from '../documents/profile-state-domain-patches'
 import type { ProfileStateDocumentPathPart } from './profile-state-document-parts'
 import {
@@ -6,19 +6,16 @@ import {
   type PartsTreeNestedAppend
 } from './profile-state-parts-tree-nested-append'
 import {
+  invalidatePartsNodeHashCache,
+  invalidatePartsNodeOnRemove,
   isPartsNode,
   partsNodeKeys,
   type PartsLeaf,
   type PartsNode
 } from './profile-state-parts-tree-node'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
-export type { PartsTreeNestedAppend } from './profile-state-parts-tree-nested-append'
-export {
-  isPartsNode,
-  partsNodeKeys,
-  type PartsLeaf,
-  type PartsNode
-} from './profile-state-parts-tree-node'
+export { isPartsNode, partsNodeKeys, type PartsNode } from './profile-state-parts-tree-node'
 
 /** Simple leaf-only mutations that can update SQLite rows and hash checkpoints without a full tree walk. */
 export type PartsTreeLeafDelta = {
@@ -71,7 +68,7 @@ function defineOwn(target: Record<string, unknown>, key: string, value: unknown)
 
 /** The same leaves splitProfileStateDomainValue stores, built from a value parsed from JSON. */
 function partsEntryFromValue(value: unknown, remaining: number): PartsNode | PartsLeaf {
-  if (remaining > 0 && isRecord(value) && Object.keys(value).length > 0) {
+  if (remaining > 0 && isPlainRecord(value) && Object.keys(value).length > 0) {
     const node: PartsNode = { children: {} }
     for (const [key, child] of Object.entries(value)) {
       defineOwn(node.children, key, partsEntryFromValue(child, remaining - 1))
@@ -129,6 +126,7 @@ function nodeAt(
     } else if (next.payload === EMPTY_OBJECT) {
       const emptied: PartsNode = { children: {} }
       defineOwn(node.children, key, emptied)
+      invalidatePartsNodeHashCache(node, undefined, undefined, true)
       node = emptied
       expandedEmpty = true
     } else {
@@ -184,6 +182,7 @@ export function applyPatchToPartsTree(
       }
       node.children = ordered
       node.keys = [...operation.keys]
+      invalidatePartsNodeHashCache(node)
       continue
     }
     const parentPath = operation.path.slice(0, -1)
@@ -199,7 +198,12 @@ export function applyPatchToPartsTree(
       }
       const previous = parent.children[key]!
       delete parent.children[key]
-      parent.keys = undefined
+      if (isPartsNode(previous)) {
+        parent.keys = undefined
+        invalidatePartsNodeHashCache(parent, undefined, undefined, true)
+      } else {
+        invalidatePartsNodeOnRemove(parent, key)
+      }
       changed = true
       if (isPartsNode(previous) || !hasAnyOwnKey(parent.children)) {
         simple = false
@@ -241,9 +245,19 @@ export function applyPatchToPartsTree(
     if (previous === undefined) {
       if (!isArrayIndexKey(key)) {
         parent.keys?.push(key)
+        if (!isPartsNode(next) && parent.keys) {
+          invalidatePartsNodeHashCache(parent, key, parent.keys.length - 1)
+        } else {
+          invalidatePartsNodeHashCache(parent, undefined, undefined, isPartsNode(next))
+        }
       } else {
         parent.keys = undefined
+        invalidatePartsNodeHashCache(parent, undefined, undefined, isPartsNode(next))
       }
+    } else if (!isPartsNode(next) && !isPartsNode(previous)) {
+      invalidatePartsNodeHashCache(parent, key)
+    } else {
+      invalidatePartsNodeHashCache(parent, undefined, undefined, true)
     }
     if (isPartsNode(next) || (previous !== undefined && isPartsNode(previous))) {
       simple = false
@@ -279,7 +293,7 @@ export function applyPatchToPartsTree(
 }
 
 /** A stored part with its row key, JSON.stringify(path). */
-export type PartsTreePart = ProfileStateDocumentPathPart & { key: string; hash: string }
+type PartsTreePart = ProfileStateDocumentPathPart & { key: string; hash: string }
 
 /** Depth-first stored parts, exactly as splitProfileStateDomainValue orders them. */
 export function* partsTreeParts(root: PartsNode): Generator<PartsTreePart> {

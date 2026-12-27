@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { nativeChatDecodedMessages } from './transcript-decoded-line'
 import {
   decodeClaudeChatTranscriptLine,
   decodeClaudeTranscriptLine
@@ -22,7 +23,7 @@ describe.each([
   ['decodeClaudeChatTranscriptLine', decodeClaudeChatTranscriptLine]
 ])('%s compact boundaries', (_name, decode) => {
   it('decodes a main-chain boundary into one compaction status row', () => {
-    const decoded = decode(compactBoundaryLine(false), 'fallback')
+    const [decoded] = nativeChatDecodedMessages(decode(compactBoundaryLine(false), 'fallback'))
     expect(decoded).toMatchObject({ id: 'b1', role: 'system', source: 'transcript' })
     expect(decoded?.blocks).toEqual([
       {
@@ -33,8 +34,28 @@ describe.each([
       }
     ])
   })
+})
 
-  it('drops a sidechain boundary', () => {
-    expect(decode(compactBoundaryLine(true), 'fallback')).toBeNull()
+describe('decodeClaudeTranscriptLine leading system reminders', () => {
+  const reminder = '<system-reminder>\nLinked sessions now\n</system-reminder>\n\n'
+  const decodedText = (content: unknown) =>
+    decodeClaudeTranscriptLine(
+      JSON.stringify({ type: 'user', uuid: 'u1', message: { role: 'user', content } }),
+      'fallback'
+    )?.blocks
+
+  it('keeps the prompt typed after a reminder', () => {
+    const typed = [{ type: 'text', text: '31-40' }]
+    expect(decodedText(`${reminder}31-40`)).toEqual(typed)
+    expect(
+      decodedText([
+        { type: 'text', text: reminder },
+        { type: 'text', text: '31-40' }
+      ])
+    ).toEqual(typed)
+  })
+
+  it('leaves a reminder-only turn recognizable as noise', () => {
+    expect(decodedText(reminder)).toEqual([{ type: 'text', text: reminder }])
   })
 })

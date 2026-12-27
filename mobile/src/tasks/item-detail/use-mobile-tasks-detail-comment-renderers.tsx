@@ -1,3 +1,4 @@
+import { hiddenCommentLabel } from '../../../../src/shared/github/comments/hidden-comment-label'
 import type { TaskCreateActionsModel } from '../task-list/use-mobile-tasks-task-create-actions'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
@@ -68,13 +69,13 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
       {comment.path ? (
         // Only a review comment says where it sits; a plain comment needs no label.
         <Text style={styles.commentSource} numberOfLines={1}>
-          {commentSourceLabel(comment)}
+          {commentSourceLabel(comment, t)}
         </Text>
       ) : null}
       <Text style={styles.commentMeta}>
-        <Text style={styles.commentAuthor}>{commentAuthor(comment)}</Text>
-        {formatUpdatedAt(comment.createdAt ?? '')
-          ? ` · ${formatUpdatedAt(comment.createdAt ?? '')}`
+        <Text style={styles.commentAuthor}>{commentAuthor(comment, t)}</Text>
+        {formatUpdatedAt(comment.createdAt ?? '', t)
+          ? ` · ${formatUpdatedAt(comment.createdAt ?? '', t)}`
           : ''}
       </Text>
       <MobileMarkdown content={comment.body} autoLoadRemoteImages />
@@ -150,16 +151,18 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
                   'tasks.detailCommentRenderers.resolvedThreadBy',
                   'Resolved thread by {{author}}',
                   {
-                    author: commentAuthor(root)
+                    author: commentAuthor(root, t)
                   }
                 )
-              : t(
-                  'tasks.detailCommentRenderers.resolvedCommentBy',
-                  'Resolved comment by {{author}}',
-                  {
-                    author: commentAuthor(root)
-                  }
-                )}
+              : root.hiddenReason
+                ? hiddenCommentLabel(root.hiddenReason, commentAuthor(root, t), t)
+                : t(
+                    'tasks.detailCommentRenderers.resolvedCommentBy',
+                    'Resolved comment by {{author}}',
+                    {
+                      author: commentAuthor(root, t)
+                    }
+                  )}
           </Text>
           <Text style={styles.detailSectionMeta}>
             {count > 1 ? countLabel : t('tasks.detailCommentRenderers.show', 'Show')}

@@ -1,60 +1,58 @@
-import { describe, expect, it } from 'vitest'
-import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
-import { decodeClaudeTranscriptLine } from './transcript-line-decoders-claude'
+import { expect, it } from 'vitest'
+import { nativeChatDecodedMessages } from './transcript-decoded-line'
+import { decodeClaudeTranscriptRows } from './transcript-line-decoders-claude'
 
-function decode(content: unknown[], onReasoning?: (message: NativeChatMessage) => void) {
-  return decodeClaudeTranscriptLine(
-    JSON.stringify({ type: 'assistant', uuid: 'row', message: { role: 'assistant', content } }),
-    'fallback',
-    onReasoning
+function rows(content: unknown[]) {
+  const line = JSON.stringify({
+    type: 'assistant',
+    uuid: 'row',
+    message: { role: 'assistant', content }
+  })
+  return nativeChatDecodedMessages(decodeClaudeTranscriptRows(line, 'fallback')).map(
+    ({ id, role, blocks }) => ({ id, role, blocks })
   )
 }
 
-describe('Claude narration in saved transcripts', () => {
-  it('keeps the user-directed narration and tool call and emits the private thought separately', () => {
-    const reasoning: NativeChatMessage[] = []
-    const message = decode(
-      [
-        {
-          type: 'thinking',
-          thinking: 'Check prerequisites.',
-          signature: 'CAQSFQoQCBIYAjgBQgh0aGlua2luZxIBAA=='
-        },
-        {
-          type: 'thinking',
-          thinking: 'Run the setup script in your terminal.',
-          signature: 'CAQSFgoRCBIYAjgBQgluYXJyYXRpb24SAQA='
-        },
-        { type: 'tool_use', id: 'call', name: 'Bash', input: {} }
-      ],
-      (row) => reasoning.push(row)
-    )
-    expect(reasoning).toMatchObject([
+it('splits narration, private thinking and the tool call of one saved record into rows', () => {
+  expect(
+    rows([
       {
-        id: 'row:reasoning',
-        role: 'reasoning',
-        blocks: [{ type: 'text', text: 'Check prerequisites.' }]
-      }
+        type: 'thinking',
+        thinking: 'Check prerequisites.',
+        signature: 'CAQSFQoQCBIYAjgBQgh0aGlua2luZxIBAA=='
+      },
+      {
+        type: 'thinking',
+        thinking: 'Run the setup script in your terminal.',
+        signature: 'CAQSFgoRCBIYAjgBQgluYXJyYXRpb24SAQA='
+      },
+      { type: 'tool_use', id: 'call', name: 'Bash', input: {} }
     ])
-    expect(message).toMatchObject({
+  ).toEqual([
+    { id: 'row:0', role: 'reasoning', blocks: [{ type: 'text', text: 'Check prerequisites.' }] },
+    {
+      id: 'row:1',
       role: 'assistant',
       blocks: [
         {
           type: 'text',
           text: 'Run the setup script in your terminal.',
           presentation: 'narration'
-        },
-        { type: 'tool-call', name: 'Bash', callId: 'call', input: {} }
+        }
       ]
-    })
-  })
+    },
+    {
+      id: 'row',
+      role: 'assistant',
+      blocks: [{ type: 'tool-call', name: 'Bash', callId: 'call', input: {} }]
+    }
+  ])
+})
 
-  it('does not treat the word narration in an unrecognized signature as a subtype', () => {
-    expect(
-      decode([{ type: 'thinking', thinking: 'Check prerequisites.', signature: 'bmFycmF0aW9u' }])
-    ).toMatchObject({
-      role: 'reasoning',
-      blocks: [{ type: 'text', text: 'Check prerequisites.' }]
-    })
-  })
+it('keeps a thought private when its signature only happens to contain the word narration', () => {
+  expect(
+    rows([{ type: 'thinking', thinking: 'Check prerequisites.', signature: 'bmFycmF0aW9u' }])
+  ).toEqual([
+    { id: 'row', role: 'reasoning', blocks: [{ type: 'text', text: 'Check prerequisites.' }] }
+  ])
 })
