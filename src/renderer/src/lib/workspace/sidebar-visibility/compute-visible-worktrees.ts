@@ -134,12 +134,15 @@ export function computeVisibleWorktrees(
     : (worktree: Worktree) => worktree.id
   const resolveHostId = (worktree: Worktree): ExecutionHostId =>
     getWorktreeExecutionHostId(worktree, opts.repoMap.get(worktree.repoId), opts.defaultHostId)
+  // Bare GIT_COMMON_DIR is storage, not a checkout (#16553). Drop it before lineage
+  // so a bare parent cannot come back as a sidebar card.
   const visible = selectVisibleSidebarWorktrees({
     rows: withoutPoppedOutWorktrees(
       withoutCompanionTaskFolderWorktrees(
         withoutBotListedWorktrees(
-          withoutUnlistedSessionWorkspaces(getIndexedAllWorktrees(worktreesByRepo), (repoId) =>
-            getRepoRowsBehindMap(opts.repoMap, repoId)
+          withoutUnlistedSessionWorkspaces(
+            getIndexedAllWorktrees(worktreesByRepo).filter((worktree) => !worktree.isBare),
+            (repoId) => getRepoRowsBehindMap(opts.repoMap, repoId)
           ),
           opts.botListedWorktreeIdentities
         )
