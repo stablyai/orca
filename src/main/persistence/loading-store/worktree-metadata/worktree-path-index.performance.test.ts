@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import * as worktreeIds from '../../../../shared/worktree/id'
+import * as worktreeIds from '#shared/worktree/id'
 import { getLocalRepoForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { getLocalTaskFolderRoots } from '../../../filesystem/access/local-task-folder-roots'
 import { isRecordedLocalRoot } from '../../../workspaces/authorized-roots/registered-worktree-root-match'

@@ -1,4 +1,4 @@
-import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { usesModelSpecificAcpEfforts } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { demandAgentModelEfforts, type InFlightListing } from './agent-model-catalog-lister'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
 
