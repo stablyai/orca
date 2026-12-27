@@ -41,3 +41,21 @@ it('sends an imported alias to the edited Host, and to its HostName while only o
     'deploy@prod'
   ])
 })
+
+it('preserves agent socket paths through OpenSSH option parsing', () => {
+  const target = {
+    id: 'dev',
+    label: 'dev',
+    host: 'dev',
+    port: 22,
+    username: 'me',
+    systemSshConnectionReuse: false
+  }
+  expect(buildSshArgs({ ...target, identityAgent: '#socket' })).toContain('IdentityAgent="#socket"')
+  expect(
+    buildSshArgs({ ...target, identityAgent: '~/Library/Group Containers/1Password/agent.sock' })
+  ).toContain('IdentityAgent="~/Library/Group Containers/1Password/agent.sock"')
+  expect(buildSshArgs({ ...target, identityAgent: String.raw`\\.\pipe\agent` })).toContain(
+    String.raw`IdentityAgent=\\.\pipe\agent`
+  )
+})

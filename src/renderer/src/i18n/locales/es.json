@@ -22682,7 +22682,7 @@
         "imageNumber": "Imagen #{{number}}",
         "imageReferenceMissing": "Imagen quitada",
         "imagePasteFailed": "Error al pegar imagen.",
-        "worktreeNotReady": "Worktree no está listo — intenta de nuevo en un momento.",
+        "worktreeNotReady": "El worktree no está listo; inténtalo de nuevo en un momento.",
         "pasteUnavailable": "No se puede pegar — este chat no acepta entradas en este momento.",
         "model": "Modelo",
         "effort": "Esfuerzo",
@@ -22698,7 +22698,7 @@
         "toggleOption": "Alternar {{value0}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Enviado al agente — sin confirmar",
-        "setWhenSessionStarts": "Configúralo al iniciar la sesión.",
+        "setWhenSessionStarts": "Solo se puede configurar al iniciar la sesión.",
         "availableAfterSessionStarts": "Disponible después de iniciar la sesión.",
         "optionUpdateFailed": "No se pudo actualizar la opción",
         "optionValue": {
@@ -22738,7 +22738,7 @@
         "pendingAttachmentLimit": "Hay demasiados archivos adjuntos en espera. Termina de redactar antes de adjuntar más.",
         "viewAttachment": "Ver imagen",
         "workspaceAttachmentMismatch": "Los archivos solo se pueden adjuntar a su espacio de trabajo de origen.",
-        "attachmentOwnerChanged": "Este espacio de trabajo cambió de host durante la conexión; vuelve a soltar los archivos.",
+        "attachmentOwnerChanged": "Este espacio de trabajo cambió de host mientras se adjuntaban los archivos; vuelve a soltarlos.",
         "attachmentUnreadable": "No se pudieron leer los archivos soltados.",
         "tooManyAttachments": "Adjunta {{value0}} archivos o menos a la vez.",
         "permissions": "Permisos",
@@ -23035,7 +23035,7 @@
         "pairHost": "Empareje un host para ver el historial de chat del agente.",
         "notAgent": {
           "title": "No hay conversación aquí",
-          "subtitle": "Este terminal no está ejecutando un agente de código reconocido."
+          "subtitle": "Este terminal no está ejecutando un agente de programación reconocido."
         },
         "empty": {
           "title": "Iniciar un chat con {{value0}}",
@@ -23047,7 +23047,7 @@
         "copied": "Copiado",
         "copy": "Copiar mensaje"
       },
-      "scrollMessageToTop": "Desplazar este mensaje hacia arriba",
+      "scrollMessageToTop": "Ir al inicio de este mensaje",
       "loadingEarlier": "Cargando…",
       "loadEarlier": "Cargar mensajes anteriores",
       "loadEarlierFailed": "No se pudieron cargar los mensajes anteriores.",
@@ -23558,7 +23558,7 @@
         "paused": "Objetivo en pausa",
         "blocked": "Objetivo bloqueado",
         "limited": "Objetivo limitado",
-        "attachmentsUnsupported": "Elimina los adjuntos antes de establecer un objetivo.",
+        "attachmentsUnsupported": "Quita los adjuntos antes de establecer un objetivo.",
         "checks_one": "{{count}} comprobación",
         "checks_other": "{{count}} comprobaciones",
         "checks_many": "{{count}} comprobaciones",
@@ -23619,7 +23619,7 @@
         "providerRefused": "El agente no pudo volver a este mensaje.",
         "proofMismatch": "El historial del agente no coincidía con este chat. Revisa la conversación antes de continuar.",
         "outcomeUnknown": "Orca no pudo confirmar si la conversación volvió a un mensaje anterior. Lo comprobará antes de enviar tu próximo mensaje.",
-        "outcomeUnknownReturned": "Orca no pudo confirmar si la conversación volvió a este mensaje. Tu mensaje está de nuevo en el compositor y Orca comprobará la conversación antes de enviar tu próximo mensaje.",
+        "outcomeUnknownReturned": "Orca no pudo confirmar si la conversación volvió a este mensaje. Tu mensaje está de nuevo en el cuadro de redacción y Orca comprobará la conversación antes de enviar tu próximo mensaje.",
         "timeout": "El chat no se actualizó después de volver a este mensaje. Vuelve a abrirlo para ver lo más reciente.",
         "refused": "Orca no pudo volver a este mensaje. Revisa la conversación antes de continuar.",
         "unavailable": "Espera a que el chat termine de conectarse.",
@@ -23628,7 +23628,7 @@
         "confirm": "Rebobinar",
         "cancel": "Cancelar",
         "action": "Rebobinar hasta aquí",
-        "confirmation": "¿Descartar este mensaje y todo lo que viene después? El mensaje vuelve al compositor para que puedas editarlo y reenviarlo. Los cambios de archivos en disco se conservan.",
+        "confirmation": "¿Descartar este mensaje y todo lo que viene después? El mensaje vuelve al cuadro de redacción para que puedas editarlo y reenviarlo. Los cambios de archivos en disco se conservan.",
         "confirmationBase": "Descarta este mensaje y todo lo que le sigue. El mensaje vuelve al cuadro de redacción para que puedas editarlo y reenviarlo.",
         "confirmWithFiles": "Rebobinar chat y archivos",
         "restoreFilesLabel": "Rebobinar también los archivos del espacio de trabajo",
@@ -33715,14 +33715,14 @@
         "setWait": "configuró la espera {{name}}",
         "waitWokeOn": "La espera {{name}} se activó: {{event}}",
         "waitWoke": "La espera {{name}} se activó",
-        "waitWokeAtDeadline": "La espera {{name}} se activó en su plazo",
+        "waitWokeAtDeadline": "La espera {{name}} se activó al vencer el plazo",
         "waitExpired": "La espera {{name}} caducó sin activarse",
         "waitCancelled": "La espera {{name}} se canceló",
         "openChat": "Abrir chat",
         "onPr": "en el PR #{{number}}",
         "startedAfterActor": "inició:",
-        "reassignedFrom": "reasignó esto de {{from}} a",
-        "reassignedTo": "reasignó esto a"
+        "reassignedFrom": "· Reasignado de {{from}} a",
+        "reassignedTo": "· Reasignado a"
       },
       "cancel": {
         "confirmMany": "Cancelar {{count}}",
@@ -33784,7 +33784,7 @@
         "replyOrPick": "Responde o elige una opción",
         "replyingTo": "En respuesta a:",
         "hideReplyingTo": "Ocultar",
-        "replyingToShow": "Respondiendo a: {{question}}. Mostrar pregunta",
+        "replyingToShow": "En respuesta a: {{question}}. Mostrar pregunta",
         "replyingToSelected": "«En respuesta a» seleccionado. Pulsa Backspace de nuevo para ocultarlo.",
         "showQuestion": "Mostrar pregunta",
         "replyTo": "Responder a {{name}}…"
@@ -33949,7 +33949,7 @@
         "confirm": "Marcar como «En espera»",
         "title": "¿A qué está esperando este elemento?"
       },
-      "chatDeletedFallback": "El chat original se eliminó. Se abre el chat de inicio.",
+      "chatDeletedFallback": "El chat original se eliminó. Se abre Home Chat.",
       "assignee": {
         "you": "Tú",
         "pick": "Asignado: {{name}}",
@@ -36898,7 +36898,7 @@
       "action": "Eliminar",
       "groupRoom": "El chat de una sala de grupo no se puede eliminar",
       "workerOwed": "Una orquestación aún espera a este chat",
-      "home": "El chat de inicio de un agente gestionado no se puede eliminar"
+      "home": "El Home Chat de un agente gestionado no se puede eliminar"
     }
   },
   "activityBar": {
@@ -37620,7 +37620,8 @@
       "newFolderGone": "No queda ninguna carpeta nueva en {{path}}.",
       "switchBack": "Para seguir con {{branch}} en la carpeta anterior, ejecuta allí «git switch {{branch}}» cuando ninguna otra carpeta la use.",
       "branchOnWindowsGit": "Orca deshizo el traslado, pero no pudo devolver {{branch}} a {{path}} porque una carpeta cambió mientras tanto.",
-      "noBranchOnWindowsGit": "Orca no pudo deshacer por completo el traslado de {{path}} porque una carpeta cambió mientras tanto."
+      "noBranchOnWindowsGit": "Orca no pudo deshacer por completo el traslado de {{path}} porque una carpeta cambió mientras tanto.",
+      "keptNewFolder": "Orca deshizo el traslado de {{path}}, pero conservó la carpeta nueva porque se añadieron o modificaron archivos en ella, o alguno estaba en uso."
     },
     "first": {
       "distroMissing": "Orca no encuentra {{distro}}, así que no puede mover estos espacios de trabajo: {{paths}}. Vuelve a hacer que {{distro}} esté disponible. Si desapareció definitivamente, establece «Entorno de ejecución del proyecto» de arriba en Windows.",
