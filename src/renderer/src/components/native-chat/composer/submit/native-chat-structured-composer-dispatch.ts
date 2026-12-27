@@ -3,6 +3,7 @@ import {
   captureComposerFiles,
   pickedAudioFiles
 } from '@/store/native-chat/drafts/native-chat-audio-references'
+import { nativeChatLaunchPromptDraftOwner } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import type { JSONContent } from '@tiptap/react'
 import {
   agentSessionInteractionCommand,
@@ -101,6 +102,10 @@ export function stageComposerInput(
   transport: NativeChatStructuredComposerTransport,
   codexAudio: boolean
 ) {
+  // Launch cards send text and handle their own files before a chat session exists.
+  if (nativeChatLaunchPromptDraftOwner(scope)) {
+    return
+  }
   const input = { text: nativeChatStructuredPrompt(text, attachments), attachments }
   const audio = pickedAudioFiles(document, input.text, transport.sessionId)
   return {
