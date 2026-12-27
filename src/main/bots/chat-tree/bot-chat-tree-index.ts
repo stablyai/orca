@@ -3,12 +3,12 @@
 // on the host. It also names the bot each change concerns, for per-bot `botsChanged` notices.
 import { structuredAgentSessionIdOfTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotChangeScope } from '../../../shared/bots/bot-change-scope'
+import type { BotChangeScope } from '../../../shared/bots/core/bot-change-scope'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { AgentSessionRecordReader } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import type { DispatchRowChange } from '../../runtime/orchestration/db/worker-status-notice'
+import type { DispatchRowNotice } from '../../runtime/orchestration/db/worker-status-notice'
 import type { BotBackgroundRuns } from '../automations/bot-background-run-records'
 import {
   botChatInputsKey,
@@ -29,11 +29,12 @@ import {
 import {
   addBotChatTreeSessions,
   flushBotChatTreeAddedSessions,
+  markBotChatTreeDispatchesRemoved,
   markBotChatTreeRecordChanges
 } from './bot-chat-tree-incremental'
-import { BotHomeRecords, type RecordWorkspaceChange } from '../bot-home-records'
-import { BotDispatchChanges } from '../bot-dispatch-changes'
-import { BotDispatchOwners } from '../bot-dispatch-owners'
+import { BotHomeRecords, type RecordWorkspaceChange } from '../workspaces/bot-home-records'
+import { BotDispatchChanges } from '../work/bot-dispatch-changes'
+import { BotDispatchOwners } from '../work/bot-dispatch-owners'
 
 export type BotChatTreeIndexDeps = {
   bots: () => readonly Bot[]
@@ -71,8 +72,8 @@ export class BotChatTreeIndex {
       [...this.entries].map(([botId, entry]) => [botId, entry.build.placement] as const),
     placed: (botId, dispatchId) => this.dispatchOwners.add(botId, dispatchId),
     applied: (botIds, unplaced) => this.dispatchesApplied(botIds, unplaced),
-    removed: () => this.dispatchesRemoved(),
-    unreadable: () => this.dispatchesRemoved()
+    removed: (...rows) => markBotChatTreeDispatchesRemoved(this.entries, this.deps.bots(), ...rows),
+    unknown: () => this.dispatchesUnknown()
   })
   /** Drift found by a check: a missed commit or Dispatch change. Read by tests and the bench. */
   readonly drift = { count: 0, fullChecks: 0, fullCheckMs: 0, cheapCheckMs: 0 }
@@ -214,12 +215,12 @@ export class BotChatTreeIndex {
 
   /** A Dispatch row changed (any writer, through the database's own trigger): told to the bots whose
    *  chats or workers it belongs to once the write's transaction ends. */
-  dispatchLinkChanged(dispatchId: string | null, change: DispatchRowChange = 'written'): void {
-    this.dispatchChanges.changed(dispatchId, change)
+  dispatchLinkChanged(...change: Parameters<DispatchRowNotice>): void {
+    this.dispatchChanges.changed(...change)
   }
 
-  /** Dispatches were deleted (an orchestration reset): every base rebuilds, and every bot hears. */
-  private dispatchesRemoved(): void {
+  /** An orchestration reset, or unreadable Dispatches: every base rebuilds, and every bot hears. */
+  private dispatchesUnknown(): void {
     this.markAllFull()
     this.tell({ kinds: ['workers'] })
   }

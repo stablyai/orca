@@ -33,26 +33,26 @@ describe('restart-reissued worker handle across finished and federated Dispatche
 
   function setupRuntime(): void {
     ;({ db, runtime, ctx } = harness.setup())
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
       handle === 'term_coord' ? coordinatorPaneKey : handle === REMINTED_HANDLE ? WORKER_PANE : null
     )
-    vi.mocked(runtime.getTerminalProcessIncarnation).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalProcessIncarnation).mockImplementation((handle) =>
       handle === REMINTED_HANDLE ? paneIncarnation : null
     )
-    vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockImplementation((paneKey) =>
+    vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockImplementation((paneKey) =>
       paneKey === WORKER_PANE ? REMINTED_HANDLE : null
     )
-    vi.spyOn(runtime, 'resolveTerminalHandleByProcessIncarnation').mockImplementation(
+    vi.spyOn(runtime.parts.records, 'resolveTerminalHandleByProcessIncarnation').mockImplementation(
       (incarnation, hostScope) =>
         incarnation === paneIncarnation && hostScope === HOST_SCOPE ? REMINTED_HANDLE : null
     )
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
     vi.spyOn(runtime, 'waitForMessage').mockResolvedValue('timed_out')
   }
 
   function setupLocalWorker(): { taskId: string; dispatchId: string } {
     setupRuntime()
-    const task = db.createTask({ spec: 'kept-open worker spanning a restart' })
+    const task = db.tasks.createTask({ spec: 'kept-open worker spanning a restart' })
     const dispatch = createRootDispatch(
       db,
       task.id,
@@ -70,7 +70,7 @@ describe('restart-reissued worker handle across finished and federated Dispatche
   /** This host runs the worker for another computer's Run; no local Dispatch row exists here. */
   function setupFederatedWorker(): void {
     setupRuntime()
-    db.createRemoteDispatchAttachment({
+    db.remoteAttachments.createRemoteDispatchAttachment({
       runId: 'run-home',
       dispatchId: REMOTE_DISPATCH,
       taskId: 'task_remote_restart',
@@ -84,7 +84,7 @@ describe('restart-reissued worker handle across finished and federated Dispatche
         payloadHash: 'attach_payload'
       }
     })
-    db.prepareRemoteAttachmentAuthority({
+    db.remoteAuthority.prepareRemoteAttachmentAuthority({
       dispatchId: REMOTE_DISPATCH,
       paneKey: WORKER_PANE,
       processIncarnation: INCARNATION,
@@ -95,7 +95,7 @@ describe('restart-reissued worker handle across finished and federated Dispatche
       hostScope: HOST_SCOPE,
       terminalOwnership: 'created'
     })
-    db.markRemoteAttachmentReady(REMOTE_DISPATCH)
+    db.remoteAuthority.markRemoteAttachmentReady(REMOTE_DISPATCH)
   }
 
   const workerEnv = (): RpcContext => ({
@@ -150,10 +150,10 @@ describe('restart-reissued worker handle across finished and federated Dispatche
     )
 
   const remoteAnswerUnread = () =>
-    db.getUnreadMessages(`dispatch:${REMOTE_DISPATCH}`).some((m) => m.body === 'Approved')
+    db.inbox.getUnreadMessages(`dispatch:${REMOTE_DISPATCH}`).some((m) => m.body === 'Approved')
 
   const remoteRelayKinds = () =>
-    db
+    db.relayReports
       .listFederationRelay({ dispatchId: REMOTE_DISPATCH, direction: 'to_home', afterSequence: 0 })
       .map((item) => item.kind)
 
@@ -163,8 +163,8 @@ describe('restart-reissued worker handle across finished and federated Dispatche
         setupFederatedWorker()
         const asked = await ask({ question: 'Proceed?', wait: false })
         await importRemoteAnswer(askedId(asked))
-        db.settleRemoteAttachmentInRelayTransaction(REMOTE_DISPATCH, 'succeeded')
-        const next = db.createTask({ spec: 'next work in the same terminal' })
+        db.relayItems.settleRemoteAttachmentInRelayTransaction(REMOTE_DISPATCH, 'succeeded')
+        const next = db.tasks.createTask({ spec: 'next work in the same terminal' })
         const successor = createRootDispatch(
           db,
           next.id,
@@ -173,7 +173,7 @@ describe('restart-reissued worker handle across finished and federated Dispatche
           undefined,
           INCARNATION
         )
-        db.insertMessage({
+        db.messages.insertMessage({
           from: 'term_coord',
           to: `dispatch:${successor.id}`,
           subject: 'successor instructions',
@@ -181,7 +181,7 @@ describe('restart-reissued worker handle across finished and federated Dispatche
           runId: successor.run_id
         })
         const successorUnread = () =>
-          db
+          db.inbox
             .getUnreadMessages(`dispatch:${successor.id}`)
             .some((m) => m.body === 'New local instructions')
 
@@ -209,8 +209,8 @@ describe('restart-reissued worker handle across finished and federated Dispatche
         dispatchId: string
       } {
         setupFederatedWorker()
-        db.settleRemoteAttachmentInRelayTransaction(REMOTE_DISPATCH, 'succeeded')
-        const task = db.createTask({ spec: 'local work after the remote Dispatch finished' })
+        db.relayItems.settleRemoteAttachmentInRelayTransaction(REMOTE_DISPATCH, 'succeeded')
+        const task = db.tasks.createTask({ spec: 'local work after the remote Dispatch finished' })
         const dispatch = createRootDispatch(
           db,
           task.id,
@@ -253,8 +253,8 @@ describe('restart-reissued worker handle across finished and federated Dispatche
           )
         ).resolves.toBeDefined()
 
-        expect(db.getTask(taskId)?.status).toBe('completed')
-        expect(db.getDispatchContextById(dispatchId)?.status).toBe('completed')
+        expect(db.tasks.getTask(taskId)?.status).toBe('completed')
+        expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('completed')
         expect(remoteRelayKinds()).toEqual([])
       })
 
@@ -280,11 +280,11 @@ describe('restart-reissued worker handle across finished and federated Dispatche
   describe('stale local check that recovery refuses', () => {
     it('does not take a reply that arrives after its process was replaced mid-wait', async () => {
       const { dispatchId } = setupLocalWorker()
-      const run = db.getDispatchContextById(dispatchId)?.run_id
+      const run = db.dispatches.getDispatchContextById(dispatchId)?.run_id
       vi.spyOn(runtime, 'waitForMessage').mockImplementation(async () => {
         // Same assignment, new process in the pane, then the delayed reply lands.
         paneIncarnation = REPLACEMENT
-        db.insertMessage({
+        db.messages.insertMessage({
           from: 'term_coord',
           to: `dispatch:${dispatchId}`,
           subject: 'late',
@@ -302,15 +302,15 @@ describe('restart-reissued worker handle across finished and federated Dispatche
         )
       ).rejects.toMatchObject({ code: 'consumer_fenced' })
       expect(
-        db.getUnreadMessages(`dispatch:${dispatchId}`).some((m) => m.body === 'Delayed reply')
+        db.inbox.getUnreadMessages(`dispatch:${dispatchId}`).some((m) => m.body === 'Delayed reply')
       ).toBe(true)
     })
 
     it('still serves a legacy Dispatch that recorded no process by its pane', async () => {
       setupRuntime()
-      const task = db.createTask({ spec: 'legacy worker without a recorded process' })
+      const task = db.tasks.createTask({ spec: 'legacy worker without a recorded process' })
       const legacy = createRootDispatch(db, task.id, STALE_HANDLE, WORKER_PANE)
-      db.insertMessage({
+      db.messages.insertMessage({
         from: 'term_coord',
         to: `dispatch:${legacy.id}`,
         subject: 'legacy',

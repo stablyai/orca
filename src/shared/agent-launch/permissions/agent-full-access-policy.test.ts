@@ -74,6 +74,9 @@ describe('a team that blocks full access', () => {
       launch('codex', 'own', { command: 'codex --yolo -m gpt', args: '-s danger-full-access' })
         .launchCommand
     ).not.toMatch(/yolo|danger/)
+    expect(unquoted(launch('opencode', 'own', { args: '--continue --auto' }).launchCommand)).toBe(
+      'opencode --continue'
+    )
   })
 
   it('keeps a prompt that mentions a flag', () => {
@@ -142,6 +145,15 @@ describe('withoutFullAccessArgs', () => {
     ],
     ['codex', '-c sandbox_mode="danger-full-access" --search', '--search'],
     ['codex', '--approve-for-me', '--approve-for-me'],
+    ['opencode', '--continue --auto', '--continue'],
+    ['opencode', '--yolo --model opencode/glm', '--model opencode/glm'],
+    ['opencode', '--auto -- --auto', '-- --auto'],
+    ['opencode', '-- --auto', '-- --auto'],
+    ['opencode', '--auto=yes --yolo=on --dangerously-skip-permissions=y', ''],
+    ['opencode', '--auto=1 --continue', '--continue'],
+    ['opencode', '--auto=false', '--auto=false'],
+    ['opencode2', '--standalone --auto', '--standalone'],
+    ['opencode2', '--yolo --dangerously-skip-permissions --continue', '--continue'],
     ['cursor', '-f --model x', '--model x'],
     ['kimi', '--yolo', '--yolo'],
     [
@@ -206,6 +218,10 @@ describe('withoutFullAccessCommand', () => {
     ['goose', 'GOOSE_MODE=auto goose session', 'goose session'],
     ['goose', 'env GOOSE_MODE=auto goose session', 'env goose session'],
     ['goose', 'GOOSE_MODE=approve goose session', 'GOOSE_MODE=approve goose session'],
+    ['opencode', 'opencode --continue --auto', 'opencode --continue'],
+    ['opencode', 'opencode --yolo --model opencode/glm', 'opencode --model opencode/glm'],
+    ['opencode', 'opencode --auto -- --auto', 'opencode -- --auto'],
+    ['opencode2', 'opencode2 --standalone --auto', 'opencode2 --standalone'],
     ['codex', "codex 'resume the work'", "codex 'resume the work'"]
   ])('%s: %s', (agent, command, expected) => {
     expect(unquoted(withoutFullAccessCommand(agent, command, 'posix'))).toBe(unquoted(expected))
@@ -239,5 +255,8 @@ describe('separate words of a launch', () => {
     expect(
       withoutBlockedFullAccessWords('claude', ['-u', 'claude', '--', 'claude', ...words], 'env')
     ).toEqual(['-u', 'claude', '--', 'claude', '--model', 'opus'])
+    expect(
+      withoutBlockedFullAccessWords('opencode', ['--continue', '--auto', '--model', 'opencode/glm'])
+    ).toEqual(['--continue', '--model', 'opencode/glm'])
   })
 })

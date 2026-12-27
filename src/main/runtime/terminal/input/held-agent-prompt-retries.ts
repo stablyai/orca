@@ -11,6 +11,7 @@ import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { AgentPromptWritability } from './agent-prompt-writability'
 import type { HeldPromptDrafts } from './held-prompt-drafts'
+import type { TuiAgentConfig } from '#shared/agent-launch/catalog/tui-agent-config-types'
 
 /** How often a held prompt is re-read when the agent sets no blind-retry delay. */
 const HELD_PROMPT_RECHECK_MS = 1000
@@ -22,12 +23,18 @@ const DSH_LAUNCHPAD_EXTENDED_POLL_MS = 2_000
 type HeldAgentPrompt = {
   baseline: AgentPromptActivity
   readActivity: () => AgentPromptActivity
+  isEarlierPromptTurn: (baseline: AgentPromptActivity, current: AgentPromptActivity) => boolean
   /** Synchronous writability recheck run after the last await, immediately before retry Enter. */
   assertWritable?: () => void
   prompt: string | undefined
   heldBudgetMs: number
   /** The retry runs on after its send, so it holds no receipt up. */
   outlivesSend?: true
+}
+
+function submitRetryDelayMsOf(agent: TerminalAgent | null): number | undefined {
+  const configs: Partial<Record<TerminalAgent, TuiAgentConfig>> = TUI_AGENT_CONFIG
+  return agent ? configs[agent]?.submitRetryDelayMs : undefined
 }
 
 /** Whether an OpenCode send keeps retrying past its resolution: OpenCode inserts a paste it
@@ -54,6 +61,11 @@ function armsDshBriefRetry(options: RuntimeAgentPromptWriteOptions): boolean {
 export type HeldAgentPromptRetriesHost = {
   getPtyAgent(ptyId: string): TerminalAgent | null
   getActivity(handle: string, ptyId: string): AgentPromptActivity
+  isEarlierPromptTurn(
+    ptyId: string,
+    baseline: AgentPromptActivity,
+    current: AgentPromptActivity
+  ): boolean
   isStopRequested(ptyId: string): boolean
   blocksMail(ptyId: string): boolean
   /** Aborts when the PTY's process ends or is replaced. */
@@ -142,11 +154,11 @@ export class HeldAgentPromptRetries {
     const held: HeldAgentPrompt = {
       baseline,
       readActivity: () => this.host.getActivity(handle, ptyId),
+      isEarlierPromptTurn: (...activities) => this.host.isEarlierPromptTurn(ptyId, ...activities),
       assertWritable: assertMailNoticeWritable,
       prompt: notice,
       // Why one retry interval: the notice's Enter already waited out its paste.
-      heldBudgetMs:
-        (agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined) ?? HELD_PROMPT_RECHECK_MS
+      heldBudgetMs: submitRetryDelayMsOf(agent) ?? HELD_PROMPT_RECHECK_MS
     }
     const options: RuntimeAgentPromptWriteOptions = {
       inputKind: 'orchestration',
@@ -162,7 +174,8 @@ export class HeldAgentPromptRetries {
         const draft = await this.drafts.read(ptyId, agent)
         // An unreadable screen can't show the notice was taken: report it as one that may wait.
         return (
-          isCurrent() && (draft === null || isHeldAgentPromptDraft(draft, notice, 1 + resubmits))
+          isCurrent() &&
+          (draft === null || isHeldAgentPromptDraft(draft, notice, 1 + resubmits, agent))
         )
       } catch {
         return isCurrent()
@@ -179,7 +192,7 @@ export class HeldAgentPromptRetries {
     options: RuntimeAgentPromptWriteOptions,
     held: HeldAgentPrompt
   ): Promise<number> {
-    const retryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
+    const retryDelayMs = submitRetryDelayMsOf(agent)
     const prompt = held.prompt
     const openCode = agent === 'opencode' || agent === 'opencode2'
     const copilot = agent === 'copilot'
@@ -230,7 +243,8 @@ export class HeldAgentPromptRetries {
           isHeldAgentPromptDraft(
             (await this.drafts.read(ptyId, agent)) ?? undefined,
             prompt,
-            1 + resubmits
+            1 + resubmits,
+            agent
           )
         if (!blind && !(await holdsPrompt())) {
           // Gone after a gated retry means it was taken; before one, the burst may still be read.

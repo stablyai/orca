@@ -17,6 +17,8 @@ import {
   readGitCommandFailureText
 } from '../../../../shared/git/commands/git-command-failure-text'
 import { gitFailureLine, withCheckoutLock } from './branch-switch'
+import { runSequencerCommand } from './sequencer-command'
+import { isShallowCloneBoundary } from './shallow-clone-boundary'
 import {
   gitOptionsForWorktree,
   type GitRuntimeOptions
@@ -60,6 +62,8 @@ async function commitActionDiffRefs(
   }
   return [operationHead]
 }
+
+const NO_COMMIT_CREATED = 'Git did not create a commit. Check the checkout and try again.'
 
 // git commit's status trailer for an empty commit; Orca pins Git output to English.
 const NOTHING_TO_COMMIT = /^(?:nothing (?:added )?to commit|no changes added to commit)\b/m
@@ -193,15 +197,13 @@ export async function applyCommit(
     if (parentIds.length > 1) {
       return { outcome: 'refused', message: `Can't ${operation} a merge commit from here` }
     }
-    if (operation === 'revert' && parentIds.length === 0) {
-      const { stdout: rawCommit } = await gitExecFileAsync(['cat-file', '-p', commitId], execution)
-      const header = rawCommit.split(/\r?\n\r?\n/, 1)[0] ?? ''
-      if (/^parent /m.test(header)) {
-        return {
-          outcome: 'refused',
-          message:
-            "Can't revert a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first."
-        }
+    if (parentIds.length === 0 && (await isShallowCloneBoundary(commitId, execution))) {
+      return {
+        outcome: 'refused',
+        message:
+          operation === 'revert'
+            ? "Can't revert a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first."
+            : NO_COMMIT_CREATED
       }
     }
     const readHead = async () =>
@@ -254,7 +256,7 @@ export async function applyCommit(
         stderr
       )
         ? 'Commit or stash your changes, then try again.'
-        : 'Git did not create a commit. Check the checkout and try again.'
+        : NO_COMMIT_CREATED
     }
   })
 }
@@ -293,12 +295,7 @@ export async function recoverSequencer(
       )
     }
     const execution = gitOptionsForWorktree(worktreePath, options)
-    return runWithGitReadCacheInvalidation(() =>
-      gitExecFileAsync([operation, `--${action}`], {
-        ...execution,
-        ...(action === 'continue' ? { env: { ...process.env, GIT_EDITOR: 'true' } } : {})
-      })
-    )
+    return runWithGitReadCacheInvalidation(() => runSequencerCommand(operation, action, execution))
       .then(() => undefined)
       .catch(async (error: unknown) => {
         const empty =

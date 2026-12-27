@@ -28,7 +28,8 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
     viewId,
     doFetch,
     setAppliedQueryByView,
-    sourceTarget
+    sourceTarget,
+    sourceScope
   } = tableState
   const selectedViewUrl = table
     ? `${table.project.url}/views/${table.selectedView.number ?? ''}`
@@ -55,6 +56,7 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
   return (
     <div className="flex min-w-0 flex-none flex-wrap items-center gap-2 border-b border-border/50 bg-muted/30 px-3 py-2">
       <ProjectPicker
+        key={sourceScope}
         activeProject={
           activeProject
             ? {
@@ -160,10 +162,15 @@ function ProjectSearchInput({
     'GitHub search, e.g. assignee:@me is:open'
   )
   const applied = appliedOverride !== undefined ? appliedOverride : viewFilter
-  const [value, setValue] = useState(applied)
+  // Null follows the view's filter, which arrives after the input mounts on a cold load.
+  const [draft, setDraft] = useState<string | null>(null)
+  const value = draft ?? applied
   const inputRef = useRef<HTMLInputElement>(null)
   const dirty = value !== applied
-  const apply = (next: string): void => onApply(next === viewFilter ? undefined : next)
+  const apply = (next: string): void => {
+    setDraft(null)
+    onApply(next === viewFilter ? undefined : next)
+  }
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -212,7 +219,7 @@ function ProjectSearchInput({
         data-github-project-search-input
         aria-label={searchLabel}
         value={value}
-        onChange={(event) => setValue(event.target.value)}
+        onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
             event.preventDefault()
@@ -220,13 +227,15 @@ function ProjectSearchInput({
           } else if (event.key === 'Escape') {
             event.preventDefault()
             // Why: blur() runs onBlur at once; without the flush it saves the edit.
-            flushSync(() => setValue(applied))
+            flushSync(() => setDraft(null))
             event.currentTarget.blur()
           }
         }}
         onBlur={() => {
           if (dirty) {
             apply(value)
+          } else {
+            setDraft(null)
           }
         }}
         placeholder={viewFilter || searchLabel}
@@ -252,10 +261,7 @@ function ProjectSearchInput({
             'Clear search'
           )}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            setValue('')
-            apply('')
-          }}
+          onClick={() => apply('')}
           className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
         >
           <X className="size-3.5" />

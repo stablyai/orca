@@ -154,8 +154,8 @@ const Reply = z.looseObject({
 function startHost(runtime: Awaited<ReturnType<typeof rig>>['runtime'], userDataPath: string) {
   const devices = runtime.botShareDevices
   const server = new OrcaRuntimeRpcServer({ runtime, userDataPath })
-  server['loadPairingIdentity']()
-  runtime.botShareDevices = devices
+  server['parts'].identity.load()
+  runtime.parts.host.botShareDevices = devices
   const store = server.getBotShareDevices()!
   const connect = (deviceId: string, teammateView?: { accountId: string }) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of a signed-in socket.
@@ -171,7 +171,7 @@ function startHost(runtime: Awaited<ReturnType<typeof rig>>['runtime'], userData
     } as unknown as AuthenticatedMobileSocket
     return async (method: string, params: unknown = {}) => {
       const replies: unknown[] = []
-      await server['handleWebSocketMessage'](
+      await server['parts'].webSocketRequests.handle(
         JSON.stringify({ id: randomUUID(), method, params }),
         (reply: string) => void replies.push(JSON.parse(reply)),
         () => true,
@@ -195,7 +195,7 @@ it('keeps the phone to the listed calls, whatever it claims, also after a reconn
 
   // The host started again, from what it saved.
   const { server, store, connect } = startHost(runtime, userDataPath)
-  server['teammateDevices'].phones.extend({ sessionId: 'rtf_phone', until: Infinity })
+  server['parts'].teammateDevices.phones.extend({ sessionId: 'rtf_phone', until: Infinity })
   for (const call of [connect(phone.deviceId), connect(phone.deviceId)]) {
     const reached: string[] = []
     for (const { name } of ALL_RPC_METHODS) {
@@ -220,7 +220,7 @@ it('keeps the phone to the listed calls, whatever it claims, also after a reconn
   })
   // Nor does a message held for it reach past the list.
   await expect(
-    server['callAsBotShareDevice'](store.get(phone.deviceId)!, 'bots.update', {})
+    server['parts'].shareRequests.callAs(store.get(phone.deviceId)!, 'bots.update', {})
   ).rejects.toThrow(/not available/)
 
   // The same teammate's computer keeps its workspace access.

@@ -13,7 +13,7 @@ export type AgentSessionOperationReceiptInput = (
 ) & { record?: { sessionId: string; action: AgentSessionRecordAcceptance } }
 
 export function agentSessionOperationOutcomeReceipt(
-  transactions: AgentSessionStoreTransactions,
+  transactions: Pick<AgentSessionStoreTransactions, 'mutationReceipt'>,
   args: AgentSessionOperationReceiptInput
 ): JournalOperationReceipt {
   const submissionSessionId =

@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { botLinearWorkspaces, botSlackApps } from '../../../../src/shared/bot-types'
 import { isBotAppTool } from '../../../../src/shared/bots/connectors/bot-connector-entries'
-import { botMcpAppUrl } from '../../../../src/shared/bots/bot-mcp-apps'
+import { botMcpAppUrl } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import { COMPOSIO_CURATED_APPS } from '../../../../src/shared/composio/composio-curated-apps'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { useMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'

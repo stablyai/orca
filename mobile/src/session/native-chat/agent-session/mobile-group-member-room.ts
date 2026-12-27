@@ -3,7 +3,7 @@
 import {
   findBotGroupRoomOfSession,
   isBotGroupMemberSession
-} from '../../../../../src/shared/bots/bot-group'
+} from '../../../../../src/shared/bots/groups/bot-group'
 import {
   structuredSessionOpenFailure,
   type StructuredSessionOpenFailure,

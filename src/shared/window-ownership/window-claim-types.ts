@@ -1,4 +1,4 @@
-import type { BotChatFold } from '../bots/bot-chat-tree'
+import type { BotChatFold } from '../bots/chat-tree/bot-chat-tree'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
 import {

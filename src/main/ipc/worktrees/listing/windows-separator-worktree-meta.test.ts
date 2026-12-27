@@ -54,7 +54,7 @@ describe('worktree metadata saved under a backslash drive path', () => {
 
   it('re-keys the metadata and sessions to the forward-slash id the listing uses', async () => {
     const { store: written, repo } = setup()
-    written.setWorkspaceSession({
+    written.parts.sessionSnapshots.setWorkspaceSession({
       ...getDefaultWorkspaceSession(),
       tabsByWorktree: { [backslashId]: [terminalTab('tab-1', backslashId, null, 'pty-1')] }
     })
@@ -105,7 +105,7 @@ describe('worktree metadata saved under a backslash drive path', () => {
       projectId: 'project-1',
       lastActivityAt: 100
     })
-    written.setWorkspaceSession({
+    written.parts.sessionSnapshots.setWorkspaceSession({
       ...getDefaultWorkspaceSession(),
       tabsByWorktree: { [forwardId]: [terminalTab('tab-2', forwardId, null, 'pty-2')] }
     })

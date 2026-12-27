@@ -3,7 +3,7 @@ import {
   botChatFoldPrefix,
   normalizeBotChatFolds,
   type BotChatFold
-} from '../bots/bot-chat-tree'
+} from '../bots/chat-tree/bot-chat-tree'
 import type { WindowClaim } from '../window-ownership/window-claims'
 
 /** Extract only the chat fold entries belonging to bot claims. */

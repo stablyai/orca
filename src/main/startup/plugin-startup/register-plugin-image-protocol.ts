@@ -116,6 +116,6 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
       onStateWritten: (listener) => store.onStateWritten(listener)
     })
   )
-  registerRollback(runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
+  registerRollback(runtime.parts.events.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
   bindDesktopPluginNotices(pluginService, store)
 }

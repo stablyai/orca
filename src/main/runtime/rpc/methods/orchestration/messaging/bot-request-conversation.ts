@@ -10,8 +10,8 @@ import {
   closeBotSession,
   requireStructuredHost,
   startBotSession
-} from '../../../../../bots/bot-chat-session'
-import { showBotSessionTab } from '../../../../../bots/bot-session-tab-show'
+} from '../../../../../bots/chats/bot-chat-session'
+import { showBotSessionTab } from '../../../../../bots/chats/bot-session-tab-show'
 import {
   botRequestChatTitle,
   type BotRequestRecord
@@ -41,7 +41,7 @@ async function requestConversation(
   const title = botRequestChatTitle(record, from, bot.id, subject)
   await (
     await requireStructuredHost(runtime)
-  )
+  ).mutations
     .setUserConversationName(sessionId, title, 'rename')
     .catch((error: unknown) => console.warn('[bots] could not name a request conversation', error))
   return sessionId

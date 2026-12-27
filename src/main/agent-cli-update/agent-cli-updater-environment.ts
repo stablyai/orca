@@ -12,7 +12,7 @@ import {
   quotePosixShellUnlessPlain
 } from '../../shared/shell/launch/shell-argument-quoting'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
-import { windowsPathSegmentKey } from '../startup/shell-environment/windows-shell-path-ownership'
+import { windowsPathSegmentKey } from '../shell-environment/windows-shell-path-ownership'
 import { getSystem32Dir } from '../windows/windows-command-paths'
 import type { OwnAgentCli } from './agent-cli-own-install'
 import type { AgentCliUpdatePlan } from './agent-cli-update-agents'

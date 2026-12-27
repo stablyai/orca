@@ -35,6 +35,11 @@ export function trackDocPreviewGrantOwner(grantId: string, webContentsId: number
   owned.add(grantId)
 }
 
+/** The host WebContents that minted a live grant; undefined once it is revoked. */
+export function getDocPreviewGrantOwnerWebContentsId(grantId: string): number | undefined {
+  return ownerWebContentsByGrantId.get(grantId)
+}
+
 /** Revoke every doc-preview grant minted by `webContentsId`, leaving other full windows intact. */
 export function revokeDocPreviewGrantsForWebContents(webContentsId: number): void {
   const owned = grantIdsByWebContentsId.get(webContentsId)

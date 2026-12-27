@@ -1,11 +1,8 @@
 import { integer } from '../assignment-rows.js'
 import type { AssignmentStoreContext } from '../assignment-store-context.js'
 import type { RegionalRehomeFleetSafety } from './regional-rehome-fleet-safety.js'
-import {
-  REGIONAL_REHOME_DEFAULT_HOST_COOLDOWN_MS,
-  type RelayDatabase,
-  type SqlRow
-} from '../../database/database.js'
+import type { RelayDatabase, SqlRow } from '../../database/database.js'
+import { REGIONAL_REHOME_DEFAULT_HOST_COOLDOWN_MS } from '../../database/schema/assignment-tables.js'
 
 export type RegionalRehomeControl = {
   generation: number
