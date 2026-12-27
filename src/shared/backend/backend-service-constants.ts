@@ -88,6 +88,7 @@ export type BackendBootstrap = {
     movedProjects: 'keep' | 'bring-back'
     bridgeOffline?: boolean
   }
+  pluginSafeMode?: boolean
   desktopOwner?: BackendDesktopOwner
 }
 

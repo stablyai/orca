@@ -12,6 +12,11 @@ export function isPluginSafeMode(): boolean {
   return safeMode
 }
 
+/** The backend core takes main's answer: `--safe-mode` reaches main's argv, not the child's. */
+export function adoptPluginSafeMode(): void {
+  safeMode = true
+}
+
 /** Why: safe mode promises to leave saved plugin choices alone, so on/off and approval writes
  *  are refused for the session, from the Plugins page, the CLI and RPC alike. */
 export function assertPluginChoicesWritable(): void {

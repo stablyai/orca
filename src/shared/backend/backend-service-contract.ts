@@ -98,6 +98,8 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
           bridgeOffline: z.boolean().optional()
         })
         .optional(),
+      // Runtime role: main's safe mode, which `--safe-mode` sets in main's argv only.
+      pluginSafeMode: z.boolean().optional(),
       // Linux only: lets the backend stop once main is gone.
       desktopOwner: z
         .object({
