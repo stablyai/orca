@@ -4624,7 +4624,7 @@
         "wslDefault": "WSL по умолчанию"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Не удалось пробудить рабочее пространство временной ВМ"
+        "wakeEphemeralVmFailed": "Не удалось пробудить ВМ"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Не удалось зарегистрировать корень проекта, созданный по рецепту, в среде выполнения.",
@@ -24889,6 +24889,7 @@
         "copied": "Скопировано",
         "copy": "Копировать сообщение"
       },
+      "scrollMessageToTop": "Прокрутить к началу сообщения",
       "loadingEarlier": "Загрузка…",
       "loadEarlier": "Загрузить предыдущие сообщения",
       "loadEarlierFailed": "Не удалось загрузить предыдущие сообщения.",
@@ -26445,7 +26446,9 @@
       },
       "tookOver": "Взял на себя {{workspace}}",
       "notes": {
-        "add": "Добавить",
+        "saveNote": "Сохранить заметку",
+        "keep": "Оставить",
+        "discardAll": "Удалить заметки?",
         "addNote": "Добавить заметку",
         "annotate": "Отметить",
         "annotateUnavailable": "На этом изображении нельзя рисовать заметки.",
@@ -26454,7 +26457,6 @@
         "captureFailed": "Не удалось захватить кадр. Отметьте снова, чтобы повторить.",
         "clear": "Очистить",
         "close": "Закрыть",
-        "closeEditor": "Закрыть редактор",
         "copied": "Скопировано как PNG",
         "copy": "Копировать изображение",
         "discard": "Удалить",

@@ -12,6 +12,7 @@ export const BOT_TEAMS_OFF = 'teams_off'
 /** What each state means is in the cloud contract. */
 export const BOT_TEAMS_STATES = [
   'consent',
+  'allowed',
   'making',
   'review',
   'upload',
@@ -42,5 +43,16 @@ export const ConnectorBotTeamsResponse = lazyZodSchema(() =>
 )
 
 export const ConnectorBotTeamsSetupResponse = lazyZodSchema(() =>
-  z.object({ authorizeUrl: z.string().url(), expiresAt: z.number().int().nonnegative() })
+  z.object({
+    authorizeUrl: z.string().url(),
+    expiresAt: z.number().int().nonnegative(),
+    allowUrl: z.string().url().optional().catch(undefined)
+  })
 )
+export type ConnectorBotTeamsSetupResponse = z.infer<typeof ConnectorBotTeamsSetupResponse>
+
+// Any success means it was removed: a 204, or an answer this build can't read, only names no page.
+export const ConnectorBotTeamsRemoveResponse = lazyZodSchema(() =>
+  z.object({ adminUrl: z.string().url().optional().catch(undefined) }).catch({})
+)
+export type ConnectorBotTeamsRemoveResponse = z.infer<typeof ConnectorBotTeamsRemoveResponse>
