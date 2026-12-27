@@ -184,7 +184,8 @@ export function useNativeChatNotesEditor(initial: {
       if (at === -1 || lockedRef.current) {
         return
       }
-      record()
+      // Undo brings back the words as they were typed, not only as last saved.
+      record(editingId === id ? withDraft() : undefined)
       setNotes(
         renumberNativeChatNotes(
           notes.filter((note) => note.id !== id),
@@ -197,7 +198,7 @@ export function useNativeChatNotesEditor(initial: {
       }
       setStatus({ kind: 'removed' })
     },
-    [closeEditor, editingId, notes, offset, record]
+    [closeEditor, editingId, notes, offset, record, withDraft]
   )
 
   /** Removes every note. Words not yet saved are asked about first; `draft` is the answer: kept, so

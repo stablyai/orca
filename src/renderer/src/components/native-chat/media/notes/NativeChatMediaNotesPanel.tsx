@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Check, ChevronDown, PanelRightClose, X } from 'lucide-react'
+import { Check, ChevronDown, PanelRightClose, Trash2, X } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -309,18 +309,19 @@ function NoteEditor({
     }
   }, [note.id])
   const canCommit = adding ? editor.draftText.trim() !== '' : editor.hasUnadded
-  const close = (): void => {
+  // Undo brings the note back, with its words as they were typed.
+  const discard = (): void => {
     if (adding) {
       editor.discardPending()
     } else {
-      editor.keepDraft()
+      editor.remove(note.id)
     }
     onClosed()
   }
   const { number } = note
-  const closeLabel = adding
+  const discardLabel = adding
     ? t('components.native-chat.notes.discardNew', 'Discard note {{number}}', { number })
-    : t('components.native-chat.notes.closeEditor', 'Close editor')
+    : t('components.native-chat.notes.removeNote', 'Remove note {{number}}', { number })
   const heading = adding
     ? t('components.native-chat.notes.newNote', 'New note')
     : t('components.native-chat.notes.noteNumber', 'Note {{number}}', { number })
@@ -335,12 +336,13 @@ function NoteEditor({
         <span className="flex-1" />
         <Button
           type="button"
-          onClick={close}
-          aria-label={closeLabel}
+          onClick={discard}
+          aria-label={discardLabel}
+          title={discardLabel}
           variant="media-paper-ghost"
           size={showDiscard ? 'xs' : 'icon-xs'}
         >
-          {showDiscard ? closeLabel : <X className="size-3" />}
+          {showDiscard ? discardLabel : <Trash2 className="size-3.5" />}
         </Button>
       </div>
       <textarea

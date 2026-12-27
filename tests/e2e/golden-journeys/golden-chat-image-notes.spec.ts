@@ -112,15 +112,17 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(viewer.getByRole('textbox', { name: 'Note 1' })).toHaveValue('First')
   await page.keyboard.type(' changed')
 
-  // A saved note's X.
-  await button('Close editor').click()
+  // The check mark.
+  await button('Save note').click()
   await expect(row(1, 'First changed')).toBeVisible()
 
-  // The check mark.
+  // A saved note's trash, and Undo brings it back with the words just typed.
   await row(2, 'Second').click()
-  await page.keyboard.type(' saved')
-  await button('Save note').click()
-  await expect(row(2, 'Second saved')).toBeVisible()
+  await page.keyboard.type(' edited')
+  await button('Remove note 2').click()
+  await expect(row(2, 'Second')).toBeHidden()
+  await button('Undo').click()
+  await expect(row(2, 'Second edited')).toBeVisible()
 
   // Esc closes only the note.
   await pin(0.6, 0.2)
@@ -129,7 +131,7 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(row(3, 'Third')).toBeVisible()
   await expect(newNote).toBeHidden()
 
-  // A new note's X discards it, and Undo brings its words back.
+  // A new note's trash discards it, and Undo brings its words back.
   await pin(0.2, 0.4)
   await page.keyboard.type('Fourth')
   await button('Discard note 4').click()
@@ -163,7 +165,7 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(viewer).toBeHidden(SLOW)
   for (const [index, text] of [
     'First changed',
-    'Second saved',
+    'Second edited',
     'Third',
     'Fourth',
     'Fifth',
