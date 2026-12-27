@@ -20,9 +20,12 @@ export const REMOTE_RPC_MAX_CONTENT_BYTES =
   REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - OUTBOUND_ENVELOPE_RESERVE_BYTES
 
 /** Content budget after charging the JSON-encoded request id echoed by the reply. */
-export function remoteRpcContentBudget(requestId: string): number {
+export function remoteRpcContentBudget(
+  requestId: string,
+  replyBytes = REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
+): number {
   const requestIdBytes = Buffer.byteLength(JSON.stringify(requestId), 'utf8')
-  return Math.max(0, REMOTE_RPC_MAX_CONTENT_BYTES - requestIdBytes)
+  return Math.max(0, replyBytes - OUTBOUND_ENVELOPE_RESERVE_BYTES - requestIdBytes)
 }
 
 function jsonStringContentBytes(value: string): number {
