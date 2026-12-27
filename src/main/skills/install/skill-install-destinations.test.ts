@@ -1,7 +1,12 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import * as statusProbe from '../../runtime/environments/status/runtime-environment-status-probe'
+import {
+  supportsSkillRuntimeCancellation,
+  supportsSkillRuntimeInstall
+} from '../runtime-transfer/skill-runtime-capability'
 import {
   resolveSkillInstallDestination,
   type SkillInstallDestinationAuthority
@@ -77,4 +82,33 @@ describe('resolveSkillInstallDestination home directory', () => {
       )
     ).rejects.toThrow('skill-install-workspace-unavailable')
   })
+})
+
+it('distinguishes a disconnected install destination from an unsupported runtime', async () => {
+  const probe = vi.spyOn(statusProbe, 'getRuntimeEnvironmentStatus').mockResolvedValue({
+    id: 'status.get',
+    ok: false,
+    error: { code: 'runtime_manually_disconnected', message: '' }
+  })
+  onTestFinished(() => probe.mockRestore())
+  await expect(supportsSkillRuntimeInstall('/profile', 'remote')).rejects.toThrow(
+    'skill-runtime-status-runtime_manually_disconnected'
+  )
+  expect(await supportsSkillRuntimeCancellation('/profile', 'remote')).toBe(false)
+  probe.mockRejectedValueOnce(new Error('environment removed'))
+  expect(await supportsSkillRuntimeCancellation('/profile', 'remote')).toBe(false)
+  probe.mockResolvedValueOnce({
+    id: 'status.get',
+    ok: true,
+    _meta: { runtimeId: 'remote' },
+    result: {
+      runtimeId: 'remote',
+      rendererGraphEpoch: 1,
+      graphStatus: 'ready',
+      authoritativeWindowId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0
+    }
+  })
+  expect(await supportsSkillRuntimeInstall('/profile', 'remote')).toBe(false)
 })
