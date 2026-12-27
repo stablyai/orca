@@ -4,6 +4,7 @@ import { visit } from 'unist-util-visit'
 import { expect, it } from 'vitest'
 import { routeNativeChatHref } from '../native-chat/file-access/native-chat-href-routing'
 import { chatMarkdownRemarkPlugins } from './chat-markdown-pipeline'
+import { isSpacedFileDestination } from './markdown-spaced-file-destination'
 
 const chat = unified().use(remarkParse).use(chatMarkdownRemarkPlugins)
 
@@ -50,4 +51,11 @@ it('opens a Windows path that markdown-it percent-encoded', () => {
     kind: 'file',
     pathText: 'C:\\Users\\Ann Lee\\shot.png'
   })
+})
+
+it('leaves a spaced path unlinked when its hash would start a fragment', () => {
+  expect(isSpacedFileDestination('/Users/ann/My Docs/report.md#1')).toBe(false)
+  expect(isSpacedFileDestination('/Users/ann/My Docs/issue.md#v1')).toBe(false)
+  expect(isSpacedFileDestination('/Users/ann/My Docs/C# Guide.md')).toBe(true)
+  expect(isSpacedFileDestination('/Users/ann/My Docs/issue#1.md')).toBe(true)
 })

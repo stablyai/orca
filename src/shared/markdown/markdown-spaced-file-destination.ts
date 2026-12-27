@@ -1,3 +1,5 @@
+import { fileLinkFragmentIndex } from '../file-links/file-link-location'
+
 const OPEN_PAREN = 40
 const CLOSE_PAREN = 41
 const COLON = 58
@@ -57,6 +59,8 @@ export function isSpacedFileDestination(destination: string): boolean {
     destination === destination.trim() &&
     !QUOTED_TITLE.test(destination) &&
     !URL_SYNTAX.test(destination) &&
+    // A `#` starts a fragment only when the routing would treat it as one; `C# Guide.md` stays a name.
+    fileLinkFragmentIndex(destination) === -1 &&
     (LOCAL_ROOT.test(destination) || RELATIVE_ROOT.test(destination)) &&
     FILE_OR_FOLDER_END.test(destination) &&
     !PAST_ONE_PATH.test(destination)
