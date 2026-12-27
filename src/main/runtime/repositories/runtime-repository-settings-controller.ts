@@ -54,6 +54,7 @@ type RepositoryUpdates = Partial<
     | 'customWorktreeVisibilitySources'
     | 'worktreeVisibilitySourcePreferences'
     | 'projectGroupId'
+    | 'markdownExcludedPaths'
   >
 > & {
   projectGroupOrder?: number | null

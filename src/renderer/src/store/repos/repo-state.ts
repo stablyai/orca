@@ -74,6 +74,7 @@ export type RepoUpdate = Partial<
     | 'customWorktreeVisibilitySources'
     | 'worktreeVisibilitySourcePreferences'
     | 'projectGroupId'
+    | 'markdownExcludedPaths'
   >
 > & {
   projectGroupOrder?: number | null

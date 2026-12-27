@@ -13,6 +13,7 @@ import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-co
 import { isGitHubAvatarOf } from '../../../shared/repository/appearance/repo-icon'
 import { normalizeRepoWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { normalizeWorktreeVisibilitySourcePreferences } from '../../../shared/worktree/visibility/visibility-sources'
+import { normalizeExcludePathPrefixes } from '#shared/quick-open/quick-open-filter'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { invalidateGhAccountTokenCache } from '../../github/accounts/gh-account-token'
 import { sanitizeRepoUpdatesForPersistence } from './repo-sanitization'
@@ -124,6 +125,7 @@ export class RepoUpdatePersistenceOperations {
         | 'projectGroupId'
         | 'projectHostSetupMethod'
         | 'linkedFolderProjectId'
+        | 'markdownExcludedPaths'
       >
     > & {
       projectGroupOrder?: number | null
@@ -222,6 +224,18 @@ export class RepoUpdatePersistenceOperations {
     if ('browserProfileId' in sanitizedUpdates && sanitizedUpdates.browserProfileId == null) {
       delete repo.browserProfileId
       delete sanitizedUpdates.browserProfileId
+    }
+    if ('markdownExcludedPaths' in sanitizedUpdates) {
+      const paths = normalizeExcludePathPrefixes(sanitizedUpdates.markdownExcludedPaths)
+      if (sanitizedUpdates.markdownExcludedPaths?.length === 0) {
+        delete repo.markdownExcludedPaths
+        delete sanitizedUpdates.markdownExcludedPaths
+      } else if (paths.length === 0) {
+        // Only an empty list clears; a list with no usable path must not erase the stored one.
+        delete sanitizedUpdates.markdownExcludedPaths
+      } else {
+        sanitizedUpdates.markdownExcludedPaths = paths
+      }
     }
     if ('ghAccount' in sanitizedUpdates && sanitizedUpdates.ghAccount == null) {
       delete repo.ghAccount

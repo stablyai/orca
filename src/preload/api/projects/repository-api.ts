@@ -87,6 +87,7 @@ export type RepositoryApi = {
         | 'projectGroupId'
         | 'forkSyncMode'
         | 'agentWorkspaceTrust'
+        | 'markdownExcludedPaths'
       >
     > & {
       projectGroupOrder?: number | null

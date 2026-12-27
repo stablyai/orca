@@ -69,7 +69,11 @@ async function macosLibraryExcludeGlobs(rootPath: string): Promise<string[]> {
 
 export async function listMarkdownDocuments(
   rootPath: string,
-  options: { wslDistro?: string; signal?: AbortSignal } = {}
+  options: {
+    wslDistro?: string
+    signal?: AbortSignal
+    excludePathPrefixes?: readonly string[]
+  } = {}
 ): Promise<MarkdownDocument[]> {
   options.signal?.throwIfAborted()
   const { wslDistro, wslDistroForOutput: distro } = resolveBundledRipgrepWslRouting(
@@ -79,12 +83,19 @@ export async function listMarkdownDocuments(
   const libraryExcludeGlobs = await macosLibraryExcludeGlobs(rootPath)
   options.signal?.throwIfAborted()
   try {
-    const child = spawnBundledRipgrep([...MARKDOWN_DOCUMENT_LISTING_ARGS, ...libraryExcludeGlobs], {
-      cwd: rootPath,
-      wslDistro,
-      wslDistroForOutput: distro,
-      stdio: ['ignore', 'pipe', 'pipe']
-    })
+    const child = spawnBundledRipgrep(
+      [
+        ...MARKDOWN_DOCUMENT_LISTING_ARGS,
+        ...libraryExcludeGlobs,
+        ...buildExcludePathPrefixGlobs(options.excludePathPrefixes ?? [])
+      ],
+      {
+        cwd: rootPath,
+        wslDistro,
+        wslDistroForOutput: distro,
+        stdio: ['ignore', 'pipe', 'pipe']
+      }
+    )
     return await collectMarkdownDocuments(child, rootPath, Boolean(distro), options.signal, {
       allowPartialListing: true,
       stopProcess: () => stopBundledRipgrep(child, Boolean(distro))

@@ -67,6 +67,7 @@ export function registerRepoUpdateHandler(
             | 'customWorktreeVisibilitySources'
             | 'worktreeVisibilitySourcePreferences'
             | 'projectGroupId'
+            | 'markdownExcludedPaths'
           >
         > & {
           projectGroupOrder?: number | null
@@ -126,6 +127,12 @@ export function registerRepoUpdateHandler(
         const v = updates.symlinkPaths as unknown
         if (!Array.isArray(v) || !v.every((e) => typeof e === 'string')) {
           delete updates.symlinkPaths
+        }
+      }
+      if ('markdownExcludedPaths' in updates) {
+        const v: unknown = updates.markdownExcludedPaths
+        if (!Array.isArray(v) || !v.every((e) => typeof e === 'string')) {
+          delete updates.markdownExcludedPaths
         }
       }
       if ('dictationTerms' in updates) {

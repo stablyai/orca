@@ -96,3 +96,15 @@ export function getLocalGitOptionsForRegisteredWorktree(
     getLocalRepoForRegisteredWorktree(store, worktreePath, resolvedWorktreePath)
   )
 }
+
+export function getLocalMarkdownListingOptionsForRegisteredWorktree(
+  store: RuntimeStore,
+  worktreePath: string,
+  resolvedWorktreePath: string
+): LocalProjectWorktreeGitOptions & { excludePathPrefixes: readonly string[] } {
+  const repo = getLocalRepoForRegisteredWorktree(store, worktreePath, resolvedWorktreePath)
+  return {
+    ...getLocalGitOptionsForRepo(store, repo),
+    excludePathPrefixes: repo?.markdownExcludedPaths ?? []
+  }
+}

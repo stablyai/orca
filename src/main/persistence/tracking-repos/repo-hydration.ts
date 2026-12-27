@@ -9,6 +9,7 @@ import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-co
 import { normalizeOrcadRetainedMarker } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
 import { normalizeRepoWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { sanitizeAgentWorkspaceTrustDecision } from '../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
+import { normalizeExcludePathPrefixes } from '#shared/quick-open/quick-open-filter'
 import {
   sanitizeForkSyncMode,
   sanitizeGitRemoteIdentity,
@@ -43,6 +44,7 @@ export function hydrateRepo(repo: Repo, gitUsernameCache: ReadonlyMap<string, st
     customWorktreeVisibilitySources: rawCustomWorktreeVisibilitySources,
     worktreeVisibilitySourcePreferences: rawWorktreeVisibilitySourcePreferences,
     orcadRetained: rawOrcadRetained,
+    markdownExcludedPaths: rawMarkdownExcludedPaths,
     ...repoWithoutIcon
   } = repo
   const repoIcon = sanitizeRepoIcon(rawRepoIcon)
@@ -62,6 +64,7 @@ export function hydrateRepo(repo: Repo, gitUsernameCache: ReadonlyMap<string, st
     rawWorktreeVisibilitySourcePreferences
   )
   const orcadRetained = normalizeOrcadRetainedMarker(rawOrcadRetained)
+  const markdownExcludedPaths = normalizeExcludePathPrefixes(rawMarkdownExcludedPaths)
   // Hydrate cached identity only; stuck git/gh probes froze Windows startup (#7225).
   const gitUsername = isFolderRepo(repo)
     ? ''
@@ -87,6 +90,7 @@ export function hydrateRepo(repo: Repo, gitUsernameCache: ReadonlyMap<string, st
       ? { worktreeVisibilitySourcePreferences }
       : {}),
     ...(orcadRetained ? { orcadRetained } : {}),
+    ...(markdownExcludedPaths.length > 0 ? { markdownExcludedPaths } : {}),
     kind: isFolderRepo(repo) ? 'folder' : 'git',
     gitUsername,
     hookSettings: {

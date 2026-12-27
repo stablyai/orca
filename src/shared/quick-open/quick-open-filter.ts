@@ -1,7 +1,8 @@
 /** Pure listing policy shared by main/SSH relay to keep pruning, exclusions and limits aligned; callers own I/O and path translation. */
 import {
   isWindowsAbsolutePathLike,
-  relativePathInsideRoot
+  relativePathInsideRoot,
+  splitPathSegments
 } from '../file-access/cross-platform-path'
 
 // Blocklist (not allowlist) keeps novel dotfiles discoverable; entries here are tool-generated
@@ -96,6 +97,45 @@ export function buildExcludePathPrefixes(rootPath: string, excludePaths?: unknow
   return out
 }
 
+export const MAX_EXCLUDE_PATH_PREFIXES = 100
+/** Each prefix becomes two glob arguments of up to twice its length, and Windows caps a command line at 32,767 characters. */
+export const MAX_EXCLUDE_PATH_PREFIX_CHARS = 6_000
+
+/** Turn user-typed paths into prefixes for buildExcludePathPrefixGlobs, dropping any outside the root. */
+export function normalizeExcludePathPrefixes(value: unknown): string[] {
+  const prefixes = new Set<string>()
+  let chars = 0
+  for (const entry of Array.isArray(value) ? value : []) {
+    if (typeof entry !== 'string' || /[\0\r\n]/.test(entry)) {
+      continue
+    }
+    const path = entry.trim()
+    if (isWindowsAbsolutePathLike(path)) {
+      continue
+    }
+    const segments = splitPathSegments(path).filter((segment) => segment !== '.')
+    const prefix = segments.join('/')
+    // Why: the row is normalized again on every read, so only a value that reads back unchanged may be saved.
+    const usable =
+      segments.length > 0 &&
+      !segments.includes('..') &&
+      prefix === prefix.trim() &&
+      !isWindowsAbsolutePathLike(prefix)
+    if (!usable || prefixes.has(prefix)) {
+      continue
+    }
+    chars += prefix.length
+    if (chars > MAX_EXCLUDE_PATH_PREFIX_CHARS) {
+      break
+    }
+    prefixes.add(prefix)
+    if (prefixes.size === MAX_EXCLUDE_PATH_PREFIXES) {
+      break
+    }
+  }
+  return [...prefixes]
+}
+
 /** Match segment boundaries so excluding packages/app does not hide packages/app2. */
 export function shouldExcludeQuickOpenRelPath(
   relPath: string,
@@ -147,7 +187,7 @@ export function buildHiddenDirExcludeGlobs(): string[] {
   return out
 }
 
-/** Root-anchored rg globs for the prefixes from buildExcludePathPrefixes. */
+/** Root-anchored rg globs for the prefixes from buildExcludePathPrefixes or normalizeExcludePathPrefixes. */
 export function buildExcludePathPrefixGlobs(excludePathPrefixes: readonly string[]): string[] {
   const out: string[] = []
   for (const prefix of excludePathPrefixes) {
