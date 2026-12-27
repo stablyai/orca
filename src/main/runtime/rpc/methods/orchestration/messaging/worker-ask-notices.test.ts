@@ -83,7 +83,13 @@ function setup() {
     await endTurn()
     return { id, answer }
   }
-  return { db, run, reconciler, ask, reply, send, dispatch }
+  const workerReply = (id: string) =>
+    harness.call(
+      'orchestration.reply',
+      { from: worker.address, id, body: 'I lean to A' },
+      { runtime, orchestrationCaller: worker }
+    )
+  return { db, run, reconciler, ask, reply, send, dispatch, workerReply }
 }
 
 it('keeps ask --wait open for a threaded hold until the reply, but not for the next ask', async () => {
@@ -149,6 +155,15 @@ it("rests a worker on its ask through its coordinator's hold, until other mail r
   expect(db.inbox.getAllMessages(`dispatch:${dispatch.id}`)).toHaveLength(1)
   expect(db.questions.awaitsAnswerToLatestQuestion(dispatch.id)).toBe(true)
   await send(dispatch.id, 'question', id)
+  expect(db.questions.awaitsAnswerToLatestQuestion(dispatch.id)).toBe(false)
+})
+
+it("ends a worker's rest on its ask once its coordinator replies further down the thread", async () => {
+  const { db, run, ask, reply, dispatch, workerReply } = setup()
+  await ask('threaded', false)
+  await workerReply(db.inbox.getAllMessages(`dispatch:${dispatch.id}`)[0]!.id)
+  expect(db.questions.awaitsAnswerToLatestQuestion(dispatch.id)).toBe(true)
+  await reply(db.runDeliveries.getUnreadRunMailbox(run.id)[0]!.id, 'Go with A')
   expect(db.questions.awaitsAnswerToLatestQuestion(dispatch.id)).toBe(false)
 })
 

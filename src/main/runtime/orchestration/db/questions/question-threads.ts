@@ -286,6 +286,8 @@ export class QuestionStore extends OrchestrationStore {
                    SELECT 1 FROM runs r
                     WHERE r.id = q.run_id AND asked.to_handle = 'run:' || r.id
                       AND m.thread_id = q.message_id AND m.type <> 'question'
+                      -- A hold is a send; a reply to the worker's follow-up can be the answer.
+                      AND m.reply_to IS NULL
                       AND m.from_handle IN ${currentRunCoordinatorAddressesSql('r')}
                  )
             )
