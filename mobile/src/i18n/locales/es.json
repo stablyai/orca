@@ -9154,6 +9154,7 @@
       "changesHeading": "Cambios",
       "homeChatContinuesOn": "El chat principal continúa en {{agent}}",
       "newChatsUse": "Los nuevos chats y automatizaciones usan {{agent}}",
+      "groupsSwitchToo": "Los grupos también cambian",
       "staysSameHeading": "Sin cambios",
       "keptItems": "Historial del chat principal, memoria, habilidades y herramientas",
       "otherChatsKeep": "Los demás chats mantienen su agente"

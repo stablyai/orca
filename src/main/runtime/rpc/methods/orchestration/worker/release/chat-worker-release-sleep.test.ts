@@ -141,7 +141,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
       sleepWorkspaces,
       forgetStructuredSessionMail: forgetMail,
       notifyMessageArrived: vi.fn(),
-      isWorkerAgentInTurn: () => false,
+      parts: { workers: { isWorkerAgentInTurn: () => false } },
       listMobileSessionTabs: async () => ({ ...snapshot, tabs }),
       savedTabsForWorktree: () => savedTabs
     } as unknown as WorkerTerminalReleaseRuntime

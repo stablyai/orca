@@ -93,12 +93,28 @@ export async function readStagedReplyWithBudget<TResult>(
   }
 }
 
+/** Set while the socket whose computer refused the wrapper is up; an upgrade needs a new socket. */
+export type StagedReplyRefusal = { assertSameSocket?: () => void }
+
+function refusedOnThisSocket(refusal: StagedReplyRefusal): boolean {
+  try {
+    refusal.assertSameSocket?.()
+  } catch {
+    refusal.assertSameSocket = undefined
+  }
+  return refusal.assertSameSocket !== undefined
+}
+
 export async function sendSharedControlRequestInParts<TResult>(
+  refusal: StagedReplyRefusal,
   rawRequest: SharedControlRawRequest,
   captureSocketGuard: () => () => void,
   onOutcome: ((outcome: StagedReplyOutcome) => void) | undefined,
   ...[method, params, timeoutMs, envelope, signal, send]: Parameters<SharedControlRawRequest>
 ): Promise<RuntimeRpcResponse<TResult>> {
+  if (refusedOnThisSocket(refusal)) {
+    return rawRequest<TResult>(method, params, timeoutMs, envelope, signal, send)
+  }
   const deadline = performance.now() + (send?.responseTimeoutMs ?? timeoutMs)
   let fired = false
   const onDispatched = send?.onDispatched
@@ -109,7 +125,7 @@ export async function sendSharedControlRequestInParts<TResult>(
         }
       }
     : undefined
-  let socketGuard: (() => void) | null = null
+  let assertSameSocket = (): void => {}
   const first = await rawRequest<TResult>(
     staged.RUNTIME_RPC_CALL_IN_PARTS_METHOD,
     wrapParams(method, params),
@@ -120,7 +136,7 @@ export async function sendSharedControlRequestInParts<TResult>(
       ...send,
       beforeSend: () => {
         send?.beforeSend?.()
-        socketGuard = captureSocketGuard()
+        assertSameSocket = captureSocketGuard()
       },
       onDispatched,
       prepareRequest: wrapPrep(method, params, send?.prepareRequest)
@@ -136,6 +152,7 @@ export async function sendSharedControlRequestInParts<TResult>(
     (code === 'forbidden' &&
       message === `Method '${wrapper}' is not served by this computer, so it is not relayed`)
   if (unsupported) {
+    refusal.assertSameSocket = assertSameSocket
     throwIfSignalAborted(signal)
     const ms = remainingBudgetMs(deadline)
     return rawRequest<TResult>(method, params, ms, envelope, signal, {
@@ -147,7 +164,7 @@ export async function sendSharedControlRequestInParts<TResult>(
   const partSend = (ms: number) => ({
     beforeSend: () => {
       send?.beforeSend?.()
-      socketGuard?.()
+      assertSameSocket()
     },
     ...(send?.idlePassive ? { idlePassive: true } : {}),
     responseTimeoutMs: ms

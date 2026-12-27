@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
 import type * as BotGroupRuntime from '../../../../../bots/groups/bot-group-runtime'
-import type * as BotsChatReach from '../../bots-chat-reach'
+import type * as BotsChatReach from '../../bots/chats/chat-reach'
 import {
   DOCS_CHAT,
   RANGER_CHAT,
@@ -37,7 +37,7 @@ vi.mock('../../../../../bots/groups/bot-group-runtime', async (original) => {
   }
 })
 // Every item's chat still takes mail.
-vi.mock('../../bots-chat-reach', async (original) => ({
+vi.mock('../../bots/chats/chat-reach', async (original) => ({
   ...(await original<typeof BotsChatReach>()),
   botChatTakingMail: async (_runtime: unknown, _bot: unknown, id: string) => ({
     title: null,

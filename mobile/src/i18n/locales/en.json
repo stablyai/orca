@@ -610,6 +610,8 @@
   },
   "agentHistory": {
     "sessionHistoryList": {
+      "orcaWorker": "Orca worker",
+      "subagent": "Sub-agent",
       "messages_one": "{{count}} message",
       "messages_other": "{{count}} messages",
       "resumeSession": "Resume agent session",
@@ -636,6 +638,7 @@
       "showDetails": "Show details",
       "loading": "Loading agent sessions…",
       "showAllAgents": "Show all agents",
+      "showAllSessions": "Show all session types",
       "needsNewerOrca": "Agent history needs a newer version."
     },
     "resumeTarget": {
@@ -674,6 +677,10 @@
       "agents": "Agents"
     },
     "filterSheet": {
+      "sessionType": "Session type",
+      "allSessions": "All sessions",
+      "mainSessions": "Main sessions only",
+      "subagents": "Sub-agents only",
       "title": "Filter & sort",
       "activeLabel": "Filter & sort, {{count}} active",
       "reset": "Reset",
@@ -8491,6 +8498,7 @@
       "changesHeading": "Changes",
       "homeChatContinuesOn": "Home Chat continues on {{agent}}",
       "newChatsUse": "New chats and automations use {{agent}}",
+      "groupsSwitchToo": "Groups switch too",
       "staysSameHeading": "Stays the same",
       "keptItems": "Home Chat history, memory, skills and tools",
       "otherChatsKeep": "Other chats keep their agent"

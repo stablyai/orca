@@ -7,7 +7,11 @@ import { isShellProcess } from '../../../../shared/agent-status/process/shell-pr
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import { recognizeAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
 import type { RuntimeTerminalAgentPresenceOptions } from './runtime-terminal-agent-presence'
-import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type {
+  RuntimeTerminalAgentStatus,
+  RuntimeTerminalWaitBlockedReason
+} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type {
   RuntimeLeafRecord,
@@ -21,17 +25,28 @@ import {
   getPtyDisplayRecord,
   type TitleDisplayClear
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
+import {
+  detectTerminalWaitBlockedReason,
+  readBlockedReasonOfTail
+} from '../wait/terminal-wait-detection'
 import { getTerminalState } from '../wait/terminal-wait-results'
 import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
+import { readTuiIdleTail } from '../wait/tui-idle-wait-text'
 
-export type RuntimeTerminalAgentStatusSnapshot = {
-  waitText: string
+type StatusFacts = {
   waitBlockedAt: number | null
   title: string | null
   titleStatus: AgentStatus | null
   titleStatusIsLive: boolean
 }
+
+export type RuntimeTerminalAgentStatusSnapshot = StatusFacts & { waitText: string }
+
+export type RuntimeTerminalBlockedSnapshot = StatusFacts & {
+  blockedReason: RuntimeTerminalWaitBlockedReason | null
+}
+
+type WaitTextRecord = Pick<RuntimeLeafRecord, 'tailBuffer' | 'tailPartialLine' | 'tailPreview'>
 
 export type RuntimeTerminalAgentStatusOptions = Pick<
   RuntimeTerminalAgentPresenceOptions,
@@ -190,6 +205,28 @@ export class RuntimeTerminalAgentStatusQuery {
     expectedPtyId: string,
     displayClear: TitleDisplayClear | null = null
   ): RuntimeTerminalAgentStatusSnapshot {
+    return this.readSnapshot(handle, expectedPtyId, displayClear, (record) => ({
+      waitText: this.readWaitText(expectedPtyId, record)
+    }))
+  }
+
+  /** The snapshot for a repeating reader: it reads the tail again only once the pane prints. */
+  getBlockedSnapshot(
+    handle: string,
+    expectedPtyId: string,
+    agent: TuiAgent
+  ): RuntimeTerminalBlockedSnapshot {
+    return this.readSnapshot(handle, expectedPtyId, null, (record) => ({
+      blockedReason: this.readKeptBlockedReason(expectedPtyId, record, agent)
+    }))
+  }
+
+  private readSnapshot<Text extends object>(
+    handle: string,
+    expectedPtyId: string,
+    displayClear: TitleDisplayClear | null,
+    readText: (record: WaitTextRecord) => Text
+  ): StatusFacts & Text {
     this.deps.flushPendingBlockedStamp(expectedPtyId)
     const live = this.deps.getLivePty(handle)
     if (live) {
@@ -211,8 +248,10 @@ export class RuntimeTerminalAgentStatusQuery {
           { title: pty.pty.title, updatedAt: pty.pty.titleUpdatedAt },
           { title: pty.pty.lastOscTitle, updatedAt: pty.pty.lastOscTitleAt }
         )
+      // Why the text first: a screen that clears blocked text also retires waitBlockedAt.
+      const text = readText(pty.pty)
       return {
-        waitText: this.readWaitText(expectedPtyId, pty.pty),
+        ...text,
         waitBlockedAt: pty.pty.waitBlockedAt,
         title: ptyTitle?.title ?? null,
         titleStatus: ptyTitle
@@ -237,8 +276,9 @@ export class RuntimeTerminalAgentStatusQuery {
       { title: leaf.lastOscTitle, updatedAt: leaf.lastOscTitleAt },
       { title: this.deps.getTabTitle(leaf.tabId), updatedAt: 0 }
     )
+    const text = readText(leaf)
     return {
-      waitText: this.readWaitText(expectedPtyId, leaf),
+      ...text,
       waitBlockedAt: leaf.waitBlockedAt,
       title: title?.title ?? null,
       titleStatus: title ? detectAgentStatusFromTitle(title.title) : leaf.lastAgentStatus,
@@ -247,15 +287,27 @@ export class RuntimeTerminalAgentStatusQuery {
   }
 
   // Why the screen may only clear: the line tail keeps a dialog the TUI erased in place (#24187).
-  private readWaitText(
-    ptyId: string,
-    record: Pick<RuntimeLeafRecord, 'tailBuffer' | 'tailPartialLine' | 'tailPreview'>
-  ): string {
+  private readWaitText(ptyId: string, record: WaitTextRecord): string {
     const tailText = readTerminalWaitText(record)
     if (detectTerminalWaitBlockedReason(tailText) === null) {
       return tailText
     }
     return this.deps.readScreenClearingBlockedTail(ptyId, tailText) ?? tailText
+  }
+
+  /** The blocked reason {@link readWaitText} would show. */
+  private readKeptBlockedReason(
+    ptyId: string,
+    record: WaitTextRecord,
+    agent: TuiAgent
+  ): RuntimeTerminalWaitBlockedReason | null {
+    const tail = readTuiIdleTail(record, agent)
+    const reason = readBlockedReasonOfTail(tail)
+    if (reason === null) {
+      return null
+    }
+    const clearing = this.deps.readScreenClearingBlockedTail(ptyId, tail.readRecent())
+    return clearing === null ? reason : detectTerminalWaitBlockedReason(clearing)
   }
 
   private async terminalHasShellForegroundProcess(handle: string, ptyId: string): Promise<boolean> {

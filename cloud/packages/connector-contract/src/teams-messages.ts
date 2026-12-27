@@ -1,0 +1,63 @@
+import { EpochMsSchema } from '@orca-cloud/push-contract'
+import { z } from 'zod'
+
+// A Microsoft company's (tenant's) id, or a person's in it, lower-case. A person is both together:
+// a `teams` workspace row's workspaceId is the company, and its members are people there. Names and
+// emails are never sent: they can be changed or reused, so they decide nothing.
+export const TEAMS_ID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
+// Listed in a hello's answer only for an account Teams is switched on for, so a machine offers Teams
+// only then. Kept out of CONNECTOR_CLOUD_FEATURES: only the code that serves Teams lists it.
+export const CONNECTOR_CLOUD_TEAMS_FEATURE = 'teams'
+
+// POST `${bots}/<bot id>/teams/setup`: Microsoft's sign-in, which starts the assistant's app in that
+// person's company, goes on after a stop, or hands a declined one in again.
+export const ConnectorBotTeamsSetupRequestSchema = z.object({ v: z.literal(1) })
+export const ConnectorBotTeamsSetupResponseSchema = z.object({
+  authorizeUrl: z.string().url(),
+  expiresAt: EpochMsSchema
+})
+
+// - consent: the company's Microsoft admin has to allow Orca, once for all assistants.
+// - making: the app is being made and handed in.
+// - review: handed in; a Teams admin has to publish it.
+// - upload: the company takes no handed-in apps; a Teams admin has to upload its file.
+// - published: nobody has added it to a team or chat yet.
+// - installed: it is in at least one.
+// - declined: an admin declined it or removed the request; Microsoft gives no reason.
+// - blocked: an admin blocked or removed it after it was published.
+// - broken: its identity in the company is gone or no longer trusts Orca; setting up again fixes it.
+// - failed: Microsoft didn't answer while it was made; setting up again goes on from there.
+// - unknown: a newer cloud's state. Never sent; it keeps the company from reading as not connected.
+export const CONNECTOR_BOT_TEAMS_STATES = [
+  'consent',
+  'making',
+  'review',
+  'upload',
+  'published',
+  'installed',
+  'declined',
+  'blocked',
+  'broken',
+  'failed',
+  'unknown'
+] as const
+
+export const ConnectorBotTeamsCompanySchema = z.object({
+  companyId: z.string().regex(TEAMS_ID_PATTERN),
+  state: z.enum(CONNECTOR_BOT_TEAMS_STATES).catch('unknown'),
+  // Where whoever acts next does it: the admin's page (consent, review, upload), or Teams (published).
+  actionUrl: z.string().url().optional(),
+  // When it got to this state.
+  since: EpochMsSchema
+})
+
+// GET `${bots}/<bot id>/teams`: each company the assistant is in or being set up in, oldest first.
+export const ConnectorBotTeamsResponseSchema = z.object({
+  companies: z.array(ConnectorBotTeamsCompanySchema)
+})
+
+export type ConnectorBotTeamsSetupResponse = z.infer<typeof ConnectorBotTeamsSetupResponseSchema>
+export type ConnectorBotTeamsState = (typeof CONNECTOR_BOT_TEAMS_STATES)[number]
+export type ConnectorBotTeamsCompany = z.infer<typeof ConnectorBotTeamsCompanySchema>
+export type ConnectorBotTeamsResponse = z.infer<typeof ConnectorBotTeamsResponseSchema>

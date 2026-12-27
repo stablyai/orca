@@ -13,7 +13,7 @@ type ClosedTabReasonHost = {
 
 /** Closing an already exited tab changes no row, so nothing else would tell clients of it. */
 export function publishLaterCloseReasons(host: ClosedTabReasonHost): void {
-  host.getStore()?.onWorkspaceSessionWritten?.(() => {
+  host.getStore()?.onWorkspaceSessionWritten(() => {
     for (const [worktreeId, snapshot] of host.getSnapshots()) {
       const next = withLaterCloseReasons(snapshot, () => host.getSession(worktreeId))
       if (next) {

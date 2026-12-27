@@ -5,8 +5,7 @@ export const PREFLIGHT_IPC_CHANNELS = [
   'preflight:detectAgents',
   'preflight:zcodeInteractiveCapability',
   'preflight:refreshAgents',
-  'preflight:detectRemoteAgents',
-  'preflight:detectRemoteWindowsTerminalCapabilities'
+  'preflight:detectRemoteAgents'
 ] as const
 
 export const AGENT_CLI_AUTO_UPDATE_IPC_CHANNELS = [
