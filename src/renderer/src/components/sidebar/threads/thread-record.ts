@@ -138,6 +138,43 @@ export function settleInactive(row: SavedThread, now: number): SavedThread {
   return { ...row, done: true, completionAt: now }
 }
 
+// Only automatic refreshes inherit a projected Done. A manual choice creates a new record.
+const projectedDone = new WeakMap<SavedThread, object>()
+export function inheritProjectedDone(row: SavedThread, next: SavedThread) {
+  const choice = projectedDone.get(row) ?? {}
+  projectedDone.set(row, choice)
+  projectedDone.set(next, choice)
+}
+
+// A Retry may outlive the Done choice, and a successful open may already have moved it to a live pane.
+export function completedPaneForReopen(
+  expected: SavedThread,
+  opened: ReadonlyMap<string, SavedThread>,
+  closed: ReadonlyMap<string, SavedThread>
+) {
+  const choice = projectedDone.get(expected)
+  const matches = (row: SavedThread) =>
+    row.key === expected.key &&
+    !row.deleted &&
+    !row.pendingClose &&
+    (choice
+      ? projectedDone.get(row) === choice
+      : (row.done || row.archived) && row.completionAt === expected.completionAt) &&
+    row.reopenedAt === expected.reopenedAt &&
+    (row.turn ?? 0) === (expected.turn ?? 0)
+  const key = `history:${expected.key}`
+  const saved = closed.get(key)
+  if (saved) {
+    return matches(saved) ? key : undefined
+  }
+  for (const [paneKey, row] of opened) {
+    if (matches(row)) {
+      return paneKey
+    }
+  }
+  return undefined
+}
+
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
   if (other.turn && other.turn > (row.turn || row.at)) {
     return { ...other, key: row.key }
@@ -232,7 +269,7 @@ export function mergeThread(
   ) {
     return settleInactive(old, now)
   }
-  return settleInactive(
+  const next = settleInactive(
     {
       ...row,
       pendingClose,
@@ -249,6 +286,10 @@ export function mergeThread(
     },
     now
   )
+  if (prior && !newTurn && projectedDone.has(prior)) {
+    inheritProjectedDone(prior, next)
+  }
+  return next
 }
 
 // A pane can disappear while its provider ID and Done write are both settling.

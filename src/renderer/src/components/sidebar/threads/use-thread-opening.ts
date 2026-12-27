@@ -13,6 +13,7 @@ import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActivityThreadActionBindings } from '../../activity/thread-list/use-activity-thread-action-bindings'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
+import type { PendingThreadOpen } from './reopen-thread'
 import { placeUntitledChat } from './sidebar-threads'
 import { createThreadOwnerChangeCheck, startThread, type ThreadDestination } from './start-thread'
 import type { SidebarThread } from './thread-history'
@@ -48,6 +49,7 @@ export function useThreadOpening({
     unacknowledgeAgents
   })
   const reopen = useRef<AbortController | null>(null)
+  const reopening = useRef<PendingThreadOpen | null>(null)
   const cancelReopen = useCallback(() => reopen.current?.abort(), [])
   const [busy, setBusy] = useState(false)
   const pending = useRef<AbortController | null>(null)
@@ -90,11 +92,16 @@ export function useThreadOpening({
     [folded, toggleFold, onOpen, t, cancelReopen]
   )
   const open = useCallback(
-    (thread: SidebarThread) => {
+    (thread: SidebarThread, onOpened?: () => void) => {
+      const saved = thread.saved
+      const current = reopening.current
+      if (saved && current?.key === saved.key && current.canJoin()) {
+        current.onOpened = onOpened ?? current.onOpened
+        return
+      }
       cancelLaunch()
       onOpen()
       cancelReopen()
-      const saved = thread.saved
       if (saved?.pendingClose) {
         toast.error(
           t('threads.stopUnconfirmed', 'Could not confirm the agent stopped. Retry Delete thread.')
@@ -111,13 +118,25 @@ export function useThreadOpening({
         const tab = selectFrontTab(initial)?.id
         const stale = createThreadOwnerChangeCheck(saved.host)
         const cancelled = () => controller.signal.aborted || stale()
+        const request: PendingThreadOpen = {
+          key: saved.key,
+          onOpened,
+          canJoin: () =>
+            !cancelled() && !intent.moved() && selectFrontTab(useAppStore.getState())?.id === tab
+        }
+        reopening.current = request
         void loadReopener()
           .then(({ reopenThread }) =>
-            cancelled() || intent.moved() || selectFrontTab(useAppStore.getState())?.id !== tab
-              ? undefined
-              : reopenThread(saved, cancelled, controller.signal, confirm)
+            request.canJoin()
+              ? reopenThread(saved, cancelled, controller.signal, confirm, request)
+              : undefined
           )
-          .finally(intent.stop)
+          .finally(() => {
+            intent.stop()
+            if (reopening.current === request) {
+              reopening.current = null
+            }
+          })
           .catch((error) => {
             if (cancelled() || !isWorkspaceSelected(useAppStore.getState(), selection)) {
               return
