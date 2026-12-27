@@ -26135,7 +26135,7 @@
         "idleCompactionSearchUsage": "Nutzung",
         "idleCompactionToggleLabel": "Komprimieren inaktiver Claude-Chats umschalten",
         "autoCompactTitle": "Automatisch nach Kontextgröße komprimieren",
-        "autoCompactCopy": "Führt /compact nach einem abgeschlossenen Zug aus, sobald ein Chat den Anteil seines Kontextfensters oder die Token-Obergrenze erreicht – je nachdem, was zuerst eintritt. Wähle „Kein %“ und „Keine Obergrenze“, um es auszuschalten.",
+        "autoCompactCopy": "Führt /compact nach einem abgeschlossenen Zug aus, sobald ein Chat den Anteil seines Kontextfensters oder die Token-Obergrenze erreicht – je nachdem, was zuerst eintritt. Standardmäßig nur für Claude, Codex und Pi aktiv. Wähle „Kein %“ und „Keine Obergrenze“, um es auszuschalten.",
         "autoCompactOff": "Aus",
         "autoCompactCapAriaLabel": "Token-Obergrenze für automatisches Komprimieren bei {{agent}}",
         "autoCompactPercentAriaLabel": "Anteil des Kontextfensters für automatisches Komprimieren bei {{agent}}",

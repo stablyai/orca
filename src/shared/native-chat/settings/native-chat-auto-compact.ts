@@ -27,6 +27,15 @@ export const NATIVE_CHAT_AUTO_COMPACT_MAX_TOKENS = 10_000_000
 // Half the window keeps attention sharp; 200k is where long-context pricing tiers begin.
 export const NATIVE_CHAT_AUTO_COMPACT_DEFAULT_PERCENT = 50
 export const NATIVE_CHAT_AUTO_COMPACT_DEFAULT_MAX_TOKENS = 200_000
+/** Agents compacted by size out of the box; every other agent is off until set. */
+export const NATIVE_CHAT_AUTO_COMPACT_DEFAULT_ON: readonly string[] = ['claude', 'codex', 'pi']
+// Some Grok builds don't report the live context, and grok-context-usage.ts then stands in billed
+// usage summed over server-side tool loops, which overstates it; a size trigger would misfire.
+const UNSUPPORTED: readonly string[] = ['grok']
+
+/** Whether size-based auto-compaction can be set for `provider` at all. */
+export const nativeChatAutoCompactSupported = (provider: string) => !UNSUPPORTED.includes(provider)
+const defaultOn = (provider: string) => NATIVE_CHAT_AUTO_COMPACT_DEFAULT_ON.includes(provider)
 
 const Percent = () => z.number().int().min(1).max(100)
 const Tokens = () => z.number().int().min(1).max(NATIVE_CHAT_AUTO_COMPACT_MAX_TOKENS)
@@ -91,15 +100,20 @@ export function nativeChatAutoCompactPolicy(
   settings: { readonly nativeChatAutoCompactThresholds?: unknown } | null | undefined,
   provider: string
 ): NativeChatAutoCompactPolicy | null {
+  if (!nativeChatAutoCompactSupported(provider)) {
+    return null
+  }
   const map = settings?.nativeChatAutoCompactThresholds
   const entries = map && typeof map === 'object' && !Array.isArray(map) ? Object.entries(map) : []
   const entry = entries.find(([key]) => key === provider)
   if (!entry) {
-    return {
-      percent: NATIVE_CHAT_AUTO_COMPACT_DEFAULT_PERCENT,
-      maxTokens: NATIVE_CHAT_AUTO_COMPACT_DEFAULT_MAX_TOKENS,
-      source: 'default'
-    }
+    return defaultOn(provider)
+      ? {
+          percent: NATIVE_CHAT_AUTO_COMPACT_DEFAULT_PERCENT,
+          maxTokens: NATIVE_CHAT_AUTO_COMPACT_DEFAULT_MAX_TOKENS,
+          source: 'default'
+        }
+      : null
   }
   const value: unknown = entry[1]
   if (typeof value === 'number') {
@@ -114,7 +128,8 @@ export function nativeChatAutoCompactPolicy(
   if (percent === null && maxTokens === null) {
     return null
   }
-  return { percent, maxTokens, source: isDefaultPolicy(percent, maxTokens) ? 'default' : 'custom' }
+  const source = defaultOn(provider) && isDefaultPolicy(percent, maxTokens) ? 'default' : 'custom'
+  return { percent, maxTokens, source }
 }
 
 // Picking the default values is the default, so it keeps deferring to Claude's own off switch.
@@ -176,11 +191,10 @@ export function updateNativeChatAutoCompactPolicy(
   const percent = validPercent(next.percent)
   const maxTokens = validTokens(next.maxTokens)
   const rest = Object.fromEntries(Object.entries(current ?? {}).filter(([key]) => key !== provider))
-  if (isDefaultPolicy(percent, maxTokens)) {
+  const off = percent === null && maxTokens === null
+  // Only a choice that differs from the agent's own default is stored.
+  if (defaultOn(provider) ? isDefaultPolicy(percent, maxTokens) : off) {
     return rest
   }
-  return {
-    ...rest,
-    [provider]: percent === null && maxTokens === null ? { off: true } : { percent, maxTokens }
-  }
+  return { ...rest, [provider]: off ? { off: true } : { percent, maxTokens } }
 }

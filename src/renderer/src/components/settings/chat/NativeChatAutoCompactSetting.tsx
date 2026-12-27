@@ -11,6 +11,7 @@ import {
   NATIVE_CHAT_AUTO_COMPACT_PERCENT_CHOICES,
   NATIVE_CHAT_AUTO_COMPACT_TOKEN_CHOICES,
   nativeChatAutoCompactPolicy,
+  nativeChatAutoCompactSupported,
   updateNativeChatAutoCompactPolicy,
   type NativeChatAutoCompactThresholds
 } from '#shared/native-chat/settings/native-chat-auto-compact'
@@ -50,8 +51,7 @@ const PRIORITY_ORDER: readonly string[] = [
   'opencode2',
   'pi',
   'omp',
-  'copilot',
-  'grok'
+  'copilot'
 ]
 
 const NONE = 'none'
@@ -223,7 +223,10 @@ export function NativeChatAutoCompactSetting({
 
   const registeredIds = compactAgentIdsKey ? compactAgentIdsKey.split('\0') : []
   const configuredIds = thresholds ? Object.keys(thresholds) : []
-  const agents = orderCompactAgents([...registeredIds, ...configuredIds], catalogOrder)
+  const agents = orderCompactAgents(
+    [...registeredIds, ...configuredIds].filter(nativeChatAutoCompactSupported),
+    catalogOrder
+  )
 
   return (
     <div data-settings-row="" className="space-y-3 py-3">

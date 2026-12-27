@@ -27321,7 +27321,7 @@
         "idleCompactionSearchUsage": "uso",
         "idleCompactionToggleLabel": "Alternar compactação de chats ociosos do Claude",
         "autoCompactTitle": "Compactar automaticamente pelo tamanho do contexto",
-        "autoCompactCopy": "Executa /compact ao fim de um turno quando um chat atinge a proporção da janela de contexto ou o limite de tokens, o que vier primeiro. Escolha \"Sem %\" e \"Sem limite\" para desativar.",
+        "autoCompactCopy": "Executa /compact ao fim de um turno quando um chat atinge a proporção da janela de contexto ou o limite de tokens, o que vier primeiro. Por padrão, fica ativo só para Claude, Codex e Pi. Escolha \"Sem %\" e \"Sem limite\" para desativar.",
         "autoCompactOff": "Desativado",
         "autoCompactCapAriaLabel": "Limite de tokens da compactação automática para {{agent}}",
         "autoCompactPercentAriaLabel": "Proporção da janela de contexto da compactação automática para {{agent}}",

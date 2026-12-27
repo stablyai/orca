@@ -25067,7 +25067,7 @@
         "idleCompactionSearchUsage": "用量",
         "idleCompactionToggleLabel": "切换闲置 Claude 聊天的上下文压缩",
         "autoCompactTitle": "按上下文大小自动压缩",
-        "autoCompactCopy": "聊天达到上下文窗口的设定比例或 Token 上限（以先到者为准）后，在一轮回复结束时运行 /compact。两项分别设为“无比例”和“无上限”即可关闭。",
+        "autoCompactCopy": "聊天达到上下文窗口的设定比例或 Token 上限（以先到者为准）后，在一轮回复结束时运行 /compact。默认只对 Claude、Codex、Pi 开启。两项分别设为“无比例”和“无上限”即可关闭。",
         "autoCompactOff": "已关闭",
         "autoCompactCapAriaLabel": "{{agent}} 的自动压缩 Token 上限",
         "autoCompactPercentAriaLabel": "{{agent}} 的自动压缩上下文窗口比例",

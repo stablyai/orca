@@ -26095,7 +26095,7 @@
         "idleCompactionSearchUsage": "utilisation",
         "idleCompactionToggleLabel": "Activer ou désactiver le compactage des chats Claude inactifs",
         "autoCompactTitle": "Compaction automatique selon la taille du contexte",
-        "autoCompactCopy": "Lance /compact à la fin d'un tour dès qu'une discussion atteint la part de sa fenêtre de contexte ou le plafond de jetons, selon ce qui arrive en premier. Choisissez « Aucun % » et « Aucun plafond » pour la désactiver.",
+        "autoCompactCopy": "Lance /compact à la fin d'un tour dès qu'une discussion atteint la part de sa fenêtre de contexte ou le plafond de jetons, selon ce qui arrive en premier. Activé par défaut uniquement pour Claude, Codex et Pi. Choisissez « Aucun % » et « Aucun plafond » pour la désactiver.",
         "autoCompactOff": "Désactivé",
         "autoCompactCapAriaLabel": "Plafond de jetons de compaction automatique pour {{agent}}",
         "autoCompactPercentAriaLabel": "Part de la fenêtre de contexte pour la compaction automatique de {{agent}}",

@@ -25014,7 +25014,7 @@
         "idleCompactionSearchUsage": "사용량",
         "idleCompactionToggleLabel": "유휴 Claude 채팅 압축 전환",
         "autoCompactTitle": "컨텍스트 크기에 따라 자동 압축",
-        "autoCompactCopy": "채팅이 컨텍스트 창의 설정 비율이나 토큰 한도 중 먼저 도달하는 쪽에 이르면 턴이 끝난 뒤 /compact를 실행합니다. '비율 없음'과 '한도 없음'을 모두 선택하면 꺼집니다.",
+        "autoCompactCopy": "채팅이 컨텍스트 창의 설정 비율이나 토큰 한도 중 먼저 도달하는 쪽에 이르면 턴이 끝난 뒤 /compact를 실행합니다. 기본적으로 Claude, Codex, Pi에만 켜져 있습니다. '비율 없음'과 '한도 없음'을 모두 선택하면 꺼집니다.",
         "autoCompactOff": "끄기",
         "autoCompactCapAriaLabel": "{{agent}} 자동 압축 토큰 한도",
         "autoCompactPercentAriaLabel": "{{agent}} 자동 압축 컨텍스트 창 비율",

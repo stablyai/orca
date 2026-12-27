@@ -26187,7 +26187,7 @@
         "claudeArtifactToolSearchPublish": "publish",
         "claudeArtifactToolSearchTokens": "tokens",
         "autoCompactTitle": "Auto-compact by context size",
-        "autoCompactCopy": "Runs /compact after a turn finishes once a chat reaches the share of its context window or the token cap, whichever comes first. Set both to No % and No cap to turn it off.",
+        "autoCompactCopy": "Runs /compact after a turn finishes once a chat reaches the share of its context window or the token cap, whichever comes first. On by default only for Claude, Codex and Pi. Set both to No % and No cap to turn it off.",
         "autoCompactOff": "Off",
         "autoCompactSearchAutoCompact": "auto compact",
         "autoCompactSearchThreshold": "threshold",

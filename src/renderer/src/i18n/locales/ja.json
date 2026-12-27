@@ -25008,7 +25008,7 @@
         "idleCompactionSearchUsage": "使用量",
         "idleCompactionToggleLabel": "アイドル状態の Claude チャットの圧縮を切り替え",
         "autoCompactTitle": "コンテキストサイズで自動圧縮",
-        "autoCompactCopy": "チャットがコンテキストウィンドウの設定割合またはトークン上限のいずれかに先に達すると、ターン終了後に /compact を実行します。「割合なし」と「上限なし」の両方を選ぶとオフになります。",
+        "autoCompactCopy": "チャットがコンテキストウィンドウの設定割合またはトークン上限のいずれかに先に達すると、ターン終了後に /compact を実行します。既定でオンになるのは Claude、Codex、Pi のみです。「割合なし」と「上限なし」の両方を選ぶとオフになります。",
         "autoCompactOff": "オフ",
         "autoCompactCapAriaLabel": "{{agent}} の自動圧縮トークン上限",
         "autoCompactPercentAriaLabel": "{{agent}} の自動圧縮コンテキストウィンドウ割合",

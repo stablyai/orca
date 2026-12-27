@@ -10,6 +10,8 @@ import { startStructuredAgentSessionIdleCompaction } from './structured-agent-se
 import { createAutoCompactGuard } from './structured-agent-session-auto-compact-guard'
 import { readCodexContextUsage } from '../../../codex/structured/journal/codex-context-usage'
 import { PiRpcContextUsage } from '../../../pi/rpc/rpc-context-usage'
+import { grokBilledUsed } from '../../../acp/acp-dialects/grok-context-usage'
+import { acpWindowUsage } from '../../../acp/timeline/acp-context-usage'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 
@@ -258,6 +260,22 @@ describe('auto-compact policy and readings', () => {
     ).toBeNull()
   })
 
+  // Off by default, so picking the values the default-on agents use must still be stored.
+  it('stores a hand-picked 50%/200k for an agent that is off by default', () => {
+    expect(nativeChatAutoCompactPolicy({}, 'opencode')).toBeNull()
+    const picked = updateNativeChatAutoCompactPolicy({}, 'opencode', {
+      percent: 50,
+      maxTokens: 200_000
+    })
+    expect(picked).toEqual({ opencode: { percent: 50, maxTokens: 200_000 } })
+    expect(
+      nativeChatAutoCompactPolicy({ nativeChatAutoCompactThresholds: picked }, 'opencode')
+    ).toEqual({ percent: 50, maxTokens: 200_000, source: 'custom' })
+    expect(
+      updateNativeChatAutoCompactPolicy(picked, 'opencode', { percent: null, maxTokens: null })
+    ).toEqual({})
+  })
+
   it('takes whichever of percent and cap comes first, and never guesses a window', () => {
     const both = { percent: 50, maxTokens: 200_000 }
     expect(nativeChatAutoCompactReading(both, estimate(1, 200_000))?.threshold).toBe(100_000)
@@ -426,6 +444,42 @@ describe('threshold auto-compaction', () => {
     await harness.turn(estimate(160_000, 200_000))
     harness.lateUsage(claudeReport(160_000, 200_000, 180_000))
     await vi.advanceTimersByTimeAsync(10_000)
+    expect(harness.conversationCommand).toHaveBeenCalledTimes(1)
+    harness.handle.dispose()
+  })
+
+  // Grok may report billed usage summed over tool loops instead of its live context.
+  it('never compacts Grok by size, even with a policy stored for it', async () => {
+    vi.useFakeTimers()
+    const billed = (inputTokens: number): AgentSessionContextUsage => ({
+      window: { tokens: 256_000, capturedAt: Date.now() },
+      used: grokBilledUsed({ usage: { input_tokens: inputTokens } }, Date.now())
+    })
+    const harness = createHarness({
+      provider: 'grok',
+      settings: { nativeChatAutoCompactThresholds: { grok: { percent: 50, maxTokens: 100_000 } } }
+    })
+    await harness.turn(billed(400_000))
+    await harness.turn(billed(20_000))
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(harness.conversationCommand).not.toHaveBeenCalled()
+    harness.handle.dispose()
+  })
+
+  it('leaves ACP agents alone by default and compacts them once set', async () => {
+    vi.useFakeTimers()
+    const reading = () => acpWindowUsage({ used: 150_000, size: 200_000 }, Date.now())
+    const harness = createHarness({ provider: 'antigravity' })
+    await harness.turn(reading())
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(harness.conversationCommand).not.toHaveBeenCalled()
+    harness.settings.current = {
+      nativeChatAutoCompactThresholds: updateNativeChatAutoCompactPolicy({}, 'antigravity', {
+        percent: 50,
+        maxTokens: 200_000
+      })
+    }
+    await harness.turn(reading())
     expect(harness.conversationCommand).toHaveBeenCalledTimes(1)
     harness.handle.dispose()
   })
