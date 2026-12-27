@@ -127,9 +127,6 @@ patchedDependencies:
   lint-staged@16.4.0: config/patches/lint-staged@16.4.0.patch
   '@vscode/windows-process-tree@0.8.0': config/patches/@vscode__windows-process-tree@0.8.0.patch
   monaco-editor@0.55.1: config/patches/monaco-editor@0.55.1.patch
-  '@tiptap/extension-details@3.31.3': config/patches/@tiptap__extension-details@3.31.3.patch
-  '@tiptap/extension-list@3.31.3': config/patches/@tiptap__extension-list@3.31.3.patch
-  '@tiptap/markdown@3.31.3': config/patches/@tiptap__markdown@3.31.3.patch
   vitest@5.1.2: config/patches/vitest@5.1.2.patch
   pdfjs-dist@6.3.289: config/patches/pdfjs-dist@6.3.289.patch
   '@radix-ui/react-menu@2.1.24': config/patches/@radix-ui__react-menu@2.1.24.patch

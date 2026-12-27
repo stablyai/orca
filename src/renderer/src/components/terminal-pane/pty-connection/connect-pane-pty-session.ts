@@ -51,7 +51,6 @@ import type { HibernatedPaneWake } from './lifecycle/hibernated-pane-wake'
 import type { PanePtyExit } from './lifecycle/pane-pty-exit'
 import type { PtyInputRecovery } from './lifecycle/pty-input-recovery'
 import type { TransportOutputCallbacks } from './lifecycle/transport-output-callbacks'
-import type { AgentTaskCompleteNotify } from './notifications/agent-task-complete-notify'
 import type { SessionRestoredBannerAdmission } from './notifications/session-restored-banner-admission'
 import type { TerminalBellCompletionArbitration } from './notifications/terminal-bell-completion-arbitration'
 import type { HiddenOutputFloodRepaint } from './output-restore/hidden-output-flood-repaint'
@@ -109,6 +108,9 @@ type PaneSessionCore = {
   streamPosition: TerminalStreamPosition
   reattachDeferral: ReattachLiveDataDeferral
   gridDriftProbe: ForegroundGridDriftProbe
+  viewportClaim: PaneViewportClaim
+  rendererSequence: RendererOrderedSequence
+  bellCompletionArbitration: TerminalBellCompletionArbitration
   /** A partial query split across consecutive skipped deliveries, and the seq it continues at. */
   skippedQueryCarry: { ptyId: string; endSeq: number | undefined; pending: string } | null
   /** Admit app bytes (a delivered chunk or a suffix of it) at xterm's stream position; null skips them. */
@@ -176,7 +178,6 @@ export type ConnectPanePtySession = PaneSessionCore &
   PaneMode2031State &
   SnapshotKittyKeyboardModes &
   PanePtyFitBinding &
-  PaneViewportClaim &
   PtyResizeForward &
   PtyResizeGeometry &
   ReadPaneSize &
@@ -192,9 +193,7 @@ export type ConnectPanePtySession = PaneSessionCore &
   PanePtyExit &
   PtyInputRecovery &
   TransportOutputCallbacks &
-  AgentTaskCompleteNotify &
   SessionRestoredBannerAdmission &
-  TerminalBellCompletionArbitration &
   HiddenOutputFloodRepaint &
   HiddenOutputRestoreAbandon &
   HiddenOutputRestoreChunk &
@@ -212,7 +211,6 @@ export type ConnectPanePtySession = PaneSessionCore &
   LiveTerminalBuffer &
   ModelRestoreNeededSubscription &
   PaneSideEffectFacts &
-  RendererOrderedSequence &
   ReplacedProcessInputModes &
   ReplayDataDrain &
   WritePtyOutputToXterm &
