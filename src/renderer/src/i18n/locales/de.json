@@ -12396,6 +12396,8 @@
           "53e9aabfc0": "Verwendet OpenSSH-Multiplexing, sofern verfügbar. Für Hosts mit individuellen SSH-Einschränkungen deaktivieren.",
           "proxyConnectionReuse": "Eine Proxy-Verbindung wiederverwenden",
           "proxyConnectionReuseHelp": "Schnellere Verbindungen über langsame ProxyCommand- oder ProxyJump-Hosts. Nur aktivieren, wenn ssh_config keine hostspezifischen Match- oder %h-Regeln verwendet.",
+          "execChannelTimeout": "Zeitlimit für den Befehlskanal (Sekunden)",
+          "execChannelTimeoutHelp": "Der integrierte SSH-Client wartet standardmäßig {{seconds}} Sekunden, bis der Host einen Befehl annimmt. Für laufende Befehle gelten eigene Zeitlimits.",
           "reconnectOnLaunch": "Beim Start erneut verbinden",
           "reconnectOnLaunchHelp": "Wenn deaktiviert, bleiben dieser Host und alle darüber erreichbaren Orca-Server beim Start getrennt, bis eine Verbindung hergestellt wird.",
           "allowRemoteCliControl": "Browser-Tab-Steuerung",

@@ -46,6 +46,7 @@ export function buildSshTargetSavePayload(form: EditingTarget): SshTargetSavePay
   const identityFile = form.identityFile.trim() || undefined
   const proxyCommand = form.proxyCommand.trim() || undefined
   const jumpHost = form.jumpHost.trim() || undefined
+  const { execChannelTimeoutSeconds } = form
   const systemSshConnectionReuse = form.systemSshConnectionReuse ? undefined : false
   const systemSshProxyConnectionReuse = form.systemSshProxyConnectionReuse ? true : undefined
   const reconnectOnLaunch = form.reconnectOnLaunch ? undefined : false
@@ -60,6 +61,7 @@ export function buildSshTargetSavePayload(form: EditingTarget): SshTargetSavePay
     ...(identityFile ? { identityFile } : {}),
     ...(proxyCommand ? { proxyCommand } : {}),
     ...(jumpHost ? { jumpHost } : {}),
+    ...(execChannelTimeoutSeconds !== undefined ? { execChannelTimeoutSeconds } : {}),
     ...(systemSshConnectionReuse === false ? { systemSshConnectionReuse } : {}),
     ...(systemSshProxyConnectionReuse ? { systemSshProxyConnectionReuse } : {}),
     ...(reconnectOnLaunch === false ? { reconnectOnLaunch } : {}),
@@ -78,6 +80,7 @@ export function buildSshTargetSavePayload(form: EditingTarget): SshTargetSavePay
         gssapiAuthentication: form.gssapiAuthentication || undefined,
         proxyCommand,
         jumpHost,
+        execChannelTimeoutSeconds,
         systemSshConnectionReuse,
         systemSshProxyConnectionReuse,
         reconnectOnLaunch,

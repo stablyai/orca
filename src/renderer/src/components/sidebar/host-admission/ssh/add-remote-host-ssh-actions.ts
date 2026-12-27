@@ -77,6 +77,7 @@ export async function saveNewSshHostFromForm<T extends SshTargetIdentity>({
   const identityFile = form.identityFile.trim() || undefined
   const proxyCommand = form.proxyCommand.trim() || undefined
   const jumpHost = form.jumpHost.trim() || undefined
+  const { execChannelTimeoutSeconds } = form
   const systemSshConnectionReuse = form.systemSshConnectionReuse ? undefined : false
   const systemSshProxyConnectionReuse = form.systemSshProxyConnectionReuse ? true : undefined
   const target = {
@@ -89,6 +90,7 @@ export async function saveNewSshHostFromForm<T extends SshTargetIdentity>({
     ...(identityFile ? { identityFile } : {}),
     ...(proxyCommand ? { proxyCommand } : {}),
     ...(jumpHost ? { jumpHost } : {}),
+    ...(execChannelTimeoutSeconds !== undefined ? { execChannelTimeoutSeconds } : {}),
     ...(systemSshConnectionReuse === false ? { systemSshConnectionReuse } : {}),
     ...(systemSshProxyConnectionReuse ? { systemSshProxyConnectionReuse } : {}),
     // Send true/false explicitly because older servers interpret absence as disabled.

@@ -12123,6 +12123,8 @@
           "editDescription": "Mettez à jour les détails de connexion de cette machine. Les modifications s'appliquent à la prochaine connexion.",
           "addDescription": "Ajoutez une machine permanente sur laquelle vous pouvez vous connecter en SSH.",
           "editingPrefix": "Modification",
+          "execChannelTimeout": "Délai d’attente du canal de commande (secondes)",
+          "execChannelTimeoutHelp": "Par défaut, le client SSH intégré attend {{seconds}} secondes que l’hôte accepte une commande. Les commandes en cours conservent leurs propres délais.",
           "reconnectOnLaunch": "Se reconnecter au lancement",
           "reconnectOnLaunchHelp": "Si désactivé, Orca laisse cet hôte, et tout serveur Orca joint par son intermédiaire, déconnecté au démarrage jusqu'à ce que vous le connectiez.",
           "allowRemoteCliControl": "Contrôle des onglets du navigateur",

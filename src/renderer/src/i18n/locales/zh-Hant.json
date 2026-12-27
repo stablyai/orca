@@ -12395,6 +12395,8 @@
           "53e9aabfc0": "可用時使用 OpenSSH 連線多工。對於有自訂 SSH 限制的主機，請關閉此項。",
           "proxyConnectionReuse": "重複使用同一條代理連線",
           "proxyConnectionReuseHelp": "透過速度較慢的 ProxyCommand 或 ProxyJump 主機連線時，可加快連線速度。僅在 ssh_config 不依賴各主機專用的 Match 或 %h 規則時啟用。",
+          "execChannelTimeout": "命令通道逾時（秒）",
+          "execChannelTimeoutHelp": "內建 SSH 預設等待 {{seconds}} 秒，讓主機接受命令。命令開始執行後仍使用各自的逾時設定。",
           "reconnectOnLaunch": "啟動時重新連線",
           "reconnectOnLaunchHelp": "關閉時，Orca 啟動後不會連線至此主機或透過此主機存取的任何 Orca 伺服器，直到手動連線為止。",
           "allowRemoteCliControl": "瀏覽器分頁控制",

@@ -169,6 +169,9 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
     id,
     omitRendererSshTargetGeneration(updates)
   )
+  if (updated && updated.execChannelTimeoutSeconds !== before?.execChannelTimeoutSeconds) {
+    connectionManager?.getConnection(id)?.setExecChannelTimeout(updated.execChannelTimeoutSeconds)
+  }
   // Revoke desktop-browser control immediately when permission is disabled.
   requestDesktopBrowserBridgeReconcile()
   if (isRemoteCliControlAllowed(updated)) {

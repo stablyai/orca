@@ -5,6 +5,10 @@ import type {
   SFTPWrapper,
   ShellOptions
 } from 'ssh2'
+import {
+  DEFAULT_EXEC_CHANNEL_TIMEOUT_SECONDS,
+  sshExecChannelTimeoutOverride
+} from '#shared/remote-runtime/ssh/ssh-exec-channel-timeout'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { SystemSshBuildArgsOptions } from '../../system-transport/system-ssh-args'
 import {
@@ -80,9 +84,14 @@ export async function openSshExecChannel(
       'SSH exec channel timed out',
       (callback) => client.exec(prepared.remoteCommand, callback),
       (channel) => channel.close(),
-      options?.signal,
-      true,
-      reportUnhandledChannelError(host, 'exec')
+      {
+        signal: options?.signal,
+        timeoutMs:
+          (sshExecChannelTimeoutOverride(host.target.execChannelTimeoutSeconds) ??
+            DEFAULT_EXEC_CHANNEL_TIMEOUT_SECONDS) * 1000,
+        trackRemoteCommandTermination: true,
+        onUnhandledError: reportUnhandledChannelError(host, 'exec')
+      }
     )
   }, options?.signal)
   if (prepared.stdinPayload !== undefined) {
@@ -111,9 +120,7 @@ export async function openSshShellChannel(
       'SSH shell channel timed out',
       (callback) => client.shell(pty, options, callback),
       (channel) => channel.close(),
-      undefined,
-      false,
-      reportUnhandledChannelError(host, 'shell')
+      { onUnhandledError: reportUnhandledChannelError(host, 'shell') }
     )
   })
 }
@@ -142,9 +149,7 @@ export async function openSshSftpChannel(
       (callback) =>
         client.sftp((error, sftp) => callback(error && tagSftpHandshakeCorruption(error), sftp)),
       (sftp) => sftp.end(),
-      signal,
-      false,
-      reportUnhandledChannelError(host, 'sftp')
+      { signal, onUnhandledError: reportUnhandledChannelError(host, 'sftp') }
     )
   }, signal)
 }

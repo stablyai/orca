@@ -2,6 +2,7 @@ import type {
   SshConfigHostResolution,
   SshTarget
 } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import { sshExecChannelTimeoutOverride } from '#shared/remote-runtime/ssh/ssh-exec-channel-timeout'
 import { isRemoteCliControlAllowed } from '../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
 
 export type EditingTarget = {
@@ -14,6 +15,7 @@ export type EditingTarget = {
   gssapiAuthentication: boolean
   proxyCommand: string
   jumpHost: string
+  execChannelTimeoutSeconds?: number
   systemSshConnectionReuse: boolean
   systemSshProxyConnectionReuse: boolean
   allowRemoteCliControl: boolean
@@ -49,6 +51,7 @@ export function getEditingTargetForSshTarget(target: SshTarget): EditingTarget {
     gssapiAuthentication: target.gssapiAuthentication === true,
     proxyCommand: target.proxyCommand ?? '',
     jumpHost: target.jumpHost ?? '',
+    execChannelTimeoutSeconds: sshExecChannelTimeoutOverride(target.execChannelTimeoutSeconds),
     systemSshConnectionReuse: target.systemSshConnectionReuse !== false,
     systemSshProxyConnectionReuse: target.systemSshProxyConnectionReuse === true,
     allowRemoteCliControl: isRemoteCliControlAllowed(target),
@@ -171,6 +174,7 @@ export function hasAdvancedConnectionValues(form: EditingTarget): boolean {
   return (
     form.proxyCommand.trim().length > 0 ||
     form.jumpHost.trim().length > 0 ||
+    form.execChannelTimeoutSeconds !== undefined ||
     !form.systemSshConnectionReuse ||
     !form.allowRemoteCliControl ||
     !form.reconnectOnLaunch
@@ -188,6 +192,7 @@ export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTa
     current.gssapiAuthentication !== baseline.gssapiAuthentication ||
     current.proxyCommand !== baseline.proxyCommand ||
     current.jumpHost !== baseline.jumpHost ||
+    current.execChannelTimeoutSeconds !== baseline.execChannelTimeoutSeconds ||
     current.systemSshConnectionReuse !== baseline.systemSshConnectionReuse ||
     current.systemSshProxyConnectionReuse !== baseline.systemSshProxyConnectionReuse ||
     current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||

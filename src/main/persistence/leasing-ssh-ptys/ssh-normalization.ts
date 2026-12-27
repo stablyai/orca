@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { sshExecChannelTimeoutOverride } from '#shared/remote-runtime/ssh/ssh-exec-channel-timeout'
 import type {
   SshPtyConsumerRecovery,
   SshRemotePtyLease,
@@ -24,6 +25,9 @@ export type LegacySshTarget = SshTarget & {
 // Legacy targets lack configHost; label fallback preserves imported ssh -G aliases.
 export function normalizeSshTarget(t: SshTarget): SshTarget {
   const target = { ...(t as LegacySshTarget) }
+  if (sshExecChannelTimeoutOverride(target.execChannelTimeoutSeconds) === undefined) {
+    delete target.execChannelTimeoutSeconds
+  }
   const legacySyncEnabled = target.remoteWorkspaceSyncEnabled
   const currentGracePeriodSeconds = target.relayGracePeriodSeconds
   const legacyGracePeriodSeconds = target.remoteWorkspaceSyncGracePeriodSeconds

@@ -9708,6 +9708,8 @@
           "editDescription": "Atualize os detalhes de conexão desta máquina. As alterações se aplicam na próxima conexão.",
           "addDescription": "Adicione uma máquina persistente na qual você pode entrar via SSH.",
           "editingPrefix": "Editando",
+          "execChannelTimeout": "Tempo limite do canal de comandos (segundos)",
+          "execChannelTimeoutHelp": "Por padrão, o cliente SSH integrado aguarda {{seconds}} segundos até que o host aceite um comando. Os comandos em execução mantêm seus próprios limites de tempo.",
           "reconnectOnLaunch": "Reconectar ao iniciar",
           "reconnectOnLaunchHelp": "Quando desativado, o Orca deixa este host, e qualquer servidor Orca acessado por ele, desconectado ao iniciar até você conectá-lo.",
           "allowRemoteCliControl": "Controle de abas do navegador",

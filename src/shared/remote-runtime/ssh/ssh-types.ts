@@ -63,6 +63,8 @@ export type SshTarget = {
   /** Grace period in seconds before relay shuts down after disconnect.
    *  0 disables expiry. Default: 0 (until reset). Max: 604800 (7 days). */
   relayGracePeriodSeconds?: number
+  /** How long built-in SSH waits for an exec channel to open, before the command timer starts. */
+  execChannelTimeoutSeconds?: number
   /** Allow this host’s CLI to drive desktop browser tabs in its workspaces and relay-era terminal orchestration.
    * Enabled unless false; use isRemoteCliControlAllowed. */
   allowRemoteCliControl?: boolean

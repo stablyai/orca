@@ -11183,6 +11183,8 @@
           "editDescription": "이 머신의 연결 세부 정보를 업데이트합니다. 변경 사항은 다음 연결 시 적용됩니다.",
           "addDescription": "SSH로 로그인할 수 있는 영구 머신을 추가합니다.",
           "editingPrefix": "편집 중",
+          "execChannelTimeout": "명령 채널 시간 제한(초)",
+          "execChannelTimeoutHelp": "내장 SSH는 호스트가 명령을 수락할 때까지 기본적으로 {{seconds}}초 동안 기다립니다. 실행 중인 명령에는 각 명령의 시간 제한이 적용됩니다.",
           "reconnectOnLaunch": "시작 시 다시 연결",
           "reconnectOnLaunchHelp": "끄면 Orca가 시작될 때 이 호스트와 이 호스트를 통해 연결되는 Orca 서버를 직접 연결할 때까지 연결하지 않습니다.",
           "allowRemoteCliControl": "브라우저 탭 제어",

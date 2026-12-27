@@ -11220,6 +11220,8 @@
           "editDescription": "このマシンの接続詳細を更新します。変更は次回の接続時に適用されます。",
           "addDescription": "SSH でログインできる永続的なマシンを追加します。",
           "editingPrefix": "編集中",
+          "execChannelTimeout": "コマンドチャネルのタイムアウト（秒）",
+          "execChannelTimeoutHelp": "内蔵 SSH はホストがコマンドを受け付けるまで、既定で {{seconds}} 秒待ちます。実行中のコマンドには個別の制限時間が適用されます。",
           "reconnectOnLaunch": "起動時に再接続",
           "reconnectOnLaunchHelp": "オフにすると、Orca は起動時にこのホストと、それを経由する Orca サーバーを、接続するまで切断したままにします。",
           "allowRemoteCliControl": "ブラウザタブの操作",

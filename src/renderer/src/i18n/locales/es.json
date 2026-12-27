@@ -11419,6 +11419,8 @@
           "editDescription": "Actualiza los detalles de conexión de esta máquina. Los cambios se aplican en la próxima conexión.",
           "addDescription": "Agrega una máquina persistente en la que puedas iniciar sesión por SSH.",
           "editingPrefix": "Editando",
+          "execChannelTimeout": "Tiempo de espera del canal de comandos (segundos)",
+          "execChannelTimeoutHelp": "El cliente SSH integrado espera de forma predeterminada {{seconds}} segundos a que el host acepte un comando. Los comandos en ejecución mantienen sus propios límites de tiempo.",
           "reconnectOnLaunch": "Reconectar al iniciar",
           "reconnectOnLaunchHelp": "Si está desactivado, Orca deja este host, y cualquier servidor de Orca al que se llegue a través de él, desconectado al iniciarse hasta que lo conectes.",
           "allowRemoteCliControl": "Control de pestañas del navegador",

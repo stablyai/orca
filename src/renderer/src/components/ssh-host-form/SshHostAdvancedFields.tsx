@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/class-names'
 import { Switch } from '@/components/ui/switch'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { SshExecChannelTimeoutField } from './SshExecChannelTimeoutField'
 import { SshAdvancedTextField } from './SshAdvancedTextField'
 import {
   SshBrowserRoutingPausedNote,
@@ -42,9 +43,9 @@ export function SshHostAdvancedFields({
 }): React.JSX.Element {
   const t = useTranslate()
   // Only hosts dialed by this desktop use this desktop's SSH workspace routing setting.
-  const usesDesktopRoutingSetting = offerProxyConnectionReuse || offerReconnectOnLaunch
+  const managedByDesktop = offerProxyConnectionReuse || offerReconnectOnLaunch
   const browserRoutingPausedByDevice = useAppStoreKeyWhen(
-    usesDesktopRoutingSetting && open,
+    managedByDesktop && open,
     'settings',
     (settings): SshBrowserRoutingPause | null => {
       if (settings?.browserSshWorkspaceRoutingEnabled === false) {
@@ -102,6 +103,15 @@ export function SshHostAdvancedFields({
             disabled={disabled}
             onChange={(jumpHost) => onFormChange((f) => ({ ...f, jumpHost }))}
           />
+          {managedByDesktop ? (
+            <SshExecChannelTimeoutField
+              value={form.execChannelTimeoutSeconds}
+              disabled={disabled}
+              onChange={(execChannelTimeoutSeconds) =>
+                onFormChange((f) => ({ ...f, execChannelTimeoutSeconds }))
+              }
+            />
+          ) : null}
           <div className="flex items-start justify-between gap-4 py-1 text-xs">
             <div className="min-w-0 flex-1 space-y-0.5">
               <Label className="text-xs font-medium">

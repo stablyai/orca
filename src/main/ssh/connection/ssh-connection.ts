@@ -129,7 +129,12 @@ export class SshConnection {
   }
 
   getTarget(): SshTarget {
-    return { ...this.target }
+    return { ...this.channelHost.target }
+  }
+
+  /** Apply edits to future channels on a reused connection without interrupting live ones. */
+  setExecChannelTimeout(seconds: number | undefined): void {
+    this.channelHost.target = { ...this.channelHost.target, execChannelTimeoutSeconds: seconds }
   }
 
   usesSystemSshTransport(): boolean {

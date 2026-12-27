@@ -12399,6 +12399,8 @@
           "53e9aabfc0": "Uygun olduğunda OpenSSH çoğullamasını kullanır. Özel SSH kısıtlamaları olan sunucular için kapatın.",
           "proxyConnectionReuse": "Tek bir proxy bağlantısını yeniden kullan",
           "proxyConnectionReuseHelp": "Yavaş ProxyCommand veya ProxyJump sunucuları üzerinden daha hızlı bağlantı sağlar. Yalnızca ssh_config yapılandırmanız sunucuya özgü Match veya %h kurallarına dayanmıyorsa etkinleştirin.",
+          "execChannelTimeout": "Komut kanalı zaman aşımı (saniye)",
+          "execChannelTimeoutHelp": "Yerleşik SSH istemcisi, ana makinenin komutu kabul etmesi için varsayılan olarak {{seconds}} saniye bekler. Çalışan komutlar kendi süre sınırlarını korur.",
           "reconnectOnLaunch": "Açılışta yeniden bağlan",
           "reconnectOnLaunchHelp": "Kapalıyken Orca, siz bağlanana kadar bu sunucuya ve onun üzerinden erişilen Orca sunucularına açılışta bağlanmaz.",
           "allowRemoteCliControl": "Tarayıcı sekmesi kontrolü",
