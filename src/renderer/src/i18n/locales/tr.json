@@ -9616,7 +9616,7 @@
           "checksStatus": "Kontroller: {{status}}"
         },
         "WorktreeCardPorts": {
-          "3240f320d7": "Canlı Portlar",
+          "3240f320d7": "Canlı portlar",
           "2f854442ff": "İşlemi Durdur",
           "c8067a829a": "{{value0}} kopyala",
           "33bc7d7495": "Tarayıcıda Aç",

@@ -123,7 +123,7 @@ export function WorktreeCardHoverContent({
         onAuxClickCapture={onAuxClickCapture}
         onWheel={(event) => event.stopPropagation()}
       >
-        <SelectedTextCopyMenu className="space-y-3">
+        <SelectedTextCopyMenu className="space-y-2">
           {showIdentityHeader && (
             <WorktreeCardHoverIdentityHeader
               branchName={branchName}

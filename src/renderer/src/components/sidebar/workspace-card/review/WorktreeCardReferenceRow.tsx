@@ -52,6 +52,24 @@ function StateGlyph({
   )
 }
 
+export function WorktreeCardReferenceItem({
+  children,
+  referenceKey
+}: {
+  children: ReactNode
+  referenceKey?: string
+}): React.JSX.Element {
+  return (
+    <div
+      data-worktree-detail-row=""
+      className="space-y-1 py-1.5 first:pt-0.5 last:pb-0.5"
+      data-workspace-hover-reference={referenceKey}
+    >
+      {children}
+    </div>
+  )
+}
+
 export function WorktreeCardReferenceRow({
   review,
   kind,
@@ -167,7 +185,10 @@ export function WorktreeCardReferenceRow({
           ) : null}
           {labels?.length ? <ReferenceLabels labels={labels} /> : null}
           {origins || actions ? (
-            <span className="ml-auto flex shrink-0 items-center gap-1">
+            <span
+              data-worktree-detail-actions="row"
+              className="ml-auto flex shrink-0 items-center gap-1"
+            >
               {origins}
               {actions}
             </span>
