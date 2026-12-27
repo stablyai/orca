@@ -296,7 +296,7 @@ function findOpenQuestion(
   const record = botRequestRecord(db, id)
   const asker = record
     ? botRequestSenderName(record, typeof from === 'string' ? from : '')
-    : worker
+    : typeof worker === 'string'
       ? `your worker on Dispatch ${worker}`
       : 'another agent'
   return {
