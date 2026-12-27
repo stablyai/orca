@@ -252,3 +252,38 @@ it.each(['finishes', 'hangs'])(
     written.resolve()
   }
 )
+
+it.each([
+  ['old', 'typed'],
+  ['refused', undefined]
+])('waits for the first read before saving text typed over it (read: %s)', async (read, saved) => {
+  const answer = Promise.withResolvers<object>()
+  const writeIssueCommand = vi.fn(() => Promise.resolve())
+  vi.stubGlobal('api', {
+    ...window.api,
+    hooks: { readIssueCommand: () => answer.promise, writeIssueCommand }
+  })
+  const { result } = renderHook(() =>
+    useRepositoryIssueCommand({
+      repoId: 'repo-1',
+      repoHostIdentity: 'local repo-1',
+      selectedHostId: 'local'
+    })
+  )
+  await settled(() => result.current.setIssueCommandDraft('typed'))
+
+  await settled(() => void dispatchWindowCloseRequest({ isQuitting: true }))
+  expect(writeIssueCommand).not.toHaveBeenCalled()
+  expect(nativeAnswers).toEqual([])
+
+  answer.resolve(
+    read === 'refused'
+      ? { status: 'error', refusedWslDistro: 'Ubuntu' }
+      : { status: 'ok', localContent: read }
+  )
+  await settled(() => {})
+  expect(writeIssueCommand.mock.calls).toEqual(
+    saved ? [[expect.objectContaining({ content: saved })]] : []
+  )
+  expect(nativeAnswers).toEqual(['close'])
+})
