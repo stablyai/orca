@@ -1,4 +1,4 @@
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { RelayedProviderChild } from './relayed-provider-child'
 
 const REPLAY_SETTLE_WAIT_MS = 3_000

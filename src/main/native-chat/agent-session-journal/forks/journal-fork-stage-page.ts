@@ -1,11 +1,11 @@
 import type { JournalForkStageOperation } from './journal-fork-stages'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   agentJournalLinkageFields,
   isRootAgentJournalItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+} from '#shared/agent-session/journal/agent-session-journal-producer'
 import { journalDomainNamedSubagentIds } from '../history/journal-domain-history-metadata'
 import {
   prepareJournalDomainItemRow,
