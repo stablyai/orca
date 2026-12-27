@@ -64,7 +64,11 @@ export async function configureWslHostsGateFromDisk(
     const decides = wslHostsPolicyDecidesAutoMove(policy)
     autoMove = gateOpen && (decides || codeRollout) && wslHostsPolicyAutoMove(policy)
     fromCode = gateOpen && codeRollout && !decides
-    bridgeOffline = gateOpen && wslHostsPolicyAllowsBridgeOffline(policy)
+    // Released builds only, unless a policy says `true`.
+    bridgeOffline =
+      gateOpen &&
+      (codeRollout || policy?.bridgeOffline === true) &&
+      wslHostsPolicyAllowsBridgeOffline(policy)
   } catch {
     // Defensive only: readCachedWslHostsPolicy reads a missing, unreadable or malformed cache as
     // no policy, so the code's rollout applies to it; nothing here is expected to throw.

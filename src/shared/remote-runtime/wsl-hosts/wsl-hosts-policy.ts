@@ -37,8 +37,8 @@ const WslHostsPolicySchema = lazyZodSchema(() =>
       .catch(undefined),
     /**
      * The bridge's end state: local `\\wsl.localhost` projects show offline (no terminals, agents,
-     * Git or file access through the bridge) with Move or Remove. Only `false` changes anything: it
-     * keeps the bridge on. Older builds, which staged it by percent, read `true` as everyone.
+     * Git or file access through the bridge) with Move or Remove. `false` keeps the bridge on;
+     * `true` also takes it offline on a build that isn't a packaged release. Absent: released builds.
      */
     bridgeOffline: z.boolean().optional().catch(undefined)
   })
