@@ -391,7 +391,7 @@ it('ends a clicked set-up at the first stop after its distro ran, clean-up inclu
 
     // A list begun before the set-up started the distro lands only now.
     reads.fresh = 'running'
-    reads.states = ['running', 'running']
+    reads.states = ['running', 'running', 'running', 'running']
     noteWslDistroMayHaveStopped(distro, { seen: true })
     await run()
     expect(spawned.count).toBe(4)
@@ -399,6 +399,8 @@ it('ends a clicked set-up at the first stop after its distro ran, clean-up inclu
     // Terminated: its holder exits first, while WSL still lists the distro.
     reads.states = ['running', 'stopped']
     noteWslDistroMayHaveStopped(distro)
+    // A download spawns nothing for minutes, so the stop itself has to end it.
+    await vi.waitFor(() => expect(spawns.options.signal?.aborted).toBe(true))
     await expect(run()).rejects.toBeInstanceOf(WslDistroStoppedInSetUpError)
     // Started again elsewhere: the set-up has still ended.
     await expect(run()).rejects.toBeInstanceOf(WslDistroStoppedInSetUpError)
@@ -423,11 +425,14 @@ it("ends a clicked set-up's other transports too, also for a stop right behind i
     await run()
     // Its loop dies before the holder is asked for, while WSL still lists the distro.
     noteWslDistroMayHaveStopped(distro)
+    const answeredAt = performance.now()
     const held = spawns.options.holder!.ensureHeld(distro)
     endWithWslSetUp(distro, other.transport)
     await expect(other.run()).rejects.toBeInstanceOf(WslDistroStoppedInSetUpError)
     await expect(held).rejects.toBeInstanceOf(WslDistroStoppedInSetUpError)
     expect([spawned.count, other.spawned.count]).toEqual([1, 0])
+    // A list from the cold start still omits the distro and proves no stop.
+    expect(Math.min(...reads.startedAfter.map(Number))).toBeGreaterThanOrEqual(answeredAt)
   } finally {
     spawns.dispose()
     transport.dispose()

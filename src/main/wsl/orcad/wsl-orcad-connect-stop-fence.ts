@@ -184,12 +184,13 @@ export function wslConnectDeploySpawns(
   {
     requireRunning,
     requireInstalled,
-    endOnStop
-  }: Pick<WslOrcadConnectIntent, 'requireRunning' | 'requireInstalled' | 'endOnStop'>
+    endOnStop,
+    signal
+  }: Pick<WslOrcadConnectIntent, 'requireRunning' | 'requireInstalled' | 'endOnStop' | 'signal'>
 ): {
   options: Pick<
     WslOrcadDeployOptions,
-    'holder' | 'createTransport' | 'requireRunning' | 'requireInstalled'
+    'holder' | 'createTransport' | 'requireRunning' | 'requireInstalled' | 'signal'
   >
   /** Held until the whole connect ends (`dispose`), not just its deploy; null for a user connect. */
   fence: WslConnectStopFence | null
@@ -205,7 +206,12 @@ export function wslConnectDeploySpawns(
     const setUp = endOnStop ? openWslSetUpStopFence(distro, transport, holder) : null
     const release = noteUserConnectRunning(distro)
     return {
-      options: { holder: setUp?.holder ?? holder, createTransport: () => transport, ...installed },
+      options: {
+        holder: setUp?.holder ?? holder,
+        createTransport: () => transport,
+        ...installed,
+        ...(setUp ? { signal: AbortSignal.any([setUp.signal, ...(signal ? [signal] : [])]) } : {})
+      },
       fence: null,
       ...(setUp ? { assertSetUpRunning: setUp.assertRunning, explain: setUp.explain } : {}),
       // A user connect may boot the distro: a background sequence's held fence must not refuse the

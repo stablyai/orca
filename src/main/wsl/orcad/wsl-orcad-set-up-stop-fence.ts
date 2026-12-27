@@ -22,6 +22,8 @@ export type WslSetUpStopFence = {
   assertRunning: () => Promise<void>
   /** `error`, or the stop that caused it. */
   explain: (error: unknown) => Promise<unknown>
+  /** Aborted by the proven stop, so a step without a wsl.exe, such as a download, ends too. */
+  signal: AbortSignal
   dispose: () => void
 }
 
@@ -40,15 +42,13 @@ export function openWslSetUpStopFence(
   const key = wslDistroHolderKey(distro)
   const releases: (() => void)[] = []
   let closedAt: number | null = null
-  let stopped = false
+  const stop = new AbortController()
   // The last sign that it may be stopping; WSL still lists it for a while then.
   let diedAt: number | null = null
   let holds: 'not-yet' | 'held' | 'ended' = 'not-yet'
 
   const assertNotStopped = (): void => {
-    if (stopped) {
-      throw new WslDistroStoppedInSetUpError(distro)
-    }
+    stop.signal.throwIfAborted()
   }
   const isWitnessed = async (): Promise<boolean> => {
     if (!isWslDistroWitnessedRunning(distro)) {
@@ -80,9 +80,11 @@ export function openWslSetUpStopFence(
             // An older list may be from before the first command started the distro.
             startedAfter: Math.max(requestedAt, since)
           })
-        : await confirmWslDistroRunsPastDeath(distro, checked, { retryUnverifiable: true })
+        : await confirmWslDistroRunsPastDeath(distro, Math.max(checked, since), {
+            retryUnverifiable: true
+          })
     if (state === 'stopped') {
-      stopped = true
+      stop.abort(new WslDistroStoppedInSetUpError(distro))
       noteWslDistroMayHaveStopped(distro, { seen: true })
     }
     assertNotStopped()
@@ -108,6 +110,7 @@ export function openWslSetUpStopFence(
       }
       // Not even a `seen` one is proof: its list may be from before the set-up started the distro.
       diedAt = performance.now()
+      void proveRunning(diedAt).catch(() => {})
     })
   )
   const gate = (gated: OrcadHostTransport): void => {
@@ -145,6 +148,7 @@ export function openWslSetUpStopFence(
       }
     },
     assertRunning: () => proveRunning(performance.now()),
+    signal: stop.signal,
     explain: async (error) => {
       if (closedAt === null || error instanceof WslDistroStoppedInSetUpError) {
         return error
@@ -156,7 +160,7 @@ export function openWslSetUpStopFence(
       }
       return proveRunning(performance.now()).then(
         () => error,
-        (stop: unknown) => stop
+        (ended: unknown) => ended
       )
     },
     dispose: () => {
