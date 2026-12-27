@@ -1,3 +1,4 @@
+import type { CheckpointRead, CheckpointHistory, CheckpointReceipt } from './worktree-checkpoint'
 import type { WorkspaceStatusWarning } from '../../workspace/status/workspace-status-warning'
 import type {
   RuntimeWorktreeListResult,
@@ -57,5 +58,8 @@ export type WorktreeRpcResults = {
   'worktree.rm': RuntimeWorktreeRemoveResult
   'worktree.runApprovedSetup': RunApprovedWorktreeSetupResult
   'worktree.set': { worktree: WorktreeWithLineage; warnings?: WorkspaceStatusWarning[] }
+  'worktree.checkpoint.get': CheckpointRead
+  'worktree.checkpoint.set': CheckpointReceipt
+  'worktree.checkpoint.history': CheckpointHistory
   'worktree.show': { worktree: Worktree }
 }
