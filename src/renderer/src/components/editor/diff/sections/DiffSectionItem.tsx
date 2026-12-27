@@ -39,6 +39,7 @@ import { currentGitDiscardCount } from '../../autosave/editor-autosave-holds'
 import { isEditorContentAtBaseline } from '../../model-lifetime/buffer-text/editor-content-dirty-state'
 import { appStoreActions } from '@/store/actions'
 import { useMonacoGitBlame } from '../../blame/use-monaco-git-blame'
+import { clearBlameOnFocus } from '../../blame/git-blame-line-store'
 
 export const DiffSectionItem = memo(function DiffSectionItem({
   section,
@@ -203,6 +204,10 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     lineNumberOptionsSubRef.current?.dispose()
     lineNumberOptionsSubRef.current = applyDiffEditorLineNumberOptions(editor, sideBySide)
     const modified = editor.getModifiedEditor()
+    const original = editor.getOriginalEditor()
+    original.onDidFocusEditorText(() =>
+      clearBlameOnFocus({ ownerId: original.getId(), fileId: blameFileId })
+    )
 
     // Wait for Monaco’s hidden-region layout; earlier full-file measurements make virtualized rows jump on remount.
     let diffLayoutReady = false
@@ -271,7 +276,6 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     }
 
     modifiedEditorsRef.current.set(index, modified)
-    const original = editor.getOriginalEditor()
     const cleanupSaveShortcut = installEditorSaveShortcut(modified.getContainerDomNode(), () =>
       handleSectionSaveRef.current(index)
     )

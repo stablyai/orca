@@ -68,6 +68,15 @@ export function publishFocusedLineBlame(next: FocusedLineBlame | null): void {
   }
 }
 
+/** Record focus on an editor that shows no blame itself, such as a diff's old side. */
+export function clearBlameOnFocus(focused: BlameEditor): void {
+  // First, so the previous owner is no longer active when it hears about the focus change.
+  if (focusedLineBlameStore.getState()?.fileId === focused.fileId) {
+    publishFocusedLineBlame(null)
+  }
+  claimBlameFocus(focused)
+}
+
 /**
  * Keep the owner's blame (hidden) when its editor goes away, so the next active editor can take it
  * over as its loading placeholder instead of the status bar shifting.
