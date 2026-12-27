@@ -9,7 +9,14 @@ export const LATE_MS = 10_000
 export type SendResult = (PushProviderOutcome | { status: 'covered' }) & { receipt?: Receipt }
 export type LaneCounter = 'sent' | 'dead' | 'error' | 'retry' | 'late' | 'expired' | 'stalled'
 
-type Lane = { turn: number; activeAt: number; sending: string | null; wake: (() => void) | null }
+type Lane = {
+  turn: number
+  activeAt: number
+  // When its last send ended, and so when it could take the next alert.
+  freeAt: number
+  sending: string | null
+  wake: (() => void) | null
+}
 
 type PhoneLanesOptions = {
   state: ShardState
@@ -61,7 +68,13 @@ export class PhoneLanes {
   private startOne(registrationId: string): void {
     const lane = this.lanes.get(registrationId)
     if (!lane) {
-      const started: Lane = { turn: 1, activeAt: this.now(), sending: null, wake: null }
+      const started: Lane = {
+        turn: 1,
+        activeAt: this.now(),
+        freeAt: 0,
+        sending: null,
+        wake: null
+      }
       this.lanes.set(registrationId, started)
       this.options.hold(this.run(registrationId, started))
     } else {
@@ -107,7 +120,8 @@ export class PhoneLanes {
     if (lane.turn !== turn) {
       return
     }
-    if (alert.attempts === 0 && this.now() - alert.dueAt > LATE_MS) {
+    // As the gateway counts it: a phone's own queue is not lateness, or one busy host raises the alarm.
+    if (alert.attempts === 0 && this.now() - Math.max(alert.dueAt, lane.freeAt) > LATE_MS) {
       count('late')
     }
     const attempts = alert.attempts + 1
@@ -121,6 +135,7 @@ export class PhoneLanes {
       return
     }
     lane.sending = null
+    lane.freeAt = this.now()
     if (result.status !== 'covered') {
       count(result.status)
     }
