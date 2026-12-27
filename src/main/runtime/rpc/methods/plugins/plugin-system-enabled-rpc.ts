@@ -1,6 +1,7 @@
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import type { PluginService } from '../../../../plugins/plugin-service'
 import { isPluginSystemBlockedByTeamPolicy } from '../../../../startup/plugin-startup/idle-plugin-inventory'
+import { assertPluginChoicesWritable } from '../../../../plugins/plugin-safe-mode'
 import {
   ensurePluginRuntimeForRpc,
   getPluginServiceForRpc,
@@ -108,6 +109,7 @@ export async function handleSetPluginSystemEnabledRpc(input: {
   requireServiceReady: (options?: PluginRuntimeLoaderOptions) => Promise<PluginService>
   listPlugins: () => Promise<PluginHostListEntry[]>
 }): Promise<ToggleResult> {
+  assertPluginChoicesWritable()
   assertNotPolicyBlocked(input.enabled)
   let toggle = resolveToggleController()
   if (!toggle && !getPluginServiceForRpc()) {
