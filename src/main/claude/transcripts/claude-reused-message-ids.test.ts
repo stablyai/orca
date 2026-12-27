@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalHistoryItem } from '../../native-chat/agent-session-journal/history/journal-history-items'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
 import { createClaudeTranscriptItemReader } from './claude-transcript-item-reader'

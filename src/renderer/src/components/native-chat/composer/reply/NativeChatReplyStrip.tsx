@@ -10,7 +10,7 @@ import {
   nativeChatReplyWasCancelled,
   useNativeChatReplyTarget,
   type NativeChatReplyTarget
-} from './native-chat-reply-target'
+} from '@/store/native-chat/replies/native-chat-reply-target'
 import {
   NATIVE_CHAT_MESSAGES_CHANGED_EVENT,
   requestNativeChatMessageReveal

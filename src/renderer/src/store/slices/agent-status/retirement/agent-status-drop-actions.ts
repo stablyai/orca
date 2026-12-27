@@ -62,6 +62,7 @@ export function createAgentStatusDropActions(
     dropAgentStatus: (paneKey, opts?: DropAgentStatusOptions) => {
       let liveExisted = false
       set((s, changedPaneKeys) => {
+        s.agentStatusByPaneKey.projection.clearForgotten(paneKey)
         const hasLive = s.agentStatusByPaneKey.has(paneKey)
         liveExisted = hasLive
         const migrationUnsupported = pruneMigrationUnsupportedEntries(

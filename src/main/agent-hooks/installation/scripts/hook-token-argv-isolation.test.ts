@@ -381,6 +381,92 @@ describe('agent hook token auth and argv isolation', () => {
       }
     })
 
+    it('sources rotated coordinates from a Windows endpoint.cmd in sh and keeps Claude on form posts', async () => {
+      const endpointDir = join(workDir, 'win-agent-hooks')
+      const endpointFile = join(endpointDir, 'endpoint.cmd')
+      const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+      let wrote = false
+      try {
+        Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+        wrote = writeEndpointFile(endpointDir, endpointFile, {
+          port,
+          token: SECRET_TOKEN,
+          env: 'production',
+          version: '1',
+          transport: 'raw-json-v1'
+        })
+      } finally {
+        if (originalPlatform) {
+          Object.defineProperty(process, 'platform', originalPlatform)
+        }
+      }
+      expect(wrote).toBe(true)
+
+      const cases: readonly {
+        name: string
+        script: string
+        pathname: string
+        payload: string
+      }[] = [
+        {
+          name: 'claude-win-endpoint',
+          script: getClaudeScript('posix', { source: 'claude' }),
+          pathname: '/hook/claude',
+          payload: '{"hook_event_name":"Stop"}'
+        },
+        {
+          name: 'command-code-win-endpoint',
+          script: buildCommandCodeManagedScript('posix'),
+          pathname: '/hook/command-code',
+          payload: '{"event":"Stop"}'
+        }
+      ]
+
+      for (const testCase of cases) {
+        const scriptPath = join(workDir, `${testCase.name}.sh`)
+        writeFileSync(scriptPath, testCase.script, { mode: 0o700 })
+        const before = received.length
+        const code = await new Promise<number | null>((resolve) => {
+          const child = spawn('/bin/sh', [scriptPath], {
+            env: {
+              PATH: '/usr/bin:/bin',
+              HOME: workDir,
+              TMPDIR: workDir,
+              ORCA_PANE_KEY: PANE_KEY,
+              ORCA_TAB_ID: 'tab-1',
+              ORCA_AGENT_LAUNCH_TOKEN: SECRET_LAUNCH,
+              ORCA_WORKTREE_ID: 'wt-1',
+              ORCA_AGENT_HOOK_ENDPOINT: endpointFile,
+              ORCA_AGENT_HOOK_PORT: '1',
+              ORCA_AGENT_HOOK_TOKEN: 'stale-token',
+              ORCA_AGENT_HOOK_ENV: 'stale-env',
+              ORCA_AGENT_HOOK_VERSION: '0',
+              ORCA_AGENT_HOOK_TRANSPORT: 'raw-json-v1'
+            }
+          })
+          child.stdin.end(testCase.payload)
+          child.on('close', resolve)
+        })
+
+        expect(code).toBe(0)
+        expect(received.length).toBe(before + 1)
+        const req = received.at(-1)
+        if (!req) {
+          throw new Error(`Expected received hook request for ${testCase.name}`)
+        }
+        expect(req.url).toBe(testCase.pathname)
+        expect(req.headers['x-orca-agent-hook-token']).toBe(SECRET_TOKEN)
+        expect(String(req.headers['content-type'] ?? '')).toContain(
+          'application/x-www-form-urlencoded'
+        )
+        const params = new URLSearchParams(req.body)
+        expect(params.get('paneKey')).toBe(PANE_KEY)
+        expect(params.get('launchToken')).toBe(SECRET_LAUNCH)
+        expect(params.get('env')).toBe('production')
+        expect(params.get('version')).toBe('1')
+      }
+    })
+
     it('rejects FIFO transcript paths without blocking sync or async readers', async () => {
       const fifoPath = join(workDir, 'hook-transcript.fifo')
       expect(spawnSync('mkfifo', [fifoPath]).status).toBe(0)

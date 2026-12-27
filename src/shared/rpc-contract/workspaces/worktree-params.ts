@@ -62,7 +62,7 @@ export const WorktreeSet = lazyZodSchema(() =>
     sparseDirectories: z.array(z.string()).optional(),
     sparseBaseRef: OptionalString,
     sparsePresetId: OptionalString,
-    baseRef: OptionalString,
+    baseRef: OptionalString.nullable().optional(),
     workspaceStatus: OptionalString,
     pushTarget: z
       .object({
@@ -92,7 +92,9 @@ export const WorktreeSet = lazyZodSchema(() =>
     noParent: OptionalBoolean,
     /** With a parent change: apply it only while the current parent is this workspace key (`folder:<id>`,
      *  `worktree:<id>`); refuses with lineage_parent_changed otherwise, so a newer move stands. */
-    ifParentWorkspace: OptionalString
+    ifParentWorkspace: OptionalString,
+    /** With a parent change: a bot home also becomes the owner; older hosts strip it. */
+    takeBotOwnership: z.literal(true).optional()
   }).superRefine((params, ctx) => {
     assertLinkedWorkItemSourceContextMatch(params, ctx)
     const reviewKey = params.mobileDiffReviewFileKey

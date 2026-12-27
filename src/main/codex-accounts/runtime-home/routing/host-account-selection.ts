@@ -132,12 +132,20 @@ export class HostAccountSelection {
   }
 
   private pointerWrite = Promise.resolve()
+  private pointerWriteGeneration = 0
+  private pointerRetryTimer: ReturnType<typeof setTimeout> | null = null
 
   waitForSelectionPointer(): Promise<void> {
     return this.pointerWrite
   }
 
   writeSelectionPointer(selectedHomePath: string | null): void {
+    this.pointerWriteGeneration += 1
+    const generation = this.pointerWriteGeneration
+    if (this.pointerRetryTimer !== null) {
+      clearTimeout(this.pointerRetryTimer)
+      this.pointerRetryTimer = null
+    }
     const hasHostManagedAccounts = this.store
       .getSettings()
       .codexManagedAccounts.some((account) => !getWslManagedHomePath(account))
@@ -147,15 +155,60 @@ export class HostAccountSelection {
       .then(() => writeCodexHostSelectionPointer(path, hasHostManagedAccounts, selectedHomePath))
       .catch((error) => {
         console.warn('[codex-runtime-home] Could not update the Codex account pointer:', error)
+        if (generation === this.pointerWriteGeneration) {
+          this.schedulePointerWriteRetry(generation)
+        }
       })
+  }
+
+  // Retry once against the current selection so a transient write failure does not leave a stale pointer.
+  private schedulePointerWriteRetry(failedGeneration: number): void {
+    if (this.pointerRetryTimer !== null) {
+      clearTimeout(this.pointerRetryTimer)
+    }
+    this.pointerRetryTimer = setTimeout(() => {
+      this.pointerRetryTimer = null
+      if (this.pointerWriteGeneration !== failedGeneration) {
+        return
+      }
+      this.pointerWrite = this.pointerWrite
+        .then(() => this.retryPointerWriteForCurrentSelection(failedGeneration))
+        .catch((error) => {
+          console.warn('[codex-runtime-home] Could not update the Codex account pointer:', error)
+        })
+    }, 1000)
+    this.pointerRetryTimer.unref()
+  }
+
+  private async retryPointerWriteForCurrentSelection(failedGeneration: number): Promise<void> {
+    if (this.pointerWriteGeneration !== failedGeneration) {
+      return
+    }
+    const selfContainedAccount = this.getSelfContainedAccount()
+    let selectedHomePath: string | null = null
+    if (selfContainedAccount) {
+      const resolved = await this.resolveHomeAsync(selfContainedAccount)
+      if (resolved.kind !== 'owned') {
+        return
+      }
+      selectedHomePath = resolved.homePath
+    }
+    if (this.pointerWriteGeneration !== failedGeneration) {
+      return
+    }
+    const hasHostManagedAccounts = this.store
+      .getSettings()
+      .codexManagedAccounts.some((account) => !getWslManagedHomePath(account))
+    const path = this.layout.getHostSelectionPointerPath()
+    await writeCodexHostSelectionPointer(path, hasHostManagedAccounts, selectedHomePath)
   }
 
   deselect(settings: GlobalSettings): void {
     this.store.updateSettings({
       activeCodexManagedAccountId: null,
       activeCodexManagedAccountIdsByRuntime: {
-        ...normalizeCodexRuntimeSelection(settings),
-        host: null
+        host: null,
+        wsl: normalizeCodexRuntimeSelection(settings).wsl
       }
     })
     this.writeSelectionPointer(null)

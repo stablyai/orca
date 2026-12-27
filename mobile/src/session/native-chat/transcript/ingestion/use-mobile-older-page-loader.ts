@@ -20,7 +20,7 @@ export function useMobileOlderPageLoader(): {
   phase: OlderPagePhase
   load: (reader: OlderPageReader) => void
   /** The window the read was for is gone: ends it silently and clears the spinner and the line. */
-  supersede: () => void
+  supersede: (options?: { keepLoading: boolean }) => void
 } {
   const [phase, setPhase] = useState<OlderPagePhase>('idle')
   // Only the running read's token may settle the phase, so a superseded read's late reply can't.
@@ -60,7 +60,10 @@ export function useMobileOlderPageLoader(): {
       })
   }, [])
 
-  const supersede = useCallback(() => {
+  const supersede = useCallback((options?: { keepLoading: boolean }) => {
+    if (options?.keepLoading && tokenRef.current) {
+      return
+    }
     tokenRef.current = null
     unavailableRef.current = false
     setPhase('idle')

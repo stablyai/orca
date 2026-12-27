@@ -54,6 +54,7 @@ export function useQuickCreationExecution(
     selectedRepoExecutionHostId,
     selectedRepoIsGit,
     selectedRepoIsRemote,
+    selectedRepoTabWindowsShell,
     selectedRepoTarget,
     selectedWorkspaceTarget
   } = groups.runtimeTargetSelection
@@ -173,6 +174,7 @@ export function useQuickCreationExecution(
         executionHostId: selectedRepoExecutionHostId,
         settings,
         launchHost: selectedRepoAgentLaunchFact,
+        tabWindowsShell: selectedRepoTabWindowsShell,
         isRemote: selectedRepoIsRemote,
         telemetrySource,
         route: launch.agentLaunchRoute,
@@ -240,7 +242,8 @@ export function useQuickCreationExecution(
             : undefined,
         linkedGitLabMR,
         linkedGitLabIssue,
-        includeGitLabLinks: smartGitHubResolution.kind === 'none',
+        includeGitLabLinks:
+          smartGitHubResolution.kind === 'none' || submitLinkedWorkItem?.type === 'mr',
         startup: quickStartup.backendStartup,
         hookPreparation: ephemeralVmRecipe
           ? {
@@ -308,6 +311,7 @@ export function useQuickCreationExecution(
       selectedRepoExecutionHostId,
       selectedRepoIsGit,
       selectedRepoIsRemote,
+      selectedRepoTabWindowsShell,
       selectedRepoTarget,
       selectedWorkspaceTarget,
       settings,

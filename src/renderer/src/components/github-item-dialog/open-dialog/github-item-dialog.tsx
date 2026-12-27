@@ -1,5 +1,5 @@
 import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
-import { GitHubWorkItemTargetContext } from '../load-item-details/github-work-item-target-context'
+import { GitHubWorkItemTargetContext } from '@/lib/work-items/github/github-work-item-target-context'
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'

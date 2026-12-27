@@ -10,6 +10,7 @@ import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/wo
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import {
@@ -123,8 +124,12 @@ export function structuredMailboxCustody(
     return workerMailCustody(mailboxHandle, db)
   }
   const dispatch = db?.dispatches.getDispatchContextById(mailboxHandle.slice('dispatch:'.length))
-  // A Dispatch's mail follows its Task: none reaches the chat before it took the Task, or after it ended.
-  if (!dispatch?.assignee_handle || dispatch.status !== 'dispatched') {
+  // A Dispatch's mail follows its Task: none reaches the chat before it took the Task, or after it ended or was stopped.
+  if (
+    !dispatch?.assignee_handle ||
+    dispatch.status !== 'dispatched' ||
+    !dispatchReadsMail(dispatch)
+  ) {
     return 'elsewhere'
   }
   const chat = chatAssigneeSessionId(dispatch.assignee_handle)
