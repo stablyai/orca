@@ -2,7 +2,7 @@ import type { TerminalLeafMoveResult } from '../../../shared/workspace-layout/te
 
 // Why its own module: the plain-Node runtime commits leaf moves too, so this must stay Electron-free.
 
-/** The renderer a move was asked of (its WebContents), compared by identity. */
+/** The renderer a move was asked of (its WebContents), compared by id. */
 export type PaneMoveRenderer = { readonly id: number }
 
 /** A client's pane move its window is carrying out. */
@@ -46,7 +46,7 @@ export function commitRelayedPaneMove(
   commit: () => Promise<TerminalLeafMoveResult>
 ): Promise<TerminalLeafMoveResult> {
   const relayed = relayedPaneMoves.get(targetTabId)
-  if (!relayed || relayed.sender !== sender) {
+  if (!relayed || relayed.sender.id !== sender.id) {
     return commit()
   }
   if (relayed.timedOut) {

@@ -101,6 +101,9 @@ export function registerBackendWindowGraphIpcHandlers({
       }
       return
     }
+    if (ev.op === 'loadFinished') {
+      return
+    }
     if (ev.op === 'rendererFailed') {
       activeReloadFences.delete(ev.windowId)
       graphPart.graphLifecycle.markGraphReloadFailed(ev.windowId, ev.reason)

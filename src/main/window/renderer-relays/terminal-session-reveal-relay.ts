@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { ipcMain } from 'electron'
 import type { RuntimeNotifier } from '../../runtime/client/events/runtime-notifier-contract'
 import type { TerminalTabCreateReply } from '../../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
 import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
@@ -7,6 +6,12 @@ import {
   resolveRevealTargetWindow,
   type ResolveRevealTargetWindowArgs
 } from '../workspace-window-owner'
+import {
+  addRendererReplyListener,
+  isSameRendererSender,
+  type RendererReplyEvent,
+  type RendererReplySource
+} from './renderer-reply-source'
 
 type RevealSessionOpts = Parameters<NonNullable<RuntimeNotifier['revealTerminalSession']>>[1]
 type RevealSessionResult = {
@@ -20,8 +25,9 @@ export function revealTerminalSessionInHoldingWindow(args: {
   opts: RevealSessionOpts
   resolveTarget: Omit<ResolveRevealTargetWindowArgs, 'worktreeId' | 'ptyId'>
   sendToWindow: (target: PtyRendererDelivery, channel: string, payload: unknown) => boolean
+  replySource: RendererReplySource
 }): Promise<RevealSessionResult> {
-  const { worktreeId, opts, resolveTarget, sendToWindow } = args
+  const { worktreeId, opts, resolveTarget, sendToWindow, replySource } = args
   return new Promise((resolve, reject) => {
     const requestId = randomUUID()
     const expectedIdentity = opts.expectedProcessIdentity
@@ -44,16 +50,16 @@ export function revealTerminalSessionInHoldingWindow(args: {
     }
     const targetWebContents = targetWindow.webContents
     const timer = setTimeout(() => {
-      ipcMain.removeListener('terminal:tabCreateReply', handler)
+      releaseReply()
       reject(new Error('Terminal reveal timed out'))
     }, 10_000)
-    const handler = (event: Electron.IpcMainEvent, reply: TerminalTabCreateReply): void => {
+    const handler = (event: RendererReplyEvent, reply: TerminalTabCreateReply): void => {
       // Renderer-supplied request IDs confer no authority; only the holding window can satisfy reveal.
-      if (event.sender !== targetWebContents || reply.requestId !== requestId) {
+      if (!isSameRendererSender(event.sender, targetWebContents) || reply.requestId !== requestId) {
         return
       }
       clearTimeout(timer)
-      ipcMain.removeListener('terminal:tabCreateReply', handler)
+      releaseReply()
       if (reply.error) {
         reject(new Error(reply.error))
         return
@@ -75,7 +81,7 @@ export function revealTerminalSessionInHoldingWindow(args: {
         ...(reply.identity ? { identity: reply.identity } : {})
       })
     }
-    ipcMain.on('terminal:tabCreateReply', handler)
+    const releaseReply = addRendererReplyListener(replySource, 'terminal:tabCreateReply', handler)
     const sent = sendToWindow(targetWindow, 'ui:createTerminal', {
       requestId,
       worktreeId,
@@ -105,7 +111,7 @@ export function revealTerminalSessionInHoldingWindow(args: {
     })
     if (!sent) {
       clearTimeout(timer)
-      ipcMain.removeListener('terminal:tabCreateReply', handler)
+      releaseReply()
       reject(new Error('runtime_unavailable'))
     }
   })

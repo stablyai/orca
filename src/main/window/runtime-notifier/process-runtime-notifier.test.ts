@@ -7,7 +7,11 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'
-import { registerAppWindow, resetAppWindowRegistryForTests } from '../app-window-registry'
+import {
+  appWindowByKey,
+  registerAppWindow,
+  resetAppWindowRegistryForTests
+} from '../app-window-registry'
 import { ensureProcessRuntimeNotifier } from './process-runtime-notifier'
 
 vi.mock('electron', () => ({ ipcMain: {}, BrowserWindow: {} }))
@@ -76,15 +80,16 @@ it("sends a move's sleep notices to the owner and to a window with only a pulled
   } as unknown as OrcaRuntimeService
   const sentTo: (string | undefined)[] = []
   ensureProcessRuntimeNotifier(runtime, {
-    bindMainWindow: vi.fn(),
-    bindWithoutMainWindow: vi.fn(),
-    removeMainWindow: vi.fn(),
+    replySource: { on: vi.fn(), removeListener: vi.fn() },
+    windowByKey: (key) => appWindowByKey(key)?.window ?? null,
     windowById: () => null,
     fallbackFullWindow: () => null,
-    sendToDeliveryWindow: (window) => {
+    sendToWindow: (window) => {
       sentTo.push(keyByWindow.get(window))
       return true
-    }
+    },
+    sendToAllFull: () => false,
+    raiseWindow: () => {}
   })
 
   setNotifier.mock.calls[0]?.[0]?.workspaceSleepChanged?.({
