@@ -1,7 +1,7 @@
 import {
   claudeAccountBindingForWorkspace,
   type ClaudeWorkspaceBindingLookup
-} from '#shared/agent-accounts/claude/claude-workspace-account-binding'
+} from '#shared/workspace-claude-account/claude-workspace-account-binding'
 import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 
 let installed: ClaudeWorkspaceBindingLookup | undefined

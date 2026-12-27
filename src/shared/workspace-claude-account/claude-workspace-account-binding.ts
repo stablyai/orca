@@ -1,11 +1,14 @@
-import { normalizeClaudeAccountBinding, type ClaudeAccountBinding } from './claude-account-binding'
-import { getRepoExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
-import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../project/groups/project-group-types'
-import type { Repo } from '../../repository/repo-types'
-import type { WorktreeMeta } from '../../worktree/meta-types'
-import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
-import { splitWorktreeId } from '../../worktree/id'
+import {
+  normalizeClaudeAccountBinding,
+  type ClaudeAccountBinding
+} from '#shared/agent-accounts/claude/claude-account-binding'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeId } from '#shared/worktree/id'
 
 type HostFields = 'connectionId' | 'executionHostId'
 

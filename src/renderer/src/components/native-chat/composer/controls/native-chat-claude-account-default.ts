@@ -2,7 +2,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { claudeAccountBindingForWorkspace } from '#shared/agent-accounts/claude/claude-workspace-account-binding'
+import { claudeAccountBindingForWorkspace } from '#shared/workspace-claude-account/claude-workspace-account-binding'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { splitWorktreeId } from '#shared/worktree/id'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
