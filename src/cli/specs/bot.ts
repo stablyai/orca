@@ -55,6 +55,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca bot set --bot <name|id> (--paused | --resume | [--agent <agent>] [--model <id|default>] [--effort <level|default>]) [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'agent', 'model', 'effort', 'paused', 'resume'],
+    booleanFlags: ['paused', 'resume'],
     notes: [
       'Use --paused or --resume on its own. Pausing drops unread requests and resuming releases held mail.',
       'Pass --agent, --model, --effort, or a combination. A choice you leave out keeps its current value unless --agent switches to another agent (which clears the old agent’s model and options) or --model switches to a model that does not support the saved effort (which clears that effort).',
