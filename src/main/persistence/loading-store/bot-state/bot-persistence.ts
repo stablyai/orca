@@ -12,12 +12,13 @@ import {
   orderBotsBySavedOrder
 } from '../../../../shared/bots/core/bot-lookup-index'
 import type { StoreRuntimeState } from '../store-runtime-state'
+import type { PrimaryStateWriteOperations } from '../profile-writing/primary-state-writes'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
-type BotRuntime = Pick<StoreRuntimeState, 'state'>
+type BotRuntime = Pick<StoreRuntimeState, 'state' | 'profileStateAuthority' | 'changes'>
 
 /** The profile domains a bot write changes. */
 const BOT_SAVE_DOMAINS = [
@@ -72,7 +73,8 @@ export class BotPersistence {
 
   constructor(
     private readonly runtime: BotRuntime,
-    private readonly scheduling: WriteSchedulingOperations
+    private readonly scheduling: WriteSchedulingOperations,
+    private readonly writes: Pick<PrimaryStateWriteOperations, 'enqueueOperation'>
   ) {}
 
   getBotOfferRow<K extends keyof BotOfferRows>(kind: K, key: string): BotOfferRows[K] | undefined {
@@ -103,6 +105,43 @@ export class BotPersistence {
     }
     runtime.state.botOfferDrafts = drafts
     scheduling.scheduleSave(['botOfferDrafts'])
+  }
+
+  /** Keep a queued flush from capturing the rollback between readback and reconciliation. */
+  reconcileSharedSpecialty(previous: Bot, next: Bot): Promise<'saved' | 'unchanged' | undefined> {
+    return this.writes.enqueueOperation(async () => {
+      const { changes, profileStateAuthority } = this.runtime
+      const generation = changes.durableGeneration
+      const read = await profileStateAuthority
+        ?.readCommittedBotSpecialty?.(previous.id, previous.hostId, previous.createdAt)
+        .catch(() => undefined)
+      // A legacy synchronous flush can bypass the queue. Never confirm a stale snapshot.
+      const saved = changes.durableGeneration === generation ? read : undefined
+      const bots = this.getBots()
+      const current = bots.find((bot) => bot.id === previous.id && bot.hostId === previous.hostId)
+      const matches = (record: Record<string, unknown> | Bot, choice: Bot) =>
+        record.sharedSpecialtyRevision === choice.sharedSpecialtyRevision &&
+        record.sharedSpecialty === choice.sharedSpecialty
+      if (!current || current.createdAt !== previous.createdAt || !matches(current, previous)) {
+        return
+      }
+      if (saved && matches(saved, previous)) {
+        return 'unchanged'
+      }
+      const confirmed = saved && matches(saved, next)
+      if (!confirmed && next.sharedSpecialty) {
+        return
+      }
+      // Never let a later edit restore a withdrawn specialty while readback is unavailable.
+      const restored = { ...current, sharedSpecialtyRevision: next.sharedSpecialtyRevision }
+      if (next.sharedSpecialty) {
+        restored.sharedSpecialty = next.sharedSpecialty
+      } else {
+        delete restored.sharedSpecialty
+      }
+      this.saveBot(restored)
+      return confirmed ? 'saved' : undefined
+    })
   }
 
   getBotsIncludingPending(): Bot[] {

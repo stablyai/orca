@@ -4,7 +4,10 @@ import type {
   ProfileStateMaintenance
 } from '../loading-store/profile-writing/profile-state-authority'
 import { ProfileStateBackupRotation } from './backup/profile-state-backup-rotation'
-import { runProfileStateBackupWorker } from './backup/profile-state-backup-worker'
+import {
+  readBotSpecialtyInWorker,
+  runProfileStateBackupWorker
+} from './backup/profile-state-backup-worker'
 import { quarantineProfileStateDatabase } from './recovery/profile-state-database-quarantine'
 import type { ProfileStateWriteWorkerClient } from './writer/profile-state-writer-worker-client'
 import {
@@ -72,6 +75,18 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
 
   readSerializedState(): never {
     throw new Error('Live profile state requires its admitted startup snapshot')
+  }
+
+  async readCommittedBotSpecialty(botId: string, hostId: string, createdAt: number) {
+    await this.stopping
+    if (this.closing) {
+      return undefined
+    }
+    const { databasePath, profileId } = this.initialization
+    return readBotSpecialtyInWorker(
+      { databasePath, profileId, botId, hostId, createdAt },
+      this.options.backupWorkerPath
+    )
   }
 
   assertWritable(): void {

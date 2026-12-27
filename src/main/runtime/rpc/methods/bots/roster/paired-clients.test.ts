@@ -168,7 +168,7 @@ describe("bots.roster's paired computers", () => {
     const store = createStore()
     const runtime = new OrcaRuntimeService(store)
     const db = new OrchestrationDb(':memory:')
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     setPairedServerAccess(db, { serverKey: 'fp_a', environmentId: 'A', state: 'allowed' })
     setPairedServerAccess(db, { serverKey: 'fp_b', environmentId: 'B', state: 'dismissed' })
     store.saveBot(

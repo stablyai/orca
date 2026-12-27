@@ -92,7 +92,7 @@ export function createStoreParts(runtime: StoreRuntimeState) {
     gitUsernameCache
   )
 
-  const bots = new BotPersistence(runtime, scheduling)
+  const bots = new BotPersistence(runtime, scheduling, writes)
   const layoutCommands = new LayoutCommandPersistence(
     runtime,
     sessions,

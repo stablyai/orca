@@ -31768,6 +31768,7 @@
       "avatarInvalid": "That picture could not be used. Pick a PNG or JPG image.",
       "avatarTooBusy": "That image has too much detail to send. Try a simpler one.",
       "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again.",
+      "sharedSpecialtyUnconfirmed": "Orca couldn’t confirm the save. This specialty is hidden for now. Restarting the host may share the last saved value.",
       "sharedSpecialtyChanged": "The shared specialty changed. Review it and try again.",
       "sharedSpecialtyUnsupportedHost": "Update Orca to share a specialty.",
       "sharedSpecialtyUnsupportedRemoteHost": "Update Orca on that computer to share a specialty."

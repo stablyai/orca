@@ -15,6 +15,12 @@ export type ProfileStateAuthority = {
   readSerializedState(): string | undefined
 
   assertCurrentRevision?: () => void
+  /** Inspect a lost acknowledgment without advancing the writer's revision. */
+  readCommittedBotSpecialty?: (
+    botId: string,
+    hostId: string,
+    createdAt: number
+  ) => Promise<Record<string, unknown> | undefined>
 
   /** Without selective domain writes, callers replace the full document. */
   writeSerializedDomains?: (replacements: readonly ProfileStateDomainReplacement[]) => void

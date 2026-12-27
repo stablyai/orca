@@ -1,3 +1,4 @@
+import { profileStateWriterFailureOutcome } from '../../persistence/profile-state/writer/profile-state-writer-errors'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
 import {
@@ -83,6 +84,9 @@ export type BotControllerDependencies = {
   forgetBot?: (botId: string) => Promise<void>
 }
 
+// A lost acknowledgment with no readable profile must not advertise either choice.
+const uncertainSpecialties = new WeakMap<RuntimeStore, Map<string, number>>()
+
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
@@ -125,7 +129,18 @@ export class BotController {
     const store = this.deps.getStore()
     const bots = store?.getBots?.() ?? []
     const pending = this.pendingSpecialty
-    return pending && pending.store === store ? bots.map(pending.confirmed) : bots
+    const visible = pending && pending.store === store ? bots.map(pending.confirmed) : bots
+    const uncertain = store && uncertainSpecialties.get(store)
+    if (!uncertain?.size) {
+      return visible
+    }
+    return visible.map((bot) => {
+      if (uncertain.get(bot.id) !== bot.createdAt) {
+        return bot
+      }
+      const { sharedSpecialty: _text, ...rest } = bot
+      return rest
+    })
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
@@ -284,6 +299,7 @@ export class BotController {
     // Paired pulls can read during the disk write. Hide only this tentative choice.
     const tentative = (current: Bot) =>
       current.id === next.id &&
+      current.createdAt === next.createdAt &&
       current.sharedSpecialtyRevision === next.sharedSpecialtyRevision &&
       current.sharedSpecialty === next.sharedSpecialty
     const confirmed = (current: Bot): Bot => {
@@ -320,6 +336,26 @@ export class BotController {
       })
       if (!saved) {
         throw new Error('bot_shared_specialty_changed')
+      }
+      uncertainSpecialties.get(store)?.delete(next.id)
+    } catch (error) {
+      if (!this.pendingSpecialty || profileStateWriterFailureOutcome(error) !== 'indeterminate') {
+        throw error
+      }
+      const uncertain = uncertainSpecialties.get(store) ?? new Map<string, number>()
+      const wasUncertain = uncertain.get(next.id) === next.createdAt
+      uncertainSpecialties.set(store, uncertain)
+      uncertain.set(next.id, next.createdAt)
+      const outcome = await store.parts?.bots
+        ?.reconcileSharedSpecialty?.(previous, next)
+        .catch(() => undefined)
+      if (!outcome || (wasUncertain && outcome === 'unchanged')) {
+        this.deps.notifyBotsWritten(false)
+        throw new Error('bot_shared_specialty_unconfirmed', { cause: error })
+      }
+      uncertain.delete(next.id)
+      if (outcome === 'unchanged') {
+        throw error
       }
     } finally {
       this.pendingSpecialty = undefined

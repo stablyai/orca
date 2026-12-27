@@ -140,6 +140,12 @@ export function botErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message === 'bot_name_taken') {
     return translate('bots.errors.nameTaken', 'Another bot already has that name.')
   }
+  if (error instanceof Error && error.message === 'bot_shared_specialty_unconfirmed') {
+    return translate(
+      'bots.errors.sharedSpecialtyUnconfirmed',
+      'Orca couldn’t confirm the save. This specialty is hidden for now. Restarting the host may share the last saved value.'
+    )
+  }
   if (error instanceof Error && error.message === 'bot_shared_specialty_changed') {
     return translate(
       'bots.errors.sharedSpecialtyChanged',

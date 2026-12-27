@@ -32,6 +32,7 @@ import {
   spliceProfileStateFragments,
   splitProfileStatePayload
 } from './documents/profile-state-complete-replacements'
+import { readBotSpecialtyInWorker } from './backup/profile-state-backup-worker'
 import { ProfileStateBackupRotation } from './backup/profile-state-backup-rotation'
 import { ensureProfileStateAuthorityMarker } from './database/profile-state-authority-marker'
 import type { ProfileStateWriterInitialization } from './writer/profile-state-writer-protocol'
@@ -52,6 +53,12 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
       disableBackups?: boolean
     } = {}
   ) {}
+
+  async readCommittedBotSpecialty(botId: string, hostId: string, createdAt: number) {
+    this.assertActive()
+    const { databasePath, profileId } = this
+    return readBotSpecialtyInWorker({ databasePath, profileId, botId, hostId, createdAt })
+  }
 
   retireForWorker(): ProfileStateWriterInitialization {
     this.assertActive()
