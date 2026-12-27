@@ -103,6 +103,11 @@ describe('subscribeBridgeSharedClientEvents direct pairing changes', () => {
     delivered.length = 0
 
     recordHostInstallation('host-b', 'inst-b', 'rt-b-2')
+    expect(delivered).toEqual([{ type: 'relayHostsChanged' }])
+    delivered.length = 0
+
+    // Re-recording the exact same installationId and runtimeId is a no-op.
+    recordHostInstallation('host-b', 'inst-b', 'rt-b-2')
     expect(delivered).toEqual([])
 
     setHostPairingRefused('host-b', true)
@@ -254,9 +259,10 @@ describe('subscribeBridgeSharedClientEvents direct pairing changes', () => {
     native.emit({ type: 'ready' })
     delivered.length = 0
 
-    // Direct pairing to clone 1 shares inst-b with relayed clone 2, but has a distinct runtimeId.
+    // Direct pairing to clone 1 notifies the page so per-relay runtimeId filtering refreshes immediately.
     recordHostInstallation('host-b', 'inst-b', 'rt-clone-1')
-    expect(delivered).toEqual([])
+    expect(delivered).toEqual([{ type: 'relayHostsChanged' }])
+    delivered.length = 0
 
     // Distinct relayed hosts remain routed via their own executionHost through A.
     const cloneRoute = serverRouteRpcClient(native.client, 'runtime:clone-2')

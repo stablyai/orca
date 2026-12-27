@@ -274,3 +274,26 @@ export function directPairingInstallationIds(viaHostId: string | null): string[]
     )
   ]
 }
+
+/** Direct pairing identities (including runtimeId and staleRuntimeIds) reachable at least as far as `viaHostId`. */
+export function directPairingIdentities(viaHostId: string | null): {
+  installationId: string
+  runtimeId?: string
+  staleRuntimeIds?: string[]
+}[] {
+  const viaOffLan = viaHostId !== null && offLanHosts.has(viaHostId)
+  return [...acceptedPairings()].flatMap(([hostId, pairing]) => {
+    if (viaOffLan && !offLanHosts.has(hostId)) {
+      return []
+    }
+    return [
+      {
+        installationId: pairing.installationId,
+        ...(pairing.runtimeId !== undefined ? { runtimeId: pairing.runtimeId } : {}),
+        ...(pairing.staleRuntimeIds && pairing.staleRuntimeIds.size > 0
+          ? { staleRuntimeIds: [...pairing.staleRuntimeIds].toSorted() }
+          : {})
+      }
+    ]
+  })
+}
