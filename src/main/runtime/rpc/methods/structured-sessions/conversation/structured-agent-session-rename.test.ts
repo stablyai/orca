@@ -5,14 +5,16 @@ import { BotGroupStore } from '../../../../../bots/groups/bot-group-store'
 import { BotGroupDb } from '../../../../orchestration/db/bot-groups/bot-group-store-db'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import SyncDatabase from '../../../../../sqlite/sync-database'
-import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  getStructuredAgentSessionHost,
+  setStructuredAgentSessionHost
+} from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { setAgentSessionRecordUserName } from '../../../../agent-session/records/agent-session-record-conversation-name'
 import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { STRUCTURED_AGENT_SESSION_RENAME_METHODS } from './structured-agent-session-rename'
 import {
   call,
   clearStructuredHostStub,
-  hostCalls,
   hostStub
 } from '../protocol/structured-agent-session-rpc.test-fixture'
 import {
@@ -63,7 +65,9 @@ function rename(sessionId: string, client?: Parameters<typeof call>[2], name = '
 }
 
 function installHost(sessionAgent: (sessionId: string) => string | null = () => 'codex'): void {
-  setStructuredAgentSessionHost(Object.assign(hostStub(), { sessionAgent: vi.fn(sessionAgent) }))
+  const host = hostStub()
+  Object.assign(host.reads, { sessionAgent: vi.fn(sessionAgent) })
+  setStructuredAgentSessionHost(host)
 }
 
 // A profile with a group room loads the bot subsystems before its runtime.
@@ -106,7 +110,9 @@ describe('agentSession.rename access and capability gates', () => {
     const regular = await rename(SESSION, MOBILE_SPOOFING_RENAME_ONLY)
     expect(regular).toMatchObject(CAPABILITY_MISSING)
 
-    expect(hostCalls.setUserConversationName).not.toHaveBeenCalled()
+    expect(
+      getStructuredAgentSessionHost()?.mutations.setUserConversationName
+    ).not.toHaveBeenCalled()
 
     clearStructuredHostStub()
     await expect(rename(SESSION, MOBILE_SPOOFING_RENAME_ONLY)).resolves.toMatchObject(
@@ -120,7 +126,9 @@ describe('agentSession.rename access and capability gates', () => {
       ok: false,
       error: { message: 'This bot is no longer a member of the group.' }
     })
-    expect(hostCalls.setUserConversationName).not.toHaveBeenCalled()
+    expect(
+      getStructuredAgentSessionHost()?.mutations.setUserConversationName
+    ).not.toHaveBeenCalled()
 
     clearStructuredHostStub()
     await expect(rename(RETIRED_GROUP_SESSION, PAIRED_CLI)).resolves.toMatchObject({
@@ -196,22 +204,22 @@ describe('agentSession.rename access and capability gates', () => {
 
     // End-to-end RPC handler applies expectedName/expectedNameSource against real record state.
     let stored = afterDesktop.record
-    setStructuredAgentSessionHost(
-      Object.assign(hostStub(), {
-        sessionAgent: vi.fn(() => 'codex'),
-        setUserConversationName: async (
-          _id: string,
-          name: string,
-          write: 'rename' | 'legacy-alias' | 'release',
-          _onApplied?: unknown,
-          expectation?: { expectedName?: string | null; expectedNameSource?: 'user' | null }
-        ) => {
-          const result = setAgentSessionRecordUserName(stored, name, write, 500, expectation)
-          stored = result.record
-          return { name: stored.conversationName ?? null, applied: result.applied }
-        }
-      })
-    )
+    const host = hostStub()
+    Object.assign(host.reads, { sessionAgent: vi.fn(() => 'codex') })
+    Object.assign(host.mutations, {
+      setUserConversationName: async (
+        _id: string,
+        name: string,
+        write: 'rename' | 'legacy-alias' | 'release',
+        _onApplied?: unknown,
+        expectation?: { expectedName?: string | null; expectedNameSource?: 'user' | null }
+      ) => {
+        const result = setAgentSessionRecordUserName(stored, name, write, 500, expectation)
+        stored = result.record
+        return { name: stored.conversationName ?? null, applied: result.applied }
+      }
+    })
+    setStructuredAgentSessionHost(host)
     const reply = await call(
       'agentSession.rename',
       {

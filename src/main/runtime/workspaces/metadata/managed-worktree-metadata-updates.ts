@@ -58,21 +58,19 @@ export class ManagedWorktreeMetadataUpdates {
         : null
     if (folder) {
       if (isUnread !== undefined) {
-        this.store.updateFolderWorkspace?.(folder.id, { isUnread })
+        this.store.updateFolderWorkspace(folder.id, { isUnread })
       }
       if (lineage?.noParent === true) {
         const folderKey = folderWorkspaceKey(folder.id)
-        this.store.removeWorkspaceLineage?.((link) => link.childWorkspaceKey === folderKey)
-        this.store.removeCrossStoreWorkspaceLineage?.(
-          (link) => link.childWorkspaceKey === folderKey
-        )
+        this.store.removeWorkspaceLineage((link) => link.childWorkspaceKey === folderKey)
+        this.store.removeCrossStoreWorkspaceLineage((link) => link.childWorkspaceKey === folderKey)
         if (!handedOverBotOwner) {
-          this.store.updateFolderWorkspace?.(folder.id, { botOwner: undefined })
+          this.store.updateFolderWorkspace(folder.id, { botOwner: undefined })
         }
       }
       if (handedOverBotOwner) {
         const { placement: _placement, released: _released, ...stamp } = handedOverBotOwner
-        this.store.updateFolderWorkspace?.(folder.id, {
+        this.store.updateFolderWorkspace(folder.id, {
           botOwner: { ...stamp, how: 'handed-over' }
         })
       }
@@ -120,13 +118,12 @@ export class ManagedWorktreeMetadataUpdates {
   ): { released: number } {
     const store = this.host.requireStore()
     const releasedLineage = [
-      ...(store.removeWorkspaceLineage?.((lineage) => lineage.parentWorkspaceKey === botHomeKey) ??
-        []),
+      ...store.removeWorkspaceLineage((lineage) => lineage.parentWorkspaceKey === botHomeKey),
       ...(homeInstallationId
-        ? (store.removeCrossStoreWorkspaceLineage?.(
+        ? store.removeCrossStoreWorkspaceLineage(
             ({ parent }) =>
               parent.workspaceKey === botHomeKey && parent.installationId === homeInstallationId
-          ) ?? [])
+          )
         : [])
     ]
     const releasedKeys = new Set<string>(releasedLineage)

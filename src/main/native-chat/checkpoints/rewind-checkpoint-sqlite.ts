@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS journal_rewind_checkpoints (
   wsl_distro TEXT,
   git_common_dir TEXT,
   folder_target TEXT,
+  workspace_clock_ms REAL,
   status TEXT NOT NULL,
   captured_at INTEGER NOT NULL,
   PRIMARY KEY(session_id, item_id)
@@ -46,12 +47,15 @@ export function ensureRewindCheckpointsTable(db: Database.Database): void {
   if (!columns.some((column) => column.name === 'folder_target')) {
     db.exec('ALTER TABLE journal_rewind_checkpoints ADD COLUMN folder_target TEXT')
   }
+  if (!columns.some((column) => column.name === 'workspace_clock_ms')) {
+    db.exec('ALTER TABLE journal_rewind_checkpoints ADD COLUMN workspace_clock_ms REAL')
+  }
 }
 
 const SELECT_COLUMNS =
-  'session_id, item_id, checkpoint_ref, cwd, wsl_distro, git_common_dir, folder_target, status, captured_at'
+  'session_id, item_id, checkpoint_ref, cwd, wsl_distro, git_common_dir, folder_target, workspace_clock_ms, status, captured_at'
 const SELECT_R_COLUMNS =
-  'r.session_id, r.item_id, r.checkpoint_ref, r.cwd, r.wsl_distro, r.git_common_dir, r.folder_target, r.status, r.captured_at'
+  'r.session_id, r.item_id, r.checkpoint_ref, r.cwd, r.wsl_distro, r.git_common_dir, r.folder_target, r.workspace_clock_ms, r.status, r.captured_at'
 
 function decodeRow(raw: Record<string, unknown>): RewindCheckpointRow {
   const status = String(raw.status)
@@ -76,6 +80,7 @@ function decodeRow(raw: Record<string, unknown>): RewindCheckpointRow {
         ? null
         : String(raw.git_common_dir),
     folderTarget: typeof raw.folder_target === 'string' ? raw.folder_target : null,
+    workspaceClockMs: typeof raw.workspace_clock_ms === 'number' ? raw.workspace_clock_ms : null,
     status: validStatus,
     capturedAt: Number(raw.captured_at)
   }
@@ -233,14 +238,15 @@ export function applyRewindCheckpointStorage(
       const { row } = operation
       db.prepare(
         `INSERT INTO journal_rewind_checkpoints
-           (session_id, item_id, checkpoint_ref, cwd, wsl_distro, git_common_dir, folder_target, status, captured_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (session_id, item_id, checkpoint_ref, cwd, wsl_distro, git_common_dir, folder_target, workspace_clock_ms, status, captured_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(session_id, item_id) DO UPDATE SET
            checkpoint_ref=excluded.checkpoint_ref,
            cwd=excluded.cwd,
            wsl_distro=excluded.wsl_distro,
            git_common_dir=excluded.git_common_dir,
            folder_target=excluded.folder_target,
+           workspace_clock_ms=excluded.workspace_clock_ms,
            status=excluded.status,
            captured_at=excluded.captured_at`
       ).run(
@@ -251,6 +257,7 @@ export function applyRewindCheckpointStorage(
         row.wslDistro,
         row.gitCommonDir,
         row.folderTarget ?? null,
+        row.workspaceClockMs ?? null,
         row.status,
         row.capturedAt
       )

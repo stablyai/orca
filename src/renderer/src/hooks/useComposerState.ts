@@ -15,8 +15,6 @@ export type ComposerCardProps = ComposerCardSourceProps & ComposerCardActionProp
 export type UseComposerStateResult = {
   cardProps: ComposerCardProps
   composerRef: RefObject<HTMLDivElement | null>
-  onComposerNodeChange: (node: HTMLDivElement | null) => void
-  promptTextareaRef: RefObject<HTMLTextAreaElement | null>
   nameInputRef: RefObject<HTMLInputElement | null>
   submitQuick: (agent: TuiAgent | null, options?: QuickSubmitOptions) => Promise<void>
   createDisabled: boolean
@@ -31,8 +29,6 @@ export function useComposerState(options: ComposerStateInput): UseComposerStateR
   return {
     cardProps,
     composerRef: groups.asyncComposerState.composerRef,
-    onComposerNodeChange: groups.providerRuntimeSync.handleComposerNodeChange,
-    promptTextareaRef: groups.asyncComposerState.promptTextareaRef,
     nameInputRef: groups.asyncComposerState.nameInputRef,
     submitQuick: groups.quickSubmitAction.submitQuick,
     createDisabled,

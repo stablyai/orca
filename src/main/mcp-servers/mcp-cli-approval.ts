@@ -2,24 +2,24 @@
 // says what would change and gives a fingerprint; the same call with it goes ahead. It stops
 // mistakes and leaves a log line. It is no lock: a program running as this user can repeat the call.
 import { createHmac } from 'node:crypto'
-import type { BotToolServer } from '../../shared/bot-tools'
+import type { BotToolServer } from '#shared/bot-tools'
 import {
   ALL_MCP_SERVER_WORKSPACES,
   MCP_SERVER_AGENTS,
   normalizeMcpAgentId,
   type McpServer,
   type McpServerWorkspaces
-} from '../../shared/mcp-servers/mcp-servers'
+} from '#shared/mcp-servers/mcp-servers'
 import {
   mcpServerKeyNames,
   shownMcpServerTarget,
   visibleText
-} from '../../shared/mcp-servers/mcp-server-shown-target'
+} from '#shared/mcp-servers/mcp-server-shown-target'
 import {
   PLUGIN_APPROVAL_REQUIRED_CODE,
   PLUGIN_APPROVAL_STALE_CODE,
   PluginCliError
-} from '../../shared/plugins/approval/plugin-cli-approval'
+} from '#shared/plugins/approval/plugin-cli-approval'
 import { botToolCredentialsReader } from '../bots/tools/bot-tool-credentials'
 import { botToolSignInStatusOf } from '../bots/tool-oauth/bot-tool-oauth-tokens'
 import { entryById, removeMcpServer, serverVersion, type HostEntry } from './mcp-host-list'

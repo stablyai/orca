@@ -1,17 +1,17 @@
 // `orca mcp add` and `orca mcp remove`. The host stops both until the call carries the approval code
 // it gave (mcp-cli-approval.ts); this side only reads what to send and never prints a value back.
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import type { McpServer, McpServerWorkspaces } from '../../shared/mcp-servers/mcp-servers'
-import { MCP_SERVERS_CLI_APPROVAL_RUNTIME_CAPABILITY } from '../../shared/mcp-servers/mcp-servers-capability'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { McpServer, McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
+import { MCP_SERVERS_CLI_APPROVAL_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers-capability'
 import {
   mcpServerKeyNames,
   shownMcpServerTarget
-} from '../../shared/mcp-servers/mcp-server-shown-target'
-import { parseMcpServersPaste } from '../../shared/bot-tool-paste'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { MCP_SERVER_SOURCE_MAX_LENGTH } from '../../shared/rpc-contract/mcp-servers-params'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeRepoList } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/mcp-servers/mcp-server-shown-target'
+import { parseMcpServersPaste } from '#shared/bot-tool-paste'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { MCP_SERVER_SOURCE_MAX_LENGTH } from '#shared/rpc-contract/mcp-servers-params'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeRepoList } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { readBodyFile } from '../arguments/command-body-input'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { callerChat } from '../automations/automation-caller-chat'

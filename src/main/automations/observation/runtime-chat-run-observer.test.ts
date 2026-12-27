@@ -92,20 +92,23 @@ type Chat = {
 function observeAfterRestart(chat: Chat, sentByRun: boolean) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host reads the observer calls
   setStructuredAgentSessionHost({
-    automationRun: async (_sessionId: string, messageId: string, inputIds: readonly string[]) => {
-      chat.reads = (chat.reads ?? 0) + 1
-      const { snapshot } = chat
-      chat.afterSnapshot?.()
-      const asked = snapshot.submissions.some(({ clientMessageId: id }) =>
-        [messageId, ...inputIds].includes(id)
-      )
-      return asked ? snapshot : { ...snapshot, submissions: [], items: [] }
+    reads: {
+      automationRun: async (_sessionId: string, messageId: string, inputIds: readonly string[]) => {
+        chat.reads = (chat.reads ?? 0) + 1
+        const { snapshot } = chat
+        chat.afterSnapshot?.()
+        const asked = snapshot.submissions.some(({ clientMessageId: id }) =>
+          [messageId, ...inputIds].includes(id)
+        )
+        return asked ? snapshot : { ...snapshot, submissions: [], items: [] }
+      },
+      queuedSendAnswer: async () => {
+        const { queued } = chat
+        chat.afterQueued?.()
+        return queued ?? null
+      }
     },
-    queuedSendAnswer: async () => {
-      const { queued } = chat
-      chat.afterQueued?.()
-      return queued ?? null
-    },
+
     journalReads: async () => ({
       requestFailure: async () => {
         if (chat.failureDetail instanceof Error) {

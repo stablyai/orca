@@ -8,21 +8,15 @@ import {
   rewriteItemLinks,
   type ItemLinkTreeNode
 } from '../../../cloud/packages/connector-contract/src/item-links'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 type MarkdownParser = { parse: (text: string) => unknown }
-let commonMarkPromise: Promise<MarkdownParser> | null = null
 
-function getCommonMark(): Promise<MarkdownParser> {
-  if (!commonMarkPromise) {
-    commonMarkPromise = Promise.all([import('unified'), import('remark-parse')])
-      .then(([{ unified }, { default: remarkParse }]) => unified().use(remarkParse))
-      .catch((error) => {
-        commonMarkPromise = null
-        throw error
-      })
-  }
-  return commonMarkPromise
-}
+const getCommonMark = memoizeSuccessfulLoad((): Promise<MarkdownParser> =>
+  Promise.all([import('unified'), import('remark-parse')]).then(
+    ([{ unified }, { default: remarkParse }]) => unified().use(remarkParse)
+  )
+)
 
 /** What the decision reads: the cloud's last hello answer, and this computer's item numbers (null
  *  when they can't be read, which links none). */

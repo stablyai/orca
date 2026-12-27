@@ -6,12 +6,12 @@ import {
   readAppImageSourceOfNamespace,
   resolveAppImageCacheKey,
   resolveAppImageGenerationOfExecutable
-} from '../../../../shared/desktop-distribution/appimage/appimage-cache-identity'
+} from '#shared/desktop-distribution/appimage/appimage-cache-identity'
 import type { SupervisedAppImageUpdate } from '../supervision/serve-supervised-service'
 import { SERVE_SUPERVISOR_APP_ROOT_ENV } from '../supervision/serve-supervisor-relocation'
-import { SERVE_APPIMAGE_RELAUNCH_ENV } from '../../../../shared/remote-runtime/serve-supervisor/serve-update-handoff'
-import { appImageEphemeralRootOf } from '../../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { SERVE_APPIMAGE_RELAUNCH_ENV } from '#shared/remote-runtime/serve-supervisor/serve-update-handoff'
+import { appImageEphemeralRootOf } from '#shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** A file this recently written may still be mid-copy; executing half an AppImage fails. */
 export const APPIMAGE_SETTLE_MS = 2_000

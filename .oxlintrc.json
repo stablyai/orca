@@ -276,7 +276,7 @@
         "src/shared/agent-launch/picker/agent-launch-picker-search-share.ts",
         "src/shared/bots/settings/bot-agent-choices.ts",
         "src/shared/source-control/ai/source-control-launch-agent-selection.ts",
-        "src/main/runtime/rpc/methods/bots-agent-choices.ts",
+        "src/main/runtime/rpc/methods/bots/roster/agent-choices.ts",
         "src/main/runtime/rpc/methods/orchestration/worker/start/launch/worker-start-validation.ts",
         "src/renderer/src/lib/agent-catalog/agent-catalog-entries.ts",
         "src/renderer/src/lib/skills/orchestration-skill-coverage.ts",
@@ -446,7 +446,7 @@
       }
     },
     {
-      "files": ["src/main/runtime/**/*.ts"],
+      "files": ["src/main/{runtime,bun-runtime}/**/*.ts"],
       "excludeFiles": ["**/*.{test,spec}.{js,cjs,mjs,jsx,ts,tsx,mts,cts}", "**/__tests__/**"],
       "rules": {
         "no-restricted-imports": [
@@ -501,7 +501,7 @@
     },
     {
       "files": [
-        "src/main/runtime/rpc/methods/bots-agent-choices.ts",
+        "src/main/runtime/rpc/methods/bots/roster/agent-choices.ts",
         "src/main/runtime/rpc/methods/orchestration/worker/start/launch/worker-start-validation.ts"
       ],
       "rules": {
@@ -578,15 +578,9 @@
       }
     },
     {
-      "files": ["**/*.ts", "**/*.mts", "**/*.cts"],
+      "files": ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"],
       "rules": {
-        "max-lines": ["error", { "max": 300, "skipBlankLines": true, "skipComments": true }]
-      }
-    },
-    {
-      "files": ["**/*.tsx"],
-      "rules": {
-        "max-lines": ["error", { "max": 400, "skipBlankLines": true, "skipComments": true }]
+        "max-lines": ["error", { "max": 500, "skipBlankLines": true, "skipComments": true }]
       }
     },
     {

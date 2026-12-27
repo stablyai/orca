@@ -77,6 +77,24 @@ describe('local branch merge proof memo', () => {
     expect(deadlines).toEqual([15_000, 4_000, undefined])
   })
 
+  it('answers a repeat proof of an unmerged branch without another merge', async () => {
+    vi.setSystemTime(vi.getRealSystemTime() + 5_000)
+    const runs = vi.spyOn(gitRunner, 'gitExecFileAsync')
+    const countMerges = async () => {
+      runs.mockClear()
+      await expect(
+        localBranchHasNoUnmergedChanges({
+          cwd: root,
+          branchName: 'feature',
+          targetRefs: ['refs/heads/main'],
+          refreshRemoteTargets: false
+        })
+      ).resolves.toBe(false)
+      return runs.mock.calls.filter(([args]) => args.includes('merge-tree')).length
+    }
+    expect([await countMerges(), await countMerges()]).toEqual([1, 0])
+  })
+
   // STA-34443 (#78313): a squash-merged row counted merges and listed its commits in two processes.
   it('reads the history of a squash-merged branch in one Git process', async () => {
     git(root, ['checkout', '-q', 'feature'])
@@ -117,6 +135,9 @@ describe('local branch merge proof memo', () => {
       commands.push(args[0])
       if (args[0] === 'merge-tree' && args[1] === '--write-tree') {
         throw new Error('error: unknown option --write-tree')
+      }
+      if (args[0] === 'config') {
+        throw Object.assign(new Error('no merge driver'), { code: 1 })
       }
       return { stdout: execFileSync('git', args, { cwd: root, encoding: 'utf8' }) }
     }

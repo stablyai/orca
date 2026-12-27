@@ -33,6 +33,8 @@ export type SnapshotFrameOptions = {
   terminalOwner?: 'shell'
   /** The host's tracked title when this image was taken. */
   lastTitle?: string
+  /** The program follows light/dark switches (mode 2031); desktop viewers only. */
+  mode2031Subscribed?: boolean
 }
 
 export type SerializedSnapshot = {
@@ -120,6 +122,8 @@ export type TerminalMultiplexStream = {
   unsubscribeFit: () => void
   unsubscribeDriver: () => void
   unregisterBinaryHandler: () => void
+  // Lets the exit drain read the host's screen after the PTY's exit would have disposed it.
+  releaseHeldScreen: () => void
   // Abort on detach: runtime releases exit-waiters only on real PTY exit, so long-lived agents would leak them.
   exitWaiterAbort: AbortController
 }

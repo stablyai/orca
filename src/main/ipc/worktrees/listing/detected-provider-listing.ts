@@ -53,6 +53,7 @@ import { WorktreeRecordsUnreadableError } from '../../../git/worktrees/catalog/w
 import { listUnavailableLocalWorktrees } from './unavailable-local-worktree-listing'
 import {
   captureWslRescanLifetime,
+  overtakenWorktreeRelist,
   rescanWorktreesWhenWslDistroRuns,
   wslDistroNotRunningForScanFailure
 } from './wsl-stopped-worktree-listing'
@@ -224,6 +225,7 @@ export async function listDetectedWorktreesForCapturedRepo(
           return supersedeOrStop()
         }
         loggedWorktreeListFailures.delete(`${activeRepo.id}:${activeRepo.path}`)
+        overtakenWorktreeRelist.listed(activeRepo.id)
         if (rescanLive()) {
           const unchecked = gitWorktrees.find(
             (worktree) => typeof worktree.uncheckedInWslDistro === 'string'
@@ -255,8 +257,15 @@ export async function listDetectedWorktreesForCapturedRepo(
       },
       () => isCurrent() && !providerAbort?.signal.aborted
     )
+    if (!attempt.superseded) {
+      return attempt.result
+    }
+    const aborted = abortedResult()
+    if (!aborted && isCurrent()) {
+      overtakenWorktreeRelist.overtaken(repo.id)
+    }
     // Stale rejection preserves client rows; non-authoritative replacement could hide newly created worktrees.
-    return attempt.superseded ? (abortedResult() ?? null) : attempt.result
+    return aborted ?? null
   } catch (err) {
     const aborted = abortedResult()
     if (aborted) {

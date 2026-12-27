@@ -165,7 +165,9 @@ export async function runUsageLimitContinueSweep(args: {
     }
     args.noteLimitedCut(id, read?.signedOut || read?.switchOnly ? null : read)
     const cut = read && holds.withSwitchReset(id, read)
-    if (!cut || attempts.get(id)?.identity !== attemptIdentity(cut)) {
+    // A pending targeted send temporarily hides its cut until the journal settles it.
+    const prior = attempts.get(id)
+    if (cut ? prior?.identity !== attemptIdentity(cut) : !prior?.targeted) {
       attempts.delete(id)
     }
     const attempt = attempts.get(id)

@@ -57,7 +57,21 @@ export function hostStub(): StructuredAgentSessionHost {
         unconfirmedClientMessageIds: []
       }
     })),
-    rewind: vi.fn(async () => ({ ok: true, value: { itemId: 'chosen', epoch: 'next' } })),
+    mutations: {
+      setUserConversationName: vi.fn(async (_sessionId: string, name: string) => ({
+        name,
+        applied: true
+      })),
+      rewind: vi.fn(async () => ({ ok: true, value: { itemId: 'chosen', epoch: 'next' } })),
+      cancel: vi.fn(async () => ({ ok: true, replayed: false })),
+      respondToPrompt: vi.fn(async () => ({ ok: true, replayed: false })),
+      setOption: vi.fn(async () => ({ ok: true, replayed: false })),
+      changeThreadGoal: vi.fn(async () => ({ ok: true, replayed: false })),
+      readOptions: vi.fn(async () => ({
+        models: [{ id: 'gpt-live', label: 'GPT Live', isDefault: true, efforts: [] }],
+        current: { model: 'gpt-live' }
+      }))
+    },
     send: vi.fn(async () => ({
       ok: true,
       replayed: false,
@@ -78,37 +92,35 @@ export function hostStub(): StructuredAgentSessionHost {
       }
     })),
     waitForSendSettlement: vi.fn(),
-    queuedMessageMove: vi.fn(async () => ({
-      ok: true,
-      value: { messageId: 'queued-1', status: 'moved' }
-    })),
-    cancel: vi.fn(async () => ({ ok: true, replayed: false })),
+    queued: {
+      queuedMessageMove: vi.fn(async () => ({
+        ok: true,
+        value: { messageId: 'queued-1', status: 'moved' }
+      }))
+    },
+
     close: vi.fn(async () => undefined),
     sleepWorkspace: vi.fn(async () => ({ stoppedSessionIds: [SESSION] })),
-    revealSession: vi.fn(async () => ({
-      sessionId: SESSION,
-      workspaceId: 'workspace-1',
-      agent: 'codex' as const,
-      readable: true
-    })),
-    getSessionTabId: vi.fn(() => null),
-    setSessionTabVisibility: vi.fn(async () => undefined),
-    respondToPrompt: vi.fn(async () => ({ ok: true, replayed: false })),
-    setOption: vi.fn(async () => ({ ok: true, replayed: false })),
-    changeThreadGoal: vi.fn(async () => ({ ok: true, replayed: false })),
-    supportsCreate: vi.fn(() => true),
+    reads: {
+      revealSession: vi.fn(async () => ({
+        sessionId: SESSION,
+        workspaceId: 'workspace-1',
+        agent: 'codex' as const,
+        readable: true
+      })),
+      supportsCreate: vi.fn(() => true),
+      sessionAgent: vi.fn(() => null),
+      attentionReads: { sessionLocation: vi.fn(() => null) }
+    },
+    tabs: {
+      getSessionTabId: vi.fn(() => null),
+      setSessionTabVisibility: vi.fn(async () => undefined)
+    },
+
     handoffStatus: vi.fn(async () => ({ owner: 'native' })),
-    readOptions: vi.fn(async () => ({
-      models: [{ id: 'gpt-live', label: 'GPT Live', isDefault: true, efforts: [] }],
-      current: { model: 'gpt-live' }
-    })),
+
     history: vi.fn(() => ({ ok: true, page: { items: [] } })),
-    sessionAgent: vi.fn(() => null),
-    setUserConversationName: vi.fn(async (_sessionId: string, name: string) => ({
-      name,
-      applied: true
-    })),
-    attentionReads: { sessionLocation: vi.fn(() => null) },
+
     journalSnapshot: vi.fn((sessionId: string) => ({
       sessionId,
       cursor: { epoch: 'epoch-a', sequence: 0 },
@@ -181,7 +193,7 @@ export function dispatcher(
   const runtime = {
     structuredAgentModelCatalog: async () => getStructuredAgentSessionHost()?.deps.modelCatalog,
     getRuntimeId: () => 'runtime-1',
-    readPairedDeviceName: () => null,
+    pairedDeviceName: () => null,
     getClientSettings: () => ({ nativeChatProviders: EVERY_AGENT_CHAT }),
     // The host reads saved settings privately; follow the client settings each test chose.
     requireStore: () => ({ getSettings: () => runtime.getClientSettings() }),
