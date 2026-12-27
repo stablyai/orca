@@ -57,7 +57,7 @@ export class PaneHostCalls {
     timeoutMs?: number
   ): Promise<TResult> => this.send(method, params, timeoutMs, this.tags(true))
 
-  /** For the steps of a create, which answer without the extra promise steps of `call`. */
+  /** Like `call`, but without its own `async`, so a create sees the answer a few promise steps sooner. */
   callForCreate<TResult>(method: string, params: unknown, timeoutMs: number): Promise<TResult> {
     return this.send(method, params, timeoutMs)
   }
