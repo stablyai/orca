@@ -31340,6 +31340,7 @@
     "offline": {
       "addOnHost": "Adicionar no host {{distro}}…",
       "workspaceRestart": "Os hosts do WSL estão desativados. Reinicie o Orca para abrir este espaço de trabalho pelo Windows novamente. Seus arquivos continuam onde estão.",
+      "workspaceFinishRemoval": "O Orca não conseguiu concluir a remoção do host {{distro}}. Remova-o novamente nas configurações de hosts do WSL e você poderá adicionar esta pasta nele. As abas e os chats continuam nesta entrada.",
       "workspaceAddOnHost": "Você também pode adicionar esta pasta no host {{distro}}. As abas e os chats continuam nesta entrada.",
       "workspaceWsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} para poder adicionar esta pasta no host. As abas e os chats continuam nesta entrada.",
       "title": "Offline: aberto pelo Windows em {{distro}}",

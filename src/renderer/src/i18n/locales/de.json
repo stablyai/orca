@@ -29946,6 +29946,7 @@
     "offline": {
       "addOnHost": "Auf Host {{distro}} hinzufügen…",
       "workspaceRestart": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diesen Arbeitsbereich wieder von Windows aus zu öffnen. Deine Dateien bleiben, wo sie sind.",
+      "workspaceFinishRemoval": "Orca konnte den Host {{distro}} nicht vollständig entfernen. Entferne ihn in den WSL-Host-Einstellungen erneut, dann kannst du diesen Ordner dort hinzufügen. Seine Tabs und Chats bleiben bei diesem Eintrag.",
       "workspaceAddOnHost": "Du kannst diesen Ordner auch auf dem {{distro}}-Host hinzufügen. Seine Tabs und Chats bleiben bei diesem Eintrag.",
       "workspaceWsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}}, dann kannst du diesen Ordner auf seinem Host hinzufügen. Seine Tabs und Chats bleiben bei diesem Eintrag.",
       "title": "Offline: von Windows aus geöffnet in {{distro}}",
