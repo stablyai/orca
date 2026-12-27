@@ -33,7 +33,6 @@ export type LarkHostServiceDeps = {
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   replyJournal?: () => ConnectorReplyJournal | null
-  resolveGroupReplyMode?: LarkGroupReplyModeResolver
   credentialStore?: LarkCredentialStore
   stateStore?: LarkStateStore
   isEnabled?: () => boolean
@@ -43,6 +42,7 @@ export type LarkHostServiceDeps = {
   failedRestartDelayMs?: number
   outboxRetryBaseMs?: number
   topicHistoryTimeoutMs?: number
+  resolveGroupReplyMode?: LarkGroupReplyModeResolver
   onOwnerPaired?: (
     botId: string,
     appId: string,

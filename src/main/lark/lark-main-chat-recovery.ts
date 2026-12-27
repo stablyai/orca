@@ -11,6 +11,7 @@ import {
   createParentLookupBudget,
   hasExactParentBinding,
   isMainChatRecord,
+  openGroupThread,
   planGroupRecovery,
   registerChatOpening,
   setThreadPendingPreviewRecord
@@ -26,6 +27,18 @@ const MAX_NON_OWN_PARENTS = 500
 
 const chatRecoveryGates = new WeakMap<Map<string, Promise<void>>, Map<string, Promise<void>>>()
 const chatOpenings = new WeakMap<Map<string, Promise<void>>, Map<string, Set<Promise<void>>>>()
+const pendingAskings = new WeakMap<LarkInboundMessageEvent, Promise<LarkInboundMessageEvent>>()
+const orderedGroupEvents = new WeakSet<LarkInboundMessageEvent>()
+
+export function rememberLarkAsker(
+  event: LarkInboundMessageEvent,
+  asking?: Promise<LarkInboundMessageEvent>
+): Promise<LarkInboundMessageEvent> | undefined {
+  if (asking) {
+    pendingAskings.set(event, asking)
+  }
+  return asking
+}
 
 function mapFor<V>(
   weak: WeakMap<Map<string, Promise<void>>, Map<string, V>>,
@@ -41,10 +54,17 @@ function mapFor<V>(
 
 type GroupOrderDeps = {
   stateStore: LarkStateStore
+  hasChat?: (externalId: string) => boolean
   getApp?: (appId: string) => Pick<LarkAppCredential, 'botId'> | null
   getBot?: (botId: string) => Pick<Bot, 'paused' | 'members'> | null
   resolveMainChatParent?: (app: LarkAppCredential, event: LarkInboundMessageEvent) => Promise<void>
 }
+
+type GroupSerialize = (
+  queues: Map<string, Promise<void>>,
+  key: string,
+  work: (release?: () => void) => Promise<void>
+) => Promise<void>
 
 async function waitForGroupParent(
   deps: GroupOrderDeps,
@@ -112,20 +132,33 @@ async function runWithDelegatedOpening(
   }
 }
 
+export async function orderLarkParent(
+  deps: GroupOrderDeps,
+  topicQueues: Map<string, Promise<void>>,
+  app: LarkAppCredential,
+  event: LarkInboundMessageEvent,
+  serialize: GroupSerialize,
+  run: (onQueued?: () => void) => Promise<void>,
+  asking?: Promise<LarkInboundMessageEvent>
+): Promise<boolean> {
+  if (!event.parentId || orderedGroupEvents.has(event)) {
+    return false
+  }
+  await runLarkGroupInOrder(deps, topicQueues, app, event, serialize, run, asking)
+  return true
+}
+
 /** Runs a group inbound handler in per-thread or opening-mention order without early release while opening. */
 export async function runLarkGroupInOrder(
   deps: GroupOrderDeps,
   topicQueues: Map<string, Promise<void>>,
   app: LarkAppCredential,
   event: LarkInboundMessageEvent,
-  serialize: (
-    queues: Map<string, Promise<void>>,
-    key: string,
-    work: (release?: () => void) => Promise<void>
-  ) => Promise<void>,
+  serialize: GroupSerialize,
   run: (onQueued?: () => void) => Promise<void>,
-  asking?: Promise<LarkInboundMessageEvent>
+  asking: Promise<LarkInboundMessageEvent> | undefined = pendingAskings.get(event)
 ): Promise<void> {
+  orderedGroupEvents.add(event)
   const { appId, threadId } = event
   const pending = (id?: string) => (id && topicQueues.has(`${appId}:${id}`) ? id : undefined)
   const mentionedBot = Boolean(
@@ -133,7 +166,7 @@ export async function runLarkGroupInOrder(
   )
   const chatKey = `${appId}:${event.chatId}`
   const existingNow = !threadId
-    ? findGroupThreadForEvent(deps.stateStore, appId, event)?.threadId
+    ? openGroupThread(deps, findGroupThreadForEvent(deps.stateStore, appId, event))?.threadId
     : undefined
   const openingsMap = !threadId ? mapFor(chatOpenings, topicQueues) : undefined
   // Snapshot older openings before registering this opening so waits stay strictly acyclic.
@@ -155,7 +188,7 @@ export async function runLarkGroupInOrder(
 
   const enqueue = (): Promise<void> => {
     const existing = !threadId
-      ? findGroupThreadForEvent(deps.stateStore, appId, event)?.threadId
+      ? openGroupThread(deps, findGroupThreadForEvent(deps.stateStore, appId, event))?.threadId
       : undefined
     const key =
       threadId ||

@@ -178,8 +178,19 @@ export function createParentLookupBudget(
   }
 }
 
+/** Leaves a failed automation-opened thread unclaimed so people's replies do not wake the bot. */
+export function openGroupThread(
+  deps: { hasChat?: (externalId: string) => boolean },
+  thread: (LarkThreadRecord & { openedByRun?: boolean }) | null
+): LarkThreadRecord | null {
+  return thread?.openedByRun &&
+    !deps.hasChat?.(larkConversationExternalId(thread.appId, thread.threadId))
+    ? null
+    : thread
+}
+
 export function buildLarkThreadContext(
-  deps: { stateStore: LarkStateStore },
+  deps: { stateStore: LarkStateStore; hasChat?: (externalId: string) => boolean },
   appId: string,
   event: Pick<LarkInboundMessageEvent, 'chatId' | 'threadId' | 'parentId' | 'rootId'>,
   isGroup: boolean,
@@ -188,7 +199,9 @@ export function buildLarkThreadContext(
   active: LarkThreadRecord | null
   place: { kind: 'group' | 'dm'; chatId: string; threadId?: string; externalId?: string }
 } {
-  const active = isGroup ? resolveLarkGroupThread(deps, appId, event, fallbackThread) : null
+  const active = isGroup
+    ? openGroupThread(deps, resolveLarkGroupThread(deps, appId, event, fallbackThread))
+    : null
   const muteThreadId = isGroup ? (active?.threadId ?? event.threadId ?? event.rootId) : undefined
   return {
     active,

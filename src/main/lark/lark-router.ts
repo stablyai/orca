@@ -14,7 +14,12 @@ import {
   larkConversationExternalId,
   parseLarkConversationExternalId
 } from './lark-message-text'
-import { buildLarkThreadContext, runLarkGroupInOrder } from './lark-main-chat-recovery'
+import {
+  buildLarkThreadContext,
+  orderLarkParent,
+  rememberLarkAsker,
+  runLarkGroupInOrder
+} from './lark-main-chat-recovery'
 import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import { larkConnectionNow, larkRoleNow } from './lark-role-now'
@@ -104,8 +109,12 @@ export class LarkRouter {
       return
     }
     // Started on arrival, so the lookups of one topic overlap; awaited in its queue to keep the order.
-    const asking = this.deps.asAsker?.(event)
+    const { deps, topicQueues: q } = this
+    const asking = rememberLarkAsker(event, deps.asAsker?.(event))
     const run = async (onQueued?: () => void): Promise<void> => {
+      if (await orderLarkParent(deps, q, app, event, runSerializedByKey, run, asking)) {
+        return
+      }
       const asked = (await asking) ?? event
       const from = asked.writtenFor && this.deps.getApp(asked.writtenFor.appId)
       // An assistant never asks itself through another app of its own.
@@ -113,8 +122,7 @@ export class LarkRouter {
         await this.routeAdmitted(app, asked, author, text, true, onQueued)
       }
     }
-    const { deps, topicQueues: queues } = this
-    await runLarkGroupInOrder(deps, queues, app, event, runSerializedByKey, run, asking)
+    await this.inTopicOrder(event, run)
   }
 
   private inTopicOrder(
@@ -122,9 +130,12 @@ export class LarkRouter {
     run: (onQueued?: () => void) => Promise<void>
   ): Promise<void> {
     const { appId, chatId, chatType, threadId } = event
-    const key =
-      threadId ||
-      (chatType === 'p2p' ? chatId : findLarkGroupThread(this.deps.stateStore, event)?.threadId)
+    if (chatType === 'group') {
+      const app = this.deps.getApp(appId)
+      const { deps, topicQueues: q } = this
+      return app ? runLarkGroupInOrder(deps, q, app, event, runSerializedByKey, run) : run()
+    }
+    const key = threadId || chatId
     // A topic never releases early: its next message looks for the chat this one opens.
     return key
       ? runSerializedByKey(this.topicQueues, `${appId}:${key}`, (release) =>
