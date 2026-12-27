@@ -1,4 +1,4 @@
-import { generateKeyPairSync, sign } from 'node:crypto'
+import { generateKeyPairSync, sign, type KeyPairKeyObjectResult } from 'node:crypto'
 import {
   createServer as createHttpServer,
   type IncomingMessage,
@@ -34,10 +34,18 @@ const oid = (s: string): Buffer => {
   return tlv(0x06, Buffer.from(out))
 }
 
-export function createSelfSignedCertForHost(host: string): { key: string; cert: string } {
-  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+type CertName = { host: string; keys: KeyPairKeyObjectResult }
+
+const createCertName = (host: string): CertName => ({
+  host,
+  keys: generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+})
+
+const commonName = (name: string): Buffer =>
+  tlv(0x30, tlv(0x31, tlv(0x30, oid('2.5.4.3'), tlv(0x0c, Buffer.from(name)))))
+
+function issueCert({ host, keys }: CertName, issuer: CertName): string {
   const alg = tlv(0x30, oid('1.2.840.10045.4.3.2'))
-  const cn = tlv(0x30, tlv(0x31, tlv(0x30, oid('2.5.4.3'), tlv(0x0c, Buffer.from(host)))))
   const san =
     isIP(host) === 4
       ? tlv(0x87, Buffer.from(host.split('.').map(Number)))
@@ -59,19 +67,42 @@ export function createSelfSignedCertForHost(host: string): { key: string; cert: 
     tlv(0xa0, tlv(0x02, Buffer.from([2]))),
     tlv(0x02, Buffer.from([1])),
     alg,
-    cn,
+    commonName(issuer.host),
     valid,
-    cn,
-    publicKey.export({ type: 'spki', format: 'der' }),
+    commonName(host),
+    keys.publicKey.export({ type: 'spki', format: 'der' }),
     tlv(0xa3, ext)
   )
-  const der = tlv(0x30, tbs, alg, tlv(0x03, Buffer.from([0]), sign('sha256', tbs, privateKey)))
+  const signature = sign('sha256', tbs, issuer.keys.privateKey)
+  const der = tlv(0x30, tbs, alg, tlv(0x03, Buffer.from([0]), signature))
+  return `-----BEGIN CERTIFICATE-----\n${der
+    .toString('base64')
+    .match(/.{1,64}/g)!
+    .join('\n')}\n-----END CERTIFICATE-----\n`
+}
+
+const exportKey = ({ keys }: CertName): string =>
+  String(keys.privateKey.export({ type: 'pkcs8', format: 'pem' }))
+
+export function createSelfSignedCertForHost(host: string): { key: string; cert: string } {
+  const name = createCertName(host)
+  return { key: exportKey(name), cert: issueCert(name, name) }
+}
+
+/** A server certificate whose root also exists as a copy signed by an older, absent root. */
+export function createCrossSignedChainForHost(host: string): {
+  key: string
+  cert: string
+  root: string
+  crossSignedRoot: string
+} {
+  const server = createCertName(host)
+  const root = createCertName('Current Root')
   return {
-    key: String(privateKey.export({ type: 'pkcs8', format: 'pem' })),
-    cert: `-----BEGIN CERTIFICATE-----\n${der
-      .toString('base64')
-      .match(/.{1,64}/g)!
-      .join('\n')}\n-----END CERTIFICATE-----\n`
+    key: exportKey(server),
+    cert: issueCert(server, root),
+    root: issueCert(root, root),
+    crossSignedRoot: issueCert(root, createCertName('Older Root'))
   }
 }
 

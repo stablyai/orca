@@ -3,10 +3,17 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
+import { connect as tlsConnect, type SecureContext } from 'node:tls'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createSelfSignedCertForHost } from './node-env-proxy-fetch.test-fixture'
+import { Worker, type WorkerOptions } from 'node:worker_threads'
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
+import {
+  createCrossSignedChainForHost,
+  createSelfSignedCertForHost,
+  listen,
+  type Cleanups
+} from './node-env-proxy-fetch.test-fixture'
 
 const execFileAsync = promisify(execFile)
 const HELPER_URL = pathToFileURL(join(import.meta.dirname, 'node-system-ca.ts')).href
@@ -385,4 +392,38 @@ setGlobalDispatcher(
     expect(postRestrictOut.secondCa).toBeNull()
     expect(postRestrictOut.secondRejected).toBe(true)
   })
+
+  it('keeps bundled chains valid when the system list holds a cross-signed root', async () => {
+    const chain = createCrossSignedChainForHost('127.0.0.1')
+    const cleanups: Cleanups = []
+    onTestFinished(async () => {
+      vi.doUnmock('./node-system-ca')
+      vi.doUnmock('../worker-threads/worker-thread-spawn')
+      Reflect.deleteProperty(process.versions, 'electron')
+      await Promise.all(cleanups.map((cleanup) => cleanup()))
+    })
+    const port = await listen(createHttpsServer({ key: chain.key, cert: chain.cert }), cleanups)
+    Object.defineProperty(process.versions, 'electron', { value: '45.0.0', configurable: true })
+    vi.doMock('./node-system-ca', () => ({ getBundledCaWithoutPolicy: () => [chain.root] }))
+    const system = JSON.stringify([fixtureCert, chain.crossSignedRoot, 'unreadable'])
+    vi.doMock('../worker-threads/worker-thread-spawn', () => ({
+      spawnWorkerThread: (source: string, options: WorkerOptions) =>
+        new Worker(`require('node:tls').getCACertificates = () => ${system}\n${source}`, options)
+    }))
+    const { getDesktopOsTrustContext } = await import('./desktop-os-trust-context')
+    const secureContext = await getDesktopOsTrustContext()
+
+    await expect(dialTls(port, secureContext)).resolves.toBe('trusted')
+    await expect(dialTls(httpsPort, secureContext)).resolves.toBe('trusted')
+  })
 })
+
+function dialTls(port: number, secureContext: SecureContext | undefined): Promise<string> {
+  return new Promise((resolve) => {
+    const socket = tlsConnect({ host: '127.0.0.1', port, secureContext }, () => {
+      socket.destroy()
+      resolve('trusted')
+    })
+    socket.once('error', (error) => resolve(error.message))
+  })
+}
