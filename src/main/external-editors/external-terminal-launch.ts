@@ -9,9 +9,8 @@ import {
   buildShellCommandLaunchSpec,
   escapePathForShell,
   startExternalEditorProcess,
-  type ExternalEditorLaunchSpec
+  type ExternalEditorShellLaunchSpec
 } from './external-editor-launch'
-import { showWindowsGuiExecutableWindow } from './windows-gui-executable'
 
 const WINDOWS_CONSOLE_TERMINALS = new Set(['cmd', 'powershell', 'pwsh', 'bash', 'wsl'])
 const TERMINAL_EARLY_EXIT_GRACE_MS = 1_500
@@ -71,24 +70,65 @@ function isPlaceholderPrefixedAt(template: string, index: number, placeholder: s
   )
 }
 
+function isTerminalLabelOption(launcher: string, option: string): boolean {
+  if (launcher === 'wt') {
+    return /^(?:-p|--profile|--title)$/i.test(option)
+  }
+  return (
+    (option === '--title' &&
+      ['alacritty', 'kitty', 'ghostty', 'gnome-terminal'].includes(launcher)) ||
+    (option === '-T' && ['alacritty', 'kitty', 'gnome-terminal'].includes(launcher))
+  )
+}
+
+// Quoting for the outer shell cannot protect an argument that another shell reads as source.
+function hasNestedCommand(words: readonly string[], launcher: string): boolean {
+  const lastPath = words.findLastIndex((word) => word.includes(EXTERNAL_TERMINAL_CWD_PLACEHOLDER))
+  let terminalOptions = true
+  let shell: 'cmd' | 'posix' | undefined
+  for (let i = 0; i <= lastPath; i++) {
+    const word = words[i]!
+    if (terminalOptions && isTerminalLabelOption(launcher, word)) {
+      i++
+      continue
+    }
+    if (word === '--' || word === '-e' || word === '--command') {
+      terminalOptions = false
+    }
+    const name = getLauncherBaseName(word.replace(/^--(?:command|shell)=/, ''))
+    if (name === 'pwsh' || name === 'powershell' || name === 'eval') {
+      return true
+    }
+    if (name === 'cmd' || name === '%comspec%') {
+      shell = 'cmd'
+    } else if (/^(?:[a-z]*sh|nu|elvish|xonsh|\$\{?shell\}?)$/.test(name)) {
+      shell = 'posix'
+    }
+    if (
+      shell === 'posix' &&
+      /^(?:[-+][a-z]*c[a-z]*|--(?:init-)?command)(?:$|=|\{cwd\})/i.test(word)
+    ) {
+      return true
+    }
+    if (shell === 'cmd' && /^\/[ck]/i.test(word)) {
+      return !/^\/[ck] cd (?:\/d )?\{cwd\}$/i.test(words.slice(i).join(' '))
+    }
+  }
+  return false
+}
+
 // PowerShell parses everything after -Command again, even when cmd or sh passed a single argument.
 function resolveTerminalTemplate(
   template: string,
+  words: string[],
   pathValue: string
 ): { template: string; argument: string } | null {
-  const launcher = getLauncherBaseName(template, { shellCommand: true })
+  const launcher = getLauncherBaseName(words[0] ?? '')
+  if (!launcher || words[0]?.includes(EXTERNAL_TERMINAL_CWD_PLACEHOLDER)) {
+    return null
+  }
   if (launcher !== 'pwsh' && launcher !== 'powershell') {
-    const prefix = template.slice(0, template.lastIndexOf(EXTERNAL_TERMINAL_CWD_PLACEHOLDER))
-    // Windows Terminal also accepts PowerShell as a profile name, and treats semicolons as commands.
-    const command =
-      launcher === 'wt'
-        ? prefix.replace(/\s(?:-p|--profile|--title)\s+(?:"[^"]*"|[^\s"]+)/gi, ' ')
-        : prefix
-    if (
-      (launcher === 'wt' && pathValue.includes(';')) ||
-      /(?:^|[\s"'\\/&|;])(?:pwsh|powershell)(?:\.exe)?(?=["'\s]|$)/i.test(command) ||
-      /(?:^|[\s"'\\/])(?:[a-z]*sh|cmd)(?:\.exe)?["']?\s+(?:-[a-z]*c|\/[ck])\s+["']?$/i.test(command)
-    ) {
+    if ((launcher === 'wt' && pathValue.includes(';')) || hasNestedCommand(words, launcher)) {
       return null
     }
     return { template, argument: pathValue }
@@ -100,9 +140,7 @@ function resolveTerminalTemplate(
   if (!prefix) {
     return null
   }
-  const args = template
-    .slice(prefix.length)
-    .replace(/"\{cwd\}"|'\{cwd\}'/g, EXTERNAL_TERMINAL_CWD_PLACEHOLDER)
+  const args = template.slice(prefix.length)
   if (
     (/^-(?:File|f)\s+/i.test(args) && !/[;&|]/.test(args)) ||
     /^-(?:WorkingDirectory|wd)\s+\{cwd\}$/i.test(args)
@@ -121,24 +159,35 @@ function resolveTerminalTemplate(
   return null
 }
 
-function substituteCwdPlaceholderSafely(
+function parseTerminalTemplate(
   template: string,
-  quotedPath: string,
   platform: NodeJS.Platform
-): string | null {
+): { template: string; words: string[] } | null {
   const placeholder = EXTERNAL_TERMINAL_CWD_PLACEHOLDER
   const isPosix = platform !== 'win32'
+  const words: string[] = []
+  let word: string | null = null
   let result = ''
   let quote: '"' | "'" | null = null
   let index = 0
 
   while (index < template.length) {
     const ch = template[index]!
-    if (isPosix && quote !== "'" && ch === '$') {
-      if (
-        template.startsWith('$(', index) ||
-        isPlaceholderPrefixedAt(template, index + 1, placeholder)
-      ) {
+    if (quote === null && (ch === ' ' || ch === '\t')) {
+      if (word !== null) {
+        words.push(word)
+        word = null
+      }
+      result += ch
+      index++
+      continue
+    }
+    word ??= ''
+    if (isPosix && quote !== "'") {
+      if (ch === '`' || template.startsWith('$(', index)) {
+        return null
+      }
+      if (ch === '$' && isPlaceholderPrefixedAt(template, index + 1, placeholder)) {
         return null
       }
       if (template.startsWith('${', index)) {
@@ -147,74 +196,62 @@ function substituteCwdPlaceholderSafely(
         if (!parameter) {
           return null
         }
+        word += parameter[0]
         result += parameter[0]
         index += parameter[0].length
         continue
       }
-    }
-    if (quote === null) {
-      if (isPosix) {
-        if (ch === '`') {
+      const next = template[index + 1]
+      if (ch === '\\' && next && (quote === null || ['"', '\\', '`', '$', '\n'].includes(next))) {
+        if (isPlaceholderPrefixedAt(template, index + 1, placeholder)) {
           return null
         }
-        if (ch === '\\') {
-          if (isPlaceholderPrefixedAt(template, index + 1, placeholder)) {
-            return null
-          }
-          if (index + 1 < template.length) {
-            result += ch + template[index + 1]!
-            index += 2
-            continue
-          }
+        word += next
+        result += ch + next
+        index += 2
+        continue
+      }
+    }
+    if (quote === null) {
+      if (/[&|;<>()]/.test(ch) || (!isPosix && ch === '^')) {
+        return null
+      }
+      if (isPlaceholderPrefixedAt(template, index, placeholder)) {
+        const quoted = ch === '"' || ch === "'"
+        if (quoted && template[index + 1 + placeholder.length] !== ch) {
+          return null
         }
-      }
-      if (template.startsWith(`"${placeholder}"`, index)) {
-        result += quotedPath
-        index += placeholder.length + 2
-        continue
-      }
-      if (template.startsWith(`'${placeholder}'`, index)) {
-        result += quotedPath
-        index += placeholder.length + 2
-        continue
-      }
-      if (template.startsWith(placeholder, index)) {
-        result += quotedPath
-        index += placeholder.length
+        word += placeholder
+        result += placeholder
+        index += placeholder.length + (quoted ? 2 : 0)
         continue
       }
       if (ch === '"' || (isPosix && ch === "'")) {
         quote = ch
+      } else {
+        word += ch
       }
       result += ch
       index += 1
       continue
     }
 
-    if (quote === '"' && isPosix) {
-      if (ch === '\\' && index + 1 < template.length) {
-        const next = template[index + 1]!
-        if (next === '"' || next === '\\' || next === '`' || next === '$' || next === '\n') {
-          result += ch + next
-          index += 2
-          continue
-        }
-      }
-      if (ch === '`') {
-        return null
-      }
-    }
     if (template.startsWith(placeholder, index)) {
       return null
     }
     if (ch === quote) {
       quote = null
+    } else {
+      word += ch
     }
     result += ch
     index += 1
   }
 
-  return quote === null ? result : null
+  if (word !== null) {
+    words.push(word)
+  }
+  return quote === null ? { template: result, words } : null
 }
 
 /** Resolves an external terminal command template (with optional `{cwd}`) into a launch spec. */
@@ -225,14 +262,14 @@ export async function resolveExternalTerminalLaunchSpec(
     platform?: NodeJS.Platform
     fileExists?: (path: string) => boolean | Promise<boolean>
   } = {}
-): Promise<ExternalEditorLaunchSpec | null> {
+): Promise<ExternalEditorShellLaunchSpec | null> {
   const trimmed = command?.trim() ?? ''
   if (!trimmed || /[\r\n]/.test(trimmed)) {
     return null
   }
   const platform = options.platform ?? process.platform
   const fileExists = options.fileExists ?? isExistingFile
-  if (platform === 'win32' && (/[\r\n"]/.test(pathValue) || /\^["']?\{cwd\}/.test(trimmed))) {
+  if (platform === 'win32' && /[\r\n"]/.test(pathValue)) {
     return null
   }
   const hasPlaceholder = trimmed.includes(EXTERNAL_TERMINAL_CWD_PLACEHOLDER)
@@ -243,18 +280,16 @@ export async function resolveExternalTerminalLaunchSpec(
   const template = hasPlaceholder
     ? trimmed
     : `${commandPrefix} ${EXTERNAL_TERMINAL_CWD_PLACEHOLDER}`
-  const resolved = resolveTerminalTemplate(template, pathValue)
+  const parsed = parseTerminalTemplate(template, platform)
+  const resolved = parsed && resolveTerminalTemplate(parsed.template, parsed.words, pathValue)
   if (!resolved) {
     return null
   }
-  const shellCommand = substituteCwdPlaceholderSafely(
-    resolved.template,
-    platform === 'win32' ? escapePathForShell(resolved.argument, platform) : '"$1"',
-    platform
+  const quotedPath = platform === 'win32' ? escapePathForShell(resolved.argument, platform) : '"$1"'
+  const shellCommand = resolved.template.replaceAll(
+    EXTERNAL_TERMINAL_CWD_PLACEHOLDER,
+    () => quotedPath
   )
-  if (shellCommand === null) {
-    return null
-  }
   const spec = buildShellCommandLaunchSpec(shellCommand, platform, {
     hideWindowsConsole: shouldHideWindowsTerminalConsole(commandPrefix, platform, true)
   })
@@ -306,9 +341,10 @@ function waitForExternalTerminalStart(child: ChildProcess): Promise<ExternalTerm
   })
 }
 
-export async function launchExternalTerminal(
-  launchSpec: ExternalEditorLaunchSpec
+export function launchExternalTerminal(
+  launchSpec: ExternalEditorShellLaunchSpec
 ): Promise<ExternalTerminalHandoff> {
-  const child = startExternalEditorProcess(await showWindowsGuiExecutableWindow(launchSpec))
+  // Spawn synchronously after the final move and settings checks.
+  const child = startExternalEditorProcess(launchSpec)
   return waitForExternalTerminalStart(child)
 }

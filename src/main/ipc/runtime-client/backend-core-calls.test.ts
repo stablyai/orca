@@ -29,6 +29,8 @@ import type { IpcHandleListener } from '../lazy-ipc-group'
 import { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { Store } from '../../persistence/loading-store/store'
+import { seedRecordedWslMove } from '../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
+import { resolveExternalTerminalDirectory } from '../../workspaces/authorized-roots/external-terminal-directory'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { registerClipboardHandlers } from '../../window/clipboard/clipboard-ipc-handlers'
 import { createBackendWindowHostBridge } from '../../window/ownership/backend-window-host-bridge'
@@ -249,13 +251,12 @@ describe('desktop:core path authorization, attachments, and backend-death cancel
       { id: 'remote', kind: 'folder', path: directory, connectionId: 'ssh' },
       { id: 'file', kind: 'folder', path: file }
     ]
-    const pair = createCoreCallsPair(
-      Object.assign(createWorkspaceStore(tempRoot), {
-        getRepos: () => repos,
-        getRepoForHost: (id: string) => repos.find((repo) => repo.id === id),
-        peekWorktreeMetaForHost: () => undefined
-      })
-    )
+    const store = Object.assign(createWorkspaceStore(tempRoot), {
+      getRepos: () => repos,
+      getRepoForHost: (id: string) => repos.find((repo) => repo.id === id),
+      peekWorktreeMetaForHost: () => undefined
+    })
+    const pair = createCoreCallsPair(store)
     try {
       const resolve = pair.coreCalls.resolveExternalTerminalDirectory
       expect(await resolve(`project::${directory}`)).toBe(directory)
@@ -264,6 +265,20 @@ describe('desktop:core path authorization, attachments, and backend-death cancel
       expect(await resolve(`file::${file}`)).toBeNull()
     } finally {
       pair.dispose()
+    }
+
+    const pending = resolveExternalTerminalDirectory(store, `project::${directory}`)
+    const move = await seedRecordedWslMove({
+      kind: 'repo',
+      id: 'project',
+      displayName: 'project',
+      path: directory,
+      distro: 'Ubuntu'
+    })
+    try {
+      expect(await pending).toBeNull()
+    } finally {
+      move.cleanup()
     }
   })
 

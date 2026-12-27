@@ -85,6 +85,12 @@ describe('resolveExternalTerminalLaunchSpec', () => {
       'cat <<EOF\n{cwd}\nEOF',
       'cat <<EOF\r\n{cwd}\r\nEOF',
       'sh -c {cwd}',
+      'sh -c -- {cwd}',
+      'sh -e -c {cwd}',
+      '"${SHELL}" -lc -- {cwd}',
+      'env /bin/sh "-c" -- "{cwd}"',
+      'alacritty -e /bin/bash --noprofile -ec --',
+      'kitty fish --command {cwd}',
       'bash -lc'
     ]) {
       expect(
@@ -110,6 +116,29 @@ describe('resolveExternalTerminalLaunchSpec', () => {
     ).toMatchObject({
       spawnArgs: ['-c', 'echo \'a`b\' "$1"', 'orca-external-terminal', '/tmp/My Project']
     })
+  })
+
+  it('distinguishes a terminal title from a nested PowerShell command', async () => {
+    const template = 'alacritty --title PowerShell --working-directory {cwd}'
+    const spec = await resolveExternalTerminalLaunchSpec(template, '/tmp/my work', {
+      platform: 'linux'
+    })
+    expect(spec?.spawnArgs).toEqual([
+      '-c',
+      'alacritty --title PowerShell --working-directory "$1"',
+      'orca-external-terminal',
+      '/tmp/my work'
+    ])
+    for (const command of [
+      'alacritty --title "PowerShell" -e pwsh -c {cwd}',
+      'alacritty --title "" powershell -Command {cwd}',
+      'alacritty -e pwsh -Command Set-Location {cwd}'
+    ]) {
+      expect(
+        await resolveExternalTerminalLaunchSpec(command, '/tmp/work', { platform: 'linux' }),
+        command
+      ).toBeNull()
+    }
   })
 
   it('allows unquoted apostrophes on Windows while rejecting unbalanced single quotes on POSIX', async () => {
@@ -175,6 +204,9 @@ describe('resolveExternalTerminalLaunchSpec', () => {
       'wt pwsh -Command Set-Location {cwd}',
       'wt -d {cwd} pwsh -Command Set-Location {cwd}',
       'wt -d ^"{cwd}"',
+      'cmd.exe /d /s /c {cwd}',
+      'cmd.exe /k{cwd}',
+      'wt --title "PowerShell" pwsh -Command {cwd}',
       'pwsh -wd . -c Write-Host {cwd}'
     ]) {
       expect(

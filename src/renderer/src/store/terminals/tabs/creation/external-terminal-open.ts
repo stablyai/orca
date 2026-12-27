@@ -62,7 +62,7 @@ export async function openTerminalWithExternalPreference(
   if (!stillCurrent()) {
     return
   }
-  if (result && !result.ok) {
+  if (!result?.ok) {
     toast.error(
       translate(
         'settings.terminal.externalApp.launchFailedFallback',
@@ -75,7 +75,7 @@ export async function openTerminalWithExternalPreference(
 
   // A launcher may exit successfully before its app opens. Only the user can confirm the handoff.
   toast.info(
-    result?.handoff === 'accepted'
+    result.handoff === 'accepted'
       ? translate(
           'settings.terminal.externalApp.requested',
           'Sent a request to the external terminal app.'
