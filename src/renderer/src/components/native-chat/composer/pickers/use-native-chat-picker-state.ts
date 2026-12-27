@@ -6,7 +6,6 @@ import type {
 import { useNativeChatPickerCompletion } from './use-native-chat-picker-completion'
 import {
   useCallback,
-  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -50,6 +49,7 @@ import {
   useNativeChatPickerUseRecording,
   type NativeChatPickerUseRecording
 } from './native-chat-picker-use-recording'
+import { useNativeChatPickerOpenSignals } from './use-native-chat-picker-open-signals'
 import { useNativeChatPickerDismissal } from './use-native-chat-picker-dismissal'
 
 export type NativeChatPickerState = NativeChatPickerUseRecording & {
@@ -167,7 +167,6 @@ export function useNativeChatPickerState(args: {
   useNativeChatPickerContext(dismissalContext, () => {
     skillOriginRef.current = null
   })
-  const lastOpenKeyRef = useRef<string | null>(null)
   const derivedAutocomplete = useMemo<ComposerAutocomplete>(
     () =>
       recalledFromHistory || disabled
@@ -216,23 +215,7 @@ export function useNativeChatPickerState(args: {
     mostUsed !== undefined
   )
 
-  useEffect(() => {
-    if (autocomplete.mode !== 'slash') {
-      lastOpenKeyRef.current = null
-      return
-    }
-    const openKey = `${dismissalContext}:${autocomplete.triggerKey}`
-    if (lastOpenKeyRef.current !== openKey) {
-      lastOpenKeyRef.current = openKey
-      onPickerOpened?.()
-    }
-  }, [agent, autocomplete, dismissalContext, onPickerOpened])
-
-  const menuOpen = autocomplete.mode === 'slash'
-  useEffect(() => {
-    onPickerDemand?.(menuOpen)
-    return () => onPickerDemand?.(false)
-  }, [dismissalContext, menuOpen, onPickerDemand])
+  useNativeChatPickerOpenSignals({ autocomplete, dismissalContext, onPickerOpened, onPickerDemand })
 
   const onSkillOriginChange = useCallback(
     (origin: string | null) => {

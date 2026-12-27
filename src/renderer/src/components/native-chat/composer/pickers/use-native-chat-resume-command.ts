@@ -75,6 +75,40 @@ export type NativeChatResumeCommand = {
   ) => (item: TItem) => void
 }
 
+type ResumeCommandArgs = Parameters<typeof useNativeChatResumeCommand>[0]
+
+function useRunForkCommand(
+  fork: NativeChatStructuredComposerTransport['fork'],
+  editor: ResumeCommandArgs['editor'],
+  setNotice: ResumeCommandArgs['setNotice']
+): (draft: string) => boolean {
+  const { textareaRef, setDraft, setCaret, setActiveSuggestion } = editor
+  return useCallback(
+    (draft: string): boolean => {
+      // Why: a message after /fork has nowhere to go yet; dropping it silently would lose it.
+      const notice = FORK_DRAFT.exec(draft.trim())?.[1]?.trim()
+        ? translate(
+            'components.native-chat.fork.commandTakesNoText',
+            'Send /fork on its own, then write in the new chat.'
+          )
+        : (fork?.run() ?? null)
+      setNotice(notice)
+      if (notice !== null) {
+        return false
+      }
+      setDraft('')
+      setCaret(0)
+      setActiveSuggestion(0)
+      const input = textareaRef.current
+      if (input) {
+        writeNativeChatComposerText(input, '', 0)
+      }
+      return true
+    },
+    [fork, setActiveSuggestion, setCaret, setDraft, setNotice, textareaRef]
+  )
+}
+
 /** In a structured chat, `/resume [search]` opens its Session History and `/fork` forks it; neither
  *  reaches the agent. */
 export function useNativeChatResumeCommand(args: {
@@ -131,31 +165,8 @@ export function useNativeChatResumeCommand(args: {
     [setDraft, setCaret, setActiveSuggestion, setNotice, textareaRef]
   )
 
-  // These three say whether the command ran, so only a run counts as a use.
-  const runFork = useCallback(
-    (draft: string): boolean => {
-      // Why: a message after /fork has nowhere to go yet; dropping it silently would lose it.
-      const notice = FORK_DRAFT.exec(draft.trim())?.[1]?.trim()
-        ? translate(
-            'components.native-chat.fork.commandTakesNoText',
-            'Send /fork on its own, then write in the new chat.'
-          )
-        : (fork?.run() ?? null)
-      setNotice(notice)
-      if (notice !== null) {
-        return false
-      }
-      setDraft('')
-      setCaret(0)
-      setActiveSuggestion(0)
-      const input = textareaRef.current
-      if (input) {
-        writeNativeChatComposerText(input, '', 0)
-      }
-      return true
-    },
-    [fork, setActiveSuggestion, setCaret, setDraft, setNotice, textareaRef]
-  )
+  // Each of these three says whether the command ran, so only a run counts as a use.
+  const runFork = useRunForkCommand(fork, args.editor, setNotice)
 
   const open = useCallback(
     (search: string): boolean => {
