@@ -245,22 +245,25 @@ it('holds a teammate’s Slack member lookup to the shared agent’s own Slack w
   }
 })
 
-it('gives a teammate the shared agent’s Teams, but not its setup, on the agent’s own computer', async () => {
-  const companyId = '11111111-0000-4000-8000-000000000000'
+it('refuses a teammate’s Teams setup on the agent’s own computer, and shows them the company by its name', async () => {
   const handled = vi.spyOn(runtime, 'getConnectorCloud').mockReturnValue(null)
-  const named = { botId: AGENT.id, companyId, query: '' }
-  for (const method of ['state', 'disconnect', 'file', 'name', 'people']) {
-    expect([method, await refusalOf(`bots.teams.${method}`, named)]).toEqual([method, null])
-    expect([
-      method,
-      await refusalOf(`bots.teams.${method}`, { ...named, botId: 'owners-other' })
-    ]).toEqual([method, 'refused'])
-  }
-  handled.mockClear()
   // Called straight, whatever a screen hides.
   expect(await refusalOf('bots.teams.setUp', { botId: AGENT.id })).toBe('refused')
   expect(await refusalOf('bots.teams.linkMe', { pressed: 'sealed' })).toBe('refused')
   expect(handled).not.toHaveBeenCalled()
+  const company = {
+    companyId: '11111111-0000-4000-8000-000000000000',
+    state: 'installed',
+    since: 1
+  }
+  const bot = makeTestBot({
+    ...AGENT,
+    teamsCompanies: [fake({ ...company, domain: 'acme.example' })]
+  })
+  vi.mocked(runtime.bots.list).mockReturnValue([bot])
+  expect(await call(TEAMMATE, 'bots.list', {})).toMatchObject({
+    bots: [{ teamsCompanies: [{ ...company, domain: 'acme.example' }] }]
+  })
 })
 
 it('refuses a teammate’s bots.update changes to Who can ask removals, mirrors, or connector bindings', async () => {
@@ -456,6 +459,12 @@ it('holds every Telegram, Lark and Teams call a teammate may make to the shared 
     'bots.teams.disconnect': [
       (of) => ({ ...of.agent, ...of.teams }),
       (of) => ({ ...own, ...of.teams })
+    ],
+    'bots.teams.file': [(of) => ({ ...of.agent, ...of.teams }), (of) => ({ ...own, ...of.teams })],
+    'bots.teams.name': [(of) => ({ ...of.agent, ...of.teams }), (of) => ({ ...own, ...of.teams })],
+    'bots.teams.people': [
+      (of) => ({ ...of.agent, ...of.teams, query: '' }),
+      (of) => ({ ...own, ...of.teams, query: '' })
     ]
   }
   const open = Object.entries(DECLARED_RPC_CALLERS).flatMap(([name, { teammate }]) =>

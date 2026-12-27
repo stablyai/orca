@@ -707,11 +707,9 @@ describe('the share guard', () => {
         'files.searchPaths',
         'files.stat',
         'files.watch',
-        'bots.teams.disconnect',
         'bots.teams.file',
         'bots.teams.name',
         'bots.teams.people',
-        'bots.teams.state',
         'bots.update'
       ].sort()
     )
