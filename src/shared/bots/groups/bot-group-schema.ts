@@ -8,6 +8,7 @@ import { isAdmissibleAgentJournalRenderItem } from '../../agent-session/journal/
 import type { AgentJournalRenderItem } from '../../agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat/native-chat-types'
 import { isBotProseBlock, isQuietBotResult, quietBotResultText } from '../../bot-quiet-result'
+import { withoutNativeChatNarration } from '../../native-chat/transcript/row-content/native-chat-narration'
 import { AutomationRunMessageSchema } from '../../automations/automation-run-message'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { BotGroupRemoteMemberSchema, StoredBotFailureSchema } from './bot-group-record-schema'
@@ -257,7 +258,9 @@ export function withBotGroupTurnAnswer(
   const reply =
     turn.reply &&
     !journalMessages.some(
-      (message) => message.role === 'assistant' && message.blocks.some(isBotProseBlock)
+      (message) =>
+        message.role === 'assistant' &&
+        withoutNativeChatNarration(message.blocks).some(isBotProseBlock)
     )
       ? turn.reply
       : undefined

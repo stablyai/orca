@@ -5,6 +5,7 @@ import { BOT_CREATED_KICKOFF } from '../../../shared/bot-created-kickoff'
 import { botFirstKickoff } from '../../../shared/bots/create/bot-import'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { isUnansweredStructuredAgentSessionDispatch } from '../../../shared/agent-session/requests/structured-agent-session-unanswered-dispatch'
+import { isNativeChatNarration } from '../../../shared/native-chat/transcript/row-content/native-chat-narration'
 import type { Bot } from '../../../shared/bot-types'
 import { botMessageBody } from '../runs/bot-run-message-body'
 
@@ -39,7 +40,12 @@ export function kickoffNeedsRetry(
     return false
   }
   const turns = items.flatMap((item) => (item.body.kind === 'turn' ? [item.body] : []))
-  const spoke = items.some((item) => item.body.kind === 'message' && item.body.role === 'assistant')
+  const spoke = items.some(
+    (item) =>
+      item.body.kind === 'message' &&
+      item.body.role === 'assistant' &&
+      !isNativeChatNarration(item.body.blocks)
+  )
   // A kickoff still owed to its agent, or accepted with its turn not open yet, is pending: not ended.
   const accepted = kickoffs.filter((submission) => submission.dispatchState === 'accepted')
   const inFlight = kickoffs.some((submission) =>

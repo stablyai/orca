@@ -1,5 +1,6 @@
 import type { NativeChatMessage } from '../../native-chat-types'
 import { isQuietBotResult } from '../../../bot-quiet-result'
+import { withoutNativeChatNarration } from '../row-content/native-chat-narration'
 import { nativeChatBotMessageCardOf } from '../../bot-cards/native-chat-bot-card-kind'
 
 // The orca and gh invocations that post where someone else reads them.
@@ -16,7 +17,7 @@ function toolCommand(input: unknown): string {
 function rowSays(message: NativeChatMessage): boolean {
   return (
     message.role === 'assistant' &&
-    message.blocks.some(
+    withoutNativeChatNarration(message.blocks).some(
       (block) =>
         block.type === 'image-ref' ||
         (block.type === 'text' && block.text.trim() && !isQuietBotResult(block.text))
