@@ -2,6 +2,7 @@ import { dirname, join } from 'node:path'
 import { detectInstalledAgentsWithShellPathHydration } from '../../../preflight/installed-agent-detection'
 import { listManagedSkillInstalls } from '../../../skills/transaction-state/skill-install-provenance'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
+import { recheckHeldWslDistros } from '../../../wsl/filesystem/wsl-stopped-distro-hold'
 import {
   assertWindowsOwnsWslSkill,
   settleSkillReceiptsWithHosts
@@ -78,6 +79,9 @@ export class RuntimeSkillInstallQueries extends RuntimeSkillInstallCommands {
       throw new Error(SKILL_SSH_UNAVAILABLE)
     }
     await this.host.skillTransactionRecovery
+    // A person opened Manage installs or Share: see a distro started outside Orca. One running list,
+    // and only while a "stopped" answer is held; it starts nothing.
+    await recheckHeldWslDistros()
     await settleSkillReceiptsWithHosts(
       join(this.userDataPath(), 'skill-installs'),
       this.host.getSettings()
