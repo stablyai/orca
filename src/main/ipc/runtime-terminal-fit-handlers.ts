@@ -1,5 +1,5 @@
-import { TERMINAL_FIT_RESTORE_DEADLINE_MS } from '../../shared/terminal/viewport/terminal-fit-restore-deadline'
-import type { RuntimeTerminalDriverState } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { TERMINAL_FIT_RESTORE_DEADLINE_MS } from '#shared/terminal/viewport/terminal-fit-restore-deadline'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {

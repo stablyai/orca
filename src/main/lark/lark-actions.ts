@@ -1,10 +1,10 @@
 // LocalChatActions adapter for Feishu / Lark: places, capabilities, find, and verb dispatch.
-import { botLarkApps, type Bot } from '../../shared/bot-types'
+import { botLarkApps, type Bot } from '#shared/bot-types'
 import type {
   BotConnectorWorkspace,
   LocalChatConnectorState
-} from '../../shared/bots/connectors/bot-connectors-view'
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
+} from '#shared/bots/connectors/bot-connectors-view'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
 import type { LocalChatActionRuntime, LocalChatActions } from '../local-connectors/chat-actions'
 import { localLinksState } from '../local-connectors/local-links-state'
 import { larkProblem } from './lark-app-runtime-states'

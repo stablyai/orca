@@ -47,6 +47,7 @@ import {
   type ComposerTrayProps
 } from './composer/menus/use-mobile-native-chat-composer-tray'
 import { MobileNativeChatScrollRootsBoundary } from './transcript/viewport/MobileNativeChatScrollRootsBoundary'
+import { useMobileNativeChatUnderfill } from './transcript/ingestion/use-mobile-native-chat-underfill'
 import { MobileNativeChatRowList } from './transcript/MobileNativeChatRowList'
 import { useMobileNativeChatRowRenderer } from './transcript/projection/use-mobile-native-chat-row-renderer'
 import { MobileNativeChatOpenFileContext } from './links/mobile-native-chat-open-file-context'
@@ -291,7 +292,14 @@ export function MobileNativeChatView({
     loadEarlier,
     tail
   })
-  const header = mobileNativeChatListHeader(hasMore, olderPages, loadEarlier, styles, t)
+  const underfill = useMobileNativeChatUnderfill({
+    scopeKey: sendSurfaceId,
+    foldedPartialTurnKey: turns.foldedPartialTurnKey,
+    oldestItemId: turnJournal?.items[0]?.itemId,
+    loadEarlier: loadEarlierNearTop && onLoadEarlier
+  })
+  const headerHasMore = hasMore && !(underfill.stopped && olderPages === 'idle')
+  const header = mobileNativeChatListHeader(headerHasMore, olderPages, loadEarlier, styles, t)
   // Changing text size, face or spacing relays out every row, so preserve the page’s reading anchor.
   const layoutKey = `${fontScale}:${font}:${lineSpacing}`
   const footer = mobileNativeChatListFooter({
@@ -394,6 +402,7 @@ export function MobileNativeChatView({
                       {...list}
                       {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey }}
                       {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
+                      onUnderfilled={underfill.fill}
                       {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
                       {...{ itemJump, pinchGesture, promptCardState }}
                     />
