@@ -22511,7 +22511,7 @@
         "usageLimitWindowWeekly": "semanal",
         "usageLimitWindowWeeklyModel": "semanal del modelo",
         "usageLimitWindowCredits": "de uso adicional",
-        "usageLimitResetsAt": "Se restablece a las {{when}}.",
+        "usageLimitResetsAt": "Se restablece: {{when}}.",
         "usageLimitSendAfterReset": "Envía un mensaje cuando se restablezca para continuar.",
         "previousExitUnverifiable": "No se pudo detener la ejecución anterior de {{agent}}.",
         "sessionNotRestored": "{{agent}} no pudo reabrir su sesión anterior, así que este chat continúa en una nueva. {{agent}} no recuerda los mensajes anteriores.",
@@ -23936,7 +23936,7 @@
         "handOff": "Delegar a agente",
         "more": "Más acciones",
         "statusUnknown": "Hora de restablecimiento desconocida.",
-        "statusCanContinueAtAuto": "Puedes continuar a partir de {{time}}. Orca continuará este chat a partir de {{autoTime}}.",
+        "statusCanContinueAtAuto": "Puedes continuar a partir de {{time}}. Orca continuará este chat automáticamente: {{autoTime}}.",
         "statusCanContinueAtNoAuto": "Puedes continuar a partir de {{time}}. Orca no continuará este chat automáticamente.",
         "statusCanContinueAt": "Puedes continuar a partir de {{time}}.",
         "srSummary": "{{sentence}} {{status}}",
@@ -23960,21 +23960,21 @@
         "dontAutoContinue": "No continuar automáticamente",
         "accountOutOfQuotaAuto": "{{account}} no tiene cuota hasta {{time}} · Continuación automática: {{autoTime}}",
         "unnamedAccountOutOfQuotaAuto": "Esa cuenta no tiene cuota hasta {{time}} · Continuación automática: {{autoTime}}",
-        "statusUnknownAuto": "Se desconoce la hora de restablecimiento. Continuación automática de este chat por Orca: {{time}}.",
+        "statusUnknownAuto": "Se desconoce la hora de restablecimiento. Orca continuará este chat automáticamente: {{time}}.",
         "statusHasUsageAutoScheduled": "{{agent}} vuelve a tener cuota de uso. La continuación automática está programada. Abre «Más acciones» para cancelarla.",
         "statusCanContinueNowAutoScheduled": "{{agent}} puede continuar ahora. La continuación automática está programada. Abre «Más acciones» para cancelarla.",
-        "statusAccountOutOfQuotaAuto": "{{account}} no tiene cuota hasta {{time}}. Continuación automática de este chat por Orca: {{autoTime}}.",
-        "statusUnnamedAccountOutOfQuotaAuto": "Esa cuenta no tiene cuota hasta {{time}}. Continuación automática de este chat por Orca: {{autoTime}}.",
+        "statusAccountOutOfQuotaAuto": "{{account}} no tiene cuota hasta {{time}}. Orca continuará este chat automáticamente: {{autoTime}}.",
+        "statusUnnamedAccountOutOfQuotaAuto": "Esa cuenta no tiene cuota hasta {{time}}. Orca continuará este chat automáticamente: {{autoTime}}.",
         "continueAutomatically": "Continuar automáticamente",
         "switchingAutomatically": "Cambiando de cuenta automáticamente",
-        "continuesAt": "Continúa a las {{time}}",
+        "continuesAt": "Continúa: {{time}}",
         "switchAccountsAutomatically": "Cambiar de cuenta automáticamente",
         "resumeOnReset": "Reanudar cuando se reinicie el uso",
         "resumeOnResetAt": "Reanudar cuando se reinicie el uso ({{time}})"
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "No se pudo cancelar la continuación automática. Inténtalo de nuevo.",
-        "scheduled": "Orca continuará este chat a las {{time}}.",
+        "scheduled": "Orca continuará este chat automáticamente: {{time}}.",
         "resumeFailed": "No se pudo volver a activar la continuación automática. Inténtalo de nuevo."
       },
       "botRequest": {
@@ -24134,7 +24134,7 @@
       },
       "ciResultLine": {
         "failingLead": "CI fallando en",
-        "greenLead": "CI correcto en",
+        "greenLead": "CI en verde en",
         "at": "en",
         "hide": "No mostrar líneas de resultado de CI",
         "hidden": "Orca ya no mostrará líneas de resultado de CI"
@@ -24150,7 +24150,7 @@
       "splitRight": "Dividir a la derecha",
       "splitDown": "Dividir hacia abajo",
       "sideChat": {
-        "description": "Haz una pregunta aparte en una rama junto a este chat",
+        "description": "Hacer una pregunta aparte en una rama junto a este chat",
         "argumentHint": "<pregunta>",
         "pill": "Chat lateral",
         "placeholder": "Haz una pregunta aparte",
@@ -24245,7 +24245,7 @@
         "someMemberAccess": "Alguien de «Quién puede preguntar» envió esto cuando se ejecutó.",
         "otherAccess": "No está en «Quién puede preguntar» o se desconoce su acceso.",
         "ownerAccess": "Del propietario del bot.",
-        "sampleCall": "Llamada de prueba",
+        "sampleCall": "Llamada de muestra",
         "firstCall": "Primera llamada",
         "webhookCall": "Llamada al webhook",
         "openOnGitHub": "Abrir en GitHub",
@@ -24586,7 +24586,7 @@
         "signingSecret": "Secreto de firma",
         "addSecret": "Agregar…",
         "noSecret": "Ninguno",
-        "sampleCall": "Llamada de ejemplo",
+        "sampleCall": "Llamada de muestra",
         "sampleNote": "Inicia una ejecución real",
         "send": "Enviar"
       },
@@ -34135,16 +34135,16 @@
       "projectSection": "Proyecto"
     },
     "usageLimit": {
-      "continuesAt": "Continúa a las {{time}}",
+      "continuesAt": "Continúa: {{time}}",
       "continuesShort": "Continúa {{time}}",
       "reachedTitle": "Límite de uso alcanzado",
       "resumesDetail": "Se reanuda: {{time}}",
       "resetsDetail": "Se restablece: {{time}}",
-      "continuesTip": "Continúa automáticamente a las {{time}}",
-      "hitLimit": "Límite alcanzado · se restablece a las {{time}}",
+      "continuesTip": "Continúa automáticamente: {{time}}",
+      "hitLimit": "Límite alcanzado · se restablece: {{time}}",
       "hitShort": "Límite alcanzado",
       "stoppedCount": "Detenidos: {{count}}",
-      "hitTip": "{{agent}} alcanzó su límite de uso · se restablece a las {{time}}"
+      "hitTip": "{{agent}} alcanzó su límite de uso · se restablece: {{time}}"
     },
     "section": {
       "scrollLeft": "Desplazar a la izquierda · {{amount}} ocultos",
@@ -36284,7 +36284,7 @@
       "muteCount": "Silenciar notificaciones ({{count}})",
       "unmuteCount": "Reactivar notificaciones ({{count}})"
     },
-    "sideChats": "Chats secundarios",
+    "sideChats": "Chats laterales",
     "imessage": {
       "description": "Chatea mediante iMessage en un Mac.",
       "name": "iMessage",
