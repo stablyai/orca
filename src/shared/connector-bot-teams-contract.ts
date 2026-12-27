@@ -51,6 +51,24 @@ export const ConnectorBotTeamsSetupResponse = lazyZodSchema(() =>
 )
 export type ConnectorBotTeamsSetupResponse = z.infer<typeof ConnectorBotTeamsSetupResponse>
 
+export const ConnectorBotTeamsFileResponse = lazyZodSchema(() =>
+  z.object({ zip: z.string().base64().min(1) })
+)
+
+/** `current`: whether Teams shows the bot's name of today; null while nobody can say. */
+export const ConnectorBotTeamsNameResponse = lazyZodSchema(() =>
+  z.object({ current: z.boolean().nullable() })
+)
+
+// One person this build can't read is skipped alone.
+export const ConnectorBotTeamsPeopleResponse = lazyZodSchema(() =>
+  z.object({
+    people: salvagingArray(z.object({ id: TeamsId, name: z.string(), detail: z.string() })),
+    complete: z.boolean()
+  })
+)
+export type ConnectorBotTeamsPeopleResponse = z.infer<typeof ConnectorBotTeamsPeopleResponse>
+
 // Any success means it was removed: a 204, or an answer this build can't read, only names no page.
 export const ConnectorBotTeamsRemoveResponse = lazyZodSchema(() =>
   z.object({ adminUrl: z.string().url().optional().catch(undefined) }).catch({})

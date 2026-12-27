@@ -520,6 +520,140 @@ describe('a Teams setup’s sign-in', () => {
   })
 })
 
+describe('what the screens for Teams ask', () => {
+  const people = [{ id: guid(8), name: 'Mia Lind', detail: 'mia@acme.example' }]
+  const at = (what: string) => `${STATE_PATH}/${ACME}/${what}`
+  const asks = [
+    ['file', {}, { zip: 'UEsDBA==' }, undefined],
+    ['name', {}, { current: false }, undefined],
+    ['people', { query: 'mia' }, { people, complete: true }, { q: 'mia' }]
+  ] as const
+  const ask = (what: string, params: object = {}) =>
+    call(`bots.teams.${what}`, { botId: 'scout', companyId: ACME, ...params })
+
+  it.each(asks)(
+    'gets the %s of one company, and saves nothing of it',
+    async (what, params, body, said) => {
+      fake.features = ['teams']
+      fake.forced.set(at(what), { status: 200, body })
+      const before = JSON.stringify(bot)
+      expect(await ask(what, params)).toEqual({ ok: true, value: body })
+      expect(fake.requestsTo(at(what)).map((request) => request.body ?? undefined)).toEqual([said])
+      fake.forced.set(at(what), { status: 409, body: { error: 'not_ready' } })
+      expect(await ask(what, params)).toEqual({ ok: false, error: 'not_ready' })
+      // A cloud from before this has no such address.
+      fake.forced.set(at(what), { status: 404, body: '' })
+      expect(await ask(what, params)).toMatchObject({ ok: false })
+      expect(JSON.stringify(bot)).toBe(before)
+    }
+  )
+
+  it('asks nothing where Teams is off, and nothing for a company that is no id', async () => {
+    fake.features = ['slack.teams']
+    for (const [what, params] of asks) {
+      expect(await ask(what, params)).toEqual({ ok: false, error: 'teams_off' })
+      expect(() => ask(what, { ...params, companyId: '../../slack' })).toThrow()
+    }
+    expect(await call('bots.teams.linkMe', { pressed: 'sealed' })).toEqual({
+      ok: false,
+      error: 'teams_off'
+    })
+    expect(teamsRequests()).toBe(0)
+  })
+
+  it('skips a person it can’t read alone', async () => {
+    fake.features = ['teams']
+    const body = {
+      people: [{ id: 'someone', name: 'Ivo', detail: '' }, ...people],
+      complete: false
+    }
+    fake.forced.set(at('people'), { status: 200, body })
+    expect(await ask('people', { query: '' })).toEqual({
+      ok: true,
+      value: { people, complete: false }
+    })
+  })
+
+  it('links who pressed “It’s me”, and makes no assistant', async () => {
+    fake.features = ['teams']
+    const start = `${CONNECTOR_PATHS.teams}/connect`
+    const authorizeUrl = 'https://sign-in.example/start'
+    const linked = { identity: { userId: guid(7), name: '', handle: '' }, install: 'none' }
+    fake.forced.set(start, { status: 200, body: { authorizeUrl } })
+    fake.forced.set(`${start}/redeem`, { status: 200, body: linked })
+    const before = JSON.stringify(bot)
+    expect(
+      await call('bots.teams.linkMe', { pressed: 'sealed', returnTo: 'client' })
+    ).toMatchObject({ ok: true, value: { authorizeUrl } })
+    expect(fake.requestsTo(start).map(({ body }) => body)).toEqual([{ v: 1, pressed: 'sealed' }])
+    const redeem = () => call('bots.connect.redeem', { source: 'teams', result: 'r'.repeat(43) })
+    expect(await redeem()).toEqual({ ok: true, value: linked })
+    expect(await redeem()).toEqual({ ok: false, error: 'expired' })
+    expect(JSON.stringify(bot)).toBe(before)
+
+    fake.forced.set(start, { status: 409, body: { error: 'expired' } })
+    expect(await call('bots.teams.linkMe', { pressed: 'used' })).toEqual({
+      ok: false,
+      error: 'expired'
+    })
+  })
+})
+
+describe('the company’s name', () => {
+  const SETUP = `${STATE_PATH}/setup`
+  const REDEEM = `${CONNECTOR_PATHS.teams}/connect/redeem`
+  const signIn = async (domain: string | undefined, since: number, id = ACME) => {
+    fake.features = ['teams']
+    fake.forced.set(SETUP, {
+      status: 200,
+      body: { authorizeUrl: 'https://sign-in.example/start', expiresAt: 9 }
+    })
+    fake.forced.set(REDEEM, {
+      status: 200,
+      body: {
+        identity: { userId: guid(7), name: '', handle: '' },
+        install: 'installed',
+        workspace: { id, name: '', urlKey: '', domain },
+        teamsSetup: { botId: 'scout', company: company(ACME, 'making', since) }
+      }
+    })
+    await call('bots.teams.setUp', { botId: 'scout', returnTo: 'client' })
+    return call('bots.connect.redeem', { source: 'teams', result: 'r'.repeat(43) })
+  }
+  const saved = () => savedBot({ ...bot }).teamsCompanies
+
+  it('is kept on this computer from the one answer that says it, also over later states', async () => {
+    expect(await signIn('acme.example', 5)).toMatchObject({ ok: true })
+    expect(saved()).toMatchObject([{ ...company(ACME, 'making', 5), domain: 'acme.example' }])
+    answerState(company(ACME, 'review', 6))
+    await readState()
+    expect(saved()).toMatchObject([{ ...company(ACME, 'review', 6), domain: 'acme.example' }])
+    // A guest signs in again, of whom the cloud says none.
+    await signIn(undefined, 7)
+    expect(saved()).toMatchObject([{ since: 7, domain: 'acme.example' }])
+    // The state is known already or older; the name is new.
+    await signIn('acme-group.example', 6)
+    expect(saved()).toMatchObject([{ since: 7, domain: 'acme-group.example' }])
+    // The cloud is never told it.
+    expect(JSON.stringify(fake.hellos)).not.toContain('.example')
+  })
+
+  it('is never another company’s, and goes with a disconnect that came in between', async () => {
+    await signIn('globex.example', 5, GLOBEX)
+    expect(saved()).toEqual([expect.not.objectContaining({ domain: expect.anything() })])
+    fake.holdAfter.add(REDEEM)
+    const late = signIn('acme.example', 6)
+    await vi.waitFor(() => expect(fake.requestsTo(REDEEM)).toHaveLength(2))
+    fake.forced.set(`${STATE_PATH}/${ACME}`, { status: 204, body: null })
+    expect(await call('bots.teams.disconnect', { botId: 'scout', companyId: ACME })).toMatchObject({
+      ok: true
+    })
+    fake.release(REDEEM)
+    await late
+    expect(bot.teamsCompanies ?? []).toEqual([])
+  })
+})
+
 describe('the limits of a report', () => {
   const people = (
     source: string,

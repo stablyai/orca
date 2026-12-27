@@ -135,7 +135,10 @@ const BotTeamsCompanySchema = lazyZodSchema(() =>
     companyId: TeamsId,
     state: z.enum(BOT_TEAMS_STATES).catch('unknown'),
     /** When it got to this state, on the cloud's clock. */
-    since: z.number().int().nonnegative().catch(0)
+    since: z.number().int().nonnegative().catch(0),
+    /** What the company is called here. The cloud says it once, when somebody of the company signs in, and
+     *  keeps it nowhere. */
+    domain: z.string().min(1).max(253).optional().catch(undefined)
   })
 )
 

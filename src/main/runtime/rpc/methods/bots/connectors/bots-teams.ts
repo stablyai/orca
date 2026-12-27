@@ -11,6 +11,8 @@ import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-cont
 import {
   BotTeamsBot,
   BotTeamsCompany,
+  BotTeamsLinkMe,
+  BotTeamsPeople,
   BotTeamsSetUp
 } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { BotsCloudClient } from '../../../../../connector-cloud/bots-cloud-client'
@@ -65,9 +67,22 @@ export const teamsRedeem = (
   redeemConnect: async (source, result) =>
     startedByOther()
       ? CHANGED
-      : withTeams(context, async (client) =>
-          startedByOther() ? CHANGED : client.redeemConnect(source, result)
-        )
+      : withTeams(context, async (client, accountChanged) => {
+          if (startedByOther()) {
+            return CHANGED
+          }
+          const asked = teamsDisconnects()
+          const redeemed = await client.redeemConnect(source, result)
+          const { teamsSetup, workspace } = (redeemed.ok && redeemed.value) || {}
+          if (teamsSetup) {
+            // The one time the cloud names the company. Unsaved, the setup still goes on.
+            const { botId, company } = teamsSetup
+            const { domain } = workspace?.id === company.companyId ? workspace : {}
+            const change = { seen: [company], asked, domain }
+            await recordTeams(context.runtime, botId, change, accountChanged)
+          }
+          return redeemed
+        })
 })
 
 const notSaved = (accountChanged: () => boolean) => ({
@@ -103,6 +118,7 @@ export const BOT_TEAMS_METHODS = [
     name: 'bots.teams.setUp',
     permission: 'accounts-admin',
     share: 'not-shared',
+    // A teammate can't start the setup yet.
     callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotTeamsSetUp,
     // Waited for, cancelled and (without a loopback) redeemed as any trip, through `bots.connect.*`.
@@ -165,5 +181,54 @@ export const BOT_TEAMS_METHODS = [
         }
       )
     }
+  }),
+  defineMethod({
+    name: 'bots.teams.file',
+    permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: BotTeamsCompany,
+    handler: ({ botId, companyId }, context) =>
+      withTeams(context, (client) => client.teamsFile(botId, companyId))
+  }),
+  defineMethod({
+    name: 'bots.teams.name',
+    permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: BotTeamsCompany,
+    handler: ({ botId, companyId }, context) =>
+      withTeams(context, (client) => client.teamsName(botId, companyId))
+  }),
+  defineMethod({
+    name: 'bots.teams.people',
+    permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: BotTeamsPeople,
+    handler: ({ botId, companyId, query }, context) =>
+      withTeams(context, (client) => client.teamsPeople(botId, companyId, query))
+  }),
+  // "It's me": links the person who pressed it in Teams to this Orca's own account.
+  defineMethod({
+    name: 'bots.teams.linkMe',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
+    params: BotTeamsLinkMe,
+    handler: ({ pressed, returnTo, clientLoopback }, context) =>
+      withTeams(context, (client, accountChanged) =>
+        startConnectorTrip(
+          'teams',
+          {
+            ...teamsRedeem(context, accountChanged),
+            startConnect: async (_source, options) => {
+              const started = await client.linkTeamsPerson(pressed, options)
+              return accountChanged() ? CHANGED : started
+            }
+          },
+          { switchAccount: false, returnTo, clientLoopback }
+        )
+      )
   })
 ]

@@ -245,6 +245,24 @@ it('holds a teammate’s Slack member lookup to the shared agent’s own Slack w
   }
 })
 
+it('gives a teammate the shared agent’s Teams, but not its setup, on the agent’s own computer', async () => {
+  const companyId = '11111111-0000-4000-8000-000000000000'
+  const handled = vi.spyOn(runtime, 'getConnectorCloud').mockReturnValue(null)
+  const named = { botId: AGENT.id, companyId, query: '' }
+  for (const method of ['state', 'disconnect', 'file', 'name', 'people']) {
+    expect([method, await refusalOf(`bots.teams.${method}`, named)]).toEqual([method, null])
+    expect([
+      method,
+      await refusalOf(`bots.teams.${method}`, { ...named, botId: 'owners-other' })
+    ]).toEqual([method, 'refused'])
+  }
+  handled.mockClear()
+  // Called straight, whatever a screen hides.
+  expect(await refusalOf('bots.teams.setUp', { botId: AGENT.id })).toBe('refused')
+  expect(await refusalOf('bots.teams.linkMe', { pressed: 'sealed' })).toBe('refused')
+  expect(handled).not.toHaveBeenCalled()
+})
+
 it('refuses a teammate’s bots.update changes to Who can ask removals, mirrors, or connector bindings', async () => {
   const updateSpy = vi.spyOn(runtime.bots, 'update')
   const forbidden: Record<string, unknown>[] = [
