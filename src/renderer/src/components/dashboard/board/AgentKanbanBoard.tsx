@@ -26,6 +26,8 @@ import {
 } from './agent-board-filtering'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import './agent-board-transitions.css'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AgentSubjectReadIntent } from '@/attention/agent-subject-read-actions'
@@ -103,6 +105,9 @@ function KanbanColumn({
   )
 }
 
+const savedDashboardFilters = (settings: AppState['settings']): DashboardFilters =>
+  settings?.agentDashboardFilters ?? EMPTY_DASHBOARD_FILTERS
+
 type AgentKanbanBoardProps = {
   snapshot: DashboardSnapshot
   /** Fill the pop-out window or the in-window drawer’s host. */
@@ -140,18 +145,32 @@ export function AgentKanbanBoard({
   const [query, setQuery] = useState('')
   const searchInputRef = useRef<HTMLInputElement>(null)
   // Saved with the board settings, so both hosts and the next launch share them.
-  const savedFilters = useAppStoreKey(
-    'settings',
-    (settings) => settings?.agentDashboardFilters ?? EMPTY_DASHBOARD_FILTERS
-  )
-  // Shown until its save lands, so a quick second pick builds on the first.
-  const [pendingFilters, setPendingFilters] = useState<DashboardFilters | null>(null)
-  const chosenFilters = pendingFilters ?? savedFilters
+  const savedFilters = useAppStoreKey('settings', savedDashboardFilters)
+  // A pick shows until the saved value changes after its write; an overlapping save can skip that publish.
+  const [pick, setPick] = useState<{
+    filters: DashboardFilters
+    savedAtWrite?: DashboardFilters
+  } | null>(null)
+  const pickIsCurrent =
+    pick !== null && (pick.savedAtWrite === undefined || pick.savedAtWrite === savedFilters)
+  const chosenFilters = pickIsCurrent ? pick.filters : savedFilters
   const saveFilters = (next: DashboardFilters): void => {
-    setPendingFilters(next)
-    void appStoreActions
-      .updateSettings({ agentDashboardFilters: next })
-      .finally(() => setPendingFilters((current) => (current === next ? null : current)))
+    setPick({ filters: next })
+    appStoreActions.updateSettingsOrThrow({ agentDashboardFilters: next }).then(
+      () =>
+        setPick((current) =>
+          current?.filters === next
+            ? {
+                filters: next,
+                savedAtWrite: savedDashboardFilters(useAppStore.getState().settings)
+              }
+            : current
+        ),
+      (error) => {
+        console.error('Failed to save dashboard filters:', error)
+        setPick((current) => (current?.filters === next ? null : current))
+      }
+    )
   }
   const filters = useMemo(
     () => availableDashboardFilters(chosenFilters, snapshot.filterOptions),
