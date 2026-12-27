@@ -1,0 +1,47 @@
+# SCRATCH, never merged
+name: scratch failed start
+on:
+  push:
+    branches: [nwparker/scratch-failed-start-proof]
+permissions:
+  contents: read
+jobs:
+  proof:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04, windows-2022]
+        build: [banner]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      PROOF_HEAD: d349402f806ab569c04976c5165f82cf5fc54a0b
+      VITE_EXPOSE_STORE: 'true'
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential python3 xvfb openbox
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+      - run: pnpm run build:electron-vite:parallel --mode e2e
+      - run: pnpm run build:cli
+      - run: |
+          pnpm run ensure:electron-runtime
+          RUN="pnpm exec playwright test tests/e2e/desktop/failed-start/failed-start.spec.ts --config tests/playwright.config.ts --project electron-headless --workers=1 --reporter=list"
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run --auto-servernum env SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 $RUN; else env SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 $RUN; fi
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: proof-${{ matrix.os }}-${{ matrix.build }}
+          path: |
+            proof/
+            test-results/
+          retention-days: 30
