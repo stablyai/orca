@@ -1,8 +1,8 @@
 // The capsule's file: bounded reads, and durable replace-on-write so a crash leaves the old or the new file.
 
 import { rm } from 'node:fs/promises'
-import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
-import { stringifyJsonWithinByteLimit } from '../../../../shared/json-stream/node-bounded-json-stringify'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { stringifyJsonWithinByteLimit } from '#shared/json-stream/node-bounded-json-stringify'
 import {
   durableWriteTempPath,
   removeStaleDurableWriteTempFiles,
@@ -10,7 +10,7 @@ import {
   writeTempFileDurable
 } from '../../../filesystem/durable-file-write'
 import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
-import { storedAgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import { storedAgentSessionResumeMarker } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   normalizeState,
   parseState,

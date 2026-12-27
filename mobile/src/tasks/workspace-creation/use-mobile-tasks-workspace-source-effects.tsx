@@ -1,35 +1,12 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { legacyBaseRefSearchResult } from '../../../../src/shared/worktree/base-refs/base-ref-search-result'
-import type { WorkspaceCreateProjectionModel } from '../project-board/use-mobile-tasks-workspace-create-projection'
+import type { WorkspaceCreationForm } from './use-workspace-creation'
 import type { SparsePreset } from '../../../../src/shared/worktree/create-types'
 import { useEffect } from 'react'
 import { repoSparsePresetListRead } from '../../new-workspace/creation/mobile-workspace-source-operations'
 import { repoBaseRefSearchRead } from '../../source-control/branches/mobile-repo-base-ref-operations'
 
-export type WorkspaceSourceEffectsInput = Pick<
-  WorkspaceCreateProjectionModel,
-  | 'client'
-  | 'setWorkspaceBaseBranchError'
-  | 'setWorkspaceBaseBranchLoading'
-  | 'setWorkspaceBaseBranchResults'
-  | 'setWorkspaceSparseDraft'
-  | 'setWorkspaceSparsePresetId'
-  | 'setWorkspaceSparsePresets'
-  | 'setWorkspaceSparsePresetsError'
-  | 'setWorkspaceSparsePresetsLoaded'
-  | 'setWorkspaceSparsePresetsLoading'
-  | 'showWorkspaceBaseBranchPicker'
-  | 'tasksSupported'
-  | 'workspaceBaseBranchQuery'
-  | 'workspaceCreateDraft'
-  | 'workspaceCreateTargetRepo'
-  | 'workspaceSparseCheckoutAvailable'
-  | 'workspaceSparseReloadKey'
->
-
-export function useMobileTasksWorkspaceSourceEffects<Model extends WorkspaceSourceEffectsInput>(
-  model: Model
-): Model {
+export function useMobileTasksWorkspaceSourceEffects(model: WorkspaceCreationForm): void {
   const {
     client,
     setWorkspaceBaseBranchError,
@@ -185,5 +162,4 @@ export function useMobileTasksWorkspaceSourceEffects<Model extends WorkspaceSour
     workspaceCreateDraft,
     workspaceCreateTargetRepo
   ])
-  return model
 }

@@ -167,7 +167,7 @@ it.skipIf(process.platform === 'win32')(
     const { host } = removalHost(repoPath)
     vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
     try {
-      for (const checkoutRootId of ['1:2:3', undefined]) {
+      for (const checkoutRootId of ['1:2', undefined]) {
         const job = interruptedLocalWorktreeRemovalJob(
           { ...record, checkoutRootId },
           host,
@@ -181,7 +181,7 @@ it.skipIf(process.platform === 'win32')(
       expect(await readFile(file, 'utf8')).toBe('replacement')
       await unlink(file)
       const retry = interruptedLocalWorktreeRemovalJob(
-        { ...record, checkoutRootId: '1:2:3' },
+        { ...record, checkoutRootId: '1:2' },
         host,
         'retry'
       )

@@ -53,17 +53,21 @@ function startOrca(history: RunHistory) {
     getTerminalHandleForPaneKey: () => 'term-1',
     canOpenRunTerminals: () => graphAvailable,
     readTerminal: async () => ({ tail: idle ? ['DONE', '$ '] : ['working'] }),
-    waitForTerminal: (_handle, options) => {
-      if (!graphAvailable) {
-        return Promise.reject(new Error('runtime_unavailable'))
+    parts: {
+      input: {
+        waitForTerminal: (_handle, options) => {
+          if (!graphAvailable) {
+            return Promise.reject(new Error('runtime_unavailable'))
+          }
+          if (idle) {
+            return Promise.resolve({ satisfied: true })
+          }
+          return new Promise((_resolve, reject) => {
+            pendingWaits.push(reject)
+            options?.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
+          })
+        }
       }
-      if (idle) {
-        return Promise.resolve({ satisfied: true })
-      }
-      return new Promise((_resolve, reject) => {
-        pendingWaits.push(reject)
-        options?.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
-      })
     }
   }
   const watcher = new AutomationRunCompletionWatcher({

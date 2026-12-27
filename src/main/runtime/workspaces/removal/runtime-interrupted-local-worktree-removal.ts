@@ -19,7 +19,7 @@ import {
 } from '../../../filesystem/host-tree-removal'
 import type { InterruptedWorktreeRemovalHost } from './interrupted-worktree-removal-host'
 import { listVisibleWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
-import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { getWorktreeRemovalGitOptions } from '../../../workspaces/removal/worktree-removal-git-options'
 import {
   assertRegisteredCheckoutUnchanged,
   findRegisteredDeletableWorktree,
@@ -137,7 +137,7 @@ async function finishInterruptedLocalWorktreeRemoval(
     import('./runtime-local-worktree-removal-finish')
   ])
   const localOptions = {
-    ...getLocalProjectWorktreeGitOptions(store, repo),
+    ...getWorktreeRemovalGitOptions(store, repo, record.worktreePath),
     ...(record.checkoutRootId ? { checkoutRootId: record.checkoutRootId } : {})
   }
   const finishArgs: RuntimeLocalWorktreeRemovalFinishArgs = {

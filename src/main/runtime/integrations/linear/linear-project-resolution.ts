@@ -1,13 +1,13 @@
-import { isLinearUuid } from '../../../../shared/linear/uuid'
+import { isLinearUuid } from '#shared/linear/uuid'
 import { linearError } from '../../../linear/issues/context/linear-access-errors'
-import { LINEAR_SEARCH_MAX_LIMIT } from '../../../../shared/linear/agent-access'
+import { LINEAR_SEARCH_MAX_LIMIT } from '#shared/linear/agent-access'
 import {
   getProject as getLinearProject,
   listProjectsByExactName as listLinearProjectsByExactName,
   listProjects as listLinearProjects
 } from '../../../linear/projects/linear-project-queries'
 import { listProjectTeams as listLinearProjectTeams } from '../../../linear/projects/linear-project-team-queries'
-import type { LinearProjectSummary } from '../../../../shared/linear/project-types'
+import type { LinearProjectSummary } from '#shared/linear/project-types'
 import { mapLinearReadFailure } from './linear-read-failure'
 
 export async function resolveLinearCreateProject(

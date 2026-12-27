@@ -346,10 +346,10 @@ export async function removeHostEmptyDirectory(targetPath: string): Promise<void
 
 type FinderRoot = Awaited<ReturnType<typeof lstatBigInt>>
 
-// Resumed deletes can outlive an inode. Only pin real directories with a creation timestamp.
+// Device numbers can change across boots. Pair the inode with its creation time for retries.
 function finderRootId(root: FinderRoot | null): string | undefined {
   return root?.isDirectory() && root.dev > 0n && root.ino > 0n && root.birthtimeNs > 0n
-    ? `${root.dev}:${root.ino}:${root.birthtimeNs}`
+    ? `${root.ino}:${root.birthtimeNs}`
     : undefined
 }
 

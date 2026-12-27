@@ -3,7 +3,7 @@
 import {
   AGENT_SHARE_CLOUD_REASONS,
   type AgentShareFailure
-} from '../../shared/telemetry/schemas/telemetry-agent-share-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-agent-share-event-schemas'
 import type { ConnectorFailure } from '../connector-cloud/connector-cloud-request'
 import { track } from './client'
 

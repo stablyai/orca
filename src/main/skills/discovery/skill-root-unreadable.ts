@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 /** A root that exists but cannot be read holds unknown skills, not none. */
 export class SkillRootUnreadableError extends Error {

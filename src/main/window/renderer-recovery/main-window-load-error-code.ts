@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Record only the ERR_* code: Electron error messages embed private install URLs.
 export function mainWindowLoadErrorCode(error: unknown): string {

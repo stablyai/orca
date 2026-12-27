@@ -120,9 +120,11 @@ export async function registeredRemovalCheckout(
   },
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo | undefined> {
-  return (await listVisibleWorktreeGraphSharedStrict(record.repoPath, options)).find((worktree) =>
-    areWorktreePathsEqual(worktree.path, record.worktreePath)
-  )
+  const worktrees = await listVisibleWorktreeGraphSharedStrict(record.repoPath, {
+    ...options,
+    keepDistrosStopped: true
+  })
+  return worktrees.find((worktree) => areWorktreePathsEqual(worktree.path, record.worktreePath))
 }
 
 export function recordedAdminPath(worktreePath: string, gitdir: string): string {

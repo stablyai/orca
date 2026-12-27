@@ -27,6 +27,8 @@ import {
   formatWorktreeRemovalError,
   isOrphanedWorktreeError
 } from '../../../workspaces/paths/worktree-logic'
+import { resolveWorktreeRemovalMetadata } from '../../../workspaces/removal/worktree-removal-repo-owner'
+import { leftoverCheckoutRefusal } from '../../../workspaces/removal/leftover-checkout-refusal'
 import { cleanupLocalOrphanedWorktreeDirectory } from '../../../workspaces/removal/local-orphaned-worktree-cleanup'
 import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import {
@@ -140,6 +142,18 @@ async function runFinishRuntimeLocalWorktreeRemoval(
       if (error instanceof CheckoutIdentityRefusal || native) {
         throw error
       }
+      const leftoverRefusal = args.force
+        ? null
+        : leftoverCheckoutRefusal(
+            canonicalPath,
+            localOptions,
+            resolveWorktreeRemovalMetadata(
+              args.store,
+              repo.id,
+              args.target.id,
+              getRepoExecutionHostId(repo)
+            )
+          )
       let trashed = false
       const onTrashed = (trashPath: string) => {
         trashed = true
@@ -155,6 +169,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
       const recovered = await recoverPartialLocalWorktreeRemoval({
         error,
         force: args.force,
+        leftoverRefusal,
         canonicalWorktreePath: canonicalPath,
         repoPath: repo.path,
         localWorktreeGitOptions: localOptions,
@@ -179,6 +194,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
           repo.path,
           canonicalPath,
           localOptions,
+          leftoverRefusal,
           args.closeWatchers,
           checkoutDeleteSignal,
           markerOptions,
