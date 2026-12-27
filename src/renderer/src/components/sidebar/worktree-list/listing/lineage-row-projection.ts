@@ -7,6 +7,8 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isPinnedWorktreeRow, workspaceRowIdentity } from './renderable-rows'
+import { compactTreeSlots } from './compact-tree-slots'
+import { TREE_ROW_GAP } from '../viewport/virtual-rows'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import {
   getFolderWorkspaceRowGeometry,
@@ -58,6 +60,24 @@ const COMPACT_GUIDE_SHIFT = 5
 
 export type LineageRowProjection = ReturnType<typeof buildLineageRowProjection>
 
+/** Space above a nested row, and below every row. */
+function rowGapsFor(style: {
+  compactLine: boolean
+  newCardStyle: boolean
+  v2: boolean
+  tree: boolean
+}): { row: number; firstChild: number; child: number } {
+  if (style.tree) {
+    return { row: TREE_ROW_GAP, firstChild: TREE_ROW_GAP, child: TREE_ROW_GAP }
+  }
+  return {
+    row: style.compactLine ? 0 : 6,
+    // Why: v1 already carries pb-1.5 + border below its toggle; v2 starts the tree line below the card.
+    firstChild: !style.newCardStyle ? 6 : style.v2 ? 4 : 0,
+    child: 4
+  }
+}
+
 export function buildLineageRowProjection(
   rows: readonly RenderRow[],
   groupBy: WorktreeGroupBy,
@@ -65,9 +85,15 @@ export function buildLineageRowProjection(
   statusLane = newCardStyle,
   // Compact lines (as under a bot) stack in normal flow, spaced by their own list.
   // `v2`: Minimal (v2) cards, which have no leading status lane and wider inner padding.
-  { compactLine = false, v2 = false }: { compactLine?: boolean; v2?: boolean } = {}
+  // `tree`: Compact tree, whose one-line rows hang off a line under their project's chevron.
+  {
+    compactLine = false,
+    v2 = false,
+    tree = false
+  }: { compactLine?: boolean; v2?: boolean; tree?: boolean } = {}
 ) {
-  const rowGap = compactLine ? 0 : 6
+  const gaps = rowGapsFor({ compactLine, newCardStyle, v2, tree })
+  const treeSlots = compactTreeSlots(rows, tree)
   const frames: LineageRowFrame[] = []
   const stack: number[] = []
   const isGrouped = groupBy !== 'none'
@@ -75,6 +101,7 @@ export function buildLineageRowProjection(
   let hasCollapsedLineage = false
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]
+    const treeSlot = treeSlots[index]
     const isWorkspace = row.type === 'item' || row.type === 'folder-workspace'
     while (stack.length > 0) {
       const top = stack.at(-1)!
@@ -111,9 +138,7 @@ export function buildLineageRowProjection(
         const childInlineOffset = v2 ? 10 : LINEAGE_CHILDREN_INLINE_OFFSET
         left = ancestor.left + WORKTREE_CARD_SURFACE_LEFT_INSET + padding + childInlineOffset
         right = ancestor.right
-        // Why: v1 already carries pb-1.5 + border below its toggle; v2 starts the tree line below the card.
-        const firstChildGap = !newCardStyle ? 6 : v2 ? 4 : 0
-        before = parent === index - 1 ? firstChildGap : 4
+        before = parent === index - 1 ? gaps.firstChild : gaps.child
       } else if (row.type === 'folder-workspace') {
         const geometry = getFolderWorkspaceRowGeometry({
           experimentalNewWorktreeCardStyle: newCardStyle,
@@ -134,6 +159,10 @@ export function buildLineageRowProjection(
           0,
           getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) - surfaceInset
         )
+        if (treeSlot) {
+          left += treeSlot.inset
+          contentIndent = 0
+        }
       }
     }
     frames.push({
@@ -144,9 +173,9 @@ export function buildLineageRowProjection(
       right,
       contentIndent,
       before,
-      after: rowGap,
+      after: gaps.row,
       closing: 0,
-      guides: null
+      guides: treeSlot?.guides ?? null
     })
     if (isWorkspace) {
       stack.push(index)
@@ -162,7 +191,7 @@ export function buildLineageRowProjection(
         frames[frame.end].closing += 7
       }
       const next = frames[index + 1]
-      frame.after = next?.root === frame.root ? 0 : rowGap
+      frame.after = next?.root === frame.root ? 0 : gaps.row
     }
     const guideOffset = statusLane || v2 ? NEW_STYLE_GUIDE_OFFSET : LEGACY_GUIDE_OFFSET
     const guideShift = compactLine ? COMPACT_GUIDE_SHIFT : 0
@@ -173,8 +202,8 @@ export function buildLineageRowProjection(
       if (frame.parent === null && !hasChildren) {
         continue
       }
-      let rails: LineageRail | null = null
-      let branch: LineageRowGuides['branch'] = null
+      let rails: LineageRail | null = frame.guides?.rails ?? null
+      let branch: LineageRowGuides['branch'] = frame.guides?.branch ?? null
       const parent = frame.parent
       if (parent !== null) {
         branch = {
@@ -205,6 +234,7 @@ export function buildLineageRowProjection(
   return {
     frames,
     hasAnyLineageFamily,
+    tree,
     get occurrencesByIdentity(): Map<string, number[]> {
       if (!cachedOccurrencesByIdentity) {
         cachedOccurrencesByIdentity = buildOccurrencesByIdentity(rows)
@@ -299,6 +329,7 @@ export function useLineageRowProjection({
   groupBy,
   newCardStyle,
   newCardStyleV2 = false,
+  tree = false,
   activeWorktreeId,
   activeWorkspaceExecutionHostId
 }: {
@@ -306,6 +337,7 @@ export function useLineageRowProjection({
   groupBy: WorktreeGroupBy
   newCardStyle: boolean
   newCardStyleV2?: boolean
+  tree?: boolean
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
 }) {
@@ -314,8 +346,11 @@ export function useLineageRowProjection({
   )
   const projection = useMemo(
     () =>
-      buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane, { v2: newCardStyleV2 }),
-    [rows, groupBy, newCardStyle, statusLane, newCardStyleV2]
+      buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane, {
+        v2: newCardStyleV2,
+        tree
+      }),
+    [rows, groupBy, newCardStyle, statusLane, newCardStyleV2, tree]
   )
   const firstHeaderIndex = useMemo(
     () => rows.findIndex((row) => row.type === 'header' || row.type === 'host-header'),

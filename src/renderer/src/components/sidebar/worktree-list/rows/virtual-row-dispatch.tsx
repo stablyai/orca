@@ -19,7 +19,8 @@ import {
   getWorktreeVirtualRowTransform,
   HOST_STICKY_PINNED_HEIGHT,
   shouldUseHeaderTopSpacing,
-  type ActiveStickyIndexes
+  type ActiveStickyIndexes,
+  getVirtualRowTransform
 } from '../viewport/virtual-rows'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
 import { getRenderRowKey, type RenderRow } from '../listing/render-row'
@@ -34,11 +35,13 @@ import {
   renderNewExternalWorktreesInboxVirtualRow,
   renderPendingCreationVirtualRow
 } from './notice-rows'
+import { mergedProjectRow } from './merged-project-row'
 import { renderWorktreeItemRow, type WorktreeItemRowContext } from './item-row'
 import { LineageGuides } from './lineage-guides'
 import { renderProjectWindowMarkerVirtualRow } from './ProjectWindowMarkerRow'
 import { renderWorktreeSectionHeaderRow } from './SectionHeader'
 import { getCollapsibleSectionHeaderKeys } from './header-event-guards'
+import { getWorktreeOptionId } from './option-dom'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { WorktreeRowDragState } from '../drag/row-state'
 import type { Translate } from '@/i18n/use-translate'
@@ -158,6 +161,23 @@ export function renderWorktreeVirtualRow(
 ): React.JSX.Element | null {
   if (row.type === 'host-header') {
     return renderHostHeaderVirtualRow(ctx, row, vItem)
+  }
+
+  if (row.type === 'header' && row.treeRow === 'merged') {
+    // The project's one workspace row stands in for its header; only the space above it is left.
+    return (
+      <div
+        key={vItem.key}
+        role="presentation"
+        id={getWorktreeOptionId(row.key)}
+        data-worktree-virtual-row
+        data-worktree-virtual-row-key={String(vItem.key)}
+        data-index={vItem.index}
+        ref={ctx.measureVirtualRowElement}
+        className="pointer-events-none absolute top-0 right-0 left-0"
+        style={{ transform: getVirtualRowTransform(vItem.start) }}
+      />
+    )
   }
 
   if (row.type === 'header') {
@@ -298,7 +318,8 @@ export function renderWorktreeVirtualRow(
                 row,
                 frame,
                 activeFamily && frame.root === vItem.index,
-                headingRepos(ctx.renderRows)[vItem.index]
+                headingRepos(ctx.renderRows)[vItem.index],
+                row.mergedProject && mergedProjectRow(ctx.header, row.mergedProject)
               )}
         </div>
       </div>

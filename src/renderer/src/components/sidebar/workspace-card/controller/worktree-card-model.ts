@@ -46,6 +46,8 @@ export type WorktreeCardProps = {
   lineNote?: string
   /** A line under a bot's chat: its worker's task, which names it unless a person did. */
   lineTask?: BotWorkspaceTask
+  /** Compact tree: the project this row stands for, as its only workspace. */
+  projectLabel?: string
   inPinnedSection?: boolean
   activationRowKey?: string
   renameRowKey?: string

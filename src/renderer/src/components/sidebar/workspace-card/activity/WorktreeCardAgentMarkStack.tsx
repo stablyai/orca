@@ -175,11 +175,12 @@ function promoteDotStateForBadge(dotState: AgentDotState, badge: MarkBadgeKind):
     : badgeState
 }
 
-/** Single-pass top-4 agent summary in stable row order; rolls up subagent and overflow badges. */
+/** Single-pass agent summary in stable row order; rolls up subagent and overflow badges. */
 export function buildAgentMarkStackSummary(
   rootRows: readonly DashboardAgentRow[],
   signalLines: readonly SlotAgentLine[] | undefined,
-  childrenByParentPaneKey?: ReadonlyMap<string, readonly DashboardAgentRow[]>
+  childrenByParentPaneKey?: ReadonlyMap<string, readonly DashboardAgentRow[]>,
+  maxMarks = MAX_DISPLAYED_AGENTS
 ): AgentMarkStackSummary {
   const totalCount = rootRows.length
   if (totalCount === 0) {
@@ -199,7 +200,7 @@ export function buildAgentMarkStackSummary(
     return signalByPaneKey
   }
 
-  const displayCount = Math.min(totalCount, MAX_DISPLAYED_AGENTS)
+  const displayCount = Math.min(totalCount, maxMarks)
   const marks: AgentMarkEntry[] = []
   const rootDotStates: AgentDotState[] = []
   let overflowBadge: MarkBadgeKind = null
@@ -273,12 +274,14 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   worktreeId,
   executionHostId,
   agents,
+  maxMarks,
   onHoverOpenChange,
   hasHoverDetails = false
 }: {
   worktreeId: string
   executionHostId?: ExecutionHostId
   agents: readonly DashboardAgentRow[]
+  maxMarks?: number
   onHoverOpenChange?: (open: boolean) => void
   hasHoverDetails?: boolean
 }): React.JSX.Element | null {
@@ -297,8 +300,9 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     sharedSignals?.childrenByParentPaneKey ?? fallbackTree!.childrenByParentPaneKey
 
   const { marks, totalCount, overflowBadge, rootDotStates } = useMemo(
-    () => buildAgentMarkStackSummary(rootRows, sharedSignals?.lines, childrenByParentPaneKey),
-    [rootRows, sharedSignals, childrenByParentPaneKey]
+    () =>
+      buildAgentMarkStackSummary(rootRows, sharedSignals?.lines, childrenByParentPaneKey, maxMarks),
+    [rootRows, sharedSignals, childrenByParentPaneKey, maxMarks]
   )
   const accessibleSummary = useMemo(() => {
     if (rootRows.length === 0) {
@@ -368,7 +372,13 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       onPointerLeave={hover?.onPointerLeave}
       onFocus={hover?.onFocus}
       onKeyDown={handleKeyDown}
-      className="group/agent-stack"
+      className={cn(
+        'group/agent-stack',
+        // Compact tree, narrow sidebar: a "Needs you" or "Failed" pill already speaks for the agents, so the name
+        // gets the room until the row is hovered or this is focused.
+        maxMarks !== undefined &&
+          'can-hover:@max-[200px]/card-body:has-[~*_[data-worktree-card-slot=needs],~*_[data-worktree-card-slot=failed]]:[[data-worktree-virtual-row]:not(:hover)_&:not(:focus-visible)]:sr-only'
+      )}
     >
       <span className="inline-flex items-center gap-0.5">
         {marks.map(({ paneKey, kind, badge }) => (

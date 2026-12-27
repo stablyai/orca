@@ -109,9 +109,13 @@ export type WorkspaceCardFacts = {
     lineHostLabel: string | null
     /** Non-null when this row is a marker pointing at another window owning the workspace. */
     windowMarkerLabel?: string | null
+    /** Compact tree: this row stands for its whole project, which has no other workspace. */
+    projectRow?: boolean
   }
   options: {
     style: WorkspaceCardStyle
+    /** Compact tree: the `v2` card on one line. */
+    tree?: boolean
     show: WorkspaceCardShowOptions
     /** Card display's "Details row": the new style draws its row under the name only when on. */
     detailsRow: boolean

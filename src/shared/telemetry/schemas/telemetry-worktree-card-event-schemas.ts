@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-const worktreeCardStyleSchema = lazyZodSchema(() => z.enum(['classic', 'new', 'v1', 'v2']))
+const worktreeCardStyleSchema = lazyZodSchema(() => z.enum(['classic', 'new', 'v1', 'v2', 'tree']))
 const worktreeCardsIntroFromStyleSchema = lazyZodSchema(() => z.enum(['classic', 'v1', 'v2']))
 
 export const worktreeCardsIntroActionSchema = lazyZodSchema(() =>

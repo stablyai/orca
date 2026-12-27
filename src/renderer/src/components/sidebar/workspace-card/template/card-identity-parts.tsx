@@ -40,6 +40,7 @@ import {
   WorktreeCardFolderPath
 } from '../metadata/worktree-card-meta-items'
 import { CardHostBadge } from '../host/CardHostBadge'
+import { MergedProjectEnd, MergedProjectTitle } from '../identity/MergedProjectTitle'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import {
   useWorktreeCardRolledUpUnread,
@@ -291,7 +292,11 @@ export const CARD_IDENTITY_PARTS = {
   TabTitle: part([], (_props, _children, card) => <CardTabTitle card={card} />),
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <>
-      <CardTitle props={props} card={card} />
+      {card.projectLabel !== undefined ? (
+        <MergedProjectTitle card={card} label={card.projectLabel} />
+      ) : (
+        <CardTitle props={props} card={card} />
+      )}
       {card.pinnedFolderGroupName &&
         !card.titleRenaming &&
         card.settings?.worktreeCardProjectName !== false && (
@@ -313,6 +318,10 @@ export const CARD_IDENTITY_PARTS = {
   TitleStatus: part([], (_props, _children, card) =>
     card.compactLine ? (
       <CardLineEnd card={card} />
+    ) : card.projectLabel !== undefined ? (
+      <MergedProjectEnd>
+        <WorktreeCardTitleStatus moved={Boolean(card.windowMarkerOwnerKey)} />
+      </MergedProjectEnd>
     ) : (
       <WorktreeCardTitleStatus moved={Boolean(card.windowMarkerOwnerKey)} />
     )
@@ -409,11 +418,12 @@ export const CARD_IDENTITY_PARTS = {
       />
     ) : null
   ),
-  HostBadge: part(['label', 'dropAtNarrow'], (props, _children, card) => (
+  HostBadge: part(['label', 'dropAtNarrow', 'revealWhenNarrow'], (props, _children, card) => (
     <CardHostBadge
       card={card}
       label={typeof props.label === 'string' ? props.label : ''}
       dropAtNarrow={props.dropAtNarrow === true}
+      revealWhenNarrow={props.revealWhenNarrow === true}
     />
   )),
   Branch: part(['tooltip'], (props, _children, card) => sidebarLabel(card.branch, props.tooltip)),

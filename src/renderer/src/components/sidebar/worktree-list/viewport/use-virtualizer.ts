@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useReducer, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useReducer, useRef } from 'react'
 import type React from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -12,6 +12,7 @@ import {
   getStickyHeaderIndexes,
   type ActiveStickyIndexes,
   getVirtualRowIndex,
+  GROUP_HEADER_ROW_HEIGHT,
   WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP
 } from './virtual-rows'
 import {
@@ -164,12 +165,14 @@ export function useWorktreeListVirtualizer(args: {
   const estimateSize = (index: number): number => {
     const frame = args.projection.frames[index]
     return (
-      estimateRenderRowSize(
-        renderRows,
-        index,
-        firstHeaderIndex,
-        activeStickyRef.current.groupIndex
-      ) +
+      (args.projection.tree && renderRows[index]?.type === 'item'
+        ? GROUP_HEADER_ROW_HEIGHT
+        : estimateRenderRowSize(
+            renderRows,
+            index,
+            firstHeaderIndex,
+            activeStickyRef.current.groupIndex
+          )) +
       (renderRows[index]?.type === 'item' || renderRows[index]?.type === 'folder-workspace'
         ? frame.before + frame.closing + frame.after
         : 0)
@@ -211,6 +214,22 @@ export function useWorktreeListVirtualizer(args: {
     scrollToFn: smoothReveal.scrollTo,
     observeElementOffset: smoothReveal.observeOffset,
     getItemKey: getVirtualItemKey
+  })
+  // Header heights are never read from the DOM, so replace the cached ones when the card style changes, and in
+  // Compact tree when a project gains or loses the row its header draws.
+  const { tree } = args.projection
+  const sizedHeaders = useRef({ tree, renderRows })
+  useLayoutEffect(() => {
+    const sized = sizedHeaders.current
+    if (sized.tree === tree && (!tree || sized.renderRows === renderRows)) {
+      return
+    }
+    sizedHeaders.current = { tree, renderRows }
+    renderRows.forEach((row, index) => {
+      if (row.type === 'header') {
+        virtualizer.resizeItem(index, estimateSize(index))
+      }
+    })
   })
   useLiftedRowsScroll({
     lifted,

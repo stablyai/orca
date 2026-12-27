@@ -9,6 +9,7 @@ import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
+  isMinimalWorktreeCardStyle,
   WORKTREE_CARD_STYLES,
   type WorktreeCardStyle
 } from '@/store/appearance/worktree-card-style'
@@ -198,7 +199,7 @@ function sampleFacts(
   }
 }
 
-const TEMPLATE_STYLE = { v1: 'new', v2: 'v2' } as const
+const TEMPLATE_STYLE = { v1: 'new', v2: 'v2', tree: 'v2' } as const
 
 /** A made-up workspace card in `style`. Every style is laid out, so switching keeps the height. */
 export function WorktreeCardStyleSample({
@@ -228,11 +229,13 @@ export function WorktreeCardStyleSample({
     <div inert className="grid items-center">
       {WORKTREE_CARD_STYLES.map((candidate) => {
         const newStyle = candidate !== 'classic'
+        const minimal = isMinimalWorktreeCardStyle(candidate)
         const { content, frame } = sampleTemplate().render(
           sampleFacts(title, groupedByProject, {
             style: cardStyle(candidate),
             show,
-            detailsRow: candidate === 'v2' || settings.worktreeCardDetailsRow !== false,
+            tree: candidate === 'tree',
+            detailsRow: minimal || settings.worktreeCardDetailsRow !== false,
             projectBadge: settings.worktreeCardProjectBadge !== false,
             projectName: settings.worktreeCardProjectName !== false,
             agentRows
@@ -240,7 +243,7 @@ export function WorktreeCardStyleSample({
           {
             newStyle,
             // Minimal folds compact agent rows behind the icon on line 2.
-            foldsAgents: candidate === 'v2' && agentRows === 'compact',
+            foldsAgents: minimal && agentRows === 'compact',
             title,
             agentState: agentStateLabel('done', t),
             agentMessage
@@ -253,12 +256,18 @@ export function WorktreeCardStyleSample({
             className={cn(
               WORKTREE_CARD_SURFACE_CLASS_NAME,
               'col-start-1 row-start-1 min-w-0',
-              frame.singleLine ? 'py-2' : candidate === 'v2' ? 'py-1.5' : 'pt-1.25 pb-1.5',
-              candidate === 'v2' && 'pr-2',
+              candidate === 'tree'
+                ? 'py-0.75'
+                : frame.singleLine
+                  ? 'py-2'
+                  : minimal
+                    ? 'py-1.5'
+                    : 'pt-1.25 pb-1.5',
+              minimal && 'pr-2',
               candidate !== style && 'invisible'
             )}
             data-worktree-card-surface=""
-            data-worktree-card-v2={candidate === 'v2' ? '' : undefined}
+            data-worktree-card-v2={minimal ? '' : undefined}
             data-worktree-card-active="primary"
             style={
               getWorktreeCardFrameGeometry({

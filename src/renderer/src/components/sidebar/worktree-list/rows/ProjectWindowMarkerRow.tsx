@@ -126,19 +126,25 @@ function parseProjectAggregateCounts(encoded: string): ProjectAggregateCounts {
   return { needsYou, failed, working, done }
 }
 
-function ProjectWindowAggregateStatus({
-  worktreeRefs
-}: {
-  readonly worktreeRefs: readonly ProjectWindowMarkerWorktreeRef[]
-}): React.JSX.Element | null {
-  const t = useTranslate()
+export function useProjectAggregateCounts(
+  worktreeRefs: readonly ProjectWindowMarkerWorktreeRef[]
+): ProjectAggregateCounts {
   const selectEncoded = useMemo(
     () => createProjectAggregateCountsSelector(worktreeRefs),
     [worktreeRefs]
   )
   // Primitive string key avoids re-rendering the row unless an aggregate count actually changes.
   const encoded = useAppStore(selectEncoded)
-  const counts = useMemo(() => parseProjectAggregateCounts(encoded), [encoded])
+  return useMemo(() => parseProjectAggregateCounts(encoded), [encoded])
+}
+
+function ProjectWindowAggregateStatus({
+  worktreeRefs
+}: {
+  readonly worktreeRefs: readonly ProjectWindowMarkerWorktreeRef[]
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const counts = useProjectAggregateCounts(worktreeRefs)
 
   const parts: React.JSX.Element[] = []
   if (counts.needsYou > 0) {

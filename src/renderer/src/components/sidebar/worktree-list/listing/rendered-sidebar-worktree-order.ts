@@ -46,6 +46,8 @@ import { orderHostSectionOptions } from '../../../../../../shared/sidebar-list/h
 import { buildSidebarHostOptions } from '../controls/sidebar-host-options'
 import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
 import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
+import { markUnfoldableProjects, withoutSingleWorktreeProjects } from './compact-tree-rows'
+import { selectDrawsWorktreeCardTree } from '@/store/appearance/worktree-card-style'
 import {
   filterProjectGroupsForVisibleHosts,
   filterReposForVisibleHosts,
@@ -320,8 +322,13 @@ export function computeRenderedSidebarRows(
     hostScoped
   })
 
+  const { occurrencePlan } = plan
+  const compactTree = groupBy === 'repo' && selectDrawsWorktreeCardTree(state)
+  const rowCollapsedGroups = compactTree
+    ? withoutSingleWorktreeProjects(effectiveCollapsedGroups, occurrencePlan)
+    : effectiveCollapsedGroups
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
-  return hostScoped
+  const rows = hostScoped
     ? renderSidebarFeedRows(
         {
           plan,
@@ -335,7 +342,8 @@ export function computeRenderedSidebarRows(
           defaultHostId,
           localHostLabel: getLocalExecutionHostLabel()
         },
-        effectiveCollapsedGroups
+        rowCollapsedGroups
       ).sectionRows
-    : plan.render(effectiveCollapsedGroups)
+    : plan.render(rowCollapsedGroups)
+  return compactTree ? markUnfoldableProjects(rows, occurrencePlan) : rows
 }

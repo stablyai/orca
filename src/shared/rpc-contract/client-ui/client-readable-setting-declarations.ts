@@ -58,6 +58,7 @@ export const CLIENT_READABLE_SETTINGS = {
   githubProjects: { read: (saved) => saved },
   experimentalNewWorktreeCardStyle: OFF_UNLESS_ON,
   experimentalWorktreeCardV2: OFF_UNLESS_ON,
+  worktreeCardCompactTree: OFF_UNLESS_ON,
   skillsPageAvailable: { ...OFF_UNLESS_ON, leftOutOfUpdateReply: false },
   worktreeCardStyleInSettings: { ...OFF_UNLESS_ON, leftOutOfUpdateReply: false },
   worktreeCardDetailsRow: ON_UNLESS_OFF,

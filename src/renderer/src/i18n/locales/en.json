@@ -1784,7 +1784,8 @@
         "minimal": "Minimal",
         "preview": "Preview",
         "sampleTitle": "Fix checkout total",
-        "sampleAgentMessage": "Totals now include tax"
+        "sampleAgentMessage": "Totals now include tax",
+        "compactTree": "Compact tree"
       },
       "warpThemes": {
         "couldNotReadFile": "Could not read file.",

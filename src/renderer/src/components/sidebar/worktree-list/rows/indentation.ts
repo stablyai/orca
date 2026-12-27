@@ -28,6 +28,13 @@ export const PINNED_SECTION_HEADER_PADDING_LEFT = 12
 export const PROJECT_GROUP_HEADER_INDENT = 10
 export const MAX_PROJECT_GROUP_HEADER_DEPTH = 6
 
+// Compact tree: from a project's left edge to its worktrees, whose names start level with the project's.
+export const TREE_WORKTREE_INSET = 17
+// Compact tree: how far a project's line turns toward its last worktree.
+export const TREE_RAIL_END_WIDTH = 8
+// Compact tree: pulls a merged row out so its project mark lines up with the marks in other projects' headers.
+export const TREE_MERGED_PROJECT_INSET = -5
+
 function clampDepth(depth: number): number {
   return Math.max(0, Math.floor(Number.isFinite(depth) ? depth : 0))
 }
@@ -37,6 +44,11 @@ export function getProjectGroupHeaderPaddingLeft(depth: number): number {
     PROJECT_GROUP_HEADER_BASE_PADDING +
     Math.min(clampDepth(depth), MAX_PROJECT_GROUP_HEADER_DEPTH) * PROJECT_GROUP_HEADER_INDENT
   )
+}
+
+/** Compact tree: the middle of a project's mark. */
+export function getTreeProjectRailLeft(depth: number): number {
+  return getProjectGroupHeaderPaddingLeft(depth) + 8
 }
 
 export function getWorktreeCardContentIndentDirect(

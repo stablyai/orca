@@ -17,7 +17,10 @@ import {
   type WorktreeCardProps
 } from './worktree-card-model'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
-import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
+import {
+  isMinimalWorktreeCardStyle,
+  selectDrawnWorktreeCardStyle
+} from '@/store/appearance/worktree-card-style'
 import { useWorktreeCardHostStatus } from './use-worktree-card-host-status'
 
 function selectWorktreeCardSettings(settings: GlobalSettings | null) {
@@ -70,7 +73,8 @@ export function useWorktreeCardFoundation({
   )
   // A one-line card is always the Minimal card, whichever style the workspace list draws.
   const newCardStyle = compactLine || drawnCardStyle !== 'classic'
-  const newCardStyleV2 = compactLine || drawnCardStyle === 'v2'
+  const newCardStyleV2 = compactLine || isMinimalWorktreeCardStyle(drawnCardStyle)
+  const compactTree = !compactLine && drawnCardStyle === 'tree'
   const compactWorktreeCards = settings?.compactWorktreeCards === true
   const cardDetails = useMemo(
     () => getWorktreeCardDetails(cardProps, { compactWorktreeCards, newCardStyle }),
@@ -212,6 +216,7 @@ export function useWorktreeCardFoundation({
     hasProjectGroups,
     newCardStyle,
     newCardStyleV2,
+    compactTree,
     compactCards,
     cardDetails,
     handleEditIssue,

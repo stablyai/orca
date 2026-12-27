@@ -47,6 +47,21 @@ export function rowKeyMatchesRenderRow(row: RenderRow, rowKey: string): boolean 
   return getRenderRowSidebarKey(row) === rowKey
 }
 
+/** The row a sidebar key reveals: a merged Compact tree header has no height, so its workspace row stands in. */
+export function findRevealRow(
+  rows: readonly RenderRow[],
+  rowKey: string
+): { index: number; rowKey: string } | null {
+  const index = rows.findIndex((row) => rowKeyMatchesRenderRow(row, rowKey))
+  if (index === -1) {
+    return null
+  }
+  const row = rows[index]
+  const shown = row.type === 'header' && row.treeRow === 'merged' ? rows[index + 1] : undefined
+  const shownKey = shown && getRenderRowSidebarKey(shown)
+  return shownKey ? { index: index + 1, rowKey: shownKey } : { index, rowKey }
+}
+
 function itemMatchesWorktree(
   item: WorktreeItemRow,
   worktreeId: string,
