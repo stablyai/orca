@@ -78,3 +78,34 @@ it('says a write moved the item to Needs you, by its status in the write itself'
     store.dispose()
   }
 })
+
+it('keeps the version of a field edit and comment when another chat edits before the reply', () => {
+  const store = BotItemsStore.open(':memory:')
+  try {
+    const chat = { kind: 'bot', botId: 'designer', chatId: 'item-chat' } as const
+    const { uid } = store.add(
+      {
+        ownerBotId: chat.botId,
+        chatId: chat.chatId,
+        source: { kind: 'chat', title: 'Design' },
+        title: 'Draft layout',
+        status: 'working',
+        links: []
+      },
+      chat
+    )
+    const first = store.set(
+      uid,
+      { expectedVersion: 1, title: 'New layout', comment: 'Use wider margins.' },
+      chat
+    )
+    store.set(uid, { description: 'Keep the sidebar.' }, { ...chat, chatId: 'other-chat' })
+    expect(first.receipt).toEqual({ version: 3, lastEventId: 'e3' })
+    expect(() =>
+      store.set(uid, { expectedVersion: first.receipt.version, description: 'Remove it.' }, chat)
+    ).toThrow(expect.objectContaining({ code: 'item_changed' }))
+    expect(store.get(uid)?.description).toBe('Keep the sidebar.')
+  } finally {
+    store.dispose()
+  }
+})

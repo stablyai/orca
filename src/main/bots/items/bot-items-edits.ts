@@ -1,4 +1,4 @@
-// Making an item and changing its fields or status. A status move can carry a comment (Needs you
+// Making an item and changing its fields or status. An edit or status move can carry a comment (Needs you
 // must: it is the question); any other status clears that question. A closed item reopens here.
 import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
@@ -18,7 +18,8 @@ import {
   type BotItemAddInput,
   type BotItemBotActor,
   type BotItemSetInput,
-  type BotItemWriteOutcome
+  type BotItemWriteOutcome,
+  type BotItemWriteWithReceipt
 } from './bot-items-input'
 import type { BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
@@ -39,14 +40,14 @@ export class BotItemsEdits {
       BotItemsTables,
       'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
     >,
-    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run'>,
+    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'runItemWrite'>,
     private readonly steps: Pick<BotItemSteps, 'insertLinks' | 'moveToWait' | 'writeStatus'>
   ) {}
 
-  add(input: BotItemAddInput, actor: BotItemBotActor, now = Date.now()): BotItemWriteOutcome {
+  add(input: BotItemAddInput, actor: BotItemBotActor, now = Date.now()): BotItemWriteWithReceipt {
     const links = uniqueBotItemLinks(input.links)
     assertBotItemAddable({ ...input, links })
-    return this.transactions.run(() => this.insertItem({ ...input, links }, actor, now))
+    return this.transactions.runItemWrite(() => this.insertItem({ ...input, links }, actor, now))
   }
 
   private insertItem(
@@ -107,9 +108,9 @@ export class BotItemsEdits {
     changes: BotItemSetInput,
     actor: BotItemBotActor,
     now = Date.now()
-  ): BotItemWriteOutcome {
+  ): BotItemWriteWithReceipt {
     assertBotItemSetInput(changes)
-    return this.transactions.run(() => this.applySet(uid, changes, actor, now))
+    return this.transactions.runItemWrite(() => this.applySet(uid, changes, actor, now))
   }
 
   private applySet(
@@ -279,10 +280,16 @@ export function assertBotItemSetInput(changes: BotItemSetInput): void {
   if (changes.ask !== undefined && changes.status !== 'needs_you') {
     throw new BotItemError('invalid_argument', '--ask goes with --status needs-you.')
   }
-  if (changes.comment !== undefined && changes.status === undefined) {
+  if (
+    changes.comment !== undefined &&
+    changes.status === undefined &&
+    changes.title === undefined &&
+    changes.description === undefined &&
+    changes.doneMeans === undefined
+  ) {
     throw new BotItemError(
       'invalid_argument',
-      '--comment goes with --status; otherwise use `orca bot item comment`.'
+      '--comment goes with a field or status change; otherwise use `orca bot item comment`.'
     )
   }
   if (changes.title !== undefined && !changes.title.trim()) {

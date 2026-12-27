@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import {
   assertBotItemText,
-  type BotItemWriteOutcome
+  type BotItemWriteWithReceipt
 } from '../../../../../bots/items/bot-items-input'
 import { botItemMakerCommentMail } from '../../../../../bots/items/bot-items-mail-text'
 import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
@@ -40,7 +40,7 @@ export async function commentAsMaker(
   text: string,
   images: readonly BotItemCommentImage[] = [],
   validatedChat?: { title: string | null; sessionId: string }
-): Promise<BotItemWriteOutcome> {
+): Promise<BotItemWriteWithReceipt> {
   const { runtime } = context
   // Checked before the request goes, so a comment the store refuses is never sent.
   assertBotItemText('text', text)

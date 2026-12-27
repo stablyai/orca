@@ -18,7 +18,7 @@ import {
   type BotItemCloseOptions,
   type BotItemLinkInput,
   type BotItemOwnerActor,
-  type BotItemWriteOutcome
+  type BotItemWriteWithReceipt
 } from './bot-items-input'
 import type { ItemWaitFacts } from '../../../shared/automations/item-wait-events'
 import { reassignEventData, relativeFileLinkResolutions } from './bot-items-rows'
@@ -30,7 +30,7 @@ export class BotItemsWrites {
   constructor(
     private readonly db: SyncDatabase,
     private readonly tables: Pick<BotItemsTables, 'links' | 'requireItem' | 'requireOwnerWrite'>,
-    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run'>,
+    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'runItemWrite'>,
     private readonly steps: Pick<
       BotItemSteps,
       'endSnooze' | 'insertLinks' | 'moveToWorking' | 'picksUpOnWorker' | 'writeStatus'
@@ -44,12 +44,12 @@ export class BotItemsWrites {
     actor: BotItemBotActor,
     images: readonly BotItemCommentImage[] = [],
     now = Date.now()
-  ): BotItemWriteOutcome {
+  ): BotItemWriteWithReceipt {
     assertBotItemText('text', commentText)
     if (!commentText.trim() && images.length === 0) {
       throw new BotItemError('invalid_argument', 'A comment needs its text.')
     }
-    return this.transactions.run(() => {
+    return this.transactions.runItemWrite(() => {
       const item = this.tables.requireItem(uid)
       const maker = actor.botId !== item.ownerBotId && actor.botId === item.madeBy?.botId
       // The bot that made it with `--for` comments too, through its caller's bot request, which is
@@ -77,9 +77,9 @@ export class BotItemsWrites {
     actsFor?: readonly BotRequestAsker[],
     now = Date.now(),
     options?: BotItemCloseOptions
-  ): BotItemWriteOutcome {
+  ): BotItemWriteWithReceipt {
     const { closeNote, forceReason } = prepareBotItemClose(to, note, options)
-    return this.transactions.run(() => {
+    return this.transactions.runItemWrite(() => {
       const item = this.tables.requireItem(uid)
       this.tables.requireOwnerWrite(item, actor)
       assertCheckedLinksUnchanged(item, this.tables.links(item.uid), options?.checkedLinks)
@@ -106,8 +106,8 @@ export class BotItemsWrites {
     now = Date.now(),
     /** Linked automations' names and triggers, kept for the Activity once they are gone. */
     automations: readonly ItemWaitFacts[] = []
-  ): BotItemWriteOutcome {
-    return this.transactions.run(() => {
+  ): BotItemWriteWithReceipt {
+    return this.transactions.runItemWrite(() => {
       const item = this.tables.requireItem(uid)
       assertBotItemAttach(item, actor, links, (dispatchId) => startedBy[dispatchId] ?? null)
       const fresh = uniqueBotItemLinks(links, this.tables.links(uid))
@@ -141,10 +141,10 @@ export class BotItemsWrites {
     actor: BotItemBotActor | BotItemOwnerActor,
     options: BotItemReassignOptions = {},
     now = Date.now()
-  ): BotItemWriteOutcome & { previousOwnerBotId?: string; retryOwnerBotId?: string } {
+  ): BotItemWriteWithReceipt & { previousOwnerBotId?: string; retryOwnerBotId?: string } {
     assertBotItemText('note', options.note)
     const note = options.note?.trim() || undefined
-    return this.transactions.run(() => {
+    return this.transactions.runItemWrite(() => {
       const item = this.tables.requireItem(uid)
       if (actor.kind === 'bot') {
         this.tables.requireOwnerWrite(item, actor)

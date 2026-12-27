@@ -1,4 +1,5 @@
-// `orca bot item`: one short line per write, one row per item, and an item with its activity.
+import type { BotItemWriteReceipt } from '#shared/bots/items/bot-items'
+// `orca bot item`: one short receipt per write, one row per item, and an item with its activity.
 import { botItemReference } from '../../shared/bots/items/bot-item-references'
 import { automationWaitLabel } from '../../shared/automations/automation-wait-label'
 import { itemWaitEndedText } from '../../shared/automations/item-wait-copy'
@@ -20,6 +21,7 @@ import {
 export type BotItemWriteView = {
   item: BotItem
   eventId: string | null
+  receipt?: BotItemWriteReceipt
   created?: boolean
   unchanged?: boolean
   advice?: { codes: string[]; tip: string }
@@ -74,6 +76,9 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
       ...(view.unchanged ? ['nothing changed'] : [])
     ].join(' · ')
   ]
+  if (view.receipt) {
+    lines.push(`Version: ${view.receipt.version} · Last event: ${view.receipt.lastEventId}`)
+  }
   if (view.advice) {
     lines.push(view.advice.tip)
   }

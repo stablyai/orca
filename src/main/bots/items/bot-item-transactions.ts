@@ -1,7 +1,11 @@
 // The item file's writes, one at a time: each one's transaction, the events it appends, and the waiting
 // asks it worked out, kept only once it committed.
 import type SyncDatabase from '../../sqlite/sync-database'
-import type { BotItemActor } from '../../../shared/bots/items/bot-items'
+import {
+  botItemEventId,
+  type BotItemActor,
+  type BotItemWriteReceipt
+} from '#shared/bots/items/bot-items'
 import { botFailure, botFailureEnglish } from '../../../shared/bots/core/bot-failure-copy'
 import { BotItemError } from './bot-item-error'
 import { BOT_ITEM_OWNER_VIEWER, botItemAuthorViewer } from './bot-item-author'
@@ -12,6 +16,8 @@ import {
   type PendingWaitingAsk
 } from './bot-item-waiting-ask-keep'
 import type { BotItemRecord } from './bot-items-schema'
+import type { BotItemWriteOutcome } from './bot-items-input'
+import { integer } from './bot-items-rows'
 
 export class BotItemTransactions {
   /** The current write's first event, while one runs. */
@@ -54,6 +60,27 @@ export class BotItemTransactions {
       this.action = null
       this.pendingAsks = null
     }
+  }
+
+  runItemWrite<T extends BotItemWriteOutcome>(
+    write: () => T
+  ): T & { receipt: BotItemWriteReceipt } {
+    return this.run(() => {
+      const outcome = write()
+      const row = this.db
+        .prepare('SELECT version, last_event_id FROM items WHERE uid = ?')
+        .get(outcome.uid)
+      if (!row) {
+        throw new BotItemError('not_found', 'The item is gone.')
+      }
+      return {
+        ...outcome,
+        receipt: {
+          version: integer(row, 'version'),
+          lastEventId: botItemEventId(integer(row, 'last_event_id'))
+        }
+      }
+    })
   }
 
   appendEvent(

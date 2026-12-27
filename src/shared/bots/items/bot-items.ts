@@ -323,6 +323,8 @@ export type BotItem = BotItemDescriptionFields & {
 /** How the Items list and item view show an item's number: `#35`. */
 export const formatBotItemNumber = (number: number): string => `#${number}`
 
+export type BotItemWriteReceipt = Pick<BotItem, 'version' | 'lastEventId'>
+
 export function botItemEventId(id: number): string {
   return `e${id}`
 }
