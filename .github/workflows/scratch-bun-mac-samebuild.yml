@@ -1,0 +1,51 @@
+# SCRATCH, never merged: is the server the same before and after the desktop-only commit?
+name: scratch bun mac same build
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-samebuild]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  same:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, fetch-depth: 3 }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - uses: actions/download-artifact@v8
+        with:
+          name: clean-${{ runner.arch }}
+          path: ${{ runner.temp }}
+          run-id: 52037772350
+          github-token: ${{ github.token }}
+      - name: Build both and compare
+        run: |
+          set -euo pipefail
+          T=$(node -p '`darwin-${process.arch}`'); R=$RUNNER_TEMP
+          (cd native && rustup toolchain install)
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$T" --host-compiler
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$T
+          list() { (cd "$1" && find . -type f | sort | while read -r f; do shasum -a 256 "$f"; done); }
+          for n in measured after measured2; do
+            c=6491b68164d; [ $n = after ] || c=86f7d1b138c
+            git cat-file -e $c; git checkout -q $c -- src
+            pnpm build:orcad-template --targets "$T" > "$R/$n.log" 2>&1; list out/orcad-template > "$R/$n.node"
+            ORCAD_OMIT_AGENT_BROWSER=0 ORCA_ORCAD_STANDALONE_BUN=1 pnpm build:orcad-template --targets "$T" >> "$R/$n.log" 2>&1
+            [ "$(cat "out/orcad-template/targets/$T/.aot")" = 1 ]; list out/orcad-template > "$R/$n.bun"; cp "out/orcad-template/targets/$T/orcad" "$R/$n.exe" 2>/dev/null || cp "$(find out/orcad-template -name orcad -type f | head -1)" "$R/$n.exe"
+          done
+          for k in node bun; do wc -l < "$R/measured.$k"
+            echo "== $k: measured against after"; diff "$R/measured.$k" "$R/after.$k" && echo SAME || true
+            echo "== $k: the measured commit built twice"; diff "$R/measured.$k" "$R/measured2.$k" && echo SAME || true
+          done
+          mkdir "$R/c"; zstd -dc "$R/clean.tar.zst" | tar -C "$R/c" -xf -; mkdir "$R/p"; zstd -dc "$R"/c/lab/rel1/*.zst | tar -C "$R/p" --strip-components=1 -xf -
+          echo "== the server program: in the measurement, then built here three times"; shasum -a 256 "$R/p/orcad/orcad" "$R/measured.exe" "$R/after.exe" "$R/measured2.exe"
+          echo "bytes that differ: after=$(cmp -l "$R/measured.exe" "$R/after.exe" | wc -l) twice=$(cmp -l "$R/measured.exe" "$R/measured2.exe" | wc -l) measurement=$(cmp -l "$R/p/orcad/orcad" "$R/measured.exe" | wc -l)"
