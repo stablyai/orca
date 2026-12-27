@@ -13,6 +13,7 @@ import { useWslBridgeHostSetup } from './wsl-bridge-host-setup'
 import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
 import { useWslBridgeOfflineActions } from './wsl-bridge-offline-actions'
 import { WslBridgeOfflineMenu, wslBridgeOfflineTitle } from './WslBridgeOfflineIndicator'
+import { useOfflineWorkspaceHostWayOut } from './use-offline-workspace-host-way-out'
 import { useNoteWslBridgeOfflineStrip } from './wsl-bridge-offline-strip-shown'
 
 function StripFrame({
@@ -118,16 +119,19 @@ export function WslBridgeOfflineStrip({
 export function WslBridgeOfflineDriveProjectStrip({
   worktreeId,
   repo,
+  path,
   distro,
   onRemove
 }: {
   worktreeId: string
   repo: Pick<Repo, 'id'>
+  path: string
   distro: string
   onRemove: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { why, openMove } = useOfflineWorkspaceWayOut(repo)
+  const { wayOutHint, wayOutActions } = useOfflineWorkspaceHostWayOut(distro, path)
   useNoteWslBridgeOfflineStrip(worktreeId, distro)
   return (
     <StripFrame
@@ -139,6 +143,18 @@ export function WslBridgeOfflineDriveProjectStrip({
               {t('wslMove.offline.moveToDrive', 'Move to your Windows drive…')}
             </Button>
           ) : null}
+          {wayOutActions.map((action, index) => (
+            <Button
+              key={action.id}
+              type="button"
+              size="xs"
+              variant={!openMove && index === 0 ? 'default' : 'outline'}
+              className="h-auto min-h-6 max-w-full whitespace-normal wrap-anywhere"
+              onClick={() => void action.run()}
+            >
+              {action.label}
+            </Button>
+          ))}
           <Button type="button" size="xs" variant="outline" onClick={onRemove}>
             {t('wslMove.offline.remove', 'Remove from Orca…')}
           </Button>
@@ -146,6 +162,7 @@ export function WslBridgeOfflineDriveProjectStrip({
       }
     >
       <p>{why}</p>
+      {wayOutHint ? <p>{wayOutHint}</p> : null}
     </StripFrame>
   )
 }
