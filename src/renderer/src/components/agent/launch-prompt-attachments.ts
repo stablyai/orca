@@ -5,8 +5,11 @@ import { useAppStore } from '@/store'
 import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
 import {
   resolveNativeChatAgentStagingTarget,
-  resolveNativeChatAttachmentOwnerForWorktree
+  resolveNativeChatAttachmentOwnerForWorktree,
+  type NativeChatStructuredAttachmentSession
 } from '@/store/native-chat/attachments/native-chat-attachment-owner'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { rewriteUploadedStagedInput } from '@/store/native-chat/drafts/native-chat-staged-upload-failure'
 import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import {
@@ -30,6 +33,19 @@ export function launchPromptText({ text, attachments }: Input): string {
     .filter(({ id }) => !referenced.has(id))
     .map(({ path }) => formatNativeChatFileReference(path))
   return [prompt, ...remaining].filter(Boolean).join('\n')
+}
+
+/** Where a launch's files wait. A browser cannot upload them yet, so long pastes stay inline there. */
+export function launchPromptFileStaging(
+  runtimeEnvironmentId: string | null,
+  scopeKey: string
+): Omit<NativeChatStructuredAttachmentSession, 'sessionId' | 'runtimeEnvironmentId'> {
+  if (!runtimeEnvironmentId) {
+    return {}
+  }
+  return isWebClientLocation()
+    ? { sessionPending: true, sessionPendingNotice: nativeChatLocalAttachmentUnsupportedNotice() }
+    : { attachmentStagingScope: currentDraftScope(scopeKey) }
 }
 
 // A launch has no session yet. Its source workspace can already receive terminal drops.
