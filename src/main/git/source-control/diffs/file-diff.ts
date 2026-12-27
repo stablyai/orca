@@ -22,7 +22,8 @@ import {
   type GitDiffReadOptions,
   readDiffEntry,
   readGitBlobAtIndexPath,
-  readGitBlobAtOidPath
+  readGitBlobAtOidPath,
+  UnreadableGitBlobError
 } from './git-blob-read'
 import { readWorktreeFile } from './worktree-file-read'
 import {
@@ -166,8 +167,6 @@ async function readTextconvInputsStamp(
 /** Submodule routes and failed blob reads cannot prove this repo's stamped state reusable. */
 type LoadedDiff = { result: GitDiffResult; reusable: boolean }
 
-class UnreadableDiffBlobError extends Error {}
-
 async function readGitSide(
   worktreePath: string,
   ref: 'HEAD' | undefined,
@@ -184,7 +183,7 @@ async function readGitSide(
   }
   const entry = await readDiffEntry(worktreePath, ref, filePath, options)
   if (entry?.type === 'blob') {
-    throw new UnreadableDiffBlobError(`Git could not read ${filePath} from ${ref ?? 'the index'}.`)
+    throw new UnreadableGitBlobError(filePath, entry.oid)
   }
   // Removing a submodule also removes its .gitmodules entry, but HEAD still records the pointer.
   if (staged && entry?.type === 'commit') {
@@ -303,7 +302,7 @@ async function loadDiff(
       ])
     }
   } catch (error) {
-    if (error instanceof UnreadableDiffBlobError) {
+    if (error instanceof UnreadableGitBlobError) {
       throw error
     }
     return notReusable(buildBlobDiffResult(undefined, undefined, filePath, options.maxContentBytes))

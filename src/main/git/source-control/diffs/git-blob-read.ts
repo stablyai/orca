@@ -88,6 +88,12 @@ export function readGitBlobAtOidPath(
   return readGitBlob(worktreePath, oid, filePath, options, conversion)
 }
 
+export class UnreadableGitBlobError extends Error {
+  constructor(filePath: string, oid: string) {
+    super(`Git could not read ${filePath} at ${oid.slice(0, 7)}.`)
+  }
+}
+
 /** For fixed commit and branch diffs: an unreadable side throws instead of showing an empty file. */
 export async function readComparedBlobAtOidPath(
   worktreePath: string,
@@ -109,7 +115,7 @@ export async function readComparedBlobAtOidPath(
     return blob
   }
   options.signal?.throwIfAborted()
-  throw new Error(`Git could not read ${filePath} at ${oid.slice(0, 7)}.`)
+  throw new UnreadableGitBlobError(filePath, oid)
 }
 
 /** Runs only after a failed read. The index can also list unmerged stages or files below a directory. */
