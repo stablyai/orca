@@ -388,7 +388,7 @@
     "browser": {
       "clientHostedRemote": {
         "optionDevice": "Este dispositivo",
-        "optionDeviceTooltip": "Las páginas se representan en este escritorio, por lo que la entrada y las ventanas emergentes se comportan de forma nativa.",
+        "optionDeviceTooltip": "Las páginas se renderizan en este escritorio, por lo que la entrada y las ventanas emergentes se comportan de forma nativa.",
         "optionServer": "Servidor (transmitido)",
         "optionServerTooltip": "Las páginas se renderizan en el servidor remoto y se transmiten a este dispositivo.",
         "rowTitle": "Espacios de trabajo de servidores remotos",
@@ -18482,7 +18482,7 @@
             "c605f51f2b": "Configuración de capacidades lista",
             "1aa657d8f4": "La configuración de algunas capacidades necesita atención",
             "installSkills": "Instalar skills",
-            "settingUp": "Configurando funciones…",
+            "settingUp": "Configurando capacidades…",
             "disableRow": "Desactivar {{title}}",
             "enableRow": "Activar {{title}}",
             "grantMacosAccess": "Conceder permisos de macOS"
@@ -18512,7 +18512,7 @@
             "7da6eed7bf": "localhost:3000",
             "0a2bd01c02": "Nueva pestaña del navegador",
             "04096318ab": "Terminal 1",
-            "eb88125c6f": "✓ Verificado: la prueba gratuita aún funciona.",
+            "eb88125c6f": "✓ Verificado: «Probar gratis» sigue funcionando.",
             "051c97d15a": ".pp-card[data-card=\"starter\"] .pp-cta",
             "4fa59ca545": "✓ Actualizado",
             "73bbb46073": "/pricing",
@@ -18520,7 +18520,7 @@
             "capturingPage": "(capturando página)",
             "getPro": "Obtener Pro",
             "tryFree": "Probar gratis",
-            "verifyPrompt": "Déjame hacer clic en Probar gratis para verificar que sigue funcionando."
+            "verifyPrompt": "Déjame hacer clic en «Probar gratis» para verificar que sigue funcionando."
           },
           "BrowserUseSkillSetupCard": {
             "cbc45022d4": "Permite a los agentes navegar y verificar páginas en el navegador de Orca.",
@@ -18530,7 +18530,7 @@
             "7a763daf2f": "cursiva",
             "8521536429": "negrita ·",
             "8341391520": "para bloques ·",
-            "3fe42a1da0": "Tipo",
+            "3fe42a1da0": "Escribe",
             "8268b2376b": "Bloque de código",
             "37fa4948ce": "Lista de viñetas",
             "f25687c588": "Cita",
@@ -18540,7 +18540,7 @@
             "1fb29ad710": "Encabezados",
             "4426aab46f": "Actualiza el índice de la documentación cuando se incorpore el nuevo mosaico.",
             "95f0c3a46f": "Haz un smoke test del flujo de instalación en una máquina nueva.",
-            "22ae7b4d9d": "Una breve nota para el equipo: reunir lo que queda antes del envío.",
+            "22ae7b4d9d": "Una nota breve para el equipo con lo que falta para el lanzamiento.",
             "5a55c00a81": "Plan de lanzamiento",
             "218503f9f3": "guardado automáticamente",
             "cda56c5915": "notes / launch-plan.md"
@@ -18550,7 +18550,7 @@
           },
           "FeatureWallModal": {
             "33dca8bbbe": "Un breve recorrido por Orca, flujo de trabajo por flujo de trabajo.",
-            "3567e147c8": "Conozca Orca"
+            "3567e147c8": "Conoce Orca"
           },
           "FeatureWallPreview": {
             "a666384798": "También en este flujo de trabajo"
@@ -18596,8 +18596,8 @@
             "7c2808ecff": "truncamiento antes del merge.",
             "c2062da7ec": "stderr",
             "6f4c2d7cb7": "Agregar un caso de cobertura para",
-            "71828fba75": "¿Podemos incluir el comando defectuoso en la carga útil de diagnóstico?",
-            "fb1a856b6d": "abierto",
+            "71828fba75": "¿Podemos incluir el comando que falla en la carga útil de diagnóstico?",
+            "fb1a856b6d": "sin resolver",
             "7a8b896e11": "Comentarios",
             "ca36f7b27c": "Aprobado",
             "25f6838e43": "lint",
@@ -18644,7 +18644,7 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "Pensando…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "Dividir terminal abajo",
+            "ca2cfbf188": "Dividir terminal hacia abajo",
             "e370fa8c2b": "Dividir terminal a la derecha",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "Editar",
@@ -18662,7 +18662,7 @@
             "defe550fe2": "login.spec.ts",
             "0b20782e0f": "Ejecutando 12 pruebas con 4 trabajadores",
             "4371cc9931": "pnpm playwright test",
-            "16877e038d": "se divide",
+            "16877e038d": "se divide hacia abajo",
             "a2b114dad0": "se divide a la derecha ·",
             "0bc9ad0cd1": "Mismo panel:",
             "fc84f17fe7": "Sesión de Codex iniciada"
@@ -18688,7 +18688,7 @@
               "usage": {
                 "tracking": {
                   "b94ec70eda": "Seguimiento no configurado",
-                  "cc39a87288": "Conectado · Sistema predeterminado",
+                  "cc39a87288": "Conectado · Predeterminado del sistema",
                   "00087eecb2": "Conectado · {{value0}}"
                 }
               },
@@ -18755,7 +18755,7 @@
                 "msgTypecheckPasses": "La comprobación de tipos pasa. Sigo con la ruta de inicio de sesión."
               },
               "UsageAccountsCard": {
-                "6986b36708": "Muestra límites de tasa y cambia cuentas aquí mismo.",
+                "6986b36708": "Consulta los límites de tasa y cambia de cuenta aquí mismo.",
                 "d90d2e1f6d": "Controla el uso por sesión y semanal.",
                 "8919321417": "Error al iniciar sesión en Codex.",
                 "c7b90c140b": "Cuenta de Codex agregada.",
@@ -18793,7 +18793,7 @@
             }
           },
           "FeatureWallBrowserAction": {
-            "5022c43a88": "El navegador no pudo abrir",
+            "5022c43a88": "No se pudo abrir el navegador",
             "c9eb68b474": "Aún no hay ningún grupo de espacio de trabajo disponible para este worktree.",
             "c9728107c5": "Pruébalo",
             "25dd101f15": "La configuración del navegador necesita atención",
@@ -18829,7 +18829,7 @@
             "bbb3f1e404": "Comprobando",
             "48d87edcd2": "Concedido",
             "6db9a69f4e": "Recomendado",
-            "fa809e8ada": "Privacidad y seguridad de macOS abiertas",
+            "fa809e8ada": "Se abrió Privacidad y seguridad de macOS",
             "bfa3402305": "No se pudo solicitar permiso",
             "c566bca278": "Acceso total al disco",
             "0d6efe9cf4": "Recomendado en macOS cuando los proyectos o worktrees están en carpetas protegidas.",
@@ -20069,7 +20069,7 @@
             "4a9568f773": "Atrás",
             "4f86e2a10b": "Saltar recorrido",
             "d974f32a83": "Descartar recorrido",
-            "complete": "Hecho"
+            "complete": "Finalizar"
           },
           "ContextualTourProgressDots": {
             "dcd6e6b03e": "Paso {{value0}} de {{value1}}",
@@ -20079,7 +20079,7 @@
             "tour": {
               "overlay": {
                 "measurement": {
-                  "38b3155418": "Próximo",
+                  "38b3155418": "Siguiente",
                   "automations": {
                     "intro": {
                       "title": "¿Qué es una automatización?",
@@ -20094,8 +20094,8 @@
                     "hosted": {
                       "browser": {
                         "intro": {
-                          "title": "Esta página se representa en tu escritorio",
-                          "body": "Las pestañas del navegador remoto ahora se representan en este dispositivo. El tráfico de red sigue pasando por el host remoto."
+                          "title": "Esta página se renderiza en tu escritorio",
+                          "body": "Las pestañas del navegador remoto ahora se renderizan en este dispositivo. El tráfico de red sigue pasando por el host remoto."
                         }
                       }
                     }
@@ -20168,7 +20168,7 @@
                       "body": "Cambia entre proveedores conectados y filtros de proyecto sin cambiar de página."
                     },
                     "filter": {
-                      "title": "Filtra hasta el trabajo que necesitas",
+                      "title": "Filtra para ver lo que necesitas",
                       "body": "Usa los preajustes y la búsqueda para acotar incidencias, revisiones, merge requests o tareas."
                     },
                     "start": {
@@ -20221,7 +20221,7 @@
               "784812ca24": "Abre una pestaña del navegador en el espacio de trabajo activo.",
               "892bfa9339": "Nueva pestaña del navegador",
               "splitChatRight": "Dividir chat a la derecha",
-              "splitChatDown": "Dividir chat abajo",
+              "splitChatDown": "Dividir chat hacia abajo",
               "verbs": {
                 "newBrowser": "nuevo navegador",
                 "newBrowserTab": "nueva pestaña del navegador",
@@ -20236,7 +20236,7 @@
                 "newTerminalTab": "nueva pestaña de terminal",
                 "newShell": "nuevo shell",
                 "splitChatRight": "dividir chat a la derecha",
-                "splitChatDown": "dividir chat abajo",
+                "splitChatDown": "dividir chat hacia abajo",
                 "chatPaneRight": "panel de chat a la derecha",
                 "chatPaneBelow": "panel de chat abajo",
                 "terminalTab": "pestaña de terminal",
@@ -20343,7 +20343,7 @@
             "87eb75f7d2": "Introduce una URL http(s) o localhost válida.",
             "27d863542c": "Anotaciones del navegador",
             "e48569ac6d": "No se pudo acceder a este sitio.",
-            "bbe8f15e83": "Este panel se representa desde el servidor de ejecución activo.",
+            "bbe8f15e83": "Este panel se renderiza desde el servidor de ejecución activo.",
             "90d021f2ad": "Agregar",
             "0cb3bd6221": "Intención de anotación",
             "532bac48c5": "Describe aquí lo que el agente debería cambiar...",
@@ -26473,7 +26473,7 @@
       },
       "clientHostedBrowser": {
         "intro": {
-          "teammateBody": "Las pestañas del navegador remoto ahora se representan en este dispositivo. Las páginas de localhost pasan por el host compartido; los demás sitios se cargan desde tu red."
+          "teammateBody": "Las pestañas del navegador remoto ahora se renderizan en este dispositivo. Las páginas de localhost pasan por el host compartido; los demás sitios se cargan desde tu red."
         }
       },
       "workspaceCreation": {
@@ -27470,16 +27470,16 @@
       "ageHours": "2 h",
       "ageMinutes": "12 min",
       "ageYesterday": "1 d",
-      "agentsInstruction": "Tus agentes también pueden buscar en él. Pide a uno que “encuentre la sesión donde corregimos el tiempo de espera del inicio de sesión”.",
+      "agentsInstruction": "Tus agentes también pueden buscar en el historial de sesiones. Pide a uno que «encuentre la sesión donde corregimos el tiempo de espera de inicio de sesión».",
       "continueInBackground": "Continuar en segundo plano",
       "demoHit1Age": "3 d",
-      "demoHit1Snippet": "Aumentó el [[tiempo de espera de inicio de sesión]] a 30 s y agregó un reintento en la actualización del token.",
+      "demoHit1Snippet": "Aumenté el [[tiempo de espera de inicio de sesión]] a 30 s y agregué un reintento en la actualización del token.",
       "demoHit1Title": "Corregir redirección de autenticación inestable",
       "demoHit2Age": "1 sem",
       "demoHit2Snippet": "¿Por qué se cuelga la página de [[inicio de sesión]] después de un [[tiempo de espera]] al reactivar?",
       "demoHit2Title": "Actualización de sesión tras suspensión",
       "demoHit3Age": "2 sem",
-      "demoHit3Snippet": "Agregó una prueba que cubre la ruta de [[tiempo de espera de inicio de sesión]] de principio a fin.",
+      "demoHit3Snippet": "Agregué una prueba que cubre la ruta de [[tiempo de espera de inicio de sesión]] de principio a fin.",
       "demoHit3Title": "Refuerzo e2e de autenticación",
       "demoHit4Age": "5 d",
       "demoHit4Snippet": "La [[reversión]] elimina primero el índice nuevo y luego restaura la columna anterior.",
@@ -27502,7 +27502,7 @@
       "readyTitle": "La búsqueda de sesiones está lista",
       "readyToast": "La búsqueda de sesiones está lista",
       "readyToastOpen": "Abrir",
-      "recent1Text": "Movió las entradas de búsqueda a Flujos de trabajo y actualizó las pruebas.",
+      "recent1Text": "Moví las entradas de búsqueda a Flujos de trabajo y actualicé las pruebas.",
       "recent1Title": "Ordenar la barra lateral de ajustes",
       "recent2Text": "Actualiza las dependencias y asegúrate de que la compilación siga pasando.",
       "recent2Title": "Actualizar el archivo de bloqueo",
@@ -28764,7 +28764,7 @@
       "showMore": "Mostrar {{count}} más",
       "showFewer": "Mostrar menos",
       "openInSidebar": "Abrir en la barra lateral",
-      "openInSidebarCopy": "Escribe lo que recuerdes o pídele a un agente: «encuentra la sesión donde arreglamos el tiempo de espera de inicio de sesión».",
+      "openInSidebarCopy": "Escribe lo que recuerdes o pídele a un agente: «encuentra la sesión donde corregimos el tiempo de espera de inicio de sesión».",
       "enableOnAll": "Activar en todos los equipos",
       "wslHostNotRunning": "No está en ejecución. Inícialo para cambiar la búsqueda de sesiones.",
       "wslHostUnavailable": "No disponible en este momento.",
