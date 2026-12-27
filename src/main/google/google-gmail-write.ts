@@ -158,7 +158,7 @@ const mailOf = (message: Message) => ({
   subject: header(message, 'Subject') ?? ''
 })
 
-/** Moves a draft to Trash, never deletes it; revising it or Gmail's Move to Inbox brings it back. */
+/** Moves a draft to Trash, never deletes it; Gmail's Move to Inbox brings it back. */
 export async function trashGmailDraft(api: GoogleApi, ref: string): Promise<GmailTrashDraftView> {
   const id = parseDraftRef(ref)
   // Every revision gives the draft a new message, so the current one is looked up.
@@ -177,7 +177,7 @@ export async function sendGmailDraft(api: GoogleApi, ref: string): Promise<Gmail
   const { message } = await readDraft(api, id, 'metadata')
   if (message.labelIds?.includes('TRASH')) {
     throw new GoogleToolError(
-      'That draft is in Trash, so it was not sent. Move to Inbox in Gmail, or revising it with `orca gmail draft --draft <ref> …`, brings it back.'
+      'That draft is in Trash, so it was not sent. Move to Inbox in Gmail brings it back.'
     )
   }
   const mail = mailOf(message)

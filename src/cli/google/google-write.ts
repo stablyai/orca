@@ -171,7 +171,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       ...googleCallParams(flags),
       ref: getRequiredStringFlag(flags, 'ref')
     })
-    printResult(result, json, (view) => formatGmailTrashDraft(view, followUpServerFlag(flags)))
+    printResult(result, json, formatGmailTrashDraft)
   },
   'gmail archive': (context) => modify(context, { add: [], remove: ['inbox'] }, 'archived'),
   'gmail mark-read': (context) => modify(context, { add: [], remove: ['unread'] }, 'marked read'),

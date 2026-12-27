@@ -67,7 +67,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     destructive: true,
     notes: [
       AS_OWNER,
-      'Only for a draft the person wants gone, or one you made that a new one replaces. Gmail keeps it in Trash for 30 days; Move to Inbox there, or revising it with `orca gmail draft --draft <ref>`, brings it back.'
+      'Only for a draft the person wants gone, or one you made that a new one replaces. Gmail keeps it in Trash for 30 days; Move to Inbox there brings it back.'
     ],
     examples: ['orca gmail trash-draft gmail:draft:r-123']
   },

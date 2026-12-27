@@ -60,11 +60,11 @@ export function formatGmailSend(view: GmailSendView): string {
   ].join('\n')
 }
 
-export function formatGmailTrashDraft(view: GmailTrashDraftView, serverFlag?: string): string {
+export function formatGmailTrashDraft(view: GmailTrashDraftView): string {
   return [
     `Moved ${view.ref} to Trash for ${view.account}. Gmail deletes it after 30 days.`,
     mailContent(view),
-    `Bring it back: Move to Inbox in Gmail, or revise it with ${resolveInvokedCliCommand()} gmail draft --draft ${view.ref}${accountFlag(view.account, serverFlag)} …`
+    'Bring it back: Move to Inbox in Gmail.'
   ].join('\n')
 }
 
