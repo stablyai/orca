@@ -1,4 +1,5 @@
 import type { CliStatusCaller } from '#shared/orchestration/orchestration-caller-status'
+import type { RuntimeHostCapacity } from '#shared/remote-runtime/session-graph/runtime-host-capacity'
 import type { CliStatusResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export function formatCliStatus(status: CliStatusResult): string {
@@ -15,9 +16,24 @@ export function formatCliStatus(status: CliStatusResult): string {
     `runtimeConnectionState: ${status.runtime.connectionState ?? 'unknown'}`,
     `runtimeId: ${status.runtime.runtimeId ?? 'none'}`,
     `graphState: ${status.graph.state}`,
+    ...(status.hostCapacity ? [formatHostCapacity(status.hostCapacity)] : []),
     ...(status.runtime.degradations ?? []).map((degradation) => `degraded: ${degradation.message}`),
     ...(status.caller === undefined ? [] : [`orcaSessionId: ${formatStatusCaller(status.caller)}`])
   ].join('\n')
+}
+
+function formatHostCapacity(capacity: RuntimeHostCapacity): string {
+  const { cpuCores, loadAvg, memoryFreeBytes, memoryTotalBytes, activeAgentCount } = capacity
+  return `Capacity: ${[
+    `${cpuCores} ${cpuCores === 1 ? 'core' : 'cores'}`,
+    `${gigabytes(memoryFreeBytes)} / ${gigabytes(memoryTotalBytes)} GB free`,
+    ...(loadAvg ? [`load ${loadAvg[0].toFixed(2)}`] : []),
+    `${activeAgentCount} active ${activeAgentCount === 1 ? 'agent' : 'agents'}`
+  ].join(', ')}`
+}
+
+function gigabytes(bytes: number): string {
+  return (bytes / 1024 ** 3).toFixed(1)
 }
 
 function formatStatusCaller(caller: CliStatusCaller): string {

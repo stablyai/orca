@@ -5,6 +5,10 @@ import { agentCliAutoUpdate } from '../../../construction/runtime-agent-cli-auto
 import { getRemoteServerUpdaterSnapshot } from '../../../hosts/management/remote-server-updater'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { StatusGetParams } from '../../../../../shared/rpc-contract/host-management/status-params'
+import {
+  countActiveHostAgents,
+  readRuntimeHostCapacity
+} from '../../../hosts/platform-probe/runtime-host-capacity'
 import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-host-machine'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runtime-machine-name'
 import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
@@ -61,6 +65,9 @@ export const STATUS_METHODS = [
         ...receiptStatus(context),
         ...(hostDescriptor ? { hostDescriptor } : {}),
         ...(hostMachine ? { hostMachine } : {}),
+        hostCapacity: readRuntimeHostCapacity(
+          countActiveHostAgents(runtime.getAgentStatusSnapshotFn?.() ?? [])
+        ),
         ...(pairedDeviceId ? { pairedDeviceId } : {}),
         // A phone holding a desktop pairing link sees no chats; this tells it why.
         ...(sessionTabsHideAllAgentSessions(clientKind, clientCapabilities)
