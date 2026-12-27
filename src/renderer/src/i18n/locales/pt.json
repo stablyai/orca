@@ -24914,6 +24914,7 @@
         "copied": "Copiado",
         "copy": "Copiar mensagem"
       },
+      "scrollMessageToTop": "Rolar esta mensagem para o topo",
       "loadingEarlier": "Carregando…",
       "loadEarlier": "Carregar mensagens anteriores",
       "loadEarlierFailed": "Não foi possível carregar as mensagens anteriores.",

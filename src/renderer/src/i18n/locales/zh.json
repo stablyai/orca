@@ -22660,6 +22660,7 @@
         "copied": "已复制",
         "copy": "复制消息"
       },
+      "scrollMessageToTop": "将此消息滚动到顶部",
       "loadingEarlier": "正在加载…",
       "loadEarlier": "加载更早的消息",
       "loadEarlierFailed": "无法加载更早的消息",
