@@ -16,22 +16,6 @@ import { useWorktreeCardTitleStatus } from './worktree-card-title-status'
 const OWN_NEEDS_PILL = { kind: 'needs', count: 1 } as const
 const OWN_FAILED_PILL = { kind: 'failed' } as const
 
-// v2 has no status lane, so this row is the only place the unread dot can sit.
-function TitleUnreadDot(): React.JSX.Element {
-  const t = useTranslate()
-  const label = t('sidebar.cardSlot.unread', 'Unread result')
-  return (
-    <span
-      data-worktree-unread-alert=""
-      title={label}
-      className="inline-flex size-3.5 shrink-0 items-center justify-center"
-      aria-hidden="true"
-    >
-      <span className="size-1.5 rounded-full bg-unread" />
-    </span>
-  )
-}
-
 /** The title row's right edge: status (Needs you / Failed / VM state / working / offline) + time. */
 export function WorktreeCardTitleStatus({
   moved = false
@@ -67,12 +51,10 @@ export function WorktreeCardTitleStatus({
   const hasLoudPill =
     status.ownAttention !== null ||
     status.exceptions.some((e) => e.kind === 'needs' || e.kind === 'failed')
-  const showLiveWorkInTimeSlot =
-    status.showStatus &&
-    !status.vmState &&
-    !status.offline &&
-    !hasLoudPill &&
-    status.liveWork !== null
+  const hasQuietStatus = status.showStatus && !status.vmState && !status.offline && !hasLoudPill
+  const showLiveWorkInTimeSlot = hasQuietStatus && status.liveWork !== null
+  // v2 has no status lane, so its unread dot sits here.
+  const showUnreadDot = hasQuietStatus && !moved && status.unread && status.liveWork !== 'working'
   const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
   const workingLabel = t('sidebar.cardSlot.working', 'Working')
   const monitoringLabel = t('sidebar.cardSlot.monitoring', 'Monitoring')
@@ -124,8 +106,13 @@ export function WorktreeCardTitleStatus({
         // Why: a disconnected bot line hides live status but must still say it is offline.
         <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
       ) : null}
-      {/* Why: the lane dot is hidden when status is off, so this dot follows the same setting. */}
-      {status.showStatus && status.unread ? <TitleUnreadDot /> : null}
+      {showUnreadDot ? (
+        <span
+          data-worktree-unread-alert=""
+          className="size-1.5 shrink-0 rounded-full bg-unread"
+          aria-hidden="true"
+        />
+      ) : null}
       {showLiveWorkInTimeSlot ? (
         <span
           role="img"
