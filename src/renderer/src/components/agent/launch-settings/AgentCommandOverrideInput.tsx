@@ -51,8 +51,8 @@ export function AgentCommandOverrideInput({
     }
     const trimmed = cmdDraft.trim()
     const next = trimmed === defaultCmd ? '' : trimmed
-    // An untouched field keeps a saved command that equals the default.
-    if (trimmed === draftSeed.trim() || next === (cmdOverride ?? '')) {
+    // An untouched field keeps a saved command that equals the default or has outer spaces.
+    if (cmdDraft === draftSeed || trimmed === draftSeed || next === (cmdOverride ?? '')) {
       setCmdDraft(draftSeed)
     } else if (next) {
       write(next, () => onSaveOverride(next))
