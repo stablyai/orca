@@ -34,6 +34,7 @@ import { SidebarActivityBody, ThreadsSection } from './sidebar-activity-body'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
+import { UnkeptTerminalsBanner } from '../maintenance/terminal-daemon/UnkeptTerminalsBanner'
 import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
@@ -184,6 +185,7 @@ function Sidebar({
         <>
           <SeveredTerminalDaemonBanner />
           <StalledTerminalDaemonBanner />
+          <UnkeptTerminalsBanner />
         </>
       )}
       {projectScoped ? null : (

@@ -9487,7 +9487,6 @@
           "c34fb1098d": "터미널 탭이 닫히고 종료 요청이 전송되었습니다.",
           "d9657ac204": "터미널 세션 종료 요청이 전송되었습니다.",
           "e8f25bd903": "터미널 정리를 완료할 수 없습니다.",
-          "01d6b7c64e": "열린 터미널과 에이전트가 다시 시작됩니다. 원격 호스트의 터미널은 영향을 받지 않습니다.",
           "922548bc66": "터미널 서비스를 다시 시작하시겠습니까?",
           "confirmRestart": "다시 시작",
           "busyRestarting": "다시 시작 중…",
@@ -26304,6 +26303,7 @@
       "explanationUpdated": "Orca는 기기에 연결된 Google 쿠키를 건너뜁니다. 로그인에 문제가 있으면 현재 프로필의 Google 쿠키를 지우고 다시 로그인하세요. 다른 사이트는 로그인 상태를 유지합니다."
     },
     "loadFailure": {
+      "addressNotConfirmed": "서버가 이 주소를 열었는지 확인할 수 없습니다.",
       "connectionNotSecure": "연결이 안전하지 않습니다",
       "cantReachHost": "{{value0}}에 연결할 수 없습니다",
       "cantLoadPage": "이 페이지를 불러올 수 없습니다",
@@ -26369,6 +26369,8 @@
       "details": "세부 정보",
       "noBrowserTitle": "여기에서 이 탭을 열 수 없습니다",
       "noBrowserBody": "이 서버에는 브라우저가 없습니다.",
+      "connectionLostTitle": "이 페이지와의 연결이 끊어졌습니다",
+      "connectionLostBody": "서버가 다시 연결되면 다시 시도하세요.",
       "download": {
         "started": "{{filename}} 다운로드 중…",
         "completed": "{{filename}}을(를) 다운로드했습니다.",
@@ -30825,6 +30827,11 @@
       "checkAgain": "다시 확인"
     },
     "offline": {
+      "addOnHost": "{{distro}} 호스트에 추가…",
+      "workspaceRestart": "WSL 호스트가 꺼져 있습니다. Orca를 다시 시작하면 이 워크스페이스를 Windows에서 다시 열 수 있습니다. 파일은 그대로 남아 있습니다.",
+      "workspaceFinishRemoval": "{{distro}} 호스트 제거를 완료하지 못했습니다. WSL 호스트 설정에서 다시 제거하면 이 폴더를 그 호스트에 추가할 수 있습니다. 탭과 채팅은 이 항목에 남습니다.",
+      "workspaceAddOnHost": "이 폴더를 {{distro}} 호스트에 추가할 수도 있습니다. 탭과 채팅은 이 항목에 남습니다.",
+      "workspaceWsl1": "{{distro}}은(는) WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환하면 이 폴더를 해당 호스트에 추가할 수 있습니다. 탭과 채팅은 이 항목에 남습니다.",
       "title": "오프라인: {{distro}}에서 Windows로 연 프로젝트",
       "driveTitle": "오프라인: {{distro}}을(를) 통해 연 프로젝트",
       "why": "Orca는 더 이상 Windows에서 WSL 프로젝트를 열지 않습니다. 계속 사용하려면 이 프로젝트를 {{distro}} 호스트로 옮기거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
@@ -36860,6 +36867,7 @@
       "copied": "경로 복사됨",
       "copyFailed": "경로를 복사하지 못했습니다",
       "moved": "이제 워크스페이스 {{count}}개가 Windows 드라이브에 있으며 이 프로젝트는 Git for Windows를 사용합니다.",
+      "lineEndingsNotSet": "이 프로젝트의 저장소에 core.autocrlf를 설정하지 못했습니다. 그래서 WSL 터미널의 Git이 모든 파일을 변경된 것으로 표시할 수 있습니다. 해결하려면 저장소에서 git config core.autocrlf true를 실행하세요.",
       "oldFolders": "기존 폴더는 {{distro}}에 그대로 있습니다. 브랜치는 이제 새 폴더에서만 체크아웃됩니다.",
       "ignoredFilesEnv": "일부 무시된 파일은 기존 폴더에만 있습니다. .env처럼 필요한 파일을 복사하세요.",
       "ignoredFiles": "일부 무시된 파일은 기존 폴더에만 있습니다. 필요한 파일을 복사하세요.",

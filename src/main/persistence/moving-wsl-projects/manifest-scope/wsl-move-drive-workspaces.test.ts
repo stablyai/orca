@@ -593,7 +593,8 @@ describe('readWslMoveDriveWorkspaces', () => {
     expect(planned).toEqual({
       outcome: 'refused',
       code: 'wsl_move_nothing_new',
-      refused: [{ kind: 'repo', id: 'app', reason: 'git-unreadable' }]
+      refused: [{ kind: 'repo', id: 'app', reason: 'git-unreadable' }],
+      heldByHost: []
     })
   })
 
