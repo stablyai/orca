@@ -8868,7 +8868,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "使用服务器路径从远程运行时添加项目",
           "skippedBatchFolders": "已跳过部分文件夹",
-          "skippedBatchFoldersDescription": "请单独添加已跳过的文件夹，以便逐个查看或确认"
+          "skippedBatchFoldersDescription": "请单独添加已跳过的文件夹，以便逐个查看或确认",
+          "stoppedByHostChange": "由于您选择了其他主机，未添加“{{folder}}”。"
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} 失败",

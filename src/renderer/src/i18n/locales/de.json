@@ -10047,7 +10047,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Einen Host-Pfad verwenden, um Projekte von einem entfernten Host hinzuzufügen.",
           "skippedBatchFolders": "Einige Ordner wurden übersprungen",
-          "skippedBatchFoldersDescription": "Übersprungene Ordner einzeln hinzufügen, um sie zu prüfen oder zu bestätigen."
+          "skippedBatchFoldersDescription": "Übersprungene Ordner einzeln hinzufügen, um sie zu prüfen oder zu bestätigen.",
+          "stoppedByHostChange": "„{{folder}}“ wurde nicht hinzugefügt, weil du einen anderen Host ausgewählt hast."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} fehlgeschlagen",
