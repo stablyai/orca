@@ -522,6 +522,7 @@
       "membersHere_other": "{{names}} are here.",
       "moreCount_one": "{{count}} more",
       "moreCount_other": "{{count}} more",
+      "peerFollowedUp": "{{bot}} followed up",
       "workingCount_one": "{{count}} working",
       "workingCount_other": "{{count}} working"
     },

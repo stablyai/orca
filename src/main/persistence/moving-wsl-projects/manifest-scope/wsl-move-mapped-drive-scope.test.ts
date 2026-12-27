@@ -132,6 +132,26 @@ describe('a project with folders outside the distro', () => {
     ])
   })
 
+  // `windows-drive` promises a drive path to open at, so such a project would be left offline.
+  it("doesn't call a project in the distro one on a Windows drive for a worktree there", () => {
+    const app = {
+      ...repo('app', '\\\\wsl.localhost\\Ubuntu\\home\\me\\app'),
+      importedExternalWorktreePaths: ['\\\\wsl.localhost\\Ubuntu\\mnt\\c\\tree']
+    }
+    expect(
+      collectWslMoveScope({ repos: [app], folderWorkspaces: [], projectGroups: [] }, 'Ubuntu')
+        .refused
+    ).toEqual([
+      {
+        kind: 'repo',
+        id: 'app',
+        reason: 'mixed-locations',
+        outsideFolders: { folders: ['C:\\tree'] },
+        hostPath: '/home/me/app'
+      }
+    ])
+  })
+
   it('says a project on a Windows drive is there, whatever its other folders', () => {
     expect(
       refusedOf(

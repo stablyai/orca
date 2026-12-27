@@ -78,7 +78,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
           runtime.parts.sidebar.sidebarFacts?.terminalUse.noteTerminalUse(leaf.ptyId, Date.now())
         }
         if (!leaf?.ptyId) {
-          const read = await runtime.readTerminal(params.terminal)
+          const read = await runtime.parts.queries.readTerminal(params.terminal)
           if (registration.released) {
             return
           }
