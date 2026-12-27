@@ -8,7 +8,7 @@ import type { MobileNativeChatSendIntent } from '../delivery/mobile-native-chat-
 import type { MobileNativeChatPlanSwitch } from '../attachments/MobileNativeChatComposerAttachButton'
 import { createNonSecureContextUuid } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 
-/** The + sheet's Plan first switch and Set a goal (while goal mode is off), and the context line's /compact where the chat has it. */
+/** The + sheet's Plan first switch and Set a goal (while goal mode is off), and the Context page's /compact where the chat has it. */
 export function mobileNativeChatComposerModes(args: {
   options: MobileNativeChatSessionOptionsController | undefined
   structured: boolean

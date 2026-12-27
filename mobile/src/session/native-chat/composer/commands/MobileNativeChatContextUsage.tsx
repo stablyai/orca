@@ -1,4 +1,3 @@
-import { memo } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 import {
@@ -17,7 +16,7 @@ import {
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
-/** Below this share used, context is not worth a line in the composer. */
+/** From this share used the ring and bar turn amber, and red 10 points later. */
 const NEAR_LIMIT_PERCENTAGE = 80
 const RING_SIZE = 16
 const RING_STROKE = 2
@@ -28,13 +27,6 @@ export type MobileNativeChatContext = {
   usage: NativeChatContextUsageSummary | null
   /** Sends the agent's /compact; absent where the agent has none. */
   onCompact?: () => void
-}
-
-/** The context line is showing, which keeps the composer whole so its warning and Compact stay in view. */
-export function mobileNativeChatContextNearLimit(
-  usage: NativeChatContextUsageSummary | null
-): boolean {
-  return usage !== null && usage.percentage >= NEAR_LIMIT_PERCENTAGE
 }
 
 function contextTint(percentage: number, colors: MobilePalette): string {
@@ -106,41 +98,7 @@ export function MobileNativeChatContextRingButton({
   )
 }
 
-/** The composer's one context line, shown only near the window's end; the options sheet has the rest. */
-export const MobileNativeChatContextLimitLine = memo(function MobileNativeChatContextLimitLine({
-  usage,
-  onCompact
-}: MobileNativeChatContext): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
-  const t = useMobileTranslation()
-  if (!usage || !mobileNativeChatContextNearLimit(usage)) {
-    return null
-  }
-  const { filled } = contextUsageRingReadout(usage)
-  const tint = contextTint(usage.percentage, colors)
-  const left = String(Math.max(0, 100 - Math.round(filled)))
-  return (
-    <View style={styles.line} testID="native-chat-context-usage">
-      <ContextRing filled={filled} tint={tint} />
-      <Text style={[styles.lineText, { color: tint }]} numberOfLines={1}>
-        {t('chat.contextUsage.left', '{{percent}}% context left', { percent: left })}
-      </Text>
-      {onCompact ? (
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={HIT_SLOP}
-          onPress={onCompact}
-          style={({ pressed }) => pressed && pressedStyle}
-        >
-          <Text style={styles.compact}>{t('chat.contextUsage.compact', 'Compact')}</Text>
-        </Pressable>
-      ) : null}
-    </View>
-  )
-})
-
-// The line is 22 pt tall; the slop grows Compact to a 44 pt target.
+// Grows the text button to a 44 pt target.
 const HIT_SLOP = { top: 11, bottom: 11, left: spacing.sm, right: spacing.sm }
 
 /** The options sheet's Context page: the share used with its bar, and Compact at the row's end. */
@@ -197,20 +155,6 @@ const ringStyles = StyleSheet.create({
 })
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  line: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: 22,
-    paddingHorizontal: 6,
-    marginBottom: spacing.sm
-  },
-  lineText: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: typography.bodySize,
-    fontWeight: '500'
-  },
   compact: {
     color: colors.accentBlue,
     fontSize: typography.bodySize,

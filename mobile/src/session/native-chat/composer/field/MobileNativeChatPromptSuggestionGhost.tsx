@@ -28,7 +28,7 @@ const GLYPH_TOP = MESSAGE_PADDING_VERTICAL + (COMPOSER_LINE_HEIGHT - HINT_ICON_S
 // The chevrons end at 18 of the icon's 24 units, plus half a stroke; that edge sits on the text inset.
 const GLYPH_RIGHT =
   MESSAGE_PADDING_HORIZONTAL - (HINT_ICON_SIZE * (24 - 18 - HINT_ICON_STROKE / 2)) / 24
-// How far the button reaches above the field: up to the context line's Compact, never over it.
+// How far the button reaches above the field, inside the composer's top inset.
 const ACCEPT_RISE = spacing.sm
 
 // Matches `composerInputStyles.messageText` padding and line height so accepting causes no jump.

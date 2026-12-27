@@ -545,7 +545,6 @@
     },
     "contextUsage": {
       "title": "Contexte",
-      "left": "{{percent}} % de contexte restant",
       "used": "{{percent}} % utilisé",
       "compact": "Compacter"
     },

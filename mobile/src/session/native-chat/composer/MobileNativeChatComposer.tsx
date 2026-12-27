@@ -30,10 +30,6 @@ import { MobileNativeChatComposerSendSlot } from './delivery/MobileNativeChatCom
 import { useMobileNativeChatComposerSend } from './delivery/use-mobile-native-chat-composer-send'
 import { useMobileNativeChatHiddenCharacters } from './hidden-characters/use-mobile-native-chat-hidden-characters'
 import { MobileNativeChatEditActions } from './field/MobileNativeChatEditActions'
-import {
-  MobileNativeChatContextLimitLine,
-  mobileNativeChatContextNearLimit
-} from './commands/MobileNativeChatContextUsage'
 import { mobileNativeChatComposerModes } from './commands/mobile-native-chat-composer-modes'
 import type { MobileNativeChatSendIntent } from './delivery/mobile-native-chat-send'
 import { MobileNativeChatComposerMic } from './dictation/MobileNativeChatComposerMic'
@@ -261,13 +257,8 @@ export function MobileNativeChatComposer({
     !isAttaching &&
     !micLive &&
     suggestions.length === 0
-  // Idle and empty, the composer is one pill; focus, a draft, an attachment, an open picker or a context warning keeps it whole.
-  const collapsed =
-    composerIdle &&
-    !focused &&
-    !dictationFailed &&
-    pickerState[0] == null &&
-    !mobileNativeChatContextNearLimit(modes.context.usage)
+  // Idle and empty, the composer is one pill; focus, a draft, an attachment, or an open picker keeps it whole.
+  const collapsed = composerIdle && !focused && !dictationFailed && pickerState[0] == null
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
   const fieldPlaceholder =
     goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
@@ -308,7 +299,6 @@ export function MobileNativeChatComposer({
             style={[styles.barContent, collapsed && styles.barContentPill]}
             onLayout={collapse.onContentLayout}
           >
-            {collapsed ? null : <MobileNativeChatContextLimitLine {...modes.context} />}
             <MobileNativeChatComposerAttachments
               {...{ images: attachments, files, imageSource }}
               onRemoveImage={readOnly || editSession?.locked ? undefined : onRemoveAttachment}
