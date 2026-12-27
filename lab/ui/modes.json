@@ -1,9 +1,11 @@
 [
-  "bun-fix-flood",
-  "bun-fix-b-flood",
-  "bun-fix-c-flood",
-  "bun-daemon-fix-flood",
-  "node-fix-flood",
-  "node-fix-b-flood",
-  "node-fix-c-flood"
+  "node",
+  "bun",
+  "bun-daemon",
+  "node-userenv",
+  "bun-userenv",
+  "bun-daemon-userenv",
+  "node-chat",
+  "bun-chat",
+  "bun-daemon-chat"
 ]

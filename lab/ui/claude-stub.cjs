@@ -6,6 +6,14 @@ const fs = require('node:fs')
 const [launchLog, ...args] = process.argv.slice(2)
 fs.appendFileSync(launchLog, `${JSON.stringify({ pid: process.pid, args })}\n`)
 
+fs.appendFileSync(
+  `${launchLog}.env`,
+  `BUN names: ${Object.entries(process.env)
+    .filter(([k]) => /BUN/i.test(k))
+    .map(([k, v]) => `${k}=${v}`)
+    .join(' ')}\n`
+)
+
 if (args.includes('--version') || args.includes('-v')) {
   process.stdout.write('2.1.280 (Claude Code)\n')
   process.exit(0)
@@ -102,7 +110,7 @@ function clearActiveTurnTimers() {
   }
 }
 
-function startStreamLoadTurn() {
+function startStreamLoadTurn(maxMs) {
   clearActiveTurnTimers()
   const startedAt = Date.now()
   let step = 0
@@ -157,7 +165,7 @@ function startStreamLoadTurn() {
   }
   openMessage()
   const interval = setInterval(() => {
-    if (Date.now() - startedAt >= STREAM_LOAD_MAX_MS) {
+    if (Date.now() - startedAt >= maxMs) {
       clearInterval(interval)
       if (streamLoadTimer === interval) {
         streamLoadTimer = null
@@ -175,6 +183,7 @@ function startStreamLoadTurn() {
       return
     }
     step += 1
+    fs.appendFileSync(`${launchLog}.count`, `${process.pid} ${step}\n`)
     if (step % STREAM_LOAD_TOOL_EVERY === 0) {
       closeMessage()
       const toolId = `toolu_stream_${String(step)}`
@@ -234,8 +243,12 @@ function startTurn(frame) {
   write({ ...frame, isReplay: true })
   runPromptCommands(promptText(frame.message))
   const prompt = JSON.stringify(frame.message ?? '')
+  if (prompt.includes('count-up')) {
+    startStreamLoadTurn(60_000)
+    return
+  }
   if (prompt.includes('stream-load')) {
-    startStreamLoadTurn()
+    startStreamLoadTurn(STREAM_LOAD_MAX_MS)
     return
   }
   const slow = prompt.includes('slow')

@@ -53,6 +53,13 @@ const release = await serveRelease()
 hostUp('h1')
 hostUp('h2')
 await until('ssh', () => sshWorks('h1') && sshWorks('h2'), 30000)
+const USERENV = MODE.includes('userenv')
+const CACHE_VAR = 'BUN_RUNTIME_TRANSPILER_CACHE_PATH'
+const USER_VALUE = '/home/tester/my-own-bun-cache'
+if (USERENV) {
+  hx('h1', `echo ${CACHE_VAR}=${USER_VALUE} >> /etc/environment`, { user: 'root' })
+  hx('h1', 'mkdir -p ~/.bun/bin && echo made-up > ~/.bun/bin/keep')
+}
 policy(policies)
 fs.writeFileSync(
   `${UD}/orca-data.json`,
@@ -241,6 +248,105 @@ await step(
   },
   { fatal: true }
 )
+if (MODE.endsWith('-chat')) {
+  const chat = () => p().locator('[data-native-chat-root="true"]:visible').first()
+  const say = async (t) => {
+    await chat().locator('[data-native-chat-prompt-editor="true"]').first().click()
+    await p().keyboard.type(t)
+    await chat().getByRole('button', { name: 'Send', exact: true }).click()
+  }
+  const agents = () =>
+    hx('h1', 'pgrep -f "[c]laude-stub.*input-format" | tr "\\n" " "', { ok: false })
+  const look = async () => {
+    const t = await chat().innerText()
+    const steps = [...t.matchAll(/Step (\d+):/g)].map((m) => +m[1])
+    return {
+      working: await chat().getAttribute('data-native-chat-working'),
+      agents: agents(),
+      steps: steps.length,
+      last: steps.at(-1),
+      twice: steps.length - new Set(steps).size,
+      replies: (t.match(/Stub reply\./g) ?? []).length,
+      end: t.replace(/\s+/g, ' ').slice(-260)
+    }
+  }
+  const toggle = async () => {
+    await ui.openSettings(/Experimental/)
+    const sw = p().getByRole('switch', { name: 'Toggle Bun AOT runtime' })
+    await sw.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+    await sleep(500)
+    await sw.click()
+    await until(
+      'saved',
+      async () => (await api('window.api.settings.get()')).experimentalBunAotRuntimeOptOut === true
+    )
+    await ui.clear()
+  }
+  await step(
+    'chat: first answer before the switch',
+    async () => {
+      await row(G)
+      await p()
+        .getByRole('button', { name: 'New tab', exact: true })
+        .locator('visible=true')
+        .first()
+        .click()
+      await p()
+        .getByRole('menuitem', { name: /^Claude(?:\s|$)/i })
+        .first()
+        .click()
+      await chat().waitFor({ timeout: 60000 })
+      await say('hello there')
+      await chat().getByText('Stub reply.').first().waitFor({ timeout: 60000 })
+    },
+    { fatal: true }
+  )
+  let answers = 1
+  for (const [name, target] of [
+    ['to the new server', want],
+    ['back to Node', 'node']
+  ]) {
+    await step(`chat mid-answer during the switch ${name}`, async (n) => {
+      if (name === 'back to Node' && bunMode) await toggle()
+      await row(G)
+      await say(`count-up ${name}`)
+      await until('a streaming answer', async () => (await look()).last >= 8, 30000)
+      n.before = await look()
+      const pid = hostState('h1').serverPid
+      const t = Date.now()
+      await ui.disconnect('h1')
+      // Node has nothing to switch to, so a plain server restart is its comparison.
+      if (!bunMode) hx('h1', `kill -TERM ${pid}`)
+      n.connectMs = await ui.connect('h1')
+      const s = hostState('h1')
+      Object.assign(n, brief(s))
+      n.newServer = s.serverPid !== pid
+      await row(G)
+      await chat()
+        .waitFor({ timeout: 30000 })
+        .catch(() => {})
+      n.awayMs = Date.now() - t
+      n.seen = []
+      for (let i = 0; i < 10; i++) {
+        n.seen.push(await look().catch((e) => e.message.slice(0, 120)))
+        await sleep(8000)
+      }
+      await shot(`chat-${target}`)
+      n.wrote = hx('h1', 'tail -n 3 ~/stub.jsonl.count', { ok: false })
+      must(s.server === target && n.newServer, `server is ${s.server}, new: ${n.newServer}`)
+      const now = await look()
+      must(now.twice === 0, 'steps drawn twice')
+      must(now.working !== 'true', 'it still says it is working')
+      await say('are you still there')
+      await until('an answer afterwards', async () => (await look()).replies > answers, 60000)
+      answers = (await look()).replies
+      n.after = await look()
+      n.requests = hx('h1', 'cut -c1-200 ~/stub.jsonl | tail -n 6', { ok: false })
+    })
+  }
+  await quit()
+  process.exit(0)
+}
 await step(
   'switch while the UI is open: disconnect and connect',
   async (n) => {
@@ -327,6 +433,22 @@ await step(
   },
   { fatal: true }
 )
+await step('the environment of a new terminal', async (n) => {
+  await ui.run('h1', 'env | sort > /tmp/env.txt')
+  const all = hx('h1', 'cat /tmp/env.txt')
+  n.names = all
+    .split('\n')
+    .map((l) => l.split('=')[0])
+    .join(' ')
+  n.bun = all.split('\n').filter((l) => /BUN/i.test(l))
+  n.server = hx(
+    'h1',
+    `tr '\\0' '\\n' < /proc/${hostState('h1').serverPid}/environ | grep -i bun || true`
+  )
+  await ui.run('h1', `echo "[$(printenv ${CACHE_VAR})]" > /tmp/value`)
+  n.value = hx('h1', 'cat /tmp/value')
+  must(n.value === (USERENV ? `[${USER_VALUE}]` : '[]'), n.value)
+})
 if (MODE.endsWith('-drop')) {
   await row(G)
   await ui.newTerminal()
@@ -1032,17 +1154,15 @@ await step('stop and remove the server from the host', async (n) => {
     'du -sh ~/.bun; ls -la --time-sort=yes ~/.bun/install/cache/@t@ 2>/dev/null | wc -l; for f in ~/.bun/install/cache/@t@/*; do stat -c "%y %s" $f | cut -c1-19,36-; grep -aoE "(//|from|require\\() ?[\\"a-zA-Z@./_-]{12,70}" $f | head -3; done',
     { ok: false }
   ).slice(0, 4000)
-  n.bunCacheTry = hx(
-    'h1',
-    `cd /tmp && node_=$(ls -d ~/.orca-remote/orcad-*/orcad 2>/dev/null | head -1); [ -z "$node_" ] && exit 0
-    (for i in $(seq 1 4000); do echo "globalThis.a$i = 'made up line number $i'"; done; echo "console.log('ran')") > big.js
-    for v in "" "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0"; do rm -rf /tmp/hh; mkdir /tmp/hh; echo "[$v] $(env HOME=/tmp/hh $v $node_ --orca-internal-child run-script /tmp/big.js 2>&1 | tail -1) files: $(find /tmp/hh -type f | wc -l)"; done`,
-    { ok: false }
-  )
+  n.agentEnv = hx('h1', 'sort ~/stub.jsonl.env | uniq -c', { ok: false })
   n.home = hx('h1', 'ls -A ~ ; du -sm ~/.orca ~/.orca-remote 2>/dev/null', { ok: false }).replace(
     /\n/g,
     ' '
   )
+  n.piles = hx('h1', 'find ~ -name "*.pile" 2>/dev/null | wc -l', { ok: false })
+  n.kept = hx('h1', 'cat ~/.bun/bin/keep 2>&1', { ok: false })
+  must(!USERENV || n.kept === 'made-up', 'an existing ~/.bun was changed')
+  must(n.piles === '0', `${n.piles} cache files`)
   n.crontab = hx('h1', 'crontab -l 2>&1; ls ~/.config/systemd/user 2>&1', { ok: false }).slice(
     0,
     200
