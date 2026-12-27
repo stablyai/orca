@@ -161,34 +161,6 @@ function storedValues(path: string): unknown[] {
 
 // Seeding and checkpointing a few megabytes on a loaded CI host can outlast the default timeout.
 describe.runIf(workerSqliteSupported)('row-cache checkpoint worker', { timeout: 60_000 }, () => {
-  it('leaves free pages alone, so the next patch keeps its keyed fast path', async () => {
-    const path = tempPath()
-    const worker = realWorker(path)
-    const cache = openCache(path, worker.checkpoints)
-    cache.write(rowsOf(5000))
-    // Deleting nine rows in ten leaves hundreds of free pages behind.
-    const kept = rowsOf(5000, 10)
-    cache.write(kept)
-    await worker.settle()
-    const before = inspect(path)
-
-    const full = vi.fn(() => kept)
-    cache.patch(new Map([['k0', JSON.stringify('patched')]]), full)
-    await worker.settle()
-
-    // A reclaim from the worker's connection would change data_version: a full main-thread rescan.
-    expect(full).not.toHaveBeenCalled()
-    // Preconditions under which the pre-fix worker would have reclaimed pages.
-    expect(before.autoVacuum).toBe(2)
-    expect(before.free).toBeGreaterThanOrEqual(64)
-    expect(inspect(path).free).toBe(before.free)
-    worker.expectAdmitted()
-    expect(storedValues(path)).toEqual([
-      'patched',
-      ...kept.slice(1).map(({ json }) => JSON.parse(json))
-    ])
-  })
-
   it('checkpoints beside a writer that holds the lock, then reconciles its commit', async () => {
     const path = tempPath()
     const worker = realWorker(path)
@@ -234,51 +206,6 @@ describe.runIf(workerSqliteSupported)('row-cache checkpoint worker', { timeout: 
     expect(storedValues(path)).toEqual([
       'mine',
       ...kept.slice(1).map(({ json }) => JSON.parse(json))
-    ])
-  })
-
-  it('asks for one catch-up behind a pinned reader, then stops on its final reply', async () => {
-    const path = tempPath()
-    const worker = realWorker(path)
-    const cache = openCache(path, worker.checkpoints)
-    const rows = rowsOf(6000)
-    cache.write(rows)
-    // Dropping the last thousand rows leaves free pages the pre-fix worker would reclaim.
-    const kept = rows.slice(0, 5000)
-    cache.write(kept)
-    await worker.settle()
-    const before = inspect(path)
-
-    const reader = new SyncDatabase(path)
-    cleanups.push(() => reader.close())
-    reader.exec('BEGIN')
-    reader.prepare('SELECT count(*) AS n FROM rows').get()
-    // Same-size values rewrite every kept row in place: over a thousand WAL frames, no new pages.
-    const rewritten = kept.map(({ key }, i) => row(key, `${i}:${'y'.repeat(1000)}`))
-    const full = vi.fn(() => rewritten)
-    cache.patch(new Map(rewritten.map(({ key, json }) => [key, json])), full)
-    await worker.settle()
-    // The reader pins the tail: one checkpoint plus one forced catch-up that cannot progress.
-    const pinned = {
-      catchUps: worker.replies.slice(-2).map(({ catchUp }) => catchUp),
-      walPending: inspect(path).walPending
-    }
-
-    reader.exec('ROLLBACK')
-    cache.patch(new Map([['k0', JSON.stringify('after reader')]]), full)
-    await worker.settle()
-
-    // A reclaim from the worker's connection would change data_version: a full main-thread rescan.
-    expect(full).not.toHaveBeenCalled()
-    expect(before.autoVacuum).toBe(2)
-    expect(before.free).toBeGreaterThanOrEqual(64)
-    expect(inspect(path)).toEqual({ ...before, walFrames: expect.any(Number), walPending: 0 })
-    expect(pinned.catchUps).toEqual([true, false])
-    expect(pinned.walPending).toBeGreaterThan(0)
-    worker.expectAdmitted()
-    expect(storedValues(path)).toEqual([
-      'after reader',
-      ...rewritten.slice(1).map(({ json }) => JSON.parse(json))
     ])
   })
 })

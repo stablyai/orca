@@ -38,8 +38,13 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
 const URL_USERINFO = /(https?:\/\/)([^/@\s]+)@/g
 
 // Match whole multiline .env values, including Bearer tails, but skip empty values.
-const ENV_LINE =
-  /^[^\S\r\n\u2028\u2029]*([A-Z_][A-Z0-9_]*)[^\S\r\n\u2028\u2029]*=[^\S\r\n\u2028\u2029]*\S.*/my
+// A quoted value spans lines only if its closing quote ends a line; otherwise stop at the line end.
+// Unrolled so plain text costs no regex stack per character.
+const ENV_QUOTED_VALUE = String.raw`"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^'\\]*(?:\\[\s\S][^'\\]*)*'`
+const ENV_LINE = new RegExp(
+  String.raw`^[^\S\r\n\u2028\u2029]*([A-Z_][A-Z0-9_]*)[^\S\r\n\u2028\u2029]*=[^\S\r\n\u2028\u2029]*(?:(?:${ENV_QUOTED_VALUE})[^\S\r\n\u2028\u2029]*(?=[\r\n\u2028\u2029]|(?![\s\S]))|\S.*)`,
+  'my'
+)
 // Match the engine’s non-ASCII horizontal whitespace semantics (NBSP, BOM…) without crossing lines.
 const HORIZONTAL_WHITESPACE_RUN = /[^\S\r\n\u2028\u2029]*/y
 // Scan regex line terminators without invoking the regex engine for no-match lines.
@@ -314,13 +319,17 @@ export function redactSpan(span: RedactableSpan, mode: RedactorMode = 'client'):
   }
 }
 
+/** Drops the body of a key block the text starts inside, as its cut BEGIN marker leaves the body
+ *  unrecognisable to any pattern. */
+export function dropPemBodyCutFromBegin(text: string): string {
+  const end = /-----END [A-Z ]+-----/.exec(text)
+  return end && text.lastIndexOf('-----BEGIN ', end.index) === -1
+    ? text.slice(end.index + end[0].length)
+    : text
+}
+
 /** Redacts the end of a longer text, which may begin inside a credential: drops the partial first
- *  line and a key block cut from its BEGIN marker, which no pattern could recognise any more. */
+ *  line and a key block cut from its BEGIN marker. */
 export function redactTextTail(tail: string): string {
-  const lines = tail.slice(tail.indexOf('\n') + 1 || tail.length)
-  const end = /-----END [A-Z ]+-----/.exec(lines)
-  const begin = lines.indexOf('-----BEGIN ')
-  return redactString(
-    end && (begin === -1 || begin > end.index) ? lines.slice(end.index + end[0].length) : lines
-  )
+  return redactString(dropPemBodyCutFromBegin(tail.slice(tail.indexOf('\n') + 1 || tail.length)))
 }

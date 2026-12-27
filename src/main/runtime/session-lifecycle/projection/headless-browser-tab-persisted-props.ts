@@ -1,7 +1,7 @@
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { RuntimeBrowserClientPage } from '../../browser/client-pages/runtime-browser-client-page'
 import {
   runtimeBrowserEngineSessionTabs,

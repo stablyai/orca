@@ -1,3 +1,4 @@
+import { recoverClaudeJournalTurns } from '../scanners/orca-journal/session-scanner-orca-journal-sources'
 import { isTranscriptSourceFailure } from './session-scanner-jsonl-reader'
 import {
   physicalSessionCandidates,
@@ -120,6 +121,7 @@ export async function parseSessionCandidates(args: {
             executionHostId: args.executionHostId,
             parseStats: args.parseStats,
             antigravityWorkspaceResolver: args.antigravityWorkspaceResolver,
+            admitSession: args.admitSession,
             listed: !args.keepUnlisted && (args.listed ?? true),
             keepCacheRow: args.keepUnlisted,
             signal: args.signal
@@ -198,6 +200,7 @@ export async function parseSessionCandidate(
     executionHostId: ExecutionHostId
     parseStats: SessionParseStats
     antigravityWorkspaceResolver?: AntigravityWorkspaceResolver
+    admitSession?: (session: AiVaultSession) => boolean
     // Unlisted parses remain count-bounded in the hot cache.
     listed: boolean
     // Remember the cache row behind the result, for rows reloaded from the cache later.
@@ -217,14 +220,34 @@ export async function parseSessionCandidate(
       context.listed
     )
     let session = cached
+    let journalIssue: AiVaultScanIssue | undefined
+    if (session?.agent === 'claude' && !isAiVaultSessionResumableContent(session)) {
+      try {
+        session = await recoverClaudeJournalTurns(session, platform)
+      } catch (error) {
+        throwIfAiVaultScanCancelled(signal)
+        // A failed journal read must not discard the native title or subagent transcripts.
+        journalIssue = {
+          executionHostId,
+          agent: session.agent,
+          path: session.filePath,
+          ...scanIssueTextFromError(error)
+        }
+      }
+    }
     if (session && candidate.antigravityHistoryPath && antigravityWorkspaceResolver) {
       session = await antigravityWorkspaceResolver.enrich(session, candidate.antigravityHistoryPath)
-      const title = await activeAntigravityScanTitle()?.(
-        session.sessionId,
-        candidate.antigravityHistoryPath
-      )
-      if (title) {
-        session = { ...session, title, titleKind: 'named' }
+      const admitted =
+        !context.admitSession ||
+        context.admitSession(withSessionExecutionHost(session, executionHostId))
+      if (admitted) {
+        const title = await activeAntigravityScanTitle()?.(
+          session.sessionId,
+          candidate.antigravityHistoryPath
+        )
+        if (title) {
+          session = { ...session, title, titleKind: 'named' }
+        }
       }
     }
     // Keep workspace-derived locations out of the transcript cache so rescans can correct them.
@@ -244,7 +267,7 @@ export async function parseSessionCandidate(
     }
     return {
       session: listed,
-      issue: unreadableTranscriptIssue(candidate, session, executionHostId)
+      issue: journalIssue ?? unreadableTranscriptIssue(candidate, session, executionHostId)
     }
   } catch (err) {
     return {

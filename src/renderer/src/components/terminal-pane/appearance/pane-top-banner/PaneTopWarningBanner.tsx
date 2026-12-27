@@ -18,6 +18,10 @@ function layoutPaneTopBanners(pane: HTMLElement, leaving?: HTMLElement): void {
     offset += banner.offsetHeight
     count += 1
   }
+  const search = pane.querySelector<HTMLElement>(':scope > [data-terminal-search-root]')
+  if (search && search !== leaving) {
+    search.style.setProperty('--orca-pane-top-banner-offset', `${offset}px`)
+  }
   if (count === 0) {
     pane.style.removeProperty('--orca-pane-top-banner-height')
   } else {
@@ -54,12 +58,12 @@ function measureControlsInset(banner: HTMLElement, controls: HTMLElement | null)
 }
 
 /** Reserves the banner's height at the top of its pane so the terminal refits below it. */
-function useReservePaneTopSpace(): React.RefObject<HTMLDivElement | null> {
+export function useReservePaneTopSpace(active = true): React.RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const banner = ref.current
     const pane = banner?.parentElement
-    if (!banner || !pane) {
+    if (!active || !banner || !pane) {
       return
     }
     const layer = paneTitleLayer(pane)
@@ -88,7 +92,7 @@ function useReservePaneTopSpace(): React.RefObject<HTMLDivElement | null> {
       // Why exclude this banner: React runs this before it takes the node out of the pane.
       layoutPaneTopBanners(pane, banner)
     }
-  }, [])
+  }, [active])
   return ref
 }
 

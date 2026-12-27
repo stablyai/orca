@@ -1,5 +1,3 @@
-import { isNoiseMessage } from '../../../shared/native-chat/transcript/messages/native-chat-noise'
-import { isNativeChatProviderTurnStart } from '../../../shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 import { describe, expect, it } from 'vitest'
 import {
   decodeClaudeChatTranscriptLine,
@@ -35,32 +33,67 @@ describe.each([
       }
     ])
   })
+})
 
-  it('drops a sidechain boundary', () => {
-    expect(decode(compactBoundaryLine(true), 'fallback')).toBeNull()
+describe('decodeClaudeTranscriptLine leading system reminders', () => {
+  const reminder = '<system-reminder>\nLinked sessions now\n</system-reminder>\n\n'
+  const decodedText = (content: unknown) =>
+    decodeClaudeTranscriptLine(
+      JSON.stringify({ type: 'user', uuid: 'u1', message: { role: 'user', content } }),
+      'fallback'
+    )?.blocks
+
+  it('keeps the prompt typed after a reminder', () => {
+    const typed = [{ type: 'text', text: '31-40' }]
+    expect(decodedText(`${reminder}31-40`)).toEqual(typed)
+    expect(
+      decodedText([
+        { type: 'text', text: reminder },
+        { type: 'text', text: '31-40' }
+      ])
+    ).toEqual(typed)
+  })
+
+  it('leaves a reminder-only turn recognizable as noise', () => {
+    expect(decodedText(reminder)).toEqual([{ type: 'text', text: reminder }])
   })
 })
 
-it('uses structured provenance for identical terminal mail and typed input', () => {
-  const read = (fields: Record<string, unknown>) =>
-    decodeClaudeChatTranscriptLine(
+describe('Claude narration', () => {
+  const NARRATION = 'CAQSFgoRCBIYAjgBQgluYXJyYXRpb24SAQA='
+  const THINKING = 'CAQSFQoQCBIYAjgBQgh0aGlua2luZxIBAA=='
+  const decoded = (...signatures: string[]) =>
+    decodeClaudeTranscriptLine(
       JSON.stringify({
-        type: 'user',
+        type: 'assistant',
+        uuid: 'row',
         message: {
-          role: 'user',
-          content:
-            'Another Claude session sent a message:\n<cross-session-message>Ready</cross-session-message>'
-        },
-        ...fields
+          role: 'assistant',
+          content: signatures.map((signature) => ({
+            type: 'thinking',
+            thinking: 'Text',
+            signature
+          }))
+        }
       }),
-      'u'
-    )!
-  for (const kind of ['peer', 'task-notification', 'teammate', 'channel']) {
-    expect(
-      isNativeChatProviderTurnStart(read({ origin: { kind }, isMeta: true, turnOrigin: kind }))
-    ).toBe(true)
-  }
-  expect(isNativeChatProviderTurnStart(read({ turnOrigin: 'system', isMeta: true }))).toBe(true)
-  expect(isNoiseMessage(read({ origin: { kind: 'human' }, turnOrigin: 'human' }))).toBe(false)
-  expect(isNoiseMessage(read({}))).toBe(true)
+      'fallback'
+    )
+  const plain = { type: 'text', text: 'Text' }
+
+  it('marks a record signed as narration and leaves it a reasoning row', () => {
+    expect(decoded(NARRATION)).toMatchObject({
+      role: 'reasoning',
+      blocks: [{ ...plain, presentation: 'narration' }]
+    })
+  })
+
+  it.each([
+    ['a private thought', [THINKING], [plain]],
+    ['a signature that only contains the word', ['bmFycmF0aW9u'], [plain]],
+    ['a truncated signature', [NARRATION.slice(0, 16)], [plain]],
+    ['a record that mixes in a private thought', [NARRATION, THINKING], [plain, plain]]
+  ])('never marks %s', (_name, signatures, blocks) => {
+    expect(decoded(...signatures)).toMatchObject({ role: 'reasoning' })
+    expect(decoded(...signatures)?.blocks).toEqual(blocks)
+  })
 })

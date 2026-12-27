@@ -15,16 +15,12 @@ on:
         type: string
 
       shards:
-        description: JSON array of shard assignments, produced by unit-plan.yml.
+        description: JSON array of shard assignments, produced by ci-unit-matrix.mjs.
         required: true
         type: string
-      download_selection_plan:
-        description: Download an applied selection plan; full runs discover and shard the entire inventory.
-        default: true
-        type: boolean
 
       module_cache:
-        description: Transform cache policy (off, cold producer, or warm restore).
+        description: Transform cache policy (off, job only, shared, cold producer, or warm restore).
         default: 'off'
         type: string
 
@@ -56,8 +52,23 @@ jobs:
     name: ${{ inputs.artifact_prefix != 'unit' && format('{0} ', inputs.artifact_prefix) || '' }}tests node ${{ matrix.node }} ${{ matrix.shard.index }}/${{ matrix.shard.count }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
+    env:
+      ORCA_UNIT_INSTALL_PATHS: |
+        /*
+        !/*/
+        /.github/actions/
+        /config/
+        /mobile/pnpm-lock.yaml
+        /native/
+        /resources/build/icon.ico
+        /src/packages/
+        /src/shared/archives/
+        /src/shared/filesystem/
+        /src/shared/node-runtime/
+        /src/shared/remote-runtime/orcad-distribution/
     strategy:
-      fail-fast: false
+      # One red shard already fails the PR; scheduled compatibility runs keep every failure.
+      fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
         node: ${{ fromJSON(inputs.node_versions) }}
         shard: ${{ fromJSON(inputs.shards) }}
@@ -66,7 +77,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_UNIT_INSTALL_PATHS || '' }}
           persist-credentials: false
+
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
 
       - uses: ./.github/actions/install-node-dependencies
         with:
@@ -74,8 +94,19 @@ jobs:
           node-version: ${{ matrix.node }}
           cache-electron-package: 'true'
 
+      - wait: full-source
+
       - name: Install Electron package binary for tests
+        id: electron-install
+        background: true
         run: node config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs
+
+      - name: Restore common Vitest transforms
+        id: shared-transforms
+        if: inputs.module_cache == 'shared'
+        background: true
+        continue-on-error: true
+        uses: ./.github/actions/prepare-unit-transforms
 
       - name: Find installed Bun
         id: installed-bun
@@ -120,24 +151,20 @@ jobs:
           ORCA_UNIT_CACHE_MODE: ${{ inputs.module_cache }}
         run: node config/scripts/ci/unit-cache/ci-unit-module-cache.mjs prepare
 
-      - uses: actions/download-artifact@v8
-        if: inputs.download_selection_plan
-        continue-on-error: true
-        with:
-          name: unit-selection-attempt-${{ github.run_attempt }}
-          path: ci-shards/
-
-      - name: Record full unit discovery
+      # Prime the existing checkout-local SQLite scan while Electron extracts.
+      - name: Prepare worker routing
         if: inputs.phase_diagnostics
         continue-on-error: true
         run: >-
           node --input-type=module -e '
-          import { discoverUnitFiles } from "./config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs";
-          import { writeAssignment } from "./config/scripts/ci/sharding/ci-shard-assignment.mjs";
-          writeAssignment("ci-shards/unit-discovery.json", { files: discoverUnitFiles() });'
+          import { findSqliteRuntimeTests } from "./config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs";
+          findSqliteRuntimeTests();'
+
+      - wait: [electron-install, shared-transforms]
 
       - name: Test shard
         env:
+          VERIFIED_TRANSFORMS: ${{ steps.shared-transforms.outputs.path }}
           NODE_COMPILE_CACHE: ${{ runner.temp }}/orca-node-compile-cache-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.node }}-${{ matrix.shard.index }}
           ORCA_BALANCE_UNIT_SHARDS: '1'
           ORCA_BACKGROUND_LAUNCH: '1'
@@ -145,6 +172,11 @@ jobs:
         run: |
           ORCA_SHARD_SOURCE_SHA="$(git rev-parse HEAD)"
           export ORCA_SHARD_SOURCE_SHA
+          # A miss or failed verification still gets fresh job-local reuse.
+          if [ "${{ inputs.module_cache == 'job' || inputs.module_cache == 'shared' }}" = true ]; then
+            ORCA_UNIT_MODULE_CACHE_PATH="${VERIFIED_TRANSFORMS:-$(mktemp -d "$RUNNER_TEMP/orca-vitest.XXXXXXXX")}"
+            export ORCA_UNIT_MODULE_CACHE_PATH
+          fi
           node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts \
             --shard=${{ matrix.shard.index }}/${{ matrix.shard.count }} \
             ${{ (runner.arch == 'ARM64' || inputs.runner == 'ubuntu-24.04') && '--maxWorkers=4' || '' }}

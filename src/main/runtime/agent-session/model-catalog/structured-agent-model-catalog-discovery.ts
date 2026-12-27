@@ -1,16 +1,14 @@
 // Use session launch resolvers, including missing-program env refresh, for probes so catalogs match the binary/account sessions actually use.
 
-import { createAcpModelCatalogProbe } from '../../../acp/discovery/acp-model-catalog-probe'
 import { acpListingNeedsChatFolder } from '../../../acp/discovery/acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
-import {
-  createClaudeModelCatalogProbe,
-  type ClaudeModelCatalogProbeDeps
-} from '../../../claude/model-catalog/claude-model-catalog-probe'
-import { createCodexModelCatalogProbe } from '../../../codex/structured/catalog/codex-model-catalog-probe'
+import type { AcpModelCatalogProbeDeps } from '../../../acp/discovery/acp-model-catalog-probe'
+import type { ClaudeModelCatalogProbeDeps } from '../../../claude/model-catalog/claude-model-catalog-probe'
+import type { CodexModelCatalogProbeDeps } from '../../../codex/structured/catalog/codex-model-catalog-probe'
 import type { AgentModelCatalogDiscovery } from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { StructuredAgentModelCatalogContext } from '../installation/structured-agent-runtime-registration-types'
 import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
+import { lazyModelCatalogProbe } from './lazy-model-catalog-probe'
 
 /** Claude's overlay, laid over its base env minus an inherited config dir; absent when none. */
 export function claudeLaunchEnvOverlay(
@@ -24,23 +22,30 @@ export function codexModelCatalogDiscovery({
   deps,
   environment
 }: StructuredAgentModelCatalogContext): AgentModelCatalogDiscovery {
+  const probeDeps: CodexModelCatalogProbeDeps = {
+    resolveAccountKind: deps.resolveCodexAccountKind,
+    ...(deps.runCodexCatalogSession ? { runSession: deps.runCodexCatalogSession } : {}),
+    resolveLaunchArgs: () => deps.resolveLaunchArgs('codex'),
+    ...(deps.prepareCodexCatalogProbeHome
+      ? { prepareHome: deps.prepareCodexCatalogProbeHome }
+      : {}),
+    resolveEnvironment: environment.resolveBaseEnvironment,
+    resolveSavedEnvironment: () => environment.resolveBaseEnvironment(true),
+    resolveEnv: () => deps.resolveAgentLaunchEnv?.('codex') ?? {},
+    refreshEnvironmentAfterMiss: environment.refreshAfterMissingProgram,
+    ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {})
+  }
   return {
     kind: 'probe',
     // `model/list` marks the account's configured model as its default.
     listingNamesConfiguredModel: true,
-    probe: createCodexModelCatalogProbe({
-      resolveAccountKind: deps.resolveCodexAccountKind,
-      ...(deps.runCodexCatalogSession ? { runSession: deps.runCodexCatalogSession } : {}),
-      resolveLaunchArgs: () => deps.resolveLaunchArgs('codex'),
-      ...(deps.prepareCodexCatalogProbeHome
-        ? { prepareHome: deps.prepareCodexCatalogProbeHome }
-        : {}),
-      resolveEnvironment: environment.resolveBaseEnvironment,
-      resolveSavedEnvironment: () => environment.resolveBaseEnvironment(true),
-      resolveEnv: () => deps.resolveAgentLaunchEnv?.('codex') ?? {},
-      refreshEnvironmentAfterMiss: environment.refreshAfterMissingProgram,
-      ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {})
-    })
+    probe: lazyModelCatalogProbe(
+      async () =>
+        (
+          await import('../../../codex/structured/catalog/codex-model-catalog-probe')
+        ).createCodexModelCatalogProbe(probeDeps),
+      { legacy: true }
+    )
   }
 }
 
@@ -62,14 +67,21 @@ export function claudeListingDeps({
 export function claudeModelCatalogDiscovery(
   context: StructuredAgentModelCatalogContext
 ): AgentModelCatalogDiscovery {
+  const probeDeps: ClaudeModelCatalogProbeDeps = {
+    ...claudeListingDeps(context),
+    resolveLaunchArgs: () => context.deps.resolveLaunchArgs('claude')
+  }
   return {
     kind: 'probe',
     // Claude's settings or env can pick a model other than the one its listing recommends.
     listingNamesConfiguredModel: false,
-    probe: createClaudeModelCatalogProbe({
-      ...claudeListingDeps(context),
-      resolveLaunchArgs: () => context.deps.resolveLaunchArgs('claude')
-    })
+    probe: lazyModelCatalogProbe(
+      async () =>
+        (
+          await import('../../../claude/model-catalog/claude-model-catalog-probe')
+        ).createClaudeModelCatalogProbe(probeDeps),
+      { legacy: true }
+    )
   }
 }
 
@@ -87,6 +99,16 @@ export function acpModelCatalogDiscovery(
   if (listings.length === 0 && spec.modelDiscovery.kind === 'unavailable') {
     return { kind: 'unavailable', reason: spec.modelDiscovery.reason }
   }
+  const probeDeps: AcpModelCatalogProbeDeps = {
+    resolveEnvironment: environment.resolveBaseEnvironment,
+    resolveSavedEnvironment: () => environment.resolveBaseEnvironment(true),
+    refreshEnvironmentAfterMiss: environment.refreshAfterMissingProgram,
+    dataDirectory: deps.stateDirectory,
+    ...(deps.resolveAgentLaunchEnv ? { resolveLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
+    ...(deps.resolveAgentCommandSettings
+      ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
+      : {})
+  }
   return {
     kind: 'probe',
     listingNamesConfiguredModel: listings.some((listing) => listing.listingNamesConfiguredModel),
@@ -94,15 +116,13 @@ export function acpModelCatalogDiscovery(
     ...(listings.some((listing) => listing.kind === 'session' && listing.listsOnDemand)
       ? { listsOnDemand: true as const }
       : {}),
-    probe: createAcpModelCatalogProbe(spec, {
-      resolveEnvironment: environment.resolveBaseEnvironment,
-      resolveSavedEnvironment: () => environment.resolveBaseEnvironment(true),
-      refreshEnvironmentAfterMiss: environment.refreshAfterMissingProgram,
-      dataDirectory: deps.stateDirectory,
-      ...(deps.resolveAgentLaunchEnv ? { resolveLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
-      ...(deps.resolveAgentCommandSettings
-        ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
-        : {})
-    })
+    probe: lazyModelCatalogProbe(
+      async () =>
+        (await import('../../../acp/discovery/acp-model-catalog-probe')).createAcpModelCatalogProbe(
+          spec,
+          probeDeps
+        ),
+      { legacy: false }
+    )
   }
 }

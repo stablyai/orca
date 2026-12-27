@@ -16,17 +16,20 @@ import {
 } from './terminal-parking-input-equality'
 import { sleepingAgentRecordIndex } from '../sleep/sleeping-agent-record-index'
 import {
-  getTerminalTab,
   getTerminalTabOwnerWorktreeIds,
   getTerminalTabOwnerWorktreeId,
   getTerminalTabOwners
 } from '../ownership/terminal-tab-owner-index'
-import { runtimeEnvironmentSupportsTerminalParking } from '@/components/terminal-pane/parking/retention/paired-runtime-parking-capabilities'
+import { runtimeEnvironmentSupportsTerminalParking } from '@/store/terminals/parking/paired-runtime-parking-capabilities'
 import {
   invalidateTerminalParkingInputs,
   retireTerminalParkingInputs
-} from '@/components/terminal-pane/parking/terminal-parking-input-events'
-import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '@/store/terminals/parking/terminal-parking-input-events'
+import {
+  replacePtyMembership,
+  tabIdsOfEnvironment,
+  tabIdsOfPty
+} from './terminal-parking-pty-membership'
 import {
   captureTerminalParkingInputs,
   sameTerminalParkingInputs,
@@ -34,9 +37,7 @@ import {
   SEAM_PARKING_WORKSPACE_FIELDS,
   type TerminalParkingInputs
 } from './terminal-parking-input-fields'
-const tabIdsByPtyId = new Map<string, Set<string>>()
-const ptyIdsByTabId = new Map<string, Set<string>>()
-const tabIdsByEnvironmentId = new Map<string, Set<string>>()
+
 let accepted: TerminalParkingInputs | null = null
 let acceptedStatuses: RuntimeStatuses | null = null
 
@@ -59,47 +60,172 @@ function resyncTerminalParkingWorkspaceIds(tabsByWorktree: AppState['tabsByWorkt
   return Object.keys(tabsByWorktree)
 }
 
-function replacePtyMembership(state: AppState, tabId: string): void {
-  for (const ptyId of ptyIdsByTabId.get(tabId) ?? []) {
-    const tabs = tabIdsByPtyId.get(ptyId)
-    tabs?.delete(tabId)
-    if (tabs?.size === 0) {
-      tabIdsByPtyId.delete(ptyId)
-    }
-    const environmentId = parseRemoteRuntimePtyId(ptyId)?.environmentId
-    if (environmentId) {
-      const environmentTabs = tabIdsByEnvironmentId.get(environmentId)
-      environmentTabs?.delete(tabId)
-      if (environmentTabs?.size === 0) {
-        tabIdsByEnvironmentId.delete(environmentId)
-      }
-    }
-  }
-  const tab = getTerminalTab(state.tabsByWorktree, tabId)
-  if (!tab) {
-    ptyIdsByTabId.delete(tabId)
+type AcceptedInputs = TerminalParkingInputs | null
+
+/** Keys to compare; every key when nothing was accepted yet. */
+const changedParkingKeys = (
+  before: Readonly<Record<string, unknown>> | undefined,
+  after: Readonly<Record<string, unknown>>
+): Iterable<string> => (before ? diffUnknownParkingRecordKeys(before, after) : Object.keys(after))
+
+/** Dirties each workspace whose parking-relevant tabs changed, and collects those tabs. */
+function markTabBucketChanges(
+  previous: AcceptedInputs,
+  state: AppState,
+  dirty: Set<string>,
+  changedTabs: Set<string>
+): void {
+  if (previous?.tabsByWorktree === state.tabsByWorktree) {
     return
   }
-  const ptyIds = new Set([
-    ...(tab.ptyId ? [tab.ptyId] : []),
-    ...(state.ptyIdsByTabId[tabId] ?? []),
-    ...Object.values(state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId ?? {}),
-    ...(state.lastKnownRelayPtyIdByTabId[tabId] ? [state.lastKnownRelayPtyIdByTabId[tabId]] : [])
-  ])
-  ptyIdsByTabId.set(tabId, ptyIds)
-  for (const ptyId of ptyIds) {
-    let tabs = tabIdsByPtyId.get(ptyId)
-    if (!tabs) {
-      tabIdsByPtyId.set(ptyId, (tabs = new Set()))
+  const worktreeIds = previous
+    ? diffUnknownParkingRecordKeys(previous.tabsByWorktree, state.tabsByWorktree)
+    : resyncTerminalParkingWorkspaceIds(state.tabsByWorktree)
+  for (const id of worktreeIds) {
+    if (previous?.tabsByWorktree[id] === state.tabsByWorktree[id]) {
+      continue
     }
-    tabs.add(tabId)
-    const environmentId = parseRemoteRuntimePtyId(ptyId)?.environmentId
-    if (environmentId) {
-      let environmentTabs = tabIdsByEnvironmentId.get(environmentId)
-      if (!environmentTabs) {
-        tabIdsByEnvironmentId.set(environmentId, (environmentTabs = new Set()))
+    const before = previous?.tabsByWorktree[id] ?? []
+    const after = state.tabsByWorktree[id] ?? []
+    if (
+      before.length === after.length &&
+      after.every((tab, index) => sameTerminalParkingTab(before[index], tab))
+    ) {
+      continue
+    }
+    dirty.add(id)
+    for (const tab of [...before, ...after]) {
+      changedTabs.add(tab.id)
+    }
+  }
+}
+
+function markWorkspaceFieldChanges(
+  previous: AcceptedInputs,
+  state: AppState,
+  dirty: Set<string>
+): void {
+  for (const field of SEAM_PARKING_WORKSPACE_FIELDS) {
+    const before = previous?.[field]
+    const after = state[field]
+    if (before === after) {
+      continue
+    }
+    for (const id of changedParkingKeys(before, after)) {
+      if (before?.[id] !== after[id]) {
+        dirty.add(id)
       }
-      environmentTabs.add(tabId)
+    }
+  }
+}
+
+function markUnifiedTabChanges(
+  previous: AcceptedInputs,
+  state: AppState,
+  dirty: Set<string>
+): void {
+  const before = previous?.unifiedTabsByWorktree
+  const after = state.unifiedTabsByWorktree
+  if (before === after) {
+    return
+  }
+  const rows = before ? readTabRowChanges(after, before) : 'unknown'
+  const addressed = rows === 'unknown' ? undefined : rows?.keys()
+  for (const id of addressed ?? changedParkingKeys(before, after)) {
+    if (
+      !dirty.has(id) &&
+      before?.[id] !== after[id] &&
+      !sameTerminalParkingAssignmentChanges(
+        before?.[id] ?? [],
+        after[id] ?? [],
+        state.groupsByWorktree[id] ?? [],
+        rows === 'unknown' ? 'unknown' : (rows?.get(id)?.values() ?? [])
+      )
+    ) {
+      dirty.add(id)
+    }
+  }
+}
+
+function collectTabFieldChanges(
+  previous: AcceptedInputs,
+  state: AppState,
+  changedTabs: Set<string>
+): void {
+  for (const field of SEAM_PARKING_TAB_FIELDS) {
+    const before = previous?.[field]
+    const after = state[field]
+    if (before === after) {
+      continue
+    }
+    for (const tabId of changedParkingKeys(before, after)) {
+      if (before?.[tabId] === after[tabId]) {
+        continue
+      }
+      const onlyTitleTextChanged =
+        field === 'runtimePaneTitlesByTabId' &&
+        sameTerminalParkingTitleSlots(
+          previous?.runtimePaneTitlesByTabId[tabId],
+          state.runtimePaneTitlesByTabId[tabId]
+        )
+      if (!onlyTitleTextChanged) {
+        changedTabs.add(tabId)
+      }
+    }
+  }
+}
+
+function markSleepingAgentChanges(
+  previous: AcceptedInputs,
+  state: AppState,
+  dirty: Set<string>,
+  changedTabs: Set<string>
+): void {
+  if (previous?.sleepingAgentSessionsByPaneKey === state.sleepingAgentSessionsByPaneKey) {
+    return
+  }
+  const changed = sleepingAgentRecordIndex.acceptTransition(
+    previous?.sleepingAgentSessionsByPaneKey ?? null,
+    state.sleepingAgentSessionsByPaneKey
+  )
+  for (const id of changed.worktreeIds) {
+    dirty.add(id)
+  }
+  for (const tabId of changed.tabIds) {
+    changedTabs.add(tabId)
+  }
+}
+
+/** Dirties the workspaces of each server that gained or lost terminal parking. */
+function markRuntimeSupportChanges(
+  previousStatuses: RuntimeStatuses | null,
+  statuses: RuntimeStatuses,
+  owners: ReturnType<typeof getTerminalTabOwners>,
+  dirty: Set<string>
+): void {
+  if (previousStatuses === statuses) {
+    return
+  }
+  const changes = previousStatuses ? readRecordChanges(statuses, previousStatuses) : null
+  const environmentIds =
+    changes?.kind === 'addressed'
+      ? changes.keys
+      : new Set([...(previousStatuses?.keys() ?? []), ...statuses.keys()])
+  for (const environmentId of environmentIds) {
+    if (
+      runtimeEnvironmentSupportsTerminalParking(previousStatuses?.get(environmentId)) ===
+      runtimeEnvironmentSupportsTerminalParking(statuses.get(environmentId))
+    ) {
+      continue
+    }
+    for (const id of capturedTerminalWorkspacesForEnvironmentIds([environmentId])) {
+      dirty.add(id)
+    }
+    for (const tabId of tabIdsOfEnvironment(environmentId)) {
+      const owner = owners.get(tabId)
+      if (owner) {
+        dirty.add(owner)
+      }
     }
   }
 }
@@ -114,104 +240,14 @@ export function acceptTerminalParkingInputs(
     return new Set()
   }
   const previous = accepted
-  const previousStatuses = acceptedStatuses
   const dirty = new Set<string>()
   const changedTabs = new Set<string>()
-  if (!previous || previous.tabsByWorktree !== state.tabsByWorktree) {
-    const worktreeIds = previous
-      ? diffUnknownParkingRecordKeys(previous.tabsByWorktree, state.tabsByWorktree)
-      : resyncTerminalParkingWorkspaceIds(state.tabsByWorktree)
-    for (const id of worktreeIds) {
-      if (previous?.tabsByWorktree[id] === state.tabsByWorktree[id]) {
-        continue
-      }
-      const before = previous?.tabsByWorktree[id] ?? []
-      const after = state.tabsByWorktree[id] ?? []
-      if (
-        before.length === after.length &&
-        after.every((tab, index) => sameTerminalParkingTab(before[index], tab))
-      ) {
-        continue
-      }
-      dirty.add(id)
-      for (const tab of previous?.tabsByWorktree[id] ?? []) {
-        changedTabs.add(tab.id)
-      }
-      for (const tab of state.tabsByWorktree[id] ?? []) {
-        changedTabs.add(tab.id)
-      }
-    }
-  }
+  markTabBucketChanges(previous, state, dirty, changedTabs)
   const owners = getTerminalTabOwners(state.tabsByWorktree)
-  for (const field of SEAM_PARKING_WORKSPACE_FIELDS) {
-    const before = previous?.[field]
-    const after = state[field]
-    if (before === after) {
-      continue
-    }
-    for (const id of before ? diffUnknownParkingRecordKeys(before, after) : Object.keys(after)) {
-      if (before?.[id] !== after[id]) {
-        dirty.add(id)
-      }
-    }
-  }
-  if (previous?.unifiedTabsByWorktree !== state.unifiedTabsByWorktree) {
-    const before = previous?.unifiedTabsByWorktree
-    const after = state.unifiedTabsByWorktree
-    const rows = before ? readTabRowChanges(after, before) : 'unknown'
-    const keys = rows === 'unknown' ? undefined : rows?.keys()
-    for (const id of keys ??
-      (before ? diffUnknownParkingRecordKeys(before, after) : Object.keys(after))) {
-      if (
-        !dirty.has(id) &&
-        before?.[id] !== after[id] &&
-        !sameTerminalParkingAssignmentChanges(
-          before?.[id] ?? [],
-          after[id] ?? [],
-          state.groupsByWorktree[id] ?? [],
-          rows === 'unknown' ? 'unknown' : (rows?.get(id)?.values() ?? [])
-        )
-      ) {
-        dirty.add(id)
-      }
-    }
-  }
-  for (const field of SEAM_PARKING_TAB_FIELDS) {
-    const before = previous?.[field]
-    const after = state[field]
-    if (before === after) {
-      continue
-    }
-    for (const tabId of before ? diffUnknownParkingRecordKeys(before, after) : Object.keys(after)) {
-      if (before?.[tabId] === after[tabId]) {
-        continue
-      }
-      if (
-        field === 'runtimePaneTitlesByTabId' &&
-        sameTerminalParkingTitleSlots(
-          previous?.runtimePaneTitlesByTabId[tabId],
-          state.runtimePaneTitlesByTabId[tabId]
-        )
-      ) {
-        continue
-      }
-      if (before?.[tabId] !== after[tabId]) {
-        changedTabs.add(tabId)
-      }
-    }
-  }
-  if (previous?.sleepingAgentSessionsByPaneKey !== state.sleepingAgentSessionsByPaneKey) {
-    const changed = sleepingAgentRecordIndex.acceptTransition(
-      previous?.sleepingAgentSessionsByPaneKey ?? null,
-      state.sleepingAgentSessionsByPaneKey
-    )
-    for (const id of changed.worktreeIds) {
-      dirty.add(id)
-    }
-    for (const tabId of changed.tabIds) {
-      changedTabs.add(tabId)
-    }
-  }
+  markWorkspaceFieldChanges(previous, state, dirty)
+  markUnifiedTabChanges(previous, state, dirty)
+  collectTabFieldChanges(previous, state, changedTabs)
+  markSleepingAgentChanges(previous, state, dirty, changedTabs)
   for (const tabId of changedTabs) {
     // Changed buckets cover removed owners; surviving duplicate owners may also lose authority.
     for (const id of getTerminalTabOwnerWorktreeIds(state.tabsByWorktree, tabId)) {
@@ -219,30 +255,7 @@ export function acceptTerminalParkingInputs(
     }
     replacePtyMembership(state, tabId)
   }
-  if (previousStatuses !== statuses) {
-    const changes = previousStatuses ? readRecordChanges(statuses, previousStatuses) : null
-    const environmentIds =
-      changes?.kind === 'addressed'
-        ? changes.keys
-        : new Set([...(previousStatuses?.keys() ?? []), ...statuses.keys()])
-    for (const environmentId of environmentIds) {
-      if (
-        runtimeEnvironmentSupportsTerminalParking(previousStatuses?.get(environmentId)) ===
-        runtimeEnvironmentSupportsTerminalParking(statuses.get(environmentId))
-      ) {
-        continue
-      }
-      for (const id of capturedTerminalWorkspacesForEnvironmentIds([environmentId])) {
-        dirty.add(id)
-      }
-      for (const tabId of tabIdsByEnvironmentId.get(environmentId) ?? []) {
-        const owner = owners.get(tabId)
-        if (owner) {
-          dirty.add(owner)
-        }
-      }
-    }
-  }
+  markRuntimeSupportChanges(acceptedStatuses, statuses, owners, dirty)
   if (
     previous &&
     previous.settings?.terminalSshViewParking !== state.settings?.terminalSshViewParking
@@ -294,7 +307,7 @@ export function invalidateTerminalParkingPtyInputs(ptyIds?: Iterable<string>): v
       dirty.add(id)
     }
     for (const ptyId of changedPtyIds) {
-      for (const tabId of tabIdsByPtyId.get(ptyId) ?? []) {
+      for (const tabId of tabIdsOfPty(ptyId)) {
         const worktreeId = getTerminalTabOwnerWorktreeId(accepted.tabsByWorktree, tabId)
         if (worktreeId) {
           dirty.add(worktreeId)

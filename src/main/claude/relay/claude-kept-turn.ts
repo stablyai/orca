@@ -1,5 +1,3 @@
-import { isBotProseBlock } from '../../../shared/bot-quiet-result'
-import { isAgentSessionReplyBoundaryFrame } from '../../../shared/agent-session/journal/agent-session-reply-boundary'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import {
@@ -29,7 +27,7 @@ export function keptClaudeTurn(
   items: readonly AgentJournalRenderItem[],
   providerSessionId: string
 ):
-  | { kind: 'turn'; turn: ClaudeCurrentTurn; rootWordsReplyKey: string | null }
+  | { kind: 'turn'; turn: ClaudeCurrentTurn }
   | { kind: 'command'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   | null {
   const running = items.findLast(
@@ -51,7 +49,6 @@ export function keptClaudeTurn(
   }
   return {
     kind: 'turn',
-    rootWordsReplyKey: keptRootWordsReply(items, running.itemId),
     turn: {
       sessionId: providerSessionId,
       turnId: turn.turnId,
@@ -61,40 +58,6 @@ export function keptClaudeTurn(
       ...(turn.originTurnItemId ? { originTurnItemId: turn.originTurnItemId } : {})
     }
   }
-}
-
-function keptRootWordsReply(
-  items: readonly AgentJournalRenderItem[],
-  turnId: string
-): string | null {
-  for (let index = items.length - 1; index >= 0; index--) {
-    const item = items[index]!
-    if (
-      !isRootAgentJournalItem(item) ||
-      item.turnScope?.kind !== 'turn' ||
-      item.turnScope.turnItemId !== turnId
-    ) {
-      continue
-    }
-    const { body } = item
-    if (
-      body.kind === 'tool-call' ||
-      body.kind === 'diff' ||
-      (body.kind === 'status' && isAgentSessionReplyBoundaryFrame(body.providerFrame))
-    ) {
-      break
-    }
-    if (body.kind !== 'message') {
-      continue
-    }
-    if (body.role === 'user') {
-      break
-    }
-    if (body.role === 'assistant' && body.blocks.some(isBotProseBlock)) {
-      return item.itemId
-    }
-  }
-  return null
 }
 
 function unverifiedTurnBody(body: AgentJournalItemBody): AgentJournalItemBody | null {
@@ -163,7 +126,6 @@ export function adoptKeptClaudeWork(
   tools: Map<string, ClaudeToolUse>,
   kept: {
     turn: ClaudeCurrentTurn | null
-    rootWordsReplyKey?: string | null
     tools: readonly ClaudeToolUse[]
     backgroundTasks: readonly ClaudeBackgroundTaskRow[]
     subagentLaunches: ReadonlyMap<string, string>
@@ -182,7 +144,7 @@ export function adoptKeptClaudeWork(
     }
   }
   if (kept.turn) {
-    open.adoptKept(kept.turn, kept.rootWordsReplyKey)
+    open.adoptKept(kept.turn)
     toolOrigins?.rememberTurn(kept.turn)
   }
   for (const tool of kept.tools) {

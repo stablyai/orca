@@ -24,7 +24,7 @@ export function BrowserSearchEngineSetting({
       title={t('auto.components.settings.BrowserPane.e25fd16b91', 'Default search engine')}
       description={t(
         'auto.components.settings.BrowserPane.7b225c78f5',
-        'Search engine used when typing non-URL text in the address bar.'
+        'Search from the address bar when you enter text instead of a URL.'
       )}
       keywords={getBrowserPaneSettingKeywords('searchEngine')}
       className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3"
@@ -36,7 +36,7 @@ export function BrowserSearchEngineSetting({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.BrowserPane.3e46903ad4',
-            'Used when typing non-URL text in the address bar.'
+            'Used for searches in the address bar.'
           )}
         </p>
       </div>

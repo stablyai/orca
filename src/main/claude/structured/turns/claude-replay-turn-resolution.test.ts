@@ -1,6 +1,4 @@
 import { expect, it } from 'vitest'
-import { createClaudeJournalTranslator } from '../journal/claude-structured-journal-translation'
-import { isAgentSessionReplyBoundaryFrame } from '../../../../shared/agent-session/journal/agent-session-reply-boundary'
 import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
 import {
   seedRetiredClaudeDispatchWaiters,
@@ -13,71 +11,108 @@ import type { ClaudeSession } from '../claude-structured-session-state'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import Database from '../../../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../../../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { SEND_HANDED_OVER_SQL } from '../../../native-chat/agent-session-journal/database/journal-submission-window-indexes'
-import { runJournalSqlCommand } from '../../../native-chat/agent-session-journal/journal-sql-command-dispatch'
+import { runJournalSqlCommand } from '../../../native-chat/agent-session-journal/writing/journal-sql-command-dispatch'
 import { readJournalSqlPoint } from '../../../native-chat/agent-session-journal/journal-sql-point-read'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 
 const SESSION = '00000000-0000-4000-8000-00000000c1a0'
-const SENT = 'ec94ea32-e87c-4cef-9ff1-be319d2e77a5'
-const RESULT = '5bfd911d-c26b-4598-bc75-959a8a2fd86d'
 
-const lifecycle = (state: string): Record<string, unknown> => ({
-  type: 'command_lifecycle',
-  command_uuid: SENT,
-  state,
-  session_id: SESSION
-})
-
-// Frames Claude Code 2.1.330 sent for a prompt stopped while its UserPromptSubmit hook ran, trimmed to what is read.
-// The result precedes lifecycle `cancelled`; the reverse order would release the send in doubt instead.
-const stopFrames: Record<string, unknown>[] = [
-  lifecycle('queued'),
-  lifecycle('started'),
-  {
-    type: 'user',
-    message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] },
-    parent_tool_use_id: null,
-    session_id: SESSION,
-    uuid: '86166d82-2504-4a44-8f86-c94a7c967db4'
-  },
-  {
-    type: 'result',
-    subtype: 'error_during_execution',
-    is_error: true,
-    session_id: SESSION,
-    uuid: RESULT,
-    terminal_reason: 'aborted_streaming',
-    user_message_uuid: SENT,
-    user_message_uuids: [SENT]
-  },
-  lifecycle('cancelled')
-]
-
-function stop() {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the uuid-correlated path reads only these fields; translator is optional.
-  const session = {
+function replaySession(): ClaudeSession {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolveClaudeReplayTurn reads only these fields.
+  return {
     providerSessionId: SESSION,
     dispatchSequence: 0,
+    latestReadDispatchSequence: 0,
     dispatchWaiters: [],
-    retiredDispatchWaiters: []
+    retiredDispatchWaiters: [],
+    replayContentFallbackBlocked: false
   } as unknown as ClaudeSession
-  const { promise } = waitForReplay(session, false, SENT, 'key', 'client-1', null)
-  const settled: ClaudeLateDispatchOutcome[] = []
-  for (const frame of stopFrames) {
-    resolveClaudeReplayTurn(session, frame, (outcome) => settled.push(outcome))
-  }
-  return { settled, promise, session }
 }
 
-it('settles a prompt Claude dropped on Stop as unrun, never under the result frame uuid', async () => {
-  const { settled, promise, session } = stop()
+const idle = {
+  type: 'system',
+  subtype: 'session_state_changed',
+  state: 'idle',
+  session_id: SESSION
+}
+
+/** A CLI that never sends `command_lifecycle`, e.g. 2.1.92. */
+function legacyConversation() {
+  const session = replaySession()
+  const settled: ClaudeLateDispatchOutcome[] = []
+  const content = (text: string) => [{ type: 'text', text }]
+  const receive = (frame: Record<string, unknown>) =>
+    resolveClaudeReplayTurn(session, frame, (outcome) => settled.push(outcome))
+  return {
+    session,
+    settled,
+    receive,
+    send: (sentUuid: string, text: string, clientMessageId: string) => {
+      ++session.dispatchSequence
+      const key = claudeDispatchContentKey(content(text))
+      return waitForReplay(session, false, sentUuid, key, clientMessageId, 100)
+    },
+    echo: (uuid: string, text: string) =>
+      receive({
+        type: 'user',
+        message: { role: 'user', content: content(text) },
+        parent_tool_use_id: null,
+        session_id: SESSION,
+        uuid
+      })
+  }
+}
+
+it('keeps a legacy-CLI send written after the last echoed one through idle, so its echo opens its turn', () => {
+  const { settled, receive, send, echo } = legacyConversation()
+  const first = '10000000-0000-4000-8000-000000000001'
+  const followUp = '10000000-0000-4000-8000-000000000002'
+  send(first, 'first', 'client-first')
+  echo(first, 'first')
+  send(followUp, 'follow up', 'client-follow-up')
+
+  receive(idle)
   expect(settled).toHaveLength(1)
-  expect(settled[0]).toMatchObject({ clientMessageId: 'client-1', state: 'rejected', unrun: true })
-  expect(JSON.stringify(settled)).not.toContain(RESULT)
-  expect(await promise).toBeNull()
-  expect(session.dispatchWaiters).toHaveLength(0)
+  expect(echo(followUp, 'follow up')).toEqual({
+    requestedAt: 100,
+    clientMessageId: 'client-follow-up'
+  })
+})
+
+it('joins a re-identified echo to a later send unless a send left in doubt has the same content', () => {
+  const { session, settled, receive, send, echo } = legacyConversation()
+  const steerUuid = '10000000-0000-4000-8000-000000000002'
+  send('10000000-0000-4000-8000-000000000001', 'continue', 'client-in-doubt')
+  send(steerUuid, 'steer', 'client-steer')
+  echo(steerUuid, 'steer')
+  receive(idle)
+  expect(session.retiredDispatchWaiters).toHaveLength(1)
+  settled.length = 0
+
+  send('10000000-0000-4000-8000-000000000003', 'run the tests', 'client-later')
+  expect(echo('20000000-0000-4000-8000-000000000003', 'run the tests')).toEqual({
+    requestedAt: 100,
+    clientMessageId: 'client-later'
+  })
+  expect(settled).toEqual([
+    {
+      clientMessageId: 'client-later',
+      providerIdentity: {
+        provider: 'claude',
+        sessionId: SESSION,
+        uuid: '20000000-0000-4000-8000-000000000003'
+      }
+    }
+  ])
+
+  // Either send could own this echo, so neither is credited.
+  send('10000000-0000-4000-8000-000000000004', 'continue', 'client-same-words')
+  expect(echo('20000000-0000-4000-8000-000000000004', 'continue')).toBeNull()
+  expect(settled).toHaveLength(1)
+  expect(session.dispatchWaiters).toHaveLength(1)
+  expect(session.retiredDispatchWaiters).toHaveLength(1)
 })
 
 it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle handed-over sends', async () => {
@@ -186,14 +221,7 @@ it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle h
       { clientMessageId: 'mail-unknown', requestedAt: 1020 }
     ])
 
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolveClaudeReplayTurn reads only these fields.
-    const session = {
-      providerSessionId: SESSION,
-      dispatchSequence: 0,
-      dispatchWaiters: [],
-      retiredDispatchWaiters: [],
-      replayContentFallbackBlocked: false
-    } as unknown as ClaudeSession
+    const session = replaySession()
     seedRetiredClaudeDispatchWaiters(session, orcaSessionId, snapshot.unansweredSends)
 
     const settled: ClaudeLateDispatchOutcome[] = []
@@ -311,98 +339,4 @@ it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle h
   } finally {
     db.close()
   }
-})
-
-it('does not settle a queued slash command on a peer result and prioritizes send UUIDs on echoes', async () => {
-  const { session } = stop()
-  const command = waitForReplay(session, true, SENT, 'key', 'compact', 12)
-  resolveClaudeReplayTurn(session, {
-    type: 'result',
-    session_id: SESSION,
-    uuid: RESULT,
-    origin: { kind: 'peer' }
-  })
-  expect(session.dispatchWaiters).toHaveLength(1)
-  const origin = resolveClaudeReplayTurn(session, {
-    type: 'user',
-    session_id: SESSION,
-    uuid: SENT,
-    parent_tool_use_id: null,
-    isSynthetic: true,
-    isReplay: true,
-    origin: { kind: 'peer' },
-    message: { role: 'user', content: 'Another Claude session sent a message' }
-  })
-  expect(origin).toMatchObject({ clientMessageId: 'compact', requestedAt: 12 })
-  expect(await command.promise).toBe(SENT)
-})
-
-it('settles a pasted delivery as an ordinary send and then a steer without sealing the reply', async () => {
-  const { session } = stop()
-  const boundaries: string[] = []
-  const translator = createClaudeJournalTranslator({
-    sink: {
-      appendItem(identity, body) {
-        if (
-          body.kind === 'status' &&
-          isAgentSessionReplyBoundaryFrame(body.providerFrame) &&
-          identity.provider === 'claude'
-        ) {
-          boundaries.push(identity.uuid)
-        }
-      },
-      appendTombstone() {},
-      publish() {}
-    }
-  })
-  session.translator = translator
-  const echo = async (uuid: string, steers: boolean) => {
-    const send = waitForReplay(session, false, uuid, 'key', uuid, 12)
-    if (steers) {
-      send.waiter.steers = true
-    }
-    const message = {
-      type: 'user',
-      uuid,
-      session_id: SESSION,
-      parent_tool_use_id: null,
-      isReplay: true,
-      message: {
-        role: 'user',
-        content: [
-          {
-            type: 'text',
-            text: 'Another Claude session sent a message:\n<cross-session-message>Ready</cross-session-message>'
-          }
-        ]
-      }
-    }
-    const origin = resolveClaudeReplayTurn(session, message)
-    expect(origin?.matchedOrcaSend).toBe(true)
-    expect(Boolean(origin?.folded)).toBe(steers)
-    translator.handle({
-      type: 'message',
-      sessionId: 'orca',
-      message,
-      ...(origin?.folded ? {} : { startsTurn: true }),
-      matchedOrcaSend: origin?.matchedOrcaSend
-    })
-    expect(await send.promise).toBe(uuid)
-  }
-  await echo(SENT, false)
-  translator.handle({
-    type: 'message',
-    sessionId: 'orca',
-    message: {
-      type: 'assistant',
-      uuid: 'a1',
-      session_id: SESSION,
-      parent_tool_use_id: null,
-      message: { role: 'assistant', content: 'Ready' }
-    }
-  })
-  await echo(RESULT, true)
-  expect(translator.currentTurnId).toBe(SENT)
-  expect(boundaries).toEqual([])
-  translator.dispose()
 })

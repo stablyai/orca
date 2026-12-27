@@ -3,7 +3,6 @@ import type {
   OrchestrationFleetWorker
 } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import {
-  ORCHESTRATION_SESSION_WORKERS_LIMIT,
   ORCHESTRATION_SESSION_WORKERS_METHOD,
   type OrchestrationSessionWorker,
   type OrchestrationSessionWorkersResult
@@ -12,6 +11,7 @@ import { SessionWorkersParams } from '../../../../../../shared/rpc-contract/orch
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { FederatedDispatchRow } from '../../../../orchestration/db/orchestration-records'
 import type { BatchedDispatchWorkerRows } from '../../../../orchestration/db/dispatch-context/batch-worker-lineage'
+import type { DispatchWorkerSelector } from '../../../../orchestration/db/dispatch-context/dispatch-worker-reads'
 import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import {
   prefetchedSessionParties,
@@ -28,6 +28,7 @@ import {
 import { createSessionWorkerLivenessReader } from '../../../../orchestration/workers/lifecycle/session-worker-liveness'
 import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
 import { projectWorkerFleet } from './fleet/worker-list-projection'
+import { confirmRestingAgents } from './fleet/resting-agent-confirmation'
 import { readCachedFederatedFleetSnapshots } from '../../../../orchestration/legacy-remote-home/federated-fleet-observation-cache'
 import {
   applyFederatedFleetObservations,
@@ -55,6 +56,7 @@ export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
     access: { kind: 'reads', targets: { session: 'session' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused', viewWindow: 'own-fact' },
     params: SessionWorkersParams,
     handler: async (params, { runtime }): Promise<OrchestrationSessionWorkersResult> => ({
       workers: await readSessionWorkers(runtime, params.session, { lostTerminalsEnded: true }),
@@ -69,6 +71,7 @@ export type SessionWorkersRuntime = Pick<
   | 'getOrchestrationFleetAgentStatusSnapshot'
   | 'ensureStructuredAgentSessionHost'
   | 'getAgentStatusSnapshotFn'
+  | 'checkTerminalAgentPresence'
 > &
   FederatedFleetRuntime &
   Partial<TerminalPresenceReads>
@@ -87,13 +90,9 @@ export async function readSessionWorkers(
   session: string,
   options: { connectorOnly?: boolean } & DispatchWorkersReadOptions = {}
 ): Promise<OrchestrationSessionWorker[]> {
-  const db = runtime.getOrchestrationDb()
-  const ids = db.listDispatchIdsCreatedBySession(session, ORCHESTRATION_SESSION_WORKERS_LIMIT)
-  return readDispatchWorkers(
+  return readSelectedWorkers(
     runtime,
-    options.connectorOnly
-      ? ids.filter((id) => db.getDispatchContextById(id)?.creator_turn_source === 'connector')
-      : ids,
+    { session, connectorOnly: options.connectorOnly === true },
     options
   )
 }
@@ -107,6 +106,14 @@ export async function readDispatchWorkers(
   if (dispatchIds.length === 0) {
     return []
   }
+  return readSelectedWorkers(runtime, { dispatchIds }, options)
+}
+
+async function readSelectedWorkers(
+  runtime: SessionWorkersRuntime,
+  selector: DispatchWorkerSelector,
+  options: DispatchWorkersReadOptions
+): Promise<OrchestrationSessionWorker[]> {
   const db = runtime.getOrchestrationDb()
   const now = Date.now()
   // Off the runtime's thread: wide worker, Task, federated, party and projected attention rows for every listed Dispatch.
@@ -114,7 +121,7 @@ export async function readDispatchWorkers(
   const { rows, attentionFacts, federatedDispatches, chatParties } = await reader.read(
     db,
     'dispatchWorkerListing',
-    { dispatchIds, now }
+    { ...selector, now }
   )
   if (rows.length === 0) {
     return []
@@ -181,8 +188,10 @@ export async function readDispatchWorkers(
 /** The fleet projection of these rows: this machine's statuses, session records and paired hosts' verdicts. */
 export async function projectDispatchFleet(
   runtime: SessionWorkersRuntime,
-  rows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>,
-  attentionFacts: ReturnType<OrchestrationDb['getWorkerAttentionFactsForDispatches']>,
+  rows: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>,
+  attentionFacts: ReturnType<
+    OrchestrationDb['terminalListing']['getWorkerAttentionFactsForDispatches']
+  >,
   now: number,
   read: {
     federatedRows?: readonly FederatedDispatchRow[]
@@ -192,7 +201,9 @@ export async function projectDispatchFleet(
 ) {
   const db = runtime.getOrchestrationDb()
   await ensureSessionWorkerRecords(runtime, rows)
-  const { statuses, chatStatusRows } = read.evidence ?? readDispatchFleetEvidence(runtime, rows)
+  const { statuses: reported, chatStatusRows } =
+    read.evidence ?? readDispatchFleetEvidence(runtime, rows)
+  const statuses = await confirmRestingAgents(runtime, rows, reported, now)
   const fleet = projectWorkerFleet({
     rows,
     attentionFacts,
@@ -230,7 +241,7 @@ export type DispatchFleetEvidence = {
 
 export function readDispatchFleetEvidence(
   runtime: SessionWorkersRuntime,
-  workerRows?: ReturnType<OrchestrationDb['listWorkerTerminalResources']>
+  workerRows?: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>
 ): DispatchFleetEvidence {
   const rows = filterDispatchFleetStatusRows(runtime.getAgentStatusSnapshotFn?.() ?? [], workerRows)
   return {

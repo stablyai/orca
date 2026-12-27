@@ -19,6 +19,69 @@ const ICONS = {
   'oauth-personal': LogIn
 } as const
 
+function OtherWaysMenuContent({
+  auth,
+  alternatives
+}: {
+  auth: NativeChatAntigravityAuth
+  alternatives: readonly AntigravityChatAuthAlternative[]
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <DropdownMenuContent align="end" className="w-64">
+      {alternatives.map((option) => {
+        const Icon =
+          option.method === 'oauth-personal' && option.gateway ? Globe : ICONS[option.method]
+        return (
+          <DropdownMenuItem
+            key={option.method}
+            className="items-start"
+            onSelect={() => auth.switchTo(option.method)}
+          >
+            <Icon className="mt-0.5 size-3.5 text-muted-foreground" aria-hidden />
+            <span className="min-w-0">
+              {antigravityAlternativeLabel(option, t)}
+              <span className="block text-2xs text-muted-foreground">
+                {antigravityAlternativeHint(option, t)}
+              </span>
+            </span>
+          </DropdownMenuItem>
+        )
+      })}
+      {alternatives.length > 0 ? <DropdownMenuSeparator /> : null}
+      <DropdownMenuItem onSelect={auth.openSettings}>
+        <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden />
+        {t('components.native-chat.antigravityAuth.otherWaysMenu', 'Other ways to sign in…')}
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  )
+}
+
+/** Standalone menu trigger for alternative Antigravity sign-in methods and Settings. */
+export function NativeChatAntigravityOtherWaysMenu({
+  auth,
+  alternatives,
+  disabled
+}: {
+  auth: NativeChatAntigravityAuth
+  alternatives: readonly AntigravityChatAuthAlternative[]
+  disabled: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const busy = disabled || auth.switching !== null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" size="xs" variant="ghost" disabled={busy}>
+          {t('components.native-chat.antigravityAuth.moreOptions', 'More options…')}
+          <ChevronDown className="size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <OtherWaysMenuContent auth={auth} alternatives={alternatives} />
+    </DropdownMenu>
+  )
+}
+
 /** Sign in with Google, the one main action; what Orca found and Settings wait in its menu. */
 export function NativeChatAntigravitySignInButton({
   auth,
@@ -69,32 +132,7 @@ export function NativeChatAntigravitySignInButton({
           </Button>
         </DropdownMenuTrigger>
       </div>
-      <DropdownMenuContent align="end" className="w-64">
-        {alternatives.map((option) => {
-          const Icon =
-            option.method === 'oauth-personal' && option.gateway ? Globe : ICONS[option.method]
-          return (
-            <DropdownMenuItem
-              key={option.method}
-              className="items-start"
-              onSelect={() => auth.switchTo(option.method)}
-            >
-              <Icon className="mt-0.5 size-3.5 text-muted-foreground" aria-hidden />
-              <span className="min-w-0">
-                {antigravityAlternativeLabel(option, t)}
-                <span className="block text-2xs text-muted-foreground">
-                  {antigravityAlternativeHint(option, t)}
-                </span>
-              </span>
-            </DropdownMenuItem>
-          )
-        })}
-        {alternatives.length > 0 ? <DropdownMenuSeparator /> : null}
-        <DropdownMenuItem onSelect={auth.openSettings}>
-          <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden />
-          {t('components.native-chat.antigravityAuth.otherWaysMenu', 'Other ways to sign in…')}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
+      <OtherWaysMenuContent auth={auth} alternatives={alternatives} />
     </DropdownMenu>
   )
 }

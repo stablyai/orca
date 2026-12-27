@@ -1,10 +1,10 @@
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 // Whether an open terminal worker's host can find its terminal at all. A display fact, never a recorded exit.
 import type {
   FleetDurableWorker,
   OrchestrationFleetWorker
-} from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 
 /** The terminal reads that tell a missing terminal from an unconfirmed one; a reader without them never says missing. */

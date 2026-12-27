@@ -15,8 +15,6 @@ import { firefoxInstallLocations } from '../../browser/cookies/sources/firefox-p
 import { createHistorySnapshot } from './browser-history-snapshot'
 import { newestImportableCookieAt } from './browser-site-cookie-query'
 
-export { newestImportableCookieAt }
-
 type ProfileReadResult = { ok: true; newest: number | null } | { ok: false }
 
 function readProfile(
@@ -29,7 +27,11 @@ function readProfile(
   try {
     // A copy, because the browser may hold its database locked while it runs.
     snapshot = createHistorySnapshot(cookiesPath)
-    const db = new SyncDatabase(snapshot.databasePath, { readonly: true, fileMustExist: true })
+    const db = new SyncDatabase(snapshot.databasePath, {
+      foreignReadOnly: true,
+      fileMustExist: true,
+      timeout: 250
+    })
     try {
       return { ok: true, newest: newestImportableCookieAt(db, browserFamily, site, nowMs) }
     } finally {

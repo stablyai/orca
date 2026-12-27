@@ -29,7 +29,7 @@ const EMPTY_UNIFIED_TABS: NonNullable<AppState['unifiedTabsByWorktree'][string]>
 
 let floatingVisibleTabCountCache: FloatingVisibleTabCountCache | null = null
 
-/** Panel is visible only with feature enabled, owned by this window (W11), and panel open; closed panels are aria-hidden. */
+/** Panel is visible only with feature enabled, owned by this window, and panel open; closed panels are aria-hidden. */
 export function selectFloatingWorkspacePanelVisible(
   state: FloatingWorkspacePanelVisibilityState
 ): boolean {

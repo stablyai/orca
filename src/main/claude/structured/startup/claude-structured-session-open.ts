@@ -89,7 +89,9 @@ async function openStartingClaudeSession(
         sessionId: request.sessionId,
         fence: session.fence,
         acquisitionGeneration: session.acquisitionGeneration
-      })
+      }),
+    ...(deps.backgroundCompaction ? { backgroundCompaction: deps.backgroundCompaction } : {}),
+    ...(deps.logger ? { logger: deps.logger } : {})
   })
   // A failure Claude reports while initialize or catch-up is pending fails this open at once.
   const result = await waitForPromiseWithSignal(
@@ -134,7 +136,6 @@ async function openStartingClaudeSession(
     const subagentLaunches = keptClaudeSubagentLaunches(items)
     session.translator?.adoptKept({
       turn: keptTurn?.kind === 'turn' ? keptTurn.turn : null,
-      rootWordsReplyKey: keptTurn?.kind === 'turn' ? keptTurn.rootWordsReplyKey : null,
       tools: keptClaudeToolCalls(items),
       backgroundTasks,
       subagentLaunches
@@ -181,6 +182,7 @@ async function openStartingClaudeSession(
             claudeConfigDir: session.initialization.claudeConfigDir,
             cwd: session.initialization.cwd,
             sink: events,
+            skipEmptyCommit: true,
             externalAuth: () => session.usesExternalAuth === true,
             signal,
             assertCurrent: () => {

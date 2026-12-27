@@ -1,13 +1,9 @@
-import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionAppendOptions } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { agentJournalTurnRowReservedBytes } from '../../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
-import type { JournalTimelineItemResolution } from '../../../native-chat/agent-session-journal/writing/journal-timeline-resolution'
-import { claudeQuotaTurnEndResolution } from '../journal/claude-terminal-failure'
 import { claudeResultOutcome } from './claude-result-outcome'
 import type { ClaudeCommandTurn } from './claude-command-turn'
 
@@ -21,6 +17,7 @@ export type ClaudeCurrentTurn = {
   userItemId: string
   /** Root turn whose background task notification opened this turn, when idle. */
   originTurnItemId?: string
+  answeredTurnItemIds?: string[]
   command?: ClaudeCommandTurn
 }
 
@@ -83,8 +80,12 @@ export function claudeTurnLifecycleItem(
   publishCoalescingKey: string
 } {
   const { sessionId, turnId, startedAt, requestedAt, userItemId, originTurnItemId } = turn
+  const { answeredTurnItemIds } = turn
   const requested = requestedAt === undefined ? {} : { requestedAt }
-  const origin = originTurnItemId ? { originTurnItemId } : {}
+  const origin = {
+    ...(originTurnItemId ? { originTurnItemId } : {}),
+    ...(answeredTurnItemIds ? { answeredTurnItemIds } : {})
+  }
   return {
     identity: claudeCurrentTurnIdentity(turn),
     body: agentJournalTurnBody(
@@ -105,22 +106,5 @@ export function claudeTurnLifecycleItem(
     // Use the turn start timestamp so append latency does not inflate timing.
     options: end ? {} : { observedAt: startedAt },
     publishCoalescingKey: end ? 'publish' : `turn-start:${sessionId}:${turnId}`
-  }
-}
-
-export function claudeTurnEndResolution(
-  turn: ClaudeCurrentTurn,
-  end: ClaudeTurnEnd,
-  contextUsage: AgentSessionContextUsage | undefined,
-  quotaEnd: boolean
-): { resolution: JournalTimelineItemResolution; reservedBytes: number } {
-  const item = claudeTurnLifecycleItem(turn, end)
-  const write = { lifecycle: item.body, ...(contextUsage ? { contextUsage } : {}) }
-  const target = { identity: item.identity }
-  return {
-    resolution: quotaEnd
-      ? claudeQuotaTurnEndResolution(item.identity, write)
-      : { kind: 'turn-row', target, write },
-    reservedBytes: agentJournalTurnRowReservedBytes(target, write)
   }
 }

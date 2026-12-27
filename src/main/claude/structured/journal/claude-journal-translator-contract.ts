@@ -1,3 +1,4 @@
+import type { ClaudeAccountOverrideNotice } from '../startup/claude-account-override-notice'
 import type { ClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
 import type { ClaudeBackgroundTaskRow } from '../../background-tasks/claude-background-task-row-lifecycle'
 import type { ClaudeTaskInvocations } from '../../background-tasks/claude-task-invocations'
@@ -16,6 +17,7 @@ import type {
 import type { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import type { ClaudeCommandStart } from '../turns/claude-command-turn'
+import type { ClaudeUnansweredResults } from '../turns/claude-unanswered-results'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import type { ClaudeCurrentTurn } from '../turns/claude-turn-lifecycle-item'
 import type { ClaudeToolUse } from './claude-structured-item-translation'
@@ -47,12 +49,15 @@ export type ClaudeJournalTranslatorDeps = {
   steerAwaitingEcho?: () => boolean
   /** The Full access refusal warning this chat is due and has not had yet, else null. */
   fullAccessRefusalNotice?: () => ClaudeFullAccessRefusalNotice | null
+  /** The account notice this start owes, handed over once. */
+  takeAccountOverrideNotice?: () => ClaudeAccountOverrideNotice | null
   /** Live sessions only: an imported transcript has no agent to read an app's document from. */
   mcpApps?: ClaudeMcpAppCapture
 }
 
 export type ClaudeJournalTranslator = {
   readonly taskInvocations: ClaudeTaskInvocations
+  readonly taskAnswers: Pick<ClaudeUnansweredResults, 'takeChange' | 'expiry'>
   handle: (event: ClaudeStructuredSessionEvent) => void
   journalPrompts: Pick<
     ClaudeJournalPrompts,
@@ -71,7 +76,7 @@ export type ClaudeJournalTranslator = {
     | 'ownsLiveProviderCycle'
     | 'confirmProviderCycle'
     | 'identity'
-    | 'allowReopen'
+    | 'userItemId'
   >
   readonly openTurnHasInputWork: boolean
   flush: () => void
@@ -106,7 +111,6 @@ export type ClaudeJournalTranslator = {
   /** Continue what a kept agent was running when the last app quit: its turn and tool calls. */
   adoptKept: (kept: {
     turn: ClaudeCurrentTurn | null
-    rootWordsReplyKey?: string | null
     tools: readonly ClaudeToolUse[]
     backgroundTasks: readonly ClaudeBackgroundTaskRow[]
     /** Each saved subagent's launching call, by its task id. */

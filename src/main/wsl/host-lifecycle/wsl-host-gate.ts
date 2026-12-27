@@ -7,19 +7,22 @@ import {
   publishWslHostsGateState,
   resolveWslHostsGateState,
   type WslHostsGateState
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
-import type { OrcadDeploymentLink } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
+import type { OrcadDeploymentLink } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { wslHostRunRefusal, WSL_HOST_REMOVING_MESSAGE } from './wsl-host-add-admission'
 import type {
   WslHostsMovedProjects,
   WslHostsPolicyState
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import { noteWslHostFailure, wslHostAddFailureReason } from './wsl-host-failure-note'
 import { wslBridgeOffline } from './wsl-bridge-offline'
 import { adoptWslBridgeOffline } from './wsl-bridge-offline-rollout'
 import {
   isWslHostsSettingOn,
   type WslHostsSetting
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export const WSL_HOSTS_GATED_OFF_MESSAGE = 'WSL hosts are turned off for this launch of Orca.'
 
@@ -169,7 +172,7 @@ export function wslHostsGateOpen(): boolean {
 // A block the live policy fetch cached during this run. It stops new work at once; the gate
 // itself (and so what is served) changes only at the next launch, so nothing is stranded.
 let liveBlockNoted = false
-const newWorkListeners = new Set<() => void>()
+const newWorkListeners = createListenerSet()
 
 /** The live policy fetch cached a block this run; one-way until the next launch re-reads the cache. */
 export function noteWslHostsLivePolicyBlock(): void {
@@ -177,15 +180,10 @@ export function noteWslHostsLivePolicyBlock(): void {
     return
   }
   liveBlockNoted = true
-  for (const listener of newWorkListeners) {
-    listener()
-  }
+  newWorkListeners.notify()
 }
 
-export function onWslHostsNewWorkChanged(listener: () => void): () => void {
-  newWorkListeners.add(listener)
-  return () => newWorkListeners.delete(listener)
-}
+export const onWslHostsNewWorkChanged = newWorkListeners.subscribe
 
 /** Adding hosts and starting moves: the gate open at launch, less a block learned since. */
 export function wslHostsAcceptNewWork(): boolean {
@@ -234,13 +232,20 @@ export function assertWslHostRunAllowed(
 ): void {
   const refusal = wslHostRunRefusal(gate)
   if (refusal || removing.has(environmentId)) {
-    throw new Error(refusal?.message ?? WSL_HOST_REMOVING_MESSAGE)
+    throw noteWslHostFailure(
+      new Error(refusal?.message ?? WSL_HOST_REMOVING_MESSAGE),
+      refusal ? wslHostAddFailureReason(refusal) : 'no_host'
+    )
   }
 }
 
 export function wslHostRuntimeCallGuard(
   message: string,
-  _reason: 'parked' | 'unavailable' | 'idle'
+  reason: 'parked' | 'unavailable' | 'idle'
 ): Error {
-  return new Error(message)
+  const error = noteWslHostFailure(
+    new Error(message),
+    reason === 'parked' ? 'distro_stopped' : 'not_connected'
+  )
+  return reason === 'idle' ? Object.assign(error, { code: RUNTIME_IDLE_STOPPED_ERROR_CODE }) : error
 }

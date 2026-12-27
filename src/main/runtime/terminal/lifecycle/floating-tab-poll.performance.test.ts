@@ -1,6 +1,6 @@
 // Guards #30861's floating-tab poll bug (first #9343): polling the floating workspace must not read the repo list or the PTY inventory.
 import { expect, it, vi } from 'vitest'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { setupLayoutOwnerRuntime } from '../layout/orca-runtime-layout-owner-start-fixture'
 import { LazyRuntimeRepositoryForkBackfill } from '../../construction/lazy-runtime-host-controllers'
 
@@ -14,7 +14,7 @@ it('polls floating tabs with one liveness check per terminal and no repo or proc
   const { runtime, store, session } = setupLayoutOwnerRuntime()
   const getRepos = vi.spyOn(store, 'getRepos')
   const saved = session()
-  store.setWorkspaceSession({
+  store.parts.sessionSnapshots.setWorkspaceSession({
     ...saved,
     activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
     activeTabIdByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: TAB_ID },

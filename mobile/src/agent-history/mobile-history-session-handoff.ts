@@ -75,6 +75,7 @@ export async function launchMobileHistoryHandoff(args: {
     hostCapabilities: args.hostCapabilities,
     worktreeId,
     agent: args.option.agent,
+    surface: args.option.chatOnly ? 'chat' : undefined,
     nativeChatDefault: args.option.nativeChatDefault,
     prompt: { text, delivery: 'submit' },
     ...(cwd ? { cwd } : {}),

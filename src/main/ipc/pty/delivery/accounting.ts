@@ -1,8 +1,8 @@
 import type {
   PtyDeliveryWriteOff,
   PtyRendererDeliveryStateReport
-} from '../../../../shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
-import { tryGetProviderForPty } from '../provider/registry'
+} from '#shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { mainDeliveryBreadcrumbs } from './debug'
 import {
   PTY_DELIVERY_RESYNC_TIMEOUT_MS,
@@ -214,7 +214,7 @@ export function writeOffLostRendererDelivery(
       session.pendingOverflowMarkedPtys.delete(id)
       session.updateProducerFlowControl(id)
     }
-    const markerSeq = session.runtime?.getPtyOutputSequence(id)
+    const markerSeq = session.runtime?.parts.output.getPtyOutputSequence(id)
     writtenOff.push({
       id,
       ...(typeof markerSeq === 'number' ? { markerSeq } : {}),

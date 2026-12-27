@@ -1,5 +1,4 @@
 import type React from 'react'
-import { useTranslation } from 'react-i18next'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -28,7 +27,6 @@ export function MarkdownDefaultViewContextMenu({
   children
 }: MarkdownDefaultViewContextMenuProps): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const defaultViewMode = useAppStoreKey('settings', (settings) =>
     normalizeMarkdownDefaultViewMode(settings?.markdownDefaultViewMode)
   )

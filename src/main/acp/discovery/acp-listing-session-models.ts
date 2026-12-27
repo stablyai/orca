@@ -73,7 +73,7 @@ async function startListingSession(
 export type AcpReadSessionModelsResult = {
   models: AgentSessionModelOption[]
   attemptedModels: string[]
-  /** With an agent's own settings read, what its new chats start on; `{}` when unknown. */
+  /** What the agent's new chats start on, from its settings or a listing that names its configured model; `{}` when unknown. */
   configured?: { model?: string; effort?: string }
 }
 
@@ -109,7 +109,8 @@ export async function readSessionModels(
   assertStructuredAgentResolutionCurrent(operation)
   observeAcpForkSupport(spec.agent, initialized)
   const deletes = Boolean(initialized.agentCapabilities?.sessionCapabilities?.delete)
-  if (!deletes && !listing.argsInSessionFolder && !listing.discardSession) {
+  const { persistsOnPrompt, argsInSessionFolder, discardSession } = listing
+  if (!deletes && !persistsOnPrompt && !argsInSessionFolder && !discardSession) {
     throw new Error(`${spec.agent} cannot delete a session, so it lists its models only in chats`)
   }
   const auth = authContext
@@ -142,7 +143,9 @@ export async function readSessionModels(
   options.adoptSession(started.response, 'new')
   // Read before probing moves the session: a chat its settings do not move starts here.
   const openedOn =
-    spec.configuredModel && launchedModel === undefined ? options.configuredDefault() : undefined
+    (spec.configuredModel || listing.listingNamesConfiguredModel) && launchedModel === undefined
+      ? options.configuredDefault()
+      : undefined
   let models = applyConfigModelEfforts(options.read().models, configEfforts, 'unknown-only')
   const attemptedModels: string[] = []
   const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
@@ -282,17 +285,23 @@ export async function readSessionModels(
       }
       stopped = true
     }
-    if (!authContext || !spec.configuredModel) {
+    // A session launched on a picked model hides where chats start; keep the recorded default.
+    const sessionShowsDefault = listing.listingNamesConfiguredModel && launchedModel === undefined
+    if ((!authContext || !spec.configuredModel) && !sessionShowsDefault) {
       return { models, attemptedModels }
     }
-    // The session opened on the agent's built-in default; its chats start on the settings model
-    // when the session lists it, else where it opened, so a removed model cannot stay the default.
-    const settings = acpConfiguredSelection(
-      spec.dialect,
-      await spec.configuredModel(authContext.env, authContext.antigravityChatAuth),
-      started.response.models?.availableModels,
-      models
-    )
+    // Chats start on the settings model when the session lists it, else where the session opened
+    // (the built-in default, or the configured model for listings that name it), so a removed
+    // model cannot stay the default.
+    const settings =
+      authContext && spec.configuredModel
+        ? acpConfiguredSelection(
+            spec.dialect,
+            await spec.configuredModel(authContext.env, authContext.antigravityChatAuth),
+            started.response.models?.availableModels,
+            models
+          )
+        : undefined
     const model = settings?.model ?? openedOn?.modelId
     const effort = settings?.model ? settings.effort : openedOn?.effort
     return {
