@@ -112,6 +112,9 @@ export function useItemChatReturn(
   useLayoutEffect(() => {
     // The tab drawn, as the list that brings the link's tab may already have replaced it.
     linkTabRef.current.onShow = (id) => {
+      if (activeSessionTabId === null && steps.length === 0) {
+        return
+      }
       const chat = { id, pageId: linkTabRef.current.pageId, fileChatId }
       const link = { item: null, fromTabId: activeSessionTabId, chat }
       // With no way back, a step would only cost a search per tab-list change.
