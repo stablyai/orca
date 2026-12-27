@@ -6,8 +6,6 @@ import type { ToolCallUpdate } from '../acp/generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../acp/protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../acp/requests/acp-timeline-requests'
 import { AcpAgentError } from '../acp/transport/acp-errors'
-import { MAX_PRESERVED_EDIT_INPUT_BYTES } from '../native-chat/agent-session-wire/publication/history/agent-session-bounded-frame-item'
-import { jsonBytes } from '../native-chat/agent-session-wire/publication/history/json-string-shortening'
 
 const steerMethod = 'mcode/session/steer'
 const extensions = lazyZodSchema(() => z.object({ methods: z.array(z.string()) }))
@@ -28,23 +26,26 @@ function toolName({ name }: ToolCallUpdate): string | undefined {
   return name === 'edit' ? 'Edit' : name === 'write' ? 'Write' : undefined
 }
 
-// mcode's diff texts start every line with its number; its patch has the plain lines.
+// An edit's input shows only one match, and a write's input omits the lines it replaced.
+// Use mcode's unified patch as Orca's Diff result instead of its numbered preview.
 function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
-  const patch = patchDetails.safeParse(update.rawOutput).data?.details.patch
-  if (!patch || !update.content?.some((block) => block.type === 'diff')) {
+  const input = update.rawInput
+  if (update.status !== 'completed' || !isPlainRecord(input)) {
     return update
   }
-  const lines = patch.slice(patch.search(/^@@ /m)).split('\n')
-  const side = (sign: string) =>
-    lines
-      .filter((line) => line.startsWith(sign) || line.startsWith(' '))
-      .map((line) => line.slice(1))
-      .join('\n')
+  const edit = typeof input.file_path === 'string' && typeof input.old_string === 'string'
+  const write = typeof input.path === 'string' && typeof input.content === 'string'
+  if (!edit && !write) {
+    return update
+  }
+  const patch = patchDetails.safeParse(update.rawOutput).data?.details.patch
+  if (!patch || !/^@@ -\d+/m.test(patch)) {
+    return update
+  }
   return {
     ...update,
-    content: update.content.map((block) =>
-      block.type === 'diff' ? { ...block, oldText: side('-'), newText: side('+') } : block
-    )
+    name: 'Diff',
+    content: [{ type: 'content', content: { type: 'text', text: patch } }]
   }
 }
 
@@ -88,9 +89,6 @@ export const MINIMAX_CODE_ACP_DIALECT: AcpDialect = {
   },
   toolName,
   normalizeToolUpdate,
-  // Clients get only the head of a longer input, so its diff stays.
-  diffRepeatsCall: ({ name, input }) =>
-    name === 'Edit' && jsonBytes(input) <= MAX_PRESERVED_EDIT_INPUT_BYTES,
   request: approvalRequest,
   // mcode saves every answer as a rule: this chat's for "Allow once" and "Deny", every chat's for
   // "Always allow". The rule can cover a whole folder or more than the exact command.
