@@ -308,8 +308,12 @@ async function admitBotRequestMail(
   }
   if (groupScope) {
     const { sessionId } = groupScope.target
-    const held = await failureHeldChat(runtime, sessionId, false)
-    return admit(sessionAddress(sessionId), false, held).receipt
+    const { sent, receipt } = admit(sessionAddress(sessionId))
+    // Read only now: the hand-off wakes its receiver first, and an unreadable chat keeps the text above.
+    const held = sent ? await failureHeldChat(runtime, sessionId, false) : null
+    return held && typeof receipt === 'object'
+      ? { ...receipt, next: heldChatSentNext(record, held, questionLinked) }
+      : receipt
   }
   // Whoever the sending turn acts for, the request lands where it was addressed; its record says who asked.
   if (receiving.newChat) {

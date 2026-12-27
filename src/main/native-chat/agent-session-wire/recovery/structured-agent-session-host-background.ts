@@ -1,5 +1,7 @@
-import { AUTO_CONTINUE_GRACE_MS } from '#shared/bots/core/bot-usage-limit-stop'
-import { groupWaitOver } from './structured-agent-session-usage-limit-published'
+import {
+  givenUpLimitWaitOver,
+  groupWaitOver
+} from './structured-agent-session-usage-limit-published'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
@@ -159,40 +161,50 @@ export function start(
       const binding = holds.attributionBinding(id)
       const key = attemptIdentity(cut)
       const manualDeps = { host: context.deps, now: context.now }
-      const waitEnds = Math.max(cut.resetsAt ?? 0, cut.turnEndedAt ?? 0) + AUTO_CONTINUE_GRACE_MS
-      // A limit that names no reset is never continued, so its mail gets a try after the wait.
-      const resetsAt = cut.resetsAt ?? waitEnds
       const current = (sweep = false) => {
-        // Queued mail never spends the one early try: its turn would start a new chain.
-        const wait = { ...cut, resetsAt, chain: Math.max(cut.chain, 1) }
-        if (groupWaitOver(id, wait, holds, context.now())) {
-          return true
-        }
+        const now = context.now()
         const record = store.getRecord(id)
         const live = attempts.get(id)
         const attempt = live?.identity === key ? live : undefined
         // An unconfirmed final send may already have started the continuation.
-        const eligible =
+        const guardsClear = () =>
           !attempt?.unconfirmed &&
+          record?.location.executionHostId === store.hostId &&
+          isUsageLimitChatOpen(store, id) &&
+          !usageLimitAsleep(auto, record) &&
+          usageLimitAttributionBindingHolds(id, context.deps, binding)
+        if (
+          record &&
+          givenUpLimitWaitOver(cut, now) &&
+          guardsClear() &&
+          !holds.readsSpent(id, now) &&
+          auto?.earliestSwitchResetAt?.(record, now, cut.turnEndedAt) === undefined &&
+          auto?.automaticSwitchAdapters?.get(record.provider)?.idle() !== false
+        ) {
+          return true
+        }
+        if (cut.resetsAt === undefined) {
+          return false
+        }
+        // Queued mail never spends the one early try: its turn would start a new chain.
+        const wait = { ...cut, resetsAt: cut.resetsAt, chain: Math.max(cut.chain, 1) }
+        if (groupWaitOver(id, wait, holds, now)) {
+          return true
+        }
+        const eligible =
           (usageLimitCutDisposition({
             cut,
             turnItemId: cut.turnItemId,
-            continuable:
-              auto?.isEnabled() !== false &&
-              (context.now() <= waitEnds || holds.schedulable(id, cut, context.now())),
+            continuable: auto?.isEnabled() !== false,
             cancel: record?.usageLimitContinueCancel,
             attempt
           }) === 'ended' ||
             (auto?.isAutomaticAccountSwitchingOn?.() !== true &&
               waitingForManualContinue(manualDeps, holds, id, cut))) &&
-          record?.location.executionHostId === store.hostId &&
-          isUsageLimitChatOpen(store, id) &&
-          !usageLimitAsleep(auto, record) &&
-          usageLimitAttributionBindingHolds(id, context.deps, binding)
+          guardsClear()
         if (!eligible) {
           return false
         }
-        const now = context.now()
         if (sweep) {
           holds.askForRelaunchRoom(id, cut, now)
         }
@@ -236,6 +248,7 @@ export function start(
         }
       }
       try {
+        const resetsAt = cut.resetsAt ?? 0
         const session = context.sessions.get(id)
         if (!session) {
           if (emptyCuts.has(saved) || !current(true)) {

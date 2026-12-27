@@ -9,6 +9,7 @@ import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-se
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { AutomaticSwitchAdapter } from '../../../../providers/accounts/automatic-switch-adapter'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
 import {
@@ -83,8 +84,10 @@ async function manualPickChat({
   sessionId = SESSION,
   reset = NOW + 3_600_000,
   switchingOn = false,
-  read = false
+  read = false,
+  endUnknown = false
 }: {
+  endUnknown?: boolean
   /** The chat's own account has usage readings from the start. */
   read?: boolean
   sessionId?: string
@@ -94,6 +97,9 @@ async function manualPickChat({
   let clock = NOW
   let selected = 'a'
   let floor = 0
+  const waits: { asleep: boolean; otherBackAt?: number; adapter?: AutomaticSwitchAdapter } = {
+    asleep: false
+  }
   let autoSwitch = switchingOn
   let homePath = join(tmpdir(), 'orca-manual-pick-fixture', 'a')
   const nextHome = join(tmpdir(), 'orca-manual-pick-fixture', 'b')
@@ -126,11 +132,16 @@ async function manualPickChat({
     usageLimitAutoContinue: {
       isEnabled: () => true,
       isAutomaticAccountSwitchingOn: () => autoSwitch,
+      isAccountSwitchingEnabled: () => autoSwitch,
       launchAccountId: () => selected,
       manualSwitchAt: () => floor,
-      isWorkspaceAsleep: () => false,
+      isWorkspaceAsleep: () => waits.asleep,
       subscribe: () => () => {},
-      ...sources
+      ...sources,
+      earliestSwitchResetAt: () => waits.otherBackAt,
+      get automaticSwitchAdapters() {
+        return waits.adapter && new Map([[waits.adapter.provider, waits.adapter]])
+      }
     }
   })
   onTestFinished(() => current.dispose())
@@ -145,7 +156,7 @@ async function manualPickChat({
   const journal = () => current.host.conversation(sessionId).then((s) => s.journal)
   const fence = () => current.store.getRecord(sessionId)!.lease.runtimeFence
   const cutFence = fence()
-  await appendUsageLimitedTurn(await journal(), { fence: cutFence, resetsAt: reset })
+  await appendUsageLimitedTurn(await journal(), { fence: cutFence, resetsAt: reset, endUnknown })
 
   const queueAgent = async (text: string, options: RigSendOptions): Promise<string> => {
     const sent = await current.send(text, 'queue-if-active', { ...options, sessionId }).result
@@ -176,6 +187,7 @@ async function manualPickChat({
     ready,
     rest,
     hostContinues,
+    waits,
     pickB: async (offset: number, manual = true) => {
       selected = 'b'
       homePath = nextHome
@@ -529,4 +541,101 @@ it('releases mail when Orca first looks more than a day after the reset', async 
     expect(await pass(day + ++minute * MINUTE, null)).toEqual([])
     expect((await current.handoff(mail))?.handedOverAt).toBeDefined()
   })
+})
+
+/** Starting the agent takes the release back until the next pass, so one pass is not enough. */
+async function goesOut(
+  { current, pass }: Awaited<ReturnType<typeof manualPickChat>>,
+  mail: string,
+  minute: number,
+  next: ProviderRateLimits | null = null
+) {
+  await eventually(async () => {
+    await pass(minute * MINUTE, next)
+    expect((await current.handoff(mail))?.handedOverAt).toBeDefined()
+  })
+}
+
+const switchAdapter = (over: Partial<AutomaticSwitchAdapter>): AutomaticSwitchAdapter => ({
+  provider: 'codex',
+  label: 'Codex',
+  after: () => 0,
+  idle: () => true,
+  stateKey: () => 'v0',
+  switch: async () => undefined,
+  ...over
+})
+
+it.each([SESSION, 'bot-group-member-scout'])(
+  'keeps mail while a recent reading is spent, and sends it once that reading is old (%s)',
+  async (sessionId) => {
+    const chat = await manualPickChat({ sessionId, reset: null, read: true })
+    const mail = await chat.queueAgent('check the build', mailNotice())
+    const spent = reading(100, NOW + 5 * MINUTE, NOW + 10_080 * MINUTE)
+    for (const minute of [5, 11, 20, 34]) {
+      await chat.pass(minute * MINUTE, spent)
+      expect(await chat.current.handoff(mail)).toBeUndefined()
+    }
+    await goesOut(chat, mail, 36, spent)
+  }
+)
+
+it.each(['asleep', 'other account back later', 'switch under way'] as const)(
+  'keeps mail behind a limit that names no reset while: %s',
+  async (wait) => {
+    const chat = await manualPickChat({ reset: null, switchingOn: true })
+    const mail = await chat.queueAgent('check the build', mailNotice())
+    let idle = wait !== 'switch under way'
+    chat.waits.asleep = wait === 'asleep'
+    chat.waits.otherBackAt = wait === 'other account back later' ? NOW + 60 * MINUTE : undefined
+    chat.waits.adapter = switchAdapter({ idle: () => idle })
+    for (const minute of [11, 12, 13]) {
+      await chat.pass(minute * MINUTE, null)
+      expect(await chat.current.handoff(mail)).toBeUndefined()
+    }
+    chat.waits.asleep = false
+    chat.waits.otherBackAt = undefined
+    idle = true
+    await goesOut(chat, mail, 14)
+  }
+)
+
+it('continues the stopped turn, not its mail, when the account switches in the pass that ends the wait', async () => {
+  const chat = await manualPickChat({ reset: null, switchingOn: true, read: true })
+  const mail = await chat.queueAgent('check the build', mailNotice())
+  let switched = false
+  chat.waits.adapter = switchAdapter({
+    switch: async ({ cuts }) => {
+      if (!switched) {
+        switched = true
+        await chat.pickB(11 * MINUTE, false)
+      }
+      return { ...cuts[0]!, movedTo: 'b', handled: cuts }
+    }
+  })
+  for (const seconds of [0, 10, 20, 30]) {
+    const at = 11 * MINUTE + seconds * 1_000
+    await chat.pass(at, reading(0, NOW + at))
+  }
+  expect(switched).toBe(true)
+  await eventually(async () => expect(await chat.hostContinues()).toHaveLength(1))
+  expect(await chat.current.handoff(mail)).toBeUndefined()
+})
+
+it('keeps mail behind a limit that names no reset when the end of its turn is unknown', async () => {
+  const chat = await manualPickChat({ reset: null, endUnknown: true })
+  const mail = await chat.queueAgent('check the build', mailNotice())
+  for (const minute of [0, 11, 60, 3_000]) {
+    await chat.pass(minute * MINUTE, null)
+    expect(await chat.current.handoff(mail)).toBeUndefined()
+  }
+})
+
+it('takes a release back at once when the account changes before mail is sent', async () => {
+  const chat = await manualPickChat({ reset: null, switchingOn: true, read: true })
+  await chat.pass(11 * MINUTE, reading(0, NOW + 11 * MINUTE))
+  const { queuedMessages } = await chat.journal()
+  expect(queuedMessages.releasedMailTurn).toBeDefined()
+  await chat.pickB(11 * MINUTE, false)
+  expect(queuedMessages.releasedMailTurn).toBeUndefined()
 })
