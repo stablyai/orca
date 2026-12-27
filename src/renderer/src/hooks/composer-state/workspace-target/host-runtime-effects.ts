@@ -28,7 +28,7 @@ export function useHostRuntimeEffects(
     | 'runtimeTargetSelection'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
-    | 'providerRuntimeSync'
+    | 'setupHookCheck'
   >
 ) {
   const { newWorkspaceDraft, settings } = groups.composerTargetStore
@@ -53,7 +53,7 @@ export function useHostRuntimeEffects(
     tuiAgent
   } = groups.workspaceIdentityState
   const { selectedRepoConnectionIdRef } = groups.asyncComposerState
-  const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.providerRuntimeSync
+  const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.setupHookCheck
 
   // Detect agents on the selected repo’s host when it changes; local inventory is store-deduplicated.
   useEffect(() => {
