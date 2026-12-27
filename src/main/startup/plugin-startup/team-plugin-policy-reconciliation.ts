@@ -159,7 +159,7 @@ export function watchTeamPluginPolicy(
           { marketplace, installer },
           { installRequiredTeamPlugins },
           { enableIfDataPlugin },
-          { marketplaceInstallOf },
+          { marketplaceInstallMoved, marketplaceInstallOf },
           { createStaleMarketplaceRefresh, MISSING_SNAPSHOT_RETRY_MS },
           { applyPluginConsent, pluginConsentRevision }
         ] = await Promise.all([
@@ -180,7 +180,6 @@ export function watchTeamPluginPolicy(
         const refreshStale = refreshStaleCatalogs
         const matchesInstall = (key: string, entry?: PluginLockEntry): boolean => {
           const approval = pendingApprovals.get(key)
-          const source = marketplaceInstallOf(entry ?? null)
           return (
             approval?.required() === true &&
             entry?.pluginKey === key &&
@@ -188,10 +187,8 @@ export function watchTeamPluginPolicy(
             entry.contentHash === approval.contentHash &&
             entry.consentFingerprint === approval.consentFingerprint &&
             entry.resolvedCommit === approval.resolvedCommit &&
-            source?.sourceId === approval.marketplaceSourceId &&
-            source.plugin.url === approval.source.url &&
-            source.plugin.ref === approval.source.ref &&
-            source.plugin.path === approval.source.path
+            marketplaceInstallOf(entry)?.sourceId === approval.marketplaceSourceId &&
+            !marketplaceInstallMoved(entry, approval.source)
           )
         }
         const approve = async (pluginKey: string, reviewedFingerprint: string): Promise<void> => {
