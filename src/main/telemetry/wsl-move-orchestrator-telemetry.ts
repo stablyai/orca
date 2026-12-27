@@ -66,6 +66,17 @@ function parkReason(reason: WslMoveOrchestratorParkReason): Props['park_reason']
   }
 }
 
+const PRESENCE: Record<
+  Extract<WslMoveOrchestratorEvent, { kind: 'away-wait' }>['presence'],
+  NonNullable<Props['presence']>
+> = {
+  active: 'active',
+  'idle-unreadable': 'idle_unreadable',
+  resumed: 'resumed',
+  'relayed-phone': 'relayed_phone',
+  'relayed-phone-unreadable': 'relayed_phone_unreadable'
+}
+
 const EVENT_TRANSITION: Record<WslMoveOrchestratorEvent['kind'], Props['transition']> = {
   'away-wait': 'away_wait',
   'notice-shown': 'notice_shown',
@@ -105,9 +116,7 @@ export function wslMoveOrchestratorEventProps(
     trigger:
       trigger === 'project-opened' || trigger === 'project-restored' ? 'project_opened' : trigger,
     transition: event ? EVENT_TRANSITION[event.kind] : transition(record),
-    ...(event?.kind === 'away-wait'
-      ? { presence: event.presence === 'idle-unreadable' ? 'idle_unreadable' : event.presence }
-      : {}),
+    ...(event?.kind === 'away-wait' ? { presence: PRESENCE[event.presence] } : {}),
     refusal,
     reset_reason: resetReason,
     ...(cause?.outcome === 'refused' ? wslMovePauseReasonProps(cause) : {}),

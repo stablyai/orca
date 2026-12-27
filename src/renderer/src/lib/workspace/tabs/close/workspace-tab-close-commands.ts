@@ -4,7 +4,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '../../../../store/index'
 import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buffer-close-rule'
-import { requestEditorFileClose } from '../../../../components/editor/autosave/editor-autosave'
+import { requestEditorFileClose } from '@/lib/editor/autosave/editor-autosave'
 import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { closeTerminalTab } from '../../../../components/terminal/tab-lifecycle/terminal-tab-actions'
 import { closeWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-close'
@@ -17,7 +17,7 @@ import {
 import { resolveStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
-import { isBotChatTab } from '@/components/bots/workspaces/bot-workspace'
+import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
 
 export function createWorkspaceTabCloseCommands({
   worktreeId,

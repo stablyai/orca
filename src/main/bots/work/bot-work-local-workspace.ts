@@ -16,7 +16,7 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import type { ScopedWorktreeReads } from '../../runtime/workspaces/catalog/scoped-worktree-row-resolution'
 import type { ExternalConversationLinkStore } from '../../external-conversations/external-conversation-links'
 import type { BotWorkWorkspace } from './bot-work-types'
-import type { BotWorkWorkspaceShow } from './bot-work-workspace-show'
+import { botWorkWorkspaceName, type BotWorkWorkspaceShow } from './bot-work-workspace-show'
 import { readLocalGitBranchForRepo, type RepoCommonDirCache } from './bot-work-local-git-head'
 
 export type { RepoCommonDirCache }
@@ -35,17 +35,13 @@ export type BotWorkLinkStore = Omit<
 > & {
   getRepos: () => readonly BotWorkRepo[]
   getGitHubCache: RuntimeStore['getGitHubCache']
-  peekWorktreeMetaForHost?: (
+  peekWorktreeMetaForHost: (
     worktreeId: string,
     executionHostId: ExecutionHostId
   ) => BotWorkPrMeta | undefined
-  getWorktreeMetaForHost?: (
-    worktreeId: string,
-    executionHostId: ExecutionHostId
-  ) => (LinkStoreWorktreeMeta & BotWorkPrMeta) | undefined
   getWorktreeMeta: (worktreeId: string) => (LinkStoreWorktreeMeta & BotWorkPrMeta) | undefined
   getAllWorktreeMeta: () => Record<string, LinkStoreWorktreeMeta & BotWorkPrMeta>
-  getAllWorktreeMetaForHost?: (
+  getAllWorktreeMetaForHost: (
     hostId: ExecutionHostId,
     repoId?: string
   ) => Record<string, LinkStoreWorktreeMeta & BotWorkPrMeta>
@@ -147,12 +143,7 @@ function getRepoPrMetaIndex(
   }
   index = new Map()
   prMetaIndexByRepo.set(repoId, index)
-  const raw = store.getAllWorktreeMetaForHost
-    ? store.getAllWorktreeMetaForHost(LOCAL_EXECUTION_HOST_ID, repoId)
-    : store.getAllWorktreeMeta?.()
-  if (!raw) {
-    return index
-  }
+  const raw = store.getAllWorktreeMetaForHost(LOCAL_EXECUTION_HOST_ID, repoId)
   for (const [id, meta] of Object.entries(raw)) {
     if (!meta || (meta.linkedPR == null && meta.suppressedGitHubPR == null)) {
       continue
@@ -177,14 +168,7 @@ function readLocalWorktreeMeta(
   parsed: { repoId: string; worktreePath: string },
   prMetaIndexByRepo: PrMetaIndexByRepo
 ): BotWorkPrMeta | undefined {
-  const exact = store.peekWorktreeMetaForHost
-    ? store.peekWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
-    : store.getWorktreeMetaForHost
-      ? store.getWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
-      : (() => {
-          const meta = store.getWorktreeMeta?.(worktreeId)
-          return !meta?.hostId || meta.hostId === LOCAL_EXECUTION_HOST_ID ? meta : undefined
-        })()
+  const exact = store.peekWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
   if (exact) {
     return exact
   }
@@ -240,7 +224,7 @@ export async function readLocalWorkspacePr(
   )
   return pr
     ? {
-        name: head.branch,
+        name: botWorkWorkspaceName(worktreeId, { displayName: '', branch: head.branch }),
         branch: head.branch,
         head: '',
         pullRequest: toBotWorkPullRequest(pr)
@@ -260,7 +244,7 @@ export async function readLocalWorkspaceMeta(
   // The PR the workspace's row shows: the desktop's cached read, never a GitHub call of its own.
   const pr = readWorkspaceReviewPR(worktree, repo, store.getGitHubCache().pr)
   return {
-    name: worktree.displayName || worktree.branch,
+    name: botWorkWorkspaceName(worktreeId, worktree),
     branch: worktree.branch || null,
     head: worktree.head,
     pullRequest: pr ? toBotWorkPullRequest(pr) : null

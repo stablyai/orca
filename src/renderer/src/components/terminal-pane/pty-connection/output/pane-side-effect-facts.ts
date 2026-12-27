@@ -43,7 +43,7 @@ export function bindPaneSideEffectFacts(session: PaneSideEffectFactsSession): vo
       getOwnerAgentType: session.getAuthoritativePaneAgent,
       callbacks: {
         onTitleChange: session.onTitleChange,
-        onBell: session.onBell,
+        onBell: () => session.bellCompletionArbitration.noteBell(),
         onAgentBecameIdle: session.onAgentBecameIdle,
         onAgentBecameWorking: session.onAgentBecameWorking,
         onAgentExited: session.onAgentExited,
@@ -62,6 +62,7 @@ export function bindPaneSideEffectFacts(session: PaneSideEffectFactsSession): vo
         // Pane policy owns Command Code settling against the live row; main supplies scrape facts only.
         onCommandCodeWorking: session.seedCommandCodeOutputWorkingStatus,
         onCommandCodeDone: session.scheduleCommandCodeOutputDoneStatus,
+        onMode2031Restored: session.restoreMode2031Subscription,
         ...(session.shouldOwnAgentStatusInRenderer
           ? { onAgentStatus: (payload) => session.handleRendererOwnedAgentStatus(payload) }
           : {}),

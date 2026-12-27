@@ -8,6 +8,8 @@ import {
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import type { AgentSessionDeltaCoalescerDeps } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import { NATIVE_CHAT_NARRATION_PRESENTATION } from '#shared/native-chat/transcript/row-content/native-chat-narration'
+import { isClaudeNarration } from '../../transcripts/claude-narration'
 import { createClaudeStreamedBlockRegistry } from './claude-streamed-block-identity'
 import {
   createClaudeStreamedTextCheckpoints,
@@ -122,7 +124,8 @@ export function createClaudeStreamedThinking(deps: {
       /** A relay continuation's final: with no streamed block, its block stop places it. */
       continued = false
     ): ClaudeReasoningFinal | null => {
-      if (!envelope.content.some((part) => claudeRecord(part)?.type === 'thinking')) {
+      const thinking = envelope.content.filter((part) => claudeRecord(part)?.type === 'thinking')
+      if (thinking.length === 0) {
         return null
       }
       const streamed = blocks.reconcile(envelope)
@@ -141,7 +144,8 @@ export function createClaudeStreamedThinking(deps: {
       }
       const body = journalReasoningBody(
         text,
-        endedJournalReasoning(streamed ? observedAt : undefined)
+        endedJournalReasoning(streamed ? observedAt : undefined),
+        isClaudeNarration(thinking) ? NATIVE_CHAT_NARRATION_PRESENTATION : undefined
       )
       const { messageId } = envelope
       if (body && !streamed && continued && messageId) {

@@ -26,7 +26,7 @@ export function markTypedApart(
   byWindow: ByWindow,
   windowKey: string,
   tabKey: string,
-  isWindowLive: ((windowKey: string) => boolean) | undefined
+  isWindow: (key: string) => boolean
 ): void {
   const startedHere = byWindow[windowKey]?.drafts[tabKey]?.startedHere
   for (const [otherKey, { drafts }] of Object.entries(byWindow)) {
@@ -34,7 +34,7 @@ export function markTypedApart(
     if (
       held &&
       otherKey !== windowKey &&
-      isWindowLive?.(otherKey) &&
+      isWindow(otherKey) &&
       (startedHere || held.continuedElsewhere)
     ) {
       drafts[tabKey] = { ...held, startedHere: true }
@@ -57,15 +57,15 @@ const holdsEveryText = (
  * A closing window's text stays beside another window's different one unless that one is known to
  * continue it: a window that typed before its first save to main leaves no mark.
  */
-export function keepTextOfClosedWindow(
+function keepTextOfClosedWindow(
   byWindow: ByWindow,
   windowKey: string,
   tabKey: string,
-  isWindowLive: (windowKey: string) => boolean
+  isWindow: (key: string) => boolean
 ): void {
   const closing = byWindow[windowKey]?.drafts[tabKey]
   const others = Object.entries(byWindow).flatMap(([key, { drafts }]) =>
-    key !== windowKey && isWindowLive(key) && drafts[tabKey] ? [drafts] : []
+    key !== windowKey && isWindow(key) && drafts[tabKey] ? [drafts] : []
   )
   if (
     !closing ||
@@ -77,6 +77,19 @@ export function keepTextOfClosedWindow(
   for (const drafts of others) {
     drafts[tabKey] = { ...drafts[tabKey]!, startedHere: true }
   }
+}
+
+/** Every text of a closing window is kept as above; returns their keys. */
+export function keepTextsOfClosedWindow(
+  byWindow: ByWindow,
+  windowKey: string,
+  isWindow: (windowKey: string) => boolean
+): string[] {
+  const tabKeys = Object.keys(byWindow[windowKey]?.drafts ?? {})
+  for (const tabKey of tabKeys) {
+    keepTextOfClosedWindow(byWindow, windowKey, tabKey, isWindow)
+  }
+  return tabKeys
 }
 
 /** `sent` as main stores it, noting when two windows type on apart from one text. */
@@ -121,4 +134,29 @@ export function noteTextTakenOver(byWindow: ByWindow, tabKey: string, text: Pure
       drafts[tabKey] = taken
     }
   }
+}
+
+/** `draft` without `texts`; `inTab`: its own text is a tab's, which stays. */
+export function withoutTexts(
+  draft: StoredDraft,
+  texts: ReadonlySet<string>,
+  inTab: boolean
+): StoredDraft | null {
+  const isKept = (text: string | undefined): boolean => text === undefined || !texts.has(text)
+  const { strandedDrafts = [], ...own } = draft
+  const waiting = strandedDrafts.filter((file) => isKept(file.dirtyDraftContent))
+  if (inTab || isKept(own.dirtyDraftContent)) {
+    return waiting.length === strandedDrafts.length
+      ? draft
+      : { ...own, ...(waiting.length > 0 ? { strandedDrafts: waiting } : {}) }
+  }
+  const [next, ...others] = waiting
+  return next
+    ? {
+        ...own,
+        dirtyDraftContent: next.dirtyDraftContent,
+        lastKnownDiskSignature: next.lastKnownDiskSignature,
+        ...(others.length > 0 ? { strandedDrafts: others } : {})
+      }
+    : null
 }

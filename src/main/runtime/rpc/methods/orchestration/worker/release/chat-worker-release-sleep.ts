@@ -21,7 +21,7 @@ function followUpLineage(db: OrchestrationDb, dispatchId: string): Set<string> {
   for (
     let id: string | null | undefined = dispatchId;
     id && !lineage.has(id);
-    id = db.getDispatchContextById(id)?.follow_up_of_dispatch_id
+    id = db.dispatches.getDispatchContextById(id)?.follow_up_of_dispatch_id
   ) {
     lineage.add(id)
   }

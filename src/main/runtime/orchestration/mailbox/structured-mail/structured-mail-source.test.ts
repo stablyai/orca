@@ -21,15 +21,15 @@ describe('structured mail answerDeliveryId coalescing', () => {
   function batchFor(deliveryIds: readonly (string | undefined)[], sameWorker = false) {
     db?.close()
     db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'thread work',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: null
     })
     const messages = deliveryIds.map((answerDeliveryId, index) => {
-      const task = db!.createTask({ runId: run.id, spec: `work-${index}` })
+      const task = db!.tasks.createTask({ runId: run.id, spec: `work-${index}` })
       const handle = sameWorker ? 'term_worker_shared' : `term_worker_${index}`
-      const dispatch = db!.createDispatchContext({
+      const dispatch = db!.dispatches.createDispatchContext({
         taskId: task.id,
         assigneeHandle: handle,
         creator: {
@@ -40,7 +40,7 @@ describe('structured mail answerDeliveryId coalescing', () => {
         },
         maxDepth: Number.MAX_SAFE_INTEGER
       })
-      const message = db!.insertMessage({
+      const message = db!.messages.insertMessage({
         runId: run.id,
         from: handle,
         to: `run:${run.id}`,
@@ -104,22 +104,22 @@ describe('structured mail answerDeliveryId coalescing', () => {
 it('keeps each message with the worker that sent it when a reused terminal shares one address', () => {
   const db = new OrchestrationDb(':memory:')
   try {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'reused terminal',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: null
     })
     const names = new Map<string, string>()
     const send = (name: string, subject: string) => {
-      const task = db.createTask({ runId: run.id, spec: subject })
-      const dispatch = db.createDispatchContext({
+      const task = db.tasks.createTask({ runId: run.id, spec: subject })
+      const dispatch = db.dispatches.createDispatchContext({
         taskId: task.id,
         assigneeHandle: 'term_shared',
         creator: { kind: 'terminal', handle: 'term_coordinator' },
         maxDepth: Number.MAX_SAFE_INTEGER
       })
       names.set(dispatch.id, name)
-      const message = db.insertMessage({
+      const message = db.messages.insertMessage({
         runId: run.id,
         from: 'term_shared',
         to: `run:${run.id}`,

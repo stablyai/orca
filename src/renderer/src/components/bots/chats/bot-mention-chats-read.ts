@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import type { BotChatRow } from '../../../../../shared/bots/bot-chat-row'
+import type { BotChatRow } from '../../../../../shared/bots/chats/bot-chat-row'
 import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
 
 export type BotMentionChatsRead =

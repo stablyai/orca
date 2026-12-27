@@ -24,16 +24,9 @@ import {
   activeMainWorkingByPaneKey,
   clearClosedMainEffectDelegatePin,
   clearClosedMainWorkingBaselineForPane,
-  resetClosedMainEffectDelegateForTests,
   resolveClosedMainEffectDelegate,
   seededDelegatePanes
 } from './closed-main-effect-delegate'
-
-export {
-  clearClosedMainWorkingBaselineForPane,
-  resetClosedMainEffectDelegateForTests,
-  resolveClosedMainEffectDelegate
-}
 
 export type ProcessAgentStatusListenerOptions = {
   onRecordAgentState: (agentType: string, status: string) => void
@@ -201,7 +194,7 @@ export function installMainWindowAgentStatusListeners(
       }
       return
     }
-    const launchConfig = state.core.runtime?.getLaunchStatementForPaneKey(
+    const launchConfig = state.core.runtime?.parts.launches.getLaunchStatementForPaneKey(
       paneKey,
       payload.agentType
     )

@@ -43,7 +43,7 @@ export async function selectOwnedMail(
     const narrowed = deps.host.narrowBatch?.(sessionId, selected, mailboxHandle)
     const { messages, ended, held } = narrowed ?? { messages: selected, ended: [], held: false }
     if (ended.length) {
-      selection.db.markAsDelivered(ended, mailboxHandle)
+      selection.db.inbox.markAsDelivered(ended, mailboxHandle)
     }
     const last = page.at(-1)
     if (messages.length || held || !last || page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
@@ -81,7 +81,7 @@ export function ownerAdjustedOwed(
   if (!narrow || !db) {
     return owed
   }
-  const rows = messageIds.flatMap((messageId) => db.getMessageById(messageId) ?? [])
+  const rows = messageIds.flatMap((messageId) => db.inbox.getMessageById(messageId) ?? [])
   if (!rows.length) {
     return owed
   }

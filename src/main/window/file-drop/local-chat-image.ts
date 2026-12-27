@@ -19,7 +19,7 @@ import {
   openLocalRegularFile,
   readImageFileSignature
 } from '../../filesystem/local-file-io/local-regular-file-read'
-import { resolveLocalFileRequestPath } from '../../ipc/filesystem/access/local-file-access-resolution'
+import { resolveLocalFileRequestPath } from '../../filesystem/access/local-file-access-resolution'
 import { parseAgentSessionAttachmentStorePath } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'

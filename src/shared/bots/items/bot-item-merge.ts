@@ -2,7 +2,7 @@
 // Activity pages onto an open item's.
 import { reuseEqualJson } from '../../reuse-equal-json'
 import { BOT_ITEM_LIMITS, type BotItem, type BotItemEvent } from './bot-items'
-import type { BotItemsListRead } from '../bot-item-schema'
+import type { BotItemsListRead } from './bot-item-schema'
 
 /** Each item once: a later read's copy (a reopened item) over a loaded page's. */
 export function mergeBotItemsByUid(

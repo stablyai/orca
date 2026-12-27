@@ -366,23 +366,30 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
         diskSessions.get(hostId ?? LOCAL_EXECUTION_HOST_ID) ?? getDefaultWorkspaceSession(),
       getWorkspaceSessionHostIds: () => [...diskSessions.keys()],
       getSshTargets: () => [],
-      setWorkspaceSession: (next: WorkspaceSessionState, hostId?: string | null) => {
-        setCalls += 1
-        diskSessions.set(hostId ?? LOCAL_EXECUTION_HOST_ID, next)
-      },
-      patchWorkspaceSession: (patch: Partial<WorkspaceSessionState>, hostId?: string | null) => {
-        patchCalls += 1
-        const key = hostId ?? LOCAL_EXECUTION_HOST_ID
-        diskSessions.set(key, {
-          ...(diskSessions.get(key) ?? getDefaultWorkspaceSession()),
-          ...patch
-        })
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState, hostId?: string | null) => {
+            setCalls += 1
+            diskSessions.set(hostId ?? LOCAL_EXECUTION_HOST_ID, next)
+          },
+          patchWorkspaceSession: (
+            patch: Partial<WorkspaceSessionState>,
+            hostId?: string | null
+          ) => {
+            patchCalls += 1
+            const key = hostId ?? LOCAL_EXECUTION_HOST_ID
+            diskSessions.set(key, {
+              ...(diskSessions.get(key) ?? getDefaultWorkspaceSession()),
+              ...patch
+            })
+          }
+        }
       },
       getDesktopRelayVersion: () => 0,
       flushPendingOrThrowAsync: async () => {}
     }
     const runtime = {
-      remoteServerLayouts: manager,
+      parts: { layout: { remoteServerLayouts: manager } },
       windowOwnership: undefined
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test store/runtime stub for registerSessionHandlers.
@@ -558,7 +565,7 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session:flush reads only this member.
       { flushPendingOrThrowAsync: async () => {} } as unknown as Store,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session:flush reads only this member.
-      { remoteServerLayouts: manager } as unknown as OrcaRuntimeService,
+      { parts: { layout: { remoteServerLayouts: manager } } } as unknown as OrcaRuntimeService,
       () => {},
       ipcMain
     )

@@ -116,8 +116,14 @@ const registerSteps = (): void => {
       getUI: () => store.getUI(),
       updateUI: (updates) => store.updateUI(updates),
       getWorkspaceSession: (hostId) => store.getWorkspaceSession(hostId),
-      patchWorkspaceSession: (...args) => store.patchWorkspaceSession(...args),
-      setWorkspaceSession: (...args) => store.setWorkspaceSession(...args),
+      parts: {
+        sessionSnapshots: {
+          patchWorkspaceSession: (...args) =>
+            store.parts.sessionSnapshots.patchWorkspaceSession(...args),
+          setWorkspaceSession: (...args) =>
+            store.parts.sessionSnapshots.setWorkspaceSession(...args)
+        }
+      },
       flushPendingOrThrowAsync: async () => {
         await onFlush()
         await store.flushPendingOrThrowAsync()
@@ -234,7 +240,7 @@ it.each([
     registerSteps()
   } else {
     rmSync(atExit, { recursive: true })
-    store.setWorkspaceSession(getDefaultWorkspaceSession(), hostId)
+    store.parts.sessionSnapshots.setWorkspaceSession(getDefaultWorkspaceSession(), hostId)
   }
   await pass()
   expect(tabs()).toEqual(exits ? ['a.ts'] : undefined)

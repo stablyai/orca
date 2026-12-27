@@ -5,7 +5,7 @@ import {
   TERMINAL_INPUT_CHUNK_MAX_BYTES,
   TERMINAL_INPUT_MAX_BYTES
 } from '../../../../shared/terminal/input/terminal-input'
-import { setPtyHostBindings } from '../pty-host-bindings'
+import { setPtyHostBindings } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { installPtyKillIpcHandler } from '../ipc/renderer-kill'
 import { attachPaneView } from '../ipc/attach-pane'
 import { disposePtyIpc } from '../register-handlers'
@@ -378,7 +378,15 @@ describe('PTY per-window holder, delivery, input, and view-state invariants', ()
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attachPaneView only calls settledPaneForAttach here.
     const fakeRuntime = {
-      settledPaneForAttach: vi.fn(async () => ({ ptyId: 'pty-1', consumed: false, start: null }))
+      parts: {
+        mobileTerminals: {
+          settledPaneForAttach: vi.fn(async () => ({
+            ptyId: 'pty-1',
+            consumed: false,
+            start: null
+          }))
+        }
+      }
     } as unknown as OrcaRuntimeService
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attachPaneView only reads runtime, ptyWindowHolders, and getLocalPtyStartupPromise before holder rejection.
     const attachDeps = {

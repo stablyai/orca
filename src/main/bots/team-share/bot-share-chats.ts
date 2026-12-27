@@ -10,7 +10,7 @@ import {
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { tabListTeammate, teammateTabListKey, type TabPerson } from './teammate-rules'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotChatTreeChat, BotChatWhose } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat, BotChatWhose } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   botChatOfPick,
   botChatPerson,
@@ -22,7 +22,7 @@ import {
   botShareGivenName,
   sameBotHome,
   type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
+} from '../../../shared/bots/chats/bot-home-of'
 import { NO_HOME_CHAT_ID } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
 import { hostChatId } from '../chat-tree/bot-chat-tree-viewer'
 import type {
