@@ -181,7 +181,7 @@ export class MobileChatForkCreation {
     const releaseThrottle =
       windowId !== null ? (desktop.holdRendererPublication?.(windowId) ?? (() => {})) : () => {}
     try {
-      const created = await this.host.createOwnedTerminal(
+      const terminal = await this.host.createOwnedTerminal(
         list,
         opts.activate !== false,
         phoneAnchor,
@@ -202,6 +202,10 @@ export class MobileChatForkCreation {
           signal: opts.signal
         }
       )
+      // A host-prepared copy already has its own ID. A CLI-side fork assigns one after startup.
+      const created = startup.resumeProviderSession
+        ? { ...terminal, forkedProviderSessionId: startup.resumeProviderSession.id }
+        : terminal
       if (windowId === null) {
         return created
       }

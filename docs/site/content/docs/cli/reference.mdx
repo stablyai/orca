@@ -346,9 +346,14 @@ Use this for routing only. A child process can inherit the same session context.
 ```bash
 orca chat rename --session <sessionId> --name "Release notes" --json
 orca chat rename --name "Migrate auth"
+orca chat continue-in-terminal --session <sessionId> --json
 ```
 
-Renames a chat tab, the same as renaming it by hand. `--session` takes the `sessionId` that `orca agent launch` prints. Run inside a chat, it defaults to that chat; with `--environment` it is required.
+`--session` accepts the `sessionId` from `orca agent launch`, an `orca_session_id:` address from `orca agent list`, or a copied chat tab ID. It defaults to the current chat when run inside one. With `--environment`, specify the chat on that host. For WSL, run on the host itself or pair directly with it.
+
+`rename` changes the chat tab's name. `continue-in-terminal` opens a copy of the current conversation in a new terminal in the same workspace, leaving the chat open. The chat must be open and its agent must support forking a saved conversation.
+
+Use `result.handle` with terminal commands. `result.providerSessionId` is the copy's provider ID. It can be `null` if the agent hasn't reported it yet. If the handle is pending, find the tab by `result.tabId` in `orca terminal list --json`. Running the command again creates another copy.
 
 ## Files
 

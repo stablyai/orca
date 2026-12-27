@@ -370,6 +370,8 @@ export type RuntimeMobileSessionCreateTerminalResult = {
   publicationEpoch: string
   snapshotVersion: number
   warning?: 'desktop-tab-not-shown'
+  /** Only for a new chat copy the host prepared before starting its terminal. */
+  forkedProviderSessionId?: string
   /** The saved folder was gone, so the terminal started at the workspace root. */
   startupCwdFallback?: 'workspace-root'
 }

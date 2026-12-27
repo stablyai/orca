@@ -7,6 +7,9 @@ import { ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP } from './orchestration-command-
 const FILE_OPEN_FOCUS_HELP =
   "--focus                Bring the user to the file (switches Orca's window to its worktree)"
 
+const CHAT_SESSION_HELP =
+  '--session <id>        Chat session id (defaults to the chat this runs in)'
+
 const BOT_ITEM_TITLE_HELP = "--title <text>         The item's title"
 
 const BOT_ITEM_FORCE_HELP =
@@ -246,8 +249,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     agent:
       '--agent <id>           Agent ID from orca agent installed (omit to list all installed agents)'
   },
+  'chat continue-in-terminal': { session: CHAT_SESSION_HELP },
   'chat rename': {
-    session: '--session <id>        Chat session id (defaults to the chat this runs in)',
+    session: CHAT_SESSION_HELP,
     name: '--name <text>         New name for the chat'
   },
   'computer hotkey': {

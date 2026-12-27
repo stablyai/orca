@@ -1,4 +1,5 @@
-import type { CommandHandler } from '../dispatch/dispatch'
+import { continueChatInTerminal } from './continue-chat-in-terminal'
+import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -8,23 +9,28 @@ import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/laun
 
 type ChatRenameResult = { name: string | null; applied: boolean }
 
+function chatReference({ flags, client }: Pick<HandlerContext, 'flags' | 'client'>): string {
+  // An empty --session must not fall back to this chat; the injected id is local-only.
+  const rawSessionId =
+    getPresentNonBlankStringFlag(flags, 'session') ??
+    (client.isRemote ? undefined : readInjectedAgentSessionId())
+  if (!rawSessionId) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      client.isRemote
+        ? 'Missing required --session: on a paired host, name the chat by its session id.'
+        : 'Missing required --session: this is not running inside a chat, so name the chat by its session id.'
+    )
+  }
+  // Accept copied chat tab IDs and the `orca_session_id:` address `orca agent list` prints.
+  return normalizeAgentReference(rawSessionId)
+}
+
 export const CHAT_HANDLERS: Record<string, CommandHandler> = {
+  'chat continue-in-terminal': async (ctx) => continueChatInTerminal(ctx, chatReference(ctx)),
   'chat rename': async ({ flags, client, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
-    // An empty --session must not fall back to this chat; the injected id is local-only.
-    const rawSessionId =
-      getPresentNonBlankStringFlag(flags, 'session') ??
-      (client.isRemote ? undefined : readInjectedAgentSessionId())
-    if (!rawSessionId) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        client.isRemote
-          ? 'Missing required --session: on a paired host, name the chat by its session id.'
-          : 'Missing required --session: this is not running inside a chat, so name the chat by its session id.'
-      )
-    }
-    // Accept copied chat tab IDs and the `orca_session_id:` address `orca agent list` prints.
-    const reference = normalizeAgentReference(rawSessionId)
+    const reference = chatReference({ flags, client })
     const sessionId = parseOrcaSessionAddress(reference) ?? reference
     const result = await client
       .call<ChatRenameResult>('agentSession.rename', { sessionId, name })
