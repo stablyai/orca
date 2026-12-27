@@ -3614,7 +3614,7 @@
           "windowsPathTimedOut": "El comando del PATH de Windows agotó el tiempo de espera tras {{ms}} ms.",
           "wslCommandTimedOut": "El comando de WSL agotó el tiempo de espera tras {{ms}} ms.",
           "wslDistroUnreachable": "No se pudo contactar con la distribución de WSL. Inténtalo de nuevo.",
-          "wslHomeUnresolved": "No se pudo resolver el directorio principal de WSL.",
+          "wslHomeUnresolved": "No se pudo resolver el directorio personal de WSL.",
           "wslInteropUnavailable": "La interoperabilidad de WSL con Windows no está disponible; Orca no puede iniciar la CLI de Windows desde WSL.",
           "wslRegistrationUnavailable": "El registro de la CLI de WSL no está disponible.",
           "wslWindowsOnly": "El registro de la CLI de WSL solo está disponible en Windows.",
@@ -7556,7 +7556,7 @@
           "01c5a15e02": "Compartir skills",
           "01c5a15e06": "Para compartir esta habilidad, ábrela en el equipo donde está guardada.",
           "01c5a15e07": "Instala esta habilidad antes de compartirla.",
-          "01c5a15e08": "Solo se pueden compartir habilidades en el hogar y el espacio de trabajo.",
+          "01c5a15e08": "Solo se pueden compartir habilidades de la carpeta personal y del espacio de trabajo.",
           "01c5a15e09": "Una habilidad con este nombre ya está seleccionada de otra fuente."
         },
         "SkillRow": {
@@ -7582,7 +7582,7 @@
           "heading": "Carpetas de skills"
         },
         "sourceKind": {
-          "home": "Inicio",
+          "home": "Carpeta personal",
           "workspace": "Espacio de trabajo",
           "bundled": "Incluida",
           "plugin": "Plugin"
@@ -7857,7 +7857,7 @@
           "bundleVerificationFailed": "La instalación falló antes de que Orca pudiera verificar el paquete solicitado.",
           "destinationAlreadyFinished": "El destino ya había terminado esta instalación.",
           "enterShareLink": "Introduce un enlace para compartir habilidades de Orca.",
-          "shareUnavailable": "Este recurso compartido no está disponible. El enlace puede no ser válido, caducado o revocado.",
+          "shareUnavailable": "Este recurso compartido no está disponible. Puede que el enlace no sea válido, haya caducado o se haya revocado.",
           "requestedVersionVerificationFailed": "La instalación falló antes de que Orca pudiera verificar la versión solicitada.",
           "versionVerificationFailed": "Orca no pudo verificar la versión solicitada.",
           "inspectManagedFailed": "Orca no pudo inspeccionar las instalaciones administradas en este equipo.",
@@ -7889,7 +7889,7 @@
           "deselectAll": "Deseleccionar todo",
           "selectAll": "Seleccionar todo",
           "canonicalHeader": "Agentes Estándar (Siempre Incluidos)",
-          "canonicalExplanation": "Estos agentes leen de forma nativa {{root}}, que Orca instala de forma predeterminada:",
+          "canonicalExplanation": "Estos agentes leen de forma nativa {{root}}, donde Orca instala las habilidades de forma predeterminada:",
           "additionalAgentsHeader": "Directorios de agentes adicionales",
           "namesAndMore": "{{names}} y {{count}} más",
           "agentCount_one": "{{count}} agente",
@@ -7963,7 +7963,7 @@
           "hostUnresolved": "Todavía se está buscando el equipo donde están guardadas estas habilidades.",
           "hostUpdateRequired": "Actualiza Orca en el equipo seleccionado para eliminar habilidades.",
           "nothingOne": "Esa habilidad no se puede eliminar desde aquí.",
-          "placementSummaryParts": "Elimina {{parts}} a través de {{roots}}.",
+          "placementSummaryParts": "Elimina {{parts}} en {{roots}}.",
           "placementJoin": " y ",
           "retainedSource": "La habilidad en sí permanece en {{path}}.",
           "nothing_other": "No se puede eliminar desde aquí ninguna de las {{count}} skills seleccionadas.",
@@ -14527,7 +14527,7 @@
         "PluginContributionActionEvents": {
           "worktreeCreated": "Cuando se crea un espacio de trabajo",
           "worktreeRemoved": "Cuando se elimina un espacio de trabajo",
-          "agentStatusChanged": "Cuando cambia el estado de un Agent",
+          "agentStatusChanged": "Cuando cambia el estado de un agente",
           "detail": "Se ejecuta código en segundo plano",
           "workspaceChanged": "Cuando cambias de espacio de trabajo o cambian sus terminales",
           "editorTypographyChanged": "Cuando cambia la fuente o el zoom del editor"
@@ -14855,7 +14855,7 @@
           "reviewTitle": "Revisar y publicar",
           "reviewDescription": "Revisa los archivos, scripts y ejecutables incluidos antes de subir el paquete inmutable.",
           "copyTitle": "Copiar el enlace no listado",
-          "copyDescription": "Cualquiera que tenga el enlace puede inspeccionar e instalar todas las habilidades seleccionadas sin iniciar sesión.",
+          "copyDescription": "Cualquiera que tenga el enlace puede inspeccionar e instalar todas las habilidades, o solo las que seleccione, sin iniciar sesión.",
           "manageTitle": "Administrar o revocar enlaces",
           "manageDescription": "Revocar bloquea el acceso futuro. Las habilidades ya instaladas en otro equipo permanecen allí.",
           "linkTitle": "Enlaces de habilidades no listados",
@@ -14873,7 +14873,7 @@
           "activeLinks": "Enlaces compartidos activos",
           "activeLinksDescription": "Sólo las personas con un enlace pueden abrirlo. Dejar de compartir un enlace para bloquear futuras inspecciones e instalaciones.",
           "noActiveLinks": "No hay enlaces activos. Publica un paquete de habilidades desde Skills para crear uno.",
-          "showButton": "Botón Mostrar habilidades",
+          "showButton": "Mostrar botón de Habilidades",
           "showButtonDescription": "Muestra el acceso directo a Habilidades en la barra lateral.",
           "keywordSkills": "habilidades",
           "keywordBundle": "manojo",
