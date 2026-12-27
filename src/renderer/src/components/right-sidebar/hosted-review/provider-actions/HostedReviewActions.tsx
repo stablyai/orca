@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo } from 'react'
 import { LoaderCircle, GitMerge, ChevronDown, GitPullRequestClosed } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
@@ -25,7 +25,7 @@ import {
   resolveGitHubPRStackMergeDecision
 } from '../../../../../../shared/github/pull-requests/merge/pull-request-stack-merge'
 import { runWorktreeDelete } from '../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
-import { getDeleteStateForWorktreeHost } from '../../../sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { presentGitLabMRMergeState } from './gitlab-mr-merge-state'
 import {
   ClosedReviewActions,
@@ -34,6 +34,7 @@ import {
   MergedReviewActions
 } from './HostedReviewStateActions'
 import { useHostedReviewActions, type HostedReviewActionInfo } from './use-hosted-review-actions'
+import type { HostedReviewActionState } from './use-hosted-review-action-state'
 import {
   RIGHT_SIDEBAR_MERGE_PRIMARY_BUTTON_CLASS,
   RIGHT_SIDEBAR_PRIMARY_BUTTON_LABEL_CLASS,
@@ -43,24 +44,29 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { getGitHubPRStackMergeBlocker, getGitHubPRStackMergeScope } from './github-pr-stack-merge'
+import { isDetailedChecksPanelReviewProvider } from '../../checks-panel/review-state/checks-panel-review'
 
 export default function HostedReviewActions({
   review,
   githubPR,
   repo,
   worktree,
+  actionState,
   onRefreshReview
 }: {
   review: HostedReviewActionInfo
   githubPR?: PRInfo | null
   repo: Repo
   worktree: Worktree
+  actionState: HostedReviewActionState
   onRefreshReview: () => Promise<void>
 }): React.JSX.Element | null {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const isDeletingWorktree = useAppStore(
-    (s) => getDeleteStateForWorktreeHost(worktree, s.deleteStateByWorktreeId)?.isDeleting ?? false
+  const isDeletingWorktree = useAppStoreKey(
+    'deleteStateByWorktreeId',
+    (deleteStateByWorktreeId) =>
+      getDeleteStateForWorktreeHost(worktree, deleteStateByWorktreeId)?.isDeleting ?? false
   )
   const isGitLab = review.provider === 'gitlab'
   const { shortLabel, reviewLabel } = localizedHostedReviewCopy(isGitLab ? 'gitlab' : 'github', t)
@@ -149,11 +155,8 @@ export default function HostedReviewActions({
     () => resolveGitHubPRMergeMethods(isGitLab ? null : (githubPR?.mergeMethodSettings ?? null)),
     [githubPR?.mergeMethodSettings, isGitLab]
   )
+  const { merging, readying, stateUpdating, actionError } = actionState
   const {
-    merging,
-    readying,
-    stateUpdating,
-    actionError,
     handleMerge,
     handleAutoMerge,
     handleMarkReadyForReview,
@@ -168,6 +171,7 @@ export default function HostedReviewActions({
     reviewLabel,
     defaultMergeMethod: mergeMethods.defaultMethod,
     autoMergeAction: mergePresentation.autoMergeAction,
+    actionState,
     onRefreshReview
   })
   const isUpdatingReviewState = stateUpdating !== null
@@ -184,7 +188,12 @@ export default function HostedReviewActions({
     runWorktreeDelete(worktree.id, worktree.hostId ? { expectedHostId: worktree.hostId } : {})
   }, [worktree.hostId, worktree.id])
 
-  if (review.state === 'draft' && (review.provider === 'github' || review.provider === 'gitlab')) {
+  // Other providers only get the merged delete-worktree action; review mutations are GitHub/GitLab-only.
+  if (!isDetailedChecksPanelReviewProvider(review.provider) && review.state !== 'merged') {
+    return null
+  }
+
+  if (review.state === 'draft') {
     return (
       <DraftReviewActions
         shortLabel={shortLabel}

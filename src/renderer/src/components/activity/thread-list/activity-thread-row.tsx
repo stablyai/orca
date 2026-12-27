@@ -7,7 +7,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import '../../sidebar/workspace-card/activity/worktree-card-empty-inputs'
 import { FilledBellIcon } from '../../sidebar/workspace-card/identity/worktree-card-glyphs'
 import CommentMarkdown from '../../comment-markdown/CommentMarkdown'
 import { EventTime, ThreadAgentStateIndicator } from './activity-thread-controls'

@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
@@ -34,7 +34,7 @@ function WorkerPane({
 }): React.JSX.Element {
   const t = useTranslate()
   const props = workerAutoCloseBannerProps(state, NOW_MS, () => {}, t)
-  const appTheme = useAppStore((s) => s.settings?.theme)
+  const appTheme = useAppStoreKey('settings', (settings) => settings?.theme)
   // The app sets this from the terminal's background; quiet banners take their colours from it.
   const surface = terminalTheme ? (terminalTheme.includes('Light') ? 'light' : 'dark') : appTheme
   const pane = (

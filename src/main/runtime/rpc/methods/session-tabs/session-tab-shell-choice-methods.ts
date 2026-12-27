@@ -7,6 +7,7 @@ export const SESSION_TAB_SHELL_CHOICE_METHODS = [
     name: 'session.tabs.terminalShellChoices',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeTabSelector,
     handler: async (params, { runtime }) => ({
       shells: await runtime.listMobileSessionTerminalShellChoices(params.worktree)

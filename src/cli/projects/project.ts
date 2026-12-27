@@ -10,10 +10,7 @@ import type {
   ProjectHostSetupUpdateArgs,
   ProjectHostSetupUpdateResult
 } from '../../shared/project/project-types'
-import {
-  getSshTargetIdForExecutionHost,
-  type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -39,9 +36,14 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { findProjectSetups, resolveProjectIdSelector } from './project-selector'
-import { resolveRepoPathArgument } from './repo-path-arguments'
+import { resolveRepoPathArgument, resolveSetupPathArgument } from './repo-path-arguments'
+import { resolveWorktreeBasePathArgument } from './worktree-base-path-argument'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callProjectHostSetup, getSetupUpdatePathHostId } from './project-host-setup-rpc'
+import {
+  assertCliCanSetUpFolder,
+  callProjectHostSetup,
+  getSetupUpdatePathHostId
+} from './project-host-setup-rpc'
 
 async function getResolvedHostId(
   flags: Map<string, string | boolean>,
@@ -93,18 +95,6 @@ async function getOptionalSetupHostId(
   return await getRequiredHostId(flags, client)
 }
 
-function resolveSetupPathArgument(
-  rawPath: string,
-  cwd: string,
-  client: HandlerContext['client'],
-  hostId: ExecutionHostId | undefined,
-  subject: string
-): string {
-  // SSH paths belong to the target filesystem, even when the runtime connection itself is local.
-  const pathIsOffClient = client.isRemote || getSshTargetIdForExecutionHost(hostId) !== null
-  return resolveRepoPathArgument(rawPath, cwd, pathIsOffClient, subject)
-}
-
 export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
   'project list': async ({ client, json }) => {
     const result = await client.call<{ projects: Project[] }>('project.list')
@@ -138,6 +128,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
       // Last, so a bad local flag fails before the name lookup reaches the server.
       projectId: await resolveProjectIdSelector(client, getRequiredStringFlag(flags, 'project'))
     }
+    await assertCliCanSetUpFolder(client, args)
     const result = await callProjectHostSetup<{ result: ProjectHostSetupResult }>(
       client,
       'projectHostSetup.setupExistingFolder',
@@ -154,7 +145,8 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
         rawDestination,
         cwd,
         client.isRemote,
-        'Project setup clone'
+        'Project setup clone',
+        '--destination'
       ),
       folderName: getOptionalStringFlag(flags, 'folder-name'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
@@ -181,7 +173,11 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
           : resolveSetupPathArgument(path, cwd, client, hostId, 'Project setup create'),
       kind,
       displayName: getOptionalStringFlag(flags, 'display-name'),
-      worktreeBasePath: getOptionalStringFlag(flags, 'worktree-base-path'),
+      worktreeBasePath: await resolveWorktreeBasePathArgument(
+        getOptionalStringFlag(flags, 'worktree-base-path'),
+        client,
+        { hostId }
+      ),
       gitUsername: getOptionalStringFlag(flags, 'git-username'),
       setupState: getOptionalSetupState(flags),
       setupMethod: getOptionalIndependentSetupMethod(flags),
@@ -215,7 +211,11 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
                 await getSetupUpdatePathHostId(client, setupId, hostId),
                 'Project setup update'
               ),
-        worktreeBasePath: getOptionalStringFlagAllowingEmpty(flags, 'worktree-base-path'),
+        worktreeBasePath: await resolveWorktreeBasePathArgument(
+          getOptionalStringFlagAllowingEmpty(flags, 'worktree-base-path'),
+          client,
+          { hostId, setupId }
+        ),
         gitUsername: getOptionalStringFlagAllowingEmpty(flags, 'git-username'),
         kind,
         setupState: getOptionalSetupState(flags),

@@ -1,6 +1,9 @@
-import { spawn, type SpawnOptions } from 'node:child_process'
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import { basename, resolve } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { resolveSpawn } from '@orca/process-host/spawn-resolution'
+import { isCmdInterpretedProgram } from '@orca/process-host/windows-command-line'
 import {
   SERVE_UPDATE_HANDOFF_PATH_ENV,
   getServeUpdateHandoffPath
@@ -21,6 +24,7 @@ import {
   superviseForegroundServe
 } from './serve/updates/serve-update-supervisor'
 import { RuntimeClientError } from './connection/types'
+import { spawnOutsideWindowsJob } from './app-launch/windows-job-breakaway-spawn'
 import { BACKGROUND_OPEN_ARG } from '../../shared/app-lifecycle/launch/background-open-argv'
 import {
   getExecutableAppArgs,
@@ -31,11 +35,13 @@ import {
 } from './orca-app-executable'
 import {
   SERVE_RUNTIME_ELECTRON,
-  SERVE_RUNTIME_ENV
+  SERVE_RUNTIME_ENV,
+  type ServeRuntimeSelection
 } from '../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
-import { findBundledWebClientRoot } from '../../shared/web-client/bundled-web-client-root'
-import { resolveLocalServeRuntime, serveWithOrcad } from './serve/startup/serve-orcad-launch'
-import { findAppSpeechRecognizerDir } from './app-launch/serve-speech-recognizer'
+import {
+  loadSupervisedOrcadUpdate,
+  serveSelectedOrcadRuntime
+} from './serve/startup/serve-orcad-launch'
 import {
   serveOptionArgs,
   type ServeOrcaAppArgs
@@ -43,14 +49,12 @@ import {
 import { waitForRecipeJson } from './serve/startup/serve-recipe-json'
 import {
   preflightElectronServe,
-  recordElectronServeStartupAbort,
-  refuseIfProfileServed
+  recordElectronServeStartupAbort
 } from './serve/startup/serve-electron-preflight'
 import { MacServeStartupAbortError } from './serve/startup/serve-signal-exit-diagnostic'
 import { superviseServeService } from './serve/supervision/serve-supervised-service'
 import { reexecThisServeUnderInitReaper } from './serve/startup/serve-pid1-init-reaper'
 import {
-  resolveAppImageBuildWatch,
   supervisedAppImageUpdate,
   withServeAppImageRelaunch
 } from './serve/updates/serve-appimage-update'
@@ -60,7 +64,6 @@ import {
   restartThisServeSupervisorIfReplaced
 } from './serve/updates/serve-replaced-app-restart'
 import { isSupervisedSpawnHeld } from './serve/supervision/serve-supervised-stop'
-import { appImageEphemeralRootOf } from '../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import { openServeBundlePark } from '../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
 import {
   redactingSpawn,
@@ -73,7 +76,7 @@ const STARTUP_ABORT_MS = 30_000
 export function launchOrcaApp(): void {
   const overrideCommand = process.env.ORCA_OPEN_COMMAND
   if (typeof overrideCommand === 'string' && overrideCommand.trim().length > 0) {
-    spawnDetached(overrideCommand, [], { shell: true })
+    startDetached(overrideCommand, [], { detached: true, stdio: 'ignore', shell: true })
     return
   }
 
@@ -81,15 +84,18 @@ export function launchOrcaApp(): void {
   const userDataPath = resolveLaunchUserDataPath()
   const overrideExecutable = process.env.ORCA_APP_EXECUTABLE
   if (typeof overrideExecutable === 'string' && overrideExecutable.trim().length > 0) {
+    // The app starts in another cwd, so pin a relative path here; bare names stay PATH lookups.
+    const executable =
+      basename(overrideExecutable) === overrideExecutable
+        ? overrideExecutable
+        : resolve(overrideExecutable)
     const pinned = pinLaunchUserDataPath(
-      [...getExecutableAppArgs(overrideExecutable), BACKGROUND_OPEN_ARG],
+      [...getExecutableAppArgs(executable), BACKGROUND_OPEN_ARG],
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(overrideExecutable, pinned.args, {
-      ...getExecutableSpawnOptions(overrideExecutable),
-      env: pinned.env
-    })
+    // Why: the app outlives the caller's terminal; a deleted worktree cwd breaks its codex/Node children.
+    spawnDetached(executable, pinned.args, pinned.env, resolveAppChildCwd(userDataPath))
     return
   }
 
@@ -98,9 +104,7 @@ export function launchOrcaApp(): void {
       const appBundlePath = getMacAppBundlePath(process.execPath)
       if (appBundlePath) {
         // Launch the macOS bundle through Launch Services to preserve its app lifecycle.
-        spawnDetached('open', getMacOpenArgs(appBundlePath, userDataPath), {
-          env: appLaunchEnv()
-        })
+        spawnDetached('open', getMacOpenArgs(appBundlePath, userDataPath), appLaunchEnv())
         return
       }
     }
@@ -110,7 +114,7 @@ export function launchOrcaApp(): void {
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(process.execPath, pinned.args, { env: pinned.env })
+    spawnDetached(process.execPath, pinned.args, pinned.env, resolveAppChildCwd(userDataPath))
     return
   }
 
@@ -135,12 +139,26 @@ export function getMacOpenArgs(appBundlePath: string, userDataPath: string): str
   ]
 }
 
-function spawnDetached(command: string, args: string[], options: SpawnOptions): void {
-  const child = spawn(command, args, {
-    detached: true,
-    stdio: 'ignore',
-    ...options
-  })
+function spawnDetached(
+  program: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  cwd?: string
+): void {
+  // .cmd/.bat shims need the cmd.exe line resolveSpawn quotes.
+  if (!isCmdInterpretedProgram(program) && spawnOutsideWindowsJob(program, args, { env, cwd })) {
+    return
+  }
+  const resolved = resolveSpawn(
+    { program, args, env, cwd, detached: true, stdio: 'ignore' },
+    process.platform
+  )
+  // windowsHide would keep the app's first window hidden.
+  startDetached(resolved.file, resolved.args, { ...resolved.options, windowsHide: false })
+}
+
+function startDetached(command: string, args: readonly string[], options: SpawnOptions): void {
+  const child = spawn(command, args, options)
   // Handle asynchronous spawn errors; openOrca reports startup failure via its timeout.
   child.once('error', () => {})
   child.unref()
@@ -155,22 +173,39 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
   const userDataPath = resolveLaunchUserDataPath()
   if (args.supervise) {
     // Successful relocation replaces this process and never resolves.
-    return relocateThisServeSupervisor(resolveAppRoot(), userDataPath).then(() => {
+    return relocateThisServeSupervisor(resolveAppRoot(), userDataPath).then(async () => {
       let attempt = 0
+      const appRoot = resolveAppRoot()
+      const nextAttemptArgs = (): ServeOrcaAppArgs => ({
+        ...args,
+        force: args.force === true && attempt++ === 0
+      })
+      const appImageUpdate = supervisedAppImageUpdate(executable, userDataPath, args.force === true)
+      const orcadUpdate = await loadSupervisedOrcadUpdate({
+        executable,
+        appRoot,
+        userDataPath,
+        args,
+        serve: (slot, onChild, appImageRelaunchTarget) =>
+          serveOnce(
+            executable,
+            { ...nextAttemptArgs(), appImageRelaunchTarget },
+            userDataPath,
+            { onChild },
+            slot ?? undefined
+          )
+      })
       return superviseServeService({
         userDataPath,
         executable,
-        appRoot: resolveAppRoot(),
+        appRoot,
         force: args.force === true,
         park: openServeBundlePark({ executable }),
-        appImageUpdate: supervisedAppImageUpdate(executable, userDataPath, args.force === true),
+        appImageUpdate,
+        orcadUpdate,
         // --force overrides the brake once; later attempts use its updated state.
         runOnce: (appImageRelaunchTarget) =>
-          serveOnce(
-            executable,
-            { ...args, force: args.force === true && attempt++ === 0, appImageRelaunchTarget },
-            userDataPath
-          )
+          serveOnce(executable, { ...nextAttemptArgs(), appImageRelaunchTarget }, userDataPath)
       })
     })
   }
@@ -180,55 +215,22 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
 function serveOnce(
   executable: string,
   args: ServeOrcaAppArgs,
-  userDataPath: string
+  userDataPath: string,
+  ownedBy?: { onChild: (child: ChildProcess) => void },
+  selectedSlot?: Extract<ServeRuntimeSelection, { kind: 'orcad' }>
 ): Promise<number> {
-  if (process.env[SERVE_RUNTIME_ENV] === SERVE_RUNTIME_ELECTRON) {
+  if (!selectedSlot && process.env[SERVE_RUNTIME_ENV] === SERVE_RUNTIME_ELECTRON) {
     return serveWithElectron(executable, args, userDataPath)
   }
-  return serveWithSelectedRuntime(executable, args, userDataPath)
-}
-
-async function serveWithSelectedRuntime(
-  executable: string,
-  args: ServeOrcaAppArgs,
-  userDataPath: string
-): Promise<number> {
-  const selection = await resolveLocalServeRuntime({
+  return serveSelectedOrcadRuntime({
     executable,
     appRoot: resolveAppRoot(),
+    args,
     userDataPath,
-    usesMacUpdateHandoff: args.recipeJson !== true && getMacAppBundlePath(executable) !== null
+    ownedBy,
+    selectedSlot,
+    serveElectron: () => serveWithElectron(executable, args, userDataPath)
   })
-  if (selection.kind === 'orcad') {
-    // Exit 3 waits for the profile owner; orcad’s exit 78 would count against the crash brake.
-    const refusal = args.supervise ? await refuseIfProfileServed(args, userDataPath) : null
-    if (refusal !== null) {
-      return refusal
-    }
-    process.stderr.write(`[serve] running on orcad ${selection.version}\n`)
-    return serveWithOrcad(
-      selection,
-      args,
-      userDataPath,
-      appLaunchEnv(),
-      findBundledWebClientRoot(resolveAppRoot()),
-      findAppSpeechRecognizerDir(resolveAppRoot()),
-      servedAppImageForBrowser(executable)
-    )
-  }
-  if (selection.reason) {
-    process.stderr.write(`[serve] using Electron serve: ${selection.reason}\n`)
-  }
-  return serveWithElectron(executable, args, userDataPath)
-}
-
-/** The file, not the FUSE mount: it outlives this process and keeps its path across updates. */
-function servedAppImageForBrowser(executable: string): string | undefined {
-  // Extract-and-run means no FUSE here, so the file itself could not start.
-  if (appImageEphemeralRootOf(executable)?.kind === 'extract') {
-    return undefined
-  }
-  return resolveAppImageBuildWatch(executable)?.appImagePath
 }
 
 function serveWithElectron(
@@ -324,8 +326,4 @@ function spawnElectronServe(
     }
     throw error
   })
-}
-
-function getExecutableSpawnOptions(executable: string): Pick<SpawnOptions, 'shell'> {
-  return process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(executable) ? { shell: true } : {}
 }

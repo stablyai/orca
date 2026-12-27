@@ -5,8 +5,21 @@ import type { XtermUnicodeServiceCore } from '../../../../src/shared/terminal/ap
 
 export type TerminalOscLinkService = { getLinkData?: (id: number) => { uri?: string } | undefined }
 
+type TerminalRowChange = { index: number; amount: number }
+
 export type TerminalDocumentCore = XtermUnicodeServiceCore & {
   _renderService?: { dimensions?: { css: { cell: { height: number; width: number } } } }
+  _writeBuffer?: { flushSyncAttempt?: () => void }
+  buffers?: {
+    active: {
+      lines: {
+        onTrim: (listener: (count: number) => void) => TerminalDocumentDisposable
+        onInsert: (listener: (rows: TerminalRowChange) => void) => TerminalDocumentDisposable
+        onDelete: (listener: (rows: TerminalRowChange) => void) => TerminalDocumentDisposable
+      }
+    }
+    onBufferActivate: (listener: () => void) => TerminalDocumentDisposable
+  }
   _oscLinkService?: TerminalOscLinkService
   _inputHandler?: { _oscLinkService?: TerminalOscLinkService }
   coreService?: {
@@ -135,7 +148,6 @@ export type TerminalDocumentTerminal = {
     showCursor?: boolean
     synchronizedOutputMode?: boolean
   }
-  onLineFeed?: (listener: () => void) => TerminalDocumentDisposable
   onScroll?: (listener: () => void) => TerminalDocumentDisposable
   onWriteParsed?: (listener: () => void) => TerminalDocumentDisposable
   onRender?: (listener: () => void) => TerminalDocumentDisposable

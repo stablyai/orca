@@ -24,6 +24,7 @@ type InteractionInput = {
   worktreeId: string
   screenState: ReviewScreenState
   currentItem: MobileDiffReviewQueueItem | null
+  readUnstagedDiffContentId: (() => string) | undefined
   queue: MobileDiffReviewQueueItem[]
   filteredQueue: MobileDiffReviewQueueItem[]
   currentIndex: number
@@ -53,6 +54,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     worktreeId,
     screenState,
     currentItem,
+    readUnstagedDiffContentId,
     queue,
     filteredQueue,
     currentIndex,
@@ -91,15 +93,15 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     openComposer,
     openEditComposer,
     openNewNoteSheet,
-    saveCommentsAndReviewState,
+    saveReviewNotes,
     saveComposer,
     toggleItemViewed
   } = useMobileDiffReviewCommentActions({
     client,
-    connState,
     worktreeId,
     screenState,
     currentItem,
+    readUnstagedDiffContentId,
     queue,
     filteredQueue,
     currentIndex,
@@ -118,8 +120,9 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     worktreeId,
     screenState,
     currentItem,
+    readUnstagedDiffContentId,
     composerBody,
-    saveCommentsAndReviewState
+    saveReviewNotes
   })
 
   const { runGitMutation } = useMobileDiffReviewGitActions({
@@ -147,7 +150,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     screenState,
     setActionError,
     sheets,
-    saveCommentsAndReviewState
+    saveReviewNotes
   })
 
   return {
@@ -188,7 +191,9 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
         const response = await sourceFileDiffOpenRun.request(client, {
           worktree: `id:${worktreeId}`,
           relativePath: target.relativePath,
-          staged: target.staged
+          staged: target.staged,
+          // A windowless desktop has no held git status to find a staged rename's source.
+          ...(target.staged && currentItem.oldPath ? { oldPath: currentItem.oldPath } : {})
         })
         try {
           sourceFileDiffOpenRun.interpret(response)

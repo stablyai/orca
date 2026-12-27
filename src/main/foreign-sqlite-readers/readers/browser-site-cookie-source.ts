@@ -4,18 +4,16 @@ import SyncDatabase from '../../sqlite/sync-database'
 import type { SiteCookieSource } from '../browser-site-cookie-source-result'
 import {
   CHROMIUM_BROWSERS,
-  detectFirefox,
   type DetectedBrowser
 } from '../../browser/cookies/sources/browser-cookie-source-profiles'
 import {
+  detectFirefox,
   detectInstalledBrowserByFamily,
   selectBrowserProfile
 } from '../../browser/cookies/sources/browser-cookie-detection'
 import { firefoxInstallLocations } from '../../browser/cookies/sources/firefox-profiles-ini'
 import { createHistorySnapshot } from './browser-history-snapshot'
 import { newestImportableCookieAt } from './browser-site-cookie-query'
-
-export { newestImportableCookieAt }
 
 type ProfileReadResult = { ok: true; newest: number | null } | { ok: false }
 
@@ -29,7 +27,11 @@ function readProfile(
   try {
     // A copy, because the browser may hold its database locked while it runs.
     snapshot = createHistorySnapshot(cookiesPath)
-    const db = new SyncDatabase(snapshot.databasePath, { readonly: true, fileMustExist: true })
+    const db = new SyncDatabase(snapshot.databasePath, {
+      foreignReadOnly: true,
+      fileMustExist: true,
+      timeout: 250
+    })
     try {
       return { ok: true, newest: newestImportableCookieAt(db, browserFamily, site, nowMs) }
     } finally {

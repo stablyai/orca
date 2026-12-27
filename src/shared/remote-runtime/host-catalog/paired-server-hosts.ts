@@ -1,6 +1,10 @@
 import { parseExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../execution-host/execution-host-registry'
-import type { ExecutionHostHealth } from '../../execution-host/execution-host-health'
+import type {
+  EphemeralVmHostLifecycle,
+  ExecutionHostHealth,
+  ExecutionHostVmState
+} from '../../execution-host/execution-host-health'
 import {
   pickerExecutionHosts,
   type ManagedOrcadDeploymentSummary
@@ -22,11 +26,13 @@ export type PairedServerHostInputs = {
     source?: RuntimeEnvironmentSource
     orcadDeployment?: ManagedOrcadDeploymentSummary | null
     pairedDeviceId?: string
+    installationId?: string
   }[]
   statusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
   sshTargetLabels: ReadonlyMap<string, string>
   sshConnectionStates: ReadonlyMap<string, SshConnectionState>
   hostLabelOverrides: ReadonlyMap<ExecutionHostId, string>
+  ephemeralVmHosts?: readonly EphemeralVmHostLifecycle[]
 }
 
 /** A configured server's header facts: health and compatibility from the desktop's own status. */
@@ -35,6 +41,7 @@ export type PairedServerHost = {
   environmentId: string
   label: string
   health: ExecutionHostHealth
+  vmState?: ExecutionHostVmState
   compatibility: RuntimeCompatVerdict['kind'] | null
   /** The desktop's own device id on that server, which "Hide other devices" compares against. */
   pairedDeviceId: string | null
@@ -48,7 +55,9 @@ export function describePairedServerHosts(inputs: PairedServerHostInputs): Paire
     inputs.environments,
     inputs.statusByEnvironmentId
   )
-  const configured = new Set(inputs.environments.map((environment) => environment.id))
+  const environmentById = new Map(
+    inputs.environments.map((environment) => [environment.id, environment])
+  )
   return pickerExecutionHosts(
     buildExecutionHostRegistry({
       repos: [],
@@ -58,11 +67,14 @@ export function describePairedServerHosts(inputs: PairedServerHostInputs): Paire
       sshConnectionStates: inputs.sshConnectionStates,
       runtimeEnvironments: inputs.environments,
       runtimeStatusByEnvironmentId: inputs.statusByEnvironmentId,
-      hostLabelOverrides: inputs.hostLabelOverrides
+      hostLabelOverrides: inputs.hostLabelOverrides,
+      ...(inputs.ephemeralVmHosts ? { ephemeralVmHosts: inputs.ephemeralVmHosts } : {})
     })
   ).flatMap((entry) => {
     const parsed = parseExecutionHostId(entry.id)
-    if (parsed?.kind !== 'runtime' || !configured.has(parsed.environmentId)) {
+    const environment =
+      parsed?.kind === 'runtime' ? environmentById.get(parsed.environmentId) : undefined
+    if (!parsed || parsed.kind !== 'runtime' || !environment) {
       return []
     }
     return [
@@ -71,10 +83,12 @@ export function describePairedServerHosts(inputs: PairedServerHostInputs): Paire
         environmentId: parsed.environmentId,
         label: entry.label,
         health: entry.health,
+        ...(entry.vmState ? { vmState: entry.vmState } : {}),
         compatibility: entry.compatibility?.kind ?? null,
         pairedDeviceId: deviceIds.get(parsed.environmentId) ?? null,
         installationId: verifiedInstallationId(
-          inputs.statusByEnvironmentId.get(parsed.environmentId)
+          inputs.statusByEnvironmentId.get(parsed.environmentId),
+          environment.installationId
         )
       }
     ]
@@ -82,9 +96,16 @@ export function describePairedServerHosts(inputs: PairedServerHostInputs): Paire
 }
 
 /** Same rule as buildCrossStoreLineageView: a revoked server neither nests nor parents. */
-function verifiedInstallationId(status: RuntimeEnvironmentStatus | undefined): string | null {
-  if (!status || isRuntimeHostContactRevoked(status)) {
+function verifiedInstallationId(
+  status: RuntimeEnvironmentStatus | undefined,
+  persistedInstallationId: string | undefined
+): string | null {
+  if (isRuntimeHostContactRevoked(status)) {
     return null
   }
-  return lastVerifiedRuntimeStatus(status)?.hostDescriptor?.installationId ?? null
+  const verified = lastVerifiedRuntimeStatus(status)
+  if (verified) {
+    return verified.hostDescriptor?.installationId ?? null
+  }
+  return persistedInstallationId ?? null
 }

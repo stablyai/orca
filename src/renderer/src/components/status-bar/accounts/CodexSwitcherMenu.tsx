@@ -20,6 +20,8 @@ import { InlineUsageSignInAction, isUnavailableInactiveUsage } from '../usage/In
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import { canOfferReset } from '../usage/usage-row-actions'
+import { useResetExpiryClock } from '../usage/useResetCountdownClock'
+import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { useCodexSwitcherController } from './use-codex-switcher-controller'
@@ -145,6 +147,12 @@ function CodexSwitcherForOwner({
       label={target.name}
       detail={target.detail}
       active={target.active}
+      paused={
+        owner.wslHostDistro === null &&
+        target.runtimeTarget.runtime === 'host' &&
+        target.id !== null &&
+        ownerUsage.pausedAccounts?.codex?.has(target.id)
+      }
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       onSelect={(event) => {
         // Why: keep the menu open so the follow-up "restart live Codex tabs" prompt stays in this interaction.
@@ -199,9 +207,9 @@ function CodexSwitcherForOwner({
     return hasActiveRuntimeEnvironment || !usageId ? null : <AccountUsageUnavailable />
   }
 
-  const showRowReset =
-    resetCreditCount !== null &&
-    (isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset }))
+  const now = useResetExpiryClock(usageResetTimes(displayedCodex))
+  const showResetButton = isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset, now })
+  const showRowReset = resetCreditCount !== null && showResetButton
   const rowResetAction = showRowReset ? (
     <CodexResetActionButton
       resetCreditCount={resetCreditCount}
@@ -263,7 +271,7 @@ function CodexSwitcherForOwner({
             }
             resetCreditCount={resetCreditCount}
             resetCreditExpiry={resetCreditExpiry}
-            canRedeemReset={isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset })}
+            canRedeemReset={showResetButton}
             isRedeemingReset={isRedeemingReset}
             resetFailed={resetFailed}
             disabled={resetBlocked}

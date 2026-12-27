@@ -18,6 +18,7 @@ import {
   runReviewedCreatedSetup
 } from '../../new-workspace/creation/created-worktree-setup-review'
 import type { OrcaYamlTrustPrompt } from '../mobile-tasks-project-workspace-types'
+import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 
 export function renderMobileTasksWorkspaceSparseDrawer(model: ConnectionPresentationModel) {
   const {
@@ -152,43 +153,21 @@ export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationM
             <ListRow
               key="action-1"
               title={
-                creatingKey === setupPrompt.item.key
+                creatingKey === setupPrompt.request.item.key
                   ? t('tasks.workspaceTrustDrawers.creating', 'Creating...')
                   : t('tasks.workspaceTrustDrawers.runSetupAndCreate', 'Run setup and create')
               }
               leading={<Check size={16} color={colors.textPrimary} />}
-              disabled={creatingKey === setupPrompt.item.key}
-              onPress={() =>
-                void createWorkspace(
-                  setupPrompt.item,
-                  setupPrompt.repoIdOverride,
-                  'run',
-                  setupPrompt.agentOverride,
-                  setupPrompt.workspaceNameOverride,
-                  setupPrompt.noteOverride,
-                  setupPrompt.baseBranchOverride,
-                  setupPrompt.branchNameOverride,
-                  setupPrompt.sparseCheckoutOverride
-                )
-              }
+              disabled={creatingKey === setupPrompt.request.item.key}
+              onPress={() => void createWorkspace({ ...setupPrompt.request, setupOverride: 'run' })}
             />
             <ListRow
               key="action-2"
               title={t('tasks.workspaceTrustDrawers.skipSetupAndCreate', 'Create without setup')}
               leading={<X size={16} color={colors.textPrimary} />}
-              disabled={creatingKey === setupPrompt.item.key}
+              disabled={creatingKey === setupPrompt.request.item.key}
               onPress={() =>
-                void createWorkspace(
-                  setupPrompt.item,
-                  setupPrompt.repoIdOverride,
-                  'skip',
-                  setupPrompt.agentOverride,
-                  setupPrompt.workspaceNameOverride,
-                  setupPrompt.noteOverride,
-                  setupPrompt.baseBranchOverride,
-                  setupPrompt.branchNameOverride,
-                  setupPrompt.sparseCheckoutOverride
-                )
+                void createWorkspace({ ...setupPrompt.request, setupOverride: 'skip' })
               }
             />
           </ListGroup>
@@ -214,15 +193,7 @@ export function renderMobileTasksOrcaYamlTrustDrawer(model: ConnectionPresentati
   } = model
   const createWithSetup = (prompt: OrcaYamlTrustPrompt, setup?: CreateSetupApproval) =>
     createWorkspace(
-      prompt.item,
-      prompt.repoIdOverride,
-      setup ? 'run' : 'skip',
-      prompt.agentOverride,
-      prompt.workspaceNameOverride,
-      prompt.noteOverride,
-      prompt.baseBranchOverride,
-      prompt.branchNameOverride,
-      prompt.sparseCheckoutOverride,
+      { ...prompt.request, setupOverride: setup ? 'run' : 'skip' },
       { setup, hostedStartPoint: prompt.hostedStartPoint }
     )
   const approve = (alwaysTrust: boolean) => {
@@ -238,8 +209,11 @@ export function renderMobileTasksOrcaYamlTrustDrawer(model: ConnectionPresentati
       try {
         const setupApproval = await persistSetupHookTrust(prompt, alwaysTrust)
         if (prompt.created) {
-          notice = client
-            ? await runReviewedCreatedSetup(client, prompt.created.worktreeId, prompt.contentHash)
+          const { executionHost, worktreeId } = prompt.created
+          const setupClient =
+            client && executionHost ? scopeRpcClientToExecutionHost(client, executionHost) : client
+          notice = setupClient
+            ? await runReviewedCreatedSetup(setupClient, worktreeId, prompt.contentHash)
             : createdSetupRunFailed()
           return
         }
@@ -290,7 +264,7 @@ export function renderMobileTasksOrcaYamlTrustDrawer(model: ConnectionPresentati
       busy={
         orcaYamlTrustPrompt != null &&
         (orcaYamlTrustPrompt.approving === true ||
-          (!orcaYamlTrustPrompt.created && creatingKey === orcaYamlTrustPrompt.item.key))
+          (!orcaYamlTrustPrompt.created && creatingKey === orcaYamlTrustPrompt.request.item.key))
       }
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
       onRunOnce={() => approve(false)}

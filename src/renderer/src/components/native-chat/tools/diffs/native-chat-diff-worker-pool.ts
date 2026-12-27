@@ -13,6 +13,7 @@ import {
   isPierreHighlightsReady,
   subscribePierreHighlightsReady
 } from '@/lib/syntax-highlighting/pierre-highlights-loader'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 const LIGHT_THEME = 'orca-chat-light-plus'
 const DARK_THEME = 'orca-chat-dark-plus'
@@ -119,23 +120,17 @@ export function useNativeChatDiffWorkerPool(
 
 const warmed = new Set<string>()
 let highlighterFailed = false
-const failureListeners = new Set<() => void>()
+const failureListeners = createListenerSet()
 
 function setHighlighterFailed(failed: boolean): void {
   if (highlighterFailed !== failed) {
     highlighterFailed = failed
-    failureListeners.forEach((listener) => listener())
+    failureListeners.notify()
   }
 }
 
 export function useNativeChatDiffHighlighterFailed(): boolean {
-  return useSyncExternalStore(
-    (listener) => {
-      failureListeners.add(listener)
-      return () => failureListeners.delete(listener)
-    },
-    () => highlighterFailed
-  )
+  return useSyncExternalStore(failureListeners.subscribe, () => highlighterFailed)
 }
 
 /** Diffs tokenize only after Orca's highlighter loads, in the page or in the pool, whose workers also fill the page's shared highlighter. */

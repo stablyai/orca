@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { FileUp, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type {
   BrowserDataImportCategoryResults,
@@ -38,7 +39,7 @@ import {
   type BrowserImportRun,
   type BrowserImportSourceOption,
   type DetectedImportBrowser
-} from './browser-data-import-model'
+} from '@/lib/browser/cookies/browser-data-import-model'
 import { runBrowserDataImport } from './browser-data-import-runner'
 
 const EMPTY_BROWSERS: readonly DetectedImportBrowser[] = []
@@ -92,8 +93,12 @@ function BrowserDataImportDialogOpen({
     document.activeElement instanceof HTMLElement ? document.activeElement : null
   )
 
-  const storeBrowsers = useAppStore((s) => (propBrowsers ? null : s.detectedBrowsers))
-  const storeLoaded = useAppStore((s) => (propBrowsers ? true : s.detectedBrowsersLoaded))
+  const storeBrowsers = useAppStoreKey('detectedBrowsers', (detectedBrowsers) =>
+    propBrowsers ? null : detectedBrowsers
+  )
+  const storeLoaded = useAppStoreKey('detectedBrowsersLoaded', (detectedBrowsersLoaded) =>
+    propBrowsers ? true : detectedBrowsersLoaded
+  )
   const activeProfileAccount = useAppStore(resolveActiveOrcaProfileAccountEmail)
   const detectedBrowsers = propBrowsers ?? storeBrowsers ?? EMPTY_BROWSERS
   const detectedBrowsersLoaded = propLoaded ?? storeLoaded
@@ -124,14 +129,24 @@ function BrowserDataImportDialogOpen({
   const [topError, setTopError] = useState<string | null>(null)
 
   const fetchCallbackRef = useRef(onFetchDetectedBrowsers)
+  const [searchFailed, setSearchFailed] = useState(false)
 
-  useEffect(() => {
+  const searchForBrowsers = useCallback(async (): Promise<void> => {
     if (fetchCallbackRef.current) {
       fetchCallbackRef.current()
-    } else {
-      void useAppStore.getState().fetchDetectedBrowsers()
+      return
     }
-  }, [])
+    setSearchFailed(false)
+    await useAppStore.getState().fetchDetectedBrowsers()
+    // Settling without a result means the search itself never ran.
+    if (mountedRef.current && !useAppStore.getState().detectedBrowsersLoaded) {
+      setSearchFailed(true)
+    }
+  }, [mountedRef])
+
+  useEffect(() => {
+    void searchForBrowsers()
+  }, [searchForBrowsers])
 
   const selectedOption =
     phase === 'importing' && activeRun
@@ -217,7 +232,8 @@ function BrowserDataImportDialogOpen({
       emitBrowserCookieImportToast(
         fileResult.summary,
         t('browser.import.fileImported', 'Imported {{count}} cookies from file.', {
-          count: fileResult.summary.importedCookies
+          count: fileResult.summary.importedCookies,
+          defaultValue_one: 'Imported {{count}} cookie from file.'
         }),
         fileResult
       )
@@ -295,6 +311,8 @@ function BrowserDataImportDialogOpen({
                 options={options}
                 selectedOption={selectedOption}
                 detectedBrowsersLoaded={detectedBrowsersLoaded}
+                searchFailed={searchFailed}
+                onRetrySearch={() => void searchForBrowsers()}
                 disabled={phase === 'importing'}
                 onSelectKey={setSelectedKey}
               />
@@ -321,6 +339,15 @@ function BrowserDataImportDialogOpen({
                       disabled={phase === 'importing'}
                     />
                   ) : null
+                }
+                cookiesSummary={
+                  siteScope.scope.mode === 'chosen'
+                    ? t('browser.cookieRefresh.rowSiteCount', '{{count}} sites', {
+                        count: siteScope.scope.sites.length,
+                        defaultValue_one: '{{count}} site'
+                      })
+                    : ((siteScope.scope.mode === 'page' ? siteScope.pageSite : null) ??
+                      t('browser.import.sites.all', 'All sites'))
                 }
               />
 

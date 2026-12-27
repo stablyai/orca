@@ -4,6 +4,7 @@ import {
   type BrowserCookieImportPromptAction
 } from '../../../../shared/browser/prompts/browser-cookie-import-prompt'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
+import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { hasOwnerBrowserPagePromptViewer } from '../../guest-lifecycle/prompts/browser-page-prompt-viewers'
 import { openBrowserPagePrompt } from '../../guest-lifecycle/prompts/browser-page-prompts'
 import {
@@ -22,6 +23,10 @@ function resolvePromptRequester(
   browserPageId: string | undefined,
   partition: string
 ): { requester: Electron.WebContents } | { error: string } {
+  // An unmaterialized profile has no open guest; avoid creating a StoragePartition just to reject.
+  if (browserSessionRegistry.isPartitionDeferred?.(partition)) {
+    return { error: NEED_PAGE_ERROR }
+  }
   const targetSession = session.fromPartition(partition)
   if (browserPageId) {
     const id = browserManager.getGuestWebContentsId(browserPageId)

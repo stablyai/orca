@@ -3,6 +3,7 @@
 // Before the fix the layout still named the vanished group, so the strip and pane were empty.
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import TabGroupSplitLayout from './TabGroupSplitLayout'
 
@@ -10,7 +11,7 @@ const WT = 'preview-repo::/preview/repo/feature'
 const GONE_GROUP = 'group-that-no-longer-exists'
 
 function Workspace(): React.JSX.Element {
-  const layout = useAppStore((state) => state.layoutByWorktree[WT])
+  const layout = useAppStoreEntry('layoutByWorktree', WT)
   return (
     <ConfirmationDialogProvider>
       <div className="relative flex h-[320px] border border-border bg-background">

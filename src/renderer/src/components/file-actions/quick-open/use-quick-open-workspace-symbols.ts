@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import {
   getFileExplorerOperationRoute,
   useFileListOperationOwner
-} from '@/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { searchRuntimeFiles } from '@/runtime/files/search/runtime-file-search-client'
 import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
@@ -70,8 +72,13 @@ export function useQuickOpenWorkspaceSymbols({
         connectionId: routeConnectionId,
         target
       }
+      const showHits = (hits: WorkspaceSymbolHit[]): void => {
+        if (!controller.signal.aborted) {
+          setSettled({ key: requestKey, symbols: hits, error: null })
+        }
+      }
       void searchWorkspaceSymbols(
-        { worktreePath, query: trimmed, signal: controller.signal },
+        { worktreePath, query: trimmed, signal: controller.signal, onFirstHits: showHits },
         {
           searchFiles: (options, signal) => searchRuntimeFiles(searchContext, options, signal),
           readFile: async (targetPath) => {
@@ -80,14 +87,10 @@ export function useQuickOpenWorkspaceSymbols({
           }
         }
       )
-        .then((hits) => {
-          if (!controller.signal.aborted) {
-            setSettled({ key: requestKey, symbols: hits, error: null })
-          }
-        })
+        .then(showHits)
         .catch((err: unknown) => {
           if (!controller.signal.aborted) {
-            const rawMsg = err instanceof Error ? err.message : String(err)
+            const rawMsg = errorMessage(err)
             setSettled({
               key: requestKey,
               symbols: [],
@@ -158,7 +161,7 @@ export function openWorkspaceSymbolHit(
   })
 
   const language = detectLanguage(hit.relativePath)
-  const fileId = state.openFile(
+  const opened = state.openFile(
     {
       filePath: hit.filePath,
       relativePath: hit.relativePath,
@@ -167,17 +170,31 @@ export function openWorkspaceSymbolHit(
       language,
       mode: 'edit'
     },
-    { focusEditor: true, suppressActiveRuntimeFallback: runtimeEnvironmentId === null }
+    {
+      focusEditor: true,
+      suppressActiveRuntimeFallback: runtimeEnvironmentId === null,
+      requireSelectionForResult: true
+    }
   )
-  if (language === 'markdown') {
-    state.setMarkdownViewMode(fileId, 'source')
+  const finishReveal = (fileId: string | undefined): void => {
+    if (!fileId) {
+      return
+    }
+    if (lineRevealNeedsSourceView(hit.filePath, language)) {
+      state.setMarkdownViewMode(fileId, 'source')
+    }
+    state.setPendingEditorReveal({
+      fileId,
+      filePath: hit.filePath,
+      line: hit.line,
+      column: hit.column,
+      matchLength: Math.max(0, hit.endColumn - hit.column),
+      lfPosition: true
+    })
   }
-  state.setPendingEditorReveal({
-    fileId,
-    filePath: hit.filePath,
-    line: hit.line,
-    column: hit.column,
-    matchLength: Math.max(0, hit.endColumn - hit.column),
-    lfPosition: true
-  })
+  if (typeof opened === 'string') {
+    finishReveal(opened)
+  } else {
+    void opened.then(finishReveal)
+  }
 }

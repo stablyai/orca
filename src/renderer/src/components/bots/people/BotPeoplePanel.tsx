@@ -4,23 +4,23 @@
 // removing people is the owner's alone.
 import { useMemo, useState } from 'react'
 import { ArrowRight, Search, Share2, Trash2 } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { botTarget } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botAccountDisplayName } from '../../../../../shared/bots/bot-home-of'
-import { botChatPeople } from '../../../../../shared/bots/bot-chat-people'
+import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
+import { botChatPeople } from '../../../../../shared/bots/chats/bot-chat-people'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   OWNER_VIEW_ACCOUNT,
   personWorkspaceKey,
   type PersonWorkspaceKey
 } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { useBotForWorkspace } from '../bot-workspace'
-import { useBotOwnChatTree } from '../use-bot-chat-tree'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
 import { useBotTeamShareList, type BotTeamShareList } from '../team-share/use-bot-team-share-list'
@@ -51,7 +51,7 @@ type Teammate = {
 }
 
 export default function BotPeoplePanel(): React.JSX.Element | null {
-  const workspaceId = useAppStore((s) => s.activeWorktreeId)
+  const workspaceId = useAppStoreKey('activeWorktreeId')
   const bot = useBotForWorkspace(workspaceId)
   const canView = useCanViewTeammates(bot)
   if (!bot || !canView) {
@@ -212,7 +212,7 @@ function PeopleList({
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const ownerKey = owner
     ? personWorkspaceKey({
         folderWorkspaceId: bot.folderWorkspaceId,

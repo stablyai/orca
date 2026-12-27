@@ -1,9 +1,7 @@
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import {
-  openSessionSearchIndexerHarness,
-  type SessionSearchIndexerHarness
-} from './session-search-indexer-test-fixture'
+import { openSessionSearchIndexerHarness } from './session-search-indexer-test-fixture'
+import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
 import { registerSessionSearchIndexConsumer } from './session-search-index-consumer'
 import { runSessionSearchIndexPass } from './session-search-index-pass'
 import { SessionSearchStore } from '../storage/session-search-store'
@@ -38,7 +36,7 @@ vi.mock(
 )
 
 const id = 'ses_test'
-let harness: SessionSearchIndexerHarness
+let harness: Awaited<ReturnType<typeof openSessionSearchIndexerHarness>>
 let store: SessionSearchIndexStore
 let path: string
 
@@ -85,6 +83,7 @@ async function scan(cold = false) {
   await (cold
     ? parseAgentSessionFileCached(candidate!, process.platform)
     : runSessionSearchIndexPass(store, [candidate!], {
+        listings: new SessionSearchDirectoryListings(),
         rows: new Map(store.files().map((row) => [row.path, row]))
       }))
   await store.flush?.()

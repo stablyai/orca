@@ -1,9 +1,8 @@
-import { z } from 'zod'
 import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { BrowserError } from '../../../browser/browser-error'
+import { stripWithheldActionEffectsPage } from '../../../browser/agent-browser/agent-browser-withheld-page-text'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import {
   publishCreatedBrowserSessionTab,
@@ -15,40 +14,20 @@ import {
   type SidecarScreencastStreamOptions
 } from './electron-sidecar-screencast-proxy'
 import { resolveTargetClientPage } from '../orcad-client-page-profiles'
+import { parseSidecarCertificateFailure } from './electron-sidecar-tab-schemas'
 import type {
   ElectronSidecarPage,
   ElectronSidecarPageMetaPatch,
   ElectronSidecarTabRegistry
 } from './electron-sidecar-tab-registry'
-
-const SidecarCertificateFailureSchema = lazyZodSchema(() =>
-  z.object({
-    challengeId: z.string(),
-    browserPageId: z.string(),
-    errorCode: z.number().nullable(),
-    error: z.string(),
-    origin: z.string(),
-    displayHost: z.string(),
-    canProceed: z.boolean(),
-    observedAt: z.number()
-  })
-)
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 function isSidecarScreencastStreamOptions(value: unknown): value is SidecarScreencastStreamOptions {
-  return isRecord(value) && typeof value.sendBinary === 'function'
-}
-
-function parseCertificateFailure(raw: unknown): ElectronSidecarPage['certificateFailure'] {
-  const parsed = raw === null ? null : SidecarCertificateFailureSchema.safeParse(raw)
-  return parsed === null ? null : parsed.success ? parsed.data : undefined
+  return isPlainRecord(value) && typeof value.sendBinary === 'function'
 }
 
 export function sidecarTabMetaPatch(raw: Record<string, unknown>): ElectronSidecarPageMetaPatch {
-  const err = isRecord(raw.loadError) ? raw.loadError : null
+  const err = isPlainRecord(raw.loadError) ? raw.loadError : null
   const loadError =
     err &&
     typeof err.code === 'number' &&
@@ -57,7 +36,7 @@ export function sidecarTabMetaPatch(raw: Record<string, unknown>): ElectronSidec
       ? { code: err.code, description: err.description, validatedUrl: err.validatedUrl }
       : undefined
   const certificateFailure =
-    'certificateFailure' in raw ? parseCertificateFailure(raw.certificateFailure) : undefined
+    'certificateFailure' in raw ? parseSidecarCertificateFailure(raw.certificateFailure) : undefined
   return {
     ...(typeof raw.url === 'string' ? { url: raw.url } : {}),
     ...(typeof raw.title === 'string' ? { title: raw.title } : {}),
@@ -146,17 +125,13 @@ export function retireSidecarPages(
   }
 }
 
-/** Projects live sidecar pages in a workspace as server-hosted session tab rows. */
-export function projectSidecarSessionTabs(
-  tabs: ElectronSidecarTabRegistry,
-  worktreeId: string
+/** Builds redacted session tab rows from one workspace's sidecar pages. */
+export function buildSidecarSessionTabs(
+  pages: Iterable<ElectronSidecarPage>,
+  activePageId: string | undefined
 ): RuntimeMobileSessionBrowserTab[] {
-  const activePageId = tabs.activePageId(worktreeId)
   const rows: RuntimeMobileSessionBrowserTab[] = []
-  for (const page of tabs.allPages()) {
-    if (page.worktreeId !== worktreeId) {
-      continue
-    }
+  for (const page of pages) {
     rows.push(
       redactBrowserMetadata({
         type: 'browser',
@@ -181,6 +156,27 @@ export function projectSidecarSessionTabs(
   return rows
 }
 
+const EMPTY_SIDECAR_SESSION_TABS: readonly RuntimeMobileSessionBrowserTab[] = Object.freeze([])
+
+/** Projects live sidecar pages in a workspace as server-hosted session tab rows. */
+export function projectSidecarSessionTabs(
+  tabs: ElectronSidecarTabRegistry,
+  worktreeId: string
+): readonly RuntimeMobileSessionBrowserTab[] {
+  return tabs.sessionTabsForWorktree(worktreeId)
+}
+
+/** Single-probe reader for a synchronous multi-workspace pass (never hold across awaits). */
+export function createSidecarSessionTabsReader(
+  tabs: ElectronSidecarTabRegistry,
+  canStream: () => boolean
+): (worktreeId: string) => readonly RuntimeMobileSessionBrowserTab[] {
+  if (!tabs.hasAnyPages() || !canStream()) {
+    return () => EMPTY_SIDECAR_SESSION_TABS
+  }
+  return (worktreeId) => projectSidecarSessionTabs(tabs, worktreeId)
+}
+
 export async function publishSidecarCreatedTab(
   host: RuntimeBrowserCommandHost,
   worktreeId: string,
@@ -188,7 +184,7 @@ export async function publishSidecarCreatedTab(
   original: Record<string, unknown>,
   rawCaller: unknown
 ): Promise<void> {
-  const caller = isRecord(rawCaller) ? rawCaller : undefined
+  const caller = isPlainRecord(rawCaller) ? rawCaller : undefined
   host.notifyHeadlessBrowserSessionTabsChanged?.(worktreeId)
   const nav = original.navigation
   const focus = resolveBrowserTabCreateFocus({
@@ -295,18 +291,28 @@ export async function invokeElectronSidecarScreencast(input: {
   }
 }
 
-export function syncSidecarTabMetadata(
+export async function syncSidecarTabMetadata(
   host: RuntimeBrowserCommandHost,
   tabs: ElectronSidecarTabRegistry,
   targetPage: ElectronSidecarPage | undefined,
   rewritten: unknown,
-  canStream: boolean
-): void {
-  if (!canStream || !targetPage?.worktreeId || !isRecord(rewritten)) {
-    return
+  canStream: boolean,
+  worktreeId?: string
+): Promise<unknown> {
+  if (!isPlainRecord(rewritten)) {
+    return rewritten
   }
-  const source = isRecord(rewritten.tab) ? rewritten.tab : rewritten
-  if (tabs.updateMetadata(targetPage.publicPageId, sidecarTabMetaPatch(source))) {
+  const source = isPlainRecord(rewritten.tab) ? rewritten.tab : rewritten
+  if (
+    targetPage &&
+    tabs.updateMetadata(targetPage.publicPageId, sidecarTabMetaPatch(source)) &&
+    canStream &&
+    targetPage.worktreeId
+  ) {
     host.notifyHeadlessBrowserSessionTabsChanged?.(targetPage.worktreeId)
   }
+  return stripWithheldActionEffectsPage(rewritten, {
+    browserPageId: targetPage?.publicPageId,
+    workspaceId: targetPage?.worktreeId ?? worktreeId
+  })
 }

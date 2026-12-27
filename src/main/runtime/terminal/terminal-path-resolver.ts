@@ -62,9 +62,10 @@ export class RuntimeTerminalPathResolver {
       ? await this.host.resolveTerminalFileUriHostname?.(normalizedTerminalHandle)
       : null
     const explicitBase = terminalCwd || (cwd && cwd.trim().length > 0 ? cwd : null)
+    const checkout = target.checkoutPath ?? worktree.path
     const taskFolderBase =
       nativeChatContext && !explicitBase
-        ? nativeChatPathBase(worktree.path, null, worktree.taskFolderRoot)
+        ? nativeChatPathBase(checkout, null, worktree.taskFolderRoot)
         : null
 
     const empty: RuntimeTerminalPathResolution = {
@@ -107,9 +108,7 @@ export class RuntimeTerminalPathResolver {
         connectionId,
         terminalFileUriHostname
       })
-    const primaryAbsolutePath = resolveAbsoluteForBase(
-      taskFolderBase ?? explicitBase ?? worktree.path
-    )
+    const primaryAbsolutePath = resolveAbsoluteForBase(taskFolderBase ?? explicitBase ?? checkout)
     if (!primaryAbsolutePath) {
       return empty
     }
@@ -124,7 +123,7 @@ export class RuntimeTerminalPathResolver {
         empty
       })
     if (taskFolderBase) {
-      const fallbackAbsolutePath = resolveAbsoluteForBase(worktree.path)
+      const fallbackAbsolutePath = resolveAbsoluteForBase(checkout)
       const hasDistinctFallback =
         fallbackAbsolutePath !== null && fallbackAbsolutePath !== primaryAbsolutePath
       try {

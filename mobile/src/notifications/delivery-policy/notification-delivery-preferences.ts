@@ -1,8 +1,7 @@
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Platform } from 'react-native'
 import type { MobilePushFilter } from '../../../../src/shared/notifications/mobile-push-contract'
+import { createStoredSetting } from '../../storage/create-stored-setting'
 
-const KEY = 'orca:notificationDeliveryPreferences'
 export type NotificationDeliveryPreferences = {
   onlyWhenDesktopAway: boolean
   onlyWhenAgentNeedsInput: boolean
@@ -17,30 +16,28 @@ export const DEFAULT_NOTIFICATION_DELIVERY: NotificationDeliveryPreferences = {
   suppressWhileViewing: true
 }
 
-export async function loadNotificationDeliveryPreferences(): Promise<NotificationDeliveryPreferences> {
-  try {
-    const raw = await AsyncStorage.getItem(KEY)
-    if (!raw) {
-      return { ...DEFAULT_NOTIFICATION_DELIVERY }
-    }
-    const stored = JSON.parse(raw) as Record<string, unknown>
-    const result = { ...DEFAULT_NOTIFICATION_DELIVERY }
-    for (const key of Object.keys(result) as (keyof NotificationDeliveryPreferences)[]) {
-      if (typeof stored?.[key] === 'boolean') {
-        result[key] = stored[key]
-      }
-    }
-    return result
-  } catch {
+function decodeNotificationDelivery(raw: string | null): NotificationDeliveryPreferences {
+  if (!raw) {
     return { ...DEFAULT_NOTIFICATION_DELIVERY }
   }
+  const stored = JSON.parse(raw) as Record<string, unknown>
+  const result = { ...DEFAULT_NOTIFICATION_DELIVERY }
+  for (const key of Object.keys(result) as (keyof NotificationDeliveryPreferences)[]) {
+    if (typeof stored?.[key] === 'boolean') {
+      result[key] = stored[key]
+    }
+  }
+  return result
 }
 
-export async function saveNotificationDeliveryPreferences(
-  value: NotificationDeliveryPreferences
-): Promise<void> {
-  await AsyncStorage.setItem(KEY, JSON.stringify(value))
-}
+export const {
+  load: loadNotificationDeliveryPreferences,
+  save: saveNotificationDeliveryPreferences
+} = createStoredSetting<NotificationDeliveryPreferences>({
+  key: 'orca:notificationDeliveryPreferences',
+  decode: decodeNotificationDelivery,
+  encode: JSON.stringify
+})
 
 export function notificationPreferencesFilter(
   value: NotificationDeliveryPreferences

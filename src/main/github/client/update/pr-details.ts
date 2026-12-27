@@ -16,7 +16,7 @@ import {
 async function patchPullRequest(
   repository: GitHubApiRepository,
   prNumber: number,
-  fields: string[],
+  payload: { title?: string; body?: string },
   ghOptions: GitHubRepoExecOptions
 ): Promise<void> {
   await ghExecFileAsync(
@@ -25,9 +25,15 @@ async function patchPullRequest(
       '-X',
       'PATCH',
       `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}`,
-      ...fields.flatMap((field) => ['--raw-field', field])
+      '-H',
+      'Content-Type: application/json; charset=utf-8',
+      '--input',
+      '-'
     ],
-    ghOptions
+    {
+      ...ghOptions,
+      stdin: JSON.stringify(payload)
+    }
   )
 }
 
@@ -50,7 +56,7 @@ export async function updatePRTitle(
   }
   await acquire()
   try {
-    await patchPullRequest(ownerRepo, prNumber, [`title=${title}`], ghOptions)
+    await patchPullRequest(ownerRepo, prNumber, { title }, ghOptions)
     return true
   } catch (err) {
     console.warn('updatePRTitle failed:', err)
@@ -79,24 +85,24 @@ export async function updatePRDetails(
     return codeHostFailure('github.repoUnresolved')
   }
 
-  const fields: string[] = []
+  const payload: { title?: string; body?: string } = {}
   if (updates.title !== undefined) {
     const title = updates.title.trim()
     if (!title) {
       return codeHostFailure('titleRequired')
     }
-    fields.push(`title=${title}`)
+    payload.title = title
   }
   if (updates.body !== undefined) {
-    fields.push(`body=${updates.body}`)
+    payload.body = updates.body
   }
-  if (fields.length === 0) {
+  if (payload.title === undefined && payload.body === undefined) {
     return { ok: true }
   }
 
   await acquire()
   try {
-    await patchPullRequest(ownerRepo, prNumber, fields, ghOptions)
+    await patchPullRequest(ownerRepo, prNumber, payload, ghOptions)
     return { ok: true }
   } catch (err) {
     const message =

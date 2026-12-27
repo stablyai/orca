@@ -21,6 +21,8 @@ const CONFIG_AGENT_OF: Readonly<Record<string, McpConfigAgent>> = { opencode2: '
 const configAgentOf = (agent: string): McpConfigAgent | null =>
   CONFIG_AGENT_OF[agent] ?? MCP_CONFIG_AGENTS.find((known) => known === agent) ?? null
 
+export const hasAgentOwnMcpConfig = (agent: string): boolean => configAgentOf(agent) !== null
+
 export type AgentOwnMcpConfig = {
   /** Names the agent's files hold here, readable entries or not; a name may repeat. */
   names: string[]
@@ -57,11 +59,15 @@ export async function agentOwnMcpServerNames(
   return [...new Set([...names, ...bridged])]
 }
 
-/** What `agent` loads from its user files and `cwd`'s (none of a folder's with a null `cwd`). */
+/**
+ * What `agent` loads from its user files and `cwd`'s (none of a folder's with a null `cwd`), in the
+ * order it reads them; `asLaunched` reads as its launch does (the `opencode` row taken as 1.x).
+ */
 export async function agentOwnMcpConfig(
   agent: string,
   env: NodeJS.ProcessEnv,
-  cwd: string | null
+  cwd: string | null,
+  { asLaunched = false, openCodeRelease }: { asLaunched?: boolean; openCodeRelease?: 1 | 2 } = {}
 ): Promise<AgentOwnMcpConfig> {
   const configAgent = configAgentOf(agent)
   if (!configAgent) {
@@ -80,7 +86,10 @@ export async function agentOwnMcpConfig(
   // Claude's user file holds a block per folder it ever opened; only this one's is read.
   const { names, bridges, folderDisabled } = await readAgentMcpServerNames(configAgent, context, {
     ...(cwd === null ? {} : { projectPath: cwd }),
-    skipProject: (projectPath) => !inFolder({ projectPath })
+    skipProject: (projectPath) => !inFolder({ projectPath }),
+    ...(asLaunched
+      ? { launch: { openCodeRelease: openCodeRelease ?? (agent === 'opencode2' ? 2 : 1) } }
+      : {})
   })
   const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : null
   const bridged: string[] = []

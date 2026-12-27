@@ -1,26 +1,32 @@
 import { useMemo } from 'react'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import { resolveComposerSeedRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
 import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'
 import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
-import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
-import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
+import { getHeaderCreateWorkspaceTarget } from '@/lib/workspace/creation/header-create-workspace-target'
+import {
+  buildComposerHosts,
+  resolveComposerHostScope
+} from '@/lib/workspace/creation/new-workspace-composer-hosts'
 import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
 import { indexExecutionHostsById } from '../../../../../shared/execution-host/managed-orcad-execution-host'
-import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
+import { executionHostRouteId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type { ComposerDecisions } from '../composer-decisions'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { appStoreActions } from '@/store/actions'
+
+/** 'parent-branch' yields to the project default on the same branch; 'chosen' is kept as is. */
+export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
 
 export type ComposerStateInput = {
   initialRepoId?: string
@@ -35,6 +41,7 @@ export type ComposerStateInput = {
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
   initialWorkspaceStatus?: WorkspaceStatus
   initialBaseBranch?: string
+  initialBaseBranchStartPoint?: BaseBranchStartPoint
   initialParentWorktreeId?: string
   persistDraft: boolean
   onCreated?: () => void
@@ -61,7 +68,7 @@ const COMPOSER_TARGET_ACTIONS = {
   fetchSparsePresets: appStoreActions.fetchSparsePresets
 }
 
-export function useComposerTargetStore(options: ComposerStateInput, decisions: ComposerDecisions) {
+export function useComposerTargetStore(options: ComposerStateInput) {
   const {
     initialRepoId,
     initialEphemeralVmRecipeId,
@@ -74,6 +81,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialWorkspaceTarget = null,
     initialWorkspaceStatus,
     initialBaseBranch,
+    initialBaseBranchStartPoint,
     initialParentWorktreeId,
     persistDraft,
     onCreated,
@@ -85,73 +93,49 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialProjectGroupId
   } = options
 
-  const actions = COMPOSER_TARGET_ACTIONS
+  const repos = useAppStoreKey('repos')
 
-  const {
-    setNewWorkspaceDraft,
-    clearNewWorkspaceDraft,
-    updateRepo,
-    createFolderWorkspace,
-    closeModal,
-    openSettingsPage,
-    openSettingsTarget,
-    setActiveRuntimeEnvironmentPreference,
-    prefetchWorktreeCreateBase,
-    prefetchWorkItems,
-    fetchSparsePresets
-  } = actions
+  const projects = useAppStoreKey('projects')
 
-  const repos = useAppStore((s) => s.repos)
+  const projectGroups = useAppStoreKey('projectGroups')
 
-  const projects = useAppStore((s) => s.projects)
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
 
-  const projectGroups = useAppStore((s) => s.projectGroups)
+  const activeRepoId = useAppStoreKey('activeRepoId')
 
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
+  const activeWorkspaceExecutionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
 
-  const activeRepoId = useAppStore((s) => s.activeRepoId)
-
-  const activeWorkspaceExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
-
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
 
   const rawDefaultWorktreeHostId = normalizeDefaultWorktreeHostId(settings?.defaultWorktreeHostId)
 
-  const newWorkspaceDraft = useAppStore((s) => s.newWorkspaceDraft)
+  const newWorkspaceDraft = useAppStoreKey('newWorkspaceDraft')
 
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
 
-  const sparsePresetsByRepo = useAppStore((s) => s.sparsePresetsByRepo)
+  const sparsePresetsByRepo = useAppStoreKey('sparsePresetsByRepo')
 
   // Every paired host's columns too, so a host-only lane's + keeps its status; submit scopes it to the target.
   const workspaceStatuses = useAppStore(useShallow(selectAllKnownWorkspaceStatuses))
 
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
 
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
 
-  const sshConnectedGeneration = useAppStore((s) => s.sshConnectedGeneration)
+  const sshConnectedGeneration = useAppStoreKey('sshConnectedGeneration')
 
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
 
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
-
-  const workspaceHostScope = useAppStore((s) => s.workspaceHostScope)
 
   const eligibleRepos = useMemo(() => getNewWorkspaceDialogEligibleRepos(repos), [repos])
 
   const hostOptions = useMemo(
     () =>
-      buildExecutionHostRegistry({
-        repos,
-        settings,
-        hostSource: 'configured-only',
-        sshTargetLabels,
-        sshConnectionStates,
-        runtimeEnvironments,
-        runtimeStatusByEnvironmentId,
-        hostLabelOverrides: getHostDisplayLabelOverrides(settings)
-      }),
+      buildComposerHosts(
+        { repos, settings, sshTargetLabels, sshConnectionStates, runtimeEnvironments },
+        runtimeStatusByEnvironmentId
+      ),
     [
       repos,
       settings,
@@ -160,6 +144,11 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
       runtimeEnvironments,
       runtimeStatusByEnvironmentId
     ]
+  )
+
+  const workspaceHostScope = useAppStoreFields(
+    ['workspaceHostScope', 'visibleWorkspaceHostIds'],
+    (state) => resolveComposerHostScope(state, () => hostOptions)
   )
 
   const actionableHostIds = useMemo(
@@ -171,9 +160,9 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     if (initialEphemeralVmRecipeId || !rawDefaultWorktreeHostId) {
       return null
     }
-    // Resolve managed-server aliases so a saved SSH or server id follows the machine's active route.
-    const hostById = indexExecutionHostsById(hostOptions)
-    return hostById.get(rawDefaultWorktreeHostId)?.id ?? rawDefaultWorktreeHostId
+    // Resolve managed-server aliases so a saved SSH or server id follows the machine's active route;
+    // a relayed WSL id keeps its own route (see executionHostRouteId).
+    return executionHostRouteId(indexExecutionHostsById(hostOptions), rawDefaultWorktreeHostId)
   }, [hostOptions, initialEphemeralVmRecipeId, rawDefaultWorktreeHostId])
 
   const projectWindowClaim = useCurrentWindowProjectClaim()
@@ -211,6 +200,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialWorkspaceTarget: resolvedInitialWorkspaceTarget,
     initialWorkspaceStatus,
     initialBaseBranch,
+    initialBaseBranchStartPoint,
     initialParentWorktreeId,
     persistDraft,
     onCreated,
@@ -220,19 +210,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     telemetrySource,
     enableIssueAutomation,
     initialProjectGroupId,
-    decisions,
-    actions,
-    setNewWorkspaceDraft,
-    clearNewWorkspaceDraft,
-    updateRepo,
-    createFolderWorkspace,
-    closeModal,
-    openSettingsPage,
-    openSettingsTarget,
-    setActiveRuntimeEnvironmentPreference,
-    prefetchWorktreeCreateBase,
-    prefetchWorkItems,
-    fetchSparsePresets,
+    ...COMPOSER_TARGET_ACTIONS,
     repos,
     projects,
     projectGroups,
@@ -246,10 +224,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     sparsePresetsByRepo,
     workspaceStatuses,
     sshConnectionStates,
-    sshTargetLabels,
     sshConnectedGeneration,
-    runtimeEnvironments,
-    runtimeStatusByEnvironmentId,
     workspaceHostScope,
     eligibleRepos,
     hostOptions,

@@ -14,7 +14,6 @@
  * Every key here was read off a page route's own closure rather than taken from a list: a key a
  * screen reads and this file does not name is a preference that silently falls back to its default
  * inside the page and keeps working outside it, which is the failure the grant exists to end
- * (rulings-ota-c7.md ruling 7).
  */
 const CLOSED_BOT_GROUP_THREADS_PREFIX = 'orca:closedBotGroupThreads:'
 
@@ -35,13 +34,16 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:nativeChatText',
   /** Used or remaining on usage bars, so an open Accounts page follows Settings. */
   'orca:usagePercentageDisplay',
+  'orca:fileExplorerCompactFolders',
   /** Dictation and chat sends from other pages, so an open terminal's History shows them. */
   'orca:terminal-input-history',
   /** Predictive local echo mode and style, so an open terminal follows Settings. */
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
   /** Per-page browser view mode choices from other pages, so mounted pages merge current choices. */
-  'orca:browserViewModes'
+  'orca:browserViewModes',
+  /** Groups left on Everywhere from other pages, so an open page adds to the current list. */
+  'orca:botGroupItemsEverywhere'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [
@@ -67,6 +69,7 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:newAgentSurface',
   /** Whether usage bars show the percentage used or remaining. */
   'orca:usagePercentageDisplay',
+  'orca:fileExplorerCompactFolders',
   /** Dictation and sent chat messages, for the terminal toolbar's History. */
   'orca:terminal-input-history',
   /** Where the terminal toolbar's D-pad floats, and whether it's locked there. */
@@ -75,7 +78,13 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
   /** Explicit per-page Desktop site / Mobile view choices in the browser pane. */
-  'orca:browserViewModes'
+  'orca:browserViewModes',
+  /** Recently `@`-mentioned bots on this device, shared by chat and item comment boxes. */
+  'orca:nativeChat:recentMentions',
+  /** Task sources turned off in the Tasks filter. */
+  'orca:hiddenTaskSources',
+  /** Bot groups whose Items list was left on Everywhere. */
+  'orca:botGroupItemsEverywhere'
 ] as const
 
 /**
@@ -89,11 +98,15 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:nativeChatText',
   'orca:newAgentSurface',
   'orca:usagePercentageDisplay',
+  'orca:fileExplorerCompactFolders',
   'orca:terminal-input-history',
   'orca:terminal-direction-pad',
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
   'orca:browserViewModes',
+  'orca:nativeChat:recentMentions',
+  'orca:hiddenTaskSources',
+  'orca:botGroupItemsEverywhere',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 
@@ -233,7 +246,7 @@ export function isPageStorageKeyForRoute(
   )
 }
 
-// Refuse writes to oversized values omitted from init, including from old pages that ignore storageOversize; otherwise default data could overwrite the native journal (ruling 33.6).
+// Refuse writes to oversized values omitted from init, including from old pages that ignore storageOversize; otherwise default data could overwrite the native journal.
 export function pageMayWriteStorageKey(
   key: string,
   hostId: string,

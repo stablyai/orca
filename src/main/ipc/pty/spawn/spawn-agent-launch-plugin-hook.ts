@@ -6,10 +6,17 @@ import { workspaceKindForWorktreeId } from '../../../../shared/agent-launch/cont
 import { pluginHookWanted, runPluginHook } from '../../../plugins/hooks/plugin-hook-dispatch'
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../ai-vault/structured-sessions/structured-session-ownership'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
+import { getWslContextFromWorktreeId } from '../../../providers/local-pty/local-pty-launch-context'
 
 type AgentSpawnArgs = {
   launchAgent?: TuiAgent
   command?: string
+  cwd?: string
+  shellOverride?: string
+  connectionId?: string | null
   env?: Record<string, string>
   worktreeId?: string
   preAllocatedHandle?: string
@@ -56,9 +63,27 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
   )
   if (decided.command !== command) {
     // The caller checked its own command; a plugin's must not resume a chat-owned session either.
+    const isKnownWsl =
+      process.platform === 'win32' &&
+      (Boolean(args.worktreeId && getWslContextFromWorktreeId(args.worktreeId)) ||
+        isWslShellName(args.shellOverride) ||
+        Boolean(args.cwd && isWslUncPath(args.cwd)))
+    const fallbackCwd = args.worktreeId
+      ? splitWorktreeIdForFilesystem(physicalWorkspaceOf(args.worktreeId))?.worktreePath
+      : undefined
+    const scope = args.connectionId
+      ? { remote: true }
+      : isKnownWsl || !args.cwd || isWslUncPath(args.cwd)
+        ? undefined
+        : {
+            cwd: args.cwd,
+            missingCwdFallback: fallbackCwd && !isWslUncPath(fallbackCwd) ? fallbackCwd : null,
+            ...(process.platform !== 'win32' ? { wslDistro: null } : {})
+          }
     await assertLegacyAiVaultResumeCommandAllowed(
       decided.command,
-      () => runtime?.ensureStructuredAgentSessionHost() ?? Promise.resolve()
+      () => runtime?.ensureStructuredAgentSessionHost() ?? Promise.resolve(),
+      scope
     )
   }
   const addedKeys = Object.keys(decided.env)

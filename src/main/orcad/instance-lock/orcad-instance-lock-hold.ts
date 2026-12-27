@@ -5,13 +5,13 @@ import { stat } from 'node:fs/promises'
 import { refreshOrcadLockTimestamp } from './orcad-lock-timestamp'
 import { startOrcadLockHeartbeat } from './orcad-lock-clone-machine'
 import { readBoundedLockFile, readBoundedLockFileAsync } from './orcad-instance-lock-reclaim'
-import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import {
   describeLockHolder,
   parseOrcadInstanceLockRecord,
   type OrcadLockRecord
 } from './orcad-instance-lock-record'
 import type { OrcadUnexpectedExit } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 export type OrcadInstanceLock = {
   readonly path: string
@@ -24,9 +24,15 @@ export type OrcadInstanceLock = {
 
 const ownedProfileLocks = new Map<string, OrcadLockRecord>()
 
-export function ownsOrcadProfileDirectory(directory: string): boolean {
+export function ownsOrcadProfileDirectory(
+  directory: string,
+  required?: OrcadInstanceLock
+): boolean {
   for (const [path, record] of ownedProfileLocks) {
     const child = relative(dirname(path), directory)
+    if (required && (record !== required.record || path !== required.path || child !== '')) {
+      continue
+    }
     if (child.startsWith('..') || isAbsolute(child)) {
       continue
     }
@@ -46,7 +52,7 @@ async function lockIsAbsent(lockPath: string): Promise<boolean> {
     return false
   } catch (error) {
     // Unstattable (e.g. a Windows delete-pending file) proves nothing; the next beat retries.
-    return hasErrorCode(error, 'ENOENT')
+    return isFileMissing(error)
   }
 }
 
@@ -126,6 +132,9 @@ export function holdOrcadInstanceLock(
       .then((beat) => {
         if (beat === 'lost' && isHeld()) {
           lost = true
+          if (ownedProfileLocks.get(lockPath) === record) {
+            ownedProfileLocks.delete(lockPath)
+          }
           stopHeartbeat()
           onExclusivityLost()
         }

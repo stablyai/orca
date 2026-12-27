@@ -1,11 +1,15 @@
 import type {
+  SearchFileResult,
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
+import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import {
+  buildDeclarationPattern,
   buildRipgrepExcludePattern,
   createTimedLruCache,
   mapWithBoundedConcurrency,
+  MAX_DECLARATION_RESULTS,
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
@@ -18,6 +22,7 @@ import {
 import {
   getFamilyIncludePattern,
   resolveGrammarForFile,
+  type LanguageFamilyId,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
@@ -83,6 +88,12 @@ const MAX_CANDIDATE_FILES = 24
 const READ_CONCURRENCY = 6
 const CACHE_MAX_ENTRIES = 64
 const CACHE_TTL_MS = 5_000
+const PARSED_IMPORT_TEXT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
+  'ecmascript',
+  'php',
+  'python',
+  'rust'
+])
 
 const resolutionCache = createTimedLruCache<SymbolDefinitionTarget[]>(
   CACHE_MAX_ENTRIES,
@@ -179,11 +190,16 @@ export async function resolveSymbolDefinitions(
     return sameFile.ownDeclTargets.length > 0 ? [sameFile.ownDeclTargets[0]] : null
   }
 
-  let sameFile = cursorOnImportLine ? null : await lookupSameFile()
+  // An import line's own binding is not its definition, so its same-file sites wait until direct imports miss.
+  // These families' import resolvers read the parsed import text, which excludes commented-out imports.
+  let sameFile =
+    cursorOnImportLine && !PARSED_IMPORT_TEXT_FAMILIES.has(grammar.family)
+      ? null
+      : await lookupSameFile()
   if (request.signal?.aborted) {
     return []
   }
-  const sameFileResult = sameFile && pickSameFileResult(sameFile)
+  const sameFileResult = sameFile && !cursorOnImportLine ? pickSameFileResult(sameFile) : null
   if (sameFileResult) {
     resolutionCache.set(cacheKey, sameFileResult)
     return sameFileResult
@@ -214,8 +230,8 @@ export async function resolveSymbolDefinitions(
     }
   }
 
-  if (!sameFile) {
-    sameFile = await lookupSameFile()
+  if (!sameFile || cursorOnImportLine) {
+    sameFile ??= await lookupSameFile()
     if (request.signal?.aborted) {
       return []
     }
@@ -238,73 +254,84 @@ export async function resolveSymbolDefinitions(
   }
 
   // 4. Cross-file grep-then-parse via ripgrep + tree-sitter.
-  const includePattern = getFamilyIncludePattern(grammar.family)
-  const searchResult = await host
-    .searchFiles(
-      {
-        query: request.symbolName,
-        rootPath: request.worktreePath,
-        caseSensitive: true,
-        wholeWord: true,
-        includePattern: includePattern || undefined,
-        excludePattern: buildRipgrepExcludePattern(request.relativePath, request.worktreePath),
-        maxResults: MAX_RIPGREP_RESULTS,
-        searchLane: 'navigation'
-      },
-      request.signal
-    )
-    .catch(() => null)
-
-  if (!searchResult || searchResult.files.length === 0 || request.signal?.aborted) {
-    return []
+  const textSearch: SearchOptions = {
+    query: request.symbolName,
+    rootPath: request.worktreePath,
+    caseSensitive: true,
+    wholeWord: true,
+    includePattern: getFamilyIncludePattern(grammar.family) || undefined,
+    excludePattern: buildRipgrepExcludePattern(request.relativePath, request.worktreePath),
+    maxResults: MAX_RIPGREP_RESULTS,
+    searchLane: 'navigation'
   }
-
-  const candidates = selectRankedCrossFileCandidates(
-    searchResult.files,
-    request.filePath,
-    request.relativePath,
-    request.worktreePath,
-    grammar.family,
-    request.symbolName,
-    MAX_CANDIDATE_FILES
-  )
-  if (candidates.length === 0) {
-    return []
-  }
-
   let hadReadFailure = false
-  const perCandidateResults = await mapWithBoundedConcurrency(
-    candidates,
-    READ_CONCURRENCY,
-    async (candidate): Promise<SymbolDefinitionTarget[]> => {
-      if (request.signal?.aborted) {
-        return []
+  const readCandidates = new Set<string>()
+  const findInFiles = async (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> => {
+    const candidates = selectRankedCrossFileCandidates(
+      files.filter((file) => !readCandidates.has(file.filePath)),
+      request.filePath,
+      request.relativePath,
+      request.worktreePath,
+      grammar.family,
+      request.symbolName,
+      MAX_CANDIDATE_FILES
+    )
+    const perCandidateResults = await mapWithBoundedConcurrency(
+      candidates,
+      READ_CONCURRENCY,
+      async (candidate): Promise<SymbolDefinitionTarget[]> => {
+        if (request.signal?.aborted) {
+          return []
+        }
+        readCandidates.add(candidate.filePath)
+        const fileData = await host.readFile(candidate.filePath).catch(() => {
+          hadReadFailure = true
+          return null
+        })
+        if (
+          !fileData ||
+          fileData.isBinary ||
+          fileData.content.length > MAX_PARSE_BYTES ||
+          request.signal?.aborted
+        ) {
+          return []
+        }
+        const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
+        return sites.map((site) => ({
+          filePath: candidate.filePath,
+          relativePath: candidate.relativePath,
+          ...site
+        }))
       }
-      const fileData = await host.readFile(candidate.filePath).catch(() => {
-        hadReadFailure = true
-        return null
-      })
-      if (
-        !fileData ||
-        fileData.isBinary ||
-        fileData.content.length > MAX_PARSE_BYTES ||
-        request.signal?.aborted
-      ) {
-        return []
-      }
-      const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
-      return sites.map((site) => ({
-        filePath: candidate.filePath,
-        relativePath: candidate.relativePath,
-        ...site
-      }))
+    )
+    return perCandidateResults.flat()
+  }
+
+  const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
+  if (!mentions || mentions.files.length === 0 || request.signal?.aborted) {
+    return []
+  }
+  let results = await findInFiles(mentions.files)
+  const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
+  // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
+  if (results.length === 0 && reachedCap && !request.signal?.aborted) {
+    const declarationSearch: SearchOptions = {
+      ...textSearch,
+      query: buildDeclarationPattern(escapeRegex(request.symbolName), grammar.family),
+      useRegex: true,
+      wholeWord: false,
+      maxResults: MAX_DECLARATION_RESULTS
     }
-  )
+    const declarations = await host.searchFiles(declarationSearch, request.signal).catch(() => null)
+    if (!declarations) {
+      return []
+    }
+    results = await findInFiles(declarations.files)
+  }
 
   if (request.signal?.aborted) {
     return []
   }
-  const results = perCandidateResults.flat()
   if (results.length > 0 || !hadReadFailure) {
     resolutionCache.set(cacheKey, results)
   }

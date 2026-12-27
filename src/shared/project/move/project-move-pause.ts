@@ -9,6 +9,14 @@ export type ProjectMovePauseRequest = { requestId: string; protocol: 1 } & (
   | { phase: 'release' }
 )
 
+/** Selecting a workspace wakes its terminals, and so its distro: `user-input` leaves that to the user. */
+export type ProjectMoveResumeWhen = 'now' | 'user-input'
+
+/** To every window: the move ended here, so these paused workspaces may be shown again. */
+export type ProjectMovePauseMessage =
+  | ProjectMovePauseRequest
+  | { phase: 'resume'; worktreeIds: string[]; when: ProjectMoveResumeWhen }
+
 const host = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('self') }),

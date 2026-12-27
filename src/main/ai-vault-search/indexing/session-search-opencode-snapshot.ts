@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { looksLikeOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type {
   TranscriptMessage,
@@ -11,7 +11,7 @@ export function isOpenCodeSnapshot(candidate: SessionFileCandidate): boolean {
   return (
     (candidate.agent === 'opencode' || candidate.agent === 'opencode2') &&
     fileVersionStamp(candidate.file) === undefined &&
-    looksLikeOpenCodeSqliteCandidate(candidate.file.path)
+    splitOpenCodeSqliteCandidate(candidate.file.path, candidate.agent) !== null
   )
 }
 

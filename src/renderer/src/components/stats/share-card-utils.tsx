@@ -30,7 +30,11 @@ export function formatCost(value: number | null): string {
   return value < 0.01 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`
 }
 
-export function formatDateRange(range: string, intlLocale: string = getIntlLocale()): string {
+export function formatDateRange(
+  range: string,
+  intlLocale: string = getIntlLocale(),
+  t: Translate = translate
+): string {
   const now = new Date()
   const end = now.toLocaleDateString(intlLocale, {
     month: 'short',
@@ -38,7 +42,9 @@ export function formatDateRange(range: string, intlLocale: string = getIntlLocal
     year: 'numeric'
   })
   if (range === 'all') {
-    return `Through ${end}`
+    return t('auto.components.stats.share.card.utils.throughDate', 'Through {{date}}', {
+      date: end
+    })
   }
   const days = Number.parseInt(range)
   if (Number.isNaN(days)) {
@@ -49,18 +55,29 @@ export function formatDateRange(range: string, intlLocale: string = getIntlLocal
   return `${startStr} – ${end}`
 }
 
+// Same labels as the usage panes' range picker, so the card reads like the pane it came from.
 export const RANGE_LABELS: Record<string, string> = {
-  '7d': 'Last 7 days',
-  '30d': 'Last 30 days',
-  '90d': 'Last 90 days',
-  all: 'All time'
+  get '7d'() {
+    return translate('auto.components.stats.ClaudeUsagePane.rangeLast7Days', 'Last 7 days')
+  },
+  get '30d'() {
+    return translate('auto.components.stats.ClaudeUsagePane.rangeLast30Days', 'Last 30 days')
+  },
+  get '90d'() {
+    return translate('auto.components.stats.ClaudeUsagePane.rangeLast90Days', 'Last 90 days')
+  },
+  get all() {
+    return translate('auto.components.stats.ClaudeUsagePane.rangeAllTime', 'All time')
+  }
 }
 
-export function getDailyTotal(entry: ClaudeUsageDailyPoint | CodexUsageDailyPoint): number {
-  if ('cacheReadTokens' in entry) {
-    return entry.inputTokens + entry.outputTokens + entry.cacheReadTokens + entry.cacheWriteTokens
+export function getTotalTokens(
+  usage: Omit<ClaudeUsageDailyPoint, 'day'> | Pick<CodexUsageDailyPoint, 'totalTokens'>
+): number {
+  if ('cacheReadTokens' in usage) {
+    return usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens
   }
-  return entry.totalTokens
+  return usage.totalTokens
 }
 
 export type DailySegment = { key: string; value: number; color: string }
@@ -77,9 +94,18 @@ export function getDailySegments(
       { key: 'input', value: entry.inputTokens, color: 'rgba(56, 189, 248, 0.8)' }
     ]
   }
+  // Why: Codex input already counts cached input and output already counts reasoning.
   return [
-    { key: 'input', value: entry.inputTokens, color: 'rgba(56, 189, 248, 0.8)' },
-    { key: 'output', value: entry.outputTokens, color: 'rgba(52, 211, 153, 0.8)' },
+    {
+      key: 'input',
+      value: Math.max(0, entry.inputTokens - entry.cachedInputTokens),
+      color: 'rgba(56, 189, 248, 0.8)'
+    },
+    {
+      key: 'output',
+      value: Math.max(0, entry.outputTokens - entry.reasoningOutputTokens),
+      color: 'rgba(52, 211, 153, 0.8)'
+    },
     { key: 'cached', value: entry.cachedInputTokens, color: 'rgba(251, 191, 36, 0.7)' },
     { key: 'reasoning', value: entry.reasoningOutputTokens, color: 'rgba(217, 70, 239, 0.7)' }
   ]

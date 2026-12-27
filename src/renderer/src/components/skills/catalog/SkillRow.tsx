@@ -1,6 +1,5 @@
 import { useId, useRef } from 'react'
 import { ClipboardCopy, FolderOpen, Info, MoreHorizontal, Share2, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -15,6 +14,7 @@ import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { DiscoveredSkill, SkillProvider } from '../../../../../shared/skills/discovery/skills'
 import { sourceKindLabel } from '../presentation/skill-display-labels'
@@ -48,6 +48,7 @@ function formatUpdatedAt(
 
 export function SkillRow({
   skill,
+  index,
   selectionMode,
   selected,
   selectable,
@@ -67,6 +68,7 @@ export function SkillRow({
   onKeyDown
 }: {
   skill: DiscoveredSkill
+  index: number
   selectionMode: boolean
   selected: boolean
   selectable: boolean
@@ -79,14 +81,14 @@ export function SkillRow({
   /** Show only row-specific causes; page-wide restrictions belong above the list. */
   disabledReason: string | null
   focusable: boolean
-  onOpenDetail: () => void
-  onSelectionChange: (selected: boolean, range: boolean) => void
-  onShare: () => void
-  onDelete: () => void
-  onReveal: () => void
+  onOpenDetail: (skill: DiscoveredSkill) => void
+  onSelectionChange: (index: number, selected: boolean, range: boolean) => void
+  onShare: (skill: DiscoveredSkill) => void
+  onDelete: (skill: DiscoveredSkill) => void
+  onReveal: (skill: DiscoveredSkill) => Promise<void>
   /** Host the skill file lives on. */
   ownerHostId: ExecutionHostId
-  onFocus: () => void
+  onFocus: (skillId: string) => void
   onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -97,32 +99,31 @@ export function SkillRow({
   const selectionBlocked = selectionMode && !selectable
   const showReason = selectionBlocked && disabledReason !== null
 
-  const copyPath = async (): Promise<void> => {
-    await window.api.ui.writeClipboardText(
-      formatClipboardFilePath(skill.skillFilePath, ownerHostId)
+  const copyPath = (): Promise<boolean> =>
+    copyPathText(
+      formatClipboardFilePath(skill.skillFilePath, ownerHostId),
+      t('auto.components.skills.SkillRow.pathCopied', 'Path copied')
     )
-    toast.success(t('auto.components.skills.SkillRow.pathCopied', 'Path copied'))
-  }
 
   const actions: SkillRowAction[] = [
     {
       key: 'details',
       label: t('auto.components.skills.SkillRow.viewDetails', 'View details'),
       icon: <Info />,
-      onSelect: onOpenDetail
+      onSelect: () => onOpenDetail(skill)
     },
     {
       key: 'share',
       label: t('auto.components.skills.SkillCard.d25a1b8ae6', 'Share skill'),
       icon: <Share2 />,
       disabled: !shareable,
-      onSelect: onShare
+      onSelect: () => onShare(skill)
     },
     {
       key: 'reveal',
       label: t('auto.components.skills.SkillsPage.dc4c3328ee', 'Reveal file'),
       icon: <FolderOpen />,
-      onSelect: onReveal
+      onSelect: () => void onReveal(skill)
     },
     {
       key: 'copy-path',
@@ -137,18 +138,18 @@ export function SkillRow({
       disabled: !deletable,
       destructive: true,
       ...(deleteDisabledReason ? { disabledReason: deleteDisabledReason } : {}),
-      onSelect: onDelete
+      onSelect: () => onDelete(skill)
     }
   ]
 
   const activate = (): void => {
     if (selectionMode) {
       if (!selectionBlocked) {
-        onSelectionChange(!selected, rangeRef.current)
+        onSelectionChange(index, !selected, rangeRef.current)
       }
       return
     }
-    onOpenDetail()
+    onOpenDetail(skill)
   }
 
   return (
@@ -160,7 +161,7 @@ export function SkillRow({
           aria-describedby={showReason ? reasonId : undefined}
           tabIndex={focusable ? 0 : -1}
           data-skill-row={skill.id}
-          onFocus={onFocus}
+          onFocus={() => onFocus(skill.id)}
           onPointerDownCapture={(event) => {
             rangeRef.current = event.shiftKey
           }}
@@ -191,7 +192,9 @@ export function SkillRow({
                 aria-label={t('auto.components.skills.SkillCard.01c5a16e01', 'Select {{value0}}', {
                   value0: skill.name
                 })}
-                onCheckedChange={(value) => onSelectionChange(value === true, rangeRef.current)}
+                onCheckedChange={(value) =>
+                  onSelectionChange(index, value === true, rangeRef.current)
+                }
               />
             </span>
           ) : null}
@@ -245,6 +248,12 @@ export function SkillRow({
           <div
             className="hidden shrink-0 group-hover:block group-focus-within:block has-[[data-state=open]]:block [@media(hover:none)]:block"
             onClick={(event) => event.stopPropagation()}
+            // The row would open the details on top of the menu.
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.stopPropagation()
+              }
+            }}
           >
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

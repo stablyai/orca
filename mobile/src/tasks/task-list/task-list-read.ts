@@ -10,6 +10,9 @@ import {
 } from '../providers/mobile-task-source-search-operations'
 import { GITHUB_REPO_CONCURRENCY, GITLAB_PER_PAGE, LINEAR_LIMIT } from './mobile-tasks-options'
 import type { GitLabWorkItem, RepoSummary } from '../mobile-tasks-provider-detail-types'
+import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '../../../../src/shared/linear/issue-attribute-filter'
+import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
+import type { GitLabFilter, GitLabView, LinearFilter } from '../mobile-tasks-view-state-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import {
@@ -22,25 +25,68 @@ import {
 } from '../item-detail/mobile-tasks-item-mapping'
 import { sortLinearIssues } from '../item-detail/mobile-tasks-reviewer-linear'
 import type { TaskListSnapshot } from '../screen-state/task-queries'
-import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-actions'
+import { initialGitHubStreamPagination } from './task-stream-pagination'
+import {
+  shouldWakeWslForRepo,
+  type ProviderLoadActionsModel,
+  type TasksWslWake
+} from './use-mobile-tasks-provider-load-actions'
 
 export type TaskListReadInput = Pick<
   ProviderLoadActionsModel,
   | 'appliedQuery'
   | 'fetchGitHubItemsPage'
-  | 'gitlabFilter'
-  | 'gitlabView'
   | 'jiraConnection'
-  | 'jiraFilter'
-  | 'linearFilter'
   | 'linearOrderBy'
+  | 'linearTeams'
   | 'provider'
   | 'selectedLinearTeamIds'
   | 'selectedLinearWorkspaceId'
 > & {
   client: RpcClient
+  gitlabFilter?: GitLabFilter
+  gitlabView?: GitLabView
+  jiraFilter?: JiraIssueFilter
+  linearFilter: LinearFilter | 'open'
   // GitHub and GitLab only: the hosted repos the filter covers, already resolved.
   repos: RepoSummary[]
+  wakeWslDistro?: TasksWslWake
+}
+
+/** Undefined without a narrowing the host can apply; the phone still drops other teams' rows. */
+function linearTeamIdsForHost(input: TaskListReadInput): string[] | undefined {
+  const { linearFilter, linearTeams, selectedLinearTeamIds: selected } = input
+  if (
+    linearFilter !== 'open' ||
+    selected.size === 0 ||
+    selected.size > LINEAR_ISSUE_LIST_MAX_TEAM_IDS
+  ) {
+    return undefined
+  }
+  const allTeams = linearTeams.length > 0 && linearTeams.every((team) => selected.has(team.id))
+  return allTeams ? undefined : [...selected]
+}
+
+async function readLinearIssueList(input: TaskListReadInput, signal: AbortSignal) {
+  const { client, linearFilter, selectedLinearWorkspaceId } = input
+  const params = {
+    filter: linearFilter,
+    limit: LINEAR_LIMIT,
+    workspaceId: selectedLinearWorkspaceId ?? undefined
+  }
+  const teamIds = linearTeamIdsForHost(input)
+  const reply = await linearAssignedIssueListRead.request(client, {
+    ...params,
+    ...(teamIds ? { teamIds } : {})
+  })
+  if (linearFilter === 'open' && !reply.ok && reply.error.code === 'invalid_argument') {
+    // Older hosts reject the open preset before querying Linear.
+    signal.throwIfAborted()
+    return linearAssignedIssueListRead.interpret(
+      await linearAssignedIssueListRead.request(client, { ...params, filter: 'all' })
+    )
+  }
+  return linearAssignedIssueListRead.interpret(reply)
 }
 
 /** One list read for the current filter. Stops before the next repo once `signal` aborts (a newer read replaced it). */
@@ -53,7 +99,7 @@ export async function readTaskListRows(
   if (provider === 'jira') {
     const { issues, jqlRejection } = await fetchJiraTaskIssues(client, {
       query: appliedQuery,
-      filter: input.jiraFilter,
+      filter: input.jiraFilter ?? 'assigned',
       siteId: input.jiraConnection.selection
     })
     const reason = jqlRejection?.reason ? [jqlRejection.reason] : []
@@ -93,21 +139,25 @@ export async function readTaskListRows(
             workspaceId
           })
         )
-      : linearAssignedIssueListRead.interpret(
-          await linearAssignedIssueListRead.request(client, {
-            filter: input.linearFilter,
-            limit: LINEAR_LIMIT,
-            workspaceId
-          })
-        )
+      : await readLinearIssueList(input, signal)
     const teams = input.selectedLinearTeamIds
     const filtered = teams.size > 0 ? issues.filter((issue) => teams.has(issue.team.id)) : issues
     return { items: sortLinearIssues(filtered, input.linearOrderBy).map(createLinearTask) }
   }
   if (provider === 'github') {
-    const page = await input.fetchGitHubItemsPage(client, repos, 0, live)
-    if (page.failedCount === repos.length) {
-      throw new Error('Failed to load GitHub tasks')
+    const page = await input.fetchGitHubItemsPage(
+      client,
+      repos,
+      0,
+      live,
+      input.wakeWslDistro ? { wakeWslDistro: input.wakeWslDistro } : undefined
+    )
+    const failedCount = page.failedRepoIds.length
+    if (failedCount === repos.length) {
+      throw new Error(
+        page.firstError ??
+          translate('tasks.listErrors.loadGitHubTasksFailed', 'Failed to load GitHub tasks')
+      )
     }
     return {
       items: page.items,
@@ -117,12 +167,18 @@ export async function readTaskListRows(
         sourceFallbacks: page.sourceFallbacks,
         countedTotalPages: null
       },
-      notice:
-        page.failedCount > 0 ? buildPartialRepositoryNotice(page.failedCount, repos.length) : ''
+      incompleteRepoIds: page.incompleteRepoIds,
+      pagination: initialGitHubStreamPagination(page.items, repos.length),
+      notice: failedCount > 0 ? buildPartialRepositoryNotice(failedCount, repos.length) : ''
     }
   }
   if (input.gitlabView === 'todos') {
-    const reply = await gitlabTodoListRead.request(client, { repo: `id:${repos[0]!.id}` })
+    const repo = repos[0]!
+    const reply = await gitlabTodoListRead.request(client, {
+      repo: `id:${repo.id}`,
+      // Only a Tasks Refresh or Retry may start the host's stopped WSL distro.
+      ...(shouldWakeWslForRepo(input.wakeWslDistro, repo.path) ? { wakeWslDistro: true } : {})
+    })
     const todos = gitlabTodoListRead.interpret(reply)
     return {
       items: (todos ?? [])
@@ -137,10 +193,12 @@ export async function readTaskListRows(
     try {
       const reply = await gitlabWorkItemSearchRead.request(client, {
         repo: `id:${repo.id}`,
-        state: input.gitlabFilter,
+        state: input.gitlabFilter ?? 'opened',
         page: 1,
         perPage: GITLAB_PER_PAGE,
-        query: appliedQuery.trim() || undefined
+        query: appliedQuery.trim() || undefined,
+        // Only a Tasks Refresh or Retry may start the host's stopped WSL distro.
+        ...(shouldWakeWslForRepo(input.wakeWslDistro, repo.path) ? { wakeWslDistro: true } : {})
       })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires `items` and types each row at `GitLabWorkItem`'s own member types, requiring the ones a consumer reads unguarded; the row builder's own reads are unchanged.
       const envelope = gitlabWorkItemSearchRead.interpret(reply) as {
@@ -172,7 +230,9 @@ export async function readTaskListRows(
   return {
     items: results
       .flatMap((result) => result.items)
-      .sort((a, b) => taskTime(b.updatedAt) - taskTime(a.updatedAt)),
+      .map((item) => ({ item, updatedAt: taskTime(item.updatedAt) }))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map(({ item }) => item),
     notice: failedCount > 0 ? buildPartialRepositoryNotice(failedCount, repos.length) : ''
   }
 }

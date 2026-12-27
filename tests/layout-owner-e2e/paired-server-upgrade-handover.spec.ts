@@ -305,6 +305,9 @@ test.describe('paired-server upgrade handover and offline relaunch', () => {
             language: 'markdown',
             mode: 'edit'
           })
+          if (typeof fileId !== 'string') {
+            throw new Error('A paired editor open must settle synchronously')
+          }
           state.setEditorDraft(fileId, draft)
           state.markFileDirty(fileId, true)
           const editorTabId =

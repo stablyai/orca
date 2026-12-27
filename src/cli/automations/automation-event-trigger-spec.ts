@@ -39,7 +39,7 @@ const FILTER_KEYS = [
 ] as const
 type FilterKey = (typeof FILTER_KEYS)[number]
 
-// A word, or key="quoted value" where \" and \\ stand for themselves.
+// A word, or key="quoted value" where \", \\ and \! drop the backslash (interactive bash keeps the one in \!).
 const TOKEN = /([a-z-]+)="((?:[^"\\]|\\.)*)"|(\S+)/g
 
 function invalid(message: string): RuntimeClientError {
@@ -83,7 +83,7 @@ function entriesOf(
 ): [key: string, value: string, written: string][] {
   return tokens.map(([, quotedKey, quoted, word]) => {
     if (quotedKey !== undefined) {
-      return [quotedKey, quoted.replace(/\\(.)/g, '$1'), quotedKey]
+      return [quotedKey, quoted.replace(/\\(["\\!])/g, '$1'), quotedKey]
     }
     if (!word.includes('=')) {
       throw invalid(`Unknown filter "${word}" in --on "${spec}". Filters are written key=value.`)

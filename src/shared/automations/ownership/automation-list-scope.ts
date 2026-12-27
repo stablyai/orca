@@ -36,9 +36,6 @@ export type AutomationListResult = {
   orphanCount?: number
 }
 
-/** What a host with no scoped list support returns, and all an old client reads. */
-export type LegacyAutomationListResult = { automations: Automation[] }
-
 export const AUTOMATION_ORPHAN_ISSUES = {
   targetMissing: 'Its SSH host is no longer registered.',
   targetReplaced: 'Its SSH host was removed and re-added, so it must be re-adopted.',

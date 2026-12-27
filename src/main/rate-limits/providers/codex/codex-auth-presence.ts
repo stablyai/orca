@@ -6,6 +6,7 @@ import {
   createAuthFilesystemOperation,
   type SharedAuthFilesystemOperation
 } from '../auth-filesystem-operation'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 const AUTH_PRESENCE_TIMEOUT_MS = 5_000
 const authPresenceProbeByPath = new Map<string, SharedAuthFilesystemOperation<CodexAuthPresence>>()
@@ -15,11 +16,6 @@ export type CodexAuthPresence = 'present' | 'absent' | 'timeout' | 'unavailable'
 type CodexAuthPresenceOptions = {
   signal?: AbortSignal
   timeoutMs?: number
-}
-
-function isMissingPathError(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | null)?.code
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
 function getAuthPresenceProbe(authPath: string): SharedAuthFilesystemOperation<CodexAuthPresence> {
@@ -33,7 +29,7 @@ function getAuthPresenceProbe(authPath: string): SharedAuthFilesystemOperation<C
       await access(authPath)
       return 'present'
     } catch (error) {
-      return isMissingPathError(error) ? 'absent' : 'unavailable'
+      return isDefinitiveAbsence(error) ? 'absent' : 'unavailable'
     }
   })
   authPresenceProbeByPath.set(authPath, probe)

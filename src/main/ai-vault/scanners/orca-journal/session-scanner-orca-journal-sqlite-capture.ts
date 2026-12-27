@@ -1,7 +1,7 @@
 import type { Hash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { timedSqliteStatement } from '../../../native-chat/agent-session-journal/journal-read-snapshot-span'
+import { timedSqliteStatement } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import { tableExists } from '../../../opencode-usage/schema-helpers'
 import { asRecord } from '../../parsing/session-record-fields'
@@ -155,7 +155,8 @@ function captureOrcaJournalSessionInSnapshot(
 ): OrcaJournalCaptureOutcome {
   const discovered = readOrcaJournalVisibleMessages(db, {
     orcaSessionId: args.orcaSessionId,
-    folderWorkspacePathsById: args.folderWorkspacePathsById
+    folderWorkspacePathsById: args.folderWorkspacePathsById,
+    taskFolderRootsByWorkspaceId: args.taskFolderRootsByWorkspaceId
   })
   if (!discovered) {
     return EMPTY_OUTCOME

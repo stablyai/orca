@@ -5,9 +5,18 @@ import {
   type AgentSessionSleepFields
 } from '../agent-session/view/agent-session-status-slept-at'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
+import type { Tab } from '../workspace-layout/tab-groups/tab-types'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  isWorktreeHostIdentity
+} from '../worktree/host-qualified-identity'
 
 type SessionTabs = Pick<WorkspaceSessionState, 'browserTabsByWorktree' | 'unifiedTabs'>
-type ChatStatusLookup = (sessionId: string) => AgentSessionSleepFields | undefined
+type ChatStatusLookup = (
+  sessionId: string,
+  workspaceId: string
+) => AgentSessionSleepFields | undefined
 
 /** Client sessions report browser/native-chat sidebar activity; hosts report live terminals/agents. Read saved session keys, matching renderer getWorktreeIdsWithStructuredChat.
  *  With `readChatStatus`, a chat whose host status holds a Sleep mark is not activity; an unknown chat still is. */
@@ -26,15 +35,27 @@ export function getWorkspaceSessionTabActivity(
     }
   }
   for (const [key, tabs] of Object.entries(session?.unifiedTabs ?? {})) {
-    if (tabs.some((tab) => isStructuredTab(tab) && !isChatSlept(tab.entityId, readChatStatus))) {
+    if (tabs.some((tab) => isStructuredTab(tab) && !isChatSlept(tab, key, readChatStatus))) {
       structuredChat.add(normalizeWorkspaceSessionKeyToWorkspaceId(key))
     }
   }
   return { browser, structuredChat }
 }
 
-function isChatSlept(sessionId: string, readChatStatus: ChatStatusLookup | undefined): boolean {
-  const status = readChatStatus?.(sessionId)
+function isChatSlept(tab: Tab, key: string, readChatStatus: ChatStatusLookup | undefined): boolean {
+  if (!readChatStatus || (tab.executionHostId && tab.executionHostId !== LOCAL_EXECUTION_HOST_ID)) {
+    return false
+  }
+  if (
+    isWorktreeHostIdentity(key) &&
+    getExecutionHostIdFromWorktreeHostIdentity(key) !== LOCAL_EXECUTION_HOST_ID
+  ) {
+    return false
+  }
+  if (key !== tab.worktreeId && normalizeWorkspaceSessionKeyToWorkspaceId(key) !== tab.worktreeId) {
+    return false
+  }
+  const status = readChatStatus(tab.entityId, tab.worktreeId)
   return status !== undefined && agentSessionStatusSleptAt(status) !== null
 }
 

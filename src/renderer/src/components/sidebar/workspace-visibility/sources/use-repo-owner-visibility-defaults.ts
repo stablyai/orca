@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   WorktreeVisibilityDefaults,
   Repo
@@ -8,7 +8,7 @@ import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices
 export function useRepoOwnerVisibilityDefaults(
   repo: Repo | null
 ): WorktreeVisibilityDefaults | undefined {
-  const settings = useAppStore((state) => state.settings)
-  const defaultsByHost = useAppStore((state) => state.worktreeVisibilityDefaultsByHost)
+  const settings = useAppStoreKey('settings')
+  const defaultsByHost = useAppStoreKey('worktreeVisibilityDefaultsByHost')
   return repo ? getRepoOwnerWorktreeVisibilityDefaults(repo, settings, defaultsByHost) : undefined
 }

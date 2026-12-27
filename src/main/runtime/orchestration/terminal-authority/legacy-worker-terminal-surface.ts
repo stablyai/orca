@@ -1,45 +1,42 @@
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type {
   RuntimeTerminalOrphanAdoptionRequest,
   RuntimeTerminalOrphanAdoptionResult
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
+import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import { resolveTerminalSessionWorktreeId } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import type { LegacyWorkerTerminalRecoveryPlan } from './release/orchestration-legacy-worker-terminal-recovery'
-import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 import type {
   LegacyWorkerRecoveryCandidate,
   TerminalWorkspaceLaunchScope
 } from './structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import { OrcaRuntimeWithRestoredTerminalPlacement } from '../../workspaces/persisted-surfaces/restored-terminal-placement'
+import type { TerminalIdentitySource } from '../../terminal/identity/terminal-identity-source'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { LegacyWorkerTerminalRecoveryPlan } from './release/orchestration-legacy-worker-terminal-recovery'
+import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 
-export abstract class LegacyWorkerTerminalSurface extends OrcaRuntimeWithRestoredTerminalPlacement {
-  protected abstract rebuildLeafPtyIndex(): void
+export type LegacyWorkerTerminalRollbackHost = {
+  terminals: TerminalIdentitySource
+  leafKeyOf(tabId: string, leafId: string): string
+  paneKeyOf(pty: RuntimePtyWorktreeRecord): string | null
+  rebuildLeafPtyIndex(): void
+  getMobileTabs(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
+  storeMobileTabs(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void
+  notifyMobileTabsChanged(worktreeId: string): void
+  noteProcessEnded(paneKey: string): void
+  getNotifier(): RuntimeNotifier | null
+}
 
-  protected abstract getWorkspaceSessionHostIdForWorktree(
-    worktreeId: string
-  ): WorkspaceSessionPartitionId
+/** Takes back the pane of a legacy worker terminal that a failed recovery had shown. */
+export class LegacyWorkerTerminalRollback {
+  constructor(private readonly host: LegacyWorkerTerminalRollbackHost) {}
 
-  protected abstract getTerminalTopologyRevision(worktreeId: string): number
-
-  protected abstract getPtyDisplayRecord(pty: RuntimePtyWorktreeRecord): RuntimePtyWorktreeRecord
-
-  abstract notifyMobileSessionTabsChanged(worktreeId?: string): void
-
-  protected abstract adoptTerminalOrphansFromInventoryUnderMutation(
-    request: RuntimeTerminalOrphanAdoptionRequest,
-    workspace: TerminalWorkspaceLaunchScope,
-    inventory: PtyControllerInventory,
-    claimant?: 'client' | 'host'
-  ): Promise<RuntimeTerminalOrphanAdoptionResult>
-
-  protected rollbackLegacyWorkerTerminalSurface(
-    candidate: LegacyWorkerTerminalRecoveryPlan['candidates'][number]
-  ): void {
-    const snapshot = this.mobileSessionTabsByWorktree.get(candidate.worktreeId)
+  rollback(candidate: LegacyWorkerTerminalRecoveryPlan['candidates'][number]): void {
+    const { terminals } = this.host
+    const snapshot = this.host.getMobileTabs(candidate.worktreeId)
     if (snapshot) {
       const retired = retireTerminalSurfacesFromSnapshot({
         snapshot,
@@ -48,59 +45,73 @@ export abstract class LegacyWorkerTerminalSurface extends OrcaRuntimeWithRestore
         exactOnly: true
       })
       if (retired) {
-        this.storeMobileSessionSnapshot(candidate.worktreeId, retired.snapshot)
-        this.notifyMobileSessionTabsChanged(candidate.worktreeId)
+        this.host.storeMobileTabs(candidate.worktreeId, retired.snapshot)
+        this.host.notifyMobileTabsChanged(candidate.worktreeId)
       }
     }
 
-    const leafKey = this.getLeafKey(candidate.tabId, candidate.leafId)
-    const leaf = this.leaves.get(leafKey)
+    const leafKey = this.host.leafKeyOf(candidate.tabId, candidate.leafId)
+    const leaf = terminals.leaves.get(leafKey)
     if (
       leaf?.ptyId === candidate.ptyId &&
       worktreeIdsEqual(leaf.worktreeId, candidate.worktreeId)
     ) {
-      this.terminalIdentity.removeLeaf(leafKey)
-      const surfaceHandle = this.handleByLeafKey.get(leafKey)
-      this.terminalIdentity.unbindLeaf(leafKey)
-      const handleRecord = surfaceHandle ? this.handles.get(surfaceHandle) : undefined
+      terminals.removeLeaf(leafKey)
+      const surfaceHandle = terminals.leafHandles.get(leafKey)
+      terminals.unbindLeaf(leafKey)
+      const handleRecord = surfaceHandle ? terminals.handles.get(surfaceHandle) : undefined
       if (
         surfaceHandle &&
         handleRecord?.tabId === candidate.tabId &&
         handleRecord.leafId === candidate.leafId &&
         handleRecord.ptyId === candidate.ptyId
       ) {
-        this.terminalIdentity.removeHandle(surfaceHandle)
+        terminals.removeHandle(surfaceHandle)
       }
-      this.rebuildLeafPtyIndex()
-      if (![...this.leaves.values()].some((entry) => entry.tabId === candidate.tabId)) {
-        this.terminalIdentity.removeTab(candidate.tabId)
+      this.host.rebuildLeafPtyIndex()
+      if (![...terminals.leaves.values()].some((entry) => entry.tabId === candidate.tabId)) {
+        terminals.removeTab(candidate.tabId)
       }
     }
     // Why: an exit this run never saw leaves the pane's restored hook row holding the conversation;
     // a newer terminal already in the pane owns that row.
     const paneTakenOver =
       (leaf?.ptyId && leaf.ptyId !== candidate.ptyId) ||
-      [...this.ptysById.values()].some(
+      [...terminals.ptys.values()].some(
         (other) =>
-          other.ptyId !== candidate.ptyId && this.paneOfPty(other).paneKey === candidate.paneKey
+          other.ptyId !== candidate.ptyId && this.host.paneKeyOf(other) === candidate.paneKey
       )
     if (!paneTakenOver) {
-      this.reconcileAgentStatusForEndedProcessFn?.([candidate.paneKey])
+      this.host.noteProcessEnded(candidate.paneKey)
     }
-    this.notifier?.resolveLegacyWorkerTerminalRecovery?.(
-      candidate.paneKey,
-      'rolled_back',
-      candidate.ptyId
-    )
+    this.host
+      .getNotifier()
+      ?.resolveLegacyWorkerTerminalRecovery?.(candidate.paneKey, 'rolled_back', candidate.ptyId)
   }
+}
 
-  protected getLegacyWorkerRecoveryActivation(worktreeId: string): {
+export type LegacyWorkerTerminalAdoptionHost = {
+  getSavedSession(worktreeId: string): WorkspaceSessionState | null
+  getTopologyRevision(worktreeId: string): number
+  adoptOrphans(
+    request: RuntimeTerminalOrphanAdoptionRequest,
+    workspace: TerminalWorkspaceLaunchScope,
+    inventory: PtyControllerInventory
+  ): Promise<RuntimeTerminalOrphanAdoptionResult>
+  getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
+  getDisplayRecord(pty: RuntimePtyWorktreeRecord): RuntimePtyWorktreeRecord
+  getNotifier(): RuntimeNotifier | null
+}
+
+/** Gives a legacy worker's surviving terminal its pane back, and shows it in the window. */
+export class LegacyWorkerTerminalAdoption {
+  constructor(private readonly host: LegacyWorkerTerminalAdoptionHost) {}
+
+  activationOf(worktreeId: string): {
     activeTabId?: string
     activeGroupId?: string
   } {
-    const hostId = this.getWorkspaceSessionHostIdForWorktree(worktreeId)
-    const session =
-      this.store?.getWorkspaceSession?.(hostId) ?? this.getWorkspaceSessionForWorktree(worktreeId)
+    const session = this.host.getSavedSession(worktreeId)
     const sessionWorktreeId = session ? resolveTerminalSessionWorktreeId(session, worktreeId) : null
     return {
       ...(sessionWorktreeId && session?.activeTabIdByWorktree?.[sessionWorktreeId]
@@ -112,16 +123,16 @@ export abstract class LegacyWorkerTerminalSurface extends OrcaRuntimeWithRestore
     }
   }
 
-  protected async adoptLegacyWorkerTerminal(
+  async adopt(
     candidate: LegacyWorkerRecoveryCandidate,
     workspace: TerminalWorkspaceLaunchScope,
     inventory: PtyControllerInventory,
     activation: { activeTabId?: string; activeGroupId?: string }
   ): Promise<void> {
-    await this.adoptTerminalOrphansFromInventoryUnderMutation(
+    await this.host.adoptOrphans(
       {
         worktree: `id:${candidate.worktreeId}`,
-        expectedTopologyRevision: this.getTerminalTopologyRevision(candidate.worktreeId),
+        expectedTopologyRevision: this.host.getTopologyRevision(candidate.worktreeId),
         ...activation,
         claims: [
           {
@@ -138,16 +149,15 @@ export abstract class LegacyWorkerTerminalSurface extends OrcaRuntimeWithRestore
     )
   }
 
-  protected async revealLegacyWorkerTerminal(
-    candidate: LegacyWorkerRecoveryCandidate
-  ): Promise<boolean | null> {
-    const pty = this.ptysById.get(candidate.ptyId)
-    if (!pty || !this.notifier?.revealTerminalSession) {
+  async reveal(candidate: LegacyWorkerRecoveryCandidate): Promise<boolean | null> {
+    const pty = this.host.getPty(candidate.ptyId)
+    const notifier = this.host.getNotifier()
+    if (!pty || !notifier?.revealTerminalSession) {
       return null
     }
-    const reveal = await this.notifier.revealTerminalSession(candidate.worktreeId, {
+    const reveal = await notifier.revealTerminalSession(candidate.worktreeId, {
       ptyId: candidate.ptyId,
-      title: getLatestPtyTitle(this.getPtyDisplayRecord(pty)) ?? pty.controllerTitle,
+      title: getLatestPtyTitle(this.host.getDisplayRecord(pty)) ?? pty.controllerTitle,
       activate: false,
       presentation: 'background',
       tabId: candidate.tabId,

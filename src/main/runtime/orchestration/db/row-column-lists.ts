@@ -80,6 +80,7 @@ export const DISPATCH_CONTEXT_COLUMNS = [
   'follow_up_of_dispatch_id',
   'follow_up_mail_at',
   'creator_turn_source',
+  'creator_answer_delivery_id',
   'origin_ref',
   'for_message_id',
   'chat_lineage',

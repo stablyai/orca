@@ -1,10 +1,10 @@
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../task-page-groups'
 import { JiraConnectDialog } from '@/components/integrations/task-trackers/jira-connect-dialog'
 export function TaskPageJiraConnectDialog({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'connectDialogs'>
 }): React.JSX.Element | null {
-  const { jiraConnectOpen, setJiraConnectOpen } = model
+  const { jiraConnectOpen, setJiraConnectOpen } = groups.connectDialogs
   return <JiraConnectDialog open={jiraConnectOpen} onOpenChange={setJiraConnectOpen} />
 }

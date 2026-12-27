@@ -82,7 +82,8 @@ const dialogContentVariants = cva('', {
   variants: {
     density: {
       default: '',
-      compact: 'gap-3.5 p-4'
+      compact: 'gap-3.5 p-4',
+      responsive: '[@media(max-height:460px)]:gap-2 [@media(max-height:460px)]:p-3'
     },
     surface: {
       default: '',
@@ -93,6 +94,9 @@ const dialogContentVariants = cva('', {
       panel: 'gap-0 p-0',
       /** `panel`, opaque: content scrolling under sticky headings (`bg-popover`) must not show through. */
       'opaque-panel': 'gap-0 bg-popover p-0',
+      /** The still frame shown until a lazy command palette takes its place. */
+      'palette-loading':
+        'block rounded-xl border-floating-border/70 p-0 data-[state=closed]:animate-none! data-[state=open]:animate-none!',
       /** Full window over the frosted scrim, keeping controls stationary with no scale bounce. */
       'media-canvas': `${MEDIA_SURFACE_CLASS} text-media-canvas-foreground`,
       /** Trust, consent and provenance decisions: host-owned tokens a plugin theme cannot restyle. */
@@ -196,9 +200,10 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         data-size={size}
+        // Match the overlay’s exit duration so reopening cannot mount a new backdrop above lingering content.
         // Match dropdown surface/border/shadow tokens for dark-mode contrast; minmax(0,1fr) prevents long tokens from widening the grid and pushing footers outside.
         className={cn(
-          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-floating-border bg-dialog-surface p-6 text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] duration-200 outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg data-[size=compact]:sm:max-w-sm data-[size=flush]:gap-0 data-[size=flush]:p-0',
+          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-floating-border bg-dialog-surface p-6 text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:duration-200 sm:max-w-lg data-[size=compact]:sm:max-w-sm data-[size=flush]:gap-0 data-[size=flush]:p-0',
           insidePopover && 'z-[65]',
           unified &&
             cn(

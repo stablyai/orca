@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   QuitAndInstallAdmission,
   UpdateStatus
@@ -31,12 +32,10 @@ export const updaterApi = {
 
   onStatus: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, status: UpdateStatus) => callback(status)
-    ipcRenderer.on('updater:status', listener)
-    return () => ipcRenderer.removeListener('updater:status', listener)
+    return subscribeToIpc('updater:status', listener)
   },
   onClearDismissal: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('updater:clearDismissal', listener)
-    return () => ipcRenderer.removeListener('updater:clearDismissal', listener)
+    return subscribeToIpc('updater:clearDismissal', listener)
   }
 } satisfies PreloadApi['updater']

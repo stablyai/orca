@@ -1,7 +1,7 @@
 import type { KeybindingService } from '../keybindings/keybinding-service'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 
-const KEYBINDINGS_IPC_CHANNELS = [
+export const KEYBINDINGS_IPC_CHANNELS = [
   'keybindings:get',
   'keybindings:ensureFile',
   'keybindings:setAction',

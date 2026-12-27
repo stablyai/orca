@@ -14,7 +14,7 @@ export type AgentStatusApi = {
   /** Listen for main-process cleanup that evicted cached hook status. */
   onClear: (callback: (data: AgentStatusClearIpcPayload) => void) => () => void
   /** Read after hydration so startup hook replays can attach to restored tabs. */
-  getSnapshot: () => Promise<AgentStatusIpcPayload[]>
+  getSnapshot: (paneKeys?: readonly string[]) => Promise<AgentStatusIpcPayload[]>
   inferInterrupt: (request: AgentInterruptInferenceRequest) => Promise<boolean>
   /** The CLI emits no answer hook, so the renderer reports the submit keystroke. */
   inferQuestionAnswered: (request: AgentQuestionAnsweredInferenceRequest) => Promise<boolean>
@@ -48,9 +48,13 @@ export type AgentStatusApi = {
   transferPaneAuthority: (args: { fromPaneKey: string; toPaneKey: string; ptyId?: string }) => void
   /** The Agents list's verdicts or their changes, for worktree.ps to show paired clients. Fire-and-forget. */
   publishListVerdicts?: (update: AgentListVerdictUpdate | null) => void
+  /** Emitted when a new desktop backend incarnation becomes ready so the renderer re-pulls status. */
+  onBackendReady?: (callback: (incarnation: string) => void) => () => void
 }
 
 export type AgentAwakeApi = {
   getStatus: () => Promise<ComputerAwakeStatus>
+  /** True where staying awake keeps the screen on whatever `keepScreenOn` says (Modern Standby). */
+  needsScreenOn: () => Promise<boolean>
   onChanged: (callback: (status: ComputerAwakeStatus) => void) => () => void
 }

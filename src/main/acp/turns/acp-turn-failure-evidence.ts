@@ -17,6 +17,7 @@ export type AcpTurnFailureReport = Pick<
   | 'modelNotSelected'
   | 'usageLimit'
   | 'providerFailure'
+  | 'predictionPermissionDenied'
 >
 
 export type AcpTurnFailureEvidence = {
@@ -27,6 +28,7 @@ export type AcpTurnFailureEvidence = {
   modelNotSelected?: boolean
   usageLimited: boolean
   providerFailure: boolean
+  predictionPermissionDenied?: true
   usageLimit?: AgentSessionUsageLimit
 }
 
@@ -40,10 +42,17 @@ export function mergeAcpTurnFailureEvidence(
     notSignedIn,
     modelNotSelected,
     usageLimit,
-    providerFailure
+    providerFailure,
+    predictionPermissionDenied
   }: AcpTurnFailureReport
 ): AcpTurnFailureEvidence {
   const authenticationRequired = notSignedIn === true || previous?.notSignedIn === true
+  const usageLimited =
+    !authenticationRequired && (stopReason === 'rate_limit' || previous?.usageLimited === true)
+  const denied =
+    !authenticationRequired &&
+    !usageLimited &&
+    (predictionPermissionDenied === true || previous?.predictionPermissionDenied === true)
   const needsDetail =
     !previous?.text || (previous.frame === undefined && failureFrame !== undefined)
   const detail =
@@ -58,9 +67,9 @@ export function mergeAcpTurnFailureEvidence(
     ...(frame !== undefined && { frame }),
     notSignedIn: authenticationRequired,
     modelNotSelected: modelNotSelected === true || previous?.modelNotSelected === true,
-    usageLimited:
-      !authenticationRequired && (stopReason === 'rate_limit' || previous?.usageLimited === true),
+    usageLimited,
     providerFailure: providerFailure === true || previous?.providerFailure === true,
+    ...(denied ? { predictionPermissionDenied: true as const } : {}),
     usageLimit: usageLimit ?? previous?.usageLimit
   }
 }
@@ -71,6 +80,7 @@ export function acpProviderFailed(evidence: AcpTurnFailureEvidence): boolean {
     evidence.notSignedIn ||
     evidence.modelNotSelected === true ||
     evidence.usageLimited ||
-    evidence.providerFailure
+    evidence.providerFailure ||
+    evidence.predictionPermissionDenied === true
   )
 }

@@ -1,4 +1,5 @@
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
+import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { MobileSessionItemNavigation } from '../mobile-session-item-target'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatMessage } from '../../../../src/shared/native-chat/native-chat-types'
@@ -66,6 +67,8 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     sendSurfaceId: string
     /** The structured session this chat shows, where its cards' answers go; null before it has one. */
     sessionId?: string | null
+    /** Cross-agent target staged for the next send, snapshotted when queueing offline. */
+    pickedTargetSelection?: StructuredAgentSessionTargetSelection
     getSendCompletionGeneration: () => number
     getComposerEditGeneration: () => number
     pending: MobileNativeChatPendingItem[]

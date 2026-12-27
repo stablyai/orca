@@ -13,7 +13,10 @@ import {
   nativeChatDisplaySortRank,
   orderNativeChatDisplayMessages as orderMessages
 } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-order'
-import { buildNativeChatFoldUnits } from '../../../../../../shared/native-chat/transcript/folding/native-chat-fold-units'
+import {
+  buildNativeChatFoldUnits,
+  type NativeChatFoldUnit
+} from '../../../../../../shared/native-chat/transcript/folding/native-chat-fold-units'
 import {
   nativeChatToolFoldKind,
   type NativeChatToolFoldKind
@@ -73,9 +76,14 @@ function projectFully(
       ordered: false
     }
   }
-  const held = new Map(
-    previous?.scopes.flatMap((scope) => scope.units.map((unit) => [unit.sources[0]!.id, unit]))
-  )
+  const held = new Map<string, NativeChatFoldUnit>()
+  if (previous) {
+    for (const scope of previous.scopes) {
+      for (const unit of scope.units) {
+        held.set(unit.sources[0]!.id, unit)
+      }
+    }
+  }
   const kinds = new Map<NativeChatMessage, NativeChatToolFoldKind>()
   const place = new Map<NativeChatMessage, { scope: number; unit: number }>()
   const scopes: NativeChatListScope[] = []
@@ -91,7 +99,8 @@ function projectFully(
   }
   const projectScope = (rows: readonly NativeChatMessage[]): NativeChatMessage[] => {
     const grouped = foldSubagentItems(rows)
-    for (const source of grouped) {
+    for (let index = 0; index < grouped.length; index += 1) {
+      const source = grouped[index]!
       kinds.set(source, previous?.kinds.get(source) ?? nativeChatToolFoldKind(source))
     }
     const ids = new Set(grouped.map((row) => row.id))
@@ -101,13 +110,17 @@ function projectFully(
     const agentId = rows[0] ? agentJournalItemSubagentId(rows[0]) : null
     const offset = agentId === null ? 0 : (agentRows.get(agentId) ?? 0)
     const scope = scopes.length
-    for (const [index, unit] of units.entries()) {
-      for (const source of unit.sources) {
-        place.set(source, { scope, unit: index })
+    const projected: NativeChatMessage[] = []
+    for (let index = 0; index < units.length; index += 1) {
+      const { sources, rows: unitRows } = units[index]!
+      for (let i = 0; i < sources.length; i += 1) {
+        place.set(sources[i]!, { scope, unit: index })
+      }
+      for (let i = 0; i < unitRows.length; i += 1) {
+        projected.push(unitRows[i]!)
       }
     }
     const starts = unitStarts(units)
-    const projected = units.flatMap((unit) => unit.rows)
     if (agentId !== null) {
       agentRows.set(agentId, offset + projected.length)
     }

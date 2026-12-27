@@ -25,7 +25,6 @@ import {
 } from './lark-pbbp2'
 import { pullLarkWsEndpoint } from './lark-ws-endpoint'
 
-export type { LarkWsEventHandlers } from './lark-pbbp2'
 export type LarkWsErrorInfo = {
   code?: number
   authRejected: boolean
@@ -133,7 +132,14 @@ export class LarkWsClient {
     return new Promise<boolean>((resolve) => {
       let ws: WebSocket
       try {
-        ws = new WebSocket(url, { agent: this.wsAgentFor(url) })
+        const handshakeTimeout =
+          (this.opts.handshakeTimeoutMs ?? 0) > 0 ? this.opts.handshakeTimeoutMs : 15_000
+        ws = new WebSocket(url, {
+          agent: this.wsAgentFor(url),
+          perMessageDeflate: false,
+          maxPayload: 4 * 1024 * 1024,
+          handshakeTimeout
+        })
       } catch {
         resolve(false)
         return

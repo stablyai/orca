@@ -1,50 +1,36 @@
-import { withDeviceSighting, type DeviceSightingFraming } from './device-sighting'
-import { DeviceRegistryStore } from './device-registry-store'
+import { usesLegacyE2EE, withDeviceSighting, type DeviceSightingFraming } from './device-sighting'
+import type { DeviceRegistryStore } from './device-registry-store'
+import type { DeviceSessionTokens } from './device-session-tokens'
+import type { DeviceSightingFlush } from './device-sighting-flush'
+import type { PairedDeviceNotices } from './paired-device-notices'
+import type { UnsavedDeviceChanges } from './unsaved-device-changes'
 import type { DeviceEntry } from './device-entry'
-import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
-import {
-  expiredPairingOffers,
-  hasPendingMobileOfferRequiringRotation,
-  pendingPairingOffers
-} from './pairing-offer-expiry'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
 import { sanitizeDeviceLabel } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
 import { mobileDeviceLabelSpecificity } from '../../../../../shared/remote-runtime/pairing/mobile-device-label'
 
-// Coalesce reconnect bookkeeping: each Windows save otherwise spawns synchronous ACL PowerShell twice.
-const LAST_SEEN_FLUSH_DELAY_MS = 250
-// Unpersisted, a restart would refuse and prune a signed-in row as an expired unused offer.
-const FIRST_SIGHTING_RETRY_MS = 60_000
-
-/** Device sightings: last-seen bookkeeping, persisted inline on a first sighting and coalesced after. */
-export class DeviceRegistrySightings extends DeviceRegistryStore {
+/** Device sightings: last-seen bookkeeping, written inline on a first sighting and left to the flush after. */
+export class DeviceRegistrySightings {
   /** First sightings this session, kept even when their persist failed. */
-  protected readonly seenDeviceIds = new Set<string>()
+  private readonly seen = new Set<string>()
   private readonly pendingFirstPairingNotifications = new Set<string>()
 
-  /** A paired client's offers only when `createdByDeviceId` is given; the owner's call sees every one. */
-  listPendingDevices(scope: DeviceScope, createdByDeviceId?: string): DeviceEntry[] {
-    const offers = pendingPairingOffers(this.devices, scope, this.seenDeviceIds)
-    return createdByDeviceId === undefined
-      ? offers
-      : offers.filter((offer) => offer.createdByDeviceId === createdByDeviceId)
-  }
+  constructor(
+    private readonly store: Pick<
+      DeviceRegistryStore,
+      'devices' | 'getDevice' | 'replaceRow' | 'showUnsaved'
+    >,
+    private readonly sessionTokens: Pick<DeviceSessionTokens, 'drop'>,
+    private readonly unsaved: Pick<UnsavedDeviceChanges, 'add' | 'addRetried'>,
+    private readonly flush: Pick<
+      DeviceSightingFlush,
+      'scheduleRetry' | 'scheduleSoon' | 'scheduleTimestampOnly'
+    >,
+    private readonly notices: Pick<PairedDeviceNotices, 'publish'>
+  ) {}
 
-  listExpiredPairingOffers(scope: DeviceScope): DeviceEntry[] {
-    return expiredPairingOffers(this.devices, this.seenDeviceIds).filter((d) => d.scope === scope)
-  }
-
-  hasPendingMobileOfferRequiringRotation(
-    connectionMode: MobilePairingConnectionMode,
-    hasReusablePending: boolean,
-    createdByDeviceId?: string
-  ): boolean {
-    return hasPendingMobileOfferRequiringRotation(
-      this.listPendingDevices('mobile', createdByDeviceId),
-      connectionMode,
-      hasReusablePending
-    )
+  get seenDeviceIds(): ReadonlySet<string> {
+    return this.seen
   }
 
   updateLastSeen(
@@ -53,10 +39,10 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     framing?: DeviceSightingFraming
   ): void {
     // Persist first sighting inline or rotation could delete a paired row still pending on disk.
-    this.seenDeviceIds.add(deviceId)
-    const current = this.devices.find((d) => d.deviceId === deviceId)
+    this.seen.add(deviceId)
+    const current = this.store.devices.find((d) => d.deviceId === deviceId)
     if (current && current.parentDeviceId === undefined) {
-      this.sessionTokens.delete(deviceId)
+      this.sessionTokens.drop([deviceId])
     }
     const seenAt = Date.now()
     const sight = ({ offerExpiresAt: _paired, ...device }: DeviceEntry): DeviceEntry => {
@@ -67,12 +53,14 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
       return withDeviceSighting(seen(firstSighting, seenAt, sourceClass), seenAt, framing)
     }
     try {
-      this.replaceRow(deviceId, sight)
+      this.store.replaceRow(deviceId, sight)
     } catch (error) {
       // Keep the sighting in memory so any later save writes it, and retry until one lands.
-      this.devices = this.devices.map((d) => (d.deviceId === deviceId ? sight(d) : d))
-      this.deferredRetryPending = true
-      this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS)
+      this.store.showUnsaved(
+        this.store.devices.map((d) => (d.deviceId === deviceId ? sight(d) : d))
+      )
+      this.unsaved.addRetried()
+      this.flush.scheduleRetry()
       throw error
     }
   }
@@ -85,7 +73,7 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     sourceClass?: NetworkSourceClass,
     framing?: DeviceSightingFraming
   ): DeviceEntry | null {
-    const existing = this.devices.find((d) => d.deviceId === deviceId)
+    const existing = this.store.devices.find((d) => d.deviceId === deviceId)
     if (!existing) {
       return null
     }
@@ -101,52 +89,38 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
       return this.pendingFirstPairingNotifications.delete(deviceId) ? existing : null
     }
     const seenAt = Date.now()
-    this.devices = this.devices.map((device) =>
-      device === existing
-        ? withDeviceSighting(seen(device, seenAt, sourceClass), seenAt, framing)
-        : device
+    const updated = withDeviceSighting(seen(existing, seenAt, sourceClass), seenAt, framing)
+    const metadataChanged =
+      updated.lastSourceClass !== existing.lastSourceClass ||
+      usesLegacyE2EE(updated) !== usesLegacyE2EE(existing)
+    this.store.showUnsaved(
+      this.store.devices.map((device) => (device === existing ? updated : device))
     )
-    this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS)
+    this.unsaved.add()
+    if (metadataChanged) {
+      this.flush.scheduleSoon()
+    } else {
+      this.flush.scheduleTimestampOnly(deviceId, seenAt)
+    }
     return this.pendingFirstPairingNotifications.delete(deviceId) ? existing : null
   }
 
   /** Upgrade a generic/date-based mobile label in memory and coalesce disk persistence with deferred sightings. */
   refreshMobileDeviceLabel(deviceId: string, label: unknown): boolean {
-    const current = this.getDevice(deviceId)
+    const current = this.store.getDevice(deviceId)
     const nextName = current ? upgradedMobileDeviceLabel(current, label) : null
     if (!nextName) {
       return false
     }
-    this.devices = this.devices.map((device) =>
-      device.deviceId === deviceId ? { ...device, name: nextName } : device
+    this.store.showUnsaved(
+      this.store.devices.map((device) =>
+        device.deviceId === deviceId ? { ...device, name: nextName } : device
+      )
     )
-    this.deferredRetryPending = true
-    this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS)
-    this.publishPairedDevicesChange(this.devices)
+    this.unsaved.addRetried()
+    this.flush.scheduleSoon()
+    this.notices.publish(this.store.devices)
     return true
-  }
-
-  private scheduleLastSeenFlush(delayMs: number): void {
-    if (!this.pendingLastSeenFlush) {
-      this.pendingLastSeenFlush = setTimeout(() => this.flushPendingLastSeen(), delayMs)
-      this.pendingLastSeenFlush.unref?.()
-    }
-  }
-
-  flushPendingLastSeen(): void {
-    if (!this.pendingLastSeenFlush) {
-      return
-    }
-    this.cancelPendingLastSeenFlush()
-    // Failed bookkeeping must not terminate the runtime.
-    try {
-      this.devices = this.save(this.devices)
-    } catch (error) {
-      console.error('[runtime] Failed to persist device lastSeen:', error)
-      if (this.deferredRetryPending) {
-        this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS)
-      }
-    }
   }
 }
 

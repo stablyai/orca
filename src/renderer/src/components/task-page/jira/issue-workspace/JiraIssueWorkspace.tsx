@@ -2,8 +2,7 @@ import React, { useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { hasBoundedCommentBodyText } from '@/lib/source-control/review/comments/comment-body-submit-state'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   jiraGetIssueForTarget,
   jiraUpdateIssueForTarget
@@ -14,6 +13,7 @@ import {
   type TaskSourceContext
 } from '../../../../../../shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { JiraIssueMetadataBar, JiraIssueWorkspaceHeader } from './jira-issue-workspace-chrome'
 import { JiraIssueCommentComposer, JiraIssueWorkspaceContent } from './jira-issue-workspace-content'
@@ -43,7 +43,7 @@ export default function JiraIssueWorkspace({
   sourceContext
 }: JiraIssueWorkspaceProps): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const owner = useMemo(
     () => (sourceContext ? taskSourceRuntimeTarget(sourceContext) : defaultScopeHost(settings)),
     [settings, sourceContext]
@@ -66,19 +66,19 @@ export default function JiraIssueWorkspace({
     fullIssue,
     issueLoading,
     labelsDraft,
+    labelsSource,
+    loadedRequestKeyRef,
     optimisticCommentsRef,
     pendingField,
     priorities,
     requestIdRef,
-    commentDraft,
-    commentSubmitting,
-    setCommentDraft,
-    setCommentSubmitting,
     setFullIssue,
     setLabelsDraft,
+    setLabelsSource,
     setPendingField,
     setTitleDraft,
-    titleDraft
+    titleDraft,
+    unsentComment
   } = useJiraIssueWorkspaceData({ issue, owner, requestKey })
   const displayed = fullIssue ?? issue
   const siteId = displayed?.siteId ?? undefined
@@ -88,15 +88,12 @@ export default function JiraIssueWorkspace({
     displayed?.key
   ])
   const handleSubmitComment = useJiraIssueCommentSubmission({
-    commentDraft,
-    commentSubmitting,
     displayed,
+    loadedRequestKeyRef,
     optimisticCommentsRef,
     owner,
-    requestIdRef,
-    setCommentDraft,
-    setCommentSubmitting,
-    setComments
+    setComments,
+    unsentComment
   })
   useJiraIssueMutationState({
     scope: requestKey,
@@ -106,6 +103,7 @@ export default function JiraIssueWorkspace({
     setFullIssue,
     setTitleDraft,
     setLabelsDraft,
+    setLabelsSource,
     onStatusSettled: () => displayed && void loadTransitions(displayed, requestIdRef.current),
     onCommentsChanged: () => displayed && void loadComments(displayed, requestIdRef.current)
   })
@@ -148,12 +146,8 @@ export default function JiraIssueWorkspace({
         return { ok: true }
       } catch (error) {
         const message =
-          error instanceof Error
-            ? error.message
-            : translate(
-                'auto.components.JiraIssueWorkspace.ea21952aa3',
-                'Failed to update Jira issue.'
-              )
+          readIpcErrorDetail(error) ??
+          translate('auto.components.JiraIssueWorkspace.ea21952aa3', 'Failed to update Jira issue.')
         if (field !== 'transition') {
           toast.error(message)
         }
@@ -182,7 +176,10 @@ export default function JiraIssueWorkspace({
     displayed,
     titleDraft,
     labelsDraft,
+    labelsSource,
     setTitleDraft,
+    setLabelsDraft,
+    setLabelsSource,
     mutateIssue
   })
 
@@ -251,10 +248,9 @@ export default function JiraIssueWorkspace({
             />
 
             <JiraIssueCommentComposer
-              commentDraft={commentDraft}
-              setCommentDraft={setCommentDraft}
-              commentSubmitting={commentSubmitting}
-              canSubmitComment={hasBoundedCommentBodyText(commentDraft)}
+              commentDraft={unsentComment.body}
+              setCommentDraft={unsentComment.setBody}
+              commentSubmitting={unsentComment.sending}
               handleSubmitComment={() => void handleSubmitComment()}
             />
           </div>

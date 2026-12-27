@@ -5,6 +5,7 @@ import { Button } from '../../../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { emulatorMessageText } from '@/lib/simulator/launch/emulator-error-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type CodedMessage = { message?: string; messageCode?: unknown; messageParams?: unknown }
 
@@ -83,12 +84,11 @@ export function MobileEmulatorAvailabilityDetails({
       }
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.MobileEmulatorSdkStatus.63fe73a1ea',
-              'Could not update Android SDK folder.'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.MobileEmulatorSdkStatus.63fe73a1ea',
+            'Could not update Android SDK folder.'
+          )
       )
     }
   }
@@ -98,12 +98,11 @@ export function MobileEmulatorAvailabilityDetails({
       await onSetAndroidSdkPath(null)
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.MobileEmulatorSdkStatus.63fe73a1ea',
-              'Could not update Android SDK folder.'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.MobileEmulatorSdkStatus.63fe73a1ea',
+            'Could not update Android SDK folder.'
+          )
       )
     }
   }

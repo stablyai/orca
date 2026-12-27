@@ -1,61 +1,15 @@
 import { TriangleAlert } from 'lucide-react'
-import React, { useMemo } from 'react'
+import React from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '../../../store/index'
-import type { AppState } from '../../../store/types'
-import {
-  EMPTY_CODEX_RESTART_STATUS_SUMMARY,
-  summarizeCodexRestartStatus,
-  type CodexRestartStatusSummary
-} from '../accounts/codex-restart-status-summary'
+import { selectCodexRestartStatusSummary } from '../accounts/codex-restart-status-summary'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
-function createCodexRestartStatusSelector() {
-  let prevNotices: AppState['codexRestartNoticeByPtyId'] | undefined
-  let prevTabs: AppState['tabsByWorktree'] | undefined
-  let prevPtys: AppState['ptyIdsByTabId'] | undefined
-  let prevResult: CodexRestartStatusSummary | undefined
-  return (state: AppState): CodexRestartStatusSummary => {
-    const notices = state.codexRestartNoticeByPtyId
-    if (prevNotices === notices && prevTabs === undefined && prevResult) {
-      return prevResult
-    }
-    // Short-circuit before reading hot terminal maps when no restart notices exist.
-    if (prevNotices !== notices && Object.keys(notices).length === 0) {
-      prevNotices = notices
-      prevTabs = undefined
-      prevPtys = undefined
-      prevResult = EMPTY_CODEX_RESTART_STATUS_SUMMARY
-      return prevResult
-    }
-    if (
-      prevResult &&
-      prevNotices === notices &&
-      prevTabs === state.tabsByWorktree &&
-      prevPtys === state.ptyIdsByTabId
-    ) {
-      return prevResult
-    }
-    prevNotices = notices
-    prevResult = summarizeCodexRestartStatus({
-      tabsByWorktree: state.tabsByWorktree,
-      ptyIdsByTabId: state.ptyIdsByTabId,
-      codexRestartNoticeByPtyId: notices
-    })
-    // Dismissed and scheduled notices no longer depend on tab or PTY membership.
-    const needsMembership = prevResult.staleSessionCount > 0
-    prevTabs = needsMembership ? state.tabsByWorktree : undefined
-    prevPtys = needsMembership ? state.ptyIdsByTabId : undefined
-    return prevResult
-  }
-}
-
 export function CodexRestartStatusPrompt(): React.JSX.Element | null {
   const t = useTranslate()
-  const selectStaleCodexStatus = useMemo(() => createCodexRestartStatusSelector(), [])
-  const staleCodexStatus = useAppStore(selectStaleCodexStatus)
+  const staleCodexStatus = useAppStore(selectCodexRestartStatusSummary)
   const queuePaneAccountRestarts = appStoreActions.queuePaneAccountRestarts
 
   if (staleCodexStatus.staleTabCount === 0) {

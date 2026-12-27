@@ -30,6 +30,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'fresh',
   'full',
   'full-tree',
+  'gone',
   'help',
   'if-changed',
   'inject',
@@ -50,8 +51,10 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'mobile-pairing',
   'new-window',
   'no-pairing',
+  'no-screenshot',
   'screen',
   'parent-current',
+  'pending-questions',
   'provision',
   'ready',
   'recipe-json',
@@ -88,18 +91,51 @@ export function isCliSwitchValueOn(value: string): boolean {
   return value !== 'false'
 }
 
+function flagCanTakeNextToken(token: string): boolean {
+  return !token.includes('=') && !CLI_BOOLEAN_FLAGS.has(token.slice(2))
+}
+
+/** The words the CLI reads as the command path, as its parser does: a flag that isn't boolean takes
+ *  the next word as its value, so `--bot open` names a bot while `--json open` is still `open`. */
+export function cliPositionalWords(args: readonly string[]): string[] {
+  const positional: string[] = []
+  for (let index = 0; index < args.length; index++) {
+    const word = args[index]
+    if (!word.startsWith('--')) {
+      positional.push(word)
+    } else if (
+      flagCanTakeNextToken(word) &&
+      index + 1 < args.length &&
+      !args[index + 1].startsWith('--')
+    ) {
+      index++
+    }
+  }
+  return positional
+}
+
+/** For each index, where the first word after any run of flags sits; one pass keeps long flag runs linear. */
+function wordIndexesAfterFlags(argv: readonly string[]): Uint32Array {
+  // Two extra slots: a trailing value flag looks past the end.
+  const wordIndexes = new Uint32Array(argv.length + 2)
+  for (let index = wordIndexes.length - 1; index >= 0; index -= 1) {
+    const token = argv[index]
+    wordIndexes[index] = token?.startsWith('--')
+      ? wordIndexes[index + (flagCanTakeNextToken(token) ? 2 : 1)]
+      : index
+  }
+  return wordIndexes
+}
+
 function commandPathStartsAt(
   argv: readonly string[],
+  wordIndexes: Uint32Array,
   tokenIndex: number,
   path: readonly string[]
 ): boolean {
   let cursor = tokenIndex
   for (const part of path) {
-    while (argv[cursor]?.startsWith('--')) {
-      const assignment = argv[cursor].slice(2)
-      const flag = assignment.split('=', 1)[0]
-      cursor += assignment.includes('=') || CLI_BOOLEAN_FLAGS.has(flag) ? 1 : 2
-    }
+    cursor = wordIndexes[cursor]
     if (argv[cursor] !== part) {
       return false
     }
@@ -113,8 +149,9 @@ export function findCliCommandIndex(
   commandPaths: readonly (readonly string[])[],
   knownValueFlags: readonly string[] = []
 ): number {
+  const wordIndexes = wordIndexesAfterFlags(argv)
   const startsCommandAt = (index: number): boolean =>
-    commandPaths.some((path) => commandPathStartsAt(argv, index, path))
+    commandPaths.some((path) => commandPathStartsAt(argv, wordIndexes, index, path))
 
   for (let index = 0; index < argv.length;) {
     const token = argv[index]
@@ -122,15 +159,12 @@ export function findCliCommandIndex(
       return startsCommandAt(index) ? index : -1
     }
 
-    const assignment = token.slice(2)
-    const flag = assignment.split('=', 1)[0]
     const next = argv[index + 1]
     const takesNext =
-      !assignment.includes('=') &&
-      !CLI_BOOLEAN_FLAGS.has(flag) &&
+      flagCanTakeNextToken(token) &&
       next !== undefined &&
       !next.startsWith('--') &&
-      (knownValueFlags.includes(flag) ||
+      (knownValueFlags.includes(token.slice(2)) ||
         !(startsCommandAt(index + 1) && !startsCommandAt(index + 2)))
 
     index += takesNext ? 2 : 1

@@ -42,7 +42,7 @@ export function subscribeRuntimeLayout(
   /** Each frame's stream position, a skipped frame's too: a reply may name any frame. A frame
    *  that sends the stream back for a snapshot reports none; the snapshot's position covers it. */
   onPosition?: (seq: number, isSnapshot?: boolean) => void
-): { close: () => void; resync?: (reason?: unknown) => void } {
+): { close: () => void; resync?: (reason?: unknown) => void; redraw?: () => void } {
   // Bumped whenever a stream is given up, so its late callbacks change nothing.
   let generation = 0
   let handle: { unsubscribe: () => void } | null = null
@@ -56,6 +56,8 @@ export function subscribeRuntimeLayout(
   let resyncs = 0
   /** The budget ran out: until a records frame applies cleanly, snapshots keep the backoff. */
   let storm = false
+  /** A redraw asked for before the snapshot: the one on its way may be from before the ask. */
+  let redrawsNext = false
 
   const setStatus = (status: RuntimeLayoutStreamStatus): void => {
     state = status.state
@@ -107,6 +109,16 @@ export function subscribeRuntimeLayout(
     console.warn('[workspace-layout] layout stream resubscribes:', reason)
     release()
     void open(true)
+  }
+
+  /** A fresh snapshot of what main holds; the stream is sound, so its server is not asked and no budget is spent. */
+  const redraw = (): void => {
+    if (state === 'connecting') {
+      redrawsNext = true
+    } else if (state === 'live') {
+      release()
+      void open()
+    }
   }
 
   const receive = (streamGeneration: number, value: unknown): void => {
@@ -179,10 +191,14 @@ export function subscribeRuntimeLayout(
       return
     }
     onFrame(frame)
+    if (redrawsNext) {
+      redraw()
+    }
   }
 
   const open = async (refresh = false): Promise<void> => {
     const streamGeneration = ++generation
+    redrawsNext = false
     setStatus({ state: 'connecting' })
     const subscribeParams = refresh && params.environmentId ? { ...params, refresh: true } : params
     try {
@@ -216,6 +232,7 @@ export function subscribeRuntimeLayout(
       if (state === 'connecting' || state === 'live') {
         resync(generation, reason)
       }
-    }
+    },
+    redraw
   }
 }

@@ -1,6 +1,9 @@
 import type { CodexHookPassEffects } from './codex-hook-install-effects'
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
-import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  hooksJsonErrorStatus,
+  readHooksJsonWithRaw
+} from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
 import { upsertHookTrustEntries } from '../../trust/toml/config-toml-trust'
 import {
@@ -13,30 +16,32 @@ import { removeStaleRuntimeHookTrustEntries } from '../../trust/hooks/codex-hook
 import { getRuntimeHooksWithSystemUserHooks } from '../../trust/hooks/codex-hook-user-mirroring'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
+  invalidateCodexRuntimeHookTrustProvenance,
   promoteCodexRuntimeHookApprovalsToSystem,
   snapshotCodexRuntimeHookTrustProvenance
 } from '../../trust/hooks/hook-trust-promotion'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** A user-hook refresh pass's file effects, up to legacy cleanup; runs on the Codex trust worker. */
 export function writeCodexRuntimeUserHookRefreshEffects(
-  runtimeHomePath: string
+  runtimeHomePath: string,
+  launchPromotion?: boolean
 ): CodexHookPassEffects {
   const configPath = getConfigPath(runtimeHomePath)
   // Save in-Orca approvals before rewriting the runtime positions they are keyed against.
-  let complete = promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
-  const config = readHooksJson(configPath)
+  let complete = launchPromotion ?? promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
+  const { config, unparsable } = readHooksJsonWithRaw(configPath)
   if (!config) {
     // Malformed runtime hooks must not prevent legacy cleanup during disabled launch prep.
     return {
       kind: 'status',
       cleanupFirst: true,
-      status: {
-        agent: 'codex',
-        state: 'error',
+      status: hooksJsonErrorStatus(
+        'codex',
         configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Codex hooks.json'
-      }
+        'Could not parse Codex hooks.json',
+        unparsable
+      )
     }
   }
 
@@ -55,17 +60,20 @@ export function writeCodexRuntimeUserHookRefreshEffects(
     }
   }
   config.hooks = hookPlan.hooks
-  writeCodexHooksJson(configPath, hookPlan.hooks)
+  invalidateCodexRuntimeHookTrustProvenance(runtimeHomePath)
+  writeCodexHooksJson(configPath, hookPlan.hooks, { managedHome: true })
 
   try {
     const tomlPath = getCodexConfigTomlPath(runtimeHomePath)
     // The enabled state goes in the first write so an interrupted pass never leaves a disable enabled.
     const trustEntries = hookPlan.trustEntries.map(({ entry, enabled }) => ({ ...entry, enabled }))
-    const mirrored = syncSystemConfigIntoManagedCodexHome({
-      runtimeHomePath,
-      systemHomePath: getSystemCodexHomePath()
-    })
-    complete = mirrored && complete
+    if (launchPromotion === undefined) {
+      const mirrored = syncSystemConfigIntoManagedCodexHome({
+        runtimeHomePath,
+        systemHomePath: getSystemCodexHomePath()
+      })
+      complete = mirrored && complete
+    }
     // Write current user hashes before stale cleanup removes managed trust with status hooks unavailable.
     upsertHookTrustEntries(tomlPath, trustEntries)
     removeStaleRuntimeHookTrustEntries(tomlPath, configPath, trustEntries)
@@ -77,7 +85,7 @@ export function writeCodexRuntimeUserHookRefreshEffects(
         state: 'error',
         configPath,
         managedHooksPresent: false,
-        detail: `User hooks refreshed but trust entries could not be written: ${error instanceof Error ? error.message : String(error)}. Run /hooks in Codex to approve.`
+        detail: `User hooks refreshed but trust entries could not be written: ${errorMessage(error)}. Run /hooks in Codex to approve.`
       }
     }
   }

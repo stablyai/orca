@@ -15,12 +15,15 @@ import { MobileSvgPreview } from './documents/MobileSvgPreview'
 import {
   MobileLoadErrorState,
   MobileOfflineState,
-  MobileStateView
+  MobileStateView,
+  type MobileStateAction
 } from '../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
+import { useMobileMarkdownPreviewLinks } from '../markdown/mobile-markdown-preview-file-links'
+import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
 import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
 import {
   refreshTerminalArtifactSourceAfterGrantFailure,
@@ -30,6 +33,7 @@ import {
 type Props = {
   preview: MobileFilePreviewResult
   client?: MobileFilePreviewRpcSender | null
+  connected: boolean
   worktreeId?: string
   relativePath: string
   title: string
@@ -47,6 +51,8 @@ type Props = {
   onOpenFileFailed: (message: string) => void
   /** Null where the only retry is a re-dial this document cannot make. */
   onRetry: (() => void) | null
+  /** Action offered instead of Retry when inline preview is unsupported (e.g. Share). */
+  unavailableAction?: MobileStateAction | null
   onTerminalArtifactSourceRefreshed?: (source: MobileTerminalArtifactPreviewSource) => void
 }
 
@@ -65,6 +71,12 @@ export function MobileFilePreviewBody({
     pushPreviewRoute: router.push,
     onOpenFailed: onOpenFileFailed
   })
+  const markdownLinks = useMobileMarkdownPreviewLinks(
+    options.client,
+    linkParams,
+    options.connected,
+    preview.status === 'ready' && preview.kind === 'markdown' ? preview.content : ''
+  )
   if (preview.status === 'loading') {
     return <MobileStateView loading title={preview.message} />
   }
@@ -72,7 +84,13 @@ export function MobileFilePreviewBody({
     return <MobileOfflineState onReconnect={options.onRetry} />
   }
   if (preview.status === 'error') {
-    return <MobileLoadErrorState error={preview.message} onRetry={options.onRetry} />
+    return (
+      <MobileLoadErrorState
+        error={preview.message}
+        onRetry={options.onRetry}
+        action={preview.unavailable ? options.unavailableAction : undefined}
+      />
+    )
   }
   if (preview.status === 'empty') {
     return options.editable ? (
@@ -87,6 +105,7 @@ export function MobileFilePreviewBody({
       <MobileFileMediaPreview
         media={preview.media}
         client={activeClient}
+        connected={options.connected}
         title={options.title}
         refreshTerminalArtifactSource={
           activeClient
@@ -124,17 +143,20 @@ export function MobileFilePreviewBody({
     return options.editable ? (
       <EditablePreviewSource {...options} />
     ) : (
-      <MobileFileMarkdownPreview
-        mode={options.previewMode}
-        relativePath={options.relativePath}
-        client={options.client}
-        worktreeId={options.worktreeId}
-        content={preview.content}
-        truncated={preview.truncated}
-        byteLength={preview.byteLength}
-        initialLine={options.lineColumn?.line}
-        onOpenFile={openFile}
-      />
+      <MobileMarkdownLinksContext value={markdownLinks}>
+        <MobileFileMarkdownPreview
+          mode={options.previewMode}
+          relativePath={options.relativePath}
+          client={options.client}
+          connected={options.connected}
+          worktreeId={options.worktreeId}
+          content={preview.content}
+          truncated={preview.truncated}
+          byteLength={preview.byteLength}
+          initialLine={options.lineColumn?.line}
+          onOpenFile={openFile}
+        />
+      </MobileMarkdownLinksContext>
     )
   }
   if ((preview.kind === 'svg' || preview.kind === 'html') && !preview.truncated) {

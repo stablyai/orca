@@ -7,7 +7,7 @@ import {
   type PluginDeclarativeStoredValue
 } from '../../../../../../shared/plugins/declarative/plugin-declarative-messages'
 import type { PluginPanelStateSnapshot } from '../../../../../../shared/plugins/declarative/plugin-declarative-panel-state'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createPluginDeclarativeRetainedMemory } from './plugin-declarative-retained-memory'
 
 type SendToGuest = (event: string, payload: unknown) => void
@@ -43,7 +43,7 @@ export function usePluginDeclarativeState(options: {
 }): { onGuestEvent: (event: string, payload: unknown) => void } {
   const { panelId, sessionToken, visible, sendToGuest } = options
   const hotReload = options.hotReload === true
-  const workspace = useAppStore((state) => state.activeWorktreeId)
+  const workspace = useAppStoreKey('activeWorktreeId')
   const [retained] = useState(createPluginDeclarativeRetainedMemory)
   // The document already seeded: a workspace re-hydrate must not roll its memory atoms back.
   const seededRef = useRef<string | null>(null)

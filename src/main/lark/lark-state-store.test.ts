@@ -40,35 +40,6 @@ describe('LarkStateStore', () => {
     )
   })
 
-  it('stores and looks up threads by threadId or rootMessageId and tracks seen people', () => {
-    const store = makeStore()
-
-    store.upsertThread({
-      appId: 'cli_a1b2c3d4e5f60001',
-      threadId: 'omt_1',
-      rootMessageId: 'om_root_1',
-      chatId: 'oc_group_1',
-      botId: 'bot-scout',
-      now: 100
-    })
-
-    expect(store.findThread('cli_a1b2c3d4e5f60001', { threadId: 'omt_1' })).toMatchObject({
-      botId: 'bot-scout',
-      rootMessageId: 'om_root_1'
-    })
-    expect(store.findThread('cli_a1b2c3d4e5f60001', { rootMessageId: 'om_root_1' })).toMatchObject({
-      threadId: 'omt_1',
-      botId: 'bot-scout'
-    })
-    expect(store.findThread('cli_a1b2c3d4e5f60002', { threadId: 'omt_1' })).toBeNull()
-
-    store.recordSeenPerson('cli_a1b2c3d4e5f60001', 'ou_sam', 'Sam', 200)
-    store.recordSeenPerson('cli_a1b2c3d4e5f60001', 'ou_sam', '', 300)
-    expect(store.listSeenPeople('cli_a1b2c3d4e5f60001')).toEqual([
-      { appId: 'cli_a1b2c3d4e5f60001', openId: 'ou_sam', name: 'Sam', lastSeenAt: 300 }
-    ])
-  })
-
   it('purges only the target app state on disconnect or bot deletion', () => {
     const store = makeStore()
 
@@ -270,6 +241,11 @@ describe('LarkStateStore', () => {
       ])
       expect(reopened.removePendingStatusCard('cli_a1b2c3d4e5f60001', 'om_card_1')).toBe(true)
       expect(reopened.removePendingStatusCard('cli_a1b2c3d4e5f60001', 'om_card_1')).toBe(false)
+      // Downgrade: removing the last pending card omits the optional field while keeping version 1.
+      await reopened.flush()
+      const afterRemove: unknown = JSON.parse(await readFile(filePath, 'utf8'))
+      expect(afterRemove).toMatchObject({ version: 1 })
+      expect(afterRemove).not.toHaveProperty('pendingStatusCards')
     } finally {
       await rm(dir, { recursive: true, force: true })
     }

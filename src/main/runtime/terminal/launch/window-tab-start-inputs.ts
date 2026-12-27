@@ -1,4 +1,4 @@
-// Layout-owner build: a window tab's agent launch and startup draft, run by main as its pane would.
+// A window tab's agent launch and startup draft, run by main as its pane would.
 import {
   beginPaneAgentLaunch,
   endPaneAgentLaunch,
@@ -21,10 +21,13 @@ import type {
   CommandOf,
   LayoutApplyReply
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { readLaunchSessionOptions } from '../../../../shared/agent-launch/startup/launch-session-options'
 import type {
   WindowTabCreateRefusal,
   WindowTabCreateReply
 } from '../../../../shared/rpc-contract/terminal/window-tab-start-params'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { toError } from '#shared/errors/to-error'
 
 export type WindowTabStartInputs = {
   /** The pane's own `agent.launch` request, as its pty:spawn carries it. */
@@ -81,7 +84,7 @@ export async function windowTabCreateReply(
     if (error instanceof WindowTabCreateRefusedError) {
       return { refused: error.code }
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     if (message === 'host_not_owned') {
       throw error
     }
@@ -92,6 +95,8 @@ export async function windowTabCreateReply(
 type StartInputParams = {
   telemetry?: TerminalCreateOptions['telemetry']
   agentLaunch?: unknown
+  command?: string
+  launchSessionOptions?: unknown
   startupAgent?: TuiAgent
   agentArgs?: string | null
   launchPreferences?: TerminalCreateOptions['launchPreferences']
@@ -100,6 +105,17 @@ type StartInputParams = {
   draftPaste?: { agent: TuiAgent; content: string }
   initialAgentStatus?: { agent: TuiAgent; prompt: string }
   windowTabCreate?: CommandOf<'createTerminalTab'>
+}
+
+function windowCommandSessionOptions(
+  params: StartInputParams
+): Pick<TerminalCreateOptions, 'appliedSessionOptions'> {
+  // Only a command the window built applies them; a planned launch names its own.
+  const values =
+    params.command && params.agentLaunch === undefined
+      ? readLaunchSessionOptions(params.launchSessionOptions)
+      : undefined
+  return values ? { appliedSessionOptions: values } : {}
 }
 
 /** The window tab's start inputs from its `terminal.create` params, as main's create reads them. */
@@ -114,11 +130,13 @@ export function windowTabStartOptions(
   | 'startupPrompt'
   | 'startupPromptDelivery'
   | 'startupPromptCarry'
+  | 'appliedSessionOptions'
 > &
   WindowTabStartInputs {
   return {
     ...(params.telemetry ? { telemetry: params.telemetry } : {}),
     ...(params.agentLaunch !== undefined ? { agentLaunch: params.agentLaunch } : {}),
+    ...windowCommandSessionOptions(params),
     ...(params.startupAgent ? { startupAgent: params.startupAgent } : {}),
     ...(params.agentArgs !== undefined ? { agentArgs: params.agentArgs } : {}),
     ...(params.launchPreferences ? { launchPreferences: params.launchPreferences } : {}),
@@ -198,6 +216,7 @@ async function startPaneAgentLaunch(
     command: _command,
     launchConfig: _config,
     launchAgent: _agent,
+    appliedSessionOptions: _applied,
     startupCommandDelivery: _delivery,
     telemetry: _telemetry,
     env,
@@ -295,8 +314,4 @@ function refusedUntracked(
   })
   const thrown = new Error(AGENT_LAUNCH_PANE_REFUSED_CODE)
   return { thrown, shown: thrown }
-}
-
-function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

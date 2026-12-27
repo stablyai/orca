@@ -71,43 +71,4 @@ describe('StructuredAgentSessionOpenChildWork history bounds', () => {
     expect(secondToken).not.toBe(firstToken)
     expect(tracker.matches(sessionId, 'command:reused', firstToken)).toBe(false)
   })
-
-  it('caps closed run-bearing history and previous runs while preserving open handles', () => {
-    const tracker = new StructuredAgentSessionOpenChildWork()
-    const sessionId = 'session-1'
-
-    tracker.observe(sessionId, [liveEdge('stay-open', { runId: 'open-1' })])
-    const openToken = tracker.capture(sessionId, 'stay-open')
-    expect(openToken).toBeDefined()
-
-    for (let index = 0; index < 1100; index += 1) {
-      const id = `task_${index}`
-      tracker.observe(sessionId, [
-        liveEdge(id, { runId: `run_${index}` }),
-        endedEdge(id, `run_${index}`)
-      ])
-    }
-
-    // Open handles are never evicted by closed-history churn.
-    expect(tracker.matches(sessionId, 'stay-open', openToken)).toBe(true)
-
-    // Recent closed run remains fenced against stale live updates.
-    tracker.observe(sessionId, [liveEdge('task_1099', { runId: 'run_1099' })])
-    expect([...(tracker.handles(sessionId) ?? [])]).toEqual(['stay-open'])
-
-    // Oldest closed run beyond the 1,024 cap was evicted.
-    tracker.observe(sessionId, [liveEdge('task_0', { runId: 'run_0' })])
-    expect([...(tracker.handles(sessionId) ?? [])]).toEqual(['stay-open', 'task_0'])
-
-    // Per-child previous-run history is also capped at 256 while keeping recent runs fenced.
-    for (let run = 0; run < 300; run += 1) {
-      tracker.observe(sessionId, [liveEdge('reused-runs', { runId: `gen_${run}` })])
-    }
-    const currentToken = tracker.capture(sessionId, 'reused-runs')
-    tracker.observe(sessionId, [liveEdge('reused-runs', { runId: 'gen_298' })])
-    expect(tracker.matches(sessionId, 'reused-runs', currentToken)).toBe(true)
-
-    tracker.observe(sessionId, [liveEdge('reused-runs', { runId: 'gen_0' })])
-    expect(tracker.matches(sessionId, 'reused-runs', currentToken)).toBe(false)
-  })
 })

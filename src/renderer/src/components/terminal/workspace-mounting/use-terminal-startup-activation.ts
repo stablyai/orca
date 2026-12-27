@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldSeedDefaultSurface } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { isTerminalWorkspaceEmptiedOnPurpose } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { gateWorktreeAgentActivation } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { createWorkspaceTerminalHostAuthoritySelector } from '@/lib/workspace/ownership/workspace-terminal-host-authority'
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
-import { isBotPage } from '../../bots/bot-workspace'
+import { isBotPage } from '@/lib/bots/workspaces/bot-workspace'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { createInitialTerminalThroughLayoutOwner } from '@/store/terminals/tabs/creation/terminal-tab-create-through-layout-owner'
 import type { TerminalColdActivationController } from './terminal-cold-activation'
@@ -37,9 +38,10 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     [activeWorktreeId]
   )
   const activeWorktreeHostAuthority = useAppStore(hostAuthoritySelector)
-  const activeWorktreeCreationPending = useAppStore(
-    (state) =>
-      findPendingWorktreeCreationId(state.pendingWorktreeCreations, activeWorktreeId) !== null
+  const activeWorktreeCreationPending = useAppStoreKey(
+    'pendingWorktreeCreations',
+    (pendingWorktreeCreations) =>
+      findPendingWorktreeCreationId(pendingWorktreeCreations, activeWorktreeId) !== null
   )
 
   useEffect(() => {

@@ -1,11 +1,9 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import process from 'node:process'
 import ts from 'typescript-api'
 import { pathToFileURL } from 'node:url'
 import {
-  parseCountBaseline,
-  parseCountNotes,
+  countPerFile,
+  isProductTypeScriptPath,
   readTrackedSources,
   runCountRatchet
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
@@ -30,16 +28,6 @@ const WHOLE_READERS = new Set([
   'Object.entries',
   'Object.values'
 ])
-
-export function isScannedPath(rel) {
-  return (
-    /\.(ts|tsx)$/.test(rel) &&
-    !/\.(test|spec)\.tsx?$/.test(rel) &&
-    !/(?:^|[/.-])(?:test-fixture|test-support|test-harness|fixtures?)(?:[/.-]|$)|__fixtures__/.test(
-      rel
-    )
-  )
-}
 
 /** `a.b`, `a?.b`, `(a)`, `a!`, `a as T`, `a ?? b` (its left side) all read `a`. */
 function unwrap(node) {
@@ -203,31 +191,14 @@ export function countRawTabListReads(sourceText, fileName = 'file.ts') {
 }
 
 export function collectRawTabListReadCounts(root = process.cwd()) {
-  const counts = new Map()
-  for (const [rel, source] of readTrackedSources(root, SCAN_ROOTS, isScannedPath)) {
-    const count = countRawTabListReads(source, rel)
-    if (count > 0) {
-      counts.set(rel, count)
-    }
-  }
-  return counts
-}
-
-/** Every allowed file says why it reads the whole workspace. */
-export function unexplainedRows(text) {
-  const notes = parseCountNotes(text)
-  return [...parseCountBaseline(text).keys()].filter((file) => !notes.has(file))
+  return countPerFile(
+    readTrackedSources(root, SCAN_ROOTS, isProductTypeScriptPath),
+    countRawTabListReads
+  )
 }
 
 export function main(root = process.cwd(), arg = undefined) {
-  const baselineFile = path.join(root, BASELINE_PATH)
-  const unexplained = fs.existsSync(baselineFile)
-    ? unexplainedRows(fs.readFileSync(baselineFile, 'utf8'))
-    : []
-  for (const file of unexplained) {
-    console.error(`${BASELINE_PATH}: ${file} has no '# why'. ${FIX}.`)
-  }
-  const status = runCountRatchet(
+  return runCountRatchet(
     {
       name: 'raw-tab-list-read',
       baselinePath: BASELINE_PATH,
@@ -241,12 +212,12 @@ export function main(root = process.cwd(), arg = undefined) {
       ],
       collect: collectRawTabListReadCounts,
       unit: 'raw tab list read(s)',
+      requireWhy: FIX,
       fix: [`${FIX}.`]
     },
     root,
     arg
   )
-  return unexplained.length > 0 && arg !== '--prune' ? 1 : status
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

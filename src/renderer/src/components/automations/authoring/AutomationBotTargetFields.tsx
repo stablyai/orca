@@ -1,3 +1,5 @@
+import { botTargetError } from './automation-validation'
+import { useFieldError } from '@/components/ui/field-error'
 import { useId } from 'react'
 import { MessageSquare } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -23,6 +25,7 @@ import {
 import { botTargetChatTitle } from './automation-bot-runs-in-chat'
 
 type AutomationBotTargetFieldsProps = {
+  attempted?: boolean
   target: AutomationBotTarget
   bot: Pick<Bot, 'name' | 'slack' | 'linear'> | null
   /** Only Slack, GitHub or Linear events start it, so each run has a thread to answer in. */
@@ -38,6 +41,7 @@ const RUNS_IN_SAVED_CHAT = 'saved-chat'
 
 /** Where a bot automation's runs happen and where their results go. */
 export function AutomationBotTargetFields({
+  attempted,
   target,
   bot,
   hasEventThread,
@@ -51,6 +55,7 @@ export function AutomationBotTargetFields({
   const chatLabel = t('automations.botTarget.chat', "{{name}}'s Chat", { name: botName })
   const choice = botResultsToChoice(target.resultsTo)
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
+  const placeField = useFieldError(attempted ? botTargetError(target) : null)
   const reactId = useId()
   const runsInLabel = t('automations.botTarget.runsIn', 'Runs in')
   const resultsToLabel = t('automations.botTarget.resultsTo', 'Send results to')
@@ -135,6 +140,10 @@ export function AutomationBotTargetFields({
                     'A Linear issue (connect Linear first)'
                   )}
             </SelectItem>
+            {/* CLI-saved --results-to owner; offered only once saved, with no new desktop picker. */}
+            {target.resultsTo === 'owner' ? (
+              <SelectItem value="owner">{botResultsPlace('owner')}</SelectItem>
+            ) : null}
             <SelectItem value="none">
               {t('automations.botTarget.resultsToNone', 'Nowhere')}
             </SelectItem>
@@ -142,6 +151,7 @@ export function AutomationBotTargetFields({
         </Select>
         {posted ? (
           <Input
+            {...placeField.props}
             value={botResultsPlace(posted)}
             placeholder={
               choice === 'channel'
@@ -161,6 +171,7 @@ export function AutomationBotTargetFields({
             }
           />
         ) : null}
+        {placeField.hint}
         {/* A run in the Chat itself already left its result there for the bot. */}
         {choice === 'chat' && target.runsIn === 'new' ? (
           <div className="mt-1 flex items-start justify-between gap-3">

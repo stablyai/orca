@@ -9,12 +9,14 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isWorktreeCardStyleInSettings,
   selectDrawsNewWorktreeCards
 } from '@/store/appearance/worktree-card-style'
 import { getWorktreeCardStyleEntry } from './appearance-worktree-card-style-search'
 import { USAGE_PERCENTAGE_DISPLAY_SETTING_ID } from './appearance-usage-percentage-search'
+import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
 import { getAppIconEntries } from './appearance-app-icon-search'
 import {
   getCodeEditorThemeEntries,
@@ -51,7 +53,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
-} from '../host-scope/settings-host-scope'
+} from '@/runtime/hosts/selection/settings-host-scope'
 import { appStoreActions } from '@/store/actions'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 
@@ -63,6 +65,7 @@ type AppearancePaneProps = {
   terminalFontSuggestions: string[]
   onRequestFontSuggestions?: () => void
   systemPrefersDark: boolean
+  sidebarAppearanceInSettings: boolean
   terminalConfigImport: UseTerminalConfigImportReturn
   warpThemes: UseWarpThemeImportReturn
   hostScope?: SettingsHostScope
@@ -76,13 +79,14 @@ export function AppearancePane({
   terminalFontSuggestions,
   onRequestFontSuggestions,
   systemPrefersDark,
+  sidebarAppearanceInSettings,
   terminalConfigImport,
   warpThemes,
   hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: AppearancePaneProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
-  const appearanceAccordionDeepLink = useAppStore((state) => state.appearanceAccordionDeepLink)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const appearanceAccordionDeepLink = useAppStoreKey('appearanceAccordionDeepLink')
   const clearAppearanceAccordionDeepLink = appStoreActions.clearAppearanceAccordionDeepLink
   const isWebClient = isWebClientLocation()
   // Web clients have no local system tray; require desktop Electron.
@@ -95,6 +99,9 @@ export function AppearancePane({
   const workspaceCardLayoutEntry = drawsNewWorktreeCards ? undefined : getWorkspaceCardLayoutEntry()
   const worktreeCardStyleEntry = isWorktreeCardStyleInSettings(settings)
     ? getWorktreeCardStyleEntry()
+    : undefined
+  const leftSidebarAppearanceEntry = sidebarAppearanceInSettings
+    ? getLeftSidebarAppearanceEntry()
     : undefined
   const hasPluginIconThemes = usePluginIconThemeStore((state) => state.entries.length > 0)
 
@@ -152,7 +159,8 @@ export function AppearancePane({
     ...getSidebarEntries(),
     ...getLayoutEntries(),
     ...(tilingWindowModeEntry ? [tilingWindowModeEntry] : []),
-    getLeftSidebarAppearanceEntry(),
+    ...(leftSidebarAppearanceEntry ? [leftSidebarAppearanceEntry] : []),
+    getAppRailSearchEntry(),
     ...(worktreeCardStyleEntry ? [worktreeCardStyleEntry] : []),
     ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : [])
   ]
@@ -207,6 +215,7 @@ export function AppearancePane({
             settings={settings}
             updateSettings={updateSettings}
             tilingWindowModeEntry={tilingWindowModeEntry}
+            leftSidebarAppearanceEntry={leftSidebarAppearanceEntry}
             worktreeCardStyleEntry={worktreeCardStyleEntry}
             workspaceCardLayoutEntry={workspaceCardLayoutEntry}
             forceVisiblePrimary={windowLabelMatches}
@@ -221,7 +230,7 @@ export function AppearancePane({
             title={t('auto.components.settings.AppearancePane.907888cd09', 'App icon')}
             description={t(
               'auto.components.settings.AppearancePane.0cd9b8228f',
-              'Choose the app icon shown in the Dock and window switcher.'
+              'Appears in the Dock and window switcher.'
             )}
             keywords={getAppIconEntries().flatMap((entry) => [
               entry.title,

@@ -7,7 +7,6 @@ import type {
   BrowserSessionProfile,
   BrowserSessionProfileSource
 } from '../workspaces/browser-workspace-types'
-import type { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../remote-runtime/session-graph/runtime-session-contracts'
 import type {
   BrowserScreencastAgentCursorResult,
   BrowserScreencastClipboardWriteResult,
@@ -31,20 +30,10 @@ import type {
 export type {
   BrowserFileChooserAnswerResult,
   BrowserFileChooserRequest,
-  BrowserScreencastAgentCursorResult,
-  BrowserScreencastClipboardWriteResult,
-  BrowserScreencastContextMenuResult,
-  BrowserScreencastDialogClosedResult,
   BrowserScreencastDialogResult,
   BrowserScreencastDownloadResult,
   BrowserScreencastDriverResult,
-  BrowserScreencastEndResult,
-  BrowserScreencastErrorResult,
-  BrowserScreencastFileChooserResult,
-  BrowserScreencastPagePromptClosedResult,
-  BrowserScreencastPagePromptResult,
   BrowserScreencastPointer,
-  BrowserScreencastPointerResult,
   BrowserScreencastPrintResult,
   BrowserScreencastViewportUpdatedResult,
   BrowserScreencastViewportUpdateFailedResult
@@ -53,7 +42,7 @@ export type {
 export type BrowserSnapshotRef = { ref: string; role: string; name: string }
 
 // agent-browser's `snapshot --delta` answer; `full` carries the tree, the others change the last one.
-export type BrowserSnapshotDelta =
+type BrowserSnapshotDelta =
   | { kind: 'full'; revision: number; tree: string }
   | { kind: 'unchanged'; revision: number; baseRevision: number }
   | {
@@ -66,6 +55,16 @@ export type BrowserSnapshotDelta =
 /** A passkey (WebAuthn) request the page is waiting on; Orca's browser has no UI to complete it. */
 export type BrowserPasskeyRequest = { origin: string }
 
+export type BrowserAuthNoticeKind = 'http-auth-error' | 'sign-in-page' | 'not-found-sign-in-prompt'
+
+export type BrowserAuthNotice = {
+  kind: BrowserAuthNoticeKind
+  httpStatus?: number
+  profileId: string
+  profileLabel: string
+  importedFrom?: string
+}
+
 export type BrowserSnapshotResult = {
   browserPageId: string
   snapshot: string | BrowserSnapshotDelta
@@ -73,6 +72,8 @@ export type BrowserSnapshotResult = {
   refs: BrowserSnapshotRef[]
   url: string
   title: string
+  httpStatus?: number
+  authNotice?: BrowserAuthNotice
   passkeyRequest?: BrowserPasskeyRequest
 }
 
@@ -81,6 +82,10 @@ export type BrowserActionEffects = {
   /** Set only when the action changed them. */
   url?: string
   title?: string
+  /** Set when the settled page has an HTTP error status (>= 400). */
+  httpStatus?: number
+  /** Set when a settled navigation looks like a sign-in wall or auth-gated error. */
+  authNotice?: BrowserAuthNotice
   /** A navigation was still loading at the settle cap, so no page changes are listed. */
   loading?: boolean
   loadError?: string
@@ -173,6 +178,8 @@ export type BrowserTabInfo = {
   url: string
   title: string
   active: boolean
+  /** Main-frame committed HTTP status code when live and > 0; absent for non-HTTP or unloaded tabs. */
+  httpStatus?: number
   loadError?: BrowserLoadError | null
   certificateFailure?: BrowserCertificateFailure | null
   worktreeId?: string | null
@@ -217,11 +224,14 @@ export type BrowserTabProfileCloneResult = {
 
 export type BrowserProfileListResult = {
   profiles: BrowserSessionProfile[]
+  /** Configured default profile for new tabs (`null` = built-in `'default'`). Older runtimes omit it. */
+  defaultProfileId?: string | null
   executorRuntimeId?: string
 }
 export type BrowserProfileCreateResult = { profile: BrowserSessionProfile | null }
 export type BrowserProfileDeleteResult = { deleted: boolean; profileId: string }
-export type BrowserDetectedProfileInfo = { name: string; directory: string; account?: string }
+export type { BrowserProfileSetDefaultResult } from '../workspaces/browser-workspace-types'
+type BrowserDetectedProfileInfo = { name: string; directory: string; account?: string }
 
 export type BrowserDetectedInfo = {
   family: BrowserSessionProfileSource['browserFamily']
@@ -261,7 +271,7 @@ export type BrowserCookie = {
 }
 
 export type BrowserCookieGetResult = { cookies: BrowserCookie[] }
-export type BrowserCookieSetResult = { success: boolean }
+export type BrowserCookieSetResult = { set: boolean }
 export type BrowserCookieDeleteResult = { deleted: boolean }
 
 export type BrowserViewportResult = {
@@ -318,24 +328,3 @@ export type BrowserTabCreateResult = {
   /** Layout owner: the frame that shows the created tab; older hosts omit it. */
   frameSeq?: number
 }
-
-export type BrowserErrorCode =
-  | typeof BROWSER_UNAVAILABLE_ERROR_CODE
-  | 'browser_command_unavailable'
-  | 'browser_profile_unavailable'
-  | 'browser_screencast_unavailable'
-  | 'browser_certificate_trust_unavailable'
-  | 'browser_no_tab'
-  | 'browser_tab_not_found'
-  | 'browser_tab_closed'
-  | 'browser_tab_changed'
-  | 'browser_owner_unavailable'
-  | 'browser_stale_ref'
-  | 'browser_ref_not_found'
-  | 'browser_navigation_failed'
-  | 'browser_element_not_interactable'
-  | 'browser_eval_error'
-  | 'browser_cdp_error'
-  | 'browser_debugger_detached'
-  | 'browser_timeout'
-  | 'browser_error'

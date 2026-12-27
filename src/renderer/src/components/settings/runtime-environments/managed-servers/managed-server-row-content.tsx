@@ -1,5 +1,8 @@
 import { ArrowUpCircle, RefreshCw, RotateCcw, ServerOff, Trash2, Wrench } from 'lucide-react'
-import type { OrcadManagedRuntimeStatus } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import {
+  orcadManagedStatusOffersUpdate,
+  type OrcadManagedRuntimeStatus
+} from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
@@ -11,7 +14,8 @@ import {
   migrationPhaseLabel,
   recoveryLabel,
   terminalCensusLabel
-} from './managed-server-copy'
+} from '@/runtime/hosts/updates/managed-server-copy'
+import { useServerUnsavedTextsLabel } from '../../../sidebar/host-lifecycle/use-server-unsaved-texts-label'
 import type { ManagedServerLifecycle } from './use-managed-server-lifecycle'
 
 // Unloaded status means unknown; only loaded evidence can claim Not running.
@@ -86,7 +90,7 @@ export function ManagedServerDetailLines({
             </p>
           ) : null}
           {status.deferredUpdate ? (
-            <p>
+            <p className="wrap-anywhere">
               {t(
                 'auto.components.settings.managedServers.row.deferredVersion',
                 'Update to {{version}} deferred.',
@@ -101,11 +105,25 @@ export function ManagedServerDetailLines({
   )
 }
 
-// Updates stay in the row menu; only recovery takes the row's action slot.
+// Recovery takes the row's primary slot ahead of Connect/Retry.
 export function managedServerHasPrimaryAction(lifecycle: ManagedServerLifecycle): boolean {
   const { recovery } = lifecycle
   return (
     recovery !== null && (recovery.operation === 'decommission' || !lifecycle.confirmingRestore)
+  )
+}
+
+// The updates dialog offers the same Update through orcadManagedStatusOffersUpdate.
+export function managedServerHasUpdateAction(lifecycle: ManagedServerLifecycle): boolean {
+  const { status, statusError } = lifecycle
+  return (
+    statusError === null &&
+    status !== null &&
+    !lifecycle.confirmingForceUpdate &&
+    !lifecycle.confirmingStop &&
+    !lifecycle.confirmingForget &&
+    !lifecycle.confirmingRestore &&
+    orcadManagedStatusOffersUpdate(status)
   )
 }
 
@@ -137,12 +155,37 @@ export function ManagedServerPrimaryAction({
   )
 }
 
+export function ManagedServerUpdateAction({
+  lifecycle
+}: {
+  lifecycle: ManagedServerLifecycle
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const { busy, run } = lifecycle
+  if (!managedServerHasUpdateAction(lifecycle)) {
+    return null
+  }
+  return (
+    <Button
+      type="button"
+      size="xs"
+      variant="ghost"
+      disabled={busy !== null}
+      onClick={() => void run('update')}
+    >
+      {busy === 'update' || busy === 'forceUpdate' ? <LoadingSpinner className="size-3" /> : null}
+      {t('auto.components.settings.RuntimeEnvironmentsPane.updateServer', 'Update')}
+    </Button>
+  )
+}
+
 export function ConfirmStrip({
   message,
   confirmLabel,
   keepLabel,
   disabled,
   tone = 'destructive',
+  removedServerId,
   onConfirm,
   onKeep
 }: {
@@ -151,12 +194,16 @@ export function ConfirmStrip({
   keepLabel: string
   disabled: boolean
   tone?: 'destructive' | 'default'
+  /** Set when confirming removes this server, and with it the unsaved texts of its files. */
+  removedServerId?: string
   onConfirm: () => void
   onKeep: () => void
 }): React.JSX.Element {
+  const unsavedTexts = useServerUnsavedTextsLabel(removedServerId)
+  const text = [message, unsavedTexts].filter(Boolean).join(' ')
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
-      {message ? <p className="min-w-0 flex-1 text-xs text-muted-foreground">{message}</p> : null}
+      {text ? <p className="min-w-0 flex-1 text-xs text-muted-foreground">{text}</p> : null}
       <div className="ml-auto flex shrink-0 items-center gap-1">
         <Button type="button" size="xs" variant="ghost" onClick={onKeep}>
           {keepLabel}
@@ -194,10 +241,12 @@ export function managedServerHasConfirmation(
 
 export function ManagedServerConfirmations({
   lifecycle,
-  forgettable
+  forgettable,
+  environmentId
 }: {
   lifecycle: ManagedServerLifecycle
   forgettable: boolean
+  environmentId: string
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { recovery, busy, run } = lifecycle
@@ -206,7 +255,7 @@ export function ManagedServerConfirmations({
   if (forceUpdate) {
     return (
       <ConfirmStrip
-        message={forceUpdateMessage(t, forceUpdate.uncounted === true)}
+        message={forceUpdateMessage(t, forceUpdate)}
         confirmLabel={t(
           'auto.components.settings.managedServers.row.updateAnyway',
           'Update anyway'
@@ -232,6 +281,7 @@ export function ManagedServerConfirmations({
         )}
         keepLabel={t('auto.components.settings.managedServers.row.keep', 'Keep running')}
         disabled={disabled}
+        removedServerId={environmentId}
         onConfirm={() => {
           lifecycle.setConfirmingStop(false)
           void run('stop')
@@ -246,7 +296,7 @@ export function ManagedServerConfirmations({
       <ConfirmStrip
         message={t(
           'auto.components.settings.managedServers.row.forgetDescription',
-          'Unlinks this server here without contacting its host. If the host comes back, the server may still be running there.'
+          'Unlink without contacting the host. The server may still be running there.'
         )}
         confirmLabel={t(
           'auto.components.settings.managedServers.row.confirmForget',
@@ -254,6 +304,7 @@ export function ManagedServerConfirmations({
         )}
         keepLabel={t('auto.components.settings.managedServers.row.keepLinked', 'Keep linked')}
         disabled={disabled}
+        removedServerId={environmentId}
         onConfirm={() => {
           lifecycle.setConfirmingForget(false)
           void run('forget')

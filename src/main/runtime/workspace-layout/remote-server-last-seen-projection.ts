@@ -12,6 +12,7 @@ import {
 } from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { saveWorkspaceLayout } from '../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { pickStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
+import { withoutHiddenBrowserTabs } from '../../../shared/workspace-layout/published-layout/hidden-browser-tabs'
 import {
   filterUnknownServerTabKinds,
   serverLayoutForDesktop
@@ -22,6 +23,7 @@ import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace
 import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { fileBaseName } from '../files/file-paths'
+import { lastSeenTabSelection } from './last-seen-tab-selection'
 import { mergeDesktopOverlayIntoSession } from './remote-server-desktop-overlay-merge'
 
 export { mergeDesktopOverlayIntoSession }
@@ -42,7 +44,7 @@ const NOTHING_CARRIED: CarriedSessionFields = {
   unplacedClosedTabs: {}
 }
 
-/** Remove live terminal handles and transient start state so offline copies stay strictly display-only (M3). */
+/** Remove server-local/transient pane bindings while keeping a live pane's terminalHandle for offline reattach. */
 export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): PublishedWorkspaceLayout {
   let changed = false
   const tabs = layout.tabs.map((tab) => {
@@ -51,12 +53,16 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
     }
     let panesChanged = false
     const panes = tab.terminal.panes.map((pane) => {
+      const keepHandle = pane.status === undefined && Boolean(pane.terminalHandle)
       if (
         pane.ptyId === undefined &&
         pane.ptyGeneration === undefined &&
-        pane.terminalHandle === undefined &&
         pane.status === undefined &&
-        pane.statusReason === undefined
+        pane.statusReason === undefined &&
+        pane.exitCode === undefined &&
+        pane.resumeOutcome === undefined &&
+        pane.launchStatus === undefined &&
+        (pane.terminalHandle === undefined || keepHandle)
       ) {
         return pane
       }
@@ -64,12 +70,15 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
       const {
         ptyId: _ptyId,
         ptyGeneration: _ptyGeneration,
-        terminalHandle: _terminalHandle,
+        terminalHandle,
         status: _status,
         statusReason: _statusReason,
+        exitCode: _exitCode,
+        resumeOutcome: _resumeOutcome,
+        launchStatus: _launchStatus,
         ...rest
       } = pane
-      return rest
+      return keepHandle ? { ...rest, terminalHandle } : rest
     })
     if (!panesChanged) {
       return tab
@@ -78,6 +87,26 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
     return { ...tab, terminal: { ...tab.terminal, panes } }
   })
   return changed ? { ...layout, tabs } : layout
+}
+
+/** Drop desktop-only placements with no local overlay or frame pages so relaunch never invents blank tabs. */
+function withoutUnbackedDesktopOnlyTabs(
+  layout: PublishedWorkspaceLayout,
+  desktopOverlay: PureClientDesktopOverlay | null | undefined
+): PublishedWorkspaceLayout {
+  let hidden: Set<string> | null = null
+  for (const tab of layout.browserTabs) {
+    if (
+      tab.clientHost?.desktopOnly &&
+      !desktopOverlay?.browserPagesByWorkspace?.[tab.id]?.length &&
+      !layout.browserTabStates?.[tab.id] &&
+      !layout.browserPagesByWorkspace?.[tab.id]?.length
+    ) {
+      hidden ??= new Set()
+      hidden.add(tab.id)
+    }
+  }
+  return hidden ? withoutHiddenBrowserTabs(layout, hidden) : layout
 }
 
 /** Build a read-only display WorkspaceSessionState from a pure-client server's last-seen layouts. */
@@ -93,6 +122,8 @@ export function projectLastSeenWorkspaceSessionResult(
   const groupsView: DesktopLayoutView['groups'] = {}
   const activeTabIdByWorktree: Record<string, string | null> = {}
   const activeGroupIdByWorktree: Record<string, string> = {}
+  const activeFileIdByWorktree: Record<string, string | null> = {}
+  const activeBrowserTabIdByWorktree: Record<string, string | null> = {}
   const activeTabTypeByWorktree: WorkspaceSessionState['activeTabTypeByWorktree'] = {}
   let incomplete = false
 
@@ -112,7 +143,8 @@ export function projectLastSeenWorkspaceSessionResult(
           }
         }
       }
-      const layout = serverLayoutForDesktop(knownRaw, environmentId, () => false)
+      const backedRaw = withoutUnbackedDesktopOnlyTabs(knownRaw, desktopOverlay)
+      const layout = serverLayoutForDesktop(backedRaw, environmentId, () => false)
       const workspaceLayout = workspaceLayoutFromPublished(layout)
       const wsTerminalRows: LayoutContentFacts['terminalRows'] = {}
       const labels: Record<string, string> = {}
@@ -140,39 +172,27 @@ export function projectLastSeenWorkspaceSessionResult(
           labels[tab.id] = tab.customTitle?.trim() || (path ? fileBaseName(path) : 'Editor')
         }
       }
-      const knownTabIds = new Set(layout.tabs.map((tab) => tab.id))
-      const wsGroups: DesktopLayoutView['groups'][string] = {}
-      for (const group of layout.groups) {
-        const firstTabId = group.tabIds.find((id) => knownTabIds.has(id)) ?? null
-        wsGroups[group.id] = {
-          activeTabId: firstTabId,
-          recentTabIds: firstTabId ? [firstTabId] : []
-        }
-      }
-      const firstGroup = layout.groups[0]
-      const firstTabId =
-        firstGroup?.tabIds.find((id) => knownTabIds.has(id)) ?? layout.tabs[0]?.id ?? null
-      const firstTab = layout.tabs.find((t) => t.id === firstTabId)
+      const { groups, activeGroupId, shown } = lastSeenTabSelection(
+        layout,
+        desktopOverlay?.tabSelectionByWorktree?.[key]
+      )
 
       workspaces[key] = workspaceLayout
       Object.assign(terminalRows, wsTerminalRows)
       if (Object.keys(labels).length > 0) {
         tabLabels[key] = labels
       }
-      if (Object.keys(wsGroups).length > 0) {
-        groupsView[key] = wsGroups
+      if (Object.keys(groups).length > 0) {
+        groupsView[key] = groups
       }
-      if (firstGroup) {
-        activeGroupIdByWorktree[key] = firstGroup.id
+      if (activeGroupId) {
+        activeGroupIdByWorktree[key] = activeGroupId
       }
-      if (firstTab) {
-        activeTabIdByWorktree[key] = firstTab.kind === 'terminal' ? firstTab.entityId : firstTab.id
-        activeTabTypeByWorktree[key] =
-          firstTab.kind === 'browser'
-            ? 'browser'
-            : firstTab.kind === 'terminal'
-              ? 'terminal'
-              : 'editor'
+      if (shown) {
+        activeTabIdByWorktree[key] = shown.tabId
+        activeTabTypeByWorktree[key] = shown.type
+        activeFileIdByWorktree[key] = shown.fileId ?? null
+        activeBrowserTabIdByWorktree[key] = shown.browserTabId ?? null
       }
     } catch (error) {
       incomplete = true
@@ -196,6 +216,8 @@ export function projectLastSeenWorkspaceSessionResult(
     activeTabIdByWorktree,
     activeGroupIdByWorktree,
     activeTabTypeByWorktree,
+    activeFileIdByWorktree,
+    activeBrowserTabIdByWorktree,
     groups: groupsView,
     lastFocusedAt: {},
     panes: {},

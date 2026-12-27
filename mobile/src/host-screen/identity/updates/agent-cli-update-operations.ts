@@ -16,6 +16,7 @@ const UpdateSchema = z.looseObject({
   installedVersion: z.string(),
   latestVersion: z.string(),
   command: z.string(),
+  message: z.string().optional().catch(undefined),
   runnable: z.boolean(),
   models: z
     .array(z.looseObject({ id: z.string(), name: z.string(), minVersion: z.string() }))
@@ -75,13 +76,14 @@ function readUpdate(raw: unknown): AgentCliUpdate[] {
   if (!parsed.success || !isAgentCliUpdateAgent(parsed.data.agent)) {
     return []
   }
-  const { agent, installedVersion, latestVersion, command, runnable, models } = parsed.data
+  const { agent, installedVersion, latestVersion, command, message, runnable, models } = parsed.data
   return [
     {
       agent,
       installedVersion,
       latestVersion,
       command,
+      ...(message ? { message } : {}),
       runnable,
       ...(models ? { models } : {})
     }
@@ -89,9 +91,21 @@ function readUpdate(raw: unknown): AgentCliUpdate[] {
 }
 
 const RunResultSchema = z
-  .looseObject({ ok: z.boolean(), output: z.string().catch(''), command: z.string().optional() })
-  .transform(({ ok, output, command }): AgentCliUpdateRunResult =>
-    ok ? { ok: true } : { ok: false, output, ...(command ? { command } : {}) }
+  .looseObject({
+    ok: z.boolean(),
+    output: z.string().catch(''),
+    command: z.string().optional(),
+    latestVersion: z.string().optional().catch(undefined)
+  })
+  .transform(({ ok, output, command, latestVersion }): AgentCliUpdateRunResult =>
+    ok
+      ? { ok: true }
+      : {
+          ok: false,
+          output,
+          ...(command ? { command } : {}),
+          ...(latestVersion ? { latestVersion } : {})
+        }
   )
 
 export const agentCliUpdatesCheck = bindDeferredRpcOperation(

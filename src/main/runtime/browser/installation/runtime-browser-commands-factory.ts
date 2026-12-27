@@ -17,6 +17,7 @@ import type { RuntimeBrowserUnavailableReason } from '../../../../shared/remote-
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../commands/browser-commands'
 import { closeBrowserPageWithoutEngine } from '../client-pages/browser-client-page-close'
+import { notifyRuntimeBrowserEngineTabsChanged } from './runtime-browser-engine-tab-events'
 
 /** Inject Electron browser construction to keep Chromium imports out of Node hosts; type imports remain safe.
  * Node hosts use external providers or reject browser_unavailable and hide capability; never silently succeed with a stub. */
@@ -33,6 +34,14 @@ export type RuntimeBrowserIdentity = {
   ): Promise<BrowserIdentityModeSetResult>
 }
 
+export type RuntimeBrowserEngineSessionTabsReader = (
+  worktreeId: string
+) => readonly RuntimeMobileSessionBrowserTab[]
+
+const EMPTY_ENGINE_SESSION_TABS: readonly RuntimeMobileSessionBrowserTab[] = Object.freeze([])
+const emptyEngineSessionTabsReader: RuntimeBrowserEngineSessionTabsReader = () =>
+  EMPTY_ENGINE_SESSION_TABS
+
 export type RuntimeBrowserCommandsFactoryOptions = {
   /** The provider creates pages against this runtime's client-host lease registry. */
   clientHosting?: boolean
@@ -45,6 +54,10 @@ export type RuntimeBrowserCommandsFactoryOptions = {
   supportsEngineCapability?: (capability: string) => boolean
   /** Streamable engine pages in a workspace (e.g. orcad's Electron sidecar). */
   listEngineSessionTabs?: (worktreeId: string) => readonly RuntimeMobileSessionBrowserTab[]
+  /** Single-probe reader for synchronous multi-workspace inventory passes. */
+  createEngineSessionTabsReader?: () => RuntimeBrowserEngineSessionTabsReader
+  /** Owning workspace of a live tab in an out-of-process browser engine (orcad sidecar/Chromium). */
+  getWorktreeIdForTab?: (browserPageId: string) => string | undefined
   /** An engine process with its own identity setting; null while it can't serve one. */
   identity?: () => RuntimeBrowserIdentity | null
   /** Client pages live in this runtime's own registries, so they need no healthy engine. */
@@ -59,13 +72,19 @@ export type RuntimeBrowserCommandsFactoryOptions = {
 
 let currentFactory: RuntimeBrowserCommandsFactory | null = null
 let currentOptions: RuntimeBrowserCommandsFactoryOptions = {}
+let activeEngineSessionTabsReader: RuntimeBrowserEngineSessionTabsReader | null = null
 
 export function setRuntimeBrowserCommandsFactory(
   factory: RuntimeBrowserCommandsFactory | null,
   options: RuntimeBrowserCommandsFactoryOptions = {}
 ): void {
+  const changed = currentFactory !== factory
   currentFactory = factory
   currentOptions = factory ? options : {}
+  activeEngineSessionTabsReader = null
+  if (changed) {
+    notifyRuntimeBrowserEngineTabsChanged()
+  }
 }
 export function runtimeBrowserCommandsFactoryIsAvailable(): boolean {
   if (!currentFactory) {
@@ -107,13 +126,63 @@ export function runtimeBrowserCommandsFactorySupportsEngineCapability(capability
   )
 }
 
+function buildRuntimeBrowserEngineSessionTabsReader(): RuntimeBrowserEngineSessionTabsReader {
+  if (!currentFactory) {
+    return emptyEngineSessionTabsReader
+  }
+  if (currentOptions.createEngineSessionTabsReader) {
+    return currentOptions.createEngineSessionTabsReader()
+  }
+  const list = currentOptions.listEngineSessionTabs
+  if (!list || !runtimeBrowserCommandsFactoryIsAvailable()) {
+    return emptyEngineSessionTabsReader
+  }
+  return (worktreeId) => list(worktreeId)
+}
+
+/** Single-probe reader for a synchronous projection pass across workspaces. */
+export function createRuntimeBrowserEngineSessionTabsReader(): RuntimeBrowserEngineSessionTabsReader {
+  return activeEngineSessionTabsReader ?? buildRuntimeBrowserEngineSessionTabsReader()
+}
+
+/** Lazy single-probe reader: probes only on first lookup so browser-less workspaces do 0 probes. */
+export function createLazyRuntimeBrowserEngineSessionTabsReader(): RuntimeBrowserEngineSessionTabsReader {
+  let reader: RuntimeBrowserEngineSessionTabsReader | undefined
+  return (worktreeId) =>
+    (activeEngineSessionTabsReader ?? (reader ??= buildRuntimeBrowserEngineSessionTabsReader()))(
+      worktreeId
+    )
+}
+
+/** Reuse one engine liveness probe across a synchronous multi-workspace pass (never across awaits). */
+export function withRuntimeBrowserEngineSessionTabsPass<T>(
+  consume: () => T extends PromiseLike<unknown> ? never : T
+): T {
+  if (activeEngineSessionTabsReader !== null) {
+    return consume()
+  }
+  let reader: RuntimeBrowserEngineSessionTabsReader | undefined
+  activeEngineSessionTabsReader = (worktreeId) =>
+    (reader ??= buildRuntimeBrowserEngineSessionTabsReader())(worktreeId)
+  try {
+    return consume()
+  } finally {
+    activeEngineSessionTabsReader = null
+  }
+}
+
 /** Streamable engine tabs for a workspace when the host has an out-of-process browser engine (orcad sidecar). */
 export function runtimeBrowserEngineSessionTabs(
   worktreeId: string
 ): readonly RuntimeMobileSessionBrowserTab[] {
+  return createRuntimeBrowserEngineSessionTabsReader()(worktreeId)
+}
+
+/** Owning workspace of a live tab in an out-of-process browser engine (orcad sidecar/Chromium). */
+export function runtimeBrowserEngineWorktreeIdForTab(browserPageId: string): string | undefined {
   return runtimeBrowserCommandsFactoryIsAvailable()
-    ? (currentOptions.listEngineSessionTabs?.(worktreeId) ?? [])
-    : []
+    ? currentOptions.getWorktreeIdForTab?.(browserPageId)
+    : undefined
 }
 
 /** True when an out-of-process engine owns any tab (or `browserPageId`) in `worktreeId`. */
@@ -132,7 +201,7 @@ export function hasEngineBrowserRowsToReconcile(
   worktreeId: string,
   storedTabs?: readonly { type: string; placement?: { kind?: string } }[]
 ): boolean {
-  if (!currentOptions.listEngineSessionTabs) {
+  if (!currentOptions.listEngineSessionTabs && !currentOptions.createEngineSessionTabsReader) {
     return false
   }
   return (
@@ -222,7 +291,10 @@ export function createRuntimeBrowserCommands(
 export function browserUnavailableError(): BrowserError {
   return new BrowserError(
     BROWSER_UNAVAILABLE_ERROR_CODE,
-    'Browser automation is unavailable on this host.'
+    'Browser automation is unavailable on this host.',
+    runtimeBrowserUnavailableCause().reason === 'unconfigured'
+      ? { reason: 'unconfigured' }
+      : undefined
   )
 }
 

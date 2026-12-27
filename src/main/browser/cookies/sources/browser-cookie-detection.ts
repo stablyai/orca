@@ -4,10 +4,71 @@ import {
   CHROMIUM_BROWSERS,
   browserRootPath,
   discoverChromiumProfiles,
-  detectFirefox,
+  discoverFirefoxProfiles,
   isSafeBrowserProfileDirectory,
-  type DetectedBrowser
+  type DetectedBrowser,
+  type FirefoxProfileFolder
 } from './browser-cookie-source-profiles'
+
+const FIREFOX_PROBE_BATCH_SIZE = 8
+
+async function hasRegularFile(filePath: string): Promise<boolean> {
+  try {
+    return (await stat(filePath)).isFile()
+  } catch {
+    return false
+  }
+}
+
+export async function detectFirefox(options?: {
+  requireCookies?: boolean
+}): Promise<DetectedBrowser | null> {
+  const folders = await discoverFirefoxProfiles()
+  if (folders.length === 0) {
+    return null
+  }
+  const requireCookies = options?.requireCookies !== false
+  const eligible: { profile: FirefoxProfileFolder; cookiesPath: string | null }[] = []
+
+  // Keep only folders with Firefox cookies or history, probing in bounded batches.
+  for (let offset = 0; offset < folders.length; offset += FIREFOX_PROBE_BATCH_SIZE) {
+    const batch = folders.slice(offset, offset + FIREFOX_PROBE_BATCH_SIZE)
+    const checks = await Promise.all(
+      batch.map(async (profile) => {
+        const cookiesPath = join(profile.folder, 'cookies.sqlite')
+        if (await hasRegularFile(cookiesPath)) {
+          return { profile, cookiesPath }
+        }
+        if (await hasRegularFile(join(profile.folder, 'places.sqlite'))) {
+          return { profile, cookiesPath: null }
+        }
+        return null
+      })
+    )
+    for (const entry of checks) {
+      if (entry !== null) {
+        eligible.push(entry)
+      }
+    }
+  }
+
+  const withCookies = eligible.find((entry) => entry.cookiesPath !== null)
+  const selected = withCookies ?? (requireCookies ? undefined : eligible[0])
+  if (!selected) {
+    return null
+  }
+
+  return {
+    family: 'firefox',
+    label: 'Firefox',
+    cookiesPath: selected.cookiesPath ?? join(selected.profile.folder, 'cookies.sqlite'),
+    profiles: eligible.map(({ profile: { name, directory } }) => ({ name, directory })),
+    selectedProfile: selected.profile.directory,
+    profileFolders: new Map(
+      eligible.map(({ profile: { directory, folder } }) => [directory, folder])
+    )
+  }
+}
 
 export async function detectSafari(): Promise<DetectedBrowser | null> {
   if (process.platform !== 'darwin') {
@@ -143,7 +204,7 @@ export async function detectInstalledBrowserByFamily(
   options?: { requireCookies?: boolean }
 ): Promise<DetectedBrowser | null> {
   if (family === 'firefox') {
-    return detectFirefox()
+    return detectFirefox(options)
   }
   if (family === 'safari') {
     return detectSafari()

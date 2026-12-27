@@ -29,10 +29,10 @@ import {
   type OrcadRemoteUpdaterSetupOptions
 } from './orcad-remote-updater-eligibility'
 import {
-  gcStandaloneOrcadSlots,
   stageAndPreflightOrcadRelease,
   type StagedOrcadCandidate
 } from './orcad-remote-updater-staging'
+import { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
 import { createOwnedSlotCollector, probeOrcadSlotComplete } from './orcad-staged-slots'
 import { closeOrcadTerminalAdmissionForRestart } from './orcad-terminal-restart-safety'
 import {
@@ -44,10 +44,7 @@ import {
   watchOrcadEmergencyFloor
 } from './orcad-update-team-policy'
 
-export type { OrcadRemoteUpdaterController } from './orcad-remote-updater-eligibility'
-
-// P12 turns this on together with the supervisor's cutover; until then no client is told to call here.
-const ADVERTISES_CAPABILITY = false
+const ADVERTISES_CAPABILITY = true
 const INSTALL_SHUTDOWN_DELAY_MS = 150
 const SUPPORT: RemoteServerUpdateSupport = {
   installMode: 'supervised-headless-serve',

@@ -1,6 +1,12 @@
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { RuntimeBrowserClientPage } from '../../browser/client-pages/runtime-browser-client-page'
+import {
+  runtimeBrowserEngineSessionTabs,
+  type RuntimeBrowserEngineSessionTabsReader
+} from '../../browser/installation/runtime-browser-commands-factory'
 
 const EMPTY_PERSISTED_TAB_PROPS: ReadonlyMap<string, Pick<Tab, 'color' | 'isPinned'>> = new Map()
 
@@ -20,6 +26,62 @@ type ServerBrowserTabBridge = {
   ): { loading?: boolean; canGoBack?: boolean; canGoForward?: boolean } | null | undefined
   getRemoteTabFaviconUrl(pageId: string): string | null | undefined
   getPageRowFields(pageId: string): Partial<RuntimeMobileSessionBrowserTab> | null | undefined
+}
+
+/** orcad's out-of-process engine pages, listed like bridge pages so client projection keeps their rows. */
+export function listEngineBrowserTabs(
+  worktreeId: string,
+  readEngineTabs: RuntimeBrowserEngineSessionTabsReader = runtimeBrowserEngineSessionTabs
+): Omit<BrowserTabInfo, 'index'>[] {
+  return readEngineTabs(worktreeId).flatMap((tab) =>
+    tab.browserPageId
+      ? [
+          {
+            browserPageId: tab.browserPageId,
+            url: tab.url,
+            title: tab.title,
+            active: tab.isActive,
+            worktreeId,
+            profileId: tab.browserProfileId ?? null
+          }
+        ]
+      : []
+  )
+}
+
+/** Combines bridge, out-of-process engine, client-hosted, and unstarted serve browser tabs for one tab list. */
+export function buildListedBrowserTabsByPageId(args: {
+  worktreeId: string
+  includeEngineTabs: boolean
+  liveTabs: readonly BrowserTabInfo[]
+  clientPages: readonly RuntimeBrowserClientPage[]
+  unstartedTabs: readonly BrowserTabInfo[]
+  readEngineTabs?: RuntimeBrowserEngineSessionTabsReader
+}): Map<string, BrowserTabInfo> {
+  const { worktreeId, includeEngineTabs, liveTabs, clientPages, unstartedTabs, readEngineTabs } =
+    args
+  const byPageId = new Map(liveTabs.map((tab) => [tab.browserPageId, tab]))
+  let index = includeEngineTabs ? liveTabs.length : 0
+  for (const tab of includeEngineTabs ? listEngineBrowserTabs(worktreeId, readEngineTabs) : []) {
+    if (!byPageId.has(tab.browserPageId)) {
+      byPageId.set(tab.browserPageId, { ...tab, index: index++ })
+    }
+  }
+  for (const page of clientPages) {
+    byPageId.set(page.browserPageId, {
+      browserPageId: page.browserPageId,
+      index: index++,
+      url: page.url,
+      title: page.title,
+      active: page.active,
+      worktreeId,
+      profileId: page.browserProfileId
+    })
+  }
+  for (const tab of unstartedTabs) {
+    byPageId.set(tab.browserPageId, tab)
+  }
+  return byPageId
 }
 
 export function projectHeadlessEngineBrowserTabs(

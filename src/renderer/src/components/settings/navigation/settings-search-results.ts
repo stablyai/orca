@@ -10,6 +10,7 @@ import {
 } from '../search/settings-search'
 import {
   isWithinOneSettingsSearchEdit,
+  splitSettingsSearchWordSpans,
   tokenizeSettingsSearchQuery
 } from '../search/settings-search-fuzzy'
 import { getSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
@@ -17,7 +18,6 @@ import { getSettingsTitleTargetId } from '../section-layout/settings-target-high
 const NON_ASCII_RE = /[\u0080-\u{10ffff}]/u
 // Hangul vowel/final jamo are \p{L}, not \p{M}, yet NFC composes them into the preceding syllable.
 const COMBINING_OR_HANGUL_TRAILING_RE = /[\p{M}\u1160-\u11ff\ud7b0-\ud7ff]/u
-const FOLDED_WORD_SPAN_RE = /[\p{L}\p{M}\p{N}]+/gu
 
 function codePointLengthAt(text: string, index: number): number {
   const code = text.charCodeAt(index)
@@ -125,11 +125,7 @@ function collectFoldedTokenRanges(folded: string, needle: string): MatchRange[] 
   if (!tokens) {
     return []
   }
-  const wordSpans: { text: string; start: number; end: number }[] = []
-  for (const match of folded.matchAll(FOLDED_WORD_SPAN_RE)) {
-    const start = match.index
-    wordSpans.push({ text: match[0], start, end: start + match[0].length })
-  }
+  const wordSpans = splitSettingsSearchWordSpans(folded)
   const ordered = [...tokens].sort((a, b) => b.text.length - a.text.length)
   const used = new Set<number>()
   const ranges: MatchRange[] = []

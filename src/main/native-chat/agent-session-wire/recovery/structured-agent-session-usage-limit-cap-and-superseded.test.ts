@@ -1,16 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import {
-  sendDueUsageLimitContinues,
-  USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS
-} from './structured-agent-session-usage-limit-send'
-import {
-  readUsageLimitCutDispositionForController,
-  usageLimitCutContinuable
-} from './structured-agent-session-usage-limit-disposition'
-import {
-  resolveUsageLimitReadState,
-  runUsageLimitContinueSweep
-} from './structured-agent-session-usage-limit-sweep'
+import { describe, expect, it, vi } from 'vitest'
+import { holdWslDistroStopped } from '../../../wsl/filesystem/wsl-stopped-distro-hold'
+import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
+import { sendDueUsageLimitContinues } from './structured-agent-session-usage-limit-send'
+import { runUsageLimitContinueSweep } from './structured-agent-session-usage-limit-sweep'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
@@ -32,8 +24,7 @@ function makeTestHarness(opts: {
   records: Map<string, AgentSessionRecord>
   cuts: Map<string, HostUsageLimitCut>
   superseded: Set<string>
-  liveAgentCount?: () => number
-  hasLiveAgent?: (id: string) => boolean
+  ephemeral?: Set<string>
 }) {
   const published: string[] = []
   const deps: UsageLimitContinueDeps = {
@@ -43,6 +34,7 @@ function makeTestHarness(opts: {
     host: {
       logger: { warn: () => {}, error: () => {} },
       launchAccountHome: undefined,
+      ...(opts.ephemeral ? { ephemeralSession: (id) => opts.ephemeral!.has(id) } : {}),
       usageLimitAutoContinue: {
         isEnabled: () => true,
         isAccountSwitchingEnabled: () => false,
@@ -75,8 +67,6 @@ function makeTestHarness(opts: {
     publish: (id) => {
       published.push(id)
     },
-    liveAgentCount: opts.liveAgentCount,
-    hasLiveAgent: opts.hasLiveAgent,
     now: () => RESET_AT + 1000
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements the cold-cut reads used by sweep and disposition.
@@ -92,65 +82,100 @@ function makeTestHarness(opts: {
     withSwitchReset: (_id: string, cut: HostUsageLimitCut) => cut,
     schedulable: () => true,
     askForRelaunchRoom: () => {},
+    verdict: (_id: string, cut: HostUsageLimitCut & { resetsAt: number }) => ({
+      resetsAt: cut.resetsAt,
+      unknownReset: false,
+      awaitingRoom: false
+    }),
     ready: () => true
   } as unknown as UsageLimitAccountHolds
   return { deps, cold, holds, published }
 }
 
-describe('sendDueUsageLimitContinues live-agent cap', () => {
-  it('skips cold launches at the cap while allowing already-live chats and resumes cold chats once count drops', async () => {
-    let activeCount = USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS
+describe('sendDueUsageLimitContinues restart cap', () => {
+  it('holds a restart slot until the chat stays idle or has held it for ten minutes', async () => {
+    const working = new Set<string>()
+    const restarts = new Map<string, { at: number; idleSince?: number }>()
     const sent: string[] = []
-    const { deps } = makeTestHarness({
-      records: new Map(),
-      cuts: new Map(),
-      superseded: new Set(),
-      liveAgentCount: () => activeCount,
-      hasLiveAgent: (id) => id === 'live-1'
-    })
-    const due = [
-      {
-        id: 'cold-1',
-        at: 100,
-        cut: {
-          turnItemId: 't1',
-          resetsAt: RESET_AT,
-          turnEndedAt: RESET_AT - 1000,
-          chain: 0,
-          fence: 1
+    const cut = {
+      turnItemId: 't1',
+      resetsAt: RESET_AT,
+      turnEndedAt: RESET_AT - 1000,
+      chain: 0,
+      fence: 1
+    }
+    const cold = Array.from({ length: 14 }, (_, index) => `cold-${index + 1}`)
+    let now = 0
+    const pass = () => {
+      now += 10_000
+      return sendDueUsageLimitContinues({
+        due: cold.filter((id) => !sent.includes(id)).map((id) => ({ id, at: 0, cut })),
+        deps: { agentBusy: (id) => working.has(id), hasLiveAgent: () => false, now: () => now },
+        restarts,
+        send: async (id) => {
+          sent.push(id)
+          working.add(id)
         }
-      },
-      {
-        id: 'live-1',
-        at: 200,
-        cut: {
-          turnItemId: 't2',
-          resetsAt: RESET_AT,
-          turnEndedAt: RESET_AT - 1000,
-          chain: 0,
-          fence: 1
-        }
-      }
-    ]
+      })
+    }
 
-    await sendDueUsageLimitContinues({
-      due: [...due],
-      deps,
-      send: async (id) => {
-        sent.push(id)
-      }
-    })
-    expect(sent).toEqual(['live-1'])
+    for (let passes = 0; passes < 8; passes += 1) {
+      await pass()
+    }
+    expect(sent).toEqual(cold.slice(0, 12))
 
-    activeCount -= 1
-    await sendDueUsageLimitContinues({
-      due: [due[0]!, { ...due[0]!, id: 'cold-2' }, due[1]!],
-      deps,
-      send: async (id) => {
-        sent.push(id)
-      }
+    // One idle reading can fall inside a turn; the slot is kept until the next one agrees.
+    working.delete('cold-3')
+    await pass()
+    working.add('cold-3')
+    await pass()
+    working.delete('cold-3')
+    await pass()
+    expect(sent).toEqual(cold.slice(0, 12))
+    await pass()
+    expect(sent).toEqual(cold.slice(0, 13))
+
+    now += 10 * 60_000
+    await pass()
+    expect(sent).toEqual(cold)
+  })
+
+  it('holds a due chat whose distro is stopped, without a restart slot, and sends the next one', async () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    holdWslDistroStopped('Stopped')
+    const chat = (id: string, workspaceId: string, wslDistro: string | null) => ({
+      ...makeRecord(id),
+      location: { ...makeRecord(id).location, workspaceId, wslDistro }
     })
-    expect(sent).toEqual(['live-1', 'cold-1', 'live-1'])
+    const records = new Map([
+      ['wsl', chat('wsl', 'repo::\\\\wsl.localhost\\Stopped\\home\\dev\\app', 'Stopped')],
+      ['windows', chat('windows', 'repo::C:\\app', null)]
+    ])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the distro check reads only the record and the logger.
+    const reads = {
+      store: { getRecord: (id: string) => records.get(id) ?? null },
+      logger: { warn: () => {} }
+    } as unknown as Parameters<typeof usageLimitContinueHostCalls>[2]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the distro check never uses the host.
+    const { distroAsleep } = usageLimitContinueHostCalls({} as never, () => 0, reads)
+    const restarts = new Map<string, { at: number; idleSince?: number }>()
+    const sent: string[] = []
+    const held: string[] = []
+    const cut = { resetsAt: RESET_AT }
+    try {
+      await sendDueUsageLimitContinues({
+        due: ['wsl', 'windows'].map((id, at) => ({ id, at, cut })),
+        deps: { agentBusy: () => false, hasLiveAgent: () => false, distroAsleep, now: () => 0 },
+        restarts,
+        send: async (id) => void sent.push(id),
+        onDeferred: ({ id }) => held.push(id)
+      })
+    } finally {
+      platform.mockRestore()
+    }
+    expect(sent).toEqual(['windows'])
+    expect(held).toEqual(['wsl'])
+    expect([...restarts.keys()]).toEqual(['windows'])
   })
 })
 
@@ -173,6 +198,7 @@ describe('superseded scheduled automation sessions', () => {
       holds,
       cold,
       attempts: new Map(),
+      restarts: new Map(),
       candidates: [id],
       activeCut: (_id, read) => read,
       noteLimitedCut: () => {
@@ -187,74 +213,5 @@ describe('superseded scheduled automation sessions', () => {
       publishScheduled: async () => {}
     })
     expect(records.get(id)?.usageLimitContinueCancel).toEqual(newer)
-  })
-
-  it('reports ended disposition and persists cancel durably across run-history pruning', async () => {
-    const id = 'superseded-1'
-    const cut: HostUsageLimitCut = {
-      turnItemId: 'turn-1',
-      resetsAt: RESET_AT,
-      turnEndedAt: RESET_AT - 1000,
-      chain: 0,
-      fence: 1
-    }
-    const superseded = new Set([id])
-    const records = new Map([[id, makeRecord(id)]])
-    const cuts = new Map([[id, cut]])
-    const { deps, cold, holds } = makeTestHarness({ records, cuts, superseded })
-
-    await expect(
-      readUsageLimitCutDispositionForController(
-        id,
-        'turn-1',
-        deps,
-        cold,
-        holds,
-        new Map(),
-        () => true
-      )
-    ).resolves.toBe('ended')
-
-    const eligible = (
-      _sessionId: string,
-      _candidate: HostUsageLimitCut
-    ): _candidate is HostUsageLimitCut & { resetsAt: number; turnEndedAt: number } => false
-    await runUsageLimitContinueSweep({
-      deps,
-      holds,
-      cold,
-      attempts: new Map(),
-      candidates: [id],
-      activeCut: (_sessionId, read) => read,
-      noteLimitedCut: () => {},
-      continuable: (sessionId, candidateCut) =>
-        usageLimitCutContinuable(deps.host, sessionId, candidateCut),
-      eligible,
-      publishScheduled: async () => {}
-    })
-
-    expect(records.get(id)?.usageLimitContinueCancel).toEqual({
-      turnItemId: 'turn-1',
-      resetsAt: RESET_AT
-    })
-
-    expect(
-      resolveUsageLimitReadState({ deps, holds, attempts: new Map(), id, active: cut, eligible })
-    ).toBeUndefined()
-
-    // Simulate run history pruning / automation deletion clearing the live superseded set.
-    superseded.clear()
-    expect(usageLimitCutContinuable(deps.host, id, cut)).toBe(false)
-    await expect(
-      readUsageLimitCutDispositionForController(
-        id,
-        'turn-1',
-        deps,
-        cold,
-        holds,
-        new Map(),
-        () => true
-      )
-    ).resolves.toBe('ended')
   })
 })

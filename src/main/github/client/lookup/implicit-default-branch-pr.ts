@@ -6,7 +6,10 @@ import {
   shouldHideNonOpenReviewOnDefaultBranch
 } from '../../../source-control/repo-default-branch'
 import { mapPRState } from '../../api/github-read-response'
-import type { MergedPRHeadRelationship } from '../../pull-requests/refresh/merged-pr-commit-membership'
+import {
+  closedPRExcludesHead,
+  type MergedPRHeadRelationship
+} from '../../pull-requests/refresh/merged-pr-commit-membership'
 import {
   type GhExecOptions,
   type HostedReviewLocalGitOptions,
@@ -14,10 +17,12 @@ import {
 } from './../github-exec-scope'
 
 import type { BranchHead } from './branch-review-heads'
+import type { CheckedOutPR } from './checked-out-pull-request'
 import {
   pullRequestHeadRepository,
   pullRequestMatchesHeadRepository,
   shouldHideMergedImplicitPR,
+  type GitHubPRBranchLookupOptions,
   type PullRequestLookupData,
   type PullRequestLookupPolicy
 } from './pull-request-lookup-data'
@@ -25,9 +30,11 @@ import { getRestPRByNumber } from './pr-number-lookup'
 
 export type ImplicitDefaultBranchPRContext = {
   originHeadRepo: OwnerRepo | null
-  /** Heads beyond origin's same-named branch: the tracked upstream, then the configured push head. */
+  /** Heads beyond origin's same-named branch: tracked upstream, configured push, untracked push. */
   secondaryHeads: BranchHead[]
   branchName: string
+  /** Set when the branch records a checked-out PR: only a PR whose commits it holds may be shown. */
+  checkedOut?: CheckedOutPR | null
   linkedPRNumber?: number | null
   repoPath: string
   connectionId?: string | null
@@ -42,7 +49,7 @@ export async function shouldHideSettledBranchPR(input: {
   explicitCurrentHeadOid: string | null
   fallbackPRNumber?: number | null
   mergedBranchLookupNumber: number | null
-  acceptMergedFallbackPR?: boolean
+  options: Pick<GitHubPRBranchLookupOptions, 'acceptMergedFallbackPR' | 'userRefresh'>
   mergedPRHeadRelationship: (
     data: PullRequestLookupData,
     dataRepo: OwnerRepo | null,
@@ -74,57 +81,89 @@ export async function shouldHideSettledBranchPR(input: {
   // Fallback preservation already checked head identity; repeating lazy-HEAD checks could hide valid deleted heads.
   const shouldPreserveMergedFallback =
     !explicitHeadHidesMergedImplicitPR &&
-    (fallbackConfirmedMergedBranch || input.acceptMergedFallbackPR === true)
+    (fallbackConfirmedMergedBranch || input.options.acceptMergedFallbackPR === true)
   // Refresh caller-preserved fallbacks after external merges or head-branch deletion.
   if ((await input.hideMergedImplicitPR(data, dataRepo)) && !shouldPreserveMergedFallback) {
     return true
   }
   // Default-branch non-open matches stay hidden even at merged HEAD; exact linked lookups remain exempt.
-  return shouldHideNonOpenReviewOnDefaultBranch({
-    state: mapPRState(data.state, data.isDraft),
-    reviewNumber: data.number,
-    linkedReviewNumber: context.linkedPRNumber,
-    branchName: context.branchName,
-    repoPath: context.repoPath,
-    connectionId: context.connectionId,
-    localGitOptions: context.localGitOptions
-  })
+  const state = mapPRState(data.state, data.isDraft)
+  if (
+    await shouldHideNonOpenReviewOnDefaultBranch({
+      state,
+      reviewNumber: data.number,
+      linkedReviewNumber: context.linkedPRNumber,
+      branchName: context.branchName,
+      repoPath: context.repoPath,
+      connectionId: context.connectionId,
+      localGitOptions: context.localGitOptions
+    })
+  ) {
+    return true
+  }
+  // A branch that moved past a closed PR needs a new one, as with GitLab's closed MRs.
+  return (
+    state === 'closed' &&
+    typeof context.linkedPRNumber !== 'number' &&
+    dataRepo !== null &&
+    data.headRefOid !== undefined &&
+    explicitCurrentHeadOid !== null &&
+    data.headRefOid !== explicitCurrentHeadOid &&
+    (await closedPRExcludesHead({
+      ownerRepo: dataRepo,
+      prNumber: data.number,
+      prHeadOid: data.headRefOid,
+      headOid: explicitCurrentHeadOid,
+      ghOptions: context.ghOptions,
+      userRefresh: input.options.userRefresh
+    }))
+  )
 }
 
 export function createImplicitDefaultBranchPRPolicy(
   context: ImplicitDefaultBranchPRContext
 ): PullRequestLookupPolicy {
-  const rejected = new Map<string, { data: PullRequestLookupData; prRepo: OwnerRepo }>()
+  type Rejection = { data: PullRequestLookupData; prRepo: OwnerRepo; notHeld?: boolean }
+  const rejected = new Map<string, Rejection>()
   // Tracking can identify a fork after branch discovery rejected it without head evidence.
-  const remainsRejected = (data: PullRequestLookupData, prRepo: OwnerRepo): boolean =>
-    data.headRefName !== context.branchName || isForeignSameNamedHead(context, data, prRepo)
+  const remainsRejected = ({ data, prRepo, notHeld }: Rejection): boolean =>
+    notHeld === true ||
+    data.headRefName !== context.branchName ||
+    isForeignSameNamedHead(context, data, prRepo)
+  const reject = (data: PullRequestLookupData, prRepo: OwnerRepo | null, notHeld: boolean) => {
+    const rejectedRepo = prRepo ?? ownerRepoFromPullRequestUrl(data.url)
+    if (rejectedRepo) {
+      rejected.set(`${githubRepoIdentityKey(rejectedRepo)}#${data.number}`, {
+        data,
+        prRepo: rejectedRepo,
+        notHeld
+      })
+    }
+  }
   return {
     get rejectedPRUrls() {
       return new Set(
         [...rejected.values()]
-          .filter(({ data, prRepo }) => remainsRejected(data, prRepo))
+          .filter(remainsRejected)
           .map(({ data }) => data.url)
           .filter(Boolean)
       )
     },
+    reject: (data, prRepo) => reject(data, prRepo, true),
     async accepts(data, prRepo) {
+      const notHeld = context.checkedOut != null && !(await context.checkedOut.locate(data))
       const hidden =
+        notHeld ||
         isForeignSameNamedHead(context, data, prRepo) ||
         (await shouldHideImplicitDefaultBranchPR({ ...context, data, prRepo }))
       if (hidden) {
-        const rejectedRepo = prRepo ?? ownerRepoFromPullRequestUrl(data.url)
-        if (rejectedRepo) {
-          rejected.set(`${githubRepoIdentityKey(rejectedRepo)}#${data.number}`, {
-            data,
-            prRepo: rejectedRepo
-          })
-        }
+        reject(data, prRepo, notHeld)
       }
       return !hidden
     },
     isRejected(prRepo, number) {
       const entry = rejected.get(`${githubRepoIdentityKey(prRepo)}#${number}`)
-      return Boolean(entry && remainsRejected(entry.data, entry.prRepo))
+      return Boolean(entry && remainsRejected(entry))
     }
   }
 }

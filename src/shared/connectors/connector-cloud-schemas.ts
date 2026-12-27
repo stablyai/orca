@@ -8,6 +8,7 @@ import {
 import { WebhookNotice } from '../connector-webhook-contract'
 import { PrEvent } from '../connector-pr-event-contract'
 import { SHARE_DELIVERIES } from '../connector-share-contract'
+import { ItemAnswerDelivery } from '../connector-item-ask-contract'
 import { ConnectorAsker } from '../connector-asker-contract'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
@@ -122,7 +123,9 @@ export const ConnectorDelivery = lazyZodSchema(() => {
       .object({
         ...DeliveryBase,
         kind: z.literal('answer'),
-        ...ConnectorAnswerFields
+        ...ConnectorAnswerFields,
+        asker: OptionalAsker,
+        askedAt: OptionalAskedAt
       })
       .refine((answer) => (answer.optionId === undefined) !== (answer.text === undefined)),
     // A Stop names the turn it was pressed for (its turn-started `at`).
@@ -158,7 +161,9 @@ export const ConnectorDelivery = lazyZodSchema(() => {
       event: PrEvent
     }),
     // A shared bot's people (connector-share-contract.ts), on the share's own conversation.
-    ...SHARE_DELIVERIES
+    ...SHARE_DELIVERIES,
+    // A typed item-ask answer (connector-item-ask-contract.ts), on an isolated Slack delivery key.
+    ItemAnswerDelivery
   ])
 })
 export type ConnectorDelivery = z.infer<typeof ConnectorDelivery>
@@ -181,6 +186,7 @@ export const ConnectorPollResponse = lazyZodSchema(() =>
       .transform((entries) => entries.flatMap((entry) => Unsettled.safeParse(entry).data ?? []))
       .optional(),
     deliveries: z.array(z.unknown()),
+    refillItemAsks: z.literal(true).optional().catch(undefined),
     control: z.unknown().optional()
   })
 )

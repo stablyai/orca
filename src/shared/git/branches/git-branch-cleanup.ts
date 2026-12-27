@@ -25,7 +25,7 @@ export type BranchTargetProofMemo = (
   prove: (runGit: GitBranchCleanupExec) => Promise<boolean>
 ) => Promise<boolean>
 
-function isLocalTargetRef(ref: string): boolean {
+export function isLocalTargetRef(ref: string): boolean {
   return ref === 'HEAD' || ref.startsWith('refs/heads/') || ref.startsWith('refs/tags/')
 }
 
@@ -69,33 +69,40 @@ export async function getBranchCleanupTargetRefs(
     readOptionalGitStdout(runGit, ['symbolic-ref', '--quiet', 'HEAD'])
   ])
   const selfRef = `refs/heads/${branchName}`
+  // A detached HEAD keeps the commits only until the next checkout, so it proves no merge.
+  const isHeadOnOtherBranch = headSymbolicRef !== null && headSymbolicRef !== selfRef
   const candidates: string[] = []
   if (rawBranchBase) {
     // Git rejects `refs/heads/<name>@{upstream}`; pass the short branch name after `--end-of-options`.
+    const safeBranchName = branchName && !branchName.startsWith('-') ? branchName : null
     const [branchBase, upstreamRef, pushRef] = await Promise.all([
       qualifyCleanupTargetRef(runGit, rawBranchBase),
-      readOptionalGitStdout(runGit, [
-        'rev-parse',
-        '--symbolic-full-name',
-        '--verify',
-        '--quiet',
-        '--end-of-options',
-        `${branchName}@{upstream}`
-      ]),
-      readOptionalGitStdout(runGit, [
-        'rev-parse',
-        '--symbolic-full-name',
-        '--verify',
-        '--quiet',
-        '--end-of-options',
-        `${branchName}@{push}`
-      ])
+      safeBranchName
+        ? readOptionalGitStdout(runGit, [
+            'rev-parse',
+            '--symbolic-full-name',
+            '--verify',
+            '--quiet',
+            '--end-of-options',
+            `${safeBranchName}@{upstream}`
+          ])
+        : Promise.resolve(null),
+      safeBranchName
+        ? readOptionalGitStdout(runGit, [
+            'rev-parse',
+            '--symbolic-full-name',
+            '--verify',
+            '--quiet',
+            '--end-of-options',
+            `${safeBranchName}@{push}`
+          ])
+        : Promise.resolve(null)
     ])
     // A reused or renamed branch can record itself (or its own upstream/push ref) as base; never treat it as its own merge target.
     const isSelfTarget =
       !branchBase ||
       branchBase === selfRef ||
-      (branchBase === 'HEAD' && headSymbolicRef === selfRef) ||
+      (branchBase === 'HEAD' && !isHeadOnOtherBranch) ||
       worktreeBaseRefFamily(branchBase) === branchName ||
       branchBase === upstreamRef ||
       branchBase === pushRef
@@ -104,7 +111,7 @@ export async function getBranchCleanupTargetRefs(
     }
   }
   addCandidateRef(candidates, originHead)
-  if (headSymbolicRef !== selfRef) {
+  if (isHeadOnOtherBranch) {
     addCandidateRef(candidates, 'HEAD')
   }
   return candidates

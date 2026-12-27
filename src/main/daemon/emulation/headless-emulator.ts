@@ -1,18 +1,22 @@
 import { buildFreshShellAfterHistorySequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
-import './xterm-env-polyfill'
-import { Terminal, type ITerminalOptions } from '@xterm/headless'
-import { SerializeAddon } from '@xterm/addon-serialize'
+import type { ITerminalOptions, Terminal } from '@xterm/headless'
+import type { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
+import { loadXtermHeadless, loadXtermSerialize } from './headless-xterm-lazy'
 import { activateOrcaTerminalUnicodeProvider } from '../../../shared/terminal/appearance/terminal-unicode-provider'
 import { advancePreScannedPartialEscapeTail } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
-import { CONPTY_DA1_RESPONSE } from '../../../shared/terminal/protocol/queries/conpty-device-attributes'
+import {
+  CONPTY_DA1_RESPONSE,
+  CONPTY_DA1_RESPONSE_WITHOUT_SIXEL
+} from '../../../shared/terminal/protocol/queries/conpty-device-attributes'
 import { resizeLikeOwnPty } from './conpty-reflow-viewport'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/terminal/replay/terminal-scrollback-policy'
 import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import {
   canSuspendHeadlessTerminal,
-  trackModifyOtherKeys,
-  trackProtectedContent
+  flushHeadlessParseBarrier,
+  installParserHooks,
+  writeHeadlessParseBarrier
 } from './headless-emulator-modes'
 import {
   readHeadlessExtraSuspendState,
@@ -34,6 +38,7 @@ import type { TerminalOscLinkRange } from '../../../shared/terminal/links/termin
 import { readTerminalCursorLineContext } from '../../../shared/terminal/input/terminal-cursor-line-context'
 import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
 import * as emulatorRows from './headless-terminal-rows'
+import { noteParsedOutput } from './quiet-output-memory-release'
 
 /** windowsPty: ConPTY repaints its own grid after a resize, so growing rows must not pull scrollback. */
 export type HeadlessEmulatorOptions = Pick<ITerminalOptions, 'windowsPty'> & {
@@ -85,7 +90,7 @@ export class HeadlessEmulator {
       wslDistro: opts.wslDistro,
       uncHost: opts.uncHost
     })
-    this.terminal = new Terminal({
+    this.terminal = new (loadXtermHeadless().Terminal)({
       cols: opts.cols,
       rows: opts.rows,
       scrollback: opts.scrollback ?? DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
@@ -96,8 +101,7 @@ export class HeadlessEmulator {
       windowsPty: opts.windowsPty ?? {}
     })
 
-    trackModifyOtherKeys(this.terminal)
-    trackProtectedContent(this.terminal)
+    installParserHooks(this.terminal)
 
     // Match renderer cell widths to prevent shifted snapshot rows.
     this.terminal.loadAddon(new Unicode11Addon())
@@ -112,21 +116,22 @@ export class HeadlessEmulator {
 
   protected get serializer(): SerializeAddon {
     if (!this._serializer) {
-      this._serializer = new SerializeAddon()
+      this._serializer = new (loadXtermSerialize().SerializeAddon)()
       this.terminal.loadAddon(this._serializer)
     }
     return this._serializer
   }
 
   /** ConPTY 1.22+ blocks at spawn awaiting a DA1 reply. */
-  installConptyPrimaryDeviceAttributesOverride(): void {
+  installConptyPrimaryDeviceAttributesOverride(rendersInlineImages: () => boolean): void {
     if (this.conptyDa1OverrideInstalled) {
       return
     }
     this.conptyDa1OverrideInstalled = true
     installDeviceAttributesResponder({
       parser: this.terminal.parser,
-      response: CONPTY_DA1_RESPONSE,
+      response: () =>
+        rendersInlineImages() ? CONPTY_DA1_RESPONSE : CONPTY_DA1_RESPONSE_WITHOUT_SIXEL,
       reply: (data) => this.emitQueryReply(data)
     })
   }
@@ -189,15 +194,16 @@ export class HeadlessEmulator {
   }
 
   write(data: string, opts?: HeadlessEmulatorWriteOptions): Promise<void> {
-    if (this.disposed || this.tryWriteSync(data, opts)) {
+    if (this.disposed || (data && this.tryWriteSync(data, opts))) {
       return Promise.resolve()
+    }
+    if (!data) {
+      return flushHeadlessParseBarrier(this.terminal, this.pendingAsyncWrites)
     }
     const forward = opts?.forwardQueryReplies === true
     this.oscText.scanOrApplyPreScanned(data, opts?.preScannedOscTitle)
     if (forward) {
-      this.terminal.write('', () => {
-        this.queryReplyForwardingDepth += 1
-      })
+      writeHeadlessParseBarrier(this.terminal, () => (this.queryReplyForwardingDepth += 1))
     }
     this.pendingAsyncWrites += 1
     return new Promise<void>((resolve) => {
@@ -245,6 +251,7 @@ export class HeadlessEmulator {
       data,
       opts?.preScannedEscapeTail
     )
+    noteParsedOutput(data.length)
     return true
   }
 
@@ -268,11 +275,12 @@ export class HeadlessEmulator {
   }
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot {
+    const { cwd, lastTitle } = this.oscText
     return buildHeadlessTerminalSnapshot(
       this.terminal,
       this.serializer,
-      this.oscText.cwd,
-      this.oscText.lastTitle,
+      cwd,
+      lastTitle,
       this.restoredOscLinks,
       this.partialEscapeTail,
       opts

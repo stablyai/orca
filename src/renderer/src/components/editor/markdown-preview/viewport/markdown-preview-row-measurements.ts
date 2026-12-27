@@ -24,7 +24,7 @@ export function shouldAdjustMarkdownPreviewRowScroll(
   virtualizer: Virtualizer<HTMLDivElement, HTMLDivElement>
 ): boolean {
   // Static blocks reflow on resize even after an upward scroll or viewport clamp.
-  const offset = (virtualizer.scrollOffset ?? 0) + virtualizer.scrollAdjustments
+  const offset = virtualizer.scrollOffset ?? 0
   return virtualizer.itemSizeCache.has(item.key) ? item.end <= offset : item.start < offset
 }
 

@@ -39,8 +39,9 @@ import {
 } from './mcp-agent-file-entry'
 import { McpAgentFileLedger, type McpAgentFileRecord } from './mcp-agent-file-ledger'
 import {
+  hasIncompleteMcpAgentBlock,
   hasMcpServersTable,
-  hasOwnJsonEntries,
+  hasOwnAgentFileEntries,
   isEmptyMcpAgentFile,
   mcpAgentFileServerNames,
   mcpAgentFileValue,
@@ -111,7 +112,12 @@ async function syncAgentFile(
     .filter(([path, record]) => record.agent === agent && path !== location.path)
     .map(([path]) => path)
   for (const path of retired) {
-    await syncFile(path, edit, new Map(), deps)
+    try {
+      await syncFile(path, edit, new Map(), deps)
+    } catch (error) {
+      // Its record stays, so the next sync tries again; the file the agent reads now can't wait on it.
+      deps.log(`[mcp-servers] couldn't take Orca's entries out of ${path}: ${String(error)}`)
+    }
   }
   // Reuse a known record only if no other file operation has intervened.
   const current = retired.length === 0 ? files[location.path] : undefined
@@ -198,7 +204,7 @@ async function syncFileOnce(
       (edit.format === 'toml'
         ? !base.includes(edit.markers.startMarker)
         : !base.includes('ORCA_USER_DATA_PATH') ||
-          !hasOwnJsonEntries(edit, base, deps.userDataPath)))
+          !hasOwnAgentFileEntries(edit, base, deps.userDataPath)))
   ) {
     markUnrecordedClean(cleanKey)
     return true
@@ -207,9 +213,8 @@ async function syncFileOnce(
     deps.log(`[mcp-servers] ${path} doesn't parse, so Orca leaves it as it is`)
     return true
   }
-  const recognized = new Map(
-    [...wanted].map(([name, entry]) => [name, mcpAgentFileValue(edit.agent, entry)] as const)
-  )
+  const entryValues = (entries: ReadonlyMap<string, McpAgentFileEntry>) =>
+    [...entries].map(([name, entry]) => [name, mcpAgentFileValue(edit.agent, entry)] as const)
   // Untouched since Orca's last write, the file goes back to exactly what it was; edited since,
   // only Orca's own entries come out and the user's edits stay.
   const before =
@@ -221,7 +226,7 @@ async function syncFileOnce(
             edit,
             base,
             record?.entries ?? {},
-            recognized,
+            new Map(entryValues(wanted)),
             record?.addedTable ?? false,
             record ? undefined : deps.userDataPath
           )
@@ -259,18 +264,22 @@ async function syncFileOnce(
   ) {
     return false
   }
+  // Keep retired paths discoverable until a damaged block around our bridge is repaired.
+  const pendingCleanup =
+    record && adding.size === 0 && hasIncompleteMcpAgentBlock(edit, next, deps.userDataPath)
+  if (pendingCleanup) {
+    deps.log(`[mcp-servers] An incomplete Orca block remains in ${path}, so cleanup will retry`)
+  }
   await deps.ledger.set(
     path,
-    next !== null && adding.size > 0
+    next !== null && (adding.size > 0 || pendingCleanup)
       ? {
           agent: edit.agent,
           created,
           addedTable: record?.addedTable ?? (before === null || !hasMcpServersTable(edit, before)),
           before,
           written: next,
-          entries: Object.fromEntries(
-            [...adding].map(([name, entry]) => [name, mcpAgentFileValue(edit.agent, entry)])
-          )
+          entries: Object.fromEntries(entryValues(adding))
         }
       : null
   )

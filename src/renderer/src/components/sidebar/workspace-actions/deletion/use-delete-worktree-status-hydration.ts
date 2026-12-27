@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -107,7 +108,7 @@ export function useDeleteWorktreeStatusHydration({
   visibleTargets: readonly Worktree[]
   repoMap: ReadonlyMap<string, Repo>
 }): ReadonlyMap<string, GitStatusResult['entries'] | null> {
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const generation = isOpen
     ? deleteTargets
         .map((target) =>
@@ -173,6 +174,7 @@ export function useDeleteWorktreeStatusHydration({
       void getRuntimeGitStatus(gitContext, {
         admissionTier: 'background',
         includeLineStats: false,
+        includeUpstreamStatus: false,
         signal
       })
         .then((status) => {
