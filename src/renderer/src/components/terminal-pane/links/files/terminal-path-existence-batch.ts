@@ -10,6 +10,7 @@ type PathGroup = {
   context: RuntimeFileOperationArgs
   remote: boolean
   pairingRevision?: number
+  batchedOnly: boolean
 }
 
 async function pathGroupExistence(
@@ -17,7 +18,9 @@ async function pathGroupExistence(
   paths: string[]
 ): Promise<PathExistenceResult[]> {
   if (group.context.connectionId || group.remote) {
-    return runtimePathsExist(group.context, paths, group.pairingRevision)
+    return runtimePathsExist(group.context, paths, group.pairingRevision, {
+      codedAbsenceOnly: group.batchedOnly
+    })
   }
   const values = window.api.shell.pathsExist
     ? await window.api.shell.pathsExist(paths)
@@ -37,30 +40,35 @@ async function pathGroupExistence(
   })
 }
 
-/** One hover turn shares a host request; no answers survive into another turn. */
+/**
+ * One hover turn shares a host request; no answers survive into another turn.
+ * `batchedOnly`: rejects on a server that would need one request per path.
+ */
 export function createTerminalPathExistenceBatch(): (
   context: RuntimeFileOperationArgs,
   path: string,
-  remote: boolean
+  remote: boolean,
+  options?: { batchedOnly?: boolean }
 ) => Promise<boolean> {
   const enqueue = createPathExistenceBatch<PathGroup>({
-    groupKey: ({ context, remote, pairingRevision }) =>
+    groupKey: ({ context, remote, pairingRevision, batchedOnly }) =>
       JSON.stringify([
         context.target.kind === 'environment' ? context.target.environmentId : null,
         context.worktreeId,
         context.worktreePath,
         context.connectionId,
         pairingRevision,
-        remote
+        remote,
+        batchedOnly
       ]),
     run: pathGroupExistence
   })
-  return (context, path, remote) => {
+  return (context, path, remote, { batchedOnly = false } = {}) => {
     const target = context.target
     const pairingRevision =
       target.kind === 'environment'
         ? captureRuntimeEnvironmentRequestRevision(target.environmentId)
         : undefined
-    return enqueue({ context, remote, pairingRevision }, path)
+    return enqueue({ context, remote, pairingRevision, batchedOnly: batchedOnly && remote }, path)
   }
 }

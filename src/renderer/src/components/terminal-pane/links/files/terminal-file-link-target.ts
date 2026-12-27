@@ -201,7 +201,9 @@ export async function fileLinkTargetExists(
   const exists = await pathExists(
     target.fileContext,
     target.absolutePath,
-    target.isRemoteRuntimePath
+    target.isRemoteRuntimePath,
+    // Why: one table row can name hundreds of joined paths, too many for a request each.
+    { batchedOnly: fromTableCell }
   )
   writeTerminalPathExistence(cache, target.cacheKey, exists, probe)
   return exists

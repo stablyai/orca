@@ -201,7 +201,7 @@ export function createFilePathLinkProvider(
       const terminalHandle = deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null
       const repoRootHost = probeRepoRootFileLinkHost(
         linkHost,
-        rowLinks.flatMap(({ parsed, fromRepoRoot }) => (fromRepoRoot ? [parsed] : [])),
+        rowLinks.filter(({ fromRepoRoot }) => fromRepoRoot),
         pathExistsCache,
         pathExists,
         terminalHandle

@@ -10,13 +10,16 @@ import type { TerminalLinkBuffer } from './terminal-link-buffer'
 const TABLE_CELL_FRAME_PATTERN = /[│┃║]/
 // Why: the longest path read from a cell; scanning this far minus one each way keeps
 // rows above from using up the reach below, so the path is whole from either end.
-const MAX_TABLE_CELL_PATH_ROWS = 20
+// Twenty is a maximum: large cells use the first reach whose readings fit the limit below.
+const TABLE_CELL_PATH_ROW_REACHES = [20, 10, 5, 3, 2]
+const MAX_TABLE_CELL_PATH_ROWS = TABLE_CELL_PATH_ROW_REACHES[0]!
+// Why: every reading is parsed while the user hovers or clicks, so this bounds that stall per row.
+const MAX_TABLE_CELL_READING_CHARS = 20_000
+// Why: a reading costs about this much before its text, which adds up over many tiny cells.
+const TABLE_CELL_READING_BASE_CHARS = 5
 // Why so few: a full row edge may or may not hide a space, so windows multiply and mixed readings
 // double with every edge. Three each way cover any path of three rows, and any mix over four.
 const MAX_NEAR_EDGES = 3
-// Why: hover reads every cell of the row, so a very wide table only covers paths of two rows.
-const MAX_NEAR_EDGES_WIDE_TABLE = 2
-const WIDE_TABLE_CELLS = 21
 
 type FramedRow = {
   y: number
@@ -102,8 +105,7 @@ export function buildTableCellPathLogicalLineCandidates(
   }
 
   const cellCount = current.frameIndexes.length - 1
-  const nearEdgeLimit = cellCount < WIDE_TABLE_CELLS ? MAX_NEAR_EDGES : MAX_NEAR_EDGES_WIDE_TABLE
-  const candidates: WrappedLogicalLine[] = []
+  const cells: CellRowPart[][] = []
   for (let cell = 0; cell < cellCount; cell++) {
     if (!cellSlice(current, cell)) {
       continue
@@ -131,7 +133,6 @@ export function buildTableCellPathLogicalLineCandidates(
       cellRows.push(below)
     }
 
-    const currentIndex = cellRows.findIndex(({ row }) => row === current)
     const parts = cellRows.map(({ row, slice }) => {
       const text = row.text.slice(slice.startIndex, slice.endIndex)
       const columns = row.columns.slice(slice.startIndex, slice.endIndex + 1)
@@ -142,43 +143,24 @@ export function buildTableCellPathLogicalLineCandidates(
       const filledCell = endColumn >= row.frameColumns[cell + 1]! - 1
       return { row, text, columns, endColumn, filledCell }
     })
-    // Why several windows: a row that fills the cell joins its neighbour with no space, so
-    // text before or after the path would glue onto it. A row after a space-wrapped row
-    // already starts a fresh word, so a window only starts or ends at a mid-word join.
-    const starts: number[] = []
-    for (let index = currentIndex; index > 0 && starts.length < nearEdgeLimit; index--) {
-      if (parts[index - 1]!.filledCell) {
-        starts.unshift(index)
-      }
-    }
-    starts.unshift(0)
-    const ends: number[] = []
-    const lastIndex = parts.length - 1
-    for (let index = currentIndex; index < lastIndex && ends.length < nearEdgeLimit; index++) {
-      if (parts[index]!.filledCell) {
-        ends.push(index)
-      }
-    }
-    ends.push(lastIndex)
-    starts.forEach((first, startIndex) => {
-      // The path this window alone can read starts no later and ends no earlier than these.
-      const latestPathStart =
-        startIndex + 1 < starts.length ? starts[startIndex + 1]! - 1 : currentIndex
-      ends.forEach((last, endIndex) => {
-        const earliestPathEnd = endIndex > 0 ? ends[endIndex - 1]! + 1 : currentIndex
-        if (last > first && earliestPathEnd - latestPathStart < MAX_TABLE_CELL_PATH_ROWS) {
-          candidates.push(cellWindowLogicalLine(parts.slice(first, last + 1)))
-        }
-      })
-    })
-    // Why: a word that ends exactly at the cell's edge looks like a mid-word break. With every
-    // row kept apart nothing glues together, so one reading of the whole cell covers that wrap.
-    if (parts.some(({ filledCell }, index) => filledCell && index < parts.length - 1)) {
-      candidates.push(cellWindowLogicalLine(parts.map((part) => ({ ...part, filledCell: false }))))
-    }
-    candidates.push(...mixedJoinLogicalLines(parts, currentIndex, nearEdgeLimit))
+    cells.push(parts)
   }
-  return candidates
+
+  // Why every cell shrinks alike: dropping some would leave their paths without a link.
+  for (const rowReach of TABLE_CELL_PATH_ROW_REACHES) {
+    const readings = cells.flatMap((parts) =>
+      cellReadings(
+        parts.filter(({ row }) => Math.abs(row.y - currentY) < rowReach),
+        currentY,
+        rowReach
+      )
+    )
+    if (readingChars(readings) <= MAX_TABLE_CELL_READING_CHARS) {
+      return readings.map(cellWindowLogicalLine)
+    }
+  }
+  // Only a row far wider than any screen gets here; its paths still link row by row.
+  return []
 }
 
 type CellRowPart = {
@@ -189,15 +171,70 @@ type CellRowPart = {
   filledCell: boolean
 }
 
+function readingChars(readings: CellRowPart[][]): number {
+  return readings.reduce(
+    (total, parts) =>
+      parts.reduce(
+        (sum, part) => sum + part.text.length + 1,
+        total + TABLE_CELL_READING_BASE_CHARS
+      ),
+    0
+  )
+}
+
+/** Each reading is a run of the cell's rows; `filledCell` says which join the next with no space. */
+function cellReadings(parts: CellRowPart[], currentY: number, rowReach: number): CellRowPart[][] {
+  const currentIndex = parts.findIndex(({ row }) => row.y === currentY)
+  // A path of n rows crosses n - 1 edges.
+  const nearEdgeLimit = Math.min(MAX_NEAR_EDGES, rowReach - 1)
+  const readings: CellRowPart[][] = []
+  // Why several windows: a row that fills the cell joins its neighbour with no space, so
+  // text before or after the path would glue onto it. A row after a space-wrapped row
+  // already starts a fresh word, so a window only starts or ends at a mid-word join.
+  const starts: number[] = []
+  for (let index = currentIndex; index > 0 && starts.length < nearEdgeLimit; index--) {
+    if (parts[index - 1]!.filledCell) {
+      starts.unshift(index)
+    }
+  }
+  starts.unshift(0)
+  const ends: number[] = []
+  const lastIndex = parts.length - 1
+  for (let index = currentIndex; index < lastIndex && ends.length < nearEdgeLimit; index++) {
+    if (parts[index]!.filledCell) {
+      ends.push(index)
+    }
+  }
+  ends.push(lastIndex)
+  starts.forEach((first, startIndex) => {
+    // The path this window alone can read starts no later and ends no earlier than these.
+    const latestPathStart =
+      startIndex + 1 < starts.length ? starts[startIndex + 1]! - 1 : currentIndex
+    ends.forEach((last, endIndex) => {
+      const earliestPathEnd = endIndex > 0 ? ends[endIndex - 1]! + 1 : currentIndex
+      if (last > first && earliestPathEnd - latestPathStart < rowReach) {
+        readings.push(parts.slice(first, last + 1))
+      }
+    })
+  })
+  // Why: a word that ends exactly at the cell's edge looks like a mid-word break. With every
+  // row kept apart nothing glues together, so one reading of the whole cell covers that wrap.
+  if (parts.some(({ filledCell }, index) => filledCell && index < parts.length - 1)) {
+    readings.push(parts.map((part) => ({ ...part, filledCell: false })))
+  }
+  readings.push(...mixedJoinReadings(parts, currentIndex, nearEdgeLimit))
+  return readings
+}
+
 /**
  * A path can be cut at a space on one full row and mid-word on the next. The windows above
  * join every full row and the spaced reading joins none, so read the mixes near the hovered row.
  */
-function mixedJoinLogicalLines(
+function mixedJoinReadings(
   parts: CellRowPart[],
   currentIndex: number,
   nearEdgeLimit: number
-): WrappedLogicalLine[] {
+): CellRowPart[][] {
   const fullEdges = parts.flatMap((part, index) =>
     part.filledCell && index < parts.length - 1 ? [index] : []
   )
@@ -221,9 +258,7 @@ function mixedJoinLogicalLines(
   }
   return [...joinMasks].map((mask) => {
     const joinedParts = nearEdges.filter((_, bit) => mask & (1 << bit)).map((edge) => parts[edge])
-    return cellWindowLogicalLine(
-      nearParts.map((part) => ({ ...part, filledCell: joinedParts.includes(part) }))
-    )
+    return nearParts.map((part) => ({ ...part, filledCell: joinedParts.includes(part) }))
   })
 }
 

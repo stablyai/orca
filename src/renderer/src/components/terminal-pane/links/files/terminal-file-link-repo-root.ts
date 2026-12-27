@@ -1,4 +1,5 @@
 import type { ParsedTerminalFileLink } from '../../../../../../shared/terminal/links/terminal-links'
+import type { WrappedLogicalLine } from '#shared/terminal/links/wrapped-terminal-link-ranges'
 import { toWorktreeRelativePath } from '../../../../../../shared/terminal/links/terminal-links'
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
 import { joinPath } from '@/lib/path'
@@ -122,7 +123,7 @@ export function repoRootFileLinkHost(
  */
 export function probeRepoRootFileLinkHost(
   host: FileLinkHost,
-  repoRootLinks: readonly ParsedTerminalFileLink[],
+  repoRootLinks: readonly { parsed: ParsedTerminalFileLink; logicalLine: WrappedLogicalLine }[],
   cache: TerminalPathExistsCache,
   pathExists: FileLinkPathExistence,
   terminalHandle?: string | null
@@ -135,12 +136,12 @@ export function probeRepoRootFileLinkHost(
     return candidates.workspaceRoot
   }
   // Why lazy: a cached answer needs no header, and the caller resolves headers from the host anyway.
-  let rootTargets: FileLinkTarget[] | undefined
-  const headerTargets = (): FileLinkTarget[] =>
-    (rootTargets ??= repoRootLinks.flatMap((parsed) => {
+  let rootTargets: { target: FileLinkTarget; fromTableCell: boolean }[] | undefined
+  const headerTargets = (): { target: FileLinkTarget; fromTableCell: boolean }[] =>
+    (rootTargets ??= repoRootLinks.flatMap(({ parsed, logicalLine }) => {
       const target = resolveFileLinkTarget(parsed, candidates.workspaceRoot)
       return target && !target.isKnownWorktreeRoot && mayCheckFileLinkTargetUnprompted(target, host)
-        ? [target]
+        ? [{ target, fromTableCell: logicalLine.rowScopedLinks === true }]
         : []
     }))
   let recheckMissing: boolean | undefined
@@ -150,7 +151,7 @@ export function probeRepoRootFileLinkHost(
     if (exists === 'expired-missing') {
       // Why: a missing `.git` is asked again only with the header re-check the host gets anyway.
       recheckMissing ??= headerTargets().some(
-        ({ cacheKey }) => readTerminalPathExistence(cache, cacheKey) === undefined
+        ({ target }) => readTerminalPathExistence(cache, target.cacheKey) === undefined
       )
       exists = recheckMissing ? undefined : false
     }
@@ -168,8 +169,9 @@ export function probeRepoRootFileLinkHost(
     return candidates.workspaceRoot
   }
   return Promise.allSettled(
-    [...unknownMarkers, ...headerTargets()].map((target) =>
-      fileLinkTargetExists(target, cache, pathExists, terminalHandle)
+    [...unknownMarkers.map((target) => ({ target, fromTableCell: false })), ...headerTargets()].map(
+      ({ target, fromTableCell }) =>
+        fileLinkTargetExists(target, cache, pathExists, terminalHandle, { fromTableCell })
     )
   ).then(() => cachedRepoRoot(candidates, cache))
 }
