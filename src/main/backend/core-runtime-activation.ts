@@ -221,7 +221,10 @@ export async function activateBackendRuntime(
   bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
   profileShutdown.paneGrids = runtime
   profileShutdown.paintLedger = runtime.parts.output
-  runtime.beginStructuredAgentSessionStartupOpen(chatJournal.maintenanceAfter, chatJournal.open)
+  runtime.parts.chats.beginStructuredAgentSessionStartupOpen(
+    chatJournal.maintenanceAfter,
+    chatJournal.open
+  )
   const relay = await attachOrcadRuntimeServices({
     runtime,
     store: profileStore,
