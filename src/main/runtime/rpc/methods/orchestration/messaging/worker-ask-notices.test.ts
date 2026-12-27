@@ -6,7 +6,9 @@ import { startRestingQuestionReconciler } from '../../../../orchestration/mailbo
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { caller, DOCS_CHAT, RANGER_CHAT, WORKER } from './bot-recipient.test-fixture'
 import { workerAskNotices } from './worker-ask-notices'
+import { importFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { QuestionPartyReads } from '../../../../orchestration/mailbox/questions/question-party-facts'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -81,7 +83,7 @@ function setup() {
     await endTurn()
     return { id, answer }
   }
-  return { db, run, reconciler, ask, reply }
+  return { db, run, reconciler, ask, reply, send, dispatch }
 }
 
 it('keeps ask --wait open for a threaded hold until the reply, but not for the next ask', async () => {
@@ -139,4 +141,113 @@ it.each([
   await Promise.resolve()
   await reconciler.settled()
   await expect(held.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
+})
+
+it("rests a worker on its ask through its coordinator's hold, until other mail reaches it", async () => {
+  const { db, ask, send, dispatch } = setup()
+  const { id } = await ask('threaded', false)
+  expect(db.inbox.getAllMessages(`dispatch:${dispatch.id}`)).toHaveLength(1)
+  expect(db.questions.awaitsAnswerToLatestQuestion(dispatch.id)).toBe(true)
+  await send(dispatch.id, 'question', id)
+  expect(db.questions.awaitsAnswerToLatestQuestion(dispatch.id)).toBe(false)
+})
+
+it("ends a worker's rest on its ask once Orca tells it to decide", async () => {
+  const { db, ask, dispatch } = setup()
+  await ask('none', false)
+  expect(db.questions.awaitsAnswerToLatestQuestion(dispatch.id)).toBe(false)
+})
+
+it("rests a paired worker on its ask through its coordinator's hold, but not Orca's notice", () => {
+  const harness = createOrchestrationRpcHarness()
+  const { db } = harness.setup(false)
+  onTestFinished(() => harness.cleanup())
+  const dispatchId = 'ctx_paired'
+  db.remoteAttachments.createRemoteDispatchAttachment({
+    runId: 'run_home',
+    dispatchId,
+    taskId: 'task_paired',
+    homePeerFingerprint: 'home',
+    protocolVersion: 5,
+    runtimeEpoch: 'epoch',
+    mutationReceipt: {
+      callerFingerprint: 'home',
+      requestId: 'attach',
+      method: 'orchestration.federationAttachStart',
+      payloadHash: 'hash'
+    }
+  })
+  db.relayQueue.enqueueFederationRelay({
+    dispatchId,
+    direction: 'to_home',
+    kind: 'question',
+    payload: '{}',
+    messageId: 'msg_asked',
+    remoteQuestion: true
+  })
+  db.db.prepare("UPDATE remote_questions SET created_at = '2020-01-01 00:00:00'").run()
+  const receive = (from: string) =>
+    importFederatedControlMessage(db, {
+      dispatchId,
+      messageId: `msg_${from}`,
+      payload: JSON.stringify({
+        from,
+        subject: 'Re: Question',
+        body: '',
+        type: 'status',
+        threadId: 'msg_asked'
+      })
+    })
+  receive('term_coord')
+  expect(db.questions.awaitsAnswerToLatestQuestion(dispatchId)).toBe(true)
+  receive('run:run_home')
+  expect(db.questions.awaitsAnswerToLatestQuestion(dispatchId)).toBe(false)
+})
+
+it.each([
+  ['took it before the prompt', false],
+  ['took it during the prompt', true]
+])('holds an ask while its terminal coordinator asks a person, having %s', async (_, prompted) => {
+  const harness = createOrchestrationRpcHarness()
+  const { db, runtime, activeRunId: runId = '' } = harness.setup()
+  const working = {
+    ptyId: 'pty_coord',
+    paneKeys: [harness.coordinatorPaneKey],
+    asking: false,
+    awaitsPerson: false,
+    takesInput: true,
+    working: true
+  }
+  const prompt = { ...working, awaitsPerson: true, takesInput: false, working: false }
+  let terminal: ReturnType<QuestionPartyReads['terminal']> = prompted ? prompt : working
+  const { reconciler, stop } = startRestingQuestionReconciler(
+    db,
+    async (taker) => workerAskNotices(runtime, taker),
+    { terminal: () => terminal }
+  )
+  onTestFinished(() => {
+    stop()
+    harness.cleanup()
+  })
+  const task = db.tasks.createTask({ spec: 'Ship', runId })
+  const { message } = db.questions.createQuestion({
+    runId,
+    dispatchId: createRootDispatch(db, task.id, 'term_worker').id,
+    askerHandle: 'term_worker',
+    question: 'Ship?'
+  })
+  db.inbox.markAsRead([message.id], { kind: 'terminal', handle: 'term_coord' })
+  await Promise.resolve()
+  await reconciler.settled()
+
+  terminal = prompt
+  reconciler.terminalChanged('terminal:term_coord', false)
+  await reconciler.settled()
+  expect(db.questions.getQuestion(message.id)?.told).toBeNull()
+
+  // Its exit names only the pty: the handle no longer resolves.
+  terminal = null
+  reconciler.ptyChanged('pty_coord')
+  await reconciler.settled()
+  expect(db.questions.getQuestion(message.id)?.told).toBe('unanswered')
 })
