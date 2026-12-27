@@ -1,4 +1,4 @@
-import { NOTEBOOK_IPC_CHANNELS } from '../../shared/backend/backend-notebook-ipc-channels'
+import { NOTEBOOK_IPC_CHANNELS } from '#shared/backend/backend-notebook-ipc-channels'
 import {
   clearFilesystemChannels,
   type FilesystemIpcRegistrar

@@ -1,5 +1,6 @@
 import { join, win32 } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { planDistroMoveDriveLinks } from './distro-worktree-move/distro-worktree-drive-links'
 import { repairWslDriveProjectWorktreesForRuntime } from './wsl-drive-converted-worktree-links'
 import type { WorktreeLinkIo } from './wsl-drive-unc-worktree-links'
 
@@ -79,6 +80,23 @@ describe('Repair on a project already on Git for Windows', () => {
     expect(files.get(B_RECORD)).toBe('C:/src/b/.git\n')
   })
 
+  it('repairs a pair on a drive and never touches the link of one inside the distro', async () => {
+    const files = drive()
+    files.set(A_RECORD, '/home/me/a/.git\n')
+    const written: string[] = []
+    const repair = deps(files)
+    const { write } = repair.worktreeLinkIo
+    repair.worktreeLinkIo.write = async (file, text) => {
+      written.push(file)
+      await write(file, text)
+    }
+    await expect(
+      repairWslDriveProjectWorktreesForRuntime(repair, { projectId: 'p', repoId: 'r' })
+    ).resolves.toEqual({ outcome: 'repaired', repaired: 1, skipped: ['/home/me/a'] })
+    expect(written.sort()).toEqual([B_GIT, B_RECORD].sort())
+    expect(files.get(A_RECORD)).toBe('/home/me/a/.git\n')
+  })
+
   it('never calls a pair it could not rewrite repaired', async () => {
     const files = drive()
     files.set(A_RECORD, '/mnt/c/src/a/.git\n')
@@ -127,4 +145,67 @@ describe('Repair on a project already on Git for Windows', () => {
       })
     }
   )
+
+  it('counts one inside the distro as skipped, never as left to repair', async () => {
+    const files = drive()
+    files.set(A_RECORD, '/home/me/a/.git\n')
+    const locked = deps(files)
+    locked.readWorktreeRecords = async () => [
+      { entry: `${ADMIN}\\a`, link: '/home/me/a/.git' },
+      { entry: `${ADMIN}\\b`, link: '/mnt/c/src/b/.git' },
+      { entry: `${ADMIN}\\c`, link: '/mnt/c/src/c/.git' }
+    ]
+    files.set(join(`${ADMIN}\\c`, 'gitdir'), '/mnt/c/src/c/.git\n')
+    files.set('C:\\src\\c\\.git', 'gitdir: /mnt/c/src/app/.git/worktrees/c\n')
+    const { write } = locked.worktreeLinkIo
+    locked.worktreeLinkIo.write = async (file, text) => {
+      if (file === B_GIT) {
+        throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
+      }
+      await write(file, text)
+    }
+    const read = locked.readWorktreeRecords
+    locked.readWorktreeRecords = async () =>
+      (await read()).filter(({ entry, link }) => files.get(join(entry, 'gitdir'))?.trim() === link)
+    await expect(
+      repairWslDriveProjectWorktreesForRuntime(locked, { projectId: 'p', repoId: 'r' })
+    ).resolves.toEqual({
+      outcome: 'repaired',
+      repaired: 1,
+      remaining: ['/mnt/c/src/b'],
+      skipped: ['/home/me/a']
+    })
+  })
+
+  // Repaired before the project leaves WSL Git, they would be lost to it; so the move takes them.
+  it('plans those on a drive for the move, without a gone one or those that move', async () => {
+    const files = drive()
+    const records = [
+      { entry: `${ADMIN}\\a`, link: '/home/me/a/.git' },
+      { entry: `${ADMIN}\\b`, link: '/mnt/c/src/b/.git' },
+      { entry: `${ADMIN}\\gone`, link: '/mnt/c/src/gone/.git' }
+    ]
+    const { checkFolder, ...rest } = deps(files)
+    const plan = (moving: string[]) =>
+      planDistroMoveDriveLinks(
+        {
+          ...rest,
+          getRepos: () => [
+            { id: 'r', path: 'C:\\src\\app', displayName: 'app', badgeColor: 'blue', addedAt: 0 }
+          ],
+          readWorktreeRecords: async () => records,
+          checkFolder: async (path) =>
+            path.endsWith('gone') ? { state: 'missing' } : checkFolder(path)
+        },
+        'p',
+        new Set(moving)
+      )
+    expect(await plan(['/home/me/a'])).toMatchObject({
+      links: [{ record: { to: 'C:/src/b/.git' }, worktree: { to: '../app/.git/worktrees/b' } }],
+      paths: ['/mnt/c/src/b'],
+      blocked: []
+    })
+    expect((await plan([])).blocked).toEqual([{ path: '/home/me/a', reason: 'out-of-reach' }])
+    expect(files).toEqual(drive())
+  })
 })

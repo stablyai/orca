@@ -3,7 +3,7 @@ import {
   cloudConversation,
   type ConnectorEvent,
   type ConnectorPrompt
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type {
   ConversationEvent,
   ConversationSnapshot

@@ -1,4 +1,4 @@
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { buildClaudeUsageDedupeKey } from '../../../claude-usage/claude-usage-dedupe-key'
 import { asRecord } from '../../parsing/session-record-fields'
 import { numberValue } from '../../parsing/session-scanner-token-values'
