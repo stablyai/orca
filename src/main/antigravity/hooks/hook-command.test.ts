@@ -116,6 +116,36 @@ describe('Antigravity Windows hook commands (#73791)', () => {
     }
   )
 
+  it.skipIf(process.platform !== 'win32')(
+    'keeps bare .cmd registrations when core scripts are missing and wrappers survive, repairing once a wrapper is removed',
+    async () => {
+      home.dir = createCmdSafeWindowsTempDir()
+      process.env.SystemRoot = 'C:\\Windows'
+      const service = new AntigravityHookService()
+      service.setWindowsRuntimePathProvider(async () => 'C:\\Orca\\Orca.exe')
+      const hooksDir = join(home.dir, '.orca', 'agent-hooks')
+      const preToolWrapper = join(hooksDir, 'antigravity-pre-tool-use.cmd')
+      const stopWrapper = join(hooksDir, 'antigravity-stop.cmd')
+      const expectedPreTool = preToolWrapper.replaceAll('\\', '/')
+      const expectedStop = stopWrapper.replaceAll('\\', '/')
+
+      expect((await service.install()).state).toBe('installed')
+      rmSync(join(hooksDir, 'antigravity-hook.cmd'), { force: true })
+      rmSync(join(hooksDir, 'antigravity-tui-state.cmd'), { force: true })
+
+      await service.refreshManagedScripts()
+      const afterCoreMissing = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      expect(afterCoreMissing.PreToolUse[0].hooks[0].command).toBe(expectedPreTool)
+      expect(afterCoreMissing.Stop[0].command).toBe(expectedStop)
+
+      rmSync(preToolWrapper, { force: true })
+      await service.refreshManagedScripts()
+      const afterWrapperMissing = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      expect(afterWrapperMissing.PreToolUse[0].hooks[0].command).toMatch(/if exist /i)
+      expect(afterWrapperMissing.Stop[0].command).toBe(expectedStop)
+    }
+  )
+
   it('uses encoded PowerShell without ReadToEnd for spaced Windows paths', async () => {
     home.dir = mkdtempSync(join(tmpdir(), 'orca agy spaced '))
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })

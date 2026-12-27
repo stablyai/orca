@@ -4,6 +4,10 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
 import { wrapPosixHookCommand } from '../../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import {
+  shouldRepairOrphanedWindowsHookCommand,
+  wrapWindowsGuardedBatchHookCommand
+} from '../../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import {
   isSafeUnicodeWindowsBatchHookPath,
   wrapWindowsHookCommand
 } from '../../agent-hooks/installation/commands/windows-hook-command'
@@ -56,4 +60,24 @@ export function getAntigravityManagedCommand(scriptPath: string, event: Antigrav
     )
   }
   return getAntigravityPosixManagedCommand(scriptPath, event)
+}
+
+export function getAntigravityOrphanRepairCommand(
+  event: AntigravityEvent,
+  existingCommand: string,
+  wrapperExists: boolean
+): string | undefined {
+  if (process.platform !== 'win32' || !shouldRepairOrphanedWindowsHookCommand(existingCommand)) {
+    return undefined
+  }
+  const wrapperPath = getAntigravityWindowsWrapperScriptPath(event)
+  // Keep a surviving bare wrapper registration intact so refresh does not
+  // regress direct-exec hosts like antigravity-acp when only core scripts are gone.
+  if (wrapperExists && existingCommand === wrapWindowsDirectCmdHookCommand(wrapperPath)) {
+    return undefined
+  }
+  return wrapWindowsGuardedBatchHookCommand(wrapperPath, {
+    fallbackStdout: getAntigravityNoOpStdout(event.eventName),
+    stdinMayStayOpen: true
+  })
 }
