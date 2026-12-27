@@ -278,6 +278,28 @@ export function nativeChatAnswerQueued(
   )
 }
 
+// Queue handoff gives the answer a new submission ID before its transcript row catches up;
+// snapshots order submissions oldest first, so the last linked row is the newest attempt.
+function newestAnswerSubmission(
+  clientMessageId: string,
+  submissions: readonly AgentJournalSubmission[]
+): AgentJournalSubmission | undefined {
+  return submissions.findLast(
+    (row) => row.clientMessageId === clientMessageId || row.queuedMessageId === clientMessageId
+  )
+}
+
+/** The host's journal holds the answer, so its message row alone shows the delivery. A send's
+ *  'recorded' reply is not enough: a held or queued one can still end with no submission. */
+export function nativeChatAnswerRecorded(
+  { clientMessageId }: NativeChatAnswerOperation,
+  submissions: readonly AgentJournalSubmission[]
+): boolean {
+  const state =
+    clientMessageId && newestAnswerSubmission(clientMessageId, submissions)?.dispatchState
+  return state === 'pending' || state === 'accepted'
+}
+
 /** A sent answer gives its question back on a definite rejection, when its queued card is gone with
  *  no handoff (the person deleted it), or when its delivery is in doubt and the agent's turn is over.
  *  Until then the agent may still get it, and an acceptance can reach the view before its row. */
@@ -289,12 +311,8 @@ export function nativeChatAnswerGivenBack(
     return false
   }
   const id = operation.clientMessageId
-  // Queue handoff gives the answer a new submission ID before its transcript row catches up;
-  // snapshots order submissions oldest first, so the last linked row is the newest attempt. A
-  // synthetic missing-record row is `unknown`, so it is in doubt too.
-  const submission = source.submissions.findLast(
-    (row) => row.clientMessageId === id || row.queuedMessageId === id
-  )
+  // A synthetic missing-record row is `unknown`, so it is in doubt too.
+  const submission = newestAnswerSubmission(id, source.submissions)
   if (submission) {
     return (
       submission.dispatchState === 'rejected' ||
