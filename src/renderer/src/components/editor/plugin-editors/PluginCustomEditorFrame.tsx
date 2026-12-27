@@ -90,6 +90,7 @@ export default function PluginCustomEditorFrame({
   )
   // Why refs: the host is built once per frame; props change on every keystroke.
   const latestRef = useRef({
+    editorKey: editor.key,
     content,
     readOnly,
     viewStateKey,
@@ -102,6 +103,7 @@ export default function PluginCustomEditorFrame({
   })
   useLayoutEffect(() => {
     latestRef.current = {
+      editorKey: editor.key,
       content,
       readOnly,
       viewStateKey,
@@ -161,6 +163,12 @@ export default function PluginCustomEditorFrame({
         } else {
           setWithLRU(pluginEditorViewStateCache, key, json, undefined, owner)
         }
+      },
+      onTitle: (title) => {
+        const { editorKey, viewStateOwner: owner } = latestRef.current
+        useCustomEditorViewStore
+          .getState()
+          .setTitle(owner.tabId, title === null ? null : { editorKey, title })
       },
       onKeyChord: (chord, context) => {
         const event = new KeyboardEvent('keydown', chord)

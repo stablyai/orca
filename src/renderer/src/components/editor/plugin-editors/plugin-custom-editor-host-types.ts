@@ -36,6 +36,8 @@ export type CustomEditorHostOptions = {
   getViewState?: () => string | null
   /** The frame posted its view (scroll, zoom) as JSON text; null clears it. */
   onViewState?: (json: string | null) => void
+  /** The frame named its tab; null goes back to the file's name. */
+  onTitle?: (title: string | null) => void
   /** The edit lane; every other message spends the frame's shared budget. */
   budget?: PanelMessageBudget
   now?: () => number

@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { sanitizePluginDisplayText } from '../manifest/plugin-display-text'
 import { isPluginJsonObject } from '../manifest/plugin-json-object'
-import { EDITOR_METHODS, FRAME_EVENTS } from './plugin-frame-bridge'
+import { EDITOR_METHODS } from './plugin-frame-bridge'
 import { pluginError, type PluginError } from './plugin-protocol'
 
 /**
@@ -22,8 +23,11 @@ export const CUSTOM_EDITOR_FLUSH_TIMEOUT_MS = 1_000
 /** Longest JSON text of a view, in UTF-16 code units (`string.length`), not bytes. The shell and the
  *  host both apply it, so neither keeps what the other drops. */
 export const CUSTOM_EDITOR_VIEW_STATE_MAX_CHARS = 16 * 1024
-/** Editors post every view change; past this rate Orca coalesces to the newest and drops the rest. */
-export const CUSTOM_EDITOR_VIEW_STATE_RATE_LIMIT = { maxMessages: 20, perMs: 1_000 }
+/** Orca cuts a longer tab title, in UTF-16 code units. */
+export const CUSTOM_EDITOR_TITLE_MAX_CHARS = 120
+/** Editors post every view and title change; past this rate Orca coalesces to the newest and drops
+ *  the rest. */
+export const CUSTOM_EDITOR_NEWEST_POST_RATE_LIMIT = { maxMessages: 20, perMs: 1_000 }
 
 /** `bytes` is an ArrayBuffer, never base64; an edit replaces the whole document. */
 export type CustomEditorContent =
@@ -66,11 +70,21 @@ export function isCustomEditorEditAttempt(data: unknown): boolean {
   return isPluginJsonObject(data) && data.kind === 'req' && data.method === EDITOR_METHODS.applyEdit
 }
 
-/** Whether a frame message is the editor posting its view, read before it is admitted. */
-export function isCustomEditorViewStatePost(data: unknown): boolean {
-  return (
-    isPluginJsonObject(data) && data.kind === 'evt' && data.event === FRAME_EVENTS.editorViewState
-  )
+/** A posted view as JSON text, null to forget it; undefined when Orca refuses it. */
+export function readCustomEditorViewState(payload: unknown): string | null | undefined {
+  const fits =
+    payload === null ||
+    (typeof payload === 'string' && payload.length <= CUSTOM_EDITOR_VIEW_STATE_MAX_CHARS)
+  return fits ? payload : undefined
+}
+
+/** A posted tab title as Orca may show it, null for the file's name; undefined when malformed. */
+export function readCustomEditorTitle(payload: unknown): string | null | undefined {
+  if (typeof payload !== 'string') {
+    return payload === null ? null : undefined
+  }
+  // Why cut first: it bounds the clean-up, which also drops half of a cut surrogate pair.
+  return sanitizePluginDisplayText(payload.slice(0, CUSTOM_EDITOR_TITLE_MAX_CHARS)).trim() || null
 }
 
 export const CUSTOM_EDITOR_CONFLICT: PluginError = pluginError(

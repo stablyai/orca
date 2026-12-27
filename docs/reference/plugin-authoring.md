@@ -419,6 +419,15 @@ coalesces a burst to its newest view, which is never dropped. It keeps that one 
 memory while it runs. Values must be JSON of at most 16,384 characters (JavaScript string length,
 not bytes); a longer value or a non-finite number throws, and the view kept before stays. Check `'setViewState' in orca.document` to support older Orca.
 
+A custom editor's tab carries its file's name. An editor that shows something else, such as a diff
+viewer that steps through files or one sheet of a workbook, names its tab with
+`orca.document.setTitle('upload.ts')`; `null` goes back to the file's name. The title is one line of
+plain text, cut at 120 characters. The tab keeps it in memory while Orca runs, also in the
+background, and shows it only while it shows your editor: in Source, or with the plugin off, the
+file's name is back. The tab's hover card still shows the file's path. Like views, titles do not
+spend the frame's message budget, and Orca coalesces a burst to its newest title. Check `'setTitle'
+in orca.document` to support older Orca.
+
 The lower-level calls, for an editor that does its own sync:
 
 ```js

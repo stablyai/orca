@@ -63,6 +63,10 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
         if (json.length > C.viewStateMaxChars) throw new RangeError('view state is over ' + C.viewStateMaxChars + ' characters of JSON')
         viewState = JSON.parse(json)
         post({ kind: 'evt', event: E.editorViewState, payload: viewState === null ? null : json })
+      },
+      setTitle: function (title) {
+        if (title != null && typeof title !== 'string') throw new TypeError('title must be a string or null')
+        post({ kind: 'evt', event: E.editorTitle, payload: title == null ? null : title })
       }
     })
   }

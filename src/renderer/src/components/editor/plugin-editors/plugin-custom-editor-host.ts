@@ -6,6 +6,7 @@ import {
   CUSTOM_EDITOR_TOO_LARGE,
   isCustomEditorEditAttempt,
   readCustomEditorEdit,
+  readCustomEditorTitle,
   type CustomEditorDocument,
   type CustomEditorEdit
 } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
@@ -38,6 +39,7 @@ import type {
   CustomEditorHostOptions,
   CustomEditorUnappliedEdit
 } from './plugin-custom-editor-host-types'
+import { createNewestPostLane } from './plugin-custom-editor-newest-post-lane'
 import { createCustomEditorViewStateLane } from './plugin-custom-editor-view-state'
 
 /** The frame only ever holds the document: Orca owns the buffer, dirty state and save. */
@@ -50,6 +52,12 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
     })
   const now = options.now ?? (() => Date.now())
   const viewState = createCustomEditorViewStateLane({ ...options, now })
+  const title = createNewestPostLane({
+    event: FRAME_EVENTS.editorTitle,
+    read: readCustomEditorTitle,
+    commit: (name) => options.onTitle?.(name),
+    now
+  })
   const flushTimeoutMs = options.flushTimeoutMs ?? CUSTOM_EDITOR_FLUSH_TIMEOUT_MS
   let ready = false
   // What the frame is known to hold, so its own edits are never echoed back.
@@ -231,7 +239,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
   return {
     channel: {
       claim(data) {
-        if (viewState.claim(data)) {
+        if (viewState.claim(data) || title.claim(data)) {
           return true
         }
         if (!isCustomEditorEditAttempt(data)) {
@@ -317,6 +325,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
         applyHeldEdit()
       }
       viewState.commitHeld()
+      title.commitHeld()
       ready = false
       mergesOutside = false
       outsideMerge.cancel()
