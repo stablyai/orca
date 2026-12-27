@@ -67,6 +67,7 @@ it.each([
   ['reassigned before spawn', 'working', 'working', 'stopped', 'none', 'create_failed'],
   ['reassigned after commit', 'working', 'working', 'stopped', 'none', 'create_failed'],
   ['failed create', 'working', 'working', 'stopped', 'none', 'create_failed'],
+  ['stuck create', 'working', 'working', 'stopped', 'unconfirmed', 'timeout'],
   ['superseded', 'working', 'working', 'stopped', 'none', 'superseded'],
   ['early timeout', 'working', 'working', 'untouched', 'none', 'timeout'],
   ['history', 'rest', 'rest', 'untouched', 'none', 'history_unavailable'],
@@ -164,6 +165,11 @@ it.each([
         launchAgent: agent
       })
     })
+    if (scenario === 'stuck create') {
+      const { mobileTerminals } = runtime.parts
+      const stuck = vi.spyOn(mobileTerminals, 'createRuntimeOwnedMobileSessionTerminal')
+      stuck.mockReturnValue(new Promise(() => {}))
+    }
     Object.assign(screens, {
       captureAgentRestartHistorySeed: async () => {
         if (scenario === 'history throws') {
@@ -265,7 +271,7 @@ it.each([
       expect(saved()).toBe(stage === 'stopped' ? SESSION_ID : undefined)
     }
     expect(prompts).toEqual(
-      prompt === 'started' || prompt === 'unconfirmed'
+      stage === 'moved' && prompt !== 'none' && prompt !== 'refused'
         ? [
             ...(agent === 'codex' ? ['\x1b'] : []),
             `\x1b[200~${ACCOUNT_MOVE_CONTINUATION}\x1b[201~`,
@@ -292,7 +298,8 @@ it.each([
       })
       expect(commands[1]).toBe(`${agent} --resume ${SESSION_ID}`)
     }
-    if (id) {
+    // A stuck restart still owns its worker's hold, which expires by itself.
+    if (id && scenario !== 'stuck create') {
       expect(runtime.restartResume.isHeld(id)).toBe(false)
       if (scenario === 'new input') {
         runtime.parts.orchestration.orchestrationDatabase.current?.close()
