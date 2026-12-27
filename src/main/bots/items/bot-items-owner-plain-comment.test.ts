@@ -106,4 +106,6 @@ it('says what waits when a partly answered ask goes back to Needs you', () => {
   const { advice } = store.set(uid, { status: 'needs_you' }, AGENT, NOW)
   expect(advice?.tip).toContain(`"${HOSTS}", "${GO}"`)
   expect(advice?.tip).toContain('when none of it is left for them to decide')
+  // `orca bot item show` reads the still open ask from here.
+  expect(store.showRows(uid, 0, 50).rows.waitingAsks[uid]).toBe('e2')
 })

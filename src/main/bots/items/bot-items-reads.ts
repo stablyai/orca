@@ -17,6 +17,7 @@ import {
 import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
+import { waitingAskOf } from './bot-item-waiting-ask-keep'
 import type { BotItemTransactions } from './bot-item-transactions'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import {
@@ -331,7 +332,11 @@ export class BotItemsReads {
     // A version must describe the history the caller could have read.
     this.db.exec('BEGIN')
     try {
-      return { rows: this.viewRows([uid]), events: this.tables.events(uid, afterId, limit) }
+      // Inside a read, so a waiting ask worked out here is used, not kept.
+      const rows = this.viewRows([uid], true, BOT_ITEM_OWNER_VIEWER, true, (item) =>
+        waitingAskOf(this.db, item.uid, true, [])
+      )
+      return { rows, events: this.tables.events(uid, afterId, limit) }
     } finally {
       if (this.db.isTransaction) {
         this.db.exec('ROLLBACK')
