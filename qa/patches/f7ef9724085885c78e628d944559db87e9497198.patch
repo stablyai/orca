@@ -1,0 +1,69 @@
+diff --git a/src/main/wsl/discovery/distro-catalog.ts b/src/main/wsl/discovery/distro-catalog.ts
+index 7688c8ce9d..86ab96b669 100644
+--- a/src/main/wsl/discovery/distro-catalog.ts
++++ b/src/main/wsl/discovery/distro-catalog.ts
+@@ -1,3 +1,4 @@
++import { appendFileSync } from 'node:fs'
+ import { runProcessSync } from '@orca/process-host'
+ import { filterUserWslDistros, parseWslDistros } from './wsl-distro-list-output'
+ import { wslDistroListRetryDelayMs } from './wsl-distro-retry'
+@@ -213,6 +214,41 @@ export async function listWslDistrosAsync(): Promise<string[]> {
+   return probe
+ }
+ 
++let qaFirstRead = 0
++let qaReads = 0
++/** QA only: lets reads of the running list fail, the first one or all for some ms after it. */
++function qaRunningList(read: () => Promise<string[]>): () => Promise<string[]> {
++  return async () => {
++    const mode = process.env.QA_RUNNING_FAIL
++    if (!mode) {
++      return read()
++    }
++    const now = Date.now()
++    const first = qaFirstRead === 0
++    qaFirstRead ||= now
++    qaReads += 1
++    const lost = /^lost(\d+)$/.exec(mode)
++    const fails = lost
++      ? qaReads <= Number(lost[1])
++      : mode === 'first' || mode === 'timeout'
++        ? first
++        : now - qaFirstRead < Number(mode)
++    if (fails) {
++      await new Promise((done) => setTimeout(done, mode === 'timeout' ? WSL_PROBE_TIMEOUT_MS : 1500))
++    }
++    const line = (what: string): void =>
++      appendFileSync(String(process.env.QA_RUNNING_LOG), `${new Date(now).toISOString()} ${what}\n`)
++    if (fails) {
++      line('failed')
++      const error = new Error('qa: the running list could not be read')
++      throw lost ? Object.assign(error, { code: 'ERR_ORCA_CHILD_STDOUT_DRAIN_INCOMPLETE' }) : error
++    }
++    const running = await read()
++    line(`answered ${running.join()}`)
++    return running
++  }
++}
++
+ export async function listRunningWslDistrosAsync(
+   options: RunningWslDistroReadOptions = {}
+ ): Promise<string[]> {
+@@ -226,7 +262,7 @@ export async function listRunningWslDistrosAsync(
+     return []
+   }
+   return resolveRunningWslDistros(
+-    () =>
++    qaRunningList(() =>
+       // A host known to lose redirected list output goes straight to the console.
+       isWslListOutputLost()
+         ? runningFromList('')
+@@ -235,7 +271,7 @@ export async function listRunningWslDistrosAsync(
+             { ...process.env, WSL_UTF8: '1' },
+             WSL_PROBE_TIMEOUT_MS,
+             (probe) => runWslListProbe(probe, RUNNING_LIST_START_ALLOWANCE_MS)
+-          ).then(runningFromList),
++          ).then(runningFromList)),
+     options
+   )
+ }
