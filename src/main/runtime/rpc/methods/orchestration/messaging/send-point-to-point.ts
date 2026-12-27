@@ -232,7 +232,7 @@ export function sendPointToPointMessage(args: {
       to,
       committed.nudge,
       (nudge) =>
-        runtime.interruptTerminalWorkerAndNudge(
+        runtime.parts.workers.interruptTerminalWorkerAndNudge(
           { addressed: params.to ?? to, mailbox: to, takenByWaiter: args.takenByWaiter },
           nudge
         ),

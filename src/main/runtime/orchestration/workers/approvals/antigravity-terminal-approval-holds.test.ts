@@ -205,7 +205,7 @@ async function denyWithReason(proven: OrchestrationCompatibilityCallerAuthority 
       runtime: {
         getOrchestrationDb: () => h.database,
         notifyMessageArrived: () => {},
-        terminalWorkerApprovals: approvals,
+        parts: { workers: { terminalWorkerApprovals: approvals } },
         getTerminalPaneKey: () => null,
         getTerminalHandleForPaneKey: () => null,
         getTerminalProcessIncarnation: () => null,

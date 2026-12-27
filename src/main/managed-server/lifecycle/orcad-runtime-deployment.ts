@@ -97,6 +97,7 @@ export async function createManagedOrcadEnvironment(
       throw new Error('The saved Orca server for this host has a stale SSH target generation.')
     }
     let environmentRegistered = false
+    let wslHold: Awaited<ReturnType<typeof holdWslForSshUpgrade>> = null
     try {
       const connection = await connectionManager.connect(claimed)
       let context = await resolveOrcadRemoteContext(claimed, connection, args.signal)
@@ -135,6 +136,10 @@ export async function createManagedOrcadEnvironment(
         // Wake may observe a peer's changed record; census admission must use that same record.
         context = { ...context, activationRecord: await readOrcadActivationRecord(slot) }
       }
+      if (!adopted) {
+        // Windows can idle out a loopback WSL distro mid-upload; keep it running until version GC ends.
+        wslHold = await holdWslForSshUpgrade(context, args.signal)
+      }
       const serving: DeployedOrcad | OrcadManagedDeferral =
         adopted ??
         (await deployOwnOrcad(context, { ...slot, conn: connection }, localOrcadDir, args))
@@ -143,13 +148,15 @@ export async function createManagedOrcadEnvironment(
       }
       // Read the bound port: the preferred port may belong to another host process.
       const tunnel = deployedOrcadTunnelChecks(serving.readiness, serving.reprobe)
+      // Version GC needs only the activated slot, so it runs while the tunnel logs in and pairs.
+      const pruning = serving.prune?.()
       const localPort = await startOrcadManagedTunnel(
         environmentId,
         claimed,
         connection,
         tunnel.remotePort,
         { ...tunnel, preferredPort: ORCAD_MANAGED_REMOTE_PORT }
-      )
+      ).finally(() => pruning)
       const environment = await addManagedOrcadEnvironment(userDataPath, {
         id: environmentId,
         name: args.name,
@@ -168,6 +175,7 @@ export async function createManagedOrcadEnvironment(
         activeVersion: serving.version
       }
     } finally {
+      wslHold?.release()
       if (!environmentRegistered) {
         await closeOrcadManagedTunnel(environmentId).catch(() => undefined)
       }
@@ -175,24 +183,13 @@ export async function createManagedOrcadEnvironment(
   })
 }
 
-type DeployedOrcad = OrcadRunningAdoption & { created?: true }
-
-async function deployOwnOrcad(
-  context: OrcadRemoteContext<SshTarget>,
-  slot: ReturnType<typeof managedOrcadSlot>,
-  localOrcadDir: string,
-  args: { force?: boolean; signal?: AbortSignal }
-): Promise<DeployedOrcad | OrcadManagedDeferral> {
-  // Windows can idle out a loopback WSL distro mid-upload; keep it running for this deploy.
-  const hold = await holdWslForSshUpgrade(context, args.signal)
-  try {
-    return await deployHeldOrcad(context, slot, localOrcadDir, args)
-  } finally {
-    hold?.release()
-  }
+type DeployedOrcad = OrcadRunningAdoption & {
+  created?: true
+  /** Collects older versions now that this one serves; it never throws. */
+  prune?: () => Promise<boolean>
 }
 
-async function deployHeldOrcad(
+async function deployOwnOrcad(
   context: OrcadRemoteContext<SshTarget>,
   slot: ReturnType<typeof managedOrcadSlot>,
   localOrcadDir: string,
@@ -227,16 +224,17 @@ async function deployHeldOrcad(
   const reprobe = () =>
     probeManagedOrcadReadiness(context, deployedDir, deployResult.fullVersion, args.signal)
   const readiness = await reprobe()
-  await pruneManagedOrcadVersions({
-    slot,
-    serverTarget: context.serverTarget,
-    activeVersion: deployResult.fullVersion,
-    readiness
-  })
   return {
     version: deployResult.fullVersion,
     readiness,
     reprobe,
+    prune: () =>
+      pruneManagedOrcadVersions({
+        slot,
+        serverTarget: context.serverTarget,
+        activeVersion: deployResult.fullVersion,
+        readiness
+      }),
     ...(deployResult.outcome === 'already-active' ? {} : { created: true as const })
   }
 }

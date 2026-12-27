@@ -105,7 +105,8 @@ export async function callRemoteOwnedServer(
       return true
     }
   }
-  requireLink(await runtime.resolveOrchestrationWorkerServer(link.environment_id))
+  const checked = await runtime.resolveOrchestrationWorkerServer(link.environment_id)
+  requireLink(checked)
   const coordinatorApprovalsEnabled =
     call.method === 'orchestration.approvalAnswer' &&
     !call.asPerson &&
@@ -128,7 +129,7 @@ export async function callRemoteOwnedServer(
           }
     },
     {
-      expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,
+      expectedEnvironmentPairingRevision: checked.pairingRevision,
       prepareGuard
     }
   )

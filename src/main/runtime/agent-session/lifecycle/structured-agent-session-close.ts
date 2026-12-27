@@ -3,11 +3,15 @@ import type { StructuredAgentSessionEvictedBy } from '../../../native-chat/agent
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { prepareClosingBotSideChatHandover } from '../../../bots/runs/bot-side-chat-handover'
+import {
+  prepareClosingBotSideChatHandover,
+  type ClosingBotSideChatRuntime
+} from '../../../bots/runs/bot-side-chat-handover'
 import {
   observeStructuredSession,
   structuredSessionCloseSettled
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import type { SessionTabClosingPart } from '../../session-lifecycle/close/session-tab-closing-part'
 import { isHeldInChatTab } from './structured-agent-session-tab-guard'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
@@ -30,8 +34,8 @@ export type StructuredSessionSurfaceRuntime = Pick<
   | 'removeCapturedStructuredSessionSavedTabs'
   | 'chatTabPersonOf'
   | 'chatTabPeople'
-  | 'closeChatTabs'
->
+> &
+  ClosingBotSideChatRuntime & { parts: { tabClose: Pick<SessionTabClosingPart, 'closeChatTabs'> } }
 
 export type StructuredSessionSurface = {
   tableId: string | null
@@ -241,7 +245,7 @@ async function retireClosedChatTabs(
   const person = runtime && !chatGone ? runtime.chatTabPersonOf(sessionId) : 'no-one'
   const closed = !runtime
     ? { hostList: true }
-    : await runtime.closeChatTabs({
+    : await runtime.parts.tabClose.closeChatTabs({
         people: person === 'no-one' ? runtime.chatTabPeople(sessionId) : [person],
         sessionId
       })
