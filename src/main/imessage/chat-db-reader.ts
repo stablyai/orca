@@ -12,6 +12,7 @@ import {
   transaction,
   type SelfChat
 } from './imessage-state'
+import { isIMessageStop } from './imessage-inbound-controls'
 import { requireIMessageHost } from './imessage-switch'
 import { canonicalPeer } from '#shared/imessage-address'
 import { decodeBody, MAX_BODY_BYTES } from './text-codec'
@@ -312,6 +313,11 @@ export function recoverPending(
         row.created === entry.created &&
         digest(secret, row.text, row.photo) === entry.digest
       ) {
+        // A pre-upgrade Stop has no control row. Honor it before an older answer can block the poll.
+        if (entry.stop === null && isIMessageStop(row.text)) {
+          state.prepare('INSERT INTO pending_control VALUES(?,1)').run(row.key)
+          rows.length = 0
+        }
         rows.push(row)
       } else {
         state.prepare('DELETE FROM pending WHERE key=?').run(entry.key)

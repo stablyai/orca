@@ -159,7 +159,7 @@ it.each([
     const turns: string[] = []
     const answers: string[] = []
     let turnId = 101
-    let cancelled = false
+    const cancelledTurns: (number | undefined)[] = []
     let messagesReady = false
     let answerReady = false
     let emit: ConversationWatchListener = () => {}
@@ -209,11 +209,11 @@ it.each([
           answers.push(String(answer))
           return { outcome: 'accepted' }
         },
-        cancel: async () => {
+        cancel: async (_host, _key, _id, target) => {
           if (!answerReady) {
             return { outcome: 'refused', reason: 'agent_not_reachable' }
           }
-          cancelled = true
+          cancelledTurns.push(target)
           return { outcome: 'accepted' }
         }
       }
@@ -283,10 +283,15 @@ it.each([
       add('do not run', 0, now)
       add('Stop', 0, now)
       add('after stop', 0, now)
+      if (stop === true && !dedicated) {
+        // The old worker checkpointed these rows before it could mark Stops and answers.
+        await call({ kind: 'scan', generation: binding.generation, signature: '[Scout]' })
+        reader.state.exec('DELETE FROM pending_control')
+      }
     }
     await bridge.poll()
     expect(answers).toEqual([])
-    expect(cancelled).toBe(false)
+    expect(cancelledTurns).toEqual([])
     expect(turns).toEqual(['question'])
     answerReady = true
     messagesReady = Boolean(stop)
@@ -299,7 +304,7 @@ it.each([
       bridge = createIMessageBridge(binding, deps)
     }
     await bridge.poll()
-    expect(cancelled).toBe(stop === true)
+    expect(cancelledTurns).toEqual(stop === true ? [101] : [])
     expect(answers).toEqual(stop ? [] : ['deny'])
     expect(turns).toEqual(stop ? ['question', 'after stop'] : ['question'])
     messagesReady = true
