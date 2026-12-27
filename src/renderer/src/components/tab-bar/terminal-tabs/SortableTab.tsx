@@ -71,6 +71,7 @@ export default function SortableTab({
   onToggleViewMode,
   canSplitTerminal = true,
   nativeChat,
+  canDeleteChat,
   namingFailure,
   closable = true,
   canPin = true,
@@ -390,6 +391,7 @@ export default function SortableTab({
             onToggleViewMode={onToggleViewMode}
             canSplitTerminal={canSplitTerminal}
             nativeChat={nativeChat}
+            canDeleteChat={canDeleteChat}
           />
         </React.Suspense>
       ) : null}

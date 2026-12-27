@@ -15,6 +15,7 @@ import type { NativeChatTabSession } from '../session-actions/tab-session-histor
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
+import { DeleteChatTabMenuItem } from '../session-actions/DeleteChatTabMenuItem'
 import { TabColorPickerRow } from './TabColorPickerRow'
 
 type SortableTabContextMenuProps = {
@@ -51,6 +52,8 @@ type SortableTabContextMenuProps = {
   onToggleViewMode?: () => void
   canSplitTerminal?: boolean
   nativeChat?: NativeChatTabSession
+  /** See `SortableTabProps.canDeleteChat`. */
+  canDeleteChat?: boolean
 }
 
 export function SortableTabContextMenu({
@@ -77,7 +80,8 @@ export function SortableTabContextMenu({
   isChatView = false,
   onToggleViewMode,
   canSplitTerminal = true,
-  nativeChat
+  nativeChat,
+  canDeleteChat = false
 }: SortableTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const keybindings = useAppStoreKey('keybindings')
@@ -182,6 +186,13 @@ export function SortableTabContextMenu({
         selectedColor={tab.color}
         onSelectColor={(color) => onSetTabColor(tab.id, color)}
       />
+      {nativeChat && canDeleteChat ? (
+        <DeleteChatTabMenuItem
+          worktreeId={tab.worktreeId}
+          unifiedTabId={unifiedTabId}
+          sessionId={nativeChat.sessionId}
+        />
+      ) : null}
     </ContextMenuContent>
   )
 }
