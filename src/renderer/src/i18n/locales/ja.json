@@ -17168,7 +17168,6 @@
             "openWorkspaceBeforeResuming": "セッションを再開する前に、ワークスペースを開いてください。",
             "agentSessionQueued": "{{value0}} のセッションをキューに追加しました",
             "sessionHistory": "Agent セッション履歴",
-            "resumePastSessions": "過去のセッションを再開",
             "refreshSessionHistory": "セッション履歴を更新",
             "searchSessions": "セッションを検索",
             "clearSearch": "検索をクリア",
@@ -17234,11 +17233,6 @@
             "yearsAgo": "{{value0}} 年前",
             "latestTurns": "最新のやり取り",
             "noPreviewAvailable": "会話プレビューはありません",
-            "userRole": "あなた",
-            "agentRole": "Agent",
-            "toolRole": "ツール",
-            "systemRole": "システム",
-            "sessionRole": "セッション",
             "worktree": "ワークツリー",
             "conversationNotSaved": "会話が保存されていません",
             "recoverableEmptyOpenLogHint": "復元するにはログを開いてください。",
@@ -17273,7 +17267,6 @@
             "revealArtifactsFolder": "アーティファクトフォルダーを表示",
             "copySessionId": "セッション ID をコピー",
             "copyLogPath": "ログパスをコピー",
-            "messageCount": "{{value0}} 件のメッセージ",
             "toggleSessionDetails": "{{value0}} のセッション詳細",
             "hideDetails": "詳細を非表示",
             "showDetails": "詳細を表示",
@@ -17288,9 +17281,6 @@
             "sessionRole": "セッション",
             "jumpToOriginalPane": "元のペインにジャンプ",
             "jumpToWorktree": "ワークツリーにジャンプ",
-            "recoverableBadge": "未保存",
-            "subagentCountSingular": "1 件のサブ Agent",
-            "subagentCountPlural": "{{value0}} 件のサブ Agent",
             "delete": "削除",
             "deleteReasonNonLocalHost": "このデバイス上のセッションのみ削除できます。",
             "deleteReasonHostUpdateRequired": "ここからセッションを削除するには {{value0}} を更新してください。",
@@ -17351,7 +17341,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "サブ Agent ({{value0}})",
-            "messageCount": "{{value0}} 件のメッセージ",
             "viewLog": "ログを表示"
           },
           "aiVaultSessionLogOpen": {
@@ -27911,7 +27900,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "一致する結果をさらに読み込む",
-      "indexedHistory": "インデックス付き履歴",
       "hostsSkipped": "検索されていません: {{value0}}",
       "sortRelevance": "関連性の高い順",
       "sortNewest": "最新",
@@ -28007,6 +27995,8 @@
     }
   },
   "aiVault": {
+    "messageCount_one": "{{count}} 件のメッセージ",
+    "messageCount_other": "{{count}} 件のメッセージ",
     "subagents": {
       "loading": "サブ Agent を読み込み中…",
       "loadError": "サブ Agent をすべては読み込めませんでした。",
