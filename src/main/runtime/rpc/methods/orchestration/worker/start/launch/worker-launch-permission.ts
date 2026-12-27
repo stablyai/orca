@@ -3,6 +3,7 @@ import {
   agentChatPermissionModes,
   savedChatPermissionMode
 } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import { newChatPermissionModeForSettings } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
 import type { AgentLaunchPreferences } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -29,11 +30,12 @@ export function withChatPermissionInTerminal<
     return launch
   }
   const settings = args.readSettings()
-  const inherited = workerChatPermissionMode(args.parentPermission, agent, settings)
-  if (inherited === undefined) {
-    return launch
-  }
-  const permission = savedChatPermissionMode(support, inherited)
+  // With nothing to inherit, the chat would have started like any new chat.
+  const permission = savedChatPermissionMode(
+    support,
+    workerChatPermissionMode(args.parentPermission, agent, settings) ??
+      newChatPermissionModeForSettings(agent, settings)
+  )
   // A permission flag saved as text outranks the launch's own choice, and a chat never reads it.
   if (
     permission !== 'full-access' &&
@@ -44,7 +46,7 @@ export function withChatPermissionInTerminal<
   ) {
     throw new OrchestrationError(
       'capability_unsupported',
-      `--env needs a terminal agent, and the saved ${agent} command or arguments set their own permission there, which could exceed this chat's. Remove that flag in Settings, or start the worker without --env. No effects were applied.`,
+      `--env needs a terminal agent, and the saved ${agent} command or arguments set their own permission there, which could exceed the one a chat worker would get. Remove that flag in Settings, or start the worker without --env. No effects were applied.`,
       { effectsApplied: false }
     )
   }

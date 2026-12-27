@@ -31,7 +31,8 @@ export async function readWorkerStartEnv(
   for (const entry of getPresentNonBlankRepeatedStringFlag(flags, 'env')) {
     const eq = entry.indexOf('=')
     const name = eq === -1 ? entry : entry.slice(0, eq)
-    const value = eq === -1 ? callerEnv[name] : entry.slice(eq + 1)
+    const copied = Object.hasOwn(callerEnv, name) ? callerEnv[name] : undefined
+    const value = eq === -1 ? copied : entry.slice(eq + 1)
     if (value === undefined) {
       refuse(`--env ${name} copies ${name} from this shell, where it is not set.`)
     }

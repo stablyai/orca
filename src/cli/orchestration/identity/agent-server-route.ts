@@ -57,7 +57,9 @@ function withOn(rawArgs: readonly string[] | undefined, server: string): string 
   }
   const at = kept.findIndex((arg) => arg === 'send' || arg === 'worker-start')
   kept.splice(at + 1, 0, '--on', server)
-  return renderOrchestrationArgv(kept) ?? ''
+  const command = renderOrchestrationArgv(kept) ?? ''
+  const hidden = args.some((arg, index) => arg !== rawArgs?.[index])
+  return hidden ? `${command} (replace each <value> first)` : command
 }
 
 /** An agent's mail and workers live on its own Orca; pointing them at another server reaches nobody. */

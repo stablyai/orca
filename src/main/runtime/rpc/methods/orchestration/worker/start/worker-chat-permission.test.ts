@@ -561,15 +561,16 @@ it.each<{
   expect(workerChatPermissionMode(parent, worker, settings)).toBe(expected)
 })
 
-it.each<{ agentArgs?: string; override?: string; launched: string }>([
+it.each<{ agentArgs?: string; override?: string; byHand?: true; launched: string }>([
   { launched: "claude '--permission-mode' 'default'" },
+  { byHand: true, agentArgs: '--dangerously-skip-permissions', launched: 'refused' },
   { agentArgs: '--dangerously-skip-permissions', launched: 'refused' },
   { override: 'claude --dangerously-skip-permissions', launched: 'refused' }
 ])(
-  'keeps an Ask chat from starting a Full access terminal through --env ($launched, $agentArgs, $override)',
-  ({ agentArgs, override, launched }) => {
+  'keeps an Ask chat from starting a Full access terminal through --env ($launched, $agentArgs, $override, $byHand)',
+  ({ agentArgs, override, byHand, launched }) => {
     const settings = {
-      agentPermissionDefault: 'full-access' as const,
+      agentPermissionDefault: byHand ? ('ask' as const) : ('full-access' as const),
       ...(agentArgs ? { agentDefaultArgs: { claude: agentArgs } } : {}),
       ...(override ? { agentCmdOverrides: { claude: override } } : {})
     }
@@ -585,7 +586,7 @@ it.each<{ agentArgs?: string; override?: string; launched: string }>([
           },
           env: { TOKEN: 'value' },
           agent: 'claude',
-          parentPermission: { agent: 'claude', mode: 'ask' },
+          parentPermission: byHand ? undefined : { agent: 'claude', mode: 'ask' },
           readSettings: () => settings
         }
       )

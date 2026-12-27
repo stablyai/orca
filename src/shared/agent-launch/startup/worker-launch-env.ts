@@ -3,6 +3,9 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const WORKER_LAUNCH_ENV_MAX_CHARACTERS = 32_768
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
+/** These make the shell or loader run other code before the agent and its permission apply. */
+const RUNS_CODE_AT_START =
+  /^(?:BASH_ENV|ZDOTDIR|PROMPT_COMMAND|LD_(?:PRELOAD|AUDIT|LIBRARY_PATH)|DYLD_\w+)$/i
 
 /** Why a variable is refused, never quoting its value; null when a worker may start with it. */
 export function workerLaunchEnvRefusal(name: string, value: string): string | null {
@@ -13,6 +16,9 @@ export function workerLaunchEnvRefusal(name: string, value: string): string | nu
   // Orca addresses the worker and its Dispatch through these.
   if (name.toUpperCase().startsWith('ORCA_')) {
     return 'is reserved for Orca'
+  }
+  if (RUNS_CODE_AT_START.test(name)) {
+    return 'can run code before the agent starts, so it cannot be set here'
   }
   return value.includes('\0') ? 'has a value with a NUL character' : null
 }
