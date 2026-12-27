@@ -6766,7 +6766,7 @@
             "5caccea440": "Eliminar seleccionados",
             "e4a12c455b": "Limpiar",
             "43171f3e60": "Espacios de trabajo",
-            "09960d86bd": "escaneado",
+            "09960d86bd": "Escaneado",
             "eee5240810": "Espacios de trabajo eliminados",
             "9afc97f9a3": "Espacio de trabajo eliminado",
             "792a214457": "Eliminar",
@@ -6784,7 +6784,7 @@
             "0bc756efaf": "Cambios de git",
             "e9528a89b3": "Terminales",
             "a8d9e0de79": "Agentes",
-            "d384a4ce9f": "Eliminar decisión",
+            "d384a4ce9f": "Decisión de eliminación",
             "7d7745bb8f": "Se puede eliminar",
             "720870a18e": "Mantener: vinculado",
             "cbc343a7a8": "Mantener: en uso",
@@ -6808,11 +6808,11 @@
             "265d956765": "{{value0}}. Puedes salir de esta página.",
             "34174bd83d": "{{value0}}. Puedes salir de esta página; el último resultado permanece visible.",
             "0ba046fbc5": "El escaneo falló.",
-            "5c6d25720c": "Seleccione un espacio de trabajo para inspeccionar.",
+            "5c6d25720c": "Selecciona un espacio de trabajo para inspeccionarlo.",
             "c5135e7e4a": "Escaneando tamaños de espacios de trabajo. Puedes salir de esta página.",
             "0990a63160": "Aún no hay tamaños de espacio de trabajo escaneados.",
             "977bdf9a36": "No hay elementos de nivel superior para mostrar.",
-            "0d1c78d749": "Seleccione {{value0}}",
+            "0d1c78d749": "Seleccionar {{value0}}",
             "removedFromSpace_one": "Se quitó {{count}} espacio de trabajo de Espacio.",
             "removedFromSpace_other": "Se quitaron {{count}} espacios de trabajo de Espacio.",
             "removedFromSpace_many": "Se quitaron {{count}} espacios de trabajo de Espacio.",
@@ -14088,7 +14088,7 @@
           "cloudVmMarkedCleaned": "El runtime de VM en la nube se marcó como limpiado.",
           "cloudVmCleaned": "Se limpió el runtime de VM en la nube.",
           "cloudVmRefresh": "Actualizar runtimes de VM en la nube",
-          "stoppingCleanup": "Parada…",
+          "stoppingCleanup": "Deteniendo…",
           "stopCleanup": "detener la limpieza",
           "cleanupStopped": "Limpieza detenida",
           "stopCleanupFailed": "No se pudo detener la limpieza de Cloud VM.",
@@ -30272,7 +30272,7 @@
     },
     "compact": {
       "linked": "Vinculado",
-      "linkedAndUnavailable": "{{value0}} en árboles de trabajo vinculados · {{value1}} no disponible",
+      "linkedAndUnavailable": "{{value0}} en worktrees vinculados · no disponibles: {{value1}}",
       "linkedAndScannedCount_one": "{{size}} en worktrees vinculados · {{count}} espacio de trabajo",
       "linkedAndScannedCount_other": "{{size}} en worktrees vinculados · {{count}} espacios de trabajo",
       "linkedAndScannedCount_many": "{{size}} en worktrees vinculados · {{count}} espacios de trabajo",
@@ -30289,12 +30289,12 @@
       "untracked": "Sin seguimiento",
       "unavailable": "El propietario del espacio de trabajo ya no está disponible.",
       "stale": "Este archivo ya no tiene cambios sin confirmar. Actualiza Space para actualizar la lista.",
-      "description": "Archivos no confirmados · Haga clic en un archivo para ver sus cambios en Orca.",
+      "description": "Archivos sin confirmar · Haz clic en un archivo para ver sus cambios en Orca.",
       "openFailed": "No se pudieron abrir los cambios",
       "unstaged": "Fuera del área de preparación"
     },
     "savedScan": {
-      "folderDetailsUnavailable": "Los detalles de la carpeta no se guardan con escaneos anteriores. Actualice para inspeccionar este espacio de trabajo."
+      "folderDetailsUnavailable": "Los escaneos anteriores no incluyen los detalles de la carpeta. Actualiza para inspeccionar este espacio de trabajo."
     },
     "empty": {
       "title": "Consulta cómo se usa el almacenamiento de los espacios de trabajo",
@@ -30305,7 +30305,7 @@
       "viewAll": "Detalles de la carpeta"
     },
     "metric": {
-      "linkedWorktrees": "Árboles de trabajo vinculados"
+      "linkedWorktrees": "Worktrees vinculados"
     },
     "scan": {
       "moreErrors": "{{value0}} más errores de escaneo"
@@ -30316,7 +30316,7 @@
     },
     "chart": {
       "folderSizes": "Tamaños de carpeta",
-      "clickToZoom": "Haga clic en un espacio de trabajo para ampliar",
+      "clickToZoom": "Haz clic en un espacio de trabajo para ampliar",
       "moreItems": "{{value0}} más"
     },
     "window": {
@@ -30324,7 +30324,7 @@
       "errorDescription": "Cierra y vuelve a abrir Space para intentarlo de nuevo."
     },
     "delete": {
-      "main": "El árbol de trabajo principal está protegido.",
+      "main": "El worktree principal está protegido.",
       "folder": "Los proyectos de carpeta están protegidos.",
       "unmanaged": "Este espacio de trabajo ya no lo administra Orca.",
       "unavailable": "Este espacio de trabajo está protegido o no está disponible.",
