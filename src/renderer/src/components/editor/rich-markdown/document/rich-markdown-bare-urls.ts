@@ -51,10 +51,14 @@ function textBeside(node: JSONContent | undefined): string {
   return node?.type === 'hardBreak' ? '\n' : (node?.text ?? (node ? '-' : ''))
 }
 
-/** Drops a link mark where the bare text links to the same target. */
-export function writeAutolinksBare(node: JSONContent): void {
+// Written without escapes, these could close formatting around a url or be read as an entity.
+const NEEDS_ESCAPE = /[*\\<>`]|~~|&#?\w+;/
+
+/** Drops a link mark where the bare text links to the same target. With `verbatim`, collects the texts to write without
+ * escapes, and keeps the link of any other. */
+export function writeAutolinksBare(node: JSONContent, verbatim?: Set<JSONContent>): void {
   node.content?.forEach((child, index, siblings) => {
-    writeAutolinksBare(child)
+    writeAutolinksBare(child, verbatim)
     const { text, marks } = child
     const attrs = marks?.find(({ type }) => type === 'link')?.attrs
     if (
@@ -63,6 +67,7 @@ export function writeAutolinksBare(node: JSONContent): void {
       !text ||
       !['', 'http://', 'mailto:'].some((prefix) => attrs.href === prefix + text) ||
       !isGfmAutolinkText(text) ||
+      (verbatim && NEEDS_ESCAPE.test(text)) ||
       marks?.some(({ type }) => type === 'code') ||
       /[\w.+-]$/.test(textBeside(siblings[index - 1]))
     ) {
@@ -78,6 +83,7 @@ export function writeAutolinksBare(node: JSONContent): void {
         : run.startsWith(text) && /^[)"'.,;:!?]*$/.test(run.slice(text.length))
     if (endsLink) {
       child.marks = marks?.filter(({ type }) => type !== 'link')
+      verbatim?.add(child)
     }
   })
 }

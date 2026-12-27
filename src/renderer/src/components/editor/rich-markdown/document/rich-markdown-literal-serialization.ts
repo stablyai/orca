@@ -12,6 +12,8 @@ import {
 import { prepareMarkdownCodeSpans } from './rich-markdown-code-spans'
 
 const MAX_LITERAL_BLOCK_CODE_UNITS = 50_000
+// Checking the escapes of a larger copy would take longer than a frame.
+const MAX_LITERAL_COPY_CODE_UNITS = 30_000
 const LITERAL_BLOCK_TYPES = new Set([
   'paragraph',
   'heading',
@@ -36,6 +38,9 @@ const REDUNDANT_BACKSLASH_ESCAPE = /\\\\(?=[^\n!-/:-@[-`{-~])/g
 const REDUNDANT_ANGLE_ENTITY =
   /&lt;(?!$|[/!?]|&gt;|[A-Za-z][\w+.-]*(?:$|[\s/:@]|&gt;))|(?<=\S)&gt;/g
 
+// An underscore inside a word can neither open nor close emphasis.
+const WORD_UNDERSCORE_ESCAPE = /(?<=[\p{L}\p{N}\p{M}])(?:\\_)+(?=[\p{L}\p{N}\p{M}])/gu
+
 const REFERENCE_DEFINITION =
   /^(?:[ \t>*+-]|\d+[.)])*\[[^\]]{1,999}\][ \t]*:\s*\S+(?:\s+["'(].*)?[ \t]*$/m
 
@@ -43,6 +48,7 @@ function withoutRedundantCopyEscapes(encoded: string): string {
   return encoded
     .replace(REDUNDANT_BACKSLASH_ESCAPE, '\\')
     .replace(REDUNDANT_ANGLE_ENTITY, (entity) => (entity === '&lt;' ? '<' : '>'))
+    .replace(WORD_UNDERSCORE_ESCAPE, (escaped) => escaped.replaceAll('\\', ''))
 }
 
 const OPTIONAL_UNESCAPES = [
@@ -79,10 +85,14 @@ export function preserveLiteralMarkdownSource(
 
   let literalUrls = false
   let copying = false
+  const bareLinks = new Set<JSONContent>()
   // Depends on @tiptap/markdown's private per-text-node encoder; recheck on upgrade.
   const encode: (text: string, node: JSONContent, parent?: JSONContent) => string =
     manager['encodeTextForMarkdown'].bind(manager)
   manager['encodeTextForMarkdown'] = (text: string, node: JSONContent, parent?: JSONContent) => {
+    if (bareLinks.has(node)) {
+      return text
+    }
     const markdown = encode(text, node, parent)
     const encoded = copying && markdown !== text ? withoutRedundantCopyEscapes(markdown) : markdown
     return literalUrls ? unescapeBareUrls(encoded, node, parent) : encoded
@@ -160,11 +170,14 @@ export function preserveLiteralMarkdownSource(
   const serializeDocument = (document: ProseMirrorNode): string => {
     const json = document.toJSON()
     if (copying) {
-      writeAutolinksBare(json)
+      writeAutolinksBare(json, bareLinks)
     }
     prepareMarkdownCodeSpans(json)
     const markdown = manager.serialize(json)
-    if (!/\\[_[\]~`*]/.test(markdown)) {
+    if (
+      !/\\[_[\]~`*]/.test(markdown) ||
+      (copying && markdown.length > MAX_LITERAL_COPY_CODE_UNITS)
+    ) {
       return markdown
     }
     // Reference definitions can change inline meaning across block boundaries.
@@ -188,6 +201,7 @@ export function preserveLiteralMarkdownSource(
       return serializeDocument(document)
     } finally {
       copying = false
+      bareLinks.clear()
     }
   }
   editor.getMarkdown = () => serialize(getRichMarkdownSerializationDocument(editor))

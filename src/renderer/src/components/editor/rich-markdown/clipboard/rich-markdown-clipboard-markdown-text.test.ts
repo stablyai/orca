@@ -76,6 +76,14 @@ it.each([
     '**Use** Promise&lt;void> now'
   ],
   ['names beside "]:"', '**Log** [INFO]: my_var\n\nfoo_bar', 'Log', 'foo_bar'],
+  [
+    'a URL beside a definition',
+    '**Log** https://a.b/c_d/_e\n\n\\[INFO\\]: my_var',
+    'Log',
+    'my_var'
+  ],
+  ['a URL with an asterisk', '**See** [https://a.b/c*d](https://a.b/c*d) now', 'See', 'now'],
+  ['a plain URL with an asterisk', 'See https://a.b/c*d now', 'See', 'now'],
   ['a lone asterisk', '**Set** a_b to 2 * 3 in ~/c_d', 'Set', 'c_d'],
   ['plain paragraphs', 'a -> b_c\n\n&lt;b> *d', 'a', 'd', 'a -> b_c\n\n<b> *d'],
   ['a link glued to text', '[https://a.b/c](https://a.b/c)def x', 'https', 'x'],
