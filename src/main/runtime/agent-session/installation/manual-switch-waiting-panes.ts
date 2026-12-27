@@ -1,3 +1,5 @@
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import { SPLIT_PANE_START_TIMEOUT_MS } from '../../terminal/launch/terminal-split-wait-timeout'
 import { isResumeAccountFailure } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
@@ -34,13 +36,12 @@ export function discoverWaitingPanes(
       return
     }
     const run = async () => {
-      await runtime.parts.restoredPanes
-        .ensureRestoredPaneStarted(
-          { worktreeId: saved.worktreeId, ...pane },
-          { byLayoutCommand: true, wslUserAct: true }
-        )
-        .catch(() => null)
-      return waits(paneKey) ? ('not-moved' as const) : undefined
+      const start = runtime.parts.restoredPanes.ensureRestoredPaneStarted(
+        { worktreeId: saved.worktreeId, ...pane },
+        { byLayoutCommand: true, wslUserAct: true }
+      )
+      const result = await withTimeoutResult(start, SPLIT_PANE_START_TIMEOUT_MS)
+      return result.ok && result.value ? undefined : ('unconfirmed' as const)
     }
     return { key, live: false, run }
   }
