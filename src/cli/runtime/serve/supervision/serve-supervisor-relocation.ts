@@ -209,6 +209,10 @@ export function relocateThisServeSupervisor(
   appRoot: string,
   userDataPath: string
 ): ReturnType<typeof relocateServeSupervisor> {
+  // Windows Node has execve but throws on it, so the supervisor could never run from the copy; none is made.
+  if (process.platform === 'win32' || !process.execve) {
+    return Promise.resolve('in-place')
+  }
   return relocateServeSupervisor({
     env: process.env,
     execPath: process.execPath,

@@ -5,15 +5,25 @@ import {
 import { SERVE_GAVE_UP_ADVICE } from '../runtime/serve/supervision/serve-supervisor-brake'
 import type { ServeServiceStatus } from './serve-service'
 
+function wouldWrite(path: unknown, content: unknown): string {
+  return `Would write ${String(path)}:\n\n${String(content)}`
+}
+
 export function formatServeServiceInstall(result: Record<string, unknown>): string {
   if (result.dryRun) {
-    return `Would write ${String(result.unitPath)}:\n\n${String(result.content)}`
+    const script = result.launchScript
+    return typeof script === 'object' && script !== null && 'path' in script && 'content' in script
+      ? `${wouldWrite(result.unitPath, result.content)}\n${wouldWrite(script.path, script.content)}`
+      : wouldWrite(result.unitPath, result.content)
   }
   const lines = [
     `Installed ${String(result.name)} (${String(result.manager)}) at ${String(result.unitPath)}.`
   ]
   if (result.logPath) {
     lines.push(`Log: ${String(result.logPath)}`)
+  }
+  for (const note of Array.isArray(result.notes) ? result.notes : []) {
+    lines.push(`Note: ${String(note)}`)
   }
   if (result.linger === 'no') {
     lines.push(

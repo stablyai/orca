@@ -111,7 +111,9 @@ export function installServeSupervisorDisconnectQuit(
   if (isBrowserSidecar && isServeMode) {
     markBrowserEngineSidecarLaunch()
   }
-  if (!isServeMode || (!isBrowserSidecar && !hasServeUpdateSupervisor())) {
+  // A Windows supervisor has no signal to send, so it stops its server by disconnecting.
+  const windowsSupervisor = process.platform === 'win32' && parent.connected === true
+  if (!isServeMode || (!isBrowserSidecar && !hasServeUpdateSupervisor() && !windowsSupervisor)) {
     return () => undefined
   }
   const quit = (): void => quitProcess()

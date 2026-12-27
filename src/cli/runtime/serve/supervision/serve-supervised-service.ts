@@ -27,6 +27,7 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 import { createSupervisedParkWatch } from './serve-supervised-park-watch'
 import type { AppImageBuildState } from '../updates/serve-appimage-update'
 import type { SupervisedOrcadUpdate } from '../updates/serve-orcad-update-controller'
+import { listenForServeStop } from './serve-stop-signals'
 
 export const SERVE_INSTALL_HOLD_POLL_MS = 2_000
 /** A hold this long is reported as stuck; it still never times out into a spawn. */
@@ -76,25 +77,14 @@ export type SupervisedAppImageUpdate = {
 export function getServeSuperviseValidationError(input: {
   supervise: boolean
   recipeJson: boolean
-  platform?: NodeJS.Platform
 }): string | null {
   if (!input.supervise) {
     return null
-  }
-  if ((input.platform ?? process.platform) === 'win32') {
-    return '--supervise is not supported on Windows yet. Run `orca serve` under your own service wrapper instead.'
   }
   if (input.recipeJson) {
     return '--recipe-json starts a detached server and returns; it cannot be combined with --supervise.'
   }
   return null
-}
-
-function defaultOnStopSignal(listener: StopListener): () => void {
-  const signals: NodeJS.Signals[] =
-    process.platform === 'linux' ? ['SIGINT', 'SIGTERM', 'SIGHUP'] : ['SIGINT', 'SIGTERM']
-  signals.forEach((signal) => process.on(signal, listener))
-  return () => signals.forEach((signal) => process.off(signal, listener))
 }
 
 function defaultSetTimer(callback: () => void, ms: number): () => void {
@@ -160,11 +150,14 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
     : null
   let stopped = false
   let wake: (() => void) | null = null
-  const removeStopListener = (options.onStopSignal ?? defaultOnStopSignal)(() => {
+  const onStop = (): void => {
     stopped = true
     requestSupervisedServeStop()
     wake?.()
-  })
+  }
+  const removeStopListener = options.onStopSignal
+    ? options.onStopSignal(onStop)
+    : listenForServeStop(onStop, options.userDataPath, options.setRepeating ?? defaultSetRepeating)
   const sleep = (ms: number): Promise<void> =>
     new Promise((resolveSleep) => {
       if (stopped) {

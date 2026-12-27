@@ -30,6 +30,7 @@ import { appImageEphemeralRootOf } from '../../../../shared/desktop-distribution
 import { waitForRecipeJson } from './serve-recipe-json'
 import { refuseIfProfileServed } from './serve-electron-preflight'
 import { superviseForegroundServe } from '../updates/serve-update-supervisor'
+import { supervisorOwnsServerOverIpc } from '../supervision/serve-stop-signals'
 import { isSupervisedSpawnHeld } from '../supervision/serve-supervised-stop'
 import { redactingSpawn, shouldRedactSupervisedStdout } from './serve-pairing-redaction'
 import {
@@ -188,7 +189,7 @@ export function serveWithOrcad(
     webClientRoot,
     speechRecognizerDir,
     appImagePath,
-    ownedBy ? {} : undefined
+    ownedBy || supervisorOwnsServerOverIpc(args.supervise) ? {} : undefined
   )
   const spawnChild = shouldRedactSupervisedStdout(args.supervise === true)
     ? redactingSpawn(spawnProcess)

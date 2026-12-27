@@ -71,10 +71,12 @@ export function resolveServiceCommand(
     return explicit
   }
   const name = appCliName(deps.platform)
+  // Windows puts the native launcher on PATH beside orca.cmd.
+  const launcher = deps.platform === 'win32' ? `${name}.exe` : name
   for (const dir of (deps.env.PATH ?? '').split(delimiter).filter(isAbsolute)) {
     // Profile and AppImage launchers point at files that disappear with an update.
-    if (!isVersionScopedDir(dir, userData) && isExecutable(join(dir, name))) {
-      return join(dir, name)
+    if (!isVersionScopedDir(dir, userData) && isExecutable(join(dir, launcher))) {
+      return join(dir, launcher)
     }
   }
   throw new RuntimeClientError(
