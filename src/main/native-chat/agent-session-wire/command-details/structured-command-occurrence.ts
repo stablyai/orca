@@ -1,7 +1,7 @@
 // One live Codex command start, as the tracker accepted it. Process-only: never on the wire, never
 // serialized, never in a queued closure. Queued edges reach it only through a WeakRef.
 
-import type { AgentChildWorkLiveObservation } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkLiveObservation } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 
 export type StructuredCommandOccurrence = {
   /** False once the tracker ends or clears the command, independent of GC. */

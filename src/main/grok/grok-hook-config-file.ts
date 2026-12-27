@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { copyFile, lstat, open, readFile, realpath, rm, stat } from 'node:fs/promises'
-import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import {
   parseHooksJson,
   type HooksJsonSnapshot

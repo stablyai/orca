@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
-import { differentCheckoutAtPathError } from '../../../shared/worktree/removal/removal'
+import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { failureLeftByGit } from './worktree-removal-failure'
 

@@ -5,7 +5,7 @@ import {
   type AiVaultSessionTitle,
   type AiVaultSessionTitleRequest,
   type AiVaultSessionTitlesResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import { parseAgentSessionFileCached } from '../parse-cache/session-scanner-parse-cache'
 import { withSessionParseCacheTrace } from '../parse-cache/session-parse-cache-trace'
 

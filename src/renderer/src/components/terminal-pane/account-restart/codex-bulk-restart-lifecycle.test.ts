@@ -8,7 +8,10 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { markLiveCodexSessionsForRestart } from '@/lib/agent-session/accounts/codex/codex-session-restart'
-import { notifyWindowsCodexRestartKeptOldAccount } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
+import {
+  notifyWindowsCodexRestartKeptOldAccount,
+  settleKeptWindowsCodexRestartPty
+} from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import * as processInspection from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import * as rendererPlatform from '@/app-shell/platform/renderer-app-platform'
 import { verifyCodexBulkRestartConsentAtClaim } from './codex-bulk-restart-claim'
@@ -495,5 +498,29 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       notifyWindowsCodexRestartKeptOldAccount('pty-1', 'codex', 'pty-old')
     ).resolves.toBe(true)
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.laneKey).toBe('host')
+  })
+
+  it('preserves a refused main terminal already bound here or transferred to another window', () => {
+    vi.spyOn(toast, 'error').mockReturnValue('err-toast')
+    const kill = vi.fn(async () => true)
+    vi.stubGlobal('window', { api: { pty: { kill } } })
+    const deps = {
+      worktreeId: 'wt-a',
+      tabId: 'tab-1',
+      consumeSuppressedPtyExit: () => true,
+      updateTabPtyId: () => {}
+    }
+    const settle = () =>
+      settleKeptWindowsCodexRestartPty(
+        'pty-1',
+        { disposed: true, pane: { leafId: LEAF_1 }, deps },
+        1,
+        null,
+        () => {}
+      )
+    expect(settle()).toBe('pty-1')
+    useAppStore.setState({ tabsByWorktree: {} })
+    expect(settle()).toBeNull()
+    expect(kill).not.toHaveBeenCalled()
   })
 })

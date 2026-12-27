@@ -1,5 +1,5 @@
 import type { ProviderRelayAckFloor } from '../../provider-relay/relayed-provider-output'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function scopeOf(frame: Record<string, unknown>): string {
   return `${String(frame.session_id ?? '')}/${String(frame.parent_tool_use_id ?? '')}`

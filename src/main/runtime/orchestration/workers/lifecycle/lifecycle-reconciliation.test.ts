@@ -57,6 +57,35 @@ describe('lifecycle reconciliation', () => {
     expect(db.tasks.getTask(task.id)?.result).toBe(result)
   })
 
+  it('keeps a report it accepted when the Task is retried before the reread', () => {
+    db = new OrchestrationDb(':memory:')
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'work' })
+    const dispatch = createRootDispatch(db, task.id, 'term_worker')
+    const payload = JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, outcome: 'failed' })
+    const message = db.messages.insertMessage({
+      runId: 'run_legacy_local',
+      from: 'term_worker',
+      to: 'term_coordinator',
+      subject: 'Migration failed',
+      type: 'worker_done',
+      payload
+    })
+    expect(reconcileLifecycleMessage(db, message).action).toBe('failed')
+    db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: task.id,
+      retryOf: dispatch.id,
+      startOptions: { agent: 'codex' }
+    })
+
+    expect(reconcileLifecycleMessage(db, message).action).toBe('failed')
+    expect(db.inbox.getMessageById(message.id)).toMatchObject({
+      subject: 'Migration failed',
+      payload
+    })
+  })
+
   it('rejects mismatched opaque pane keys instead of treating them as legacy', () => {
     db = new OrchestrationDb(':memory:')
     const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'work' })

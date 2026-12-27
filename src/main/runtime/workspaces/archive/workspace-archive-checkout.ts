@@ -21,10 +21,8 @@ import {
 import { resolveLinkedWorktreeAdminDir } from '../../../git/worktrees/removal/missing-worktree-registration-removal'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../../git/worktrees/creation/worktree-sparse-add'
-import {
-  localBranchExists,
-  removeMissingWorktreeRegistration
-} from '../../../git/worktrees/removal/worktree-removal'
+import { removeMissingWorktreeRegistration } from '../../../git/worktrees/removal/worktree-removal'
+import { probeLocalExactCommitRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
 import { staleExistingWorktreeGuidance } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import {
   gitExecOptions,
@@ -35,6 +33,7 @@ import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/workt
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { getWorktreeRemovalGitOptions } from '../../../workspaces/removal/worktree-removal-git-options'
 import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import { resolveWorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import {
@@ -74,7 +73,7 @@ export async function resolveArchivableCheckout(
   if (findPendingWorktreeRemovalConflict(repo.path, { worktreePath: target.path })) {
     throw new Error('This workspace is already being deleted.')
   }
-  const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  const gitOptions = getWorktreeRemovalGitOptions(store, repo, target.path)
   const registered = (await listWorktreesStrict(repo.path, gitOptions)).find((worktree) =>
     areWorktreePathsEqual(worktree.path, target.path)
   )
@@ -165,7 +164,7 @@ export async function unmarkArchiveIfCheckoutRemains(
   if (owner.kind !== 'resolved') {
     return
   }
-  const gitOptions = getLocalProjectWorktreeGitOptions(store, owner.repo)
+  const gitOptions = getWorktreeRemovalGitOptions(store, owner.repo, target.path)
   // The original folder and marker can survive after Git drops the registration.
   const registered = await listWorktreesStrict(owner.repo.path, gitOptions).catch(() => null)
   const atPath = registered
@@ -175,16 +174,17 @@ export async function unmarkArchiveIfCheckoutRemains(
           () => null
         )
       )?.adminDir
-  const guard =
-    atPath &&
-    (await captureAcceptedCheckoutGuard(target.path, gitOptions, attempt).catch(() => null))
-  const root =
-    guard && attempt.root
-      ? await readCheckoutRootState(target.path, gitOptions).catch(() => null)
-      : null
+  const checkoutRemains = async () => {
+    const guard = await captureAcceptedCheckoutGuard(target.path, gitOptions, attempt)
+    if (!attempt.root) {
+      return guard.gitdir !== undefined
+    }
+    const root = await readCheckoutRootState(target.path, gitOptions)
+    return root.kind === 'directory' && root.identity === attempt.root
+  }
+  // A single failed read must not strand the accepted checkout behind a vacancy requirement.
   const remains =
-    guard &&
-    (attempt.root ? root?.kind === 'directory' && root.identity === attempt.root : guard.gitdir)
+    atPath && (await checkoutRemains().catch(() => checkoutRemains().catch(() => false)))
   const current = readWorktreeMetaForHost(store, target.id, hostId)
   if (!sameArchive(current, mark, target.instanceId)) {
     return
@@ -239,6 +239,13 @@ async function restoreRootIdentity(
   return `${entry.dev}:${entry.ino}:${entry.birthtimeNs}`
 }
 
+// Device numbers can change across boots. Keep the device if the filesystem lacks birth time.
+function persistedRootIdentity(root: string): string {
+  return root.endsWith(':-') || root.endsWith(':0')
+    ? root
+    : root.replace(/^(directory#)?[0-9]+:/, '$1')
+}
+
 async function releaseEmptyRestoreRoot(
   path: string,
   root: string,
@@ -278,9 +285,12 @@ export async function recreateArchivedCheckout(
       throw new Error('The archived workspace has changed. Retry restoration.')
     }
   }
-  const verify = async (root: string, gitdir?: string) => {
+  const verify = async (root: string, gitdir?: string, resume = false) => {
+    const current = await restoreRootIdentity(path, gitOptions.wslDistro)
     if (
-      (await restoreRootIdentity(path, gitOptions.wslDistro)) !== root ||
+      (resume
+        ? persistedRootIdentity(current) !== persistedRootIdentity(root)
+        : current !== root) ||
       (gitdir !== undefined && (await readCheckoutMarkerIdentity(path, gitOptions)) !== gitdir)
     ) {
       throw unverifiedCheckout(path)
@@ -304,7 +314,7 @@ export async function recreateArchivedCheckout(
       throw unverifiedCheckout(path)
     }
     if (guard) {
-      await verify(guard.root, guard.gitdir)
+      await verify(guard.root, guard.gitdir, true)
     }
     // A stale registration can name a clean checkout from another repository.
     if (
@@ -346,7 +356,7 @@ export async function recreateArchivedCheckout(
       )
     }
     if (guard) {
-      await verify(guard.root, guard.gitdir)
+      await verify(guard.root, guard.gitdir, true)
     }
     return materializeWorktreeContentPaths(repo, path, gitOptions, untimed)
   }
@@ -354,17 +364,24 @@ export async function recreateArchivedCheckout(
   if (holder) {
     throw new Error(`Branch "${branch}" is checked out at ${holder.path}. Free it to restore.`)
   }
-  if (!(await localBranchExists(repo.path, branch, gitOptions))) {
+  const local = await probeLocalExactCommitRef(repo.path, `refs/heads/${branch}`, gitOptions)
+  if (local.status === 'unknown') {
+    throw new Error(`Could not verify branch "${branch}".`)
+  }
+  if (local.status === 'absent') {
     throw new Error(`Branch "${branch}" no longer exists, so this workspace cannot be restored.`)
   }
   const sparse = meta?.sparseDirectories
   const add = (verifyCheckoutRoot?: () => Promise<void>) => {
     const addOptions = { ...gitOptions, checkoutExistingBranch: true, verifyCheckoutRoot }
     return sparse?.length
-      ? addSparseWorktree(repo.path, path, branch, sparse, undefined, false, addOptions)
+      ? addSparseWorktree(repo.path, path, branch, sparse, undefined, false, {
+          ...addOptions,
+          existingBranchHead: local.oid
+        })
       : addWorktree(repo.path, path, branch, undefined, false, false, addOptions)
   }
-  if (guard && archive) {
+  if (archive && (guard || sparse?.length)) {
     if ((await readCheckoutRootState(path, gitOptions)).kind !== 'absent') {
       throw unverifiedCheckout(path)
     }

@@ -111,7 +111,7 @@ function TooltipTrigger({
 }
 
 const TAB_PREVIEW_CLASSES =
-  'w-64 max-w-[calc(100vw-1rem)] border border-border bg-popover p-3 text-popover-foreground shadow-floating motion-safe:animate-in motion-safe:fade-in-0 data-[state=closed]:animate-none'
+  'w-64 max-w-[calc(100vw-1rem)] border border-border bg-popover p-3 text-popover-foreground shadow-floating motion-safe:[&:not([data-tab-hover-card])]:animate-in motion-safe:[&:not([data-tab-hover-card])]:fade-in-0 data-[state=closed]:animate-none'
 
 // Why: the arrow tip reaches past the padding, so it stacks under the content it would paint over.
 const TOOLTIP_CONTENT_BASE_CLASSES =

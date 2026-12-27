@@ -2,7 +2,7 @@
 // ends that turn: its conversation would wait on it forever. Each such turn its conversation heard
 // ends once, as interrupted, so the conversation offers Resume.
 
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   StructuredAgentSessionRestartCut,
   StructuredAgentSessionRestartResume
@@ -14,10 +14,10 @@ import {
   type LinkedConversation
 } from './external-conversation-links'
 import type { ExternalConversationSeam } from './external-conversation-seam'
-import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import { connectorReplyStampsOf } from '#shared/agent-session/journal/journal-connector-reply-turn'
 import { turnOpenerOf } from './external-conversation-ended-turn'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { slackMirrorMayPost } from '../../shared/connectors/slack-mirror-state'
+import { slackMirrorMayPost } from '#shared/connectors/slack-mirror-state'
 import { opensConversationReport, stampedRequests } from './external-conversation-turn-opener'
 import { conversationPane } from './external-conversation-types'
 
@@ -156,14 +156,12 @@ export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<
 /** Turn ends told now, or held until the next watch while none watches. */
 export function heldTurnEnds(seam: () => Pick<ExternalConversationSeam, 'tellTurnEnd'> | null) {
   const held: TurnEnded[] = []
-  return {
-    tell: (event: TurnEnded) => {
-      if (!seam()?.tellTurnEnd(event)) {
-        held.push(event)
-      }
-    },
-    flush: () => held.splice(0).forEach((event) => seam()?.tellTurnEnd(event))
+  const tell = (event: TurnEnded) => {
+    if (!seam()?.tellTurnEnd(event)) {
+      held.push(event)
+    }
   }
+  return { tell, flush: () => held.splice(0).forEach(tell) }
 }
 
 /** Once the launch continuation settled, the linked chats it left cut end their open turn; then

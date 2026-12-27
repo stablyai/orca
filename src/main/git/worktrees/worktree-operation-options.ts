@@ -26,7 +26,7 @@ export type GitWorktreeExecOptions = {
   includeCreatePreparations?: boolean
   admissionTier?: GitAdmissionTier
   spawnOnWorkerThread?: boolean
-  /** Background listings only: `git worktree list` looks into every linked folder, which boots a stopped WSL distro. */
+  /** Lists without waking anything: `git worktree list` looks into every linked folder, which boots a stopped WSL distro. */
   keepDistrosStopped?: boolean
   canStart?: () => boolean
   observeChildTermination?: (terminated: Promise<void>, writes: boolean) => void
@@ -81,6 +81,7 @@ export type RemoveWorktreeOptions = GitWorktreeExecOptions & {
   checkoutDeleteSignal?: AbortSignal
   /** Runs inside the acquired deletion slot, immediately before the checkout is deleted. */
   beforeCheckoutDelete?: () => Promise<void>
+  emptyCheckoutBranch?: string
   expectedMarker?: string
   forbidAnyMarker?: boolean
 }

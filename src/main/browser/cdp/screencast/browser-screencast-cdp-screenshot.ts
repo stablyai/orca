@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { BrowserScreencastOptions } from './browser-screencast-stream-types'
 import { positiveInteger, screencastScreenshotScale } from './browser-screencast-viewport-fit'
 

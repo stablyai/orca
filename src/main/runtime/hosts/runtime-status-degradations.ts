@@ -1,14 +1,14 @@
-import { BROWSER_HEADLESS_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_HEADLESS_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import {
   BROWSER_UNAVAILABLE_ERROR_CODE,
   browserUnavailableMessage
-} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   type RuntimeDegradation,
   TERMINAL_PERSISTENCE_DEGRADATION_CAPABILITY,
   TERMINAL_PERSISTENCE_UNAVAILABLE_CODE,
   TERMINAL_PERSISTENCE_UNAVAILABLE_MESSAGE
-} from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
+} from '#shared/remote-runtime/protocol/runtime-capability-degradation'
 import type { runtimeBrowserUnavailableCause } from '../browser/installation/runtime-browser-commands-factory'
 import { runtimeTerminalDegradation } from '../terminal/launch/native-terminal-availability'
 

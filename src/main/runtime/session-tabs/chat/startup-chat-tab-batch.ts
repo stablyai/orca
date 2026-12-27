@@ -46,8 +46,7 @@ export function filterRestorableStartupChatTabChanges(
   }
   const localUnified = store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs
   const loadValidRepoIds = store?.parts.layoutCommands?.getLoadValidRepoIds?.()
-  const registeredRepoIds =
-    loadValidRepoIds ?? (store?.getRepos ? new Set(store.getRepos().map((repo) => repo.id)) : null)
+  const registeredRepoIds = loadValidRepoIds ?? new Set(store?.getRepos().map((repo) => repo.id))
   const canRestoreOpen = (worktreeId: string): boolean => {
     if (!store || worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
       return true
@@ -56,13 +55,12 @@ export function filterRestorableStartupChatTabChanges(
     if (scope?.type === 'folder') {
       // A moved folder's chats outlive its row.
       return (
-        !store.getFolderWorkspace ||
         store.getFolderWorkspace(scope.folderWorkspaceId) !== undefined ||
         isRecordedWslMovedFolder(scope.folderWorkspaceId)
       )
     }
     // Null: load purged no repo's layout, so no open can resurrect one.
-    if (loadValidRepoIds === null || (!registeredRepoIds && !store.getRepo)) {
+    if (loadValidRepoIds === null) {
       return true
     }
     const normalized = normalizeWorkspaceSessionKeyToWorkspaceId(worktreeId)
@@ -71,8 +69,8 @@ export function filterRestorableStartupChatTabChanges(
     }
     const repoId = getRepoIdFromWorktreeId(normalized)
     return (
-      (registeredRepoIds?.has(repoId) ?? false) ||
-      store.getRepo?.(repoId) !== undefined ||
+      registeredRepoIds.has(repoId) ||
+      store.getRepo(repoId) !== undefined ||
       (localUnified !== undefined && Object.hasOwn(localUnified, worktreeId))
     )
   }

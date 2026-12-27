@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeFs from 'node:fs'
 import type * as NodePath from 'node:path'
 import type * as AsarTransparentFs from '../asar-transparent-fs'
@@ -28,6 +28,8 @@ const { fsCalls, recordFsCall } = vi.hoisted(() => {
 })
 
 vi.mock('node:fs/promises', () => ({
+  readlink: vi.fn(recordFsCall('readlink')),
+  lstat: vi.fn(recordFsCall('lstat')),
   stat: vi.fn(recordFsCall('stat')),
   open: vi.fn(recordFsCall('open'))
 }))
@@ -51,7 +53,11 @@ vi.mock('electron', () => ({ app: { getPath: () => 'C:\\Users\\me\\AppData\\Roam
 vi.mock('../../workspaces/catalog/repo-worktrees', () => ({
   listRepoWorktreeGraph: vi.fn(async () => [])
 }))
-import { resolveLocalFileRequestPath } from './local-file-access-resolution'
+import {
+  resolveLocalFileRequestPath,
+  resolveLocalListRequestPath
+} from './local-file-access-resolution'
+import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { approveUncHostForSession, clearApprovedUncHostsForTest } from './unc-host-approval'
 import { parseUncHostNotAllowedError } from '#shared/file-access/local-file-access'
 import { formatUncHostForDisplay, normalizeUncHostKey } from '#shared/file-access/unc-host'
@@ -270,5 +276,46 @@ describe('user-named files on network shares vs WSL and registered shares', () =
       expect(normalizeUncHostKey(valid)).toBe(displayed.toLowerCase())
     }
     expect(formatUncHostForDisplay('bücher.example@SSL')).toBe('xn--bcher-kva.example@SSL')
+  })
+})
+
+// Background reads look at a path's links first; opening a share would sign in to its host.
+describe('background reads naming a network share', () => {
+  const platform = process.platform
+
+  beforeEach(() => {
+    fsCalls.length = 0
+    clearApprovedUncHostsForTest()
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+  })
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: platform })
+  })
+
+  const background = (target: string, access: unknown) =>
+    guardWslUncPathAccess(target, () =>
+      access === 'list'
+        ? resolveLocalListRequestPath(target, { kind: 'project-folder-link' }, store)
+        : resolveLocalFileRequestPath(target, access, store)
+    )
+  const kinds: [string, unknown][] = [
+    ['chat-image', CHAT_IMAGE],
+    ['document-resource', { kind: 'document-resource', documentPath: 'C:\\repo\\README.md' }],
+    ['project-folder-link', 'list'],
+    ['user-file', { kind: 'user-file' }]
+  ]
+
+  it.each(
+    kinds.flatMap(([kind, access]) => networkTargets.map((target) => ({ kind, access, target })))
+  )('refuses $target as $kind with no filesystem call', async ({ access, target }) => {
+    await expect(background(target, access)).rejects.toThrow()
+    expect(fsCalls).toEqual([])
+  })
+
+  it('looks for no links on a share, even one the user approved', async () => {
+    approveUncHostForSession('attacker.example')
+    const target = '\\\\attacker.example\\share\\x.png'
+    await expect(background(target, { kind: 'user-file' })).resolves.toBe(target)
+    expect(fsCalls).toEqual([])
   })
 })

@@ -2,7 +2,6 @@ import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
-import { flushHeldOutput, takeOutputPastSnapshotLead } from './terminal-multiplex-snapshot-lead'
 import { recordYieldedTerminalQueries } from './terminal-multiplex-yielded-queries'
 import { EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
 import { iterateTerminalOutputFrameChunks } from '../../terminal/terminal-output-frame-chunks'
@@ -97,7 +96,7 @@ export async function initializeMultiplexStream(
     unsubscribeFit: () => {},
     unsubscribeDriver: () => {},
     unregisterBinaryHandler: () => {},
-    releaseHeldScreen: runtime.holdHeadlessTerminalThroughExit(ptyId),
+    releaseHeldScreen: runtime.parts.screens.holdHeadlessTerminalThroughExit(ptyId),
     exitWaiterAbort: new AbortController()
   }
   streams.set(request.streamId, stream)
@@ -106,7 +105,8 @@ export async function initializeMultiplexStream(
   )
   onInstalled(stream)
 
-  const unsubscribeStreamData = runtime.subscribeToTerminalData(ptyId, (data, meta) => {
+  const { output } = runtime.parts
+  const unsubscribeStreamData = output.subscribeToTerminalData(ptyId, (data, meta) => {
     if (!isMultiplexStreamAttached(state, stream)) {
       return
     }
@@ -115,15 +115,11 @@ export async function initializeMultiplexStream(
       return
     }
     const yieldedQuery = recordYieldedTerminalQueries(runtime, stream, data, meta)
-    const output = takeOutputPastSnapshotLead(state, stream, data, meta)
-    if (!output) {
-      return
-    }
     if (stream.buffering) {
-      appendPendingMultiplexOutput(stream, output.data, output.meta)
+      appendPendingMultiplexOutput(stream, data, meta)
       return
     }
-    stream.outputBatcher.push(output.data, output.meta)
+    stream.outputBatcher.push(data, meta)
     if (yieldedQuery) {
       // Why: this view answers the query; a background coalescing window would stall the app's reply wait.
       stream.outputBatcher.flush()
@@ -137,17 +133,14 @@ export async function initializeMultiplexStream(
     stream.supportsOutputPause && request.capabilities?.paneVisibility === 1,
     state.viewer
   )
-  const unsubscribeEndpointLoss = subscribeToPtyEndpointLoss(ptyId, () => {
-    if (!isMultiplexStreamAttached(state, stream)) {
-      return
-    }
-    // The bytes still on their way are gone, so what follows is new output.
-    flushHeldOutput(stream)
-    if (stream.supportsEndpointLossNotice) {
-      // Report daemon death now, before the next refused keystroke.
-      state.sendFrame(stream.streamId, TerminalStreamOpcode.WriteUnavailable)
-    }
-  })
+  // Report daemon death now, before the next refused keystroke.
+  const unsubscribeEndpointLoss = stream.supportsEndpointLossNotice
+    ? subscribeToPtyEndpointLoss(ptyId, () => {
+        if (isMultiplexStreamAttached(state, stream)) {
+          state.sendFrame(stream.streamId, TerminalStreamOpcode.WriteUnavailable)
+        }
+      })
+    : () => {}
   stream.unsubscribeData = () => {
     releaseViewSubscriber()
     unsubscribeStreamData()

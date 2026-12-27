@@ -1,4 +1,6 @@
-import { lstat } from 'node:fs/promises'
+import { link, lstat, mkdtemp, rename, rmdir, unlink } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { wslDistroForCommand, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/git-no-prompt-env'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
@@ -31,17 +33,24 @@ import {
   gitExecOptions,
   normalizeLocalBranchRef
 } from '../worktree-operation-options'
-import { readWorktreeHeadOid } from '../catalog/worktree-list-reader'
+import { readWorktreeHeadOid, readWorktreeAdminHead } from '../catalog/worktree-list-reader'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
 import { bumpWorktreeScanGeneration, listWorktreeGraph } from '../catalog/worktree-scan-cache'
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
-import { recheckSubmoduleCheckoutBeforeForce } from './worktree-removal-preflight'
+import {
+  REMOVAL_STAT_ARGS,
+  recheckSubmoduleCheckoutBeforeForce
+} from './worktree-removal-preflight'
 import { removeUnusedSharedLinkExcludes } from '../content-paths/shared-link-excludes'
 import { removeWindowsCheckout, usesNativeWindowsRemoval } from './windows-worktree-removal'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
-import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import {
+  readCheckoutMarkerIdentity,
+  readCheckoutMarkerState,
+  readCheckoutRootState
+} from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import {
   needsWindowsWorktreeRegistrationRemoval,
@@ -136,11 +145,9 @@ async function performRemoveWorktree(
     ...finalizationOptions,
     ...(options.checkoutDeleteSignal ? { signal: options.checkoutDeleteSignal } : {})
   }
-  const args = ['worktree', 'remove']
-  if (force) {
-    args.push('--force')
-  }
-  args.push('--', worktreePath)
+  const args = force
+    ? ['worktree', 'remove', '--force', '--', worktreePath]
+    : [...REMOVAL_STAT_ARGS, 'worktree', 'remove', '--', worktreePath]
   const targetPath =
     removedWorktree && 'path' in removedWorktree && typeof removedWorktree.path === 'string'
       ? removedWorktree.path
@@ -159,7 +166,22 @@ async function performRemoveWorktree(
       return
     }
     detached = await readDetachedHeadBeforeRemoval(targetPath, detached.head, options)
-    if (usesNativeWindowsRemoval(worktreePath, options)) {
+    if (options.emptyCheckoutBranch) {
+      await removeUninitializedCheckout(worktreePath, cleanupOptions)
+      await removeMissingWorktreeRegistration(repoPath, worktreePath, {
+        ...cleanupOptions,
+        beforeDisposeStaged: async (admin) => {
+          const head = await readWorktreeAdminHead(admin, cleanupOptions)
+          if (
+            head !== `ref: refs/heads/${options.emptyCheckoutBranch}` ||
+            !(await isWorktreePathMissing(join(admin, 'index'))) ||
+            !(await isWorktreePathMissing(join(admin, 'index.lock')))
+          ) {
+            throw unconfirmedCheckoutAtPathError(worktreePath)
+          }
+        }
+      })
+    } else if (usesNativeWindowsRemoval(worktreePath, options)) {
       await removeWindowsCheckout(repoPath, worktreePath, force, {
         ...options,
         knownRemovedWorktree: await includeCommitsSinceListing(
@@ -230,6 +252,63 @@ async function performRemoveWorktree(
   }
 
   return deleteBranchOfRemovedWorktree(repoPath, branchName, branchHead, options)
+}
+
+export class StagedCheckoutMarkerError extends Error {
+  constructor(path: string, cause: unknown) {
+    super(`the original checkout marker may need recovery at "${path}"`, { cause })
+  }
+}
+
+// Git needs --force without an index. Use rmdir so even a last-moment file blocks rollback.
+async function removeUninitializedCheckout(worktreePath: string, options: RemoveWorktreeOptions) {
+  const distro = wslDistroForCommand(worktreePath, options.wslDistro)
+  const path =
+    distro && worktreePath.startsWith('/') && !worktreePath.startsWith('//')
+      ? toWindowsWslUncPath(worktreePath, distro)
+      : worktreePath
+  const root = await readCheckoutRootState(worktreePath, options)
+  if (root.kind !== 'directory' || !root.identity) {
+    throw unconfirmedCheckoutAtPathError(path)
+  }
+  const verifyRoot = async () => {
+    const current = await readCheckoutRootState(worktreePath, options)
+    if (current.kind !== 'directory' || current.identity !== root.identity) {
+      throw differentCheckoutAtPathError(path)
+    }
+  }
+  const staging = await mkdtemp(join(dirname(path), '.orca-rollback-'))
+  const marker = join(path, '.git')
+  const moved = join(staging, '.git')
+  try {
+    throwIfSignalAborted(options.signal)
+    await verifyRoot()
+    await rename(marker, moved)
+    try {
+      if (
+        !options.expectedMarker ||
+        (await readCheckoutMarkerIdentity(staging, options)) !== options.expectedMarker
+      ) {
+        throw unconfirmedCheckoutAtPathError(path)
+      }
+      await verifyRoot()
+      throwIfSignalAborted(options.signal)
+      await rmdir(path)
+    } catch (error) {
+      // Restore exclusively. If another marker arrived, leave the original in staging.
+      try {
+        await verifyRoot()
+        await link(moved, marker)
+        await unlink(moved)
+      } catch (restoreError) {
+        throw new StagedCheckoutMarkerError(moved, restoreError)
+      }
+      throw error
+    }
+    await unlink(moved)
+  } finally {
+    await rmdir(staging).catch(() => {})
+  }
 }
 
 async function assertWindowsCheckoutMissing(worktreePath: string): Promise<void> {

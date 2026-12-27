@@ -143,10 +143,24 @@ export function useWslOwnerUsage(
     isSetUpHere(local, 'copilot')
       ? wslProviderUsageKey(distro, 'copilot', null)
       : null
+  // Why no isSetUpHere: Grok is often signed in only inside the distro; without a sign-in there the
+  // read is one file check, then a 30-minute cooldown.
+  const grokEnabled = useAppStoreFields(
+    ['settings', 'statusBarVisible', 'statusBarItems'],
+    (s) =>
+      s.statusBarVisible !== false &&
+      isTuiAgentEnabled('grok', s.settings?.disabledTuiAgents) &&
+      (s.statusBarItems ? s.statusBarItems.includes('grok') : true)
+  )
+  const grokKey =
+    distro && grokEnabled && !isProviderDisabledSnapshot(local.grok)
+      ? wslProviderUsageKey(distro, 'grok', null)
+      : null
   const claudeEntry = useEntry(claudeKey)
   const codexEntry = useEntry(codexKey)
   const copilotEntry = useEntry(copilotKey)
-  const anyKey = Boolean(claudeKey || codexKey || copilotKey)
+  const grokEntry = useEntry(grokKey)
+  const anyKey = Boolean(claudeKey || codexKey || copilotKey || grokKey)
   const antigravity = useWslAntigravityOwnerUsage(
     distro,
     local,
@@ -156,9 +170,10 @@ export function useWslOwnerUsage(
     () => ({
       ...(claudeKey ? { claude: claudeAccount } : {}),
       ...(codexKey ? { codex: codexAccount } : {}),
-      ...(copilotKey ? { copilot: null } : {})
+      ...(copilotKey ? { copilot: null } : {}),
+      ...(grokKey ? { grok: null } : {})
     }),
-    [claudeKey, codexKey, copilotKey, claudeAccount, codexAccount]
+    [claudeKey, codexKey, copilotKey, grokKey, claudeAccount, codexAccount]
   )
 
   useEffect(() => {
@@ -221,7 +236,10 @@ export function useWslOwnerUsage(
         ? { copilot: providerState(false, null, copilotEntry) }
         : !copilotEnabled || isProviderDisabledSnapshot(local.copilot)
           ? { copilot: { kind: 'value' as const, reading: null } }
-          : {})
+          : {}),
+      grok: grokKey
+        ? providerState(false, null, grokEntry)
+        : { kind: 'value' as const, reading: null }
     }
     const notShown = t(
       'auto.components.status.bar.UsageRosterPanel.wslUsageNotShown',
@@ -244,6 +262,8 @@ export function useWslOwnerUsage(
     copilotEnabled,
     copilotKey,
     copilotEntry,
+    grokKey,
+    grokEntry,
     antigravity.provider,
     antigravity.accounts,
     ownerLabel,
@@ -269,18 +289,20 @@ export function useWslOwnerUsage(
       const showClaude = all ? displayedAccounts.includes('claude') : refreshProvider === 'claude'
       const showCodex = all ? displayedAccounts.includes('codex') : refreshProvider === 'codex'
       const showCopilot = (all || refreshProvider === 'copilot') && copilotKey !== null
+      const showGrok = (all || refreshProvider === 'grok') && grokKey !== null
       // Antigravity runs on its own slow CLI lane; never block Claude/Codex/GLM refresh behind it.
       if (all || refreshProvider === 'antigravity') {
         refreshAntigravity()
       }
       await Promise.all([
-        (showClaude && claudeKey) || (showCodex && codexKey) || showCopilot
+        (showClaude && claudeKey) || (showCodex && codexKey) || showCopilot || showGrok
           ? requestWslOwnerUsage(
               distro,
               {
                 ...(showClaude && claudeKey ? { claude: claudeAccount } : {}),
                 ...(showCodex && codexKey ? { codex: codexAccount } : {}),
-                ...(showCopilot ? { copilot: null } : {})
+                ...(showCopilot ? { copilot: null } : {}),
+                ...(showGrok ? { grok: null } : {})
               },
               true
             )
@@ -302,6 +324,7 @@ export function useWslOwnerUsage(
       claudeKey,
       codexKey,
       copilotKey,
+      grokKey,
       claudeAccount,
       codexAccount,
       claudeLive,
