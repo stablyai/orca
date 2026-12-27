@@ -106,6 +106,19 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
     ).resolves.toMatchObject({ paths: ['assumed é.json', 'skipped.json'], complete: true })
   })
 
+  it('keeps the deletion warning when Git cannot list the autostash that removal would lose', async () => {
+    const gitDir = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
+      cwd: worktreePath,
+      encoding: 'utf8'
+    }).trim()
+    // The worktree has a stash pointer, but its object is unavailable.
+    await writeFile(join(gitDir, 'MERGE_AUTOSTASH'), `${'1'.repeat(40)}\n`)
+
+    await expect(
+      readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+    ).resolves.toMatchObject({ count: 0, complete: false })
+  })
+
   it('names edits a paused rebase set aside, which leave git status clean', async () => {
     const readme = join('tools', 'README.md')
     await writeFile(join(worktreePath, 'conflict.txt'), 'feature\n')
