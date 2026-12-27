@@ -158,7 +158,7 @@ export class ChatTabsPart implements ChatTabs {
     const { host, tabs } = this.deps
     return captureStructuredSessionPresentation(sessionId, {
       raw: this.currentLocalStructuredSessionPresentation(sessionId),
-      saved: host.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.unifiedTabs ?? {},
+      saved: host.store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs ?? {},
       pending: tabs.queueChatTabChanges.pendingOpens()
     })
   }

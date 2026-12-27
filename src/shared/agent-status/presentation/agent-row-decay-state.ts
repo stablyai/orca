@@ -3,6 +3,7 @@ import {
   agentStatusEvidenceObservedAt,
   isAgentStatusFresh
 } from '../contracts/agent-status-freshness'
+import { isClaudeLeadAwaitingWatchedShell } from '../lifecycle/agent-lead-status-fold'
 import type { AgentStatusEntry, AgentStatusState } from '../contracts/agent-status-types'
 
 /** Row states: the hook-reported statuses plus the two Orca derives when an entry goes stale. */
@@ -40,7 +41,10 @@ export function agentRowStateDecaysAfter(
   const canDecay =
     entry.state === 'working' || entry.state === 'blocked' || entry.state === 'waiting'
   // Unconfirmed restores are never fresh and host-owned rows are always fresh.
-  return canDecay && entry.restoredUnconfirmed !== true && entry.structuredHostOwned !== true
+  return canDecay &&
+    entry.restoredUnconfirmed !== true &&
+    entry.structuredHostOwned !== true &&
+    !isClaudeLeadAwaitingWatchedShell(entry)
     ? agentStatusEvidenceObservedAt(entry) + AGENT_STATUS_STALE_AFTER_MS
     : undefined
 }

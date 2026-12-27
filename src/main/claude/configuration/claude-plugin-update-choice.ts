@@ -12,7 +12,7 @@ import {
 } from '../../../shared/shell/launch/environment-overlay'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { disablesUpdates } from '../../agent-cli-update/agent-cli-auto-update-admission'
-import { captureLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
+import { captureLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import { loadWindowsNativeRegistry } from '../../windows/windows-native-registry'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
