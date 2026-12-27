@@ -5,11 +5,15 @@ import { pluginApprovedRevision } from '../workers/worker-admission/plugin-resid
 export class PluginHookSkips {
   private readonly skips = new Map<string, { revision: string; count: number }>()
 
+  constructor(private readonly onFirstSkip: () => void) {}
+
   add(plugin: ValidDiscoveredPlugin): void {
-    this.skips.set(plugin.pluginKey, {
-      revision: pluginApprovedRevision(plugin),
-      count: this.count(plugin) + 1
-    })
+    const count = this.count(plugin) + 1
+    this.skips.set(plugin.pluginKey, { revision: pluginApprovedRevision(plugin), count })
+    // Only once: a change notice reloads every plugin list, and a broken hook can fail constantly.
+    if (count === 1) {
+      this.onFirstSkip()
+    }
   }
 
   count(plugin: ValidDiscoveredPlugin): number {

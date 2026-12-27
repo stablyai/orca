@@ -98,7 +98,8 @@ export function createPluginHookRunner(context: PluginHookHostContext): PluginHo
         now: () => performance.now(),
         onSkipped: (pluginKey) => {
           const plugin = participants.get(pluginKey)
-          if (plugin) {
+          // Disabling or updating a plugin also rejects its running hook; that is not a skip.
+          if (plugin && isSamePluginStillEnabled(plugin, context)) {
             context.onHookSkipped?.(plugin)
           }
         },

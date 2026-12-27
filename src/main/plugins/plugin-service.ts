@@ -62,7 +62,7 @@ export class PluginService {
   readonly panelBridge: LazyPluginPanelBridge
   private readonly hostCall: PluginServiceHostCall
   private readonly changeListeners = new Set<(event: PluginChangeEvent) => void>()
-  readonly hookSkips = new PluginHookSkips()
+  readonly hookSkips = new PluginHookSkips(() => this.notifyChanged(false))
   private readonly discovery = new PluginDiscoveryTracker()
   private readonly housekeeping = new PluginServiceHousekeeping()
   private runtimeDelegate: PluginRuntimeDelegate | null = null
