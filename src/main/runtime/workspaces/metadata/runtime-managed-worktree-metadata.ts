@@ -50,7 +50,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   const { lineage, handedOverBotOwner, onlyIfNameAutomatic, ...metaUpdates } = args.updates
   const folderParent = lineage?.parentWorktree ? folderParentKey(lineage.parentWorktree) : undefined
   const previousParentRepoId = lineage
-    ? splitWorktreeId(args.store.getWorktreeLineage?.(worktree.id)?.parentWorktreeId ?? '')?.repoId
+    ? splitWorktreeId(args.store.getWorktreeLineage(worktree.id)?.parentWorktreeId ?? '')?.repoId
     : undefined
   let nextParentRepoId: string | undefined
   let homeOwner: WorkspaceBotOwner | undefined
@@ -102,7 +102,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     assertRepoAccountPinUpdates(
       target.hostId,
       metaUpdates,
-      args.store.peekWorktreeMetaForHost?.(target.id, target.hostId)
+      args.store.peekWorktreeMetaForHost(target.id, target.hostId)
     )
   // Checked just before a lineage write, with no await between, so nothing moves it in between and
   // a refused pin leaves the request unsaved rather than half saved.
@@ -117,14 +117,14 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   }
   if (lineage?.noParent === true) {
     assertLineageWritable()
-    args.store.removeWorktreeLineage?.(target)
+    args.store.removeWorktreeLineage(target)
   } else if (lineage?.crossStoreParent) {
     // Trusted like any paired mutation, unverified here: a forged ref only nests falsely and readers drop cycles.
     await assertParentInAnotherStore(
       lineage.crossStoreParent,
       async () => await args.ports.readStoreInstallationId?.()
     )
-    if (!worktree.instanceId || !args.store.setCrossStoreWorkspaceLineage) {
+    if (!worktree.instanceId) {
       throw new RuntimeLineageError(
         'LINEAGE_PARENT_CONTEXT_MISSING',
         'Worktree instance identity or lineage storage was unavailable.'
@@ -217,7 +217,7 @@ function recordFolderParent(
   worktree: ResolvedWorktree,
   parent: Extract<ResolvedWorkspaceParent, { type: 'folder' }>
 ): unknown {
-  if (!worktree.instanceId || !store.setFolderParentLineage) {
+  if (!worktree.instanceId) {
     throw new RuntimeLineageError(
       'LINEAGE_PARENT_CONTEXT_MISSING',
       'Worktree instance identity or lineage storage was unavailable.'
@@ -247,12 +247,6 @@ function recordWorktreeParent(
       'Worktree instance identity was unavailable.'
     )
   }
-  if (!args.store.setWorktreeLineage) {
-    throw new RuntimeLineageError(
-      'LINEAGE_PARENT_CONTEXT_MISSING',
-      'Worktree lineage storage was unavailable.'
-    )
-  }
   return args.store.setWorktreeLineage(target, {
     worktreeId: worktree.id,
     worktreeInstanceId: worktree.instanceId,
@@ -279,14 +273,14 @@ function folderParentKey(selector: string): string | undefined {
 /** The workspace key of a worktree's parent in this store, by whichever record holds it. */
 function currentParentWorkspaceKey(store: RuntimeStore, worktreeId: string): string | null {
   const childKey = worktreeWorkspaceKey(worktreeId)
-  const crossStore = store.getCrossStoreWorkspaceLineage?.(childKey)
+  const crossStore = store.getCrossStoreWorkspaceLineage(childKey)
   if (crossStore) {
     return crossStore.parent.workspaceKey
   }
-  const folder = store.getWorkspaceLineage?.(childKey)
+  const folder = store.getWorkspaceLineage(childKey)
   if (folder) {
     return folder.parentWorkspaceKey
   }
-  const parent = store.getWorktreeLineage?.(worktreeId)?.parentWorktreeId
+  const parent = store.getWorktreeLineage(worktreeId)?.parentWorktreeId
   return parent ? worktreeWorkspaceKey(parent) : null
 }

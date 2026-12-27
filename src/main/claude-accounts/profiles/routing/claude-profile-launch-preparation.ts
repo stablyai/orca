@@ -58,6 +58,7 @@ function createAccountRemovalLock() {
     async remove(
       dataRoot: string,
       accountId: string,
+      keepHistory: boolean,
       pendingSetup: Promise<unknown> | undefined,
       homesCache: { invalidateAccountHomes: () => void }
     ): Promise<void> {
@@ -71,7 +72,7 @@ function createAccountRemovalLock() {
           // pane publishes a live pointer while this removal is registered, so once is enough.
           const restore = await retireClaudeProjectPointer(dataRoot, accountId)
           try {
-            await removeClaudeAccountFolder(dataRoot, accountId)
+            await removeClaudeAccountFolder(dataRoot, accountId, keepHistory)
             removed.add(accountId)
           } catch (error) {
             removalFailed = true
@@ -132,6 +133,7 @@ export class ClaudeProfileSetup {
     return this.removalLock.remove(
       this.args.dataRoot,
       accountId,
+      Boolean(this.router.savedAccount(accountId)),
       Promise.allSettled([pending, check && withTimeout(check, 60_000, undefined)]),
       this.homesCache
     )
