@@ -126,10 +126,9 @@ export const AGENT_CLI_UPDATE_METHODS = [
     // Phones gate their agent CLI rows on agent-cli-update.mobile.v1. A run joins one already going.
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentCliUpdateCheckParams,
-    handler: (
-      { agents, refreshModelList },
-      { runtime, clientKind, pairedDeviceParentId, clientCapabilities, capabilitySource, signal }
-    ) => {
+    handler: ({ agents, refreshModelList }, context) => {
+      const { runtime, clientKind, pairedDeviceParentId, clientCapabilities } = context
+      const { capabilitySource, signal } = context
       const hasFinishEvent = (capabilities: readonly string[] | undefined) =>
         capabilities?.includes(AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY) === true
       // Relayed phones have runtime.clientEvents.subscribe intercepted by their parent desktop, so
@@ -166,7 +165,19 @@ export const AGENT_CLI_UPDATE_METHODS = [
                 : {})
             }
           : undefined
-      )
+      ).then(async (answer) => {
+        // Only a client that can choose Auto-update in Settings is told to.
+        const owner =
+          answer.updates.length > 0 && isConsentDesktop(context)
+            ? agentCliConsentOwner(runtime)
+            : undefined
+        if (!owner) {
+          return answer
+        }
+        const { markAutomaticOnceChosen } =
+          await import('../../../../agent-cli-update/agent-cli-automatic-once-chosen')
+        return { ...answer, updates: await markAutomaticOnceChosen(owner, answer.updates) }
+      })
       return stopObserving ? check.finally(stopObserving) : check
     }
   }),

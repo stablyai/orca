@@ -35849,6 +35849,7 @@
     "loading": "読み込み中…",
     "choose": "選択…",
     "automaticHelp": "セッションの合間に対応する CLI を更新",
+    "automaticOnceChosen": "自動的に更新するには、設定で「{{mode}}」をもう一度選択してください: {{clis}}",
     "veto": "{{host}} では自動更新を利用できません",
     "saved": "保存済み",
     "unchanged": "変更なし",

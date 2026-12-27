@@ -36322,6 +36322,7 @@
     "loading": "Carregando…",
     "choose": "Escolher…",
     "automaticHelp": "Atualizar CLIs compatíveis entre sessões",
+    "automaticOnceChosen": "Selecione “{{mode}}” novamente em Configurações para atualizar automaticamente: {{clis}}",
     "veto": "Atualização automática indisponível em {{host}}",
     "saved": "Salvo",
     "unchanged": "Sem alterações",

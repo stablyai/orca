@@ -35634,6 +35634,7 @@
     "loading": "Yükleniyor…",
     "choose": "Seç…",
     "automaticHelp": "Oturumlar arasında desteklenen CLI’ları güncelle",
+    "automaticOnceChosen": "Otomatik güncellemek için Ayarlar’da “{{mode}}” seçeneğini yeniden seçin: {{clis}}",
     "veto": "{{host}} üzerinde otomatik güncelleme kullanılamıyor",
     "saved": "Kaydedildi",
     "unchanged": "Değişmedi",

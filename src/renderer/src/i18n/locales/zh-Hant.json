@@ -35961,6 +35961,7 @@
     "loading": "載入中…",
     "choose": "選擇…",
     "automaticHelp": "在工作階段之間更新支援的 CLI",
+    "automaticOnceChosen": "在設定中重新選擇「{{mode}}」即可自動更新：{{clis}}",
     "veto": "{{host}} 無法使用自動更新",
     "saved": "已儲存",
     "unchanged": "未變更",

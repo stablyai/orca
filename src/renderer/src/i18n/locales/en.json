@@ -36010,6 +36010,7 @@
     "loading": "Loading…",
     "choose": "Choose…",
     "automaticHelp": "Update supported CLIs between sessions",
+    "automaticOnceChosen": "Select {{mode}} again in Settings to update automatically: {{clis}}",
     "veto": "Auto-update unavailable on {{host}}",
     "saved": "Saved",
     "unchanged": "Unchanged",

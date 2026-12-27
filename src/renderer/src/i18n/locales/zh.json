@@ -35945,6 +35945,7 @@
     "loading": "加载中…",
     "choose": "选择…",
     "automaticHelp": "在会话之间更新支持的 CLI",
+    "automaticOnceChosen": "在设置中重新选择“{{mode}}”即可自动更新：{{clis}}",
     "veto": "{{host}} 无法使用自动更新",
     "saved": "已保存",
     "unchanged": "未更改",
