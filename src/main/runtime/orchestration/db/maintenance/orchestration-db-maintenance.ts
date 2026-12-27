@@ -7,6 +7,10 @@ import {
 import type { RunPartyLiveness } from './settled-run-retirement'
 import type { BotItemDispatchHoldsReader } from './settled-run-retirement-holds'
 import { removeConversionLeftovers } from './orchestration-db-incremental-conversion'
+import {
+  createOwnerMessageRetentionPrune,
+  type OwnerMessageRetention
+} from '../owner-messages/owner-message-retention'
 
 export type { BotItemDispatchHoldsReader }
 
@@ -63,6 +67,7 @@ export class OrchestrationDbMaintenance {
   private leftoversRemoved = false
   // This session's last prune, kept even when persisting it fails, so a failed write doesn't rescan every minute.
   private prunedAt = Number.NEGATIVE_INFINITY
+  private readonly pruneOwnerMessages: ReturnType<typeof createOwnerMessageRetentionPrune>
 
   constructor(
     private readonly orchestrationDb: OrchestrationDb,
@@ -70,8 +75,10 @@ export class OrchestrationDbMaintenance {
     private readonly runPartyLiveness: RunPartyLiveness,
     private readonly filename?: string,
     sharedCheckpoints?: OrchestrationCheckpointThread,
-    private readonly botItemDispatchHolds?: () => BotItemDispatchHoldsReader | undefined
+    private readonly botItemDispatchHolds?: () => BotItemDispatchHoldsReader | undefined,
+    ownerMessageRetention?: OwnerMessageRetention
   ) {
+    this.pruneOwnerMessages = createOwnerMessageRetentionPrune(ownerMessageRetention)
     if (sharedCheckpoints) {
       this.checkpoints = sharedCheckpoints
       this.ownsCheckpoints = false
@@ -138,6 +145,7 @@ export class OrchestrationDbMaintenance {
   }
 
   private async pass(): Promise<void> {
+    await this.slice(() => this.pruneOwnerMessages(this.orchestrationDb.ownerMessages))
     const lastPrunedAt = this.duePruneLastAt()
     const pruned = lastPrunedAt !== undefined
     if (pruned && !(await this.prune(lastPrunedAt))) {

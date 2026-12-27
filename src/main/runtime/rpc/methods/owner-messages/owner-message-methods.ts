@@ -2,9 +2,12 @@
 import {
   OwnerMessagesAdd,
   OwnerMessagesList,
+  OwnerMessagesOwnerArchive,
   OwnerMessagesOwnerClear,
+  OwnerMessagesOwnerDeleteArchived,
   OwnerMessagesRemove
 } from '#shared/rpc-contract/owner-messages/owner-messages-params'
+import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 import type { OwnerMessageAuthor } from '../../../orchestration/db/owner-messages/owner-message-store'
 import {
   createCanonicalSessionPaneResolver,
@@ -19,6 +22,16 @@ const CALLERS = { phone: 'refused', teammate: 'refused' } as const
 const OWNER_ONLY = 'Only your owner reads and clears these, in Orca.'
 const AGENTS_ONLY =
   'Only an agent that Orca started in a terminal pane or chat can write to its owner. Run this from inside that agent, not from a plain shell.'
+
+// A chat's row and tab follow the session running it now, which /clear replaces.
+function atCurrentPanes<Message extends OwnerMessage>(messages: Message[]): Message[] {
+  const chatPane = createCanonicalSessionPaneResolver(readAgentSessionRecordStore())
+  return messages.map((message) =>
+    message.orcaSessionId === null
+      ? message
+      : { ...message, paneKey: chatPane(message.orcaSessionId) }
+  )
+}
 
 /** The agent the host verified, never a name the request carries. */
 function authorOf(context: RpcContext): OwnerMessageAuthor {
@@ -107,15 +120,7 @@ export const OWNER_MESSAGE_METHODS = [
       ownerOnly(context, OWNER_ONLY)
       // Never creates the database: a host no agent wrote on has nothing to list.
       const messages = context.runtime.getExistingOrchestrationDb()?.ownerMessages.listOpen() ?? []
-      // A chat's row and tab follow the session running it now, which /clear replaces.
-      const chatPane = createCanonicalSessionPaneResolver(readAgentSessionRecordStore())
-      return {
-        messages: messages.map((message) =>
-          message.orcaSessionId === null
-            ? message
-            : { ...message, paneKey: chatPane(message.orcaSessionId) }
-        )
-      }
+      return { messages: atCurrentPanes(messages) }
     }
   }),
   defineMethod({
@@ -129,6 +134,37 @@ export const OWNER_MESSAGE_METHODS = [
         context.runtime.parts.mail.notifyOwnerMessagesChanged()
       }
       return { id }
+    }
+  }),
+  defineMethod({
+    name: 'ownerMessages.owner.archive',
+    ...notShared('workspace'),
+    callers: CALLERS,
+    params: OwnerMessagesOwnerArchive,
+    handler: ({ limit }, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const archive = context.runtime
+        .getExistingOrchestrationDb()
+        ?.ownerMessages.listArchived(limit)
+      return {
+        messages: atCurrentPanes(archive?.messages ?? []),
+        truncated: archive?.truncated ?? false
+      }
+    }
+  }),
+  defineMethod({
+    name: 'ownerMessages.owner.deleteArchived',
+    ...notShared('workspace'),
+    callers: CALLERS,
+    params: OwnerMessagesOwnerDeleteArchived,
+    handler: ({ ids }, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const deleted =
+        context.runtime.getExistingOrchestrationDb()?.ownerMessages.deleteArchived(ids) ?? 0
+      if (deleted > 0) {
+        context.runtime.parts.mail.notifyOwnerMessagesChanged()
+      }
+      return { deleted }
     }
   })
 ]

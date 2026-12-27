@@ -134,6 +134,7 @@ export type RuntimeStore = {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     experimentalAppRail?: GlobalSettings['experimentalAppRail']
     experimentalActivityCenter?: GlobalSettings['experimentalActivityCenter']
+    ownerMessageArchiveRetentionDays?: GlobalSettings['ownerMessageArchiveRetentionDays']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
     telemetry?: GlobalSettings['telemetry']

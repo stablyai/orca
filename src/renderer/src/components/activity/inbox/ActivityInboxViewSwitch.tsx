@@ -1,4 +1,6 @@
 import React from 'react'
+import { Archive } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -9,10 +11,13 @@ import {
 /** Everything, what agents wrote for you, or the chats and requests Activity follows. */
 export function ActivityInboxViewSwitch({
   view,
-  onChange
+  onChange,
+  onOpenArchive
 }: {
   view: ActivityInboxView
   onChange: (view: ActivityInboxView) => void
+  /** Present under Messages, the only view with an archive. */
+  onOpenArchive?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const labels: Record<ActivityInboxView, string> = {
@@ -21,7 +26,7 @@ export function ActivityInboxViewSwitch({
     chats: t('activityInbox.viewChats', 'Chats')
   }
   return (
-    <div className="shrink-0 px-2 pt-0.5 pb-1.5">
+    <div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-0.5 pb-1.5">
       <ToggleGroup
         type="single"
         variant="segmented-pill"
@@ -40,6 +45,12 @@ export function ActivityInboxViewSwitch({
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
+      {onOpenArchive ? (
+        <Button variant="ghost-muted" size="xs" onClick={onOpenArchive}>
+          <Archive />
+          {t('activityInbox.archive', 'Archive')}
+        </Button>
+      ) : null}
     </div>
   )
 }

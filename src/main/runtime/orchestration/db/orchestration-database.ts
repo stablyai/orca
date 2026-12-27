@@ -20,6 +20,7 @@ export type OrchestrationDatabaseHost = {
   path(): string
   liveness: MaintenanceArguments[2]
   getItemDispatchHolds: NonNullable<MaintenanceArguments[5]>
+  ownerMessageRetention: NonNullable<MaintenanceArguments[6]>
   /** Starts what reads the database, once its maintenance runs. */
   startServices(db: OrchestrationDb): void
   /** Quit has begun: nothing may be delivered from the database any more. */
@@ -83,7 +84,8 @@ export class OrchestrationDatabase {
         this.host.liveness,
         filename,
         this.checkpoints,
-        this.host.getItemDispatchHolds
+        this.host.getItemDispatchHolds,
+        this.host.ownerMessageRetention
       )
       this.maintenance = maintenance
       try {

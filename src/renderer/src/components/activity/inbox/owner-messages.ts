@@ -11,6 +11,9 @@ let messages: readonly OwnerMessage[] = NONE
 // Cleared here, not yet confirmed: a read that started earlier must not bring them back.
 const clearing = new Set<string>()
 let reading = false
+// Set while nothing was ever read and the latest read failed: what waits is unknown.
+let unread = true
+let readFailed = false
 let readAgain = false
 let stopNotices: (() => void) | null = null
 const listeners = new Set<() => void>()
@@ -40,11 +43,17 @@ async function read(): Promise<void> {
       )
       // Something changed while this one was on its way; the next read has it.
       if (!readAgain) {
+        unread = false
+        readFailed = false
         publish(answer.messages)
       }
     } catch (error) {
       // The last list stays; the next notice, or opening Activity, reads again.
       console.warn('Failed to read agent messages:', error)
+      if (unread) {
+        readFailed = true
+        publish(messages)
+      }
     }
   } while (readAgain)
   reading = false
@@ -78,6 +87,13 @@ function subscribe(listener: () => void): () => void {
 export function useOwnerMessages(): readonly OwnerMessage[] {
   return useSyncExternalStore(subscribe, () => messages)
 }
+
+/** True while no read has answered and the latest one failed. */
+export function useOwnerMessagesReadFailed(): boolean {
+  return useSyncExternalStore(subscribe, () => readFailed)
+}
+
+export const retryOwnerMessages = (): void => void read()
 
 /** Hides them at once; a refused clear brings its message back. */
 export function clearOwnerMessages(ids: readonly string[]): void {

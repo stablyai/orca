@@ -1,4 +1,9 @@
-import type { OwnerMessage, OwnerMessageKind } from '#shared/owner-messages/owner-message'
+import type {
+  ArchivedOwnerMessage,
+  OwnerMessage,
+  OwnerMessageArchive,
+  OwnerMessageKind
+} from '#shared/owner-messages/owner-message'
 import { generateId } from '../generated-id'
 import { OrchestrationStore } from '../orchestration-store'
 import {
@@ -26,6 +31,8 @@ CREATE INDEX IF NOT EXISTS idx_owner_messages_open ON owner_messages(created_at)
 CREATE INDEX IF NOT EXISTS idx_owner_messages_pane_suffix
   ON owner_messages(${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL});
 CREATE INDEX IF NOT EXISTS idx_owner_messages_session ON owner_messages(orca_session_id);
+CREATE INDEX IF NOT EXISTS idx_owner_messages_archive ON owner_messages(closed_at DESC, id)
+  WHERE closed_at IS NOT NULL;
 `
 
 type OwnerMessageRow = {
@@ -55,6 +62,15 @@ function toMessage(row: OwnerMessageRow): OwnerMessage {
     body: row.body,
     createdAt: row.created_at
   }
+}
+
+type ArchivedOwnerMessageRow = OwnerMessageRow & {
+  closed_at: number
+  closed_by: 'agent' | 'owner'
+}
+
+function toArchived(row: ArchivedOwnerMessageRow): ArchivedOwnerMessage {
+  return { ...toMessage(row), closedAt: row.closed_at, closedBy: row.closed_by }
 }
 
 export class OwnerMessageStore extends OrchestrationStore {
@@ -123,6 +139,39 @@ export class OwnerMessageStore extends OrchestrationStore {
             isEquivalentPaneKey(row.pane_key, author.paneKey))
       )
       .map(toMessage)
+  }
+
+  /** What the owner dealt with or an agent took back, newest closed first (then by id), cut to `limit`. */
+  listArchived(limit: number): OwnerMessageArchive {
+    // One more than the limit shows whether older ones were left out.
+    const rows = this.db
+      .prepare(
+        `SELECT ${COLUMNS}, closed_at, closed_by FROM owner_messages
+         WHERE closed_at IS NOT NULL ORDER BY closed_at DESC, id LIMIT ?`
+      )
+      .all(limit + 1)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects every column of ArchivedOwnerMessageRow.
+    const closed = (rows as ArchivedOwnerMessageRow[]).map(toArchived)
+    return { messages: closed.slice(0, limit), truncated: closed.length > limit }
+  }
+
+  /** Deletes the archived messages among `ids`, never an open one; returns how many went. */
+  deleteArchived(ids: readonly string[]): number {
+    return Number(
+      this.db
+        .prepare(
+          `DELETE FROM owner_messages
+           WHERE closed_at IS NOT NULL AND id IN (SELECT value FROM json_each(?))`
+        )
+        .run(JSON.stringify(ids)).changes
+    )
+  }
+
+  /** Deletes messages closed before `cutoff`; returns how many went. */
+  deleteArchivedBefore(cutoff: number): number {
+    return Number(
+      this.db.prepare('DELETE FROM owner_messages WHERE closed_at < ?').run(cutoff).changes
+    )
   }
 
   /** Returns whether this call closed it; closing a closed message changes nothing. */
