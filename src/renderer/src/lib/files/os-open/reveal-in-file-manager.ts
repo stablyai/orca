@@ -13,6 +13,8 @@ import {
   showLocalPathOpenBlockedToast,
   type LocalPathOpenOwner
 } from './local-path-open-guard'
+import { getWindowsPathAccess } from './windows-path-access'
+import { resolveRuntimeOpenInOwner } from '../../workspace/ownership/worktree-row-open-in-owner'
 import { getResolvedExecutionHostIdForWorktree } from '../../workspace/ownership/resolved-worktree-execution-host'
 import type { WorktreeRuntimeOwnerState } from '../../workspace/ownership/worktree-runtime-owner-state'
 import { getConnectionIdFromState } from '../../workspace/ownership/connection-owner-resolution'
@@ -43,6 +45,14 @@ export function getWorkspaceFileRevealOwner(
   route: { connectionId?: string | null; runtimeEnvironmentId?: string | null }
 ): ExecutionHostId | 'unresolved' {
   const routeOwner = getLocalPathOpenOwnerForRoute(route)
+  if (worktreeId && getWindowsPathAccess(routeOwner)) {
+    return getLocalPathOpenOwnerForRoute(
+      resolveRuntimeOpenInOwner(state, worktreeId, {
+        executionHostId: null,
+        runtimeEnvironmentId: route.runtimeEnvironmentId ?? null
+      })
+    )
+  }
   if (routeOwner !== LOCAL_EXECUTION_HOST_ID || !worktreeId) {
     return routeOwner
   }
@@ -64,6 +74,12 @@ export function getOpenFileRevealOwner(
   })
 }
 
+function showRevealLaunchFailedToast(): void {
+  toast.error(
+    translate('auto.lib.reveal.in.file.manager.launchFailed', 'Could not reveal the file.')
+  )
+}
+
 /** Shows a path in the OS file manager when this computer can reach it, and says why when it cannot. */
 export async function revealInFileManager(path: string, owner: LocalPathOpenOwner): Promise<void> {
   const ownerHostId = getLocalPathOpenOwnerHostId(owner)
@@ -71,7 +87,13 @@ export async function revealInFileManager(path: string, owner: LocalPathOpenOwne
     showLocalPathOpenBlockedToast()
     return
   }
-  const result = await window.api.shell.openInFileManager(path, ownerHostId)
+  let result: Awaited<ReturnType<typeof window.api.shell.openInFileManager>>
+  try {
+    result = await window.api.shell.openInFileManager(path, ownerHostId)
+  } catch {
+    showRevealLaunchFailedToast()
+    return
+  }
   if (result.ok) {
     return
   }
@@ -79,12 +101,14 @@ export async function revealInFileManager(path: string, owner: LocalPathOpenOwne
     showLocalPathOpenBlockedToast()
     return
   }
+  if (result.reason === 'launch-failed') {
+    showRevealLaunchFailedToast()
+    return
+  }
   toast.error(
-    result.reason === 'launch-failed'
-      ? translate('auto.lib.reveal.in.file.manager.launchFailed', 'Could not reveal the file.')
-      : translate(
-          'auto.lib.reveal.in.file.manager.notFound',
-          'File not found. It may have been moved or deleted.'
-        )
+    translate(
+      'auto.lib.reveal.in.file.manager.notFound',
+      'File not found. It may have been moved or deleted.'
+    )
   )
 }

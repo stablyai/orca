@@ -1,4 +1,4 @@
-import type { CliInstallState, CliInstallStatus } from '../../../shared/cli/cli-install-types'
+import type { CliInstallState, CliInstallStatus } from '#shared/cli/cli-install-types'
 import { listWslDistrosAsync } from '../../wsl/discovery/distro-catalog'
 import {
   deferUntilWslDistroRunning,
@@ -13,8 +13,8 @@ import {
 } from './wsl-cli-registration-registry'
 import { WslCliInstaller } from './wsl-cli-installer'
 import { runSerializedWslCliRegistrationOperation } from './wsl-cli-registration-operation'
-import { readWslHostDeployments } from '../../../shared/remote-runtime/host-store/runtime-environment-registry'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { readWslHostDeployments } from '#shared/remote-runtime/host-store/runtime-environment-registry'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Why: each repair spawns a guest shell; a small cap bounds the startup fan-out.
 const MAX_CONCURRENT_DISTRO_REPAIRS = 2
@@ -208,7 +208,7 @@ export async function reconcileManagedWslCliRegistrations(
           return
         }
         const distro = distros[index]
-        // The list may name a distro still stopping, or one that stopped while earlier repairs ran (E9).
+        // The list may name a distro still stopping, or one that stopped while earlier repairs ran.
         results[index] = await runSerializedWslCliRegistrationOperation(distro, async () =>
           (await isDistroRunning(distro)) ? reconcileDistro(distro) : deferReconciliation(distro)
         )

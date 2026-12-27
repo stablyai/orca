@@ -3,10 +3,10 @@ import { UserRound, Users, X } from 'lucide-react'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotConnectorPaged } from './bot-connector-page'
+import { useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
 import { LOGO_TILES } from '../apps/brand-logo-tiles'
 import type { BotMember } from '../../../../../shared/bot-types'
-import { botMemberAvatarUrl } from '../../../../../shared/bots/bot-member-avatar-url'
+import { botMemberAvatarUrl } from '../../../../../shared/bots/avatars/bot-member-avatar-url'
 import { visibleWithOverflow } from '../../../../../shared/list-overflow'
 
 // Chips past these show as "+N": four people after You when open, three avatars when closed.

@@ -10,8 +10,10 @@ import {
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { isEphemeralSetupTerminalWorktreeId } from '../../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { isLocalExecutionHost } from '../../../../../shared/execution-host/execution-host'
+import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import { settleTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
+import type { PaneSessionBase } from './pane-session-field-groups'
 
 export type PaneConnectionContext = {
   restoredPtyIdForTransport: string | null
@@ -36,10 +38,22 @@ export type PaneConnectionContext = {
   unservedSshTargetId: string | null
   pendingSpawnKey: string
   settlePaneAttachAttempt: (status: 'success' | 'failed' | 'timed-out') => void
+  withdrawHealedRecoveryOffer: () => void
 }
 
+type PaneConnectionContextSession = PaneSessionBase &
+  PaneConnectionContext &
+  Pick<
+    ConnectPanePtySession,
+    | 'launchToken'
+    | 'paneStartup'
+    | 'tabGeneration'
+    | 'terminalRecoveryGeneration'
+    | 'terminalRecoveryInstance'
+  >
+
 export function initializePaneConnectionContext(
-  session: ConnectPanePtySession,
+  session: PaneConnectionContextSession,
   initialState: AppState
 ): void {
   session.restoredPtyIdForTransport =
@@ -110,5 +124,14 @@ export function initializePaneConnectionContext(
   session.pendingSpawnKey = JSON.stringify([session.cacheKey, session.tabGeneration])
   session.settlePaneAttachAttempt = (status: 'success' | 'failed' | 'timed-out'): void => {
     settleTerminalPaneRecovery(session.deps.tabId, session.terminalRecoveryGeneration, status)
+    if (status === 'success') {
+      session.withdrawHealedRecoveryOffer()
+    }
+  }
+  session.withdrawHealedRecoveryOffer = (): void => {
+    // Why: a rebind heals lost input, but an xterm that stopped parsing still needs the remount.
+    if (!isTerminalWritePipelineCertifiedDead(session.pane.terminal)) {
+      session.terminalRecoveryInstance.withdrawManualOffer()
+    }
   }
 }

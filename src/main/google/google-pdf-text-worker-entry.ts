@@ -3,7 +3,7 @@ import { parentPort } from 'node:worker_threads'
 import { pdfText } from './google-pdf-text'
 import type { PdfTextWorkerRequest, PdfTextWorkerResponse } from './google-pdf-text-worker-protocol'
 import { installWorkerSendLedger } from '../worker-threads/worker-send-ledger'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 installWorkerSendLedger('orca-google-pdf-text')
 

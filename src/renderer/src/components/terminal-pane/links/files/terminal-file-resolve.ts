@@ -7,7 +7,7 @@ import {
   hostGrantedEditorFields,
   resolveHostWorkspaceFile,
   type HostWorkspaceFile
-} from '../../host-files/terminal-host-workspace-file'
+} from '@/lib/files/open/terminal-host-workspace-file'
 
 export type ResolvedTerminalOpenState = {
   worktreeId: string

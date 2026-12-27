@@ -2,16 +2,16 @@
 // and the category filter in the bar under the thumb, as Tasks has them. Lists what the phone can add: Orca's
 // connectors, the apps Add to <bot> lists, Composio's apps, then Add by URL. A tap adds; one already on the bot
 // says Added and opens its page.
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import {
   BOT_APP_CATEGORIES,
   BOT_MCP_APPS,
   type BotAppCategory,
   type BotMcpApp
-} from '../../../../src/shared/bots/bot-mcp-apps'
+} from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { Plus, SlidersHorizontal, Webhook } from 'lucide-react-native'
+import { Plus, ListFilter, Webhook } from 'lucide-react-native'
 import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
@@ -27,7 +27,10 @@ import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { AppLogo } from './MobileBotComposio'
 import { useComposioCatalog } from './use-composio-catalog'
-import { botMcpAppLine, composioCuratedAppLine } from '../../../../src/shared/bots/bot-app-lines'
+import {
+  botMcpAppLine,
+  composioCuratedAppLine
+} from '../../../../src/shared/bots/connectors/bot-app-lines'
 
 type Filter = BotAppCategory | 'mine' | null
 
@@ -201,7 +204,7 @@ export function MobileBotAddConnector(props: {
         inSheet
         onCoveredHeightChange={setBarHeight}
         leading={{
-          icon: SlidersHorizontal,
+          icon: ListFilter,
           accessibilityLabel: filterLabel
             ? t('bots.apps.filterActive', 'Filter, {{filter}}', { filter: filterLabel })
             : t('bots.apps.filter', 'Filter'),

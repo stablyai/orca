@@ -3,8 +3,8 @@ import {
   getPreferredPairingOffer,
   type KnownRuntimeEnvironment
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { disconnectRegisteredSshTarget } from '../../ipc/ssh/ssh-session-teardown'
-import type { OrcadMigrationDestinationCatalog } from '../migration/cutover/orcad-migration-cutover-coordinator'
+import { disconnectRegisteredSshTarget } from '../../ssh/application/ssh-session-teardown'
+import type { OrcadMigrationDestinationCatalog } from '../migration/catalog/orcad-migration-destination-catalog'
 import {
   abortRemoteOrcadMigrationCatalog,
   commitRemoteOrcadMigrationCatalog,

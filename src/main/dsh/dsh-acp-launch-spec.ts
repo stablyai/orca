@@ -3,10 +3,7 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
-import {
-  isValidEnvironmentVariableName,
-  readEnvironmentVariable
-} from '../../shared/shell/launch/environment-overlay'
+import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
 import type { AcpInstructionsDelivery } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
@@ -16,6 +13,8 @@ import {
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
 import { readDshConfiguredModel, resolveDshHomeForEnv } from './dsh-configured-model'
+import { dshDesktopProviderArgs } from './dsh-desktop-provider-patch'
+import { dshInstallDirectories } from './dsh-install-directories'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -26,40 +25,6 @@ const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
       targetless: [],
       markers: ['-r', '--resume']
     })
-}
-
-function dshInstallDirectories(input: {
-  env: Readonly<Record<string, string>>
-  homePath: string
-}): string[] {
-  const { env, homePath } = input
-  if (process.platform === 'darwin') {
-    return [
-      '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin',
-      join(
-        homePath,
-        'Applications',
-        'DeepSeek Harness.app',
-        'Contents',
-        'Resources',
-        'runtime',
-        'cli',
-        'bin'
-      ),
-      join(homePath, '.local', 'bin'),
-      '/usr/local/bin'
-    ]
-  }
-  if (process.platform === 'win32') {
-    const localAppData =
-      readEnvironmentVariable(env, 'LOCALAPPDATA')?.trim() || join(homePath, 'AppData', 'Local')
-    const programFiles = readEnvironmentVariable(env, 'ProgramFiles')?.trim() || 'C:\\Program Files'
-    return [
-      join(localAppData, 'Programs', 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin'),
-      join(programFiles, 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin')
-    ]
-  }
-  return [join(homePath, '.local', 'bin'), '/usr/local/bin']
 }
 
 /** Keeps a listing or tool-free session's files in its own Orca run folder, out of user history. */
@@ -80,7 +45,7 @@ async function dshSessionFolderArgs(folder: string, args: string[]): Promise<str
 const deliverDshInstructions: AcpInstructionsDelivery = {
   eachStart: true,
   withoutText: true,
-  launch: async ({ text, emptyFolder, fullAccess }) => {
+  launch: async ({ text, emptyFolder, fullAccess, env }) => {
     const dir = await emptyFolder()
     const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
     try {
@@ -155,7 +120,7 @@ export function apply(ctx) {
       await writeFile(pluginPath, plugin, { mode: 0o600 })
       await writeFile(patchPath, patch, { mode: 0o600 })
       return {
-        args: ['--patch', patchPath],
+        args: [...(await dshDesktopProviderArgs(dir, env)), '--patch', patchPath],
         reopenNotice: () =>
           access(sandboxKeptPath).then(
             () => 'dsh-sandbox-kept' as const,
@@ -214,13 +179,18 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   account: directoryAccountBinding('DSH_HOME', (homePath) => join(homePath, '.dsh')),
   installDirectories: dshInstallDirectories,
   minimumVersions: ['0.2.0'],
+  // Other tools install a `dsh` too (FreeSurfer's exits 1 on any flag); by name alone it would be DSH.
+  refusedVersionIsAnotherProgram: true,
   configuredModel: (env) => readDshConfiguredModel(env),
   modelDiscovery: {
     kind: 'session',
     listingNamesConfiguredModel: false,
     inPrivateFolder: true,
     listsOnDemand: true,
-    argsInSessionFolder: dshSessionFolderArgs
+    argsInSessionFolder: async (folder, args, env) => [
+      ...(await dshSessionFolderArgs(folder, args)),
+      ...(await dshDesktopProviderArgs(folder, env))
+    ]
   },
   modelConfigFiles: ({ env, homePath }) => {
     const dshHome = resolveDshHomeForEnv(env, homePath)

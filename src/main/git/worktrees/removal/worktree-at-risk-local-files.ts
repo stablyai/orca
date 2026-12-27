@@ -9,6 +9,8 @@ import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { createAbortError } from '../../command-runner/process-capture/abort-error'
 import { openDirectory } from '../../../../shared/open-directory'
 import { withRepositoryGitCause } from '../../repository-git-cause'
+import { listAutostashedEdits } from './autostashed-edits'
+import { listHiddenTrackedEdits } from './hidden-tracked-edits'
 import { isRegenerableEntry, isRegenerablePath } from './regenerable-local-paths'
 import {
   dropProjectOutputPaths,
@@ -44,12 +46,13 @@ type ComparisonBudget = {
 }
 
 /**
- * Ignored files `git worktree remove` would delete that the main checkout has no identical copy of.
+ * Ignored files `git worktree remove` would delete that the main checkout has no identical copy of,
+ * plus tracked edits hidden from `git status` or set aside by a paused rebase or merge.
  * Regenerable output and symlinks are never at risk; the git listing and the file comparisons each get the deadline.
  */
 export async function readWorktreeAtRiskLocalFiles(args: {
   worktreePath: string
-  /** Identical copies here are recoverable; null counts every ignored file. */
+  /** Identical copies here are recoverable; null counts every ignored file and skips hidden tracked edits. */
   mainCheckoutPath: string | null
   gitOptions?: GitRuntimeOptions
   deadlineMs?: number
@@ -60,12 +63,26 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   }
   const deadlineMs = args.deadlineMs ?? DEFAULT_DEADLINE_MS
   // Git's own timer starts after admission, so queueing behind other git work cannot cut the listing short.
-  const listing = await withRepositoryGitCause(
+  const [listing, hiddenEdits, autostash] = await withRepositoryGitCause(
     args.worktreePath,
     args.gitOptions ?? {},
     { family: 'status', reason: 'at-risk-files', cache: 'uncached' },
-    () => listIgnoredPaths(args.worktreePath, args.gitOptions, deadlineMs)
+    () =>
+      Promise.all([
+        listIgnoredPaths(args.worktreePath, args.gitOptions, deadlineMs),
+        // Submodule removal passes null and refuses on any result; hidden edits only warn.
+        args.mainCheckoutPath === null
+          ? []
+          : listHiddenTrackedEdits(args.worktreePath, args.gitOptions, deadlineMs),
+        listAutostashedEdits(args.worktreePath, args.gitOptions, deadlineMs, MAX_LISTED_PATHS)
+      ])
   )
+  // Autostashed edits are absent from disk, even when both checkouts have identical files.
+  const summarize = (paths: string[], complete: boolean) =>
+    summarizeAtRiskPaths(
+      autostash.paths.size ? [...new Set([...autostash.paths, ...paths])] : paths,
+      complete && autostash.complete
+    )
   const signal = abortSignalWithTimeout(parentSignal, deadlineMs)
   // File reads cannot all take a signal; racing the deadline keeps a stalled mount from hanging the scan.
   const deadline = new Promise<'unknown'>((resolve) => {
@@ -83,10 +100,10 @@ export async function readWorktreeAtRiskLocalFiles(args: {
       throw createAbortError()
     }
     // With a main checkout, only compared paths are at risk; the rest stay unverified.
-    return summarizeAtRiskPaths(args.mainCheckoutPath === null ? listing.paths : [], false)
+    return summarize(args.mainCheckoutPath === null ? listing.paths : [], false)
   }
   if (args.mainCheckoutPath === null) {
-    return summarizeAtRiskPaths(listedPaths, listing.complete)
+    return summarize(listedPaths, listing.complete)
   }
   const worktreeRealPath = await Promise.race([
     realpath(args.worktreePath).catch(() => args.worktreePath),
@@ -100,7 +117,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   }
   const atRiskPaths: string[] = []
   let unverified = false
-  for (const relativePath of listedPaths) {
+  for (const relativePath of [...listedPaths, ...hiddenEdits]) {
     if (!hasBudgetLeft(budget)) {
       unverified = true
       break
@@ -122,7 +139,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   if (parentSignal?.aborted) {
     throw createAbortError()
   }
-  return summarizeAtRiskPaths(atRiskPaths, listing.complete && !unverified)
+  return summarize(atRiskPaths, listing.complete && !unverified)
 }
 
 async function listIgnoredPaths(

@@ -1,5 +1,4 @@
 import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '../../../../../../shared/agent-status/title/agent-title-status'
-import { isClaudeAgent as isClaudeAgentDefault } from '../../../../../../shared/agent-status/title/agent-title-identity'
 import { useAppStore } from '@/store/index'
 import {
   readLiveRuntimePaneTitle,
@@ -21,11 +20,23 @@ import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-ag
 import { MANUAL_AGENT_COMMAND_MAX_CHARS } from './agent-command-inference-limit'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { CommandInferredPaneAgent } from './command-inferred-pane-agent-members'
+import type { PaneSessionBase, PaneAgentTurn } from '../pane-session-field-groups'
 
-export function installCommandInferredPaneAgent(session: ConnectPanePtySession): void {
+export type CommandInferredPaneAgentSession = PaneSessionBase &
+  CommandInferredPaneAgent &
+  PaneAgentTurn &
+  Pick<
+    ConnectPanePtySession,
+    | 'shellCommandInferenceSuspendedUntilCommandEnd'
+    | 'startAcceptedInferredCommand'
+    | 'requestKnownWindowsShiftEnterReconfirmation'
+    | 'suppressNativeWindowsIdleCodexFocusReports'
+  >
+
+export function installCommandInferredPaneAgent(session: CommandInferredPaneAgentSession): void {
   const detectAgentStatusFromTitle =
     session.deps.detectAgentStatusFromTitle ?? detectAgentStatusFromTitleDefault
-  const isClaudeAgent = session.deps.isClaudeAgent ?? isClaudeAgentDefault
   // Shadow typed shell commands to infer manual agent launches without launch metadata.
   session.commandInferredPaneAgent = null
   session.pendingShellCommandLine = ''
@@ -207,13 +218,6 @@ export function installCommandInferredPaneAgent(session: ConnectPanePtySession):
     title: string,
     agentType: AgentType | undefined
   ): void => {
-    const settings = useAppStore.getState().settings
-    if (
-      (agentType === 'claude' || isClaudeAgent(title)) &&
-      (settings === null || settings.promptCacheTimerEnabled)
-    ) {
-      session.deps.setCacheTimerStartedAt(session.cacheKey, Date.now())
-    }
     session.setFocusReportSuppressionForAgentCompletion(title, agentType)
     session.queueAgentIdleTerminalModeReset()
   }

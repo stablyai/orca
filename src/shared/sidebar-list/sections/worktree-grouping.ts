@@ -7,7 +7,6 @@ import {
   getWorkspaceStatusGroupKey
 } from '../../workspace/status/workspace-statuses'
 import {
-  compareFolderWorkspacesForDisplay,
   getFolderWorkspaceLaneKey,
   type RenderableFolderWorkspace
 } from '../folders/folder-workspace-lanes'
@@ -42,6 +41,7 @@ export function buildOrderedGroups(args: {
   repoOrder: Map<string, number> | undefined
   projectOrderBy: ProjectOrderBy
   folderWorkspaces?: readonly RenderableFolderWorkspace[]
+  activityOnlyWorktrees?: readonly Worktree[]
 }): OrderedGroupEntry[] {
   const {
     groupBy,
@@ -65,11 +65,11 @@ export function buildOrderedGroups(args: {
     let noticeRepos: readonly (readonly [string, Repo])[] = EMPTY_NOTICE_REPOS
     if (importedWorktreesByRepo.size > 0 || newExternalWorktreesInboxByRepo.size > 0) {
       const pairs: (readonly [string, Repo])[] = []
-      for (const [repoId, candidate] of importedWorktreesByRepo) {
-        pairs.push([repoId, candidate.repo])
+      for (const candidate of importedWorktreesByRepo.values()) {
+        pairs.push([candidate.repo.id, candidate.repo])
       }
-      for (const [repoId, candidate] of newExternalWorktreesInboxByRepo) {
-        pairs.push([repoId, candidate.repo])
+      for (const candidate of newExternalWorktreesInboxByRepo.values()) {
+        pairs.push([candidate.repo.id, candidate.repo])
       }
       noticeRepos = pairs
     }
@@ -85,7 +85,8 @@ export function buildOrderedGroups(args: {
       noticeRepos,
       pendingRepoIds: pendingByRepo.keys(),
       repoOrder,
-      projectOrderBy
+      projectOrderBy,
+      activityOnlyItems: args.activityOnlyWorktrees
     })
   }
 
@@ -123,11 +124,6 @@ export function buildOrderedGroups(args: {
     const group = grouped.get(key)!
     group.folderWorkspaces ??= []
     group.folderWorkspaces.push(pair)
-  }
-  for (const group of grouped.values()) {
-    group.folderWorkspaces?.sort((left, right) =>
-      compareFolderWorkspacesForDisplay(left.folderWorkspace, right.folderWorkspace)
-    )
   }
   const orderedGroups: OrderedGroupEntry[] = []
   if (groupBy === 'pr-status') {

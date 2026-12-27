@@ -1,7 +1,8 @@
 import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 import { stampBotGroupHost } from './bot-group-catalog-snapshot'
-import { callBotRpc, type BotOnHost } from './bot-hosts'
+import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
+import { botTarget, callBotRpc, type BotOnHost } from './bot-hosts'
 
 /**
  * A group call whose answer carries the group. The host stores `local` for its own groups, which
@@ -15,4 +16,14 @@ export async function callBotGroupRpc<TResult extends { group: BotGroup }>(
 ): Promise<TResult> {
   const result = await callBotRpc<TResult>(host, method, params)
   return { ...result, group: stampBotGroupHost(host.hostId, result.group) }
+}
+
+/** Makes a group once, even when the host's reply is lost. */
+export async function createBotGroup(host: BotOnHost, roster: object): Promise<BotGroup> {
+  const { group } = await callRememberedRuntimeWrite<{ group: BotGroup }>(
+    botTarget(host),
+    'bots.groups.create',
+    roster
+  )
+  return stampBotGroupHost(host.hostId, group)
 }

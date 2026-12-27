@@ -32,7 +32,7 @@ import {
   readGitHubHostAuthInventory
 } from './github-host-auth-inventory'
 
-export type GitHubEnterpriseRepoSlug = GitHubOwnerRepo & { host: string }
+type GitHubEnterpriseRepoSlug = GitHubOwnerRepo & { host: string }
 
 // Authenticated gh inventory identifies GitHub Enterprise hosts without claiming another forge's remote.
 const HOST_AUTH_TTL_MS = 15 * 60_000
@@ -59,12 +59,6 @@ function runtimeCacheKey(
   }
   const resolvedDistro = wslDistro ?? parseWslPath(repoPath)?.distro
   return `local:${resolvedDistro?.toLowerCase() ?? 'host'}`
-}
-
-/** @internal - exposed for tests only */
-export function _resetGitHubHostAuthCache(): void {
-  hostAuthCache.clear()
-  hostAuthInFlight.clear()
 }
 
 function pruneHostAuthCache(now: number): void {

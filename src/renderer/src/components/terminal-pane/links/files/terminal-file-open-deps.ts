@@ -12,13 +12,16 @@ import {
   isUncHostAccessCancelledError,
   isPathOutsideAllowedDirectoriesError
 } from '../../../../../../shared/file-access/local-file-access'
-import { HostFileRefusal } from '../../host-files/host-file-refusal'
+import { HostFileRefusal } from '@/lib/files/open/host-file-refusal'
 import {
   getTerminalFileContext,
   getTerminalFileSystemOpenOwnerHostId,
   type TerminalFileContext
 } from '../../host-files/terminal-file-path-mapping'
-import type { ExplicitFileOpenDestination, FileOpenFailure } from './terminal-file-open-failure'
+import type {
+  ExplicitFileOpenDestination,
+  FileOpenFailure
+} from '@/lib/files/open/terminal-file-open-failure'
 import {
   isLiveCwdLink,
   resolveOrStatTerminalFile,
@@ -67,6 +70,8 @@ export type TerminalFileOpenDeps = {
   /** Require the file to stay inside this folder (no cross-workspace fallback, host grant, symlink escape, or directory); it still opens in worktreeId. */
   confineTo?: ConfinedFolder
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
+  /** Runs before the host is asked, for a click outside its workspaces, which wakes nothing itself. */
+  wakeHost?: () => Promise<void>
   /** Opens the file in the window that shows deps.worktreeId instead; true when it went there. */
   openInOwnerWindow?: (open: OwnerWindowFileOpen) => boolean
 }
@@ -198,6 +203,13 @@ async function revealOutsideDirectoryOnHost(
     getTerminalFileSystemOpenOwnerHostId(target.fileContext) !== revealOwner ||
     refuseStoppedWslHostFile(fileContext, target.mappedFilePath, true)
   ) {
+    return
+  }
+  if (!target.statResult.isDirectory) {
+    deps.onOpenFailure?.({
+      verdict: 'unavailable',
+      error: new Error(`Outside folder target is no longer a directory: ${target.mappedFilePath}`)
+    })
     return
   }
   await revealInFileManager(target.mappedFilePath, revealOwner)

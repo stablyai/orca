@@ -1,3 +1,4 @@
+import { gitHubOriginSource } from '../repositories/hosted-repo-selection'
 import { orderLinearStatusSections } from '../../../../src/shared/linear/status-section-order'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
 import { githubRepoIdentityKey } from '../../../../src/shared/github/repositories/repository-identity-key'
@@ -73,15 +74,7 @@ export function sameGitHubOwnerRepo(
   return !!a && !!b && githubRepoIdentityKey(a) === githubRepoIdentityKey(b)
 }
 
-export function gitHubOriginSource(
-  sources: GitHubRepoSources | null | undefined
-): GitHubOwnerRepo | null {
-  if (!sources) {
-    return null
-  }
-  // Older desktops omitted originCandidate and sent origin in prs.
-  return sources.originCandidate !== undefined ? sources.originCandidate : sources.prs
-}
+export { gitHubOriginSource }
 
 export function hasGitHubIssueSourceChoice(sources: GitHubRepoSources | undefined): boolean {
   const origin = gitHubOriginSource(sources)
@@ -114,7 +107,7 @@ export function sortLinearIssues(
   return keyed.map(({ issue }) => issue)
 }
 
-export function getLinearIssueGroup(
+function getLinearIssueGroup(
   issue: LinearIssue,
   groupBy: LinearGroupBy,
   t: Translate,
@@ -149,16 +142,6 @@ export function getLinearIssueGroup(
     label: t('tasks.reviewerLinear.issues', 'Issues'),
     color: colors.accentBlue
   }
-}
-
-export function groupLinearIssues(
-  issues: LinearIssue[],
-  groupBy: LinearGroupBy,
-  orderBy: LinearOrderBy,
-  t: Translate,
-  colors: MobilePalette
-): LinearIssueSection[] {
-  return groupOrderedLinearIssues(sortLinearIssues(issues, orderBy), groupBy, t, colors)
 }
 
 export function groupSortedLinearIssues(

@@ -112,6 +112,13 @@ export function LocalWorkspacePortsPanel({
     runtimeTarget ? getRuntimeTargetHostId(runtimeTarget) : 'local'
   )
   const scanKey = runtimeTarget && !sharedHost ? workspacePortScanKeyForTarget(runtimeTarget) : null
+  const detailsScopeKey = `${activeWorktree?.id ?? ''}:${scanKey ?? ''}`
+  const [detailsScope, setDetailsScope] = useState(detailsScopeKey)
+  // Reset during render so returning to a workspace cannot reopen its old details.
+  if (detailsScope !== detailsScopeKey) {
+    setDetailsScope(detailsScopeKey)
+    setDetailsPort(null)
+  }
 
   const refresh = useCallback(() => {
     if (!activeRepoId || !runtimeTarget || !scanKey) {

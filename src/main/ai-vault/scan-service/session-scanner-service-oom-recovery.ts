@@ -3,7 +3,7 @@ import {
   rejectAiVaultServiceCall,
   type AiVaultServicePendingCall
 } from './session-scanner-service-client-state'
-import { markBunAotHelperExited } from '../../runtime/bun-aot-helper-session-health'
+import { markBunAotHelperExited } from '../../bun-runtime/bun-aot-helper-session-health'
 import { recordAiVaultServiceExit } from './session-scanner-service-exit'
 
 /** Holds a faulted child's scans until its exit says whether it ran out of heap, then reruns them once. */

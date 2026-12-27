@@ -12,7 +12,7 @@ import { automationRunOperationId } from '../../../automations/launch/automation
 import type {
   AutomationQueuedCard,
   AutomationQueuedPrompts
-} from '../../../native-chat/agent-session-journal/journal-message-chats'
+} from '../../../native-chat/agent-session-journal/chat-reads/journal-message-chats'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   getStructuredAgentSessionHost,
@@ -35,7 +35,7 @@ export async function deleteRuntimeAutomation(
   expectedOwner?: AutomationOwnerPrecondition
 ): Promise<AutomationRemoved> {
   // Read first: the delete drops the automation's runs with it.
-  const prompts = queuedPrompts(automation, store?.listAutomationRuns?.(automation.id) ?? [])
+  const prompts = queuedPrompts(automation, store?.listAutomationRuns(automation.id) ?? [])
   const result = await removeRuntimeAutomation(store, automation, expectedOwner)
   if (prompts) {
     // Not awaited: a chat's lane can be busy for as long as its agent takes to start.
@@ -50,11 +50,11 @@ export async function removeRuntimeAutomation(
   automation: Automation,
   expectedOwner?: AutomationOwnerPrecondition
 ): Promise<AutomationRemoved> {
-  if (!store?.deleteAutomation) {
+  if (!store) {
     throw new Error('runtime_unavailable')
   }
   store.deleteAutomation(automation.id, expectedOwner ? { expectedOwner } : undefined)
-  await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+  await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   return { removed: true, id: automation.id }
 }
 

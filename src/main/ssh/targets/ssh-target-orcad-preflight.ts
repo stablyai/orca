@@ -1,4 +1,5 @@
 /** Read-only export preflight: catalog rows and representable dormant state can migrate; ownership, live leases and untransferred dependencies block. */
+import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import { isLiveSshPtyLease } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
@@ -20,10 +21,8 @@ import {
 } from '../migration-source/orcad-migration-bridged-panes'
 
 export type OrcadMigrationPreflightStore = OrcadMigrationExportStore &
-  Pick<
-    Store,
-    'getSshTarget' | 'getSshRemotePtyLeases' | 'inspectOrcadMigrationUntransferredDependencies'
-  >
+  Pick<Store, 'getSshTarget' | 'getSshRemotePtyLeases'> &
+  StorePartsPick<{ orcadSourceExport: 'inspectOrcadMigrationUntransferredDependencies' }>
 
 /** `owner` passes the environment's own fence only when its migration journal is on disk. */
 export function preflightOrcadMigrationExport(
@@ -59,7 +58,10 @@ export function preflightOrcadMigrationExport(
     })
   }
   blockers.push(
-    ...collectUntransferredDependentBlockers(store, createOrcadMigrationManifest(store, target))
+    ...collectUntransferredDependentBlockers(
+      store.parts.orcadSourceExport,
+      createOrcadMigrationManifest(store, target)
+    )
   )
   return {
     targetId,
@@ -71,12 +73,13 @@ export function preflightOrcadMigrationExport(
 
 /** Confirmed Move anyway can leave saved state, but desktop drafts that cannot be left still block. */
 export function leaveBehindClearsOrcadMigrationBlockers(
-  store: OrcadMigrationPreflightStore & Pick<Store, 'createOrcadMigrationLeaveBehindView'>,
+  store: OrcadMigrationPreflightStore &
+    StorePartsPick<{ orcadSourceExport: 'createOrcadMigrationLeaveBehindView' }>,
   targetId: string,
   bridgedPtyIds: readonly string[] = [],
   isBridgedPaneLease?: OrcadMigrationPaneLeasePredicate
 ): boolean {
-  const view = store.createOrcadMigrationLeaveBehindView(targetId)
+  const view = store.parts.orcadSourceExport.createOrcadMigrationLeaveBehindView(targetId)
   const preflight = preflightOrcadMigrationExport(
     {
       ...view,

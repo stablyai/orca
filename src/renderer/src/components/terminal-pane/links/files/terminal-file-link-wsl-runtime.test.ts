@@ -10,15 +10,15 @@ import {
   FileTreePath,
   ResolveTerminalPath
 } from '../../../../../../shared/rpc-contract/filesystem/files-params'
-import { HostFileRefusal } from '../../host-files/host-file-refusal'
+import { HostFileRefusal } from '@/lib/files/open/host-file-refusal'
 import {
   getTerminalFileContext,
   getTerminalFileSystemOpenOwnerHostId
 } from '../../host-files/terminal-file-path-mapping'
-import { resolveHostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
+import { resolveHostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace-file'
 import { buildFileLinkActions } from './terminal-file-link-actions'
 import { resolveTerminalRevealTarget } from './terminal-file-link-reveal'
-import type { FileOpenFailure } from './terminal-file-open-failure'
+import type { FileOpenFailure } from '@/lib/files/open/terminal-file-open-failure'
 import { openDetectedFolder } from './terminal-folder-open'
 
 vi.mock(import('@/runtime/rpc/calls/runtime-rpc-call'), async (original) => ({
@@ -228,6 +228,36 @@ it('shows a folder-unavailable toast with Reveal when opening an outside WSL dir
     await vi.waitFor(() =>
       expect(outcomes).toEqual([{ reveal: path, host: owner }, 'unverifiable'])
     )
+    vi.mocked(callRuntimeRpc).mockResolvedValueOnce({
+      worktree: workspace.worktreeId,
+      absolutePath: path,
+      relativePath: null,
+      exists: true,
+      isDirectory: false
+    })
+    Reflect.apply(action.onClick, undefined, [])
+    await vi.waitFor(() =>
+      expect(outcomes).toEqual([{ reveal: path, host: owner }, 'unverifiable', 'unavailable'])
+    )
+    vi.mocked(callRuntimeRpc).mockResolvedValueOnce({
+      worktree: workspace.worktreeId,
+      absolutePath: path,
+      relativePath: null,
+      exists: true,
+      isDirectory: true
+    })
+    const originalOpenInFileManager = window.api.shell.openInFileManager
+    window.api.shell.openInFileManager = async () => {
+      throw new Error('IPC failed')
+    }
+    toastError.mockClear()
+    try {
+      Reflect.apply(action.onClick, undefined, [])
+      await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith('Could not reveal the file.'))
+    } finally {
+      window.api.shell.openInFileManager = originalOpenInFileManager
+    }
+    expect(outcomes).toEqual([{ reveal: path, host: owner }, 'unverifiable', 'unavailable'])
     useAppStore.setState({
       wslHostStatuses: {
         'wsl:ubuntu': {
@@ -244,7 +274,7 @@ it('shows a folder-unavailable toast with Reveal when opening an outside WSL dir
     expect(toastError).toHaveBeenCalledTimes(1)
     expect(toastError.mock.calls[0][1]).toMatchObject({ description: 'Ubuntu is stopped' })
     expect(callRuntimeRpc).toHaveBeenCalledTimes(rpcCallsBeforeStopped)
-    expect(outcomes).toEqual([{ reveal: path, host: owner }, 'unverifiable'])
+    expect(outcomes).toEqual([{ reveal: path, host: owner }, 'unverifiable', 'unavailable'])
   } finally {
     toastError.mockRestore()
   }

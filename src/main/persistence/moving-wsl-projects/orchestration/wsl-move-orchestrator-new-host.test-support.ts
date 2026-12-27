@@ -12,13 +12,15 @@ import {
 } from '../../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-operations'
 import { writeWslHostDeployment } from '../../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import {
-  WSL_MOVE_CUTOVER_PHASES,
   wslMoveJournalKey,
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { listWslMoveCutoverChain } from '../cutover-recovery/wsl-move-cutover-journal'
+import {
+  listWslMoveCutoverChain,
+  readWslMoveChainSummary
+} from '../cutover-recovery/wsl-move-cutover-journal'
 import { releaseWslMovesForNewHost } from '../cutover-recovery/wsl-move-new-host-release'
 import { wslMoveRowKey } from '../cutover-recovery/wsl-move-retained-source'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
@@ -29,7 +31,6 @@ import { wslMovedDistroVerdict } from '../quiescence/wsl-move-moved-distro-check
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, ready, stateOf, type Fake } from './wsl-move-orchestrator.test-support'
 
-const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 // Registry GUIDs as Lxss stores them: the move journaled the old one; Ubuntu now lists the new.
 export const OLD_GUID = '6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8'
 export const NEW_GUID = 'c0ffee00-1234-4abc-9def-0123456789ab'
@@ -46,11 +47,12 @@ export const nothingHeld: WslMoveHostHolding = {
 export function movedUnderOldGuid(
   migrationId: string,
   repoIds: string[],
-  extra: Partial<WslMoveCutover> = {}
+  extra: Partial<WslMoveCutover> = {},
+  distroGuid = OLD_GUID
 ): WslMoveCutover {
   const cutover = wslMoveCutoverFixture(migrationId, 'retained', extra, { repoIds })
   const { manifestSha256: _sha, ...unsigned } = cutover.manifest
-  const signed = { ...unsigned, source: { ...unsigned.source, distroGuid: OLD_GUID } }
+  const signed = { ...unsigned, source: { ...unsigned.source, distroGuid } }
   const manifestSha256 = computeOrcadMigrationManifestSha256(signed)
   return { ...cutover, manifestSha256, manifest: { ...signed, manifestSha256 } }
 }
@@ -60,6 +62,9 @@ export type NewHostRigOptions = {
   host: WslMoveHostHolding | 'stopped' | Error
   rows?: Repo[]
   automations?: { id: string; enabled: boolean }[]
+  /** The record's state, with no answer given; a done distro answered "Don't ask again" when unset. */
+  state?: WslMoveOrchestratorRecord['state']
+  userAsked?: true
   /** Linux paths the new distro has; every one when unset. */
   folders?: readonly string[]
 }
@@ -108,18 +113,20 @@ export function useNewHostRig() {
     const state = {
       repos: options.rows ?? [rowOf('repo-1')],
       folderWorkspaces: [],
-      projectGroups: []
+      projectGroups: [],
+      savedTabs: { tabsByWorktree: {} }
     }
     const automations = options.automations ?? []
     let lastPlan: unknown
     const foldersAsked: string[][] = []
     const record: WslMoveOrchestratorRecord = {
       distro: 'Ubuntu',
-      state: { kind: 'done', migrationId: chain().at(-1) ?? 'm0' },
+      state: options.state ?? { kind: 'done', migrationId: chain().at(-1) ?? 'm0' },
       attempts: 0,
       appVersion: '1.0.0',
       updatedAt: 0,
-      answer: { choice: 'not-asked' }
+      answer: options.state ? null : { choice: 'not-asked' },
+      ...(options.userAsked ? { userAsked: true, userAskedAt: 0 } : {})
     }
     const ports = fakePorts({
       load: () => ({
@@ -128,17 +135,13 @@ export function useNewHostRig() {
         unknownKeys: new Set()
       }),
       movedDistros: () => ['Ubuntu'],
-      finishedMove: (distro) => {
-        const move = listWslMoveCutoverChain(userDataPath, wslMoveJournalKey(distro)).findLast(
-          (cutover) => WSL_MOVE_CUTOVER_PHASES.indexOf(cutover.phase) >= COMMITTED_FROM
-        )
-        const distroGuid = move?.manifest.source.distroGuid
-        return move
-          ? { migrationId: move.migrationId, ...(distroGuid ? { distroGuid } : {}) }
-          : null
+      finishedMove: (distro) =>
+        readWslMoveChainSummary(userDataPath, wslMoveJournalKey(distro)).finished,
+      checkMovedDistro: async (distro, move) => {
+        const saved = findWslHostDeployment(userDataPath, ENVIRONMENT_ID)?.distroId
+        const guids = [move, ...(move?.earlier ?? [])].flatMap((entry) => entry?.distroGuid ?? [])
+        return wslMovedDistroVerdict(REGISTRATIONS, distro, saved ? [saved, ...guids] : guids)
       },
-      checkMovedDistro: async (distro, move) =>
-        wslMovedDistroVerdict(REGISTRATIONS, distro, move.distroGuid),
       releaseForNewHost: (distro) =>
         releaseWslMovesForNewHost(userDataPath, distro, {
           readHost: async () => {
@@ -159,6 +162,8 @@ export function useNewHostRig() {
             setWslHostDistroId(userDataPath, environmentId, guid),
           localRowKeys: () =>
             new Set(state.repos.map(({ id }) => wslMoveRowKey({ kind: 'repo', id }))),
+          lockWindow: async () => {},
+          unlockWindow: () => {},
           reloadWindow: async () => {}
         }),
       turnOnRetakeAutomations: async (ids) => {
@@ -188,7 +193,7 @@ export function useNewHostRig() {
   async function moveToHost(orchestrator: WslMoveOrchestrator): Promise<void> {
     await orchestrator.trigger('Ubuntu', 'connect')
     expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-replaced' })
-    await orchestrator.userAction('Ubuntu', 'retry')
+    await orchestrator.userAction('Ubuntu', 'move-to-new-host')
     await orchestrator.whenIdle()
   }
 

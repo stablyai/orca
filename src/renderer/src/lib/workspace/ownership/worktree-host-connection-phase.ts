@@ -1,7 +1,7 @@
 import { shallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
   getConnectionIdForWorktreeCopy,
   getConnectionIdFromState
@@ -193,11 +193,13 @@ export function useWorktreeHostConnection(
     executionHostId
   }: { browserRouteTargetId?: string | null; executionHostId?: ExecutionHostId | null } = {}
 ): WorktreeHostConnection {
-  return useAppStoreWithHostStatuses(
+  return useAppStoreWithHostStatusesWhen(
+    browserRouteTargetId !== null,
     (state, statuses) =>
       browserRouteTargetId === undefined
         ? selectWorktreeHostConnectionPhase(state, statuses, worktreeId, executionHostId)
         : resolveBrowserRouteHostConnection(state, statuses, worktreeId, browserRouteTargetId),
+    LOCAL_HOST_CONNECTION,
     shallow
   )
 }

@@ -14,7 +14,10 @@ import {
 } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
 import { getTerminalFileSystemOpenOwnerHostId } from '../../host-files/terminal-file-path-mapping'
-import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
+import {
+  isHtmlFilePath,
+  localHtmlFileDestinations
+} from '@/lib/files/open/local-html-file-destinations'
 import {
   fileLinkTargetExists,
   mayCheckFileLinkTargetUnprompted,

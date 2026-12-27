@@ -82,15 +82,6 @@ export function deleteRepoSlugCacheKey(cacheKey: string): void {
   }
 }
 
-export function clearRepoSlugCacheValues(): void {
-  const hadValues = slugByRepoId.size > 0
-  slugByRepoId.clear()
-  slugFailureExpiresAtByRepoId.clear()
-  if (hadValues) {
-    notifyRepoSlugCacheChanged(null)
-  }
-}
-
 export function nextRepoSlugFailureRetryDelay(
   cacheKeys: ReadonlySet<string>,
   now = Date.now()

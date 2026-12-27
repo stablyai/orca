@@ -1,12 +1,12 @@
-import { shell } from 'electron'
 import type { RuntimeFileOpenPosition } from '../../../shared/file-access/runtime-editor-file-open'
 import type { ShellOpenFileResult } from '../../../shared/shell/opening/shell-open-types'
 import {
   openInDefaultCodeEditor,
   openPathInDefaultApp
 } from '../../external-editors/default-app-location-open'
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { inspectLinkedFile } from './linked-file-inspection'
+import type { ShellCorePort } from './shell-core-port'
+import { openInFileManager } from './shell-file-manager-open'
 import { resolveOwnedPathTarget } from './shell-owned-path-target'
 
 /**
@@ -16,15 +16,15 @@ import { resolveOwnedPathTarget } from './shell-owned-path-target'
  * renderer only learns the outcome.
  */
 export async function openWithSystemDefault(
-  store: RuntimeStore,
+  core: ShellCorePort,
   pathValue: string,
   ownerHostId: unknown,
   textInEditor: boolean,
   location?: RuntimeFileOpenPosition,
   options?: { directoryOnly?: boolean }
 ): Promise<ShellOpenFileResult> {
-  // Why owned resolution: a WSL host's file opens in place through its `\\wsl.localhost` share.
-  const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store)
+  // Why owned resolution: a WSL host's file opens in place, through its share or its Windows drive.
+  const target = await resolveOwnedPathTarget(pathValue, ownerHostId, core)
   if (!target.ok) {
     return 'failed'
   }
@@ -46,8 +46,7 @@ export async function openWithSystemDefault(
       }
     }
     if (action !== 'open') {
-      shell.showItemInFolder(target.path)
-      return 'revealed'
+      return (await openInFileManager(core, pathValue, ownerHostId)).ok ? 'revealed' : 'failed'
     }
     const errorMessage = await openPathInDefaultApp(target.path, location)
     return errorMessage.length === 0 ? 'opened' : 'failed'

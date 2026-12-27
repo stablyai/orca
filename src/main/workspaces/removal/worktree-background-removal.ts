@@ -177,8 +177,8 @@ export function retryFailedWorktreeRemoval(
 }
 
 /**
- * `stoppedDistroOf`: the stopped WSL distro a record's Git would run in. Resuming is no user act
- * (E9), so such a record stays pending and resumes once that distro runs.
+ * `stoppedDistroOf`: the stopped WSL distro a record's Git would run in. Resuming is no user act,
+ * so such a record stays pending and resumes once that distro runs.
  */
 export function resumeInterruptedWorktreeRemovals(
   jobFor: (record: WorktreeRemovalRecord) => BackgroundWorktreeRemovalJob,

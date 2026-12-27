@@ -2,8 +2,8 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { botErrorMessage, botFailureMessage } from '../bot-presentation'
-import { changed, subscribe } from './bot-tools-revision'
+import { botErrorMessage, botFailureMessage } from '../core/bot-presentation'
+import { changed, subscribe } from '@/lib/bots/settings/bot-tools-revision'
 import type {
   BotOwnTool,
   BotTools,
@@ -11,10 +11,7 @@ import type {
   BotToolDetails,
   BotToolContext
 } from '../../../../../shared/bot-tools'
-import type {
-  BotToolSignInFailure,
-  BotToolSignInProgress
-} from '../../../../../shared/bot-tool-sign-in'
+import type { BotToolSignInProgress } from '../../../../../shared/bot-tool-sign-in'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
   createKeyedOwnedLoopbacks,
@@ -36,8 +33,9 @@ import {
   outcomes,
   resetBotToolSignInState,
   started,
-  startedKey
-} from './bot-tool-sign-in-state'
+  startedKey,
+  type WindowSignInFailed
+} from '@/lib/bots/settings/bot-tool-sign-in-state'
 import {
   BotToolPasteRefused,
   botToolHostName,
@@ -49,10 +47,9 @@ import {
 
 export {
   botToolSignInFailure,
-  botToolSignInOutcome,
   openBotToolSignInPage
-} from './bot-tool-sign-in-state'
-export { botToolHostName, signInOnHost, useBotToolHostSignIn } from './bot-tool-host-sign-in'
+} from '@/lib/bots/settings/bot-tool-sign-in-state'
+export { useBotToolHostSignIn } from './bot-tool-host-sign-in'
 
 /** The host's own words for a refused tool change (a taken name, a wrong address), or this window's for a refused paste, else the generic line. */
 export function botToolErrorMessage(error: unknown): string {
@@ -149,7 +146,7 @@ export async function connectBotTool(
       if (progress?.state === 'failed') {
         started.delete(key)
         outcomes.set(key, 'failed')
-        failures.set(key, progress.code)
+        failures.set(key, progress)
       }
       throw error
     })
@@ -263,7 +260,7 @@ function watchSignIn(bot: BotRef, name: string): () => void {
       started.delete(key)
       outcomes.set(key, status)
       if (progress?.state === 'failed') {
-        failures.set(key, progress.code)
+        failures.set(key, progress)
       }
       changed()
     }
@@ -280,13 +277,13 @@ function watchSignIn(bot: BotRef, name: string): () => void {
   }
 }
 
-export type BotToolSignInView = {
+type BotToolSignInView = {
   /** This window started the tool's sign-in, and it hasn't ended. */
   active: boolean
   /** How the last one from this window ended; undefined while it runs or if none did. */
   outcome: string | undefined
   /** Why Orca's own last sign-in failed; undefined if it didn't. */
-  failure: BotToolSignInFailure | 'needs-update' | undefined
+  failure: WindowSignInFailed | undefined
   /** The computer the bot runs on, for "Update Orca on …". */
   hostName: string | null
 }
