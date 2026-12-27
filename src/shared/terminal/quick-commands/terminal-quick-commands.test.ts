@@ -369,3 +369,16 @@ it('keeps text that PowerShell and WSL read differently when a paired host repor
     'cd "C:\\src\\"; git commit -m "fix # 3"; git push'
   )
 })
+
+it('keeps multi-line arithmetic as one expression when joining lines', () => {
+  const run = (command: string) =>
+    flattenTerminalQuickCommand(
+      { id: 'id', label: 'Label', command, appendEnter: true },
+      'linux'
+    ).command
+
+  expect(run('((\n  total = 1 + 2\n))\necho $((total))')).toBe(
+    '(( total = 1 + 2 )); echo $((total))'
+  )
+  expect(run('echo $((\n  1 + 2\n))')).toBe('echo $(( 1 + 2 ))')
+})

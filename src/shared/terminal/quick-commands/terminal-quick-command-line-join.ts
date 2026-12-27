@@ -92,6 +92,9 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         } else {
           open.push(char)
         }
+      } else if (char === '$' && line[index + 1] === '(' && line[index + 2] === '(') {
+        open.push('arith')
+        index += 2
       } else if (char === '$' && (line[index + 1] === '(' || line[index + 1] === '{')) {
         index += 1
         open.push(line[index])
@@ -103,6 +106,17 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         if (char === '}') {
           open.pop()
         }
+      } else if (inside === 'arith') {
+        // Arithmetic is one expression: a newline is whitespace there, not a command separator.
+        if (char === '(') {
+          open.push('(')
+        } else if (char === ')' && line[index + 1] === ')') {
+          open.pop()
+          index += 1
+        }
+      } else if (char === '(' && line[index + 1] === '(') {
+        open.push('arith')
+        index += 1
       } else if (recordedStarts && startsHashComment(line, index) && !open.includes('`')) {
         // A comment inside backticks ends at the closing one, so it is left in place.
         recordedStarts[lineIndex] = index
@@ -127,7 +141,7 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         open.pop()
       }
     }
-    return open.at(-1)
+    return open.includes('arith') ? 'arith' : open.at(-1)
   })
 }
 
@@ -343,6 +357,7 @@ export function joinShellLines(
         ENDS_WITH_BLOCK_OPENER_RE.test(line) ||
         (!QUOTES.has(openSyntax[index]) && ENDS_WITH_KEYWORD_BLOCK_OPENER_RE.test(line)) ||
         (hasThen && ENDS_WITH_ELSE_RE.test(line)) ||
+        openSyntax[index] === 'arith' ||
         openSyntax[index] === 'array' ||
         openSyntax[index] === '[[' ||
         (!isFish &&
