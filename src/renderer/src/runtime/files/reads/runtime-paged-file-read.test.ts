@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { readRuntimeFileContent } from './runtime-file-read-client'
+import { readFileInChunks } from './runtime-paged-file-read'
+import { streamDownloadedFile } from './runtime-remote-file-download'
 import {
+  fsCancelDownloadedFile,
+  fsStartDownloadedFile,
   installRuntimeFileClientEnvironment,
   runtimeEnvironmentCall,
   type RuntimeRpcRequest
@@ -114,6 +118,24 @@ const remote = (relativePath: string) => ({
 })
 
 describe('remote reads larger than one RPC reply', () => {
+  it.each([
+    { change: 'a same-size rewrite', bytes: 'bbbbbb', identity: '1:23' },
+    { change: 'a larger replacement', bytes: 'bbbbbbbbb', identity: '1:24' }
+  ])('rejects $change between pages at the same mtime', async ({ bytes, identity }) => {
+    fsStartDownloadedFile.mockResolvedValue({ canceled: false, transferId: 'save' })
+    fsCancelDownloadedFile.mockResolvedValue({ ok: true })
+
+    const download = streamDownloadedFile('report.gz', async (offset) => ({
+      ...sliceChunk({ offset, length: 3 }, Buffer.from(offset === 0 ? 'aaaaaa' : bytes)),
+      size: offset === 0 ? 6 : bytes.length,
+      mtime: 10,
+      ctime: offset === 0 ? 10 : 20,
+      fileIdentity: offset === 0 ? '1:23' : identity
+    }))
+
+    await expect(download).rejects.toThrow(/^$/)
+  })
+
   it('opens a paged HTML file as complete editable text', async () => {
     const bytes = htmlBytes(2 * MB)
     serveRemoteFile('report.html', { bytes })
@@ -123,6 +145,22 @@ describe('remote reads larger than one RPC reply', () => {
     // Byte equality also proves no multi-byte character was split at a chunk edge.
     expect(result.isBinary).toBe(false)
     expect(Buffer.from(result.content, 'utf8').equals(bytes)).toBe(true)
+  })
+
+  it('rejects a different middle page even when the original file is back by the final stat', async () => {
+    const read = readFileInChunks(
+      {
+        stat: async () => ({ size: 9, mtime: 10, isDirectory: false }),
+        readChunk: async (offset, length) => ({
+          ...sliceChunk({ offset, length }, Buffer.from(offset === 3 ? 'bbbbbbbbb' : 'aaaaaaaaa')),
+          size: 9,
+          mtime: offset === 3 ? 20 : 10
+        })
+      },
+      { chunkBytes: 3 }
+    )
+
+    await expect(read).rejects.toThrow('File changed on disk')
   })
 
   it('rejects a chunk whose payload does not match its byte count', async () => {

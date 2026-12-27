@@ -33,6 +33,8 @@ export type SnapshotFrameOptions = {
   terminalOwner?: 'shell'
   /** The host's tracked title when this image was taken. */
   lastTitle?: string
+  /** The program follows light/dark switches (mode 2031); desktop viewers only. */
+  mode2031Subscribed?: boolean
 }
 
 export type SerializedSnapshot = {

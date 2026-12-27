@@ -8,7 +8,7 @@ import {
 } from './appimage-descriptor'
 
 const ORCA_PACKAGE_MARKER_MAX_BYTES = 1_024
-const PACKAGE_TYPE_MARKER_MAX_BYTES = 32
+export const PACKAGE_TYPE_MARKER_MAX_BYTES = 32
 
 export type AppImageRuntimeIdentity = {
   appImagePath: string
@@ -53,7 +53,7 @@ function isExecutablePayloadFile(runtimeRoot: string, filePath: string): boolean
   }
 }
 
-function readPayloadMarker(
+export function readPayloadMarker(
   runtimeRoot: string,
   markerPath: string,
   maxBytes: number

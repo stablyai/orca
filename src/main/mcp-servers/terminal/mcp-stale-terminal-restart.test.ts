@@ -349,7 +349,7 @@ describe('stale MCP terminal counting and restart safety', () => {
       ]
     })
     try {
-      expect(await runtime.mcpStaleTerminals.count()).toEqual({
+      expect(await runtime.parts.usageLimits.mcpStaleTerminals.count()).toEqual({
         count: 7,
         restartable: 1,
         busy: 6
@@ -395,7 +395,7 @@ describe('stale MCP terminal counting and restart safety', () => {
           return originalRestart(ptyId, session, stillCurrent, beforeStop)
         }
       )
-      const outcome = await runtime.mcpStaleTerminals.restartIdle()
+      const outcome = await runtime.parts.usageLimits.mcpStaleTerminals.restartIdle()
       expect(outcome).toEqual({ restarted: 0, skipped: 1 })
       expect(stopped).toEqual([])
     } finally {
@@ -470,12 +470,12 @@ describe('stale MCP terminal counting and restart safety', () => {
       systemDefaultHome: tempDir('mcp-stale-sysdefault-')
     }))
     try {
-      expect(await runtime.mcpStaleTerminals.count()).toEqual({
+      expect(await runtime.parts.usageLimits.mcpStaleTerminals.count()).toEqual({
         count: 2,
         restartable: 1,
         busy: 0
       })
-      expect(await runtime.mcpStaleTerminals.restartIdle()).toEqual({
+      expect(await runtime.parts.usageLimits.mcpStaleTerminals.restartIdle()).toEqual({
         restarted: 1,
         skipped: 1
       })

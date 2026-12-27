@@ -31,6 +31,12 @@ const checks = [
     enabled: true
   },
   {
+    name: 'Linux app lookup tests',
+    command: 'python3',
+    args: ['native/computer-use-linux/runtime_app_match_test.py'],
+    enabled: true
+  },
+  {
     name: 'Linux provider imports',
     command: 'python3',
     args: [
