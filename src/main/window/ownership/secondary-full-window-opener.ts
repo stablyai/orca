@@ -14,7 +14,7 @@ import type {
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
 import { openAppWindow } from '../app-window-factory'
-import { appWindowByKey, focusedFullWindow } from '../app-window-registry'
+import { appWindowByKey, appWindowOfKind, focusedFullWindow } from '../app-window-registry'
 import { resolveMainWindowZoomLevel } from '../secondary-window-zoom'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import {
@@ -36,9 +36,11 @@ function countOtherOpenBrowserWindows(window: BrowserWindow): number | null {
   if (typeof BrowserWindow?.getAllWindows !== 'function') {
     return null
   }
+  // It closes with the last workspace window, so it keeps no app running.
+  const activityWindow = appWindowOfKind('activity')
   let count = 0
   for (const candidate of BrowserWindow.getAllWindows()) {
-    if (candidate !== window && !candidate.isDestroyed()) {
+    if (candidate !== window && candidate !== activityWindow && !candidate.isDestroyed()) {
       count += 1
     }
   }

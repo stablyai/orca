@@ -52,6 +52,10 @@ export default function ActivityWindowApp(): React.JSX.Element {
       isManagedAuthBlocked(s.orcaProfileAuthStatus) ||
       (s.settings !== null && !selectActivityInboxEnabled(s))
   )
+  const signInUnknown = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (status) => window.api.orcaProfiles?.initialManagedDevice === true && status === null
+  )
   const tilingWindowMode = useAppStoreKey(
     'settings',
     (settings) => supportsLinuxTilingWindowMode && settings?.linuxTilingWindowMode === true
@@ -107,7 +111,7 @@ export default function ActivityWindowApp(): React.JSX.Element {
             />
             <div className="window-controls-titlebar-spacer" />
           </header>
-          {listed && !activityOff ? (
+          {listed && !activityOff && !signInUnknown ? (
             <ActivityInbox
               actionsTarget={actionsTarget}
               countTarget={countTarget}

@@ -1,3 +1,4 @@
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import type { AgentStatusReplacement } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
@@ -119,6 +120,26 @@ function hasId(value: unknown): value is { id: unknown } {
   return typeof value === 'object' && value !== null && 'id' in value
 }
 
+/** A window also keeps copies of other windows' statuses, which can lag: the one with the tab decides. */
+function windowsWithTab(windows: readonly MirroredRows[], paneKey: string): MirroredRows[] {
+  const tabId = parsePaneKey(paneKey)?.tabId
+  return windows.filter((rows) =>
+    SEAM_TAB_MAP_FIELDS.some((field) =>
+      Array.from(rows.get(field)?.values() ?? [])
+        .flat()
+        .some((tab) => hasId(tab) && tab.id === tabId)
+    )
+  )
+}
+
+function newestStatus(statuses: readonly unknown[]): unknown {
+  const updatedAt = (status: unknown): number =>
+    typeof status === 'object' && status !== null && 'updatedAt' in status
+      ? Number(status.updatedAt)
+      : 0
+  return statuses.toSorted((a, b) => updatedAt(b) - updatedAt(a))[0]
+}
+
 /** Windows can share a workspace or a host, each holding its own part of the value under that key. */
 function mergeValues(field: MirroredField, values: readonly unknown[]): unknown {
   if (values.length < 2) {
@@ -127,6 +148,9 @@ function mergeValues(field: MirroredField, values: readonly unknown[]): unknown 
   if (isSeamTabMapField(field)) {
     const tabs = values.flat().filter(hasId)
     return Array.from(new Map(tabs.map((tab) => [tab.id, tab])).values())
+  }
+  if (field === STATUSES) {
+    return newestStatus(values)
   }
   return field === 'remoteAgentOrchestrationByHost' ? Object.assign({}, ...values) : values.at(-1)
 }
@@ -139,12 +163,15 @@ export function receiveActivityWindowMirror(onFirstUpdate: () => void): () => vo
 
   const apply = (changes: readonly MirrorChange[]): void => {
     const state = useAppStore.getState()
+    const windows = Array.from(rowsByWindow.values())
     const records = new Map<MirroredField, Record<string, unknown>>()
     const statuses: AgentStatusReplacement[] = []
     for (const [field, key] of changes) {
-      const values = Array.from(rowsByWindow.values(), (rows) => rows.get(field)?.get(key)).filter(
-        (value) => value !== undefined && value !== null
-      )
+      const holders =
+        field === STATUSES && windows.length > 1 ? windowsWithTab(windows, key) : windows
+      const values = Array.from(holders.length > 0 ? holders : windows, (rows) =>
+        rows.get(field)?.get(key)
+      ).filter((value) => value !== undefined && value !== null)
       const merged = mergeValues(field, values)
       if (field === STATUSES) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readRows took this value from the same field of another window's store.
