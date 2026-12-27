@@ -32,9 +32,18 @@ describe.skipIf(process.platform === 'win32')('buildPosixCommandPathLookupScript
       { kind: 'literal', value: 'codex' },
       { skipWindowsMountDirs: true, mountTable }
     )
-    // Setting IFS= disables unquoted parameter word splitting in POSIX sh, matching zsh's default NO_SH_WORD_SPLIT.
-    const out = execFileSync('/bin/sh', ['-c', `IFS=\n${lookup}\nprintf '%s' "$resolved"`], {
-      env: { PATH: `${join(winC, 'npm')}:${join(winD, 'tools')}:${guestBin}` },
+    // First populate _orca_win_mounts under normal IFS (like zsh's read), then disable unquoted
+    // word splitting with IFS= (isolating zsh's default NO_SH_WORD_SPLIT on the mount walk).
+    const script = [
+      `PATH=${JSON.stringify(guestBin)}`,
+      lookup,
+      'IFS=',
+      `PATH=${JSON.stringify(`${join(winC, 'npm')}:${join(winD, 'tools')}:${guestBin}`)}`,
+      lookup,
+      `printf '%s' "$resolved"`
+    ].join('\n')
+    const out = execFileSync('/bin/sh', ['-c', script], {
+      env: {},
       encoding: 'utf-8'
     })
 
