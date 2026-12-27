@@ -28223,7 +28223,8 @@
     },
     "cliLogin": {
       "name": "Inicio de sesión de {{agent}} CLI",
-      "description": "La cuenta de {{agent}} CLI encontrada en tu sistema. El cambio automático no la usa."
+      "foundHere": "La cuenta de {{agent}} CLI encontrada en tu sistema. El cambio automático solo usa cuentas guardadas en Orca.",
+      "foundOnHost": "La cuenta de {{agent}} CLI encontrada en {{host}}. El cambio automático solo usa cuentas guardadas en Orca."
     }
   },
   "osDocumentOpen": {

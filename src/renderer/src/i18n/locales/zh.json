@@ -28663,7 +28663,8 @@
     },
     "cliLogin": {
       "name": "{{agent}} CLI 登录",
-      "description": "在你的系统上找到的 {{agent}} CLI 账户。自动切换不会使用它。"
+      "foundHere": "在你的系统上找到的 {{agent}} CLI 账户。自动切换只会使用保存在 Orca 中的账户。",
+      "foundOnHost": "在 {{host}} 上找到的 {{agent}} CLI 账户。自动切换只会使用保存在 Orca 中的账户。"
     }
   },
   "osDocumentOpen": {

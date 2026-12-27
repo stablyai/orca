@@ -28643,7 +28643,8 @@
     },
     "cliLogin": {
       "name": "{{agent}} CLI ログイン",
-      "description": "お使いのシステムで見つかった {{agent}} CLI のアカウントです。自動切り替えでは使用されません。"
+      "foundHere": "お使いのシステムで見つかった {{agent}} CLI のアカウントです。自動切り替えでは、Orca に保存されたアカウントのみを使用します。",
+      "foundOnHost": "{{host}} で見つかった {{agent}} CLI のアカウントです。自動切り替えでは、Orca に保存されたアカウントのみを使用します。"
     }
   },
   "osDocumentOpen": {

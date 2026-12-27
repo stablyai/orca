@@ -29188,7 +29188,8 @@
     },
     "cliLogin": {
       "name": "Connexion {{agent}} CLI",
-      "description": "Le compte {{agent}} CLI trouvé sur votre système. Le changement automatique ne l’utilise pas."
+      "foundHere": "Le compte {{agent}} CLI trouvé sur votre système. Le changement automatique n’utilise que les comptes enregistrés dans Orca.",
+      "foundOnHost": "Le compte {{agent}} CLI trouvé sur {{host}}. Le changement automatique n’utilise que les comptes enregistrés dans Orca."
     }
   },
   "osDocumentOpen": {

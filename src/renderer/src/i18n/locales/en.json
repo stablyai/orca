@@ -28952,7 +28952,8 @@
     },
     "cliLogin": {
       "name": "{{agent}} CLI login",
-      "description": "The {{agent}} CLI account found on your system. Automatic switching doesn't use it."
+      "foundHere": "The {{agent}} CLI account found on your system. Automatic switching only uses accounts saved in Orca.",
+      "foundOnHost": "The {{agent}} CLI account found on {{host}}. Automatic switching only uses accounts saved in Orca."
     }
   },
   "fileSearch": {

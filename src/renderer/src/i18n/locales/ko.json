@@ -28657,7 +28657,8 @@
     },
     "cliLogin": {
       "name": "{{agent}} CLI 로그인",
-      "description": "시스템에서 찾은 {{agent}} CLI 계정입니다. 자동 전환에는 사용되지 않습니다."
+      "foundHere": "시스템에서 찾은 {{agent}} CLI 계정입니다. 자동 전환은 Orca에 저장된 계정만 사용합니다.",
+      "foundOnHost": "{{host}}에서 찾은 {{agent}} CLI 계정입니다. 자동 전환은 Orca에 저장된 계정만 사용합니다."
     }
   },
   "osDocumentOpen": {

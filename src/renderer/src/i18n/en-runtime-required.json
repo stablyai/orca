@@ -26,9 +26,6 @@
         "reviewBody_other": "{{count}} Claude sessions weren't moved to {{next}}."
       }
     },
-    "cliLogin": {
-      "name": "{{agent}} CLI login"
-    },
     "hostSignIn": {
       "errors": {
         "noPrompt": "The server's login command didn't show a sign-in link within a minute. Update Orca on the server, then try again.",

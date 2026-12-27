@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '../../ui/badge'
 import { Button } from '../../ui/button'
 import { LoadingSpinner } from '../../ui/LoadingSpinner'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import { returnFocusToCard } from './account-card-focus'
 import { PausedAccountBadge } from './paused-account-badge'
@@ -44,6 +45,19 @@ function withPausedBadge(primary: React.ReactNode, paused: boolean): React.React
   )
 }
 
+function withTitleHint(primary: React.ReactElement, hint: string | undefined): React.ReactNode {
+  return hint ? (
+    <Tooltip>
+      <TooltipTrigger asChild>{primary}</TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4} className="max-w-xs break-words">
+        {hint}
+      </TooltipContent>
+    </Tooltip>
+  ) : (
+    primary
+  )
+}
+
 /** Stands in for account cards while there are none to show, such as no saved accounts yet. */
 export function AccountCardPlaceholder({
   children
@@ -60,6 +74,7 @@ export function AccountCardPlaceholder({
 export function AccountCard({
   accountId,
   title,
+  titleHint,
   label,
   orderHandle,
   tags,
@@ -80,6 +95,8 @@ export function AccountCard({
 }: {
   accountId?: string
   title: React.ReactNode
+  /** Explains the name on hover and keyboard focus. */
+  titleHint?: string
   label?: string
   orderHandle?: React.ReactNode
   tags?: React.ReactNode
@@ -102,6 +119,12 @@ export function AccountCard({
   const t = useTranslate()
   const identity = label ?? (typeof title === 'string' ? title : '')
   const currentText = t('accounts.directory.active', 'Active')
+  const nameWithState = joinAccountDetails([
+    identity,
+    active ? currentText : null,
+    stateLabel,
+    typeof attention === 'string' ? attention : null
+  ])
   const switchText = t('accounts.directory.switch', 'Switch')
   const rowActions =
     actions ??
@@ -149,30 +172,30 @@ export function AccountCard({
           {withPausedBadge(
             info && !editing ? (
               <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="link-quiet"
-                    size="inlineInherit"
-                    data-account-card-primary=""
-                    className="h-auto min-w-0 max-w-full justify-start justify-self-start align-top whitespace-normal text-left"
-                    aria-label={joinAccountDetails([
-                      t('accounts.directory.details', 'Details'),
-                      identity,
-                      active ? currentText : null,
-                      stateLabel,
-                      typeof attention === 'string' ? attention : null
-                    ])}
-                    // Enter that saved a rename can still be held when focus lands here.
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' && event.repeat) {
-                        event.preventDefault()
-                      }
-                    }}
-                  >
-                    {name}
-                  </Button>
-                </PopoverTrigger>
+                {withTitleHint(
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="link-quiet"
+                      size="inlineInherit"
+                      data-account-card-primary=""
+                      className="h-auto min-w-0 max-w-full justify-start justify-self-start align-top whitespace-normal text-left"
+                      aria-label={joinAccountDetails([
+                        t('accounts.directory.details', 'Details'),
+                        nameWithState
+                      ])}
+                      // Enter that saved a rename can still be held when focus lands here.
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' && event.repeat) {
+                          event.preventDefault()
+                        }
+                      }}
+                    >
+                      {name}
+                    </Button>
+                  </PopoverTrigger>,
+                  titleHint
+                )}
                 <PopoverContent
                   tone="panel"
                   align="start"
@@ -187,9 +210,21 @@ export function AccountCard({
                 </PopoverContent>
               </Popover>
             ) : (
-              <div data-account-card-primary="" tabIndex={-1}>
-                {name}
-              </div>
+              withTitleHint(
+                <div
+                  data-account-card-primary=""
+                  tabIndex={titleHint ? 0 : -1}
+                  {...(titleHint && {
+                    role: 'group',
+                    'aria-label': nameWithState,
+                    className:
+                      'w-fit max-w-full rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                  })}
+                >
+                  {name}
+                </div>,
+                titleHint
+              )
             ),
             paused && !editing
           )}

@@ -14,7 +14,7 @@ import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
 import { AccountCard, AccountCardPlaceholder } from '../account-card'
-import { CliLoginTitle } from '../cli-login-title'
+import { cliLoginHint } from '../cli-login-hint'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
 import { getClaudeAccountRuntimeLabel, joinAccountDetails } from '../scope/accounts-pane-runtime'
@@ -100,6 +100,9 @@ function ClaudeAccounts({
     : null
   const systemClaudeNeedsSignIn =
     !skipsWslLanes && !shownLaneBlocked && systemDefaultAuthWarning !== null
+  const signInFound =
+    systemDefaultAuthWarning !== 'missing' &&
+    (!!systemDefaultEmail || summary.systemUsage?.status === 'ok')
   // Warn only with copy evidence; saving one’s own login as an account is normal.
   const systemDefaultIsSaved =
     !!systemDefaultEmail &&
@@ -173,12 +176,7 @@ function ClaudeAccounts({
             />
             {showSystem && (
               <AccountCard
-                label={joinAccountDetails([
-                  'Claude',
-                  systemLabel,
-                  systemDefaultEmail,
-                  accountRuntime.label
-                ])}
+                label={joinAccountDetails([systemLabel, systemDefaultEmail, accountRuntime.label])}
                 selecting={claudeAction === 'select:system'}
                 info={
                   !systemClaudeNeedsSignIn &&
@@ -189,7 +187,8 @@ function ClaudeAccounts({
                     <AccountUsageSummary limits={summary.systemUsage} />
                   ) : undefined
                 }
-                title={<CliLoginTitle provider="claude" />}
+                title={systemLabel}
+                titleHint={signInFound ? cliLoginHint('claude', model, t) : undefined}
                 active={summary.systemActive}
                 attention={
                   systemClaudeNeedsSignIn &&

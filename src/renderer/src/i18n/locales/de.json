@@ -28921,7 +28921,8 @@
     },
     "cliLogin": {
       "name": "{{agent}}-CLI-Anmeldung",
-      "description": "Das auf deinem System gefundene {{agent}}-CLI-Konto. Der automatische Wechsel nutzt es nicht."
+      "foundHere": "Das auf deinem System gefundene {{agent}}-CLI-Konto. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten.",
+      "foundOnHost": "Das auf {{host}} gefundene {{agent}}-CLI-Konto. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten."
     }
   },
   "fileSearch": {

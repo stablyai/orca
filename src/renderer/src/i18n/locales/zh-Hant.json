@@ -28921,7 +28921,8 @@
     },
     "cliLogin": {
       "name": "{{agent}} CLI 登入",
-      "description": "在你的系統上找到的 {{agent}} CLI 帳戶。自動切換不會使用它。"
+      "foundHere": "在你的系統上找到的 {{agent}} CLI 帳戶。自動切換只會使用儲存在 Orca 中的帳戶。",
+      "foundOnHost": "在 {{host}} 上找到的 {{agent}} CLI 帳戶。自動切換只會使用儲存在 Orca 中的帳戶。"
     }
   },
   "fileSearch": {

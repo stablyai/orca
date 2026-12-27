@@ -29465,7 +29465,8 @@
     },
     "cliLogin": {
       "name": "Login do {{agent}} CLI",
-      "description": "A conta do {{agent}} CLI encontrada no seu sistema. A troca automática não a usa."
+      "foundHere": "A conta do {{agent}} CLI encontrada no seu sistema. A troca automática só usa contas salvas no Orca.",
+      "foundOnHost": "A conta do {{agent}} CLI encontrada em {{host}}. A troca automática só usa contas salvas no Orca."
     }
   },
   "fileSearch": {

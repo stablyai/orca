@@ -28921,7 +28921,8 @@
     },
     "cliLogin": {
       "name": "{{agent}} CLI oturumu",
-      "description": "Sisteminizde bulunan {{agent}} CLI hesabı. Otomatik geçiş bu hesabı kullanmaz."
+      "foundHere": "Sisteminizde bulunan {{agent}} CLI hesabı. Otomatik geçiş yalnızca Orca'da kayıtlı hesapları kullanır.",
+      "foundOnHost": "{{host}} üzerinde bulunan {{agent}} CLI hesabı. Otomatik geçiş yalnızca Orca'da kayıtlı hesapları kullanır."
     }
   },
   "fileSearch": {

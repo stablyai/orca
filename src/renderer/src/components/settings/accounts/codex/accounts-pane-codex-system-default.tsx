@@ -1,7 +1,7 @@
 import type { Translate } from '@/i18n/use-translate'
 import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { AccountCard } from '../account-card'
-import { CliLoginTitle } from '../cli-login-title'
+import { cliLoginHint } from '../cli-login-hint'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
@@ -49,10 +49,15 @@ export function renderCodexSystemDefaultButton(
           runtime: accountRuntime.runtime,
           wslDistro: accountRuntime.wslDistro ?? null
         })
+  // WSL and older hosts report no identity; a successful reading proves a login there.
+  const signInFound = systemCodexIdentity
+    ? systemCodexIdentity.hasAuth && systemCodexIdentity.authKind !== 'none'
+    : !systemCodexMissingSignIn && reading?.status === 'ok'
   return (
     <AccountCard
-      title={<CliLoginTitle provider="codex" />}
-      label={joinAccountDetails(['Codex', title, systemCodexIdentity?.email, accountRuntime.label])}
+      title={title}
+      titleHint={signInFound ? cliLoginHint('codex', model, t) : undefined}
+      label={joinAccountDetails([title, systemCodexIdentity?.email, accountRuntime.label])}
       selecting={codexAction === 'select:system'}
       info={reading && <AccountUsageDetails limits={reading} />}
       usage={
