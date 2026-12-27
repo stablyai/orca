@@ -34,6 +34,7 @@ import {
 } from '../../../../skills/discovery/skill-discovery-target'
 import { SKILL_INSTALL_RESULT_V2_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeCommands } from '../../../construction/runtime-commands-contract'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   SkillsCancelInstallParams,
@@ -45,12 +46,12 @@ import { unavailableWhileWslDistroStopped } from '../../../../skills/discovery/s
 // A caller naming only the workspace gets its folder from the host, which refuses SSH workspaces like desktop.
 async function withWorkspaceCwd(
   params: z.infer<typeof SkillsDiscoverParams>,
-  runtime: Pick<OrcaRuntimeService, 'resolveRuntimeFileTarget'>
+  commands: Pick<RuntimeCommands, 'resolveRuntimeFileTarget'>
 ): Promise<z.infer<typeof SkillsDiscoverParams>> {
   if (params.cwd?.trim() || !params.worktreeId) {
     return params
   }
-  const target = await runtime.resolveRuntimeFileTarget(`id:${params.worktreeId}`)
+  const target = await commands.resolveRuntimeFileTarget(`id:${params.worktreeId}`)
   if (parseExecutionHostId(target.executionHostId)?.kind === 'ssh') {
     throw new Error('Skill discovery is unavailable for SSH hosts.')
   }
@@ -89,9 +90,11 @@ export const SKILL_METHODS = [
       const result = await unavailableWhileWslDistroStopped(async () => {
         // Resolve WSL preferences on the executing host; remote clients provide workspace identity, not trusted runtime absence.
         const resolvedTarget = withBotLinkedSkills(
-          await resolveDiscoveryTarget(await withWorkspaceCwd(params, runtime), runtime, {
-            refuseStoppedWslDistro: true
-          }),
+          await resolveDiscoveryTarget(
+            await withWorkspaceCwd(params, runtime.parts.commands),
+            runtime,
+            { refuseStoppedWslDistro: true }
+          ),
           runtime.botLinkedSkillsFolderOfHome(params.worktreeId)
         )
         return discoverSkillsOnTarget(resolvedTarget, runtime.listRepos(), {

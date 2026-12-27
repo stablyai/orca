@@ -1,5 +1,6 @@
 import { GLOB_DOUBLE_STAR_PATTERN } from './markdown-glob-stars'
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
+import { findDunderEnd } from './markdown-plain-delimiters'
 
 // Code spans stand aside as numbered placeholders, so marks around them still pair. Built at runtime:
 // a literal control or private-use character in source is rewritten raw by the formatter and bundler.
@@ -164,7 +165,10 @@ function plainDoubleStars(line: string): string {
 
 function plainInline(line: string): string {
   return plainDoubleStars(plainLinks(line))
-    .replace(DOUBLE_UNDERSCORE_EMPHASIS, '$1')
+    .replace(DOUBLE_UNDERSCORE_EMPHASIS, (mark: string, body: string, at: number, text: string) =>
+      // A dunder (`__init__.py`, `__tests__/`) is a name, as markdownPlainText reads it.
+      findDunderEnd(text, at) === at + mark.length ? mark : body
+    )
     .replace(SINGLE_UNDERSCORE_EMPHASIS, '$1')
     .replace(SINGLE_STAR_EMPHASIS, '$1$2')
 }

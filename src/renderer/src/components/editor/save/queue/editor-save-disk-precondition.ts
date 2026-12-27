@@ -1,6 +1,6 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { editorModelSiblingTabs } from './editor-code-view-tab'
+import { editorModelSiblingTabs } from '@/lib/editor/monaco/editor-code-view-tab'
 import type { FileWriteResult } from '../../../../../../shared/file-write/file-write-disk-precondition'
 import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -175,7 +175,9 @@ export function writeEditorSave(
       })
     )
   }
-  return writeRuntimeFile(context, filePath, content, access, precondition, beforeSend)
+  return writeRuntimeFile(context, filePath, content, access, precondition, beforeSend, {
+    recoverLostReply: true
+  })
 }
 
 // Release both markers when the pending Keep My Edits read settles.

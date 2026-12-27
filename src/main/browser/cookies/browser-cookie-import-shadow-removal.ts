@@ -10,7 +10,7 @@ import {
   type ProtectedCookieSlot
 } from './browser-cookie-coordinate'
 import type { CdpCookieSlot, CookieImportWriteStore } from './storage/cookie-store-contracts'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type ShadowRemovalStore = Required<
   Pick<CookieImportWriteStore, 'readAllCdpCookies' | 'deleteCdpCookie'>

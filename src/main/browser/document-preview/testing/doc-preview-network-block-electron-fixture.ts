@@ -4,7 +4,7 @@ import { app, BrowserWindow, ipcMain } from 'electron'
 import {
   buildDocPreviewUrl,
   type DocPreviewFailure
-} from '../../../../shared/document-preview/doc-preview-scheme'
+} from '#shared/document-preview/doc-preview-scheme'
 import { registerLazyDocPreviewGrantHandlers } from '../../../ipc/register-lazy-doc-preview-grant-handlers'
 import { applyBackgroundActivationPolicy } from '../../../window/activation/foreground-activation-policy'
 import { writeElectronFixtureResult } from '../../electron-fixtures/electron-fixture-result'

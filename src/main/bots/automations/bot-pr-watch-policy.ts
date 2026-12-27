@@ -1,6 +1,6 @@
 // Pure admission policy for persistent bot PR watches (caps, Draft fail-closed, ordering, takeover).
-import { createBotAuthorOverrideSet } from '../../../shared/source-control/review-comments/pr-bot-author-overrides'
-import { isBotPRComment } from '../../../shared/source-control/review-comments/pr-comment-audience'
+import { createBotAuthorOverrideSet } from '#shared/source-control/review-comments/pr-bot-author-overrides'
+import { isBotPRComment } from '#shared/source-control/review-comments/pr-comment-audience'
 import {
   isWatchTerminal,
   PR_WATCH_INACTIVITY_CUTOFF_MS,
