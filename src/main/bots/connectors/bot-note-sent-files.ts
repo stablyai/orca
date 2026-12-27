@@ -16,7 +16,7 @@ export type SendingFile = { path: string; version: string | null }
 
 async function versionOf(path: string): Promise<string | null> {
   const info = isAbsolute(path) ? await lstat(path).catch(() => null) : null
-  return info?.isFile() ? [info.dev, info.ino, info.size, info.mtimeMs].join(':') : null
+  return info?.isFile() ? [info.dev, info.ino, info.mtimeMs, info.size].join(':') : null
 }
 
 export async function sendingFile(path: string): Promise<SendingFile> {
@@ -70,27 +70,35 @@ export async function noteSentFiles(
   }
   await writeInChatThrough(host, sessionId, body, 'sent-files:', id)
   // A send already noted, or a row that didn't land, leaves these copies to no one.
-  const claimed = await store.claimedUploads(sessionId).catch(() => null)
-  const copies = shown.flatMap(({ path }) => (path ? [dirname(path)] : []))
-  const unclaimed = copies.filter((dir) => claimed && !claimed.includes(basename(dir)))
-  await Promise.all(unclaimed.map(attachments.removeQuietly))
+  for (const copy of shown.flatMap(({ path }) => (path ? [dirname(path)] : []))) {
+    const claims = await store.uploadClaims(basename(copy)).catch(() => null)
+    if (claims?.length === 0) {
+      await attachments.removeQuietly(copy)
+    }
+  }
 }
 
 const STAGED_MAX = 200
 const staged = new Map<string, SendingFile>()
 
-/** Remembers the file an upload slot was cut for, until a post takes it. */
-export async function stageSentFile(postId: string, path: string): Promise<void> {
-  staged.set(postId, await sendingFile(path))
-  const [oldest = postId] = staged.keys()
+/** Remembers the file an upload slot was cut for, until a post by the same chat takes it. */
+export async function stageSentFile(
+  slot: string,
+  path: string,
+  upload: { name: string; size: number }
+): Promise<void> {
+  const file = await sendingFile(path)
+  const same = basename(path) === upload.name && file.version?.endsWith(`:${upload.size}`)
+  staged.set(slot, same ? file : { path: upload.name, version: null })
+  const [oldest = slot] = staged.keys()
   if (staged.size > STAGED_MAX) {
     staged.delete(oldest)
   }
 }
 
 /** The files behind a post's slots, once: asked again, the post is already noted. */
-export function takeStagedFiles(postIds: readonly string[]): SendingFile[] {
-  const files = postIds.flatMap((id) => staged.get(id) ?? [])
-  postIds.forEach((id) => staged.delete(id))
+export function takeStagedFiles(slots: readonly string[]): SendingFile[] {
+  const files = slots.flatMap((slot) => staged.get(slot) ?? [])
+  slots.forEach((slot) => staged.delete(slot))
   return files
 }

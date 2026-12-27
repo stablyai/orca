@@ -143,7 +143,7 @@ function StructuredAttachmentScope({
   )
 }
 
-export function NativeChatAttachmentButton({
+export function AttachmentButton({
   path,
   sentName,
   runtimeContext,
@@ -296,7 +296,7 @@ export function NativeChatTextAttachments({
     <>
       {!hideTokens || text || paths.length === 0 ? renderText(hideTokens ? text : content) : null}
       {paths.map((path) => (
-        <NativeChatAttachmentButton
+        <AttachmentButton
           key={JSON.stringify([path, runtimeContext])}
           path={path}
           runtimeContext={runtimeContext}

@@ -215,9 +215,9 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   }
   if (verb === 'reply' && scoped.ok && args.postId && verifiedSessionId === sessionId) {
     if (args.upload && request.localPath) {
-      await stageSentFile(args.postId, request.localPath)
+      await stageSentFile(`${sessionId}:${args.postId}`, request.localPath, args.upload)
     } else if (args.files && !scoped.result.queued) {
-      const files = takeStagedFiles(args.files)
+      const files = takeStagedFiles(args.files.map((id) => `${sessionId}:${id}`))
       await noteSentFiles(sessionId, { id: args.postId, text: args.text, files })
     }
   }

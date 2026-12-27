@@ -41,9 +41,6 @@ function claims(): { upload_id: string; session_id: string }[] {
   }
 }
 
-const claimedBy = (chat: string) =>
-  claims().flatMap((claim) => (claim.session_id === chat ? [claim.upload_id] : []))
-
 beforeEach(async () => {
   rig = await createQueuedMessageTestRig()
   await rig.workingSend()
@@ -52,7 +49,6 @@ beforeEach(async () => {
   setAgentSessionAttachmentStore(
     new AgentSessionAttachmentStore(storeRoot, {
       hasSession: () => true,
-      claimedUploads: async (chat) => claimedBy(chat),
       claimingSessions: async (id) =>
         claims().flatMap((claim) => (claim.upload_id === id ? [claim.session_id] : []))
     })
@@ -110,7 +106,10 @@ it('keeps no content that was not sent, or that another chat holds', async () =>
   const grown = await written('tides.log', 'low')
   await appendFile(grown.path, ' high')
   await writeFile(join(rig.root, 'private.txt'), 'elsewhere')
-  await symlink(join(rig.root, 'private.txt'), join(work, 'link.txt'))
+  // Windows needs a privilege to make a link; a folder has no content to keep either.
+  await (process.platform === 'win32'
+    ? mkdir(join(work, 'link.txt'))
+    : symlink(join(rig.root, 'private.txt'), join(work, 'link.txt')))
   const other = join(storeRoot, '0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01')
   await mkdir(other, { recursive: true })
   await writeFile(join(other, 'other.txt'), 'another chat')
