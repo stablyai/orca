@@ -3,7 +3,6 @@ import { ChevronDown, PanelRightClose, X } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
-import { NATIVE_CHAT_OPEN_NOTE_ID } from './NativeChatMediaNoteBubble'
 import { notesCloseHint } from './native-chat-notes-reasons'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -22,6 +21,7 @@ export function NativeChatMediaNotesPanel({
   compact = false,
   placementReason,
   onHide,
+  onOpenNote,
   onEditorClosed
 }: {
   editor: NativeChatNotesEditor
@@ -33,6 +33,8 @@ export function NativeChatMediaNotesPanel({
   compact?: boolean
   placementReason?: string
   onHide: () => void
+  /** Closes the list and opens the note beside its number. */
+  onOpenNote: (id: string) => void
   /** Focus goes back to the media once Clear is answered. */
   onEditorClosed: () => void
 }): React.JSX.Element {
@@ -98,7 +100,13 @@ export function NativeChatMediaNotesPanel({
           </p>
         ) : null}
         {notes.map((note) => (
-          <NoteRow key={note.id} note={note} time={timeOf(note)} editor={editor} />
+          <NoteRow
+            key={note.id}
+            note={note}
+            time={timeOf(note)}
+            editor={editor}
+            onOpen={() => onOpenNote(note.id)}
+          />
         ))}
         {editor.confirmClear ? <ConfirmClear editor={editor} onCleared={onEditorClosed} /> : null}
       </div>
@@ -115,11 +123,13 @@ export function NativeChatMediaNotesPanel({
 function NoteRow({
   note,
   time,
-  editor
+  editor,
+  onOpen
 }: {
   note: NativeChatMediaNote
   time: string | null
   editor: NativeChatNotesEditor
+  onOpen: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -128,11 +138,7 @@ function NoteRow({
       <div className="min-w-0 flex-1">
         <button
           type="button"
-          onClick={() => {
-            editor.open(note.id)
-            // Already open: back to its words.
-            document.getElementById(NATIVE_CHAT_OPEN_NOTE_ID)?.focus()
-          }}
+          onClick={onOpen}
           aria-label={t('components.native-chat.notes.editNote', 'Edit note {{number}}: {{text}}', {
             number: note.number,
             text: note.text

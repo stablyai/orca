@@ -11,6 +11,11 @@ import {
   type IntakeRefusalInput
 } from '../uploads/native-chat-upload-refusal-copy'
 import {
+  AttachmentReadTimeout,
+  readBeforeDeadline,
+  isWslDocument
+} from './native-chat-wsl-attachment-read'
+import {
   nativeChatAttachFailedNotice,
   nativeChatAttachmentOwnerChangedNotice,
   nativeChatAttachmentUnreadableNotice
@@ -42,11 +47,6 @@ import {
   type NativeChatReservedAttachment,
   type NativeChatUploadNoticeHandler
 } from './native-chat-session-attachment-drop'
-import {
-  AttachmentReadTimeout,
-  isWslDocument,
-  readBeforeDeadline
-} from './native-chat-wsl-attachment-read'
 import {
   recordRemoteUploadOutcome,
   remoteUploadRefusalCategory
