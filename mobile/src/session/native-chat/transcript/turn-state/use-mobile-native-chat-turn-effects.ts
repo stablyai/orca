@@ -51,9 +51,11 @@ export function useMobileNativeChatTurnEffects(
         turnKeys,
         inLiveWorkingTurn,
         isWorking,
-        answeredRows.size === 0 ? undefined : (index) => answeredRows.has(index)
+        answeredRows.size === 0
+          ? undefined
+          : (index) => answeredRows.has(index) && undrawn.has(index)
       ),
-    [answeredRows, isWorking, rows, turnKeys, inLiveWorkingTurn]
+    [answeredRows, undrawn, isWorking, rows, turnKeys, inLiveWorkingTurn]
   )
   const effects = useMemo(
     () =>

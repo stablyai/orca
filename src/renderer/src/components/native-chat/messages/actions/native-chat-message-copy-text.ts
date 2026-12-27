@@ -29,14 +29,18 @@ export function nativeChatSlotCopyText(
       (member) => member.id === messageId
     )
     if (message) {
-      return nativeChatRowCopyText(message)
+      return nativeChatRowCopyText(message, slot.quietTurnFound)
     }
   }
   return null
 }
 
 /** What "Copy message" copies for a row drawing `message`. */
-export function nativeChatRowCopyText(message: NativeChatMessage): string {
+export function nativeChatRowCopyText(
+  message: NativeChatMessage,
+  /** The row draws its reply as stored, even one that is only the quiet marker. */
+  drawnAsStored = false
+): string {
   const usageLimit = nativeChatUsageLimitNoticeBlock(message)
   if (usageLimit) {
     // The notice row's own words: its sentence, the detail it shows and its provider frame.
@@ -53,7 +57,7 @@ export function nativeChatRowCopyText(message: NativeChatMessage): string {
   if (!message.from || !(message.role === 'user' || message.agentStart)) {
     return nativeChatMessageCopyText(message, {
       stopped: nativeChatStoppedBeforeStartLabel(),
-      nothingToReport: nativeChatNothingToReportLabel()
+      nothingToReport: drawnAsStored ? undefined : nativeChatNothingToReportLabel()
     })
   }
   const text = agentMessageTranscriptText(message.blocks, message.from, message.shortened)
