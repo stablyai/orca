@@ -7873,6 +7873,7 @@
     "whoCanAsk": {
       "cap": "Buraya en fazla {{count}} kişi eklenebilir.",
       "addPeople": "Kişi ekle",
+      "ownerOnly": "Yalnızca sahibi sorabilir",
       "addFailed": "Şu kişiler eklenemedi: {{names}}.",
       "fullBot": "Kimse eklenmedi. Şu kişileri eklerseniz bot başına {{count}} kişi sınırı aşılır: {{names}}.",
       "fullWorkspace": "Kimse eklenmedi. Şu kişileri eklerseniz bu çalışma alanının {{count}} kişilik sınırı aşılır: {{names}}.",
