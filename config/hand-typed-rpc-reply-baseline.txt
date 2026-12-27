@@ -5,6 +5,5 @@
 2 src/renderer/src/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client.ts # builds the method name from an action, whose params differ
 1 src/renderer/src/runtime/skills/configuration/runtime-skills-client.ts # never asks for the short replies the host can give
 1 src/renderer/src/runtime/source-control/git/runtime-git-model-discovery.ts # an older host omits catalogOrigin
-1 src/renderer/src/store/folder-workspaces/folder-workspace-removal.ts # leaves out the reply given when a delete stops its caller
 1 src/renderer/src/store/github/pull-requests/pull-request-execution.ts # an older host answers a bare PR
 1 src/renderer/src/store/repos/repo-catalog-merge.ts # never sends the snapshot id that gets an `unchanged` reply
