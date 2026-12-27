@@ -1,8 +1,8 @@
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { START_PAGE_DRAFT_SCOPE_PREFIX } from '../../../../../shared/native-chat/input/drafts/draft-namespace'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { START_PAGE_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/draft-namespace'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { showsThreadListOnly } from '../../../../../shared/settings/unified-sidebar-view'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { AppState } from '../../types'
 
 /** What the form reports about a draft. */

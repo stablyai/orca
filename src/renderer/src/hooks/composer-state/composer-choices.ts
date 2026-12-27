@@ -1,11 +1,11 @@
-import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
-import type { CreateWorktreeArgs } from '../../../../shared/worktree/create-types'
-import type { GitPushTarget, Worktree } from '../../../../shared/worktree/types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
+import type { GitPushTarget, Worktree } from '#shared/worktree/types'
 import {
   getWorktreeHostIdentity,
   isWorktreeHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import {
   getIndexedAllWorktrees,
   getIndexedWorktreeById

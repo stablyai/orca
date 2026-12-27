@@ -1,7 +1,7 @@
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { agentListStatusNeedsYou } from '../../../../../../shared/agent-status/presentation/agent-list-status'
-import type { UnifiedSidebarView } from '../../../../../../shared/settings/unified-sidebar-view'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
+import { agentListStatusNeedsYou } from '#shared/agent-status/presentation/agent-list-status'
+import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { activityThreadStatusId } from '../../../activity/threads/activity-thread-presentation'
 import type { SidebarThread } from '../thread-record'
 import {

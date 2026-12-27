@@ -1,4 +1,4 @@
-import { showsThreadListOnly } from '../../../../../shared/settings/unified-sidebar-view'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import React, { useId } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'

@@ -1,8 +1,5 @@
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { useAppStoreEntry, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 

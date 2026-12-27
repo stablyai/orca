@@ -1,8 +1,8 @@
 import { Archive, FolderTree } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { shouldIgnoreRepoHeaderToggle } from '../../worktree-list/rows/header-event-guards'
 import { getProjectGroupHeaderPaddingLeft } from '../../worktree-list/rows/indentation'
 import {

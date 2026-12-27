@@ -25,8 +25,8 @@ import { useUnifiedThreads } from '@/components/sidebar/threads/unified/unified-
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { focusStartPageField } from './start-page-focus'
-import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import {
   PICKER_ROW_SUBTITLE_CLASS,
   PICKER_ROW_TITLE_CLASS

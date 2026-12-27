@@ -1,17 +1,17 @@
 import type { AppState } from '@/store/types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import { getFolderWorkspaceWorktreeHostId } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceWorktreeHostId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import {
   isThreadHomeRequestOrGroup,
   THREAD_HOME_REQUEST
-} from '../../../../../../shared/folder-workspaces/thread-home'
-import { getVisibleSidebarHostIdSet } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { getProjectGroupHeaderKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import { buildFolderWorkspaceRow } from '../../../../../../shared/sidebar-list/sections/row-builders'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/folder-workspaces/thread-home'
+import { getVisibleSidebarHostIdSet } from '#shared/sidebar-list/hosts/host-filtering'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
+import { getProjectGroupHeaderKey } from '#shared/sidebar-list/sections/group-keys'
+import { buildFolderWorkspaceRow } from '#shared/sidebar-list/sections/row-builders'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 /** Named like a project group's heading, so collapse all and reveal treat it as one. */
 export const NO_PROJECT_GROUP_KEY = getProjectGroupHeaderKey(THREAD_HOME_REQUEST)

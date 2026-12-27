@@ -5,7 +5,7 @@ import {
   folderWorkspaceToWorktree,
   getFolderWorkspaceHostIdentity
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { isThreadHomeRequestOrGroup } from '../../../../../../shared/folder-workspaces/thread-home'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey

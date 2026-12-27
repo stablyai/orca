@@ -1,10 +1,10 @@
-import { KEYBINDING_DEFINITIONS } from '../../../../shared/keybindings/definitions'
-import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
+import { KEYBINDING_DEFINITIONS } from '#shared/keybindings/definitions'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import type {
   KeybindingActionId,
   KeybindingOverrides,
   KeybindingPlatform
-} from '../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { selectGroupIdBehindStartPage } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store'

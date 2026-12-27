@@ -4,7 +4,7 @@ import { projectlessThreadHostId } from '@/components/sidebar/threads/projectles
 import type { ComposerAgentRows } from '@/hooks/composer-state/card-projection/composer-agent-rows-target'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
-import { parseRoutableExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** The project chip's "No project": whether this machine has it, and which agents it would start. */
 export function useNoProjectChoice({

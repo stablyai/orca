@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
 import { ReviewIcon } from '@/components/github/review-status-icon'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'

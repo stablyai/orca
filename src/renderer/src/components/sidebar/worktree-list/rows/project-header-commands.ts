@@ -1,6 +1,6 @@
 import { appStoreActions } from '@/store/actions'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 
 export const handleOpenRepoSettings = (repo: Repo, sectionId?: string): void => {
   appStoreActions.openSettingsTarget({

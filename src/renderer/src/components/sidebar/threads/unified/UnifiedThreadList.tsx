@@ -4,10 +4,7 @@ import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { useTranslate } from '@/i18n/use-translate'
 import { openHeaderCreateComposer } from '@/lib/workspace/creation/header-create-workspace-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  unifiedSidebarView,
-  type UnifiedSidebarView
-} from '../../../../../../shared/settings/unified-sidebar-view'
+import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import {
   handleOpenRepoSettings,
   handleOpenWorktreeVisibility,

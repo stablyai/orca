@@ -7,22 +7,22 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { isHome } from '../../../../../../shared/bots/workspaces/bot-homes'
+import { isHome } from '#shared/bots/workspaces/bot-homes'
 import {
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getFolderWorkspaceWorktree,
   projectGroupIdFromRepoId
-} from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { isThreadHomeRequestOrGroup } from '../../../../../../shared/folder-workspaces/thread-home'
-import { isThreadHomeWorktree } from '../../../../../../shared/folder-workspaces/thread-home-worktree'
-import { isRepoHiddenFromProjects } from '../../../../../../shared/project/catalog/hidden-projects'
-import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
-import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/folder-workspaces/folder-workspace-worktree'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
+import { createHostScopedRepoOf } from '#shared/sidebar-list/feed/sidebar-feed-index'
+import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import {
   resolveActivityScopeRepoIds,
   threadMatchesActivityScope,

@@ -1,6 +1,6 @@
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { useAppStore } from '@/store'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import {

@@ -7,7 +7,7 @@ import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
-import { showsThreadListOnly } from '../../../../../shared/settings/unified-sidebar-view'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 
 /** View options and New, beside Search: they act on the whole sidebar, not on one section. */

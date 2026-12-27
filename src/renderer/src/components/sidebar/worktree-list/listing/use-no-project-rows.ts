@@ -2,8 +2,8 @@ import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import { isThreadHomeRequestOrGroup } from '../../../../../../shared/folder-workspaces/thread-home'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 import type { useMarkedSidebarRows } from './use-marked-sidebar-rows'
 import {
   buildNoProjectRows,

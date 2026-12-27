@@ -1,6 +1,6 @@
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
-import type { StructuredAgentSessionAttachment } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
+import type { StructuredAgentSessionAttachment } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 
 /** A launch that takes text only names each image's file under the prompt that points at it. */
 export function promptWithImagePaths(

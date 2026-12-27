@@ -1,32 +1,32 @@
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
-import { groupedBy } from '../../../../../../shared/collections/grouped-by'
+import { groupedBy } from '#shared/collections/grouped-by'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   folderWorkspaceRepoId,
   projectGroupIdFromRepoId
-} from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { isThreadHomeWorktree } from '../../../../../../shared/folder-workspaces/thread-home-worktree'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { getProjectHeaderHostRepos } from '../../../../../../shared/sidebar-list/hosts/host-labels'
-import { projectGroupIdsHiddenWhenEmpty } from '../../../../../../shared/sidebar-list/sections/empty-project-group-twins'
-import { getProjectGroupHeaderKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import { getProjectGroupOccurrencePaths } from '../../../../../../shared/sidebar-list/sections/project-group-sections'
-import { walkProjectGroupTree } from '../../../../../../shared/sidebar-list/sections/project-group-tree'
-import { buildProjectGroupingIndex } from '../../../../../../shared/sidebar-list/sections/project-grouping-index'
+} from '#shared/folder-workspaces/folder-workspace-worktree'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { getProjectHeaderHostRepos } from '#shared/sidebar-list/hosts/host-labels'
+import { projectGroupIdsHiddenWhenEmpty } from '#shared/sidebar-list/sections/empty-project-group-twins'
+import { getProjectGroupHeaderKey } from '#shared/sidebar-list/sections/group-keys'
+import { getProjectGroupOccurrencePaths } from '#shared/sidebar-list/sections/project-group-sections'
+import { walkProjectGroupTree } from '#shared/sidebar-list/sections/project-group-tree'
+import { buildProjectGroupingIndex } from '#shared/sidebar-list/sections/project-grouping-index'
 import {
   buildProjectSections,
   type ProjectGroupingModel
-} from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+} from '#shared/sidebar-list/sections/project-section-grouping'
 import {
   getLogicalRepoOrderRankById,
   withRepoSectionDisplayLabels
-} from '../../../../../../shared/sidebar-list/sections/project-section-order'
-import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/sidebar-list/sections/project-section-order'
+import type { ProjectOrderBy } from '#shared/ui-chrome/ui-chrome-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { SidebarThread } from '../thread-record'
 
 export type ThreadListContent = {
