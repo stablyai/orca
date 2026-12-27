@@ -40,7 +40,12 @@ type MobileNativeChatSendArgs = {
 }
 
 // Unknown delivery must not be called definite failure; structured queued drafts render as cards, not transcript echoes.
-export type MobileNativeChatSendOutcome = 'accepted' | 'rejected' | 'unknown' | 'queued'
+export type MobileNativeChatSendOutcome =
+  | 'accepted'
+  | 'rejected'
+  | 'unknown'
+  | 'queued'
+  | 'withdrawn'
 
 /** How one send goes: `alternate` does the other thing than the host's follow-up setting; `goal` sends the draft as the chat's goal objective. */
 export type MobileNativeChatSendIntent = {
@@ -86,7 +91,10 @@ export type MobileNativeChatSendIntent = {
   }
 }
 
-export type MobileNativeChatWriteOutcome = Exclude<MobileNativeChatSendOutcome, 'queued'>
+export type MobileNativeChatWriteOutcome = Exclude<
+  MobileNativeChatSendOutcome,
+  'queued' | 'withdrawn'
+>
 
 // Bound reconnect wait so an interactive send cannot keep the composer locked indefinitely.
 export const MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS = 15_000

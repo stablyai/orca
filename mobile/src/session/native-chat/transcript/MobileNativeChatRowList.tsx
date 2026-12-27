@@ -64,6 +64,7 @@ type Props = Pick<
   pinchGesture: LegacyComposedGesture
   /** The answer card's state, for the rows that would repeat its question. */
   promptCardState: MobileNativeChatPromptCardState | null
+  abortItemJump?: () => void
   replySource?: (
     messageId: string,
     quote: MobileNativeChatReplyQuote,
@@ -199,7 +200,11 @@ function MobileNativeChatRows(props: Props): ReactElement {
           // instead of being swallowed by the dismiss gesture.
           keyboardShouldPersistTaps="handled"
           onScroll={onScroll}
-          onScrollBeginDrag={tail.beginUserScroll}
+          onScrollBeginDrag={() => {
+            jump.cancel()
+            props.abortItemJump?.()
+            tail.beginUserScroll()
+          }}
           onScrollEndDrag={tail.endUserDrag}
           onMomentumScrollBegin={tail.beginMomentum}
           onMomentumScrollEnd={tail.endMomentum}

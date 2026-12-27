@@ -10,6 +10,7 @@ import {
   withNativeChatReplyContext
 } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-reply-quote'
 import { readMobileNativeChatSkillOrigin } from '../drafts/mobile-native-chat-draft-store'
+import { prepareMobileStructuredSendBody } from '../delivery/mobile-structured-send-body'
 import type { MobileNativeChatComposerProps as Composer } from '../mobile-native-chat-composer-props'
 
 export function mobileNativeChatSendWithReply(
@@ -21,6 +22,7 @@ export function mobileNativeChatSendWithReply(
     sendSurfaceId: string
     structured: Composer['structured']
     sessionOptions: Composer['sessionOptions']
+    attachments: NonNullable<Composer['attachments']>
     attachmentCount: number
   }
 ): Composer['onSend'] {
@@ -56,6 +58,17 @@ export function mobileNativeChatSendWithReply(
       reply.target,
       agent ?? ''
     )
+    // Check before either the offline queue or the bridge takes ownership of the draft.
+    if (structured) {
+      const files = structured.files.flatMap(({ path }) =>
+        path === null ? [] : [{ kind: 'file' as const, path }]
+      )
+      const prepared = prepareMobileStructuredSendBody(text, [...facts.attachments, ...files], [])
+      if (!prepared.ok && prepared.reason === 'too-large') {
+        structured.onCommandNotice?.(prepared.error)
+        return false
+      }
+    }
     const accepted = await send(text, {
       ...intent,
       originalReplyDraft: draft,

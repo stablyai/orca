@@ -388,6 +388,7 @@ export function MobileNativeChatView({
                     {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
                     {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
                     {...{ itemJump: replyNavigation.itemJump, pinchGesture, promptCardState }}
+                    abortItemJump={replyNavigation.abortItemJump}
                     replySource={replyNavigation.jump}
                   />
                 </MobileNativeChatWaitingOnYouContext>

@@ -304,7 +304,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         onError: onSendError,
         hostUpdate
       })
-      if (outcome === 'rejected' || outcome === 'queued') {
+      if (outcome === 'rejected' || outcome === 'queued' || outcome === 'withdrawn') {
         reject(send.clientMessageId)
       } else if (outcome === 'unknown') {
         holdUnconfirmed(send.clientMessageId, () => onSendError(sendCopy.unconfirmedSendMessage()))

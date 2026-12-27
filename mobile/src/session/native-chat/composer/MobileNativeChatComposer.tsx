@@ -215,6 +215,7 @@ export function MobileNativeChatComposer({
     sendSurfaceId,
     structured,
     sessionOptions,
+    attachments,
     attachmentCount
   })
   const handleSend = (intent?: MobileNativeChatSendIntent, keepFocus = false) =>

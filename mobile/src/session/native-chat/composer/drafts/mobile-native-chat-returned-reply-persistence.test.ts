@@ -31,6 +31,8 @@ import {
   settleMobileStructuredReply
 } from '../delivery/mobile-structured-reply-recovery'
 import { findReplySource } from '../../transcript/message-actions/mobile-native-chat-reply-source'
+import { mobileNativeChatSendWithReply } from '../quotes/send-mobile-native-chat-reply'
+import { prepareMobileStructuredSendBody } from '../delivery/mobile-structured-send-body'
 import { parseSavedDrafts } from './mobile-native-chat-saved-drafts'
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
@@ -39,55 +41,66 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
   return { default: createInMemoryAsyncStorage() }
 })
 
-it('keeps a returned direct reply ahead of later queued messages with its source id', () => {
-  const scope = 'host\0worktree\0direct'
-  const text = '> Original A\n\nReply A'
-  try {
-    const id = beginMobileNativeChatInFlightSend(
-      {
-        draftKey: scope,
-        draftDestination: mobileNativeChatDraftDestination(scope),
-        draftEditGeneration: 0,
-        pendingKey: scope + '\0A',
-        normalizedText: text,
-        boundary: { afterMessageId: null },
-        sentAt: 1
-      },
-      'structured',
-      text,
-      { intent: { originalReplyDraft: 'Reply A', replySourceMessageId: 'message-A' } }
-    )!
-    expect(readMobileNativeChatInFlightSend(id)?.send).toMatchObject({
-      reply: true,
-      replySourceMessageId: 'message-A',
-      queueSequence: expect.any(Number)
-    })
-    queueMobileNativeChatOfflineSend(scope, {
-      text: 'Later reply',
-      sessionId: 'A',
-      skills: [],
-      images: [],
-      files: [],
-      skillOrigin: null
-    })
-    const errors: string[] = []
-    const finish = (outcome: ReturnType<typeof mobileStructuredReplyOutcome>) =>
-      settleMobileStructuredReply(id, id, outcome, (error) => errors.push(error))
-    expect(finish(mobileStructuredReplyOutcome({ recorded: true }, undefined))).toBe('hold')
-    expect(readMobileNativeChatInFlightSend(id)?.send.reply).toBe(true)
-    expect(readMobileNativeChatOfflineSends(scope).map((send) => send.text)).toEqual([
-      'Later reply'
-    ])
-    expect(errors).toEqual([])
-    finish(mobileStructuredReplyOutcome({ recorded: true }, 'rejected'))
-    const [head, tail] = readMobileNativeChatOfflineSends(scope)
-    expect([head.text, tail.text]).toEqual([text, 'Later reply'])
-    expect(head.replySourceMessageId).toBe('message-A')
-    expect(beginMobileNativeChatOfflineSend(scope, tail.id, false)).toBeUndefined()
-  } finally {
-    closeMobileNativeChatTabDraft(scope)
+it.each(['withdrawn', 'rejected'] as const)(
+  'resumes only recoverable replies after a %s receipt',
+  (disposition) => {
+    const scope = 'host\0worktree\0direct'
+    const text = '> Original A\n\nReply A'
+    try {
+      const id = beginMobileNativeChatInFlightSend(
+        {
+          draftKey: scope,
+          draftDestination: mobileNativeChatDraftDestination(scope),
+          draftEditGeneration: 0,
+          pendingKey: scope + '\0A',
+          normalizedText: text,
+          boundary: { afterMessageId: null },
+          sentAt: 1
+        },
+        'structured',
+        text,
+        { intent: { originalReplyDraft: 'Reply A', replySourceMessageId: 'message-A' } }
+      )!
+      expect(readMobileNativeChatInFlightSend(id)?.send).toMatchObject({
+        reply: true,
+        replySourceMessageId: 'message-A',
+        queueSequence: expect.any(Number)
+      })
+      queueMobileNativeChatOfflineSend(scope, {
+        text: 'Later reply',
+        sessionId: 'A',
+        skills: [],
+        images: [],
+        files: [],
+        skillOrigin: null
+      })
+      const errors: string[] = []
+      const finish = (outcome: ReturnType<typeof mobileStructuredReplyOutcome>) =>
+        settleMobileStructuredReply(id, id, outcome, (error) => errors.push(error))
+      expect(finish(mobileStructuredReplyOutcome({ recorded: true }, undefined))).toBe('hold')
+      expect(readMobileNativeChatInFlightSend(id)?.send.reply).toBe(true)
+      expect(readMobileNativeChatOfflineSends(scope).map((send) => send.text)).toEqual([
+        'Later reply'
+      ])
+      expect(errors).toEqual([])
+      finish(mobileStructuredReplyOutcome({ recorded: true, disposition }, undefined))
+      if (disposition === 'withdrawn') {
+        resumeMobileNativeChatOfflineSends(scope, 'A')
+        expect(readMobileNativeChatInFlightSend(id)).toBeNull()
+        expect(readMobileNativeChatOfflineSends(scope).map((send) => send.text)).toEqual([
+          'Later reply'
+        ])
+        return
+      }
+      const [head, tail] = readMobileNativeChatOfflineSends(scope)
+      expect([head.text, tail.text]).toEqual([text, 'Later reply'])
+      expect(head.replySourceMessageId).toBe('message-A')
+      expect(beginMobileNativeChatOfflineSend(scope, tail.id, false)).toBeUndefined()
+    } finally {
+      closeMobileNativeChatTabDraft(scope)
+    }
   }
-})
+)
 
 it.each(['terminal', 'structured'] as const)(
   'recovers an unconfirmed %s retry ahead of its backlog',
@@ -487,4 +500,60 @@ it('follows a saved reply id across pages even when newer excerpts match', () =>
   expect(findReplySource(rows.slice(1), false, 'reply', quote, 'original')).toBeNull()
   expect(findReplySource(rows, true, 'reply', quote, undefined)).toBeNull()
   expect(findReplySource(rows.slice(1), false, 'reply', quote, undefined)).toBe(rows[1])
+})
+
+it('keeps an oversized quoted reply editable before offline queue ownership transfers', async () => {
+  const scope = 'host\0worktree\0oversize'
+  const draft = 'x'.repeat(261900)
+  const images = [{ id: 'image', path: '/image.png', previewUri: '' }]
+  const target = { messageId: 'source', author: 'user' as const, excerpt: 'q'.repeat(500) }
+  let selected = true
+  const send = mobileNativeChatSendWithReply(
+    async (text, intent) => {
+      queueMobileNativeChatOfflineSend(scope, {
+        text,
+        sessionId: 'A',
+        replySourceMessageId: intent?.replySourceMessageId,
+        skills: [],
+        images,
+        files: [],
+        skillOrigin: null
+      })
+      return true
+    },
+    {
+      target,
+      clear: () => {
+        selected = false
+      }
+    },
+    [],
+    {
+      agent: 'claude',
+      sendSurfaceId: scope,
+      sessionOptions: null,
+      attachments: images,
+      attachmentCount: 1,
+      structured: {
+        catalog: { reported: undefined, conversationCommands: undefined },
+        files: [],
+        onRemoveFile: () => {}
+      }
+    }
+  )
+  try {
+    expect(prepareMobileStructuredSendBody(draft, images, []).ok).toBe(true)
+    expect(await send(draft)).toBe(false)
+    expect(selected).toBe(true)
+    expect(readMobileNativeChatOfflineSends(scope)).toEqual([])
+    expect(await send('short')).toBe(true)
+    expect(readMobileNativeChatOfflineSends(scope)).toMatchObject([
+      {
+        text: '> Replying to my earlier message:\n> ' + target.excerpt + '\n\nshort',
+        replySourceMessageId: 'source'
+      }
+    ])
+  } finally {
+    dropMobileNativeChatOfflineSends(scope)
+  }
 })

@@ -31,12 +31,15 @@ export function mobileStructuredSendDelivery(
     return { outcome: 'rejected', error: result.message }
   }
   if ('queued' in result.value && result.value.queued) {
-    return result.value.queued.state === 'withdrawn'
-      ? {
+    if (result.value.queued.state !== 'withdrawn') {
+      return { outcome: 'queued', error: null }
+    }
+    return reply
+      ? { outcome: 'withdrawn', error: null }
+      : {
           outcome: 'rejected',
           error: translate('session.structuredSendDelivery.messageNotSent', 'Message not sent')
         }
-      : { outcome: 'queued', error: null }
   }
   const submission = 'submission' in result.value ? result.value.submission : undefined
   if (!submission || submission.reason === STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING) {

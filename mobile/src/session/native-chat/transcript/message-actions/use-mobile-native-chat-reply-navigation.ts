@@ -57,10 +57,12 @@ export function useMobileNativeChatTranscriptJump(
     },
     [itemNavigation, sessionId, setReplyJump]
   )
+  const navigation = replyJump?.navigation ?? itemNavigation
   return {
+    abortItemJump: navigation ? () => navigation.complete('aborted') : undefined,
     itemJump: useMobileNativeChatItemNavigation({
       ...transcript,
-      navigation: replyJump?.navigation ?? itemNavigation,
+      navigation,
       findRow: replyJump
         ? (rows, hasMore) =>
             findReplySource(

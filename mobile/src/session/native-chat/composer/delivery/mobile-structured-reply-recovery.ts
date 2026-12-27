@@ -124,14 +124,15 @@ export function settleMobileStructuredReply(
   if (disposition === 'hold') {
     return 'hold'
   }
+  if (disposition === 'withdrawn') {
+    settleMobileNativeChatInFlightSend(id, 'observed')
+    return
+  }
   if (mobileStructuredReplyTakenOver(disposition)) {
     settleMobileNativeChatInFlightSend(id, 'sent')
     return
   }
-  const paused =
-    disposition === 'absent' || disposition === 'rejected' || disposition === 'withdrawn'
-      ? 'failed'
-      : 'unconfirmed'
+  const paused = disposition === 'absent' || disposition === 'rejected' ? 'failed' : 'unconfirmed'
   returnMobileNativeChatInFlightSend(id, paused)
   if (!saved.priorAttemptAccepted && (paused === 'unconfirmed' || saved.previouslyUnconfirmed)) {
     onSendError(unconfirmedReplyQueuedMessage())
