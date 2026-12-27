@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type ComponentProps } from 'react'
+import { memo, useCallback, useEffect, useState, type ComponentProps } from 'react'
 import { AccessibilityInfo, View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
 import { MobileStateView } from '../components/feedback/MobileStateView'
@@ -10,7 +10,8 @@ import { HostBottomBar } from './host-bottom-bar'
 import { HostScreenHeader } from './host-screen-header'
 import { HostScreenOverlays } from './host-screen-overlays'
 import { HostWorkspaceList } from './workspace-list/host-workspace-list'
-import type { HostScreenController } from './use-host-screen-controller'
+import { useHostScreenController, type HostScreenController } from './use-host-screen-controller'
+import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { useMobileBotGroupEditor } from '../bots/use-mobile-bot-group-editor'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -18,7 +19,7 @@ import { useThemedStyles } from '../theme/themed-styles'
 const NOTICE_TOAST_MS = 3_000
 
 // Kept outside the frozen list so hiding the sidebar cancels pending notice timers immediately.
-export function HostNoticeToast({
+function HostNoticeToast({
   controller,
   bottomBarHeight
 }: {
@@ -102,5 +103,60 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
       <HostScreenOverlays controller={controller} />
       {botGroupEditor.sheets}
     </View>
+  )
+}
+
+/** One press on a row of a list drawn elsewhere: held for its menu, or swiped for its Delete confirm. */
+export type RowPress = { row: Worktree; hostId: string; computer?: string; swiped: boolean }
+
+// Hand off to a bot opens a second sheet once the menu has closed, when Home pauses this one.
+const NO_BOTS: [] = []
+
+/** This screen's controller and row sheets without its list, for Home. */
+export function HostRowSheets(props: {
+  press: RowPress
+  /** Pressed or showing something, and not yet closed. */
+  open: boolean
+  /** Nothing of this computer's shows or reads while another one's sheet is up. */
+  paused: boolean
+  bottomInset: number
+  onOpenChange: (hostId: string, open: boolean) => void
+  onRowTaken: (hostId: string, row: Worktree, taken: boolean) => void
+}) {
+  const { press, onOpenChange, onRowTaken } = props
+  const { hostId } = press
+  const controller = useHostScreenController({
+    hostId,
+    hidden: props.paused,
+    onRowTaken: useCallback(
+      (row: Worktree, taken: boolean) => onRowTaken(hostId, row, taken),
+      [hostId, onRowTaken]
+    )
+  })
+  const { actions, state } = controller
+  const [opened, setOpened] = useState<RowPress | null>(null)
+  if (opened !== press) {
+    setOpened(press)
+    // A press its computer's page already answered must not open here later.
+    state.setActionTarget(props.open ? press.row : null)
+    state.setConfirmDelete(props.open && press.swiped ? press.row : null)
+  }
+  const open =
+    [
+      state.actionTarget,
+      actions.archiveTrustRequest,
+      actions.archiveHookFailure,
+      actions.deleteFailure
+    ].some(Boolean) || state.actionError !== ''
+  useEffect(() => onOpenChange(hostId, open), [hostId, onOpenChange, open])
+  return (
+    <>
+      <HostScreenOverlays
+        controller={{ ...controller, bots: NO_BOTS }}
+        computer={press.computer}
+        confirmOnly={press.swiped}
+      />
+      <HostNoticeToast controller={controller} bottomBarHeight={props.bottomInset} />
+    </>
   )
 }
