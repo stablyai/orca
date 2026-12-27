@@ -108,6 +108,7 @@ function delimiterAppearsOnlyInHeader(
   const sampled = records ?? sampleCsvDelimiterCounts(text, delimiter, truncated)
   return (
     appearsOnlyInHeader(sampled) ||
+    (delimiter === ',' && sampled.length === 2 && sampled[1]?.delimiters === 0) ||
     (delimiter === ',' &&
       !hasConsistentCsvColumns(sampled) &&
       appearsOnlyInHeader(
