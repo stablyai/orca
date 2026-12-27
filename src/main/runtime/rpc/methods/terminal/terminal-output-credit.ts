@@ -20,6 +20,7 @@ export const TERMINAL_QUERY_REPLAY_MAX_CHARS = 16 * 1024
 // Fixed, in code units: the client counts decoded text. The multiplex's 2 MiB max queued ~2 s on an 8 Mbit/s relay.
 const OUTPUT_CREDIT_WINDOW_UNITS = 512 * 1024
 
+type PendingEscape = { seq: number; data: string }
 type HeldOutput = TerminalOutputChunk & { replayedQueries?: true }
 
 export type TerminalOutputCredit = {
@@ -63,6 +64,21 @@ function coveredEscapeTail(covered: TerminalOutputChunk[], seq: number, tail?: s
   return remaining === 0 ? tail : ''
 }
 
+// Keep the prefix and continuation in one span so another snapshot can trim both.
+function restorePendingEscape(chunk: TerminalOutputChunk, pending: PendingEscape): void {
+  const { data, meta } = chunk
+  if (
+    data.length > 0 &&
+    !meta?.transformed &&
+    meta?.rawLength === data.length &&
+    meta.seq === pending.seq + data.length
+  ) {
+    chunk.data = pending.data + data
+    chunk.bytes += pending.data.length
+    chunk.meta = { ...meta, rawLength: chunk.data.length }
+  }
+}
+
 /** Bounds Output a client has not parsed yet. Held output past the pending budget is replaced by
  * one current-screen snapshot once the link drains, so a client skips stale output after Ctrl-C. */
 export function createTerminalOutputCredit(options: {
@@ -80,25 +96,7 @@ export function createTerminalOutputCredit(options: {
   let droppedQueries = ''
   let droppedQueriesOverflowed = false
   let queryScanState = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
-  let pendingEscape: { seq: number; data: string } | undefined
-
-  // Keep the prefix and its continuation in one real span so a second snapshot can trim both.
-  const restorePendingEscape = (chunk: TerminalOutputChunk): void => {
-    const pending = pendingEscape
-    pendingEscape = undefined
-    const { data, meta } = chunk
-    if (
-      pending &&
-      data.length > 0 &&
-      !meta?.transformed &&
-      meta?.rawLength === data.length &&
-      meta.seq === pending.seq + data.length
-    ) {
-      chunk.data = pending.data + data
-      chunk.bytes += pending.data.length
-      chunk.meta = { ...meta, rawLength: chunk.data.length }
-    }
-  }
+  let pendingEscape: PendingEscape | undefined
 
   const collectDroppedQueries = (chunks: HeldOutput[]): void => {
     for (const chunk of chunks) {
@@ -184,7 +182,8 @@ export function createTerminalOutputCredit(options: {
       pendingEscape = tail ? { seq: snapshotSeq, data: tail } : undefined
     }
     if (pendingEscape && held[0]) {
-      restorePendingEscape(held[0])
+      restorePendingEscape(held[0], pendingEscape)
+      pendingEscape = undefined
     }
     heldBytes = kept.reduce((total, chunk) => total + chunk.bytes, 0)
     replayDroppedQueries()
@@ -253,7 +252,8 @@ export function createTerminalOutputCredit(options: {
       }
       const chunk = { data, meta, bytes: terminalStreamByteLength(data) }
       if (pendingEscape) {
-        restorePendingEscape(chunk)
+        restorePendingEscape(chunk, pendingEscape)
+        pendingEscape = undefined
       }
       held.push(chunk)
       heldBytes += chunk.bytes
