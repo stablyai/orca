@@ -256,7 +256,8 @@ export class BotGroupRuntime {
   update = (input: z.infer<typeof BotGroupUpdate>) => updateBotGroup(this, input).then(this.named)
   readAvatar = (groupId: string, avatar: string) =>
     readBotGroupAvatar(this.store.get(groupId), avatar)
-  delete = (groupId: string) => deleteBotGroup(this, groupId)
+  delete = (groupId: string, canDeletePicture: boolean) =>
+    deleteBotGroup(this, groupId, canDeletePicture)
   removeBot = (botId: string) => removeBotFromGroups(this, botId)
   send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>
     sendBotGroupMessage(this, input, options)

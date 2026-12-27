@@ -1,5 +1,6 @@
 import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { randomUUID } from 'node:crypto'
+import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import { botAvatarUploadLabel } from '../avatars/bot-avatar-revision'
 import { isCompleteBotAvatarPng } from '../avatars/bot-avatar-png'
 import { removeBotGroupAvatar, writeBotGroupAvatar } from './bot-group-avatar'
@@ -207,10 +208,23 @@ export function createBotGroupThread(
 }
 
 /** Removes the room's rows first, so no queued turn is admitted while its sessions close. */
-export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promise<void> {
+export function deleteBotGroup(
+  groups: BotGroupRuntime,
+  groupId: string,
+  canDeletePicture = false
+): Promise<void> {
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
-    const group = groups.store.get(groupId)
-    groups.store.deleteGroup(groupId)
+    // An upload ahead of this deletion in the queue may have added a picture.
+    let group!: BotGroup
+    groups.store.transaction(() => {
+      group = groups.store.get(groupId)
+      if (group.avatar && !canDeletePicture) {
+        throw new InvalidArgumentError(
+          'Only a person using Orca can delete a group with a picture.'
+        )
+      }
+      groups.store.deleteGroup(groupId)
+    })
     groups.untrackHomeFolderId?.(group.folderWorkspaceId)
     publishMembershipRevocation(botGroupRoomMembers(group).flat())
     groups.changed()

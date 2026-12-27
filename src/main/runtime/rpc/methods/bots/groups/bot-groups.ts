@@ -35,12 +35,16 @@ export function assertBotGroupOwner(context: Pick<RpcContext, 'caller'>): void {
   )
 }
 
+function canManageGroupPicture(context: RpcContext): boolean {
+  return (
+    context.plugin === undefined &&
+    context.orchestrationCaller === undefined &&
+    isPersonCaller(context)
+  )
+}
+
 function assertGroupPictureOwner(context: RpcContext): void {
-  if (
-    context.plugin !== undefined ||
-    context.orchestrationCaller !== undefined ||
-    !isPersonCaller(context)
-  ) {
+  if (!canManageGroupPicture(context)) {
     throw new InvalidArgumentError('Only a person using Orca can access group pictures.')
   }
 }
@@ -236,7 +240,7 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       const groups = await botGroups(context.runtime)
-      await groups.delete(params.groupId)
+      await groups.delete(params.groupId, canManageGroupPicture(context))
       return { deleted: true }
     }
   })
