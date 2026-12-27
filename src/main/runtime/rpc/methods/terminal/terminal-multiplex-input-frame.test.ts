@@ -60,13 +60,17 @@ describe('handleMultiplexInputFrame', () => {
     })
     const send = unsequencedInputSender(
       {
-        sendTerminal: async (
-          _handle: string,
-          action: { text: string },
-          options: Parameters<RuntimeTerminalWriter['writeAction']>[3]
-        ) => {
-          await writer.writeAction('pty-1', action, action.text, options)
-          return { handle: 'terminal-1', accepted: true, bytesWritten: 0 }
+        parts: {
+          input: {
+            sendTerminal: async (
+              _handle: string,
+              action: { text: string },
+              options: Parameters<RuntimeTerminalWriter['writeAction']>[3]
+            ) => {
+              await writer.writeAction('pty-1', action, action.text, options)
+              return { handle: 'terminal-1', accepted: true, bytesWritten: 0 }
+            }
+          }
         }
       },
       'terminal-1'
@@ -97,12 +101,16 @@ describe('handleMultiplexInputFrame', () => {
     const send = unsequencedInputSender(
       {
         getDriver: () => ({ kind: driverKind }),
-        sendTerminal: async (_handle: string, action: { text: string }) => {
-          sent.push(action.text)
-          if (action.text === 'first') {
-            await new Promise<void>((resolve) => (finishFirst = resolve))
+        parts: {
+          input: {
+            sendTerminal: async (_handle: string, action: { text: string }) => {
+              sent.push(action.text)
+              if (action.text === 'first') {
+                await new Promise<void>((resolve) => (finishFirst = resolve))
+              }
+              return { handle: 'terminal-1', accepted: true, bytesWritten: 0 }
+            }
           }
-          return { handle: 'terminal-1', accepted: true, bytesWritten: 0 }
         }
       },
       'terminal-1',
@@ -150,9 +158,13 @@ describe('handleMultiplexInputFrame', () => {
     const sent: string[] = []
     const runtime = {
       isHostPaneTerminalQueryOwner: () => true,
-      sendTerminal: async (_handle: string, action: { text: string }) => {
-        sent.push(action.text)
-        return { handle: 'terminal-1', accepted: true, bytesWritten: action.text.length }
+      parts: {
+        input: {
+          sendTerminal: async (_handle: string, action: { text: string }) => {
+            sent.push(action.text)
+            return { handle: 'terminal-1', accepted: true, bytesWritten: action.text.length }
+          }
+        }
       }
     }
     const acks: { seq: number; kind: string }[] = []
@@ -206,9 +218,13 @@ describe('handleMultiplexInputFrame', () => {
       runtime: {
         getDriver: () => ({ kind: 'idle' }),
         updateRemoteDesktopViewer: async () => true,
-        sendTerminal: async (_handle: string, action: { text: string }) => {
-          written.push(action.text)
-          return { handle: 'terminal-1', accepted: true, bytesWritten: action.text.length }
+        parts: {
+          input: {
+            sendTerminal: async (_handle: string, action: { text: string }) => {
+              written.push(action.text)
+              return { handle: 'terminal-1', accepted: true, bytesWritten: action.text.length }
+            }
+          }
         }
       },
       streams,
