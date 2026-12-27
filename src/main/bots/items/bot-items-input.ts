@@ -176,6 +176,8 @@ export type BotItemWriteOutcome = {
   eventId: number | null
   created?: boolean
   unchanged?: boolean
+  /** It moved the item to Needs you. */
+  asked?: true
 }
 
 const TEXT_LIMITS = {

@@ -10,6 +10,7 @@ import {
 import type { LarkRestClient } from './lark-rest-client'
 
 const MAX_MEMBER_PAGES = 5
+const MAX_MEMBER_SEARCH_PAGES = 100
 const MAX_CACHED_CHATS = 100
 const RETRY_AFTER_MS = 60_000
 const NO_RETRY = { maxRateLimitRetries: 0 }
@@ -115,10 +116,49 @@ function loadLarkChatMembers(
   return entry
 }
 
+type Membership = { at: number; there: Promise<boolean> }
+const memberships = new BoundedMap<string, Membership>({ maxEntries: MAX_CACHED_CHATS })
+
+/** Whether the person is among the chat's first 10,000 members; rejects when Lark can't say. */
+export function larkChatHasMember(
+  client: LarkChatClient,
+  chatId: string,
+  openId: string
+): Promise<boolean> {
+  const key = `${client.appId}:${chatId}:${openId}`
+  const known = memberships.get(key)
+  if (known && Date.now() - known.at < RETRY_AFTER_MS) {
+    return known.there
+  }
+  const look = async (): Promise<boolean> => {
+    let page: Page | undefined
+    for (let count = 0; count < MAX_MEMBER_SEARCH_PAGES; count += 1) {
+      page = await listLarkChatMemberPage(client, chatId, page?.pageToken)
+      if (page.items.some((member) => member.openId === openId)) {
+        return true
+      }
+      if (!page.hasMore || !page.pageToken) {
+        break
+      }
+    }
+    return false
+  }
+  const entry: Membership = { at: Date.now(), there: look() }
+  memberships.set(key, entry)
+  // A failed look isn't kept: the next message asks again.
+  void entry.there.catch(() => memberships.get(key) === entry && memberships.delete(key))
+  return entry.there
+}
+
 export function clearLarkChatMembers(appId?: string): void {
   for (const key of chatMembers.keys()) {
     if (!appId || key.startsWith(`${appId}:`)) {
       chatMembers.delete(key)
+    }
+  }
+  for (const key of memberships.keys()) {
+    if (!appId || key.startsWith(`${appId}:`)) {
+      memberships.delete(key)
     }
   }
 }

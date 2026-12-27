@@ -69,8 +69,16 @@ export function wireStructuredAgentSessionQueuedMessages(
       const record = ctx.deps.store.getRecord(sessionId)
       const released =
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-      const queueBoundary = ctx.deps.adapter.queueBoundaryState?.(sessionId)
       const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record)
+      // Handing a card over after an approval mode pick would cancel the running turn.
+      const queueBoundary =
+        live.steering.kind === 'codex' && live.steering.approvalModeDiffers
+          ? undefined
+          : ctx.deps.adapter.queueBoundaryState?.(sessionId)
+      const saved =
+        record && isBotGroupMemberSession(sessionId)
+          ? ctx.deps.resolveDefaultTargetSelection?.(record)?.agent
+          : undefined
       return {
         ...live,
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
@@ -83,7 +91,7 @@ export function wireStructuredAgentSessionQueuedMessages(
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
-        ...(released && record ? { picks: { owner: record.provider } } : {})
+        ...(released && record ? { picks: { owner: record.provider, saved } } : {})
       }
     },
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),

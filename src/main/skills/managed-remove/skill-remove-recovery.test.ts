@@ -15,6 +15,7 @@ import { nativeSkillInstallFilesystem } from '../filesystem/skill-install-filesy
 import { installSharedSkill } from '../install/skill-installation'
 import { createSkillPackageArchive } from '../package-archive/skill-package-creation'
 import { recoverPendingSkillTransactions } from '../transaction-state/skill-transaction-startup-recovery'
+import { removeSharedSkillInstall } from './skill-managed-remove-request'
 import { removeLocalSharedSkill } from './skill-remove-transaction'
 
 const content = '---\nname: demo\ndescription: Demo\n---\n\n# Demo\n'
@@ -111,4 +112,52 @@ it('removes its provider link when the home is a link and the provider root is o
 
   expect(removed.status).toBe('removed')
   expect(await readdir(providerRoot)).toEqual([])
+})
+
+it('removes a managed skill once per folder when agents share linked skills directories', async () => {
+  const home = await tempRoot()
+  const shared = join(home, '.agents', 'skills')
+  const claude = join(home, '.claude', 'skills')
+  const cursor = join(home, '.cursor', 'skills')
+  const other = join(home, '.continue', 'skills')
+  await mkdir(shared, { recursive: true })
+  await mkdir(claude, { recursive: true })
+  await mkdir(dirname(cursor))
+  await symlink(claude, cursor, 'junction')
+  await mkdir(join(home, '.kiro'))
+  await symlink(shared, join(home, '.kiro', 'skills'), 'junction')
+  const install = {
+    operationId: 'install',
+    archivePath: await createDemoArchive(home),
+    homeDirectory: home,
+    orcaStateDirectory: home,
+    scope: 'global' as const,
+    destinationIdentity: 'global:test',
+    hostIdentity: 'test',
+    detectedProviders: ['claude', 'cursor', 'continue', 'kiro']
+  }
+  expect((await installSharedSkill(install)).status).toBe('installed')
+  expect(await readFile(join(cursor, 'demo', 'SKILL.md'), 'utf8')).toBe(content)
+  expect(await readdir(other)).toEqual(['demo'])
+
+  const removed = await removeSharedSkillInstall(
+    { operationId: 'remove', name: 'demo', destination: { scope: 'global' } },
+    {
+      stateDirectory: home,
+      authority: {
+        environmentId: 'test',
+        homeDirectory: home,
+        resolveWorktree: async () => null,
+        resolveFolderWorkspace: async () => null
+      },
+      detectProviders: async () => install.detectedProviders
+    }
+  )
+
+  expect(removed.status).toBe('removed')
+  expect(await readdir(shared)).toEqual([])
+  expect(await readdir(claude)).toEqual([])
+  expect(await readdir(other)).toEqual([])
+  expect(await realpath(cursor)).toBe(claude)
+  expect((await installSharedSkill({ ...install, operationId: 'retry' })).status).toBe('installed')
 })

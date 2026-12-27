@@ -5,6 +5,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import { translate } from '@/i18n/i18n'
 
 export function useBranchStartPointActions(
   groups: Pick<
@@ -49,7 +50,12 @@ export function useBranchStartPointActions(
   const { handleRepoChange } = groups.targetChangeActions
 
   const showProjectRequiredError = useCallback((): void => {
-    setProjectError('Choose or add a project before creating a workspace.')
+    setProjectError(
+      translate(
+        'auto.hooks.useComposerState.chooseOrAddProjectBeforeWorkspace',
+        'Choose or add a project before creating a workspace.'
+      )
+    )
     requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(

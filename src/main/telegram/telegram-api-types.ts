@@ -62,6 +62,8 @@ export type TelegramMessage = {
   message_id: number
   message_thread_id?: number
   from?: TelegramUser
+  /** Set when a channel or an anonymous admin speaks, not a person. */
+  sender_chat?: TelegramChat
   chat: TelegramChat
   date: number
   is_topic_message?: boolean
@@ -129,6 +131,8 @@ export type TelegramInlineKeyboardMarkup = {
 export type TelegramChatMember = {
   status: string
   user: TelegramUser
+  /** On a `restricted` member only. */
+  is_member?: boolean
 }
 
 export type TelegramFile = {

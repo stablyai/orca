@@ -26,6 +26,8 @@ export type TrackedAntigravityChild = {
   repliedToParent: boolean
   needsPostReplyDrain: boolean
   turnEnded: boolean
+  /** The roster's 'working' may be left from an ended run: idle until the transcript is read past this byte. */
+  parkedUntilOffset?: number
   needsFinalDrain: boolean
   finalDrainFailures: number
   pendingEmit?: PendingChildEmit

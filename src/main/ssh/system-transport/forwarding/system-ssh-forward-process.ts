@@ -5,6 +5,7 @@ import { StringDecoder } from 'node:string_decoder'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
 import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
+import { createSystemSshEnv } from '../system-ssh-env'
 import { signalSystemSsh } from '../system-ssh-termination'
 import { reserveLocalForwardPort } from './system-ssh-forward-port-reservation'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
@@ -37,11 +38,11 @@ export function spawnSystemSshPortForward(
       'No system ssh binary found. Install OpenSSH to use system SSH port forwarding.'
     )
   }
-  const args = buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options)
-  // Keep standalone forwards non-interactive so restoring saved forwards fails fast to the exec bridge instead of spamming PIN prompts.
   return spawnProcess({
     program: sshPath,
-    args,
+    args: buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options),
+    // A forward that may ask keeps the desktop's askpass: its `options.env` is the command login's own.
+    env: createSystemSshEnv(options?.nonInteractive ? options.env : undefined),
     stdio: ['ignore', 'ignore', 'pipe']
   })
 }
@@ -235,9 +236,7 @@ export function waitForSystemSshForwardStop(process: ChildProcess): Promise<void
       cleanup()
       resolve()
     }
-    const onExit = (): void => {
-      finish()
-    }
+    const onExit = (): void => finish()
     const hasExited = (): boolean => process.exitCode !== null || process.signalCode !== null
     const kill = (send: () => boolean): void => {
       try {

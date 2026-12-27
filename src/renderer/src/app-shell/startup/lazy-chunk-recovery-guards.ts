@@ -103,7 +103,10 @@ export function markChunkRestartAttempted(): boolean {
   return true
 }
 
-type ReloadBreadcrumbName = 'lazy_chunk_reload' | 'lazy_chunk_reload_vetoed'
+type ReloadBreadcrumbName =
+  | 'lazy_chunk_reload'
+  | 'lazy_chunk_reload_vetoed'
+  | 'lazy_chunk_alternate_loaded'
 
 export function recordReloadBreadcrumb(
   name: ReloadBreadcrumbName,

@@ -3,10 +3,7 @@ import { adoptKeptClaudeWork } from '../../relay/claude-kept-turn'
 import { ClaudeTaskInvocations } from '../../background-tasks/claude-task-invocations'
 import { ClaudeJournalBoundDelivery } from './claude-journal-bound-delivery'
 import type * as contract from './claude-journal-translator-contract'
-import {
-  claudeStreamingMessageBody,
-  type ClaudeToolUse
-} from './claude-structured-item-translation'
+import * as items from './claude-structured-item-translation'
 import { createClaudeTurnActivityPublisher } from '../turns/claude-turn-activity'
 import {
   claudeProviderFrameKind,
@@ -21,7 +18,8 @@ import { ClaudeJournaledSubagents } from '../../subagents/claude-subagent-journa
 import type { ClaudeStopCheck } from '../../claude-stop-readings'
 import { createClaudeStreamedBlockRegistry } from './claude-streamed-block-identity'
 import * as checkpoints from './claude-streamed-text-checkpoints'
-import { claudeFrameParentRef, claudeStreamTurnSource } from '../turns/claude-turn-opening'
+import { claudeFrameParentRef } from '../turns/claude-turn-opening'
+import { ClaudeUnansweredResults } from '../turns/claude-unanswered-results'
 import { ClaudeOpenTurn, withClaudePromptSuggestions } from '../turns/claude-open-turn'
 import { absorbClaudeCommandFrame, claudeCommandCurrentTurn } from '../turns/claude-command-turn'
 import { ClaudeContextFacts } from '../../context-usage/claude-context-facts'
@@ -29,8 +27,7 @@ import { ClaudePromptCacheClock } from '../../context-usage/claude-prompt-cache-
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
 import { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import { claudeChildToolQueries } from '../../subagents/claude-child-tool-queries'
-import { journalClaudeMessage, journalClaudeStream } from './claude-message-journaling'
-import type { ClaudeMessageJournalContext } from './claude-message-journaling'
+import * as messages from './claude-message-journaling'
 import * as claudeResults from './claude-result-journaling'
 import { endClaudeStreams } from './claude-open-stream-endings'
 import { ClaudeAssistantFailures } from './claude-assistant-failures'
@@ -47,7 +44,7 @@ export function createClaudeJournalTranslator(
   const coverage = createClaudeFinalOutputCoverage(deps.sink)
   deps = { ...deps, sink: coverage.sink }
   const delivery = deps.delivery ?? new ClaudeJournalBoundDelivery(deps.sink)
-  const tools = new Map<string, ClaudeToolUse>()
+  const tools = new Map<string, items.ClaudeToolUse>()
   const turnScope = () => turn.turnScope
   const prompts = new ClaudeJournalPrompts({
     ...deps,
@@ -66,7 +63,7 @@ export function createClaudeJournalTranslator(
     onOpen: (opened) => {
       usageLimits.adoptAttempt(opened, opened.userItemId)
       context.markActivity()
-      toolOrigins.rememberTurn(opened)
+      taskAnswers.opened(opened)
     },
     takePendingContextUsage: (identity) => context.takePendingForTurn(identity),
     onContextUsagePersisted: () => context.clearLiveIfIdle()
@@ -78,6 +75,7 @@ export function createClaudeJournalTranslator(
   const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
   const isMonitorCall = (id: string) => toolOrigins.has(id) && tools.get(id)?.name === 'Monitor'
   const taskInvocations = new ClaudeTaskInvocations(journaled, isMonitorCall)
+  const taskAnswers = new ClaudeUnansweredResults(turn, toolOrigins, taskInvocations)
   const subagents = new ClaudeSubagentIdentities({
     taskInvocations,
     isForwardedParentTool: (toolUseId) => toolOrigins.has(toolUseId),
@@ -96,9 +94,8 @@ export function createClaudeJournalTranslator(
     isForwardedParentTool: (toolUseId) => toolOrigins.has(toolUseId),
     rosteredByEarlierRun: journaled.isSubagent,
     taskInvocations,
-    // Task output must open a resumed turn so the session does not appear idle while producing rows.
-    openOutputTurn: (f, at, origin) => turn.ensureOpen(f, claudeStreamTurnSource(f), at, origin),
-    resolveTaskNotificationOrigin: toolOrigins.resolveOrigin,
+    openOutputTurn: taskAnswers.openOutputTurn,
+    resolveTaskNotificationOrigin: toolOrigins.launchOf,
     turnScope,
     onPersistenceFailure: deps.onBackgroundTaskJournalFailure,
     handedOff: deps.handedOff
@@ -108,10 +105,10 @@ export function createClaudeJournalTranslator(
     ...(deps.schedule ? { schedule: deps.schedule } : {}),
     producer: subagents.linkage,
     sink: deps.sink,
-    liveBody: (text) => claudeStreamingMessageBody(text),
+    liveBody: items.claudeStreamingMessageBody,
     persist: (identity, text, options, ended, onCommitted) => {
       const scoped = { ...options, turnScope: turnScope(), ...(ended ? { lifecycle: true } : {}) }
-      deps.sink.appendItem(identity, claudeStreamingMessageBody(text), scoped, onCommitted)
+      deps.sink.appendItem(identity, items.claudeStreamingMessageBody(text), scoped, onCommitted)
       deps.sink.publish()
     }
   })
@@ -124,7 +121,7 @@ export function createClaudeJournalTranslator(
   const flush = (): void => streams.forEach((stream) => stream.flush())
   const unbind = checkpoints.bindClaudeUnsavedText(deps.sink, streams)
 
-  const messageContext: ClaudeMessageJournalContext = {
+  const messageContext: messages.ClaudeMessageJournalContext = {
     sink: deps.sink,
     tools,
     streamedBlocks,
@@ -174,13 +171,14 @@ export function createClaudeJournalTranslator(
     turn.observeStartedSend(event.type === 'message' ? (event.startedSend ?? null) : null)
     const at = (event.type === 'message' ? event.observedAt : undefined) ?? Date.now()
     if (event.type === 'message') {
+      taskAnswers.observe(event.message, at)
       observeClaudeRootCycleFrame(event, { context, turn, deps, turnScope })
       promptCache.observe(event)
       usageLimits.observe(event.message, at, turn.usageLimitAttempt, event.startedSend)
       if (absorbClaudeCommandFrame(messageContext, event.message, at)) {
         return
       }
-      if (journalClaudeStream(messageContext, event.message, at)) {
+      if (messages.journalClaudeStream(messageContext, event.message, at)) {
         return turnActivity.publish(event)
       }
     }
@@ -208,7 +206,7 @@ export function createClaudeJournalTranslator(
       messageContext.assistantFailures.authRetry(event.message, turn.command ? null : turn.id)
       if (
         !prompts.completeElicitation(event.message, at) &&
-        !journalClaudeMessage(
+        !messages.journalClaudeMessage(
           messageContext,
           event.message,
           event.startsTurn === true,
@@ -259,6 +257,7 @@ export function createClaudeJournalTranslator(
     },
     flush,
     taskInvocations,
+    taskAnswers,
     childTaskParent: subagents.parentOf,
     childToolOwner: childQueries.childToolOwner,
     childActivity: childQueries.childActivity,

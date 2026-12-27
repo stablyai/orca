@@ -1,4 +1,4 @@
-import { FolderGit2, Plus, SlidersHorizontal } from 'lucide-react-native'
+import { FolderGit2, Plus, ListFilter } from 'lucide-react-native'
 import { useCallback, useMemo, useState, type ReactElement } from 'react'
 import { View, type RefreshControlProps, type StyleProp, type ViewStyle } from 'react-native'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -241,7 +241,7 @@ export function MobileHomeWorkspaces(props: {
           bottomInset={0}
           grouped
           leading={{
-            icon: SlidersHorizontal,
+            icon: ListFilter,
             accessibilityLabel:
               filterCount === 0
                 ? t('hostScreen.workspaceOptionsSheet.workspaceOptions', 'Workspace options')
