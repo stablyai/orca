@@ -18,10 +18,15 @@ export function workerModelGuidance(
   if (!catalog || catalog.agent !== agent || catalog.unavailable) {
     return command
   }
-  const ids = catalog.models
-    .slice(0, 6)
-    .map((row) => row.id)
-    .filter((id) => id.length <= 80 && normalizeProviderSessionModel(id) === id)
+  const ids: string[] = []
+  for (const { id } of catalog.models) {
+    if (id.length <= 80 && normalizeProviderSessionModel(id) === id) {
+      ids.push(id)
+      if (ids.length === 6) {
+        break
+      }
+    }
+  }
   if (!ids.length) {
     return command
   }
