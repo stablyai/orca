@@ -204,6 +204,11 @@ export function SkillShareDialog({
     })
   }
 
+  const uploadCancelledText = t(
+    'auto.components.skills.SkillShareDialog.publishCancelled',
+    'Upload cancelled. The prepared copy is still available to retry.'
+  )
+
   const publish = async (): Promise<void> => {
     if (!preview) {
       return
@@ -213,7 +218,14 @@ export function SkillShareDialog({
     setError(null)
     try {
       // Its distro may have started since: show it as a new version instead of publishing a second skill.
-      if (installUndecided.current && (await lookUpSkillShareInstall(selectedSkills)).install) {
+      const turnedUp =
+        installUndecided.current && (await lookUpSkillShareInstall(selectedSkills)).install
+      // Main can only cancel an upload that has started.
+      if (cancellationRequested.current) {
+        setError(uploadCancelledText)
+        return
+      }
+      if (turnedUp) {
         keepReleaseNotes.current = true
         setPreparation((count) => count + 1)
         return
@@ -231,10 +243,7 @@ export function SkillShareDialog({
       console.warn('[skills] publish failed:', cause)
       setError(
         cancellationRequested.current
-          ? t(
-              'auto.components.skills.SkillShareDialog.publishCancelled',
-              'Upload cancelled. The prepared copy is still available to retry.'
-            )
+          ? uploadCancelledText
           : (blockedByTeamError(cause) ??
               t(
                 'auto.components.skills.SkillShareDialog.publishFailed',
