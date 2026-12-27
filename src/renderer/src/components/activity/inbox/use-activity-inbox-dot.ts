@@ -1,4 +1,3 @@
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useState, useSyncExternalStore } from 'react'
 import { readRequests } from '@/lib/bot-access-requests'
 import { useAppStore } from '@/store'
@@ -17,7 +16,10 @@ import {
   readActivityInboxBotKeys,
   subscribeToBotsAndSeen
 } from './activity-inbox'
-import { isAbandonedActivityRow } from '../events/activity-gone-workspace'
+import {
+  abandonedActivityRowInputs,
+  isAbandonedActivityRow
+} from '../events/activity-gone-workspace'
 import { useLiveAccessRequests } from './use-live-access-requests'
 import { botsWithItemMarkedUnread } from './activity-inbox-bot-item-marks'
 
@@ -35,10 +37,8 @@ const createAgentAttentionSelector = () =>
       ptyIdsByTabId: AppState['ptyIdsByTabId'],
       // Empty without bots. Only changes when the set of bot-owned workspaces changes.
       botWorkspaceKey: string,
-      // A loaded or changed catalog can prove a workspace gone without a status write.
-      _folderCatalog: AppState['folderWorkspaceCatalogByHost'],
-      _folders: AppState['folderWorkspaces'],
-      _worktreeCatalog: AppState['worktreeCatalogAuthorityByRepoHost']
+      // A workspace can be proven gone without a status write.
+      ..._abandonedRowInputs: unknown[]
     ) =>
       hasActivityInboxAgentAttention(
         {
@@ -47,11 +47,11 @@ const createAgentAttentionSelector = () =>
           acknowledgedAgentsByPaneKey,
           activityClearedAtByPaneKey,
           runtimeAgentOrchestrationByPaneKey,
-          ptyIdsByTabId
+          ptyIdsByTabId,
+          isAbandonedRow: (id, entry) => isAbandonedActivityRow(state, id, entry)
         },
         getAgentStatusEpochNow(state.agentStatusEpoch),
-        botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null,
-        (id, entry) => isAbandonedActivityRow(state, id, entry)
+        botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null
       )
   )
 
@@ -88,10 +88,9 @@ export function readActivityInboxAttention(state: AppState): boolean {
   const bots = enabled ? readBots() : []
   return (
     hasActivityInboxAgentAttention(
-      state,
+      { ...state, isAbandonedRow: (id, entry) => isAbandonedActivityRow(state, id, entry) },
       getAgentStatusEpochNow(state.agentStatusEpoch),
-      bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null,
-      (id, entry) => isAbandonedActivityRow(state, id, entry)
+      bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null
     ) ||
     (enabled &&
       (hasActivityInboxBotAttention(enabled) ||
@@ -123,9 +122,7 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
       state.agentStatusByPaneKey.projection.rowOwnersRevision(),
       state.ptyIdsByTabId,
       botWorkspaceKey,
-      state.folderWorkspaceCatalogByHost,
-      selectFolderWorkspaces(state),
-      state.worktreeCatalogAuthorityByRepoHost
+      ...abandonedActivityRowInputs(state)
     )
   )
   // Never useBots(): it would start a bots.list. The snapshot notifies only when its lists change.

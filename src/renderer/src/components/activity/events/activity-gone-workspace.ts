@@ -12,6 +12,7 @@ import {
 import { findIndexedRepoOwner } from '@/lib/workspace/ownership/repo-owner-index'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
+  selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -98,4 +99,25 @@ export function isAbandonedActivityRow(
       repos: state.repos
     })
   )
+}
+
+/** Everything `isAbandonedActivityRow` reads, for a memo that the status epoch alone would leave stale. */
+export function abandonedActivityRowInputs(state: AppState): readonly unknown[] {
+  return [
+    selectWorktreesByRepo(state),
+    selectDetectedWorktreesByRepo(state),
+    selectFolderWorkspaces(state),
+    state.folderWorkspaceCatalogByHost,
+    state.worktreeCatalogAuthorityByRepoHost,
+    state.repos,
+    state.projectGroups,
+    state.unifiedTabsByWorktree,
+    state.ptyIdsByTabId,
+    state.runtimeAgentOrchestrationByPaneKey,
+    state.runtimeEnvironments,
+    state.sshConnectionStates,
+    state.environmentSshStateEpoch,
+    state.removedRuntimeEnvironmentIds,
+    state.floatingWorkspacePath
+  ]
 }

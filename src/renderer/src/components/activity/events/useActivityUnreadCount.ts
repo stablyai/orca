@@ -1,4 +1,3 @@
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useState } from 'react'
 
 import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
@@ -10,7 +9,7 @@ import type { AgentStatusEntry } from '../../../../../shared/agent-status/contra
 import { freshActivityLiveAgentState, isHistoricalActivityState } from './activity-event-state'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import { useAllBotOthersWorkPaneKeys } from '@/lib/bot-own-work'
-import { isAbandonedActivityRow } from './activity-gone-workspace'
+import { abandonedActivityRowInputs, isAbandonedActivityRow } from './activity-gone-workspace'
 
 type ActivityUnreadCountSource = Pick<
   AppState,
@@ -86,10 +85,8 @@ const createActivityUnreadCountSelector = () =>
       // Closing a tab can drop a pane's row without a status write.
       _rowOwnersRevision: number,
       othersPaneKeys: ReadonlySet<string>,
-      // A loaded or changed catalog can prove a workspace gone without a status write.
-      _folderCatalog: AppState['folderWorkspaceCatalogByHost'],
-      _folders: AppState['folderWorkspaces'],
-      _worktreeCatalog: AppState['worktreeCatalogAuthorityByRepoHost']
+      // A workspace can be proven gone, or its pane stop running, without a status write.
+      ..._abandonedRowInputs: unknown[]
     ) =>
       countActivityUnread({
         agentStatusByPaneKey: state.agentStatusByPaneKey,
@@ -112,9 +109,7 @@ export function useActivityUnreadCount(): number {
       state.activityClearedAtByPaneKey,
       state.agentStatusByPaneKey.projection.rowOwnersRevision(),
       othersPaneKeys,
-      state.folderWorkspaceCatalogByHost,
-      selectFolderWorkspaces(state),
-      state.worktreeCatalogAuthorityByRepoHost
+      ...abandonedActivityRowInputs(state)
     )
   )
 }

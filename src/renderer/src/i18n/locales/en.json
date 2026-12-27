@@ -37007,7 +37007,8 @@
   },
   "activity": {
     "thread": {
-      "workspaceMissing": "Can’t open this: its workspace no longer exists."
+      "workspaceMissing": "Can’t open this: its workspace no longer exists.",
+      "workspaceNotLoaded": "Can’t open this yet: its workspace isn’t loaded."
     }
   }
 }

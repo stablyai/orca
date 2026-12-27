@@ -15,6 +15,7 @@ import { translate } from '@/i18n/i18n'
 import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { jumpToWorktreeFromSidebar } from '@/lib/workspace/activation/worktree-jump-navigation'
 import { useAppStore } from '@/store/index'
+import { activityCatalogConfirmsAbsence } from '../events/activity-gone-workspace'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import {
   getSettingsFocusedExecutionHostId,
@@ -125,11 +126,22 @@ export function createActivityThreadActions({
       })
       if ('refused' in outcome) {
         if (!outcome.refused.failureNotified) {
+          // A host still loading refuses too; only a loaded catalog may say the workspace is gone.
+          const gone = activityCatalogConfirmsAbsence(
+            useAppStore.getState(),
+            thread.worktree.id,
+            executionHostId
+          )
           toast.error(
-            translate(
-              'activity.thread.workspaceMissing',
-              'Can’t open this: its workspace no longer exists.'
-            )
+            gone
+              ? translate(
+                  'activity.thread.workspaceMissing',
+                  'Can’t open this: its workspace no longer exists.'
+                )
+              : translate(
+                  'activity.thread.workspaceNotLoaded',
+                  'Can’t open this yet: its workspace isn’t loaded.'
+                )
           )
         }
         return

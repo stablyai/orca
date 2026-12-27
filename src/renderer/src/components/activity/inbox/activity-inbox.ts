@@ -118,7 +118,10 @@ type AgentAttentionSource = Pick<
   | 'acknowledgedAgentsByPaneKey'
   | 'activityClearedAtByPaneKey'
 > &
-  Partial<Pick<AppState, 'ptyIdsByTabId' | 'runtimeAgentOrchestrationByPaneKey'>>
+  Partial<Pick<AppState, 'ptyIdsByTabId' | 'runtimeAgentOrchestrationByPaneKey'>> & {
+    /** Panes of a deleted workspace, which Activity does not list. */
+    isAbandonedRow?: (worktreeId: string, entry: AgentStatusEntry) => boolean
+  }
 
 /**
  * Whether any agent waits on you or has an outcome you haven't read; stops at the first. `isBotRow` says
@@ -127,8 +130,7 @@ type AgentAttentionSource = Pick<
 export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
-  isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null,
-  isAbandonedRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null
+  isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
   const runtimeOrchestration =
@@ -162,7 +164,7 @@ export function hasActivityInboxAgentAttention(
       (kind === 'ask' ||
         kind === 'failed' ||
         (kind === 'outcome' && !isBotRow?.(worktreeId, entry))) &&
-      !isAbandonedRow?.(worktreeId, entry)
+      !source.isAbandonedRow?.(worktreeId, entry)
     ) {
       return true
     }
