@@ -21,6 +21,7 @@ import type { ConnectorConnectSource } from '../../../../../../shared/connectors
 import { defineMethod, InvalidArgumentError } from '../../../core'
 import { requireTeamSharing } from '../access/caller-gates'
 import { withHostCloudClient } from './bots-slack'
+import { teamsRedeem } from './bots-teams'
 
 function assertConnectSourceAllowed(source: ConnectorConnectSource): void {
   if (source === 'slack') {
@@ -82,6 +83,10 @@ export const BOT_CONNECT_METHODS = [
       assertConnectSourceAllowed(source)
       if (!CONNECTOR_CONNECT_CODE_PATTERN.test(result)) {
         throw new InvalidArgumentError('That is not an Orca connect link.')
+      }
+      if (source === 'teams') {
+        context.runtime.bots.assertEnabled()
+        return redeemConnectorFallback(source, teamsRedeem(context), result)
       }
       return withHostCloudClient(context, (client) =>
         redeemConnectorFallback(source, client, result, keepLogin(source))

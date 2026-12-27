@@ -32,7 +32,8 @@ const SOURCE_LABELS: Record<ConnectorConnectSource, string> = {
   linear: 'Linear',
   github: 'GitHub',
   slack: 'Slack',
-  discord: 'Discord'
+  discord: 'Discord',
+  teams: 'Microsoft Teams'
 }
 
 const EXPIRED: ConnectorConnectError = 'expired'
