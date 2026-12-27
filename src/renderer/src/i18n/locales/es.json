@@ -37396,15 +37396,15 @@
   "wslDriveWorktreeMove": {
     "filesAndMore": "{{names}} y {{more}} más",
     "card": {
-      "text": "{{count}} espacios de trabajo de este proyecto están dentro de {{distro}}, donde Git para Windows no puede usarlos. Orca puede recrearlos en tu unidad de Windows y cambiar este proyecto a Git para Windows. Las carpetas antiguas permanecen en el disco; Orca no elimina nada de ellas.",
+      "text": "{{count}} espacios de trabajo de este proyecto están dentro de {{distro}}, donde Git para Windows no puede usarlos. Orca puede recrearlos en tu unidad de Windows y cambiar este proyecto a Git para Windows. Las carpetas anteriores permanecen en el disco; Orca no elimina nada de ellas.",
       "togetherOnly": "Todos tienen que moverse juntos, y estos aún no pueden:",
       "move": "Mover a Windows…",
       "checkAgain": "Volver a comprobar",
       "distroStopped": "{{distro}} no está en ejecución, así que Orca no puede comprobar los espacios de trabajo de este proyecto que contiene.",
       "distroUnknown": "Orca no puede saber si {{distro}} está en ejecución, así que no comprobó los espacios de trabajo de este proyecto que contiene.",
       "recordsUnreadable": "Orca no pudo leer los registros de worktrees de este repositorio, así que no puede mover nada.",
-      "text_one": "Un espacio de trabajo de este proyecto está dentro de {{distro}}, donde Git para Windows no puede usarlo. Orca puede recrearlo en tu unidad de Windows y cambiar este proyecto a Git para Windows. La carpeta antigua permanece en el disco; Orca no elimina nada de ella.",
-      "text_other": "{{count}} espacios de trabajo de este proyecto están dentro de {{distro}}, donde Git para Windows no puede usarlos. Orca puede recrearlos en tu unidad de Windows y cambiar este proyecto a Git para Windows. Las carpetas antiguas permanecen en el disco; Orca no elimina nada de ellas.",
+      "text_one": "Un espacio de trabajo de este proyecto está dentro de {{distro}}, donde Git para Windows no puede usarlo. Orca puede recrearlo en tu unidad de Windows y cambiar este proyecto a Git para Windows. La carpeta anterior permanece en el disco; Orca no elimina nada de ella.",
+      "text_other": "{{count}} espacios de trabajo de este proyecto están dentro de {{distro}}, donde Git para Windows no puede usarlos. Orca puede recrearlos en tu unidad de Windows y cambiar este proyecto a Git para Windows. Las carpetas anteriores permanecen en el disco; Orca no elimina nada de ellas.",
       "notYet": "Aún no se puede mover:",
       "gitTooOld": "Este proyecto tiene espacios de trabajo dentro de su distro WSL. Para moverlos a tu unidad de Windows, Orca necesita Git para Windows 2.33 o posterior, y este equipo tiene {{version}}. Actualiza Git para Windows y vuelve a comprobar."
     },
@@ -37446,7 +37446,7 @@
       "moved_other": "{{count}} espacios de trabajo están ahora en tu unidad de Windows y este proyecto usa Git para Windows."
     },
     "blocker": {
-      "uncommittedChanges": "Tiene cambios sin commitear. Haz commit o stash primero.",
+      "uncommittedChanges": "Tiene cambios sin confirmar. Haz commit o stash primero.",
       "operationInProgress": "Hay una operación {{operation}} en curso. Termínala o cancélala primero.",
       "hiddenChanges": "Git está configurado para ignorar los cambios en {{path}}, así que Orca no puede saber si cambió.",
       "unsavedCommits": "Su último commit no está en ninguna rama. Crea primero una rama para él.",
@@ -37456,11 +37456,11 @@
       "folderMissing": "Su carpeta ya no existe.",
       "folderUnreadable": "Orca no pudo leer su carpeta.",
       "otherRepo": "Su carpeta pertenece a otro repositorio.",
-      "submodules": "Usa submódulos, que Orca aún no puede mover. Quita este espacio de trabajo para continuar.",
-      "lfs": "Usa Git LFS, que Orca aún no puede mover. Quita este espacio de trabajo para continuar.",
-      "contentFilter": "Usa un filtro de contenido de Git, que Orca aún no puede mover. Quita este espacio de trabajo para continuar.",
-      "sparseCheckout": "Usa checkout disperso, que Orca aún no puede mover. Quita este espacio de trabajo para continuar.",
-      "worktreeConfig": "Tiene su propia configuración de Git, que Orca aún no puede mover. Quita este espacio de trabajo para continuar.",
+      "submodules": "Usa submódulos, que Orca aún no puede mover. Elimina este espacio de trabajo para continuar.",
+      "lfs": "Usa Git LFS, que Orca aún no puede mover. Elimina este espacio de trabajo para continuar.",
+      "contentFilter": "Usa un filtro de contenido de Git, que Orca aún no puede mover. Elimina este espacio de trabajo para continuar.",
+      "sparseCheckout": "Usa sparse checkout, que Orca aún no puede mover. Elimina este espacio de trabajo para continuar.",
+      "worktreeConfig": "Tiene su propia configuración de Git, que Orca aún no puede mover. Elimina este espacio de trabajo para continuar.",
       "nameNotAllowed": "Windows no permite este nombre de archivo: {{path}}.",
       "namesDifferByCase": "Windows no puede conservar ambos: {{first}} y {{second}} solo difieren en mayúsculas y minúsculas.",
       "symlinks": "Git para Windows no puede crear enlaces simbólicos en este equipo: {{path}}.",
@@ -37474,7 +37474,7 @@
     "untitledChat": "Chat sin título",
     "result": {
       "changed": "Algo cambió desde la comprobación, así que no se movió nada.",
-      "agentOpen": "Hay un agente ejecutándose o en espera en uno de estos espacios de trabajo. Ciérralo primero.",
+      "agentOpen": "Hay un agente ejecutándose o en reposo en uno de estos espacios de trabajo. Ciérralo primero.",
       "pauseFailed": "Orca no pudo cerrar los terminales, así que no se movió nada.",
       "savedDataConflict": "Orca tiene datos guardados distintos para la carpeta anterior y la nueva de {{path}}, así que no se movió nada.",
       "movePending": "Un traslado anterior termina cuando se reinicia Orca.",
@@ -37485,7 +37485,7 @@
       "nothingMoved": "No se movió nada.",
       "wentBack": "No se movió ningún espacio de trabajo; el proyecto permanece en Git de WSL.",
       "closeChatsIn": "Cierra primero estos chats en {{folders}}: {{names}}.",
-      "agentOpenIn": "Hay un agente ejecutándose o en espera en {{folders}}. Ciérralo primero."
+      "agentOpenIn": "Hay un agente ejecutándose o en reposo en {{folders}}. Ciérralo primero."
     },
     "left": {
       "branch": "Orca deshizo el traslado, pero no pudo devolver {{branch}} a {{path}} porque una carpeta cambió mientras tanto. El proyecto permanece en Git de WSL.",
