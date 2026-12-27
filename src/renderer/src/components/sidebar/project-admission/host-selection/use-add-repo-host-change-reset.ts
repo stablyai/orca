@@ -43,6 +43,10 @@ export function useAddRepoHostChangeReset({
     if (previousSelectedHostIdRef.current === selectedHostId) {
       return
     }
+    // The chosen host dropped out: what was entered for it stays, and is still there when it returns.
+    if (selectedHostId === null && !requestedChanged) {
+      return
+    }
     // Clear host-scoped paths and pending defaults before switching targets can submit them.
     previousSelectedHostIdRef.current = selectedHostId
     onResetHostScopedState({ settled: !requestedChanged })
