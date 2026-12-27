@@ -4,12 +4,18 @@ import { redactString } from '#shared/observability/redactor'
 
 const URL_USERINFO = /(:\/\/)[^/@\s]+@/g
 
-function redactedArg(arg: string, flag = ''): string {
-  if (flag === '--header' || flag === '-H') {
-    return arg.replace(/:[\s\S]*/, ': [redacted]')
+/** The flag an argument carries with its value: `--flag=value`, or `-HName: value`. */
+const INLINE_FLAG = /^(?:-H(?=[^=:\s]+:)|-[^=:\s]+=)/
+
+function redactedArg(arg: string, previous = ''): string {
+  const inline = INLINE_FLAG.exec(arg)?.[0] ?? ''
+  const flag = inline ? inline.replace('=', '') : arg.startsWith('-') ? '' : previous
+  const value = arg.slice(inline.length)
+  if ((flag === '--header' || flag === '-H') && value.includes(':')) {
+    return `${inline}${value.replace(/:[\s\S]*/, ': [redacted]')}`
   }
-  if (flag.startsWith('-') && isCredentialName(flag) && !arg.startsWith('-')) {
-    return '[redacted]'
+  if (/^-[^=]+$/.test(flag) && isCredentialName(flag)) {
+    return `${inline}[redacted]`
   }
   return redactString(arg).replace(URL_USERINFO, '$1[redacted]@')
 }

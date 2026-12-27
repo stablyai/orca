@@ -110,7 +110,11 @@ describe("a bot's tools file", () => {
     )
     for (const arg of [
       '--token=made-up',
-      '--header=Authorization: Bearer made-up',
+      '--token=two made-up',
+      '--header=Authorization: ApiKey made-up',
+      '--header=X-Custom: made-up',
+      '-H=X-Custom: made-up',
+      '-HX-Custom: made-up',
       'https://acme.test/mcp?token=made-up',
       'postgres://user:made-up@db.test/app'
     ]) {
