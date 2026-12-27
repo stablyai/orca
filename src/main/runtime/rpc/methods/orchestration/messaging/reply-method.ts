@@ -82,10 +82,18 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     const { original } = access
     const answerWithHold = <T>(
       receipt: T,
-      question: { message_id: string; dispatch_id: string },
+      question: { message_id: string; dispatch_id: string; run_id: string },
       duplicate: boolean,
       continuesWorker = false
     ) => {
+      if (db.federatedDispatches.getFederatedDispatch(question.dispatch_id)) {
+        return recordReceiptBeforeNudge(
+          recordMutationReceipt,
+          receipt,
+          () => runtime.ensureOrchestrationFederationRelay(question.run_id),
+          { kind: 'federation', runId: question.run_id }
+        )
+      }
       const recorded = recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () => {
         const taken = deliverQuestionAnswer(runtime, question)
         if (continuesWorker) {
@@ -138,20 +146,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         ),
         body: params.body
       })
-      const federated = db.federatedDispatches.getFederatedDispatch(question.dispatch_id)
       const receipt = withAnswerNext({
         message: exposeMessage(answered.message),
         question: answered.question,
         duplicate: answered.duplicate
       })
-      if (federated) {
-        return recordReceiptBeforeNudge(
-          recordMutationReceipt,
-          receipt,
-          () => runtime.ensureOrchestrationFederationRelay(run.id),
-          { kind: 'federation', runId: run.id }
-        )
-      }
       return answerWithHold(receipt, question, answered.duplicate, answered.continuesWorker)
     }
 
