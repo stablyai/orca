@@ -27,6 +27,12 @@ export function heldChatSentNext(
     return botRequestSentNext(record, questionLinked)
   }
   const bot = record.toBotName
+  if (record.group) {
+    const waits = `${bot} reached its usage limit in this group. This is queued and has not started. If it still waits once quota is available, the asker can mention ${bot} in the group.`
+    return record.purpose === 'status'
+      ? `${waits} Nothing comes back.`
+      : `${waits} Tell the asker it is waiting.`
+  }
   const chat = held.home ? 'Home chat' : `chat ${held.chat}`
   const waits = `${bot}'s ${chat} stopped at its usage limit, so this is queued there and has not started. If it still waits once the workspace is awake and quota is available, ${bot}'s owner may need to continue the chat.`
   return record.purpose === 'status'

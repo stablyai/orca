@@ -307,7 +307,9 @@ async function admitBotRequestMail(
     })
   }
   if (groupScope) {
-    return admit(sessionAddress(groupScope.target.sessionId)).receipt
+    const { sessionId } = groupScope.target
+    const held = await failureHeldChat(runtime, sessionId, false)
+    return admit(sessionAddress(sessionId), false, held).receipt
   }
   // Whoever the sending turn acts for, the request lands where it was addressed; its record says who asked.
   if (receiving.newChat) {
