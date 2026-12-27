@@ -6,7 +6,6 @@ import type {
 } from '../../../shared/workspace-layout/terminal-surfaces/terminal-tab-close'
 import { addFanoutListener, addFanoutListeners } from '../../runtime/events/event-listener-fanout'
 import {
-  addRendererReplyListener,
   isFanoutEventSource,
   isSameRendererSender,
   type RendererRelayWindow,
@@ -64,9 +63,7 @@ export async function requestTerminalTabCloseFromRenderer(
         finish()
       }
     }
-    releaseListeners.push(
-      addRendererReplyListener(replySource, 'ui:terminalTabCloseResponse', onResponse)
-    )
+    releaseListeners.push(addFanoutListener(replySource, 'ui:terminalTabCloseResponse', onResponse))
     // Lean test windows may lack event methods.
     if (isFanoutEventSource(mainWindow)) {
       releaseListeners.push(addFanoutListener(mainWindow, 'closed', onRendererUnavailable))

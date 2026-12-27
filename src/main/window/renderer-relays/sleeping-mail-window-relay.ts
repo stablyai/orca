@@ -1,8 +1,8 @@
 import type { SleepingAgentWakeRequest } from '../../../shared/workspace/lifecycle/workspace-sleep'
 import type { AgentResume } from '../../runtime/agent-session/lifecycle/agent-resume-contract'
+import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import { requestRendererReply } from './renderer-reply-request'
 import {
-  addRendererReplyListener,
   isSameRendererSender,
   type RendererRelayWindow,
   type RendererReplyEvent,
@@ -53,19 +53,19 @@ export function registerSleepingMailAvailability(
     isSameRendererSender(event.sender, window.webContents) &&
     (!('mainFrame' in window.webContents) || event.senderFrame === window.webContents.mainFrame)
 
-  const releaseSnapshot = addRendererReplyListener(
+  const releaseSnapshot = addFanoutListener(
     replySource,
     'ui:sleepingMailSnapshot',
-    (event) => {
+    (event: RendererReplyEvent) => {
       if (matchesWindowMainFrame(event)) {
         resume.resendSleepingMailWorktrees()
       }
     }
   )
-  const releaseAvailability = addRendererReplyListener(
+  const releaseAvailability = addFanoutListener(
     replySource,
     'ui:sleepingMailAvailability',
-    (event, paneKey: unknown, environmentId: unknown) => {
+    (event: RendererReplyEvent, paneKey: unknown, environmentId: unknown) => {
       if (matchesWindowMainFrame(event) && (paneKey === undefined || typeof paneKey === 'string')) {
         // No pane key: a runtime environment became available, so only its failed or tracked wakes retry.
         const named = typeof environmentId === 'string' && environmentId

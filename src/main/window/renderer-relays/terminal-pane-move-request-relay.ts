@@ -8,7 +8,6 @@ import type {
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
 import {
-  addRendererReplyListener,
   isFanoutEventSource,
   isSameRendererSender,
   type RendererRelayWindow,
@@ -101,7 +100,7 @@ export function requestTerminalPaneMoveFromRenderer(
     releaseListeners.push(
       lifetime.dispose,
       () => lifetime.signal.removeEventListener('abort', onRendererUnavailable),
-      addRendererReplyListener(replySource, 'ui:terminalPaneMoveToNewTabReply', onReply)
+      addFanoutListener(replySource, 'ui:terminalPaneMoveToNewTabReply', onReply)
     )
     if (isFanoutEventSource(mainWindow)) {
       releaseListeners.push(addFanoutListener(mainWindow, 'closed', onRendererUnavailable))

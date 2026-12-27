@@ -7,8 +7,8 @@ import type {
   AgentLaunchTabPublishRequest
 } from '../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { RuntimeNotifier } from '../../runtime/client/events/runtime-notifier-contract'
+import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import {
-  addRendererReplyListener,
   isSameRendererSender,
   type RendererRelayWindow,
   type RendererReplyEvent,
@@ -53,11 +53,7 @@ export function requestAgentLaunchTabPublishFromRenderer(
       }
       finish(null, { tabId: reply.tabId, created: reply.created, placement: reply.placement })
     }
-    const releaseReply = addRendererReplyListener(
-      replySource,
-      'agentLaunch:tabPublishReply',
-      onReply
-    )
+    const releaseReply = addFanoutListener(replySource, 'agentLaunch:tabPublishReply', onReply)
     webContents.send('ui:publishAgentLaunchTab', { ...request, requestId })
   })
 }

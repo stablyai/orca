@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
 import {
-  addRendererReplyListener,
   isFanoutEventSource,
   isSameRendererSender,
   type RendererRelayWindow,
@@ -32,13 +31,17 @@ function routeReply(
     const routes = new Map<string, ReplyHandler>()
     entry = {
       routes,
-      release: addRendererReplyListener(replySource, channel, (event, reply: unknown) => {
-        const id =
-          reply && typeof reply === 'object' && 'requestId' in reply ? reply.requestId : undefined
-        if (typeof id === 'string') {
-          routes.get(id)?.(event, reply)
+      release: addFanoutListener(
+        replySource,
+        channel,
+        (event: RendererReplyEvent, reply: unknown) => {
+          const id =
+            reply && typeof reply === 'object' && 'requestId' in reply ? reply.requestId : undefined
+          if (typeof id === 'string') {
+            routes.get(id)?.(event, reply)
+          }
         }
-      })
+      )
     }
     byChannel.set(channel, entry)
   }

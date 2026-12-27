@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto'
 import type { RuntimeNotifier } from '../../runtime/client/events/runtime-notifier-contract'
 import type { TerminalTabCreateReply } from '../../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
 import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
+import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import {
   resolveRevealTargetWindow,
   type ResolveRevealTargetWindowArgs
 } from '../workspace-window-owner'
 import {
-  addRendererReplyListener,
   isSameRendererSender,
   type RendererReplyEvent,
   type RendererReplySource
@@ -81,7 +81,7 @@ export function revealTerminalSessionInHoldingWindow(args: {
         ...(reply.identity ? { identity: reply.identity } : {})
       })
     }
-    const releaseReply = addRendererReplyListener(replySource, 'terminal:tabCreateReply', handler)
+    const releaseReply = addFanoutListener(replySource, 'terminal:tabCreateReply', handler)
     const sent = sendToWindow(targetWindow, 'ui:createTerminal', {
       requestId,
       worktreeId,
