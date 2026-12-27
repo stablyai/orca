@@ -1,0 +1,39 @@
+# SCRATCH, never merged: server memory with chats loaded, outside the frozen study
+name: scratch bun mac chat memory
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-chatmem]
+permissions:
+  contents: read
+  actions: read
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  chats:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with:
+          name: clean-${{ runner.arch }}
+          path: ${{ runner.temp }}
+          run-id: 52037772350
+          github-token: ${{ github.token }}
+      - run: |
+          set -euo pipefail
+          zstd -dc "$RUNNER_TEMP/clean.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/clean.tar.zst"; cat ~/lab/COMMIT ~/lab/SHA256
+          bash lab/perf/slots.sh "$(node -p process.arch)" "$HOME/lab"; sysctl -n machdep.cpu.brand_string hw.memsize; sw_vers
+          node_modules/.bin/esbuild lab/chat/params-entry.ts --bundle --platform=node --format=cjs --outfile="$HOME/lab/params.cjs" --log-level=error
+          cp lab/chat/chatmem.mjs lab/chat/kiro-cli ~/lab/; cd ~/lab && node chatmem.mjs 600
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: chatmem-${{ matrix.os }}
+          path: ~/lab/chatmem.jsonl
+          retention-days: 30
