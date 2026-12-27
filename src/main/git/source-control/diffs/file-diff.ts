@@ -35,10 +35,10 @@ import {
   readGitlinkOidFromIndex,
   readGitlinkOidFromTree,
   readWorkingSubmoduleHead,
-  readWorkingSubmoduleHeadAtRoot,
   subprojectCommitText
 } from '../submodules/submodule-gitlink-oid'
 import { buildSubmoduleInnerDiff, buildSubmodulePointerDiff } from '../submodules/submodule-diff'
+import { getRepoRelativePrefix } from '../mutations/intent-to-add-discard'
 
 type FileDiffOptions = GitDiffReadOptions & { oldPath?: string }
 
@@ -234,7 +234,7 @@ async function submoduleCommitRange(
   // A staged child row compares its own HEAD and index, even if the parent also staged a pointer.
   if (staged && options.stagedInSubmodule) {
     // A deinitialized directory lets Git silently discover the enclosing repository.
-    if (!(await readWorkingSubmoduleHeadAtRoot(submoduleWorktreePath, options))) {
+    if (await getRepoRelativePrefix(submoduleWorktreePath, options)) {
       throw new Error('The submodule is no longer checked out.')
     }
     return null
