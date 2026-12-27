@@ -30,7 +30,7 @@ import { gitWithDanglingCheckpointRefRecovery } from './dangling-checkpoint-ref-
 // Listing the branches of a very large repo passes the default 10 MB.
 const BRANCH_LIST_MAX_BUFFER = 64 * 1024 * 1024
 // Windows limits a command line to 32 KB.
-const MAX_NAMED_SERVER_BRANCHES = 100
+const MAX_NAMED_BRANCHES_LENGTH = 8_000
 
 type RemoteBranch = Pick<GitPushTarget, 'remoteName' | 'branchName'>
 
@@ -292,16 +292,12 @@ async function pruneUnmappedBranches(
   if (names.length === 0) {
     return
   }
-  const wanted = current ? [current.branchName, ...names] : names
-  const listed = wanted.length <= MAX_NAMED_SERVER_BRANCHES ? wanted : []
+  const wanted = (current ? [current.branchName, ...names] : names).map(
+    (name) => `refs/heads/${name}`
+  )
+  const listed = wanted.join(' ').length <= MAX_NAMED_BRANCHES_LENGTH ? wanted : []
   const { stdout } = await gitExecFileAsync(
-    [
-      'ls-remote',
-      '--heads',
-      '--end-of-options',
-      remoteName,
-      ...listed.map((name) => `refs/heads/${name}`)
-    ],
+    ['ls-remote', '--heads', '--end-of-options', remoteName, ...listed],
     { ...execOptions, maxBuffer: BRANCH_LIST_MAX_BUFFER }
   )
   const onServer = new Set(stdout.split(/\r?\n/).map((line) => line.split('\t')[1]))
