@@ -255,7 +255,7 @@ const ORCA_CLI_MARKDOWN = [
   "| Items waiting for the owner | `ORCA bot item list --bot <name> --status needs-you` |",
   "| One item or its new events | `ORCA bot item show <n>` or add `--after <eventId>` |",
   "| A workspace by name | `ORCA worktree show --worktree name:<name>` |",
-  "| A workspace for a PR or issue | `ORCA reference find <url>` |",
+  "| Workspace linked to PR or issue | `ORCA reference find <url>` |",
   "| A worker's recent output | `ORCA orchestration worker-read --dispatch <id> --limit 3` |",
   "",
   "## Hand off work",
