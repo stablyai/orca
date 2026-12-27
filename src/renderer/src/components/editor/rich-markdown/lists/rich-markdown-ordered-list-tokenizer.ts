@@ -1,6 +1,14 @@
 import type { MarkdownLexerConfiguration, MarkdownToken } from '@tiptap/core'
-import { dedentOrderedItemBlock } from './rich-markdown-ordered-item-dedent'
 import {
+  closesFence,
+  cutColumns,
+  dedentOrderedItemBlock,
+  FENCE_OPENER,
+  LIST_ITEM_MARKERS
+} from './rich-markdown-ordered-item-dedent'
+import {
+  expandColumns,
+  getItemContentIndent,
   interruptsLazyContinuation,
   isListBlockContentLine,
   listCodeFence,
@@ -9,173 +17,46 @@ import {
   ORDERED_LIST_MARKER_PATTERN
 } from './rich-markdown-ordered-list-lines'
 
-type OrderedItemSegment =
-  | { kind: 'lines'; lines: string[] }
-  | { kind: 'list'; items: OrderedItem[] }
+/** An item's own lines, then the ordered list nested below them. */
+type ItemSegment = { lineIndex: number; lines: string[]; nested: OrderedItem[] }
 
 type OrderedItem = {
   indent: number
-  contentColumn: number
   number: number
-  markerLine: string
-  fenceOnMarkerLine: boolean
-  segments: OrderedItemSegment[]
-  sawBlank: boolean
-  inParagraph: boolean
-  openBullets: number[]
+  contentColumn: number
+  segments: ItemSegment[]
+  /** Text the next line may lazily continue; empty after a blank line, fence or nested list. */
+  lastText: string
+  bulletColumns: number[]
   fence: { marker: string; indent: number } | null
 }
 
 const orderedListStart = new RegExp(`^\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)]\\s`)
-const orderedPrefix = new RegExp(`^([ \\t]*(?:${ORDERED_LIST_MARKER_PATTERN})[.)])([ \\t]*)`)
-const bulletPrefix = /^([ \t]*[-+*])([ \t]+)/
-const listItemMarkers = /^[ \t]*(?:[-+*]|\d+[.)])[ \t]+/
-const fenceOpener = /^[ \t]*(`{3,}(?=[^`]*$)|~{3,})/
+const bulletMarker = /^([ \t]*[-+*])([ \t]+)/
 
-function columnWidth(text: string): number {
-  let width = 0
-  for (let i = 0; i < text.length; i += 1) {
-    width += text[i] === '\t' ? 4 - (width % 4) : 1
-  }
-  return width
+function startsBlock(line: string): boolean {
+  return isListBlockContentLine(line) || listThematicBreak.test(line.trimStart())
 }
 
-function lineIndent(line: string): number {
-  let width = 0
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i]
-    if (ch === ' ') {
-      width += 1
-    } else if (ch === '\t') {
-      width += 4 - (width % 4)
-    } else {
-      break
-    }
-  }
-  return width
+function isLazyContinuation(previousText: string, line: string): boolean {
+  const paragraph = previousText.replace(/^[\s>]+/, '')
+  return paragraph !== '' && !startsBlock(paragraph) && !startsBlock(line)
 }
 
-// CommonMark: a marker followed by more than 4 spaces starts indented code at markerEnd + 1.
-function contentColumnFromParts(markerPart: string, spacePart: string): number {
-  const markerEnd = columnWidth(markerPart)
-  const full = columnWidth(markerPart + spacePart)
-  return full - markerEnd > 4 ? markerEnd + 1 : full
-}
-
-function matchBulletPrefix(
-  line: string
-): { contentColumn: number; rawContentColumn: number; markerEnd: number } | null {
-  const match = bulletPrefix.exec(line)
-  if (!match || listThematicBreak.test(line.trimStart())) {
-    return null
-  }
-  return {
-    contentColumn: contentColumnFromParts(match[1], match[2]),
-    rawContentColumn: columnWidth(match[1] + match[2]),
-    markerEnd: match[0].length
-  }
-}
-
-function closesFence(line: string, marker: string): boolean {
-  const text = line.trim()
-  return text.length >= marker.length && text === marker[0].repeat(text.length)
-}
-
-// A paragraph line, including one inside one or more blockquotes, may be lazily continued.
-function isParagraphLine(line: string): boolean {
-  let rest = line.trimStart()
-  while (rest.startsWith('>')) {
-    rest = rest.slice(1).trimStart()
-  }
-  return rest !== '' && !isListBlockContentLine(rest) && !listThematicBreak.test(rest)
-}
-
-function pushLineToSegment(item: OrderedItem, line: string): void {
-  const last = item.segments.at(-1)
-  if (last?.kind === 'lines') {
-    last.lines.push(line)
+function appendLine(item: OrderedItem, line: string, lineIndex: number): void {
+  const segment = item.segments.at(-1)
+  if (segment?.nested.length === 0) {
+    segment.lines.push(line)
   } else {
-    item.segments.push({ kind: 'lines', lines: [line] })
+    item.segments.push({ lineIndex, lines: [line], nested: [] })
   }
 }
 
-function updateItemFence(item: OrderedItem, line: string, indent: number): boolean {
-  if (!item.fence) {
-    return false
-  }
-  if (listItemMarkers.test(line) && indent < item.fence.indent) {
-    item.fence = null
-    return false
-  }
-  if (indent - item.fence.indent < 4 && closesFence(line, item.fence.marker)) {
-    item.fence = null
-  }
-  return true
-}
-
-function createOrderedItem(
-  line: string,
-  indent: number,
-  prefix: string,
-  number: number,
-  content: string
-): OrderedItem {
-  const markerMatch = orderedPrefix.exec(prefix)
-  const contentColumn = markerMatch
-    ? contentColumnFromParts(markerMatch[1], markerMatch[2])
-    : columnWidth(prefix)
-  const rawContentColumn = columnWidth(prefix)
-  const fenceOnMarkerLine = listCodeFence.test(content)
-  const opener =
-    fenceOnMarkerLine && rawContentColumn - contentColumn < 4
-      ? fenceOpener.exec(content)?.[1]
-      : undefined
-  // A fence on the marker line is block content at its own column.
-  const initialLines = fenceOnMarkerLine ? ['', prefix.replace(/[^\t]/g, ' ') + content] : [content]
-  return {
-    indent,
-    contentColumn,
-    number,
-    markerLine: line,
-    fenceOnMarkerLine,
-    segments: [{ kind: 'lines', lines: initialLines }],
-    sawBlank: false,
-    inParagraph: !fenceOnMarkerLine && isParagraphLine(content),
-    openBullets: [],
-    fence: opener ? { marker: opener, indent: rawContentColumn } : null
-  }
-}
-
-function appendContentLine(item: OrderedItem, line: string, indent: number): void {
-  const trimmed = line.trimStart()
-  const bullet = matchBulletPrefix(line)
-  const isBlockStart = isListBlockContentLine(line) || listThematicBreak.test(trimmed)
-
-  while (
-    item.openBullets.length > 0 &&
-    indent < item.openBullets.at(-1)! &&
-    (bullet !== null || item.sawBlank || isBlockStart || !item.inParagraph)
-  ) {
-    item.openBullets.pop()
-  }
-
-  const containerColumn = item.openBullets.at(-1) ?? item.contentColumn
-  if (bullet !== null) {
-    item.openBullets.push(bullet.contentColumn)
-  }
-  const openerSource = bullet !== null ? line.slice(bullet.markerEnd) : line
-  const openerIndent = bullet !== null ? bullet.rawContentColumn : indent
-  const openerContainer = bullet !== null ? bullet.contentColumn : containerColumn
-  const opener = fenceOpener.exec(openerSource)?.[1]
-  if (opener && openerIndent - openerContainer < 4) {
-    item.fence = { marker: opener, indent: openerIndent }
-    item.inParagraph = false
-  } else {
-    item.inParagraph = isParagraphLine(openerSource)
-  }
-
-  item.sawBlank = false
-  pushLineToSegment(item, line)
+/** Record the text after a line's marker as an open fence or as text that may continue. */
+function openText(item: OrderedItem, text: string, column: number, containerColumn: number): void {
+  const marker = column - containerColumn < 4 ? FENCE_OPENER.exec(text)?.[1] : undefined
+  item.fence = marker ? { marker, indent: column } : null
+  item.lastText = marker ? '' : text
 }
 
 /** Splitting all remaining source for every list is quadratic in large files. A list always stops
@@ -203,89 +84,95 @@ function boundOrderedListSource(src: string): string {
   return src
 }
 
-/** Group lines by CommonMark indentation ownership, keeping ordered items inside open bullets. */
-function collectOrderedItems(source: string): OrderedItem[] {
+/** Give each line to the item whose content column it reaches. Items inside an open bullet stay
+ *  text here: Marked's bullet tokenizer reads them. */
+function collectOrderedItems(lines: string[]): OrderedItem[] {
   const rootItems: OrderedItem[] = []
-  const stack: { item: OrderedItem; listBase: number }[] = []
+  const open: { item: OrderedItem; siblings: OrderedItem[] }[] = []
 
-  for (const line of source.split('\n')) {
-    const top = stack.at(-1)?.item
-    if (line.trim() === '') {
-      if (top) {
-        if (!top.fence) {
-          top.sawBlank = true
-          top.inParagraph = false
+  for (const [lineIndex, line] of lines.entries()) {
+    let owner = open.at(-1)?.item
+    if (owner && line.trim() === '') {
+      owner.lastText = ''
+      appendLine(owner, line, lineIndex)
+      continue
+    }
+    const { width: indent, rest: text } = cutColumns(line)
+    if (owner?.fence) {
+      if (indent >= owner.fence.indent || !LIST_ITEM_MARKERS.test(line)) {
+        if (indent - owner.fence.indent < 4 && closesFence(line, owner.fence.marker)) {
+          owner.fence = null
         }
-        pushLineToSegment(top, line)
+        appendLine(owner, line, lineIndex)
+        continue
       }
+      owner.fence = null
+    }
+
+    const match =
+      indent >= (owner?.bulletColumns[0] ?? Infinity) ? null : matchOrderedListItem(line)
+    if (match) {
+      const { number, prefix, content } = match
+      // Shallower items stay siblings, as in right-aligned numbers (ueberdosis/tiptap#8445).
+      let frame = open.at(-1)
+      while (frame && match.indent <= frame.siblings[0].indent) {
+        open.pop()
+        frame = open.at(-1)
+      }
+      const parent = frame?.item
+      if (parent) {
+        parent.bulletColumns = []
+        parent.lastText = ''
+      }
+      const marker = prefix.trimEnd()
+      const item: OrderedItem = {
+        indent: match.indent,
+        number,
+        contentColumn: getItemContentIndent(marker, prefix.slice(marker.length)),
+        // A fence on the marker line is block content at its own column.
+        segments: [
+          {
+            lineIndex,
+            lines: listCodeFence.test(content)
+              ? ['', prefix.replace(/[^\t]/g, ' ') + content]
+              : [content],
+            nested: []
+          }
+        ],
+        lastText: '',
+        bulletColumns: [],
+        fence: null
+      }
+      openText(item, content, expandColumns(prefix), item.contentColumn)
+      const siblings = parent?.segments.at(-1)?.nested ?? rootItems
+      siblings.push(item)
+      open.push({ item, siblings })
+      continue
+    }
+    if (!owner) {
       continue
     }
 
-    const indent = lineIndent(line)
-    if (top?.fence && updateItemFence(top, line, indent)) {
-      top.sawBlank = false
-      top.inParagraph = false
-      pushLineToSegment(top, line)
-      continue
-    }
-
-    const match = matchOrderedListItem(line)
-    const insideBullet =
-      top !== undefined && top.openBullets.length > 0 && indent >= top.openBullets[0]
-
-    if (match && !insideBullet) {
-      // Match upstream's character indent for ordered sibling/nesting checks (mixed tabs/spaces, 2-space nesting).
-      const newItem = createOrderedItem(
-        line,
-        match.indent,
-        match.prefix,
-        match.number,
-        match.content
-      )
-      // Shallower items stay siblings at each list level, as in right-aligned numbers (ueberdosis/tiptap#8445).
-      while (stack.length > 0 && match.indent <= stack.at(-1)!.listBase) {
-        stack.pop()
+    const innermostColumn = owner.bulletColumns.at(-1) ?? owner.contentColumn
+    if (indent < innermostColumn && !isLazyContinuation(owner.lastText, line)) {
+      while (open.length > 1 && indent < owner.contentColumn) {
+        open.pop()
+        owner = open.at(-1)?.item ?? owner
       }
-      const parentFrame = stack.at(-1)
-      if (!parentFrame) {
-        rootItems.push(newItem)
-        stack.push({ item: newItem, listBase: rootItems[0].indent })
-      } else {
-        const parent = parentFrame.item
-        parent.openBullets.length = 0
-        parent.sawBlank = false
-        parent.inParagraph = false
-        const last = parent.segments.at(-1)
-        if (last?.kind === 'list') {
-          last.items.push(newItem)
-          stack.push({ item: newItem, listBase: last.items[0].indent })
-        } else {
-          parent.segments.push({ kind: 'list', items: [newItem] })
-          stack.push({ item: newItem, listBase: newItem.indent })
-        }
-      }
-      continue
+      owner.bulletColumns = owner.bulletColumns.filter((column) => column <= indent)
     }
-
-    if (!top) {
-      continue
+    const bullet = listThematicBreak.test(text) ? null : bulletMarker.exec(line)
+    if (bullet) {
+      owner.bulletColumns.push(getItemContentIndent(bullet[1], bullet[2]))
     }
-
-    const trimmed = line.trimStart()
-    const isBlockStart = isListBlockContentLine(line) || listThematicBreak.test(trimmed)
-    while (stack.length > 1) {
-      const current = stack.at(-1)!.item
-      if (indent >= current.contentColumn) {
-        break
-      }
-      if (!current.sawBlank && current.inParagraph && !isBlockStart) {
-        break
-      }
-      stack.pop()
-    }
-    appendContentLine(stack.at(-1)!.item, line, indent)
+    openText(
+      owner,
+      bullet ? line.slice(bullet[0].length) : text,
+      bullet ? expandColumns(bullet[0]) : indent,
+      owner.bulletColumns.at(-1) ?? owner.contentColumn
+    )
+    appendLine(owner, line, lineIndex)
   }
-
   return rootItems
 }
 
@@ -311,46 +198,34 @@ function tokenizeItemContent(
 
 function buildOrderedListToken(
   items: OrderedItem[],
+  lines: string[],
+  endLine: number,
   lexer: MarkdownLexerConfiguration
 ): MarkdownToken {
-  const [{ number: start }] = items
-  const itemTokens: MarkdownToken[] = []
-  const listRawParts: string[] = []
-  for (const item of items) {
-    const tokens: MarkdownToken[] = []
-    const rawParts = [item.markerLine]
-    const firstSkip = item.fenceOnMarkerLine ? 2 : 1
-    for (let i = 0; i < item.segments.length; i += 1) {
-      const segment = item.segments[i]
-      if (segment.kind === 'lines') {
-        const startLine = i === 0 ? firstSkip : 0
-        for (let j = startLine; j < segment.lines.length; j += 1) {
-          rawParts.push(segment.lines[j])
-        }
-        if (i === 0) {
-          tokens.push(...tokenizeItemContent(segment.lines, lexer))
-        } else {
-          const blocks = dedentOrderedItemBlock(segment.lines)
-          if (blocks) {
-            tokens.push(...lexer.blockTokens(blocks))
-          }
-        }
-      } else {
-        const nestedList = buildOrderedListToken(segment.items, lexer)
-        rawParts.push(nestedList.raw ?? '')
-        tokens.push(nestedList)
-      }
-    }
-    const raw = rawParts.join('\n')
-    listRawParts.push(raw)
-    itemTokens.push({ type: 'list_item', raw, tokens })
-  }
+  const [{ number: start, segments }] = items
   return {
     type: 'list',
     ordered: true,
     start,
-    items: itemTokens,
-    raw: listRawParts.join('\n')
+    items: items.map((item, index) => {
+      const itemEnd = items[index + 1]?.segments[0].lineIndex ?? endLine
+      return {
+        type: 'list_item',
+        raw: lines.slice(item.segments[0].lineIndex, itemEnd).join('\n'),
+        tokens: item.segments.flatMap((segment, segmentIndex) => {
+          const tokens =
+            segmentIndex === 0
+              ? tokenizeItemContent(segment.lines, lexer)
+              : lexer.blockTokens(dedentOrderedItemBlock(segment.lines))
+          if (segment.nested.length > 0) {
+            const nestedEnd = item.segments[segmentIndex + 1]?.lineIndex ?? itemEnd
+            tokens.push(buildOrderedListToken(segment.nested, lines, nestedEnd, lexer))
+          }
+          return tokens
+        })
+      }
+    }),
+    raw: lines.slice(segments[0].lineIndex, endLine).join('\n')
   }
 }
 
@@ -368,5 +243,6 @@ export function tokenizeRichMarkdownOrderedList(
   if (!matchOrderedListItem(firstLineEnd === -1 ? src : src.slice(0, firstLineEnd))) {
     return undefined
   }
-  return buildOrderedListToken(collectOrderedItems(boundOrderedListSource(src)), lexer)
+  const lines = boundOrderedListSource(src).split('\n')
+  return buildOrderedListToken(collectOrderedItems(lines), lines, lines.length, lexer)
 }
