@@ -32372,6 +32372,15 @@
       "handOver": "Transmettre",
       "menu": "Transmettre à un bot…"
     },
+    "sendTask": {
+      "menu": "Envoyer à un bot…",
+      "title": "Envoyer à un bot dans un nouveau chat",
+      "note": "Que doit-il faire ?",
+      "send": "Envoyer",
+      "moreWorkspaceActions": "Plus d’actions pour l’espace de travail",
+      "notSent": "Impossible d’envoyer cela à {{bot}}. Réessayez.",
+      "unavailable": "{{bot}} ne peut pas s’en charger maintenant. Choisissez un autre bot."
+    },
     "palette": {
       "description": "Rechercher bots, chats, terminaux, espaces de travail, tâches, paramètres et actions",
       "scopedPlaceholder": "Rechercher des bots...",
@@ -34299,7 +34308,6 @@
       "whoAnswers": "Qui répond par défaut",
       "peerAsked": "{{from}} a sollicité {{to}}",
       "peerTold": "{{from}} a informé {{to}}",
-      "peerFollowedUp": "{{bot}} a relancé",
       "handoffsPaused": "En pause après {{count}} transferts. Répondez pour continuer.",
       "peerReplyRead": "{{reader}} a lu la réponse de {{peer}}",
       "deleteTitle": "Supprimer {{name}} ?",

@@ -52,6 +52,9 @@ function slotIndexById(slots: readonly NativeChatTranscriptSlot[]): Map<string, 
       for (const [member, row] of (slot.workRun ?? []).entries()) {
         index.set(row.id, { at, inRun: true, member })
       }
+      for (const id of slot.imageViewIds ?? []) {
+        index.set(id, { at: -1, inRun: false })
+      }
     }
     slotIndexes.set(slots, index)
   }

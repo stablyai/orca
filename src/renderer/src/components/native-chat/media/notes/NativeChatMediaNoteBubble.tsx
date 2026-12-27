@@ -3,54 +3,38 @@ import { Check, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import {
-  nativeChatNoteBubblePlace,
-  type NativeChatMediaView
-} from './native-chat-media-note-bubble-place'
-import { nativeChatMediaViewerFit } from './native-chat-media-viewer-insets'
+import { placeNativeChatNoteBox } from './native-chat-media-note-bubble-place'
 import { NATIVE_CHAT_NOTE_TEXT_MAX, type NativeChatMediaNote } from './native-chat-media-notes'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type { useNativeChatVideoNotes } from './video/use-native-chat-video-notes'
-
-/** The open note's words, focused again when its row in the list is clicked. */
-export const NATIVE_CHAT_OPEN_NOTE_ID = 'native-chat-open-note'
 
 /** The note shows its length from here on. */
 const NOTE_TEXT_WARN = NATIVE_CHAT_NOTE_TEXT_MAX - 200
 
 type BubbleProps = {
   editor: NativeChatNotesEditor
-  note: NativeChatMediaNote
-  view: NativeChatMediaView | null
-  viewport: { width: number; height: number }
-  /** How much of the bottom the toolbar covers. */
-  toolbar: number
-  /** Focus goes back to the media once the note closes. */
-  onClosed: () => void
+  /** The picture can't be shown and its message says to discard the note, so an empty one can be. */
+  stuck: boolean
+  /** Where the picture is, and the window's size: the box moves with them. */
+  view: { scale: number; offset: { x: number; y: number } } | null
+  viewport: { width: number; height: number } | null
+  /** Focus goes to the saved note's number, or to the media once the note is gone. */
+  onClosed: (id?: string) => void
 }
 
 /** The open note, but never over a playing video or in a captured frame. */
 export function NativeChatMediaOpenNote({
-  editor,
-  viewport,
   video,
-  pictureBottom,
   ...bubble
-}: Pick<BubbleProps, 'editor' | 'view' | 'onClosed'> & {
-  viewport: BubbleProps['viewport'] | null
+}: BubbleProps & {
   /** Null for an image. */
   video: Pick<ReturnType<typeof useNativeChatVideoNotes>, 'capturing' | 'player'> | null
-  /** An image's bottom edge, which its toolbar follows. */
-  pictureBottom: number | null
 }): React.JSX.Element | null {
-  const note = editor.pending ?? editor.editing
-  if (!note || !viewport || video?.capturing || video?.player.playing) {
+  const note = bubble.editor.pending ?? bubble.editor.editing
+  if (!note || video?.capturing || video?.player.playing) {
     return null
   }
-  const { bottom } = nativeChatMediaViewerFit(video !== null).insets
-  const toolbar =
-    pictureBottom === null ? bottom : Math.max(bottom, viewport.height - pictureBottom - 16)
-  return <NoteBubble key={note.id} {...{ editor, note, viewport, toolbar }} {...bubble} />
+  return <NoteBubble key={note.id} note={note} {...bubble} />
 }
 
 /** Typed right beside its number. It lies over the viewport, not in it, so its keys
@@ -58,31 +42,21 @@ export function NativeChatMediaOpenNote({
 function NoteBubble({
   editor,
   note,
+  stuck,
   view,
   viewport,
-  toolbar,
   onClosed
-}: BubbleProps): React.JSX.Element {
+}: BubbleProps & { note: NativeChatMediaNote }): React.JSX.Element {
   const t = useTranslate()
   const adding = editor.pending?.id === note.id
   const bubble = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
-  // Placed once its text has sized it, straight on the element, so typing renders nothing twice.
+  const { number } = note
   useLayoutEffect(() => {
-    const box = bubble.current
-    if (!box) {
-      return
+    if (bubble.current) {
+      placeNativeChatNoteBox(bubble.current, note)
     }
-    const place = nativeChatNoteBubblePlace({
-      mark: note.mark,
-      view,
-      viewport,
-      bubble: { width: box.offsetWidth, height: box.offsetHeight },
-      toolbar
-    })
-    box.style.left = `${place.left}px`
-    box.style.top = `${place.top}px`
-  })
+  }, [editor, note, view, viewport])
   useEffect(() => {
     const text = field.current
     if (text) {
@@ -93,7 +67,7 @@ function NoteBubble({
   const canSave = editor.draftText.trim() !== ''
   const save = (): void => {
     if (canSave && editor.commit()) {
-      onClosed()
+      onClosed(note.id)
     }
   }
   // Undo brings the note back, with its words as they were typed.
@@ -105,7 +79,6 @@ function NoteBubble({
     }
     onClosed()
   }
-  const { number } = note
   const discardLabel = adding
     ? t('components.native-chat.notes.discardNew', 'Discard note {{number}}', { number })
     : t('components.native-chat.notes.removeNote', 'Remove note {{number}}', { number })
@@ -115,13 +88,13 @@ function NoteBubble({
   return (
     <div
       ref={bubble}
+      data-native-chat-note-box=""
       role="group"
       aria-label={heading}
       className="absolute z-30 flex w-[260px] max-w-[calc(100%-1.5rem)] flex-wrap items-end justify-end gap-1.5 rounded-xl border border-media-paper-border bg-media-paper p-2 text-media-paper-foreground shadow-floating"
     >
       <textarea
         ref={field}
-        id={NATIVE_CHAT_OPEN_NOTE_ID}
         dir="auto"
         rows={1}
         value={editor.draftText}
@@ -144,9 +117,8 @@ function NoteBubble({
           }
         }}
         // As wide as its text, so the buttons sit beside one short line. A cut half line shows there
-        // is more; a low window leaves less, after its bars and this box's own edges and buttons.
-        style={{ maxHeight: `min(8.5lh, ${Math.max(20, viewport.height - toolbar - 100)}px)` }}
-        className="scrollbar-sleek min-h-[1lh] min-w-24 max-w-full flex-auto resize-none overflow-y-auto bg-transparent px-0.5 text-sm leading-5 wrap-anywhere outline-none field-sizing-content placeholder:text-media-paper-muted"
+        // is more.
+        className="scrollbar-sleek max-h-[min(8.5lh,var(--note-room))] min-h-[1lh] min-w-24 max-w-full flex-auto resize-none overflow-y-auto bg-transparent px-0.5 text-sm leading-5 wrap-anywhere outline-none field-sizing-content placeholder:text-media-paper-muted"
       />
       {/* Near the limit, how much room is left, so text that stops going in isn't a surprise. */}
       {editor.draftText.length >= NOTE_TEXT_WARN ? (
@@ -154,7 +126,7 @@ function NoteBubble({
           {editor.draftText.length} / {NATIVE_CHAT_NOTE_TEXT_MAX}
         </span>
       ) : null}
-      {adding && !canSave ? null : (
+      {adding && !canSave && !stuck ? null : (
         <Button
           type="button"
           variant="media-paper-ghost"
@@ -179,6 +151,39 @@ function NoteBubble({
       >
         <Check className="size-3.5" />
       </Button>
+    </div>
+  )
+}
+
+/** A note's words beside its number while it is pointed at or focused. The number's own label says
+ *  them, so this is for the eye only. */
+export function NativeChatMediaReadNote({
+  note
+}: {
+  note: NativeChatMediaNote
+}): React.JSX.Element {
+  const bubble = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const box = bubble.current
+    if (box) {
+      placeNativeChatNoteBox(box, note)
+      const words = box.firstElementChild
+      box.toggleAttribute('data-more', Boolean(words && words.scrollHeight > words.clientHeight))
+    }
+  })
+  return (
+    <div
+      ref={bubble}
+      aria-hidden
+      className="group/read pointer-events-none absolute z-10 w-max max-w-[260px] rounded-xl border border-media-paper-border bg-media-paper p-2 text-media-paper-foreground shadow-floating"
+    >
+      <div
+        dir="auto"
+        // Fades where there is more; opening the note shows the rest.
+        className="max-h-[min(8.5lh,var(--note-room))] overflow-hidden text-sm leading-5 whitespace-pre-wrap wrap-anywhere group-data-more/read:mask-[linear-gradient(#000_calc(100%-28px),transparent)]"
+      >
+        {note.text}
+      </div>
     </div>
   )
 }

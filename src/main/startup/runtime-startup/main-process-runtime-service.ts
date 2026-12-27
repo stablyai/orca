@@ -184,7 +184,8 @@ export function initializeMainProcessRuntime(
     bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
   )
   // Main owns paired-server upstream layout streams.
-  runtime.remoteServerLayouts.partitions.initialize(getProfileUserDataPath(), {
+  const { remoteServerLayouts } = runtime.parts.layout
+  remoteServerLayouts.partitions.initialize(getProfileUserDataPath(), {
     getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
     listSavedSessionHostIds: () => store.getWorkspaceSessionHostIds(),
@@ -209,20 +210,20 @@ export function initializeMainProcessRuntime(
       }
     }
   })
-  installOrcadMigrationSettledServerDrafts(runtime.remoteServerLayouts.partitions.overlay)
+  installOrcadMigrationSettledServerDrafts(remoteServerLayouts.partitions.overlay)
   deps.registerCleanup(() => installOrcadMigrationSettledServerDrafts(null))
   const detachWindowWatch = onAppWindowsChanged((event) => {
     if (event.type === 'unregistered' && event.entry.trust === 'full') {
-      runtime.remoteServerLayouts.onWindowClosed(event.entry.windowKey)
+      remoteServerLayouts.onWindowClosed(event.entry.windowKey)
     }
   })
-  const detachRemoteLayouts = runtime.remoteServerLayouts.attachTransport(
+  const detachRemoteLayouts = remoteServerLayouts.attachTransport(
     createRemoteServerLayoutTransport(() => userDataPath)
   )
   deps.registerCleanup(() => {
     detachWindowWatch()
     detachRemoteLayouts()
-    runtime.remoteServerLayouts.dispose()
+    remoteServerLayouts.dispose()
   })
 
   attachSharedRuntimeHostPorts(runtime, {
@@ -241,11 +242,9 @@ export function initializeMainProcessRuntime(
     }
     return (await pairedServerAskRemoval()).settlePairedServerAsksOnRemoval(runtime, environmentId)
   })
-  setForgetRemovedRuntimeEnvironments((isKept) =>
-    forgetServersExcept(runtime.remoteServerLayouts, isKept)
-  )
+  setForgetRemovedRuntimeEnvironments((isKept) => forgetServersExcept(remoteServerLayouts, isKept))
   setAfterRuntimeEnvironmentRemoval(async (environmentId) => {
-    runtime.remoteServerLayouts.forgetEnvironment(environmentId, { removeLastSeen: true })
+    remoteServerLayouts.forgetEnvironment(environmentId, { removeLastSeen: true })
     ;(await pairedServerAskRemoval()).settleRemovedPairedServerAsks(runtime, environmentId)
   })
   wireFleetPieces(runtime, deps.registerCleanup)

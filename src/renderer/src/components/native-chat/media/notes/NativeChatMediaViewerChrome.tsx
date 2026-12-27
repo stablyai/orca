@@ -29,6 +29,7 @@ export function NativeChatMediaViewerDock({
   panZoom,
   inVideoTab = false,
   annotating,
+  escFinishes,
   canAnnotate,
   panelHidden,
   noteCount,
@@ -53,6 +54,8 @@ export function NativeChatMediaViewerDock({
   inVideoTab?: boolean
   panZoom: PanZoomViewport
   annotating: boolean
+  /** Esc finishes now, rather than closing an open note or the list first. */
+  escFinishes: boolean
   canAnnotate: boolean
   panelHidden: boolean
   noteCount: number
@@ -141,6 +144,8 @@ export function NativeChatMediaViewerDock({
 
   return (
     <div
+      // A note's box is placed clear of what is in here.
+      data-native-chat-media-dock=""
       className={cn(
         'pointer-events-none absolute left-1/2 z-20 flex w-full max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col items-center gap-1.5',
         dockTop !== null && 'top-0',
@@ -260,14 +265,16 @@ export function NativeChatMediaViewerDock({
             variant={annotating ? 'media-note' : 'media-dock-cta'}
             size="toolbar-responsive"
           >
-            <MessageSquare aria-hidden className="size-3.5" />
-            <span className="max-[480px]:hidden">{annotateLabel}</span>
-            <ShortcutKeyCombo
-              className="max-[480px]:hidden"
-              size="compact"
-              keys={[annotating ? 'Esc' : 'C']}
-              onFill={annotating}
-            />
+            {annotating && !inVideoTab ? null : <MessageSquare aria-hidden className="size-3.5" />}
+            <span className={annotating ? undefined : 'max-[480px]:hidden'}>{annotateLabel}</span>
+            {annotating && !escFinishes ? null : (
+              <ShortcutKeyCombo
+                className="max-[480px]:hidden"
+                size="compact"
+                keys={[annotating ? 'Esc' : 'C']}
+                onFill={annotating}
+              />
+            )}
           </Button>
         )}
         {panelHidden ? (
