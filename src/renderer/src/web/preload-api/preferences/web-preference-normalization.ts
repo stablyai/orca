@@ -1,3 +1,4 @@
+import { nativeChatPickerMostUsedCount } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { normalizeAgentLaunchChoices } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
 import {
   hasLegacyMatchTerminalSidebar,
@@ -240,6 +241,16 @@ export function runtimeChatPickerMostUsedSettings(
     ...(typeof settings.nativeChatPickerMostUsedCount === 'number'
       ? { nativeChatPickerMostUsedCount: settings.nativeChatPickerMostUsedCount }
       : {})
+  }
+}
+
+/** What a computer reports; an older one reports neither, so it must not keep the last computer's. */
+export function hostChatPickerMostUsedSettings(
+  settings: Partial<GlobalSettings>
+): Partial<GlobalSettings> {
+  return {
+    nativeChatPickerMostUsed: settings.nativeChatPickerMostUsed === true,
+    nativeChatPickerMostUsedCount: nativeChatPickerMostUsedCount(settings)
   }
 }
 

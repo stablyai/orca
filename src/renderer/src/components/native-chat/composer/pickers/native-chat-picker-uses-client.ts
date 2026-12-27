@@ -1,4 +1,5 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
 import type {
   NativeChatPickerUse,
   NativeChatPickerUseTarget
@@ -6,23 +7,38 @@ import type {
 
 type ChatPickerUsesReply = { limit: number; uses: NativeChatPickerUse[] }
 
-let latest: readonly NativeChatPickerUse[] = []
-let lastRequest = 0
-let lastAccepted = 0
-let reading: Promise<void> | null = null
+type ComputerUses = {
+  computer: string | null
+  latest: readonly NativeChatPickerUse[]
+  lastRequest: number
+  lastAccepted: number
+  reading: Promise<void> | null
+}
+
+let current: ComputerUses | null = null
+
+/** A paired browser can move to another computer, whose counts are its own. */
+function usesOfComputer(): ComputerUses {
+  const computer = getActiveWebEnvironmentOrNull()?.id ?? null
+  if (current?.computer !== computer) {
+    current = { computer, latest: [], lastRequest: 0, lastAccepted: 0, reading: null }
+  }
+  return current
+}
 
 export function latestNativeChatPickerUses(): {
   uses: readonly NativeChatPickerUse[]
   now: number
 } {
-  return { uses: latest, now: Date.now() }
+  return { uses: usesOfComputer().latest, now: Date.now() }
 }
 
 export function refreshNativeChatPickerUses(): Promise<void> {
-  reading ??= request('ui.getChatPickerUses').finally(() => {
-    reading = null
+  const state = usesOfComputer()
+  state.reading ??= request('ui.getChatPickerUses').finally(() => {
+    state.reading = null
   })
-  return reading
+  return state.reading
 }
 
 export function recordNativeChatPickerUse(target: NativeChatPickerUseTarget): Promise<void> {
@@ -30,27 +46,29 @@ export function recordNativeChatPickerUse(target: NativeChatPickerUseTarget): Pr
 }
 
 export async function clearNativeChatPickerUses(): Promise<void> {
-  const order = ++lastRequest
+  const state = usesOfComputer()
+  const order = ++state.lastRequest
   await callRuntimeRpc<{ ok: true }>({ kind: 'local' }, 'ui.clearChatPickerUses')
-  accept(order, [])
+  accept(state, order, [])
 }
 
 async function request(
   method: 'ui.getChatPickerUses' | 'ui.recordChatPickerUse',
   params?: NativeChatPickerUseTarget
 ): Promise<void> {
-  const order = ++lastRequest
+  const state = usesOfComputer()
+  const order = ++state.lastRequest
   try {
     const reply = await callRuntimeRpc<ChatPickerUsesReply>({ kind: 'local' }, method, params)
-    accept(order, reply.uses)
+    accept(state, order, reply.uses)
   } catch {
     // Counting is a convenience: a failed call leaves the menu in its usual order.
   }
 }
 
-function accept(order: number, uses: readonly NativeChatPickerUse[]): void {
-  if (order > lastAccepted) {
-    lastAccepted = order
-    latest = uses
+function accept(state: ComputerUses, order: number, uses: readonly NativeChatPickerUse[]): void {
+  if (order > state.lastAccepted) {
+    state.lastAccepted = order
+    state.latest = uses
   }
 }

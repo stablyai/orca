@@ -135,6 +135,23 @@ describe('most used Top section', () => {
     expect(keyIn('/tmp/x', 'global-floating-terminal')).not.toBe(
       keyIn('/tmp/y', 'global-floating-terminal')
     )
+    const unscanned = (path: string): string =>
+      nativeChatPickerUseKey(
+        nativeChatPickerUseTarget(
+          {
+            kind: 'skill',
+            id: `skill:${path}`,
+            name: 'deploy',
+            token: '/deploy',
+            description: null,
+            sources: [],
+            path
+          },
+          'repo-1::/work/a'
+        )
+      )
+    expect(unscanned('/work/a/.claude/skills/deploy/SKILL.md')).toBe(used)
+    expect(unscanned('/home/a/.claude/skills/deploy/SKILL.md')).toBe('skill:deploy')
   })
   it('never puts a row first that was not used or cannot run', () => {
     const codexSkill: DiscoveredSkill = { ...skill('review'), providers: ['codex'] }
@@ -154,11 +171,17 @@ describe('most used Top section', () => {
     expect(takeCountedNativeChatToken('chat', '/deploy')).toBeNull()
     putBack!()
     forgetEditedNativeChatToken('chat', '')
-    moveCountedNativeChatToken('chat', 'other', '/deploy later')
+    moveCountedNativeChatToken('chat', 'other', { before: '', after: '/deploy later' })
     expect(takeCountedNativeChatToken('chat', '/deploy')).toBeNull()
     expect(takeCountedNativeChatToken('other', '/deploy')).not.toBeNull()
     rememberCountedNativeChatToken('chat', '/deploy')
     forgetEditedNativeChatToken('chat', '/ship')
     expect(takeCountedNativeChatToken('chat', '/deploy')).toBeNull()
+    rememberCountedNativeChatToken('chat', '/deploy old')
+    moveCountedNativeChatToken('chat', 'other', {
+      before: '/deploy new',
+      after: '/deploy new\n/deploy old'
+    })
+    expect(takeCountedNativeChatToken('other', '/deploy')).toBeNull()
   })
 })

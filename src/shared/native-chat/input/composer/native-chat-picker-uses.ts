@@ -1,4 +1,5 @@
 import {
+  isPathInWorkspace,
   projectIdOfWorkspaceSkill,
   skillPathInWorkspace
 } from '../../../workspace/identity/workspace-skill-identity'
@@ -40,8 +41,15 @@ function projectIdOf(
   item: Extract<NativeChatPickerItem, { kind: 'skill' }>,
   workspaceId: string | null
 ): string | null {
+  if (!workspaceId) {
+    return null
+  }
   const source = item.sources[0]
-  if (source?.sourceKind !== 'repo' || !workspaceId) {
+  // Unscanned, as over SSH: the path the session reported still tells a project's own skill.
+  if (!source && item.path && isPathInWorkspace(item.path, workspaceId)) {
+    return projectIdOfWorkspaceSkill(workspaceId, item.path)
+  }
+  if (source?.sourceKind !== 'repo') {
     return null
   }
   return projectIdOfWorkspaceSkill(workspaceId, source.skillFilePath)

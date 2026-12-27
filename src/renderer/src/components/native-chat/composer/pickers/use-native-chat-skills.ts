@@ -252,7 +252,9 @@ export function useNativeChatSkills(
         return EMPTY_SKILLS
       }
       try {
-        const result = paneDiscoveryCache.get(context.key) ?? (await getOrStartDiscovery(context))
+        const scanned = paneDiscoveryCache.get(context.key) ?? (await getOrStartDiscovery(context))
+        // A Retry that finished meanwhile is newer than this scan.
+        const result = paneDiscoveryCache.get(context.key) ?? scanned
         paneDiscoveryCache.set(context.key, result)
         return result.skills.filter((skill) => isNativeChatSkillForAgent(agent, skill, result))
       } catch {
