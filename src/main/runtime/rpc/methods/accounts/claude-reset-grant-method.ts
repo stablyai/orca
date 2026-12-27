@@ -1,4 +1,4 @@
-import { UseClaudeResetGrantParams } from '../../../../../shared/rpc-contract/accounts/accounts-params'
+import { UseClaudeResetGrantParams } from '#shared/rpc-contract/accounts/accounts-params'
 import { defineMethod, notShared } from '../../core'
 
 export const CLAUDE_RESET_GRANT_METHOD = defineMethod({

@@ -176,6 +176,7 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} ist bereits ein Host.",
         "distroStopped": "{{distro}} wurde nach dem Einlesen der Liste gestoppt. Zum Starten „Starten und hinzufügen“ auswählen.",
+        "distroStoppedInSetUp": "{{distro}} wurde gestoppt, während Orca es eingerichtet hat. Füge es erneut hinzu, um es zu starten.",
         "distroUnverifiable": "WSL hat nicht beantwortet, ob {{distro}} läuft. Aktualisiere die Liste oder füge die Distribution über den Dialog hinzu; sie wird dann bei Bedarf gestartet.",
         "distroListUnavailable": "Windows hat Orca die Liste der installierten WSL-Distributionen nicht geliefert. Versuche es gleich noch einmal.",
         "wsl1": "{{distro}} läuft unter WSL 1, das Orca nicht mehr unterstützt. In einem Terminal unter Windows mit folgendem Befehl auf WSL 2 umstellen: {{command}}",
@@ -9971,7 +9972,8 @@
               "unstoppedPtyLive": "In diesem Arbeitsbereich laufen noch Terminals, daher hat Orca vor dem Löschen von Dateien angehalten. „Löschen erzwingen“ beendet diese und verwirft alle darin enthaltenen, nicht committeten Änderungen.",
               "runningAgentSession": "Orca konnte nicht bestätigen, dass alle Agentensitzungen in diesem Arbeitsbereich geschlossen wurden. Mit „Löschen erzwingen“ lässt er sich trotzdem entfernen.",
               "runningAgentSessionLive": "In diesem Arbeitsbereich laufen noch Agentensitzungen, die Orca nicht schließen konnte. „Löschen erzwingen“ verwirft alle darin enthaltenen Arbeiten.",
-              "submodules": "Dieser Arbeitsbereich enthält Submodule, daher löscht Git ihn nur mit „Löschen erzwingen“. Dabei werden auch alle Inhalte dieser Submodule dauerhaft entfernt, die nie gepusht wurden: Commits, lokale Branches und Stashes."
+              "submodules": "Dieser Arbeitsbereich enthält Submodule, daher löscht Git ihn nur mit „Löschen erzwingen“. Dabei werden auch alle Inhalte dieser Submodule dauerhaft entfernt, die nie gepusht wurden: Commits, lokale Branches und Stashes.",
+              "unchecked": "Orca konnte diesen Arbeitsbereich nicht auf nicht committete Änderungen oder Submodule prüfen. „Löschen erzwingen“ entfernt dauerhaft alles in seinem Ordner, auch nicht committete Änderungen und nie gepushte Arbeit in Submodulen."
             },
             "failure": {
               "archive": {
@@ -10047,7 +10049,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Einen Host-Pfad verwenden, um Projekte von einem entfernten Host hinzuzufügen.",
           "skippedBatchFolders": "Einige Ordner wurden übersprungen",
-          "skippedBatchFoldersDescription": "Übersprungene Ordner einzeln hinzufügen, um sie zu prüfen oder zu bestätigen."
+          "skippedBatchFoldersDescription": "Übersprungene Ordner einzeln hinzufügen, um sie zu prüfen oder zu bestätigen.",
+          "stoppedByHostChange": "„{{folder}}“ wurde nicht hinzugefügt, weil du einen anderen Host ausgewählt hast."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} fehlgeschlagen",
@@ -21623,7 +21626,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Ungültiger Zeitplan",
-              "ba20c92073": "Benutzerdefinierter Zeitplan",
               "a95afb7483": "Stündlich um :{{minute}}",
               "280ccd2701": "Täglich um {{time}}",
               "3f1422adc1": "Montags bis freitags um {{time}}",
@@ -27248,7 +27250,8 @@
         "adoptedTitle": "Laufenden Terminaldienst neu starten?",
         "adoptedDescription": "Orca hat sich mit einem bestehenden Terminaldienst verbunden. Ein Neustart beendet alle zugehörigen Terminals und Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
         "killAllSessionsDescription": "Beendet jede Terminalsitzung und ihre Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
-        "someSessionsUnchecked": "Einige Sitzungen konnten nicht geprüft werden."
+        "someSessionsUnchecked": "Einige Sitzungen konnten nicht geprüft werden.",
+        "restartDescription": "Ein Neustart beendet alles, was in deinen geöffneten Terminals läuft, einschließlich Agenten. Nicht gespeicherte Arbeit geht verloren. Terminals auf Remote-Hosts sind nicht betroffen."
       }
     },
     "sidebar": {
@@ -28434,6 +28437,12 @@
       "runHere": "Sofort im aktuellen Terminal ausführen.",
       "insertHere": "Im aktuellen Terminal einfügen und auf Enter warten.",
       "newTabRun": "Über die Tab-Leiste wird dieser Befehl immer in einem neuen Terminal ausgeführt."
+    },
+    "unkeptTerminalsBanner": {
+      "title": "Neue Terminals enden, wenn Orca beendet wird",
+      "body": "Der Terminaldienst auf diesem Computer kann sie nicht weiterlaufen lassen. Starte ihn neu, um das zu beheben. Ein Neustart beendet auch deine geöffneten Terminals und Agenten.",
+      "restart": "Dienst neu starten",
+      "dismiss": "Ausblenden"
     }
   },
   "fileExplorer": {
@@ -29076,7 +29085,8 @@
       "lockedWithReason": "Von Git gesperrt ({{reason}}). Führe git worktree unlock <worktree-path> aus und versuche es erneut.",
       "lockedNoReason": "Von Git gesperrt. Führe git worktree unlock <worktree-path> aus und versuche es erneut.",
       "reason": {
-        "submodulesNoForce": "Dieser Arbeitsbereich enthält Submodule."
+        "submodulesNoForce": "Dieser Arbeitsbereich enthält Submodule.",
+        "uncheckedNoForce": "Orca konnte diesen Arbeitsbereich nicht auf nicht committete Änderungen oder Submodule prüfen."
       },
       "notCheckedCount": "{{count}} nicht geprüft",
       "notDeletedChildrenChanged": "Arbeitsbereich nicht gelöscht: Seine untergeordneten Arbeitsbereiche haben sich geändert, während dies geöffnet war. Erneut versuchen.",
@@ -33715,6 +33725,7 @@
       "actions": "Aktionen für {{name}}",
       "reconnecting": "Verbindung wird wiederhergestellt…",
       "credentialsUnreadable": "Anmeldedaten konnten nicht gelesen werden",
+      "credentialsUnreadableOwner": "Die gespeicherten Anmeldedaten auf {{host}} konnten nicht gelesen werden. Der Eigentümer muss die Verbindung auf diesem Computer erneut einrichten.",
       "failedToStart": "Start fehlgeschlagen"
     },
     "webhooks": {
@@ -35324,6 +35335,7 @@
         "tryItDm": "Direktnachricht an {{name}}",
         "tryItGroup": "oder in einer Gruppe erwähnen, in der {{name}} Mitglied ist",
         "doneNote": "Derzeit kannst nur du {{name}} etwas fragen. Füge unter „Konnektoren“ jederzeit weitere Personen hinzu.",
+        "doneNoteTeammate": "Derzeit kannst hier nur du {{name}} etwas fragen. Der Eigentümer kann unter „Konnektoren“ weitere Personen hinzufügen.",
         "hostAwakeLocal": "{{name}} lauscht, solange auf {{host}} kein Ruhezustand aktiv ist. Zugangsdaten bleiben verschlüsselt auf diesem Computer.",
         "hostAwakeServer": "{{name}} lauscht, solange {{host}} läuft. Zugangsdaten bleiben verschlüsselt auf {{host}}.",
         "openService": "In {{service}} öffnen",
@@ -36879,6 +36891,7 @@
       "copied": "Pfad kopiert",
       "copyFailed": "Der Pfad konnte nicht kopiert werden",
       "moved": "{{count}} Arbeitsbereiche befinden sich jetzt auf deinem Windows-Laufwerk, und dieses Projekt nutzt Git for Windows.",
+      "lineEndingsNotSet": "Orca konnte core.autocrlf im Repository dieses Projekts nicht setzen. Git in WSL-Terminals zeigt deshalb möglicherweise jede Datei als geändert an. Führe dort git config core.autocrlf true aus, um das zu beheben.",
       "oldFolders": "Die alten Ordner befinden sich noch in {{distro}}. Die Branches sind jetzt nur noch in den neuen Ordnern ausgecheckt.",
       "ignoredFilesEnv": "Einige ignorierte Dateien existieren nur in den alten Ordnern. Kopiere die, die du brauchst, zum Beispiel .env.",
       "ignoredFiles": "Einige ignorierte Dateien existieren nur in den alten Ordnern. Kopiere die, die du brauchst.",
@@ -36938,7 +36951,8 @@
       "newFolderGone": "Unter {{path}} ist kein neuer Ordner mehr vorhanden.",
       "switchBack": "Um {{branch}} im alten Ordner weiterzuverwenden, führe dort „git switch {{branch}}“ aus, sobald kein anderer Ordner ihn mehr nutzt.",
       "branchOnWindowsGit": "Orca hat das Verschieben rückgängig gemacht, konnte {{branch}} aber nicht an {{path}} zurückgeben, weil inzwischen ein Ordner geändert wurde.",
-      "noBranchOnWindowsGit": "Orca konnte das Verschieben von {{path}} nicht vollständig rückgängig machen, weil inzwischen ein Ordner geändert wurde."
+      "noBranchOnWindowsGit": "Orca konnte das Verschieben von {{path}} nicht vollständig rückgängig machen, weil inzwischen ein Ordner geändert wurde.",
+      "keptNewFolder": "Orca hat das Verschieben von {{path}} rückgängig gemacht, den neuen Ordner aber behalten, weil Dateien darin hinzugefügt oder geändert wurden oder in Gebrauch waren."
     },
     "first": {
       "distroMissing": "Orca kann {{distro}} nicht finden, daher kann es diese Arbeitsbereiche nicht verschieben: {{paths}}. Stelle {{distro}} wieder bereit. Wenn es endgültig weg ist, stelle „Projektlaufzeitumgebung“ oben auf Windows um.",

@@ -1,6 +1,7 @@
 /** The entries of the saved failures (wsl-host-setup-failures): which distros each one is about. */
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
+import { isWslMappedDriveUnanswered } from '../filesystem/wsl-mapped-drive-last-known-read'
 import { bridgeDistroOf, type WslBridgeOfflineRoot } from './wsl-bridge-offline'
 
 const MOVE_KEY = /^(move|left|lost|open):/
@@ -34,7 +35,12 @@ export function heldProjectDistros(
   }
   const known = about.has(UNREADABLE) ? knownIn(entries.get(UNREADABLE)) : null
   try {
-    const distros = projectRoots().flatMap((root) => {
+    const roots = projectRoots()
+    // Its drive may lead into any of them.
+    if (roots.some((root) => typeof root === 'string' && isWslMappedDriveUnanswered(root))) {
+      return about
+    }
+    const distros = roots.flatMap((root) => {
       // No move takes a Windows drive or a drive project's worktree, whatever the host does.
       const bridge = typeof root === 'string' ? bridgeDistroOf(root) : null
       return bridge && !bridge.drive ? [wslDistroHolderKey(bridge.distro)] : []

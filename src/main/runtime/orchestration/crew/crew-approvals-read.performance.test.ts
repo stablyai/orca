@@ -1,7 +1,7 @@
 // #83725: a coordinator's approvals were found by opening every message in its mailbox, on the main
 // thread, so nothing else ran until the whole history of a long chat had been read.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { WorkerApprovalPayload } from '../../../../shared/orchestration/approvals/worker-approval-payload'
+import type { WorkerApprovalPayload } from '#shared/orchestration/approvals/worker-approval-payload'
 import { OrchestrationDb } from '../db/orchestration-db'
 import { approvalReportId } from '../workers/approvals/worker-approval-report'
 import { readCrewApprovals } from './crew-query'
