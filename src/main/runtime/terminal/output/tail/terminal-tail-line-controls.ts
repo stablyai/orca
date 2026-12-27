@@ -154,9 +154,6 @@ const ZSH_UNFINISHED_LINE_MARK = /[%#] {9,}\r \r/g
 
 /** Turns zsh's mark into the line break it makes on screen, so the prompt does not overwrite the output. */
 export function breakZshUnfinishedLines(text: string): string {
-  if (!text.includes(' \r \r')) {
-    return text
-  }
   let start = 0
   return text.replace(ZSH_UNFINISHED_LINE_MARK, (mark, offset: number) => {
     // A mark leaves the cursor at the start of a line, so only what follows the last one counts.

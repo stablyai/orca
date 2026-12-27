@@ -72,7 +72,8 @@ export function appendNormalizedToTailBuffer(
     !previousRedrawCursor ||
     (previousRedrawCursor.rowFromEnd === 0 &&
       previousRedrawCursor.column === boundedPreviousPartialLine.length)
-  if (cursorIsAtEnd) {
+  // Only the new chunk is searched: the partial line holds no `\r`, and can be thousands of blanks.
+  if (cursorIsAtEnd && normalizedChunk.includes('\r \r')) {
     const brokenChunk = breakZshUnfinishedLines(combinedChunk)
     if (brokenChunk !== combinedChunk) {
       const keepsPartial = brokenChunk.startsWith(boundedPreviousPartialLine)
