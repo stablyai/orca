@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useSyncExternalStore } from 're
 import { NativeChatVisualOwnerContext } from '../../media/visuals/native-chat-visual-owner'
 
 const STORAGE_KEY = 'orca.nativeChat.messageReactions.v1'
+const ORDER_STORAGE_KEY = 'orca.nativeChat.messageReactions.order.v1'
 const DEFAULT_SCOPE = 'default'
 const MAX_REACTIONS_PER_MESSAGE = 12
 const MAX_STORED_MESSAGES = 500
@@ -19,6 +20,21 @@ const listeners = new Set<() => void>()
 let lastObservedStorageRaw: string | null | undefined
 let cachedStore: StoredReactionMap = new Map()
 const snapshotCache = new Map<string, readonly string[]>()
+/** Reacted messages across every scope, oldest reaction first, so the size cap evicts by age. */
+let messageOrder: string[] = []
+
+function messageOrderKey(scopeKey: string, messageId: string): string {
+  return `${scopeKey}\0${messageId}`
+}
+
+function readMessageOrder(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(ORDER_STORAGE_KEY) ?? '[]')
+    return isStringArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
 
 function stripVariationSelector(value: string): string {
   return value.replaceAll('\ufe0f', '')
@@ -108,6 +124,7 @@ function readStore(): StoredReactionMap {
   }
   lastObservedStorageRaw = raw
   snapshotCache.clear()
+  messageOrder = readMessageOrder()
   if (!raw) {
     cachedStore = new Map()
     return cachedStore
@@ -121,17 +138,20 @@ function readStore(): StoredReactionMap {
 }
 
 function pruneExcessMessages(store: StoredReactionMap): void {
-  const entries: { scopeKey: string; messageId: string }[] = []
+  const present = new Map<string, { scopeKey: string; messageId: string }>()
   for (const [scopeKey, messages] of store) {
     for (const messageId of messages.keys()) {
-      entries.push({ scopeKey, messageId })
+      present.set(messageOrderKey(scopeKey, messageId), { scopeKey, messageId })
     }
   }
-  const excess = entries.length - MAX_STORED_MESSAGES
+  // Messages stored before the order was tracked count as the oldest.
+  const tracked = new Set(messageOrder.filter((key) => present.has(key)))
+  const ordered = [...[...present.keys()].filter((key) => !tracked.has(key)), ...tracked]
+  const excess = ordered.length - MAX_STORED_MESSAGES
   for (let i = 0; i < excess; i++) {
-    const entry = entries[i]
+    const entry = present.get(ordered[i] ?? '')
     if (!entry) {
-      break
+      continue
     }
     const scope = store.get(entry.scopeKey)
     if (!scope) {
@@ -142,6 +162,7 @@ function pruneExcessMessages(store: StoredReactionMap): void {
       store.delete(entry.scopeKey)
     }
   }
+  messageOrder = excess > 0 ? ordered.slice(excess) : ordered
 }
 
 function writeStore(next: StoredReactionMap): void {
@@ -152,8 +173,10 @@ function writeStore(next: StoredReactionMap): void {
   try {
     if (serialized === null) {
       localStorage.removeItem(STORAGE_KEY)
+      localStorage.removeItem(ORDER_STORAGE_KEY)
     } else {
       localStorage.setItem(STORAGE_KEY, serialized)
+      localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(messageOrder))
     }
   } catch {
     // Storage full or blocked: reactions still hold in memory for this session.
@@ -227,6 +250,8 @@ export function toggleNativeChatMessageReaction(
     }
     scope.set(messageId, [...current, normalized])
     next.set(scopeKey, scope)
+    const orderKey = messageOrderKey(scopeKey, messageId)
+    messageOrder = [...messageOrder.filter((key) => key !== orderKey), orderKey]
   }
 
   writeStore(next)

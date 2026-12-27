@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Plus, SmilePlus } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { EmojiPicker } from '@/components/ui/emoji-picker'
@@ -31,6 +31,7 @@ export function NativeChatReactionAction({
   const reactions = useNativeChatMessageReactions(messageId)
   const [open, setOpen] = useState(false)
   const [showPicker, setShowPicker] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   const activeKeys = new Set(reactions.map(reactionEmojiKey))
   const addLabel = t('components.native-chat.reactions.add', 'Add reaction')
@@ -49,14 +50,24 @@ export function NativeChatReactionAction({
   }
 
   const handleSelect = (emoji: string): void => {
+    // Removing the last reaction unmounts the reaction bar and this trigger with it, so focus
+    // moves to the row's remaining reaction action, as removing the last pill does.
+    const removesLast = reactions.length === 1 && activeKeys.has(reactionEmojiKey(emoji))
+    const row = removesLast ? triggerRef.current?.closest('.group') : null
     toggleNativeChatMessageReaction(scopeKey, messageId, emoji)
     handleOpenChange(false)
+    if (row) {
+      queueMicrotask(() => {
+        row.querySelector<HTMLButtonElement>('[data-native-chat-reaction-action]')?.focus()
+      })
+    }
   }
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <button
+          ref={triggerRef}
           type="button"
           data-native-chat-reaction-action=""
           aria-label={addLabel}

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -119,6 +119,20 @@ describe('native chat reactions store', () => {
     expect(getNativeChatMessageReactions('constructor', 'toString')).toEqual([])
   })
 
+  it('evicts the oldest reacted message across scopes when the cap is reached', () => {
+    toggleNativeChatMessageReaction('room-a', 'a1', '👍')
+    for (let i = 1; i <= 499; i++) {
+      toggleNativeChatMessageReaction('room-b', `b${i}`, '👍')
+    }
+    toggleNativeChatMessageReaction('room-a', 'a2', '👍')
+    expect(getNativeChatMessageReactions('room-a', 'a1')).toEqual([])
+
+    toggleNativeChatMessageReaction('room-b', 'b500', '👍')
+    expect(getNativeChatMessageReactions('room-a', 'a2')).toEqual(['👍'])
+    expect(getNativeChatMessageReactions('room-b', 'b1')).toEqual([])
+    expect(getNativeChatMessageReactions('room-b', 'b2')).toEqual(['👍'])
+  })
+
   it('retains in-memory reactions when localStorage.setItem throws', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('QuotaExceededError')
@@ -141,6 +155,25 @@ describe('native chat reaction row wiring', () => {
 
     fireEvent.click(pill!)
     expect(container.querySelector('[data-native-chat-reactions]')).toBeNull()
+  })
+
+  it('keeps focus in the row when the picker removes the last reaction', async () => {
+    toggleNativeChatMessageReaction('session-a', 'msg-1', '👍')
+    const { container } = renderAssistant(assistantMessage, 'session-a')
+    const bar = container.querySelector('[data-native-chat-reactions]')
+    const pillTrigger = bar?.querySelector<HTMLButtonElement>('[data-native-chat-reaction-action]')
+    fireEvent.click(pillTrigger!)
+
+    const active = document.querySelector<HTMLButtonElement>(
+      '[role="group"] button[aria-pressed="true"]'
+    )
+    fireEvent.click(active!)
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-native-chat-reactions]')).toBeNull()
+      expect(document.activeElement?.hasAttribute('data-native-chat-reaction-action')).toBe(true)
+    })
+    expect(container.contains(document.activeElement)).toBe(true)
   })
 
   it('exposes reaction action on delivered user rows and hides it on unsent rows', () => {
