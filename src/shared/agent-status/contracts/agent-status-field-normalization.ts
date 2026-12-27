@@ -41,7 +41,7 @@ function normalizeField(value: unknown, maxLength: number = AGENT_STATUS_MAX_FIE
 }
 
 /** Normalize the agent prompt field, compacting Orca dispatch preambles. */
-export function normalizePromptField(value: unknown): string {
+export function normalizePromptField(value: unknown, preview = normalizeSingleLinePreview): string {
   if (typeof value !== 'string') {
     return ''
   }
@@ -50,17 +50,20 @@ export function normalizePromptField(value: unknown): string {
   }
   const tookOver = tookOverStatusLabel(value)
   if (tookOver !== null) {
-    return normalizePromptPreview(tookOver, AGENT_STATUS_MAX_FIELD_LENGTH)
+    return preview(tookOver, AGENT_STATUS_MAX_FIELD_LENGTH)
   }
   return (
-    compactDispatchPromptForStatus(value, AGENT_STATUS_MAX_FIELD_LENGTH, normalizePromptPreview) ??
-    normalizePromptPreview(value, AGENT_STATUS_MAX_FIELD_LENGTH)
+    compactDispatchPromptForStatus(value, AGENT_STATUS_MAX_FIELD_LENGTH, preview) ??
+    preview(value, AGENT_STATUS_MAX_FIELD_LENGTH)
   )
 }
 
-function normalizePromptPreview(value: string, maxLength: number): string {
-  const source = value.slice(0, previewScanLimit(maxLength))
-  return normalizeSingleLinePreview(chatPromptTextWithoutAttachments(source), maxLength)
+// Live status also supplies first-work naming. Other readers need the original prompt preview.
+export function normalizeStatusPromptField(value: unknown): string {
+  return normalizePromptField(value, (text, maxLength) => {
+    const source = text.slice(0, previewScanLimit(maxLength))
+    return normalizeSingleLinePreview(chatPromptTextWithoutAttachments(source), maxLength)
+  })
 }
 
 // Bound attachment scans and whitespace folding even for paste-sized prompts.

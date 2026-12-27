@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { createAgentStatusOscProcessor } from './agent-status-osc'
 
 describe('createAgentStatusOscProcessor', () => {
+  it('removes Windows and WSL attachments before a long path crowds out the request', () => {
+    const directory = '\\folder'.repeat(30)
+    const prompt = String.raw`@"C:\Users\Some Name${directory}\image.png" @\\wsl.localhost\Ubuntu\tmp\notes.txt Fix @src/foo.ts`
+    const frame = JSON.stringify({ state: 'working', prompt })
+    const { payloads } = createAgentStatusOscProcessor()(`\x1b]9999;${frame}\x07`)
+    expect(payloads[0]?.prompt).toBe('Fix @src/foo.ts')
+  })
+
   it('preserves every split of prefixes, JSON, and both terminators across independent streams', () => {
     const stream =
       'before😀\x1b]9999;{"state":"working","prompt":"漢字"}\x07between' +

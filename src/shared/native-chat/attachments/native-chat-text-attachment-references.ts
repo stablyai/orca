@@ -68,12 +68,23 @@ export function chatPromptTextWithoutAttachments(text: string, forNaming = false
     return text
   }
   let result = ''
+  let offset = 0
   for (const part of nativeChatTextAttachmentParts(text, true, () => true)) {
-    if (!part.path || !/[\\/]/.test(part.path)) {
+    const previous = text[offset - 1]
+    offset += part.text.length
+    if (!part.path) {
       result += part.text
-    } else if (!isAbsoluteChatPath(part.path) && !/^(?:file:|~\/)/i.test(part.path)) {
-      // Naming CLIs can expand relative @ paths even with tools disabled.
-      result += forNaming ? part.path : part.text
+      continue
+    }
+    // A quoted import like '@/lib' is a module alias.
+    const alias =
+      previous &&
+      /['"`]/.test(previous) &&
+      part.text.startsWith('@/') &&
+      !isChatAttachmentStorePath(part.path)
+    if (alias || (!isAbsoluteChatPath(part.path) && !/^(?:file:|~\/)/i.test(part.path))) {
+      // Naming CLIs can expand even a bare @README with tools disabled.
+      result += forNaming && !(previous && /\w/.test(previous)) ? part.path : part.text
     } else {
       // A status preview can end inside a quoted path containing spaces.
       const quote = part.text[1]
