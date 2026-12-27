@@ -32714,6 +32714,7 @@
         "linked": "关联了 {{links}}",
         "made": "添加了此事项",
         "madeNeedsYou": "添加了此事项，并标记为“需要你”",
+        "questionCheckQueued": "已安排检查，确认这个问题是否仍需回答。",
         "moved": "将此事项移至",
         "noComments": "还没有评论",
         "notSent": "未发送",

@@ -21,7 +21,7 @@ import {
 } from '../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
-import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
+import { isCheckBack, isQuestionCheckBack } from '#shared/bots/items/bot-item-check-back'
 
 const REASK_GUIDANCE =
   "A new set replaces earlier unanswered questions: if any still matter, re-ask only those with one short `--comment` line saying what you took from the answers — don't re-ask answered ones."
@@ -309,20 +309,6 @@ export function botItemRequestMail(item: {
 /** The owner's comment naming the question it replies to: written while the bot asked. */
 function isAnswer(event: BotItemEventRecord): boolean {
   return event.kind === 'commented' && typeof event.data.answers === 'string'
-}
-
-function isCheckBack(event: BotItemEventRecord): boolean {
-  return (
-    event.kind === 'commented' &&
-    event.actor.kind === 'orca' &&
-    event.actor.why === BOT_ITEM_WAITING_CHECK_BACK_WHY
-  )
-}
-
-export function isQuestionCheckBack(
-  event: BotItemEventRecord
-): event is BotItemEventRecord & { data: { questionEvent: number } } {
-  return isCheckBack(event) && typeof event.data.questionEvent === 'number'
 }
 
 function str(value: unknown): string | null {

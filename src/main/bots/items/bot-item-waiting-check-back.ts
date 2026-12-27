@@ -8,7 +8,6 @@ import type { BotItemRecord } from './bot-items-schema'
 /** Active bots and their quiet window in days. Null disables only question reminders. */
 export type QuestionStaleDays = Readonly<Record<string, number | null>>
 
-export const BOT_ITEM_WAITING_CHECK_BACK_WHY = 'check_back'
 export const BOT_ITEM_WAITING_CHECK_BACK_MS = 3 * 24 * 60 * 60 * 1000
 
 const WAITING_CHECK_BACK_TICK_MS = 15 * 60 * 1000

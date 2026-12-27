@@ -32873,6 +32873,7 @@
         "linked": "連結了 {{links}}",
         "made": "新增了這個項目",
         "madeNeedsYou": "新增了這個項目，並標記為「需要你」",
+        "questionCheckQueued": "已安排檢查，確認這個問題是否仍需回答。",
         "moved": "將這個項目移到",
         "noComments": "還沒有留言。",
         "notSent": "未傳送。",

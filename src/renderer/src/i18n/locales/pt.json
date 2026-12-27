@@ -33372,6 +33372,7 @@
         "replyingTo": "Respondendo a: {{question}}. Ir para a pergunta",
         "made": "adicionou este item",
         "madeNeedsYou": "adicionou este item como Precisa de você",
+        "questionCheckQueued": "Foi agendada uma verificação para saber se esta pergunta ainda precisa de resposta.",
         "moved": "moveu isto para",
         "noComments": "Nenhum comentário ainda.",
         "notSent": "Não enviado.",

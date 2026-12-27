@@ -27,6 +27,7 @@ import { stripSentImagePromptMarkers } from '../../../../../../shared/native-cha
 import { BotItemActivityCard, BotItemActorAvatar } from '../activity/BotItemActivityCard'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from '../BotItemMarkdown'
+import { isQuestionCheckBack } from '#shared/bots/items/bot-item-check-back'
 import type { BotItemActivityEntry } from '../../../../../../shared/bots/items/bot-item-activity'
 import {
   botItemActorName,
@@ -141,9 +142,13 @@ export function BotItemCommentCard({
   const rows = waiting && quickReplies !== undefined && !done && (total === 1 || steps !== null)
   // Its images show after the words, so the [Image #N] its send wrote go, as in chat's sent messages.
   // Its files show as links after them, so their `@path`s go from the words.
-  const { words } = botItemCommentFiles(
-    stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
-  )
+  const words = isQuestionCheckBack(event)
+    ? t(
+        'bots.items.activity.questionCheckQueued',
+        'Queued a check on whether this question still needs an answer.'
+      )
+    : botItemCommentFiles(stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length))
+        .words
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
   const viewerAccountId = useAppStoreKey(
     'orcaProfileAuthStatus',

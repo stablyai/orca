@@ -32820,6 +32820,7 @@
         "linked": "hat {{links}} verknüpft",
         "made": "· Element hinzugefügt",
         "madeNeedsYou": "· Element mit Status „Braucht dich“ hinzugefügt",
+        "questionCheckQueued": "Eine Prüfung, ob diese Frage noch eine Antwort braucht, wurde eingeplant.",
         "moved": "· Verschoben in den Status",
         "noComments": "Noch keine Kommentare.",
         "notSent": "Nicht gesendet.",

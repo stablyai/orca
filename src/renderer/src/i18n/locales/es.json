@@ -33683,6 +33683,7 @@
         "linked": "enlazó {{links}}",
         "made": "· Elemento agregado",
         "madeNeedsYou": "· Elemento agregado con el estado «Te necesita»",
+        "questionCheckQueued": "Se ha programado una comprobación para ver si la pregunta sigue pendiente de respuesta.",
         "moved": "· Cambio de estado a",
         "noComments": "Aún no hay comentarios.",
         "notSent": "No enviado.",

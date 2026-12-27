@@ -26,14 +26,14 @@ import {
 import { agentSessionAttachmentReferences } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { BotItemNoteBy } from '../../../../../../shared/bots/items/bot-item-note'
 import { normalizeBotItemOwner, parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
+import { isQuestionCheckBack } from '#shared/bots/items/bot-item-check-back'
 import { BOT_ITEM_DAY_MS } from '#shared/bots/items/bot-items'
 import { botItemStaleDays } from '#shared/bots/bot-item-groups'
 import { appendBotItemNote, botItemNote } from '../../../../../bots/items/bot-item-chat-notes'
 import {
   botItemChangeMail,
   botItemMailImages,
-  botItemMailWithoutExpiredImages,
-  isQuestionCheckBack
+  botItemMailWithoutExpiredImages
 } from '../../../../../bots/items/bot-items-mail-text'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import type { BotItemMail, BotItemMailResult } from '../../../../../bots/items/bot-items-schema'
@@ -274,10 +274,16 @@ export async function sendBotItemMail(
   }
   // Never opens a store: a drain only runs on one already open.
   const items = selfEcho ? null : runtime.botItems.openedStore()
-  let { chatId, sessionId, takenOver } = await recipientTakingOver(runtime, bot, owed, items)
+  // A reminder transfers no files, even when Home receives it for a closed chat.
+  let { chatId, sessionId, takenOver } = await recipientTakingOver(
+    runtime,
+    bot,
+    owed,
+    checking ? null : items
+  )
   if (!selfEcho) {
     const expired = new Set<string>()
-    const attachment = ownerAttachments(owed)
+    const attachment = checking ? null : ownerAttachments(owed)
     if (attachment || takenOver.length > 0) {
       const store = getAgentSessionAttachmentStore()
       const claim = getAgentSessionAttachmentClaimer()
@@ -320,7 +326,7 @@ export async function sendBotItemMail(
       if (!items) {
         return false
       }
-      // One read after routing and attachment claims. A write crossing it leaves this batch queued.
+      // One read after routing. A write crossing it leaves this batch queued.
       const uids = owed.changes.map(({ item }) => item.uid)
       const writes = runtime.botItems.itemWrites
       const revision = writes.itemsRevision(uids)

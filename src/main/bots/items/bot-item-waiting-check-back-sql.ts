@@ -1,9 +1,9 @@
 import { BOT_ITEM_DAY_MS } from '#shared/bots/items/bot-items'
+import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from '#shared/bots/items/bot-item-check-back'
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { BotItemRecord } from './bot-items-schema'
 import {
   BOT_ITEM_WAITING_CHECK_BACK_MS,
-  BOT_ITEM_WAITING_CHECK_BACK_WHY,
   type QuestionStaleDays
 } from './bot-item-waiting-check-back'
 

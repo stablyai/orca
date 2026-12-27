@@ -463,6 +463,26 @@ describe("sendBotItemMail for the owner's answer to another chat's question", ()
     expect(JSON.parse(message.payload!)).toMatchObject({ botItems: [{ number: 2 }] })
   })
 
+  it('does not deliver a question answered while the last item read is in flight', async () => {
+    const rig = await createRig()
+    const uid = askFrom(rig, SIBLING_ACTOR)
+    const now = rig.items.get(uid)!.lastActivityAt + 7 * 86_400_000
+    rig.items.waitingCheckBacks(now, { [BOT_ID]: 5 })
+    const [batch] = rig.items.owedMail(0).mails
+    const read = rig.items.markFacts
+    rig.items.markFacts = (...args) => {
+      const rows = read(...args)
+      rig.items.markFacts = read
+      rig.runtime.botItems.itemWrites.sent('ownerComment', [uid])
+      rig.items.ownerComment(uid, 'Yes', OWNER_ACTOR, [], now + 1)
+      return rows
+    }
+
+    expect(await sendBotItemMail(rig.runtime, batch!)).toBe(false)
+    expect(rig.mail.inbox.getMessageById(botItemMailId(batch!.id))).toBeUndefined()
+    expect(rig.wakes).toEqual([])
+  })
+
   it('wakes only the chat that asked, and a resend after a crash reaches no other chat', async () => {
     const rig = await createRig()
     const uid = askFrom(rig, SIBLING_ACTOR)

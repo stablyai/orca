@@ -33446,6 +33446,7 @@
         "linked": "a lié {{links}}",
         "made": "· ajout de cet élément",
         "madeNeedsYou": "· ajout de cet élément au statut « À traiter »",
+        "questionCheckQueued": "Une vérification est prévue pour savoir si cette question attend toujours une réponse.",
         "moved": "· passage au statut",
         "noComments": "Aucun commentaire pour le moment.",
         "notSent": "Non envoyé.",

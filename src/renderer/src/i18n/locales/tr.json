@@ -32328,6 +32328,7 @@
         "replyingTo": "Yanıtlanan soru: {{question}}. Soruya git",
         "made": "bu öğeyi ekledi",
         "madeNeedsYou": "bu öğeyi sizden işlem bekleyenlere ekledi",
+        "questionCheckQueued": "Bu sorunun hâlâ yanıt bekleyip beklemediğini denetlemek için sıraya bir görev eklendi.",
         "moved": "bunu şuraya taşıdı",
         "noComments": "Henüz yorum yok.",
         "notSent": "Gönderilmedi.",
