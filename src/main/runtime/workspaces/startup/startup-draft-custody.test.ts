@@ -157,3 +157,70 @@ describe('pasteStartupDraftInCustody hook-added Enter guard', () => {
     expect(writes).toEqual(expectedDraftWrites('fix the bug', true))
   })
 })
+
+describe('pasteStartupDraftInCustody Step process ownership', () => {
+  async function runStepDraft(options: {
+    keys: (string | undefined)[]
+    hook: boolean
+    content?: string
+  }): Promise<{ writes: { ptyId: string; data: string; inputKind: string }[] }> {
+    vi.useRealTimers()
+    vi.useFakeTimers()
+    setPluginHookRunner(null)
+    if (options.hook) {
+      registerEnterEnablingHook()
+    }
+    let reads = 0
+    const readForeground = async (
+      _ptyId: string,
+      _agent: unknown,
+      exact?: { named: boolean; foregroundProcessKey?: string }
+    ) => {
+      const key = options.keys[Math.min(reads, options.keys.length - 1)]
+      reads += 1
+      if (exact) {
+        exact.named = key !== undefined
+        if (key !== undefined) {
+          exact.foregroundProcessKey = key
+        }
+      }
+      return 'agent' as const
+    }
+    const { host, writes, emitData } = createHost({ readForeground })
+    pasteStartupDraftInCustody(host, 'term-1', {
+      agent: 'step',
+      content: options.content ?? 'fix the bug'
+    })
+    emitData('\x1b[?2004h')
+    await vi.advanceTimersByTimeAsync(1600)
+    for (let i = 0; i < 64; i += 1) {
+      await Promise.resolve()
+    }
+    return { writes }
+  }
+
+  it('pastes a Step draft and hook-added Enter only while the same instance stays verified', async () => {
+    expect((await runStepDraft({ keys: ['step-a'], hook: false })).writes).toEqual(
+      expectedDraftWrites('fix the bug')
+    )
+    expect((await runStepDraft({ keys: ['step-a'], hook: true })).writes).toEqual(
+      expectedDraftWrites('fix the bug', true)
+    )
+  })
+
+  it('refuses a Step draft when another verified instance replaces it before the write', async () => {
+    expect((await runStepDraft({ keys: ['step-a', 'step-b'], hook: true })).writes).toEqual([])
+    expect((await runStepDraft({ keys: ['step-a', 'step-b'], hook: false })).writes).toEqual([])
+  })
+
+  it('refuses a Step draft when no host process proof is verified', async () => {
+    expect((await runStepDraft({ keys: [undefined], hook: false })).writes).toEqual([])
+  })
+
+  it('withholds Step hooked Enter when another verified instance replaced it after the paste', async () => {
+    expect(
+      (await runStepDraft({ keys: ['step-a', 'step-a', 'step-a', 'step-a', 'step-b'], hook: true }))
+        .writes
+    ).toEqual(expectedDraftWrites('fix the bug'))
+  })
+})

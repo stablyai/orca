@@ -25,6 +25,10 @@ import {
   writePrePastePrefix,
   type TerminalPromptRuntime
 } from '../../rpc/methods/agent-launch/agent-launch-terminal-prompt'
+import {
+  launchedAgentTerminalBinding,
+  pinLaunchedAgentWriteOwnership
+} from '../../terminal/wait/launched-agent-write-guard'
 
 const BRACKETED_PASTE_QUIET_MS = 1500
 // Shells enable bracketed paste at their prompt; only markers after the last command handoff (?2004l) belong to the agent.
@@ -56,6 +60,7 @@ export async function deliverStartupFollowupPrompt(
   options: StartupFollowupPromptOptions = {}
 ): Promise<boolean> {
   const { signal, assertContinuation, manualContinuation } = options
+  const verifiedOnly = requiresVerifiedForegroundAgent(agent)
   try {
     assertAgentPromptRequestActive(signal)
     const write = (id: string, data: string) => {
@@ -63,22 +68,76 @@ export async function deliverStartupFollowupPrompt(
       host.write(id, data, 'launch')
     }
     const ptyId = host.getPtyId(handle)
+    // Verified-only agents pin the first verified process at readiness so a replacement during the wait cannot take the prompt.
+    if (verifiedOnly) {
+      const binding = ptyId ? launchedAgentTerminalBinding(runtime, ptyId) : null
+      if (
+        !ptyId ||
+        !binding ||
+        binding.identity === undefined ||
+        binding.incarnation === undefined
+      ) {
+        console.warn(
+          '[agent-startup] agent foreground process proof was missing; its prompt was not delivered'
+        )
+        return false
+      }
+      const proof: { verifiedProcessKey?: string } = {}
+      const returnedPtyId = await waitForWorktreeStartupFollowup(host, handle, agent, signal, proof)
+      if (!returnedPtyId) {
+        console.warn(
+          '[agent-startup] agent did not come to the front; its prompt was not delivered'
+        )
+        return false
+      }
+      const afterBinding = launchedAgentTerminalBinding(runtime, ptyId)
+      if (
+        returnedPtyId !== ptyId ||
+        host.getPtyId(handle) !== ptyId ||
+        afterBinding.identity !== binding.identity ||
+        afterBinding.incarnation !== binding.incarnation
+      ) {
+        console.warn(
+          '[agent-startup] agent foreground process proof changed; its prompt was not delivered'
+        )
+        return false
+      }
+      const initialOwnership = pinLaunchedAgentWriteOwnership(
+        runtime,
+        ptyId,
+        proof.verifiedProcessKey
+      )
+      if (!initialOwnership) {
+        console.warn(
+          '[agent-startup] agent foreground process proof was missing; its prompt was not delivered'
+        )
+        return false
+      }
+      return await deliverTerminalAgentLaunchPrompt({
+        ...options,
+        runtime,
+        handle,
+        agent,
+        freshLaunch: true,
+        text: prompt,
+        unprovableHost: 'write-if-shell-provable',
+        beforePaste,
+        writeBeforePaste: write,
+        initialOwnership
+      })
+    }
     // Where no read proves the agent in front (Windows), its process must be seen first: a lone shell's prompt also reads as ready.
     if (ptyId && runtime.launchedAgentHostProvesAgent?.(ptyId) === false) {
-      if (!(await waitForWorktreeStartupFollowup(host, handle, agent, signal))) {
+      const proof: { verifiedProcessKey?: string } = {}
+      if (!(await waitForWorktreeStartupFollowup(host, handle, agent, signal, proof))) {
         console.warn(
           '[agent-startup] agent did not come to the front; its prompt was not delivered'
         )
         return false
       }
       // WSL and SSH-to-Windows cannot prove a lone shell either: keep their typed follow-up; agent.launch refused there.
-      // Verified-only agents (Step) must still write through the guard.
       const typed = !options.agentLaunch && !manualContinuation
-      if (
-        typed &&
-        !requiresVerifiedForegroundAgent(agent) &&
-        runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true
-      ) {
+      if (typed && runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true) {
         await writePrePastePrefix({
           beforePaste,
           ptyId,
@@ -103,8 +162,8 @@ export async function deliverStartupFollowupPrompt(
       beforePaste,
       writeBeforePaste: write
     })
-  } catch (error) {
-    console.warn('[agent-startup] failed to deliver the startup prompt:', error)
+  } catch {
+    console.warn('[agent-startup] failed to deliver the startup prompt')
     return false
   }
 }

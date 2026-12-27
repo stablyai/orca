@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
 import { isAgentPromptStalledError } from '../../../terminal/input/agent-prompt-submission-verification'
 import {
   waitForLaunchedAgentComposer,
@@ -18,6 +19,7 @@ import {
 import {
   createLaunchedAgentWriteGuard,
   type LaunchedAgentWriteGuardRuntime,
+  type LaunchedAgentWriteOwnership,
   type UnprovableHostPolicy
 } from '../../../terminal/wait/launched-agent-write-guard'
 
@@ -117,6 +119,8 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   text: string
   /** See `createLaunchedAgentWriteGuard`; default `refuse`. */
   unprovableHost?: UnprovableHostPolicy
+  /** Verified-only ownership pinned before the wait; a replacement process never takes the paste or Enter. */
+  initialOwnership?: LaunchedAgentWriteOwnership
   clock?: ReadinessClock
   /** Aborting ends the readiness wait and refuses the paste; text already handed over stays so. */
   signal?: AbortSignal
@@ -132,7 +136,8 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   }
   // Check before paste and Enter: a ready signal may belong to a shell after the agent exits.
   const guard = createLaunchedAgentWriteGuard(args.runtime, args.agent, {
-    unprovableHost: args.unprovableHost
+    unprovableHost: args.unprovableHost,
+    ...(args.initialOwnership ? { initialOwnership: args.initialOwnership } : {})
   })
   const { assertBeforePromptWrite, assertContinuation } = args
   const checkWrite = async (ptyId: string) => {
@@ -153,6 +158,8 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
         clock: args.clock,
         signal: args.signal
       })
+      // Prefix awaits and settles before the prompt write; re-check the same process for that write.
+      await checkWrite(ptyId)
     }
   }
   // Once Enter left, a later throw (an abort during verification) cannot unsend the text.
@@ -200,15 +207,11 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       onHeldPromptRetry: (retry) => {
         heldPromptRetry = retry
       },
-      ...(args.signal || args.manualContinuation
-        ? {
-            signal: args.signal,
-            onSubmitWritten: () => {
-              submitted = true
-              args.manualContinuation?.unconfirmed()
-            }
-          }
-        : {})
+      ...(args.signal ? { signal: args.signal } : {}),
+      onSubmitWritten: () => {
+        submitted = true
+        args.manualContinuation?.unconfirmed()
+      }
     })
     const submit = sent.prompt?.submit
     if (assertContinuation && submit && 'withheldFor' in submit) {
@@ -226,7 +229,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
     }
     console.warn(
       '[agent-launch] the terminal agent started, its launch prompt was not delivered',
-      error
+      ...(requiresVerifiedForegroundAgent(args.agent) ? [] : [error])
     )
     return false
   } finally {

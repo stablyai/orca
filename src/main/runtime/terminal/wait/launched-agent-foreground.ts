@@ -8,22 +8,29 @@ import {
 import { PROCESS_TABLE_SNAPSHOT_MAX_STALENESS_MS } from '../../../../shared/process-observation/tables/process-table-snapshot'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import { judgeTerminalForeground } from '../lifecycle/terminal-foreground-group'
 import { readTerminalProcessRows } from '../../../pty/process-retirement/terminal-process-rows'
-import { isTerminalForegroundObservation } from '../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import {
+  isTerminalForegroundObservation,
+  verifiedProcessKeyFor
+} from '#shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 import {
   confirmAgentNameAtOwner,
   inspectionVerifiesAgent,
-  readWindowsLaunchedAgentForeground
+  readConsistentForegroundEvidence,
+  readWindowsLaunchedAgentForeground,
+  setExactAgentProof,
+  type ExactAgentProof
 } from './launched-agent-foreground-owner'
 
 /** Set when the read's own fresh, fenced observation named exactly the agent asked about. */
-export type ExactAgentName = { named: boolean; foregroundPgid?: number }
+export type ExactAgentName = ExactAgentProof & {
+  foregroundPgid?: number
+}
 
 export type LaunchedAgentHost = {
   remote: boolean
@@ -103,7 +110,7 @@ export async function readLocalPtyRootPid(
 
 type ObservedForegroundArgs = {
   observation: unknown
-  verifiedForegroundAgent: TerminalAgent | null | undefined
+  evidence: ReturnType<typeof readConsistentForegroundEvidence>
   ptyId: string
   host: { remote: boolean }
   agent: TuiAgent | null
@@ -112,8 +119,7 @@ type ObservedForegroundArgs = {
 }
 
 function judgeObservedForeground(args: ObservedForegroundArgs): LaunchedAgentForeground {
-  const { observation, verifiedForegroundAgent, ptyId, host, agent, expectedIncarnationId, exact } =
-    args
+  const { observation, evidence, ptyId, host, agent, expectedIncarnationId, exact } = args
   if (
     !isTerminalForegroundObservation(observation) ||
     observation.ptyId !== ptyId ||
@@ -123,15 +129,22 @@ function judgeObservedForeground(args: ObservedForegroundArgs): LaunchedAgentFor
     return 'unknown'
   }
   if (exact) {
-    exact.named =
+    const named =
       agent !== null &&
       (requiresVerifiedForegroundAgent(agent)
         ? observation.foregroundKind !== 'shell' &&
           isAgentForegroundProcess(observation.processName, agent, {
-            verifiedForegroundAgent
+            verifiedForegroundAgent: evidence.verifiedForegroundAgent
           })
         : recognizeAgentProcess(observation.processName)?.agent === agent)
     exact.foregroundPgid = observation.foregroundPgid
+    setExactAgentProof(
+      exact,
+      named,
+      named && agent !== null && requiresVerifiedForegroundAgent(agent)
+        ? verifiedProcessKeyFor(evidence, agent)
+        : undefined
+    )
   }
   if (agent !== null && requiresVerifiedForegroundAgent(agent)) {
     if (observation.foregroundKind === 'shell') {
@@ -139,7 +152,7 @@ function judgeObservedForeground(args: ObservedForegroundArgs): LaunchedAgentFor
     }
     return observation.processName &&
       isAgentForegroundProcess(observation.processName, agent, {
-        verifiedForegroundAgent
+        verifiedForegroundAgent: evidence.verifiedForegroundAgent
       })
       ? 'agent'
       : 'unknown'
@@ -170,6 +183,7 @@ export async function readLaunchedAgentForeground(
   expectedIncarnationId?: string,
   exact?: ExactAgentName
 ): Promise<LaunchedAgentForeground> {
+  setExactAgentProof(exact, false)
   if (!controller) {
     return 'unknown'
   }
@@ -191,7 +205,7 @@ export async function readLaunchedAgentForeground(
       if (result && result.foregroundObservation !== undefined) {
         return judgeObservedForeground({
           observation: result.foregroundObservation,
-          verifiedForegroundAgent: result.verifiedForegroundAgent,
+          evidence: readConsistentForegroundEvidence(result),
           ptyId,
           host,
           agent,
@@ -208,17 +222,16 @@ export async function readLaunchedAgentForeground(
       }
       const judged = judgeTerminalForeground(rows, rootPid, agent)
       if (judged === 'agent' && agent !== null && requiresVerifiedForegroundAgent(agent)) {
-        return confirmAgentNameAtOwner(controller, ptyId, agent)
+        return await confirmAgentNameAtOwner(controller, ptyId, agent, exact)
       }
       return judged
     }
     const askedAt = Date.now()
     const inspection = await controller.inspectProcess?.(ptyId)
     const evidence = inspection?.foregroundProcessEvidence
-    const verifiedAgent =
-      inspection && 'verifiedForegroundAgent' in inspection
-        ? inspection.verifiedForegroundAgent
-        : undefined
+    const resolved = readConsistentForegroundEvidence(inspection)
+    const verifiedAgent = resolved.verifiedForegroundAgent
+    const verifiedProcessKey = agent !== null ? verifiedProcessKeyFor(resolved, agent) : undefined
     if (
       evidence?.verdict === 'live' &&
       evidence.fence.platform === 'posix' &&
@@ -230,6 +243,9 @@ export async function readLaunchedAgentForeground(
         Date.now() - evidence.capturedAgeMs >=
         askedAt - PROCESS_TABLE_SNAPSHOT_MAX_STALENESS_MS
       ) {
+        if (exact && agent !== null && requiresVerifiedForegroundAgent(agent)) {
+          setExactAgentProof(exact, true, verifiedProcessKey)
+        }
         return 'agent'
       }
       // Up to two TTLs the agent may have exited since: a foreground read now decides.
@@ -298,7 +314,7 @@ export async function readExactAgentForeground(
   if (foreground !== 'agent' || exact.named) {
     return foreground
   }
-  return confirmAgentNameAtOwner(controller, ptyId, agent)
+  return confirmAgentNameAtOwner(controller, ptyId, agent, exact)
 }
 
 /** The same exact read for a local owner without foreground observation, scoped to the terminal of

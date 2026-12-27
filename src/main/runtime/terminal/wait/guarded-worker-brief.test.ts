@@ -1,15 +1,23 @@
 import { expect, it, vi } from 'vitest'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { revealWslHiddenAgentProcess } from '../../../providers/foreground/foreground-agent-name'
 import { readLaunchedAgentForeground } from './launched-agent-foreground'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 import {
   createLaunchedAgentWriteGuard,
   createWorkerBriefWriteGuard,
+  pinLaunchedAgentWriteOwnership,
   sendGuardedWorkerBrief,
   type LaunchedAgentWriteGuardRuntime
 } from './launched-agent-write-guard'
+import {
+  deliverStartupFollowupPrompt,
+  type WorktreeStartupReadinessHost
+} from '../../workspaces/startup/runtime-worktree-startup-readiness'
 
 type WindowsController = Pick<
   RuntimePtyController,
@@ -19,6 +27,7 @@ type WindowsController = Pick<
 type StubInspection = {
   foregroundProcess: string | null
   verifiedForegroundAgent?: TerminalAgent | null
+  verifiedForegroundProcessKey?: string
 }
 
 function windowsRuntime(
@@ -26,15 +35,16 @@ function windowsRuntime(
   options: { expectedIncarnationId?: string; shellAloneProvable?: boolean } = {}
 ): LaunchedAgentWriteGuardRuntime {
   return {
-    readLaunchedAgentForeground: (ptyId, agent) =>
+    readLaunchedAgentForeground: (ptyId, agent, exact) =>
       readLaunchedAgentForeground(
         controller,
         { remote: false, windows: true },
         ptyId,
         agent,
-        options.expectedIncarnationId
+        options.expectedIncarnationId,
+        exact
       ),
-    subscribeToTerminalData: () => () => {},
+    parts: { output: { subscribeToTerminalData: () => () => {} } },
     launchedAgentHostProvesAgent: () => false,
     launchedAgentHostProvesShellAlone: () => options.shellAloneProvable === true
   }
@@ -99,7 +109,7 @@ it('writes a Windows WSL Step prompt after the owner verifies the guest', async 
       inspectProcess: async (_ptyId, options) => ({
         foregroundProcess: 'step',
         ...(options?.expectedIncarnationId === 'inc-wsl'
-          ? { verifiedForegroundAgent: 'step' as const }
+          ? { verifiedForegroundAgent: 'step' as const, verifiedForegroundProcessKey: 'step-wsl-a' }
           : {}),
         hasChildProcesses: true
       }),
@@ -197,17 +207,31 @@ it('refuses a proven Step whose shell returns during re-inspection', async () =>
         ...(inspection.verifiedForegroundAgent !== undefined
           ? { verifiedForegroundAgent: inspection.verifiedForegroundAgent }
           : {}),
+        ...(inspection.verifiedForegroundProcessKey !== undefined
+          ? { verifiedForegroundProcessKey: inspection.verifiedForegroundProcessKey }
+          : {}),
         hasChildProcesses: true
       }
     },
     confirmShellForeground: async () => false
   }
   const runtime: LaunchedAgentWriteGuardRuntime = {
-    readLaunchedAgentForeground: (ptyId, agent) =>
-      readLaunchedAgentForeground(controller, { remote: false, windows: true }, ptyId, agent),
-    subscribeToTerminalData: (_ptyId, callback) => {
-      subscriber.emit = callback
-      return () => {}
+    readLaunchedAgentForeground: (ptyId, agent, exact) =>
+      readLaunchedAgentForeground(
+        controller,
+        { remote: false, windows: true },
+        ptyId,
+        agent,
+        undefined,
+        exact
+      ),
+    parts: {
+      output: {
+        subscribeToTerminalData: (_ptyId, callback) => {
+          subscriber.emit = callback
+          return () => {}
+        }
+      }
     },
     launchedAgentHostProvesAgent: () => false,
     launchedAgentHostProvesShellAlone: () => true
@@ -217,13 +241,21 @@ it('refuses a proven Step whose shell returns during re-inspection', async () =>
   })
 
   const first = guard.beforeWrite('pty-1')
-  inspections[0].resolve({ foregroundProcess: 'step', verifiedForegroundAgent: 'step' })
+  inspections[0].resolve({
+    foregroundProcess: 'step',
+    verifiedForegroundAgent: 'step',
+    verifiedForegroundProcessKey: 'step-a'
+  })
   await expect(first).resolves.toBeUndefined()
 
   subscriber.emit('\x1b[?2004')
   const second = guard.beforeWrite('pty-1')
   subscriber.emit('\x1b[?2004')
-  inspections[1].resolve({ foregroundProcess: 'step', verifiedForegroundAgent: 'step' })
+  inspections[1].resolve({
+    foregroundProcess: 'step',
+    verifiedForegroundAgent: 'step',
+    verifiedForegroundProcessKey: 'step-a'
+  })
   await expect(second).rejects.toThrow('agent_not_in_foreground')
 })
 
@@ -233,7 +265,9 @@ it('refuses a Step whose owner changed between phases without terminal markers',
     getForegroundProcess: async () => null,
     inspectProcess: async () => ({
       foregroundProcess: 'step',
-      ...(stepVerified ? { verifiedForegroundAgent: 'step' as const } : {}),
+      ...(stepVerified
+        ? { verifiedForegroundAgent: 'step' as const, verifiedForegroundProcessKey: 'step-a' }
+        : {}),
       hasChildProcesses: true
     }),
     confirmShellForeground: async () => !stepVerified
@@ -252,7 +286,7 @@ it('reuses a proven non-verified agent between phases', async () => {
   const verdicts: LaunchedAgentForeground[] = ['agent', 'shell']
   const runtime: LaunchedAgentWriteGuardRuntime = {
     readLaunchedAgentForeground: async () => verdicts.shift() ?? 'unknown',
-    subscribeToTerminalData: () => () => {},
+    parts: { output: { subscribeToTerminalData: () => () => {} } },
     launchedAgentHostProvesAgent: () => true,
     launchedAgentHostProvesShellAlone: () => false
   }
@@ -262,4 +296,234 @@ it('reuses a proven non-verified agent between phases', async () => {
 
   await expect(guard.beforeWrite('pty-1')).resolves.toBeUndefined()
   await expect(guard.beforeWrite('pty-1')).resolves.toBeUndefined()
+})
+
+function stepGuardRuntime(options: { readKey: () => string | undefined }): {
+  runtime: LaunchedAgentWriteGuardRuntime
+  exactReads: () => number
+} {
+  const identity = { incarnationId: 'inc-1' }
+  let exactReads = 0
+  const runtime: LaunchedAgentWriteGuardRuntime = {
+    readLaunchedAgentForeground: async (_ptyId, _agent, exact) => {
+      if (!exact) {
+        throw new Error('expected an exact read')
+      }
+      exactReads += 1
+      const key = options.readKey()
+      exact.named = key !== undefined
+      if (key !== undefined) {
+        exact.foregroundProcessKey = key
+      }
+      return 'agent'
+    },
+    parts: { output: { subscribeToTerminalData: () => () => {} } },
+    launchedAgentTerminalIdentity: () => identity
+  }
+  return { runtime, exactReads: () => exactReads }
+}
+
+it('keeps verified Step ownership for the same host process key across writes', async () => {
+  const { runtime, exactReads } = stepGuardRuntime({ readKey: () => 'step-a' })
+  const guard = createLaunchedAgentWriteGuard(runtime, 'step', {
+    unprovableHost: 'write-if-shell-provable'
+  })
+
+  await expect(guard.beforeWrite('pty-1')).resolves.toBeUndefined()
+  await expect(guard.beforeWrite('pty-1')).resolves.toBeUndefined()
+  expect(exactReads()).toBe(2)
+})
+
+it('refuses a delayed Enter or retry once another verified Step replaces the pinned process', async () => {
+  let key = 'step-a'
+  const { runtime } = stepGuardRuntime({ readKey: () => key })
+  const guard = createLaunchedAgentWriteGuard(runtime, 'step', {
+    unprovableHost: 'write-if-shell-provable'
+  })
+  await expect(guard.beforeWrite('pty-1')).resolves.toBeUndefined()
+
+  key = 'step-b'
+  await expect(guard.beforeWrite('pty-1')).rejects.toThrow('agent_not_in_foreground')
+  await expect(guard.beforeWrite('pty-1')).rejects.toThrow('agent_not_in_foreground')
+})
+
+it('refuses a verified Step missing its host process key', async () => {
+  const { runtime } = stepGuardRuntime({ readKey: () => undefined })
+  const guard = createLaunchedAgentWriteGuard(runtime, 'step', {
+    unprovableHost: 'write-if-shell-provable'
+  })
+
+  await expect(guard.beforeWrite('pty-1')).rejects.toThrow('agent_not_in_foreground')
+})
+
+it('keeps seeded Step ownership across replacement and refuses another verified process', async () => {
+  let key = 'step-a'
+  const { runtime } = stepGuardRuntime({ readKey: () => key })
+  const ownership = pinLaunchedAgentWriteOwnership(runtime, 'pty-1', key)
+  if (!ownership) {
+    throw new Error('expected seeded ownership')
+  }
+  key = 'step-b'
+  const guard = createLaunchedAgentWriteGuard(runtime, 'step', {
+    unprovableHost: 'write-if-shell-provable',
+    initialOwnership: ownership
+  })
+
+  await expect(guard.beforeWrite('pty-1')).rejects.toThrow('agent_not_in_foreground')
+  await expect(guard.beforeWrite('pty-2')).rejects.toThrow('agent_not_in_foreground')
+})
+
+it('forwards the verified process key from observed local and remote owner evidence', async () => {
+  const observed = {
+    supportsForegroundObservation: () => true,
+    getForegroundProcess: async () => null,
+    inspectProcess: async () => ({
+      foregroundProcess: 'step',
+      verifiedForegroundAgent: 'step' as const,
+      verifiedForegroundProcessKey: 'step-live',
+      hasChildProcesses: true,
+      foregroundObservation: {
+        ptyId: 'pty-1',
+        ptyIncarnationId: 'inc-1',
+        authorityGeneration: 'gen-1',
+        observationEpoch: 1,
+        capturedAgeMs: 0,
+        verdict: 'observed' as const,
+        source: 'pty-master' as const,
+        foregroundKind: 'non-shell' as const,
+        processName: 'step',
+        verifiedForegroundAgent: 'step' as const,
+        verifiedForegroundProcessKey: 'step-live'
+      }
+    })
+  }
+  const localExact: { named: boolean; foregroundProcessKey?: string } = { named: false }
+  await expect(
+    readLaunchedAgentForeground(
+      observed,
+      { remote: false, windows: false },
+      'pty-1',
+      'step',
+      'inc-1',
+      localExact
+    )
+  ).resolves.toBe('agent')
+  expect(localExact).toMatchObject({ named: true, foregroundProcessKey: 'step-live' })
+
+  const remote = {
+    getForegroundProcess: async () => null,
+    inspectProcess: async () => ({
+      foregroundProcess: 'step',
+      verifiedForegroundAgent: 'step' as const,
+      verifiedForegroundProcessKey: 'step-remote',
+      hasChildProcesses: true,
+      foregroundProcessEvidence: {
+        authorityGeneration: 'gen-1',
+        observationEpoch: 1,
+        capturedAgeMs: 0,
+        ptyId: 'pty-1',
+        ptyIncarnationId: 'inc-1',
+        verdict: 'live' as const,
+        processName: 'step',
+        fence: {
+          platform: 'posix' as const,
+          shellPid: 10,
+          shellStartTime: '100',
+          tty: '/dev/pts/0',
+          foregroundPgid: 11,
+          process: { pid: 12, startTime: '200' }
+        }
+      }
+    })
+  }
+  const remoteExact: { named: boolean; foregroundProcessKey?: string } = { named: false }
+  await expect(
+    readLaunchedAgentForeground(
+      remote,
+      { remote: true, windows: false },
+      'pty-1',
+      'step',
+      undefined,
+      remoteExact
+    )
+  ).resolves.toBe('agent')
+  expect(remoteExact).toMatchObject({ named: true, foregroundProcessKey: 'step-remote' })
+})
+
+function stepFollowupFixture(options: {
+  foregroundKey: () => string | undefined
+  onBeforeSend?: () => void
+}) {
+  const runtime = new OrcaRuntimeService(partialRuntimeStore())
+  const wait: RuntimeTerminalWait = {
+    handle: 'term-1',
+    condition: 'tui-idle',
+    satisfied: true,
+    status: 'running',
+    exitCode: null
+  }
+  vi.spyOn(runtime.parts.startupPrompts, 'waitForFreshWorkerComposer').mockResolvedValue(wait)
+  vi.spyOn(runtime.parts.output, 'subscribeToTerminalData').mockReturnValue(() => {})
+  vi.spyOn(runtime, 'launchedAgentTerminalIdentity').mockReturnValue({ incarnationId: 'inc-1' })
+  vi.spyOn(runtime, 'readLaunchedAgentForeground').mockImplementation(
+    async (_ptyId, _agent, exact) => {
+      const key = options.foregroundKey()
+      if (exact) {
+        exact.named = key !== undefined
+        if (key !== undefined) {
+          exact.foregroundProcessKey = key
+        }
+      }
+      return 'agent'
+    }
+  )
+  const written: { handle: string; prompt: string; bytesWritten: number }[] = []
+  vi.spyOn(runtime.parts.input, 'sendTerminalAgentPrompt').mockImplementation(
+    async (handle, prompt, sendOptions) => {
+      options.onBeforeSend?.()
+      await sendOptions.beforeWrite?.('pty-1')
+      const bytesWritten = Buffer.byteLength(prompt)
+      written.push({ handle, prompt, bytesWritten })
+      return { handle, accepted: true, bytesWritten }
+    }
+  )
+  const host: WorktreeStartupReadinessHost = {
+    getPtyId: () => 'pty-1',
+    getForegroundProcess: async () => 'step',
+    inspectProcess: async () => ({
+      foregroundProcess: 'step',
+      verifiedForegroundAgent: 'step',
+      verifiedForegroundProcessKey: options.foregroundKey()
+    }),
+    subscribeToData: () => () => {},
+    readRecentOutput: () => undefined,
+    write: () => {}
+  }
+  return { runtime, host, written }
+}
+
+it('pins Step ownership at worktree readiness and refuses a replacement before the first write', async () => {
+  let key = 'step-a'
+  const fixture = stepFollowupFixture({
+    foregroundKey: () => key,
+    onBeforeSend: () => {
+      key = 'step-b'
+    }
+  })
+  const delivered = await deliverStartupFollowupPrompt(fixture.runtime, fixture.host, 'term-1', {
+    agent: 'step',
+    prompt: 'run this'
+  })
+  expect(delivered).toBe(false)
+  expect(fixture.written).toEqual([])
+})
+
+it('delivers a Step followup when the pinned process stays the same through the first write', async () => {
+  const fixture = stepFollowupFixture({ foregroundKey: () => 'step-a' })
+  const delivered = await deliverStartupFollowupPrompt(fixture.runtime, fixture.host, 'term-1', {
+    agent: 'step',
+    prompt: 'run this'
+  })
+  expect(delivered).toBe(true)
+  expect(fixture.written).toEqual([{ handle: 'term-1', prompt: 'run this', bytesWritten: 8 }])
 })

@@ -63,10 +63,12 @@ export class StartupPromptsPart implements StartupPrompts {
         readPty: (ptyId) => records.ptysById.get(ptyId),
         lifecycleSignal: (ptyId) => records.ptyGenerations.signal(ptyId),
         isStopRequested: (ptyId) => ptyHost.isPtyStopRequested(ptyId),
-        readForeground: (ptyId, agent) =>
-          records.ptysById.get(ptyId)?.connectionId
-            ? agents.readCommandMarkForeground(ptyId, agent)
-            : agents.readLaunchedAgentForeground(ptyId, agent),
+        readForeground: (ptyId, agent, exact) =>
+          exact
+            ? agents.readLaunchedAgentForeground(ptyId, agent, exact)
+            : records.ptysById.get(ptyId)?.connectionId
+              ? agents.readCommandMarkForeground(ptyId, agent)
+              : agents.readLaunchedAgentForeground(ptyId, agent),
         readSubmitInput: (ptyId) => readAgentSubmitInput(this.deps, ptyId),
         assertRewrittenAllowed: (text) =>
           records.terminalResumeScopes.assertRewrittenTextAllowed(text)
