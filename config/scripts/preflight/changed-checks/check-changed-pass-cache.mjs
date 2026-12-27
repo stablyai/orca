@@ -46,7 +46,8 @@ export function collectChangedFiles(root, mergeBase) {
   return [...new Set([...tracked, ...untracked])].sort()
 }
 
-export function computePassHash(root, mergeBase) {
+/** `files` must be the list the checks were planned from, or a path could be hashed but never checked. */
+export function computePassHash(root, mergeBase, files) {
   const hash = createHash('sha256')
   const field = (label, value) => {
     hash.update(`${label}\0${value.length}\0`)
@@ -55,9 +56,10 @@ export function computePassHash(root, mergeBase) {
   field('version', String(CACHE_VERSION))
   field('runtime', `${process.platform} ${process.arch} ${process.version}`)
   field('base', mergeBase)
+  field('allow lost CI jobs', process.env.ORCA_ALLOW_LOST_CI_JOBS ?? '')
   // Base plus each changed path's working-tree bytes pins the tree like the diff does, but stays
   // stable when an edit is staged or committed, so committing a passing change keeps its pass.
-  for (const file of collectChangedFiles(root, mergeBase)) {
+  for (const file of files) {
     field('changed', file)
     field('content', readIfFile(path.join(root, file)) ?? '\0deleted')
   }

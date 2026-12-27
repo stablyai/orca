@@ -12,7 +12,6 @@ import {
   terminalItemLinkRefusal,
   terminalWorkerTargetOfRef
 } from '../../../../../../shared/bots/items/bot-item-terminal-ref'
-import type { BotItemAskAdvice } from '../../../../../../shared/bots/items/bot-item-ask-advice'
 import { botNotFound } from '../../../../../bots/requests/bot-request-policy'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import type {
@@ -37,8 +36,8 @@ export type BotItemWriteResult = {
   eventId: string | null
   created?: boolean
   unchanged?: boolean
-  /** A Needs you ask that may be hard to read: why, and one tip for the bot. */
-  advice?: BotItemAskAdvice
+  /** A Needs you ask that may be hard to read, or one still open: why, and one tip for the bot. */
+  advice?: BotItemWriteOutcome['advice']
 }
 
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session
@@ -90,6 +89,9 @@ export async function writeResult(
   }
   runtime.botItems.numbers.saw(record.number)
   runtime.botItems.changed([record])
+  if (outcome.asked) {
+    runtime.parts.bots.botChangeNotices.hurry()
+  }
   const [view] = await runtime.botItems.views([record])
   const [item] = botItemsForClient([view!], context)
   if (outcome.eventId !== null) {
@@ -115,7 +117,7 @@ export async function writeResult(
   }
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()
-  const { uid: _uid, eventId, ...rest } = outcome
+  const { uid: _uid, eventId, asked: _asked, ...rest } = outcome
   return { item: item!, eventId: eventId === null ? null : botItemEventId(eventId), ...rest }
 }
 

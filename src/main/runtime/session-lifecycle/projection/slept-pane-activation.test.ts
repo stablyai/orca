@@ -104,11 +104,11 @@ async function headlessServerWithOnePane() {
         await new Promise<void>((resolve) => (stops.release = resolve))
       }
       live.delete(ptyId)
-      await runtime.onPtyExit(ptyId, 0)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
       return true
     }
   })
-  const terminal = await runtime.createTerminal(`id:${WORKTREE_ID}`, {})
+  const terminal = await runtime.parts.launches.createTerminal(`id:${WORKTREE_ID}`, {})
   const { paneKey, tabId } = terminal
   if (!paneKey || !tabId) {
     throw new Error('the created terminal names no pane')

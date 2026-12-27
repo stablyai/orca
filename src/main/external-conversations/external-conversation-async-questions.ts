@@ -1,10 +1,10 @@
 // Non-blocking agent questions bridged through the connector prompt slot with byReply + outlivesTurn.
-import type { AgentSessionAwaitedQuestion } from '../../shared/agent-session/agent-session-wire'
-import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
-import type { ConnectorAnswer } from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { structuredAgentSessionAwaitsAnswer } from '../../shared/agent-session/view/structured-agent-session-async-questions'
-import { formatAskAnswer } from '../../shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AgentSessionAwaitedQuestion } from '#shared/agent-session/agent-session-wire'
+import type { PendingPrompt } from '#shared/agent-status/contracts/agent-pending-prompt'
+import type { ConnectorAnswer } from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { structuredAgentSessionAwaitsAnswer } from '#shared/agent-session/view/structured-agent-session-async-questions'
+import { formatAskAnswer } from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import { refusalOf } from './external-conversation-chain'
 import { currentChat, type ConversationChat } from './external-conversation-chat'
 import type { ExternalConversationHost } from './external-conversation-host'
@@ -138,7 +138,7 @@ export async function readOpenAsyncQuestion(
     : null
 }
 
-/** Once per start, warms at-rest Slack/Discord open questions in the journal worker before hello snapshot. */
+/** Once per start, warms at-rest Slack, Discord and Teams open questions in the journal worker before hello snapshot. */
 export async function warmCloudAsyncQuestions(
   host: ExternalConversationHost,
   store: ExternalConversationLinkStore,
@@ -147,7 +147,7 @@ export async function warmCloudAsyncQuestions(
   let ids = [
     ...new Set(
       [...allLinks(store)].flatMap(({ link: l }) =>
-        l.source === 'slack' || l.source === 'discord' ? [l.sessionId] : []
+        l.source === 'slack' || l.source === 'discord' || l.source === 'teams' ? [l.sessionId] : []
       )
     )
   ]

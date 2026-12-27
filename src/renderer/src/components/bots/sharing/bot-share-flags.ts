@@ -52,6 +52,9 @@ export function botShareFlagPage(spot: BotShareFlagSpot): BotSharePage | null {
   if (!spot.part) {
     return null
   }
+  if (spot.part === 'note') {
+    return { kind: 'list', list: 'note' }
+  }
   return {
     kind: 'part',
     part: spot.part,

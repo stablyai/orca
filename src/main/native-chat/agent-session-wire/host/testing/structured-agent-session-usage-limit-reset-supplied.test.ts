@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION

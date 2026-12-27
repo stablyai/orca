@@ -105,9 +105,15 @@ export async function createUntitledMarkdownFile(
         try {
           assertCurrent()
           // Why guarded: only the empty file this create made may be filled, never another writer's.
-          written = await writeRuntimeFile(context, filePath, content, undefined, {
-            expectedSignature: getDiskBaselineSignature('')
-          })
+          written = await writeRuntimeFile(
+            context,
+            filePath,
+            content,
+            undefined,
+            { expectedSignature: getDiskBaselineSignature('') },
+            undefined,
+            { recoverLostReply: true }
+          )
         } catch (error) {
           assertCurrent()
           // Why: recovered text must never cost a file that replaced ours; a template leftover may go.
@@ -212,6 +218,12 @@ function recoveredFileName(originalPath: string, from = ''): (attempt: number) =
   const origin = fit(safeFrom, `${stem} (recovered from ${LAST_ATTEMPT_SUFFIX})${ext}`).trim()
   const label = origin ? `recovered from ${origin}` : 'recovered'
   return (attempt) => `${stem} (${label}${attempt === 1 ? '' : ` ${attempt}`})${ext}`
+}
+
+/** Whether `name` is one recovered text of `originalPath` from `from` opens under, at any attempt. */
+export function isRecoveredFileName(name: string, originalPath: string, from?: string): boolean {
+  const nameOf = recoveredFileName(originalPath, from)
+  return Array.from({ length: MAX_ATTEMPTS }, (_, index) => nameOf(index + 1)).includes(name)
 }
 
 function requireOperationAssertion(assertCurrent: (() => void) | undefined): () => void {

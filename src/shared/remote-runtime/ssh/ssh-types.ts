@@ -37,6 +37,8 @@ export type SshTarget = {
   /** Host alias to resolve through OpenSSH config (ssh -G). */
   configHost?: string
   host: string
+  /** The user changed Host from the alias's HostName, so it outranks that HostName. Unknown on older saves. */
+  hostPinned?: true
   port: number
   username: string
   /** Path to private key file, if using key-based auth. */
@@ -118,7 +120,8 @@ export type SshTargetCreateInput = Omit<
   | 'managedServerUpdateFailure'
   | 'managedServerRemoved'
 >
-export type SshTargetUpdateInput = Partial<SshTargetCreateInput>
+/** Main works out `hostPinned` itself when an update changes Host. */
+export type SshTargetUpdateInput = Partial<Omit<SshTargetCreateInput, 'hostPinned'>>
 
 /** Public target identity and observed host metadata safe to mirror to a paired client. */
 export type SshTargetSummary = Pick<SshTarget, 'id' | 'label' | 'generation'> & {
@@ -275,6 +278,7 @@ export const SSH_MANAGED_SERVER_UPDATE_STATES = [
   'deferred',
   'failed',
   'rolled-back',
+  'start-failed',
   'no-template',
   'migrating',
   'check-failed'

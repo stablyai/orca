@@ -10,11 +10,13 @@ import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 
-// People hide a few files by hand; more flags than this come from sparse checkouts or core.ignorestat.
+// People hide a few files by hand; more flagged files on disk than this come from core.ignorestat.
 const MAX_FLAGGED_FILES = 500
 // A non-collapsed sparse index can list many skipped files that do not exist on disk.
-const MAX_FLAGGED_INDEX_BYTES = 4 * 1024 * 1024
+const MAX_FLAGGED_INDEX_BYTES = 32 * 1024 * 1024
 const MAX_HASHED_BYTES = 32 * 1024 * 1024
+// hash-object --stdin-paths cannot take a raw newline or leading quote.
+const UNHASHABLE_PATH = /^"|[\r\n]/
 
 type FlaggedEntry = { mode: string; oid: string }
 
@@ -32,8 +34,9 @@ export async function listHiddenTrackedEdits(
   options: GitRuntimeOptions = {},
   deadlineMs: number,
   mode: 'best-effort' | 'require-complete' = 'best-effort'
-): Promise<string[]> {
+): Promise<{ paths: string[]; complete: boolean }> {
   const required = mode === 'require-complete'
+  let complete = true
   const signal = abortSignalWithTimeout(options.signal, deadlineMs)
   const execution = {
     cwd: worktreePath,
@@ -45,10 +48,13 @@ export async function listHiddenTrackedEdits(
   const read = async (): Promise<string[]> => {
     const listFlagged = async (args: string[]): Promise<Map<string, FlaggedEntry> | null> => {
       const flagged = new Map<string, FlaggedEntry>()
-      let remaining = required ? MAX_FLAGGED_INDEX_BYTES : MAX_FLAGGED_FILES
+      let remaining = MAX_FLAGGED_INDEX_BYTES
       let carry = ''
       const { stoppedEarly } = await gitStreamStdout(args, {
         ...execution,
+        // Git lists every tracked file here; only the flagged ones are kept and limited.
+        maxBuffer: Number.MAX_SAFE_INTEGER,
+        maxStderrBuffer: 64 * 1024,
         onStdout: (chunk) => {
           const records = (carry + chunk).split('\0')
           carry = records.pop() ?? ''
@@ -56,14 +62,20 @@ export async function listHiddenTrackedEdits(
             if (!isHiddenTrackedFile(record)) {
               continue
             }
-            // --stdin-paths cannot take a raw newline or leading quote.
-            const match = /^. (\d{6}) ([\da-f]+) 0\t([^"\r\n][^\r\n]*)$/.exec(record)
-            if (required && (!match || match[3].includes('\uFFFD'))) {
-              throw new Error('Cannot verify a hidden submodule path')
+            const match = /^. (\d{6}) ([\da-f]+) 0\t([\s\S]+)$/.exec(record)
+            if (
+              !match ||
+              match[3].includes('\uFFFD') ||
+              (required && UNHASHABLE_PATH.test(match[3]))
+            ) {
+              if (required) {
+                throw new Error('Cannot verify a hidden submodule path')
+              }
+              complete = false
             }
             if (match) {
               flagged.set(match[3], { mode: match[1], oid: match[2] })
-              remaining -= required ? Buffer.byteLength(record) + 1 : 1
+              remaining -= Buffer.byteLength(record) + 1
               if (remaining < 0) {
                 return true
               }
@@ -102,8 +114,11 @@ export async function listHiddenTrackedEdits(
       signal.throwIfAborted()
       const fullPath = join(worktreePath, path)
       const info = await lstat(fullPath).catch((error: unknown) => {
-        if (required && !isDefinitiveAbsence(error)) {
-          throw error
+        if (!isDefinitiveAbsence(error)) {
+          if (required) {
+            throw error
+          }
+          complete = false
         }
         return null
       })
@@ -139,7 +154,11 @@ export async function listHiddenTrackedEdits(
           }
         }
       }
-      if (info.isFile() && bytes + info.size <= MAX_HASHED_BYTES) {
+      if (info.isFile()) {
+        if (bytes + info.size > MAX_HASHED_BYTES || UNHASHABLE_PATH.test(path)) {
+          complete = false
+          continue
+        }
         bytes += info.size
         edited.push(path)
       }
@@ -168,11 +187,11 @@ export async function listHiddenTrackedEdits(
     return edited
   }
   try {
-    return await waitForPromiseWithSignal(read(), signal)
+    return { paths: await waitForPromiseWithSignal(read(), signal), complete }
   } catch (error) {
     if (required || options.signal?.aborted) {
       throw error
     }
-    return []
+    return { paths: [], complete: false }
   }
 }
