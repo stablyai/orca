@@ -3,8 +3,9 @@ import type React from 'react'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { normalizeShellCommandWrapper } from '#shared/shell-command-wrapper'
 import { Input } from '../../ui/input'
-import { SettingsRow, SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
+import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getTerminalShellCommandWrapperSearchEntries } from './appearance/terminal-window-search'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -71,56 +72,52 @@ export function TerminalShellCommandWrapperSection({
   )
 
   return (
-    <section key="shell-command-wrapper" className="space-y-3">
-      <SettingsSubsectionHeader title={sectionTitle} description={sectionDescription} />
-
-      <div className="divide-y divide-border/40">
-        <SearchableSetting
-          title={searchEntry.title}
+    <SettingsGroup title={sectionTitle} description={sectionDescription}>
+      <SearchableSetting
+        title={searchEntry.title}
+        description={searchEntry.description}
+        keywords={searchEntry.keywords}
+      >
+        <SettingsRow
+          alignTop
+          label={searchEntry.title}
           description={searchEntry.description}
-          keywords={searchEntry.keywords}
-        >
-          <SettingsRow
-            alignTop
-            label={searchEntry.title}
-            description={searchEntry.description}
-            control={
-              <Input
-                value={resolved.draft}
-                onChange={(e) =>
-                  setDraftState((current) => ({
-                    ...resolveDraftState(current, settings.shellCommandWrapper),
-                    draft: e.target.value
-                  }))
+          control={
+            <Input
+              value={resolved.draft}
+              onChange={(e) =>
+                setDraftState((current) => ({
+                  ...resolveDraftState(current, settings.shellCommandWrapper),
+                  draft: e.target.value
+                }))
+              }
+              onBlur={() => {
+                if (skipNextBlurCommit.current) {
+                  skipNextBlurCommit.current = false
+                  return
                 }
-                onBlur={() => {
-                  if (skipNextBlurCommit.current) {
-                    skipNextBlurCommit.current = false
-                    return
-                  }
+                commit()
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
                   commit()
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    commit()
-                    e.currentTarget.blur()
-                  }
-                  if (e.key === 'Escape') {
-                    skipNextBlurCommit.current = true
-                    setDraftState(createDraftState(settings.shellCommandWrapper))
-                    e.currentTarget.blur()
-                  }
-                }}
-                placeholder={placeholder}
-                spellCheck={false}
-                variant="code"
-                className="h-8 w-[min(28rem,100%)]"
-                aria-label={searchEntry.title}
-              />
-            }
-          />
-        </SearchableSetting>
-      </div>
-    </section>
+                  e.currentTarget.blur()
+                }
+                if (e.key === 'Escape') {
+                  skipNextBlurCommit.current = true
+                  setDraftState(createDraftState(settings.shellCommandWrapper))
+                  e.currentTarget.blur()
+                }
+              }}
+              placeholder={placeholder}
+              spellCheck={false}
+              variant="code"
+              className="h-8 w-[min(28rem,100%)]"
+              aria-label={searchEntry.title}
+            />
+          }
+        />
+      </SearchableSetting>
+    </SettingsGroup>
   )
 }
