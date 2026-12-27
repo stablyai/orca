@@ -58,6 +58,6 @@ export const MUSE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
     if (fastHit) {
       return fastHit
     }
-    return findHostSessionFile('muse', providerSessionId, store, { strictErrors })
+    return findHostSessionFile('muse', store, providerSessionId, { strictErrors })
   }
 })
