@@ -25557,7 +25557,11 @@
         "replyingToYouName": "正在回覆<name>你的訊息</name>"
       },
       "notes": {
-        "add": "新增",
+        "saveNote": "儲存備註",
+        "keep": "保留",
+        "discardAll": "捨棄 {{count}} 則備註？",
+        "discardAll_one": "捨棄 {{count}} 則備註？",
+        "discardAll_other": "捨棄 {{count}} 則備註？",
         "addNote": "新增備註",
         "annotate": "標註",
         "annotateUnavailable": "無法在這張圖片上繪製備註。",

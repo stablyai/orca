@@ -25387,7 +25387,11 @@
         "replyingToYouName": "<name>Kendi mesajınıza</name> yanıt veriliyor"
       },
       "notes": {
-        "add": "Ekle",
+        "saveNote": "Notu kaydet",
+        "keep": "Tut",
+        "discardAll": "{{count}} not silinsin mi?",
+        "discardAll_one": "{{count}} not silinsin mi?",
+        "discardAll_other": "{{count}} not silinsin mi?",
         "addNote": "Notu ekle",
         "annotate": "Not al",
         "annotateUnavailable": "Bu görsele not çizilemez.",

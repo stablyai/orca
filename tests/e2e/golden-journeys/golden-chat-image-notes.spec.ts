@@ -84,6 +84,7 @@ function notesViewer(page: Page) {
 }
 
 test('@golden half-typed image notes survive every way out of a note and reach the message', async ({
+  electronApp,
   orcaPage: page
 }) => {
   await waitForSessionReady(page)
@@ -114,6 +115,12 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   // A saved note's X.
   await button('Close editor').click()
   await expect(row(1, 'First changed')).toBeVisible()
+
+  // The check mark.
+  await row(2, 'Second').click()
+  await page.keyboard.type(' saved')
+  await button('Save note').click()
+  await expect(row(2, 'Second saved')).toBeVisible()
 
   // Esc closes only the note.
   await pin(0.6, 0.2)
@@ -156,7 +163,7 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(viewer).toBeHidden(SLOW)
   for (const [index, text] of [
     'First changed',
-    'Second',
+    'Second saved',
     'Third',
     'Fourth',
     'Fifth',
@@ -164,6 +171,36 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   ].entries()) {
     await expect(messageBox).toContainText(`${index + 1}. ${text}`)
   }
+
+  // Close can't save the marked image: Discard asks once, and Esc and Keep leave the note.
+  await electronApp.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('clipboard:saveImageAsTempFile')
+    ipcMain.handle('clipboard:saveImageAsTempFile', () => {
+      throw new Error('Refused by the notes test')
+    })
+  })
+  await chat.getByRole('button', { name: /View image/ }).first().click(SLOW)
+  await button('Annotate').click(SLOW)
+  await pin(0.2, 0.2)
+  await page.keyboard.type('Seventh')
+  await button('Done').click()
+  const discard = button('Discard')
+  const keep = button('Keep')
+  await discard.click(SLOW)
+  await expect(viewer.getByText('Discard 1 note?')).toBeVisible()
+  await expect(keep).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(keep).toBeHidden()
+  await expect(discard).toBeFocused()
+  await discard.click()
+  await keep.click()
+  await expect(keep).toBeHidden()
+  await expect(newNote).toHaveValue('Seventh')
+  await discard.click()
+  await expect(keep).toBeVisible()
+  await discard.click()
+  await expect(viewer).toBeHidden()
+  await expect(messageBox).not.toContainText('Seventh')
 })
 
 test('@golden half-typed video notes survive seek and play', async ({

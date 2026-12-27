@@ -25513,7 +25513,11 @@
         "replyingToYouName": "Antwort auf <name>deine Nachricht</name>"
       },
       "notes": {
-        "add": "Hinzufügen",
+        "saveNote": "Notiz speichern",
+        "keep": "Behalten",
+        "discardAll": "{{count}} Notizen verwerfen?",
+        "discardAll_one": "{{count}} Notiz verwerfen?",
+        "discardAll_other": "{{count}} Notizen verwerfen?",
         "addNote": "Notiz hinzufügen",
         "annotate": "Kommentieren",
         "annotateUnavailable": "Auf diesem Bild können keine Notizen gezeichnet werden.",

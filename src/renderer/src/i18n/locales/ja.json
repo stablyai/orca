@@ -24381,7 +24381,11 @@
         "replyingToYouName": "<name>自分のメッセージ</name>に返信中"
       },
       "notes": {
-        "add": "追加",
+        "saveNote": "メモを保存",
+        "keep": "残す",
+        "discardAll": "メモ {{count}} 件を破棄しますか？",
+        "discardAll_one": "メモ {{count}} 件を破棄しますか？",
+        "discardAll_other": "メモ {{count}} 件を破棄しますか？",
         "addNote": "メモを追加",
         "annotate": "注釈",
         "annotateUnavailable": "この画像にはメモを描けません。",

@@ -24671,7 +24671,12 @@
         "replyingToYouName": "Respondiendo a <name>tu mensaje</name>"
       },
       "notes": {
-        "add": "Añadir",
+        "saveNote": "Guardar nota",
+        "keep": "Conservar",
+        "discardAll": "¿Descartar {{count}} notas?",
+        "discardAll_one": "¿Descartar {{count}} nota?",
+        "discardAll_many": "¿Descartar {{count}} notas?",
+        "discardAll_other": "¿Descartar {{count}} notas?",
         "addNote": "Añadir nota",
         "annotate": "Anotar",
         "annotateUnavailable": "No se pueden dibujar notas en esta imagen.",

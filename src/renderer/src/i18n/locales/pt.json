@@ -26685,7 +26685,12 @@
       },
       "tookOver": "Assumiu {{workspace}}",
       "notes": {
-        "add": "Adicionar",
+        "saveNote": "Salvar nota",
+        "keep": "Manter",
+        "discardAll": "Descartar {{count}} notas?",
+        "discardAll_one": "Descartar {{count}} nota?",
+        "discardAll_many": "Descartar {{count}} notas?",
+        "discardAll_other": "Descartar {{count}} notas?",
         "addNote": "Adicionar nota",
         "annotate": "Anotar",
         "annotateUnavailable": "Não é possível desenhar notas nesta imagem.",
