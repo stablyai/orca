@@ -155,6 +155,7 @@ export function NativeChatMessageList({
       isVisible,
       isWorking: turnWorking,
       liveTurnKey,
+      turnKeys,
       turnStatuses,
       reading: historyRetention.reading
     })
