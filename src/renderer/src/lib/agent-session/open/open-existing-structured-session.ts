@@ -40,6 +40,7 @@ import { withChatOpenPickFence } from './chat-open-still-wanted'
 import {
   currentWindowKey,
   isCurrentTabWindowWorkspace,
+  isWorkspaceOwnedByThisWindow,
   ownerWindowKeyOfAgentSession,
   workspaceRefForRenderer
 } from '../../workspace/ownership/window-ownership-client'
@@ -321,7 +322,15 @@ async function executeDesktopStructuredSession(
         return []
       }
       const tabs = deps.tabs(target, owner)
-      return ownerWindowTab && tabs.length === 0 ? [ownerWindowTab] : tabs
+      if (tabs.length === 0) {
+        return ownerWindowTab ? [ownerWindowTab] : tabs
+      }
+      // An older paired server's tabs are mirrored even into a window that does not draw them.
+      const drawnHere =
+        isWorkspaceOwnedByThisWindow(target.worktreeId, hostId) ||
+        isCurrentTabWindowWorkspace(target.worktreeId, hostId)
+      const elsewhere = drawnHere ? undefined : chatTabInOtherWindow(target, hostId)
+      return elsewhere ? [elsewhere] : tabs
     },
     activate: (tab, target) =>
       tab.inOwnerWindow
