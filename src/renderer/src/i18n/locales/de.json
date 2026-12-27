@@ -15210,16 +15210,16 @@
           "defaultBehaviorLabel": "Standardverhalten verwenden"
         },
         "PluginConsentDialog": {
-          "reconsent": "Seit der letzten Prüfung dieses Plugins haben sich Berechtigungen, die Vertrauensstufe des Hintergrundprozesses oder die enthaltenen Anweisungen geändert. Vor der Ausführung erneut prüfen.",
-          "instructionalWarning": "Dieses Plugin hat keinen Hintergrundprozess. Seine Anweisungen können bei der Nutzung durch Benutzer oder Agenten dennoch Aktionen auslösen. Vor der Aktivierung die folgenden Anweisungen und Befehle prüfen.",
+          "reconsent": "Seit deiner Genehmigung geändert",
+          "instructionalWarning": "Die Plugin-Befehle können in deinem Namen oder dem deiner Agenten handeln",
           "mcpServersWarning": "Gibt deinen Agenten seine MCP-Server, die Programme starten und in ihrem Namen handeln können",
-          "declarativeWarning": "Dieses Plugin stellt ausschließlich validierte Inhalte bereit. Es führt keinen Hintergrundprozess aus und erhält keinen Zugriff auf die Orca-API.",
+          "declarativeWarning": "Nur Inhalte. Es wird kein Code ausgeführt.",
           "enable": "Plugin aktivieren",
           "capability": {
-            "workspaceRead": "Namen, Branch und Terminal-Liste des fokussierten Worktrees lesen",
-            "notificationsShow": "Desktop-Benachrichtigungen mit dem Plugin-Namen anzeigen",
-            "storage": "Daten im eigenen Speicherordner des Plugins speichern",
-            "secrets": "Geheimnisse im eigenen verschlüsselten Tresor des Plugins speichern und lesen",
+            "workspaceRead": "Namen, Branches und Terminals von Arbeitsbereichen lesen",
+            "notificationsShow": "Desktop-Benachrichtigungen anzeigen",
+            "storage": "Eigene Daten speichern",
+            "secrets": "Eigene verschlüsselte Secrets speichern",
             "settingsOwn": "Die eigenen Einstellungen des Plugins lesen und ändern",
             "agentsRead": "Benachrichtigung bei Änderungen des Agent-Status",
             "terminalRun": "Befehle in deinen Terminals ausführen, auch über SSH",
