@@ -16,10 +16,7 @@ import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal
 import { isQuietBotResult } from '../../../bot-quiet-result'
 import { reportBeforeMarker } from './native-chat-report-before-marker'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
-import {
-  isNativeChatNarration,
-  NATIVE_CHAT_NARRATION_PRESENTATION
-} from '../row-content/native-chat-narration'
+import { isNativeChatNarration } from '../row-content/native-chat-narration'
 import {
   deriveNativeChatRowContent,
   nativeChatRowRendersContent
@@ -53,9 +50,8 @@ export type NativeChatTurnFoldRow = {
   outlivesTurn: boolean
   /** System failures compete as final answers so failed turns end on visible errors. */
   reportsFailure: boolean
-  /** Plans and turn notices remain visible independently of the agent's answer. */
+  /** Plans, turn notices and narration remain visible independently of the agent's answer. */
   explainsTurn: boolean
-  narration: boolean
   /** A person's steer, a delegated prompt or a Stop hook's send-back interrupts the turn, so the prose before this row is an answer too. */
   endsAnswer: boolean
   /** A person's message inside a turn it did not open; the agent's next reply answers it. */
@@ -156,6 +152,7 @@ function deriveTurnFoldRow(
         !isFailedHookBlock(block)
     ),
     explainsTurn:
+      isNativeChatNarration(message) ||
       message.blocks.some(
         (block) =>
           block.type === 'text' &&
@@ -168,12 +165,10 @@ function deriveTurnFoldRow(
             block.presentation === AGENT_SESSION_DELEGATED_PROMPT_PRESENTATION ||
             block.presentation === AGENT_SESSION_GOAL_CHECK_PRESENTATION ||
             block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY ||
-            block.presentation === NATIVE_CHAT_NARRATION_PRESENTATION ||
             reportsOnFinishedReply(block))
       ) ||
       (message.blocks.some(isGeneratedImageOperation) &&
         message.blocks.some((block) => block.type === 'image-ref')),
-    narration: isNativeChatNarration(message.blocks),
     replyBoundary: message.blocks.some(isAgentSessionReplyBoundaryBlock),
     // Another agent's message and an orphaned tool result are work inside the turn, not a person's boundary.
     endsAnswer:
@@ -257,7 +252,7 @@ export function nativeChatTurnAnswerRows(
       steerReplies.add(index)
       answers.add(index)
     }
-    if (row.draws && (row.role === 'reasoning' || row.narration)) {
+    if (row.draws && row.role === 'reasoning') {
       lastThought.set(row.turnKey, index)
     } else if (row.draws && !row.outlivesTurn) {
       // Durable task/roster cards outlive the turn and do not stand as post-reply work.
@@ -280,7 +275,6 @@ export function nativeChatTurnAnswerRows(
     }
     const isCandidate =
       row.rendersProse &&
-      !row.narration &&
       (row.role === 'assistant' || (row.role === 'system' && row.reportsFailure))
     if (isCandidate) {
       latest.set(row.turnKey, index)

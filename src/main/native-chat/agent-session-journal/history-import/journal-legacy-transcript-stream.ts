@@ -1,4 +1,4 @@
-import { decodeClaudeTranscriptRows } from '../../transcript-decoding/transcript-line-decoders-claude'
+import { decodeClaudeTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-claude'
 import { decodeCodexTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-codex'
 import { decodeCopilotTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-copilot'
 import { decodeGrokTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-grok'
@@ -88,7 +88,7 @@ export async function readLegacyImportTranscript(
 }
 
 export const TRANSCRIPT_DECODERS = {
-  claude: decodeClaudeTranscriptRows,
+  claude: decodeClaudeTranscriptLine,
   codex: (line: string, fallbackId: string) =>
     decodeCodexTranscriptLine(line, fallbackId, { historyImport: true }),
   copilot: decodeCopilotTranscriptLine,

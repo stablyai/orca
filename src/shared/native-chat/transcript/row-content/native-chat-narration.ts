@@ -1,18 +1,21 @@
-import type { NativeChatBlock } from '../../native-chat-types'
+import type { NativeChatMessage } from '../../native-chat-types'
 
 export const NATIVE_CHAT_NARRATION_PRESENTATION = 'narration'
 
-function isNarration(block: NativeChatBlock): boolean {
-  return block.type === 'text' && block.presentation === NATIVE_CHAT_NARRATION_PRESENTATION
+/** Words to the person beside the work: stored as reasoning so no reader takes them for an answer, but drawn as prose. */
+export function isNativeChatNarration(
+  message: Pick<NativeChatMessage, 'role' | 'blocks'>
+): boolean {
+  return (
+    message.role === 'reasoning' &&
+    message.blocks.length > 0 &&
+    message.blocks.every(
+      (block) => block.type === 'text' && block.presentation === NATIVE_CHAT_NARRATION_PRESENTATION
+    )
+  )
 }
 
-/** Words to the person beside the work: shown as prose, but read past like a thought when choosing an answer. */
-export function isNativeChatNarration(blocks: readonly NativeChatBlock[]): boolean {
-  return blocks.length > 0 && blocks.every(isNarration)
-}
-
-export function withoutNativeChatNarration(
-  blocks: readonly NativeChatBlock[]
-): readonly NativeChatBlock[] {
-  return blocks.some(isNarration) ? blocks.filter((block) => !isNarration(block)) : blocks
+/** Whether a row draws as a thought. */
+export function isNativeChatThought(message: Pick<NativeChatMessage, 'role' | 'blocks'>): boolean {
+  return message.role === 'reasoning' && !isNativeChatNarration(message)
 }

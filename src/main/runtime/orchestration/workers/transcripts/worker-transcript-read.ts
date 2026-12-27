@@ -8,7 +8,7 @@ import {
   nativeChatLineDecoderForAgent,
   type NativeChatLineDecoder
 } from '../../../../native-chat/transcript-tail-reader'
-import { decodeClaudeTranscriptRows } from '../../../../native-chat/transcript-decoding/transcript-line-decoders-claude'
+import { decodeClaudeTranscriptLine } from '../../../../native-chat/transcript-decoding/transcript-line-decoders-claude'
 import { decodeOmpTranscriptLine } from '../../../../native-chat/transcript-decoding/transcript-line-decoders-omp'
 import {
   MAX_WORKER_TRANSCRIPT_BLOCK_CHARS,
@@ -75,7 +75,7 @@ export async function readWorkerTranscript(args: {
   // Workers read text; the chat's wordless turn markers have none to give.
   const decode =
     transcriptAgent === 'claude'
-      ? decodeClaudeTranscriptRows
+      ? decodeClaudeTranscriptLine
       : transcriptAgent === 'omp'
         ? decodeOmpTranscriptLine
         : nativeChatLineDecoderForAgent(args.agent)

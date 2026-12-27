@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../native-chat-types'
-import { foldToolMessages } from '../../tools/native-chat-tool-fold'
 import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
 
 function row(
@@ -50,29 +49,6 @@ it("keeps the first reply after a person's steer, but not after an opener or ano
     'steer-reply',
     'steer-reply-rest',
     'delivery',
-    'final'
-  ])
-})
-
-it('keeps narration visible while the calls around it fold behind the answer', () => {
-  const messages = foldToolMessages([
-    row('opener', 'user', 'Check the setup.'),
-    work('work-1'),
-    {
-      ...row('narration', 'assistant', ''),
-      blocks: [{ type: 'text', text: 'Run the setup script.', presentation: 'narration' }]
-    },
-    work('work-2'),
-    row('final', 'assistant', 'Setup is complete.')
-  ])
-  const { foldedRows } = nativeChatTurnFold({
-    rows: messages.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
-    settledTurnKeys: new Set(['opener']),
-    expandedTurnKeys: new Set()
-  })
-  expect(messages.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)).toEqual([
-    'opener',
-    'narration',
     'final'
   ])
 })

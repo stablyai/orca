@@ -10,8 +10,7 @@ import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { imageSourcePathFromText } from '../../../shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 import { claudeEditPatch } from './claude-edit-patch'
-import type { NativeChatDecodedLine } from './transcript-decoded-line'
-import { claudeContentBlocks, claudeNarratedRows } from './transcript-record-blocks'
+import { claudeContentBlocks } from './transcript-record-blocks'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isKnownRasterImageMimeType } from '../../../shared/file-preview/raster-image-preview-limits'
 import { dropClaudeLeadingSystemReminders } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-leading-system-reminder'
@@ -27,6 +26,8 @@ import {
   isClaudeTaskNotificationTurnStart
 } from '../../claude/structured/journal/claude-internal-message-content'
 import { NATIVE_CHAT_PROVIDER_TURN_START_PRESENTATION } from '../../../shared/native-chat/transcript/turns/native-chat-provider-turn-start'
+import { NATIVE_CHAT_NARRATION_PRESENTATION } from '#shared/native-chat/transcript/row-content/native-chat-narration'
+import { isClaudeNarration } from '../../claude/transcripts/claude-narration'
 import { claudeLocalCommandReplyText } from '../../claude/transcripts/claude-local-command-reply'
 
 function withEditPatch(blocks: NativeChatBlock[], patch: NativeChatEditPatch): NativeChatBlock[] {
@@ -49,26 +50,6 @@ export function decodeClaudeTranscriptLine(
     return null
   }
   return decodeClaudeTranscriptRecord(parsed, fallbackId)
-}
-
-/** What readers show: narration, private thinking and the rest of one record are separate rows. */
-export function decodeClaudeTranscriptRows(
-  line: string,
-  fallbackId: string
-): NativeChatDecodedLine {
-  const parsed = parseJsonObject(line)
-  const message = parsed && decodeClaudeTranscriptRecord(parsed, fallbackId)
-  const rows =
-    message && parsed.type === 'assistant' && message.role !== 'system'
-      ? claudeNarratedRows(asRecord(parsed.message)?.content)
-      : null
-  return message && rows
-    ? rows.map((row, index) => ({
-        ...message,
-        ...row,
-        id: index === rows.length - 1 ? message.id : `${message.id}:${index}`
-      }))
-    : message
 }
 
 function decodeClaudeTranscriptRecord(
@@ -151,7 +132,13 @@ function decodeClaudeTranscriptRecord(
         ? dropClaudeLeadingSystemReminders(blocks).map((block) =>
             unwrapClaudeBashInputBlock(unwrapClaudePastedContentBlock(block))
           )
-        : blocks,
+        : isClaudeNarration(message?.content)
+          ? blocks.map((block) =>
+              block.type === 'text'
+                ? { ...block, presentation: NATIVE_CHAT_NARRATION_PRESENTATION }
+                : block
+            )
+          : blocks,
     timestamp,
     source: 'transcript',
     ...parent
@@ -162,7 +149,7 @@ function decodeClaudeTranscriptRecord(
 export function decodeClaudeChatTranscriptLine(
   line: string,
   fallbackId: string
-): NativeChatDecodedLine {
+): NativeChatMessage | null {
   const record = line.includes('task-notification') ? parseJsonObject(line) : null
   const content = asRecord(record?.message)?.content
   // One row per record: a notification that also settles a waiting call keeps its results instead.
@@ -171,7 +158,7 @@ export function decodeClaudeChatTranscriptLine(
     !isClaudeTaskNotificationTurnStart(record) ||
     (Array.isArray(content) && content.some(isClaudeToolResultContent))
   ) {
-    return decodeClaudeTranscriptRows(line, fallbackId)
+    return decodeClaudeTranscriptLine(line, fallbackId)
   }
   return {
     id: extractString(record.uuid) ?? fallbackId,

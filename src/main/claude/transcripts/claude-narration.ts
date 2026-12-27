@@ -1,13 +1,14 @@
-import type { NativeChatTextBlock } from '../../../shared/native-chat/native-chat-types'
-import { NATIVE_CHAT_NARRATION_PRESENTATION } from '../../../shared/native-chat/transcript/row-content/native-chat-narration'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 const NARRATION = Buffer.from('narration')
 
-export function claudeNarrationBlock(text: string): NativeChatTextBlock {
-  return { type: 'text', text, presentation: NATIVE_CHAT_NARRATION_PRESENTATION }
+/** Whether Claude signed every part as words for the person, so a private thought never passes as one. */
+export function isClaudeNarration(content: unknown): boolean {
+  return Array.isArray(content) && content.length > 0 && content.every(isNarrationPart)
 }
 
-export function isClaudeNarration(part: Record<string, unknown> | null): boolean {
+function isNarrationPart(value: unknown): boolean {
+  const part = asPlainRecord(value)
   const signature = part?.signature
   if (part?.type !== 'thinking' || typeof signature !== 'string') {
     return false

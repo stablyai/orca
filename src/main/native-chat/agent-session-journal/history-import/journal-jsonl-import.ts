@@ -107,15 +107,13 @@ export async function decodeJsonlReplacementItems(input: {
                   recordId: recordId ?? message.id
                 }
               : tracker.identify(line, currentLineIndex)
-          // Messages of one line share its identity, so the others need distinct ids; a Claude record's last row keeps its uuid.
+          // Messages of one line share its identity, so later ones need distinct record ids.
           retained.push(
             toItem(
               message,
               position > 0 && identity.provider === 'legacy'
                 ? { ...identity, recordId: `${identity.recordId}#${position}` }
-                : position < messages.length - 1 && identity.provider === 'claude'
-                  ? { ...identity, uuid: `${identity.uuid}#${position}` }
-                  : identity
+                : identity
             )
           )
         })

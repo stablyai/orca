@@ -6,7 +6,6 @@ import type {
   AgentJournalSubmission
 } from '../../journal/agent-session-journal-types'
 import type { NativeChatBlock, NativeChatMessage } from '../../../native-chat/native-chat-types'
-import { withoutNativeChatNarration } from '../../../native-chat/transcript/row-content/native-chat-narration'
 import {
   deriveNativeChatRowContent,
   nativeChatRowRendersContent
@@ -91,7 +90,7 @@ const replies = new WeakMap<readonly NativeChatBlock[], string>()
 // Far past the preview cap, so a link's address or a wrapped mark's closer is still read.
 const REPLY_SCAN_MAX_CHARS = 4_000
 
-/** An assistant message as preview prose: narration, fenced code, directive lines, rules and markdown markers
+/** An assistant message as preview prose: fenced code, directive lines, rules and markdown markers
  *  dropped, cut to the preview cap. */
 export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string {
   const cached = replies.get(blocks)
@@ -103,8 +102,7 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
   let length = 0
   const fences = createMarkdownFenceTracker()
   // Lazily, stopping at the limit: a reply can be many thousands of lines.
-  const { markdown } = deriveNativeChatRowContent(withoutNativeChatNarration(blocks))
-  for (const raw of iterateProcessOutputLines(markdown)) {
+  for (const raw of iterateProcessOutputLines(deriveNativeChatRowContent(blocks).markdown)) {
     const line = raw.trim()
     const continues = inParagraph
     inParagraph = false

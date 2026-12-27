@@ -26,7 +26,7 @@ export function groupNativeChatFoldUnitMembers(
       members.at(-1)!.push(source)
     } else {
       members.push([source])
-      active = source.role === 'assistant' && kind !== 'orphan' && kind !== 'boundary'
+      active = source.role === 'assistant' && kind !== 'orphan'
     }
   }
   return members

@@ -11,11 +11,6 @@ const say = (text: string): AgentJournalItemBody => ({
   role: 'assistant',
   blocks: [{ type: 'text', text }]
 })
-const narrate = (text: string): AgentJournalItemBody => ({
-  kind: 'message',
-  role: 'assistant',
-  blocks: [{ type: 'text', text, presentation: 'narration' }]
-})
 const call: AgentJournalItemBody = {
   kind: 'tool-call',
   name: 'Bash',
@@ -52,13 +47,6 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
     ['the marker after a diff', [say('Editing.'), diff, say('NO_REPLY')]]
   ])('stays quiet for %s', (_, bodies) => {
     expect(botReply(bodies)).toEqual(quiet)
-  })
-
-  it('never sends narration, alone or beside the answer', () => {
-    const checking = narrate('Checking the logs now.')
-    expect(botReply([call, checking, say('All clear.')])).toEqual(answered('All clear.'))
-    expect(botReply([call, checking, say('NO_REPLY')])).toEqual(quiet)
-    expect(botReply([checking, call])).toEqual(botReply([call]))
   })
 
   const tool = (

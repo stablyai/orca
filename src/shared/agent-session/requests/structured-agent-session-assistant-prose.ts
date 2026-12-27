@@ -6,7 +6,6 @@ import { withoutCodexAutomationCardBlocks } from '../view/messages/codex-automat
 import { antigravityAssistantEchoDisplayText } from '../view/messages/antigravity-task-notice-echo-display-text'
 import { isQuietBotMessageBlocks, isQuietBotResult } from '../../bot-quiet-result'
 import type { NativeChatBlock } from '../../native-chat/native-chat-types'
-import { withoutNativeChatNarration } from '../../native-chat/transcript/row-content/native-chat-narration'
 
 // The cloud redacts webhook keys from every post, so one the blocks split must reach it whole. A key
 // written raw, Markdown-escaped, percent-encoded or JSON-escaped is one run of these characters.
@@ -72,7 +71,7 @@ export function assistantProse(blocks: readonly NativeChatBlock[]): string {
 }
 
 /** A root agent message's prose, without visual directives, which belong only in the transcript,
- *  Codex automation cards or narration, which is never an answer; empty for any other row. */
+ *  or Codex automation cards; empty for any other row. */
 export function rootAssistantProse(source: AgentJournalRenderItem): string {
   const item = withoutCodexAutomationCardBlocks(source)
   if (!item) {
@@ -89,7 +88,7 @@ export function rootAssistantProse(source: AgentJournalRenderItem): string {
   }
   const echo = antigravityAssistantEchoDisplayText(item)
   return withoutNativeChatVisualDirectiveLines(
-    echo !== undefined ? (echo ?? '') : assistantProse(withoutNativeChatNarration(body.blocks))
+    echo !== undefined ? (echo ?? '') : assistantProse(body.blocks)
   )
 }
 

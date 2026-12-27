@@ -4,7 +4,6 @@ import type { NativeChatMessage } from '../../native-chat/native-chat-types'
 import type { AgentSessionLatestTurn } from '../../agent-session/agent-session-wire'
 import type { AgentJournalSubmission } from '../../agent-session/journal/agent-session-journal-types'
 import { nativeChatBotCardsOf } from '../../native-chat/bot-cards/native-chat-bot-card-kind'
-import { withoutNativeChatNarration } from '../../native-chat/transcript/row-content/native-chat-narration'
 import type { BotSetupRefusal } from './bot-setup-steps'
 import {
   agentSessionFailureDetailText,
@@ -31,9 +30,7 @@ function firstScreenFactsOf(message: NativeChatMessage): { spoke: boolean; impor
     facts = {
       spoke:
         message.role === 'assistant' &&
-        withoutNativeChatNarration(message.blocks).some(
-          (block) => block.type === 'text' && block.text.trim() !== ''
-        ),
+        message.blocks.some((block) => block.type === 'text' && block.text.trim() !== ''),
       imported: message.blocks.some(
         (block) =>
           block.type === 'text' &&

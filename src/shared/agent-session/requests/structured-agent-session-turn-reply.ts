@@ -5,7 +5,6 @@ import type {
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { isAgentSessionReplyBoundaryFrame } from '../journal/agent-session-reply-boundary'
 import { plainReplyText } from '../../native-chat/transcript/folding/native-chat-repeated-bot-answer'
-import { isNativeChatNarration } from '../../native-chat/transcript/row-content/native-chat-narration'
 import { isWordlessProviderFrame } from '../../native-chat/transcript/notices/native-chat-provider-frame-summary'
 import { parseAskFromToolInput } from '../../native-chat/input/native-chat-ask'
 import { rootAssistantProse } from './structured-agent-session-latest-request'
@@ -61,8 +60,8 @@ function plainReply(item: AgentJournalRenderItem): string | undefined {
     : undefined
 }
 
-/** A wakeup can repeat a reply word for word; only thinking, narration and undrawn rows may stand
- *  beside the boundary between the two, as in the transcript fold (`repeatedAfterBoundary`). */
+/** A wakeup can repeat a reply word for word; only thinking and undrawn rows may stand beside the
+ *  boundary between the two, as in the transcript fold (`repeatedAfterBoundary`). */
 function repeatedAfterReplyBoundary(
   items: readonly AgentJournalRenderItem[],
   index: number,
@@ -79,10 +78,7 @@ function repeatedAfterReplyBoundary(
     if (body.kind === 'status' && isWordlessProviderFrame(body)) {
       crossed ||=
         isRootAgentJournalItem(item) && isAgentSessionReplyBoundaryFrame(body.providerFrame)
-    } else if (
-      body.kind !== 'message' ||
-      (body.role !== 'reasoning' && !isNativeChatNarration(body.blocks))
-    ) {
+    } else if (body.kind !== 'message' || body.role !== 'reasoning') {
       return (
         crossed &&
         turnScope?.kind === 'turn' &&

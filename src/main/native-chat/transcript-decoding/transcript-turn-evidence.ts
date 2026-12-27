@@ -7,7 +7,6 @@ import { resolveNativeChatTranscriptAgent } from '../../../shared/native-chat/na
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
-import { withoutNativeChatNarration } from '../../../shared/native-chat/transcript/row-content/native-chat-narration'
 import { nativeChatDecodedMessages, type NativeChatDecodedLine } from './transcript-decoded-line'
 import { decodeClaudeTurnLifecycle, decodeCodexTurnLifecycle } from './transcript-turn-lifecycle'
 import {
@@ -103,7 +102,7 @@ export function nativeChatTurnEvidenceObserverForAgent(agent: AgentType) {
       if (!invalid && newest?.state === 'working') {
         return { state: 'working' }
       }
-      const replyIndex = replyOffset === undefined ? -1 : offsets.lastIndexOf(replyOffset)
+      const replyIndex = replyOffset === undefined ? -1 : offsets.indexOf(replyOffset)
       return proved && replyIndex >= 0 ? { state: 'completed', replyIndex } : undefined
     }
   }
@@ -112,9 +111,7 @@ export function nativeChatTurnEvidenceObserverForAgent(agent: AgentType) {
 function isTextReply(message: NativeChatMessage | null): boolean {
   return (
     message?.role === 'assistant' &&
-    withoutNativeChatNarration(message.blocks).some(
-      (block) => block.type === 'text' && block.text.trim().length > 0
-    ) &&
+    message.blocks.some((block) => block.type === 'text' && block.text.trim().length > 0) &&
     !message.blocks.some((block) => block.type === 'tool-call')
   )
 }

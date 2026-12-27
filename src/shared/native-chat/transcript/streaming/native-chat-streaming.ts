@@ -1,7 +1,6 @@
 // Use status previews until transcript replies catch up; share desktop/mobile visibility to avoid duplicate bubbles.
 
-import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
-import { withoutNativeChatNarration } from '../row-content/native-chat-narration'
+import type { NativeChatMessage } from '../../native-chat-types'
 import {
   WHITESPACE_COLLAPSE_NEEDED,
   collapseWhitespace,
@@ -22,7 +21,7 @@ type CachedReplyText = {
 
 const replyTextCache = new WeakMap<NativeChatMessage, CachedReplyText>()
 
-function extractReplyText(blocks: readonly NativeChatBlock[]): { full: string; trailing: string } {
+function extractReplyText(blocks: NativeChatMessage['blocks']): { full: string; trailing: string } {
   if (blocks.length === 0) {
     return { full: '', trailing: '' }
   }
@@ -74,8 +73,7 @@ function cachedReplyText(message: NativeChatMessage): CachedReplyText {
   if (cached && cached.blocks === message.blocks) {
     return cached
   }
-  // Status previews quote replies, never the narration after them.
-  const { full, trailing } = extractReplyText(withoutNativeChatNarration(message.blocks))
+  const { full, trailing } = extractReplyText(message.blocks)
   const entry: CachedReplyText = {
     blocks: message.blocks,
     full,

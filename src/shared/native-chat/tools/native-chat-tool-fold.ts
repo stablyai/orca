@@ -12,7 +12,6 @@ import { isKnownHarnessInjectedUserTurnText } from '../../agent-session/journal/
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import { isTaskListProviderFrame } from '../input/task-lists/native-chat-task-list-frames'
 import { isWordlessProviderFrameMessage } from '../transcript/notices/native-chat-provider-frame-summary'
-import { isNativeChatNarration } from '../transcript/row-content/native-chat-narration'
 import {
   FoldedToolResultSources,
   type NativeChatOrphanOrigin
@@ -102,8 +101,7 @@ export function nativeChatToolFoldKind(message: NativeChatMessage): NativeChatTo
     return 'tool'
   }
   if (message.role === 'assistant') {
-    // Like a thought, narration heads no run, so the calls after it fold on their own.
-    return isNativeChatNarration(message.blocks) ? 'boundary' : 'assistant'
+    return 'assistant'
   }
   return isSubagentRosterMessage(message) ||
     isBackgroundTaskMessage(message) ||
@@ -169,7 +167,7 @@ export function foldToolMessages(
       continue
     }
     output.push(message)
-    if (message.role === 'assistant' && kind !== 'boundary') {
+    if (message.role === 'assistant') {
       mutableAssistantIndex = output.length - 1
       clonedAssistantIndex = -1
     } else if (kind !== 'pass') {

@@ -1,12 +1,10 @@
 import type {
   NativeChatBlock,
   NativeChatImageRefBlock,
-  NativeChatMessage,
   NativeChatToolResultBlock
 } from '../../../shared/native-chat/native-chat-types'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
-import { claudeNarrationBlock, isClaudeNarration } from '../../claude/transcripts/claude-narration'
 import {
   isClaudeToolUseContent,
   isClaudeToolResultContent,
@@ -93,37 +91,6 @@ export function claudeContentBlocks(content: unknown): NativeChatBlock[] {
     }
   }
   return blocks
-}
-
-/** A record holding narration as the rows a live turn journals it in; null when it holds none. */
-export function claudeNarratedRows(
-  content: unknown
-): Pick<NativeChatMessage, 'role' | 'blocks'>[] | null {
-  if (!Array.isArray(content) || !content.some((part) => isClaudeNarration(asRecord(part)))) {
-    return null
-  }
-  const rows: { kind: 'narration' | 'reasoning' | 'work'; blocks: NativeChatBlock[] }[] = []
-  for (const part of content) {
-    const record = asRecord(part)
-    const kind = isClaudeNarration(record)
-      ? 'narration'
-      : record?.type === 'thinking'
-        ? 'reasoning'
-        : 'work'
-    const blocks = claudeContentBlocks([part]).map((block) =>
-      kind === 'narration' && block.type === 'text' ? claudeNarrationBlock(block.text) : block
-    )
-    const last = rows.at(-1)
-    if (last?.kind === kind) {
-      last.blocks.push(...blocks)
-    } else if (blocks.length > 0) {
-      rows.push({ kind, blocks })
-    }
-  }
-  return rows.map(({ kind, blocks }) => ({
-    role: kind === 'reasoning' ? 'reasoning' : 'assistant',
-    blocks
-  }))
 }
 
 function claudeContentBlock(record: Record<string, unknown>): NativeChatBlock | null {

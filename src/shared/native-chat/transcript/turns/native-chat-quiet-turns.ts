@@ -12,7 +12,6 @@ import {
   type NativeChatToolPairing
 } from '../../tools/native-chat-tool-pairing'
 import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
-import { withoutNativeChatNarration } from '../row-content/native-chat-narration'
 import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
 import { fromOtherAgent, opensWithoutAsking } from './native-chat-turn-opened-without-asking'
 import type { NativeChatTurnStatus } from './native-chat-turn-status'
@@ -111,9 +110,8 @@ function readReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): {
     const inspected = index + 1
     let pairing: NativeChatToolPairing | undefined
     // Tool folding appends calls to the assistant row; follow block order backward.
-    const blocks = withoutNativeChatNarration(row.blocks)
-    for (let at = blocks.length - 1; at >= 0; at -= 1) {
-      const block = blocks[at]
+    for (let at = row.blocks.length - 1; at >= 0; at -= 1) {
+      const block = row.blocks[at]
       if (block?.type === 'tool-call') {
         const completedResult =
           block.state === undefined && block.endedAs === undefined && block.callId

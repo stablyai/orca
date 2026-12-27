@@ -40,7 +40,7 @@ export function repeatedAfterBoundary(
       return false
     }
     crossed ||= row.replyBoundary === true
-    if (row.draws && row.role !== 'reasoning' && !row.narration) {
+    if (row.draws && row.role !== 'reasoning') {
       return (
         crossed &&
         answers.has(at) &&

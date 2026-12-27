@@ -5,7 +5,6 @@ import type {
 import { isStructuredAgentSessionCommandEntry } from '../../../../shared/agent-session/requests/structured-agent-session-command-entry'
 import { withoutCodexAutomationCardBlocks } from '../../../../shared/agent-session/view/messages/codex-automation-cards'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { withoutNativeChatNarration } from '../../../../shared/native-chat/transcript/row-content/native-chat-narration'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../shared/native-chat/visuals/native-chat-visual-directive'
 
 /** Row-local facts status selection seeks by index instead of decoding bodies; never cross-row verdicts. */
@@ -37,8 +36,6 @@ function hasAssistantProse(item: AgentJournalRenderItem): boolean {
   if (body?.kind !== 'message' || body.role !== 'assistant') {
     return false
   }
-  const prose = withoutNativeChatNarration(body.blocks).flatMap((block) =>
-    block.type === 'text' ? [block.text] : []
-  )
+  const prose = body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
   return withoutNativeChatVisualDirectiveLines(prose.join('\n')).trim() !== ''
 }
