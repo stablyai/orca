@@ -1,5 +1,5 @@
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { installTerminalViewAttributesIpc } from './terminal-view-attributes-ipc'
 import { installPtyDeliveryAckIpc } from './delivery-ack-ipc'

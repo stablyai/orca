@@ -23349,8 +23349,13 @@
         "notDeliveredSendAgain": "此訊息未送達。請重新傳送以繼續。",
         "commandRefused": "此命令未執行。",
         "commandRefusedTryAgain": "此命令未執行。請重試。",
+        "contextFull": "上下文已滿。",
+        "contextFullNotFreed": "上下文已滿，壓縮後仍無法釋出足夠的空間。請開始新的聊天，或縮短 CLAUDE.md 等較大的指示檔案。",
         "compactionFailed": "壓縮失敗。",
         "compactionFailedQuoted": "壓縮失敗：{{detail}}。",
+        "compactionTooFewMessages": "壓縮失敗：可壓縮的先前訊息太少。",
+        "compactionNotEnoughFreed": "壓縮失敗：無法釋出足夠的空間。",
+        "compactionMediaTooLarge": "壓縮失敗：附加的圖片或檔案過大。",
         "compactionUnconfirmed": "未確認壓縮是否完成。",
         "cancelUnconfirmed": "未確認取消。",
         "backgroundTaskNotStopped": "背景任務未停止。",
@@ -25080,7 +25085,10 @@
           "calendar": {
             "starting_soon": "會議即將開始"
           },
-          "other": "事件"
+          "other": "事件",
+          "lark": {
+            "message": "訊息"
+          }
         },
         "afterThirtyDays": "30 天後",
         "cancel": "取消",
@@ -25102,7 +25110,8 @@
         "until": "至 {{time}}",
         "updatedAutomation": "已更新自動化",
         "waiting": "等待中",
-        "waitsFor": "等待"
+        "waitsFor": "等待",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "同時張貼到你與 {{bot}} 的私訊",
@@ -28805,10 +28814,12 @@
     },
     "automaticSwitch": {
       "saveFailed": "無法儲存自動切換帳戶設定",
-      "title": "自動切換帳戶"
+      "title": "自動切換帳戶",
+      "codexSystemDefaultNote": "自動切換只會切換至儲存在 Orca 中的帳戶。"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用完。你只儲存了一個 {{agent}} 帳戶，因此沒有可切換的其他帳戶。",
+      "noOtherCodexAccount": "{{agent}} 用量已用完，且沒有其他已儲存的 {{agent}} 帳戶可切換。自動切換只會切換至儲存在 Orca 中的帳戶，不會切換至「系統預設」。",
       "allCoolingDown": "所有已儲存的 {{agent}} 帳戶用量皆已用完。任一帳戶重設後，此對話會繼續。",
       "allCoolingDownModel": "所有已儲存的 {{agent}} 帳戶都已達到 {{model}} 的用量上限。任一帳戶的用量重設後，此聊天就會繼續。",
       "allCoolingDownUnnamedModel": "所有已儲存的 {{agent}} 帳戶都已達到此模型的用量上限。任一帳戶的用量重設後，此聊天就會繼續。",
@@ -30996,7 +31007,11 @@
         "people_one": "{{count}} 個人",
         "slackWorkspace_one": "一個 Slack 工作區",
         "githubAccount_one": "一個 GitHub 帳戶",
-        "linearWorkspace_one": "一個 Linear 工作區"
+        "linearWorkspace_one": "一個 Linear 工作區",
+        "larkGroup_other": "{{count}} 個 Feishu / Lark 群組",
+        "larkApp_other": "{{count}} 個 Feishu / Lark 應用程式",
+        "larkGroup_one": "一個 Feishu / Lark 群組",
+        "larkApp_one": "一個 Feishu / Lark 應用程式"
       },
       "newDraft": "請設定自動化，觸發條件是 ",
       "addDraft": "請修改自動化「{{name}}」，新增的觸發條件是 ",
@@ -33498,7 +33513,8 @@
         "linearIssueMoved": "當 Linear 議題的狀態變更時",
         "webhookCall": "當其 Webhook 被呼叫時",
         "gmailNewEmail": "收到新郵件時",
-        "calendarStartingSoon": "會議開始前"
+        "calendarStartingSoon": "會議開始前",
+        "larkMessage": "收到 Feishu / Lark 訊息時"
       },
       "google": {
         "minutesBefore": "{{count}} 分鐘前",

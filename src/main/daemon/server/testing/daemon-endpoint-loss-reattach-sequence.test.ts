@@ -11,7 +11,7 @@ import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { completePaneAdoption } from '../../../ipc/pty/pane/complete-pane-adoption'
 import { clearProviderPtyState } from '../../../ipc/pty/provider/state-cleanup'
-import { setPtyHostBindings } from '../../../ipc/pty/pty-host-bindings'
+import { setPtyHostBindings } from '../../../runtime/terminal/pty/pty-host-bindings'
 
 type ControllableSubprocess = {
   handle: SubprocessHandle
