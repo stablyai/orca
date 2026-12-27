@@ -183,3 +183,23 @@ it('never posts on Retry to a Slack Connect or unread thread once mirroring is o
   expect(post()?.state).toBe('failed')
   expect(cloud).toMatchObject({ posted: [], replies: 0 })
 })
+
+it('never posts on Retry with mirroring off to a thread shared since its last status read', async () => {
+  parserChunk.missing = true
+  const { mirror, cloud, post, linked } = await heldBehindThrownPost(true)
+  parserChunk.missing = false
+  await mirror.status('s1')
+  mirror.setMirror('s1', false)
+  expect(linked()).toMatchObject({ mirror: false, mirrorExternal: false })
+
+  cloud.statusThrows = true
+  expect(await mirror.retry('s1', ITEM)).toBe(true)
+  expect(post()?.state).toBe('failed')
+  expect(cloud).toMatchObject({ posted: [], replies: 0 })
+
+  cloud.statusThrows = false
+  cloud.external = true
+  expect(await mirror.retry('s1', ITEM)).toBe(true)
+  expect(post()?.state).toBe('failed')
+  expect(cloud).toMatchObject({ posted: [], replies: 0 })
+})

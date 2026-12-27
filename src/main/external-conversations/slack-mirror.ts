@@ -257,7 +257,7 @@ export class SlackMirror extends SlackMirrorLinks {
 
   /** What the cloud says of the chat's thread, cached a few minutes per chat. It keeps what the
    *  thread can take on the link: blocked or clear again, and whether it is Slack Connect. */
-  async status(sessionId: string): Promise<SlackMirrorStatus | null> {
+  async status(sessionId: string, { fresh = false } = {}): Promise<SlackMirrorStatus | null> {
     const linked = this.linkOfSession(sessionId)
     const cloud = this.enabled()
     if (!linked?.link.bot || !cloud || !slackMirrorAvailable(linked.link)) {
@@ -265,7 +265,7 @@ export class SlackMirror extends SlackMirrorLinks {
     }
     const key = `${linked.link.bot.botId}\u0000${linked.link.externalId}`
     const cached = this.statusCache.get(key)
-    if (cached && Date.now() - cached.at < STATUS_TTL_MS) {
+    if (!fresh && cached && Date.now() - cached.at < STATUS_TTL_MS) {
       return cached.status
     }
     const read = await readSlackMirrorStatus(
@@ -291,7 +291,8 @@ export class SlackMirror extends SlackMirrorLinks {
   }
 
   /** A default-on chat reads its thread before posting: a Slack Connect thread the owner never
-   *  turned on stays in Orca, and an unread one fails with Retry rather than post. */
+   *  turned on stays in Orca, and an unread one fails with Retry rather than post. A Retry with the
+   *  switch off trusts only its own read: a stored one may predate the channel being shared. */
   private async postOnce(
     sessionId: string,
     itemId: string,
@@ -299,14 +300,20 @@ export class SlackMirror extends SlackMirrorLinks {
     body: AgentJournalMessageItem,
     retrying = false
   ): Promise<void> {
-    const gateOf = (link: ExternalConversationLink) => (retrying ? retryLink(link) : link)
-    const linked = this.linkOfSession(sessionId)
-    const before = linked && gateOf(linked.link)
-    if (before && !before.mirrorChosen && before.mirrorExternal === undefined) {
-      await nullIfThrown(() => this.status(sessionId))
+    const retriesOff = (link: ExternalConversationLink) => retrying && link.mirror !== true
+    const link = this.linkOfSession(sessionId)?.link
+    let readInternal = false
+    if (link && (retriesOff(link) || (!link.mirrorChosen && link.mirrorExternal === undefined))) {
+      const read = await nullIfThrown(() => this.status(sessionId, { fresh: retrying }))
+      readInternal = read !== null && read.external !== true
     }
     const current = this.linkOfSession(sessionId)
-    if (current && slackMirrorPosts(gateOf(current.link))) {
+    const posts =
+      current &&
+      (retriesOff(current.link)
+        ? readInternal && slackMirrorMayPost(retryLink(current.link))
+        : slackMirrorPosts(current.link))
+    if (posts) {
       await this.post(sessionId, itemId, clientMessageId, body)
     } else if (current && (retrying || slackMirrorMayPost(current.link))) {
       this.failed(current, itemId, 'status_unknown')
