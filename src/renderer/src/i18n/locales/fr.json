@@ -8367,6 +8367,7 @@
           "placementsChecked_many": "{{count}} emplacements vérifiés."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "Hôte {{distro}}",
           "8e6a972229": "Aucun espace de travail connu sur cette machine.",
           "7a366323e7": "Dossier",
           "d628c416a2": "Worktree Git",
