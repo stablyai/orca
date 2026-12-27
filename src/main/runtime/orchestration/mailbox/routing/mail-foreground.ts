@@ -174,23 +174,23 @@ export class MailForeground {
     }
   }
 
-  /** A Claude its command line does not name: the exact process its hooks named, or its version file. */
-  async isClaudeInFront(ptyId: string, foregroundName: string): Promise<boolean> {
-    const incarnationId = this.host.getPty(ptyId)?.incarnationId
+  /** For a Claude its command line does not name: the exact process its hooks named. */
+  async isHookedClaudeInFront(ptyId: string): Promise<boolean> {
+    const incarnationId = this.host.getPty(ptyId)?.incarnationId ?? undefined
     const owner = this.readHookOwner(ptyId)
-    if (!incarnationId || (owner ? owner.agent !== 'claude' : !/^[\d.]+$/.test(foregroundName))) {
+    if (owner?.agent !== 'claude' || (await this.hooks.checkPresence(owner.paneKey)) !== 'live') {
       return false
     }
     const rootPid = await readLocalPtyRootPid(this.host.getPtyController(), ptyId, incarnationId)
-    const rows = rootPid ? await readTerminalProcessRows(rootPid) : null
+    const rows = rootPid && (await readTerminalProcessRows(rootPid))
+    const now = this.readHookOwner(ptyId)
     return (
-      !!rootPid &&
       !!rows &&
-      claudeHoldsTerminal(rows, rootPid, owner?.process.pid) &&
-      // Asked after the read: still alive with its start time, so the rows showed this very process.
-      (!owner ||
-        ((await this.hooks.checkPresence(owner.paneKey)) === 'live' &&
-          this.readHookOwner(ptyId)?.process.pid === owner.process.pid))
+      claudeHoldsTerminal(rows, rootPid, owner.process.pid) &&
+      this.host.getPty(ptyId)?.incarnationId === incarnationId &&
+      now?.paneKey === owner.paneKey &&
+      now.agent === 'claude' &&
+      isSameAgentProcess(now.process, owner.process)
     )
   }
 

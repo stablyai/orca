@@ -39,7 +39,7 @@ type RuntimeTerminalAgentPresenceDependencies = {
   getForegroundProcess(ptyId: string): Promise<string | null> | null
   confirmForegroundProcess(ptyId: string): Promise<string | null> | null
   shellProvenInFront(ptyId: string): Promise<boolean>
-  claudeInFront(ptyId: string, foregroundName: string): Promise<boolean>
+  hookedClaudeInFront(ptyId: string): Promise<boolean>
   /** The stale-working timer's display-only clear of the PTY's own title, if one stands. */
   getTitleDisplayClear(ptyId: string): TitleDisplayClear | null
 }
@@ -248,7 +248,7 @@ export class RuntimeTerminalAgentPresence {
       }
       return true
     }
-    if (!suppressClaude && (await this.deps.claudeInFront(ptyId, foregroundProcess))) {
+    if (!suppressClaude && (await this.deps.hookedClaudeInFront(ptyId))) {
       return true
     }
     if (!wrapper || !retryForegroundWrappers) {

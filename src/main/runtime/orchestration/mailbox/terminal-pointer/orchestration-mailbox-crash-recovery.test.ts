@@ -23,6 +23,8 @@ import {
   WORKTREE_ID
 } from './orchestration-mailbox-notification-test-harness'
 import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentProcessIdentity } from '#shared/agent-status/process/agent-process-presence'
 import { probeAgentProcessPresence } from '#shared/agent-status/process/agent-process-presence-probe'
 import { resolvePtyForegroundMembers } from '../../../../pty/process-retirement/pty-master-foreground-observation'
 import { registerBoundPty } from '../../../terminal/layout/bind-first-pane.test-fixture'
@@ -45,10 +47,13 @@ vi.mock('electron', () => ({
   webContents: { fromId: vi.fn(() => null) }
 }))
 
-const processTable = vi.hoisted((): { rows: ProcessTableRow[] } => ({ rows: [] }))
+const processTable = vi.hoisted((): { rows: ProcessTableRow[]; onRead?: () => void } => ({
+  rows: []
+}))
 vi.mock('../../../../pty/process-retirement/terminal-process-rows', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   readTerminalProcessRows: async (rootPid: number) => {
+    processTable.onRead?.()
     const root = processTable.rows.find((row) => row.pid === rootPid)
     return root ? processTable.rows.filter((row) => row.tty === root.tty) : null
   }
@@ -219,6 +224,7 @@ const SHELL_PID = 100
 const CLAUDE_PID = 200
 const OTHER_PID = 300
 const CLAUDE_STARTED = 'Sat Jan 2 10:00:00 2027'
+const LATER = 'Sat Jan 2 11:00:00 2027'
 
 type Process = Partial<ProcessTableRow> & { pid: number; command: string }
 
@@ -242,22 +248,29 @@ const claude = (command: string): Process => ({
 })
 
 /** A Claude whose hooks named its process, in the second pane; names and jobs come from `processTable`. */
-async function hookedClaudePane(hooksReported = true) {
+async function hookedClaudePane() {
   const db = new OrchestrationDb(':memory:')
   const front = () => {
     const group = processTable.rows[0].tpgid!
     const sample = resolvePtyForegroundMembers(processTable.rows, group)
     return {
-      foregroundKind: sample.verdict === 'observed' ? sample.foregroundKind : ('shell' as const),
-      processName: sample.verdict === 'observed' ? sample.processName : null
+      foregroundKind:
+        sample.verdict === 'observed' ? sample.foregroundKind : ('non-shell' as const),
+      // The program's own name stays known when its command line cannot be read.
+      processName: (sample.verdict === 'observed' && sample.processName) || '2.1.358'
     }
   }
-  const hookProcess = {
-    pid: CLAUDE_PID,
-    platform: process.platform === 'linux' ? ('linux' as const) : ('darwin' as const),
-    startTime: CLAUDE_STARTED
+  let incarnationId = 'claude-incarnation'
+  const hook: { reported: boolean; agentType: TuiAgent; process: AgentProcessIdentity } = {
+    reported: true,
+    agentType: 'claude',
+    process: {
+      pid: CLAUDE_PID,
+      platform: process.platform === 'linux' ? 'linux' : 'darwin',
+      startTime: CLAUDE_STARTED
+    }
   }
-  const hooked = (paneKey: string) => hooksReported && paneKey.startsWith(`${SECOND_TAB_ID}:`)
+  const hooked = (paneKey: string) => hook.reported && paneKey.startsWith(`${SECOND_TAB_ID}:`)
   const { runtime, write } = await createRuntime(db, {
     rootProcessId: SHELL_PID,
     foregroundProcess: async () => front().processName,
@@ -273,7 +286,7 @@ async function hookedClaudePane(hooksReported = true) {
     checkHookAgentPresence: async (paneKey) =>
       hooked(paneKey)
         ? probeAgentProcessPresence(
-            hookProcess,
+            hook.process,
             async (pid) => {
               const row = processTable.rows.find((candidate) => candidate.pid === pid)
               return row
@@ -285,7 +298,7 @@ async function hookedClaudePane(hooksReported = true) {
                   }
                 : { verdict: 'exited' }
             },
-            hookProcess.platform
+            hook.process.platform
           )
         : null,
     agentHookDeps: {
@@ -294,7 +307,7 @@ async function hookedClaudePane(hooksReported = true) {
           ? {
               kind: 'observed',
               terminalHandle: SECOND_TERMINAL_HANDLE,
-              processIncarnation: `${SECOND_PTY_ID}:claude-incarnation`,
+              processIncarnation: `${SECOND_PTY_ID}:${incarnationId}`,
               dispatchId: null
             }
           : { kind: 'unobserved' },
@@ -302,11 +315,11 @@ async function hookedClaudePane(hooksReported = true) {
         hooked(paneKey)
           ? {
               ended: false,
-              sessionOwner: hookProcess,
+              sessionOwner: { ...hook.process },
               status: {
                 paneKey,
                 connectionId: null,
-                agentType: 'claude',
+                agentType: hook.agentType,
                 state: 'done',
                 prompt: '',
                 receivedAt: 1,
@@ -316,11 +329,15 @@ async function hookedClaudePane(hooksReported = true) {
           : null
     }
   })
-  registerBoundPty(runtime, SECOND_PTY_ID, WORKTREE_ID, null, {
-    tabId: SECOND_TAB_ID,
-    leafId: SECOND_LEAF_ID,
-    incarnationId: 'claude-incarnation'
-  })
+  const bind = (next: string) => {
+    incarnationId = next
+    registerBoundPty(runtime, SECOND_PTY_ID, WORKTREE_ID, null, {
+      tabId: SECOND_TAB_ID,
+      leafId: SECOND_LEAF_ID,
+      incarnationId
+    })
+  }
+  bind(incarnationId)
   runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
   const run = createBoundRun(db, 'two tasks for one agent')
   let sequence = 0
@@ -349,12 +366,17 @@ async function hookedClaudePane(hooksReported = true) {
     const taskId = db.dispatches.getDispatchContextById(dispatchId)!.task_id
     db.workerReports.settleWorkerReport({ taskId, dispatchId, outcome: 'succeeded', result: '{}' })
   }
-  return { db, runtime, write, run, print, call, start, briefs, finish }
+  return { db, runtime, write, run, print, call, start, briefs, finish, hook, bind }
 }
+
+type HookedPane = Awaited<ReturnType<typeof hookedClaudePane>>
 
 // Windows hosts cannot prove who holds a terminal, so hooks name no process in front there.
 describe.skipIf(process.platform === 'win32')('a Claude whose command line hides its name', () => {
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    processTable.onRead = undefined
+    vi.restoreAllMocks()
+  })
 
   it('takes a second task after renaming its title, and only one of two sent at once', async () => {
     const pane = await hookedClaudePane()
@@ -444,6 +466,8 @@ describe.skipIf(process.platform === 'win32')('a Claude whose command line hides
       ]
     ],
     ['a one-shot Claude', CLAUDE_PID, [claude("company-ai don't stop -- -p")]],
+    ['a Claude with an unreadable command line', CLAUDE_PID, [claude('(company-ai)')]],
+    ['a Claude with an empty command line', CLAUDE_PID, [claude('')]],
     [
       'a pager beside a Claude',
       CLAUDE_PID,
@@ -460,7 +484,7 @@ describe.skipIf(process.platform === 'win32')('a Claude whose command line hides
     [
       "another program that reuses its Claude's process number",
       CLAUDE_PID,
-      [{ ...running, startTime: 'Sat Jan 2 11:00:00 2027' }]
+      [{ ...running, startTime: LATER }]
     ]
   ])('types no task into %s', async (_case, front, processes) => {
     const pane = await hookedClaudePane()
@@ -474,31 +498,34 @@ describe.skipIf(process.platform === 'win32')('a Claude whose command line hides
     pane.db.close()
   })
 
-  // Orca trusts no hook record right after a restart, so only the installer's own file name counts.
-  it.each([
-    ['/Users/me/.local/share/claude/versions/2.1.358 --verbose', true],
-    ['/Users/me/.local/share/claude/versions/2.1.358 mcp serve', false],
-    ['/Users/me/.local/share/claude/versions/2.1.358 stopped', false, 'T'],
-    ['/tmp/claude/versions/2.1.358-debug.sh', false],
-    ['/opt/tool/versions/2.1.358', false]
-  ])(
-    'takes a task without a hook record only from a Claude version file: %s',
-    async (command, ok, stat = 'S') => {
-      const pane = await hookedClaudePane(false)
-      processTable.rows = paneProcesses(CLAUDE_PID, [
-        { ...claude(command), stat },
-        { pid: OTHER_PID, ppid: CLAUDE_PID, pgid: CLAUDE_PID, command: 'node helper.js' }
-      ])
-      vi.spyOn(pane.runtime.parts.ptyHost.ptyController!, 'getForegroundProcess').mockResolvedValue(
-        '2.1.358'
-      )
-      await pane.print('\x1b]0;Login page\x07')
-      expect(await pane.start('Fix the logout page')).toMatchObject({ ok })
-      // Without a turn report an accepted brief waits for the agent, so nothing is typed yet.
-      expect(pane.write).not.toHaveBeenCalled()
-      pane.db.close()
-    }
-  )
+  it.each<[string, (pane: HookedPane) => void]>([
+    ['the terminal was replaced', ({ bind }) => bind('next-incarnation')],
+    ['another Claude took its number', ({ hook }) => (hook.process.startTime = LATER)],
+    ['another agent took its place', ({ hook }) => (hook.agentType = 'codex')],
+    ['its hook record is gone', ({ hook }) => (hook.reported = false)]
+  ])('types no task when, while Orca reads the processes, %s', async (_case, change) => {
+    const pane = await hookedClaudePane()
+    processTable.rows = paneProcesses(CLAUDE_PID, [running])
+    await pane.print('\x1b]0;Login page\x07')
+    processTable.onRead = () => change(pane)
+    expect(await pane.start('Fix the logout page')).toMatchObject({ ok: false })
+    expect(pane.write).not.toHaveBeenCalled()
+    pane.db.close()
+  })
+
+  it('takes no task on a version file name alone, without a hook record', async () => {
+    const pane = await hookedClaudePane()
+    pane.hook.reported = false
+    processTable.rows = paneProcesses(CLAUDE_PID, [
+      claude('/Users/me/.local/share/claude/versions/2.1.358')
+    ])
+    await pane.print('\x1b]0;Login page\x07')
+    expect(await pane.start('Fix the logout page')).toMatchObject({
+      ok: false,
+      error: { code: 'agent_unconfigured' }
+    })
+    pane.db.close()
+  })
 })
 
 function dispatchIdOf(result: unknown): string {
