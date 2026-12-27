@@ -1,7 +1,11 @@
 // Share ordered/filter/fold projection with the host conversation outline so visible user rows agree with renderers.
 // Journal subagent rows belong to separate agent transcripts and fold beside their spawn, never into the conversation.
 
-import { nativeChatSemanticRowId, type NativeChatMessage } from '../native-chat-types'
+import {
+  nativeChatSemanticRowId,
+  NATIVE_CHAT_ROLE_ORDER,
+  type NativeChatMessage
+} from '../native-chat-types'
 import { compareAgentJournalPositions } from '../../agent-session/journal/agent-session-journal-position'
 import { agentJournalItemSubagentId } from '../../agent-session/journal/agent-session-journal-producer'
 import { stripNoiseMessages } from './messages/native-chat-noise'
@@ -31,6 +35,15 @@ export function compareNativeChatMessagesByTime(
   const bId = nativeChatSemanticRowId(b)
   const aReasoning = aId !== a.id
   const bReasoning = bId !== b.id
+  // Same-millisecond rows from providers that cannot supply an order must keep
+  // a prompt ahead of the reply it triggered; id strings order 'claude:…'
+  // assistant rows before 'orca:…' user rows (#86157).
+  if (!aReasoning && !bReasoning) {
+    const roleDifference = NATIVE_CHAT_ROLE_ORDER[a.role] - NATIVE_CHAT_ROLE_ORDER[b.role]
+    if (roleDifference !== 0) {
+      return roleDifference
+    }
+  }
   if (aId < bId) {
     return -1
   }

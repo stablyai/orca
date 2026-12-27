@@ -58,6 +58,15 @@ export const NATIVE_CHAT_SOURCE_PRIORITY: Record<NativeChatSource, number> = {
 export const NATIVE_CHAT_ROLES = ['user', 'assistant', 'tool', 'reasoning', 'system'] as const
 export type NativeChatRole = (typeof NATIVE_CHAT_ROLES)[number]
 
+/** Row order when only the clock ties: a prompt precedes the reply it triggered. */
+export const NATIVE_CHAT_ROLE_ORDER: Readonly<Record<NativeChatRole, number>> = {
+  user: 0,
+  assistant: 1,
+  tool: 2,
+  reasoning: 3,
+  system: 4
+}
+
 export type NativeChatTextBlock = {
   type: 'text'
   text: string
