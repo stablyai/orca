@@ -212,7 +212,7 @@ function attributesEquals(cell1: IBufferCell | IAttributeData, cell2: IBufferCel
     && equalFlags(cell1, cell2);
 }
 
-// PATCH(orca): xterm exposes DECSCA on its internal cells but omits it from visual attribute equality.
+// Orca: xterm exposes DECSCA on its internal cells but omits it from visual attribute equality.
 function isProtected(cell: IBufferCell | IAttributeData): boolean {
   return !!(cell as Partial<IAttributeData>).isProtected?.();
 }
