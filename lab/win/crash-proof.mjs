@@ -505,6 +505,10 @@ for (const name of names) {
           : name.replace(/^(restart324)(bun|node)$|^(update)\d+$/, '$1$3')
   const kind = name.endsWith('node') ? 'node' : 'bun'
   for (let round = 1; round <= (control ? 1 : 3); round++) {
+    // A dialog round that stopped says why; more of them would only repeat it.
+    if (run === 'dialog' && L.tally.bad) {
+      break
+    }
     if (published) {
       if (L.appVersion() !== '1.4.324' && fs.existsSync(join(APP, 'Uninstall Orca.exe'))) {
         spawnSync(join(APP, 'Uninstall Orca.exe'), ['/S', `_?=${APP}`], { timeout: 240000 })

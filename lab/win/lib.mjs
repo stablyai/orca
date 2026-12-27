@@ -145,6 +145,8 @@ export const newProfile = (arm, settings = {}) => {
       settings: {
         defaultTuiAgent: 'blank',
         experimentalBunAotRuntime: true,
+        uiLanguage: 'en',
+        sidebarSectionsIntro: 'dismissed',
         ...settings,
         telemetry: { optedIn: false, installId: randomUUID(), existedBeforeTelemetryRelease: false }
       },
@@ -160,7 +162,17 @@ export const newProfile = (arm, settings = {}) => {
           'cmd-j-palette',
           'agent-session-search'
         ],
-        contextualToursAutoEligible: false
+        contextualToursAutoEligible: false,
+        contextualToursSeenIds: [
+          'workspace-board',
+          'browser',
+          'browser-extensions',
+          'tasks',
+          'automations',
+          'workspace-creation'
+        ],
+        browserImportHintHidden: true,
+        worktreeCardsIntroNoticeSeen: true
       },
       repos: []
     })
