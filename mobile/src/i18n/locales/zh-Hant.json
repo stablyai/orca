@@ -10023,7 +10023,9 @@
         "pushesOnHost": "{{name}} 會在 {{host}} 上使用該電腦的 git 憑證推送程式碼。"
       },
       "connection": {
+        "removeLastNote": "大家將無法再在 GitHub 上向它提問，它的 GitHub 人員名單也會被清除。只有擁有者能重新加回 GitHub。",
         "removeNote": "大家將無法再在 GitHub 上向它提問，它的 GitHub 人員名單也會被清除。Orca 應用程式不會被解除安裝。",
+        "removeOrgNote": "{{org}} 中的人將無法再在 GitHub 上向它提問，它在該處的 GitHub 人員名單也會被清除。Orca 應用程式不會從該處解除安裝。",
         "removeConfirm": "移除",
         "finishSetup": "完成設定",
         "refresh": "重新整理",
