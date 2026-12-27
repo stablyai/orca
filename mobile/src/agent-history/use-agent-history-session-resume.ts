@@ -77,7 +77,7 @@ export function useAgentHistorySessionResume({
         return
       }
 
-      const { assertCurrentOwner, isStillShown } = claimResumeOwnership()
+      const { assertCurrentOwner, isStillShown, isTopRoute } = claimResumeOwnership()
       resumeLaunchInFlightRef.current = true
       setResumingSessionId(session.id)
       setResumeMessage(null)
@@ -161,16 +161,18 @@ export function useAgentHistorySessionResume({
           assertCurrentOwner
         )
         resumeMutationRegistryRef.current.releaseOnSuccess(session.id)
-        // The host accepted the resume, maybe after a reconnect; only leaving this screen stops navigation.
+        // The host accepted the resume, maybe after a reconnect; only leaving or covering this screen stops navigation.
         if (!isStillShown()) {
           return
         }
         setResumeMessage(t('agentHistory.panel.sessionQueued', 'Agent session queued.'))
-        openResumedTerminal({
-          worktreeId: target.worktreeId,
-          resumed,
-          fromSession: origin === 'session' && target.worktreeId === worktreeId
-        })
+        if (isTopRoute()) {
+          openResumedTerminal({
+            worktreeId: target.worktreeId,
+            resumed,
+            fromSession: origin === 'session' && target.worktreeId === worktreeId
+          })
+        }
       } catch (err) {
         triggerError()
         setResumeMessage(

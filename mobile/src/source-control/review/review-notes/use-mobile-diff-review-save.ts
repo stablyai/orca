@@ -85,10 +85,14 @@ export function useMobileDiffReviewSave(input: ReviewSaveInput) {
                 queue.flatMap((item) => reviewDescriptorFromItem(item) ?? []),
                 Date.now()
               )
-        // Apply the host's merged values only while what this save sent is still on screen.
+        // Apply the host's merged values only while what this save sent is still on screen; the newest
+        // save's notes also replace a list that a rebuild read before it.
         updateReadyState((state) => ({
           ...state,
-          comments: state.comments === comments ? savedComments : state.comments,
+          comments:
+            seq === saveSeqRef.current || state.comments === comments
+              ? savedComments
+              : state.comments,
           reviewState:
             hostReviewState && state.reviewState === sentReviewState
               ? hostReviewState
