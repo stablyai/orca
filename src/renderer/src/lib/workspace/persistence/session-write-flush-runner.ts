@@ -219,6 +219,15 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
         armFlushTimer()
       }
     },
+    /** Once per call: a text main never keeps must not be sent over and over. */
+    resendUnkept: async () => {
+      if (writing) {
+        await inFlightWrite
+      }
+      if (deps.unkeptFields?.().length) {
+        await flush()
+      }
+    },
     flushNow: async () => {
       await flush()
     },
