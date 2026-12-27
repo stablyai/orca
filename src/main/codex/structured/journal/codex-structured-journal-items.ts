@@ -13,6 +13,7 @@ import { readCodexItemStreamRecord } from '../items/codex-structured-item-stream
 import type { CodexHelperName } from '../items/codex-collab-agent-item-translation'
 import {
   boundStreamItem,
+  codexRowStart,
   codexStructuredItemKey
 } from '../items/codex-structured-item-stream-bounds'
 import { codexCommandOutlivesTurn } from '../items/codex-command-lifecycle'
@@ -136,8 +137,10 @@ export class CodexJournalItems {
       source === 'history'
         ? endedJournalReasoning()
         : event.method === 'item/completed'
-          ? // Without a recorded start, completion cannot establish a duration.
-            endedJournalReasoning(active?.startedAt === undefined ? undefined : receivedAt)
+          ? // Without words seen before the end, completion cannot establish a duration.
+            endedJournalReasoning(
+              this.streams.snapshot(event.threadId, item.id)?.text.trim() ? receivedAt : undefined
+            )
           : { state: 'running' }
     const translated = withCodexItemLifecycle(
       codexCompletedItem(
@@ -178,7 +181,7 @@ export class CodexJournalItems {
       translated.body,
       {
         ...this.deps.attributionFor(event.threadId, turnId),
-        ...(startedAt === undefined ? {} : { observedAt: startedAt })
+        ...codexRowStart(item, startedAt)
       },
       turnId,
       item,
@@ -296,7 +299,7 @@ export class CodexJournalItems {
         if (body) {
           const admission = appendCodexLifecycleItem(this.deps.sink, evicted.identity, body, {
             ...this.deps.attributionFor(evicted.threadId, evicted.turnId),
-            ...(evicted.startedAt === undefined ? {} : { observedAt: evicted.startedAt })
+            ...codexRowStart(evicted.item, evicted.startedAt)
           })
           if (!admission.accepted) {
             return admission
