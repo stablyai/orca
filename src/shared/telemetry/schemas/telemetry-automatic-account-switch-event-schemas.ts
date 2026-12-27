@@ -158,11 +158,18 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
       provider: automaticAccountSwitchProviderSchema,
       surface: automaticAccountSwitchSurfaceSchema,
       hop: z.number().int().min(0).max(5),
-      reason: z.enum(['person_or_newer_work', 'continue_failed']).optional(),
+      reason: z
+        .enum(['person_or_newer_work', 'continue_failed', 'foreground_unknown', 'foreground_other'])
+        .optional(),
       result: automaticAccountSwitchContinuedResultSchema,
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })
     .strict()
+    .refine(
+      (payload) =>
+        (payload.reason !== 'foreground_unknown' && payload.reason !== 'foreground_other') ||
+        (payload.result === 'not_continued' && payload.surface === 'terminal')
+    )
     .refine(
       (payload) =>
         payload.result === 'turn_started' || payload.result === 'turn_completed'
@@ -217,24 +224,36 @@ export const NATIVE_CHAT_RESET_CONTINUE_HELD_REASONS = [
   'send_refused',
   'not_eligible'
 ] as const
+const NO_RESET_REASONS = ['billing_failed', 'not_full', 'no_period'] as const
 export const NATIVE_CHAT_RESET_CONTINUE_BUCKETS = ['<1m', '1-3m', '3-10m', '>10m'] as const
 export type ResetContinueHeldReason = (typeof NATIVE_CHAT_RESET_CONTINUE_HELD_REASONS)[number]
+export type ResetContinueNoResetReason = (typeof NO_RESET_REASONS)[number]
 export type ResetContinueBucket = (typeof NATIVE_CHAT_RESET_CONTINUE_BUCKETS)[number]
+
+const isNoReset = (reason: string | undefined) => NO_RESET_REASONS.some((k) => k === reason)
 
 export const nativeChatResetContinueSchema = lazyZodSchema(() =>
   z
     .object({
       provider: z.enum([...NATIVE_CHAT_AGENTS, 'other']),
-      bot: z.boolean(),
-      result: z.enum(['sent', 'held', 'ended']),
-      reason: z.enum(NATIVE_CHAT_RESET_CONTINUE_HELD_REASONS).optional(),
-      bucket: z.enum(NATIVE_CHAT_RESET_CONTINUE_BUCKETS).optional()
+      bot: z.boolean().optional(),
+      result: z.enum(['sent', 'held', 'ended', 'reset_found', 'no_reset']),
+      reason: z.enum([...NATIVE_CHAT_RESET_CONTINUE_HELD_REASONS, ...NO_RESET_REASONS]).optional(),
+      bucket: z.enum(NATIVE_CHAT_RESET_CONTINUE_BUCKETS).optional(),
+      prompt_open: z.boolean().optional()
     })
     .strict()
     .refine(
-      ({ result: r, reason, bucket }) =>
-        (r === 'sent' ? Boolean(bucket) : !bucket) && (r === 'held' ? Boolean(reason) : !reason),
-      { message: 'reason and bucket must match result' }
+      ({ result: r, bot, reason, bucket, prompt_open }) =>
+        (r === 'sent' ? Boolean(bucket) : !bucket) &&
+        (r === 'reset_found' || r === 'no_reset'
+          ? bot === undefined &&
+            prompt_open !== undefined &&
+            (r === 'no_reset' ? isNoReset(reason) : !reason)
+          : bot !== undefined &&
+            prompt_open === undefined &&
+            (r === 'held' ? Boolean(reason) && !isNoReset(reason) : !reason)),
+      { message: 'reason, bucket, bot and prompt_open must match result' }
     )
 )
 
@@ -254,7 +273,18 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 
 export const automaticAccountSwitchEventSchemas = {
-  automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
+  automatic_account_switch_attempt: lazyZodSchema(() =>
+    z.union([
+      automaticAccountSwitchAttemptSchema,
+      z
+        .object({
+          provider: z.enum(['claude', 'codex']),
+          surface: z.literal('chat'),
+          idle_replaced: z.enum(['spent', 'healthy', 'unknown'])
+        })
+        .strict()
+    ])
+  ),
   automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
   automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
   automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,

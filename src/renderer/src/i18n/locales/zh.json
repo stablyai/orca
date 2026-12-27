@@ -22886,7 +22886,7 @@
         "compactionTokensAfter": "现 {{after}} 个 token",
         "idleCompaction": "空闲时已压缩上下文",
         "automaticSwitchMoved": "已切换至 {{account}}",
-        "automaticSwitchOnwardMoved": "{{from}} 未登录。已切换至 {{to}}",
+        "automaticSwitchOnwardMoved": "{{from}} 已退出登录。已切换至 {{to}}",
         "permissionNextMessage": "{{mode}} 将从你的下一条消息开始生效。停止当前回复即可立即应用。",
         "permissionOwnNextMessage": "{{agent}} 设置将从你的下一条消息开始生效。停止当前回复即可立即应用。",
         "codexModelRerouted": "Codex 已切换模型：{{from}} → {{to}}。",
@@ -24180,10 +24180,10 @@
         "signedInNextAccount": "已登录。你的下一条消息将使用 {{nextAccount}}",
         "notSent": "未发送：{{agent}} 尚未登录",
         "notSignedIn": "{{agent}} 尚未登录",
-        "notSignedInOnAccount": "{{agent}} 尚未使用“{{account}}”账户登录。",
-        "notSignedInNextAccount": "{{agent}} 尚未在 {{account}} 上登录。你的下一条消息将使用 {{nextAccount}}",
+        "notSignedInOnAccount": "{{account}} 已退出登录。",
+        "notSignedInNextAccount": "{{account}} 已退出登录。你的下一条消息将使用 {{nextAccount}}",
         "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登录。",
-        "switchedAccountNotSignedIn": "Orca 已将此聊天切换至“{{account}}”账户，但该账户尚未登录。",
+        "switchedAccountNotSignedIn": "Orca 已将此聊天切换至“{{account}}”账户，但该账户已退出登录。",
         "opensAntigravitySettings": "打开设置 → 账户 → Antigravity",
         "signIn": "登录",
         "signsInClaudeAccount": "登录此 Claude 账户",
@@ -28141,7 +28141,21 @@
     "antigravityChatToCli": "聊天 → CLI",
     "errors": {
       "runtimeHostsUnavailable": "运行时主机不可用。"
-    }
+    },
+    "allSessions": "所有会话",
+    "childSessions_other": "{{count}} 个子会话",
+    "codexSubagent": "子智能体",
+    "currentWorkspaceHint": "（当前）",
+    "includesOrcaWorkers": "包含 Orca 工作者",
+    "mainSessions": "主会话",
+    "noMainSessions": "此列表中没有主会话",
+    "noSubagents": "此列表中没有子智能体",
+    "orcaWorker": "Orca 工作者",
+    "prompt": "提示词",
+    "sessionType": "会话类型",
+    "showAllSessions": "显示所有会话",
+    "subagentSessions": "子智能体",
+    "taskAssigned": "已指派任务"
   },
   "common": {
     "new": "新建",
@@ -28566,8 +28580,8 @@
       "notSignedIn": "{{agent}} 用量已用尽。请先重新登录你的其他账户，Orca 才能切换",
       "couldNotCheck": "无法检查其他 {{agent}} 账户，因此此对话继续使用当前账户",
       "historyCannotMove": "{{agent}} 用量已用尽，但此对话无法切换到其他账户继续。请新建对话以使用其他账户",
-      "onwardMoved": "{{from}} 未登录，已切换至 {{to}}",
-      "onwardStopped": "{{from}} 未登录，且没有其他可用的 {{agent}} 账户。请登录 {{from}} 以继续",
+      "onwardMoved": "{{from}} 已退出登录，已切换至 {{to}}",
+      "onwardStopped": "{{from}} 已退出登录，且没有其他可用的 {{agent}} 账户。请登录 {{from}} 以继续",
       "staysOnProfile": "此对话继续使用 {{from}}。新对话将使用 {{to}}。"
     },
     "order": {
@@ -31375,7 +31389,8 @@
       "resumeExited": "恢复操作已退出，退出码为 {{exitCode}}",
       "resumeExitedWithoutCode": "恢复操作已退出，退出码未知",
       "recipeTimedOut": "环境模板的 {{mode}} 步骤未在 {{timeout}} 内完成，Orca 已将其停止，请检查环境模板的输出，如果它需要更长时间，可在 orca.yaml 中调高 timeoutSeconds",
-      "provisionInterrupted": "Orca 在创建此虚拟机时停止了，请将其销毁，以释放提供方的所有资源"
+      "provisionInterrupted": "Orca 在创建此虚拟机时停止了，请将其销毁，以释放提供方的所有资源",
+      "recipeTrustMismatch": "环境模板 {{recipeId}} 在 orca.yaml 中已更改，需要批准后才能运行"
     }
   },
   "installDirAcl": {
@@ -33707,7 +33722,6 @@
       "whoAnswers": "默认由谁回复",
       "peerAsked": "{{from}} 向 {{to}} 提问",
       "peerTold": "{{from}} 通知了 {{to}}",
-      "peerFollowedUp": "{{bot}} 跟进了",
       "peerReadItems": "{{bot}} 已读取其事项的更新",
       "handoffsPaused": "已在 {{count}} 次移交后暂停。回复即可继续",
       "peerReplyRead": "{{reader}} 已读 {{peer}} 的回复",
@@ -35649,7 +35663,6 @@
       "saveFailed": "无法在此设备上保存置顶。",
       "removed": "已取消置顶 {{name}}",
       "position": "{{name}}，第 {{at}} 个，共 {{count}} 个",
-      "also": "其他置顶：",
       "last": "最后一个待决定事项"
     }
   },
