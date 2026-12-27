@@ -34,21 +34,17 @@ import {
   observeTerminals,
   queueTerminalWorkspaceCommand,
   runWorkspaceLifecycleCommand,
-  workspaceLifecycleKey
+  workspaceLifecycleKey,
+  type ObservingRuntime
 } from '../lifecycle/workspace-lifecycle-commands'
 
-export type WorkspaceSleepRuntime = {
+export type WorkspaceSleepRuntime = ObservingRuntime & {
   readonly workspaceLifecycle: WorkspaceLifecycleQueue | null
   readonly workspaceSleepPlatform: WorkspaceSleepPlatform | null
   listRepos: () => readonly LaunchHostRepo[]
   showManagedWorktree: (
     selector: string
   ) => Promise<{ id: string; repoId: string; hostId?: string | null }>
-  listTerminals: (
-    selector: string,
-    limit: number,
-    opts: { requireFreshPtyLiveness?: boolean }
-  ) => Promise<unknown>
   ensureStructuredAgentSessionHost: () => Promise<void>
   notifyWorkspaceSleep: (notice: WorkspaceSleepNotice) => void
 }

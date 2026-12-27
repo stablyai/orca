@@ -161,7 +161,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
           )
           if (terminalHandle) {
-            const terminal = await runtime.showTerminal(terminalHandle)
+            const terminal = await runtime.parts.queries.showTerminal(terminalHandle)
             if (terminal.worktreeId !== worktree.id) {
               throw new OrchestrationError(
                 'terminal_worktree_mismatch',
@@ -220,7 +220,11 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           }
           throw new Error(
             wait.blockedReason
-              ? await agentStartupBlockedMessage(runtime, terminalHandle, wait.blockedReason)
+              ? await agentStartupBlockedMessage(
+                  runtime.parts.queries,
+                  terminalHandle,
+                  wait.blockedReason
+                )
               : `Agent did not become ready (${wait.status}).`
           )
         }

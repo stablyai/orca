@@ -21,9 +21,7 @@ import type { AgentHookServer } from '../server/agent-hook-server'
 export type AgentTransitionStore = Pick<
   AgentHookServer,
   'getStatusSnapshot' | 'getStatusSnapshotForPane' | 'subscribeStatusRowMutations'
-> & {
-  subscribeStatusFreshness?: AgentHookServer['subscribeStatusFreshness']
-}
+>
 
 export type AgentPaneWorkspace = { worktreeId: string; sshHostId: ExecutionHostId | null }
 
@@ -82,7 +80,6 @@ export class AgentTransitionDetector {
   private readonly titlePanes = new Map<string, TitlePane>()
   /** In subscription order; `true` for a host-lists-only listener. */
   private readonly listeners = new Map<Listener, boolean>()
-  private readonly freshnessListeners = new Set<(paneKey: string) => void>()
   private store: AgentTransitionStore | null = null
   isOwnerWorkPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
 
@@ -112,14 +109,6 @@ export class AgentTransitionDetector {
     }
   }
 
-  /** Freshness-only hook observations (same waiting row renewed); does not fire phase listeners. */
-  subscribeFreshness(listener: (paneKey: string) => void): () => void {
-    this.freshnessListeners.add(listener)
-    return () => {
-      this.freshnessListeners.delete(listener)
-    }
-  }
-
   attach(store: AgentTransitionStore): () => void {
     this.store = store
     for (const row of store.getStatusSnapshot()) {
@@ -132,17 +121,7 @@ export class AgentTransitionDetector {
         }
       }
     })
-    const unsubscribeFreshness = store.subscribeStatusFreshness?.(({ paneKey }) => {
-      for (const listener of this.freshnessListeners) {
-        try {
-          listener(paneKey)
-        } catch (error) {
-          console.error('[agent-transitions] freshness listener threw', error)
-        }
-      }
-    })
     return () => {
-      unsubscribeFreshness?.()
       unsubscribe()
       this.store = null
     }
@@ -309,14 +288,6 @@ export class AgentTransitionDetector {
   isHostListPane = (paneKey: string, worktreeId: string | null | undefined): boolean =>
     isHostListAgentPane(paneKey, worktreeId) &&
     (this.isOwnerWorkPane?.(paneKey, worktreeId) ?? true)
-
-  /** Whether `row` belongs to the owner's host lists, using the same rule as `subscribeHostLists`. */
-  isHostListRow(
-    row: Pick<AgentStatusIpcPayload, 'paneKey' | 'worktreeId' | 'orchestration' | 'connectionId'>
-  ): boolean {
-    const worktreeId = resolveAgentStatusWorktreeId(row, { get: this.deps.resolveTabWorktreeId })
-    return this.isHostListPane(row.paneKey, worktreeId)
-  }
 
   private emit(change: AgentPaneChange, row?: AgentStatusIpcPayload | null): void {
     // Evaluate ownership only on phase changes that can notify, never on renewals or row removal.
