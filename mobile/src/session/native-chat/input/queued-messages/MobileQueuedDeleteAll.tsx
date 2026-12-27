@@ -45,7 +45,7 @@ export function MobileQueuedDeleteAll({
         disabled={disabled}
         onPress={() => setAsked({ ids, open: true })}
       />
-      {/* Kept after closing, so the sheet can slide away. */}
+      {/* Kept until the closed sheet has slid away. */}
       {asked ? (
         <ActionSheetModal
           visible={asking}
@@ -60,6 +60,7 @@ export function MobileQueuedDeleteAll({
             }
           ]}
           onClose={() => setAsked({ ...asked, open: false })}
+          onAfterClose={() => setAsked((current) => (current?.open ? current : null))}
         />
       ) : null}
     </>
