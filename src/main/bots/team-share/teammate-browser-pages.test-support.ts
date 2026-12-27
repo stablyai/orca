@@ -2,8 +2,9 @@
 // with or without its own engine, and the computer that hosts a page answering its create at once.
 import { vi } from 'vitest'
 import { z } from 'zod'
+import type { RuntimeBrowserClientPage } from '../../runtime/browser/client-pages/runtime-browser-client-page'
+import { retainRuntimeBrowserClientPageRecord } from '../../runtime/browser/client-pages/runtime-browser-client-page-release'
 import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
-import { getBrowserHostLeaseRegistry } from '../../runtime/browser-host/leases/browser-host-lease-registry-instance'
 import {
   browserUnavailableError,
   setRuntimeBrowserCommandsFactory
@@ -88,7 +89,7 @@ export function servePagesWithEngine(home: () => string): () => string {
 
 /** The computer that hosts a page answers its create at once, as a paired desktop does. */
 export function hostPagesOnTheCallersComputer(r: Rig) {
-  const leases = getBrowserHostLeaseRegistry(r.runtime)
+  const leases = r.runtime.parts.browser.hostLeases
   vi.spyOn(leases, 'createClientPage').mockImplementation(async (input) => {
     const placement = {
       kind: 'client' as const,
@@ -99,6 +100,16 @@ export function hostPagesOnTheCallersComputer(r: Rig) {
     input.committed?.(placement)
     return placement
   })
+}
+
+/** The computer that hosts a page goes away; its record stays. */
+export function losePageHost({ runtime }: Rig, page: RuntimeBrowserClientPage): void {
+  retainRuntimeBrowserClientPageRecord(
+    getRuntimeBrowserPageRegistry(runtime),
+    page.browserPageId,
+    page.placement,
+    (kept) => runtime.notifyBrowserPageList(kept)
+  )
 }
 
 export const openPage = async (r: Rig, deviceId: string) =>

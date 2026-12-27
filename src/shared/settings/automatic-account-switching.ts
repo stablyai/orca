@@ -24,7 +24,3 @@ export function isAutomaticSwitchingOn(
   const provider = choices && switchProviderForAgent(agent)
   return !provider || choices?.[provider] !== false
 }
-
-export type UsageLimitPreferences = AutomaticSwitchPreferences & {
-  nativeChatAutoContinueAfterUsageLimit?: boolean
-}
