@@ -80,6 +80,9 @@ function linkText(label: string, address: string): string {
 // Text between two `<a>` or `</a>` tags, not decoded yet; a link's label if the first set an `href`.
 type TextRun = { text: string; href: string }
 
+// Line breaks and tabs in an attribute, typed or as references, so one alt text stays on one line.
+const ENCODED_SPACE_RUN = /(?:\s|&#(?:0*(?:9|10|13)|x0*[9ad]);)+/gi
+
 function readTextRuns(html: string): TextRun[] {
   const markup = new RegExp(MARKUP)
   const runs: TextRun[] = []
@@ -123,9 +126,10 @@ function readTextRuns(html: string): TextRun[] {
     }
     if (tagName === 'img') {
       // A button or notice is often only a picture; its alt text is what mail apps show without it.
-      const alt = parseHtmlAttributes(match[0].slice('<img'.length, -1)).get('alt')?.trim()
-      if (alt) {
-        text += (afterImage ? ' ' : '') + alt.replace(/\s+/g, ' ')
+      const alt = parseHtmlAttributes(match[0].slice('<img'.length, -1)).get('alt')
+      const words = alt?.replace(ENCODED_SPACE_RUN, ' ').trim()
+      if (words) {
+        text += (afterImage ? ' ' : '') + words
         midLine = afterImage = true
       }
       continue
