@@ -43,7 +43,7 @@ import {
   handBackRefused,
   pendingStructuredAgentSessionSendSettlement,
   reservations,
-  resetStructuredAgentSessionUploadTeardownForTests,
+  resetStructuredAgentSessionSendTeardownForTests,
   retainUnconfirmed,
   runtimes,
   settleRecorded,
@@ -94,9 +94,9 @@ export const reserveStructuredAgentSessionSend = (
 
 function createSendReservation(
   input: StructuredAgentSessionSendInput,
-  chain = false
+  externallyReserved = false
 ): StructuredAgentSessionReservedSend | null {
-  const entry = takeStructuredAgentSessionSendSlot(input)
+  const entry = takeStructuredAgentSessionSendSlot(input, externallyReserved)
   if (!entry) {
     return null
   }
@@ -111,7 +111,7 @@ function createSendReservation(
     }
   })
   const outcome = settlement.then((result) => result.outcome)
-  const predecessor = chain
+  const predecessor = externallyReserved
     ? claimStructuredAgentSessionSendChain(entry.sessionId, outcome)
     : undefined
   const held = (): StructuredAgentSessionPendingSend | undefined =>
@@ -296,7 +296,7 @@ export function dropStructuredAgentSessionSends(sessionId: string): void {
 }
 
 export function resetStructuredAgentSessionSendsForTests(): void {
-  resetStructuredAgentSessionUploadTeardownForTests()
+  resetStructuredAgentSessionSendTeardownForTests()
   resetStructuredAgentSessionReadOwnersForTests()
   for (const sessionId of structuredAgentSessionsWithPendingSends()) {
     publishStructuredAgentSessionSends(sessionId, { holds: 0 })
