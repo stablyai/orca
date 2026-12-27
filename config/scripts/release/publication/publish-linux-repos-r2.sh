@@ -17,17 +17,20 @@ PUBLIC_BASE="${PUBLIC_BASE:-https://downloads.orca.dev}"
 CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-57e6ddd3bb755dbf8e8dc7ff557e9014}"
 R2_ENDPOINT="${R2_ENDPOINT:-https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com}"
 KEYRING_ASC_PATH="${KEYRING_ASC_PATH:-$REPO_ROOT/resources/linux/packaging/orca-archive-keyring.asc}"
+KEYRING_GPG_PATH="${KEYRING_GPG_PATH:-$REPO_ROOT/resources/linux/packaging/orca-archive-keyring.gpg}"
 
 APT_KEEP=5; RPM_KEEP=5; POOL_KEEP=10; PRUNE_DAYS=7; EXPIRY_WARN_DAYS=90
+RETRY_DELAY="${RETRY_DELAY:-3}"; RETRY_ATTEMPTS_S3="${RETRY_ATTEMPTS_S3:-5}"
 TAG=""; DRY_RUN=0; WORK_DIR=""; LOCAL_DIR=""; ALLOW_BACKFILL=0
 
 log() { printf '[linux-repos] %s\n' "$*" >&2; }
 die() { log "ERROR: $*"; exit 1; }
 warn() {
   log "WARNING: $*"
-  if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
-    printf '::warning::%s\n' "$*"
-  fi
+  if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then printf '::warning::%s\n' "$*"; fi
+}
+sha256_of() {
+  command -v sha256sum >/dev/null 2>&1 && sha256sum "$1" | cut -d' ' -f1 || shasum -a 256 "$1" | cut -d' ' -f1
 }
 
 while [[ $# -gt 0 ]]; do
@@ -57,23 +60,64 @@ fi
 export AWS_DEFAULT_REGION=auto AWS_EC2_METADATA_DISABLED=true
 export AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
 [[ -n "${LINUX_REPO_GPG_PRIVATE_KEY:-}" ]] || die "LINUX_REPO_GPG_PRIVATE_KEY must be set"
+command -v dpkg-scanpackages >/dev/null 2>&1 || die "dpkg-scanpackages is required (install dpkg-dev)"
 
 WORK_DIR="${WORK_DIR:-${TMPDIR:-/tmp}/orca-linux-repos/$TAG}"
 mkdir -p "$WORK_DIR"
+PREV_ROOTS="$WORK_DIR/prev-roots"; rm -rf "$PREV_ROOTS"; mkdir -p "$PREV_ROOTS"
 GNUPGHOME="$(mktemp -d "${TMPDIR:-/tmp}/orca-linux-gpg-XXXXXX")"; chmod 700 "$GNUPGHOME"
 RPMDB_DIR="$(mktemp -d "${TMPDIR:-/tmp}/orca-linux-rpmdb-XXXXXX")"
+
+PROMOTING_REPO=""; CLEANED_UP=0
+restore_root_set() {
+  local label="$1" guard="$2"; shift 2
+  log "restoring previous $label root metadata after interrupted promotion"
+  if [[ -f "$PREV_ROOTS/$guard" ]]; then
+    for spec in "$@"; do
+      local k="${spec%%|*}" ct="${spec#*|}"
+      [[ -f "$PREV_ROOTS/$k" ]] && aws s3 cp "$PREV_ROOTS/$k" "s3://$BUCKET/$k" \
+        --endpoint-url "$R2_ENDPOINT" --content-type "$ct" --cache-control "public, max-age=60" --only-show-errors || true
+    done
+  else
+    for spec in "$@"; do
+      aws s3 rm "s3://$BUCKET/${spec%%|*}" --endpoint-url "$R2_ENDPOINT" --only-show-errors || true
+    done
+  fi
+}
 cleanup() {
-  [[ -d "${GNUPGHOME:-}" ]] && { gpgconf --homedir "$GNUPGHOME" --kill gpg-agent >/dev/null 2>&1 || true; rm -rf "$GNUPGHOME"; }
-  [[ -d "${RPMDB_DIR:-}" ]] && rm -rf "$RPMDB_DIR"
+  [[ "$CLEANED_UP" == "1" ]] && return 0
+  CLEANED_UP=1
+  local repo="$PROMOTING_REPO"; PROMOTING_REPO=""
+  if [[ -n "$repo" && "$DRY_RUN" != "1" && "$HAS_R2_CREDS" == "1" ]]; then
+    set +e
+    if [[ "$repo" == "apt" ]]; then
+      restore_root_set APT "apt/dists/stable/InRelease" \
+        "apt/dists/stable/Release|text/plain; charset=utf-8" \
+        "apt/dists/stable/Release.gpg|application/pgp-signature" \
+        "apt/dists/stable/InRelease|text/plain; charset=utf-8"
+    elif [[ "$repo" == "rpm" ]]; then
+      restore_root_set RPM "rpm/stable/repodata/repomd.xml" \
+        "rpm/stable/repodata/repomd.xml.asc|application/pgp-signature" \
+        "rpm/stable/repodata/repomd.xml|application/xml"
+    fi
+  fi
+  if [[ -d "${GNUPGHOME:-}" ]]; then
+    gpgconf --homedir "$GNUPGHOME" --kill gpg-agent >/dev/null 2>&1 || true
+    rm -rf "$GNUPGHOME"
+  fi
+  if [[ -d "${RPMDB_DIR:-}" ]]; then rm -rf "$RPMDB_DIR"; fi
 }
 trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 retry() {
-  local attempts="$1" n=1 delay=3; shift
+  local attempts="$1" n=1 delay="$RETRY_DELAY"; shift
   until "$@"; do
     (( n >= attempts )) && { log "giving up after $n attempts: $*"; return 1; }
     log "attempt $n failed, retrying in ${delay}s: $*"
-    sleep "$delay"; n=$((n + 1)); delay=$(( delay < 60 ? delay * 2 : 60 ))
+    (( delay > 0 )) && sleep "$delay"
+    n=$((n + 1)); delay=$(( delay < 60 ? delay * 2 : 60 ))
   done
 }
 
@@ -86,14 +130,11 @@ MANIFEST_ARM64="latest-linux-arm64.yml"
 
 STAGE_DIR="$WORK_DIR/stage"; rm -rf "$STAGE_DIR"
 KEYS_DIR="$STAGE_DIR/keys"
-APT_DIR="$STAGE_DIR/apt"
-APT_POOL="$APT_DIR/pool/main/o/orca-ide"
-APT_DIST="$APT_DIR/dists/stable"
-RPM_DIR="$STAGE_DIR/rpm/stable"
-RPM_PKG="$RPM_DIR/packages"
+APT_DIR="$STAGE_DIR/apt"; APT_POOL="$APT_DIR/pool/main/o/orca-ide"; APT_DIST="$APT_DIR/dists/stable"
+RPM_DIR="$STAGE_DIR/rpm/stable"; RPM_PKG="$RPM_DIR/packages"
 mkdir -p "$KEYS_DIR" "$APT_POOL" "$APT_DIST/main/binary-amd64" "$APT_DIST/main/binary-arm64" "$RPM_PKG"
 
-# 1. Fetch or locate release assets and verify exact size + SHA-512 against manifests.
+# 1. Fetch or locate release assets and strictly verify manifests (unique keys, exact size + SHA-512).
 if [[ -n "$LOCAL_DIR" ]]; then
   DL_DIR="$LOCAL_DIR"
   for asset in "$MANIFEST_X64" "$MANIFEST_ARM64" "$DEB_AMD64" "$DEB_ARM64" "$RPM_X64" "$RPM_ARM64"; do
@@ -104,7 +145,6 @@ else
   RELEASE_JSON="$(retry 10 gh api "repos/$REPO/releases/tags/$TAG")"
   jq -e '.draft == false and .prerelease == false' <<<"$RELEASE_JSON" >/dev/null || \
     die "refusing draft or prerelease GitHub Release for $TAG"
-  sha256_of() { command -v sha256sum >/dev/null && sha256sum "$1" | cut -d' ' -f1 || shasum -a 256 "$1" | cut -d' ' -f1; }
   verify_gh() {
     [[ -f "$1" && "$(wc -c <"$1" | tr -d ' ')" == "$2" ]] || return 1
     [[ "$3" != sha256:* || "$(sha256_of "$1")" == "${3#sha256:}" ]]
@@ -128,32 +168,51 @@ else
 fi
 
 python3 - "$VERSION" "$DL_DIR" "$MANIFEST_X64" "$DEB_AMD64" "$RPM_X64" "$MANIFEST_ARM64" "$DEB_ARM64" "$RPM_ARM64" <<'PY'
-import base64, hashlib, os, sys
+import base64, hashlib, os, re, sys
 ver, d = sys.argv[1], sys.argv[2]
-for m, names in ((sys.argv[3], sys.argv[4:6]), (sys.argv[6], sys.argv[7:9])):
-    mver, files, in_f, cur = None, {}, False, None
-    for raw in open(os.path.join(d, m), encoding='utf-8'):
+def parse_manifest(path):
+    top_seen, mver, items, in_f, cur = set(), None, [], False, None
+    for idx, raw in enumerate(open(path, encoding='utf-8'), 1):
         line = raw.rstrip('\r\n')
         if not line.strip() or line.lstrip().startswith('#'): continue
         if not line[0].isspace():
-            in_f, cur = line.startswith('files:'), None
-            if line.startswith('version:'): mver = line.split(':', 1)[1].strip().strip("'\"")
+            if ':' not in line: sys.exit(f"{path}:{idx}: malformed YAML line")
+            k, v = (x.strip() for x in line.split(':', 1))
+            if not k or k in top_seen: sys.exit(f"{path}:{idx}: duplicate or empty key '{k}'")
+            top_seen.add(k); cur = None
+            if k == 'files':
+                if v: sys.exit(f"{path}:{idx}: 'files:' must not have a scalar value")
+                in_f = True
+            else:
+                in_f = False
+                if k == 'version': mver = v.strip("'\"")
             continue
-        if not in_f: continue
+        if not in_f: sys.exit(f"{path}:{idx}: unexpected indented line outside 'files:'")
         s = line.strip()
-        if s.startswith('- '): cur, s = {}, s[2:].strip()
-        if cur is not None and ':' in s:
-            k, v = s.split(':', 1); cur[k.strip()] = v.strip().strip("'\"")
-            if 'url' in cur: files[os.path.basename(cur['url'])] = cur
+        if s.startswith('- '): cur = {}; items.append(cur); s = s[2:].strip()
+        elif s == '-': cur = {}; items.append(cur); continue
+        if cur is None or ':' not in s: sys.exit(f"{path}:{idx}: malformed files entry")
+        k, v = (x.strip() for x in s.split(':', 1)); v = v.strip("'\"")
+        if not k or k in cur: sys.exit(f"{path}:{idx}: duplicate or empty field '{k}' in files entry")
+        cur[k] = v
+    files = {}
+    for it in items:
+        base = os.path.basename(it.get('url', ''))
+        if not base or base in files: sys.exit(f"{path}: missing or duplicate url entry '{base}'")
+        files[base] = it
+    return mver, files
+for m, names in ((sys.argv[3], sys.argv[4:6]), (sys.argv[6], sys.argv[7:9])):
+    mver, files = parse_manifest(os.path.join(d, m))
     if mver != ver: sys.exit(f"{m}: version '{mver}' != '{ver}'")
     for name in names:
         e = files.get(name) or sys.exit(f"{m}: missing entry for {name}")
+        if not re.fullmatch(r'[0-9]+', e.get('size', '')): sys.exit(f"{m}: invalid size for {name}")
         p = os.path.join(d, name)
         if os.path.getsize(p) != int(e['size']): sys.exit(f"{name}: size mismatch against {m}")
         h = hashlib.sha512()
         with open(p, 'rb') as f:
             for chunk in iter(lambda: f.read(1 << 20), b''): h.update(chunk)
-        if base64.b64encode(h.digest()).decode() != e['sha512']: sys.exit(f"{name}: sha512 mismatch against {m}")
+        if base64.b64encode(h.digest()).decode() != e.get('sha512', ''): sys.exit(f"{name}: sha512 mismatch against {m}")
 PY
 
 # 2. Debian 12 dpkg compatibility guard: refuse any .zst member in .deb archives.
@@ -163,15 +222,15 @@ for deb in "$DEB_AMD64" "$DEB_ARM64"; do
   [[ -z "$zst" ]] || die "$deb contains zstd member(s) ($zst), incompatible with Debian 12 dpkg"
 done
 
-# 3. Import GPG key into isolated GNUPGHOME, check expiry, verify committed keyring.
+# 3. Import GPG key into isolated GNUPGHOME (no raw stderr), check expiry, enforce committed key pin.
 (umask 077; printf '%s' "$LINUX_REPO_GPG_PRIVATE_KEY" > "$GNUPGHOME/import.key")
 if ! printf '%s' "${LINUX_REPO_GPG_PASSPHRASE:-}" | \
   gpg --batch --yes --homedir "$GNUPGHOME" --pinentry-mode loopback --passphrase-fd 0 \
-  --import "$GNUPGHOME/import.key" >/dev/null 2>"$GNUPGHOME/import.err"; then
+  --import "$GNUPGHOME/import.key" >/dev/null 2>/dev/null; then
   rm -f "$GNUPGHOME/import.key"
-  die "GPG key import failed: $(cat "$GNUPGHOME/import.err")"
+  die "GPG key import failed (check LINUX_REPO_GPG_PRIVATE_KEY and passphrase)"
 fi
-rm -f "$GNUPGHOME/import.key" "$GNUPGHOME/import.err"
+rm -f "$GNUPGHOME/import.key"
 
 gpg --batch --homedir "$GNUPGHOME" --with-colons --list-secret-keys > "$GNUPGHOME/sec.colons"
 KEY_INFO="$(python3 - "$GNUPGHOME/sec.colons" "$EXPIRY_WARN_DAYS" <<'PY'
@@ -190,8 +249,7 @@ primaries = sorted(set(primaries))
 if len(primaries) != 1: sys.exit(f"expected 1 secret primary key, found {len(primaries)}")
 active = [(f, e) for f, v, e in signers if v not in ('e', 'r') and (e is None or e > now)]
 if not active: sys.exit("no active non-expired signing key or subkey found")
-print(primaries[0])
-print(",".join(f for f, _ in active))
+print(primaries[0]); print(",".join(f for f, _ in active))
 for f, e in active:
     if e is not None and (e - now) // 86400 < warn_d:
         print(f"WARN:signing key {f} expires in {(e - now) // 86400} days (< {warn_d}d)")
@@ -202,26 +260,28 @@ SIGNING_FPRS="$(printf '%s\n' "$KEY_INFO" | sed -n '2p')"
 while IFS= read -r w; do [[ "$w" == WARN:* ]] && warn "${w#WARN:}"; done <<<"$KEY_INFO"
 log "imported signing key $KEY_FPR"
 
-gpg --batch --yes --homedir "$GNUPGHOME" --armor --export "$KEY_FPR" > "$KEYS_DIR/exported.asc"
-[[ -s "$KEYS_DIR/exported.asc" ]] || die "exported public key is empty"
-if [[ -s "$KEYRING_ASC_PATH" ]]; then
-  gpg --batch --homedir "$GNUPGHOME" --show-keys --with-colons "$KEYRING_ASC_PATH" > "$GNUPGHOME/kr.colons"
-  awk -F: -v pf="$KEY_FPR" -v sf="$SIGNING_FPRS" '
-    $1=="pub" || $1=="sub" { rec=$1; next }
-    $1=="fpr" && rec!="" { all[$10]=1; if (rec=="pub") pub[$10]=1; rec="" }
-    END {
-      if (!(pf in pub)) { print "signing primary key does not match committed keyring" > "/dev/stderr"; exit 1 }
-      n = split(sf, arr, ",")
-      for (i=1; i<=n; i++) if (arr[i]!="" && !(arr[i] in all)) { print "signing subkey missing from committed keyring" > "/dev/stderr"; exit 1 }
-    }
-  ' "$GNUPGHOME/kr.colons"
-  cp "$KEYRING_ASC_PATH" "$KEYS_DIR/orca-archive-keyring.asc"
-else
-  cp "$KEYS_DIR/exported.asc" "$KEYS_DIR/orca-archive-keyring.asc"
-fi
-rm -f "$KEYS_DIR/exported.asc"
-gpg --batch --yes --homedir "$GNUPGHOME" --dearmor < "$KEYS_DIR/orca-archive-keyring.asc" > "$KEYS_DIR/orca-archive-keyring.gpg"
-[[ -s "$KEYS_DIR/orca-archive-keyring.gpg" ]] || die "dearmored keyring is empty"
+[[ -s "$KEYRING_ASC_PATH" ]] || die "committed public keyring missing or empty: $KEYRING_ASC_PATH"
+[[ -s "$KEYRING_GPG_PATH" ]] || die "committed binary keyring missing or empty: $KEYRING_GPG_PATH"
+gpg --batch --homedir "$GNUPGHOME" --show-keys --with-colons "$KEYRING_ASC_PATH" > "$GNUPGHOME/kr.colons" 2>/dev/null || \
+  die "failed to parse committed public keyring: $KEYRING_ASC_PATH"
+awk -F: -v pf="$KEY_FPR" -v sf="$SIGNING_FPRS" '
+  $1=="pub" || $1=="sub" { rec=$1; next }
+  $1=="fpr" && rec!="" { all[$10]=1; if (rec=="pub") { pub[$10]=1; npub++ }; rec="" }
+  END {
+    if (npub != 1 || !(pf in pub)) { print "signing primary key does not match committed keyring" > "/dev/stderr"; exit 1 }
+    n = split(sf, arr, ",")
+    for (i=1; i<=n; i++) if (arr[i]!="" && !(arr[i] in all)) { print "signing subkey missing from committed keyring" > "/dev/stderr"; exit 1 }
+  }
+' "$GNUPGHOME/kr.colons"
+gpg --batch --yes --homedir "$GNUPGHOME" --dearmor < "$KEYRING_ASC_PATH" > "$GNUPGHOME/asc-dearmored.gpg" 2>/dev/null || \
+  die "failed to dearmor committed keyring: $KEYRING_ASC_PATH"
+cmp -s "$GNUPGHOME/asc-dearmored.gpg" "$KEYRING_GPG_PATH" || \
+  die "committed binary keyring does not match committed ASCII keyring"
+gpg --batch --yes --homedir "$GNUPGHOME" --export "$KEY_FPR" > "$GNUPGHOME/derived.gpg" 2>/dev/null
+[[ -s "$GNUPGHOME/derived.gpg" ]] && cmp -s "$GNUPGHOME/derived.gpg" "$KEYRING_GPG_PATH" || \
+  die "key derived from LINUX_REPO_GPG_PRIVATE_KEY does not match committed binary keyring"
+cp "$KEYRING_ASC_PATH" "$KEYS_DIR/orca-archive-keyring.asc"
+cp "$KEYRING_GPG_PATH" "$KEYS_DIR/orca-archive-keyring.gpg"
 
 gpg_sign() {
   local dst="$1" src="$2"; shift 2
@@ -231,46 +291,94 @@ gpg_sign() {
 }
 gpg_verify_validsig() {
   local sig="$1" data="${2:-}" out="$GNUPGHOME/verify.status"
-  if [[ -n "$data" ]]; then
-    gpg --batch --homedir "$GNUPGHOME" --status-fd 1 --verify "$sig" "$data" > "$out" 2>/dev/null
-  else
-    gpg --batch --homedir "$GNUPGHOME" --status-fd 1 --verify "$sig" > "$out" 2>/dev/null
-  fi
+  local args=(--batch --homedir "$GNUPGHOME" --status-fd 1 --verify "$sig")
+  [[ -n "$data" ]] && args+=("$data")
+  gpg "${args[@]}" > "$out" 2>/dev/null || die "GPG VALIDSIG check failed for $sig (expected $KEY_FPR)"
   awk -v k="$KEY_FPR" '$1=="[GNUPG:]" && $2=="VALIDSIG" && ($3==k || $12==k) { ok=1 } END { exit !ok }' "$out" || \
     die "GPG VALIDSIG check failed for $sig (expected $KEY_FPR)"
 }
 s3_list() {
-  retry 5 aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "$1" --endpoint-url "$R2_ENDPOINT" --output json > "$2"
+  retry "$RETRY_ATTEMPTS_S3" aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "$1" --endpoint-url "$R2_ENDPOINT" --output json > "$2"
   [[ -s "$2" ]] || printf '{}\n' > "$2"
 }
+s3_has_key() { jq -e --arg k "$2" '(.Contents // []) | any(.Key == $k)' "$1" >/dev/null; }
+s3_get() {
+  mkdir -p "$(dirname "$2")"
+  retry "$RETRY_ATTEMPTS_S3" aws s3 cp "s3://$BUCKET/$1" "$2" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+}
 
-# 4. APT repository generation: merge stanzas (keep newest 5, non-regression), by-hash, Release, InRelease.
+declare -A SKIP_UPLOAD=()
+KEEP_KEYS=()
+
+# 4. APT repository generation: verify prior InRelease, check write-once pool, merge newest 5.
 cp "$DL_DIR/$DEB_AMD64" "$APT_POOL/$DEB_AMD64"
 cp "$DL_DIR/$DEB_ARM64" "$APT_POOL/$DEB_ARM64"
+
+if [[ "$HAS_R2_CREDS" == "1" ]]; then
+  s3_list "apt/pool/main/o/orca-ide/" "$WORK_DIR/apt-pool-list.json"
+  for deb in "$DEB_AMD64" "$DEB_ARM64"; do
+    k="apt/pool/main/o/orca-ide/$deb"
+    if s3_has_key "$WORK_DIR/apt-pool-list.json" "$k"; then
+      s3_get "$k" "$WORK_DIR/existing-$deb"
+      [[ "$(sha256_of "$DL_DIR/$deb")" == "$(sha256_of "$WORK_DIR/existing-$deb")" ]] || \
+        die "refusing to overwrite existing immutable DEB $k (SHA-256 mismatch)"
+      SKIP_UPLOAD["$k"]=1
+      log "immutable DEB already present with matching SHA-256: $k"
+    fi
+  done
+
+  s3_list "apt/dists/stable/" "$WORK_DIR/apt-dist-list.json"
+  for rk in apt/dists/stable/Release apt/dists/stable/Release.gpg apt/dists/stable/InRelease; do
+    if s3_has_key "$WORK_DIR/apt-dist-list.json" "$rk"; then s3_get "$rk" "$PREV_ROOTS/$rk"; fi
+  done
+  if [[ -f "$PREV_ROOTS/apt/dists/stable/InRelease" ]]; then
+    gpg_verify_validsig "$PREV_ROOTS/apt/dists/stable/InRelease"
+    gpg --batch --yes --homedir "$GNUPGHOME" --output "$WORK_DIR/prev-inrelease.txt" \
+      --decrypt "$PREV_ROOTS/apt/dists/stable/InRelease" 2>/dev/null || die "failed to extract verified InRelease"
+    mapfile -t prev_apt_bh < <(awk '/^(SHA256|SHA512):$/ { s=substr($1,1,length($1)-1); next } /^[^ ]/ { s=""; next } s && NF>=3 { n=split($3,a,"/"); p=""; for(i=1;i<n;i++) p=p (i>1?"/":"") a[i]; print "apt/dists/stable/" p "/by-hash/" s "/" $1 }' "$WORK_DIR/prev-inrelease.txt")
+    if (( ${#prev_apt_bh[@]} > 0 )); then KEEP_KEYS+=("${prev_apt_bh[@]}"); fi
+  fi
+fi
+
 for arch in amd64 arm64; do
   deb_name="$DEB_AMD64"; [[ "$arch" == "arm64" ]] && deb_name="$DEB_ARM64"
   prev_pkg="$WORK_DIR/prev-packages-$arch"; new_stanza="$WORK_DIR/new-stanza-$arch"
   rm -f "$prev_pkg" "$new_stanza"
   if [[ "$HAS_R2_CREDS" == "1" ]]; then
     apt_key="apt/dists/stable/main/binary-$arch/Packages"
-    s3_list "$apt_key" "$WORK_DIR/apt-list-$arch.json"
-    if jq -e --arg k "$apt_key" '(.Contents // []) | any(.Key == $k)' "$WORK_DIR/apt-list-$arch.json" >/dev/null; then
-      retry 5 aws s3 cp "s3://$BUCKET/$apt_key" "$prev_pkg" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+    if [[ -f "$WORK_DIR/prev-inrelease.txt" ]]; then
+      s3_has_key "$WORK_DIR/apt-dist-list.json" "$apt_key" || die "prior InRelease references missing $apt_key"
+      s3_get "$apt_key" "$prev_pkg"
+    elif s3_has_key "$WORK_DIR/apt-dist-list.json" "$apt_key"; then
+      die "refusing to merge unverified prior $apt_key without signed InRelease"
     fi
   fi
-  if command -v dpkg-scanpackages >/dev/null 2>&1; then
-    scan_dir="$WORK_DIR/scan-$arch"; rm -rf "$scan_dir"; mkdir -p "$scan_dir/pool/main/o/orca-ide"
-    ln -s "$APT_POOL/$deb_name" "$scan_dir/pool/main/o/orca-ide/$deb_name"
-    (cd "$scan_dir" && dpkg-scanpackages --multiversion "pool/main/o/orca-ide" /dev/null 2>/dev/null) > "$new_stanza"
-    rm -rf "$scan_dir"
-    [[ -s "$new_stanza" ]] || die "dpkg-scanpackages produced empty stanza for $deb_name"
-  fi
-  python3 - "$APT_POOL/$deb_name" "pool/main/o/orca-ide/$deb_name" "$new_stanza" "$prev_pkg" \
-    "$APT_DIST/main/binary-$arch/Packages" "$VERSION" "$arch" "$APT_KEEP" "$ALLOW_BACKFILL" <<'PY'
-import gzip, hashlib, io, lzma, os, re, sys, tarfile
-deb_p, rel_p, stanza_p, prev_p, out_p, ver, arch, keep_n, backfill = (
-    sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6], sys.argv[7], int(sys.argv[8]), sys.argv[9] == '1'
+
+  scan_dir="$WORK_DIR/scan-$arch"; rm -rf "$scan_dir"; mkdir -p "$scan_dir/pool/main/o/orca-ide"
+  ln -s "$APT_POOL/$deb_name" "$scan_dir/pool/main/o/orca-ide/$deb_name"
+  (cd "$scan_dir" && dpkg-scanpackages --multiversion "pool/main/o/orca-ide" /dev/null 2>/dev/null) > "$new_stanza"
+  rm -rf "$scan_dir"
+  [[ -s "$new_stanza" ]] || die "dpkg-scanpackages produced empty stanza for $deb_name"
+
+  python3 - "$new_stanza" "$prev_pkg" "$WORK_DIR/prev-inrelease.txt" "$APT_DIST/main/binary-$arch/Packages" \
+    "$VERSION" "$arch" "$APT_KEEP" "$ALLOW_BACKFILL" <<'PY'
+import hashlib, os, re, sys
+stanza_p, prev_p, inrel_p, out_p, ver, arch, keep_n, backfill = (
+    sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6], int(sys.argv[7]), sys.argv[8] == '1'
 )
+if os.path.exists(prev_p) and os.path.exists(inrel_p):
+    rel, data, want, sec = f'main/binary-{arch}/Packages', open(prev_p, 'rb').read(), {}, None
+    for line in open(inrel_p, encoding='utf-8'):
+        s = line.strip()
+        if s in ('SHA256:', 'SHA512:'): sec = s[:-1]; continue
+        if line and not line[0].isspace(): sec = None; continue
+        if sec and s:
+            p = s.split()
+            if len(p) >= 3 and p[2] == rel: want[sec] = (p[0], int(p[1]))
+    if 'SHA256' not in want: sys.exit(f"prior InRelease missing SHA256 for {rel}")
+    for alg, (dig, sz) in want.items():
+        if len(data) != sz or hashlib.new(alg.lower(), data).hexdigest() != dig:
+            sys.exit(f"prior {rel} failed {alg} verification against signed InRelease")
 def sv(v):
     m = re.match(r'^(\d+)\.(\d+)\.(\d+)$', v.split(':', 1)[-1].split('-', 1)[0])
     return (int(m.group(1)), int(m.group(2)), int(m.group(3)), v) if m else (-1, -1, -1, v)
@@ -285,33 +393,11 @@ def parse_stanzas(txt):
             elif l.startswith('Architecture:'): a = l.split(':', 1)[1].strip()
         if p and v: res.append((p, v, a, b.strip()))
     return res
-if not (os.path.exists(stanza_p) and os.path.getsize(stanza_p) > 0):
-    raw = open(deb_p, 'rb').read()
-    if raw[:8] != b'!<arch>\n': sys.exit(f"{deb_p}: not an ar archive")
-    pos, ctrl = 8, None
-    while pos + 60 <= len(raw):
-        name = raw[pos:pos+16].decode('ascii', 'replace').strip().rstrip('/')
-        sz = int(raw[pos+48:pos+58].decode('ascii', 'replace').strip()); pos += 60
-        data = raw[pos:pos+sz]; pos += sz + (sz % 2)
-        if name in ('control.tar', 'control.tar.gz', 'control.tar.xz'): ctrl = (name, data); break
-    if not ctrl: sys.exit(f"{deb_p}: missing control.tar")
-    tb = gzip.decompress(ctrl[1]) if ctrl[0].endswith('.gz') else (lzma.decompress(ctrl[1]) if ctrl[0].endswith('.xz') else ctrl[1])
-    ctxt = None
-    with tarfile.open(fileobj=io.BytesIO(tb), mode='r:') as tf:
-        for m in tf.getmembers():
-            if m.name.lstrip('./') == 'control': ctxt = tf.extractfile(m).read().decode('utf-8', 'replace').rstrip('\r\n'); break
-    if not ctxt: sys.exit(f"{deb_p}: control missing")
-    stanza_txt = "\n".join([
-        ctxt, f"Filename: {rel_p}", f"Size: {len(raw)}",
-        f"MD5sum: {hashlib.md5(raw).hexdigest()}", f"SHA1: {hashlib.sha1(raw).hexdigest()}",
-        f"SHA256: {hashlib.sha256(raw).hexdigest()}", f"SHA512: {hashlib.sha512(raw).hexdigest()}",
-    ])
-else:
-    stanza_txt = open(stanza_p, encoding='utf-8').read()
-new_s = parse_stanzas(stanza_txt)
+new_s = parse_stanzas(open(stanza_p, encoding='utf-8').read())
 if len(new_s) != 1: sys.exit(f"expected 1 stanza for {arch}, got {len(new_s)}")
 np, nv, na, nb = new_s[0]
-if na != arch or nv.split('-', 1)[0] != ver: sys.exit(f"stanza mismatch: arch={na} ver={nv}")
+if np != 'orca-ide' or na != arch or ':' in nv or nv.split('-', 1)[0] != ver:
+    sys.exit(f"DEB identity mismatch: package={np} arch={na} ver={nv} (expected orca-ide/{arch}/{ver})")
 existing = parse_stanzas(open(prev_p, encoding='utf-8').read()) if os.path.exists(prev_p) else []
 same_pkg = [s for s in existing if s[0] == np]
 if same_pkg and not backfill:
@@ -324,6 +410,7 @@ blocks = [b for p in sorted(grouped) for _, b in sorted(grouped[p], key=lambda x
 open(out_p, 'w', encoding='utf-8').write("\n\n".join(blocks) + "\n")
 PY
   gzip -9 -n -c "$APT_DIST/main/binary-$arch/Packages" > "$APT_DIST/main/binary-$arch/Packages.gz"
+  while IFS= read -r fn; do [[ -n "$fn" ]] && KEEP_KEYS+=("apt/$fn"); done < <(awk '/^Filename:/ { print $2 }' "$APT_DIST/main/binary-$arch/Packages")
 done
 
 python3 - "$APT_DIST" <<'PY'
@@ -352,31 +439,39 @@ gpg_verify_validsig "$APT_DIST/Release.gpg" "$APT_DIST/Release"
 gpg_verify_validsig "$APT_DIST/InRelease"
 log "staged and verified signed APT repository"
 
-# 5. RPM signing & repository generation (sign copies, retain newest 5, createrepo_c, sign repomd.xml).
-cp "$DL_DIR/$RPM_X64" "$RPM_PKG/$RPM_X64"
-cp "$DL_DIR/$RPM_ARM64" "$RPM_PKG/$RPM_ARM64"
-RPM_GPG_EXTRA="--batch --yes --pinentry-mode loopback"
-if [[ -n "${LINUX_REPO_GPG_PASSPHRASE:-}" ]]; then
-  (umask 077; printf '%s' "$LINUX_REPO_GPG_PASSPHRASE" > "$GNUPGHOME/rpm-pass")
-  RPM_GPG_EXTRA="$RPM_GPG_EXTRA --passphrase-file $GNUPGHOME/rpm-pass"
-fi
-for r in "$RPM_X64" "$RPM_ARM64"; do
-  GNUPGHOME="$GNUPGHOME" rpmsign --addsign --key-id "$KEY_FPR" \
-    --define "_gpg_path $GNUPGHOME" --define "_gpg_name $KEY_FPR" \
-    --define "_gpg_digest_algo sha256" --define "_gpg_sign_cmd_extra_args $RPM_GPG_EXTRA" \
-    "$RPM_PKG/$r"
-done
-rm -f "$GNUPGHOME/rpm-pass"
-
+# 5. RPM verification, write-once reuse/signing, verified per-arch history, createrepo_c.
 rpm --dbpath "$RPMDB_DIR" --import "$KEYS_DIR/orca-archive-keyring.asc"
-for r in "$RPM_X64" "$RPM_ARM64"; do
-  out="$(rpm --dbpath "$RPMDB_DIR" --checksig "$RPM_PKG/$r")"
+verify_rpm_identity() {
+  local file="$1" exp_ver="$2" exp_arch="$3" meta name ver arch
+  meta="$(rpm --dbpath "$RPMDB_DIR" -qp --nosignature --qf '%{NAME}\t%{VERSION}\t%{ARCH}\n' "$file" 2>/dev/null)" || \
+    die "failed to query RPM metadata for $(basename "$file")"
+  IFS=$'\t' read -r name ver arch <<<"$meta"
+  [[ "$name" == "orca-ide" && "$ver" == "$exp_ver" && "$arch" == "$exp_arch" ]] || \
+    die "RPM identity mismatch for $(basename "$file"): got $name/$ver/$arch (expected orca-ide/$exp_ver/$exp_arch)"
+}
+verify_rpm_checksig() {
+  local file="$1" out
+  out="$(rpm --dbpath "$RPMDB_DIR" --checksig "$file" 2>&1)" || die "rpm --checksig failed for $(basename "$file"): $out"
   if grep -qi 'NOT OK' <<<"$out" || ! grep -q 'digests signatures OK' <<<"$out"; then
-    die "rpm --checksig failed for $r: $out"
+    die "rpm --checksig failed for $(basename "$file"): $out"
   fi
-done
+}
 
+verify_rpm_identity "$DL_DIR/$RPM_X64" "$VERSION" "x86_64"
+verify_rpm_identity "$DL_DIR/$RPM_ARM64" "$VERSION" "aarch64"
+
+PRIOR_RPMS=""
 if [[ "$HAS_R2_CREDS" == "1" ]]; then
+  s3_list "rpm/stable/repodata/" "$WORK_DIR/rpm-repodata-list.json"
+  for rk in rpm/stable/repodata/repomd.xml rpm/stable/repodata/repomd.xml.asc; do
+    if s3_has_key "$WORK_DIR/rpm-repodata-list.json" "$rk"; then s3_get "$rk" "$PREV_ROOTS/$rk"; fi
+  done
+  if [[ -f "$PREV_ROOTS/rpm/stable/repodata/repomd.xml" ]]; then
+    [[ -f "$PREV_ROOTS/rpm/stable/repodata/repomd.xml.asc" ]] || die "prior repomd.xml exists without repomd.xml.asc"
+    gpg_verify_validsig "$PREV_ROOTS/rpm/stable/repodata/repomd.xml.asc" "$PREV_ROOTS/rpm/stable/repodata/repomd.xml"
+    mapfile -t prev_rpm_md < <(python3 -c 'import sys,xml.etree.ElementTree as ET;[print("rpm/stable/"+e.attrib["href"].lstrip("/")) for e in ET.parse(sys.argv[1]).getroot().iter() if e.tag.endswith("location") and e.attrib.get("href")]' "$PREV_ROOTS/rpm/stable/repodata/repomd.xml")
+    if (( ${#prev_rpm_md[@]} > 0 )); then KEEP_KEYS+=("${prev_rpm_md[@]}"); fi
+  fi
   s3_list "rpm/stable/packages/" "$WORK_DIR/rpm-list.json"
   PRIOR_RPMS="$(python3 - "$WORK_DIR/rpm-list.json" "$VERSION" "$RPM_KEEP" "$ALLOW_BACKFILL" <<'PY'
 import json, re, sys
@@ -384,38 +479,73 @@ items = (json.load(open(sys.argv[1])).get('Contents') or [])
 ver, keep_n, backfill = sys.argv[2], int(sys.argv[3]), sys.argv[4] == '1'
 pat = re.compile(r'^rpm/stable/packages/orca-ide-(\d+\.\d+\.\d+)\.(x86_64|aarch64)\.rpm$')
 sv = lambda v: tuple(int(x) for x in v.split('.'))
-by_v = {}
+by_arch = {'x86_64': {}, 'aarch64': {}}
 for o in items:
     m = pat.match(o.get('Key', ''))
-    if m: by_v.setdefault(m.group(1), []).append(o['Key'])
-if by_v and not backfill and sv(ver) < sv(max(by_v, key=sv)):
-    sys.exit(f"refusing to regress live RPM version {max(by_v, key=sv)} with older release {ver}")
-top = sorted(set(by_v) | {ver}, key=sv, reverse=True)[:keep_n]
-if ver not in top: sys.exit(f"version {ver} is older than newest {keep_n} live RPM releases")
-for v in top:
-    if v != ver:
-        for k in sorted(by_v[v]): print(k)
+    if m: by_arch[m.group(2)][m.group(1)] = o['Key']
+for arch in ('x86_64', 'aarch64'):
+    vers = by_arch[arch]
+    if vers and not backfill and sv(ver) < sv(max(vers, key=sv)):
+        sys.exit(f"refusing to regress live RPM {arch} version {max(vers, key=sv)} with older release {ver}")
+    top = sorted(set(vers) | {ver}, key=sv, reverse=True)[:keep_n]
+    if ver not in top: sys.exit(f"version {ver} is older than newest {keep_n} live RPM {arch} releases")
+    for v in top:
+        if v != ver: print(f"{v}\t{arch}\t{vers[v]}")
 PY
   )"
-  while IFS= read -r rk; do
+fi
+
+RPM_GPG_EXTRA="--batch --yes --pinentry-mode loopback"
+if [[ -n "${LINUX_REPO_GPG_PASSPHRASE:-}" ]]; then
+  (umask 077; printf '%s' "$LINUX_REPO_GPG_PASSPHRASE" > "$GNUPGHOME/rpm-pass")
+  RPM_GPG_EXTRA="$RPM_GPG_EXTRA --passphrase-file $GNUPGHOME/rpm-pass"
+fi
+for spec in "x86_64|$RPM_X64" "aarch64|$RPM_ARM64"; do
+  arch="${spec%%|*}"; r="${spec#*|}"
+  k="rpm/stable/packages/$r"
+  if [[ "$HAS_R2_CREDS" == "1" ]] && s3_has_key "$WORK_DIR/rpm-list.json" "$k"; then
+    s3_get "$k" "$RPM_PKG/$r"
+    verify_rpm_checksig "$RPM_PKG/$r"
+    verify_rpm_identity "$RPM_PKG/$r" "$VERSION" "$arch"
+    dl_sz="$(rpm --dbpath "$RPMDB_DIR" -qp --nosignature --qf '%{SIZE}' "$DL_DIR/$r" 2>/dev/null || true)"
+    r2_sz="$(rpm --dbpath "$RPMDB_DIR" -qp --nosignature --qf '%{SIZE}' "$RPM_PKG/$r" 2>/dev/null || true)"
+    [[ "$dl_sz" == "$r2_sz" ]] || die "refusing to reuse conflicting immutable RPM $k (payload size mismatch)"
+    SKIP_UPLOAD["$k"]=1
+    log "reusing verified immutable RPM: $k"
+  else
+    cp "$DL_DIR/$r" "$RPM_PKG/$r"
+    GNUPGHOME="$GNUPGHOME" rpmsign --addsign --key-id "$KEY_FPR" \
+      --define "_gpg_path $GNUPGHOME" --define "_gpg_name $KEY_FPR" \
+      --define "_gpg_digest_algo sha256" --define "_gpg_sign_cmd_extra_args $RPM_GPG_EXTRA" \
+      "$RPM_PKG/$r"
+    verify_rpm_checksig "$RPM_PKG/$r"
+    verify_rpm_identity "$RPM_PKG/$r" "$VERSION" "$arch"
+  fi
+done
+rm -f "$GNUPGHOME/rpm-pass"
+
+if [[ "$HAS_R2_CREDS" == "1" && -n "$PRIOR_RPMS" ]]; then
+  while IFS=$'\t' read -r pver parch rk; do
     [[ -n "$rk" ]] || continue
-    retry 5 aws s3 cp "s3://$BUCKET/$rk" "$RPM_PKG/$(basename "$rk")" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+    dst="$RPM_PKG/$(basename "$rk")"
+    s3_get "$rk" "$dst"
+    verify_rpm_checksig "$dst"
+    verify_rpm_identity "$dst" "$pver" "$parch"
   done <<<"$PRIOR_RPMS"
 fi
+for f in "$RPM_PKG"/*.rpm; do if [[ -f "$f" ]]; then KEEP_KEYS+=("rpm/stable/packages/$(basename "$f")"); fi; done
 
 createrepo_c --unique-md-filenames --general-compress-type=gz --no-database "$RPM_DIR"
 gpg_sign "$RPM_DIR/repodata/repomd.xml.asc" "$RPM_DIR/repodata/repomd.xml" --detach-sign --armor
 gpg_verify_validsig "$RPM_DIR/repodata/repomd.xml.asc" "$RPM_DIR/repodata/repomd.xml"
 log "staged and verified signed RPM repository"
 
-# 6. Bottom-up atomic R2 upload (immutable objects first, mutable root pointers LAST).
-KEEP_KEYS=()
+# 6. Bottom-up atomic R2 upload (immutable objects first, mutable root pointers LAST with rollback).
 upload_obj() {
   local src="$1" key="$2" cache="$3" ctype="$4"
-  if [[ "$DRY_RUN" == "1" ]]; then
-    log "[dry-run] upload $key (cache=$cache, type=$ctype)"; return 0
-  fi
-  retry 5 aws s3 cp "$src" "s3://$BUCKET/$key" --endpoint-url "$R2_ENDPOINT" \
+  [[ -n "${SKIP_UPLOAD[$key]:-}" ]] && { log "skipping unchanged immutable object $key"; return 0; }
+  [[ "$DRY_RUN" == "1" ]] && { log "[dry-run] upload $key (cache=$cache, type=$ctype)"; return 0; }
+  retry "$RETRY_ATTEMPTS_S3" aws s3 cp "$src" "s3://$BUCKET/$key" --endpoint-url "$R2_ENDPOINT" \
     --content-type "$ctype" --cache-control "$cache" --only-show-errors
   log "uploaded $PUBLIC_BASE/$key"
 }
@@ -439,9 +569,11 @@ for arch in amd64 arm64; do
   upload_obj "$APT_DIST/main/binary-$arch/Packages" "apt/dists/stable/main/binary-$arch/Packages" "public, max-age=60" "text/plain; charset=utf-8"
   upload_obj "$APT_DIST/main/binary-$arch/Packages.gz" "apt/dists/stable/main/binary-$arch/Packages.gz" "public, max-age=60" "application/gzip"
 done
+PROMOTING_REPO="apt"
 upload_obj "$APT_DIST/Release" "apt/dists/stable/Release" "public, max-age=60" "text/plain; charset=utf-8"
 upload_obj "$APT_DIST/Release.gpg" "apt/dists/stable/Release.gpg" "public, max-age=60" "application/pgp-signature"
 upload_obj "$APT_DIST/InRelease" "apt/dists/stable/InRelease" "public, max-age=60" "text/plain; charset=utf-8"
+PROMOTING_REPO=""
 
 upload_obj "$RPM_PKG/$RPM_X64" "rpm/stable/packages/$RPM_X64" "public, max-age=31536000, immutable" "application/x-rpm"
 upload_obj "$RPM_PKG/$RPM_ARM64" "rpm/stable/packages/$RPM_ARM64" "public, max-age=31536000, immutable" "application/x-rpm"
@@ -453,10 +585,12 @@ for f in "$RPM_DIR/repodata"/*; do
   ctype="application/octet-stream"; [[ "$base" == *.gz ]] && ctype="application/gzip"
   upload_obj "$f" "$k" "public, max-age=31536000, immutable" "$ctype"
 done
+PROMOTING_REPO="rpm"
 upload_obj "$RPM_DIR/repodata/repomd.xml.asc" "rpm/stable/repodata/repomd.xml.asc" "public, max-age=60" "application/pgp-signature"
 upload_obj "$RPM_DIR/repodata/repomd.xml" "rpm/stable/repodata/repomd.xml" "public, max-age=60" "application/xml"
+PROMOTING_REPO=""
 
-# 7. Best-effort prune (>7d stale metadata, packages beyond newest 10; never s3 sync --delete).
+# 7. Best-effort prune (>7d stale metadata outside current+prev roots; packages beyond newest 10 & unindexed).
 prune_stale() {
   local keep_f="$WORK_DIR/keep.txt"
   printf '%s\n' "${KEEP_KEYS[@]}" > "$keep_f"
@@ -487,7 +621,8 @@ else:
     keep_v = set(sorted(by_v, key=lambda v: tuple(int(x) for x in v.split('.')), reverse=True)[:pkeep]) | {ver}
     for v, ks in by_v.items():
         if v not in keep_v:
-            for k in sorted(ks): print(k)
+            for k in sorted(ks):
+                if k not in keep: print(k)
 PY
     )
     for dk in "${del[@]}"; do

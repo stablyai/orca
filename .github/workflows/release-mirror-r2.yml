@@ -22,6 +22,11 @@ on:
         required: false
         default: true
         type: boolean
+      publish_linux_repos:
+        description: Publish signed Linux APT/RPM repositories (set false when backfilling older tags)
+        required: false
+        default: true
+        type: boolean
   workflow_dispatch:
     inputs:
       tag:
@@ -37,6 +42,11 @@ on:
         description: Require byte-identical stable*.yml bridge manifests (leave false to backfill pre-bridge tags)
         required: false
         default: false
+        type: boolean
+      publish_linux_repos:
+        description: Publish signed Linux APT/RPM repositories (set false when backfilling older tags)
+        required: false
+        default: true
         type: boolean
 
 # Why: two releases landing close together must not interleave writes to latest/.
@@ -82,7 +92,7 @@ jobs:
           config/scripts/release/publication/mirror-release-to-r2.sh "$TAG" "${assets[@]}"
 
   publish-linux-repos:
-    if: ${{ startsWith(inputs.tag, 'v') && !contains(inputs.tag, '-rc.') }}
+    if: ${{ startsWith(inputs.tag, 'v') && !contains(inputs.tag, '-rc.') && inputs.assets == '' && inputs.publish_linux_repos }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -111,14 +121,25 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
-      - name: Install Linux repo tools
+      - name: Check committed public keyring
+        id: pin-check
         if: steps.gpg-check.outputs.ready == 'true'
+        run: |
+          if [[ ! -s resources/linux/packaging/orca-archive-keyring.asc || ! -s resources/linux/packaging/orca-archive-keyring.gpg ]]; then
+            echo "::notice::Skipping Linux APT/RPM repository publication because resources/linux/packaging/orca-archive-keyring.{asc,gpg} are not yet committed."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Linux repo tools
+        if: steps.pin-check.outputs.ready == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends createrepo-c rpm dpkg-dev apt-utils gnupg
 
       - name: Publish signed APT and RPM repositories
-        if: steps.gpg-check.outputs.ready == 'true'
+        if: steps.pin-check.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}

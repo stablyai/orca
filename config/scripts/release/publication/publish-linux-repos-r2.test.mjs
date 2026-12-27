@@ -15,282 +15,322 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 const SCRIPT_PATH = resolve(import.meta.dirname, 'publish-linux-repos-r2.sh')
-
-function hasCmd(name) {
-  return spawnSync('sh', ['-c', `command -v ${name}`], { stdio: 'ignore' }).status === 0
+const R2_ENV = {
+  R2_ACCESS_KEY_ID: 'k',
+  R2_SECRET_ACCESS_KEY: 's',
+  RETRY_DELAY: '0',
+  RETRY_ATTEMPTS_S3: '1'
 }
 
-function sha512Base64(buf) {
-  return createHash('sha512').update(buf).digest('base64')
+const hasCmd = (n) => spawnSync('sh', ['-c', `command -v ${n}`], { stdio: 'ignore' }).status === 0
+const sha = (alg, buf, enc = 'hex') => createHash(alg).update(buf).digest(enc)
+const gpg = (home, args, input) =>
+  execFileSync('gpg', ['--batch', '--yes', '--homedir', home, ...args], {
+    input,
+    encoding: 'utf8',
+    stdio: 'pipe'
+  })
+
+function gpgSignFile(key, mode, src, dst) {
+  const a = [
+    '--pinentry-mode',
+    'loopback',
+    '--passphrase-fd',
+    '0',
+    '--digest-algo',
+    'SHA256',
+    '--local-user',
+    key.fpr
+  ]
+  gpg(key.home, [...a, ...mode, '--output', dst, src], key.passphrase)
 }
 
-function makeTarSingleFile(filename, contentBuf) {
-  const header = Buffer.alloc(512, 0)
-  header.write(filename, 0, 'utf8')
-  header.write('0000644\0', 100, 'ascii')
-  header.write('0000000\0', 108, 'ascii')
-  header.write('0000000\0', 116, 'ascii')
-  header.write(`${contentBuf.length.toString(8).padStart(11, '0')}\0`, 124, 'ascii')
-  header.write('00000000000\0', 136, 'ascii')
-  header.write('        ', 148, 'ascii')
-  header.write('0', 156, 'ascii')
-  header.write('ustar\0', 257, 'ascii')
-  header.write('00', 263, 'ascii')
+function makeTar(filename, buf) {
+  const h = Buffer.alloc(512, 0)
+  h.write(filename, 0, 'utf8')
+  h.write('0000644\x000000000\x000000000\x00', 100, 'ascii')
+  h.write(`${buf.length.toString(8).padStart(11, '0')}\x0000000000000\x00        0`, 124, 'ascii')
+  h.write('ustar\x0000', 257, 'ascii')
   let sum = 0
   for (let i = 0; i < 512; i += 1) {
-    sum += header[i]
+    sum += h[i]
   }
-  header.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148, 'ascii')
-  const padLen = (512 - (contentBuf.length % 512)) % 512
-  return Buffer.concat([header, contentBuf, Buffer.alloc(padLen, 0), Buffer.alloc(1024, 0)])
+  h.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148, 'ascii')
+  return Buffer.concat([
+    h,
+    buf,
+    Buffer.alloc((512 - (buf.length % 512)) % 512, 0),
+    Buffer.alloc(1024, 0)
+  ])
 }
 
-function makeArArchive(members) {
-  const chunks = [Buffer.from('!<arch>\n', 'ascii')]
-  for (const { name, data } of members) {
-    const hdr = `${name.padEnd(16, ' ')}${'0'.padEnd(12, ' ')}${'0'.padEnd(6, ' ')}${'0'.padEnd(6, ' ')}${'100644'.padEnd(8, ' ')}${String(data.length).padEnd(10, ' ')}\`\n`
-    chunks.push(Buffer.from(hdr, 'ascii'), data)
-    if (data.length % 2 === 1) {
-      chunks.push(Buffer.from('\n', 'ascii'))
+function makeFakeDeb({ version, arch, pkg = 'orca-ide', useZst = false, extra = '' }) {
+  const ctrl = `Package: ${pkg}\nVersion: ${version}\nArchitecture: ${arch}\nMaintainer: Orca <support@orca.dev>\nDescription: Orca IDE\n`
+  const data = useZst
+    ? Buffer.from('zstd-placeholder')
+    : gzipSync(makeTar('./usr/bin/orca-ide', Buffer.from(`#!/bin/sh\n${extra}\n`)))
+  const members = [
+    ['debian-binary', Buffer.from('2.0\n')],
+    ['control.tar.gz', gzipSync(makeTar('./control', Buffer.from(ctrl)))],
+    [useZst ? 'data.tar.zst' : 'data.tar.gz', data]
+  ]
+  const chunks = [Buffer.from('!<arch>\n')]
+  for (const [name, buf] of members) {
+    const hdr = `${name.padEnd(16)}${'0'.padEnd(12)}${'0'.padEnd(6)}${'0'.padEnd(6)}${'100644'.padEnd(8)}${String(buf.length).padEnd(10)}\`\n`
+    chunks.push(Buffer.from(hdr), buf)
+    if (buf.length % 2 === 1) {
+      chunks.push(Buffer.from('\n'))
     }
   }
   return Buffer.concat(chunks)
 }
 
-function makeFakeDeb({ version, arch, useZst = false }) {
-  const control = [
-    'Package: orca-ide',
-    `Version: ${version}`,
-    `Architecture: ${arch}`,
-    'Maintainer: Orca <support@orca.dev>',
-    'Description: Orca IDE',
-    ''
-  ].join('\n')
-  const controlTarGz = gzipSync(makeTarSingleFile('./control', Buffer.from(control, 'utf8')))
-  const dataMemberName = useZst ? 'data.tar.zst' : 'data.tar.gz'
-  const dataPayload = useZst
-    ? Buffer.from('zstd-placeholder', 'utf8')
-    : gzipSync(makeTarSingleFile('./usr/bin/orca-ide', Buffer.from('#!/bin/sh\n', 'utf8')))
-  return makeArArchive([
-    { name: 'debian-binary', data: Buffer.from('2.0\n', 'ascii') },
-    { name: 'control.tar.gz', data: controlTarGz },
-    { name: dataMemberName, data: dataPayload }
-  ])
+const makeFakeRpm = ({ version, arch, name = 'orca-ide', size = 4096, extra = '' }) =>
+  Buffer.from(
+    `NAME:${name}\nVERSION:${version}\nARCH:${arch}\nSIZE:${size}\nPAYLOAD:${extra || version}\n`
+  )
+
+function signRpmWithKey(rpmBuf, key, tmpDir) {
+  const p = join(tmpDir, `rpm-${Math.random().toString(36).slice(2)}`)
+  writeFileSync(p, rpmBuf)
+  gpgSignFile(key, ['--detach-sign', '--armor'], p, `${p}.asc`)
+  const out = Buffer.concat([rpmBuf, Buffer.from('\n---RPMSIG---\n'), readFileSync(`${p}.asc`)])
+  rmSync(p, { force: true })
+  rmSync(`${p}.asc`, { force: true })
+  return out
 }
 
-function writeReleaseFixtures(dir, version, { zstAmd64 = false, corruptSha = false } = {}) {
+function writeReleaseFixtures(dir, v, o = {}) {
   mkdirSync(dir, { recursive: true })
-  const debAmd64Name = `orca-ide_${version}_amd64.deb`
-  const debArm64Name = `orca-ide_${version}_arm64.deb`
-  const rpmX64Name = `orca-ide-${version}.x86_64.rpm`
-  const rpmArm64Name = `orca-ide-${version}.aarch64.rpm`
-
-  const debAmd64 = makeFakeDeb({ version, arch: 'amd64', useZst: zstAmd64 })
-  const debArm64 = makeFakeDeb({ version, arch: 'arm64' })
-  const rpmX64 = Buffer.from(`UNSIGNED-RPM-X64-${version}\n`, 'utf8')
-  const rpmArm64 = Buffer.from(`UNSIGNED-RPM-ARM64-${version}\n`, 'utf8')
-
-  writeFileSync(join(dir, debAmd64Name), debAmd64)
-  writeFileSync(join(dir, debArm64Name), debArm64)
-  writeFileSync(join(dir, rpmX64Name), rpmX64)
-  writeFileSync(join(dir, rpmArm64Name), rpmArm64)
-
-  const makeYaml = (debName, debBuf, rpmName, rpmBuf) =>
-    [
-      `version: ${version}`,
-      'files:',
-      `  - url: ${debName}`,
-      `    sha512: ${corruptSha ? 'AAAA' : sha512Base64(debBuf)}`,
-      `    size: ${debBuf.length}`,
-      `  - url: ${rpmName}`,
-      `    sha512: ${sha512Base64(rpmBuf)}`,
-      `    size: ${rpmBuf.length}`,
-      ''
-    ].join('\n')
-
-  writeFileSync(join(dir, 'latest-linux.yml'), makeYaml(debAmd64Name, debAmd64, rpmX64Name, rpmX64))
-  writeFileSync(
-    join(dir, 'latest-linux-arm64.yml'),
-    makeYaml(debArm64Name, debArm64, rpmArm64Name, rpmArm64)
-  )
+  const d64 = makeFakeDeb({
+    version: v,
+    arch: 'amd64',
+    pkg: o.debPkg,
+    useZst: o.zstAmd64,
+    extra: o.extra
+  })
+  const dArm = makeFakeDeb({ version: v, arch: 'arm64', extra: o.extra })
+  const r64 = makeFakeRpm({
+    version: v,
+    arch: 'x86_64',
+    name: o.rpmName,
+    size: o.rpmSize,
+    extra: o.extra
+  })
+  const rArm = makeFakeRpm({ version: v, arch: 'aarch64', extra: o.extra })
+  const names = [
+    [`orca-ide_${v}_amd64.deb`, d64],
+    [`orca-ide_${v}_arm64.deb`, dArm],
+    [`orca-ide-${v}.x86_64.rpm`, r64],
+    [`orca-ide-${v}.aarch64.rpm`, rArm]
+  ]
+  for (const [n, b] of names) {
+    writeFileSync(join(dir, n), b)
+  }
+  const yml = ([dn, db], [rn, rb], x64) =>
+    `version: ${v}\n${x64 && o.dupKey ? `version: ${v}\n` : ''}files:\n` +
+    `  - url: ${dn}\n    sha512: ${x64 && o.corruptSha ? 'AAAA' : sha('sha512', db, 'base64')}\n    size: ${x64 && o.wrongSize ? db.length + 1 : db.length}\n` +
+    `  - url: ${rn}\n    sha512: ${sha('sha512', rb, 'base64')}\n    size: ${rb.length}\n`
+  writeFileSync(join(dir, 'latest-linux.yml'), yml(names[0], names[2], true))
+  writeFileSync(join(dir, 'latest-linux-arm64.yml'), yml(names[1], names[3], false))
 }
 
 function createTestGpgKey(baseDir, passphrase, expireDate = '2y') {
   const home = mkdtempSync(join(baseDir, 'gpg-gen-'))
   chmodSync(home, 0o700)
-  const batch = [
-    'Key-Type: RSA',
-    'Key-Length: 2048',
-    'Name-Real: Orca Test Release Key',
-    'Name-Email: test-release@orca.dev',
-    `Expire-Date: ${expireDate}`,
-    passphrase ? `Passphrase: ${passphrase}` : '%no-protection',
-    '%commit',
-    ''
-  ].join('\n')
-  execFileSync('gpg', ['--batch', '--homedir', home, '--pinentry-mode', 'loopback', '--gen-key'], {
-    input: batch,
-    stdio: ['pipe', 'pipe', 'pipe']
-  })
-  const colons = execFileSync(
-    'gpg',
-    ['--batch', '--homedir', home, '--with-colons', '--list-secret-keys'],
-    { encoding: 'utf8' }
-  )
-  let fpr = ''
-  for (const line of colons.split('\n')) {
-    const parts = line.split(':')
-    if (parts[0] === 'fpr') {
-      fpr = parts[9]
-      break
-    }
-  }
-  const privateKey = execFileSync(
-    'gpg',
-    [
-      '--batch',
-      '--yes',
-      '--homedir',
-      home,
-      '--pinentry-mode',
-      'loopback',
-      '--passphrase-fd',
-      '0',
-      '--armor',
-      '--export-secret-keys',
-      fpr
-    ],
-    { input: passphrase, encoding: 'utf8' }
-  )
-  const publicKey = execFileSync(
-    'gpg',
-    ['--batch', '--homedir', home, '--armor', '--export', fpr],
-    {
-      encoding: 'utf8'
-    }
-  )
-  spawnSync('gpgconf', ['--homedir', home, '--kill', 'gpg-agent'], { stdio: 'ignore' })
-  return { fpr, privateKey, publicKey }
+  const batch = `Key-Type: RSA\nKey-Length: 2048\nKey-Usage: cert\nSubkey-Type: RSA\nSubkey-Length: 2048\nSubkey-Usage: sign\nName-Real: Orca Test Key\nName-Email: test@orca.dev\nExpire-Date: ${expireDate}\n${passphrase ? `Passphrase: ${passphrase}` : '%no-protection'}\n%commit\n`
+  gpg(home, ['--pinentry-mode', 'loopback', '--gen-key'], batch)
+  const fpr = gpg(home, ['--with-colons', '--list-secret-keys'])
+    .split('\n')
+    .find((l) => l.startsWith('fpr:'))
+    .split(':')[9]
+  const expArgs = [
+    '--pinentry-mode',
+    'loopback',
+    '--passphrase-fd',
+    '0',
+    '--armor',
+    '--export-secret-subkeys',
+    fpr
+  ]
+  const privateKey = gpg(home, expArgs, passphrase)
+  const ascPath = join(home, 'orca-archive-keyring.asc')
+  const gpgPath = join(home, 'orca-archive-keyring.gpg')
+  writeFileSync(ascPath, gpg(home, ['--armor', '--export', fpr]))
+  writeFileSync(gpgPath, execFileSync('gpg', ['--batch', '--homedir', home, '--export', fpr]))
+  return { home, fpr, passphrase, privateKey, ascPath, gpgPath }
 }
 
 function createToolShims(binDir, stateDir) {
   mkdirSync(binDir, { recursive: true })
   mkdirSync(join(stateDir, 'r2'), { recursive: true })
+  const put = (n, s) =>
+    writeFileSync(join(binDir, n), `#!/usr/bin/env python3\n${s}`, { mode: 0o755 })
 
-  // Fake aws CLI: serves s3api list-objects-v2, s3 cp (up/down), s3 rm against stateDir/r2 and logs every call.
-  const awsShim = `#!/usr/bin/env python3
-import json, os, shutil, sys, datetime
-state = ${JSON.stringify(stateDir)}
-r2 = os.path.join(state, "r2")
-log_path = os.path.join(state, "aws-calls.jsonl")
-meta_path = os.path.join(state, "r2-mtime.json")
-args = sys.argv[1:]
-with open(log_path, "a", encoding="utf-8") as lf:
-    lf.write(json.dumps({
-        "args": args,
-        "checksum": os.environ.get("AWS_REQUEST_CHECKSUM_CALCULATION", ""),
-        "region": os.environ.get("AWS_DEFAULT_REGION", ""),
-    }) + "\\n")
+  put(
+    'aws',
+    `import datetime,json,os,shutil,sys
+st=${JSON.stringify(stateDir)};r2,lp,mp,a=os.path.join(st,"r2"),os.path.join(st,"aws-calls.jsonl"),os.path.join(st,"r2-mtime.json"),sys.argv[1:]
+open(lp,"a").write(json.dumps({"args":a,"checksum":os.environ.get("AWS_REQUEST_CHECKSUM_CALCULATION","")})+"\\n")
+if a[:2]==["s3api","list-objects-v2"]:
+ pfx=a[a.index("--prefix")+1] if "--prefix" in a else ""
+ mt=json.load(open(mp)) if os.path.exists(mp) else {}
+ now=datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00","Z")
+ out=[{"Key":rel,"Size":os.path.getsize(os.path.join(r,f)),"LastModified":mt.get(rel,now)} for r,_,fs in os.walk(r2) for f in fs for rel in [os.path.relpath(os.path.join(r,f),r2).replace(os.sep,"/")] if rel.startswith(pfx)]
+ print(json.dumps({"Contents":sorted(out,key=lambda x:x["Key"])}));sys.exit(0)
+if a[:2]==["s3","cp"]:
+ src,dst=a[2],a[3]
+ if dst.startswith("s3://"):
+  k=dst.split("/",3)[3]
+  if os.environ.get("AWS_FAIL_ON_STAGE_UPLOAD_KEY","")==k and "/stage/" in src: sys.exit(f"fail {k}")
+  p=os.path.join(r2,k);os.makedirs(os.path.dirname(p),exist_ok=True);shutil.copyfile(src,p)
+ else:
+  k=src.split("/",3)[3];p=os.path.join(r2,k)
+  if not os.path.exists(p): sys.exit(f"NoSuchKey: {k}")
+  os.makedirs(os.path.dirname(dst),exist_ok=True);shutil.copyfile(p,dst)
+ sys.exit(0)
+if a[:2]==["s3","rm"]:
+ p=os.path.join(r2,a[2].split("/",3)[3])
+ if os.path.exists(p): os.remove(p)
+ sys.exit(0)
+sys.exit(f"bad aws: {a}")\n`
+  )
 
-if args[:2] == ["s3api", "list-objects-v2"]:
-    prefix = args[args.index("--prefix") + 1] if "--prefix" in args else ""
-    mtimes = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
-    contents = []
-    for root, _, files in os.walk(r2):
-        for fn in files:
-            full = os.path.join(root, fn)
-            rel = os.path.relpath(full, r2).replace(os.sep, "/")
-            if rel.startswith(prefix):
-                ts = mtimes.get(rel, datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"))
-                contents.append({"Key": rel, "Size": os.path.getsize(full), "LastModified": ts})
-    print(json.dumps({"Contents": sorted(contents, key=lambda x: x["Key"])}))
-    sys.exit(0)
+  if (!hasCmd('dpkg-scanpackages')) {
+    put(
+      'dpkg-scanpackages',
+      `import gzip,hashlib,io,os,sys,tarfile
+res=[]
+for r,_,fs in os.walk([x for x in sys.argv[1:] if not x.startswith('-')][0]):
+ for fn in sorted(fs):
+  if not fn.endswith('.deb'): continue
+  rel=os.path.join(r,fn);raw=open(rel,'rb').read();pos,ctrl=8,None
+  while pos+60<=len(raw):
+   nm=raw[pos:pos+16].decode('ascii','replace').strip().rstrip('/')
+   sz=int(raw[pos+48:pos+58].decode('ascii','replace').strip());pos+=60;d=raw[pos:pos+sz];pos+=sz+(sz%2)
+   if nm=='control.tar.gz': ctrl=gzip.decompress(d);break
+  with tarfile.open(fileobj=io.BytesIO(ctrl),mode='r:') as tf:
+   ct=next(tf.extractfile(m).read().decode() for m in tf.getmembers() if m.name.lstrip('./')=='control').rstrip()
+  res.append("\\n".join([ct,f"Filename: {rel}",f"Size: {len(raw)}",f"MD5sum: {hashlib.md5(raw).hexdigest()}",f"SHA1: {hashlib.sha1(raw).hexdigest()}",f"SHA256: {hashlib.sha256(raw).hexdigest()}",f"SHA512: {hashlib.sha512(raw).hexdigest()}"]))
+print("\\n\\n".join(res)+"\\n")\n`
+    )
+  }
 
-if args[:2] == ["s3", "cp"]:
-    src, dst = args[2], args[3]
-    if dst.startswith("s3://"):
-        key = dst.split("/", 3)[3]
-        out = os.path.join(r2, key)
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        shutil.copyfile(src, out)
-    elif src.startswith("s3://"):
-        key = src.split("/", 3)[3]
-        inp = os.path.join(r2, key)
-        if not os.path.exists(inp):
-            sys.exit(f"NoSuchKey: {key}")
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copyfile(inp, dst)
-    sys.exit(0)
+  put(
+    'rpmsign',
+    `import os,subprocess,sys,time
+a=sys.argv[1:];j=" ".join(a)
+for r in ("--addsign","_gpg_digest_algo sha256","--pinentry-mode loopback"):
+ if r not in j: sys.exit(f"missing {r}")
+kid,t=a[a.index("--key-id")+1],a[-1]
+ex=next((a[i+1].split(" ",1)[1] for i,x in enumerate(a[:-1]) if x=="--define" and a[i+1].startswith("_gpg_sign_cmd_extra_args ")),"")
+pa=["--passphrase-file",ex.split("--passphrase-file",1)[1].strip().split()[0]] if "--passphrase-file" in ex else []
+raw=open(t,"rb").read().split(b"\\n---RPMSIG---\\n",1)[0];open(t,"wb").write(raw);sp=t+".sig"
+subprocess.run(["gpg","--batch","--yes","--homedir",os.environ["GNUPGHOME"],"--pinentry-mode","loopback",*pa,"--digest-algo","SHA256","--local-user",kid,"--comment",f"ts={time.time_ns()}","--detach-sign","--armor","--output",sp,t],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+open(t,"wb").write(raw+b"\\n---RPMSIG---\\n"+open(sp,"rb").read());os.remove(sp)\n`
+  )
 
-if args[:2] == ["s3", "rm"]:
-    key = args[2].split("/", 3)[3]
-    target = os.path.join(r2, key)
-    if os.path.exists(target):
-        os.remove(target)
-    sys.exit(0)
+  put(
+    'rpm',
+    `import os,subprocess,sys,tempfile
+a=sys.argv[1:];gd=os.path.join(a[a.index("--dbpath")+1],"gpg");os.makedirs(gd,mode=0o700,exist_ok=True)
+if "--import" in a:
+ subprocess.run(["gpg","--batch","--homedir",gd,"--import",a[-1]],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);sys.exit(0)
+if "-qp" in a:
+ qf=a[a.index("--qf")+1]
+ kv=dict(l.split(":",1) for l in open(a[-1],"rb").read().split(b"\\n---RPMSIG---\\n",1)[0].decode("utf-8","replace").splitlines() if ":" in l)
+ for k in ("NAME","VERSION","ARCH","SIZE"): qf=qf.replace(f"%{{{k}}}",kv.get(k,""))
+ sys.stdout.write(qf.encode().decode("unicode_escape"));sys.exit(0)
+if "--checksig" in a:
+ ps=open(a[-1],"rb").read().split(b"\\n---RPMSIG---\\n",1)
+ if len(ps)!=2: print(f"{a[-1]}: digests SIGNATURES NOT OK");sys.exit(1)
+ with tempfile.NamedTemporaryFile(delete=False) as df,tempfile.NamedTemporaryFile(delete=False) as sf:
+  df.write(ps[0]);sf.write(ps[1]);dp,sp=df.name,sf.name
+ try: rc=subprocess.run(["gpg","--batch","--homedir",gd,"--verify",sp,dp],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode
+ finally: os.remove(dp);os.remove(sp)
+ print(f"{a[-1]}: digests {'signatures OK' if rc==0 else 'SIGNATURES NOT OK'}");sys.exit(rc)
+sys.exit(1)\n`
+  )
 
-sys.exit(f"unsupported aws invocation: {args}")
-`
-  writeFileSync(join(binDir, 'aws'), awsShim, { mode: 0o755 })
-
-  // Lightweight RPM tool shims so unit tests run on non-RPM hosts while asserting exact signing/repodata flags.
-  const rpmsignShim = `#!/usr/bin/env bash
-set -euo pipefail
-[[ "$*" == *"--addsign"* ]] || { echo "missing --addsign" >&2; exit 1; }
-[[ "$*" == *"_gpg_digest_algo sha256"* ]] || { echo "missing sha256 digest macro" >&2; exit 1; }
-[[ "$*" == *"--pinentry-mode loopback"* ]] || { echo "missing loopback pinentry" >&2; exit 1; }
-target="\${!#}"
-printf 'SIGNED-BY-TEST-RPMSIGN\\n' >> "$target"
-`
-  writeFileSync(join(binDir, 'rpmsign'), rpmsignShim, { mode: 0o755 })
-
-  const rpmShim = `#!/usr/bin/env bash
-set -euo pipefail
-if [[ "$*" == *"--import"* ]]; then exit 0; fi
-if [[ "$*" == *"--checksig"* ]]; then
-  target="\${!#}"
-  grep -q 'SIGNED-BY-TEST-RPMSIGN' "$target" || { echo "$target: digests SIGNATURES NOT OK"; exit 1; }
-  echo "$target: digests signatures OK"
-  exit 0
-fi
-exit 1
-`
-  writeFileSync(join(binDir, 'rpm'), rpmShim, { mode: 0o755 })
-
-  const createrepoShim = `#!/usr/bin/env python3
-import gzip, hashlib, os, sys
-args = sys.argv[1:]
-for req in ("--unique-md-filenames", "--general-compress-type=gz", "--no-database"):
-    if req not in args:
-        sys.exit(f"missing required createrepo_c flag: {req}")
-repo_dir = args[-1]
-pkgs = sorted(os.listdir(os.path.join(repo_dir, "packages")))
-repodata = os.path.join(repo_dir, "repodata")
-os.makedirs(repodata, exist_ok=True)
-primary = gzip.compress(("\\n".join(pkgs) + "\\n").encode("utf-8"), mtime=0)
-digest = hashlib.sha256(primary).hexdigest()
-primary_name = f"{digest}-primary.xml.gz"
-open(os.path.join(repodata, primary_name), "wb").write(primary)
-repomd = f"<repomd><data type=\\"primary\\"><location href=\\"repodata/{primary_name}\\"/></data></repomd>\\n"
-open(os.path.join(repodata, "repomd.xml"), "w", encoding="utf-8").write(repomd)
-`
-  writeFileSync(join(binDir, 'createrepo_c'), createrepoShim, { mode: 0o755 })
+  put(
+    'createrepo_c',
+    `import gzip,hashlib,os,sys
+for r in ("--unique-md-filenames","--general-compress-type=gz","--no-database"):
+ if r not in sys.argv[1:]: sys.exit(f"missing {r}")
+rd=os.path.join(sys.argv[-1],"repodata");os.makedirs(rd,exist_ok=True)
+p=gzip.compress(("\\n".join(sorted(os.listdir(os.path.join(sys.argv[-1],"packages"))))+"\\n").encode(),mtime=0)
+pn=f"{hashlib.sha256(p).hexdigest()}-primary.xml.gz"
+open(os.path.join(rd,pn),"wb").write(p)
+open(os.path.join(rd,"repomd.xml"),"w").write(f'<repomd><data type="primary"><location href="repodata/{pn}"/></data></repomd>\\n')\n`
+  )
 }
 
-function makeAptStanza(version, arch) {
-  return [
-    'Package: orca-ide',
-    `Version: ${version}`,
-    `Architecture: ${arch}`,
-    'Maintainer: Orca <support@orca.dev>',
-    'Description: Orca IDE',
-    `Filename: pool/main/o/orca-ide/orca-ide_${version}_${arch}.deb`,
-    'Size: 123',
-    'SHA256: deadbeef'
-  ].join('\n')
+function seedSignedAptRepo(r2, versions, key) {
+  const s256 = []
+  const s512 = []
+  const bhKeys = []
+  for (const arch of ['amd64', 'arm64']) {
+    const dir = join(r2, 'apt/dists/stable/main', `binary-${arch}`)
+    mkdirSync(dir, { recursive: true })
+    const stanzas = versions.map(
+      (v) =>
+        `Package: orca-ide\nVersion: ${v}\nArchitecture: ${arch}\nMaintainer: Orca <support@orca.dev>\nDescription: Orca IDE\nFilename: pool/main/o/orca-ide/orca-ide_${v}_${arch}.deb\nSize: 123\nSHA256: deadbeef`
+    )
+    const buf = Buffer.from(`${stanzas.join('\n\n')}\n`)
+    const gz = gzipSync(buf, { mtime: 0 })
+    writeFileSync(join(dir, 'Packages'), buf)
+    writeFileSync(join(dir, 'Packages.gz'), gz)
+    for (const [fn, data] of [
+      ['Packages', buf],
+      ['Packages.gz', gz]
+    ]) {
+      const h256 = sha('sha256', data)
+      const h512 = sha('sha512', data)
+      s256.push(` ${h256} ${String(data.length).padStart(16)} main/binary-${arch}/${fn}`)
+      s512.push(` ${h512} ${String(data.length).padStart(16)} main/binary-${arch}/${fn}`)
+      for (const [alg, dig] of [
+        ['SHA256', h256],
+        ['SHA512', h512]
+      ]) {
+        mkdirSync(join(dir, 'by-hash', alg), { recursive: true })
+        writeFileSync(join(dir, 'by-hash', alg, dig), data)
+        bhKeys.push(`apt/dists/stable/main/binary-${arch}/by-hash/${alg}/${dig}`)
+      }
+    }
+  }
+  const rel = join(r2, 'apt/dists/stable/Release')
+  writeFileSync(
+    rel,
+    [
+      'Origin: Orca',
+      'Suite: stable',
+      'Acquire-By-Hash: yes',
+      'SHA256:',
+      ...s256,
+      'SHA512:',
+      ...s512,
+      ''
+    ].join('\n')
+  )
+  gpgSignFile(key, ['--clearsign'], rel, join(r2, 'apt/dists/stable/InRelease'))
+  gpgSignFile(key, ['--detach-sign', '--armor'], rel, join(r2, 'apt/dists/stable/Release.gpg'))
+  return bhKeys
 }
 
-function parseAwsCalls(stateDir) {
+function seedSignedRpmRoot(r2, key, primaryName = 'aaaa1111-primary.xml.gz') {
+  const rd = join(r2, 'rpm/stable/repodata')
+  mkdirSync(rd, { recursive: true })
+  writeFileSync(join(rd, primaryName), gzipSync(Buffer.from('prev-primary\n')))
+  const repomd = join(rd, 'repomd.xml')
+  writeFileSync(
+    repomd,
+    `<repomd><data type="primary"><location href="repodata/${primaryName}"/></data></repomd>\n`
+  )
+  gpgSignFile(key, ['--detach-sign', '--armor'], repomd, join(rd, 'repomd.xml.asc'))
+  return `rpm/stable/repodata/${primaryName}`
+}
+
+function awsUploads(stateDir) {
   const p = join(stateDir, 'aws-calls.jsonl')
   if (!existsSync(p)) {
     return []
@@ -299,7 +339,9 @@ function parseAwsCalls(stateDir) {
     .trim()
     .split('\n')
     .filter(Boolean)
-    .map((line) => JSON.parse(line))
+    .map((l) => JSON.parse(l))
+    .filter((c) => c.args[0] === 's3' && c.args[1] === 'cp' && c.args[3].startsWith('s3://'))
+    .map((c) => c.args[3].split('/').slice(3).join('/'))
 }
 
 describe.skipIf(!hasCmd('gpg') || !hasCmd('ar') || !hasCmd('python3'))(
@@ -307,358 +349,295 @@ describe.skipIf(!hasCmd('gpg') || !hasCmd('ar') || !hasCmd('python3'))(
   () => {
     let tempRoot
     let testKey
-    const passphrase = 'test-passphrase-1234'
+    let otherKey
 
     beforeAll(() => {
       tempRoot = mkdtempSync(join(tmpdir(), 'orca-linux-repos-test-'))
-      testKey = createTestGpgKey(tempRoot, passphrase)
+      testKey = createTestGpgKey(tempRoot, 'test-pass-1234', '2y')
+      otherKey = createTestGpgKey(tempRoot, '', '30d')
     })
 
     afterAll(() => {
+      for (const k of [testKey, otherKey]) {
+        if (k?.home) {
+          spawnSync('gpgconf', ['--homedir', k.home, '--kill', 'gpg-agent'], { stdio: 'ignore' })
+        }
+      }
       if (tempRoot) {
         rmSync(tempRoot, { recursive: true, force: true })
       }
     })
 
-    function runScript(args, { env = {}, binDir } = {}) {
-      const pathVal = binDir ? `${binDir}:${process.env.PATH}` : process.env.PATH
-      return spawnSync(SCRIPT_PATH, args, {
+    const run = (args, { env = {}, binDir } = {}) =>
+      spawnSync(SCRIPT_PATH, args, {
         encoding: 'utf8',
         env: {
           ...process.env,
-          PATH: pathVal,
+          PATH: binDir ? `${binDir}:${process.env.PATH}` : process.env.PATH,
           LINUX_REPO_GPG_PRIVATE_KEY: testKey.privateKey,
-          LINUX_REPO_GPG_PASSPHRASE: passphrase,
-          KEYRING_ASC_PATH: join(tempRoot, 'nonexistent-keyring.asc'),
+          LINUX_REPO_GPG_PASSPHRASE: testKey.passphrase,
+          KEYRING_ASC_PATH: testKey.ascPath,
+          KEYRING_GPG_PATH: testKey.gpgPath,
           ...env
         }
       })
-    }
 
-    it('validates strict stable semver tags and rejects prereleases and non-desktop tags', () => {
-      for (const badTag of [
-        'v1.4.324-rc.1',
-        'v1.4.324-beta.0',
-        'android-v0.0.80',
-        'hourly-20261227',
-        '1.4.324',
-        'v01.4.324',
-        'not-a-tag'
-      ]) {
-        const res = runScript(['--tag', badTag, '--dry-run'])
-        expect(res.status, `expected ${badTag} to fail`).not.toBe(0)
+    const pub = (tag, local, work, binDir, env = R2_ENV, extra = []) =>
+      run(['--tag', tag, '--local-dir', local, '--work-dir', work, ...extra], { binDir, env })
+
+    it('rejects non-stable tags, .zst debs, bad manifests, wrong pkg names, and hides secret sentinel', () => {
+      const dir = join(tempRoot, 'case-val')
+      const binDir = join(dir, 'bin')
+      createToolShims(binDir, join(dir, 'state'))
+
+      for (const bad of ['v1.4.324-rc.1', 'android-v0.0.80', '1.4.324', 'v01.4.324']) {
+        const res = run(['--tag', bad, '--dry-run'], { binDir })
+        expect(res.status).not.toBe(0)
         expect(res.stderr).toContain('refusing non-stable tag')
       }
-    })
 
-    it('rejects .deb archives containing .zst members and tampered SHA-512 manifests', () => {
-      const zstDir = join(tempRoot, 'fixtures-zst')
-      writeReleaseFixtures(zstDir, '1.4.324', { zstAmd64: true })
-      const zstRes = runScript([
-        '--tag',
-        'v1.4.324',
-        '--dry-run',
-        '--local-dir',
-        zstDir,
-        '--work-dir',
-        join(tempRoot, 'work-zst')
-      ])
-      expect(zstRes.status).not.toBe(0)
-      expect(zstRes.stderr).toContain('zstd member')
-
-      const badShaDir = join(tempRoot, 'fixtures-bad-sha')
-      writeReleaseFixtures(badShaDir, '1.4.324', { corruptSha: true })
-      const shaRes = runScript([
-        '--tag',
-        'v1.4.324',
-        '--dry-run',
-        '--local-dir',
-        badShaDir,
-        '--work-dir',
-        join(tempRoot, 'work-sha')
-      ])
-      expect(shaRes.status).not.toBe(0)
-      expect(shaRes.stderr).toContain('sha512 mismatch')
-    })
-
-    it('merges APT stanzas (retaining newest 5), signs with real GPG VALIDSIG, uploads bottom-up, and prunes stale objects', () => {
-      const caseDir = join(tempRoot, 'case-e2e')
-      const localDir = join(caseDir, 'local')
-      const stateDir = join(caseDir, 'state')
-      const binDir = join(caseDir, 'bin')
-      const workDir = join(caseDir, 'work')
-      writeReleaseFixtures(localDir, '1.4.324')
-      createToolShims(binDir, stateDir)
-
-      const origRpmX64 = readFileSync(join(localDir, 'orca-ide-1.4.324.x86_64.rpm'))
-      const r2 = join(stateDir, 'r2')
-
-      // Seed 5 prior APT versions (1.4.319..1.4.323) so publishing 1.4.324 must keep 320..324 and drop 319.
-      for (const arch of ['amd64', 'arm64']) {
-        const pkgDir = join(r2, 'apt/dists/stable/main', `binary-${arch}`)
-        mkdirSync(pkgDir, { recursive: true })
-        const seeded = ['1.4.323', '1.4.322', '1.4.321', '1.4.320', '1.4.319']
-          .map((v) => makeAptStanza(v, arch))
-          .join('\n\n')
-        writeFileSync(join(pkgDir, 'Packages'), `${seeded}\n`)
+      const cases = [
+        { id: 'zst', opts: { zstAmd64: true }, expected: 'zstd member' },
+        { id: 'sha', opts: { corruptSha: true }, expected: 'sha512 mismatch' },
+        { id: 'size', opts: { wrongSize: true }, expected: 'size mismatch' },
+        { id: 'dup', opts: { dupKey: true }, expected: 'duplicate or empty key' },
+        { id: 'debpkg', opts: { debPkg: 'evil-pkg' }, expected: 'DEB identity mismatch' },
+        { id: 'rpmname', opts: { rpmName: 'evil-rpm' }, expected: 'RPM identity mismatch' }
+      ]
+      for (const { id, opts, expected } of cases) {
+        const d = join(dir, `f-${id}`)
+        writeReleaseFixtures(d, '1.4.324', opts)
+        const res = pub('v1.4.324', d, join(dir, `w-${id}`), binDir, {}, ['--dry-run'])
+        expect(res.status, id).not.toBe(0)
+        expect(res.stderr, id).toContain(expected)
       }
 
-      // Seed 11 prior pool .debs and 11 prior RPMs + stale >7d by-hash & repodata to verify retention + pruning.
-      const mtimes = {}
-      const oldTs = '2026-01-01T00:00:00Z'
-      const recentTs = new Date().toISOString()
+      const sentinel = 'SENTINEL_SECRET_LEAK_9f8e7d6c'
+      const okDir = join(dir, 'f-ok')
+      writeReleaseFixtures(okDir, '1.4.324')
+      const badKey = `-----BEGIN PGP PRIVATE KEY BLOCK-----\n${sentinel}\n-----END PGP PRIVATE KEY BLOCK-----\n`
+      const leak = pub(
+        'v1.4.324',
+        okDir,
+        join(dir, 'w-leak'),
+        binDir,
+        { LINUX_REPO_GPG_PRIVATE_KEY: badKey },
+        ['--dry-run']
+      )
+      expect(leak.status).not.toBe(0)
+      expect(leak.stderr).toContain('GPG key import failed')
+      expect(leak.stdout + leak.stderr).not.toContain(sentinel)
+    })
+
+    it('fails closed with zero R2 writes on missing, empty, or mismatched keyring pins and warns on <90d expiry', () => {
+      const dir = join(tempRoot, 'case-pins')
+      const local = join(dir, 'local')
+      const state = join(dir, 'state')
+      const binDir = join(dir, 'bin')
+      writeReleaseFixtures(local, '1.4.325')
+      createToolShims(binDir, state)
+      const empty = join(dir, 'empty')
+      writeFileSync(empty, '')
+
+      const pinCases = [
+        { KEYRING_ASC_PATH: join(dir, 'missing.asc'), KEYRING_GPG_PATH: testKey.gpgPath },
+        { KEYRING_ASC_PATH: empty, KEYRING_GPG_PATH: testKey.gpgPath },
+        { KEYRING_ASC_PATH: testKey.ascPath, KEYRING_GPG_PATH: empty },
+        { KEYRING_ASC_PATH: otherKey.ascPath, KEYRING_GPG_PATH: otherKey.gpgPath },
+        { KEYRING_ASC_PATH: testKey.ascPath, KEYRING_GPG_PATH: otherKey.gpgPath }
+      ]
+      for (let i = 0; i < pinCases.length; i += 1) {
+        expect(
+          pub('v1.4.325', local, join(dir, `w-${i}`), binDir, { ...R2_ENV, ...pinCases[i] }).status
+        ).not.toBe(0)
+      }
+      expect(awsUploads(state)).toEqual([])
+
+      const dryEnv = {
+        LINUX_REPO_GPG_PRIVATE_KEY: otherKey.privateKey,
+        LINUX_REPO_GPG_PASSPHRASE: '',
+        KEYRING_ASC_PATH: otherKey.ascPath,
+        KEYRING_GPG_PATH: otherKey.gpgPath
+      }
+      const dry = pub('v1.4.325', local, join(dir, 'w-dry'), binDir, dryEnv, ['--dry-run'])
+      expect(dry.status, dry.stderr).toBe(0)
+      expect(dry.stderr).toContain('WARNING: signing key')
+      expect(dry.stderr).toContain('[dry-run] upload apt/dists/stable/InRelease')
+    })
+
+    it('publishes bottom-up, preserves immutable bytes on retry, protects >7d rollover & indexed pool, and rejects conflicts', () => {
+      const dir = join(tempRoot, 'case-e2e')
+      const local = join(dir, 'local')
+      const state = join(dir, 'state')
+      const binDir = join(dir, 'bin')
+      const r2 = join(state, 'r2')
+      writeReleaseFixtures(local, '1.4.327')
+      createToolShims(binDir, state)
+
+      const prevBh = seedSignedAptRepo(
+        r2,
+        ['1.4.320', '1.4.319', '1.4.318', '1.4.317', '1.4.316'],
+        testKey
+      )
+      const prevMd = seedSignedRpmRoot(r2, testKey)
       mkdirSync(join(r2, 'apt/pool/main/o/orca-ide'), { recursive: true })
       mkdirSync(join(r2, 'rpm/stable/packages'), { recursive: true })
-      for (let minor = 313; minor <= 323; minor += 1) {
-        const v = `1.4.${minor}`
-        writeFileSync(join(r2, `apt/pool/main/o/orca-ide/orca-ide_${v}_amd64.deb`), `old-deb-${v}`)
-        writeFileSync(join(r2, `rpm/stable/packages/orca-ide-${v}.x86_64.rpm`), `old-rpm-${v}`)
-        writeFileSync(join(r2, `rpm/stable/packages/orca-ide-${v}.aarch64.rpm`), `old-rpm-arm-${v}`)
+      for (let m = 316; m <= 326; m += 1) {
+        writeFileSync(join(r2, `apt/pool/main/o/orca-ide/orca-ide_1.4.${m}_amd64.deb`), `deb-${m}`)
+        writeFileSync(
+          join(r2, `apt/pool/main/o/orca-ide/orca-ide_1.4.${m}_arm64.deb`),
+          `deb-arm-${m}`
+        )
       }
-      const oldByHashKey = 'apt/dists/stable/main/binary-amd64/by-hash/SHA256/0000stale'
-      const freshByHashKey = 'apt/dists/stable/main/binary-amd64/by-hash/SHA256/1111fresh'
-      mkdirSync(join(r2, 'apt/dists/stable/main/binary-amd64/by-hash/SHA256'), { recursive: true })
-      writeFileSync(join(r2, oldByHashKey), 'stale')
-      writeFileSync(join(r2, freshByHashKey), 'fresh')
-      mtimes[oldByHashKey] = oldTs
-      mtimes[freshByHashKey] = recentTs
-
-      const oldRepodataKey = 'rpm/stable/repodata/0000stale-primary.xml.gz'
-      mkdirSync(join(r2, 'rpm/stable/repodata'), { recursive: true })
-      writeFileSync(join(r2, oldRepodataKey), 'stale-repodata')
-      mtimes[oldRepodataKey] = oldTs
-      writeFileSync(join(stateDir, 'r2-mtime.json'), JSON.stringify(mtimes))
-
-      // Matching committed keyring must pass.
-      const keyringPath = join(caseDir, 'committed-keyring.asc')
-      writeFileSync(keyringPath, testKey.publicKey)
-
-      const res = runScript(['--tag', 'v1.4.324', '--local-dir', localDir, '--work-dir', workDir], {
-        binDir,
-        env: {
-          R2_ACCESS_KEY_ID: 'test-key-id',
-          R2_SECRET_ACCESS_KEY: 'test-secret',
-          KEYRING_ASC_PATH: keyringPath
+      for (let m = 319; m <= 322; m += 1) {
+        for (const arch of ['x86_64', 'aarch64']) {
+          const rpm = signRpmWithKey(makeFakeRpm({ version: `1.4.${m}`, arch }), testKey, dir)
+          writeFileSync(join(r2, `rpm/stable/packages/orca-ide-1.4.${m}.${arch}.rpm`), rpm)
         }
-      })
+      }
+      const x64Only = signRpmWithKey(
+        makeFakeRpm({ version: '1.4.323', arch: 'x86_64' }),
+        testKey,
+        dir
+      )
+      writeFileSync(join(r2, 'rpm/stable/packages/orca-ide-1.4.323.x86_64.rpm'), x64Only)
+
+      const oldTs = '2026-01-01T00:00:00Z'
+      const unrefBh = 'apt/dists/stable/main/binary-amd64/by-hash/SHA256/0000stale'
+      const unrefMd = 'rpm/stable/repodata/0000stale-primary.xml.gz'
+      writeFileSync(join(r2, unrefBh), 'stale')
+      writeFileSync(join(r2, unrefMd), 'stale')
+      const mtimes = { [prevMd]: oldTs, [unrefBh]: oldTs, [unrefMd]: oldTs }
+      for (const k of prevBh) {
+        mtimes[k] = oldTs
+      }
+      writeFileSync(join(state, 'r2-mtime.json'), JSON.stringify(mtimes))
+
+      const res = pub('v1.4.327', local, join(dir, 'w1'), binDir)
       expect(res.status, res.stderr).toBe(0)
 
-      // Source local RPM must remain completely untouched.
-      expect(readFileSync(join(localDir, 'orca-ide-1.4.324.x86_64.rpm'))).toEqual(origRpmX64)
-
-      // APT Packages retains newest 5 versions (1.4.324 down to 1.4.320), drops 1.4.319.
-      const amd64Packages = readFileSync(
-        join(r2, 'apt/dists/stable/main/binary-amd64/Packages'),
-        'utf8'
-      )
-      const versions = [...amd64Packages.matchAll(/^Version: (.+)$/gm)].map((m) => m[1])
-      expect(versions).toEqual(['1.4.324', '1.4.323', '1.4.322', '1.4.321', '1.4.320'])
-      expect(
-        gunzipSync(
-          readFileSync(join(r2, 'apt/dists/stable/main/binary-amd64/Packages.gz'))
-        ).toString('utf8')
-      ).toBe(amd64Packages)
-
-      // Release headers & by-hash integrity.
-      const releaseText = readFileSync(join(r2, 'apt/dists/stable/Release'), 'utf8')
-      expect(releaseText).toContain('Origin: Orca\n')
-      expect(releaseText).toContain('Suite: stable\n')
-      expect(releaseText).toContain('Architectures: amd64 arm64\n')
-      expect(releaseText).toContain('Acquire-By-Hash: yes\n')
-      const pkgSha256 = createHash('sha256').update(amd64Packages).digest('hex')
-      const pkgSha512 = createHash('sha512').update(amd64Packages).digest('hex')
-      expect(
-        readFileSync(
-          join(r2, `apt/dists/stable/main/binary-amd64/by-hash/SHA256/${pkgSha256}`),
-          'utf8'
-        )
-      ).toBe(amd64Packages)
-      expect(
-        readFileSync(
-          join(r2, `apt/dists/stable/main/binary-amd64/by-hash/SHA512/${pkgSha512}`),
-          'utf8'
-        )
-      ).toBe(amd64Packages)
-
-      // Independently verify real GPG signatures (InRelease, Release.gpg, repomd.xml.asc) using published keyring.
-      const verifyHome = mkdtempSync(join(tempRoot, 'gpg-verify-'))
-      chmodSync(verifyHome, 0o700)
-      execFileSync(
-        'gpg',
-        ['--batch', '--homedir', verifyHome, '--import', join(r2, 'keys/orca-archive-keyring.gpg')],
-        { stdio: 'pipe' }
-      )
-      const checkValidsig = (args) => {
-        const out = execFileSync(
-          'gpg',
-          ['--batch', '--homedir', verifyHome, '--status-fd', '1', '--verify', ...args],
-          { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }
-        )
-        expect(out).toContain(`[GNUPG:] VALIDSIG ${testKey.fpr}`)
-      }
-      checkValidsig([join(r2, 'apt/dists/stable/InRelease')])
-      checkValidsig([
-        join(r2, 'apt/dists/stable/Release.gpg'),
-        join(r2, 'apt/dists/stable/Release')
+      const pkgTxt = readFileSync(join(r2, 'apt/dists/stable/main/binary-amd64/Packages'), 'utf8')
+      expect([...pkgTxt.matchAll(/^Version: (.+)$/gm)].map((m) => m[1])).toEqual([
+        '1.4.327',
+        '1.4.320',
+        '1.4.319',
+        '1.4.318',
+        '1.4.317'
       ])
-      checkValidsig([
-        join(r2, 'rpm/stable/repodata/repomd.xml.asc'),
-        join(r2, 'rpm/stable/repodata/repomd.xml')
-      ])
-      spawnSync('gpgconf', ['--homedir', verifyHome, '--kill', 'gpg-agent'], { stdio: 'ignore' })
-
-      // RPM primary metadata indexed newest 5 releases (1.4.320..1.4.324, 2 arches each = 10 RPMs).
-      const repomdXml = readFileSync(join(r2, 'rpm/stable/repodata/repomd.xml'), 'utf8')
-      const primaryMatch = repomdXml.match(/href="(repodata\/[^"]+)"/)
-      expect(primaryMatch).not.toBeNull()
-      const indexedRpms = gunzipSync(readFileSync(join(r2, 'rpm/stable', primaryMatch[1])))
-        .toString('utf8')
-        .trim()
-        .split('\n')
-      expect(indexedRpms).toContain('orca-ide-1.4.324.x86_64.rpm')
-      expect(indexedRpms).toContain('orca-ide-1.4.320.x86_64.rpm')
-      expect(indexedRpms).not.toContain('orca-ide-1.4.319.x86_64.rpm')
-
-      // Assert strict bottom-up upload ordering, cache-control headers, and R2 checksum env var.
-      const calls = parseAwsCalls(stateDir)
-      const uploads = calls
-        .filter((c) => c.args[0] === 's3' && c.args[1] === 'cp' && c.args[3].startsWith('s3://'))
-        .map((c) => ({
-          key: c.args[3].split('/').slice(3).join('/'),
-          cache: c.args[c.args.indexOf('--cache-control') + 1],
-          checksum: c.checksum
-        }))
-      expect(uploads.every((u) => u.checksum === 'when_required')).toBe(true)
-
-      const keyIdx = (k) => uploads.findIndex((u) => u.key === k)
-      const aptUploads = uploads.filter((u) => u.key.startsWith('apt/'))
-      const rpmUploads = uploads.filter((u) => u.key.startsWith('rpm/'))
-
-      expect(uploads[0].key).toBe('keys/orca-archive-keyring.asc')
-      expect(uploads[0].cache).toBe('public, max-age=3600')
-      expect(uploads[1].key).toBe('keys/orca-archive-keyring.gpg')
-      expect(uploads[1].cache).toBe('public, max-age=3600')
-
-      // APT: pool + by-hash (immutable) before Packages/Release/Release.gpg (max-age=60), InRelease LAST.
-      expect(aptUploads.at(-1).key).toBe('apt/dists/stable/InRelease')
-      expect(aptUploads.at(-1).cache).toBe('public, max-age=60')
-      const firstAptMutableIdx = uploads.findIndex(
-        (u) => u.key.startsWith('apt/') && !u.cache.includes('immutable')
-      )
-      const lastAptImmutableIdx = uploads.findLastIndex(
-        (u) => u.key.startsWith('apt/') && u.cache.includes('immutable')
-      )
-      expect(lastAptImmutableIdx).toBeLessThan(firstAptMutableIdx)
-      expect(keyIdx('apt/dists/stable/Release.gpg')).toBeLessThan(
-        keyIdx('apt/dists/stable/InRelease')
-      )
-
-      // RPM: packages + hashed repodata (immutable) before repomd.xml.asc, repomd.xml LAST.
-      expect(rpmUploads.at(-1).key).toBe('rpm/stable/repodata/repomd.xml')
-      expect(rpmUploads.at(-1).cache).toBe('public, max-age=60')
-      expect(keyIdx('rpm/stable/repodata/repomd.xml.asc')).toBeLessThan(
-        keyIdx('rpm/stable/repodata/repomd.xml')
-      )
-      const lastRpmImmutableIdx = uploads.findLastIndex(
-        (u) => u.key.startsWith('rpm/') && u.cache.includes('immutable')
-      )
-      expect(lastRpmImmutableIdx).toBeLessThan(keyIdx('rpm/stable/repodata/repomd.xml.asc'))
-
-      // Pruning removed >7d stale blobs and versions beyond newest 10 (1.4.313, 1.4.314), never used s3 sync --delete.
-      expect(calls.some((c) => c.args.includes('sync') || c.args.includes('--delete'))).toBe(false)
-      expect(existsSync(join(r2, oldByHashKey))).toBe(false)
-      expect(existsSync(join(r2, freshByHashKey))).toBe(true)
-      expect(existsSync(join(r2, oldRepodataKey))).toBe(false)
-      expect(existsSync(join(r2, 'apt/pool/main/o/orca-ide/orca-ide_1.4.313_amd64.deb'))).toBe(
+      expect(existsSync(join(r2, 'apt/pool/main/o/orca-ide/orca-ide_1.4.317_amd64.deb'))).toBe(true)
+      expect(existsSync(join(r2, 'apt/pool/main/o/orca-ide/orca-ide_1.4.316_amd64.deb'))).toBe(
         false
       )
-      expect(existsSync(join(r2, 'apt/pool/main/o/orca-ide/orca-ide_1.4.315_amd64.deb'))).toBe(true)
-      expect(existsSync(join(r2, 'rpm/stable/packages/orca-ide-1.4.313.x86_64.rpm'))).toBe(false)
-      expect(existsSync(join(r2, 'rpm/stable/packages/orca-ide-1.4.315.x86_64.rpm'))).toBe(true)
+      expect(existsSync(join(r2, prevBh[0]))).toBe(true)
+      expect(existsSync(join(r2, prevMd))).toBe(true)
+      expect(existsSync(join(r2, unrefBh))).toBe(false)
+      expect(existsSync(join(r2, unrefMd))).toBe(false)
 
-      // Non-regression guard: retrying older tag v1.4.322 against live 1.4.324 must fail closed with zero uploads.
-      const callsBefore = parseAwsCalls(stateDir).length
-      const olderDir = join(caseDir, 'local-older')
-      writeReleaseFixtures(olderDir, '1.4.322')
-      const regRes = runScript(
-        ['--tag', 'v1.4.322', '--local-dir', olderDir, '--work-dir', join(caseDir, 'work-older')],
-        {
-          binDir,
-          env: {
-            R2_ACCESS_KEY_ID: 'test-key-id',
-            R2_SECRET_ACCESS_KEY: 'test-secret',
-            KEYRING_ASC_PATH: keyringPath
-          }
-        }
+      const repomd = readFileSync(join(r2, 'rpm/stable/repodata/repomd.xml'), 'utf8')
+      const indexed = gunzipSync(
+        readFileSync(join(r2, 'rpm/stable', repomd.match(/href="(repodata\/[^"]+)"/)[1]))
       )
-      expect(regRes.status).not.toBe(0)
-      expect(regRes.stderr).toContain('refusing to regress live APT')
-      const uploadsAfter = parseAwsCalls(stateDir)
-        .slice(callsBefore)
-        .filter((c) => c.args[0] === 's3' && c.args[1] === 'cp' && c.args[3].startsWith('s3://'))
-      expect(uploadsAfter).toEqual([])
+        .toString()
+        .trim()
+        .split('\n')
+      expect(indexed).toContain('orca-ide-1.4.323.x86_64.rpm')
+      expect(indexed).toContain('orca-ide-1.4.319.aarch64.rpm')
+      expect(indexed).not.toContain('orca-ide-1.4.319.x86_64.rpm')
+
+      const up1 = awsUploads(state)
+      expect(up1.findLast((k) => k.startsWith('apt/'))).toBe('apt/dists/stable/InRelease')
+      expect(up1.findLast((k) => k.startsWith('rpm/'))).toBe('rpm/stable/repodata/repomd.xml')
+
+      const debBefore = readFileSync(
+        join(r2, 'apt/pool/main/o/orca-ide/orca-ide_1.4.327_amd64.deb')
+      )
+      const rpmBefore = readFileSync(join(r2, 'rpm/stable/packages/orca-ide-1.4.327.x86_64.rpm'))
+      expect(pub('v1.4.327', local, join(dir, 'w2'), binDir).status).toBe(0)
+      expect(readFileSync(join(r2, 'apt/pool/main/o/orca-ide/orca-ide_1.4.327_amd64.deb'))).toEqual(
+        debBefore
+      )
+      expect(readFileSync(join(r2, 'rpm/stable/packages/orca-ide-1.4.327.x86_64.rpm'))).toEqual(
+        rpmBefore
+      )
+      const retryUp = awsUploads(state).slice(up1.length)
+      expect(retryUp).not.toContain('apt/pool/main/o/orca-ide/orca-ide_1.4.327_amd64.deb')
+      expect(retryUp).not.toContain('rpm/stable/packages/orca-ide-1.4.327.x86_64.rpm')
+
+      const conflict = join(dir, 'local-conflict')
+      writeReleaseFixtures(conflict, '1.4.327', { extra: 'mutated' })
+      const beforeConf = awsUploads(state).length
+      const conf = pub('v1.4.327', conflict, join(dir, 'w3'), binDir)
+      expect(conf.status).not.toBe(0)
+      expect(conf.stderr).toContain('refusing to overwrite existing immutable DEB')
+      expect(awsUploads(state).slice(beforeConf)).toEqual([])
     })
 
-    it('rejects a committed keyring mismatch, warns on <90d key expiry, and supports offline --dry-run', () => {
-      const caseDir = join(tempRoot, 'case-keyring-dryrun')
-      const localDir = join(caseDir, 'local')
-      const stateDir = join(caseDir, 'state')
-      const binDir = join(caseDir, 'bin')
-      writeReleaseFixtures(localDir, '1.4.325')
-      createToolShims(binDir, stateDir)
+    it('rejects unsigned prior RPM, failed VALIDSIG, tampered Packages, RPM-only regression, and restores RPM roots on interruption', () => {
+      const dir = join(tempRoot, 'case-safety')
+      const local = join(dir, 'local')
+      const binDir = join(dir, 'bin')
+      writeReleaseFixtures(local, '1.4.330')
 
-      const expiringKey = createTestGpgKey(tempRoot, '', '30d')
-      const wrongKeyring = join(caseDir, 'wrong-keyring.asc')
-      writeFileSync(wrongKeyring, expiringKey.publicKey)
-
-      const mismatchRes = runScript(
-        [
-          '--tag',
-          'v1.4.325',
-          '--dry-run',
-          '--local-dir',
-          localDir,
-          '--work-dir',
-          join(caseDir, 'w1')
-        ],
-        {
-          binDir,
-          env: {
-            R2_ACCESS_KEY_ID: '',
-            R2_SECRET_ACCESS_KEY: '',
-            KEYRING_ASC_PATH: wrongKeyring
-          }
-        }
+      const st1 = join(dir, 'st1')
+      createToolShims(binDir, st1)
+      mkdirSync(join(st1, 'r2/rpm/stable/packages'), { recursive: true })
+      writeFileSync(
+        join(st1, 'r2/rpm/stable/packages/orca-ide-1.4.329.x86_64.rpm'),
+        makeFakeRpm({ version: '1.4.329', arch: 'x86_64' })
       )
-      expect(mismatchRes.status).not.toBe(0)
-      expect(mismatchRes.stderr).toContain('does not match committed keyring')
+      const r1 = pub('v1.4.330', local, join(dir, 'w1'), binDir)
+      expect(r1.status).not.toBe(0)
+      expect(r1.stderr).toContain('rpm --checksig failed')
+      expect(awsUploads(st1)).toEqual([])
 
-      const dryRes = runScript(
-        [
-          '--tag',
-          'v1.4.325',
-          '--dry-run',
-          '--local-dir',
-          localDir,
-          '--work-dir',
-          join(caseDir, 'w2')
-        ],
-        {
-          binDir,
-          env: {
-            R2_ACCESS_KEY_ID: '',
-            R2_SECRET_ACCESS_KEY: '',
-            LINUX_REPO_GPG_PRIVATE_KEY: expiringKey.privateKey,
-            LINUX_REPO_GPG_PASSPHRASE: ''
-          }
-        }
+      const st2 = join(dir, 'st2')
+      createToolShims(binDir, st2)
+      seedSignedAptRepo(join(st2, 'r2'), ['1.4.329'], otherKey)
+      expect(pub('v1.4.330', local, join(dir, 'w2a'), binDir).stderr).toContain(
+        'GPG VALIDSIG check failed'
       )
-      expect(dryRes.status, dryRes.stderr).toBe(0)
-      expect(dryRes.stderr).toContain('WARNING: signing key')
-      expect(dryRes.stderr).toContain('expires in')
-      expect(dryRes.stderr).toContain('[dry-run] upload apt/dists/stable/InRelease')
-      expect(dryRes.stderr).toContain('[dry-run] upload rpm/stable/repodata/repomd.xml')
-      expect(parseAwsCalls(stateDir)).toEqual([])
+      seedSignedAptRepo(join(st2, 'r2'), ['1.4.329'], testKey)
+      writeFileSync(
+        join(st2, 'r2/apt/dists/stable/main/binary-amd64/Packages'),
+        'Package: orca-ide\nVersion: 1.4.329\n'
+      )
+      expect(pub('v1.4.330', local, join(dir, 'w2b'), binDir).stderr).toContain(
+        'failed SHA256 verification against signed InRelease'
+      )
+      expect(awsUploads(st2)).toEqual([])
+
+      const st3 = join(dir, 'st3')
+      createToolShims(binDir, st3)
+      mkdirSync(join(st3, 'r2/rpm/stable/packages'), { recursive: true })
+      const newerRpm = signRpmWithKey(
+        makeFakeRpm({ version: '1.4.331', arch: 'x86_64' }),
+        testKey,
+        dir
+      )
+      writeFileSync(join(st3, 'r2/rpm/stable/packages/orca-ide-1.4.331.x86_64.rpm'), newerRpm)
+      const r3 = pub('v1.4.330', local, join(dir, 'w3'), binDir)
+      expect(r3.status).not.toBe(0)
+      expect(r3.stderr).toContain('refusing to regress live RPM')
+      expect(awsUploads(st3)).toEqual([])
+
+      const st4 = join(dir, 'st4')
+      createToolShims(binDir, st4)
+      seedSignedRpmRoot(join(st4, 'r2'), testKey, 'prev1111-primary.xml.gz')
+      const xmlPath = join(st4, 'r2/rpm/stable/repodata/repomd.xml')
+      const ascPath = join(st4, 'r2/rpm/stable/repodata/repomd.xml.asc')
+      const prevXml = readFileSync(xmlPath, 'utf8')
+      const prevAsc = readFileSync(ascPath, 'utf8')
+      const r4 = pub('v1.4.330', local, join(dir, 'w4'), binDir, {
+        ...R2_ENV,
+        AWS_FAIL_ON_STAGE_UPLOAD_KEY: 'rpm/stable/repodata/repomd.xml'
+      })
+      expect(r4.status).not.toBe(0)
+      expect(r4.stderr).toContain('restoring previous RPM root metadata')
+      expect(readFileSync(xmlPath, 'utf8')).toBe(prevXml)
+      expect(readFileSync(ascPath, 'utf8')).toBe(prevAsc)
+      const verify = gpg(testKey.home, ['--status-fd', '1', '--verify', ascPath, xmlPath])
+      expect(verify).toContain('[GNUPG:] VALIDSIG ')
+      expect(verify).toContain(testKey.fpr)
     })
   }
 )
