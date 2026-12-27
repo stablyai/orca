@@ -174,6 +174,7 @@ export function WorktreeCardHoverContent({
                 issue={issue}
                 linearIssue={linearIssue}
                 jiraIssue={jiraIssue}
+                stale={hostOff}
                 actions={taskActions}
                 onMenuOpenChange={handleIssueMenuOpenChange}
                 onOpenLink={onOpenLink}
