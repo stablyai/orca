@@ -2972,7 +2972,8 @@
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI China",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "freehand_label": "Freehand"
         }
       },
       "remotePairingCopy": {

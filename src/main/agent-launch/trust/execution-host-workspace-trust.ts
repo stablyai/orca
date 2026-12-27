@@ -1,10 +1,14 @@
 import { readTrustDirectoryId } from './workspace-trust-directory'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { markQoderWorkspaceTrusted } from '../../qoder/workspace-trust'
 import { markQwenWorkspaceTrusted } from '../../qwen-code/workspace-trust'
+import {
+  markFreehandWorkspaceTrusted,
+  resolveFreehandTrustRoot
+} from '../../freehand/workspace-trust'
 import {
   type AgentTrustPreset,
   markAntigravityWorkspaceTrusted,
@@ -65,11 +69,12 @@ export const AGENT_TRUST_INHERITS_FROM_A_HOME: Record<AgentTrustPreset, boolean>
   'qoder-cn': true,
   'qwen-code': true,
   antigravity: false,
-  kimi: false
+  kimi: false,
+  freehand: false
 }
 
-/** Exact-folder agents that load project config (Kimi: MCP servers) from a trusted home or root. */
-const AGENT_TRUST_UNSAFE_AT_A_HOME: ReadonlySet<AgentTrustPreset> = new Set(['kimi'])
+/** Exact-folder agents that load project config (Kimi: MCP servers, freehand: AGENTS.md) from a trusted home or root. */
+const AGENT_TRUST_UNSAFE_AT_A_HOME: ReadonlySet<AgentTrustPreset> = new Set(['kimi', 'freehand'])
 
 /** Trust these agents’ starting folders; a workspace ancestor may not be a valid trust key. */
 export const AGENT_TRUST_KEYED_BY_START_FOLDER: Record<AgentTrustPreset, boolean> = {
@@ -81,7 +86,8 @@ export const AGENT_TRUST_KEYED_BY_START_FOLDER: Record<AgentTrustPreset, boolean
   'qoder-cn': false,
   'qwen-code': false,
   antigravity: false,
-  kimi: true
+  kimi: true,
+  freehand: true
 }
 
 // Claude stores resolved paths; resolve also collapses .. when realpath fails.
@@ -158,6 +164,22 @@ async function writePreset(
         storedPath,
         host.kimiHome || join(host.agentHome, '.kimi-code')
       )
+    case 'freehand': {
+      const override = readEnvironmentVariable(host.agentEnv ?? {}, 'FREEHAND_HOME')?.trim()
+      // freehand resolves a relative FREEHAND_HOME against its launch folder.
+      const freehandHome = override
+        ? isAbsolute(override)
+          ? override
+          : resolve(storedPath, override)
+        : join(host.agentHome, '.freehand')
+      const trustRoot = await resolveFreehandTrustRoot(storedPath)
+      // The launch folder passed the guard; its repository root can still be a home or root folder.
+      if (await wouldTrustAHomeAsync(trustRoot, homes)) {
+        return
+      }
+      // Terminal path: a skipped grant is fine, freehand shows its own trust prompt there.
+      await markFreehandWorkspaceTrusted(freehandHome, trustRoot)
+    }
   }
 }
 

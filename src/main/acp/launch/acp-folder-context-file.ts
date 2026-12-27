@@ -113,6 +113,32 @@ export async function writeFolderContextFile(
   )
 }
 
+/** Whether `cwd`'s `path` still carries Orca's text for `agentName`: Orca's own file or an Orca block. */
+export async function folderContextFileHasOrcaText(
+  cwd: string,
+  path: string,
+  agentName: string
+): Promise<boolean> {
+  const target = join(await realpath(cwd).catch(() => cwd), path)
+  // A non-fatal decode: the ASCII markers stay readable even when the user's text is not UTF-8.
+  // A transient read error gets a quick retry; when every read fails, the error propagates so an
+  // unverified file never reads as "no Orca text".
+  let lastError: unknown
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const raw = await readFile(target, 'utf-8')
+      const text = raw.startsWith('\uFEFF') ? raw.slice(1) : raw
+      return text.startsWith(header(agentName)) || orcaBlockRange(text) !== null
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        return false
+      }
+      lastError = error
+    }
+  }
+  throw lastError
+}
+
 async function readContextFile(target: string, mode: number): Promise<ContextFile | undefined> {
   const text = await readUtf8(target).catch(() => undefined)
   return text === undefined ? undefined : { text, mode }
