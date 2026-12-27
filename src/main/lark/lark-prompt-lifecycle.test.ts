@@ -138,7 +138,10 @@ describe('Lark prompt lifecycle', () => {
     }
   })
 
-  async function createHarness() {
+  async function createHarness(options?: {
+    botPatch?: Partial<Bot>
+    chats?: Parameters<FakeLarkServer['registerApp']>[0]['chats']
+  }) {
     const dir = mkdtempSync(join(tmpdir(), 'lark-prompt-lifecycle-'))
     dirs.push(dir)
 
@@ -147,12 +150,15 @@ describe('Lark prompt lifecycle', () => {
       appId: APP_SCOUT,
       appSecret: 'sec_scout_1',
       botOpenId: 'ou_bot_scout',
-      botName: 'Scout'
+      botName: 'Scout',
+      ...(options?.chats ? { chats: options.chats } : {})
     })
     await server.start()
     servers.push(server)
 
-    const bots: Bot[] = [makeTestBot({ id: 'bot-scout', name: 'Scout', members: [] })]
+    const bots: Bot[] = [
+      makeTestBot({ id: 'bot-scout', name: 'Scout', members: [], ...options?.botPatch })
+    ]
     const credStore = new LarkCredentialStore(join(dir, 'apps.enc'))
     const stateStore = new LarkStateStore(':memory:')
     const fake = makePromptSeam()
@@ -184,7 +190,7 @@ describe('Lark prompt lifecycle', () => {
     await service.start()
     await server.waitForClient(APP_SCOUT)
 
-    return { server, service, stateStore, fake }
+    return { server, service, stateStore, fake, bots, credStore }
   }
 
   it('posts prompts without an in-memory turn and masks Orca-raised prompts in groups', async () => {
@@ -488,5 +494,261 @@ describe('Lark prompt lifecycle', () => {
         expect(fake.contexts.at(-1)).toContain('we have no hose')
       }
     }
+  })
+
+  it('keeps typed-answer permissions, lazy context, and rebind/error isolation intact with group regex triggers', async () => {
+    const { server, service, stateStore, fake, bots, credStore } = await createHarness({
+      chats: [
+        {
+          chatId: 'oc_rx_grp',
+          name: 'Ops',
+          chatMode: 'group',
+          groupMessageType: 'chat',
+          members: [
+            { openId: 'ou_owner_ada', name: 'Ada' },
+            { openId: 'ou_group_only', name: 'GroupOnly' },
+            { openId: 'ou_teammate_rae', name: 'Rae' }
+          ]
+        }
+      ],
+      botPatch: {
+        members: [
+          { id: 'oc_rx_grp', name: 'Ops', source: 'lark', workspaceId: APP_SCOUT, kind: 'group' }
+        ],
+        larkGroupRegexTriggers: [
+          { appId: APP_SCOUT, chatId: 'oc_rx_grp', enabled: true, pattern: '^告警' }
+        ]
+      }
+    })
+    const answer = vi.spyOn(fake.seam, 'answer')
+    stateStore.upsertThread({
+      appId: APP_SCOUT,
+      threadId: 'omt_rx_1',
+      rootMessageId: 'om_rx_root',
+      chatId: 'oc_rx_grp',
+      botId: 'bot-scout',
+      now: 1_700_000_000_000
+    })
+    const threadExtId = larkConversationExternalId(APP_SCOUT, 'omt_rx_1')
+    askWords(fake, threadExtId, 'prompt_rx', 'Confirm rollout target?')
+    await vi.waitFor(() =>
+      expect(server.ops.some((op) => op.content?.includes('Confirm rollout target?'))).toBe(true)
+    )
+
+    // 1) Top-level regex wake in the same group opens its own turn and never hijacks the open question.
+    await sayInLark(server, {
+      message_id: 'om_rx_top',
+      chat_id: 'oc_rx_grp',
+      chat_type: 'group',
+      message_type: 'text',
+      create_time: String(LATER),
+      content: JSON.stringify({ text: '告警：主群新故障' })
+    })
+    await vi.waitFor(() => expect(fake.delivered).toContain('om_rx_top'))
+    expect(answer).not.toHaveBeenCalled()
+
+    // 2) Inside the regex thread, a group-only member @mentioning the bot is admitted to talk
+    //    but cannot answer the open question by typing, whereas the owner can and leaves buffered
+    //    teammate context intact for the next regular message.
+    await sayInLark(
+      server,
+      {
+        message_id: 'om_group_only_reply',
+        chat_id: 'oc_rx_grp',
+        chat_type: 'group',
+        thread_id: 'omt_rx_1',
+        root_id: 'om_rx_root',
+        parent_id: 'om_rx_root',
+        message_type: 'text',
+        create_time: String(LATER),
+        content: JSON.stringify({ text: '@_user_1 prod' }),
+        mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
+      },
+      'ou_group_only'
+    )
+    await vi.waitFor(() => expect(fake.delivered).toContain('om_group_only_reply'))
+    expect(answer).not.toHaveBeenCalled()
+
+    // Buffer an unmentioned teammate line from Rae, then owner answers the question by typing.
+    bots[0]!.members = []
+    await sayInLark(
+      server,
+      {
+        message_id: 'om_rae_note',
+        chat_id: 'oc_rx_grp',
+        chat_type: 'group',
+        thread_id: 'omt_rx_1',
+        root_id: 'om_rx_root',
+        parent_id: 'om_rx_root',
+        message_type: 'text',
+        create_time: String(LATER),
+        content: JSON.stringify({ text: 'canary looks healthy' })
+      },
+      'ou_teammate_rae'
+    )
+    await sayInLark(
+      server,
+      {
+        message_id: 'om_owner_typed_ans',
+        chat_id: 'oc_rx_grp',
+        chat_type: 'group',
+        thread_id: 'omt_rx_1',
+        root_id: 'om_rx_root',
+        parent_id: 'om_rx_root',
+        message_type: 'text',
+        create_time: String(LATER),
+        content: JSON.stringify({ text: 'staging' })
+      },
+      'ou_owner_ada'
+    )
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledTimes(1))
+    expect(fake.delivered).not.toContain('om_owner_typed_ans')
+
+    // Next regular message consumes Rae's buffered context exactly once; the one after does not repeat it.
+    await sayInLark(server, {
+      message_id: 'om_after_typed_1',
+      chat_id: 'oc_rx_grp',
+      chat_type: 'group',
+      thread_id: 'omt_rx_1',
+      root_id: 'om_rx_root',
+      parent_id: 'om_rx_root',
+      message_type: 'text',
+      create_time: String(LATER),
+      content: JSON.stringify({ text: 'proceed' })
+    })
+    await vi.waitFor(() => expect(fake.delivered).toContain('om_after_typed_1'))
+    expect(fake.contexts.at(-1)).toContain('canary looks healthy')
+
+    await sayInLark(server, {
+      message_id: 'om_after_typed_2',
+      chat_id: 'oc_rx_grp',
+      chat_type: 'group',
+      thread_id: 'omt_rx_1',
+      root_id: 'om_rx_root',
+      parent_id: 'om_rx_root',
+      message_type: 'text',
+      create_time: String(LATER),
+      content: JSON.stringify({ text: 'status?' })
+    })
+    await vi.waitFor(() => expect(fake.delivered).toContain('om_after_typed_2'))
+    expect(fake.contexts.at(-1)).not.toContain('canary looks healthy')
+
+    // 3) Rebind during await answeredByTyping aborts before onAuthorizedMessage, and a stale
+    //    answeredByTyping call or post-rebind failure never borrows the replacement installation's client.
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<boolean>()
+    const origAnswered = service.bridge.answeredByTyping
+    service.bridge.answeredByTyping = async () => {
+      entered.resolve()
+      return release.promise
+    }
+    const deliveredBeforeRebind = fake.delivered.length
+    const pendingHandle = service.router.handleMessage({
+      appId: APP_SCOUT,
+      messageId: 'om_mid_typed_rebind',
+      chatId: 'oc_rx_grp',
+      chatType: 'group',
+      threadId: 'omt_rx_1',
+      rootId: 'om_rx_root',
+      parentId: 'om_rx_root',
+      msgType: 'text',
+      createTime: String(LATER),
+      content: JSON.stringify({ text: 'hello' }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: []
+    })
+    await entered.promise
+    service.bridge.answeredByTyping = origAnswered
+    const staleApp = (await credStore.listApps())[0]!
+    await credStore.saveApp({
+      appId: APP_SCOUT,
+      appSecret: 'sec_scout_1',
+      region: 'lark',
+      botId: 'bot-scout',
+      ownerOpenId: 'ou_owner_ada',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    await service.disconnectApp(APP_SCOUT)
+    await service.connectApp((await credStore.listApps())[0]!)
+    release.resolve(false)
+    await pendingHandle
+    expect(fake.delivered).toHaveLength(deliveredBeforeRebind)
+
+    // Direct stale answeredByTyping call against replacement installation returns false with 0 REST ops.
+    const opsBeforeStale = server.ops.length
+    const staleResult = await service.bridge.answeredByTyping({
+      app: staleApp,
+      bot: bots[0]!,
+      event: {
+        appId: APP_SCOUT,
+        messageId: 'om_stale_typed',
+        chatId: 'oc_dm_words',
+        chatType: 'p2p',
+        msgType: 'text',
+        createTime: String(LATER),
+        content: JSON.stringify({ text: 'yes' }),
+        senderOpenId: 'ou_owner_ada',
+        senderType: 'user',
+        mentions: []
+      },
+      text: 'yes',
+      role: 'owner',
+      isGroup: false,
+      teammateContext: []
+    })
+    expect(staleResult).toBe(false)
+    expect(server.ops.slice(opsBeforeStale)).toEqual([])
+
+    // Error thrown during answerLarkByTyping after rebind still rethrows without touching replacement client.
+    const liveApp = (await credStore.listApps())[0]!
+    const dmExtId = larkConversationExternalId(APP_SCOUT, 'oc_dm_err')
+    askWords(fake, dmExtId, 'prompt_err_rebind', 'Proceed?')
+    await vi.waitFor(() =>
+      expect(server.ops.some((op) => op.content?.includes('Proceed?'))).toBe(true)
+    )
+    const answerEntered = Promise.withResolvers<void>()
+    const failAnswer = Promise.withResolvers<Delivery>()
+    vi.spyOn(fake.seam, 'answer').mockImplementationOnce(() => {
+      answerEntered.resolve()
+      return failAnswer.promise
+    })
+    const failingTyped = service.bridge.answeredByTyping({
+      app: liveApp,
+      bot: bots[0]!,
+      event: {
+        appId: APP_SCOUT,
+        messageId: 'om_err_rebind',
+        chatId: 'oc_dm_err',
+        chatType: 'p2p',
+        msgType: 'text',
+        createTime: String(LATER),
+        content: JSON.stringify({ text: 'yes' }),
+        senderOpenId: 'ou_owner_ada',
+        senderType: 'user',
+        mentions: []
+      },
+      text: 'yes',
+      role: 'owner',
+      isGroup: false,
+      teammateContext: []
+    })
+    await answerEntered.promise
+    await credStore.saveApp({
+      appId: APP_SCOUT,
+      appSecret: 'sec_scout_1',
+      region: 'lark',
+      botId: 'bot-scout',
+      ownerOpenId: 'ou_owner_ada',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    await service.disconnectApp(APP_SCOUT)
+    await service.connectApp((await credStore.listApps())[0]!)
+    const opsBeforeErr = server.ops.length
+    failAnswer.reject(new Error('typed answer boom'))
+    await expect(failingTyped).rejects.toThrow('typed answer boom')
+    expect(server.ops.slice(opsBeforeErr)).toEqual([])
   })
 })
