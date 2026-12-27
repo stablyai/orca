@@ -18,26 +18,36 @@ const LAST_TURNS = 6
 
 type LostEnd = Omit<BotGroupReplyIntent, 'after' | 'reply'>
 
-/** Notes each such end as its own call would have, oldest first; the reply recovery saves them. */
+/** Notes each such end as its own call would have, oldest first; the reply recovery saves them.
+ *  Looks at all members, or `only` these, and returns those whose chat could not be read. */
 export async function noteLostGroupEnds(
   groups: BotGroupRuntime,
-  isCurrent: () => boolean
-): Promise<void> {
+  isCurrent: () => boolean,
+  only?: ReadonlySet<string>
+): Promise<ReadonlySet<string>> {
   const lost: LostEnd[] = []
+  const unread = new Set<string>()
   for (const group of groups.store.list()) {
     for (const seat of groups.pendingHomes.has(group.id) ? [] : seats(group)) {
       if (!isCurrent()) {
-        return
+        return unread
       }
-      // One unreadable member keeps no other's answer; the next start looks again.
+      if (only?.has(seat.sessionId) === false) {
+        continue
+      }
+      // One unreadable member keeps no other's answer.
       const ends = await lostEnds(groups, { groupId: group.id, ...seat }).catch(console.warn)
       lost.push(...(ends ?? []))
+      if (!ends) {
+        unread.add(seat.sessionId)
+      }
     }
   }
   for (const end of lost.toSorted((left, right) => left.endedAt - right.endedAt)) {
     const after = groups.store.roomMessages(end.groupId, end.threadId, 1)[0]?.sequence ?? 0
     groups.store.reserveReplyIntent({ ...end, after, reply: groups.store.reserveReplyOrder() })
   }
+  return unread
 }
 
 async function lostEnds(

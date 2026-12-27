@@ -111,14 +111,17 @@ export async function resumeBotGroupReplies(
   drains.set(groups, drain)
   try {
     let delay = 30_000
+    let unread: ReadonlySet<string> = new Set()
     while (drain.retry && current(groups)) {
       const { lost } = drain
       drain.retry = drain.lost = false
       try {
-        if (lost) {
-          await noteLostGroupEnds(groups, () => current(groups))
+        if (lost || unread.size) {
+          const only = lost ? undefined : unread
+          unread = await noteLostGroupEnds(groups, () => current(groups), only)
         }
-        drain.retry ||= await drainReplies(groups)
+        const failed = await drainReplies(groups)
+        drain.retry ||= failed || unread.size > 0
       } catch (error) {
         if (!isGroupStorageBusy(error)) {
           throw error

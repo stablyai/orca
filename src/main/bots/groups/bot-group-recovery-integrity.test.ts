@@ -5,9 +5,15 @@ import { selectOwnedMail } from '../../runtime/orchestration/structured-mail-own
 import { resumeBotGroupReplies } from './bot-group-latest'
 import { botMailOwner } from './bot-group-runtime'
 import { busy, room, setup } from './bot-group-recovery.test-fixture'
+import type { GroupJournal } from '../../../shared/bots/groups/bot-group-turn-takeovers'
 import { groupTurnSnapshot } from '../chats/bot-journal-submission.test-fixture'
 
 const sleep = vi.hoisted(() => vi.fn(async () => {}))
+const lastTurns = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ snapshot: GroupJournal }> => ({
+    snapshot: { items: [], submissions: [] }
+  }))
+)
 vi.mock('node:timers/promises', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   setTimeout: sleep
@@ -18,16 +24,19 @@ vi.mock('../hosts/bot-structured-host', async (load) => ({
   requireStructuredHost: async () => ({
     journalReads: () => ({
       operationSent: async () => true,
-      operationWindow: async ({ turnIds: [id] }: { turnIds: string[] }) => ({
-        snapshot: groupTurnSnapshot(id, 'success', {
-          kind: 'message',
-          role: 'assistant',
-          blocks: [{ type: 'text', text: 'Ready' }]
-        })
-      })
+      operationWindow: ({ turnIds }: { turnIds?: string[] }) =>
+        turnIds ? ended(turnIds[0]!) : lastTurns()
     })
   })
 }))
+
+const ended = async (id: string) => ({
+  snapshot: groupTurnSnapshot(id, 'success', {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [{ type: 'text', text: 'Ready' }]
+  })
+})
 
 it('rejects another room stored under the requested key before deletion or admission', () => {
   const { db, groups, store, append } = setup()
@@ -87,6 +96,16 @@ it('recovers only verified rooms and preserves unreadable rows until repair', as
   expect(store.pending()).toEqual([])
   expect(store.pendingReplyIntents(0)).toEqual([])
   expect(store.message('json')?.turns[0].reply).toBe('Ready')
+})
+
+it('looks for a lost end again until the chat it is in can be read', async () => {
+  const { groups, store, append } = setup()
+  const post = append(room())
+  store.update({ ...post, turns: [{ ...post.turns[0]!, placed: true }] })
+  const { snapshot } = await ended('release')
+  lastTurns.mockRejectedValueOnce(new Error('unreadable')).mockResolvedValueOnce({ snapshot })
+  await resumeBotGroupReplies(groups, () => true)
+  expect(store.message('release')?.turns[0]!.reply).toBe('Ready')
 })
 
 it('reoffers the same item mailbox through six busy membership scans and a rehold', async () => {
