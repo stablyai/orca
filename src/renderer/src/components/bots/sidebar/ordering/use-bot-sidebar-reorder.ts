@@ -22,7 +22,7 @@ import type { DragStart } from '@/components/sidebar/worktree-list/drag/worktree
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { readBotHostState, readLiveBotHostIds } from '@/lib/bot-catalog-snapshot'
-import { poppedOutBotEntryKeys } from '../../bot-sidebar-entry-keys'
+import { poppedOutBotEntryKeys } from '../../hosts/bot-sidebar-entry-keys'
 import { captureBotSortSwitchGuard } from './bot-manual-sort-switch'
 import { previewBotOrder } from './bot-order-preview'
 import { canSaveBotOrder, saveBotOrder } from './bot-order-save'

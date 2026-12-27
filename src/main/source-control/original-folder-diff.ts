@@ -52,7 +52,7 @@ async function resolveOriginalFolderDiff(
       continue
     }
     const source = member.repoId
-      ? store.getRepoForHost?.(member.repoId, LOCAL_EXECUTION_HOST_ID)?.path
+      ? store.getRepoForHost(member.repoId, LOCAL_EXECUTION_HOST_ID)?.path
       : member.sourceHostId === LOCAL_EXECUTION_HOST_ID
         ? member.sourcePath
         : undefined

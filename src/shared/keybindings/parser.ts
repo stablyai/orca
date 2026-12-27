@@ -106,6 +106,17 @@ export function normalizeKeyToken(token: string): string | null {
   return SIMPLE_KEY_TOKENS.get(upper) ?? null
 }
 
+/** Key token for a Latin letter outside A–Z that some layouts give its own key (ö, é, ñ). */
+export function accentedLetterKeyToken(token: string): string | null {
+  const letter = token.trim().normalize('NFC')
+  if (normalizeKeyToken(letter) || !/^(?=\p{L})\p{Script=Latin}$/u.test(letter)) {
+    return null
+  }
+  const upper = letter.toUpperCase()
+  // ß has no single-character uppercase.
+  return upper.length === letter.length ? upper : letter
+}
+
 // Why: keybindings.json and the Shortcuts search box must accept the same modifier names.
 export const MODIFIER_TOKEN_NAMES: ReadonlyMap<string, ModifierToken> = new Map([
   ['mod', 'Mod'],
@@ -233,7 +244,7 @@ function parseKeybindingUncached(binding: string): ParsedKeybinding | null {
     if (parsed.key) {
       return null
     }
-    const key = normalizeKeyToken(rawPart)
+    const key = normalizeKeyToken(rawPart) ?? accentedLetterKeyToken(rawPart)
     if (!key) {
       return null
     }

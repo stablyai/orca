@@ -61,6 +61,7 @@ export function useMobileNativeChatPromptController({
   | 'nativeChatAskPending'
   | 'nativeChatAskSendSource'
   | 'nativeChatAskKey'
+  | 'nativeChatAskStartedAt'
   | 'dismissNativeChatAsk'
   | 'collapseNativeChatAsk'
   | 'handleNativeChatAnswerAsk'
@@ -99,9 +100,11 @@ export function useMobileNativeChatPromptController({
     ),
     startedAt: nativeChatPromptStartedAt,
     scopeKey,
+    sessionId,
     sessionKey: nativeChatAskPrompt?.replyAsMessage ? streamIdentity : sessionId,
     observing:
-      visible && (nativeChatAskPrompt != null || (nativeChatTranscriptSettled && !askDisplaced))
+      visible && (nativeChatAskPrompt != null || (nativeChatTranscriptSettled && !askDisplaced)),
+    statusKnown: structured !== null || status != null
   })
   const answerAsk = useNativeChatAcceptedAction(
     async (
@@ -159,6 +162,7 @@ export function useMobileNativeChatPromptController({
         }
       : undefined,
     nativeChatAskKey: askDismissal.askKey,
+    nativeChatAskStartedAt: nativeChatPromptStartedAt,
     dismissNativeChatAsk: askDismissal.dismissAsk,
     collapseNativeChatAsk: askDismissal.collapseAsk,
     // Async questions have no waiting turn to cancel from the strip; keep Stop for blocking asks only.

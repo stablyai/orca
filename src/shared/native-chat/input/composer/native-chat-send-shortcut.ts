@@ -31,7 +31,7 @@ export function nativeChatEnterAction(
     if (mod) {
       return 'steer-head'
     }
-    return shortcut === 'shift-enter' ? 'send' : 'newline'
+    return shortcut === 'shift-enter' && !event.altKey ? 'send' : 'newline'
   }
   if (event.altKey && !event.ctrlKey && !event.metaKey) {
     return 'newline'

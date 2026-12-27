@@ -1,5 +1,9 @@
 // Which of a bot's sidebar chats fold under its "Show N older" toggle: presentation only, nothing closes.
-import { chatIsGoing, type BotChatTreeChat, type BotChatTreeWorker } from '../bot-chat-tree'
+import {
+  chatIsGoing,
+  type BotChatTreeChat,
+  type BotChatTreeWorker
+} from '../chat-tree/bot-chat-tree'
 import {
   createWorkspaceOriginChatResolver,
   type BotSidebarWorkspaceLike

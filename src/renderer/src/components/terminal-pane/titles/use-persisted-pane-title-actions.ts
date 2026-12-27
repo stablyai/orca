@@ -1,26 +1,22 @@
 import { useCallback } from 'react'
 import { useAppStore } from '../../../store'
-import type { TerminalPaneStartupController } from '../controller/use-terminal-pane-startup-actions'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import { notePendingPaneTitleRename } from '@/runtime/web-session-tabs-sync/naming/pending-pane-title-renames'
 
 export function usePersistedPaneTitleActions({
-  managerRef,
-  paneTitlesRef,
-  removedTitleLeafIdsRef,
-  setPaneTitles,
-  tabId,
-  worktreeId,
+  tabSurface,
+  paneHost,
+  titles,
+  layoutWrites,
   persistLayoutSnapshot
-}: Pick<
-  TerminalPaneStartupController,
-  | 'managerRef'
-  | 'paneTitlesRef'
-  | 'removedTitleLeafIdsRef'
-  | 'setPaneTitles'
-  | 'tabId'
-  | 'worktreeId'
-> & { persistLayoutSnapshot: () => void }) {
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'titles' | 'layoutWrites'> & {
+  persistLayoutSnapshot: () => void
+}) {
+  const { tabId, worktreeId } = tabSurface
+  const { managerRef } = paneHost
+  const { paneTitlesRef, setPaneTitles } = titles
+  const { removedTitleLeafIdsRef } = layoutWrites
   const removePaneTitleLocally = useCallback(
     (paneId: number) => {
       setPaneTitles((previous) => {

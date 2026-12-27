@@ -14,7 +14,7 @@ import type { AgentCliVersionCheck } from '../../../agent-launch/preflight/agent
 import { AgentCliInstallationError } from '../../../native-chat/agent-launch/agent-cli-installation-error'
 import type { PiBackgroundWorkLaunch } from '../background-work/rpc-background-work-bridge'
 import { PI_BACKGROUND_WORK_DIR_ENV } from '../background-work/rpc-background-work-bridge-source'
-import { PI_BOT_TOOLS_ENV } from '../../../bots/bot-tools-pi'
+import { PI_BOT_TOOLS_ENV } from '../../../bots/tools/bot-tools-pi'
 
 export type PiRpcLaunchOptions = {
   command: string

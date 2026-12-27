@@ -1,8 +1,8 @@
 import {
   type SpawnRequestFacts,
   TERMINAL_SPAWN_REFUSED_MESSAGE
-} from '../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { readTerminalHostCapRefusal } from '../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
+} from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { readTerminalHostCapRefusal } from '#shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 import type { LegacyRestoreDetails, LegacyRestoreRecords } from './legacy-restore-records'
 import type { TerminalSpawnLease } from './terminal-spawn-gate'
 

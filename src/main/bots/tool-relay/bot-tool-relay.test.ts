@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { _resetSecretStoreForTests } from '../../../shared/secure-storage/secret-store'
-import { changeBotToolCredentials, useBotToolCredentialsRoot } from '../bot-tool-credentials'
+import { changeBotToolCredentials, useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
 import { BotToolRelay, MCP_HOST_LIST_RELAY_OWNER } from './bot-tool-relay'
 import { RelayGrants } from './bot-tool-relay-grants'
 import {

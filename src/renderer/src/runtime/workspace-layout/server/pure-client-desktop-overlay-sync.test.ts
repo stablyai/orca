@@ -7,10 +7,8 @@ import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/p
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { recoveredDraftPatches } from './pure-client-desktop-overlay-diff'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
-import {
-  createPureClientFreezeController,
-  flushPureClientDesktopOverlays
-} from './pure-client-freeze-controller'
+import { createPureClientFreezeController } from './pure-client-freeze-controller'
+import { flushPureClientDesktopOverlays } from './pure-client-overlay-flush'
 
 const ENV_ID = 'env-overlay-sync'
 const HOST_ID = toRuntimeExecutionHostId(ENV_ID)
@@ -118,7 +116,18 @@ describe('createPureClientDesktopOverlaySync', () => {
     expect(kept).not.toHaveProperty('strandedDrafts')
     expect(
       recoveredDraftPatches({ ...after, openFiles: [] }, [stranded]).get(ENV_ID)
-    ).toMatchObject({ draftsRemove: [KEY], draftsEnded: [KEY] })
+    ).toMatchObject({
+      draftsRemove: [KEY],
+      draftsEnded: [KEY],
+      draftsRecovered: { [KEY]: ['stranded'] }
+    })
+    const other = { ...stranded, dirtyDraftContent: 'still waiting' }
+    const waiting = { ...after, openFiles: [], strandedEditorDrafts: { [WORKTREE_ID]: [other] } }
+    expect(recoveredDraftPatches(waiting, [stranded]).get(ENV_ID)?.draftsSet?.[KEY]).toMatchObject({
+      dirtyDraftContent: 'still waiting',
+      waiting: true
+    })
+    expect(kept).not.toHaveProperty('waiting')
   })
 
   it('tells a text saved or discarded here from one that left with its tab', () => {
@@ -147,7 +156,7 @@ describe('createPureClientDesktopOverlaySync', () => {
       const atOnce = patches[1]
       overlaySync.flush(changes.at(-1)!)
       overlaySync.dispose()
-      return { atOnce, last: patches.at(-1), sent: patches.length }
+      return { atOnce, beforeLast: patches.at(-2), last: patches.at(-1) }
     }
     expect(sentAfter(base)).toMatchObject({ atOnce: undefined, last: { draftsRemove: [KEY] } })
     // The window may close with the tab, so it cannot wait.
@@ -161,9 +170,12 @@ describe('createPureClientDesktopOverlaySync', () => {
         [FILE]: { draft: { dirtyDraftContent: 'typed' }, locallyEdited: false }
       }
     }
-    expect(sentAfter(clean, handed, cleanAgain)).toMatchObject({ last: ended, sent: 3 })
+    expect(sentAfter(clean, handed, cleanAgain).last).toMatchObject(ended)
     // Main's stored text is not this window's to end or replace when it typed over a clean copy.
-    expect(sentAfter(clean, unsaved, cleanAgain)).toMatchObject({ last: ended, sent: 2 })
+    expect(sentAfter(clean, unsaved, cleanAgain)).toMatchObject({
+      beforeLast: { draftsSet: { [KEY]: { startedHere: true } } },
+      last: ended
+    })
     expect(sentAfter(clean, handed).last?.draftsSet?.[KEY]).not.toHaveProperty('startedHere')
     expect(sentAfter(clean, unsaved).last?.draftsSet?.[KEY]).toMatchObject({ startedHere: true })
   })
@@ -224,6 +236,70 @@ describe('createPureClientDesktopOverlaySync', () => {
       dirtyDraftContent: 'moved',
       fromProjectMove: true
     })
+  })
+
+  it.each(['saved', 'discarded by closing the file'])(
+    'reports an edit %s before the delay is over',
+    (end) => {
+      const FILE = '/srv/ws-1/a.txt'
+      const KEY = pureClientDraftTabKey(WORKTREE_ID, FILE)
+      const file = {
+        id: FILE,
+        filePath: FILE,
+        relativePath: 'a.txt',
+        worktreeId: WORKTREE_ID,
+        language: 'plaintext',
+        runtimeEnvironmentId: ENV_ID,
+        mode: 'edit' as const,
+        isDirty: false
+      }
+      const clean: AppState = { ...makeBaseState(), openFiles: [file], editorDrafts: {} }
+      const typed: AppState = {
+        ...clean,
+        openFiles: [{ ...file, isDirty: true }],
+        editorDrafts: { [FILE]: 'typed' }
+      }
+      const patches: PureClientDesktopOverlayPatch[] = []
+      const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
+        debounceMs: 60_000,
+        sendPatch: (_envId, patch) => patches.push(patch)
+      })
+      overlaySync.sync(clean, true)
+      patches.length = 0
+      overlaySync.sync(typed)
+      // Both drop the draft first; then a save marks the file clean, and a close takes it away.
+      overlaySync.sync({ ...typed, editorDrafts: {} })
+      overlaySync.flush(end === 'saved' ? clean : { ...clean, openFiles: [] })
+      overlaySync.dispose()
+      expect(patches[0]?.draftsSet?.[KEY]?.dirtyDraftContent).toBe('typed')
+      expect(patches[1]?.draftsRemove).toEqual([KEY])
+    }
+  )
+  it('waits out the delay while files open beside an unsaved one', () => {
+    const open = (id: string, isDirty: boolean) => ({
+      id,
+      filePath: id,
+      relativePath: id,
+      worktreeId: WORKTREE_ID,
+      language: 'plaintext',
+      runtimeEnvironmentId: ENV_ID,
+      mode: 'edit' as const,
+      isDirty
+    })
+    const typed: AppState = {
+      ...makeBaseState(),
+      openFiles: [open('/srv/ws-1/a.txt', true)],
+      editorDrafts: { '/srv/ws-1/a.txt': 'typed' }
+    }
+    const patches: PureClientDesktopOverlayPatch[] = []
+    const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
+      debounceMs: 60_000,
+      sendPatch: (_envId, patch) => patches.push(patch)
+    })
+    overlaySync.sync(typed)
+    overlaySync.sync({ ...typed, openFiles: [...typed.openFiles, open('/srv/ws-1/b.txt', false)] })
+    overlaySync.dispose()
+    expect(patches).toEqual([])
   })
 })
 

@@ -1,6 +1,7 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { translate } from '@/i18n/i18n'
 import { noopUnsubscribe } from '../web-storage'
+import type { BrowserCookieRefreshTarget } from '../../../../../shared/browser/cookies/browser-cookie-refresh'
 
 function desktopOnlyExtensionsResult(): { ok: false; error: string } {
   return {
@@ -145,9 +146,9 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
           'Browser data import is unavailable in the web client.'
         )
       }),
-    sessionCookieRefreshSource: (target) =>
+    sessionCookieRefreshSource: (target: BrowserCookieRefreshTarget) =>
       Promise.resolve(target?.environmentId ? null : { source: null }),
-    sessionRefreshCookies: (target) =>
+    sessionRefreshCookies: (target: BrowserCookieRefreshTarget) =>
       Promise.resolve(
         target?.environmentId && !target.browserPageId
           ? null

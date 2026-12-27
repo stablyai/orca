@@ -28,9 +28,9 @@ type AutomationBotTargetFieldsProps = {
   attempted?: boolean
   target: AutomationBotTarget
   bot: Pick<Bot, 'name' | 'slack' | 'linear'> | null
-  /** Only Slack, GitHub or Linear events start it, so each run has a thread to answer in. */
+  /** Only connected apps' events start it, so each run has a thread to answer in. */
   hasEventThread: boolean
-  /** This computer's Orca Cloud binds an event's run to its thread. */
+  /** The host, or its Orca Cloud, binds an event's run to its thread. */
   threadReplies: boolean
   /** Shown after Runs in, which decides whether a run can pick its own agent. */
   agentField?: React.ReactNode
