@@ -82,6 +82,8 @@ describe.skipIf(process.platform === 'win32').each([
   it.skipIf(process.getuid?.() === 0)(
     'throws with what Git printed when it leaves out a folder it could not open',
     async () => {
+      const hidesErrors = 'git() { command git "$@" 2>/dev/null; }\n'
+      writeFileSync(join(root, '.profile'), `echo noise >&2\n${hidesErrors}`)
       const closed = join(folder, 'new')
       mkdirSync(closed)
       writeFileSync(join(closed, 'only-copy.txt'), '')

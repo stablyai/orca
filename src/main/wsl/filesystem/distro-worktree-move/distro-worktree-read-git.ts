@@ -4,6 +4,7 @@
  */
 import { GIT_READ_TIMEOUT_MS } from '#shared/git/commands/git-command-timeout'
 import { UNTRANSLATED_GIT_OUTPUT_ENV } from '#shared/git/commands/git-output-locale'
+import { GIT_DISABLE_FSMONITOR_CONFIG_ARGS } from '#shared/git/compatibility/git-background-fsmonitor-args'
 import { buildPosixStdoutFence } from '#shared/shell/launch/posix-stdout-fence'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { buildWslCapturedLoginShellCommand } from '#shared/shell/wsl/wsl-login-shell-command'
@@ -115,9 +116,13 @@ async function loginGitEnvironment(distro: string): Promise<WslGitReadEnvironmen
     : null
 }
 
+/**
+ * `command` skips a `git` function of the user's that may hide errors. Without the repo's file monitor
+ * Git looks at every file itself, and Git before 2.36 doesn't warn about the built-in one it lacks.
+ */
 const gitScript = (git: string, args: readonly string[]): string =>
   [
-    `{ orca_errors=$(${GIT_ENV} ${quotePosixShell(git)} -C "$${FOLDER_VARIABLE}" ${args.map(quotePosixShell).join(' ')} 2>&1 >&3 3>&-); } 3>&1`,
+    `{ orca_errors=$(${GIT_ENV} command ${quotePosixShell(git)} -C "$${FOLDER_VARIABLE}" ${[...GIT_DISABLE_FSMONITOR_CONFIG_ARGS, ...args].map(quotePosixShell).join(' ')} 2>&1 >&3 3>&-); } 3>&1`,
     'orca_code=$?',
     'if [ -n "$orca_errors" ]; then',
     `  printf '%s\\n' ${GIT_MESSAGE_MARKER} "$orca_errors" >&2`,
