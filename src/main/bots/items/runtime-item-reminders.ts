@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import { isRunningAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isRunningAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isRootTurnRecord, turnMessages } from '../turns/bot-turn-messages'
 import { mailIdsOf } from '../turns/bot-turn-window'
 import { requireStructuredHostUnlessShuttingDown } from '../hosts/bot-structured-host'
@@ -15,6 +15,7 @@ export function installItemReminders(runtime: OrcaRuntimeService) {
   const items = runtime.botItems
   const queue = new ItemReminders({
     botId,
+    store: items.reminderStore(runtime.parts.orchestration.orchestrationDbPath()),
     enabled: () => profile === getProfileUserDataPath() && runtime.bots.enabled(),
     outbox: () => items.existingStore(false),
     db: () => {
@@ -66,7 +67,7 @@ export function installItemReminders(runtime: OrcaRuntimeService) {
         mailIds: messages.flatMap((message) => mailIdsOf(message.body))
       }
     },
-    wake: (to) => runtime.wakeItemReminder(to)
+    wake: (to) => runtime.parts.mail.wakeItemReminder(to)
   })
   items.reminders = queue
   queue.start()

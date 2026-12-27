@@ -1,8 +1,8 @@
 import {
   BOT_ITEM_SIGNAL_STATUSES,
   type BotItemCommitted
-} from '../../../shared/bots/items/bot-item-committed'
-import type { BotItemActor } from '../../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-item-committed'
+import type { BotItemActor } from '#shared/bots/items/bot-items'
 
 export function itemCommitSignal(
   row: Record<string, unknown> | undefined,

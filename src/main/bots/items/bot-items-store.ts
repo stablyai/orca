@@ -1,7 +1,4 @@
-import type {
-  BotItemCommitted,
-  ItemReminderScope
-} from '../../../shared/bots/items/bot-item-committed'
+import type { BotItemCommitted, ItemReminderScope } from '#shared/bots/items/bot-item-committed'
 // Bot items on this host (bot-items.sqlite, next to bot-work.sqlite): one row of current state per
 // item and an append-only event log, each write one transaction with any mail it owes. The status machine and who may write which field are enforced inside those transactions.
 import type SyncDatabase from '../../sqlite/sync-database'

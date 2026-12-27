@@ -1,6 +1,7 @@
 // The runtime's one bots DB worker: started on first use, released when idle. A crash fails the calls
 // it caught (items' with items_unavailable); the next call starts a new worker. Bot stores reach their SQL only through it.
-import type { BotItemCommitted } from '../../../shared/bots/items/bot-item-committed'
+import { REMINDER_OPS, type ReminderRemote } from '../items/bot-item-reminder-ops'
+import type { BotItemCommitted } from '#shared/bots/items/bot-item-committed'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -144,6 +145,14 @@ export class BotsDbWorkerClient {
   }
 
   /** The items store in `path`, every call answered by the worker. */
+  reminders(path: string): ReminderRemote {
+    const remote = Object.fromEntries(
+      REMINDER_OPS.map((op) => [op, (...args: unknown[]) => this.call('reminders', path, op, args)])
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each operation forwards its arguments to the matching store method.
+    return remote as unknown as ReminderRemote
+  }
+
   items(path: string, around: BotItemsCallWrap = (_op, run) => run()): BotItemsRemote {
     const remote = Object.fromEntries(
       BOT_ITEMS_OPS.map((op) => [

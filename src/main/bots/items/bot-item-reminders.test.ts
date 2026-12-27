@@ -1,3 +1,9 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { inProcessWorker } from '../../worker-threads/in-process-worker.test-fixture'
+import { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
+import { closeBotsDbStores, handleBotsDbRequest } from '../db-worker/bots-db-worker-entry'
 import { expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { BotItemsStore } from './bot-items-store'
@@ -13,7 +19,10 @@ vi.mock('../../runtime/rpc/methods/orchestration/messaging/bot-recipient', () =>
 }))
 
 it('recovers committed reminders once and only closes on evidence for that posted reply', async () => {
-  const db = new OrchestrationDb(':memory:')
+  const dir = await mkdtemp(join(tmpdir(), 'item-verify-'))
+  const file = join(dir, 'orchestration.db')
+  const db = new OrchestrationDb(file)
+  const worker = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
   const botId = 'test-bot'
   const sessionId = '55555555-5555-4555-8555-555555555555'
   const actor = { kind: 'bot', botId, chatId: sessionId } as const
@@ -29,6 +38,7 @@ it('recovers committed reminders once and only closes on evidence for that poste
   const wakes: string[] = []
   const host = {
     db: () => db,
+    store: worker.reminders(file),
     botId,
     resolve: () => live,
     removed: () => live.createdAt !== binding.createdAt,
@@ -79,6 +89,10 @@ it('recovers committed reminders once and only closes on evidence for that poste
       10
     )
     const eventId = item.eventId!
+    const verification = () =>
+      db.db
+        .prepare('SELECT verification FROM item_reminders WHERE uid=? AND event=?')
+        .get(uid, eventId)?.verification
     store.comment(uid, 'later note', actor)
     await queue.drain(1200009)
     expect(wakes).toEqual([])
@@ -164,7 +178,7 @@ it('recovers committed reminders once and only closes on evidence for that poste
     await post('posted', sessionId)
     expect(db.db.prepare('SELECT * FROM item_reply_receipts').all()).toEqual([])
     mailIds.pop()
-    observedAt = Date.now() + 60_000
+    observedAt = Number.MAX_SAFE_INTEGER
     await post('posted', sessionId, 'another-turn')
     expect(db.db.prepare('SELECT * FROM item_reply_receipts').all()).toEqual([])
     observedAt = 1
@@ -173,7 +187,7 @@ it('recovers committed reminders once and only closes on evidence for that poste
     expect(db.db.prepare('SELECT message,reply FROM item_reply_receipts').all()).toEqual([
       { message: 'message', reply: 'reply' }
     ])
-    expect(queue.state(uid, eventId)).toBe('pending_verification')
+    expect(verification()).toBe('pending_verification')
     const full = '1. Which day?\n\n2. Which city?'
     const root = 'slack:T123:C123:1234567890.123456'
     const id = '1234567891.123456'
@@ -208,19 +222,19 @@ it('recovers committed reminders once and only closes on evidence for that poste
     }
     await post('posted', sessionId, 'partial', '1234567891.000000', 'Which day?')
     await read('Which day?', true, root, sessionId, '1234567891.000000')
-    expect(queue.state(uid, eventId)).toBe('pending_verification')
+    expect(verification()).toBe('pending_verification')
     await post('posted', sessionId, 'complete', id, full)
-    expect(queue.state(uid, eventId)).toBe('pending_verification')
+    expect(verification()).toBe('pending_verification')
     await read(full, false)
     await read(full, true, 'slack:T123:C123:1234567890.999999')
     await read(full, true, root, 'another')
     await read(full, true, root, sessionId, '1234567899.123456')
     await read('Which day?')
-    expect(queue.state(uid, eventId)).toBe('pending_verification')
+    expect(verification()).toBe('pending_verification')
     db.db.exec("UPDATE item_reminders SET delivery='wake_pending' WHERE delivery='mailed'")
     await read(full)
     expect(await queue.drain(1200010)).toBeUndefined()
-    expect(queue.state(uid, eventId)).toBe('covered')
+    expect(verification()).toBe('covered')
     store.set(uid, { status: 'needs_you', comment: 'echo' }, actor, 20)
     await queue.drain(1200020)
     expect(wakes).toHaveLength(1)
@@ -270,6 +284,9 @@ it('recovers committed reminders once and only closes on evidence for that poste
     ).toEqual([{ id: row.id }])
   } finally {
     store.dispose()
+    worker.dispose()
+    closeBotsDbStores()
     db.close()
+    await rm(dir, { recursive: true, force: true })
   }
 })

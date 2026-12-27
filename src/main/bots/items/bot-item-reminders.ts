@@ -1,19 +1,18 @@
 import { ItemReminderRetries, ItemReminderSchedule } from './item-reminder-schedule'
 import { verifyReadBackQuestions } from './bot-item-question-receipt'
-import { deliverItemReminder, ensureReminderTables } from './bot-item-reminder-mail'
+import { deliverItemReminder } from './bot-item-reminder-mail'
+import type { ReminderRemote } from './bot-item-reminder-ops'
 import { createHash } from 'node:crypto'
 import type { ReplyTarget } from '../../external-conversations/external-conversation-types'
 import type { BotItemsRemote } from './bot-items-ops'
-import type {
-  BotItemCommitted,
-  ItemThreadBinding
-} from '../../../shared/bots/items/bot-item-committed'
-import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
-import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../shared/bots/items/bot-item-note-runs'
+import type { BotItemCommitted, ItemThreadBinding } from '#shared/bots/items/bot-item-committed'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '#shared/bots/items/bot-item-note-runs'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { BotItemRecord } from './bot-items-schema'
 
 type Host = {
+  store: ReminderRemote
   botId: string
   enabled?: () => boolean
   outbox?: () => Promise<Pick<BotItemsRemote, 'pendingReminders' | 'acknowledgeReminders'> | null>
@@ -46,7 +45,6 @@ export class ItemReminders {
     const db = this.host.db()
     if (this.initialized !== db) {
       this.retries.reset()
-      ensureReminderTables(db)
       this.initialized = db
     }
     return db
@@ -62,64 +60,40 @@ export class ItemReminders {
     }
   }
 
-  committed(event: BotItemCommitted, recovered = false, dispatchedAt = event.occurredAt) {
-    if (this.stopped || event.botId !== this.host.botId) {
+  committed(event: BotItemCommitted, dispatchedAt = event.occurredAt) {
+    if (!event.reminder || event.botId !== this.host.botId || this.stopped) {
       return
     }
+    const check = this.record(event, dispatchedAt)
+      .catch(() => console.warn('[bots] Could not record Item reminder, recovering from outbox'))
+      .finally(() => this.checks.delete(check))
+    this.checks.add(check)
+    this.schedule?.request()
+  }
+
+  private async record(event: BotItemCommitted, dispatchedAt?: number) {
     const binding = event.reminder?.binding
-    if (!binding) {
+    if (!binding || event.botId !== this.host.botId) {
+      throw new Error('Unexpected Item reminder')
+    }
+    const db = this.database()
+    const mail = `${BOT_ITEM_MAIL_ID_PREFIX}reminder_${digest(JSON.stringify([event.itemId, event.eventId]))}`
+    const prior = await this.host.store.record(event, mail, event.occurredAt + QUIET)
+    if (!prior.length || dispatchedAt === undefined || this.stopped) {
       return
     }
-    if (!recovered) {
-      this.schedule?.request()
+    // A later journal turn cannot establish who initiated this write.
+    const turn = await this.host.turn(binding.sessionId)
+    if (
+      !turn ||
+      !(turn.observedAt < Math.min(dispatchedAt, event.occurredAt)) ||
+      this.stopped ||
+      db !== this.database()
+    ) {
+      return
     }
-    const db = this.database().db
-    const mail = `${BOT_ITEM_MAIL_ID_PREFIX}reminder_${digest(JSON.stringify([event.itemId, event.eventId]))}`
-    const prior = db
-      .prepare(
-        "SELECT mail FROM item_reminders WHERE uid=? AND delivery IN ('mailed','wake_pending')"
-      )
-      .all(event.itemId)
-    const guard = prior.length > 0 && event.fromOwningChat
-    const result = db
-      .prepare(
-        'INSERT OR IGNORE INTO item_reminders(mail,uid,event,bot,facts,due,delivery) VALUES(?,?,?,?,?,?,?)'
-      )
-      .run(
-        mail,
-        event.itemId,
-        event.eventId,
-        event.botId,
-        JSON.stringify({
-          ...event,
-          reminder: undefined,
-          binding,
-          askHash: event.reminder?.askHash
-        }),
-        event.occurredAt + QUIET,
-        guard ? 'origin_unknown' : 'waiting'
-      )
-    if (guard && result.changes && !recovered) {
-      const check = this.host
-        .turn(binding.sessionId)
-        .then((turn) => {
-          if (this.stopped || db !== this.database().db) {
-            return
-          }
-          // A later journal turn cannot establish who initiated this write.
-          if (!turn || !(turn.observedAt < Math.min(dispatchedAt, event.occurredAt))) {
-            return
-          }
-          const echo = prior.some((row) => turn.mailIds.includes(String(row.mail)))
-          db.prepare('UPDATE item_reminders SET delivery=? WHERE mail=?').run(
-            echo ? 'feedback' : 'waiting',
-            mail
-          )
-        })
-        .catch(() => console.warn('[bots] Item reminder origin unknown'))
-        .finally(() => this.checks.delete(check))
-      this.checks.add(check)
-    }
+    const echo = prior.some((id) => turn.mailIds.includes(id))
+    await this.host.store.origin(mail, echo ? 'feedback' : 'waiting')
   }
 
   start(botId = this.host.botId, sessionId?: string) {
@@ -158,7 +132,7 @@ export class ItemReminders {
           return
         }
         for (const event of events) {
-          this.committed(event, true)
+          await this.record(event)
         }
         if (events.length) {
           await outbox.acknowledgeReminders(
@@ -174,11 +148,7 @@ export class ItemReminders {
       return
     }
     const db = this.database()
-    const rows = db.db
-      .prepare(
-        "SELECT mail,facts FROM item_reminders WHERE bot=? AND verification='pending_verification' AND delivery IN ('waiting','wake_pending') AND due<=? ORDER BY due"
-      )
-      .all(this.host.botId, now)
+    const rows = await this.host.store.due(this.host.botId, now)
     for (const row of rows) {
       const mail = String(row.mail)
       if (this.delivering.has(mail)) {
@@ -190,11 +160,7 @@ export class ItemReminders {
         const retry = this.retries.attempt(mail, event.binding.sessionId, now)
         if (!this.live(event)) {
           if (this.activeBot() && this.host.removed?.(event)) {
-            db.db
-              .prepare(
-                "UPDATE item_reminders SET delivery='stale' WHERE mail=? AND delivery IN ('waiting','wake_pending')"
-              )
-              .run(mail)
+            await this.host.store.stale(mail)
           }
           continue
         }
@@ -202,6 +168,10 @@ export class ItemReminders {
           retry || db.inbox.getMessageById(mail)?.read
             ? await this.host.recipient(event)
             : undefined
+        const admitted = readRecipient?.()
+        if (admitted && !(await this.host.store.claim(mail))) {
+          continue
+        }
         const item = await this.host.current(event.itemId, event.eventId)
         if (!this.live(event) || this.database() !== db) {
           continue
@@ -215,16 +185,20 @@ export class ItemReminders {
           (item.reassignEvent ?? 0) > event.eventId ||
           item.status !== event.status
         ) {
-          db.db
-            .prepare(
-              "UPDATE item_reminders SET delivery='stale' WHERE mail=? AND delivery IN ('waiting','wake_pending')"
-            )
-            .run(mail)
+          await this.host.store.stale(mail)
           continue
         }
-        const recipient = readRecipient?.()
+        const recipient = admitted && readRecipient?.()
         if (recipient?.id === event.botId && recipient.sessionId === event.binding.sessionId) {
-          await deliverItemReminder(db, mail, event, item, recipient, this.host.wake)
+          await deliverItemReminder(
+            db,
+            this.host.store,
+            mail,
+            event,
+            item,
+            recipient,
+            this.host.wake
+          )
         }
       } catch {
         console.warn('[bots] Item reminder delivery failed')
@@ -232,7 +206,7 @@ export class ItemReminders {
         this.delivering.delete(mail)
       }
     }
-    return this.retries.next(db, this.host.botId)
+    return this.retries.next(this.host.store, this.host.botId)
   }
 
   async capture(
@@ -252,11 +226,7 @@ export class ItemReminders {
       return
     }
     const mail = turn.mailIds[0]!
-    const row = db.db
-      .prepare(
-        "SELECT facts FROM item_reminders WHERE mail=? AND delivery IN ('mailed','wake_pending')"
-      )
-      .get(mail)
+    const row = await this.host.store.facts(mail)
     const message = db.inbox.getMessageById(mail)
     if (
       !row ||
@@ -278,15 +248,11 @@ export class ItemReminders {
       if (!messageId || !this.live(event) || db !== this.database()) {
         return
       }
-      db.db
-        .prepare(
-          'INSERT OR IGNORE INTO item_reply_receipts(mail,thread,turn,reply,message,hash) VALUES(?,?,?,?,?,?)'
-        )
-        .run(mail, externalId, turn.id, replyId, messageId, hash)
+      return this.host.store.receipt(mail, externalId, turn.id, replyId, messageId, hash)
     }
   }
 
-  readBack(
+  async readBack(
     botId: string,
     sessionId: string,
     target: ReplyTarget | null | undefined,
@@ -299,22 +265,17 @@ export class ItemReminders {
         target.bot?.kind === 'bot' &&
         target.bot.botId === botId
       ) {
-        verifyReadBackQuestions(
-          this.database(),
+        const db = this.database()
+        await verifyReadBackQuestions(
+          this.host.store,
           sessionId,
           target.key.externalId,
           result,
-          (event) => this.live(event)
+          (event) => db === this.database() && this.live(event)
         )
       }
     } catch {
       console.warn('[bots] Could not verify an Item question receipt')
     }
-  }
-
-  state(uid: string, event: number) {
-    return this.database()
-      .db.prepare('SELECT verification FROM item_reminders WHERE uid=? AND event=?')
-      .get(uid, event)?.verification
   }
 }

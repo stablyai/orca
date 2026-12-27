@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'esbuild'
 import { expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
-import { parsePluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
-import type { PluginEventContribution } from '../../../shared/plugins/contributions/plugin-event-contribution'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { parsePluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import type { PluginEventContribution } from '#shared/plugins/contributions/plugin-event-contribution'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { deliverPluginEvent } from '../../plugins/events/plugin-event-delivery'
 import type { ValidDiscoveredPlugin } from '../../plugins/discovery/plugin-discovery'
 import { startPluginWorker } from '../../plugins/workers/parent-process/plugin-host-process'
@@ -27,7 +27,8 @@ vi.mock('../../orca-profiles/profile-storage-paths', () => ({
 it('forwards committed bot and owner status records only to the scoped worker', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-item-event-'))
   profile.dir = dir
-  const mailbox = new OrchestrationDb(':memory:')
+  const file = join(dir, 'orchestration.db')
+  const mailbox = new OrchestrationDb(file)
   const db = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
   const workspaceId = folderWorkspaceKey('synthetic-folder')
   const actor = { kind: 'bot', botId: 'test-bot', chatId: 'synthetic-chat' } as const
@@ -202,6 +203,7 @@ it('forwards committed bot and owner status records only to the scoped worker', 
       botId: actor.botId,
       enabled: () => areHostBotsEnabled({ botsEnabled }),
       db: () => mailbox,
+      store: db.reminders(file),
       outbox: async () => items,
       resolve: host.threadOf,
       current: async (id: string, event: number) => {

@@ -1,8 +1,5 @@
 import { stageItemReminders } from './bot-item-reminder-outbox'
-import type {
-  BotItemCommitted,
-  ItemReminderScope
-} from '../../../shared/bots/items/bot-item-committed'
+import type { BotItemCommitted, ItemReminderScope } from '#shared/bots/items/bot-item-committed'
 import { itemCommitSignal } from './bot-item-commit-signal'
 // The item file's writes, one at a time: each one's transaction, the events it appends, and the waiting
 // asks it worked out, kept only once it committed.

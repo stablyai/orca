@@ -1,5 +1,5 @@
 import { DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS } from '../../runtime/orchestration/mailbox/structured-mail/structured-mail-start-retry'
-import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import type { ReminderRemote } from './bot-item-reminder-ops'
 
 // The host limits timer retries, not the lifetime of the durable reminder.
 export class ItemReminderRetries {
@@ -28,12 +28,8 @@ export class ItemReminderRetries {
     return true
   }
 
-  next(db: OrchestrationDb, bot: string) {
-    const rows = db.db
-      .prepare(
-        "SELECT mail,due FROM item_reminders WHERE bot=? AND verification='pending_verification' AND delivery IN ('waiting','wake_pending')"
-      )
-      .all(bot)
+  async next(store: ReminderRemote, bot: string) {
+    const rows = await store.pending(bot)
     const pending = new Set<string>()
     let next = Infinity
     for (const row of rows) {

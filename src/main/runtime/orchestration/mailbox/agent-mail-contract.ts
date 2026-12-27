@@ -130,7 +130,6 @@ export const AGENT_MAIL_API = [
   'isTerminalRunningSettledPromptAgent',
   'mailReadFrom',
   'notifyCommittedEscalation',
-  'wakeItemReminder',
   'notifyMessageArrived',
   'notifyPeerMailReturned',
   'orchestrationSenderNames',

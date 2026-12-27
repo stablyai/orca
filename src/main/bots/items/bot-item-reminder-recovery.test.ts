@@ -1,3 +1,6 @@
+import { inProcessWorker } from '../../worker-threads/in-process-worker.test-fixture'
+import { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
+import { closeBotsDbStores, handleBotsDbRequest } from '../db-worker/bots-db-worker-entry'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +12,9 @@ import { ItemReminders } from './bot-item-reminders'
 it('recovers only opted-in committed events after lost worker response and lost acknowledgement', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'item-reminder-'))
   const path = join(dir, 'items.sqlite')
-  const db = new OrchestrationDb(':memory:')
+  const file = join(dir, 'orchestration.db')
+  const db = new OrchestrationDb(file)
+  const worker = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
   const botId = 'test-bot'
   const sessionId = '55555555-5555-4555-8555-555555555555'
   const actor = { kind: 'bot', botId, chatId: sessionId } as const
@@ -64,6 +69,7 @@ it('recovers only opted-in committed events after lost worker response and lost 
     const host = {
       botId,
       db: () => db,
+      store: worker.reminders(file),
       resolve: () => binding,
       current: async (id: string) => store.get(id),
       recipient: async () => () => ({ id: botId, name: 'TestBot', sessionId }),
@@ -81,6 +87,14 @@ it('recovers only opted-in committed events after lost worker response and lost 
         }
       })
     }
+    await host.store.pending(botId)
+    db.db.exec(
+      "CREATE TRIGGER fail_record BEFORE INSERT ON item_reminders BEGIN SELECT RAISE(ABORT,'record failed'); END"
+    )
+    await expect(new ItemReminders(host).drain(1200010)).rejects.toThrow('record failed')
+    expect(store.pendingReminders(botId)).toHaveLength(1)
+    expect(wakes).toEqual([])
+    db.db.exec('DROP TRIGGER fail_record')
     await expect(new ItemReminders(host).drain(1200010)).rejects.toThrow('lost ack')
     expect(store.pendingReminders(botId)).toHaveLength(1)
     fail = false
@@ -133,6 +147,8 @@ it('recovers only opted-in committed events after lost worker response and lost 
     expect(db.db.prepare('SELECT id FROM messages').all()).toHaveLength(1)
   } finally {
     store.dispose()
+    worker.dispose()
+    closeBotsDbStores()
     db.close()
     await rm(dir, { recursive: true, force: true })
   }

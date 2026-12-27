@@ -218,7 +218,7 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   }
   const scoped = scopeCloudResponse(source, answer.value)
   if (verb === 'read' && scoped.ok && verifiedSessionId === sessionId) {
-    runtime.botItems?.reminders?.readBack(bot.id, sessionId, target, scoped.result)
+    await runtime.botItems?.reminders?.readBack(bot.id, sessionId, target, scoped.result)
   }
   if (verb === 'post' && !scheduled && scoped.ok) {
     // Before the bot's next command, so a reply right after it knows the answer is already posted.

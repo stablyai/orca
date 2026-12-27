@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
-import { slackPlaceOf } from '../../../shared/connectors/slack-mirror-state'
-import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { slackPlaceOf } from '#shared/connectors/slack-mirror-state'
+import type { ReminderRemote } from './bot-item-reminder-ops'
 import type { Reminder } from './bot-item-reminders'
 
 /** A posted ID alone cannot prove the body. Match the same message in an authorized thread read. */
-export function verifyReadBackQuestions(
-  db: OrchestrationDb,
+export async function verifyReadBackQuestions(
+  store: ReminderRemote,
   sessionId: string,
   externalId: string,
   result: Record<string, unknown>,
@@ -40,10 +40,7 @@ export function verifyReadBackQuestions(
       continue
     }
     const hash = createHash('sha256').update(message.text).digest('hex')
-    const row = db.db
-      .prepare(`SELECT r.mail,r.facts FROM item_reminders r JOIN item_reply_receipts p ON r.mail=p.mail
- WHERE p.thread=? AND p.message=? AND p.hash=? AND r.verification='pending_verification'`)
-      .get(externalId, id, hash)
+    const row = await store.match(externalId, id, hash)
     if (!row) {
       continue
     }
@@ -58,10 +55,6 @@ export function verifyReadBackQuestions(
     ) {
       continue
     }
-    db.db
-      .prepare(
-        "UPDATE item_reminders SET verification='covered',covered_by=? WHERE mail=? AND covered_by IS NULL"
-      )
-      .run(id, String(row.mail))
+    await store.cover(String(row.mail), id)
   }
 }

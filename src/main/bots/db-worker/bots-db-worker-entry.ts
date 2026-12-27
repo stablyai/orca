@@ -1,6 +1,9 @@
 // The bots DB worker: every bot SQLite store's SQL runs here, off the runtime's thread. One request
 // at a time (the client serializes them), each answered by one store call.
-import type { BotItemCommitted } from '../../../shared/bots/items/bot-item-committed'
+import SyncDatabase from '../../sqlite/sync-database'
+import { ItemReminderStore } from '../items/bot-item-reminder-store'
+import { REMINDER_OPS } from '../items/bot-item-reminder-ops'
+import type { BotItemCommitted } from '#shared/bots/items/bot-item-committed'
 import { parentPort } from 'node:worker_threads'
 import { BotItemError } from '../items/bot-item-error'
 import { callBotItemsOp, isBotItemsOp } from '../items/bot-items-ops'
@@ -94,9 +97,33 @@ function openWork(path: string): OpenStore {
   }
 }
 
+function openReminders(path: string): OpenStore {
+  const db = new SyncDatabase(path, { fileMustExist: true, timeout: 5000 })
+  try {
+    const store = new ItemReminderStore(db)
+    return {
+      call: (op, args) => {
+        const name = REMINDER_OPS.find((key) => key === op)
+        if (!name) {
+          return { found: false }
+        }
+        const method: (...args: never[]) => unknown = store[name]
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the typed reminder client submits these arguments.
+        return { found: true, value: method.apply(store, args as never[]) }
+      },
+      shrinkMemory: () => db.pragma('shrink_memory'),
+      dispose: () => db.close()
+    }
+  } catch (error) {
+    db.close()
+    throw error
+  }
+}
+
 /** Each store this worker hosts, by the name requests carry. */
 const STORES: Record<BotsDbStoreName, (path: string, slackIntentsEnabled?: boolean) => OpenStore> =
   {
+    reminders: openReminders,
     items: openItems,
     work: openWork
   }

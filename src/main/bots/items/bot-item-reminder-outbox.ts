@@ -1,9 +1,6 @@
 import { createHash } from 'node:crypto'
-import { botItemAskOf, botItemAskText } from '../../../shared/bots/items/bot-item-ask'
-import type {
-  BotItemCommitted,
-  ItemReminderScope
-} from '../../../shared/bots/items/bot-item-committed'
+import { botItemAskOf, botItemAskText } from '#shared/bots/items/bot-item-ask'
+import type { BotItemCommitted, ItemReminderScope } from '#shared/bots/items/bot-item-committed'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { eventRecordOf } from './bot-items-rows'
 
