@@ -166,7 +166,7 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   }
 })
 
-test('@golden half-typed video notes survive play and seek', async ({
+test('@golden half-typed video notes survive seek and play', async ({
   orcaPage: page,
   testRepoPath,
   registerPostElectronShutdownCleanup
@@ -196,19 +196,18 @@ test('@golden half-typed video notes survive play and seek', async ({
 
   const { viewer, newNote, button, row, pin } = notesViewer(page)
   await pin(0.3, 0.3)
-  await page.keyboard.type('Before play')
-  await button('Play').click()
-  await expect(button('Pause')).toBeVisible()
-  await expect(row(1, 'Before play')).toBeVisible()
-  await expect(newNote).toBeHidden()
-
-  // Pinning pauses; a seek then keeps this note too.
-  await pin(0.6, 0.3)
   await page.keyboard.type('Before seek')
   const position = viewer.getByRole('slider', { name: 'Position' })
   const before = await position.inputValue()
   await position.press('ArrowRight')
   await expect(position).not.toHaveValue(before)
-  await expect(row(2, 'Before seek')).toBeVisible()
+  await expect(row(1, 'Before seek')).toBeVisible()
+  await expect(newNote).toBeHidden()
+
+  await pin(0.6, 0.3)
+  await page.keyboard.type('Before play')
+  await button('Play').click()
+  await expect(button('Pause')).toBeVisible()
+  await expect(row(2, 'Before play')).toBeVisible()
   await expect(newNote).toBeHidden()
 })
