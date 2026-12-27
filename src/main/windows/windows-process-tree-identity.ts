@@ -155,8 +155,9 @@ export function createWindowsProcessTreeJudge(input: {
     if (!extra && input.job?.wasTerminated() === true) {
       expansionLost = true
     }
-    const deadline =
-      extra && input.exited() ? performance.now() + WINDOWS_CLOSE_SNAPSHOT_MS : undefined
+    const deadline = extra
+      ? performance.now() + (input.exited() ? WINDOWS_CLOSE_SNAPSHOT_MS : input.forcedExitMs)
+      : undefined
     const readRows = () =>
       deadline === undefined
         ? readIdentityTable()

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import type { ChildProcess } from 'node:child_process'
 import * as ProcessHost from '@orca/process-host'
+import * as processTable from '../../../windows/windows-process-table'
 import { prepareCodexSessionDelete } from '../../../codex/structured/session-lifecycle/codex-structured-session-close'
 import type { CodexSession } from '../../../codex/structured/session-lifecycle/codex-structured-session-state'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -313,6 +314,26 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
       await host.dispose()
     }
   )
+
+  it('keeps a successful forced Codex close when the process table hangs after the kill', async () => {
+    const { host, relayId } = await spawnRelay('codex-app-server')
+    let killedAt = 0
+    let elapsed = 0
+    osBoundary.taskkill = () => {
+      killedAt = performance.now()
+      vi.spyOn(processTable, 'readWindowsProcessIdentityTableFresh').mockReturnValue(
+        new Promise(() => {})
+      )
+      return true
+    }
+    osBoundary.onTerminateJob = () => {
+      elapsed = performance.now() - killedAt
+    }
+    expect(await forceClose(host, relayId)).toBe(true)
+    expect(elapsed).toBeGreaterThanOrEqual(1_000)
+    expect(elapsed).toBeLessThan(1_200)
+    await host.dispose()
+  })
 
   it.each(['voluntary', 'forced', 'verified fallback'])(
     'ends the job on %s Codex close even when an escaped command resists termination',
