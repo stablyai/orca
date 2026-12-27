@@ -50,6 +50,8 @@ export async function silentAnswerNotice(
   if (!endsWithoutWords(outcome)) {
     return null
   }
+  // Unread, the state would look like no silent post: the end waits for a retry instead.
+  await p.stateStore.load()
   const handedOnKey = answerKeyOf(first, HANDED_ON)
   const silentPost = (key: string) =>
     p.stateStore.getAnswerProgress(p.telegramBotId, key)?.silentMessageId ?? 0

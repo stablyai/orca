@@ -529,6 +529,22 @@ it('rings for a post whose notice could not be remembered, or whose request was 
   })
   expect(unreadable.posts()).toEqual([['Here is the answer', 'rings']])
 
+  const lockedAtEnd = await telegramChat()
+  await lockedAtEnd.run(async ({ asks, interim }) => {
+    asks(9)
+    await interim('Here is the answer', { provenRequest: requestOf(9) })
+  })
+  await lockedAtEnd.run(async ({ turnEnds, drain, stateStore }) => {
+    const load = stateStore.load.bind(stateStore)
+    stateStore.load = async () => {
+      throw new Error('locked')
+    }
+    await turnEnds(9, 'NO_REPLY')
+    await drain()
+    stateStore.load = load
+  })
+  expect(lockedAtEnd.posts().slice(1)).toEqual([[NOTICE, 'rings', quoting(expect.any(Number))]])
+
   const restarted = await telegramChat()
   restarted.fake.injectNextError(TOKEN, 'sendMessage', SERVER_ERROR)
   await restarted.run(async ({ asks, interim, turnEnds, journal }) => {
