@@ -136,15 +136,13 @@ function registerWslMoveDriverHandlers(
       if (refused || !parsed || !driverDeps) {
         return refused ?? invalidRequest()
       }
+      const preview = await runTrackedWslMovePreview(parsed.distro, 'user', () =>
+        previewWslMove(driverDeps(), parsed)
+      )
+      currentWslMoveOrchestrator()?.userPreviewed(parsed.distro, preview)
       return offerReplacedDistro(
         parsed.distro,
-        notingLeftBehind(
-          parsed.distro,
-          await runTrackedWslMovePreview(parsed.distro, 'user', () =>
-            previewWslMove(driverDeps(), parsed)
-          ),
-          wholeDistro(parsed)
-        )
+        notingLeftBehind(parsed.distro, preview, wholeDistro(parsed))
       )
     }
   )
