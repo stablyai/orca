@@ -10624,7 +10624,6 @@
         "useDaemonActions": {
           "01af244097": "Abbrechen",
           "1bbea41a77": "Alle Terminalsitzungen beenden?",
-          "01d6b7c64e": "Offene Terminals und Agenten werden neu gestartet. Terminals auf Remote-Hosts sind nicht betroffen.",
           "922548bc66": "Terminaldienst neu starten?",
           "0e9da1b98e": "Daemon neu gestartet.",
           "71a8d342b0": "Nicht vorhandene Terminal-Tabs: {{value0}}/{{value1}}. Fehlgeschlagene Schließversuche: {{value2}}. Angenommene Anfragen zum gezielten Beenden von PTYs: {{value3}}; fehlgeschlagen: {{value4}}.",

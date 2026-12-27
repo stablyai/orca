@@ -10624,7 +10624,6 @@
         "useDaemonActions": {
           "01af244097": "İptal",
           "1bbea41a77": "Tüm terminal oturumları sonlandırılsın mı?",
-          "01d6b7c64e": "Açık terminaller ve ajanlar yeniden başlatılacak. Uzak ana makinelerdeki terminaller etkilenmez.",
           "922548bc66": "Terminal hizmeti yeniden başlatılsın mı?",
           "0e9da1b98e": "Daemon yeniden başlatıldı.",
           "71a8d342b0": "Eksik terminal sekmeleri: {{value0}}/{{value1}}. Başarısız kapatma denemeleri: {{value2}}. Kabul edilen kesin PTY kapatma istekleri: {{value3}}; başarısız: {{value4}}.",
