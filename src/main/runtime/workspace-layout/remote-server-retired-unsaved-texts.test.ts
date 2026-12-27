@@ -117,7 +117,7 @@ function sessionHandlers(): Map<string, (...args: never[]) => unknown> {
       parts: { sessionSnapshots: { setWorkspaceSession: write, patchWorkspaceSession: write } }
     } as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime parts a window's save reaches.
-    { remoteServerLayouts: layouts } as never,
+    { parts: { layout: { remoteServerLayouts: layouts } } } as never,
     { handle: (name, handler) => void handlers.set(name, handler) }
   )
   return handlers
