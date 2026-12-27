@@ -68,11 +68,11 @@ const endInOrder = async (o, all) => {
   }
   throw new Error(`no restart: ${j(said)}`)
 }
-/** The same wait through the visible buttons, with the launch delayed by 30 s. */
+/** The same wait through the visible buttons, with the launch delayed by 45 s. */
 const restartDialog = async (o) => {
   await o.quit()
   const old = L.procs().find((x) => x.pid === o.records()[0]?.pid)?.pid
-  process.env.ORCA_E2E_DAEMON_INIT_DELAY_MS = '30000'
+  process.env.ORCA_E2E_DAEMON_INIT_DELAY_MS = '45000'
   await o.open()
   delete process.env.ORCA_E2E_DAEMON_INIT_DELAY_MS
   const p = o.page
@@ -106,9 +106,28 @@ const restartDialog = async (o) => {
       await p.evaluate(() => (document.body.style.opacity = '')).catch(() => {})
     }
   }
-  await p.keyboard.press('Control+,')
+  o.picture = picture
   const side = p.locator('[data-settings-sidebar]')
-  await side.waitFor()
+  const item = p.getByRole('menuitem', { name: /^Settings/ }).first()
+  await until(
+    'the settings page',
+    async () => {
+      if (!(await side.isVisible()) && !(await item.isVisible())) {
+        await p
+          .getByRole('button', { name: /^(Settings|Account)$/ })
+          .first()
+          .click()
+        await sleep(500)
+      }
+      if (await item.isVisible()) {
+        await item.click()
+        await sleep(500)
+      }
+      return side.isVisible()
+    },
+    15000,
+    300
+  )
   await side
     .getByRole('button', { name: /^Terminal/ })
     .first()
@@ -119,6 +138,19 @@ const restartDialog = async (o) => {
   const box = p.getByRole('dialog')
   await box.getByRole('button', { name: 'Restart', exact: true }).click()
   const clicked = Date.now()
+  if (o.published) {
+    await box.getByText(/Couldn.t restart the terminal service/).waitFor()
+    const failedAfterMs = Date.now() - clicked
+    await picture('failed')
+    const answer = await box.innerText()
+    need(Date.now() - o.openedAt < 45000, 'void: the launch had ended')
+    return {
+      version: L.appVersion(),
+      clickedAfterOpenMs: clicked - o.openedAt,
+      failedAfterMs,
+      answer
+    }
+  }
   const busy = box.getByRole('button', { name: 'Restarting…' })
   await busy.waitFor()
   await sleep(3000)
@@ -131,10 +163,10 @@ const restartDialog = async (o) => {
     stillWaitingMs: Date.now() - clicked,
     waiting: await box.innerText()
   }
-  need(out.clickedAfterOpenMs < 27000 && (await busy.isVisible()), `void: ${j(out)}`)
+  need(out.clickedAfterOpenMs < 38000 && (await busy.isVisible()), `void: ${j(out)}`)
   await busy.waitFor({ state: 'hidden', timeout: 60000 })
   out.answeredAfterOpenMs = Date.now() - o.openedAt
-  need(out.answeredAfterOpenMs > 30000, `answered before the launch ended ${j(out)}`)
+  need(out.answeredAfterOpenMs > 45000, `answered before the launch ended ${j(out)}`)
   await sleep(500)
   await picture('answer')
   out.answer = (await box.count()) ? await box.innerText() : 'closed'
@@ -358,12 +390,20 @@ const cases = {
       return out
     }
     need(out.delayed.first !== 'failed' && out.delayed.afterOpenMs > 12000, j(out))
-    out.dialog = await restartDialog(o).catch(async (e) => {
-      const page = await o.page.locator('body').ariaSnapshot({ timeout: 5000 }).catch(String)
-      say('page', j({ before: out, page }, 3000))
+    return out
+  },
+  /** The restart dialog during the start-up launch: the release shows the error, the fix waits. */
+  async dialog(o) {
+    const { d } = await live(o, true, o.kind)
+    const version = L.appVersion()
+    need(
+      d.version === version && version === (o.published ? '1.4.324' : '1.4.325'),
+      `void: ${version} ${d.version}`
+    )
+    return restartDialog(o).catch(async (e) => {
+      await o.picture?.('stopped-here').catch(() => {})
       throw e
     })
-    return out
   },
   /** Is the first restart refused right after a start on the published build too? */
   async restart324(o) {
@@ -447,7 +487,9 @@ const PUBLISHED = [
   'empty324bun',
   'empty324node',
   'early324bun',
-  'early324node'
+  'early324node',
+  'dialog324bun',
+  'dialog324node'
 ]
 for (const name of names) {
   const control = name === 'control',
@@ -456,9 +498,11 @@ for (const name of names) {
     ? 'hostlife'
     : name.startsWith('empty')
       ? 'restartempty'
-      : name.startsWith('early')
-        ? 'earlyrestart'
-        : name.replace(/^(restart324)(bun|node)$|^(update)\d+$/, '$1$3')
+      : name.startsWith('dialog')
+        ? 'dialog'
+        : name.startsWith('early')
+          ? 'earlyrestart'
+          : name.replace(/^(restart324)(bun|node)$|^(update)\d+$/, '$1$3')
   const kind = name.endsWith('node') ? 'node' : 'bun'
   for (let round = 1; round <= (control ? 1 : 3); round++) {
     if (published) {
@@ -492,7 +536,7 @@ for (const name of names) {
         say('restart error', j(why.slice(i, i + 9), 2500))
       }
     })
-    if (/^(update|switch|restart|empty|early)/.test(name)) {
+    if (/^(update|switch|restart|empty|early|dialog)/.test(name)) {
       const out = join('C:\\wd3\\out', `${name}-${round}`)
       fs.mkdirSync(out, { recursive: true })
       fs.writeFileSync(join(out, 'app.log'), o.log)
