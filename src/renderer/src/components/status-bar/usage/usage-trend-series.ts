@@ -1,33 +1,32 @@
 import type { UsageWindowTrend } from '../../../../../shared/agent-usage/display/usage-trend'
 
-// Single-hue shades of Orca's theme chart blue, ordered with index 0 strongest (active account)
-// and >=3:1 graphical contrast in both light and dark themes; the near-white dark shade is last so
-// it rarely sits next to the white pooled line.
+// Five fixed hues, 3:1 or better on Orca's light and dark surfaces and away from the green, yellow and
+// red of usage states; index 0 is the active account.
 export const USAGE_ACCOUNT_CHART_STROKE = [
-  'stroke-blue-600 dark:stroke-blue-500',
-  'stroke-blue-500 dark:stroke-blue-400',
-  'stroke-blue-900 dark:stroke-blue-600',
-  'stroke-blue-700 dark:stroke-blue-300',
-  'stroke-blue-950 dark:stroke-blue-200'
+  'stroke-blue-500',
+  'stroke-pink-500 dark:stroke-pink-400',
+  'stroke-teal-800 dark:stroke-teal-600',
+  'stroke-orange-800 dark:stroke-amber-600',
+  'stroke-purple-700 dark:stroke-purple-300'
 ] as const
 
 export const USAGE_ACCOUNT_CHART_DOT = [
-  'bg-blue-600 dark:bg-blue-500',
-  'bg-blue-500 dark:bg-blue-400',
-  'bg-blue-900 dark:bg-blue-600',
-  'bg-blue-700 dark:bg-blue-300',
-  'bg-blue-950 dark:bg-blue-200'
+  'bg-blue-500',
+  'bg-pink-500 dark:bg-pink-400',
+  'bg-teal-800 dark:bg-teal-600',
+  'bg-orange-800 dark:bg-amber-600',
+  'bg-purple-700 dark:bg-purple-300'
 ] as const
 
 export const USAGE_ACCOUNT_CHART_FILL = [
-  'fill-blue-600 dark:fill-blue-500',
-  'fill-blue-500 dark:fill-blue-400',
-  'fill-blue-900 dark:fill-blue-600',
-  'fill-blue-700 dark:fill-blue-300',
-  'fill-blue-950 dark:fill-blue-200'
+  'fill-blue-500',
+  'fill-pink-500 dark:fill-pink-400',
+  'fill-teal-800 dark:fill-teal-600',
+  'fill-orange-800 dark:fill-amber-600',
+  'fill-purple-700 dark:fill-purple-300'
 ] as const
 
-/** Put the active/selected account first so it always receives shade 0 (strongest). */
+/** Put the active/selected account first so it always receives color 0. */
 export function buildAccountColorOrder(
   accounts: readonly { id: string; active?: boolean }[]
 ): string[] {

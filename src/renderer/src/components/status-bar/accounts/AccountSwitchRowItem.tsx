@@ -136,7 +136,9 @@ export function AccountSwitchRowItem({
           {inUsageList ? (
             children
           ) : children ? (
-            <div className="pointer-events-auto @container/usage w-1/2 max-w-48 shrink-0 text-xs">{children}</div>
+            <div className="pointer-events-auto @container/usage w-1/2 max-w-48 shrink-0 text-xs">
+              {children}
+            </div>
           ) : null}
         </div>
       </DropdownMenuItem>

@@ -129,11 +129,7 @@ function UsageDetails({
     handleOpenProviderAccounts(provider)
   }
   return (
-    <RecoverableRenderErrorBoundary
-      boundaryId="status-bar.usage-details"
-      surface="overlay"
-      compact
-    >
+    <RecoverableRenderErrorBoundary boundaryId="status-bar.usage-details" surface="overlay" compact>
       <UsageDetailsDialog.WithFallback
         recoveryEnabled={false}
         fallback={null}

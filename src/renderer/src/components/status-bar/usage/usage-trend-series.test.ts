@@ -249,7 +249,7 @@ describe('findRingSegmentAtPoint', () => {
 })
 
 describe('buildAccountColorOrder', () => {
-  it('assigns shade 0 (strongest) to the active account even when inactive accounts appear earlier', () => {
+  it('assigns color 0 to the active account even when inactive accounts appear earlier', () => {
     expect(
       buildAccountColorOrder([
         { id: 'delta', active: false },
