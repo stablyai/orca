@@ -18,6 +18,7 @@ import type {
   LinkedSkills
 } from '../../native-chat/native-chat-skill-roots'
 import { syncSkillLinks } from './bot-skill-links'
+import type { OfflineSkillProject } from './bot-offline-skills-note'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { retireAtRestCommandContext } from '../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
@@ -37,7 +38,7 @@ export type ScannedSkill = LinkedProjectSkill & { folder: string }
 type ScannedProject = { skillsDir: string; skills: ScannedSkill[] }
 
 /** A file's text, up to the cap; null when it can't be read. */
-async function readCapped(path: string, onUnreadable?: () => void): Promise<string | null> {
+export async function readCapped(path: string, onUnreadable?: () => void): Promise<string | null> {
   try {
     const file = await open(path, 'r')
     try {
@@ -186,18 +187,25 @@ export function assertLinkedSkillsRead(unread: readonly string[]): void {
 }
 
 /** These linked projects on this host that have skills, scanned in place; `unread` ones wait for
- *  their distro. An offline bridge project never waits: it has no skills to load any more. */
+ *  their distro. An `offline` bridge project never waits: it has no skills to load any more. */
 async function scanLinkedProjects(
   ids: readonly string[],
   repos: readonly Repo[],
   disabledSkills?: ReadonlySet<string>
-): Promise<{ projects: { repo: Repo; skills: ScannedSkill[] }[]; unread: string[] }> {
+): Promise<{
+  projects: { repo: Repo; skills: ScannedSkill[] }[]
+  unread: string[]
+  offline: OfflineSkillProject[]
+}> {
   const unread: string[] = []
+  const offline: OfflineSkillProject[] = []
   const scanned = await Promise.all(
     localSkillProjects(ids, repos).map(async (repo) => {
       const blocked = await blockedWslDistroForPath(repo.path)
       if (blocked) {
-        if (blocked.state !== 'offline') {
+        if (blocked.state === 'offline') {
+          offline.push({ id: repo.id, name: repo.displayName, drive: blocked.drive === true })
+        } else {
           unread.push(repo.id)
         }
         return []
@@ -213,7 +221,7 @@ async function scanLinkedProjects(
       return skills.length > 0 ? [{ repo, skills }] : []
     })
   )
-  return { projects: scanned.flat(), unread }
+  return { projects: scanned.flat(), unread, offline }
 }
 
 /** These linked projects' skills, read in place for a running chat's list; no folder is touched.
@@ -243,7 +251,11 @@ export async function linkedSkillProjects(
   repos: readonly Repo[],
   folder: string,
   disabledSkills?: ReadonlySet<string>
-): Promise<{ linked: LinkedSkills; unread: readonly string[] }> {
+): Promise<{
+  linked: LinkedSkills
+  unread: readonly string[]
+  offline: readonly OfflineSkillProject[]
+}> {
   // Rejects when the folder can't be brought up to date, so no caller takes a partial list.
   const scanned = await serialized(folder, async () => {
     const read = await scanLinkedProjects(bot.skillProjects ?? [], repos, disabledSkills)
@@ -265,7 +277,7 @@ export async function linkedSkillProjects(
       skills: skills.map(({ folder: _folder, ...skill }) => skill)
     }))
   }
-  return { linked, unread: scanned.unread }
+  return { linked, unread: scanned.unread, offline: scanned.offline }
 }
 
 /** The bot's links changed: its open chats load the skills before their next turn, and its resting

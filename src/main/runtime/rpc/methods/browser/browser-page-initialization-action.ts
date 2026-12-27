@@ -1,4 +1,4 @@
-import { BrowserPageInitializationActionParams } from '../../../../../shared/browser/client-hosting/browser-page-initialization-action'
+import { BrowserPageInitializationActionParams } from '#shared/browser/client-hosting/browser-page-initialization-action'
 import { projectSessionTabsForClient } from '../session-tabs/session-tabs-client-projection'
 import { defineMethod } from '../../core'
 

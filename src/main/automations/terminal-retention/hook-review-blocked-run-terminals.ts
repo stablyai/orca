@@ -11,7 +11,7 @@ import {
   type AutomationRunTerminalHost
 } from '../observation/runtime-terminal-run-observer'
 
-type HookReviewTerminalHost = Pick<AutomationRunTerminalHost, 'waitForTerminal'> &
+type HookReviewTerminalHost = Pick<AutomationRunTerminalHost, 'parts'> &
   RunOwnHandleRuntime & {
     readTerminalClientUse(ptyId: string): 'used' | 'unused' | 'unknown'
     parts: { tabClose: Pick<SessionTabClosingPart, 'closeTerminal'> }
@@ -22,7 +22,10 @@ async function isStillOnHookReview(
   handle: string
 ): Promise<boolean> {
   try {
-    const wait = await runtime.waitForTerminal(handle, { condition: 'tui-idle', timeoutMs: 250 })
+    const wait = await runtime.parts.input.waitForTerminal(handle, {
+      condition: 'tui-idle',
+      timeoutMs: 250
+    })
     return wait.blockedReason === 'agent-hooks-review-prompt'
   } catch {
     return false

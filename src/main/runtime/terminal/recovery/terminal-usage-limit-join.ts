@@ -275,16 +275,27 @@ export async function continueLimitedTerminal(
   if (agy && !ackFollow()) {
     return UNMOVED
   }
+  const moved = switched.value && !('reasons' in switched.value) ? switched.value : undefined
+  const hop = moved?.hop ?? 0
   const outcome = await moveLimitedTerminalPane({
     ...args,
     mover: deps.paneMover(),
     originalCut,
+    hop,
     originalId
   })
   // A pin set while the move waited stops it too, so its pane says why like one pinned before.
   if (outcome.outcome === 'unmoved' && workspaceRunsOwnAccount(adapter.provider, pane.pty)) {
     return pinnedPaneOutcome(adapter, pinnedLimit, { account, turnEndedAt, now: deps.now() })
   }
-  trackTerminalSwitchContinued(adapter.provider, switched.value, outcome, deps.now() - turnEndedAt)
+  if (moved || outcome.outcome === 'moved') {
+    trackTerminalSwitchContinued(
+      adapter.provider,
+      hop,
+      outcome.outcome === 'moved' && outcome.continued,
+      outcome.outcome === 'unmoved' ? outcome.reason : undefined,
+      deps.now() - turnEndedAt
+    )
+  }
   return outcome
 }

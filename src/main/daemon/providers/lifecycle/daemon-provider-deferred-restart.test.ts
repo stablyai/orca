@@ -33,6 +33,10 @@ import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provid
 import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-deferred-preview'
 import { DaemonServer } from '../../server/daemon-server'
 import { createRecordingMockSubprocess } from '../testing/daemon-pty-adapter-harness.test-fixture'
+import { createDaemonRestartHandler } from '../../../ipc/pty/ipc/daemon-restart-confirmation'
+import { registerDaemonManagementHandlers } from '../../../ipc/pty/ipc/pty-management'
+import { withManualRetry } from '../../../startup/pty-startup/desktop-daemon-retry'
+import { createLocalPtyStartupPromises } from '../../../ipc/pty/provider/local-startup-promises'
 import { initDaemonPtyProvider } from './daemon-provider-init'
 import { cleanupCurrentProtocolRelayDaemon } from './daemon-provider-deferred-restart'
 import { restartDaemon } from './daemon-provider-restart'
@@ -42,7 +46,8 @@ import {
   getDaemonProvider,
   listLiveDaemonPtyIds,
   registerDeferredDaemonProviderInitializer,
-  shutdownDaemon
+  shutdownDaemon,
+  waitForDrainingDaemonInits
 } from './daemon-provider-state'
 
 it('preserves a live PID record when another cleanup briefly holds it', async () => {
@@ -309,6 +314,106 @@ it('requires confirmation when a restart joins startup after a live session impo
       adopted: result.adopted
     })
   } finally {
+    launch.mockRestore()
+    await shutdownDaemon()
+    setLocalPtyProvider(fallback)
+    await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})
+
+it.each(['failed', 'timed out'])(
+  'restarts into a daemon after the startup launch %s, and survives a second failure',
+  async (startup) => {
+    const fallback = getLocalPtyProvider()
+    const servers: DaemonServer[] = []
+    const held = Promise.withResolvers<void>()
+    let failing = true
+    let launches = 0
+    using _launch = vi
+      .spyOn(launcher, 'createOutOfProcessLauncher')
+      .mockImplementation(() => async ({ launchNonce }) => {
+        launches += 1
+        if (failing) {
+          await held.promise
+          throw new Error('daemon did not start')
+        }
+        await serveDaemon(servers, PROTOCOL_VERSION, launchNonce!)
+        return { launchNonce, shutdown: () => servers.at(-1)!.shutdown() }
+      })
+    let listSessions = async (): Promise<unknown> => null
+    registerDaemonManagementHandlers({
+      handle: (channel, handler: (...args: never[]) => unknown) => {
+        if (channel === 'pty:management:listSessions') {
+          listSessions = async () => Reflect.apply(handler, undefined, [])
+        }
+      }
+    })
+    const abort = new AbortController()
+    const start = withManualRetry(
+      (ctx) => initDaemonPtyProvider(ctx.signal, ctx),
+      (signal) => initDaemonPtyProvider(signal)
+    )(abort.signal)
+    const startFailed = expect(start).rejects.toThrow('daemon did not start')
+    try {
+      await vi.waitFor(() => expect(launches).toBe(1))
+      if (startup === 'timed out') {
+        abort.abort()
+        expect(await listSessions()).toMatchObject({ degraded: true })
+        // The late launch still holds the endpoint, so a retry must wait for it.
+        expect(await waitForDrainingDaemonInits(1)).toBe(false)
+      }
+      held.resolve()
+      await startFailed
+      await expect(restartDaemon()).rejects.toThrow('daemon did not start')
+      expect(await listSessions()).toMatchObject({ degraded: true })
+      // New terminals open in the app at once instead of waiting for another launch.
+      expect(createLocalPtyStartupPromises().getLocalPtyStartupPromise()).toBeUndefined()
+
+      failing = false
+      await expect(restartDaemon()).resolves.toMatchObject({ status: 'restarted' })
+      expect(await listSessions()).toMatchObject({ degraded: false })
+      expect(getLocalPtyProvider()).toBe(getDaemonProvider())
+    } finally {
+      held.resolve()
+      await shutdownDaemon()
+      setLocalPtyProvider(fallback)
+      await Promise.all(servers.map((server) => server.shutdown()))
+    }
+  }
+)
+
+it('answers a restart asked for during the startup launch once that launch ended', async () => {
+  const fallback = getLocalPtyProvider()
+  const servers: DaemonServer[] = []
+  const reached = Promise.withResolvers<void>()
+  const gate = Promise.withResolvers<void>()
+  const launch = vi
+    .spyOn(launcher, 'createOutOfProcessLauncher')
+    .mockImplementation(() => async ({ launchNonce }) => {
+      reached.resolve()
+      await gate.promise
+      await serveDaemon(servers, PROTOCOL_VERSION, launchNonce!)
+      return { launchNonce, inheritedSessions: true, shutdown: () => servers.at(-1)!.shutdown() }
+    })
+  const failed = { success: false, reason: 'failed' }
+  using _errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    await expect(createDaemonRestartHandler(async () => {})(null)).resolves.toEqual(failed)
+
+    const startup = initDaemonPtyProvider()
+    await reached.promise
+    const settled = Promise.withResolvers<void>()
+    const restart = createDaemonRestartHandler(() => settled.promise)
+    const first = restart(null)
+    gate.resolve()
+    await startup
+    const second = restart(null)
+    settled.resolve()
+    const answer = await first
+    expect(answer).toMatchObject({ reason: 'confirmation-required' })
+    expect(await second).toBe(answer)
+  } finally {
+    gate.resolve()
     launch.mockRestore()
     await shutdownDaemon()
     setLocalPtyProvider(fallback)

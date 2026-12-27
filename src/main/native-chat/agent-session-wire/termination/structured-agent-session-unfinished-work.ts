@@ -6,8 +6,8 @@ import { providerTimelineExecutionItems } from '../../agent-session-timeline/pro
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { requiresTerminalSettlement } from '../../agent-session-journal/item-lifecycle/journal-terminal-settlement'
 
 import {
@@ -16,7 +16,7 @@ import {
 } from './structured-agent-session-stale-turn-verdict'
 import type { UnopenedSendJournal } from '../delivery/structured-agent-session-unopened-send-withdrawal'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 
 export type DeadGenerationJournal = UnopenedSendJournal & {
   handoverJournal?: AgentSessionJournal
