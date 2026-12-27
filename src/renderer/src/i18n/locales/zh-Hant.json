@@ -16378,7 +16378,11 @@
           "updateArrow": "→ {{version}}",
           "sharedLinks_other": "已分享 · {{count}} 個連結",
           "updatesCount_one": "有 {{count}} 項可用更新",
-          "sharedLinks_one": "已分享 · {{count}} 個連結"
+          "sharedLinks_one": "已分享 · {{count}} 個連結",
+          "wslProjectsMoved": "部分 WSL 專案只能用此伺服器上的 Orca 應用程式開啟",
+          "wslProjectsMovedHelp": "該電腦上的 Orca 應用程式已將部分專案移至 WSL 主機，orca serve 無法開啟這些專案。若要使用這些專案，請在該電腦上停止 orca serve，然後開啟 Orca 應用程式。",
+          "wslProjectsNeedApp": "此伺服器的 WSL 專案需要使用 Orca 應用程式",
+          "wslProjectsNeedAppHelp": "此伺服器有位於 WSL 發行版中的專案。WSL 主機只能在 Orca 應用程式中執行，因此若要使用這些專案，請改用該電腦上的 Orca 應用程式作為伺服器，而不要使用 orca serve。"
         },
         "sshBulkRemove": {
           "removedCount": "已移除 {{count}} 台",
