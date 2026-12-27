@@ -5797,6 +5797,7 @@
       "agentCouldNotStart": "無法啟動 {{label}}。請在「設定」中檢查代理程式的命令，然後再試一次。",
       "agentFailedToStart": "{{label}} 啟動失敗。請在「設定」中檢查代理程式的命令，然後再試一次。",
       "agentReportedError": "{{label}} 回報錯誤。",
+      "agentAnswerLost": "{{label}} 可能已收到請求，但其回應未送達。你可以再試一次。",
       "antigravityInvalidEvents": "Antigravity 傳回無效的 JSON 事件。",
       "antigravityInvalidResult": "Antigravity 傳回無效的結果。",
       "antigravityNoFinalResult": "Antigravity 未傳回最終結果。",

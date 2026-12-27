@@ -5884,6 +5884,7 @@
       "cliFailed": "{{label}} の CLI コマンドがコード {{exitCode}} で失敗しました。",
       "cliFailedWithDetail": "{{label}} の CLI コマンドがコード {{exitCode}} で失敗しました：{{detail}}",
       "agentReportedError": "{{label}} がエラーを報告しました。",
+      "agentAnswerLost": "{{label}} はリクエストを受け取った可能性がありますが、応答が届きませんでした。もう一度お試しください。",
       "emptyCommitMessage": "{{label}} が空のメッセージを返しました。",
       "emptyCommitMessageWithDetail": "{{label}} が空のメッセージを返しました。CLI 出力: {{detail}}",
       "emptyPullRequestDetails": "{{label}} が返した詳細は空でした。",

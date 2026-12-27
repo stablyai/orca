@@ -6116,6 +6116,7 @@
       "cliFailed": "Команда CLI {{label}} завершилась с ошибкой и кодом {{exitCode}}.",
       "cliFailedWithDetail": "Команда CLI {{label}} завершилась с ошибкой и кодом {{exitCode}}: {{detail}}",
       "agentReportedError": "{{label}} сообщил об ошибке.",
+      "agentAnswerLost": "{{label}}, возможно, получил запрос, но ответ не пришёл. Вы можете повторить попытку.",
       "emptyCommitMessage": "{{label}} вернул пустое сообщение.",
       "emptyCommitMessageWithDetail": "{{label}} вернул пустое сообщение. Вывод CLI: {{detail}}",
       "emptyPullRequestDetails": "{{label}} не вернул никаких сведений.",

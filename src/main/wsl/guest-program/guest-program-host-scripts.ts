@@ -129,7 +129,7 @@ export function guestClaimedTaskScript(options: {
   ].join('; ')
 }
 
-export const GUEST_RUN_NEVER_BEGAN = 0
+export const GUEST_RUN_NEVER_BEGAN = 4
 export const GUEST_RUN_ENDED = 3
 
 /** Ends the run of `token`, or keeps one that has not started yet from starting. Any other exit code proves nothing. */

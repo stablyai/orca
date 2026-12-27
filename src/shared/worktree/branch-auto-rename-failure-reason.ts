@@ -64,6 +64,7 @@ const AGENT_FAILED_CODES = [
   'cliTerminatedWithDetail',
   'cliTerminated',
   'agentReportedError',
+  'agentAnswerLost',
   'agentCouldNotStart',
   'agentFailedToStart',
   'outputTooLarge'

@@ -124,7 +124,7 @@ describe.skipIf(process.platform !== 'linux')('claim of a history run', () => {
 
   it('keeps a run that starts after its end from doing anything', async () => {
     const run = historyRun('touch ran')
-    expect(run.end()).toBe(0)
+    expect(run.end()).toBe(4)
     const code = await new Promise((resolve) => run.start().once('close', resolve))
     expect(code).toBe(71)
     expect(run.ran()).toBe(false)
@@ -132,7 +132,7 @@ describe.skipIf(process.platform !== 'linux')('claim of a history run', () => {
 
   it.each([
     ['began', 'ln -s 1 "$ORCA_GUEST_RUN_CLAIM.began"; ', 3],
-    ['never began', '', 0]
+    ['never began', '', 4]
   ])('ends a run whose own code %s', async (_case, mark, status) => {
     const child = historyRun(`${mark}echo up; while :; do sleep 0.05; done`)
     const started = child.start()

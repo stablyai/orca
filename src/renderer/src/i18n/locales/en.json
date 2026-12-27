@@ -27802,6 +27802,7 @@
         "cliFailed": "{{label}} CLI command failed with code {{exitCode}}.",
         "cliFailedWithDetail": "{{label}} CLI command failed with code {{exitCode}}: {{detail}}",
         "agentReportedError": "{{label}} reported an error.",
+        "agentAnswerLost": "{{label}} may have received the request, but its answer did not arrive. You can try again.",
         "emptyCommitMessage": "{{label}} returned an empty message.",
         "emptyCommitMessageWithDetail": "{{label}} returned an empty message. CLI output: {{detail}}",
         "emptyPullRequestDetails": "{{label}} returned an empty details.",

@@ -91,6 +91,12 @@ export const TEXT_GENERATION_ERROR_COPY: Record<
       TEXT_GENERATION_FAILURE_COPY.agentReportedError,
       values
     ),
+  agentAnswerLost: (values) =>
+    translate(
+      'sourceControl.textGeneration.errors.agentAnswerLost',
+      TEXT_GENERATION_FAILURE_COPY.agentAnswerLost,
+      values
+    ),
   emptyCommitMessage: (values) =>
     translate(
       'sourceControl.textGeneration.errors.emptyCommitMessage',

@@ -49,6 +49,9 @@ export type OpenCodeWslTextTask = {
   timeoutMs: number
 }
 
+/** The model may have the request, so only the user may ask again. */
+export class OpenCodeTextTaskAnswerLostError extends Error {}
+
 export type OpenCodeWslGuestRuntime = { node: string; helper: string }
 
 export type OpenCodeWslTextTaskDeps = {
@@ -189,7 +192,11 @@ function startTextTask(distro: string): Promise<GuestTaskLaunch> | null {
   return startGuestTask({ ...host, mayRun }, 'opencode-text-task')
 }
 
-type GuestTextTaskRun = { result: OpenCodeWslTextTaskResult | undefined; code: number | null }
+type GuestTextTaskRun = {
+  result: OpenCodeWslTextTaskResult | undefined
+  code: number | null
+  mayHaveSent?: boolean
+}
 
 function isBlameless({ result }: GuestTextTaskRun, signal: AbortSignal): boolean {
   return result?.ok === true || signal.aborted
@@ -216,20 +223,27 @@ async function runOnGuestHelpers(
   )
   const outcome = await attempt.end({ code: run.code, ok: isBlameless(run, input.signal) })
   if (outcome !== 'untouched' || run.result) {
-    return run
+    return { ...run, mayHaveSent: outcome !== 'untouched' }
   }
   input.signal.throwIfAborted()
   return null
 }
 
-function taskText({ result }: GuestTextTaskRun, signal: AbortSignal): string {
+function taskText({ result, code, mayHaveSent }: GuestTextTaskRun, signal: AbortSignal): string {
   if (result?.ok) {
     return result.text
   }
   if (signal.aborted) {
     throw signal.reason
   }
-  throw new OpenCodeTextTaskError(result && result.stage !== 'aborted' ? result.stage : 'startup')
+  if (result && result.stage !== 'aborted') {
+    throw new OpenCodeTextTaskError(result.stage)
+  }
+  // A helper that exits 0 ran to its end.
+  if (mayHaveSent || code === 0) {
+    throw new OpenCodeTextTaskAnswerLostError()
+  }
+  throw new OpenCodeTextTaskError('startup')
 }
 
 async function runGuestTextTask(

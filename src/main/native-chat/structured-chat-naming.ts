@@ -130,7 +130,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       if (!stillCurrent()) {
         return null
       }
-      const delay = retryDelays[attempt]
+      const delay = failure.errorCode === 'agentAnswerLost' ? undefined : retryDelays[attempt]
       if (delay === undefined) {
         if (stillCurrent()) {
           fail(record, forName, failure)

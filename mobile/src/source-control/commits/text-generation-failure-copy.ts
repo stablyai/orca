@@ -89,6 +89,12 @@ const COPY: Record<TextGenerationFailureCode, (values: CopyValues) => string> = 
       '{{label}} reported an error.',
       values
     ),
+  agentAnswerLost: (values) =>
+    translate(
+      'sourceControl.textGenerationFailure.agentAnswerLost',
+      '{{label}} may have received the request, but its answer did not arrive. You can try again.',
+      values
+    ),
   emptyCommitMessage: (values) =>
     translate(
       'sourceControl.textGenerationFailure.emptyCommitMessage',

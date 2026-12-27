@@ -74,7 +74,12 @@ export function reportingVerdictBuilders(
 /** Generation failures persist the error and back off; cancellation does neither. */
 export function failedGenerationVerdict(
   worktreeId: string,
-  generated: { error: string; canceled?: boolean; failureOutput?: AgentGenerationFailureOutput },
+  generated: {
+    error: string
+    errorCode?: string
+    canceled?: boolean
+    failureOutput?: AgentGenerationFailureOutput
+  },
   deps: RenameErrorSink,
   verdicts: FirstWorkVerdictBuilders
 ): FirstWorkRenameVerdict {
@@ -82,6 +87,9 @@ export function failedGenerationVerdict(
     return verdicts.defer('interrupted', `generation canceled: ${generated.error}`)
   }
   deps.setRenameError(worktreeId, generated.error, generated.failureOutput ?? null)
+  if (generated.errorCode === 'agentAnswerLost') {
+    return verdicts.failed(`generation answer lost: ${generated.error}`, true)
+  }
   return {
     ...verdicts.failed(`generation failed: ${generated.error}`, false),
     generationFailed: true

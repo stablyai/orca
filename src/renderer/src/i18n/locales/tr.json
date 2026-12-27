@@ -27579,6 +27579,7 @@
         "cliFailed": "{{label}} CLI komutu {{exitCode}} hata koduyla sonlandı.",
         "cliFailedWithDetail": "{{label}} CLI komutu {{exitCode}} hata koduyla sonlandı: {{detail}}",
         "agentReportedError": "{{label}} bir hata bildirdi.",
+        "agentAnswerLost": "{{label}} isteği almış olabilir, ancak yanıtı ulaşmadı. Yeniden deneyebilirsiniz.",
         "emptyCommitMessage": "{{label}} boş bir mesaj döndürdü.",
         "emptyCommitMessageWithDetail": "{{label}} boş bir mesaj döndürdü. CLI çıktısı: {{detail}}",
         "emptyPullRequestDetails": "{{label}} boş ayrıntılar döndürdü.",
