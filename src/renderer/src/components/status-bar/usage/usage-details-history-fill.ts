@@ -5,6 +5,7 @@ import type {
   RateLimitWindow
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
+  extractUsageReadingWindows,
   normalizeUsageReadingAccountKey,
   parseUsageReadingSeriesKey,
   sanitizeUsageReadingKeySegment,
@@ -70,6 +71,34 @@ export function withLiveBucketNames(
     return live ? { ...bucket, name: live.name, group: live.group } : bucket
   })
   return { ...limits, buckets }
+}
+
+/** Numbers a machine sent before contact was lost, dated like stored ones; null once every limit has reset. */
+export function datedLastSeen(
+  limits: ProviderRateLimits | null | undefined,
+  nowMs: number
+): DashboardLimits | null {
+  if (!limits || limits.updatedAt <= 0) {
+    return null
+  }
+  const seen = withoutPassedResets(limits, nowMs)
+  const keys = extractUsageReadingWindows(seen).map(({ windowKey }) => windowKey)
+  return keys.length > 0
+    ? { ...seen, recordedAt: new Map(keys.map((key) => [key, limits.updatedAt])) }
+    : null
+}
+
+function withoutPassedResets(limits: ProviderRateLimits, nowMs: number): ProviderRateLimits {
+  const keep = <W extends RateLimitWindow>(window: W | null | undefined): W | null =>
+    window && (window.resetsAt === null || window.resetsAt > nowMs) ? window : null
+  return {
+    ...limits,
+    session: keep(limits.session),
+    weekly: keep(limits.weekly),
+    ...(limits.fableWeekly ? { fableWeekly: keep(limits.fableWeekly) } : {}),
+    ...(limits.monthly ? { monthly: keep(limits.monthly) } : {}),
+    ...(limits.buckets ? { buckets: limits.buckets.filter((bucket) => keep(bucket)) } : {})
+  }
 }
 
 /**

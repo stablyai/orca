@@ -18,6 +18,7 @@ import { UsageDetailsCaption, UsageDetailsWindowCell } from './UsageDetailsViewP
 import { UsageDetailsWaitingChart } from './UsageDetailsWaiting'
 import { USAGE_WAITING_BAR, UsageWaitingBars } from './UsageRosterSkeleton'
 import { useHeldHeight } from './use-held-height'
+import { useOpeningUsageWindows } from './use-opening-usage-windows'
 import { UsageDetailsAccountTable } from './UsageDetailsAccountTable'
 import { UsageDetailsRail, useUsageDetailsRailScrollSpy } from './UsageDetailsRail'
 import { hasUsageDetailsChart } from './usage-details-readings-fallback'
@@ -199,6 +200,7 @@ export function UsageDetailsSubContentView({
     handleBodyScrollEnd,
     handleManualScrollIntent
   } = useUsageDetailsRailScrollSpy(sections)
+  const openingWindows = useOpeningUsageWindows(sections, machineKey, historyPending)
   const rowsKey = sections.map((section) => `${section.provider}:${section.accounts.length}`)
   useHeldHeight(scrollContainerRef, isWaiting, [machineKey, ...rowsKey].join())
 
@@ -248,6 +250,7 @@ export function UsageDetailsSubContentView({
                 const selectedKey = selectedWindowByProvider[section.provider]
                 const activePool =
                   section.pools.find((p) => p.key === selectedKey) ??
+                  section.pools.find((p) => p.key === openingWindows[section.provider]) ??
                   pickTightestWindowPool(section.pools)
 
                 return (

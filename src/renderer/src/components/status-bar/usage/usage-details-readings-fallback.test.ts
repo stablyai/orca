@@ -11,7 +11,11 @@ import {
   hasUsageDetailsChart
 } from './usage-details-readings-fallback'
 import { translate } from '@/i18n/i18n'
-import { buildSingleProviderAccountRow, type UsageDetailsWindowPool } from './usage-details-model'
+import {
+  buildSingleProviderAccountRow,
+  buildUsageDetailsSection,
+  type UsageDetailsWindowPool
+} from './usage-details-model'
 import { buildWindowElapsedTip } from './usage-window-elapsed-tip'
 import { hydrateLimitsFromReadings } from './usage-details-history-fill'
 
@@ -116,6 +120,112 @@ it('keeps the saved account count and a balance-only section before the first re
   const charts = sections.filter(hasUsageDetailsChart)
   expect(charts.map(({ provider }) => provider)).toEqual(['antigravity'])
   expect(charts[0]?.accounts.map(({ id }) => id)).toEqual(['one', 'two'])
+})
+
+it('keeps the newest number a machine sent once it is offline, over the week read before it', () => {
+  const window = (usedPercent: number) => ({
+    usedPercent,
+    windowMinutes: 300,
+    resetsAt: NOW_MS + HOUR_SEC * 1000,
+    resetDescription: null
+  })
+  const sent: ProviderRateLimits = {
+    provider: 'codex',
+    session: window(41),
+    weekly: null,
+    updatedAt: NOW_MS - 60_000,
+    error: null,
+    status: 'ok'
+  }
+  const lost: ProviderRateLimits = {
+    ...sent,
+    session: null,
+    updatedAt: 0,
+    status: 'error',
+    error: 'offline',
+    usageMetadata: { unverifiableOwner: true }
+  }
+  const accounts = { accounts: [], activeAccountId: null }
+  const [section] = buildUsageDetailsSubmenuData({
+    providers: [lost],
+    ownerUsage: {
+      owner: null,
+      accounts: {
+        claude: accounts,
+        codex: accounts,
+        rateLimits: createEmptyRateLimitState({ codex: sent })
+      },
+      remoteOwner: null,
+      remoteUnreachable: true,
+      rateLimits: createEmptyRateLimitState({ codex: lost }),
+      refreshRemote: null
+    },
+    codexInfo: {
+      rosterKnown: true,
+      group: {
+        targets: [
+          {
+            id: 'team',
+            name: 'team',
+            active: true,
+            runtimeTarget: { runtime: 'host' }
+          }
+        ]
+      },
+      inactiveAccounts: []
+    },
+    claudeInfo: { rosterKnown: false, inactiveAccounts: [] },
+    display: 'used',
+    hostId: 'local',
+    readings: {
+      version: 1,
+      series: {
+        [buildUsageReadingSeriesKey('local', 'codex', 'team', 'session')]: {
+          windowMinutes: 300,
+          points: [[NOW_SEC - 1440, 36, NOW_SEC + HOUR_SEC]]
+        }
+      }
+    },
+    now: NOW_MS,
+    t: (_key, fallback) => fallback
+  }).sections
+  expect(section.accounts[0].windows).toMatchObject([
+    { usedPercent: 41, updatedAt: NOW_MS - 60_000 }
+  ])
+})
+
+it('chooses the limit an agent opens on from live numbers, not from stored ones', () => {
+  const row = (id: string, fiveHour: number, weekly: number, readAt?: number) => ({
+    id,
+    label: id,
+    sub: null,
+    active: id === 'live',
+    status: 'ok' as const,
+    updatedAt: readAt ?? NOW_MS,
+    stale: false,
+    windows: [
+      { key: '5-hour', used: fiveHour, windowMinutes: 300 },
+      { key: 'Weekly', used: weekly, windowMinutes: 10_080 }
+    ].map(({ key, used, windowMinutes }) => ({
+      key,
+      readingWindowKey: key,
+      label: key,
+      usedPercent: used,
+      windowMinutes,
+      resetsAt: NOW_MS + HOUR_SEC * 1000,
+      updatedAt: readAt
+    }))
+  })
+  const claude: ProviderRateLimits = {
+    provider: 'claude',
+    session: null,
+    weekly: null,
+    updatedAt: NOW_MS,
+    error: null,
+    status: 'ok'
+  }
+  const rows = [row('live', 31, 13), row('stored', 5, 90, NOW_MS - HOUR_SEC * 1000)]
+  expect(buildUsageDetailsSection(claude, rows, 'used', NOW_MS).liveWindowKey).toBe('5-hour')
 })
 
 describe('buildSingleProviderAccountRow', () => {

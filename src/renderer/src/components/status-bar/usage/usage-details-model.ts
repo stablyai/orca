@@ -92,6 +92,8 @@ export type UsageDetailsAgentSection = {
   balanceLabel: string | null
   accounts: UsageDetailsAccountRow[]
   pools: UsageDetailsWindowPool[]
+  /** The tightest window by live numbers alone; null while there are none. */
+  liveWindowKey?: string | null
   anyLoading: boolean
   tightestRemaining: number
   oldestUpdatedAt: number | null
@@ -205,6 +207,22 @@ export function buildSingleProviderAccountRow(
   }
 }
 
+function tightestLiveWindowKey(
+  windows: ReadonlyMap<string, { members: readonly (AccountPoolMember & { live: boolean })[] }>,
+  display: UsagePercentageDisplay,
+  now: number
+): string | null {
+  let tightest: { key: string; remaining: number } | null = null
+  for (const [key, { members }] of windows) {
+    const live = members.filter((member) => member.live)
+    const pool = computeAccountWindowPool(live, display, now)
+    if (pool && (!tightest || pool.pooledRemainingPercent < tightest.remaining)) {
+      tightest = { key, remaining: pool.pooledRemainingPercent }
+    }
+  }
+  return tightest?.key ?? null
+}
+
 /** Pool windows across an agent's accounts (in row order, active first) and compute run-out. */
 export function buildUsageDetailsSection(
   provider: ProviderRateLimits,
@@ -241,7 +259,12 @@ export function buildUsageDetailsSection(
   const windowOrder: string[] = []
   const byKey = new Map<
     string,
-    { readingWindowKey: string; label: string; windowMinutes: number; members: AccountPoolMember[] }
+    {
+      readingWindowKey: string
+      label: string
+      windowMinutes: number
+      members: (AccountPoolMember & { live: boolean })[]
+    }
   >()
   for (const account of orderedAccounts) {
     if (account.status !== 'ok') {
@@ -265,7 +288,9 @@ export function buildUsageDetailsSection(
         usedPercent: win.usedPercent,
         windowMinutes: win.windowMinutes,
         resetsAt: win.resetsAt,
-        updatedAt: win.updatedAt ?? account.updatedAt
+        updatedAt: win.updatedAt ?? account.updatedAt,
+        // Only a number taken from the stored week carries a time of its own.
+        live: win.updatedAt === undefined
       })
     }
   }
@@ -320,6 +345,7 @@ export function buildUsageDetailsSection(
     balanceLabel: null,
     accounts: orderedAccounts,
     pools,
+    liveWindowKey: tightestLiveWindowKey(byKey, display, now),
     anyLoading,
     tightestRemaining,
     oldestUpdatedAt

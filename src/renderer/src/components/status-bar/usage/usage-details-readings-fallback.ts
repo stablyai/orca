@@ -12,6 +12,7 @@ import { isClaudeAccountNotChecked } from '../accounts/AccountUsageGauge'
 import { claudeRowUsageId } from '../accounts/status-bar-runtime-targets'
 import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
 import {
+  datedLastSeen,
   hasReadableWindows,
   hydrateLimitsFromReadings,
   liveBucketsById,
@@ -91,8 +92,29 @@ export function buildUsageDetailsSubmenuData(params: {
   const fallback = (
     p: ProviderRateLimits['provider'],
     acctId: string | null | undefined,
-    skip: boolean
-  ) => (skip ? null : hydrateLimitsFromReadings(p, acctId, hostId, readings, now))
+    skip: boolean,
+    /** What the machine last sent for this account; the stored week was read when this opened. */
+    sent?: ProviderRateLimits | null
+  ) => {
+    const stored = skip ? null : hydrateLimitsFromReadings(p, acctId, hostId, readings, now)
+    const seen = skip ? null : datedLastSeen(sent, now)
+    return seen && seen.updatedAt >= (stored?.updatedAt ?? 0) ? seen : stored
+  }
+  const lastSent = (
+    active: boolean,
+    provider: 'claude' | 'codex',
+    id: string | null | undefined
+  ): ProviderRateLimits | null | undefined => {
+    if (!ownerUsage.remoteUnreachable) {
+      return undefined
+    }
+    if (active) {
+      return ownerUsage.accounts?.rateLimits?.[provider]
+    }
+    const { inactiveClaudeAccounts, inactiveCodexAccounts } = ownerUsage.rateLimits
+    const others = provider === 'claude' ? inactiveClaudeAccounts : inactiveCodexAccounts
+    return others.find((account) => account.accountId === id)?.rateLimits
+  }
 
   for (const provider of providers) {
     if (isOwnerNotSetUpPlaceholder(provider)) {
@@ -111,7 +133,8 @@ export function buildUsageDetailsSubmenuData(params: {
         noteLive(liveLimits)
         const limits = hasReadableWindows(liveLimits)
           ? liveLimits
-          : (fallback('codex', uid, signedOut || !uid) ?? liveLimits)
+          : (fallback('codex', uid, signedOut || !uid, lastSent(target.active, 'codex', uid)) ??
+            liveLimits)
         const rawFetching = target.active
           ? provider.status === 'fetching'
           : Boolean(inactive?.isFetching)
@@ -155,7 +178,12 @@ export function buildUsageDetailsSubmenuData(params: {
         noteLive(liveLimits)
         const limits = hasReadableWindows(liveLimits)
           ? liveLimits
-          : (fallback('claude', claudeUsageId, signedOut || wslDefault) ?? liveLimits)
+          : (fallback(
+              'claude',
+              claudeUsageId,
+              signedOut || wslDefault,
+              lastSent(target.active, 'claude', claudeUsageId)
+            ) ?? liveLimits)
         const rawFetching =
           target.active && !target.needsSignIn
             ? provider.status === 'fetching'
