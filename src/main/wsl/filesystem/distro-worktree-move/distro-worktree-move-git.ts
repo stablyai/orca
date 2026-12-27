@@ -131,9 +131,12 @@ async function undoBranchMove(
     const isFinished = await isWholeCheckout(target, targetPath)
     // Before every check, so that what is saved during one counts as changed.
     const content = await readNewFolder(targetPath, onProgress)
+    const changes = isFinished ? await changesSinceMove(git, move, target) : []
+    const readFiles = !isFinished || changes?.length !== 0
     if (
-      (!isFinished || (await isBranchMoved(git, move))) &&
-      (await holdsOnlyCommittedFiles(git, move, content, { readFiles: !isFinished, onProgress })) &&
+      // Only files gone: a removal cut off halfway, which goes on here.
+      changes?.every((change) => change.startsWith(' D ')) &&
+      (await holdsOnlyCommittedFiles(git, move, content, { readFiles, onProgress })) &&
       // Not `git worktree remove`: it refuses a folder whose `.git` is gone, as its own kill leaves it.
       (await removeNewFolder(targetPath, content, onProgress))
     ) {
@@ -170,15 +173,25 @@ async function undoBranchMove(
 /** The new folder has the branch at the commit and every file as committed. */
 export async function isBranchMoved(git: WindowsGitRunner, move: Move): Promise<boolean> {
   const target = await targetRecord(move)
-  if (!target || !(await isWholeCheckout(target, move.targetPath))) {
-    return false
-  }
-  const head = await headOf(git, move, target)
   return (
-    head.ref === move.branch &&
-    head.commit === move.commit &&
-    (await git(['status', '--porcelain', '--untracked-files=no'], move.targetPath)).trim() === ''
+    target !== null &&
+    (await isWholeCheckout(target, move.targetPath)) &&
+    (await changesSinceMove(git, move, target))?.length === 0
   )
+}
+
+/** Git's status rows of tracked files; null once the new folder is on another branch or commit. */
+async function changesSinceMove(
+  git: WindowsGitRunner,
+  move: Move,
+  target: string
+): Promise<string[] | null> {
+  const head = await headOf(git, move, target)
+  if (head.ref !== move.branch || head.commit !== move.commit) {
+    return null
+  }
+  const status = await git(['status', '--porcelain', '--untracked-files=no'], move.targetPath)
+  return status.split('\n').filter((row) => row.trim())
 }
 
 /** Git writes the index last, and a removal can take the folder's `.git` first. */

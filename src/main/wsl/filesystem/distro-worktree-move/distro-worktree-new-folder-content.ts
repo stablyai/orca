@@ -1,18 +1,24 @@
 /** Whether a new folder holds anything Git didn't check out there, so that going back may remove it. */
 import { createHash } from 'node:crypto'
 import type { Dirent } from 'node:fs'
-import { lstat, readdir, readFile, readlink, rm, rmdir, writeFile } from 'node:fs/promises'
+import { lstat, readdir, readFile, readlink, rmdir, unlink } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { hasErrorCode } from '#shared/errors/errno-code'
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
 import { isThere } from './distro-worktree-move-check'
 
 const MAX_READS = 16
+// A virus scanner or an editor holds a file only for a moment.
+const RETRY_WAITS_MS = [100, 200, 300]
+
+type FileState = string | null
+type NewFolderFile = { entry: Dirent; path: string; state: FileState }
 
 /** A new folder as it was before any check: only this, and only while unchanged, is ever deleted. */
 export type NewFolderContent = {
-  files: { entry: Dirent; path: string; state: string }[]
+  files: NewFolderFile[]
   /** Deepest first, with the folder itself last. */
   folders: string[]
 }
@@ -42,7 +48,7 @@ export async function readNewFolder(
     }
   )
   return {
-    files: files.flatMap(({ state, ...file }) => (state === null ? [] : [{ ...file, state }])),
+    files: files.flatMap(({ state, ...file }) => (state === undefined ? [] : [{ ...file, state }])),
     folders: [
       ...found.filter(({ entry }) => entry.isDirectory()).map(({ path }) => path),
       folder
@@ -50,14 +56,18 @@ export async function readNewFolder(
   }
 }
 
-/** Changes with every save; null when nothing is there. */
-async function stateOf(path: string): Promise<string | null> {
+/**
+ * Changes with every save. Null when the drive can't tell a change for sure, so the file is kept;
+ * undefined when it is gone.
+ */
+async function stateOf(path: string): Promise<FileState | undefined> {
   try {
-    const { mode, size, mtimeNs } = await lstat(path, { bigint: true })
-    return `${mode}:${size}:${mtimeNs}`
+    const { mode, size, mtimeNs, ctimeNs, ino } = await lstat(path, { bigint: true })
+    // FAT has no change time. A Windows file id can read as negative.
+    return ino !== 0n && ctimeNs > 0n ? [mode, size, mtimeNs, ctimeNs, ino].join(':') : null
   } catch (error) {
     if (hasErrorCode(error, 'ENOENT')) {
-      return null
+      return undefined
     }
     throw error
   }
@@ -96,7 +106,7 @@ export async function holdsOnlyCommittedFiles(
 
 /**
  * Removes the checked `content`; false when the folder stays, because something was saved there
- * since. File by file, so a startup can tell a large folder from a hang. Safe to repeat.
+ * since or is in use. File by file, so a startup can tell a large folder from a hang. Safe to repeat.
  */
 export async function removeNewFolder(
   folder: string,
@@ -106,33 +116,44 @@ export async function removeNewFolder(
   if (!isSameContent(content, await readNewFolder(folder, onProgress))) {
     return false
   }
-  // First, so that a removal cut off here is known as one at the next start.
-  const linkPath = join(folder, '.git')
-  const files = content.files.toSorted(
-    (a, b) => Number(b.path === linkPath) - Number(a.path === linkPath)
-  )
-  const link = files[0]?.path === linkPath ? await readFile(linkPath) : null
-  for (const { path, state } of files) {
+  // Last, so that a folder that stays is still a worktree and Git can restore the rest.
+  const link = content.files.find(({ path }) => path === join(folder, '.git'))
+  for (const file of content.files) {
     onProgress?.()
-    if ((await stateOf(path)) === state) {
-      // A link to a folder is a file here: only the link goes.
-      await rm(path, { recursive: true, force: true, maxRetries: 3 })
+    if (file !== link && !(await removeUnchanged(file))) {
+      return false
     }
   }
-  for (const path of content.folders) {
+  for (const path of content.folders.filter((each) => each !== folder)) {
     onProgress?.()
     await removeEmptyFolder(path)
   }
-  if (!(await isThere(folder))) {
-    return true
+  if (link && ((await readdir(folder)).length > 1 || !(await removeUnchanged(link)))) {
+    return false
   }
-  if (link) {
-    // It stays a worktree, so Git can show and restore what else was in it.
-    await writeFile(linkPath, link, { flag: 'wx' }).catch((error: unknown) => {
-      if (!hasErrorCode(error, 'EEXIST')) {
-        throw error
+  await removeEmptyFolder(folder)
+  return !(await isThere(folder))
+}
+
+/** Looks again before every try: whoever held the file may have saved it meanwhile. */
+async function removeUnchanged({ path, state }: NewFolderFile): Promise<boolean> {
+  for (const wait of [...RETRY_WAITS_MS, null]) {
+    const now = await stateOf(path)
+    if (now === undefined) {
+      return true
+    }
+    if (now === null || now !== state) {
+      return false
+    }
+    try {
+      // Never follows a link, and refuses a folder.
+      await unlink(path)
+      return true
+    } catch {
+      if (wait !== null) {
+        await setTimeout(wait)
       }
-    })
+    }
   }
   return false
 }
@@ -141,7 +162,7 @@ function isSameContent(before: NewFolderContent, now: NewFolderContent): boolean
   const states = new Map(before.files.map(({ path, state }) => [path, state]))
   return (
     now.files.length === before.files.length &&
-    now.files.every(({ path, state }) => states.get(path) === state)
+    now.files.every(({ path, state }) => state !== null && states.get(path) === state)
   )
 }
 

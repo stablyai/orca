@@ -273,7 +273,7 @@ export function leftWorktreeLines(
     branchIsBack
       ? t(
           'wslDriveWorktreeMove.left.keptNewFolder',
-          'Orca took the move of {{path}} back, but kept the new folder because files in it were added or changed.',
+          'Orca took the move of {{path}} back, but kept the new folder because files in it were added, changed or in use.',
           { path }
         )
       : tookBack(path, branch, runsWindowsGit, t),

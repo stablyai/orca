@@ -36946,7 +36946,7 @@
       "switchBack": "To go on with {{branch}} in the old folder, run “git switch {{branch}}” there once no other folder uses it.",
       "branchOnWindowsGit": "Orca took the move back, but couldn’t give {{branch}} back to {{path}} because a folder was changed meanwhile.",
       "noBranchOnWindowsGit": "Orca couldn’t take the move of {{path}} back completely because a folder was changed meanwhile.",
-      "keptNewFolder": "Orca took the move of {{path}} back, but kept the new folder because files in it were added or changed."
+      "keptNewFolder": "Orca took the move of {{path}} back, but kept the new folder because files in it were added, changed or in use."
     },
     "first": {
       "distroMissing": "Orca can’t find {{distro}}, so it can’t move these workspaces: {{paths}}. Make {{distro}} available again. If it is gone for good, set “Project runtime” above to Windows.",

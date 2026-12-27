@@ -1,7 +1,7 @@
 // Real Git, stopped before and after each of its steps, as a crash would.
 import { execFile } from 'node:child_process'
 import type * as FsPromises from 'node:fs/promises'
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -15,22 +15,32 @@ import {
 } from './distro-worktree-move-git'
 
 const crash = vi.hoisted(() => {
-  const held: { atRemovalOf: string | null; afterRemovalOf: Map<string, () => Promise<void>> } = {
-    atRemovalOf: null,
-    afterRemovalOf: new Map()
-  }
+  const held: {
+    atRemovalOf: string | null
+    inUse: { path: string; save: () => Promise<void> } | null
+    afterRemoval: (() => Promise<void>) | null
+  } = { atRemovalOf: null, inUse: null, afterRemoval: null }
   return held
 })
 vi.mock('node:fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof FsPromises>()
-  const rm: typeof fs.rm = async (path, options) => {
+  const removing = async (path: unknown, remove: () => Promise<void>): Promise<void> => {
     if (path === crash.atRemovalOf) {
       throw new Error('crash')
     }
-    await fs.rm(path, options)
-    await crash.afterRemovalOf.get(String(path))?.()
+    const { inUse, afterRemoval } = crash
+    if (path === inUse?.path) {
+      crash.inUse = null
+      await inUse?.save()
+      throw Object.assign(new Error('in use'), { code: 'EBUSY' })
+    }
+    await remove()
+    crash.afterRemoval = null
+    await afterRemoval?.()
   }
-  return { ...fs, rm }
+  const rm: typeof fs.rm = (path, options) => removing(path, () => fs.rm(path, options))
+  const unlink: typeof fs.unlink = (path) => removing(path, () => fs.unlink(path))
+  return { ...fs, rm, unlink }
 })
 
 const run = promisify(execFile)
@@ -198,6 +208,7 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
 
   const allFiles = ['.git', '.gitignore', 'a.txt']
   it.each<[string, { folder: string[] | 'gone'; record: string[] }]>([
+    ['a removal was cut off halfway', { folder: ['a.txt'], record: [] }],
     ['a removal took its .git', { folder: ['.git'], record: [] }],
     ['a removal took all its files', { folder: allFiles, record: [] }],
     ['the user deleted it', { folder: 'gone', record: [] }],
@@ -264,8 +275,8 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
     expect(await readFile(join(move.targetPath, '.env'), 'utf8')).toBe('NEW=1')
   })
 
-  // Another app saves while the undo waits for Git, or while it already deletes.
-  it.each(['status', 'ls-tree', 'removal'] as const)(
+  // Another app saves while the undo waits for Git, already deletes, or waits for a file in use.
+  it.each(['status', 'ls-tree', 'removal', 'lock'] as const)(
     'keeps what another app saves during the undo, at its %s',
     async (moment) => {
       await writeFile(join(old, 'z.txt'), 'z')
@@ -275,13 +286,21 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
       await moveBranchToTarget(git, move)
       const saved = {
         'z.txt': 'Z',
-        ...(moment !== 'status' && { 'notes.txt': 'mine', 'sub/deep.txt': 'mine too' })
+        ...((moment === 'ls-tree' || moment === 'removal') && {
+          'notes.txt': 'mine',
+          'sub/deep.txt': 'mine too'
+        })
       }
+      const edited = join(move.targetPath, 'z.txt')
+      const time = new Date('2020-01-01')
+      await utimes(edited, time, time)
       const save = async (): Promise<void> => {
         await mkdir(join(move.targetPath, 'sub'), { recursive: true })
         for (const [name, text] of Object.entries(saved)) {
           await writeFile(join(move.targetPath, name), String(text))
         }
+        // Same size and time as before, as some apps leave them.
+        await utimes(edited, time, time)
       }
       const savingGit: typeof git = async (args, cwd) => {
         const output = await git(args, cwd)
@@ -291,10 +310,13 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
         return output
       }
       if (moment === 'removal') {
-        crash.afterRemovalOf.set(join(move.targetPath, '.git'), save)
+        crash.afterRemoval = save
+      }
+      if (moment === 'lock') {
+        crash.inUse = { path: edited, save }
       }
       const outcome = await putBranchBack(savingGit, move)
-      crash.afterRemovalOf.clear()
+      Object.assign(crash, { inUse: null, afterRemoval: null })
       for (const [name, text] of Object.entries(saved)) {
         expect(await readFile(join(move.targetPath, name), 'utf8')).toBe(text)
       }
