@@ -220,7 +220,6 @@ import {
   BotLarkAppId,
   BotLarkConnectManual,
   BotLarkDisconnect,
-  BotLarkOwnerDm,
   BotLarkPeople,
   BotLarkQrSession,
   BotLarkStartQr,
@@ -269,6 +268,7 @@ import {
   BotItemsSet,
   BotItemsShow
 } from './bots-items-params'
+import { BotLarkOwnerDm } from './bots-lark-owner-dm-params'
 import {
   BotAccessDecide,
   BotAccessRedeem,

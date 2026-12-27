@@ -1,3 +1,4 @@
+import { BotLarkOwnerDm } from '#shared/rpc-contract/bots-lark-owner-dm-params'
 // Host RPC methods for local Feishu/Lark setup, approval checks, people lookup, and disconnect.
 import {
   LARK_APP_ID_PATTERN,
@@ -19,8 +20,7 @@ import {
   BotLarkDisconnect,
   BotLarkPeople,
   BotLarkQrSession,
-  BotLarkStartQr,
-  BotLarkOwnerDm
+  BotLarkStartQr
 } from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
 import { buildLarkDiagnosticsBundle } from '../../../../../lark/lark-diagnostics'
 import { reportLarkConnectError } from '../../../../../lark/lark-probe-error'

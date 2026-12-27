@@ -10,7 +10,7 @@ import { GITHUB_ID_PATTERN, GITHUB_LOGIN_PATTERN } from '../connector-bot-github
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { TeamsId } from '../connector-bot-teams-contract'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
-import { LarkRegionSchema, LarkOwnerDmSelectionSchema } from '../connector-bot-lark-contract'
+import { LarkRegionSchema } from '../connector-bot-lark-contract'
 import { CONNECTOR_CONNECT_SOURCES } from '../connectors/connector-cloud-contract'
 import { CONNECTOR_CONNECT_CODE_PATTERN } from '../connectors/connector-return-link-url'
 import { CONNECTOR_LINK_SOURCES } from '../connectors/connector-links-contract'
@@ -106,13 +106,6 @@ export const BotLarkConnectManual = lazyZodSchema(() =>
 export const BotLarkAppId = lazyZodSchema(() => z.object({ appId: Id }))
 export const BotLarkPeople = lazyZodSchema(() => z.object({ appId: Id, query: Query }))
 export const BotLarkDisconnect = lazyZodSchema(() => z.object({ botId: Id, appId: Id }))
-export const BotLarkOwnerDm = lazyZodSchema(() =>
-  z.object({
-    botId: Id,
-    appId: Id,
-    selection: LarkOwnerDmSelectionSchema.optional()
-  })
-)
 
 const Source = lazyZodSchema(() => z.enum(CONNECTOR_CONNECT_SOURCES))
 const ClientLoopback = lazyZodSchema(() =>
