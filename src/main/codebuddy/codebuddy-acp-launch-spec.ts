@@ -1,3 +1,4 @@
+import { mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
@@ -85,7 +86,16 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
     kind: 'session',
     listingNamesConfiguredModel: true,
     listsOnDemand: true,
-    startsInChatFolder: true,
+    // Listing in the workspace would run its sign-in helper and plugin hooks.
+    inPrivateFolder: true,
+    signInMayComeFromProject: true,
+    startsInSessionFolder: true,
+    // CodeBuddy keeps a history folder per start folder, so every listing shares one.
+    createSessionFolder: async (dataDirectory) => {
+      const path = join(dataDirectory, 'acp-listing-sessions', 'codebuddy')
+      await mkdir(path, { recursive: true })
+      return { path, remove: async () => {} }
+    },
     ephemeralSession: {
       // Null hooks skip SessionStart commands but keep the sign-in and endpoint settings chats use.
       args: ['--no-session-persistence', '--strict-mcp-config', '--settings', '{"hooks":null}'],
@@ -94,16 +104,9 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
       supportsVersion: (version) => hasReachedAppVersion(version, '2.125.5')
     }
   },
-  modelConfigFiles: ({ env, homePath, directory }) => {
+  modelConfigFiles: ({ env, homePath }) => {
     const account = env.CODEBUDDY_CONFIG_DIR ?? join(homePath, '.codebuddy')
-    const project = join(directory, '.codebuddy')
-    return [
-      join(account, 'models.json'),
-      join(account, 'settings.json'),
-      join(project, 'models.json'),
-      join(project, 'settings.json'),
-      join(project, 'settings.local.json')
-    ]
+    return [join(account, 'models.json'), join(account, 'settings.json')]
   },
   instructions: deliverCodeBuddyInstructions,
   instructionsInWorkspace: true,

@@ -203,7 +203,7 @@ export function createAcpModelCatalogProbe(
                 const args = [...prefixArgs, ...listed, ...(ephemeralSession?.args ?? [])]
                 const folderEnv = folder ? listing.envInSessionFolder?.(folder.path) : undefined
                 const launchEnv = { ...launch.env, ...folderEnv, ...ephemeralSession?.env }
-                const launchCwd = listing.startsInChatFolder ? sessionCwd : launch.cwd
+                const launchCwd = listing.startsInSessionFolder ? sessionCwd : launch.cwd
                 assertStructuredAgentResolutionCurrent(operation)
                 const launchedAtMs = Date.now()
                 return await runAgentModelCatalogSession(

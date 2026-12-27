@@ -149,8 +149,8 @@ export type AcpSessionModelDiscovery = {
     env: Readonly<Record<string, string>>
     supportsVersion(version: string): boolean
   }
-  /** The agent reads project models from its process folder, not the session's. */
-  startsInChatFolder?: true
+  /** The agent reads project config from its process folder, not the session's. */
+  startsInSessionFolder?: true
   /** Providers that copy account data into a listing own its temporary storage and cleanup. */
   createSessionFolder?(dataDirectory: string): Promise<{ path: string; remove(): Promise<void> }>
   /** The agent's listing arguments when its session storage must live in a disposable folder. */
@@ -196,10 +196,6 @@ export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean
 /** Whether a resting chat's `/` menu can read the agent's commands from a throwaway session in
  *  its folder. */
 export function acpListsCommandsAtRest(discovery: AcpModelDiscovery): boolean {
-  // The commands read starts a plain session, which such an agent would save.
-  if (discovery.kind === 'session' && discovery.ephemeralSession) {
-    return false
-  }
   return (
     acpListingNeedsChatFolder(discovery) ||
     (discovery.kind === 'session' && discovery.listsCommandsInChatFolder === true)

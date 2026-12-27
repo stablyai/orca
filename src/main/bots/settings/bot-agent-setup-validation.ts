@@ -157,7 +157,12 @@ async function loadCatalogContext(
     }
   }
   const noDiscovery = isModelDiscoveryUnavailable(catalogAgent)
-  if (noDiscovery || !opts.cliHints || keepsFixedModelsUnlisted(catalogAgent)) {
+  const listingAnswered = !raw.unavailable && !raw.waitExpired && !raw.listingInProgress
+  if (
+    noDiscovery ||
+    !opts.cliHints ||
+    (listingAnswered && keepsFixedModelsUnlisted(catalogAgent))
+  ) {
     return staticCatalog?.models.length
       ? {
           kind: 'static',

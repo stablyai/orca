@@ -147,3 +147,15 @@ const COPILOT_MODEL_SETTINGS = ['model', 'autoTier'] as const
 export function copilotSettingsMayPickModel(text: string): boolean {
   return jsonSettingsMayPickModel(text, COPILOT_MODEL_SETTINGS)
 }
+
+// `env` can set CODEBUDDY_MODEL, and `agent` can bring its own model.
+const CODEBUDDY_MODEL_SETTINGS = ['model', 'reasoningEffort', 'agent', 'env'] as const
+
+export function codeBuddySettingsMayPickModel(text: string): boolean {
+  return jsonSettingsMayPickModel(text, CODEBUDDY_MODEL_SETTINGS)
+}
+
+// Project models can replace the account's or come first in the list.
+export function codeBuddyModelsMayPickModel(text: string): boolean {
+  return jsonSettingsMayPickModel(text, ['models', 'availableModels'])
+}
