@@ -24,7 +24,11 @@ import {
 
 export const SESSION_PREVIEW_MESSAGE_LIMIT = 5
 
-type SessionMessageOptions = { seedFirstUserPrompt?: boolean; previewScanLimit?: number }
+type SessionMessageOptions = {
+  seedFirstUserPrompt?: boolean
+  previewScanLimit?: number
+  titleFromPrompt?: boolean
+}
 
 export function addSessionContent(
   accumulator: SessionAccumulator,
@@ -81,14 +85,14 @@ export function addDecodedSessionMessage(
       : boundedPreviewTextParts(textParts, options.previewScanLimit)
   const text = extractPreviewContentText(previewParts, message.role)
   if (userPrompt && text && !accumulator.sessionOrigin) {
-    // Recognize only the opening turn, before it falls out of the rolling preview.
+    // A wrapped brief pointer can extend past the preview. Never match a later quoted block.
     const opening = isOrcaDispatchPrompt(text)
       ? (textParts.find(isOrcaDispatchPrompt) ?? text)
-      : text
+      : (textParts[0] ?? text)
     const task = recordSessionOpening(accumulator, opening)
     if (task && accumulator.agent === 'claude') {
       accumulator.fallbackTitle = task
-    } else if (task && accumulator.title === normalizeTitleText(text)) {
+    } else if (task && options?.titleFromPrompt) {
       accumulator.title = task
     }
   }
@@ -103,6 +107,9 @@ export function recordSessionOpening(
   accumulator: SessionAccumulator,
   prompt: string
 ): string | null {
+  if (accumulator.sessionOrigin) {
+    return null
+  }
   if (isOrcaDispatchPrompt(prompt)) {
     accumulator.sessionOrigin = 'orca'
     const dispatchId = getOrcaDispatchBriefPointerDispatchId(prompt)

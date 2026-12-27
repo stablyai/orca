@@ -2,7 +2,6 @@ import { removeTree } from '../../../shared/file-write/windows-transient-lock-re
 import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { openVersionedCacheDatabase } from '../../sqlite/versioned-cache-database'
-import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { MAX_TEXT_TASK_REQUEST_MESSAGES } from '../../ai-vault/parsing/text-task-request-sessions'
 import { PARTIAL_FILE_CURSOR } from './session-search-file-cursor'
 import { quoteFtsTerm } from '../query/session-search-query-planner'
@@ -12,7 +11,7 @@ import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-
 // Cache transcript content verbatim; outbound snippet policy belongs at the transport boundary.
 
 // Bump to discard and rebuild this transcript-derived cache.
-export const SESSION_SEARCH_SCHEMA_VERSION = 8
+export const SESSION_SEARCH_SCHEMA_VERSION = 9
 
 // Keep paths and C++ intact; omit # so #123 also matches 123.
 const TOKENIZER = `tokenize="unicode61 tokenchars '_.-/+'"`
@@ -105,18 +104,7 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value <> exclud
 const TEXT_TASK_OPENING_MATCH = `user_text: (${TEXT_TASK_PROMPT_OPENINGS.map(
   (opening) => `^${quoteFtsTerm(opening)}`
 ).join(' OR ')})`
-const CODEX_SPAWN_REPAIR_SQL = `UPDATE files SET byte_offset = ${PARTIAL_FILE_CURSOR} WHERE session_row_id IS NULL AND path GLOB '*rollout-*.jsonl*'
-    AND NOT EXISTS (SELECT 1 FROM meta WHERE key = 'codex_spawn_files_version');
-    INSERT OR IGNORE INTO meta(key, value) VALUES ('codex_spawn_files_version', '1');`
 const FILES_REPAIR_SQL =
-  sessionFilesRepairSql(
-    'worker_origin_files_version',
-    `sessions.id IN (
-    SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
-    WHERE messages_fts MATCH 'user_text: ("You are working inside Orca" OR "You are a worker started by Orca")'
-  )`
-  ) +
-  CODEX_SPAWN_REPAIR_SQL +
   // Grok transcripts indexed before the synthetic-turn filter.
   filesRepairSql('grok_files_version', 'grok') +
   // Grok transcripts whose prompt was cut by an İ before <user_query>.
@@ -260,40 +248,8 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
         PRAGMA analysis_limit = 400;
         PRAGMA optimize = 0x10002;
       `)
-      ensureSearchColumns(db)
     }
   })
-}
-
-// Older version 8 indexes can lack either column. Recheck under one write lock.
-function ensureSearchColumns(db: SyncDatabase): void {
-  const columns = [
-    ['files', 'prefix_hash'],
-    ['sessions', 'subagent_source']
-  ] as const
-  const missingColumns = () =>
-    columns.filter(
-      ([table, name]) =>
-        !db
-          .prepare(`PRAGMA table_info(${table})`)
-          .all()
-          .some((column) => asRecord(column)?.name === name)
-    )
-  if (missingColumns().length === 0) {
-    return
-  }
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    for (const [table, name] of missingColumns()) {
-      db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} TEXT`)
-    }
-    db.exec('COMMIT')
-  } catch (error) {
-    if (db.isTransaction) {
-      db.exec('ROLLBACK')
-    }
-    throw error
-  }
 }
 
 /** Async lock retries keep scanner/server deadlines responsive after all workers have retired. */

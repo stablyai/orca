@@ -201,7 +201,7 @@ export function buildRowDecoder(
   }
 }
 
-export function populatePreviewMetadata(args: {
+type PreviewMetadataArgs = {
   db: SyncDatabase
   orcaSessionId: string
   visible: OrcaJournalVisibleMessages
@@ -210,27 +210,42 @@ export function populatePreviewMetadata(args: {
   accumulator: ReturnType<typeof createAccumulator>
   decodeRow: (row: Record<string, unknown> | null) => DecodedSessionMessage | null
   onSnapshot?: (durationMs: number) => void
-}): void {
+}
+
+function* openingUserPrompts(args: PreviewMetadataArgs, clause: string): Generator<string> {
+  const { header, floorParams } = args.visible
+  const rows = timedSqliteStatement(args.onSnapshot, () =>
+    args.db
+      .prepare(
+        `SELECT payload_json FROM journal_items
+         WHERE session_id = ? AND epoch = ? AND hidden = 0 AND root = 1
+           AND kind = 'message' AND message_role = 'user'${clause}
+         ORDER BY sequence ASC, sequence_index ASC, ordinal ASC LIMIT 5`
+      )
+      .all(args.orcaSessionId, header.epoch, ...floorParams)
+  )
+  for (const row of rows) {
+    const decoded = args.decodeRow(asRecord(row))
+    const joined = decoded ? decodedTextParts(decoded).join('\n') : ''
+    if (joined.trim()) {
+      yield joined
+    }
+  }
+}
+
+export function populatePreviewMetadata(args: PreviewMetadataArgs): void {
   const { accumulator, decodeRow } = args
-  const { header, floorClause, floorParams, messageCount } = args.visible
+  const { header, contextFloor, floorClause, floorParams, messageCount } = args.visible
   if (messageCount > 0) {
-    const userRows = timedSqliteStatement(args.onSnapshot, () =>
-      args.db
-        .prepare(
-          `SELECT payload_json FROM journal_items
-           WHERE session_id = ? AND epoch = ? AND hidden = 0 AND root = 1
-             AND kind = 'message' AND message_role = 'user'${floorClause}
-           ORDER BY sequence ASC, sequence_index ASC, ordinal ASC LIMIT 5`
-        )
-        .all(args.orcaSessionId, header.epoch, ...floorParams)
-    )
-    let promptCaptured = !args.fullFirstUserPrompt
-    for (const row of userRows) {
-      const decoded = decodeRow(asRecord(row))
-      const joined = decoded ? decodedTextParts(decoded).join('\n') : ''
-      if (!joined.trim()) {
-        continue
+    // /clear resets the visible conversation, but the original dispatch still owns the session.
+    if (contextFloor !== null) {
+      const [opening] = openingUserPrompts(args, ' AND sequence <= ?')
+      if (opening) {
+        recordSessionOpening(accumulator, opening)
       }
+    }
+    let promptCaptured = !args.fullFirstUserPrompt
+    for (const joined of openingUserPrompts(args, floorClause)) {
       if (!promptCaptured) {
         accumulator.firstUserPrompt = extractFullFirstUserPromptText(joined)
         promptCaptured = true
