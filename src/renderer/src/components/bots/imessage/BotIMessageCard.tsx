@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { MessageCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { connectorHostCall } from '@/lib/bot-connector-host-calls'

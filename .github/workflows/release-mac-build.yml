@@ -70,6 +70,7 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - name: Checkout
+        id: checkout
         uses: actions/checkout@v6
         with:
           ref: ${{ inputs.qualification_only && github.sha || format('refs/tags/{0}', inputs.tag) }}
@@ -439,6 +440,8 @@ jobs:
           retry_wait_seconds: 30
           command: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$(if [ -f config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs ]; then printf %s config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs; else printf %s config/scripts/pinned-node-downloads.mjs; fi)" darwin-${{ matrix.arch }} && node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && ORCA_MAC_RELEASE=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg zip --${{ matrix.arch }} --publish never
         env:
+          # github.sha is main's head here, not the tag being built.
+          ORCA_BUILD_COMMIT: ${{ steps.checkout.outputs.commit }}
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
           ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('{0}/bun-aot-runtime/orca-runtime-darwin-{1}', runner.temp, matrix.arch) || '' }}

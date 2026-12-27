@@ -79,16 +79,18 @@ describe('follow-up dispatch preamble (#45461)', () => {
           }
         }
       },
-      currentWorkAtRest: async () => {
-        reads.work += 1
-        const snapshot = { ...busy }
-        // The journal position this busy state was read at, as the host's read reports it.
-        const cursor = { epoch: 'e1', sequence }
-        duringWorkRead?.()
-        return {
-          working: () => snapshot.working,
-          hasActionablePrompt: () => snapshot.prompt,
-          cursor
+      reads: {
+        currentWorkAtRest: async () => {
+          reads.work += 1
+          const snapshot = { ...busy }
+          // The journal position this busy state was read at, as the host's read reports it.
+          const cursor = { epoch: 'e1', sequence }
+          duringWorkRead?.()
+          return {
+            working: () => snapshot.working,
+            hasActionablePrompt: () => snapshot.prompt,
+            cursor
+          }
         }
       },
       journalReads: async () => {

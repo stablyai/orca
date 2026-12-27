@@ -194,7 +194,9 @@ export const BotItemsOwnerShow = lazyZodSchema(() =>
     botId: OptionalString,
     after: OptionalString,
     newest: z.boolean().optional(),
-    before: OptionalString
+    before: OptionalString,
+    /** Return only the requested events page without item detail or linked-work joins; older hosts ignore it. */
+    eventsOnly: OptionalBoolean
   })
 )
 
@@ -305,8 +307,14 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
   })
 )
 
-export const BotItemChatOpenTarget = lazyZodSchema(() => z.object({ item: Item }))
-export type BotItemChatOpenTargetResult = { sessionId: string }
+export const BotItemChatOpenTarget = lazyZodSchema(() =>
+  z.object({ item: Item, answerForBot: z.string().min(1).optional() })
+)
+export type BotItemChatOpenTargetResult = {
+  sessionId?: string
+  /** The live session the owner's answer goes to; absent while the host can't tell, and from older hosts. */
+  answerSessionId?: string
+}
 
 export type BotItemsAddParams = z.infer<typeof BotItemsAdd>
 export type BotItemsOwnerListParams = z.infer<typeof BotItemsOwnerList>

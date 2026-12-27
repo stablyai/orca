@@ -179,6 +179,7 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   # you found, what is left. --outcome failed means only that you could not
   # finish (e.g. no access to the repo). Finished work is succeeded even when
   # results are bad (e.g. tests found bugs); list the problems in --body.
+  # Name any file you made for the user by its full path.
   # Add --files-modified or --report-path only with real values. You are
   # done when it confirms; if it fails, follow the recovery it prints.
   ${workerDoneCommand(cli, params)}

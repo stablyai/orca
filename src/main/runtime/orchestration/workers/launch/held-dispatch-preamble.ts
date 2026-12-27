@@ -26,12 +26,14 @@ export type HeldPreambleHost = {
   journalReads: (
     sessionId: string
   ) => Promise<Pick<JournalSqlReads, 'sendContextRetained' | 'cursor'>>
-  currentWorkAtRest: (
-    sessionId: string
-  ) => Promise<Pick<
-    StructuredAgentSessionObservedWork,
-    'working' | 'hasActionablePrompt' | 'cursor'
-  > | null>
+  reads: {
+    currentWorkAtRest: (
+      sessionId: string
+    ) => Promise<Pick<
+      StructuredAgentSessionObservedWork,
+      'working' | 'hasActionablePrompt' | 'cursor'
+    > | null>
+  }
   deps: { store: Pick<StructuredAgentSessionHost['deps']['store'], 'getRecord'> }
 }
 
@@ -169,7 +171,7 @@ async function heldDispatchPreamble(args: {
   }
   // Read after the journal, so a turn that started while it was read counts. A busy chat queues the
   // send as a card that goes out later, after whatever its turn does.
-  const work = await host.currentWorkAtRest(sessionId)
+  const work = await host.reads.currentWorkAtRest(sessionId)
   if (!work || work.working() || work.hasActionablePrompt()) {
     return null
   }

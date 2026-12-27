@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inProcessWorker } from '../../worker-threads/in-process-worker.test-fixture'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
-import type { BotItemBotActor } from '../bot-items-input'
+import type { BotItemBotActor } from './bot-items-input'
 import { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
 import { closeBotsDbStores, handleBotsDbRequest } from '../db-worker/bots-db-worker-entry'
 

@@ -259,7 +259,7 @@ type StructuredWorkerPreambleHost = StructuredAgentTurnHost & {
 
 /** Delivers the dispatch preamble as the worker's first turn. `pending`: the worker's agent had
  *  not taken it within the wait; the host still holds it for that agent, and never re-sends it.
- *  `starting`: likewise held, because that agent is still starting. */
+ *  `starting`: likewise held, because that agent is still starting; names the held message. */
 export async function sendStructuredWorkerPreamble(args: {
   host: StructuredWorkerPreambleHost
   sessionId: string
@@ -272,7 +272,7 @@ export async function sendStructuredWorkerPreamble(args: {
   admitting?: () => void
   /** The worker start's readiness budget, which the agent's start counts against. */
   budgetMs?: number
-}): Promise<'accepted' | 'pending' | 'starting'> {
+}): Promise<'accepted' | 'pending' | { state: 'starting'; clientMessageId: string }> {
   const { host, sessionId, dispatchId, from, admitting, budgetMs } = args
   if (host.deps.store.selectWritableRecord(sessionId).kind === 'missing') {
     throw new Error('The structured worker session has no durable record to dispatch into.')
@@ -298,7 +298,8 @@ export async function sendStructuredWorkerPreamble(args: {
     throw new Error(`The dispatch preamble was refused: ${outcome.refusal.message}`)
   }
   const state = outcome.kind === 'queued' ? 'pending' : preambleDispatchState(outcome.submission)
-  return state === 'pending' && host.reads.agentStarting(sessionId) ? 'starting' : state
+  const starting = state === 'pending' && host.reads.agentStarting(sessionId)
+  return starting ? { state: 'starting', clientMessageId: outcome.clientMessageId } : state
 }
 
 /** A sent preamble's verdict: acknowledged, or held for its agent; anything else throws. */

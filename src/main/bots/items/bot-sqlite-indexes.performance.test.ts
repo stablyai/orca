@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
-import type { BotItemBotActor } from '../bot-items-input'
-import { readBotActiveWork } from '../bot-active-work-read'
+import type { BotItemBotActor } from './bot-items-input'
+import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
 import { BotWorkStore } from '../work/bot-work-store'
@@ -198,7 +198,7 @@ describe('bot SQLite partial/covering index query plans', () => {
     expect(queries.some((q) => q.statuses[0] === 'planned')).toBe(false)
   })
 
-  it('#59909: heals and advances item_waiting_asks across repeated dispatch links without repeating full-history scans', () => {
+  it('#59909: heals and advances item_waiting_asks across repeated comments and dispatch links without repeating full-history scans', () => {
     const store = BotItemsStore.open(':memory:')
     disposables.push(store)
     const { uid } = store.add(
@@ -220,11 +220,11 @@ describe('bot SQLite partial/covering index query plans', () => {
       },
       BOT
     )
+    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
     for (let i = 0; i < 100; i += 1) {
       store.comment(uid, `Update ${i}`, BOT)
     }
 
-    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
     for (let i = 0; i < 70; i += 1) {
       store.link(uid, [{ kind: 'dispatch', ref: `ctx_link_${i}` }], BOT)
     }

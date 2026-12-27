@@ -1,39 +1,28 @@
 // One item as its view shows it, read by uid (so any item opens, however old): the item, its newest
 // Activity page with older pages on demand, and each change after appended, never re-read whole.
 // It paints at once from the list's row or the last read of it, then reads what changed since.
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState
-} from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import {
-  isRuntimeScopeForbiddenError,
-  RuntimeRpcCallError
-} from '@/runtime/rpc/calls/runtime-rpc-result'
+import { isRuntimeScopeForbiddenError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BotRef } from '@/lib/bot-hosts'
+import type { BotChangeScope } from '../../../../../shared/bots/core/bot-change-scope'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
+import { botItemRefreshCursor } from '../../../../../shared/bots/items/bot-item-schema'
 import { mergeBotItemEvents } from '../../../../../shared/bots/items/bot-item-merge'
+import { shouldReadBotItemOnNotice } from '../../../../../shared/bots/items/bot-items-notice-parts'
 import {
   addBotItemViewReread,
   rereadBotItemViews
 } from '../../../../../shared/bots/items/bot-item-view-rereads'
-import { showBotItem, type BotItemShow } from './use-bot-items'
-
-export type OwnerCheckResult = 'present' | 'deleted' | 'forbidden' | 'failed'
-
-export function botItemOwnerCheckError(error: unknown): OwnerCheckResult {
-  if (isItemGone(error)) {
-    return 'deleted'
-  }
-  return isRuntimeScopeForbiddenError(error) ? 'forbidden' : 'failed'
-}
-// A bot-scoped not_found can mean the item moved to another group member.
-export const BotItemOwnerCheck = createContext<(() => Promise<OwnerCheckResult>) | null>(null)
+import {
+  classifyBotItemShowError,
+  createBotItemViewScheduler,
+  isBotItemGone,
+  recordBotItemShow,
+  withBotItemViewChanges
+} from './bot-item-view-scheduler'
+import { BotItemOwnerCheck } from './bot-item-owner-check'
+import { showBotItem, type BotItemShow } from './list/use-bot-items'
 
 export type BotItemViewRead = {
   item: BotItem | null
@@ -44,6 +33,9 @@ export type BotItemViewRead = {
   refreshed: boolean
   /** Older events wait behind Show earlier. */
   hasEarlier: boolean
+  /** The last ask for older events failed; they still wait. */
+  earlierFailed?: boolean
+  /** The latest read failed; `item`, if any, is the last good read. */
   failed: boolean
   /** The host has no such item any more; the last read, if any, stays up. */
   deleted: boolean
@@ -142,54 +134,81 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   useEffect(() => {
     let live = true
     const ref = { hostId, id }
-    // Only one read runs at a time; a change during it reads once more after.
-    let running = false
-    let again = false
-    const read = async (): Promise<void> => {
-      if (running) {
-        again = true
-        return
-      }
-      running = true
+    let lastReadFailed = false
+    let loadedLinks: { hasDispatchLinks: boolean; hasAutomationLinks: boolean } | null = null
+    const scheduler = createBotItemViewScheduler(async () => {
+      loadedLinks = null
       try {
         const known = current.current.loaded
+        let item: BotItem
+        let workersTimedOut = false
         if (!known?.eventsRead) {
           const page = await showBotItem(ref, uid, { newest: true })
+          item = page.item
+          workersTimedOut = page.workersTimedOut === true
           if (live) {
             setLoaded(loadedFrom(page))
           }
         } else {
-          // Changes since: only the events after the newest one shown.
+          // Changes since: only the events after the newest one shown; pages 2+ skip item & link joins.
           let after = known.events.at(-1)?.id
-          let item = known.item
+          item = known.item
           const added: BotItemEvent[] = []
-          for (;;) {
-            const page = await showBotItem(ref, uid, after ? { after } : { newest: true })
-            item = page.item
+          let eventsOnly = false
+          for (let remainingItemRefreshes = 3; live;) {
+            const page =
+              after && eventsOnly
+                ? await showBotItem(ref, uid, { after, eventsOnly: true })
+                : await showBotItem(ref, uid, after ? { after } : { newest: true })
+            item = page.item ?? item
+            if (!eventsOnly) {
+              workersTimedOut = page.workersTimedOut === true
+            }
             added.push(...page.events.filter((event) => event.id !== after))
-            if (!page.nextCursor || !after) {
+            if (after && page.nextCursor) {
+              after = page.nextCursor
+              eventsOnly = true
+              continue
+            }
+            const cursor = eventsOnly && botItemRefreshCursor(item, added)
+            if (!cursor || remainingItemRefreshes === 0) {
               break
             }
-            after = page.nextCursor
+            after = cursor
+            eventsOnly = false
+            remainingItemRefreshes -= 1
           }
           if (live) {
-            setLoaded((prev) => withChanges(prev, item, added))
+            setLoaded((prev) => withBotItemViewChanges(prev, item, added))
           }
         }
         if (live) {
+          loadedLinks = {
+            hasDispatchLinks: item.links.some((link) => link.kind === 'dispatch'),
+            hasAutomationLinks: item.links.some((link) => link.kind === 'automation')
+          }
+          lastReadFailed = false
+          recordBotItemShow(
+            hostId,
+            workersTimedOut ? 'bot_item_show_worker_deadline' : 'bot_item_show_ok'
+          )
           setFailed(false)
           setForbidden(false)
           // Why: a change during this read is read next; until then this read may be stale.
-          if (!again) {
+          if (!scheduler.isAgainQueued()) {
             setRefreshed(true)
           }
         }
       } catch (error) {
+        if (live) {
+          lastReadFailed = true
+          recordBotItemShow(hostId, classifyBotItemShowError(error))
+        }
         if (live && isRuntimeScopeForbiddenError(error)) {
           setForbidden(true)
           setDeleted(false)
           setFailed(false)
-        } else if (live && isItemGone(error)) {
+        } else if (live && isBotItemGone(error)) {
           const result = checkOwner ? await checkOwner() : 'deleted'
           if (live) {
             setDeleted(result === 'deleted')
@@ -203,22 +222,24 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
           }
         }
       }
-      // After the catch, so no error skips it (no finally: the React Compiler can't take one).
-      running = false
-      if (again && live) {
-        again = false
-        void read()
+    })
+    scheduler.schedule(true)
+    const onChanged = (_host: unknown, scope: BotChangeScope | undefined): void => {
+      if (lastReadFailed || shouldReadBotItemOnNotice(scope, id, uid, loadedLinks)) {
+        scheduler.schedule(false)
       }
     }
-    void read()
     // Automations too: a linked wait that ends or is cancelled leaves the header.
-    const stop = onBotsChanged(() => void read(), hostId, {
+    const stop = onBotsChanged(onChanged, hostId, {
       botId: id,
       kinds: ['items', 'workers', 'automations']
     })
-    const stopReread = addBotItemViewReread(`${hostId}\0${id}\0${uid}`, () => void read())
+    const stopReread = addBotItemViewReread(`${hostId}\0${id}\0${uid}`, () =>
+      scheduler.schedule(true)
+    )
     return () => {
       live = false
+      scheduler.dispose()
       stop()
       stopReread()
     }
@@ -243,17 +264,25 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     }
     const read = async (owner: string): Promise<void> => {
       try {
-        const page = await showBotItem({ hostId, id: owner }, uid, { newest: true, before })
+        const page = await showBotItem({ hostId, id: owner }, uid, {
+          newest: true,
+          before,
+          eventsOnly: true
+        })
         if (!stillCurrent()) {
           return
         }
+        recordBotItemShow(hostId, 'bot_item_show_ok')
         retryAfterMove.current = null
         setEarlierFailed(false)
         setLoaded((prev) =>
           prev?.earlierCursor === before
             ? {
                 ...prev,
-                events: mergeBotItemEvents(page.events, prev.events),
+                events:
+                  page.events.length > 0
+                    ? mergeBotItemEvents(page.events, prev.events)
+                    : prev.events,
                 earlierCursor: page.earlierCursor ?? null
               }
             : prev
@@ -274,6 +303,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
             }
           }
         }
+        recordBotItemShow(hostId, classifyBotItemShowError(error))
         console.warn('[bots] items: reading earlier activity failed', error)
         setEarlierFailed(true)
       }
@@ -287,27 +317,11 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     eventsRead: loaded?.eventsRead ?? false,
     refreshed,
     hasEarlier: Boolean(loaded?.earlierCursor),
-    failed: (failed || earlierFailed || forbidden) && !deleted,
+    earlierFailed: earlierFailed && !deleted,
+    failed: (failed || forbidden) && !deleted,
     deleted,
     forbidden,
     loadEarlier,
-    retry: earlierFailed ? loadEarlier : () => setAttempt((value) => value + 1)
+    retry: () => setAttempt((value) => value + 1)
   }
-}
-
-/** A re-read that changed nothing keeps the shown state, so the open item doesn't redraw. */
-function withChanges(prev: Loaded | null, item: BotItem, added: BotItemEvent[]): Loaded | null {
-  if (!prev) {
-    return prev
-  }
-  const events = added.length > 0 ? mergeBotItemEvents(prev.events, added) : prev.events
-  const sameItem = JSON.stringify(item) === JSON.stringify(prev.item)
-  if (sameItem && events.length === prev.events.length) {
-    return prev
-  }
-  return { ...prev, item: sameItem ? prev.item : item, events }
-}
-
-function isItemGone(error: unknown): boolean {
-  return error instanceof RuntimeRpcCallError && error.code === 'not_found'
 }

@@ -2,7 +2,7 @@
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import {
   getLarkMessage,
@@ -116,8 +116,7 @@ export async function handleLarkRead(
           bot: context.bot,
           appId: dest.appId,
           ownerOpenId,
-          chatId,
-          isGroup: true
+          chatId
         })
           ? rawFiles.map((entry) => ({
               id: entry.key,

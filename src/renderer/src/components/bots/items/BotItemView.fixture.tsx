@@ -10,7 +10,7 @@ import {
   getDefaultVoiceSettings
 } from '../../../../../shared/orca-profiles/constants'
 import { botRefKey } from '@/lib/bot-hosts'
-import { updateNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
+import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 
 // A view whose Activity is read in full.
 const readView = {

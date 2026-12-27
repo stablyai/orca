@@ -108,6 +108,29 @@ describe('opencode-plugin-atomic-write', () => {
     }
   )
 
+  it.skipIf(process.platform === 'win32')(
+    'never overwrites another file when a dangling link climbs out of a linked or missing folder',
+    () => {
+      const testDir = mkdtempSync(join(tmpdir(), 'opencode-linked-parent-'))
+      mkdirSync(join(testDir, 'dotfiles', 'shared'), { recursive: true })
+      symlinkSync('dotfiles/shared', join(testDir, 'shared'))
+      const linkFile = join(testDir, 'linked.json')
+      const brokenLink = join(testDir, 'broken.json')
+      symlinkSync('shared/../custom.json', linkFile)
+      symlinkSync('missing/../custom.json', brokenLink)
+      fsMock.getRealWrite()?.(join(testDir, 'custom.json'), 'user file')
+
+      writeCanonicalOpenCodePluginAtomically(linkFile, 'saved')
+
+      expect(readFileSync(linkFile, 'utf8')).toBe('saved')
+      expect(readFileSync(join(testDir, 'dotfiles', 'custom.json'), 'utf8')).toBe('saved')
+      expect(() => writeCanonicalOpenCodePluginAtomically(brokenLink, 'saved')).toThrow('ENOENT')
+      expect(readFileSync(join(testDir, 'custom.json'), 'utf8')).toBe('user file')
+
+      rmSync(testDir, { recursive: true, force: true })
+    }
+  )
+
   it('preserves existing file permissions when updating plugin', () => {
     if (process.platform === 'win32') {
       return

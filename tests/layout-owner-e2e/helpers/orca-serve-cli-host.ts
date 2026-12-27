@@ -2,8 +2,8 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { spawnProcess } from '@orca/process-host'
-import { createElectronHomeIsolation } from './electron-home-isolation'
-import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
+import { createElectronHomeIsolation } from '../../e2e/desktop/electron-fixtures/electron-home-isolation'
+import { getE2ECompletedOnboardingProfile } from '../../e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile'
 import { resolveElectronExecutable } from './daemon-generation-runtime-fixture'
 
 export type CliServe = {
