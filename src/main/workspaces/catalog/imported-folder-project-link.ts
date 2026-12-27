@@ -34,7 +34,7 @@ export function rollbackUnclaimedRegistration(store: RuntimeStore | null, repo: 
     !current.linkedFolderProjectId &&
     current.projectHostSetupMethod === repo.projectHostSetupMethod
   ) {
-    store?.removeProjectForHost?.(current)
+    store?.removeProjectForHost(current)
   }
 }
 

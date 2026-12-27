@@ -7,8 +7,9 @@ import type {
 import { chatWorkerRunLiveness } from './chat-worker-runtime-events'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionRestartResume } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
-import { dedupeInFlightRun } from '../../../concurrency/in-flight-run-dedupe'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
+import { workerRestartChats } from './interrupted-chat-worker'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { clearedInto } from '../../addressing/session-lineage/structured-session-lineage'
 import type { RuntimeMessageWaiters } from '../../mailbox/runtime-message-waiters'
@@ -56,10 +57,16 @@ export class RestartWorkerStopReporter {
     if (this.firstReport === null) {
       // A restoration retried after a failure passes over what it continued and left, again.
       this.host.launch.onRetried((settled) => void this.report(Promise.resolve(settled)))
-      // A worker's wait for mail that ended empty no longer holds back its rest.
-      this.host.messageWaiters.onWaitEnded((mailbox) =>
-        reconsiderRestAfterWait(mailbox, this.host.reportDeps)
-      )
+      this.host.messageWaiters.onWaitEnded((mailbox, notifiedWithoutCheck) => {
+        const { reportDeps } = this.host
+        const held = reportDeps.redirectedMailWaits?.release(mailbox) ?? []
+        if (notifiedWithoutCheck) {
+          return
+        }
+        for (const resting of [mailbox, ...held]) {
+          reconsiderRestAfterWait(resting, reportDeps)
+        }
+      })
     }
     this.firstReport ??= this.report(this.host.launch.done)
     return this.firstReport
@@ -123,7 +130,7 @@ export class RestartWorkerStopReporter {
                     clearedInto(current) ||
                     [...offers.keys()].some((id) => lineageRoot(id) === lineageRoot(sessionId)) ||
                     this.host.getRestartResume().isResumingThisStart(dispatchId) ||
-                    host.agentRunning(sessionId) ||
+                    host.reads.agentRunning(sessionId) ||
                     current.currentFence !== fence
                     ? 'unverifiable'
                     : verdict
@@ -133,17 +140,7 @@ export class RestartWorkerStopReporter {
         armUsageLimitStall: this.host.reportDeps.usageLimitStall?.arm,
         armUsageLimitStallsLater: this.host.reportDeps.usageLimitStall?.rescanLater,
         resuming: (dispatchId) => this.host.getRestartResume().isResumingThisStart(dispatchId),
-        chats: host
-          ? {
-              // With the setting off a cut waits for its person; only a dismissal tells a coordinator.
-              cutByLastRun: automatic ? cutByLastRun : new Set(),
-              lineageRoot,
-              open: (sessionId) => host.revealSession(sessionId).catch(() => null),
-              lastOutput: (sessionId) => host.readStatusSummary(sessionId)?.lastAssistantMessage,
-              offeredCuts: () => host.restartResume.offeredCuts(),
-              cutOf: (sessionId, offered) => host.restartResume.cutOf(sessionId, offered)
-            }
-          : null
+        chats: host ? workerRestartChats(host, automatic, cutByLastRun, lineageRoot) : null
       })
     } catch (error: unknown) {
       console.warn('[orchestration] reporting workers stopped across a restart failed', error)

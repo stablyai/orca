@@ -87,7 +87,7 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
   )
   // Commit stale-client guards before task-loading passive effects run.
   const resetGitHubItemsState = useCallback(() => {
-    setGithubRepoSources({})
+    setGithubRepoSources((current) => replaceEqualDeep(current, {}))
     setGithubPages([])
     setGithubCountedTotalPages(null)
     setGithubSourceErrors([])

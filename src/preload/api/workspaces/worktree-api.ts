@@ -3,6 +3,7 @@ import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
 } from '../../../shared/folder-workspaces/folder-workspace-create'
+import type { ConfirmedDraft } from '#shared/workspace-session/confirmed-drafts'
 import type { WorktreeUnreadChange } from '../../../shared/worktree/metadata/worktree-unread-change'
 import type { WorkspaceMetadataSet } from '../../../shared/worktree/metadata/workspace-metadata-set'
 import type { SparsePresetFailure } from '../../../shared/worktree/creation/sparse-preset-failure'
@@ -249,6 +250,8 @@ export type FolderWorkspacesApi = {
     folderWorkspaceId: string
     runHooks?: boolean
     allowFailedArchiveHook?: boolean
+    /** Unsaved texts the user confirmed discarding; main refuses while it holds any other. */
+    confirmedDrafts?: readonly ConfirmedDraft[]
   }) => Promise<
     | boolean
     | {

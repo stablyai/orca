@@ -116,8 +116,7 @@ export async function handleLarkRead(
           bot: context.bot,
           appId: dest.appId,
           ownerOpenId,
-          chatId,
-          isGroup: true
+          chatId
         })
           ? rawFiles.map((entry) => ({
               id: entry.key,

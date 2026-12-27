@@ -9,7 +9,7 @@ import { wslHostLeftOff } from '../../wsl/host-lifecycle/wsl-host-launch-connect
 import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { wslHostRemovalPending } from './wsl-move-host-connect'
 
 // The pairing is saved, under the store's lock, before the status shows ready.

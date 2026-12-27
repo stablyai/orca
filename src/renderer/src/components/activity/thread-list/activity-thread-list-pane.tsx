@@ -68,6 +68,8 @@ export function ActivityThreadListPane({
   onMarkThreadUnread,
   onMarkThreadsRead,
   onMarkThreadsUnread,
+  onClearThread,
+  onClearThreads,
   canJumpToWorkspace,
   allowMarkUnreadWhenSelected = false,
   showJumpAction = true,
@@ -104,6 +106,8 @@ export function ActivityThreadListPane({
   onMarkThreadUnread: (thread: AgentPaneThread) => void
   onMarkThreadsRead: (threads: readonly AgentPaneThread[]) => void
   onMarkThreadsUnread: (threads: readonly AgentPaneThread[]) => void
+  onClearThread: (thread: AgentPaneThread) => void
+  onClearThreads: (threads: readonly AgentPaneThread[]) => void
   canJumpToWorkspace: (thread: AgentPaneThread) => boolean
   allowMarkUnreadWhenSelected?: boolean
   showJumpAction?: boolean
@@ -353,6 +357,8 @@ export function ActivityThreadListPane({
                     onMarkThreadUnread={onMarkThreadUnread}
                     onMarkThreadsRead={onMarkThreadsRead}
                     onMarkThreadsUnread={onMarkThreadsUnread}
+                    onClearThread={onClearThread}
+                    onClearThreads={onClearThreads}
                     canJumpToWorkspace={canJumpToWorkspace}
                     canMarkThreadUnread={canMarkThreadUnread}
                     compactMode={compactMode}

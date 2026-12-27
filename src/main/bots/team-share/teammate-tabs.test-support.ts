@@ -322,7 +322,7 @@ export async function rig(
         phone: await list('owner-phone'),
         host: await opened.runtime.listMobileSessionTabs(opened.workspace),
         saved: savedIds(opened),
-        visible: [B, C, O].filter((id) => opened.host.isSessionTabVisible(id))
+        visible: [B, C, O].filter((id) => opened.host.tabs.isSessionTabVisible(id))
       }),
     reveal: async (deviceId: string, sessionId: string) =>
       expect(

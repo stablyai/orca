@@ -12,6 +12,12 @@ import {
 } from '../../addressing/orchestration-caller-identity'
 import { noteRunQuestionTakers } from '../questions/run-question-takers'
 
+export type HandOverCoordinatorRunsOptions = {
+  /** Put still-open Run-addressed worker asks these takers hold back to unread, so a fresh
+   *  replacement Home receives them. */
+  reopenQuestionsOf?: readonly string[]
+}
+
 /** Unread Run mail an earlier coordinator was pointed at is pointed at again, for whoever reads the
  *  Run now. Cards still in a chat move by their own custody. */
 export function repointUnreadRunMail(db: OrchestrationDb, runId: string): void {
@@ -30,7 +36,8 @@ export function repointUnreadRunMail(db: OrchestrationDb, runId: string): void {
 export function handOverCoordinatorRuns(
   db: OrchestrationDb,
   from: OrchestrationCoordinatorKey,
-  to: OrcaSessionId
+  to: OrcaSessionId,
+  options?: HandOverCoordinatorRunsOptions
 ): boolean {
   const runs = db.runs.runsBoundToCoordinator(from)
   if (runs.length === 0 || from.orcaSessionId === to) {
@@ -60,6 +67,9 @@ export function handOverCoordinatorRuns(
         .run(to, run.id)
       db.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(mailbox)
       repointUnreadRunMail(db, run.id)
+      if (options?.reopenQuestionsOf) {
+        db.questions.reopenRunQuestions([run.id], options.reopenQuestionsOf)
+      }
       changed.add(mailbox)
     }
     db.db.exec('COMMIT')
@@ -85,11 +95,13 @@ export function handOverCoordinatorRuns(
 export function handOverCoordinatorChatRuns(
   db: OrchestrationDb,
   from: OrcaSessionId,
-  to: OrcaSessionId
+  to: OrcaSessionId,
+  options?: HandOverCoordinatorRunsOptions
 ): boolean {
   return handOverCoordinatorRuns(
     db,
     { orcaSessionId: from, paneKey: null, terminalHandle: null },
-    to
+    to,
+    options
   )
 }

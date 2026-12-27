@@ -1,7 +1,8 @@
 import process from 'node:process'
 import {
   isOrcaInternalChildName,
-  ORCA_INTERNAL_CHILD_FLAG
+  ORCA_INTERNAL_CHILD_FLAG,
+  PROVIDER_SUPERVISOR_ENTRY
 } from '../../../src/shared/runtime/orcad-internal-child'
 import { enableZodJitlessForBunAot } from '../../../src/shared/schema/lazy-zod-schema'
 import { excludeReservedMemoryFromCoreDumps } from './orca-runtime-core-dump'
@@ -32,6 +33,12 @@ async function runCli(args: readonly string[]): Promise<void> {
 }
 
 async function bootDesktopBunAotRuntime(): Promise<void> {
+  if (process.argv[2] === PROVIDER_SUPERVISOR_ENTRY) {
+    const { superviseProvider } =
+      await import('../../../src/main/provider-process/provider-supervisor-entry')
+    superviseProvider()
+    return
+  }
   if (process.argv[2] === ORCA_INTERNAL_CHILD_FLAG) {
     const childName = process.argv[3] ?? ''
     const remainingArgs = process.argv.slice(4)

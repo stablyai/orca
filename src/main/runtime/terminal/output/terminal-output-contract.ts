@@ -86,6 +86,7 @@ export const TERMINAL_OUTPUT_API = [
   'getPtyOutputSequence',
   'getTerminalSideEffectSnapshot',
   'getTrackedPtyTitle',
+  'isMode2031Subscribed',
   'observeClaudeTerminalEvidence',
   'readExitedLaunchOutput',
   'readRecentTerminalOutput',

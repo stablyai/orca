@@ -1,7 +1,7 @@
 import { SSH_EXIT_UNCONFIRMED_REASON } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { isReplacedIntentionalStop } from '../stop/terminal-intentional-stops'
-import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
+import { mainPaneRecordFacts } from '../surface/main-pane-record-change'
 import { endExitedLeaves, settleExitedDispatches } from './exited-pty-dispatches'
 import { collectExitedSurfaces } from './exited-pty-surfaces'
 import { exitedSplitPaneFacts } from './exited-split-pane-rule'
@@ -208,7 +208,7 @@ export class PtyEndingPart implements PtyEnding {
     { ptyId, exitCode, cause, intentionalStops }: ClaimedPtyExit,
     firstCertified: boolean
   ): void {
-    const { host, records, tabs, input, pruning } = this.deps
+    const { mainSurfaces, records, tabs, input, pruning } = this.deps
     // Without prior facts main's panes recompose even when the record was already disconnected.
     const prior = firstCertified ? undefined : mainPaneRecordFacts(pty)
     records.terminalIdentity.setPtyConnected(pty, false)
@@ -222,7 +222,7 @@ export class PtyEndingPart implements PtyEnding {
     pty.lastAgentStatusObservedLive = false
     input.resolvePtyExitWaiters(pty, ptyId)
     pruning.pruneDisconnectedPtyTranscript(pty)
-    noteMainPaneRecordChange(host.service, prior, pty)
+    mainSurfaces.terminalRecordChanged(prior, pty)
   }
 
   /** Retired before the listeners hear of the exit, so a paired client never saves a ghost tab. */

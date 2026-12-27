@@ -130,3 +130,14 @@ export function buildAppImageGenerationDaemonCommand(
   }
   return { command: launch.nodePath, args: [launch.entryPath, ...scriptArgs], env: childEnv }
 }
+
+export function warnAppImageGenerationFallback(
+  generation: ReturnType<typeof resolveAppImageGenerationDaemonLaunch>,
+  hasOwnMount: boolean
+): void {
+  if (generation && 'fallback' in generation) {
+    console.warn(
+      `[daemon] AppImage daemon host fallback reason=${generation.fallback}: starting it on Electron, ${hasOwnMount ? 'from its own mount' : 'from the current mount'}`
+    )
+  }
+}
