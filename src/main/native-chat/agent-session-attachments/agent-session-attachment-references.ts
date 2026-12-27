@@ -4,7 +4,7 @@ import {
   sanitizeAgentSessionAttachmentName
 } from '../../../shared/agent-session/agent-session-attachments'
 import type { AgentSessionExpiredAttachment } from '../../../shared/agent-session/failures/agent-session-expired-attachments'
-import { sentFilesInFrame } from '#shared/bots/connectors/bot-sent-files'
+import { botSentFilesOf } from '#shared/bots/connectors/bot-sent-files'
 import type {
   AgentJournalMessageItem,
   AgentJournalQuestionItem,
@@ -29,7 +29,7 @@ function referenceBlocks(body: AgentSessionAttachmentReferrer): readonly Referen
     body.kind === 'question'
       ? (body.resolution.answers ?? []).flatMap((answer) => answer.attachments ?? [])
       : body.kind === 'status'
-        ? (sentFilesInFrame(body.providerFrame) ?? []).flatMap(({ path }) => path ?? [])
+        ? (botSentFilesOf(body)?.files ?? []).flatMap(({ path }) => path ?? [])
         : [
             ...(body.outputImagePaths ?? []),
             ...(body.readImagePaths ?? []),

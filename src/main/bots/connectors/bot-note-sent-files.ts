@@ -1,7 +1,6 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute } from 'node:path'
-import { BOT_SENT_FILES_FRAME_KIND } from '#shared/bots/connectors/bot-sent-files'
-import { botSentFilesText } from '#shared/bots/connectors/bot-sent-files-card'
+import { BOT_SENT_FILES_FRAME_KIND, botSentFilesText } from '#shared/bots/connectors/bot-sent-files'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
 import { isChatAttachmentStorePath } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
