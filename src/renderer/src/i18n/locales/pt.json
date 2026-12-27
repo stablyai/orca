@@ -2783,8 +2783,8 @@
         "olderHostsRemaining": "Algumas sessões em hosts mais antigos ainda podem estar em execução.",
         "olderHostsStopFailed": "Não foi possível interromper as sessões em hosts mais antigos.",
         "olderHostsStopped": "Todas as sessões em hosts mais antigos foram interrompidas.",
-        "stopAll": "Parar todos",
-        "stopAllOlderHosts": "Parar todos nos hosts mais antigos",
+        "stopAll": "Parar todas",
+        "stopAllOlderHosts": "Parar todas nos hosts mais antigos",
         "stopOlderHostsDescription": "Encerra à força todas as sessões listadas em um host de terminal mais antigo e seus agentes, inclusive as que têm uma aba aberta. Qualquer trabalho não salvo será perdido. Isso não pode ser desfeito.",
         "stopOlderHostsTitle": "Interromper todas as sessões em hosts mais antigos?"
       }
@@ -4628,8 +4628,8 @@
         }
       },
       "shallowCloneRepack": {
-        "title": "Organizar o armazenamento Git em clones superficiais",
-        "description": "Combine os arquivos pack do Git quando um clone com histórico parcial acumular muitos deles, para manter o Git rápido. O Orca já faz isso em clones completos. Requer Git 2.56 ou posterior.",
+        "title": "Organizar o armazenamento Git em clones rasos",
+        "description": "Combina os arquivos pack do Git quando um clone com histórico parcial acumular muitos deles, para manter o Git rápido. O Orca já faz isso em clones completos. Requer Git 2.56 ou posterior.",
         "kw": {
           "git": "git",
           "repack": "repack",
@@ -13947,9 +13947,9 @@
                 "sendComment": "Enviar",
                 "commentingRequiresGitHubPrTarget": "Para comentar, é necessário um repositório de destino para o PR do GitHub.",
                 "selectWorkspaceBeforeAiAction": "Selecione um espaço de trabalho antes de iniciar uma ação de IA.",
-                "commentLaunchStillFinishing": "Ainda terminando o envio do comentário anterior.",
+                "commentLaunchStillFinishing": "O lançamento anterior dos comentários ainda não terminou.",
                 "commentsStillLoading": "Os comentários ainda estão carregando.",
-                "openReviewBeforeAiAction": "Abra um PR ou MR antes de iniciar uma ação da IA.",
+                "openReviewBeforeAiAction": "Abra um PR ou MR antes de iniciar uma ação de IA.",
                 "openGitHubPrBeforeResolvingComments": "Abra um PR do GitHub antes de resolver comentários.",
                 "openGitLabMrBeforeResolvingComments": "Abra um MR do GitLab antes de resolver comentários.",
                 "operation": {
@@ -21284,12 +21284,12 @@
         "reviewSubmitAction": "Enviar uma revisão",
         "reviewPlaceholder": "Deixe um comentário",
         "reviewSummary": "Resumo da revisão",
-        "reviewComment": "Comentário",
-        "reviewCommentNote": "Deixe um retorno sem aprovar.",
+        "reviewComment": "Comentar",
+        "reviewCommentNote": "Deixe feedback sem aprovar.",
         "reviewApprove": "Aprovar",
         "reviewApproveNote": "Estas alterações podem ser mescladas.",
         "reviewRequestChanges": "Solicitar alterações",
-        "reviewRequestChangesNote": "Retorno que precisa ser resolvido antes de mesclar.",
+        "reviewRequestChangesNote": "Feedback que precisa ser resolvido antes de mesclar.",
         "reviewSubmit": "Enviar revisão",
         "reviewApproved": "Pull request aprovado",
         "reviewChangesRequested": "Alterações solicitadas",
@@ -25098,7 +25098,7 @@
         "attachFolded": "Abra a pergunta para anexar arquivos à resposta.",
         "backToDraft": "Voltar ao rascunho",
         "less": "Menos",
-        "full": "Total",
+        "full": "Completa",
         "question": "Pergunta"
       },
       "ask": {
@@ -25785,7 +25785,7 @@
         "tooLongToSaveQuoted": "Longo demais para salvar. Encurte o texto ou remova a citação.",
         "sendAll": "Enviar tudo",
         "switchesTo": "Muda para {{agent}}",
-        "stopCommands": "Pare todos os comandos para trocar o harness para {{agent}}",
+        "stopCommands": "Parar todos os comandos para trocar o harness para {{agent}}",
         "stopCommandsTitle": "Parar todos os comandos em segundo plano de {{from}} para que este chat possa trocar o harness para {{agent}}?",
         "stopCommandsWarning": "Isso inclui todos os comandos em execução quando o Codex processa a solicitação, inclusive os iniciados depois que você confirmar. Servidores de desenvolvimento podem parar e não reiniciar sozinhos. Sua mensagem continua na fila.",
         "stopCommandsConfirm": "Parar todos os comandos"
@@ -25809,7 +25809,7 @@
         "start": "Iniciar",
         "connecting": "Conectando a {{distro}}…",
         "startFailedTitle": "Não foi possível iniciar {{distro}}",
-        "startFailedNext": "Verifique em Configurações → Servidores remotos do Orca.",
+        "startFailedNext": "Verifique em Configurações → Servidores Orca Remotos.",
         "unverifiable": "O Orca não conseguiu verificar se {{distro}} está em execução",
         "startToSend": "Inicie {{distro}} para enviar.",
         "startToLoad": "Iniciar {{distro}} para carregar",
@@ -26176,8 +26176,8 @@
         "description": "Você pode alterar isso a qualquer momento em",
         "settingsLink": "Configurações > Interface de chat > Atividade do turno",
         "failed": "Não foi possível salvar. Você pode desativar em Configurações > Interface de chat > Atividade do turno.",
-        "behaviorSettingsLink": "Configurações > Interface do chat > Comportamento",
-        "behaviorFailed": "Não foi possível salvar isso. Você pode desativá-lo em Configurações > Interface do chat > Comportamento."
+        "behaviorSettingsLink": "Configurações > Interface de chat > Comportamento",
+        "behaviorFailed": "Não foi possível salvar isso. Você pode desativá-lo em Configurações > Interface de chat > Comportamento."
       },
       "ciResultLine": {
         "failingLead": "CI falhando em",
@@ -30939,7 +30939,7 @@
     "hiddenComment": {
       "abuse": "Comentário de {{author}} marcado como abuso",
       "duplicate": "Comentário de {{author}} marcado como duplicado",
-      "lowQuality": "Comentário de {{author}} marcado como baixa qualidade",
+      "lowQuality": "Comentário de {{author}} marcado como de baixa qualidade",
       "offTopic": "Comentário de {{author}} marcado como fora do tema",
       "outdated": "Comentário de {{author}} marcado como desatualizado",
       "resolved": "Comentário de {{author}} marcado como resolvido",
@@ -31349,7 +31349,7 @@
       "cannotMoveWhy": "O Orca não abre mais projetos do WSL pelo Windows, e este projeto não pode ser movido para o host {{distro}} do jeito que está. Veja por que e o que você pode fazer, ou remova-o do Orca. Seus arquivos continuam onde estão.",
       "triesFailed": "As últimas tentativas de mover projetos para o host {{distro}} falharam.",
       "moveToDrive": "Mover para sua unidade do Windows…",
-      "workspaceMoveInSettings": "O Orca não abre mais pastas dentro do WSL a partir do Windows. Para continuar usando este espaço de trabalho, mova-o para sua unidade do Windows nas configurações do projeto, em “Ambiente de execução do projeto”. Você também pode abrir a pasta em um terminal WSL ou removê-la do Orca (os arquivos continuam no WSL).",
+      "workspaceMoveInSettings": "O Orca não abre mais pastas dentro do WSL a partir do Windows. Para continuar usando este espaço de trabalho, mova-o para sua unidade do Windows nas configurações do projeto, em “Runtime do projeto”. Você também pode abrir a pasta em um terminal WSL ou removê-la do Orca (os arquivos continuam no WSL).",
       "copyCommand": "Copiar {{command}}",
       "move": "Mover para o host {{distro}}…",
       "openOnDrive": "Abrir em {{drivePath}}…",
