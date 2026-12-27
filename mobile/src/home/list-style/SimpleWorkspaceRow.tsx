@@ -202,7 +202,12 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
             ]}
           >
             <View style={styles.lane}>
-              <AgentSpinner status={status} workingMode={item.workingMode} sleeping={sleeping} />
+              <AgentSpinner
+                status={status}
+                workingMode={item.workingMode}
+                sleeping={sleeping}
+                largeQuestion
+              />
             </View>
             <View style={styles.text}>
               <View style={styles.titleLine}>

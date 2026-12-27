@@ -2,6 +2,7 @@ import type { AppUpdatePreferences, KnownAppUpdate } from '../storage/app-update
 import { EMPTY_APP_UPDATE_PREFERENCES } from '../storage/app-update-preferences'
 import type { AppUpdateSource } from './app-update-source'
 import { isNewerReleaseVersion } from './app-update-source'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 // Same cadence as the desktop updater (src/main/updater/updater-events.ts).
 export const APP_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -47,7 +48,7 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
   let timer: TimerHandle | null = null
   let activeStarts = 0
   let snapshot = buildSnapshot()
-  const listeners = new Set<() => void>()
+  const listeners = createListenerSet()
 
   function buildSnapshot(): AppUpdateState {
     const latest = prefs.latest
@@ -69,9 +70,7 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
 
   function publish(): void {
     snapshot = buildSnapshot()
-    for (const listener of listeners) {
-      listener()
-    }
+    listeners.notify()
   }
 
   function clearScheduled(): void {
@@ -196,9 +195,6 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
     checkNow,
     dismiss,
     getSnapshot: (): AppUpdateState => snapshot,
-    subscribe(listener: () => void): () => void {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    }
+    subscribe: listeners.subscribe
   }
 }

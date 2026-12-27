@@ -10,7 +10,7 @@ import {
   type TerminalReadinessCreation,
   type LaunchedAgentReadinessRuntime
 } from '../../../terminal/wait/launched-agent-composer-readiness'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
 import {
   waitForAgentPromptDelay,
   assertAgentPromptRequestActive
@@ -29,8 +29,9 @@ const BLOCKED_RECHECK_MS = 1_000
 const PRE_PASTE_KEY_SETTLE_MS = 100
 
 export type TerminalPromptRuntime = LaunchedAgentReadinessRuntime &
-  LaunchedAgentWriteGuardRuntime &
-  Pick<OrcaRuntimeService, 'sendTerminalAgentPrompt'>
+  LaunchedAgentWriteGuardRuntime & {
+    parts: { input: Pick<TerminalInputPart, 'sendTerminalAgentPrompt'> }
+  }
 
 type ReadinessClock = { now: () => number; sleep: (ms: number) => Promise<void> }
 
@@ -64,7 +65,7 @@ async function waitThroughBlockingPrompts(
           terminalCreation
         )
       : // A reused pane was not freshly launched: its composer marker may be long gone.
-        await runtime.waitForTerminal(handle, {
+        await runtime.parts.input.waitForTerminal(handle, {
           condition: 'tui-idle',
           timeoutMs,
           ...(signal ? { signal } : {})
@@ -121,7 +122,10 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   signal?: AbortSignal
   beforePaste?: (ptyId: string) => Promise<string | undefined>
   writeBeforePaste?: (ptyId: string, data: string) => void
+  /** Leaves the text out while the input box holds unsent text. */
+  refuseComposerDraft?: boolean
   assertBeforePromptWrite?: () => void
+  assertContinuation?: () => void
 }): Promise<boolean> {
   if (args.text.trim().length === 0) {
     return false
@@ -130,10 +134,11 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   const guard = createLaunchedAgentWriteGuard(args.runtime, args.agent, {
     unprovableHost: args.unprovableHost
   })
-  const { assertBeforePromptWrite } = args
+  const { assertBeforePromptWrite, assertContinuation } = args
   const checkWrite = async (ptyId: string) => {
     await guard.beforeWrite(ptyId)
     assertBeforePromptWrite?.()
+    assertContinuation?.()
   }
   let prePasteRan = false
   const beforeWrite = async (ptyId: string) => {
@@ -172,21 +177,20 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       return false
     }
     const created = args.terminalCreation
-    if (
-      args.manualContinuation &&
-      (!created?.ptyId || !created.incarnationId || !args.assertBeforePromptWrite)
-    ) {
+    if (assertContinuation && (!created?.ptyId || !created.incarnationId)) {
       return false
     }
-    const sent = await args.runtime.sendTerminalAgentPrompt(args.handle, args.text, {
+    const sent = await args.runtime.parts.input.sendTerminalAgentPrompt(args.handle, args.text, {
       inputKind: 'launch',
-      ...(args.manualContinuation && {
+      ...(assertContinuation && {
         expectedBinding: { ptyId: created!.ptyId!, processIncarnation: created!.incarnationId! },
-        manualContinuation: args.assertBeforePromptWrite,
+        assertContinuation,
+        skipSubmitRetry: !!args.manualContinuation,
         withholdSubmitOnDialog: true
       }),
       // A fresh launch's composer was just seen ready; a reused pane's state is only inferred.
       composerReady: args.freshLaunch,
+      ...(args.refuseComposerDraft ? { refuseComposerDraft: true } : {}),
       beforeWrite,
       // Both fields enable queued acceptance; without requestId a slow first turn throws despite written input.
       acceptQueued: true,
@@ -206,12 +210,13 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
           }
         : {})
     })
-    if (args.manualContinuation) {
-      const submit = sent.prompt?.submit
-      if (sent.accepted && (!submit || !('withheldFor' in submit))) {
-        args.manualContinuation.unconfirmed()
-      }
-      return sent.accepted && sent.prompt?.stages.includes('turn_started') === true
+    const submit = sent.prompt?.submit
+    if (assertContinuation && submit && 'withheldFor' in submit) {
+      return false
+    }
+    if (args.manualContinuation && sent.accepted) {
+      args.manualContinuation.unconfirmed()
+      return sent.prompt?.stages.includes('turn_started') === true
     }
     return sent.accepted
   } catch (error) {

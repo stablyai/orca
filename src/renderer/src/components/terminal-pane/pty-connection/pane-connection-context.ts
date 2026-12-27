@@ -1,19 +1,61 @@
-import { resolveTerminalPaneOwnerContext } from '../host-state/terminal-pane-owner-context'
+import {
+  resolveTerminalPaneOwnerContext,
+  type TerminalPaneOwnerContext
+} from '../host-state/terminal-pane-owner-context'
 import type { AppState } from '@/store/types'
-import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal-worktree-route'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  resolveTerminalWorktreeRoute,
+  type TerminalWorktreeRoute
+} from '@/lib/workspace/ownership/terminal-worktree-route'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { isEphemeralSetupTerminalWorktreeId } from '../../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { isLocalExecutionHost } from '../../../../../shared/execution-host/execution-host'
+import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import { settleTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
+import type { PaneSessionBase } from './pane-session-field-groups'
+
+export type PaneConnectionContext = {
+  restoredPtyIdForTransport: string | null
+  terminalWorktreeRoute: TerminalWorktreeRoute | null
+  ownerContext: TerminalPaneOwnerContext
+  folderWorkspace: TerminalPaneOwnerContext['folderWorkspace']
+  workspaceEnv: {
+    ORCA_WORKSPACE_ID: string
+    ORCA_PROJECT_GROUP_ID?: string
+    ORCA_WORKSPACE_ROOT?: string
+  }
+  paneIdentityEnv: Record<string, string>
+  paneEnv: Record<string, string>
+  worktree: TerminalPaneOwnerContext['worktree']
+  worktreeConnectionId: string | null | undefined
+  tab: TerminalPaneOwnerContext['tab']
+  terminalOwnerUnresolved: boolean
+  runtimeEnvironmentId: string | null
+  hostAgnosticTerminalWorktree: boolean
+  worktreeProvesLocalHost: boolean
+  connectionOwnerHydrating: boolean
+  unservedSshTargetId: string | null
+  pendingSpawnKey: string
+  settlePaneAttachAttempt: (status: 'success' | 'failed' | 'timed-out') => void
+  withdrawHealedRecoveryOffer: () => void
+}
+
+type PaneConnectionContextSession = PaneSessionBase &
+  PaneConnectionContext &
+  Pick<
+    ConnectPanePtySession,
+    | 'launchToken'
+    | 'paneStartup'
+    | 'tabGeneration'
+    | 'terminalRecoveryGeneration'
+    | 'terminalRecoveryInstance'
+  >
 
 export function initializePaneConnectionContext(
-  session: ConnectPanePtySession,
+  session: PaneConnectionContextSession,
   initialState: AppState
 ): void {
-  // Inject opaque ORCA_PANE_KEY matching tabId:leafId so global hooks can attribute callbacks without cwd lookup.
-  session.parsedWorkspaceKey = parseWorkspaceKey(session.deps.worktreeId)
   session.restoredPtyIdForTransport =
     session.deps.restoredLeafId && session.deps.restoredPtyIdByLeafId
       ? (session.deps.restoredPtyIdByLeafId[session.deps.restoredLeafId] ?? null)
@@ -35,6 +77,7 @@ export function initializePaneConnectionContext(
     session.workspaceEnv.ORCA_PROJECT_GROUP_ID = session.folderWorkspace.projectGroupId
     session.workspaceEnv.ORCA_WORKSPACE_ROOT = session.folderWorkspace.folderPath
   }
+  // Inject opaque ORCA_PANE_KEY matching tabId:leafId so global hooks can attribute callbacks without cwd lookup.
   session.paneIdentityEnv = {
     ...session.workspaceEnv,
     ORCA_PANE_KEY: session.cacheKey,
@@ -51,9 +94,6 @@ export function initializePaneConnectionContext(
   session.worktreeConnectionId = session.ownerContext.connectionId
   session.tab = session.ownerContext.tab
   session.terminalWorktreeRoute = session.ownerContext.route
-  session.explicitRuntimeEnvironmentId = session.terminalWorktreeRoute?.runtimeEnvironmentId ?? null
-  session.mirroredRuntimeOwners = session.ownerContext.runtimeOwners
-  session.mirroredRuntimeEnvironmentId = session.ownerContext.mirroredRuntimeEnvironmentId
   session.terminalOwnerUnresolved = session.ownerContext.unresolved
   session.runtimeEnvironmentId = session.ownerContext.runtimeEnvironmentId
   // Why: host-agnostic synthetic ids (floating terminal, inline setup panels) have no repo
@@ -84,5 +124,14 @@ export function initializePaneConnectionContext(
   session.pendingSpawnKey = JSON.stringify([session.cacheKey, session.tabGeneration])
   session.settlePaneAttachAttempt = (status: 'success' | 'failed' | 'timed-out'): void => {
     settleTerminalPaneRecovery(session.deps.tabId, session.terminalRecoveryGeneration, status)
+    if (status === 'success') {
+      session.withdrawHealedRecoveryOffer()
+    }
+  }
+  session.withdrawHealedRecoveryOffer = (): void => {
+    // Why: a rebind heals lost input, but an xterm that stopped parsing still needs the remount.
+    if (!isTerminalWritePipelineCertifiedDead(session.pane.terminal)) {
+      session.terminalRecoveryInstance.withdrawManualOffer()
+    }
   }
 }

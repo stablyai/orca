@@ -14,7 +14,7 @@ export type AgentSenderHandleReads = {
   readPtyHandles(): (pty: RuntimePtyWorktreeRecord) => string | null
   /** Moves on any terminal/leaf/handle/incarnation/launch-token change read by livePanes. */
   terminalIdentityRevision?(): number
-  /** Moves when main-owned layout surfaces change (when layout owner is main). */
+  /** Moves when main-owned layout surfaces change. */
   mainSurfacesRevision?(): unknown
 }
 

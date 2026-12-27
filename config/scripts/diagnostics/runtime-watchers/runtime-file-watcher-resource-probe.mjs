@@ -3,19 +3,19 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { build } from 'esbuild'
 
 const ENTRY_PATH = resolve('out/main/parcel-watcher-process-entry.js')
 const POOL_SOURCE = resolve(
-  'src/main/ipc/filesystem/watcher-process/runtime-pool/runtime-watcher-process-pool.ts'
+  'src/main/filesystem/watcher-process/runtime-pool/runtime-watcher-process-pool.ts'
 )
 const FAILURE_SOURCE = resolve(
-  'src/main/ipc/filesystem/watcher-process/parcel-watcher-process-failure.ts'
+  'src/main/filesystem/watcher-process/parcel-watcher-process-failure.ts'
 )
 const REGISTRY_SOURCE = resolve(
-  'src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-registry.ts'
+  'src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-registry.ts'
 )
 const MAX_CHILD_RSS_KIB = 128 * 1024
 const MAX_CHILD_CPU_PERCENT = 50
@@ -25,6 +25,8 @@ const PHYSICAL_CHILD_CAP = 8
 const WAIT_TIMEOUT_MS = 15_000
 const execFileAsync = promisify(execFile)
 const require = createRequire(import.meta.url)
+// The budgets above are for the forked Node child, not a locally built Rust sidecar.
+process.env.ORCA_USE_RUST_WATCHER = '0'
 
 async function main() {
   if (!existsSync(ENTRY_PATH)) {
@@ -129,6 +131,8 @@ async function loadProbe(bundleDir) {
     platform: 'node',
     format: 'cjs',
     outfile,
+    // The supervisor looks for its child entry beside its own bundle.
+    define: { __dirname: JSON.stringify(dirname(ENTRY_PATH)) },
     external: ['@parcel/watcher', 'electron'],
     logLevel: 'silent'
   })

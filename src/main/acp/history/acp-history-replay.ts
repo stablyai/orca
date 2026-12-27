@@ -53,7 +53,8 @@ export type AcpHistoryTurn = {
   turn: string | null
   /** The execution's root message, in the order its chunks came. */
   user: AcpHistoryUser
-  textOnly: boolean
+  /** The root message's text, attachments left out; null when it is not all the person said. */
+  words: string[] | null
   /** Later messages and output in source order, no longer marked as replay. */
   observations: (AcpHistoryUser | AcpLoadHistoryFrame)[]
   /** Every message id the replay gave this turn (OpenCode): the person's and the agent's. */
@@ -183,7 +184,7 @@ export function acpHistoryTurns(
         current = {
           turn: null,
           user: { blocks: [], boundary: unmarked(frame) },
-          textOnly: true,
+          words: [],
           observations: [],
           messageIds: [],
           startedAt: meta?.agentTimestampMs ?? null
@@ -220,8 +221,10 @@ export function acpHistoryTurns(
         throw new Error('unrecognised-history-user-content')
       }
       const hidden = update._meta?.hideFromScrollback === true
-      if (lastUser === current.user ? raw.data.type !== 'text' || hidden : !hidden) {
-        current.textOnly = false
+      if (lastUser === current.user ? hidden : !hidden) {
+        current.words = null
+      } else if (lastUser === current.user && raw.data.type === 'text') {
+        current.words?.push(raw.data.text)
       }
       if (!hidden) {
         lastUser.blocks.push(userBlock(raw.data))

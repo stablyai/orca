@@ -38,6 +38,33 @@ export function worktreeSenderWindow(sender: WebContents) {
   return { kind: entry.kind, windowKey: entry.windowKey }
 }
 
+function serializeAndMoreForms(forms: Readonly<Record<string, string>> | undefined): string {
+  if (!forms) {
+    return ''
+  }
+  return Object.entries(forms)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${k}=${v}`)
+    .join('\x1f')
+}
+
+function buildLocalizedAndMoreForms(): Record<string, string> {
+  const sampleCounts = [
+    ['one', 1],
+    ['few', 2],
+    ['many', 5],
+    ['other', 10]
+  ] as const
+  const forms: Record<string, string> = {}
+  for (const [category, sample] of sampleCounts) {
+    forms[category] = translateMain('sidebar.windowMenu.andMore', 'and {{count}} more', {
+      count: sample,
+      defaultValue_one: 'and {{count}} more'
+    }).replace(String(sample), '{{count}}')
+  }
+  return forms
+}
+
 function serializeVisibilityState(state: BackendWindowVisibilityState): string {
   const rows = state.windows
     .map(
@@ -45,7 +72,12 @@ function serializeVisibilityState(state: BackendWindowVisibilityState): string {
         `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}`
     )
     .join('|')
-  const labels = `${state.labels?.mainWindow ?? ''}\0${state.labels?.floatingTerminal ?? ''}`
+  const labels = [
+    state.labels?.mainWindow ?? '',
+    state.labels?.floatingTerminal ?? '',
+    state.labels?.locale ?? '',
+    serializeAndMoreForms(state.labels?.andMoreForms)
+  ].join('\0')
   return `${+state.live}|${+state.visible}|${+state.battery}|${labels}|${rows}`
 }
 
@@ -76,7 +108,9 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
       ...(reconnected ? { reconnected: true } : {}),
       labels: {
         mainWindow: translateMain('menu.mainWindow', 'Main Window'),
-        floatingTerminal: translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal')
+        floatingTerminal: translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal'),
+        locale: mainI18n.language || 'en',
+        andMoreForms: buildLocalizedAndMoreForms()
       },
       windows: rows
     }

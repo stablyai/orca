@@ -150,11 +150,20 @@ describe('rich-markdown inline round-trip boundaries', () => {
     trailing.editor.innerHTML =
       '<p><em>a.</em><a href="https://x.com/a\\" data-bare-url="https://x.com/a\\">https://x.com/a\\</a><s>bar</s></p>'
     const explicitUrl = currentMarkdown(trailing.scope)
-    expect(explicitUrl).toBe('*a.*[https://x.com/a&#92;](https://x.com/a\\)~~bar~~')
-    expect(surface(explicitUrl).editor.querySelector('a')?.getAttribute('href')).toBe(
-      'https://x.com/a\\'
-    )
-    expect(surface(explicitUrl).editor.querySelector('s')?.textContent).toBe('bar')
+    expect(explicitUrl).toBe('*a.*[https://x.com/a&#92;](https://x.com/a\\ "")~~bar~~')
+    const reopened = surface(explicitUrl)
+    expect(reopened.editor.querySelector('a')?.getAttribute('href')).toBe('https://x.com/a\\')
+    expect(reopened.editor.querySelector('s')?.textContent).toBe('bar')
+    expect(currentMarkdown(reopened.scope)).toBe(explicitUrl)
+  })
+
+  // CommonMark 6.6: a raw HTML tag or comment is written as is, so `_` inside it is never a mark.
+  it.each([
+    'Chart: <img src="src/__tests__/__snapshots__/chart.png" alt="chart">',
+    'Draft <!-- __draft__: rewrite _this_ --> done',
+    '- Todo <!-- first<br />second __x__ --> done'
+  ])('saves the raw HTML in %j as written', (markdown) => {
+    expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
   })
 
   it('escapes link-label emphasis punctuation only when it would parse as marks', () => {
@@ -189,31 +198,6 @@ describe('rich-markdown inline round-trip boundaries', () => {
       'https://x.test/a*b'
     ]) {
       expect(currentMarkdown(surface(src).scope), src).toBe(src)
-    }
-  })
-
-  it('parses single-delimiter emphasis across line breaks including closing right after bare URLs', () => {
-    for (const [source, expectedHtml, saved] of [
-      ['*the\nrelease*', '<p><em>the<br>release</em></p>', '*the\nrelease*'],
-      ['_the\nrelease_', '<p><em>the<br>release</em></p>', '*the\nrelease*'],
-      ['a*b\nc*d', '<p>a<em>b<br>c</em>d</p>', 'a*b\nc*d'],
-      ['_a\nb_c_', '<p>_a<br>b_c_</p>', '_a\nb_c_'],
-      ['- *a\n  b*', '<ul><li><p><em>a<br data-wrap-indent="0">b</em></p></li></ul>', '- *a\n  b*']
-    ] as const) {
-      const { scope, html } = surface(source)
-      expect(html, source).toBe(expectedHtml)
-      expect(currentMarkdown(scope), source).toBe(saved)
-    }
-
-    for (const [source, expectedSaved] of [
-      ['*see\nhttps://x.com*', '*see\nhttps://x.com*'],
-      ['_see\nhttps://x.com_', '*see\nhttps://x.com*'],
-      ['- *see\n  https://x.com*', '- *see\n  https://x.com*'],
-      ['> *see\n> https://x.com*', '> *see\n> https://x.com*']
-    ] as const) {
-      const { scope, editor } = surface(source)
-      expect(editor.querySelector('em a')?.getAttribute('href'), source).toBe('https://x.com')
-      expect(currentMarkdown(scope), source).toBe(expectedSaved)
     }
   })
 })

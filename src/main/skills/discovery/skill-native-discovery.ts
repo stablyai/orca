@@ -9,8 +9,14 @@ import type {
   SkillDiscoverySource,
   SkillSourceKind
 } from '../../../shared/skills/discovery/skills'
+import { claudeSyncedCopyKey, mergeClaudeSyncedCopies } from './claude-synced-skill-copies'
+import {
+  claudeSyncedSkillFolder,
+  identicalSyncedFolderKeys,
+  type ClaudeSyncedSkillFolder
+} from './claude-synced-skill-folders'
 import { buildSkillDiscoverySources, type SkillScanRoot } from './skill-discovery-sources'
-import { withoutLinkedDefaultHomes } from './skill-relocated-home-roots'
+import { resolveRelocatedHomes } from './skill-relocated-home-roots'
 import {
   sortDiscoveredSkills,
   sortSkillDiscoverySources,
@@ -33,6 +39,7 @@ import { discoverPluginSkillSources } from './plugin-skill-sources'
 import { resolveClaudeConfigDir } from './claude-plugin-skill-sources'
 import { resolveEnvironmentSkillProviderRoots } from '../providers/skill-provider-runtime-roots'
 import { findSkillFiles } from './skill-root-file-walk'
+import { loadableSkillFolders, skillFoldersCopy } from './skill-loadable-folders'
 import { skillRootExists } from './skill-root-unreadable'
 import { runSkillCandidateTasks } from '../filesystem/skill-candidate-concurrency'
 import {
@@ -100,7 +107,11 @@ function readLastKnownRootScan(key: string): ScannedSkill[] {
   return retained.skills
 }
 
-type ScannedSkill = DiscoveredSkill & { canonicalSkillFilePath: string }
+type ScannedSkill = DiscoveredSkill & {
+  canonicalSkillFilePath: string
+  skillFolders: NonNullable<DiscoveredSkill['skillFolders']>
+  syncedFolder?: ClaudeSyncedSkillFolder
+}
 
 async function scanRoot(
   root: SkillScanRoot,
@@ -109,7 +120,18 @@ async function scanRoot(
   summaryReads: SkillSummaryReads
 ): Promise<ScannedSkill[]> {
   const maxDepth = skillDirectoryMaxDepth(root.sourceKind)
-  const skillFiles = await findSkillFiles(root.path, maxDepth, signal, { rejectUnreadableRoot })
+  const repeatedFolders = new Map<string, string[]>()
+  const skillFiles = await findSkillFiles(root.path, maxDepth, signal, {
+    rejectUnreadableRoot,
+    onRepeatedSkillFolder: (dirPath, listedDirPath) => {
+      repeatedFolders.set(listedDirPath, [...(repeatedFolders.get(listedDirPath) ?? []), dirPath])
+    }
+  })
+  const loadable = loadableSkillFolders(
+    root.path,
+    [...skillFiles.map((path) => dirname(path)), ...[...repeatedFolders.values()].flat()],
+    { relative, sep }
+  )
   // Bound per-package metadata fan-out so one large root cannot occupy every core.
   const skills = await runSkillCandidateTasks(
     skillFiles.map((skillFilePath) => async (): Promise<ScannedSkill | null> => {
@@ -127,7 +149,7 @@ async function scanRoot(
         return null
       }
       const sourceKind = sourceKindForSkill(root, skillFilePath, { relative, sep })
-      return {
+      const skill = {
         id: stablePathId(canonicalSkillFilePath),
         name: summary.name ?? basename(directoryPath),
         ...(summary.bundledName ? { bundledName: summary.bundledName } : {}),
@@ -142,8 +164,15 @@ async function scanRoot(
         skillFilePath,
         installed: true,
         updatedAt: summary.updatedAt,
+        skillFolders: [directoryPath, ...(repeatedFolders.get(directoryPath) ?? [])]
+          .filter((path) => loadable.has(path))
+          .map((path) => ({ rootPath: root.path, name: basename(path) })),
         canonicalSkillFilePath
       } satisfies ScannedSkill
+      const copyKey = claudeSyncedCopyKey(skill, summary.markdown)
+      return copyKey
+        ? { ...skill, syncedFolder: claudeSyncedSkillFolder(copyKey, directoryPath) }
+        : skill
     })
   )
   return skills.filter((skill): skill is ScannedSkill => skill !== null)
@@ -185,22 +214,31 @@ async function scanRootShared(
   }
 }
 
-function mergeScannedSkill(seen: Map<string, DiscoveredSkill>, skill: ScannedSkill): void {
+function mergeScannedSkill(
+  seen: Map<string, DiscoveredSkill>,
+  syncedFolders: Map<string, ClaudeSyncedSkillFolder>,
+  skill: ScannedSkill
+): void {
   // Deduplicate canonical files but retain every contributing root for per-agent visibility.
   const existing = seen.get(skill.canonicalSkillFilePath)
   if (!existing) {
-    const { canonicalSkillFilePath, ...publicSkill } = skill
+    const { canonicalSkillFilePath, syncedFolder, ...publicSkill } = skill
+    if (syncedFolder) {
+      syncedFolders.set(canonicalSkillFilePath, syncedFolder)
+    }
     // Cached scan objects are shared; copy their arrays into each caller's result.
     seen.set(canonicalSkillFilePath, {
       ...publicSkill,
       providers: [...publicSkill.providers],
-      rootPaths: [skill.rootPath]
+      rootPaths: [skill.rootPath],
+      skillFolders: [...skill.skillFolders]
     })
     return
   }
   if (existing.rootPaths && !existing.rootPaths.includes(skill.rootPath)) {
     existing.rootPaths.push(skill.rootPath)
   }
+  existing.skillFolders?.push(...skill.skillFolders)
   if (
     basename(skill.directoryPath) === skill.name &&
     bundledSkillNames(existing.name).slice(1).includes(basename(existing.directoryPath))
@@ -272,8 +310,8 @@ export async function discoverSkills(args: {
     gateStopped && candidateRoots.some((root) => wslDistroForPath(root.path))
       ? await splitStoppedWslDistroRoots(candidateRoots, mayReadStopped)
       : { readable: candidateRoots, unavailable: [] }
-  // Fold only roots that may be touched, so a relocated home in a stopped distro stays down.
-  const roots = await waitForPromiseWithSignal(withoutLinkedDefaultHomes(readable), args.signal)
+  // Resolve only roots that may be touched, so a relocated home in a stopped distro stays down.
+  const roots = await waitForPromiseWithSignal(resolveRelocatedHomes(readable), args.signal)
   args.signal?.throwIfAborted()
   const summaryReads: SkillSummaryReads = new Map()
   const scans = await waitForPromiseWithSignal(
@@ -303,6 +341,7 @@ export async function discoverSkills(args: {
     .filter(Boolean)
   const expectedNames = normalizedNames?.length ? new Set(normalizedNames) : undefined
   const seen = new Map<string, DiscoveredSkill>()
+  const syncedFolders = new Map<string, ClaudeSyncedSkillFolder>()
   for (const { value } of scans) {
     for (const skill of value.skills) {
       if (args.sourceKinds?.length && !args.sourceKinds.includes(skill.sourceKind)) {
@@ -315,12 +354,19 @@ export async function discoverSkills(args: {
       ) {
         continue
       }
-      mergeScannedSkill(seen, skill)
+      mergeScannedSkill(seen, syncedFolders, skill)
     }
   }
+  const copyKeyByPath = await waitForPromiseWithSignal(
+    identicalSyncedFolderKeys(syncedFolders),
+    args.signal
+  )
   const skills = sortDiscoveredSkills(
-    (await withoutBundledSkillCompatibilityCopies(Array.from(seen.values()))).map((skill) => ({
+    (
+      await withoutBundledSkillCompatibilityCopies(mergeClaudeSyncedCopies(seen, copyKeyByPath))
+    ).map(({ skillFolders, ...skill }) => ({
       ...skill,
+      ...skillFoldersCopy(skill.name, skillFolders),
       name: requestedBundledSkillName(skill.name, args.names)
     }))
   )

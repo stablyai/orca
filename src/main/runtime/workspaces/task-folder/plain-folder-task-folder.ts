@@ -13,12 +13,13 @@ import type {
   ProjectMultiMemberWorktreePlan,
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
+import { memberPathKey } from './member-folder-names'
 import { linkLooseFiles } from './link-loose-files'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 
 function pathsOverlap(left: string, right: string): boolean {
-  const a = left.toLowerCase()
-  const b = right.toLowerCase()
+  const a = memberPathKey(left)
+  const b = memberPathKey(right)
   return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
 }
 
@@ -28,7 +29,8 @@ export function resolvePlainFolderMemberRelativePath(
   usedPaths: Set<string>
 ): string {
   const rel = path.relative(path.resolve(anchorPath), path.resolve(member.sourcePath))
-  const isNestedInsideAnchor = Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel)
+  const isNestedInsideAnchor =
+    Boolean(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
   let preferred = isNestedInsideAnchor
     ? rel.split(path.sep).filter(Boolean).join('/')
     : member.segment
@@ -95,6 +97,8 @@ export async function materializePlainFolderTaskFolder(args: {
   plan: ProjectMultiMemberWorktreePlan
   taskRootPath: string
   branchName: string
+  /** Branch by member ID, for members whose name differs from `branchName`. */
+  memberBranchNames?: ReadonlyMap<string, string>
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
   refreshRemoteBase?: boolean
@@ -151,7 +155,8 @@ export async function materializePlainFolderTaskFolder(args: {
         continue
       }
 
-      await addTaskFolderGitMember({
+      const memberBranchName = args.memberBranchNames?.get(companion.memberId) ?? branchName
+      const baseRef = await addTaskFolderGitMember({
         repoPath: companion.sourcePath,
         memberDisplayName: companion.displayName,
         memberOverrideBase: memberBaseBranches?.[companion.memberId],
@@ -161,13 +166,13 @@ export async function materializePlainFolderTaskFolder(args: {
         onWarning: (warning) => warnings.push(warning),
         requestedBaseBranch: baseBranch,
         checkoutPath,
-        branchName
+        branchName: memberBranchName
       })
       rollbacks.push({
         kind: 'git',
         sourcePath: companion.sourcePath,
         checkoutPath,
-        createdBranch: branchName
+        createdBranch: memberBranchName
       })
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
@@ -187,7 +192,8 @@ export async function materializePlainFolderTaskFolder(args: {
         checkoutPath,
         relativePath,
         ...(companion.repoId ? { repoId: companion.repoId } : {}),
-        branch: branchName,
+        branch: memberBranchName,
+        ...(baseRef ? { baseRef } : {}),
         ...(gitdirPath ? { gitdirPath } : {}),
         ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
         branchCreatedByOrca: true
