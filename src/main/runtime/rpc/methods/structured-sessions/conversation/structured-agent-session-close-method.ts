@@ -36,7 +36,7 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
     // The caller's close: a teammate's in their own Home closes their tab only.
     if (
       !(
-        await ctx.runtime.closeChatTabs({
+        await ctx.runtime.parts.tabClose.closeChatTabs({
           people: [callerTabPerson(ctx.callerScope)],
           sessionId: params.sessionId
         })

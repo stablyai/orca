@@ -26,6 +26,23 @@ import {
 import { selectOrcadSlotRuntimeCommand } from './orcad-remote-runtime'
 import { orcadWindowsSlotOpCommand } from './orcad-remote-windows-node'
 
+/** Defines `orcad_args` and `orcad_matches_args`, which accept only this slot's server command line. */
+export function posixSlotServerIdentityShell(
+  host: RemoteHostPlatform,
+  remoteInstallDir: string,
+  nodePath: string
+): string {
+  return [
+    posixProcessArgsShellFunction(),
+    `orcad_runtime=$( { ${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, nodePath)}; } >/dev/null 2>&1 && printf "%s" "$orcad_runtime" ) || orcad_runtime=;`,
+    `orcad_launcher=${quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_LAUNCHER_FILENAME))};`,
+    `orcad_server=${quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_SERVER_ENTRY_FILENAME))};`,
+    `orcad_standalone=${quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_STANDALONE_POSIX_EXECUTABLE))};`,
+    `orcad_legacy_rt=${quotePosixShell(nodePath)};`,
+    posixSlotServerArgsMatchShellFunction()
+  ].join(' ')
+}
+
 /** Corroborate the readiness PID before stopping; justLaunched also covers pre-readiness exits. */
 export function stopOrcadCommand(
   host: RemoteHostPlatform,
@@ -80,15 +97,11 @@ export function stopOrcadCommand(
     'printf "%s\\n" "$orcad_rl" | "$orcad_runtime" --orca-internal-child read-readiness-pid /dev/stdin 2>/dev/null && exit 0;;',
     'esac; done; exit 1; }'
   ].join(' ')
-  const slotIdentitySetup = [
-    posixProcessArgsShellFunction(),
-    `orcad_runtime=$( { ${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, options.nodePath ?? '')}; } >/dev/null 2>&1 && printf "%s" "$orcad_runtime" ) || orcad_runtime=;`,
-    `orcad_launcher=${quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_LAUNCHER_FILENAME))};`,
-    `orcad_server=${quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_SERVER_ENTRY_FILENAME))};`,
-    `orcad_standalone=${quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_STANDALONE_POSIX_EXECUTABLE))};`,
-    `orcad_legacy_rt=${quotePosixShell(options.nodePath ?? '')};`,
-    posixSlotServerArgsMatchShellFunction()
-  ].join(' ')
+  const slotIdentitySetup = posixSlotServerIdentityShell(
+    host,
+    remoteInstallDir,
+    options.nodePath ?? ''
+  )
   const waitSeconds = Math.max(0, Math.floor(options.waitSeconds))
   // Wait long enough for orcad's 1s stop-request poll, then fall back to graceful SIGTERM (skipped when waitSeconds <= 1).
   const requestFallbackAt = Math.min(3, Math.max(1, Math.floor(waitSeconds / 2)))

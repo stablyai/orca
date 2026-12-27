@@ -82,7 +82,9 @@ export function strandedDraftWorkspace(
         ? !isRemovedServer(state, environmentId) &&
           (!isRuntimeConnected(state, environmentId) ||
             !serverListsConfirmAbsence(state, worktreeId, draftHostId))
-        : isFloating || !startupListsConfirm(state, worktreeId) || validWorktrees().has(worktreeId)
+        : isFloating ||
+          !startupListsConfirm(state, worktreeId) ||
+          (!isKeptUnlisted(state, worktreeId) && validWorktrees().has(worktreeId))
     if (mayExist) {
       return 'wait'
     }
@@ -219,6 +221,12 @@ function placeAwaitsLayout(
 function isArchivedWorkspace(state: AppState, worktreeId: string): boolean {
   const listing = selectDetectedWorktreesByRepo(state)[getRepoIdFromWorktreeId(worktreeId)]
   return listing?.archivedInOrca?.includes(worktreeId) === true
+}
+
+/** It may exist, but nothing can be saved or shown there until it is listed again. */
+function isKeptUnlisted(state: AppState, worktreeId: string): boolean {
+  const listing = selectDetectedWorktreesByRepo(state)[getRepoIdFromWorktreeId(worktreeId)]
+  return listing?.keptWorktreeIds?.includes(worktreeId) === true
 }
 
 function isRemovedServer(state: AppState, environmentId: string): boolean {

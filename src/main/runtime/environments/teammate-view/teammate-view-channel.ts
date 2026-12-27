@@ -12,6 +12,7 @@ import type { PersonWorkspaceKey } from '../../../../shared/workspace/identity/p
 import { teammateViewKeyOf } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import {
   homeAnswerToView,
+  isTeammateViewSelector,
   teammateViewCaller,
   viewParamsToHome,
   type TeammateViewCaller
@@ -105,6 +106,12 @@ function resolveView(selector: string, fromWindow: boolean): ViewCall | null {
   const current = host
   const caller = key && current ? teammateViewCaller(key, current.runtime.bots.list()) : null
   return key && current && caller && fromWindow ? { key, caller, current } : null
+}
+
+/** Whether this computer answers the view itself: its own share ends it, never a removed server. */
+export function answersTeammateViewHere(selector: string): boolean {
+  // A view bound to a paired server is that server's, even while its agent is also shared here.
+  return isTeammateViewSelector(selector) && resolveView(selector, true) !== null
 }
 
 /** Refused as a call naming an unknown person is today. */

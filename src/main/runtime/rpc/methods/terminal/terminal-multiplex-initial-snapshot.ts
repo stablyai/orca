@@ -16,7 +16,6 @@ import {
   type MultiplexSubscribeRequest,
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
-import { armSnapshotLead } from './terminal-multiplex-snapshot-lead'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import {
   discardPendingMultiplexOutput,
@@ -33,7 +32,8 @@ export async function publishMultiplexInitialSnapshot(
   state: TerminalMultiplexConnection,
   request: MultiplexSubscribeRequest,
   stream: TerminalMultiplexStream,
-  incarnationId = state.runtime.getPtyExecutionHostMetadata(stream.ptyId).incarnationId
+  incarnationId = state.runtime.parts.launches.getPtyExecutionHostMetadata(stream.ptyId)
+    .incarnationId
 ): Promise<MultiplexPublishedInitialState | null> {
   const { runtime, emit } = state
   const { ptyId } = stream
@@ -45,7 +45,12 @@ export async function publishMultiplexInitialSnapshot(
     ? MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS
     : MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
   let read = await runtime.readTerminal(request.terminal)
-  let serialized = await serializeBudgetedMobileSnapshot(runtime, ptyId, undefined, firstRows)
+  let serialized = await serializeBudgetedMobileSnapshot(
+    runtime.parts.screens,
+    ptyId,
+    undefined,
+    firstRows
+  )
   if (!isMultiplexStreamAttached(state, stream)) {
     return null
   }
@@ -53,7 +58,12 @@ export async function publishMultiplexInitialSnapshot(
   if (stream.pendingOutputOverflowed) {
     discardPendingMultiplexOutput(stream)
     read = await runtime.readTerminal(request.terminal)
-    serialized = await serializeBudgetedMobileSnapshot(runtime, ptyId, undefined, firstRows)
+    serialized = await serializeBudgetedMobileSnapshot(
+      runtime.parts.screens,
+      ptyId,
+      undefined,
+      firstRows
+    )
     if (!isMultiplexStreamAttached(state, stream)) {
       return null
     }
@@ -70,13 +80,13 @@ export async function publishMultiplexInitialSnapshot(
   // Snapshot awaits may outlive the handle binding or the physical shell.
   if (
     runtime.resolveLiveLeafForHandle(request.terminal)?.ptyId !== ptyId ||
-    runtime.getPtyExecutionHostMetadata(ptyId).incarnationId !== incarnationId
+    runtime.parts.launches.getPtyExecutionHostMetadata(ptyId).incarnationId !== incarnationId
   ) {
     throw new Error('terminal_handle_stale')
   }
-  let launchResult: ReturnType<typeof runtime.getTerminalLaunchResult>
+  let launchResult: ReturnType<typeof runtime.parts.launches.getTerminalLaunchResult>
   try {
-    launchResult = runtime.getTerminalLaunchResult(ptyId)
+    launchResult = runtime.parts.launches.getTerminalLaunchResult(ptyId)
   } catch (error) {
     console.warn('Terminal launch result unavailable', error)
   }
@@ -157,6 +167,5 @@ export async function publishMultiplexInitialSnapshot(
   stream.pendingOutputBytes = 0
   stream.pendingOutputOverflowed = false
   stream.outputBatcher.flush()
-  armSnapshotLead(state, stream, snapshotOutputSeq, serialized?.pendingEscapeTailAnsi)
   return { isMobile, size, displayMode }
 }
