@@ -2,6 +2,7 @@ import { committedTransaction, indexedDbConnection } from '@/app-shell/storage/i
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   BOT_SIDEBAR_KEY_LIMIT,
+  type BotFolderMirror,
   botFolderFoldKey,
   botFolderMirrorOf
 } from '../../../../../shared/bots/folders/bot-folder-mirror'
@@ -55,7 +56,7 @@ function read(): Snapshot {
 
 let requested: string | undefined
 // A fold is mirrored immediately, before its save completes. Keep the same order on that write.
-let manual: { order: string[]; pins: string[] } | undefined
+let manual: BotFolderMirror['manual']
 async function mirrorFolders(layout: FolderLayout): Promise<void> {
   const set = window.api?.ui?.set
   if (!set) {
@@ -63,7 +64,10 @@ async function mirrorFolders(layout: FolderLayout): Promise<void> {
   }
   const botSidebarFolders = botFolderMirrorOf(layout)
   if (manual) {
-    botSidebarFolders.manual = manual
+    const lostMembers = layout.folders.some(
+      (folder, index) => folder.keys.length !== botSidebarFolders.folders[index]?.keys.length
+    )
+    botSidebarFolders.manual = lostMembers ? { ...manual, truncated: true } : manual
   }
   const signature = JSON.stringify(botSidebarFolders)
   if (signature === requested) {
@@ -111,9 +115,14 @@ export function useBotFolders(
       layout,
       ids.filter((id) => !placed.has(id))
     )
+    // Groups and stale keys cannot appear in the roster. Keep them from using up its budget.
+    const visible = new Set([...ids, ...layout.folders.map((folder) => `folder:${folder.id}`)])
+    const entries = order.filter((key) => visible.has(key))
+    const pinned = pins.filter((key) => visible.has(key))
     manual = {
-      order: order.slice(0, BOT_SIDEBAR_KEY_LIMIT),
-      pins: pins.slice(0, BOT_SIDEBAR_KEY_LIMIT)
+      order: entries.slice(0, BOT_SIDEBAR_KEY_LIMIT),
+      pins: pinned.slice(0, BOT_SIDEBAR_KEY_LIMIT),
+      ...(Math.max(entries.length, pinned.length) > BOT_SIDEBAR_KEY_LIMIT && { truncated: true })
     }
     void mirrorFolders(layout)
   }, [enabled, snapshot, ids, pins])

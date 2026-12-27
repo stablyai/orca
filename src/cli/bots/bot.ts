@@ -192,6 +192,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<{
       bots: BotRosterEntry[]
       folders?: BotRosterFolder[]
+      sidebarTruncated?: true
       unreachable?: { name: string }[]
       clients?: BotRosterClient[]
     }>('bots.roster', {

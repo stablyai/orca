@@ -145,6 +145,12 @@ export function useBotWindowScopedLists(
     () => (incomplete ? savedEntries : allEntries).map(({ id }) => id),
     [incomplete, savedEntries, allEntries]
   )
+  // Until every host and home is accounted for, keep the last complete desktop order.
+  const mirrorOrder = useMemo(
+    () =>
+      incomplete ? null : allEntries.filter((entry) => entry.kind === 'bot').map(({ id }) => id),
+    [incomplete, allEntries]
+  )
   const primaryClaim = windowScoped ? (windowClaims[0] ?? null) : null
   const primaryBotId = windowScoped ? (bots[0]?.id ?? primaryClaim?.botId) : undefined
   const primaryHostId = windowScoped
@@ -162,8 +168,7 @@ export function useBotWindowScopedLists(
     allEntries,
     /** The entries a folder change may place. */
     order,
-    // Until every host and home is accounted for, keep the last complete desktop order.
-    mirrorOrder: incomplete ? null : order,
+    mirrorOrder,
     primaryBotId,
     primaryHostId,
     offlineStripDown

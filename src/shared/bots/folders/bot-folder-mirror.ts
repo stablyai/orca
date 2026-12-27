@@ -17,7 +17,7 @@ type Folder = {
 export type BotFolderMirror = {
   folders: Folder[]
   /** Desktop only. The phone has its own pins and gets just the normalized folders. */
-  manual?: { order: string[]; pins: string[] }
+  manual?: { order: string[]; pins: string[]; truncated?: true }
 }
 
 export const BOT_SIDEBAR_KEY_LIMIT = 2000

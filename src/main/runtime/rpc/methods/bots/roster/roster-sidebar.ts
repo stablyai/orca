@@ -20,6 +20,13 @@ export function withRosterSidebar(
   if (!Array.isArray(manual?.order) || !Array.isArray(manual.pins)) {
     return listed
   }
+  // A cut-off pin list could make a pinned bot look unpinned. Keep the flat roster authoritative.
+  if (
+    manual.truncated ||
+    Math.max(manual.order.length, manual.pins.length) > BOT_SIDEBAR_KEY_LIMIT
+  ) {
+    return { ...listed, sidebarTruncated: true as const }
+  }
   const bots = listed.bots.map((bot) => ({ ...bot }))
   const hosts = new Map(
     servers.map((server) => [server.server, toRuntimeExecutionHostId(server.environmentId)])
@@ -34,9 +41,9 @@ export function withRosterSidebar(
   const folderKeys = new Map(
     normalizeBotFolderMirror(mirror).folders.map((folder) => [`folder:${folder.id}`, folder])
   )
-  const pins = new Set(manual.pins.slice(0, BOT_SIDEBAR_KEY_LIMIT))
+  const pins = new Set(manual.pins)
   let position = 0
-  for (const key of new Set([...pins, ...manual.order.slice(0, BOT_SIDEBAR_KEY_LIMIT)])) {
+  for (const key of new Set([...pins, ...manual.order])) {
     const pinned = pins.has(key)
     const folder = folderKeys.get(key)
     if (folder) {

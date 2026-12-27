@@ -45,7 +45,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
       ...BOT_NOTES,
-      "With --json, a local desktop can include saved folders and manual positions. Paired-device and shared bot requests omit this layout. Positions start at 0 among siblings. Pinned rows lead the top level. A folder's bots use the same id and server as the list.",
+      "With --json, a local desktop can include saved folders and manual positions. Paired-device and shared bot requests omit this layout. Positions start at 0 among siblings. Pinned rows lead the top level. A folder's bots use the same id and server as the list. If the saved layout exceeds the desktop limit, sidebarTruncated is true and the flat bot list omits layout details.",
       "What each is for is the first paragraph of its SOUL.md. `orca orchestration send --to bot:<name>` mails that bot's Chat.",
       "It also lists paired servers' bots (`--on <server>`) and, on a paired server, its connected paired computers with the bots each lets this Orca ask (`--on-client <computer>`)."
     ]

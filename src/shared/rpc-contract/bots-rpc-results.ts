@@ -55,7 +55,7 @@ export type BotRpcResults = {
   'bots.import.sources': { sources: BotImportSource[] }
   'bots.list': BotsListAnswer
   'bots.request.outcome': BotRequestCardReading
-  'bots.roster': { bots: BotRosterEntry[]; folders?: BotRosterFolder[] }
+  'bots.roster': { bots: BotRosterEntry[]; folders?: BotRosterFolder[]; sidebarTruncated?: true }
   'bots.session.start': { sessionId: string }
   'bots.share.review': { review: BotShareReview | null }
   'bots.share.status': SkillCloudOperation<BotOwnedShare[]>
