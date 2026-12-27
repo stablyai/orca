@@ -6820,10 +6820,6 @@
             "remaining": "剩余 {{value0}}%",
             "bare": "{{value0}}%"
           },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "用量显示现已精简",
-            "compactBody": "每个服务提供商显示一个主要指标，在用量菜单中选择“<detailed>详细</detailed>”即可查看更多限额"
-          },
           "usageUnitLabel": {
             "used": "已用",
             "remaining": "剩余"
@@ -6845,13 +6841,9 @@
             "loadingUsage": "正在加载使用量…",
             "usageUnavailable": "使用量不可用",
             "noUsageData": "无使用数据",
-            "detailed": "详细",
-            "compact": "精简",
             "notChecked": "暂无用量数据",
             "earlierReading": "较早的读数：{{time}}",
             "modelWeeklyLimit": "{{model}} 每周上限：{{usage}}",
-            "resetsIn": "{{duration}}后重置",
-            "resetAt": "在 {{time}} 重置",
             "refreshProvider": "刷新 {{provider}} 用量",
             "refreshing": "正在刷新…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -7055,8 +7047,7 @@
             "title": "使用量选项",
             "machine": "计算机",
             "unreachable": "无法连接",
-            "show": "显示",
-            "view": "视图"
+            "show": "显示"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "当前",

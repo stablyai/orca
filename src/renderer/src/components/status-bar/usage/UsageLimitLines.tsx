@@ -17,7 +17,7 @@ import {
 } from '#shared/agent-usage/display/usage-percentage-display'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
-import type { UsageSection } from './usage-headline-sections'
+import { isScopedUsageWindow, type UsageSection } from './usage-headline-sections'
 import { UsageBar } from './usage-meter'
 import { formatBareUsagePercentage, formatUsageReading } from './usage-percentage-label'
 import { formatPoolRosterLabel } from './usage-pool-label'
@@ -49,14 +49,17 @@ function useWidestLabel(lines: string): string {
   return useMemo(() => widestLabel(lines.split('\n')), [lines])
 }
 
-/** Every limit of one account as "5h ▬▬ 1h 12m", aligned with the other accounts in the list. */
+/** Limits as "5h ▬▬ 1h 12m", aligned with the other rows of the list. */
 export function UsageLimitLines({
   limits,
   sections,
+  summary = false,
   className
 }: {
   limits: ProviderRateLimits
   sections: { label: string; window: RateLimitWindow | null }[]
+  /** The agent list: grey bars, and no name on a main pool's limits. */
+  summary?: boolean
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -68,7 +71,11 @@ export function UsageLimitLines({
   const week = t('auto.components.status.bar.StatusBar.5c938d39ac', 'wk')
   const shortLabel = ({ label, window }: UsageSection): string => {
     if (isGroupedUsagePool(window)) {
-      return formatPoolRosterLabel(window, poolLabels, t)
+      const ownWindow = summary && !isScopedUsageWindow(limits, window)
+      return (
+        (ownWindow && formatPoolRosterLabel({ ...window, group: '' }, poolLabels, t)) ||
+        formatPoolRosterLabel(window, poolLabels, t)
+      )
     }
     if (window === limits.fableWeekly) {
       return `${label} ${week}`
@@ -86,7 +93,8 @@ export function UsageLimitLines({
     <div
       data-usage-limits
       className={cn(
-        'col-[3/-1] grid grid-cols-subgrid text-xs text-muted-foreground @max-[320px]:col-[2/-1]',
+        'grid grid-cols-subgrid text-xs text-muted-foreground',
+        summary ? 'col-span-full' : 'col-[3/-1] @max-[320px]:col-[2/-1]',
         className
       )}
     >
@@ -107,7 +115,8 @@ export function UsageLimitLines({
             resetsIn={formatLocalizedResetDuration(resetsAt, now, intlLocale)}
             usedPercent={usedPercent}
             display={display}
-            dimmed={isUsageDimmed(usedPercent, blocker !== undefined, true)}
+            dimmed={isUsageDimmed(usedPercent, blocker !== undefined, !summary)}
+            plain={summary}
           />
         )
       })}
@@ -124,7 +133,8 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
   resetsIn,
   usedPercent,
   display,
-  dimmed
+  dimmed,
+  plain
 }: {
   label: string
   /** The account's widest label, worked out once for all its lines. */
@@ -135,6 +145,7 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
   usedPercent: number
   display: UsagePercentageDisplay
   dimmed: boolean
+  plain: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const spoken = [reading, caption].filter(Boolean).join(', ')
@@ -162,7 +173,7 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
             <UsageBar
               usedPercent={usedPercent}
               display={display}
-              tone={dimmed ? 'plain' : 'health'}
+              tone={plain || dimmed ? 'plain' : 'health'}
               trackClassName={STRONG_USAGE_TRACK_CLASS}
               className={cn(
                 'h-1 w-[72px] shrink-0 @max-[240px]:col-span-full @max-[240px]:row-start-2 @max-[240px]:w-full!',

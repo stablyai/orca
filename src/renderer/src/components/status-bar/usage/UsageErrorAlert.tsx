@@ -10,7 +10,7 @@ import {
   getProviderUsageStatusLabel,
   isUsageWaitingForCli
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
-import { getUsageRosterRowState } from './usage-roster-row-state'
+import { getUsageRosterRowLabel, getUsageRosterRowState } from './usage-roster-row-state'
 
 /** "<Provider>: <message>" for a chip whose message lives only in the usage menu (alert or "--"), else null. */
 export function getUsageChipDescription(p: ProviderRateLimits, t: Translate): string | null {
@@ -22,7 +22,8 @@ export function getUsageChipDescription(p: ProviderRateLimits, t: Translate): st
   }
   // Why the row's label: the menu row is where the message is read, so the description must match it.
   const message =
-    getUsageRosterRowState(p, false, t).statusLabel ?? getProviderUsageStatusLabel(p, t)
+    getUsageRosterRowLabel(getUsageRosterRowState(p, false, t), t) ??
+    getProviderUsageStatusLabel(p, t)
   return `${getProviderDisplayName(p.provider)}: ${message}`
 }
 

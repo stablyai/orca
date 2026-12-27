@@ -13,7 +13,7 @@ import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
-import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
+import { UsagePercentageDisplayChangeNotice } from './usage/UsagePercentageDisplayChangeNotice'
 import { isUsageDialogTarget, isUsageOptionsMenuTarget } from './usage/status-bar-menu-handoff'
 import {
   ClippedRowProviderSegment,
@@ -73,7 +73,6 @@ function UsageArea({ controller }: { controller: StatusBarController }): React.J
     remoteOwner,
     rosterProviders: readings,
     showEmptyUsageCta,
-    statusBarUsageMode,
     usageSurface,
     usageMenuFocusHandoff,
     usageMenuOpen,
@@ -85,25 +84,21 @@ function UsageArea({ controller }: { controller: StatusBarController }): React.J
     () => sortUsageRosterProviders(readings.map((p) => usageAfterReset(p, now))),
     [readings, now]
   )
-  const levelMode = (level: number) =>
-    USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
-  const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
-    provider: p.provider,
-    urgent: isUsageUrgent(p),
-    percentage: [
-      usageChipShowsPercentage(p, levelMode(0), t),
-      usageChipShowsPercentage(p, levelMode(1), t),
-      usageChipShowsPercentage(p, levelMode(2), t)
-    ]
-  }))
+  const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => {
+    const percentage = usageChipShowsPercentage(p, 'compact', t)
+    return {
+      provider: p.provider,
+      urgent: isUsageUrgent(p),
+      percentage: [percentage, percentage, percentage]
+    }
+  })
   const usageLayout: UsageRowLayout = usageWidths
     ? chooseUsageRowLayout(usageWidths, chipFacts)
     : { level: 0, collapsed: [] }
-  const usageMode = levelMode(usageLayout.level)
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
-  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, 'compact', t))
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders
@@ -118,8 +113,6 @@ function UsageArea({ controller }: { controller: StatusBarController }): React.J
       .filter((p) => !getUsageChipDescription(p, t))
       .map((p) => formatUsageChipReading(p, usagePercentageDisplay, t, intlLocale, { named: true }))
       .join('. ')
-  // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
-  const compactBar = statusBarUsageMode === 'compact'
   const usageTriggerRef = useRef<HTMLButtonElement>(null)
   const lastMenuInputWasPointerRef = useRef(false)
 
@@ -140,7 +133,7 @@ function UsageArea({ controller }: { controller: StatusBarController }): React.J
             <StatusBarUsageEmptyCta remoteOwner={remoteOwner} />
           ) : null
         ) : usageSurface === 'menu' ? (
-          <StatusBarUsageChangeNotices hasVisibleUsageMeters={hasVisibleUsageMeters}>
+          <UsagePercentageDisplayChangeNotice hasVisibleUsageMeters={hasVisibleUsageMeters}>
             <DropdownMenu
               open={usageMenuOpen}
               onOpenChange={handleUsageMenuOpenChange}
@@ -157,10 +150,7 @@ function UsageArea({ controller }: { controller: StatusBarController }): React.J
                     setReadingsSpoken(isKeyboardOrVirtualFocus())
                   }}
                   onBlur={() => setReadingsSpoken(false)}
-                  className={cn(
-                    'inline-flex items-center rounded px-1 py-0.5',
-                    compactBar ? 'gap-3.5' : 'gap-3'
-                  )}
+                  className="inline-flex items-center gap-3.5 rounded px-1 py-0.5"
                   aria-label={t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                   aria-describedby={`${alertDescription ? `${alertDescriptionId} ` : ''}${readingsId}`}
                 >
@@ -191,8 +181,7 @@ function UsageArea({ controller }: { controller: StatusBarController }): React.J
                       p={p}
                       compact={usageCompact}
                       display={usagePercentageDisplay}
-                      mode={usageMode}
-                      barMode={statusBarUsageMode}
+                      mode="compact"
                       hostLabel={remoteOwner?.label}
                     />
                   ))}
@@ -214,7 +203,7 @@ function UsageArea({ controller }: { controller: StatusBarController }): React.J
                 // Reserve footer height so the popover and drill-in submenus stay above the status bar.
                 collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
                 variant="picker"
-                className="w-[440px] max-w-[calc(100vw-1rem)]"
+                className="w-max max-w-[min(520px,calc(100vw-1rem))] min-w-[min(368px,calc(100vw-1rem))]"
                 onInteractOutside={(event) => {
                   if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
                     event.preventDefault()
@@ -258,11 +247,13 @@ function UsageArea({ controller }: { controller: StatusBarController }): React.J
                       </div>
                     }
                     controller={controller}
+                    providers={rosterProviders}
+                    resetNow={now}
                   />
                 </RecoverableRenderErrorBoundary>
               </DropdownMenuContent>
             </DropdownMenu>
-          </StatusBarUsageChangeNotices>
+          </UsagePercentageDisplayChangeNotice>
         ) : null}
         {anyVisible && !isEmptyUsageState && (
           <Tooltip>
@@ -311,8 +302,7 @@ function UsageArea({ controller }: { controller: StatusBarController }): React.J
                   p={p}
                   compact={level.compact}
                   display={usagePercentageDisplay}
-                  mode={levelMode(index)}
-                  barMode={statusBarUsageMode}
+                  mode="compact"
                   countdownActive={false}
                   measuring
                 />

@@ -7890,13 +7890,9 @@
             "loadingUsage": "Kullanım yükleniyor…",
             "usageUnavailable": "Kullanım bilgisi yok",
             "noUsageData": "Kullanım verisi yok",
-            "detailed": "Ayrıntılı",
-            "compact": "Kompakt",
             "notChecked": "Henüz kullanım verisi yok",
             "earlierReading": "Önceki veri: {{time}}",
             "modelWeeklyLimit": "{{model}} haftalık sınırı: {{usage}}",
-            "resetsIn": "{{duration}} içinde sıfırlanır",
-            "resetAt": "Sıfırlandı: {{time}}",
             "wslUsageNotShown": "WSL kullanımı henüz gösterilmiyor",
             "refreshProvider": "{{provider}} kullanımını yenile",
             "refreshing": "Yenileniyor…",
@@ -7982,10 +7978,6 @@
             "labelCount_one": "Devam ettirilecek {{count}} ajan",
             "checkLabelCount_other": "Kontrol edilecek {{count}} ajan",
             "checkLabelCount_one": "Kontrol edilecek {{count}} ajan"
-          },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "Kullanım görünümü artık kompakt",
-            "compactBody": "Her sağlayıcı için tek bir temel ölçüm gösterilir. Daha fazla sınır görmek için Kullanım menüsünden <detailed>Ayrıntılı</detailed> seçeneğini seçin."
           },
           "usageUnitLabel": {
             "used": "Kullanılan",
@@ -8103,8 +8095,7 @@
             "title": "Kullanım seçenekleri",
             "machine": "Makine",
             "unreachable": "Ulaşılamıyor",
-            "show": "Göster",
-            "view": "Görünüm"
+            "show": "Göster"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Etkin",

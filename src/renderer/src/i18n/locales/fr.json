@@ -7591,10 +7591,6 @@
             "used": "Utilisé",
             "remaining": "Restant"
           },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "L’affichage de l’utilisation est désormais compact",
-            "compactBody": "Une mesure principale par fournisseur. Choisissez <detailed>Détaillé</detailed> dans le menu Utilisation pour afficher plus de limites."
-          },
           "UsagePercentageDisplayChangeNotice": {
             "title": "L'utilisation affiche désormais le pourcentage consommé",
             "body": "Vous préférez le restant ? Changez ce choix dans les paramètres.",
@@ -7612,13 +7608,9 @@
             "loadingUsage": "Chargement de l'utilisation…",
             "usageUnavailable": "Utilisation indisponible",
             "noUsageData": "Aucune donnée d'utilisation",
-            "detailed": "Détaillé",
-            "compact": "Compact",
             "notChecked": "Pas encore de données d'utilisation",
             "earlierReading": "Relevé antérieur du {{time}}",
             "modelWeeklyLimit": "Limite hebdomadaire {{model}} : {{usage}}",
-            "resetsIn": "Réinitialisation dans {{duration}}",
-            "resetAt": "Réinitialisé : {{time}}",
             "refreshProvider": "Actualiser l’utilisation de {{provider}}",
             "refreshing": "Actualisation…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -7841,8 +7833,7 @@
             "title": "Options d’utilisation",
             "machine": "Machine",
             "unreachable": "Injoignable",
-            "show": "Afficher",
-            "view": "Affichage"
+            "show": "Afficher"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Active",

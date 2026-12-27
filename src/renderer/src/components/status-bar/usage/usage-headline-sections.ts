@@ -9,9 +9,10 @@ import {
   formatCursorUsageBucketLabel
 } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
-import { isAntigravitySecondaryBucket } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
+import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import type {
   ProviderRateLimits,
+  RateLimitBucket,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
@@ -39,12 +40,25 @@ export function usedSections(p: ProviderRateLimits, t?: Translate): UsageSection
   )
 }
 
+// Keyed by the reading's own buckets: sorting, both lines and their labels ask about every window.
+const secondaryPools = new WeakMap<readonly RateLimitBucket[], ReadonlySet<RateLimitWindow>>()
+
+function isSecondaryPool(buckets: readonly RateLimitBucket[], window: RateLimitWindow): boolean {
+  let secondary = secondaryPools.get(buckets)
+  if (!secondary) {
+    const primary = new Set(selectAntigravitySummaryBuckets(buckets))
+    secondary = new Set(buckets.filter((bucket) => !primary.has(bucket)))
+    secondaryPools.set(buckets, secondary)
+  }
+  return secondary.has(window)
+}
+
 /** Windows that limit one model or tool (Fable, ZCode MCP, Antigravity 3P), never the provider's primary pool. */
 export function isScopedUsageWindow(p: ProviderRateLimits, window: RateLimitWindow): boolean {
   return (
     window === p.fableWeekly ||
     (p.provider === 'zcode' && window === p.monthly) ||
-    (p.provider === 'antigravity' && isAntigravitySecondaryBucket(p.buckets, window))
+    (p.provider === 'antigravity' && Boolean(p.buckets && isSecondaryPool(p.buckets, window)))
   )
 }
 

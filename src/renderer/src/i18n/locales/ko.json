@@ -6806,10 +6806,6 @@
             "remaining": "{{value0}}% 남음",
             "bare": "{{value0}}%"
           },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "사용량이 이제 간략하게 표시됩니다",
-            "compactBody": "공급자별로 주요 지표 하나를 표시합니다. 더 많은 한도를 보려면 사용량 메뉴에서 <detailed>상세</detailed>를 선택하세요."
-          },
           "usageUnitLabel": {
             "used": "사용",
             "remaining": "남음"
@@ -6831,18 +6827,14 @@
             "loadingUsage": "사용량 로딩 중…",
             "usageUnavailable": "사용량을 확인할 수 없음",
             "noUsageData": "사용량 데이터 없음",
-            "detailed": "상세",
-            "compact": "간략",
             "notChecked": "아직 사용량 데이터 없음",
             "earlierReading": "{{time}}에 확인한 이전 값",
             "modelWeeklyLimit": "{{model}} 주간 한도: {{usage}}",
-            "resetsIn": "{{duration}} 후 초기화",
             "refreshProvider": "{{provider}} 사용량 새로고침",
             "refreshing": "새로고침 중…",
             "apiSpendTokens": "{{tokens}} 토큰",
             "apiKeyEstimate": "API 키 · 추정치",
-            "apiSpendToday": "오늘 {{value}}",
-            "resetAt": "{{time}}에 초기화"
+            "apiSpendToday": "오늘 {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}} 업데이트 중",
@@ -7041,8 +7033,7 @@
             "title": "사용량 옵션",
             "machine": "컴퓨터",
             "unreachable": "연결할 수 없음",
-            "show": "표시",
-            "view": "보기"
+            "show": "표시"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "활성",

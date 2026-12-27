@@ -13,7 +13,7 @@ import { renderClaudeAccountRow } from '../../settings/accounts/claude/accounts-
 import { renderCodexAccountRow } from '../../settings/accounts/codex/accounts-pane-codex-account-row'
 import { formatResetCreditExpiry } from '../usage/provider-usage-labels'
 import { ProviderPanel } from '../usage/provider-usage-panel'
-import { UsageRow } from '../usage/UsageRosterPanel'
+import { USAGE_ROSTER_GRID_CLASS, UsageRow } from '../usage/UsageRosterRowSummary'
 import { canOfferReset } from '../usage/usage-row-actions'
 import { ProviderIdentityCard } from './ProviderIdentityCard'
 import {
@@ -217,16 +217,17 @@ function renderRowPreview(
     />
   ) : null
   return (
-    <div className="px-3.5 py-2">
-      <UsageRow
-        p={p}
-        display="used"
-        state={{ kind: 'usage', statusLabel: '', detail: null, note: null }}
-        showSignInAction={false}
-        now={NOW}
-        mode="compact"
-        action={action}
-      />
+    <div className={USAGE_ROSTER_GRID_CLASS}>
+      <div className="px-3.5">
+        <UsageRow
+          p={p}
+          display="used"
+          state={{ kind: 'usage', statusLabel: '', detail: null, note: null }}
+          showSignInAction={false}
+          now={NOW}
+          action={action}
+        />
+      </div>
     </div>
   )
 }

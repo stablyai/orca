@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ProviderSegment } from './StatusBarProviderSegment'
-import { UsageRow } from './UsageRosterPanel'
+import { USAGE_ROSTER_GRID_CLASS, UsageRow } from './UsageRosterRowSummary'
 import { ProviderPanel } from './provider-usage-panel'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 
@@ -38,17 +38,17 @@ function surfaces(p: ProviderRateLimits) {
           <ProviderSegment p={p} display="used" mode="verbose" />
           <ProviderSegment p={p} display="used" mode="compact" />
         </div>
-        {(['verbose', 'compact'] as const).map((mode) => (
-          <UsageRow
-            key={mode}
-            p={p}
-            display="used"
-            mode={mode}
-            now={NOW}
-            showSignInAction={false}
-            state={getUsageRosterRowState(p, p.weekly !== null, undefined, mode)}
-          />
-        ))}
+        <div className={USAGE_ROSTER_GRID_CLASS}>
+          <div>
+            <UsageRow
+              p={p}
+              display="used"
+              now={NOW}
+              showSignInAction={false}
+              state={getUsageRosterRowState(p, p.weekly !== null, undefined, 'verbose')}
+            />
+          </div>
+        </div>
         <div className="rounded-md border border-border bg-popover p-3">
           <ProviderPanel p={p} />
         </div>

@@ -10,6 +10,7 @@ import { LOCAL_USAGE_CREDENTIAL_HOST } from '../../settings/accounts/usage/usage
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { ProviderPanel } from './provider-usage-panel'
 import { UsageRosterPanel } from './UsageRosterPanel'
+import { sortUsageRosterProviders } from './usage-headline-sections'
 
 const NOW = Date.now()
 const noop = (): void => {}
@@ -110,11 +111,11 @@ export const usageRoster = defineFixture({
         <DropdownMenuTrigger asChild>
           <span className="sr-only">Usage</span>
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-[420px]" variant="picker">
+        <DropdownMenuContent className="w-max min-w-[368px] max-w-[520px]" variant="picker">
           <UsageRosterPanel
-            providers={[sampleClaude, deepSeekMultiCurrency]}
+            providers={sortUsageRosterProviders([sampleClaude, deepSeekMultiCurrency])}
+            resetNow={0}
             display="used"
-            statusBarUsageMode="verbose"
             isRefreshing={false}
             onRefresh={noop}
             onOpenProvider={noop}

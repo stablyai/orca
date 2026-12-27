@@ -6,7 +6,6 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceHasUnread } from '../../../store/workspaces/floating/floating-workspace-unread-selector'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
   isAntigravityStatusBarItemAvailable,
   isStatusBarItemAvailable,
@@ -52,7 +51,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usagePercentageDisplay = normalizeUsagePercentageDisplay(
     useAppStoreKey('usagePercentageDisplay')
   )
-  const statusBarUsageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
   const [usageMenuOpen, setUsageMenuOpen] = useState(false)
   const usageMenuFocusHandoff = useStatusBarMenuFocusHandoff()
   const statusBarVisible = useAppStoreKey('statusBarVisible')
@@ -293,7 +291,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showResourceUsage,
     showSsh,
     statusBarItems,
-    statusBarUsageMode,
     toggleStatusBarItem,
     usageMachine,
     usageSurface,
