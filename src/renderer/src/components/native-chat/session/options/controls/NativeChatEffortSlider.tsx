@@ -7,6 +7,8 @@ export type NativeChatEffortStop = { value: string; label: string; name?: string
 type NativeChatEffortSliderProps = {
   /** Levels weakest first; empty draws the disabled track. */
   stops: readonly NativeChatEffortStop[]
+  /** Stops a full-length track holds; with fewer, the track ends at its last stop and spacing stays the same. */
+  spots?: number
   value: string | undefined
   onValueChange: (value: string) => void
   ariaLabel: string
@@ -39,13 +41,14 @@ const KEY_STEPS: Readonly<Record<string, number>> = {
 
 // Thumb and fill glide on the compositor, so a busy main thread (a level being applied) cannot stall them.
 const GLIDE =
-  'pointer-events-none absolute inset-y-0 left-0 w-[calc(100%-22px)] transition-transform duration-180 ease-[cubic-bezier(.22,.8,.3,1)] group-data-[dragging]/effort:transition-none motion-reduce:transition-none'
+  'pointer-events-none absolute inset-y-0 left-0 transition-transform duration-180 ease-[cubic-bezier(.22,.8,.3,1)] group-data-[dragging]/effort:transition-none motion-reduce:transition-none'
 
 const along = (fraction: number, inset: number): string =>
   `calc(${inset}px + ${fraction} * (100% - ${THUMB_PX}px))`
 
 export function NativeChatEffortSlider({
   stops,
+  spots = 0,
   value,
   onValueChange,
   ariaLabel,
@@ -89,7 +92,13 @@ export function NativeChatEffortSlider({
   const current = empty || index < 0 ? undefined : stops[index]
   // Why hide rather than rest at the start: a thumb on the first stop reads as that level chosen.
   const unplaced = !empty && index < 0
-  const glide = { transform: `translateX(${f * 100}%)` }
+  // The share of the full-length track these stops cover.
+  const reach = count > 1 ? (count - 1) / (Math.max(count, spots) - 1) : 1
+  // Measured on the full length, so a level that keeps its spot does not glide when the track's end moves.
+  const glide = {
+    width: `calc((100% - ${THUMB_PX}px) / ${reach})`,
+    transform: `translateX(${f * reach * 100}%)`
+  }
 
   const commit = (next: number): void => {
     const stop = stops[next]
@@ -126,6 +135,7 @@ export function NativeChatEffortSlider({
             off ? 'text-muted-foreground' : 'text-foreground',
             dimmed && !off && 'opacity-50'
           )}
+          title={current?.label}
         >
           {current?.label ?? (empty ? undefined : unsetText) ?? '—'}
         </span>
@@ -145,8 +155,10 @@ export function NativeChatEffortSlider({
         title={empty ? (unsetLabel ?? emptyReason) : undefined}
         tabIndex={off ? undefined : 0}
         data-dragging={drag?.moved || undefined}
+        // Growing by less than 1 takes that share of the free space.
+        style={{ flex: `${reach} 1 ${THUMB_PX}px` }}
         className={cn(
-          'group/effort relative h-7 min-w-0 flex-1 touch-none select-none outline-none',
+          'group/effort relative h-7 min-w-0 touch-none select-none outline-none',
           off ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
           dimmed && !off && 'opacity-50',
           'transition-opacity duration-180 ease-out motion-reduce:transition-none'
