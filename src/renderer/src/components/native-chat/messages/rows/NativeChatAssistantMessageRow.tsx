@@ -42,14 +42,12 @@ export function NativeChatAssistantMessageRow({
   props,
   content,
   run,
-  rowRef,
-  scrollToTop
+  rowRef
 }: {
   props: MessageRowProps
   content: ReturnType<typeof deriveNativeChatRowContent>
   run: ReturnType<typeof useNativeChatWorkRun>
   rowRef: React.RefObject<HTMLDivElement | null>
-  scrollToTop: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const {
@@ -142,10 +140,9 @@ export function NativeChatAssistantMessageRow({
           markdown={words}
           messageId={message.role === 'assistant' ? message.id : undefined}
           timestamp={message.timestamp}
-          onScrollToTop={scrollToTop}
           action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
           className={cn(
-            'mt-2 w-fit select-none',
+            'mt-3.5 w-fit select-none',
             !latestResponse &&
               fork?.pendingItemId !== message.id &&
               'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'
