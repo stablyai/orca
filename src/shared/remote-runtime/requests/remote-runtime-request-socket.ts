@@ -7,6 +7,7 @@ import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connecti
 import type { RuntimeCapability } from '../protocol/protocol-version'
 import type { RemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
 import type {
+  ExpectedRuntimeSource,
   RuntimeOrchestrationEnvelope,
   RuntimeRequestGuard,
   RuntimeRequestPreparation,
@@ -36,7 +37,8 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
   prepareGuard?: RuntimeRequestGuard,
   /** Replaces timeoutMs once the host authenticates, so only a reachable host gets a long reply wait. */
   responseTimeoutMs?: number,
-  onResponseDeadline?: (deadlineMs: number) => void
+  onResponseDeadline?: (deadlineMs: number) => void,
+  expectedRuntimeSource?: ExpectedRuntimeSource
 ): Promise<RuntimeRpcResponse<TResult>> {
   const oneLink = latchedHostCheck ? null : remoteRuntimeOneLinkFor(connection)
   if (oneLink) {
@@ -51,7 +53,8 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
       requestSelection,
       prepareRequest,
       prepareGuard,
-      responseTimeoutMs
+      responseTimeoutMs,
+      expectedRuntimeSource
     })
   }
   refuseRelayOnlyHostWithoutLink(connection)
@@ -69,6 +72,7 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
     latchedHostCheck,
     prepareGuard,
     responseTimeoutMs,
-    onResponseDeadline
+    onResponseDeadline,
+    expectedRuntimeSource
   )
 }

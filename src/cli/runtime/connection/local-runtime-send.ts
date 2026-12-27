@@ -1,5 +1,6 @@
 import type { RuntimeMetadata } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type {
+  ExpectedRuntimeSource,
   RuntimeOrchestrationEnvelope,
   RuntimeRequestSelection,
   RuntimeRpcResponse
@@ -31,6 +32,7 @@ export type LocalRuntimeRequest = {
   params: unknown
   timeoutMs: number
   envelope: RuntimeOrchestrationEnvelope
+  expectedRuntimeSource?: ExpectedRuntimeSource
   requestSelection?: RuntimeRequestSelection | undefined
   /** Refuse, unsent, to send to any other runtime than this one. */
   pinnedRuntimeId?: string | null | undefined
@@ -72,7 +74,11 @@ export async function sendLocalRuntimeRequest<TResult>(
     let expectedRuntimeSource
     try {
       // Refusal precedes sending, so there is no request to recover.
-      expectedRuntimeSource = await request.fence.check(metadata, request.method)
+      expectedRuntimeSource = await request.fence.check(
+        metadata,
+        request.method,
+        request.expectedRuntimeSource
+      )
     } catch (error) {
       // The fence probe is a read-only status call, so retrying it is always safe.
       if (await retryDuringRestart(error)) {

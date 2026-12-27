@@ -1,6 +1,7 @@
 import { relayOnlyEndpointRefusal } from '../pairing/runtime-relay-endpoint'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import type {
+  ExpectedRuntimeSource,
   RuntimeOrchestrationEnvelope,
   RuntimeRequestGuard,
   RuntimeRequestPreparation,
@@ -124,6 +125,7 @@ export async function sendRemoteRuntimeRequestOnOneLink<TResult>(
     params: unknown
     timeoutMs: number
     envelope?: RuntimeOrchestrationEnvelope
+    expectedRuntimeSource?: ExpectedRuntimeSource
     validateStatus?: (response: RuntimeRpcResponse<RuntimeStatus>) => void
     signal?: AbortSignal
     requestSelection?: RuntimeRequestSelection
@@ -157,6 +159,7 @@ export async function sendRemoteRuntimeRequestOnOneLink<TResult>(
     call.envelope,
     call.signal,
     {
+      expectedRuntimeSource: call.expectedRuntimeSource,
       prepareRequest: call.prepareRequest,
       prepareGuard: call.prepareGuard,
       responseTimeoutMs: call.responseTimeoutMs,

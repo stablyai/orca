@@ -1,4 +1,5 @@
 import type {
+  ExpectedRuntimeSource,
   RuntimeOrchestrationEnvelope,
   RuntimeRequestSelection,
   RuntimeRpcFailure
@@ -11,6 +12,7 @@ export type OrchestrationContractProbe = {
 }
 
 export type RuntimeCallOptions = {
+  expectedRuntimeSource?: ExpectedRuntimeSource
   timeoutMs?: number
   signal?: AbortSignal
   legacyTerminalPrompt?: true
