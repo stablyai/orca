@@ -15,6 +15,7 @@ type Pool = { writes: AnswersByRuntime; refusals: AnswersByRuntime; limit: numbe
 const dedicated = new Map<string, Pool>([
   ['terminal.send', { writes: new WeakMap(), refusals: new WeakMap(), limit: MAX_ANSWERS }],
   ['automation.runNow', { writes: new WeakMap(), refusals: new WeakMap(), limit: MAX_ANSWERS }],
+  ['automation.rerun', { writes: new WeakMap(), refusals: new WeakMap(), limit: MAX_ANSWERS }],
   // Its answers hold the whole comment, so it keeps fewer.
   [
     'github.project.addIssueCommentBySlug',

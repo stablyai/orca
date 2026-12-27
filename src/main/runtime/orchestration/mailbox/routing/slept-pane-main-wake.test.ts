@@ -208,7 +208,7 @@ describe('main wakes a slept pane it owns', () => {
       await expect(started).resolves.toMatchObject({ state: 'failed', lastError })
       expect(slept.write).not.toHaveBeenCalled()
       // The coordinator's mail retry must not outlive the database.
-      await slept.runtime.onPtyExit(SECOND_PTY_ID, 0)
+      await slept.runtime.parts.exits.onPtyExit(SECOND_PTY_ID, 0)
       slept.db.close()
     }
   )
@@ -270,7 +270,9 @@ async function agentSleptPane(
     paneSleep: { ptyId: PTY_ID }
   } as AgentStatusIpcPayload)
   const settleStop = runtime.intentionalPtyStops.mark(PTY_ID, 'reversible', 'mailbox-incarnation')
-  await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { providerExitObserved: true })
+  await runtime.parts.exits.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', {
+    providerExitObserved: true
+  })
   settleStop(true)
   persistSleepRecord(runtime, { terminalHandle: handle, ...fields }, tabTitle)
   // Main re-composes its panes on the exit, with no window graph.
@@ -365,7 +367,11 @@ function resumeUnderOldTerminalId(
       runtime.parts.ingestion.onPtyData(PTY_ID, '\r\n', 2)
     }
     if (resetsSequence) {
-      runtime.synchronizePtyOutputSequenceFromProvider(PTY_ID, { value: 0, generation: 'reset' }, 0)
+      runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
+        PTY_ID,
+        { value: 0, generation: 'reset' },
+        0
+      )
     }
     registerBoundPty(runtime, PTY_ID, WORKTREE_ID, null, {
       tabId: TAB_ID,

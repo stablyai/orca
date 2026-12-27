@@ -43,6 +43,8 @@ export function semanticRowsEqual(
     Object.is(before.turnEndDisposition, after.turnEndDisposition) &&
     (cliWriterTopology(before) === 'shared') === (cliWriterTopology(after) === 'shared') &&
     Boolean(before.providerSessionOnly) === Boolean(after.providerSessionOnly) &&
+    Boolean(before.providerSessionOnly && before.agentPresence?.ended) ===
+      Boolean(after.providerSessionOnly && after.agentPresence?.ended) &&
     Boolean(before.restoredUnconfirmed) === Boolean(after.restoredUnconfirmed) &&
     (before.structuredHost || undefined) === (after.structuredHost || undefined) &&
     (before.terminalHandle || undefined) === (after.terminalHandle || undefined) &&

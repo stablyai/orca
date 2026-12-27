@@ -20,6 +20,7 @@ import {
 } from '../targets/ssh-target-registry'
 import {
   clearRuntimeEnvironmentManualDisconnect,
+  holdRuntimeEnvironmentAtLaunch,
   isRuntimeEnvironmentManuallyDisconnected,
   markRuntimeEnvironmentManuallyDisconnected
 } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
@@ -146,7 +147,7 @@ export async function holdLaunchReconnectOptOuts(
       const targetId = getRuntimeSshAccess(environment)?.sshTargetId
       const target = targetId ? byTarget.get(targetId) : undefined
       if (target && isSshUserDisconnected(target.id)) {
-        markRuntimeEnvironmentManuallyDisconnected(
+        holdRuntimeEnvironmentAtLaunch(
           environment.id,
           `Reconnect on launch is off for ${target.label}. Connect to resume.`
         )

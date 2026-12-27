@@ -1,4 +1,4 @@
-import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate'
+import { gunzipSync, gzipSync, strFromU8, strToU8, type GzipOptions } from 'fflate'
 import { decodeBase64Bytes, encodeBase64Bytes } from '../transport/encryption/base64-byte-codec'
 import { pairedE2EENativeCodec } from '../transport/encryption/paired-e2ee-native-codec'
 
@@ -9,9 +9,9 @@ export const DEVICE_STORE_MAX_VALUE_LENGTH = 512 * 1024
 const DEVICE_STORE_MAX_INFLATED_BYTES = 8 * 1024 * 1024
 
 // Store values are base64(gzip(JSON)) in both tables: the store seals the bytes the base64 names.
-export function encodeDeviceStoreValue(value: unknown): string {
+export function encodeDeviceStoreValue(value: unknown, level: GzipOptions['level'] = 1): string {
   // Level 1 gzip cuts synchronous Hermes encode time by 2-3x while keeping nearly identical storage size.
-  const gzipped = gzipSync(strToU8(JSON.stringify(value)), { level: 1 })
+  const gzipped = gzipSync(strToU8(JSON.stringify(value)), { level })
   return pairedE2EENativeCodec()?.encodeBase64(gzipped) ?? encodeBase64Bytes(gzipped)
 }
 

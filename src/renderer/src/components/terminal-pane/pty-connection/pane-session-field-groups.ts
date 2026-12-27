@@ -48,7 +48,6 @@ export type PtySizing = PtyResizeForward &
 export type PaneAttachAttempt = Pick<
   ConnectPanePtySession,
   | 'mainStartAttach'
-  | 'allowInitialIdleCacheSeed'
   | 'paneStartup'
   | 'transportStreamGeneration'
   | 'clearExitedPanePtyLayoutBinding'
