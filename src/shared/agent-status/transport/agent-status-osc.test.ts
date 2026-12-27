@@ -10,6 +10,13 @@ describe('createAgentStatusOscProcessor', () => {
     expect(payloads[0]?.prompt).toBe('Fix @src/foo.ts')
   })
 
+  it('keeps the request after a quoted Windows folder ending in a backslash', () => {
+    const prompt = String.raw`@"C:\Program Files\" Fix the parser`
+    const frame = JSON.stringify({ state: 'working', prompt })
+    const { payloads } = createAgentStatusOscProcessor()(`\x1b]9999;${frame}\x07`)
+    expect(payloads[0]?.prompt).toBe('Fix the parser')
+  })
+
   it('preserves every split of prefixes, JSON, and both terminators across independent streams', () => {
     const stream =
       'before😀\x1b]9999;{"state":"working","prompt":"漢字"}\x07between' +

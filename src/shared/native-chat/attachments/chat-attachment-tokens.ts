@@ -53,7 +53,10 @@ export function chatAttachmentParts(
   return parts.length ? parts : [{ text }]
 }
 
-export function chatPromptTextWithoutAttachments(text: string, forNaming = false): string {
+export function chatPromptTextWithoutAttachments(
+  text: string,
+  mode: 'naming' | 'preview' | 'clipped-preview'
+): string {
   if (!text.includes('@')) {
     return text
   }
@@ -76,14 +79,13 @@ export function chatPromptTextWithoutAttachments(text: string, forNaming = false
       !isChatAttachmentStorePath(path)
     if (alias || (!isAbsoluteChatPath(path) && !/^(?:file:|~\/)/i.test(path))) {
       // Naming CLIs can expand even a bare @README with tools disabled.
-      result += forNaming && !(previous && /\w/.test(previous)) ? path : part.text
+      result += mode === 'naming' && !(previous && /\w/.test(previous)) ? path : part.text
     } else {
-      // A status preview can end inside a quoted path containing spaces.
       const quote = part.text[1]
-      if (
-        (quote === '"' || quote === "'") &&
-        (!part.text.endsWith(quote) || part.text.endsWith('\\"'))
-      ) {
+      // An escaped quote may be embedded in a clipped POSIX path. Windows folders can end in a backslash.
+      const cutAtEscape =
+        mode === 'clipped-preview' && path.startsWith('/') && part.text.endsWith('\\"')
+      if ((quote === '"' || quote === "'") && (!part.text.endsWith(quote) || cutAtEscape)) {
         break
       }
     }

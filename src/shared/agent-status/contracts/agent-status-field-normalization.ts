@@ -62,7 +62,8 @@ export function normalizePromptField(value: unknown, preview = normalizeSingleLi
 export function normalizeStatusPromptField(value: unknown): string {
   return normalizePromptField(value, (text, maxLength) => {
     const source = text.slice(0, previewScanLimit(maxLength))
-    return normalizeSingleLinePreview(chatPromptTextWithoutAttachments(source), maxLength)
+    const mode = source.length < text.length ? 'clipped-preview' : 'preview'
+    return normalizeSingleLinePreview(chatPromptTextWithoutAttachments(source, mode), maxLength)
   })
 }
 
