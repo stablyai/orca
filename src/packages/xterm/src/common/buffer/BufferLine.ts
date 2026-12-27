@@ -52,7 +52,7 @@ const EMPTY_LINE_DATA = new Uint32Array(0);
 const DEFAULT_EMPTY_CONTENT = NULL_CELL_WIDTH << Content.WIDTH_SHIFT;
 // Orca: index from the first entry so a single mark near the right margin doesn't allocate a whole row.
 class SparseCells<T> {
-  private readonly _values: { [index: number]: T } = {};
+  private readonly _values: T[] = [];
 
   constructor(private readonly _start: number) {}
 
@@ -225,17 +225,21 @@ export class BufferLine implements IBufferLine {
       return;
     }
     const storedCols = Math.min(this.length, (this._data.length / Constants.CELL_INDICIES) | 0);
-    let lastUsed = __HEADLESS_FAST_PATH__ ? lastUsedCell(this._data, storedCols) : storedCols - 1;
-    while (lastUsed >= 0) {
-      const idx = lastUsed * Constants.CELL_INDICIES;
-      if (
-        this._data[idx + Cell.CONTENT] !== DEFAULT_EMPTY_CONTENT ||
-        this._data[idx + Cell.FG] !== 0 ||
-        this._data[idx + Cell.BG] !== 0
-      ) {
-        break;
+    let lastUsed = storedCols - 1;
+    if (__HEADLESS_FAST_PATH__ && isFastPathOn) {
+      lastUsed = lastUsedCell(this._data, storedCols);
+    } else {
+      while (lastUsed >= 0) {
+        const idx = lastUsed * Constants.CELL_INDICIES;
+        if (
+          this._data[idx + Cell.CONTENT] !== DEFAULT_EMPTY_CONTENT ||
+          this._data[idx + Cell.FG] !== 0 ||
+          this._data[idx + Cell.BG] !== 0
+        ) {
+          break;
+        }
+        lastUsed--;
       }
-      lastUsed--;
     }
     const usedCols = lastUsed + 1;
     if (usedCols === 0) {
@@ -247,8 +251,13 @@ export class BufferLine implements IBufferLine {
       const last = lastUsed * Constants.CELL_INDICIES;
       let canPack = (this._data[last + Cell.CONTENT] & ~0xFFFF) === DEFAULT_EMPTY_CONTENT &&
         !(this._data[last + Cell.BG] & BgFlags.HAS_EXTENDED);
-      if (__HEADLESS_FAST_PATH__ && canPack && packUniform(this, usedCols, EMPTY_LINE_DATA)) {
-        return;
+      let firstRunEnd = 0;
+      if (__HEADLESS_FAST_PATH__ && canPack) {
+        firstRunEnd = packUniform(this, usedCols, EMPTY_LINE_DATA);
+        if (firstRunEnd === usedCols) {
+          return;
+        }
+        canPack = (this._data[firstRunEnd * Constants.CELL_INDICIES] & ~0xFFFF) === DEFAULT_EMPTY_CONTENT;
       }
       let needsU16 = false;
       let paletteCount = 0;
@@ -295,7 +304,7 @@ export class BufferLine implements IBufferLine {
           lastBg = bg;
         }
         if (__HEADLESS_FAST_PATH__ && isFastPathOn) {
-          const end = sameStyleEnd(this._data, i | 0, usedCols | 0);
+          const end = i === 0 && firstRunEnd ? firstRunEnd : sameStyleEnd(this._data, i | 0, usedCols | 0);
           recordStyle(i, end, lastPalIdx);
           i = end - 1;
           needsU16 = needsU16 || isWideRun();
@@ -709,13 +718,16 @@ export class BufferLine implements IBufferLine {
     let content = this._data[index * Constants.CELL_INDICIES + Cell.CONTENT];
     if (content & Content.IS_COMBINED_MASK) {
       // we already have a combined string, simply add
-      (this._combined ??= new SparseCells(index)).set(index, this._combined!.get(index) + stringFromCodePoint(codePoint));
+      const combined = this._combined!;
+      combined.set(index, combined.get(index) + stringFromCodePoint(codePoint));
     } else {
       if (content & Content.CODEPOINT_MASK) {
         // normal case for combining chars:
         //  - move current leading char + new one into combined string
         //  - set combined flag
-        (this._combined ??= new SparseCells(index)).set(index, stringFromCodePoint(content & Content.CODEPOINT_MASK) + stringFromCodePoint(codePoint));
+        const baseCodePoint = content & Content.CODEPOINT_MASK;
+        const combined = (this._combined ??= new SparseCells(index));
+        combined.set(index, stringFromCodePoint(baseCodePoint) + stringFromCodePoint(codePoint));
         content &= ~Content.CODEPOINT_MASK; // set codepoint in buffer to 0
         content |= Content.IS_COMBINED_MASK;
       } else {

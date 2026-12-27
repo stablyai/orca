@@ -28,9 +28,6 @@ let $runBits = 0;
 
 /** Last cell that is not blank, or -1. */
 export function lastUsedCell(data: Uint32Array, cols: number): number {
-  if (!isFastPathOn) {
-    return cols - 1;
-  }
   let i = cols * 3 - 3;
   while (i >= 0 && ((data[i] ^ EMPTY_CONTENT) | data[i + 1] | data[i + 2]) === 0) {
     i -= 3;
@@ -134,17 +131,15 @@ export function isWideRun(): boolean {
   return ($runBits & 0xFF00) !== 0;
 }
 
-/** compact() for the common line in one style; false leaves the line untouched. */
-export function packUniform(line: BufferLine, cols: number, noData: Uint32Array): boolean {
+/** Pack a uniform row, or return the length of its packable prefix without changing the line. */
+export function packUniform(line: BufferLine, cols: number, noData: Uint32Array): number {
   const data = line._data;
-  if (
-    !isFastPathOn
-    || cols === 0
-    || cols > MAX_TEXT_COLS
-    || (data[2] & BgFlags.HAS_EXTENDED) !== 0
-    || sameStyleEnd(data, 0, cols) !== cols
-  ) {
-    return false;
+  if (!isFastPathOn || cols > MAX_TEXT_COLS || (data[2] & BgFlags.HAS_EXTENDED)) {
+    return 0;
+  }
+  const end = sameStyleEnd(data, 0, cols);
+  if (end < cols) {
+    return end;
   }
   line._compactChars = isWideRun() ? utf16Text(data, cols) : latin1Text(data, cols);
   line._compactFg = data[1];
@@ -154,7 +149,7 @@ export function packUniform(line: BufferLine, cols: number, noData: Uint32Array)
   line._extendedAttrs = undefined;
   line._cache = '';
   line._cacheValid = false;
-  return true;
+  return cols;
 }
 
 /** Repeats a cell without extras; returns the first cell left to setCell(). */
