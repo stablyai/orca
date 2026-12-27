@@ -18,14 +18,21 @@ export type NativeChatFoldUnit = {
 
 export type NativeChatFoldUnitFinish = (rows: NativeChatMessage[]) => NativeChatMessage[]
 
+/** The first `settled` rows are one unchanged group, so only the rows after them are placed. */
 export function groupNativeChatFoldUnitMembers(
   grouped: readonly NativeChatMessage[],
-  kinds: NativeChatToolFoldKinds
+  kinds: NativeChatToolFoldKinds,
+  settled = 0
 ): NativeChatMessage[][] {
   const members: NativeChatMessage[][] = []
   let active = false
   let headTurn: string | undefined
-  for (const source of grouped) {
+  for (let index = 0; index < grouped.length; index += 1) {
+    const source = grouped[index]!
+    if (index > 0 && index < settled) {
+      members[0]!.push(source)
+      continue
+    }
     const kind = kinds.get(source)!
     const turn = source.turnItemId
     if (
