@@ -300,6 +300,19 @@ async function executeDesktopStructuredSession(
   const hostId = executionHostIdForStructuredTarget(owner)
   let minimumReceivedFrame: number | undefined
   let ownerWindowTab: StructuredSessionOpenTab | undefined
+  const refusedSelections = new Set<string>()
+  const selectInOwnerWindowOnce = async (tabId: string, chat: StructuredSessionOpenTarget) => {
+    const ownerKey = ownerWindowKeyOfAgentSession(chat.worktreeId, chat.sessionId, hostId)
+    const selection = JSON.stringify([ownerKey, chat.worktreeId, chat.sessionId])
+    if (refusedSelections.has(selection)) {
+      return false
+    }
+    const selected = await selectChatInOwnerWindow(tabId, chat.worktreeId, hostId)
+    if (!selected) {
+      refusedSelections.add(selection)
+    }
+    return selected
+  }
   const party = (method: 'orchestration.partyLocation' | 'orchestration.partyOpen') =>
     wrapLocateForBotGroupMember(
       async (address, messageIds) => {
@@ -345,7 +358,7 @@ async function executeDesktopStructuredSession(
     },
     activate: (tab, target) =>
       tab.inOwnerWindow
-        ? selectChatInOwnerWindow(tab.id, target.worktreeId, hostId)
+        ? selectInOwnerWindowOnce(tab.id, target)
         : deps
             .tabs(target, owner)
             .some((row) => row.id === tab.id && row.sessionId === target.sessionId) &&
