@@ -249,6 +249,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    workerFallback,
     projectId,
     removeMember,
     removeMembers,
@@ -340,6 +341,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.launch = launch
   } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
     delete next.launch
+  }
+  if (workerFallback === null) {
+    delete next.workerFallback
+  } else if (workerFallback !== undefined) {
+    next.workerFallback = workerFallback
   }
   return rest.agent !== undefined && rest.agent !== bot.agent
     ? withUnrecordedBotHomeAgents(next, bot.agent)

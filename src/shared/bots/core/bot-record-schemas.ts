@@ -19,6 +19,7 @@ import {
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../../connector-bot-discord-contract'
 import { BOT_AGENTS } from './bot-agents'
+import { BotWorkerFallbackPolicySchema } from './bot-worker-fallback'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../../connector-bot-lark-contract'
 import { BOT_TEAMS_STATES, TeamsId } from '../../connector-bot-teams-contract'
@@ -201,6 +202,8 @@ export const BotSchema = lazyZodSchema(() =>
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),
+    /** Opt-in ordered worker fallback candidates grouped by quota pool; absent keeps recovery off. Older hosts drop it. */
+    workerFallback: BotWorkerFallbackPolicySchema.optional().catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
     shares: BotSharesSchema.optional().catch(undefined), // Orca accounts and invites; members: Slack/GitHub/Linear-only

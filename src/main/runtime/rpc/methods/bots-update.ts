@@ -40,6 +40,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
+  if (u.workerFallback !== undefined) {
+    const refusal = 'Only the owner can change worker fallback candidates and quota pools.'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
   if (
     u.members !== undefined ||
     u.addMembers !== undefined ||
