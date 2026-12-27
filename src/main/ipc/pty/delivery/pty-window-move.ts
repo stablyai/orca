@@ -1,4 +1,5 @@
-import type { PtyIpcSession, PtyRendererDelivery } from '../session'
+import type { PtyRendererDelivery } from '../pty-host-bindings'
+import type { PtyIpcSession } from '../session'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { clearDeliveryResyncProbeForSlot } from './accounting'

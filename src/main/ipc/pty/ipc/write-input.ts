@@ -1,5 +1,5 @@
 import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-input-admission'
-import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
+import type { PtyIpcEvent } from '../pty-host-bindings'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -37,8 +37,8 @@ export function createPtyWriteInput(deps: {
   writePtyInputAccepted: (args: PtyWritePayload) => boolean | Promise<boolean>
   isPtyWritePayload: (value: unknown) => value is PtyWritePayload
   isPtyViewportClaimPayload: (value: unknown) => value is PtyViewportClaimPayload
-  isHoldingWindowForPty: (event: IpcMainEvent | IpcMainInvokeEvent, ptyId: string) => boolean
-  isTrustedPtyWindowEvent: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean
+  isHoldingWindowForPty: (event: PtyIpcEvent, ptyId: string) => boolean
+  isTrustedPtyWindowEvent: (event: PtyIpcEvent) => boolean
 } {
   const { ptyWindowHolders, runtime } = deps
 
@@ -202,12 +202,10 @@ export function createPtyWriteInput(deps: {
     (value as { cols: number }).cols > 0 &&
     (value as { rows: number }).rows > 0
 
-  const isHoldingWindowForPty = (
-    event: IpcMainEvent | IpcMainInvokeEvent,
-    ptyId: string
-  ): boolean => ptyWindowHolders.isHoldingWindowEvent(event, ptyId)
+  const isHoldingWindowForPty = (event: PtyIpcEvent, ptyId: string): boolean =>
+    ptyWindowHolders.isHoldingWindowEvent(event, ptyId)
 
-  const isTrustedPtyWindowEvent = (event: IpcMainEvent | IpcMainInvokeEvent): boolean =>
+  const isTrustedPtyWindowEvent = (event: PtyIpcEvent): boolean =>
     ptyWindowHolders.resolveSlotForSender(event.sender) !== null
 
   const noteRendererPtyInput = (args: PtyWritePayload): void => {

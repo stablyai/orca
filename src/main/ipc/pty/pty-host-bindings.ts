@@ -1,12 +1,29 @@
-import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron'
-import type { PtyRendererDelivery } from './session'
+import type { FanoutEventSource } from '../../runtime/events/event-listener-fanout'
 
 /** Inject desktop surfaces so the same PTY controller can also serve Node-only hosts. */
 
+/** The part of Electron's WebContents that terminals use, so a host without Electron can supply it too. */
+export type PtyWebContents = FanoutEventSource & {
+  readonly id: number
+  isDestroyed(): boolean
+  send(channel: string, ...args: unknown[]): void
+}
+
+/** The part of Electron's BrowserWindow that terminals deliver output to. */
+export type PtyRendererDelivery = {
+  readonly webContents: PtyWebContents
+  isDestroyed(): boolean
+  isFocused(): boolean
+  isVisible(): boolean
+  isMinimized(): boolean
+}
+
+export type PtyIpcEvent = { readonly sender: PtyWebContents }
+
 /** Match Electron's any[] listener arguments so the real IPC surface remains assignable without casts. */
 export type PtyIpcSurface = {
-  handle(channel: string, listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown): void
-  on(channel: string, listener: (event: IpcMainEvent, ...args: any[]) => void): void
+  handle(channel: string, listener: (event: PtyIpcEvent, ...args: any[]) => unknown): void
+  on(channel: string, listener: (event: PtyIpcEvent, ...args: any[]) => void): void
   removeHandler(channel: string): void
   removeAllListeners(channel: string): void
 }
@@ -16,7 +33,7 @@ export type PtyPowerSurface = {
 }
 
 export type PtyFullTrustWindowResolver = (
-  sender: Pick<WebContents, 'id' | 'isDestroyed'>
+  sender: Pick<PtyWebContents, 'id' | 'isDestroyed'>
 ) => PtyRendererDelivery | null
 
 export const noopPtyIpcSurface: PtyIpcSurface = {
@@ -30,7 +47,7 @@ export const noopPtyPowerSurface: PtyPowerSurface = {
   on: () => {}
 }
 
-type PtyWindowKeyResolver = (sender: WebContents) => string | null
+type PtyWindowKeyResolver = (sender: PtyWebContents) => string | null
 let currentWindowKeyOfSender: PtyWindowKeyResolver | null = null
 let currentIpc: PtyIpcSurface = noopPtyIpcSurface
 let currentPower: PtyPowerSurface = noopPtyPowerSurface

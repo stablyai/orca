@@ -1,7 +1,7 @@
-import type { PtyRendererDelivery } from '../session'
+import type { PtyWebContents } from '../pty-host-bindings'
 
 export let didFinishLoadHandler: (() => void) | null = null
-export let didFinishLoadWebContents: PtyRendererDelivery['webContents'] | null = null
+export let didFinishLoadWebContents: PtyWebContents | null = null
 // Module cleanup reaches closure-owned pacing state; null-initialized wrappers avoid Rolldown no-op folding (STA-5661).
 let clearBackgroundedDeliverySyncForPtyImpl: ((id: string) => void) | null = null
 
@@ -20,7 +20,7 @@ export function setClearBackgroundedDeliverySyncForPty(fn: (id: string) => void)
 
 export function setDidFinishLoadHandler(
   handler: (() => void) | null,
-  contents: PtyRendererDelivery['webContents'] | null
+  contents: PtyWebContents | null
 ): void {
   didFinishLoadHandler = handler
   didFinishLoadWebContents = contents

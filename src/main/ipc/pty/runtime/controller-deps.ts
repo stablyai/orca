@@ -1,4 +1,4 @@
-import type { PtyRendererDelivery } from '../session'
+import type { PtyRendererDelivery } from '../pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'

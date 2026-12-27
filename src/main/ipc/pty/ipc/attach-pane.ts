@@ -1,5 +1,4 @@
 // A main-owned pane's view attaches to the terminal main started; it never starts one.
-import type { IpcMainInvokeEvent } from 'electron'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import {
@@ -14,7 +13,7 @@ import { attachViewAfterHiddenStart } from '../pane/attach-only-view'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { getPtyHostBindings } from '../pty-host-bindings'
+import { getPtyHostBindings, type PtyIpcEvent } from '../pty-host-bindings'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { resolveEarlyPaneKey } from '../pane/spawn-pane-coordinates'
 import { runPtyIpcSpawn } from './spawn-run'
@@ -24,7 +23,7 @@ const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
 export function mayAttachPty(
   deps: PtySpawnIpcDeps,
-  event: IpcMainInvokeEvent | undefined,
+  event: PtyIpcEvent | undefined,
   id: string,
   pane: Parameters<typeof resolveEarlyPaneKey>[0]
 ): boolean {
@@ -64,7 +63,7 @@ export function mayAttachPty(
 export async function attachPaneView(
   deps: PtySpawnIpcDeps,
   raw: unknown,
-  event?: IpcMainInvokeEvent
+  event?: PtyIpcEvent
 ): Promise<PaneAttachReply<PtySpawnResult>> {
   const request = parsePaneAttachRequest(raw)
   if (!request || !deps.runtime) {

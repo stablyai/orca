@@ -1,10 +1,14 @@
 import { EventEmitter } from 'node:events'
 import { vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import { setPtyHostBindings, type PtyIpcSurface } from '../pty-host-bindings'
-import { createPtyIpcSession, type PtyIpcSession, type PtyRendererDelivery } from '../session'
+import {
+  setPtyHostBindings,
+  type PtyIpcEvent,
+  type PtyIpcSurface,
+  type PtyRendererDelivery
+} from '../pty-host-bindings'
+import { createPtyIpcSession, type PtyIpcSession } from '../session'
 import { wirePtyIpcSession } from './wire-session'
 import { installPtyWriteIpcHandlers } from '../ipc/write'
 import { installPtyResizeVisibilityIpc } from '../ipc/resize-visibility'
@@ -76,29 +80,22 @@ export class FakeWindow {
   }
 
   asDelivery(): PtyRendererDelivery {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeWindow implements every member of PtyRendererDelivery.
-    return this as unknown as PtyRendererDelivery
+    return this
   }
 }
 
 export class FakeIpcSurface implements PtyIpcSurface {
-  private readonly handlers = new Map<
-    string,
-    (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
-  >()
+  private readonly handlers = new Map<string, (event: PtyIpcEvent, ...args: unknown[]) => unknown>()
   private readonly listeners = new Map<
     string,
-    ((event: IpcMainEvent, ...args: unknown[]) => void)[]
+    ((event: PtyIpcEvent, ...args: unknown[]) => void)[]
   >()
 
-  handle(
-    channel: string,
-    listener: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
-  ): void {
+  handle(channel: string, listener: (event: PtyIpcEvent, ...args: unknown[]) => unknown): void {
     this.handlers.set(channel, listener)
   }
 
-  on(channel: string, listener: (event: IpcMainEvent, ...args: unknown[]) => void): void {
+  on(channel: string, listener: (event: PtyIpcEvent, ...args: unknown[]) => void): void {
     const existing = this.listeners.get(channel) ?? []
     existing.push(listener)
     this.listeners.set(channel, existing)
@@ -113,10 +110,8 @@ export class FakeIpcSurface implements PtyIpcSurface {
   }
 
   emitFrom(sender: FakeWebContents, channel: string, ...args: unknown[]): void {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers only inspect event.sender.
-    const event = { sender: sender as unknown as WebContents } as IpcMainEvent
     for (const listener of this.listeners.get(channel) ?? []) {
-      listener(event, ...args)
+      listener({ sender }, ...args)
     }
   }
 
@@ -125,9 +120,7 @@ export class FakeIpcSurface implements PtyIpcSurface {
     if (!handler) {
       throw new Error(`No IPC handler registered for ${channel}`)
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers only inspect event.sender.
-    const event = { sender: sender as unknown as WebContents } as IpcMainInvokeEvent
-    return handler(event, ...args)
+    return handler({ sender }, ...args)
   }
 }
 
@@ -193,9 +186,8 @@ export function createFakeProvider() {
   }
 }
 
-export function fakeInvokeEvent(sender: FakeWebContents): IpcMainInvokeEvent {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers only inspect event.sender.
-  return { sender: sender as unknown as WebContents } as IpcMainInvokeEvent
+export function fakeInvokeEvent(sender: FakeWebContents): PtyIpcEvent {
+  return { sender }
 }
 
 export const driveWrite = (id: string, data: string) => ({
