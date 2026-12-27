@@ -52,6 +52,8 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       wsl_hosts_gate_open: z.boolean(),
       /** open / serve-only / closed. Optional, so older builds' payloads still validate. */
       wsl_hosts_gate_state: z.enum(['open', 'serve-only', 'closed']).optional(),
+      /** The user's WSL hosts setting: with it off, the bridge never goes offline. */
+      wsl_hosts_setting_on: z.boolean().optional(),
       /** The cached remote WSL hosts policy applied at launch. Optional, for older builds. */
       wsl_hosts_policy: z.enum(['allow', 'block', 'missing']).optional(),
       /** With a block only: whether it asks for moved projects back. Optional, for older builds. */
@@ -66,7 +68,10 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       wsl_bridge_offline: z
         .enum(['off', 'on', 'rollout_in', 'rollout_out', 'phone_hold', 'setup_hold'])
         .optional(),
-      /** With `setup_hold`: each reason once, however many distros or projects have it. */
+      /**
+       * What holds the bridge online, or would once a rollout reaches this install: each reason once.
+       * Held now only with `setup_hold`; never offline anyway while `wsl_hosts_setting_on` is false.
+       */
       wsl_bridge_hold_reasons: z
         .array(z.enum(WSL_BRIDGE_HOLD_REASON_VALUES))
         .min(1)

@@ -18,7 +18,7 @@ type ReopenedWorkerRuntime = Pick<
   | 'getAgentStatusRowsForPane'
   | 'getExistingOrchestrationDb'
 > &
-  Pick<LaunchedAgentReadinessRuntime, 'parts' | 'readTerminal'> & {
+  Pick<LaunchedAgentReadinessRuntime, 'parts'> & {
     parts: {
       input: Pick<TerminalInputPart, 'sendTerminalAgentPrompt'>
       tabClose: Pick<SessionTabClosingPart, 'closeTerminal'>

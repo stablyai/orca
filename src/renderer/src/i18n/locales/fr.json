@@ -9742,7 +9742,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Utilisez un chemin d'hôte pour ajouter des projets depuis un hôte distant.",
           "skippedBatchFolders": "Certains dossiers ont été ignorés",
-          "skippedBatchFoldersDescription": "Ajoutez les dossiers ignorés un par un pour les examiner ou les confirmer."
+          "skippedBatchFoldersDescription": "Ajoutez les dossiers ignorés un par un pour les examiner ou les confirmer.",
+          "stoppedByHostChange": "« {{folder}} » n’a pas été ajouté, car vous avez choisi un autre hôte."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} a échoué",
@@ -30686,6 +30687,7 @@
     "leaveDefault": "WSL ne peut plus être sélectionné ; vous pouvez plutôt ajouter des projets sur leur hôte WSL. Les projets utilisant le paramètre par défaut quittent également WSL."
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "Pour l’instant, Orca ouvre à nouveau ce projet via WSL.",
     "chatsBusy": "Certains chats de ce projet sont en cours. Laissez-les finir ou arrêtez-les, puis réessayez.",
     "label": "Emplacement",
     "description": "Orca ouvre ce projet via WSL. Ouvrez-le plutôt à {{drivePath}} : Git s'exécute sous Windows, ce qui est bien plus rapide ici, et les terminaux et les agents restent dans {{distro}}.",
@@ -31454,6 +31456,7 @@
       "pausedWhy": "Orca n’ouvre plus les projets WSL depuis Windows, et les déplacements vers les hôtes WSL sont en pause pour le moment. Vous pouvez retirer ce projet d’Orca. Vos fichiers restent où ils sont.",
       "drivePausedWhy": "Orca n’ouvre plus les projets situés sur un lecteur Windows via WSL, et leur ouverture à leur chemin de lecteur est en pause pour le moment. Vous pouvez retirer ce projet d’Orca. Vos fichiers restent où ils sont.",
       "wayBack": "Pour ouvrir les projets WSL depuis Windows pour l’instant, désactivez les hôtes WSL dans les Paramètres, puis redémarrez Orca.",
+      "wayBackDisconnects": "Cela déconnecte aussi vos hôtes WSL et leurs projets. Après chaque redémarrage, connectez vous-même un hôte pour utiliser ses projets.",
       "restart": "Redémarrer Orca",
       "openSettings": "Ouvrir les paramètres des hôtes WSL",
       "driveNoPathWhy": "Orca n’ouvre plus les projets situés sur un lecteur Windows via WSL, et celui-ci n’a aucun chemin de lecteur Windows qu’Orca puisse ouvrir. Vous pouvez le retirer d’Orca. Vos fichiers restent où ils sont.",
@@ -34121,6 +34124,7 @@
       "actions": "Actions pour {{name}}",
       "reconnecting": "Reconnexion…",
       "credentialsUnreadable": "Impossible de lire les identifiants",
+      "credentialsUnreadableOwner": "Impossible de lire les identifiants enregistrés sur {{host}}. Le propriétaire doit refaire la configuration sur cet ordinateur.",
       "failedToStart": "Échec du démarrage"
     },
     "webhooks": {
@@ -36100,6 +36104,7 @@
         "tryItDm": "Envoyer un message privé à {{name}}",
         "tryItGroup": "ou mentionner dans n’importe quel groupe où se trouve {{name}}",
         "doneNote": "Pour l’instant, vous seul pouvez solliciter {{name}}. Ajoutez des personnes à tout moment dans Connecteurs.",
+        "doneNoteTeammate": "Pour l’instant, vous seul pouvez solliciter {{name}} ici. Le propriétaire peut ajouter des personnes dans Connecteurs.",
         "hostAwakeLocal": "{{name}} écoute tant que {{host}} est éveillé. Les identifiants restent chiffrés sur cet ordinateur.",
         "hostAwakeServer": "{{name}} écoute tant que {{host}} est en cours d’exécution. Les identifiants restent chiffrés sur {{host}}.",
         "openService": "Ouvrir dans {{service}}",

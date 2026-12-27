@@ -70,7 +70,12 @@ export const telegramPeopleRead = connectorRead(
   'bots.telegram.people',
   z.looseObject({
     people: z.array(
-      z.looseObject({ userId: z.string(), name: z.string(), username: z.string().optional() })
+      z.looseObject({
+        userId: z.string(),
+        name: z.string(),
+        username: z.string().optional(),
+        app: z.literal(true).optional().catch(undefined)
+      })
     )
   })
 )
