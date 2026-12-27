@@ -1,6 +1,6 @@
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { triggerTerminalSpawnPushTargetMaterialization } from '../../../runtime/terminal/launch/runtime-terminal-spawn-push-target-materialization'
-import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
+import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from '../spawn/spawn-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID

@@ -74,7 +74,7 @@ async function followUp(
   let sequence = 0
   const paint = async (data: string) => {
     runtime.parts.ingestion.onPtyData(PTY_ID, data, ++sequence)
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
   }
   await paint(WORKING)
   // Both load their module on first use, which no fake clock waits for.
@@ -219,7 +219,10 @@ async function followUp(
     reusedProcess,
     paint,
     postHook,
-    exit: () => runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { providerExitObserved: true }),
+    exit: () =>
+      runtime.parts.exits.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', {
+        providerExitObserved: true
+      }),
     handOver,
     write,
     fail,
@@ -308,7 +311,7 @@ it('never types into or takes a process that replaced the one it was waiting on'
   const [tabId, leafId] = PANE_KEY.split(':')
   const ptyId = 'pty-replacement'
   bindPaneFirst(worker.runtime, { worktreeId: WORKTREE_ID, tabId, leafId, ptyId })
-  worker.runtime.registerPty(ptyId, WORKTREE_ID, null, {
+  worker.runtime.parts.registry.registerPty(ptyId, WORKTREE_ID, null, {
     tabId,
     leafId,
     incarnationId: 'replacement-incarnation',
