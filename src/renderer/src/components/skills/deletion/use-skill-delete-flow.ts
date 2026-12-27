@@ -45,12 +45,13 @@ function toRequest(skills: readonly DiscoveredSkill[]): SkillDeleteRequest {
   return {
     operationId: createBrowserUuid(),
     skills: skills.flatMap((skill) =>
-      skillCopies(skill).map(({ id, directoryPath, skillFilePath, updatedAt }) => ({
+      skillCopies(skill).map(({ id, directoryPath, skillFilePath, updatedAt, folderDigest }) => ({
         id,
         directoryPath,
         skillFilePath,
         name: skill.name,
-        updatedAt
+        updatedAt,
+        folderDigest
       }))
     )
   }

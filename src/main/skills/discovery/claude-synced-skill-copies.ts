@@ -15,7 +15,7 @@ export function claudeSyncedCopyKey(
   return createHash('sha256').update(`${scope}\0${skill.name}\0${markdown}`).digest('hex')
 }
 
-/** Callers give an equal key only to identical folders. One row per skill the signed-in accounts share; the row keeps every copy so deleting covers them all. */
+/** Callers give an equal key, ending in `\0<folder digest>`, only to identical folders. One row per skill the signed-in accounts share; the row keeps every copy so deleting covers them all. */
 export function mergeClaudeSyncedCopies(
   skillsByPath: ReadonlyMap<string, DiscoveredSkill>,
   copyKeyByPath: ReadonlyMap<string, string>
@@ -35,7 +35,7 @@ export function mergeClaudeSyncedCopies(
       copiesByKey.set(key, [skill])
     }
   }
-  for (const copies of copiesByKey.values()) {
+  for (const [key, copies] of copiesByKey) {
     const newest = copies.reduce((a, b) => ((b.updatedAt ?? 0) > (a.updatedAt ?? 0) ? b : a))
     merged.push(
       copies.length === 1
@@ -48,7 +48,8 @@ export function mergeClaudeSyncedCopies(
               id,
               directoryPath,
               skillFilePath,
-              updatedAt
+              updatedAt,
+              folderDigest: key.slice(key.lastIndexOf('\0') + 1)
             }))
           }
     )

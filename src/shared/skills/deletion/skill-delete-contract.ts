@@ -34,7 +34,9 @@ const SkillDeleteTargetSkillSchema = lazyZodSchema(() =>
       skillFilePath: SkillPathSchema,
       name: z.string().min(1).max(256),
       /** `stat(skillFilePath).mtimeMs` as displayed; null fails the guard closed. */
-      updatedAt: z.number().nullable()
+      updatedAt: z.number().nullable(),
+      /** Sent only for a row's copies, so hosts that never list copies never see it; equal digests are one row. */
+      folderDigest: z.string().min(1).max(128).optional()
     })
     .strict()
 )

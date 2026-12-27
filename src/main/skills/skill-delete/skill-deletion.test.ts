@@ -117,10 +117,20 @@ describe('deleteSkills', () => {
       join(synced, 'b', 'pdf')
     ])
 
-    await run(home, join(home, 'state'), {
-      operationId: 'op',
-      skills: copies.map((copy) => ({ ...copy, name: 'pdf' }))
-    })
+    const deleteCopies = () =>
+      run(home, join(home, 'state'), {
+        operationId: 'op',
+        skills: copies.map((copy) => ({ ...copy, name: 'pdf' }))
+      })
+
+    const script = join(synced, 'b', 'pdf', 'scripts', 'run.py')
+    await writeFile(script, 'changed since listed')
+    expect((await deleteCopies()).skills.map((skill) => skill.blocked)).toEqual(['stale', 'stale'])
+    expect(await exists(join(synced, 'a', 'pdf', 'SKILL.md'))).toBe(true)
+    expect(await exists(script)).toBe(true)
+
+    await writeFile(script, 'v1')
+    await deleteCopies()
     expect((await discover()).skills.map((skill) => skill.directoryPath).sort()).toEqual([
       join(synced, 'c', 'pdf'),
       join(synced, 'd', 'pdf')

@@ -15,7 +15,7 @@ import {
 } from './skill-discovery-classification'
 import { claudeSyncedCopyKey, mergeClaudeSyncedCopies } from './claude-synced-skill-copies'
 import { MAX_MARKDOWN_BYTES } from './skill-discovery-summary'
-import { wslSyncedFolderDigests } from './claude-synced-skill-wsl-hashes'
+import { wslFolderDigests } from '../filesystem/skill-folder-digest'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { rootMayContainSourceKind } from './skill-discovery-source-filter'
 import { bundledSkillDiscoveryName } from './bundled-skill-discovery-name'
@@ -122,7 +122,7 @@ export function readWslSkillDiscoveryObservation(
     })
   }
 
-  const digests = wslSyncedFolderDigests(
+  const digests = wslFolderDigests(
     rows.filter((row) => row.syncedCopyKey).map((row) => row.skill.directoryPath),
     syncedFiles,
     syncedHashes

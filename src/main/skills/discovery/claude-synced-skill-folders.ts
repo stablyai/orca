@@ -1,9 +1,6 @@
-import { createHash } from 'node:crypto'
 import { runSkillCandidateTasks } from '../filesystem/skill-candidate-concurrency'
-import {
-  checkSkillPackageShape,
-  observeSkillPackage
-} from '../package-archive/skill-package-identity'
+import { skillFolderDigest } from '../filesystem/skill-folder-digest'
+import { checkSkillPackageShape } from '../package-archive/skill-package-identity'
 
 /** Reads of one synced skill folder; undefined when it is unreadable or too large to compare. */
 export type ClaudeSyncedSkillFolder = {
@@ -19,25 +16,17 @@ export function claudeSyncedSkillFolder(
 ): ClaudeSyncedSkillFolder {
   return {
     key,
-    readSizes: readOnce(async () =>
-      (await checkSkillPackageShape(directoryPath)).map(({ path, size }) => [path, size])
-    ),
-    readContents: readOnce(async () =>
-      (await observeSkillPackage(directoryPath)).files.map((file) => [file.path, file.exactSha256])
-    )
+    readSizes: readOnce(async () => JSON.stringify(await checkSkillPackageShape(directoryPath))),
+    readContents: readOnce(() => skillFolderDigest(directoryPath))
   }
 }
 
-function readOnce(read: () => Promise<unknown[]>): () => Promise<string | undefined> {
-  let digest: Promise<string | undefined> | undefined
-  return () =>
-    (digest ??= read().then(
-      (files) => createHash('sha256').update(JSON.stringify(files)).digest('hex'),
-      () => undefined
-    ))
+function readOnce(read: () => Promise<string>): () => Promise<string | undefined> {
+  let result: Promise<string | undefined> | undefined
+  return () => (result ??= read().catch(() => undefined))
 }
 
-/** Keys of the folders that hold the same files as another one; every other folder is left out. */
+/** Keys, each ending in the folder digest, of the folders that hold the same files as another one. */
 export async function identicalSyncedFolderKeys(
   folders: ReadonlyMap<string, ClaudeSyncedSkillFolder>
 ): Promise<Map<string, string>> {

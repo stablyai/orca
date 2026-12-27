@@ -33,7 +33,10 @@ export type DiscoveredSkill = {
 export type DiscoveredSkillCopy = Pick<
   DiscoveredSkill,
   'id' | 'directoryPath' | 'skillFilePath' | 'updatedAt'
->
+> & {
+  /** Every file as listed; equal for all copies of the row. Deleting refuses the row when one differs. */
+  folderDigest?: string
+}
 
 export type SkillDiscoverySource = {
   id: string

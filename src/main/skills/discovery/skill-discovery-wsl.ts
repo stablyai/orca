@@ -14,6 +14,7 @@ import {
   discoverClaudePluginSkillSourcesInWsl
 } from './claude-plugin-skill-sources-wsl'
 import { MAX_MARKDOWN_BYTES } from './skill-discovery-summary'
+import { WSL_FOLDER_HASHES_SCRIPT } from '../filesystem/skill-folder-digest'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import {
   CLAUDE_SYNC_SCRATCH_DIRECTORY_NAMES,
@@ -23,8 +24,6 @@ import { skillFileMaxDepth } from '../../../shared/skills/discovery/skill-discov
 import { bundledSkillNames } from '../../../shared/skills/bundled/bundled-skill-names'
 
 const WSL_SCAN_TIMEOUT_MS = 10_000
-const SYNCED_HASH_TIMEOUT_SECONDS = 3
-const SYNCED_HASH_MAX_FILE_BYTES = 4 * 1024 * 1024
 const WSL_SCAN_MAX_OUTPUT_BYTES = 128 * 1024 * 1024
 
 // Reads a SKILL.md frontmatter `name:`; prints it only when known (ASCII, non-empty, closed block).
@@ -168,10 +167,8 @@ function buildSyncedHashLines(roots: readonly SkillScanRoot[]): string[] {
     `for account in ${syncedPaths.map((path) => `${path}/*/`).join(' ')}; do`,
     '  [ ! -d "$account" ] || set -- "$@" "${account%/}"',
     'done',
-    // A listed file without a hash (link, unreadable, too large, out of time) keeps its skill unmerged.
-    'if [ "$#" -gt 1 ] && synced_files=$(find -H "$@" ! -type d -print 2>/dev/null); then',
-    `  synced_hashes=$(timeout ${SYNCED_HASH_TIMEOUT_SECONDS} find -H "$@" -type f -size -${SYNCED_HASH_MAX_FILE_BYTES}c -exec sha256sum {} + 2>/dev/null)`,
-    `  printf '%s\\0%s\\0%s\\0' H "$synced_files" "$synced_hashes"`,
+    'if [ "$#" -gt 1 ]; then',
+    WSL_FOLDER_HASHES_SCRIPT,
     'fi',
     'exit 0'
   ]
