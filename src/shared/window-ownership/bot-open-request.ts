@@ -42,7 +42,7 @@ export type BotOpenTarget =
   | { readonly kind: 'newChat' }
   | { readonly kind: 'home' }
   | { readonly kind: 'item'; readonly uid: string }
-  | { readonly kind: 'itemNumber'; readonly number: number }
+  | { readonly kind: 'itemNumber'; readonly number: number; readonly preferPanel?: boolean }
   | { readonly kind: 'settings'; readonly place?: BotOpenSettingsPlace }
   | { readonly kind: 'connectors'; readonly entryKey?: string }
   | { readonly kind: 'people' }
@@ -137,9 +137,17 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
     case 'item':
       return isNonEmptyString(raw.uid) ? { kind: 'item', uid: raw.uid } : null
     case 'itemNumber':
-      return typeof raw.number === 'number' && Number.isSafeInteger(raw.number) && raw.number > 0
-        ? { kind: 'itemNumber', number: raw.number }
-        : null
+      if (
+        !isPositiveSafeInteger(raw.number) ||
+        (raw.preferPanel !== undefined && typeof raw.preferPanel !== 'boolean')
+      ) {
+        return null
+      }
+      return {
+        kind: 'itemNumber',
+        number: raw.number,
+        ...(raw.preferPanel !== undefined ? { preferPanel: raw.preferPanel } : {})
+      }
     case 'settings': {
       if (raw.place !== undefined && !isBotOpenSettingsPlace(raw.place)) {
         return null

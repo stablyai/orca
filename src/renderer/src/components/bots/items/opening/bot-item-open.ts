@@ -75,7 +75,10 @@ export async function openBotItemNumber(
 ): Promise<BotItemNumberOpen> {
   if (!options.fromOwnerRouting && !home.group) {
     const homeBot = readHostBots(home.bot.hostId).find((entry) => entry.id === home.bot.id)
-    if (homeBot && routeBotOpen(homeBot, { kind: 'itemNumber', number })) {
+    if (
+      homeBot &&
+      routeBotOpen(homeBot, { kind: 'itemNumber', number, preferPanel: !options.always })
+    ) {
       return 'opened'
     }
   }
@@ -159,7 +162,7 @@ export function runBotItemLinkOpen(
       withBotThreadOpenNavigation(signal, (navigate) =>
         open(signal, (bot) => navigate(() => openBotHome(bot)))
       ),
-    options
+    { ...options, opensItem: true }
   )
 }
 

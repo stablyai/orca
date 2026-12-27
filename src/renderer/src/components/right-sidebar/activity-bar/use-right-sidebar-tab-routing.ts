@@ -9,6 +9,7 @@ import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
 import type { RightSidebarActivityItems } from './use-right-sidebar-activity-items'
 import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
+import { cancelPendingBotItemOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 import { appStoreActions } from '@/store/actions'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -130,6 +131,7 @@ export function useRightSidebarTabRouting(
     // The user picked another panel: a remembered shared-agent click no longer holds this one.
     if (tab !== effectiveTab) {
       endSharedBotPendingOpen()
+      cancelPendingBotItemOpen()
     }
     if (tab === 'explorer') {
       showRightSidebarFiles()

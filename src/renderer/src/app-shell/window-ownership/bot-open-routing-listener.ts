@@ -12,7 +12,11 @@ import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { openBotChatTab, startAndOpenBotChat } from '@/components/bots/chats/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import { openBotItem, openBotItemNumber } from '@/components/bots/items/opening/bot-item-open'
+import {
+  openBotItem,
+  openBotItemNumber,
+  runBotItemLinkOpen
+} from '@/components/bots/items/opening/bot-item-open'
 import {
   openRoutedBotItemFile,
   showBotItemFileOpenFailedToast
@@ -134,6 +138,29 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
     runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
     return
   }
+  if (target.kind === 'itemNumber') {
+    return runBotItemLinkOpen(
+      [request.hostId, request.botId, 'item', target.number, target.preferPanel ? 'panel' : 'page'],
+      async (signal, openPage) => {
+        const bot = await resolveTargetBot(request)
+        if (!bot || signal.aborted) {
+          return
+        }
+        // A panel belongs to the visible workspace. Reveal its home if this window is elsewhere.
+        const state = useAppStore.getState()
+        const inHome =
+          state.activeView === 'terminal' &&
+          state.activeWorkspaceExecutionHostId === bot.hostId &&
+          state.activeWorktreeId === folderWorkspaceKey(bot.folderWorkspaceId)
+        const outcome = await openBotItemNumber({ bot, group: false }, target.number, openPage, {
+          always: target.preferPanel && inHome ? undefined : bot,
+          fromOwnerRouting: true,
+          signal
+        })
+        sayBotItemNotOpened(outcome, bot.hostId)
+      }
+    )
+  }
   if (target.kind === 'home' || target.kind === 'item') {
     // A window main just opened takes this at boot, before the home's folder is in the store.
     await waitForWorkspaceSessionReady()
@@ -174,16 +201,6 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
         runFromOwnerRouting(() => openBotItem(bot, target.uid))
       }
       return
-    case 'itemNumber': {
-      const outcome = await openBotItemNumber({ bot, group: false }, target.number, openBotHome, {
-        always: bot,
-        fromOwnerRouting: true
-      })
-      if (outcome !== 'opened' && outcome !== 'cancelled') {
-        sayBotItemNotOpened(outcome, bot.hostId)
-      }
-      return
-    }
     case 'settings':
       runFromOwnerRouting(() => openBotSettings(bot.id, target.place))
       return
