@@ -100,6 +100,10 @@ export function createLegacyRelayBridgeConnections(deps: {
     }
     let channel: ClientChannel
     try {
+      // A retained side can outlive a settings edit or even the primary it was copied from.
+      side.conn.setExecChannelTimeout(
+        (deps.primary() ?? primary).getTarget().execChannelTimeoutSeconds
+      )
       channel = await side.conn.exec(command, options)
     } catch (error) {
       side.channels -= 1

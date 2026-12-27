@@ -78,7 +78,9 @@ export async function startSshApplication({
   if (connectionManager) {
     connectionManager.setCallbacks(callbacks)
   } else {
-    setConnectionManager(new SshConnectionManager(callbacks))
+    setConnectionManager(
+      new SshConnectionManager(callbacks, (id) => getSshTargetRegistryStore()?.getTarget(id))
+    )
     // Window re-registration must not re-gate hosts already signed in during this process.
     awaitSignInForCredentialHosts(getSshTargetRegistryStore()!)
   }

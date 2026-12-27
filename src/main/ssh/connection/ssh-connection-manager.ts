@@ -38,7 +38,10 @@ export class SshConnectionManager {
   // Attempt tokens let replacement connect proceed without stale cancellation clearing its state.
   private connectingTargets = new Map<string, symbol>()
 
-  constructor(callbacks: SshConnectionCallbacks) {
+  constructor(
+    callbacks: SshConnectionCallbacks,
+    private readonly readTarget: (id: string) => SshTarget | undefined
+  ) {
     this.callbacks = callbacks
   }
 
@@ -102,6 +105,11 @@ export class SshConnectionManager {
       }
 
       const conn = new SshConnection(target, this.callbacks, this.takeRetainedSignIn(target))
+      // Settings may have changed while this attempt waited for the previous connection to close.
+      const saved = this.readTarget(target.id)
+      if (saved && saved.generation === target.generation) {
+        conn.setExecChannelTimeout(saved.execChannelTimeoutSeconds)
+      }
       recordSshConnectionOpened(conn)
       this.connections.set(target.id, conn)
 
