@@ -10,7 +10,11 @@ import * as dE from '../../../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { overageCarriesTurns } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
+import {
+  cooldownHolds,
+  effectiveProviderCooldowns
+} from '#shared/settings/account-fallback-cooldowns'
+import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
@@ -42,7 +46,7 @@ export function switchTargetHold(
     | undefined
   let authById: Map<string, { lastAuthenticatedAt: number; signedOutAt?: number }> | undefined
   let previousRoster: unknown
-  type Grp = string | dE.AccountQuotaDemand | undefined
+  type Hold = NonNullable<AutomaticSwitchAdapter['targetHold']>
   const observations = (service: ReturnType<typeof rateLimits>) => {
     if (service && provider !== 'antigravity') {
       const revision = service.cachedUsageRevision()
@@ -72,7 +76,7 @@ export function switchTargetHold(
     const auth = selected ? authById?.get(selected) : undefined
     return { auth, reading }
   }
-  const hold = (account: string | null | undefined, group: Grp, now: number) => {
+  const hold: Hold = (account, group, now, local) => {
     const [service, s] = [rateLimits(), settings()]
     const dIn = (g?: string) => (provider === 'antigravity' ? { group: g } : { model: g })
     const demand =
@@ -104,6 +108,10 @@ export function switchTargetHold(
       if (agy?.accounts !== accounts || agy?.id !== account) {
         const reading = accounts?.find((a) => a.accountId === account)?.rateLimits ?? null
         agy = { accounts, id: account, reading }
+      }
+      if (local && typeof group === 'string') {
+        const held = cooldownHolds(local, provider, `a.${group}`, agy.reading, now)
+        return held ? local.until : undefined
       }
       return evalHold(account, agy.reading, effectiveProviderCooldowns(s, provider, service, now))
     }
@@ -139,21 +147,7 @@ export function switchTargetHold(
     }
     return 'unknown' as const
   }
-  const releasedReset = (account: string, group: string, until: number, now: number) => {
-    const payer = codec.hostCooldownPayer(provider, account)
-    const key = payer && codec.encodeAccountCooldownKey(provider, payer, `a.${group}`)
-    const s = settings()
-    // A missing or shorter saved block cannot speak for this local refusal.
-    return (
-      !!key &&
-      (s.accountCooldowns?.[provider]?.[key] ?? 0) >= until &&
-      effectiveProviderCooldowns(s, provider, rateLimits(), now)?.[key] === undefined
-    )
-  }
-  return Object.assign(hold, {
-    liveAccount,
-    releasedReset: provider === 'antigravity' ? releasedReset : undefined
-  })
+  return Object.assign(hold, { liveAccount })
 }
 
 export async function selectedAccountRoom(

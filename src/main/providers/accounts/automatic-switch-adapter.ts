@@ -4,6 +4,7 @@ import type {
   AutomaticAccountSwitchReason
 } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
+import type { LocalCooldown } from '#shared/settings/account-fallback-cooldowns'
 import type { AccountQuotaDemand } from '../../../shared/agent-accounts/next-account-in-order'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
@@ -285,14 +286,12 @@ export type AutomaticSwitchAdapter = {
     now: number
   ): 'spent' | 'healthy' | 'unknown' | undefined
   /** Undefined when available, null when spent with no known reset. */
-  targetHold?: {
-    (
-      account: string | null | undefined,
-      group: string | AccountQuotaDemand | undefined,
-      now: number
-    ): number | null | undefined
-    releasedReset?(account: string, group: string, until: number, now: number): boolean
-  }
+  targetHold?(
+    account: string | null | undefined,
+    group: string | AccountQuotaDemand | undefined,
+    now: number,
+    local?: LocalCooldown
+  ): number | null | undefined
   standing?(refused: HostUsageLimitCut['refused'], now: number): Set<string | null>
   label: string
   after(): number

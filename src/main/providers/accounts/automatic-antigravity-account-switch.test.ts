@@ -469,7 +469,19 @@ async function saveAgyReading(
   await h.rateLimits?.syncAntigravityAccountsSnapshot()
 }
 
-it('continues once on A when a day-old reading after A refusal shows 0/64 with the same end', async () => {
+it('continues once on A when a day-old reading after A refusal shows 0/64 with the same end', () =>
+  continueOnA())
+
+it.each([400, 10 * HOUR])(
+  'continues once on A after a hand pick and a reset %i ms earlier',
+  (gap) => continueOnA(gap)
+)
+it.each(['room', 'full', 'before'] as const)(
+  'checks A after a hand pick without a second refusal (%s)',
+  (state) => continueOnA(state)
+)
+
+async function continueOnA(pick?: number | 'room' | 'full' | 'before') {
   let now = NOW
   const end = NOW + 4 * DAY
   const h = await createAgyHarness({
@@ -547,7 +559,7 @@ it('continues once on A when a day-old reading after A refusal shows 0/64 with t
     )
     await host.tabs.setSessionTabVisibility(SESSION, true)
     const { journal } = await host.conversation(SESSION)
-    const refuse = async (turnId: string, resetsAt: number, target: string) => {
+    const refuse = async (turnId: string, resetsAt: number, target: string, wait = false) => {
       const fence = store.getRecord(SESSION)!.lease.runtimeFence
       const turn = {
         provider: 'legacy' as const,
@@ -581,10 +593,19 @@ it('continues once on A when a day-old reading after A refusal shows 0/64 with t
         },
         { fence, turnScope: { kind: 'turn', turnItemId } }
       )
+      if (wait) {
+        await h.service.selectAccount('a')
+        AGY_HOST_SELECTION.note(h.vault())
+      }
       await host.usageLimitContinue.tick()
       expect(h.vault().selectedAccountId).toBe(target)
       now += 100
       await host.usageLimitContinue.tick()
+      if (wait) {
+        const state = await host.readUsageLimitContinue(SESSION)
+        expect(state?.continueAt ?? state?.resetsAt).toBe(end)
+        return
+      }
       await eventually(() => expect(delivered.at(-1)?.account).toBe(target))
       const { id } = delivered.at(-1)!
       await rig.settleAccepted(id, id)
@@ -593,14 +614,36 @@ it('continues once on A when a day-old reading after A refusal shows 0/64 with t
     }
     await refuse('turn-a', end, 'b')
     await h.settleRateLimits()
-    await saveAgyReading(h, 'a', agyReading(NOW + 12 * HOUR, 0, 64, NOW + 17 * HOUR, end))
+    if (pick !== undefined) {
+      now += HOUR
+      await h.service.selectAccount('a')
+      AGY_HOST_SELECTION.note(h.vault())
+      h.settings().accountCooldowns = {}
+      h.settings().accountFallbackCooldowns = {}
+      if (typeof pick === 'number') {
+        const again = await h.makeCut('other-chat', 'a', MODEL, end - pick)
+        again.cut.turnEndedAt = now - 1
+        expect(await h.runSwitch([again], now)).toMatchObject({ movedTo: 'b@example.invalid' })
+      } else {
+        await h.service.selectAccount('b')
+        AGY_HOST_SELECTION.note(h.vault())
+      }
+      await h.settleRateLimits()
+    }
+    const at = pick === 'before' ? NOW - 1 : NOW + 12 * HOUR
+    const reset = NOW + (pick === undefined ? 17 : 40) * HOUR
+    await saveAgyReading(h, 'a', agyReading(at, pick === 'full' ? 100 : 0, 64, reset, end))
     now = NOW + 36 * HOUR
-    await refuse('turn-b', end + DAY, 'a')
-    expect(delivered.map((d) => d.account)).toEqual(['b', 'a'])
+    const wait = pick === 'full' || pick === 'before'
+    if (wait) {
+      h.setAutomaticSwitching(false)
+    }
+    await refuse('turn-b', pick === undefined ? end + DAY : now + 3 * HOUR, 'a', wait)
+    expect(delivered.map((d) => d.account)).toEqual(wait ? ['b'] : ['b', 'a'])
   } finally {
     await rig.dispose()
   }
-})
+}
 
 it.each(['direct', 'after-switch'] as const)(
   'skips A on the next message after A refuses again with the same end (%s)',
