@@ -30,7 +30,8 @@ export const notification = (
 function scopeFixtureLocks(database: PushDatabase, scope: string): PushDatabase {
   return {
     dialect: database.dialect,
-    query: (sql, params) => database.query(sql, params),
+    query: (sql, params) =>
+      database.query(sql.replace("hashtext('", `hashtext('${scope}:`), params),
     transaction: (run) => database.transaction((tx) => run(scopeFixtureLocks(tx, scope))),
     lockQuotaScope: (key) => database.lockQuotaScope(`${scope}:${key}`),
     tryLockScope: (key) => database.tryLockScope(`${scope}:${key}`),
@@ -107,7 +108,7 @@ export async function within<T>(operation: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-export const CANDIDATE_SQL = 'SELECT registration_id, runnable_at, batch_id'
+export const CANDIDATE_SQL = 'WITH ready AS'
 export const DEVICE_HEAD_SQL = 'SELECT queued.*'
 
 // Parks the first transaction to run a matching statement right after it, locks still held.
