@@ -169,8 +169,8 @@ function gitLabIssueByRef(
     .filter(Boolean)
     .join('/')
     .toLowerCase()
-  const https = bucket.byUrlScope?.get(repoId + '\0https://' + path)
-  const http = bucket.byUrlScope?.get(repoId + '\0http://' + path)
+  const https = bucket.byUrlScope?.get(`${repoId}\0https://${path}`)
+  const http = bucket.byUrlScope?.get(`${repoId}\0http://${path}`)
   return https && http ? bare : pickBetter(https ?? http, bare)
 }
 
@@ -210,10 +210,10 @@ function workspaceForRepositoryTask(
       return best?.workspace ?? null
     }
     const id = item.source.repoId
-    const selected = bucket.byUrlScope?.get(id + '\0' + page)
+    const selected = bucket.byUrlScope?.get(`${id}\0${page}`)
     const owner =
       item.provider === 'github'
-        ? bucket.byUrlScope?.get(id + '\0' + page.replace(/^https?:\/\//, ''))
+        ? bucket.byUrlScope?.get(`${id}\0${page.replace(/^https?:\/\//, '')}`)
         : undefined
     const local = preferSelectedHost(pickBetter(selected, owner), bucket.byRepoWithoutUrl?.get(id))
     return preferSelectedHost(local, best)?.workspace ?? null
@@ -249,7 +249,7 @@ export function indexTaskWorkspaces(
     knownProject: boolean
   ) {
     bucket.byUrlScope ??= new Map()
-    putBest(bucket.byUrlScope, repoId + '\0' + page, ranked)
+    putBest(bucket.byUrlScope, `${repoId}\0${page}`, ranked)
     // A checkout can switch issue sources. A saved page needs a matching current project.
     if (knownProject || !reposById) {
       putBest(bucket.byRepoAny, repoId, ranked)
