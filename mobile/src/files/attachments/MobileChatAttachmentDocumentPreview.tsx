@@ -243,19 +243,12 @@ export function MobileChatAttachmentDocumentPreview({
     )
   } else if (state.truncated && (kind === 'html' || mode === 'source')) {
     body = (
-      <>
-        {kind === 'html' ? (
-          <Text style={[styles.truncatedBar, { paddingBottom: spacing.sm }]}>
-            {t('chat.attachmentPreview.tooLarge', 'This file is too large to preview.')}
-          </Text>
-        ) : null}
-        <ChatAttachmentPagedSource
-          path={path}
-          read={read}
-          ready={client !== null && clientState === 'connected'}
-          hostId={params.hostId}
-        />
-      </>
+      <ChatAttachmentPagedSource
+        path={path}
+        read={read}
+        ready={client !== null && clientState === 'connected'}
+        hostId={params.hostId}
+      />
     )
   } else if (kind === 'html' || mode === 'source') {
     const renderSource = () => (
