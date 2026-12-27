@@ -72,7 +72,7 @@ export function NativeChatUserMessageBody({
           runtimeContext={runtimeContext}
           stagedScope={stagedScope}
           renderUnavailable={(path) =>
-            imagePaths?.has(path) ? (
+            path && imagePaths?.has(path) ? (
               <AttachmentButton
                 path={path}
                 runtimeContext={runtimeContext}

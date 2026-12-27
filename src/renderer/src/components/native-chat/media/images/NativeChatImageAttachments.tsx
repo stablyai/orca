@@ -283,7 +283,7 @@ export function NativeChatImageAttachments({
   /** Callers without an image owner get label-only chips. */
   enablePreview?: boolean
   /** Drawn in place of an image that has no preview. */
-  renderUnavailable?: (path: string) => ReactNode
+  renderUnavailable?: (sentPath: string | undefined) => ReactNode
   className?: string
 }): React.JSX.Element | null {
   const enablePreview = enablePreviewProp ?? runtimeContext !== undefined
@@ -306,6 +306,11 @@ export function NativeChatImageAttachments({
   const { swapVersion } = readable
   const moved = useMovedChatImageFiles(readable.images, enablePreview && !stagedScope)
   const { images } = moved
+  // Same order as `images`, whose paths may be a saved copy's or a moved project's.
+  const sentPathAt = (index: number): string | undefined => {
+    const sent = readable.images[index]
+    return sent?.originalPath ?? sent?.path
+  }
   const storedContextOf = useStoredImageContexts(images, runtimeContext, stagedScope)
   const contextOf = (block: ImageRef | undefined): RuntimeFileOperationArgs | null | undefined =>
     block ? moved.contextOf(block, storedContextOf(block)) : storedContextOf(block)
@@ -396,7 +401,7 @@ export function NativeChatImageAttachments({
           remoteLoaded={eligible}
           onRemoteImageLoaded={markRemoteLoaded}
           swapVersion={swapVersion}
-          unavailable={image.path ? renderUnavailable?.(image.originalPath ?? image.path) : null}
+          unavailable={renderUnavailable?.(sentPathAt(index))}
           onOpen={() => {
             if (!(group.current && gallery?.tryOpen(group.current, image))) {
               setViewing(index)
