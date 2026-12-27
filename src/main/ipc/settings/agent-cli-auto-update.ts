@@ -6,6 +6,7 @@ import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
 import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { onSystemResume } from '../../power/system-power-lifecycle'
+import { agentCliAutoUpdate } from '../../runtime/construction/runtime-agent-cli-auto-update'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   AGENT_CLI_AUTO_UPDATE_FIRST_DAY_MS,
@@ -63,7 +64,7 @@ export function registerAgentCliAutoUpdate(
   store: Store,
   ipc: IpcHandleRegistrar<AgentCliAutoUpdateIpcChannel>
 ): () => void {
-  const service = runtime.agentCliAutoUpdate()
+  const service = agentCliAutoUpdate(runtime)
   const byDefault = followAgentCliAutoUpdateDefault(store, getAppEnvironment().getVersion())
   let state = service.state
   const onChanged = (next: typeof state): void => {

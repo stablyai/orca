@@ -140,7 +140,7 @@ async function performLocalWorktreeCreate(
     base: startedBase.base,
     reusedBranch
   })
-  const { base, name, staleBaseWarning } = await settleLocalCreateBaseAndName(
+  const { base, name, staleBase } = await settleLocalCreateBaseAndName(
     create,
     startedBase,
     startedName,
@@ -270,7 +270,7 @@ async function performLocalWorktreeCreate(
     lineage,
     addResult: checkout.addResult,
     baseFallback: base.baseFallback,
-    staleBaseWarning,
+    staleBase,
     taskFolder,
     includeCopyWarning,
     preparedSetup,

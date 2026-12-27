@@ -66,7 +66,7 @@ export function WorktreeCardHoverIdentityHeader({
       )
     ) : null
 
-  if (!branchIdentity && !workspaceIdentity) {
+  if (!branchIdentity && !workspaceIdentity && !identityNotes?.length) {
     return null
   }
 
@@ -75,7 +75,10 @@ export function WorktreeCardHoverIdentityHeader({
     <div className="min-w-0" data-worktree-hover-identity-header="">
       {identityOrder === 'branch-first' ? branchIdentity : workspaceIdentity}
       {identityNotes?.map((note) => (
-        <div key={note} className="mt-1 break-words text-xs leading-snug text-muted-foreground">
+        <div
+          key={note}
+          className="break-words text-xs leading-snug text-muted-foreground not-first:mt-1"
+        >
           {note}
         </div>
       ))}
