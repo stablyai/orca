@@ -1,3 +1,4 @@
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { canonicalPeer } from '#shared/imessage-address'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -23,7 +24,7 @@ import type { SelfRow } from './chat-db-reader'
 
 type Seam = Pick<
   ExternalConversationSeam,
-  'start' | 'send' | 'linkedChat' | 'answer' | 'watch' | 'cancel' | 'signal'
+  'start' | 'send' | 'linkedChat' | 'answer' | 'watch' | 'replyTarget' | 'cancel' | 'signal'
 > &
   Partial<Pick<ExternalConversationSeam, 'promptShown'>>
 export type BridgeDeps = {
@@ -98,10 +99,41 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const text = clean.trim() ? clipIMessage(dedicated ? clean : `${signature()} ${clean}`) : ''
     return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
   }
+  async function cancelStoppedTurn(
+    host: ExternalConversationHost,
+    id: string
+  ): Promise<'done' | 'retry'> {
+    const chat = seam.linkedChat(key, botId)
+    if (!chat) {
+      return 'done'
+    }
+    const paneKey = chatPaneKey(chat.sessionId)
+    const turnId = seam.replyTarget(paneKey)?.turnId ?? null
+    const { stopMatches } = await call({
+      kind: 'bindStop',
+      generation,
+      key: id,
+      sessionId: chat.sessionId,
+      turnId
+    })
+    if (stopMatches === undefined || !bound()) {
+      return 'retry'
+    }
+    // The desktop may have started another turn while the worker recorded this Stop.
+    if (
+      !stopMatches ||
+      seam.linkedChat(key, botId)?.sessionId !== chat.sessionId ||
+      (seam.replyTarget(paneKey)?.turnId ?? null) !== turnId
+    ) {
+      return 'done'
+    }
+    const result = await seam.cancel(host, key, id, turnId ?? undefined)
+    return result.outcome === 'refused' && result.reason !== 'turn_not_running' ? 'retry' : 'done'
+  }
   async function deliver(
     row: SelfRow,
     blocked: boolean
-  ): Promise<'stop-poll' | 'hold-messages' | void> {
+  ): Promise<'stop-poll' | 'hold-messages' | 'cleared' | void> {
     const bot = bound()
     if (!bot) {
       return
@@ -145,11 +177,8 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (decision.kind === 'notice') {
         decision.releaseNotice()
       }
-      if (seam.linkedChat(key, botId)) {
-        const result = await seam.cancel(host, key, row.key)
-        if (result.outcome === 'refused' && result.reason !== 'turn_not_running') {
-          return 'stop-poll'
-        }
+      if ((await cancelStoppedTurn(host, row.key)) === 'retry') {
+        return 'stop-poll'
       }
     } else if (decision.kind === 'notice') {
       // Dropped even when the notice fails; a notice held back by the send limit retries next message.
@@ -202,11 +231,11 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       }
     }
     if (active) {
-      await call(
-        ownerStop
-          ? { kind: 'ackThroughStop', generation, key: row.key }
-          : { kind: 'ack', generation, keys: [row.key] }
-      )
+      if (ownerStop) {
+        await call({ kind: 'ackThroughStop', generation, key: row.key })
+        return 'cleared'
+      }
+      await call({ kind: 'ack', generation, keys: [row.key] })
     }
   }
   let draining: Promise<void> | null = null
@@ -306,8 +335,8 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         if (result === 'stop-poll') {
           break
         }
-        if (result === 'hold-messages') {
-          blocked = true
+        if (result) {
+          blocked = result === 'hold-messages'
         }
       }
       await drain()

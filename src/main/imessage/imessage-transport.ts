@@ -28,6 +28,7 @@ export type Command =
   | { kind: 'open'; setup?: Setup }
   | { kind: 'scan'; generation: string; signature: string; destinations?: string[] }
   | { kind: 'ack'; generation: string; keys: string[] }
+  | { kind: 'bindStop'; generation: string; key: string; sessionId: string; turnId: number | null }
   | { kind: 'ackThroughStop'; generation: string; key: string }
   | { kind: 'reply'; generation: string; reply: Reply; destinations?: string[] }
   | { kind: 'pause'; generation: string; automatic: boolean }
@@ -40,6 +41,7 @@ export type Result = {
   evidence?: Evidence
   binding?: Binding
   rows?: SelfRow[]
+  stopMatches?: boolean
   outcome?: Awaited<ReturnType<typeof attemptReply>>
   error?: 'busy' | 'paused' | 'unavailable' | 'locked'
 }

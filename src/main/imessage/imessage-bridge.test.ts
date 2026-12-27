@@ -55,6 +55,7 @@ it('cancels a paused chat on owner Stop and leaves the pause notice for the next
     seam: {
       signal: new AbortController().signal,
       watch: () => () => {},
+      replyTarget: () => null,
       linkedChat: () => ({ worktreeId: 'workspace', sessionId: 'chat-1' }),
       start: unexpected,
       send: unexpected,
@@ -116,8 +117,9 @@ it.each([
   [true, true],
   [false, true],
   [true, false],
-  [false, false]
-])(
+  [false, false],
+  [false, 'replacement turn']
+] as const)(
   'keeps requests in order without delaying approvals and lets Stop discard both, dedicated=%s stop=%s',
   async (dedicated, stop) => {
     const { reader, writer, restart, add } = fixture()
@@ -156,6 +158,7 @@ it.each([
     let linked = false
     const turns: string[] = []
     const answers: string[] = []
+    let turnId = 101
     let cancelled = false
     let messagesReady = false
     let answerReady = false
@@ -168,6 +171,12 @@ it.each([
       now: () => now,
       seam: {
         signal: new AbortController().signal,
+        replyTarget: () => ({
+          key: { source: 'imessage', externalId: `imessage:${binding.generation}` },
+          turnId,
+          worktreeId: 'workspace',
+          place: 'chat'
+        }),
         watch: (_, listener) => {
           emit = listener
           return () => {
@@ -280,9 +289,17 @@ it.each([
     expect(cancelled).toBe(false)
     expect(turns).toEqual(['question'])
     answerReady = true
-    messagesReady = stop
+    messagesReady = Boolean(stop)
+    if (stop === 'replacement turn') {
+      bridge.stop()
+      restart()
+      call = commands()
+      await call({ kind: 'open' })
+      turnId = 202
+      bridge = createIMessageBridge(binding, deps)
+    }
     await bridge.poll()
-    expect(cancelled).toBe(stop)
+    expect(cancelled).toBe(stop === true)
     expect(answers).toEqual(stop ? [] : ['deny'])
     expect(turns).toEqual(stop ? ['question', 'after stop'] : ['question'])
     messagesReady = true

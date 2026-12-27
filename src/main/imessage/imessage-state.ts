@@ -75,6 +75,10 @@ export function openIMessageState(userData: string): SyncDatabase {
       key TEXT PRIMARY KEY REFERENCES pending(key) ON DELETE CASCADE,
       stop INTEGER NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS pending_stop_turn (
+      key TEXT PRIMARY KEY REFERENCES pending(key) ON DELETE CASCADE,
+      session_id TEXT NOT NULL, turn_id INTEGER
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS attempt (
       reply TEXT PRIMARY KEY, request TEXT REFERENCES request(key) ON DELETE SET NULL,
       digest TEXT NOT NULL, sent INTEGER NOT NULL, outgoing TEXT, incoming TEXT, outcome TEXT
