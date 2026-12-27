@@ -16,9 +16,9 @@ import {
   prepareCodexResumeHome,
   reconcileSharedRuntimeResumeHome,
   resolveCodexResumeLaunch
-} from '../../../ipc/pty/host-env/codex-resume'
-import { takeRuntimeCodexAccountRestart } from '../../../ipc/pty/host-env/codex-restart-runtime'
-import { ptySpawnPaneFromIds } from '../../../ipc/pty/host-env/spawn-pane-env'
+} from '../../../pty/host-env/codex-resume'
+import { takeRuntimeCodexAccountRestart } from '../../../pty/host-env/codex-restart-runtime'
+import { ptySpawnPaneFromIds } from '../../../pty/host-env/spawn-pane-env'
 import { prepareRuntimePtySpawn } from '../../../ipc/pty/runtime/spawn-preflight'
 import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
 import { createRuntimePtySpawnState } from '../../../ipc/pty/runtime/spawn-state'
@@ -48,11 +48,11 @@ vi.mock(
 /** Main's side of a layout command, as the layout writer runs it. */
 class LayoutCommandRunProbe extends OrcaRuntimeService {
   commandRun(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
-    return this.layoutCommandRun(command)
+    return this.parts.layout['commandWrites']['runs'].runFor(command)
   }
 
   startPane(command: WindowLayoutCommand, pane: RestoredPane): Promise<StartedPty | null> {
-    return this.startLayoutCommandPane(command, pane)
+    return this.parts.restoredPanes.startLayoutCommandPane(command, pane)
   }
 }
 
@@ -199,16 +199,19 @@ async function runningCodexPane(
     withRuntimePaneAdmission({
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: () => ['local'],
-      setWorkspaceSession: (next: WorkspaceSessionState) => {
-        session = next
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState) => {
+            session = next
+          }
+        },
+        ptyBindings: { persistPtyBinding: () => true }
       },
       getSettings: () => settings,
       getRepos: () => [repo],
       getRepo: (id: string) => (id === repo.id ? repo : undefined),
       getAllWorktreeMeta: () => ({}),
-      setWorktreeMeta: (_target: unknown, updates: Record<string, unknown>) => updates,
-      persistPtyBinding: () => true,
-      flushOrThrow: () => undefined
+      setWorktreeMeta: (_target: unknown, updates: Record<string, unknown>) => updates
     })
   )
   const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
@@ -278,7 +281,7 @@ async function runningCodexPane(
       }
     }
   })
-  runtime.registerPty(OLD_PTY, worktreeId, null, { tabId: TAB_ID, leafId: LEAF_ID })
+  runtime.parts.registry.registerPty(OLD_PTY, worktreeId, null, { tabId: TAB_ID, leafId: LEAF_ID })
   /** The killed Codex's exit, which reaches main after its kill returned; -1 certifies no death. */
   const exitOld = async (exitCode = 0): Promise<void> => {
     exited.add(OLD_PTY)
@@ -286,7 +289,7 @@ async function runningCodexPane(
     if (exitCode >= 0) {
       hookRows.delete(PANE_KEY)
     }
-    await runtime.onPtyExit(OLD_PTY, exitCode)
+    await runtime.parts.exits.onPtyExit(OLD_PTY, exitCode)
   }
   runtime.setPtyController({
     write: () => true,
@@ -308,7 +311,10 @@ async function runningCodexPane(
       spawned.afterOldExit = exited.has(OLD_PTY)
       spawned.command = ctx.launchCommand
       bindPane('pty-new')
-      runtime.registerPty('pty-new', worktreeId, null, { tabId: TAB_ID, leafId: LEAF_ID })
+      runtime.parts.registry.registerPty('pty-new', worktreeId, null, {
+        tabId: TAB_ID,
+        leafId: LEAF_ID
+      })
       return { id: 'pty-new' }
     }
   })
@@ -350,9 +356,10 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     'starts the replacement only once the killed Codex exited',
     async () => {
       const codexPane = await runningCodexPane(true)
-      const waitForExit = codexPane.runtime.waitForPtyExitRecord.bind(codexPane.runtime)
+      const { ptyHost } = codexPane.runtime.parts
+      const waitForExit = ptyHost.waitForPtyExitRecord.bind(ptyHost)
       const waiting = Promise.withResolvers<void>()
-      vi.spyOn(codexPane.runtime, 'waitForPtyExitRecord').mockImplementation((ptyId, timeoutMs) => {
+      vi.spyOn(ptyHost, 'waitForPtyExitRecord').mockImplementation((ptyId, timeoutMs) => {
         waiting.resolve()
         return waitForExit(ptyId, timeoutMs)
       })
@@ -371,7 +378,7 @@ describe('main restarting a Codex pane after a manual account switch', () => {
 
   it('keeps the thread on its account when the killed Codex never reported its exit', async () => {
     const codexPane = await runningCodexPane(true)
-    vi.spyOn(codexPane.runtime, 'waitForPtyExitRecord').mockResolvedValue(false)
+    vi.spyOn(codexPane.runtime.parts.ptyHost, 'waitForPtyExitRecord').mockResolvedValue(false)
 
     await codexPane.beginRestart()
 

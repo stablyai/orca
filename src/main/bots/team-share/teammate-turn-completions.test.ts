@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   folderWorkspaceKey,
@@ -150,15 +150,15 @@ function recordWorkerDispatch(
 ) {
   const handle = mintStructuredWorkerHandle()
   const paneKey = mintStructuredWorkerPaneKey(sessionId)
-  const task = db.createTask({ runId: 'run_legacy_local', spec: 'task' })
-  const dispatch = db.createDispatchContext({
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'task' })
+  const dispatch = db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: handle,
     assigneePaneKey: paneKey,
     creator: { kind: 'system', ...(starter ? { starter } : {}) },
     maxDepth: Number.MAX_SAFE_INTEGER
   })
-  db.createWorkerTerminalResourceStatement({
+  db.workerTerminals.createWorkerTerminalResourceStatement({
     dispatchId: dispatch.id,
     terminalHandle: handle,
     worktreeId,
@@ -173,17 +173,17 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'orca-teammate-completions-'))
   db = new OrchestrationDb(join(dir, 'orchestration.db'))
   previousHost = getStructuredAgentSessionHost()
-  db.recordBotConversationActsFor(SESSIONS.aliceHome.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.aliceHome.id, {
     actsFor: [
       { kind: 'person', source: 'orca', userId: ALICE_ID, workspaceId: null, role: 'member' }
     ]
   })
-  db.recordBotConversationActsFor(SESSIONS.aliceSide.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.aliceSide.id, {
     actsFor: [
       { kind: 'person', source: 'orca', userId: ALICE_ID, workspaceId: null, role: 'member' }
     ]
   })
-  db.recordBotConversationActsFor(SESSIONS.aliceSlack.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.aliceSlack.id, {
     actsFor: [
       {
         kind: 'person',
@@ -195,16 +195,18 @@ beforeEach(() => {
       }
     ]
   })
-  db.recordBotConversationActsFor(SESSIONS.bobHome.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.bobHome.id, {
     actsFor: [{ kind: 'person', source: 'orca', userId: BOB_ID, workspaceId: null, role: 'member' }]
   })
-  db.recordBotConversationActsFor(SESSIONS.ownerHome.id, { actsFor: [...OWNER_ACTS_FOR] })
-  db.recordBotConversationActsFor(SESSIONS.slackGuest.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.ownerHome.id, {
+    actsFor: [...OWNER_ACTS_FOR]
+  })
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.slackGuest.id, {
     actsFor: [
       { kind: 'person', source: 'slack', userId: 'U_GUEST', workspaceId: 'T_ORG', role: 'member' }
     ]
   })
-  db.recordBotConversationActsFor(SESSIONS.aliceBetaHome.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.aliceBetaHome.id, {
     actsFor: [
       { kind: 'person', source: 'orca', userId: ALICE_ID, workspaceId: null, role: 'member' }
     ]
@@ -244,7 +246,7 @@ function setupHost() {
         }
       }
     },
-    sessionAgent: () => 'codex',
+    reads: { sessionAgent: () => 'codex' },
     subscribeTurnCompletions: (sub: { emit: (event: StreamEvent) => void }) => {
       subscribers.add(sub.emit)
       return () => {

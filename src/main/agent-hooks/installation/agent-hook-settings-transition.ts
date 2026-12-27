@@ -1,28 +1,29 @@
+import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import {
   AGENT_HOOK_WRITE_TARGETS,
   readAgentHookAdmission,
   type AgentHookWriteTarget
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type { AgentHookEdit } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+} from '#shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentHookEdit } from '#shared/agent-hook-listener/configuration/agent-hook-notice'
 import {
   AGENT_HOOK_TARGETS,
   isAgentHookTarget,
   type AgentHookInstallStatus,
   type AgentHookTarget
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   type AgentStatusHooksSettings,
   agentHookMasterPatch,
   isAgentHookEditWanted,
   needsFullHookReconcile,
   isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+} from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   nativeChatPreferenceFor,
   type NativeChatDefaultSettings
-} from '../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+} from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { REGISTERED_STRUCTURED_AGENTS } from '../../agent-launch/agent-launch-support-place'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
@@ -248,17 +249,35 @@ export function prepareAgentHookEdit(
 export async function saveAgentHookEdit(
   store: HookStore,
   edit: Partial<GlobalSettings>,
-  row?: RowCommand
+  row?: RowCommand,
+  options?: {
+    deriveBaseEdit: (current: GlobalSettings) => Partial<GlobalSettings>
+    canApply: (current: GlobalSettings, updates: Partial<GlobalSettings>) => boolean
+  }
 ) {
   if (!store.updateSettingsAndFlush) {
     throw new Error('runtime_unavailable')
   }
-  const prepared = prepareAgentHookEdit(store, edit, row)
-  const result = await store.updateSettingsAndFlush(edit, {
+  let prepared = prepareAgentHookEdit(store, edit, row)
+  let refused = false
+  const result = await store.updateSettingsAndFlush(options ? {} : edit, {
     notifyListeners: true,
-    deriveUpdates: prepared.deriveUpdates,
+    deriveUpdates: options
+      ? (current) => {
+          const base = options.deriveBaseEdit(current)
+          prepared = prepareAgentHookEdit(store, base, row)
+          return { ...base, ...prepared.deriveUpdates(current) }
+        }
+      : prepared.deriveUpdates,
+    canApply: (current, updates) => {
+      refused = options?.canApply(current, updates) === false
+      return !refused
+    },
     // An agent switch that changes no saved choice still repairs its hooks, without a write.
     shouldUpdate: (current) => !row || Object.keys(prepared.deriveUpdates(current)).length > 0
   })
+  if (refused) {
+    throw new InvalidArgumentError('Change agent permissions from the Orca desktop app.')
+  }
   return prepared.finish(result, 'runtime')
 }

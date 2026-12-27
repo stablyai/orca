@@ -169,6 +169,28 @@ export function applyAllAgentsPermission(
   return { agentPermissionDefault: choice, agentPermissionOverrides: overrides }
 }
 
+export function allAgentsPermissionUpdates(
+  settings: AgentPermissionSettings,
+  choice: AgentPermissionChoice,
+  workerDelta?: AgentPermissionSettings['agentWorkerHonorAgentPermission']
+): AgentPermissionSettings {
+  const updates: AgentPermissionSettings = applyAllAgentsPermission(settings, choice)
+  // Auto keeps terminal compatibility rows, but only an explicit row can authorize a worker.
+  if (choice === 'auto') {
+    for (const agent of PERMISSION_CHOICE_AGENTS) {
+      if (
+        (settings.agentWorkerHonorAgentPermission?.[agent] || workerDelta?.[agent]) &&
+        settings.agentPermissionOverrides?.[agent] === undefined &&
+        updates.agentPermissionOverrides?.[agent] !== undefined
+      ) {
+        updates.agentWorkerHonorAgentPermission ??= { ...workerDelta }
+        updates.agentWorkerHonorAgentPermission[agent] = false
+      }
+    }
+  }
+  return updates
+}
+
 /** Sets agents' own choices; `'default'` makes them follow the all-agents choice again. */
 export function applyAgentPermissionOverrides(
   settings: AgentPermissionSettings,
@@ -200,11 +222,6 @@ export function sanitizeAgentPermissionUpdates(
   if ('agentPermissionOverrides' in updates) {
     target.agentPermissionOverrides = normalizeAgentPermissionOverrides(
       updates.agentPermissionOverrides
-    )
-  }
-  if ('agentWorkerHonorAgentPermission' in updates) {
-    target.agentWorkerHonorAgentPermission = normalizeAgentWorkerHonorAgentPermission(
-      updates.agentWorkerHonorAgentPermission
     )
   }
 }

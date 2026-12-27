@@ -99,6 +99,15 @@ export const AgentLaunchSettingsMutation = lazyZodSchema(() =>
     z
       .object({ type: z.literal('environment-set'), agent: Agent, name: Name, value: Value })
       .strict(),
+    z
+      .object({
+        type: z.literal('environment-patch'),
+        agent: Agent,
+        set: z.record(Name, Value),
+        remove: z.array(Name),
+        expectedCarrierEnv: z.record(Name, Value)
+      })
+      .strict(),
     z.object({ type: z.literal('environment-remove'), agent: Agent, name: Name }).strict()
   ])
 )

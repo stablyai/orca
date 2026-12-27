@@ -13,12 +13,13 @@ import {
   resolveAutomationRunNoticeRecipient,
   type AutomationRunOwnerNoticeDeps
 } from './automation-run-owner-notice'
+import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 
 export type ChatRunNoticeHost = {
   currentWork(sessionId: string): Promise<{
     working(): boolean
     actionablePrompts?(): readonly AgentJournalRenderItem[]
-    turnScope?(): { kind: 'turn'; turnItemId: string } | { kind: 'thread' }
+    turnScope?(): AgentJournalTurnScope
     scope?: Parameters<typeof pendingStructuredAgentSessionPrompt>[0]
   } | null>
   readStatusSummary?(

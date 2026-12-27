@@ -1,4 +1,4 @@
-import { lstat } from 'node:fs/promises'
+import { lstat, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import {
   type GitRuntimeOptions,
@@ -15,6 +15,8 @@ import {
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { gitReportedPath } from '../git-pathspec'
+import { resolveGitDir } from '../resolve-git-dir'
+import { detectSparseCheckout } from '../../worktrees/sparse-checkout/worktree-sparse-state'
 import {
   hasAncestorInSet,
   parentDirectoriesOf,
@@ -22,6 +24,8 @@ import {
 } from '../submodules/submodule-paths'
 
 const PARENT_LSTAT_CONCURRENCY = 8
+// Paths times index bytes: about 60 ms of scanning, well past the cost of one more Git process.
+const INDEX_SCAN_WORTH_AVOIDING = 1_000_000_000
 
 type CheckIgnoreOptions = GitRuntimeOptions & {
   noIndex?: boolean
@@ -69,6 +73,64 @@ async function runCheckIgnoredPathChunks(
   return Array.from(ignored)
 }
 
+/** Git scans the whole index once per path. */
+async function isIndexScanWorthAvoiding(
+  worktreePath: string,
+  pathCount: number,
+  options: CheckIgnoreOptions
+): Promise<boolean> {
+  if (options.noIndex) {
+    return false
+  }
+  const indexBytes = await resolveGitDir(worktreePath, options)
+    .then((gitDir) => stat(join(gitDir, 'index')))
+    .then(
+      (stats) => stats.size,
+      () => 0
+    )
+  return (
+    pathCount * indexBytes > INDEX_SCAN_WORTH_AVOIDING &&
+    // It may leave .gitignore files out, so all paths would need the index anyway.
+    !(await detectSparseCheckout(worktreePath, options))
+  )
+}
+
+/** Git reads a .gitignore marked skip-worktree from the index when it isn't on disk. */
+async function mayHoldIgnoreRules(
+  worktreePath: string,
+  options: CheckIgnoreOptions
+): Promise<boolean> {
+  try {
+    const { stdout } = await gitExecFileAsync(
+      [...(options.repositoryArgs ?? []), 'ls-files', '-v', '-z', '--', ':(top,glob)**/.gitignore'],
+      {
+        ...gitOptionsForWorktree(worktreePath, options),
+        timeout: GIT_CHECK_IGNORE_TIMEOUT_MS
+      }
+    )
+    return /(?:^|\0)S /i.test(stdout)
+  } catch {
+    return true
+  }
+}
+
+/** The index only exempts tracked paths from the rules, so only paths the rules match need it. */
+async function runCheckIgnored(
+  worktreePath: string,
+  relativePaths: string[],
+  options: CheckIgnoreOptions
+): Promise<string[]> {
+  if (!(await isIndexScanWorthAvoiding(worktreePath, relativePaths.length, options))) {
+    return runCheckIgnoredPathChunks(worktreePath, relativePaths, options)
+  }
+  const [matched, rulesInIndex] = await Promise.all([
+    runCheckIgnoredPathChunks(worktreePath, relativePaths, { ...options, noIndex: true }),
+    mayHoldIgnoreRules(worktreePath, options)
+  ])
+  const suspects = rulesInIndex ? relativePaths : matched
+  return suspects.length === 0 ? [] : runCheckIgnoredPathChunks(worktreePath, suspects, options)
+}
+
 /** Git accepts a path that is itself a symlink, but refuses anything below one. */
 async function withoutPathsBeyondSymlinks(
   worktreePath: string,
@@ -97,7 +159,7 @@ export async function checkIgnoredPaths(
     return []
   }
   try {
-    return await runCheckIgnoredPathChunks(worktreePath, relativePaths, options)
+    return await runCheckIgnored(worktreePath, relativePaths, options)
   } catch (error) {
     // Git rejects the whole batch for one path inside a submodule or below a symlink; look those up only after a failure.
     const checkable = await withoutPathsInsideSubmodules(worktreePath, relativePaths, options)
@@ -106,7 +168,7 @@ export async function checkIgnoredPaths(
     if (checkable.length === relativePaths.length) {
       throw error
     }
-    return runCheckIgnoredPathChunks(worktreePath, checkable, options)
+    return runCheckIgnored(worktreePath, checkable, options)
   }
 }
 

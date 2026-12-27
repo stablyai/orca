@@ -203,6 +203,52 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     ).resolves.toBeNull()
     expect(listSessionFiles).not.toHaveBeenCalled()
   })
+
+  it('resumes an archived rollout only when no trusted home holds it live', async () => {
+    const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
+    const archiveHome = mkdtempSync(join(tmpdir(), 'orca-codex-archive-'))
+    const liveHome = mkdtempSync(join(tmpdir(), 'orca-codex-live-'))
+    tempRoots.push(archiveHome, liveHome)
+    const name = `rollout-2026-07-20T12-00-00-${sessionId}.jsonl`
+    const archivedPath = join(archiveHome, 'archived_sessions', `${name}.zst`)
+    mkdirSync(join(archivedPath, '..'))
+    writeFileSync(archivedPath, 'archived')
+    const find = (transcriptPath?: string) =>
+      findTrustedCodexSessionResume({
+        sessionId,
+        transcriptPath,
+        trustedCodexHomes: [archiveHome, liveHome],
+        ...withoutHomeRanking,
+        systemCodexHomePath: archiveHome
+      })
+    const archived = { homePath: archiveHome, transcriptPath: archivedPath }
+
+    await expect(find(archivedPath)).resolves.toEqual(archived)
+    await expect(find()).resolves.toEqual(archived)
+
+    const livePath = join(liveHome, 'sessions', '2026', '07', '20', name)
+    mkdirSync(join(livePath, '..'), { recursive: true })
+    writeFileSync(livePath, 'live')
+    await expect(find()).resolves.toEqual({ homePath: liveHome, transcriptPath: livePath })
+  })
+
+  it('does not trust a rollout in an archive folder outside the Codex home root', async () => {
+    const homePath = '/Users/example/.codex'
+    for (const transcriptPath of [
+      `${homePath}/sessions/archived_sessions/rollout-a.jsonl`,
+      `${homePath}/archived_sessions/nested/rollout-a.jsonl`,
+      `${homePath}/archived_sessions/notes.jsonl`,
+      `${homePath}/archived_sessions/../archived_sessions2/rollout-a.jsonl`
+    ]) {
+      await expect(
+        resolveTrustedCodexSessionResumeHome({
+          transcriptPath,
+          trustedCodexHomes: [homePath],
+          fileIsRegular: () => true
+        })
+      ).resolves.toBeNull()
+    }
+  })
 })
 
 describe('resolveCodexSessionResumeProvenance', () => {

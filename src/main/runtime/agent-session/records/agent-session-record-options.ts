@@ -1,14 +1,14 @@
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionOptionsReplacement } from '#shared/agent-session/options/protocol/agent-session-options-replacement'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   AGENT_SESSION_MODEL_SWITCHED_PRESENTATION,
   harnessSwitchModelLabel,
   type AgentSessionChangeOrigin,
   type AgentSessionPendingModelChange
-} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+} from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 
 export type LaunchOptionsStageTarget = {
   sessionId: string
@@ -22,6 +22,16 @@ export function replaceAgentSessionRecordOptions(
   const { lease } = record
   // At rest the host is the only writer: a pick is intent the next start replays.
   const atRest = lease.claimStatus === 'released' && lease.ownerProcess === null
+  if (
+    'permissionMode' in replacement &&
+    ((replacement.expectedAtRest !== undefined && replacement.expectedAtRest !== atRest) ||
+      ('expectedPermissionMode' in replacement &&
+        replacement.expectedPermissionMode !== record.permissionMode) ||
+      ('expectedPermissionModeOrigin' in replacement &&
+        replacement.expectedPermissionModeOrigin !== record.permissionModeOrigin))
+  ) {
+    return record
+  }
   if (lease.runtimeFence !== replacement.fence || (lease.claimStatus !== 'live' && !atRest)) {
     throw agentSessionRefusalError('agent_session_ownership_unknown', { reason: 'leaseMoved' })
   }
@@ -45,7 +55,8 @@ export function replaceAgentSessionRecordOptions(
       updatedAt: replacement.now
     }
   }
-  return { ...record, permissionMode: replacement.permissionMode, updatedAt: replacement.now }
+  const { permissionModeOrigin: _origin, ...rest } = record
+  return { ...rest, permissionMode: replacement.permissionMode, updatedAt: replacement.now }
 }
 
 export type AtRestAgentSessionOptionsReplacement = AgentSessionOptionsReplacement & {

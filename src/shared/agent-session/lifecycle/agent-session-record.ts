@@ -35,7 +35,6 @@ import {
   type AgentSessionProviderContextBoundary
 } from '../conversation-context/agent-session-provider-context'
 import { isStructuredAgentId } from './provider-handles/agent-session-provider-handle-encoding'
-import { isNonNegativeSafeInteger } from '../../remote-runtime/ssh/ssh-retained-payload-limits'
 import {
   isAgentSessionAccountHome,
   isOptionalAgentSessionLaunchedAccount,
@@ -51,6 +50,7 @@ import {
   type AgentSessionProviderSwitchFields
 } from './provider-switch/agent-session-provider-switch'
 import { isRecord } from '../../validation/record'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 export { isAgentSessionOptions }
 export type { AgentSessionForkedFrom, AgentSessionProviderConversationTitle }
 
@@ -123,7 +123,7 @@ export type AgentSessionLease = {
 }
 
 export type AgentSessionBotContextKeys = Partial<
-  Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns', string>
+  Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns' | 'readThrough', string>
 >
 export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
@@ -132,6 +132,7 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** The agent this session names, whether this build can run it or not. */
   provider: string
   providerHandleChain: AgentSessionProviderHandleLink[]
+  pastConversations?: { provider: string; nativeId: string }[]
   providerContextBoundary?: AgentSessionProviderContextBoundary
   accountHome: AgentSessionAccountHome
   /** Where the latest proven runtime actually launched; absent before any or from older hosts. */
@@ -147,6 +148,7 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   options?: Record<string, string>
   /** The permission mode the user chose; Orca's, so a provider's options answer never replaces it. */
   permissionMode?: string
+  permissionModeOrigin?: 'cross-agent-worker-opt-in'
   usageLimitContinueCancel?: { turnItemId: string; resetsAt: number }
   /** The newest async question row the person skipped; it and every earlier question stop
    *  waiting on them, on every device. A malformed one is dropped on read. */
@@ -176,7 +178,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   instructionsKey?: string
   /** Key of the instructions the context's own prompt holds, which a compaction keeps; absent: unknown. */
   openedInstructionsKey?: string
-  /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider context holds. */
+  /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider
+   *  context holds, and the journal position whose senders MEMORY.md already names. */
   botContextKeys?: AgentSessionBotContextKeys
   lease: AgentSessionLease
   createdAt: number

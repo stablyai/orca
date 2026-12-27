@@ -1,7 +1,7 @@
 import type { RefObject } from 'react'
 import type { NativeChatComposerInput } from '../../composer/editor/native-chat-composer-input'
 import type { NativeChatResolvedTarget } from '../../composer/submit/native-chat-composer-target'
-import type { NativeChatComposerImageAttachment } from './native-chat-image-attachment'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import type { NativeChatResolvedPathOptions } from '../uploads/native-chat-resolved-path-ownership'
 import type { NativeChatPendingAttachmentChips } from '../intake/native-chat-session-attachment-drop'
 export type UseNativeChatComposerAttachmentsArgs = {

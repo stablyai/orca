@@ -5,8 +5,8 @@ import type {
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
-} from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { isAgentFullAccessBlocked } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isAgentFullAccessBlocked } from '#shared/agent-launch/permissions/agent-full-access-policy'
 
 export type ClaudePermissionOptions = Pick<ClaudeAgentSdkOptions, 'permissionMode' | 'extraArgs'>
 
@@ -38,13 +38,17 @@ export function claudeStructuredPermissionOptions(
 }
 
 /** The rule again, as the chat starts: options built before it arrived ask instead. */
-export function allowedClaudeLaunchOptions<T extends ClaudePermissionOptions>(options: T): T {
-  if (
-    !isAgentFullAccessBlocked() ||
-    !options.extraArgs ||
-    !(FULL_ACCESS_FLAG in options.extraArgs)
-  ) {
+export function allowedClaudeLaunchOptions<T extends ClaudePermissionOptions>(
+  options: T,
+  optInOwnPermission = false
+): T {
+  if (!isAgentFullAccessBlocked()) {
     return options
+  }
+  if (!options.extraArgs || !(FULL_ACCESS_FLAG in options.extraArgs)) {
+    return optInOwnPermission
+      ? { ...options, permissionMode: CLAUDE_PERMISSION_MODES.ask }
+      : options
   }
   const { [FULL_ACCESS_FLAG]: _blocked, ...extraArgs } = options.extraArgs
   return { ...options, extraArgs, permissionMode: CLAUDE_PERMISSION_MODES.ask }

@@ -31,6 +31,7 @@ import {
   selectWorktreesByRepo
 } from '../workspaces/catalog/workspace-record-fields'
 import { ownWorkspaceEntries } from '../../lib/workspace/ownership/own-workspace-entries'
+import { isWslMovedFolderChat } from './wsl-moved-folder-chats'
 import { wslMovedProjectHostRegistered } from './wsl-moved-project-host-row'
 
 export { wslMovedProjectHasHostRow, wslMovedProjectOnHost } from './wsl-moved-project-host-row'
@@ -146,8 +147,14 @@ export function selectWslMovedChatWorkspaces(
   }
   const byProject = new Map<WslMovedProject, WslMovedChatWorkspace[]>()
   for (const [key, tabs] of ownWorkspaceEntries(tabsByWorkspace)) {
-    const chats = tabs.filter(isWslMovedChatTab)
-    const project = chats.length > 0 ? findWslMovedProjectForWorkspace(state, key) : null
+    const own = tabs.filter(isWslMovedChatTab)
+    const unlisted = own.length > 0 ? findWslMovedProjectForWorkspace(state, key) : null
+    // A folder the host lists shares its key, so only its chats running here are this entry's.
+    const chats = unlisted
+      ? own
+      : own.filter((tab) => isWslMovedFolderChat(state.wslMovedProjects, key, tab))
+    const project =
+      unlisted ?? (chats.length > 0 ? movedProjectForKey(state.wslMovedProjects, key) : null)
     if (project) {
       byProject.set(project, [...(byProject.get(project) ?? []), { key, chats }])
     }

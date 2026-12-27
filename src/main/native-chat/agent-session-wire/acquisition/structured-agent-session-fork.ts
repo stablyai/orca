@@ -2,15 +2,15 @@ import {
   admitStructuredAgentSessionFork,
   type StructuredAgentSessionForkInput
 } from './structured-agent-session-fork-source'
-import { agentSessionJournalProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
-import { normalizeAgentSessionConversationName } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { agentSessionJournalProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { defaultAgentChatLabel } from '#shared/agent-session/conversation-naming/agent-session-chat-label'
+import { normalizeAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import { AgentConversationCopyError } from '../../conversation-adoption/agent-conversation-copy-error'
 import { AgentCliInstallationError } from '../../agent-launch/agent-cli-installation-error'
 import { acpAgentName } from '../../../acp/session/acp-structured-agent-definitions'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isAgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { requireUnownedStructuredAgentSessionAdoption } from '../../../runtime/agent-session/ownership/structured-agent-session-create-adoption'
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
 import type { JournalSqlForkCopy } from '../../agent-session-journal/forks/journal-sql-fork-copy'
@@ -42,6 +42,7 @@ export async function prepareStructuredAgentSessionFork(
     agent: input.agent,
     accountHome: record.accountHome,
     runtimeKind: 'native' as const,
+    ...(record.permissionModeOrigin && { permissionModeOrigin: record.permissionModeOrigin }),
     options: {
       ...record.options,
       ...(record.permissionMode
@@ -135,6 +136,7 @@ export async function prepareStructuredAgentSessionFork(
     envelope: input.envelope,
     fork: {
       ...fork(prepared),
+      ...(copy.sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {}),
       ...(copy.coverage
         ? {
             historyOrigin: {

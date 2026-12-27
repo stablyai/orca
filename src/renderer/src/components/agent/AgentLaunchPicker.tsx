@@ -1,6 +1,6 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { shallow } from '@/store/shallow'
-import { sameAgentLaunchPickerModel } from './launch-menu/new-tab-agent-menu-model'
+import { sameAgentLaunchPickerModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentProps, ComponentType, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -12,7 +12,7 @@ import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentMenuLoadingRows } from './launch-menu/AgentMenuLoadingRows'
 import { rowLabel } from './launch-menu/agent-menu-row-presentation'
-import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { useAgentPickerDraftScope } from './agent-launch-picker-drafts'
 import type { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
 import type { AgentPickerRailVariant } from './AgentPickerAgentRail'
@@ -38,8 +38,6 @@ import {
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-
-export { launchModelLabel } from './agent-launch-model-label'
 
 const AGENT_LAUNCH_PICKER_SIDE_OFFSET = 4
 const AGENT_LAUNCH_PICKER_COLLISION_PADDING = 8
@@ -74,6 +72,7 @@ export const AgentLaunchPicker = memo(
     disabled,
     setupDisabled: disableSetup,
     selectAgentOnTab,
+    browseOnTab,
     variant,
     portalContainer,
     emptyLabel,
@@ -112,6 +111,8 @@ export const AgentLaunchPicker = memo(
     setupDisabled?: boolean
     /** Apply agent tabs directly and omit the launch surface footer. */
     selectAgentOnTab?: boolean
+    /** Rail tabs and search agent rows only browse; picking a model commits. */
+    browseOnTab?: boolean
     variant?: AgentPickerRailVariant
     portalContainer?: HTMLElement | null
     emptyLabel?: string
@@ -388,6 +389,7 @@ export const AgentLaunchPicker = memo(
                   draftScope={draftScope ?? ownDraftScope}
                   disabled={disabled}
                   selectAgentOnTab={selectAgentOnTab}
+                  browseOnTab={browseOnTab}
                   variant={variant}
                   initialQuery={initialQuery}
                   searchInputRef={setSearchInput}

@@ -1,5 +1,5 @@
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   LaunchToolsRefresh,
   StructuredAgentSessionDeliveryLoopDeps
@@ -50,12 +50,13 @@ export function createFreshInputAdmission(
       await validate(signal)
       const body = kind === 'fresh' ? await prepare(getBinding().fence) : undefined
       await validate(signal)
-      const mode = deps.immediatePermission?.(sessionId)
-      if (
+      const requiresAcquisition = (
+        mode: ReturnType<NonNullable<typeof deps.immediatePermission>>
+      ) =>
         mode &&
         (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
           mode !== getBinding().permissionMode)
-      ) {
+      if (requiresAcquisition(deps.immediatePermission?.(sessionId) ?? null)) {
         return { kind: 'acquire' as const, reason: 'permission' as const }
       }
       // A new turn after Orca changed the bot's tools starts a child that has them; a send that
@@ -69,6 +70,10 @@ export function createFreshInputAdmission(
         return { kind: 'acquire' as const, reason: 'account' as const }
       }
       await validate(signal)
+      const mode = deps.immediatePermission?.(sessionId) ?? null
+      if (requiresAcquisition(mode)) {
+        return { kind: 'acquire' as const, reason: 'permission' as const }
+      }
       admission = enqueue(mode ?? 'own', retained === true, body)
       return admission
     })

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import {
   accessRequestPerson,
   botAccessRequestNoticeId
-} from '../../../shared/bots/bot-access-request'
+} from '../../../shared/bots/access/bot-access-request'
 import { botHasConnector } from '../../../shared/bot-types'
 import type { ConnectorAccessRequest } from '../../../shared/connector-bot-access-contract'
 import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
@@ -17,7 +17,7 @@ import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import type { OwnerNotice } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 import { listHostAccessRequests, type BotAccessHostDeps } from './bot-access-host'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
-import { botOwnerNoticeText } from '../bot-owner-notice-copy'
+import { botOwnerNoticeText } from '../core/bot-owner-notice-copy'
 
 export const BOT_ACCESS_WATCH_INTERVAL_MS = 5 * 60_000
 

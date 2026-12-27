@@ -1,7 +1,11 @@
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
+import { CLAUDE_STRUCTURED_AGENT } from '../../../../claude/structured/claude-structured-agent-definition'
+import { PI_RPC_AGENT } from '../../../../pi/rpc-agent-definition'
+import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import * as handoff from '../../operations/structured-agent-session-provider-handoff'
 import { expect, it, vi } from 'vitest'
-import type { AgentChatPermissionChoice } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { createConfiguredPermissionMode } from '../../../../bots/bot-provider-switch-sync'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { createConfiguredPermissionMode } from '../../../../bots/chats/bot-provider-switch-sync'
 import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_SESSION as SESSION } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -200,3 +204,108 @@ it.each([
     }
   }
 )
+
+it.each([false, true])(
+  'preserves implicit Own unless the team blocks it at commit (%s)',
+  async (blocked) => {
+    const origin = 'cross-agent-worker-opt-in'
+    const home = { variable: 'CODEX_HOME', path: '/private-fixture/own' } as const
+    const rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      attach: { permissionModeOrigin: origin, options: { permissionMode: 'own' } },
+      hostDeps: { isProviderSwitchReleased: () => true, resolveSwitchAccountHome: async () => home }
+    })
+    try {
+      const record = rig.store.getRecord(SESSION)!
+      expect(record.permissionModeOrigin).toBe(origin)
+      expect(handoff.queuedPickApprovalRefusal('pi', record)).toBeUndefined()
+      if (blocked) {
+        setAgentFullAccessPolicy(() => true)
+        expect(
+          handoff.queuedPickApprovalRefusal('pi', { ...record, permissionModeOrigin: undefined })
+        ).toBeUndefined()
+        expect(
+          handoff.queuedPickPermissionMode(
+            'codex',
+            undefined,
+            { ...record, permissionMode: 'full-access' },
+            () => ({ mode: 'own', agentOverride: true })
+          )
+        ).toBe('ask')
+        expect(
+          await rig.send('Pi', undefined, { targetSelection: { agent: 'pi' } }).result
+        ).toMatchObject({ ok: false, refusal: { details: { reason: 'pickDropsApprovals' } } })
+        setAgentFullAccessPolicy(() => false)
+      }
+      const update = rig.store.updateRecord.bind(rig.store)
+      vi.spyOn(rig.store, 'updateRecord').mockImplementation((id, command, checkAdmission) => {
+        if (command.kind === 'commit-provider-switch') {
+          setAgentFullAccessPolicy(() => blocked)
+        }
+        return update(id, command, checkAdmission)
+      })
+      const first = await rig.workingSend()
+      expect(
+        await rig.send('Switch', 'queue-if-active', { targetSelection: { agent: 'codex' } }).result
+      ).toMatchObject({ ok: true })
+      await rig.settleAccepted(first, 'running')
+      await eventually(() => expect(rig.store.getRecord(SESSION)?.provider).toBe('codex'))
+      expect(rig.store.getRecord(SESSION)?.permissionMode).toBe(blocked ? 'ask' : 'own')
+      expect(rig.store.getRecord(SESSION)?.permissionModeOrigin).toBe(blocked ? undefined : origin)
+    } finally {
+      setAgentFullAccessPolicy(() => false)
+      await rig.dispose()
+    }
+  }
+)
+
+it('rejects a queued Pi switch when an opt-in Own grant is blocked in the store queue', async () => {
+  const rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    attach: {
+      permissionModeOrigin: 'cross-agent-worker-opt-in',
+      options: { permissionMode: 'own' }
+    },
+    hostDeps: {
+      agents: structuredAgentsDeclaringNothing([CLAUDE_STRUCTURED_AGENT, PI_RPC_AGENT]),
+      isProviderSwitchReleased: () => true,
+      resolveSwitchAccountHome: async () => ({
+        variable: 'PI_CODING_AGENT_DIR',
+        path: '/private-fixture/pi'
+      })
+    }
+  })
+  try {
+    const first = await rig.workingSend()
+    const update = rig.store.updateRecord.bind(rig.store)
+    let attempts = 0
+    vi.spyOn(rig.store, 'updateRecord').mockImplementation((id, command, check) => {
+      if (command.kind === 'commit-provider-switch') {
+        attempts++
+        setAgentFullAccessPolicy(() => true)
+      }
+      return update(id, command, check)
+    })
+    const queued = rig.send('Pi', 'queue-if-active', { targetSelection: { agent: 'pi' } })
+    const result = await queued.result
+    if (!result.ok || !('queued' in result.value)) {
+      throw new Error('expected queued Pi switch')
+    }
+    const { messageId } = result.value.queued
+    await rig.settleAccepted(first, 'first')
+    await eventually(async () => {
+      expect(await rig.handoff(messageId)).toMatchObject({
+        dispatchState: 'rejected',
+        rejection: { kind: 'agentSwitchFailed', agentSwitch: { toAgent: 'pi', cause: 'approvals' } }
+      })
+    })
+    expect(attempts).toBe(1)
+    expect(rig.store.getRecord(SESSION)?.provider).toBe('claude')
+  } finally {
+    setAgentFullAccessPolicy(() => false)
+    vi.restoreAllMocks()
+    await rig.dispose()
+  }
+})

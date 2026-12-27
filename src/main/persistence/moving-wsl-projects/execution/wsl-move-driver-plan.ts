@@ -5,6 +5,7 @@
  */
 import {
   WSL_MOVE_FINISH_PENDING_DETAIL,
+  WSL_MOVE_HOST_DISTRO_ID_UNPROVEN_DETAIL,
   WSL_MOVE_HOST_LAUNCH_UNPROVEN_DETAIL,
   WSL_MOVE_HOST_NOT_WSL_LAUNCHED_DETAIL,
   type WslMoveDroppedProject,
@@ -30,26 +31,18 @@ import {
   readWslMoveDriveWorkspaces,
   settledWslMoveDrivePaths
 } from '../manifest-scope/wsl-move-drive-workspaces'
+import { readWslMoveMissingFolders } from '../manifest-scope/wsl-move-missing-folders'
+import { pendingWslMoveDesktopRewriteStores } from '../desktop-state/wsl-move-desktop-rewrite-stores'
+import { refuseForTextEarlierMoveWaitsFor } from './wsl-move-driver-unkept-text'
 import type { WslMoveDriverDeps, WslMoveHost, WslMoveTerminalScope } from './wsl-move-driver-ports'
-
-import { assertWslMoveManifestFits } from '../manifest-scope/wsl-move-manifest-budget'
-import {
-  type WslMoveManifestExport,
-  type WslMoveManifestExportRequest,
-  WslMoveScopeChangedError
-} from '../manifest-scope/wsl-move-manifest-export'
+import type { WslMoveManifestExport } from '../manifest-scope/wsl-move-manifest-export'
+import { exportPlannedWslMove, refusal } from './wsl-move-driver-plan-export'
 import { wslMoveHostReadiness } from '../quiescence/wsl-move-preflight'
 import { resetForUnregisteredDistro } from './wsl-move-driver-unregistered-reset'
 import { settleWslMoveOwedHostAborts } from '../cutover-recovery/wsl-move-owed-host-aborts'
 import { resetWslMoveToZero } from '../cutover-recovery/wsl-move-reset'
 import type { WslMoveGateBlocker } from '../quiescence/wsl-move-terminal-gate'
 import { assessWslMoveScopeTerminals } from '../quiescence/wsl-move-scope-gate'
-
-export const WSL_MOVE_MANIFEST_TOO_LARGE_PREFIX = 'wsl_move_manifest_too_large:'
-// Thrown by manifest parsing past the absolute cap, before the journal's own budget can explain.
-const MANIFEST_OVER_CAP = 'orcad_migration_manifest_too_large'
-const MANIFEST_OVER_CAP_MESSAGE =
-  'The saved state of these projects is too large to move in one step. Move fewer projects at a time, or close unused tabs and clear old terminal history first.'
 
 export type WslMovePrepared = {
   host: WslMoveHost
@@ -61,31 +54,6 @@ export type WslMovePrepared = {
   blockers: WslMoveGateBlocker[]
   /** A whole-distro start's previewed projects left because their drive now points elsewhere. */
   droppedForDrives?: WslMoveDroppedProject[]
-}
-
-export function refusal(
-  code: WslMoveRefusal['code'],
-  extra: Omit<WslMoveRefusal, 'outcome' | 'code'> = {}
-): WslMoveRefusal {
-  return { outcome: 'refused', code, ...extra }
-}
-
-/** The exporter's "a planned row is gone": the plan is stale, so the user plans again. */
-export function isWslMoveScopeChanged(error: unknown): boolean {
-  return error instanceof WslMoveScopeChangedError
-}
-
-/** The too-large refusal carries its user-facing message after the code. */
-export function manifestTooLargeRefusal(error: unknown): WslMoveRefusal | null {
-  const message = error instanceof Error ? error.message : ''
-  if (message === MANIFEST_OVER_CAP) {
-    return refusal('wsl_move_manifest_too_large', { message: MANIFEST_OVER_CAP_MESSAGE })
-  }
-  return message.startsWith(WSL_MOVE_MANIFEST_TOO_LARGE_PREFIX)
-    ? refusal('wsl_move_manifest_too_large', {
-        message: message.slice(WSL_MOVE_MANIFEST_TOO_LARGE_PREFIX.length)
-      })
-    : null
 }
 
 /**
@@ -115,7 +83,7 @@ export async function settleInterruptedWslMove(
   }
   if (head.phase === 'destination-committed') {
     // Committed, its desktop rewrite still owed (e.g. an automatic settle left it for a restart).
-    return finishCommittedOnDesktop(deps, settle)
+    return finishCommittedOnDesktop(deps, request.distro, settle)
   }
   if (
     WSL_MOVE_CUTOVER_PHASES.indexOf(head.phase) >
@@ -131,7 +99,7 @@ export async function settleInterruptedWslMove(
     return refusal('wsl_move_already_in_flight', { detail: reset.reason })
   }
   if (reset.outcome === 'committed') {
-    return finishCommittedOnDesktop(deps, settle)
+    return finishCommittedOnDesktop(deps, request.distro, settle)
   }
   return null
 }
@@ -139,6 +107,7 @@ export async function settleInterruptedWslMove(
 /** The desktop half of a committed earlier move: now, or the next start's pass before any window. */
 async function finishCommittedOnDesktop(
   deps: WslMoveDriverDeps,
+  distro: string,
   settle: WslMoveInterruptedSettle
 ): Promise<WslMoveRefusal> {
   if (settle === 'finish-at-restart') {
@@ -150,8 +119,18 @@ async function finishCommittedOnDesktop(
   await deps.finishOnDesktop().catch((error: unknown) => {
     console.warn('[wsl-move] Finishing an interrupted move on this desktop paused:', error)
   })
-  // The window must reload before another move starts under it.
-  return refusal('wsl_move_finished_earlier_move')
+  const head = listWslMoveCutoverChain(deps.userDataPath, wslMoveJournalKey(distro)).at(-1)
+  const pending = pendingWslMoveDesktopRewriteStores(head?.rewrittenStores ?? []).filter(
+    ({ side }) => side === 'main'
+  )
+  if (head?.phase !== 'destination-committed' || pending.length === 0) {
+    // The window must reload before another move starts under it.
+    return refusal('wsl_move_finished_earlier_move')
+  }
+  // A reload cannot finish these; only a later pass can.
+  const windowsWait = pending.some((store) => store.side === 'main' && store.windowState)
+  const waitsForText = windowsWait ? await refuseForTextEarlierMoveWaitsFor() : null
+  return waitsForText ?? refusal('wsl_move_already_in_flight')
 }
 
 /** The distro's host, connected and able to take a move; `resetIfUnregistered`: an earlier move whose distro is gone resets. */
@@ -195,28 +174,17 @@ export async function connectWslMoveHost(
   return host
 }
 
-/** Fixed id and clock, so a re-export of unchanged state signs the same digest. */
-export function exportRequestOf(
-  prepared: Pick<WslMovePrepared, 'plan' | 'host'>,
-  migrationId: string,
-  startedAt: Date,
-  daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
-): WslMoveManifestExportRequest {
-  const { plan, host } = prepared
-  return {
-    ...(daemonHistoryLeaf ? { daemonHistoryLeaf } : {}),
-    migrationId,
-    now: () => startedAt,
-    distro: plan.distro,
-    ...(host.distroGuid ? { distroGuid: host.distroGuid } : {}),
-    destinationEnvironmentId: host.environmentId,
-    generation: plan.generation,
-    repoIds: plan.repoIds,
-    folderWorkspaceIds: plan.folderWorkspaceIds,
-    ...(plan.mappedDrives?.length ? { mappedDrives: plan.mappedDrives } : {}),
-    ...(plan.driveFolders?.length ? { driveFolders: plan.driveFolders } : {}),
-    ...(plan.unmovedPaths?.length ? { unmovedPaths: plan.unmovedPaths } : {})
-  }
+/** Every move passes here before its host connects, before it waits for starting terminals and right before it pauses anything. */
+export async function refuseOtherDistro(
+  deps: Pick<WslMoveDriverDeps, 'checkDistro'>,
+  distro: string
+): Promise<WslMoveRefusal | null> {
+  const verdict = await deps.checkDistro(distro).catch(() => 'unknown' as const)
+  return verdict === 'replaced'
+    ? refusal('wsl_move_distro_replaced')
+    : verdict === 'unknown'
+      ? refusal('wsl_move_distro_unverified')
+      : null
 }
 
 export async function prepareWslMove(
@@ -233,6 +201,11 @@ export async function prepareWslMove(
   if (!wslHostsAcceptNewWork()) {
     return refusal('wsl_move_unavailable')
   }
+  // Before the connect, which may install Orca's server in the distro.
+  const otherDistro = await refuseOtherDistro(deps, request.distro)
+  if (otherDistro) {
+    return otherDistro
+  }
   const host = await connectWslMoveHost(deps, request, settleInterrupted !== false)
   if ('outcome' in host) {
     return host
@@ -242,6 +215,12 @@ export async function prepareWslMove(
     : null
   if (unsettled) {
     return unsettled
+  }
+  // Able, yet its row offers a restart: it would refuse the manifest, after every terminal was paused.
+  if (host.serverState === 'restart-offered') {
+    return refusal('wsl_move_host_update_required', {
+      detail: WSL_MOVE_HOST_DISTRO_ID_UNPROVEN_DETAIL
+    })
   }
   const selection =
     request.repoIds || request.folderWorkspaceIds
@@ -263,7 +242,8 @@ export async function prepareWslMove(
     await host.readHolding(),
     selection,
     drives,
-    driveWorkspaces
+    driveWorkspaces,
+    await readWslMoveMissingFolders(deps, catalog, request.distro, host, drives)
   )
   if (planned.outcome === 'refused') {
     // A picked project whose drive moved since the preview is a changed scope, not "nothing new".
@@ -274,31 +254,26 @@ export async function prepareWslMove(
       changed || refusal(planned.code, planned.refused?.length ? { refused: planned.refused } : {})
     )
   }
-  let { plan } = planned
   // A delta goes to the host its chain already moved into; another host would split the projects.
-  if (plan.destinationEnvironmentId && plan.destinationEnvironmentId !== host.environmentId) {
+  const { destinationEnvironmentId } = planned.plan
+  if (destinationEnvironmentId && destinationEnvironmentId !== host.environmentId) {
     return refusal('wsl_move_host_unavailable', { detail: 'destination_changed' })
   }
-  let exported: WslMoveManifestExport
-  try {
-    exported = deps.exportManifest(exportRequestOf({ plan, host }, migrationId, startedAt))
-    if (exported.blockers.length > 0) {
-      return refusal('wsl_move_export_incomplete', { reasons: [...exported.blockers] })
-    }
-    assertWslMoveManifestFits(exported.manifest)
-    plan = {
-      ...plan,
-      mappedDrives: journaledWslMoveDrives(drives.mappedDrives, exported.mappedDriveLetters)
-    }
-  } catch (error) {
-    const tooLarge = manifestTooLargeRefusal(error)
-    if (tooLarge) {
-      return tooLarge
-    }
-    if (isWslMoveScopeChanged(error)) {
-      return refusal('wsl_move_scope_changed')
-    }
-    throw error
+  const ready = await exportPlannedWslMove(deps, {
+    plan: planned.plan,
+    driveWorkspaces,
+    host,
+    migrationId,
+    startedAt,
+    request
+  })
+  if ('outcome' in ready) {
+    return ready
+  }
+  const { exported } = ready
+  const plan = {
+    ...ready.plan,
+    mappedDrives: journaledWslMoveDrives(drives.mappedDrives, exported.mappedDriveLetters)
   }
   const changedDrives =
     expectedMappedDrives &&

@@ -96,3 +96,65 @@ export function agentEnvironmentMutationUpdates(
   }
   return { agentDefaultEnv: { ...settings.agentDefaultEnv, [mutation.agent]: nextEnv } }
 }
+
+type EnvironmentPatch = Extract<AgentLaunchSettingsMutation, { type: 'environment-patch' }>
+
+function carrierEnv(agent: TuiAgent, env: Record<string, string>, platform: NodeJS.Platform) {
+  const names = Object.keys(agentPermissionEnv(agent, 'full-access'))
+  return Object.fromEntries(
+    Object.entries(env).filter(([key]) =>
+      names.some((name) => permissionEnvNameMatches(key, name, platform))
+    )
+  )
+}
+
+export function agentEnvironmentPatch(
+  agent: TuiAgent,
+  origin: Record<string, string>,
+  next: Record<string, string>,
+  platform: NodeJS.Platform
+): EnvironmentPatch {
+  return {
+    type: 'environment-patch',
+    agent,
+    set: Object.fromEntries(Object.entries(next).filter(([key, value]) => origin[key] !== value)),
+    remove: Object.keys(origin).filter((key) => !Object.hasOwn(next, key)),
+    expectedCarrierEnv: carrierEnv(agent, origin, platform)
+  }
+}
+
+export function agentEnvironmentPatchUpdates(
+  settings: AgentLaunchSettingsSource,
+  patch: EnvironmentPatch,
+  platform: NodeJS.Platform
+): AgentLaunchSettingsSource {
+  const { agent, set, remove, expectedCarrierEnv } = patch
+  const env = { ...resolveTuiAgentLaunchEnv(agent, settings, platform) }
+  const touched = new Set([...remove, ...Object.keys(set)])
+  if (!touched.size) {
+    return {}
+  }
+  const carrier = carrierEnv(agent, env, platform)
+  if (
+    Object.keys(agentPermissionEnv(agent, 'full-access')).some((name) =>
+      [...touched].some((key) => permissionEnvNameMatches(key, name, platform))
+    ) &&
+    (Object.keys(carrier).length !== Object.keys(expectedCarrierEnv).length ||
+      Object.entries(carrier).some(([key, value]) => expectedCarrierEnv[key] !== value))
+  ) {
+    throw new Error('Agent permissions changed while editing the environment.')
+  }
+  for (const key of Object.keys(env)) {
+    if (
+      touched.has(key) ||
+      (platform === 'win32' &&
+        [...touched].some((name) => name.toLowerCase() === key.toLowerCase()))
+    ) {
+      delete env[key]
+    }
+  }
+  const next = { ...env, ...set }
+  return hasTypedAgentPermission(settings)
+    ? legacyEnvUpdates(settings, agent, next, platform)
+    : { agentDefaultEnv: { ...settings.agentDefaultEnv, [agent]: next } }
+}

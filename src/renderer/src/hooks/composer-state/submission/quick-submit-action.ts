@@ -17,77 +17,56 @@ import {
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
-import { getComposerMemberDraft } from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
+import { getComposerMemberDraft } from '@/lib/workspace/creation/composer-member-base-branches-draft'
 
-import type { ComposerModel } from '../composer-model'
+import type { ComposerGroups } from '../composer-groups'
 
-type QuickSubmitActionInput = Pick<
-  ComposerModel,
-  | 'baseBranch'
-  | 'effectiveLinkedPR'
-  | 'executeQuickCreation'
-  | 'fallbackCreatureName'
-  | 'isProjectGroupTarget'
-  | 'isSubmissionCancelled'
-  | 'linkedPR'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'onCreated'
-  | 'parentBranchPrefill'
-  | 'parentWorktreeId'
-  | 'parsedLinkedIssueNumber'
-  | 'repoId'
-  | 'requiresExplicitSetupChoice'
-  | 'resolvePendingSmartGitHubSubmit'
-  | 'selectedRepo'
-  | 'selectedRepoRequiresConnection'
-  | 'selectedTargetNeedsVisibleHost'
-  | 'selectedWorkspaceTarget'
-  | 'revealSetupChoice'
-  | 'setCreateError'
-  | 'setCreating'
-  | 'setupDecision'
-  | 'showProjectRequiredError'
-  | 'sourceIntentBlocksCreate'
-  | 'sparseError'
-  | 'submitFolderTarget'
-  | 'taskSourceContext'
-  | 'telemetrySource'
->
-
-export function useQuickSubmitAction(input: QuickSubmitActionInput) {
+export function useQuickSubmitAction(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'derivedComposerState'
+    | 'githubSubmitResolution'
+    | 'branchStartPointActions'
+    | 'folderSubmitOrchestration'
+    | 'quickCreationExecution'
+  >
+) {
+  const { isSubmissionCancelled, onCreated, telemetrySource } = groups.composerTargetStore
   const {
-    baseBranch,
-    effectiveLinkedPR,
-    executeQuickCreation,
-    fallbackCreatureName,
     isProjectGroupTarget,
-    isSubmissionCancelled,
-    linkedPR,
-    linkedWorkItem,
-    name,
-    onCreated,
-    parentBranchPrefill,
-    parentWorktreeId,
-    parsedLinkedIssueNumber,
     repoId,
-    requiresExplicitSetupChoice,
-    resolvePendingSmartGitHubSubmit,
     selectedRepo,
     selectedRepoRequiresConnection,
     selectedTargetNeedsVisibleHost,
-    selectedWorkspaceTarget,
-    revealSetupChoice,
-    setCreateError,
-    setCreating,
-    setupDecision,
-    showProjectRequiredError,
-    sourceIntentBlocksCreate,
-    sparseError,
-    submitFolderTarget,
-    taskSourceContext,
-    telemetrySource
-  } = input
+    selectedWorkspaceTarget
+  } = groups.runtimeTargetSelection
+  const { linkedWorkItem, name, taskSourceContext } = groups.sourceContextState
+  const {
+    baseBranch,
+    linkedGitLabMR,
+    linkedPR,
+    parentBranchPrefill,
+    parentWorktreeId,
+    sourceIntentBlocksCreate
+  } = groups.workspaceIdentityState
+  const { revealSetupChoice, setCreateError, setCreating, setupDecision } =
+    groups.asyncComposerState
+  const {
+    effectiveLinkedPR,
+    fallbackCreatureName,
+    parsedLinkedIssueNumber,
+    requiresExplicitSetupChoice,
+    sparseError
+  } = groups.derivedComposerState
+  const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
+  const { showProjectRequiredError } = groups.branchStartPointActions
+  const { submitFolderTarget } = groups.folderSubmitOrchestration
+  const { executeQuickCreation } = groups.quickCreationExecution
 
   const submitQuick = useCallback(
     async (requestedAgent: TuiAgent | null, options?: QuickSubmitOptions): Promise<void> => {
@@ -101,6 +80,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
         prompt: '',
         linkedIssueNumber: parsedLinkedIssueNumber,
         linkedPR,
+        linkedGitLabMR,
         fallbackName: fallbackCreatureName
       })
 
@@ -248,7 +228,11 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           repoId,
           options,
           handoff,
-          memberDraft
+          memberDraft,
+          {
+            activeWorkspaceKey: liveStore.activeWorkspaceKey,
+            activeWorkspaceExecutionHostId: liveStore.activeWorkspaceExecutionHostId
+          }
         )
       } catch (error) {
         if (isSubmissionCancelled()) {
@@ -272,6 +256,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       fallbackCreatureName,
       isProjectGroupTarget,
       isSubmissionCancelled,
+      linkedGitLabMR,
       linkedPR,
       linkedWorkItem,
       name,

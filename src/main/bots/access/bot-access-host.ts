@@ -1,6 +1,9 @@
 // Request access asks for this host's bots, answered on the host as the desktop's Orca account, for any paired client.
 import type { Bot } from '../../../shared/bot-types'
-import { botTakesAccessRequest, grantAccessRequest } from '../../../shared/bots/bot-access-request'
+import {
+  botTakesAccessRequest,
+  grantAccessRequest
+} from '../../../shared/bots/access/bot-access-request'
 import type {
   BotAccessDecision,
   BotAccessRedeemOutcome,

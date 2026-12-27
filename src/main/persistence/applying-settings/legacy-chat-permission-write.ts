@@ -1,9 +1,9 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isAgentChatPermissionMode,
   publishedLegacyChatPermissionMode
-} from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { applyAllAgentsPermission } from '../../../shared/agent-launch/permissions/tui-agent-permission-choice'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { allAgentsPermissionUpdates } from '#shared/agent-launch/permissions/tui-agent-permission-choice'
 
 /** Old dropdown writes use the replacement control's reset; an explicit typed write wins. */
 export function legacyChatPermissionWrite(
@@ -12,11 +12,12 @@ export function legacyChatPermissionWrite(
 ): Partial<GlobalSettings> {
   const choice =
     'nativeChatPermissionMode' in updates && !('agentPermissionDefault' in updates)
-      ? applyAllAgentsPermission(
+      ? allAgentsPermissionUpdates(
           settings,
           isAgentChatPermissionMode(updates.nativeChatPermissionMode)
             ? updates.nativeChatPermissionMode
-            : 'ask'
+            : 'ask',
+          updates.agentWorkerHonorAgentPermission
         )
       : {}
   return {

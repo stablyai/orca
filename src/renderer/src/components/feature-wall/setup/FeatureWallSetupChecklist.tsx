@@ -28,7 +28,6 @@ import type { AgentSurface } from '../../onboarding/use-onboarding-flow-types'
 import { agentSurfaceSettingsUpdate } from '../../onboarding/onboarding-flow-state'
 import { onboardingChatPermissionSetting } from '../../onboarding/use-onboarding-flow-persistence'
 import { savedYoloPermissions } from '../../onboarding/use-onboarding-yolo-permissions'
-import { applyAllAgentsPermission } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { NotificationStep } from '../../onboarding/NotificationStep'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -38,7 +37,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 import { getLocalizedFeatureWallSetupChecklistCopy } from './feature-wall-setup-checklist-localized-copy'
 import { appStoreActions } from '@/store/actions'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 
 type FeatureWallSetupChecklistLayout = 'modal' | 'embedded'
 
@@ -231,7 +230,7 @@ function DefaultAgentAction(): React.JSX.Element {
       return
     }
     void updateSettings({
-      ...applyAllAgentsPermission(settings, enabled ? 'full-access' : 'own'),
+      agentPermissionDefault: enabled ? 'full-access' : 'own',
       ...onboardingChatPermissionSetting(settings.nativeChatPermissionMode, enabled, true)
     })
   }

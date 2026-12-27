@@ -1,40 +1,28 @@
+import { keptClaudeRequiresTeamAskReacquire } from '../../relay/claude-kept-permission'
 import * as dispatchInput from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { withClaudeMcpAppContext } from '../mcp-apps/claude-mcp-apps'
 import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import { randomUUID } from 'node:crypto'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
-import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
-import {
-  forgetRetiredWaiter,
-  forgetWaiter,
-  retireWaiter,
-  waitForReplay
-} from './claude-structured-dispatch-waiters'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { isAbortSignalReason } from '#shared/concurrency/abort-signal-reason'
+import * as waitersApi from './claude-structured-dispatch-waiters'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
-import {
-  claudeDispatchContentKey,
-  claudeDispatchContentRejection,
-  claudeDispatchInvokesSlashCommand,
-  claudeDispatchRenamesSession,
-  claudeDispatchMessageContent,
-  claudeDispatchRejection,
-  rejectClaudeBuiltinReset
-} from './claude-structured-dispatch-content'
+import * as contentApi from './claude-structured-dispatch-content'
 import { withClaudeMcpSkill } from '../mcp-skills/claude-mcp-skill-session'
 import { claudeNextJoinsCompactedRequest } from '../../cli-capabilities/claude-hook-event-versions'
 import { dispatchWriteOutcomeUnknownReason } from '../../../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
-import { DISPATCH_REJECTED_QUEUE_FULL } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { DISPATCH_REJECTED_QUEUE_FULL } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
   type SubmissionRejectionFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentJournalDispatchRejection } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   claudeUnwrittenUserMessageError,
   claudeUserMessageWasProvablyUnwritten
@@ -84,17 +72,17 @@ export function rejectClaudeDispatchWaiters(
         clientMessageId: waiter.clientMessageId,
         state: 'rejected',
         unrun: true,
-        ...claudeDispatchRejection(fact)
+        ...contentApi.claudeDispatchRejection(fact)
       })
     }
   }
   for (const waiter of activeWaiters) {
-    forgetWaiter(session, waiter)
+    waitersApi.forgetWaiter(session, waiter)
     waiter.resolve(null)
     report(waiter)
   }
   for (const waiter of retiredWaiters) {
-    forgetRetiredWaiter(session, waiter)
+    waitersApi.forgetRetiredWaiter(session, waiter)
     report(waiter)
   }
 }
@@ -107,7 +95,7 @@ export function releaseClaudeDispatchWaitersInDoubt(
   onSettledLate?: ClaudeLateDispatchSettlement
 ): void {
   for (const waiter of waiters) {
-    retireWaiter(session, waiter)
+    waitersApi.retireWaiter(session, waiter)
     waiter.resolve(null)
     if (waiter.clientMessageId) {
       onSettledLate?.({ clientMessageId: waiter.clientMessageId, state: 'unknown', reason })
@@ -120,14 +108,14 @@ export function retireClaudeDispatchWaiters(session: ClaudeSession): void {
   // A copy: retiring removes each from the list.
   const waiters = [...session.dispatchWaiters]
   for (const waiter of waiters) {
-    retireWaiter(session, waiter)
+    waitersApi.retireWaiter(session, waiter)
     waiter.resolve(null)
   }
 }
 
 function claudeWriteFailureRejection(error: unknown): AgentJournalDispatchRejection {
   console.warn('[claude-dispatch] message could not be handed to Claude:', error)
-  return claudeDispatchRejection(agentSessionFailureFact('writeFailed'))
+  return contentApi.claudeDispatchRejection(agentSessionFailureFact('writeFailed'))
 }
 
 export async function dispatchClaudeTurn(
@@ -140,10 +128,10 @@ export async function dispatchClaudeTurn(
 ): Promise<AgentSessionDispatchOutcome> {
   let content: unknown[]
   try {
-    content = await claudeDispatchMessageContent(input.body)
-    rejectClaudeBuiltinReset(content, session.commands)
+    content = await contentApi.claudeDispatchMessageContent(input.body)
+    contentApi.rejectClaudeBuiltinReset(content, session.commands)
   } catch (error) {
-    return { state: 'rejected', ...claudeDispatchContentRejection(error) }
+    return { state: 'rejected', ...contentApi.claudeDispatchContentRejection(error) }
   }
   let clientComposed = false
   try {
@@ -154,13 +142,16 @@ export async function dispatchClaudeTurn(
     if (isAbortSignalReason(input.signal, error)) {
       throw error
     }
-    return { state: 'rejected', ...claudeDispatchContentRejection(error) }
+    return { state: 'rejected', ...contentApi.claudeDispatchContentRejection(error) }
   }
   if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
-    return { state: 'rejected', ...claudeDispatchRejection(agentSessionFailureFact('queueFull')) }
+    return {
+      state: 'rejected',
+      ...contentApi.claudeDispatchRejection(agentSessionFailureFact('queueFull'))
+    }
   }
   // Classify the mapped trailing prompt so command detection matches what Claude receives.
-  const acceptsResult = claudeDispatchInvokesSlashCommand(content)
+  const acceptsResult = contentApi.claudeDispatchInvokesSlashCommand(content)
   // A command keeps its own words; the apps' context waits for the next prompt, as it does for a
   // send that never reached Claude.
   const appContext = acceptsResult ? null : peekMcpAppModelContext(input.sessionId)
@@ -173,15 +164,15 @@ export async function dispatchClaudeTurn(
           agentJournalSubmissionKey(input.clientMessageId)
         )
       : randomUUID())
-  const renamesSession = claudeDispatchRenamesSession(content)
+  const renamesSession = contentApi.claudeDispatchRenamesSession(content)
   const arm = () => {
     session.historyCatchUp?.abort()
     ++session.dispatchSequence
-    const replay = waitForReplay(
+    const replay = waitersApi.waitForReplay(
       session,
       acceptsResult,
       sentUuid,
-      claudeDispatchContentKey(content),
+      contentApi.claudeDispatchContentKey(content),
       input.clientMessageId ?? null,
       input.requestedAt ?? null
     )
@@ -208,7 +199,14 @@ export async function dispatchClaudeTurn(
     ? async () => {
         checkTarget()
         const { steers } = await beforeDispatch()
-        await admission.admitStructuredAgentSessionInput(input.admitFreshInput, () => {
+        await admission.admitStructuredAgentSessionInput(input.admitFreshInput, (mode) => {
+          if (
+            mode &&
+            keptClaudeAgentRelay(session.connection) &&
+            keptClaudeRequiresTeamAskReacquire(session, mode)
+          ) {
+            throw new admission.StructuredAgentSessionInputNotAdmitted(undefined, 'permission')
+          }
           if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
             throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
           }
@@ -249,13 +247,13 @@ export async function dispatchClaudeTurn(
       if (error instanceof ClaudeEffortValidationError) {
         return {
           state: 'rejected',
-          ...claudeDispatchRejection(agentSessionFailureFact('claudeEffortInvalid'))
+          ...contentApi.claudeDispatchRejection(agentSessionFailureFact('claudeEffortInvalid'))
         }
       }
       if (isAgentSessionOptionRejectedError(error)) {
         return {
           state: 'rejected',
-          ...claudeDispatchRejection(
+          ...contentApi.claudeDispatchRejection(
             agentSessionFailureFact(
               'providerRejected',
               error.cause instanceof ClaudeControlRequestError
@@ -279,8 +277,8 @@ export async function dispatchClaudeTurn(
       }
     }
     if (claudeUserMessageWasProvablyUnwritten(error)) {
-      forgetWaiter(session, waiter)
-      forgetRetiredWaiter(session, waiter)
+      waitersApi.forgetWaiter(session, waiter)
+      waitersApi.forgetRetiredWaiter(session, waiter)
       waiter.resolve(null)
       if (claudeAgentCannotTake(session, error)) {
         return await replaceClaudeAgent(session, error)
@@ -289,7 +287,7 @@ export async function dispatchClaudeTurn(
       return { state: 'rejected', ...claudeWriteFailureRejection(error) }
     }
     if (!waiter.retired) {
-      retireWaiter(session, waiter)
+      waitersApi.retireWaiter(session, waiter)
       waiter.resolve(null)
     }
     appContext?.delivered()

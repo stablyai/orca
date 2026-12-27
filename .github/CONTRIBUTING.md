@@ -34,7 +34,7 @@ New to the code? Start with [`docs/ARCHITECTURE.md`](https://github.com/stablyai
 - Orca must work against local repositories, remote servers, and SSH worktrees. Do not assume a process, file, credential, shell, or network path exists only on the local machine.
 - Keep generic behavior provider-neutral across CLI agents, integrations, and git providers; guard integration-specific logic behind explicit checks.
 - Follow existing architecture, avoid unnecessary work in hot paths, clean up owned resources, and use concrete module names.
-- Import `src/shared/` as `#shared/…` (for example `#shared/bot-types`) from `src/main`, `src/preload`, `src/renderer`, `src/cli` and `src/wsl-guest`, and renderer files as `@/…`, instead of long `../../..` paths. `#shared/` finds only `.ts` files, so JSON and images stay relative. `src/shared` itself, `src/packages`, `mobile` and `cloud` cannot use these.
+- Import `src/shared/` as `#shared/…` (for example `#shared/bot-types`) from `src/main`, `src/preload`, `src/renderer`, `src/cli` and `src/wsl-guest`, and renderer files as `@/…`, instead of long `../../..` paths. A check fails when a change adds relative ones; it prints the command that rewrites them. `#shared/` finds only `.ts` files, so JSON and images stay relative. `src/shared` itself, `src/packages`, `mobile` and `cloud` cannot use these.
 - For UI work, follow [`docs/STYLEGUIDE.md`](https://github.com/stablyai/orca/blob/main/docs/STYLEGUIDE.md) and verify behavior across platforms, light/dark mode, and SSH latency.
 
 ### Type Declarations: Prefer `.ts` Over `.d.ts`
@@ -51,7 +51,9 @@ pnpm check:changed
 
 It runs the checks your changed files need. CI runs the full lint, typecheck, test, and build, so you do not need to run those locally.
 
-If you move or re-import main-process modules, `pnpm build:main-bundle` builds the Electron main and preload bundles as CI does, including the chunk checks.
+Give each concept one file, up to 500 code lines, and keep a helper with a single user in the file that uses it.
+
+If you move or re-import main-process modules, `pnpm build:main-bundle` builds the Electron main and preload bundles as CI does, including the chunk checks. Local desktop builds reuse a target's output from any worktree of the clone when nothing it is built from changed; `ORCA_BUILD_OUTPUT_CACHE=0` forces a rebuild.
 
 While iterating, run only what you touched. For typechecks use `pnpm tc` (or `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli`); run `pnpm tc:node` after editing shared tests.
 
@@ -63,7 +65,7 @@ Only share caches between trusted worktrees. The checksum detects corruption, bu
 
 CLI builds use tsrs on Apple Silicon and supported Linux hosts. Set `ORCA_CLI_BUILD_COMPILER=bun` to use Bun checking and TypeScript emission instead.
 
-Tests are the exception: add one only for logic where a silent regression is costly (parsers, security boundaries, data integrity, concurrency invariants), never for UI behavior or wiring; see [test anti-patterns](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/test-antipatterns.md). If your change affects UI or interaction behavior, verify it on the platforms it could impact.
+Do not add tests by default, including for bug fixes: add one only for logic where a silent regression is costly (parsers, security boundaries, data integrity, concurrency invariants), never for UI behavior or wiring; see [test anti-patterns](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/test-antipatterns.md). If your change affects UI or interaction behavior, verify it on the platforms it could impact.
 
 ### Targeting Local Tests
 
@@ -76,6 +78,21 @@ pnpm test --changed=origin/main --maxWorkers=2      # also commits since the mer
 ```
 
 Affected tests follow Vitest's static import graph, so run suites explicitly for dynamic imports, fixtures, or subprocess inputs. Local affected tests do not replace CI. If a file passes alone but fails after others, add `// @orca-isolated-worker` to it.
+
+### Cross-Version Wire Tests
+
+The cross-version wire tests load source from older Orca releases, and an affected run can include them. Without full history and release tags they fail with `could not resolve ref`. If your clone is shallow, fetch its history from the remote you cloned, usually `origin`.
+
+```bash
+git fetch --unshallow origin
+```
+
+Fetch Orca's upstream tags before running the tests.
+
+```bash
+git fetch --tags https://github.com/stablyai/orca.git
+pnpm test tests/e2e/cross-version-wire
+```
 
 ## Pull Requests
 

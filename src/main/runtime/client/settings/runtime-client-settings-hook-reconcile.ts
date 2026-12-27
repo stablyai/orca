@@ -1,10 +1,10 @@
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import {
   isAgentStatusHooksEnabledForAgent,
   needsFullHookReconcile,
   type AgentStatusHooksSettings
-} from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+} from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   editsAgentHooks,
   isHookStartupQuitting,
@@ -35,6 +35,8 @@ export type SettingsStore = Pick<
   | 'getSettings'
   | 'updateSettings'
   | 'updateSettingsAndFlush'
+  | 'workerPermissions'
+  | 'notifySettingsChanged'
   | 'runDurableMutation'
   | 'isWritesFrozen'
 >

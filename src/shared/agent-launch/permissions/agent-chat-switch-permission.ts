@@ -1,3 +1,5 @@
+import { isTeamBlockedOptInOwnRecord, isAgentFullAccessBlocked } from './agent-full-access-policy'
+import type { AgentSessionRecord } from '../../agent-session/lifecycle/agent-session-record'
 import {
   chatAsksNoApprovals,
   savableChatPermissionModes,
@@ -18,12 +20,20 @@ const PERMISSION_BREADTH = ['ask', 'accept-edits', 'auto', 'full-access', 'own']
 export function switchedChatPermissionMode(
   agent: string,
   pickedMode: string | undefined,
-  current: { provider: string; permissionMode?: string },
+  current: Pick<AgentSessionRecord, 'provider' | 'permissionMode' | 'permissionModeOrigin'>,
   configured?: ConfiguredChatPermission | null
 ): string | undefined {
   const support = savableChatPermissionModes(agent)
   if (!support) {
     return undefined
+  }
+  if (
+    isTeamBlockedOptInOwnRecord(current) ||
+    (current.permissionMode === 'full-access' &&
+      current.permissionModeOrigin === 'cross-agent-worker-opt-in' &&
+      isAgentFullAccessBlocked())
+  ) {
+    return 'ask'
   }
   let bound = chatAsksNoApprovals(current.provider)
     ? (configured?.mode ?? undefined)

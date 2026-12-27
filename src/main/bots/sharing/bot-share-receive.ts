@@ -4,9 +4,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { planBotFromPackage, type BotPackagePlan } from '../../../shared/bots/bot-package'
-import { BOT_SHARE_MEMORY_INDEX } from '../../../shared/bots/bot-share-received'
-import { BOT_SHARE_ERRORS } from '../../../shared/bots/bot-share-errors'
+import { planBotFromPackage, type BotPackagePlan } from '../../../shared/bots/sharing/bot-package'
+import { BOT_SHARE_MEMORY_INDEX } from '../../../shared/bots/sharing/bot-share-received'
+import { BOT_SHARE_ERRORS } from '../../../shared/bots/sharing/bot-share-errors'
 import {
   SKILL_CLOUD_UNCODED_ERROR,
   SkillCloudRequestError

@@ -26,17 +26,18 @@ export function claudePermissionPickHolds(
 
 /** Records a write's answer for the pick it was made for; a newer pick's write records its own. */
 export function recordClaudeBuildMode(
-  session: Pick<ClaudeSession, 'appliedInputOptions'>,
+  session: Partial<Pick<ClaudeSession, 'appliedInputOptions' | 'confirmedBuildPermissionMode'>>,
   holds: () => boolean,
   mode: PermissionMode | null
 ): void {
   if (!holds()) {
     return
   }
+  session.confirmedBuildPermissionMode = mode
   if (mode === null) {
-    session.appliedInputOptions.delete('buildPermissionMode')
+    session.appliedInputOptions?.delete('buildPermissionMode')
   } else {
-    session.appliedInputOptions.set('buildPermissionMode', mode)
+    session.appliedInputOptions?.set('buildPermissionMode', mode)
   }
 }
 

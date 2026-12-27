@@ -1,4 +1,3 @@
-import { withoutBlockedFullAccessWords } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { claudeChatConnectionOpener } from '../../relay/claude-kept-agent-connection'
@@ -10,12 +9,10 @@ import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-o
 import { reportClaudeHeldSends } from '../dispatch/claude-held-send-reports'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import * as proof from '../startup/claude-structured-init-proof'
-import { withClaudeConfigDirEnv } from '../launch/claude-config-dir-pin'
 import { claudeProcessIdentity } from './claude-structured-owner-identity'
 import { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
-import { adoptClaudeStructuredSpawnOptions } from '../launch/claude-structured-spawn-options'
+import * as claudeSpawn from '../launch/claude-structured-spawn-options'
 import * as observations from '../turns/claude-structured-execution-observations'
-import { reportClaudeOptions } from '../startup/claude-structured-session-publication'
 import * as publication from '../startup/claude-structured-session-publication'
 import type * as sessionState from '../claude-structured-session-state'
 import { resolveClaudeAcquisitionError } from './claude-structured-session-close'
@@ -23,10 +20,7 @@ import * as startupExit from '../startup/claude-structured-session-startup-exit'
 import { readClaudeTranscriptEntryUuid } from '../../transcripts/claude-transcript-entry-uuid'
 import { claudeTurnResumePointWriter } from '../turns/claude-structured-resume-point'
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
-import {
-  resolveClaudeAcquisitionLaunch,
-  verifyClaudeTargetAuth
-} from '../launch/claude-structured-acquisition-launch'
+import * as launchResolution from '../launch/claude-structured-acquisition-launch'
 import * as journal from '../journal/claude-structured-session-journal-control'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import * as outcome from '../startup/claude-structured-startup-outcome'
@@ -34,14 +28,13 @@ import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json
 import * as ui from './claude-structured-plugin-ui-recovery'
 import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
 import { claudeBypassRefused } from '../permissions/claude-full-access-refusal'
-import {
-  acceptsClaudeAcquisitionMessage,
-  withoutKeptClaudeUsage,
-  withClaudeAcquisitionUsage
-} from './claude-structured-acquisition-frames'
+import * as frames from './claude-structured-acquisition-frames'
 
 export async function acquireClaudeSession(
-  args: Omit<Parameters<typeof resolveClaudeAcquisitionLaunch>[0], 'previous' | 'attempt'>
+  args: Omit<
+    Parameters<typeof launchResolution.resolveClaudeAcquisitionLaunch>[0],
+    'previous' | 'attempt'
+  >
 ): Promise<AgentSessionAcquisition> {
   const { input, deps, sessions, acquisitions, exits, naming, callbacks } = args
   const sessionId = input.identity.sessionId
@@ -51,7 +44,7 @@ export async function acquireClaudeSession(
   let liveSession: sessionState.ClaudeSession | null = null
   let firstRootInit: sessionState.ClaudeSession['firstRootInit']
   let observedLeafUuid: string | null = null,
-    launched: ReturnType<typeof withClaudeAcquisitionUsage> | null = null
+    launched: ReturnType<typeof frames.withClaudeAcquisitionUsage> | null = null
   // Preserve the CLI diagnostic when SDK cleanup reports a generic error.
   let childEnded: Error | null = null
   const initProof = proof.createClaudeInitProof()
@@ -86,7 +79,10 @@ export async function acquireClaudeSession(
       return
     }
     const init = proof.readClaudeInit(message)
-    if (!acceptsClaudeAcquisitionMessage(message, launched, initProof) || handlePluginUi(message)) {
+    if (
+      !frames.acceptsClaudeAcquisitionMessage(message, launched, initProof) ||
+      handlePluginUi(message)
+    ) {
       return
     }
     launched?.reportUsage?.(message)
@@ -113,7 +109,14 @@ export async function acquireClaudeSession(
       liveSession.leafUuid = observedLeafUuid
       observations.observeClaudeSessionFrameFacts(liveSession, message)
       if (message.type === 'result' && sessions.get(sessionId) === liveSession) {
-        reportClaudeOptions(liveSession, sessions, input, deps.requestTimeoutMs, attempt, callbacks)
+        publication.reportClaudeOptions(
+          liveSession,
+          sessions,
+          input,
+          deps.requestTimeoutMs,
+          attempt,
+          callbacks
+        )
       }
       if (claudeSessionStateEndsTurn(message) && sessions.get(sessionId) === liveSession) {
         settleClaudeTurnEndWaiters(liveSession)
@@ -169,36 +172,33 @@ export async function acquireClaudeSession(
     deliver(event, () => callbacks.emit(liveSession, input.events, event))
 
   try {
-    const launch = await resolveClaudeAcquisitionLaunch({ ...args, previous, attempt })
-    launched = withClaudeAcquisitionUsage(input, deps.bindAccountRateLimits, launch)
+    const launch = await launchResolution.resolveClaudeAcquisitionLaunch({
+      ...args,
+      previous,
+      attempt
+    })
+    launched = frames.withClaudeAcquisitionUsage(input, deps.bindAccountRateLimits, launch)
     const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch, () =>
       liveSession ? claudeBypassRefused(liveSession) : false
     )
     naming?.launch(launch)
     attempt.launch = launch
     observedLeafUuid = launch.resumeLeafUuid
+    let actualSdkOptions = allowedClaudeLaunchOptions(launch.options, launch.optInOwnPermission)
     const openChat = claudeChatConnectionOpener(sessionId, deps.openConnection, launch)
     const connection = await withAgentSessionCreatePhase('spawn', input.recordPhase, () =>
       openChat(
         {
-          pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
-          // Again after the waits: a team rule can arrive while the launch resolves.
-          prefixArgs:
-            launch.prefixArgs &&
-            withoutBlockedFullAccessWords(
-              'claude',
-              [...launch.prefixArgs],
-              launch.configuredProgram
-            ),
-          options: allowedClaudeLaunchOptions(launch.options),
-          cwd: launch.cwd,
-          env: withClaudeConfigDirEnv(launch.env, launch.claudeConfigDir),
-          ...(launch.beforeSpawn ? { beforeSpawn: launch.beforeSpawn } : {}),
-          ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
+          ...claudeSpawn.claudeProcessLaunch(launch),
+          options: actualSdkOptions,
+          optInOwnPermission: launch.optInOwnPermission,
+          onLaunchOptions: (options) => {
+            actualSdkOptions = options
+          }
         },
         {
           onMessage,
-          ...withoutKeptClaudeUsage(permissions.handlers, launched),
+          ...frames.withoutKeptClaudeUsage(permissions.handlers, launched),
           onFault: childFailed,
           onExit: permissions.closeThen((error, exit) => {
             if (exit?.expected) {
@@ -237,7 +237,7 @@ export async function acquireClaudeSession(
       throw childEnded ?? error
     })
     if (input.targetAccount) {
-      await verifyClaudeTargetAuth(connection, initProof, deps.requestTimeoutMs)
+      await launchResolution.verifyClaudeTargetAuth(connection, initProof, deps.requestTimeoutMs)
     }
     acquisitions.assertCurrent(sessionId, attempt)
     if (connection.closed) {
@@ -272,9 +272,9 @@ export async function acquireClaudeSession(
     session.firstRootInit = firstRootInit
     session.orderedPermissionMode = permissions.orderedMode
     session.liveFullAccess = permissions.liveFullAccess
-    adoptClaudeStructuredSpawnOptions(session, {
+    claudeSpawn.adoptClaudeStructuredSpawnOptions(session, {
       ...launch.savedOptions,
-      sdkOptions: launch.options
+      sdkOptions: actualSdkOptions
     })
     acquisitions.deleteIfCurrent(sessionId, attempt)
     await publication.publishClaudeSessionAttempt({

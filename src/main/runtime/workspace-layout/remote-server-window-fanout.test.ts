@@ -1,0 +1,162 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf
+} from '../../../shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
+import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { RemoteServerLayoutCache } from './remote-server-layout-cache'
+import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
+import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
+import { RemoteServerWindowFanout } from './remote-server-window-fanout'
+
+const ENV = 'env-fanout-1'
+const HOST_ID = toRuntimeExecutionHostId(ENV)
+const WS_A = 'repo::/ws-a'
+
+describe('RemoteServerWindowFanout (ipc#8 and ipc#10)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('sends an unsaved text along with its tab and keeps it until the new window has saved it', () => {
+    const cache = new RemoteServerLayoutCache(ENV)
+    const partitions = new RemoteServerPureClientPartitions()
+    partitions.onPureClientActivated(ENV)
+    const editorRow = (id: string, entityId: string) => ({
+      id,
+      kind: 'editor' as const,
+      entityId,
+      executionHostId: 'local' as const,
+      createdAt: 1,
+      customTitle: null,
+      color: null
+    })
+    const file = (name: string) => ({
+      filePath: `/ws-a/${name}`,
+      relativePath: name,
+      worktreeId: WS_A,
+      language: 'plaintext'
+    })
+    const applied = cache.applyFrame({
+      type: 'snapshot',
+      epoch: 'ep-1',
+      seq: 1,
+      workspaces: [
+        {
+          key: WS_A,
+          layout: {
+            worktreeId: WS_A,
+            groups: [
+              { id: 'g-1', tabIds: ['tab-a'] },
+              { id: 'g-2', tabIds: ['tab-b'] }
+            ],
+            tabs: [editorRow('tab-a', '/ws-a/a.txt'), editorRow('tab-b', '/ws-a/b.txt')],
+            editorFiles: [file('a.txt'), file('b.txt')],
+            browserTabs: []
+          }
+        }
+      ]
+    })
+    expect(applied.kind).toBe('reset')
+    let mainShare: WorkspaceShare = { kind: 'all' }
+    let tabWindowShare: WorkspaceShare = { kind: 'none' }
+    const shareForWindow = (w: string) => (w === MAIN_WINDOW_KEY ? mainShare : tabWindowShare)
+    const layouts = { cacheFor: () => cache, shareForWindow, partitions }
+    const fanout = new RemoteServerWindowFanout(
+      cache,
+      shareForWindow,
+      () => {},
+      () => partitions.readDesktopOverlay(ENV)
+    )
+    const keptTexts = () =>
+      partitions
+        .readDesktopOverlay(ENV)
+        ?.openFilesWithDrafts?.[WS_A]?.map((kept) => kept.dirtyDraftContent)
+    const [keyA, keyB] = [`${WS_A}\0/ws-a/a.txt`, `${WS_A}\0/ws-a/b.txt`]
+    applyRemoteDesktopOverlayPatch(layouts, ENV, MAIN_WINDOW_KEY, {
+      draftsSet: {
+        [keyA]: { ...file('a.txt'), dirtyDraftContent: 'text a' },
+        [keyB]: { ...file('b.txt'), dirtyDraftContent: 'text b', fromProjectMove: true }
+      }
+    })
+
+    mainShare = { kind: 'groups', groupIds: new Set(['g-1']) }
+    tabWindowShare = { kind: 'groups', groupIds: new Set(['g-2']) }
+    // The old window lets go of b.txt before the new one has started, and saved a.txt itself.
+    applyRemoteDesktopOverlayPatch(layouts, ENV, MAIN_WINDOW_KEY, { draftsRemove: [keyA, keyB] })
+    expect(keptTexts()).toEqual(['text b'])
+
+    const frames: WorkspaceLayoutStreamFrame[] = []
+    fanout.subscribe({
+      subscriptionId: 's-tab',
+      windowKey: 'tab-window',
+      emit: (frame) => frames.push(frame)
+    })
+    expect(frames[0]?.type === 'snapshot' && frames[0].workspaces[0]?.layout.editorDrafts).toEqual({
+      'editor::env-fanout-1:%2Fws-a%2Fb.txt': { dirtyDraftContent: 'text b', fromProjectMove: true }
+    })
+
+    // The new window goes away before it saved: the tab is back in main, with its text.
+    const mainFrames: WorkspaceLayoutStreamFrame[] = []
+    fanout.subscribe({
+      subscriptionId: 's-main',
+      windowKey: MAIN_WINDOW_KEY,
+      emit: (frame) => mainFrames.push(frame)
+    })
+    const textBackInMain = (): string | undefined => {
+      mainShare = { kind: 'groups', groupIds: new Set(['g-1', 'g-2']) }
+      tabWindowShare = { kind: 'none' }
+      fanout.publishOwnerChange([workspaceIdentityOf(HOST_ID, WS_A)])
+      const frame = mainFrames.at(-1)
+      const change = frame?.type === 'records' ? frame.workspaces[0] : undefined
+      const drafts = change?.change === 'layout' ? change.layout.editorDrafts : undefined
+      return Object.values(drafts ?? {})[0]?.dirtyDraftContent
+    }
+    expect(textBackInMain()).toBe('text b')
+
+    mainShare = { kind: 'groups', groupIds: new Set(['g-1']) }
+    tabWindowShare = { kind: 'groups', groupIds: new Set(['g-2']) }
+    fanout.publishOwnerChange([workspaceIdentityOf(HOST_ID, WS_A)])
+    applyRemoteDesktopOverlayPatch(layouts, ENV, 'tab-window', {
+      draftsSet: { [keyB]: { ...file('b.txt'), dirtyDraftContent: 'typed there' } }
+    })
+    expect(textBackInMain()).toBe('typed there')
+
+    mainShare = { kind: 'groups', groupIds: new Set(['g-1']) }
+    tabWindowShare = { kind: 'groups', groupIds: new Set(['g-2']) }
+    // Saved or discarded in the new window: no copy stays.
+    applyRemoteDesktopOverlayPatch(layouts, ENV, 'tab-window', { draftsRemove: [keyB] })
+    expect(keptTexts()).toBeUndefined()
+    partitions.dispose()
+  })
+
+  it('keeps the text of a workspace another window took over while its server was never reached', () => {
+    const partitions = new RemoteServerPureClientPartitions()
+    partitions.onPureClientActivated(ENV)
+    let share: WorkspaceShare = { kind: 'all' }
+    const layouts = {
+      cacheFor: () => new RemoteServerLayoutCache(ENV),
+      shareForWindow: () => share,
+      partitions
+    }
+    const key = `${WS_A}\0/ws-a/a.txt`
+    const draft = {
+      filePath: '/ws-a/a.txt',
+      relativePath: 'a.txt',
+      worktreeId: WS_A,
+      language: 'plaintext',
+      dirtyDraftContent: 'text'
+    }
+    const setThenRemove = () => {
+      applyRemoteDesktopOverlayPatch(layouts, ENV, MAIN_WINDOW_KEY, { draftsSet: { [key]: draft } })
+      applyRemoteDesktopOverlayPatch(layouts, ENV, MAIN_WINDOW_KEY, { draftsRemove: [key] })
+      return partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[WS_A]
+    }
+    expect(setThenRemove()).toBeUndefined()
+    share = { kind: 'none' }
+    expect(setThenRemove()).toEqual([draft])
+    partitions.dispose()
+  })
+})

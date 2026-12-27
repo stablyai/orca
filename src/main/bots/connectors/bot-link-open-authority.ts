@@ -1,4 +1,4 @@
-import type { BotLinkOpenTarget } from '../../../shared/bots/bot-link-open-target'
+import type { BotLinkOpenTarget } from '../../../shared/bots/links/bot-link-open-target'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import {
@@ -53,8 +53,10 @@ export function assertBotLinkOpenAuthority(
     return refuse()
   }
   const db = runtime.getOrchestrationDb()
-  const dispatch = db.getDispatchContextById(guard.workerDispatchId)
-  const row = db.listWorkerTerminalResources({ dispatchIds: [guard.workerDispatchId] })[0]
+  const dispatch = db.dispatches.getDispatchContextById(guard.workerDispatchId)
+  const row = db.terminalListing.listWorkerTerminalResources({
+    dispatchIds: [guard.workerDispatchId]
+  })[0]
   const scope = readWorkerTerminalHostScope(row?.resource?.host_scope ?? dispatch?.host_scope)
   const structured = resolveStructuredWorkerForDispatch(db, guard.workerDispatchId)
   const workerSessionId =

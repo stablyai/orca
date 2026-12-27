@@ -45,6 +45,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   const { set, get, worktreeId, hostId, requiredExecutionHostId, beforeRemoval } = args
   const cleanupVm = (scope = requiredExecutionHostId) =>
     cleanupEphemeralVmRuntimesForDeleted({
+      deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
       paired: args.paired,
       ...(scope
         ? { hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: scope }] }

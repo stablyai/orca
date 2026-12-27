@@ -17,7 +17,7 @@ import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remo
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { admitBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
-import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+import { forgetBrowserAgentPage } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserPageCreateActions(

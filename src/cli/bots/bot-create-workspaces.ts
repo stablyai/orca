@@ -1,5 +1,5 @@
 // The workspaces `orca bot create --offer --worktree` hands to the proposed bot, here or on a paired server.
-import type { HandedWorkspace } from '../../shared/bots/bot-made-for-workspaces'
+import type { HandedWorkspace } from '../../shared/bots/workspaces/bot-made-for-workspaces'
 import type {
   RuntimeWorktreePsResult,
   RuntimeWorktreePsSummary,

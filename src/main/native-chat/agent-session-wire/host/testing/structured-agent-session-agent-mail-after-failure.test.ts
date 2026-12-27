@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { botMessageBody } from '../../../../bots/bot-chat-delivery'
-import { lookAroundPrompt } from '../../../../bots/bot-look-around-prompt'
-import { tidyUpPrompt } from '../../../../bots/bot-memory-tidy-up'
-import { tidyUpOpsPrompt } from '../../../../bots/bot-memory-tidy-up-ops-prompt'
+import { botMessageBody } from '../../../../bots/chats/bot-chat-delivery'
+import { lookAroundPrompt } from '../../../../bots/look-around/bot-look-around-prompt'
+import { tidyUpPrompt } from '../../../../bots/soul-memory/bot-memory-tidy-up'
+import { tidyUpOpsPrompt } from '../../../../bots/soul-memory/bot-memory-tidy-up-ops-prompt'
 import { createTestParams } from './structured-agent-session-create.test-fixture'
 import { messageWords } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
@@ -114,6 +114,37 @@ describe("another agent's mail after a failed turn", () => {
       expect((await rig.handoff(sent.queued!))?.handedOverAt).toBeDefined()
     )
     expect(await rig.handoff(followUp)).toBeUndefined()
+  })
+
+  it('runs on the model picked since it queued, while the person’s follow-up keeps its own', async () => {
+    rig = await createQueuedMessageTestRig()
+    const pickModel = (model: string, effort: string) =>
+      rig.store.replaceSessionOptions({
+        sessionId: SESSION,
+        fence: rig.store.requireWritableRecord(SESSION).lease.runtimeFence,
+        options: { model, effort },
+        now: HOST_TEST_NOW
+      })
+    await pickModel('limited-model', 'low')
+    const { working, followUp } = await personQueued()
+    const { queued } = await mail()
+    expect(queued).toBeDefined()
+    await pickModel('picked-model', 'high')
+    await providerTurn(working, 'completed')
+    for (const card of [followUp, queued!]) {
+      await eventually(async () => expect((await rig.handoff(card))?.handedOverAt).toBeDefined())
+      const sent = await rig.handoffId(card)
+      await rig.settleAccepted(sent, sent)
+      await providerTurn(sent, 'completed')
+    }
+    expect((await rig.handoff(followUp))?.options).toMatchObject({
+      model: 'limited-model',
+      effort: 'low'
+    })
+    expect((await rig.handoff(queued!))?.options).toMatchObject({
+      model: 'picked-model',
+      effort: 'high'
+    })
   })
 })
 

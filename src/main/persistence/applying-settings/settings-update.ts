@@ -1,41 +1,42 @@
-import { applySidebarIntroUpdate } from '../../../shared/settings/sidebar-sections-intro'
+import { applyWorkerPermissionDelta } from './worker-permission-update'
+import { applySidebarIntroUpdate } from '#shared/settings/sidebar-sections-intro'
 import { publishSettingsUpdate } from './settings-update-effects'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
-import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
+import { normalizeNativeChatAppearanceSettings } from '#shared/native-chat/settings/native-chat-appearance-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { normalizeDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
 import {
   normalizeAgentDefaultSurface,
   normalizeNativeChatProviderChoices
-} from '../../../shared/native-chat/settings/native-chat-providers'
-import { resolveNestedWorkerMaxDepth } from '../../../shared/orchestration/workers/nested-worker-depth'
-import { sanitizeAgentLaunchProfileUpdates } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { normalizeTerminalQuickCommands } from '../../../shared/terminal/quick-commands/terminal-quick-commands'
-import { assertTerminalQuickCommandsStorable } from '../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
-import { normalizeTerminalCustomThemes } from '../../../shared/terminal-themes/terminal-custom-themes'
-import { normalizePluginOwnedSettings } from '../../../shared/plugins/capabilities/plugin-owned-settings'
-import { legacyMatchTerminalSidebarWrite } from '../../../shared/plugins/appearance/plugin-theme-settings'
-import { normalizeTerminalDefaultShell } from '../../../shared/shell/launch/terminal-default-shell'
-import { normalizeTerminalCursorStyleDefault } from '../../../shared/terminal/appearance/terminal-cursor-style-settings'
-import { normalizeDesktopTerminalScrollbackRows } from '../../../shared/terminal/replay/terminal-scrollback-policy'
-import { normalizeTerminalMinimumContrastRatio } from '../../../shared/terminal-themes/terminal-minimum-contrast-settings'
-import { normalizeTaskProviderSettings } from '../../../shared/work-items/task-providers'
-import { normalizeOpenInApplications } from '../../../shared/editor/launch/open-in-applications'
-import { normalizeTerminalShortcutPolicy } from '../../../shared/keybindings/effective'
-import { normalizeSourceControlGroupOrder } from '../../../shared/source-control/listing/source-control-group-order'
-import { normalizeAppIconId } from '../../../shared/app-lifecycle/identity/app-icon'
-import { normalizeUiLanguage } from '../../../shared/i18n/ui-language'
-import { normalizeWorktreeVisibilityDefaults } from '../../../shared/worktree/visibility/external-worktree-visibility'
-import { normalizePRBotAuthorOverrides } from '../../../shared/source-control/review-comments/pr-bot-author-overrides'
-import { normalizeMachineName } from '../../../shared/remote-runtime/host-metadata/machine-name'
-import { mergeWorkspaceCleanupRulesInput } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/native-chat/settings/native-chat-providers'
+import { resolveNestedWorkerMaxDepth } from '#shared/orchestration/workers/nested-worker-depth'
+import { sanitizeAgentLaunchProfileUpdates } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import { normalizeTerminalQuickCommands } from '#shared/terminal/quick-commands/terminal-quick-commands'
+import { assertTerminalQuickCommandsStorable } from '#shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import { normalizeTerminalCustomThemes } from '#shared/terminal-themes/terminal-custom-themes'
+import { normalizePluginOwnedSettings } from '#shared/plugins/capabilities/plugin-owned-settings'
+import { legacyMatchTerminalSidebarWrite } from '#shared/plugins/appearance/plugin-theme-settings'
+import { normalizeTerminalDefaultShell } from '#shared/shell/launch/terminal-default-shell'
+import { normalizeTerminalCursorStyleDefault } from '#shared/terminal/appearance/terminal-cursor-style-settings'
+import { normalizeDesktopTerminalScrollbackRows } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { normalizeTerminalMinimumContrastRatio } from '#shared/terminal-themes/terminal-minimum-contrast-settings'
+import { normalizeTaskProviderSettings } from '#shared/work-items/task-providers'
+import { normalizeOpenInApplications } from '#shared/editor/launch/open-in-applications'
+import { normalizeTerminalShortcutPolicy } from '#shared/keybindings/effective'
+import { normalizeSourceControlGroupOrder } from '#shared/source-control/listing/source-control-group-order'
+import { normalizeAppIconId } from '#shared/app-lifecycle/identity/app-icon'
+import { normalizeUiLanguage } from '#shared/i18n/ui-language'
+import { normalizeWorktreeVisibilityDefaults } from '#shared/worktree/visibility/external-worktree-visibility'
+import { normalizePRBotAuthorOverrides } from '#shared/source-control/review-comments/pr-bot-author-overrides'
+import { normalizeMachineName } from '#shared/remote-runtime/host-metadata/machine-name'
+import { mergeWorkspaceCleanupRulesInput } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   addMobilePairingCustomAddress,
   normalizeMobilePairingCustomAddress,
   normalizeMobilePairingCustomAddresses
-} from '../../../shared/remote-runtime/pairing/mobile-pairing-custom-address'
+} from '#shared/remote-runtime/pairing/mobile-pairing-custom-address'
 import type { ProtectedSecretPersistence } from '../../credentials/protected-secret-persistence'
 import { normalizeNotificationSettings } from './onboarding-normalization'
 import { reconcileSourceControlSettingsUpdate } from './source-control-settings'
@@ -44,7 +45,7 @@ import {
   normalizeWorkspaceDirSetting,
   stripRetiredGlobalSettings
 } from './terminal-settings-migrations'
-import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
+import { chatHistoryDeletionUpdates } from '#shared/settings/workspace-chat-history-settings'
 import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
 import { applyAutomaticAccountSwitchSettingsUpdate } from './automatic-account-switch-settings-update'
 
@@ -161,6 +162,7 @@ export function updateSettings(
       legacyChatPermissionWrite(operations.state.settings, sanitizedUpdates)
     )
   }
+  applyWorkerPermissionDelta(operations.state.settings, sanitizedUpdates)
   if ('terminalQuickCommands' in updates) {
     const terminalQuickCommands = normalizeTerminalQuickCommands(updates.terminalQuickCommands)
     assertTerminalQuickCommandsStorable(terminalQuickCommands)

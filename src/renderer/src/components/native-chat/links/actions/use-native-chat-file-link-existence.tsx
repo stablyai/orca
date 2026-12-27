@@ -93,22 +93,24 @@ export function useNativeChatTabFileLinkExistence(
   // Relative paths are checked where they resolve; files are still addressed from the workspace.
   const cwd = context?.pathBase ?? worktreePath
   const runtimeEnvironmentId = context?.runtimeEnvironmentId ?? null
+  const wslMove = context?.wslMove
   const connectionId = useAppStoreFields(
     ['folderWorkspaces', 'projectGroups', 'repos', 'worktreesByRepo'],
     (s) => (worktreeId ? getConnectionIdFromState(s, worktreeId) : null)
   )
   const rawExistence = useMemo(
     () =>
-      worktreeId && worktreePath && cwd
+      worktreeId && worktreePath && cwd && wslMove?.isProjectListed !== false
         ? createNativeChatFileLinkExistence({
             cwd,
             worktreeId,
             worktreePath,
             runtimeEnvironmentId,
-            connectionId
+            connectionId,
+            ...(wslMove ? { wslMove } : {})
           })
         : null,
-    [connectionId, cwd, runtimeEnvironmentId, worktreeId, worktreePath]
+    [connectionId, cwd, runtimeEnvironmentId, worktreeId, worktreePath, wslMove]
   )
   const isVisibleRef = useRef(isVisible)
   const pendingRecheckForRef = useRef<NativeChatFileLinkExistence | null>(null)

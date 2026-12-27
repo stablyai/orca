@@ -29,7 +29,7 @@ import {
   BOT_IMPORT_EXPORT_PROMPT,
   BOT_IMPORT_REPLY_MAX,
   botNameFromExportFolder
-} from '../../../../src/shared/bots/bot-import'
+} from '../../../../src/shared/bots/create/bot-import'
 import { pickKey } from './bot-import-picks'
 import type { BotCreateParams } from '../../../../src/shared/rpc-contract/bots-params'
 import { getRuntimePathBasename } from '../../../../src/shared/file-access/cross-platform-path'

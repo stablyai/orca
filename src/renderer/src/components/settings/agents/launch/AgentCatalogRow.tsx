@@ -57,7 +57,7 @@ export type AgentCatalogRowProps = {
   onSetEnabled: (enabled: boolean) => void
   onSaveOverride: (value: string) => void | Promise<void>
   onSaveArgs: (value: string) => void | Promise<void>
-  onSaveEnv: (value: Record<string, string>) => void | Promise<void>
+  onSaveEnv: (value: Record<string, string>, origin: Record<string, string>) => void | Promise<void>
   sessionSourceHome?: AgentSessionSourceHomeControl
   environmentNames?: readonly string[]
   /** Absent for agents without a configurable permission mode on this host. */
@@ -346,6 +346,7 @@ export function AgentCatalogRow({
                     defaultArgs={defaultArgs}
                     argsOverride={argsOverride}
                     onSaveArgs={onSaveArgs}
+                    savesBeforeWindowClose
                     undoField={`${agentId}:arguments`}
                     choiceChips={
                       permissionChoice?.flag && !permissionChoice.argsSetPermission

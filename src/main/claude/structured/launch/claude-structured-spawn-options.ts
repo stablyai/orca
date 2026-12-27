@@ -1,4 +1,6 @@
-import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
+import { withoutBlockedFullAccessWords } from '#shared/agent-launch/permissions/agent-full-access-args'
+import { withClaudeConfigDirEnv } from './claude-config-dir-pin'
+import { decodeStructuredAgentSessionOptionValue } from '#shared/agent-session/options/selection/structured-agent-session-option-codec'
 import type {
   ClaudeStructuredLaunch,
   ClaudeStructuredSdkOptions
@@ -151,5 +153,19 @@ export function adoptClaudeStructuredSpawnOptions(
   const model = spawn.options.get('model')
   if (model !== undefined) {
     session.translator?.modelWritten(model)
+  }
+}
+
+export function claudeProcessLaunch(launch: ClaudeStructuredLaunch) {
+  return {
+    pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
+    // Again after the waits: a team rule can arrive while the launch resolves.
+    prefixArgs:
+      launch.prefixArgs &&
+      withoutBlockedFullAccessWords('claude', [...launch.prefixArgs], launch.configuredProgram),
+    cwd: launch.cwd,
+    env: withClaudeConfigDirEnv(launch.env, launch.claudeConfigDir),
+    ...(launch.beforeSpawn ? { beforeSpawn: launch.beforeSpawn } : {}),
+    ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
   }
 }

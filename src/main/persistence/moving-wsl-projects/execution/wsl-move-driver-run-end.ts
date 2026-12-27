@@ -8,6 +8,7 @@ import type {
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveFocusBeforePause } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { ProjectMoveResumeWhen } from '../../../../shared/project/move/project-move-pause'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import { isWslDistroRunningForBackgroundWork } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
@@ -19,6 +20,11 @@ export function wslMoveFocusInScope(
 ): WslMoveFocusBeforePause | null {
   const workspaceId = getActiveSidebarWorkspaceId(focus.activeWorkspaceKey, focus.activeWorktreeId)
   return workspaceId && workspaceIds.includes(workspaceId) ? focus : null
+}
+
+/** Selecting a workspace wakes its terminals, so a stopped distro waits for the user. Boots nothing. */
+export async function wslMoveResumeWhen(distro: string): Promise<ProjectMoveResumeWhen> {
+  return (await isWslDistroRunningForBackgroundWork(distro)) ? 'now' : 'user-input'
 }
 
 export async function reportWslMoveRunEnd(
@@ -37,12 +43,17 @@ export async function reportWslMoveRunEnd(
     }
   })
   if (result.outcome !== 'moved') {
-    // Nothing moved: the window may take back the focus the pause cleared.
-    const paused = result.outcome === 'refused' || result.outcome === 'reset' ? pausedFocus() : null
-    // Selecting the workspace wakes its terminals, so a distro that stopped mid-move gets nothing
-    // back. The running list is read without booting anything.
-    const focus = paused && (await isWslDistroRunningForBackgroundWork(distro)) ? paused : null
+    // Nothing moved: the windows may take back the selection the pause cleared.
+    const when =
+      result.outcome === 'refused' || result.outcome === 'reset'
+        ? await wslMoveResumeWhen(distro)
+        : 'user-input'
+    const focus = when === 'now' ? pausedFocus() : null
+    if (lastStep !== 'preparing') {
+      console.info(`[wsl-move] Paused terminals wake ${when === 'now' ? 'now' : 'on user input'}`)
+    }
     deps.progress({ distro, step: lastStep, result, ...(focus ? { focusBeforePause: focus } : {}) })
+    deps.resumePausedWorkspaces(when)
   }
   return result
 }

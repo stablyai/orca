@@ -10,7 +10,7 @@ import {
   botPackageRole,
   parseBotPackage,
   type BotPackageV1
-} from '../../../shared/bots/bot-package'
+} from '../../../shared/bots/sharing/bot-package'
 import {
   extractFile,
   readJsonEntry,

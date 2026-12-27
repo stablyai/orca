@@ -38,7 +38,7 @@ export class WorkspaceChatRecords {
     const worktree = await this.locations.resolve(worktreeSelector)
     const host = getStructuredAgentSessionHost()
     const reads = host
-      ? await host.attentionReads.workspace(worktree)
+      ? await host.reads.attentionReads.workspace(worktree)
       : await (await this.host.openRecords()).workspaceAttentionReads(worktree)
     return { worktree, reads }
   }
@@ -49,9 +49,14 @@ export class WorkspaceChatRecords {
     return (await this.host.openRecords()).listWorkspaceSessions(location)
   }
 
-  /** Every chat record this computer keeps, closed chats included; none before the first chat. */
-  async listSaved(): Promise<AgentSessionRecord[]> {
-    return this.host.hasSavedRecords() ? (await this.host.openRecords()).listRecords() : []
+  /** Every chat record this computer keeps, closed chats included, and the ids of those deleted
+   *  from it; none before the first chat. */
+  async listSaved(): Promise<{ saved: AgentSessionRecord[]; deletedIds: string[] }> {
+    if (!this.host.hasSavedRecords()) {
+      return { saved: [], deletedIds: [] }
+    }
+    const store = await this.host.openRecords()
+    return { saved: store.listRecords(), deletedIds: store.deletedChats.sessionIds() }
   }
 
   assertWritable(): Promise<void> {

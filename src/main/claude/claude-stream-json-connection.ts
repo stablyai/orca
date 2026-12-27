@@ -1,4 +1,5 @@
-import { withOrcaClaudeChatEntrypoint } from '../../shared/agent-launch/startup/claude-chat-entrypoint'
+import { allowedClaudeLaunchOptions } from './structured/launch/claude-structured-permission-options'
+import { withOrcaClaudeChatEntrypoint } from '#shared/agent-launch/startup/claude-chat-entrypoint'
 import { loadClaudeAgentSdk } from './claude-agent-sdk-loader'
 import { claudeStartupAnswerObservation } from './child-process/claude-startup-answer-observation'
 import type { ProviderProcessSpawner } from '../provider-process/provider-process-spawn'
@@ -8,18 +9,12 @@ import { spawnProcess } from '@orca/process-host'
 import { buildClaudeChildProcessEnv } from './child-process/claude-child-process-environment'
 import { withoutInheritedClaudeConfigDir } from './structured/launch/claude-config-dir-pin'
 import { withoutRejectedClaudeApiKey } from './configuration/claude-rejected-api-key'
-import {
-  createClaudeControlSurface,
-  type ClaudeControlSurface
-} from './sdk-transport/claude-agent-sdk-control-requests'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import * as controls from './sdk-transport/claude-agent-sdk-control-requests'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { claudeChildCloseProven } from './child-process/claude-child-exit-proof-ladder'
 import { createClaudeCodeProcessSpawn } from './child-process/claude-agent-sdk-process-spawn'
-import {
-  claudeUnwrittenUserMessageError,
-  createClaudeUserMessageQueue
-} from './sdk-transport/claude-agent-sdk-user-message-queue'
+import * as messages from './sdk-transport/claude-agent-sdk-user-message-queue'
 import type { ClaudeStructuredSdkOptions } from './structured/launch/claude-structured-launch-resolution'
 import { withProviderSpawnAbsence } from '../provider-process/provider-executable-missing'
 import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-exit-error'
@@ -35,6 +30,8 @@ export type ClaudeStreamJsonLaunch = {
   /** Orca's resolved user CLI; the SDK falls back to a bundled binary that is not installed. */
   pathToClaudeCodeExecutable: string
   prefixArgs?: readonly string[]
+  optInOwnPermission?: boolean
+  onLaunchOptions?: (options: ClaudeStructuredSdkOptions) => void
   options: ClaudeStructuredSdkOptions
   cwd: string
   env?: Record<string, string>
@@ -74,7 +71,7 @@ export type ClaudeChildExitVerdict = {
   outcomeLost?: true
 }
 
-export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
+export type ClaudeStreamJsonConnection = controls.ClaudeControlSurface & {
   readonly pid: number | undefined
   /** Settles once the CLI starts or its launch fails. */
   readonly spawned?: Promise<void>
@@ -110,11 +107,13 @@ export async function openClaudeStreamJsonConnection(
     buildClaudeChildProcessEnv(launch.env, { inheritedEnv, envToDelete: launch.envToDelete })
   )
   await launch.beforeSpawn?.(launch.cwd, env)
-  const inbox = createClaudeUserMessageQueue()
+  const inbox = messages.createClaudeUserMessageQueue()
+  const sdkOptions = allowedClaudeLaunchOptions(launch.options, launch.optInOwnPermission)
+  launch.onLaunchOptions?.(sdkOptions)
   const session = (queryImpl ?? query)({
     prompt: inbox.messages,
     options: {
-      ...launch.options,
+      ...sdkOptions,
       cwd: launch.cwd,
       env: withOrcaClaudeChatEntrypoint(env, process.platform),
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
@@ -255,7 +254,7 @@ export async function openClaudeStreamJsonConnection(
       !child.stdin.writable
     ) {
       return Promise.reject(
-        claudeUnwrittenUserMessageError(
+        messages.claudeUnwrittenUserMessageError(
           terminalError ?? new Error('claude stream-json connection is closed')
         )
       )
@@ -305,7 +304,7 @@ export async function openClaudeStreamJsonConnection(
   }
 
   return {
-    ...createClaudeControlSurface(session),
+    ...controls.createClaudeControlSurface(session),
     startupFailure: startup.failure,
     exited: exited.promise,
     spawned: spawner.spawned,

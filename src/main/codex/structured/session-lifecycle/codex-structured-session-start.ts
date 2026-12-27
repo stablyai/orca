@@ -2,13 +2,14 @@ import type { initializeNamedCodexLaunch } from '../acquisition/codex-structured
 import { extractCodexDatedPlainRolloutSuffix } from '../threads/codex-gone-run-rollout'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
+import { settleCodexUnprovenCommands } from '../background-work/codex-background-terminals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
 import { reopenKeptCodexState, type KeptCodexHelperLeads } from '../threads/codex-kept-reopen'
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionProviderOpenInput,
@@ -32,7 +33,7 @@ import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import * as codexSessionOptions from '../catalog/codex-structured-session-options'
 import { CodexSkillReport } from '../catalog/codex-structured-skill-report'
-import { codexMessageInputOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
+import { codexMessageInputOptions } from '#shared/agent-session/options/codex-message-compiler'
 import { codexAcquireCatalogAccess } from '../catalog/codex-structured-acquire-catalog'
 import {
   CODEX_DEFAULT_SERVICE_TIER,
@@ -47,6 +48,7 @@ import type { CodexStructuredSessionTeardown } from './codex-structured-session-
 
 type CodexOpenContext = {
   named?: Awaited<ReturnType<typeof initializeNamedCodexLaunch>>
+  mcpApps: boolean
   input: StructuredAgentSessionAcquireInput
   deps: sessionState.CodexStructuredSessionAdapterDeps
   launch: sessionState.CodexStructuredLaunch
@@ -93,7 +95,7 @@ export async function openCodexStructuredSession(
   current()
   const init = start.named
     ? start.named.init
-    : await wait(initializeCodexAppServerConnection(connection, null))
+    : await wait(initializeCodexAppServerConnection(connection, null, { mcpApps: start.mcpApps }))
   current()
   // A read-only thread opens only with every MCP server its config has turned off.
   const opening = await wait(withCodexReadOnlyMcpOff(connection, launch, deps.requestTimeoutMs))
@@ -107,7 +109,7 @@ export async function openCodexStructuredSession(
   const opened = await wait(
     codexBotTools.openCodexThreadFitted(
       connection,
-      { ...prepared.launch, commandEnv },
+      { ...prepared.launch, commandEnv, requestedMode: input.permissionMode ?? 'ask' },
       { timeoutMs: deps.requestTimeoutMs ?? null, signal: openInput.signal },
       log
     )
@@ -121,12 +123,11 @@ export async function openCodexStructuredSession(
   const rebuilt = connection.relay?.rebuilt === true
   const leads: KeptCodexHelperLeads = { spawned: new Map(), working: new Map() }
   const catchUp = codexOpenCatchUps(attempt, openInput.signal, {
+    ...log,
     connection,
-    sessionId,
     subagentExecutions: start.subagentExecutions,
     assertCurrent: current,
-    ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {}),
-    ...(deps.logger ? { logger: deps.logger } : {})
+    ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {})
   })
   if (
     !keptRunning &&
@@ -220,7 +221,7 @@ export async function openCodexStructuredSession(
     threadId,
     historyMode: opened.historyMode,
     permissions: {
-      acquiredMode: input.permissionMode ?? 'ask',
+      acquiredMode: opened.acquiredMode ?? 'ask',
       ...(opened.sandbox ? { acquiredSandbox: opened.sandbox } : {}),
       launchSandboxIntact: true,
       cwd: launch.cwd,
@@ -273,7 +274,9 @@ export async function openCodexStructuredSession(
     start.subagentExecutions
   )
   runWhileSettlingKeptCodexSession(session, kept.settleUnrebuilt)
-  connection.relay?.releaseOutput()
+  // A command that died while no app was attached sends no frame to prompt this check.
+  const drained = connection.relay?.releaseOutput()
+  void drained?.then(() => settleCodexUnprovenCommands(sessions, sessionId, session, deps))
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)
   if (keptTurns.length > 0 || kept.spawns.length > 0) {

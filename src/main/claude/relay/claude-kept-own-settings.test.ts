@@ -1,10 +1,15 @@
+import { createFreshInputAdmission } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-fresh-input-admission'
+import { admitStructuredAgentSessionInput } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import { describe, expect, it } from 'vitest'
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
 import { claudeStructuredPermissionOptions } from '../structured/launch/claude-structured-permission-options'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import {
   CLAUDE_RELAY_KEEP,
+  claudeKeptLaunchOutgrown,
+  claudeLaunchToolsKey,
   claudeRelayKeepFor,
   feedClaudeKeptModeLines
 } from './claude-relay-kept-mode'
@@ -76,5 +81,122 @@ describe('a kept Claude agent and "your Claude settings"', () => {
         }
       }
     }
+  })
+})
+
+it('keeps Ask in Plan until the team requires a confirmed downgrade', () => {
+  let reported = 'plan'
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only permission observations and the relay marker are read
+  const session = {
+    connection: { kept: { ownSettings: true } },
+    orderedPermissionMode: () => reported,
+    appliedInputOptions: new Map([['buildPermissionMode', 'default']])
+  } as unknown as ClaudeSession
+  const needs = requiresAcquisition(new Map([['s', session]]))
+  expect(needs('s', 'ask')).toBe(false)
+  setAgentFullAccessPolicy(() => true)
+  try {
+    expect(needs('s', 'ask')).toBe(true)
+    reported = 'bypassPermissions'
+    expect(needs('s', 'ask')).toBe(true)
+    reported = 'default'
+    session.keptModeOwed = 'default'
+    expect(needs('s', 'ask')).toBe(true)
+    session.keptModeOwed = undefined
+    expect(needs('s', 'ask')).toBe(false)
+  } finally {
+    setAgentFullAccessPolicy(() => false)
+  }
+})
+
+it('rechecks the confirmed Claude mode after the last validation and admits only safe input', async () => {
+  type Args = Parameters<typeof createFreshInputAdmission>
+  let blocked = false
+  let reported = 'plan'
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the kept relay and ordered report participate in admission
+  const session = {
+    connection: { kept: { ownSettings: true } },
+    orderedPermissionMode: () => reported
+  } as unknown as ClaudeSession
+  const requires = requiresAcquisition(new Map([['s', session]]))
+  let own = false
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this steer has no tool, work or account changes
+  const deps = {
+    serialize: (_id: string, run: () => Promise<unknown>) => run(),
+    adapter: { permissionModeRequiresAcquisition: requires },
+    immediatePermission: () => (own && !blocked ? 'own' : 'ask')
+  } as unknown as Args[0]
+  const accepted: string[] = []
+  const send = async (change: boolean) => {
+    let checks = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the submission id is read for a steer
+    const submission = { clientMessageId: 'm' } as Args[2]
+    const admission = createFreshInputAdmission(
+      deps,
+      's',
+      submission,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission only consults the launch mode for a bound steer
+      () => ({ permissionMode: 'own' }) as ReturnType<Args[3]>,
+      async () => {
+        if (++checks === 3 && change) {
+          blocked = true
+        }
+      },
+      async () => 'not-due'
+    )
+    await admitStructuredAgentSessionInput(
+      (enqueue, signal, kind) =>
+        admission(
+          enqueue,
+          signal,
+          async () => {
+            throw new Error('steer')
+          },
+          kind
+        ),
+      (mode) => {
+        accepted.push(mode ?? 'missing')
+      }
+    )
+  }
+  setAgentFullAccessPolicy(() => blocked)
+  try {
+    await send(false)
+    expect(accepted).toEqual(['ask'])
+    own = true
+    await expect(send(true)).rejects.toMatchObject({ reason: 'permission' })
+    expect(accepted).toEqual(['ask'])
+    reported = 'default'
+    await send(false)
+    expect(accepted).toEqual(['ask', 'ask'])
+  } finally {
+    setAgentFullAccessPolicy(() => false)
+  }
+})
+
+describe("a kept Claude agent an earlier build let read every chat's attachments (#53896)", () => {
+  it('is replaced only once idle with its replay acked, and its replacement stays', async () => {
+    const toolsKey = await claudeLaunchToolsKey(undefined)
+    let acked = false
+    const outgrown = (launchNote: string | undefined) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields
+      const child = {
+        attachResult: { launchNote },
+        replayAcked: () => acked,
+        settle: async () => {
+          acked = true
+        }
+      } as unknown as RelayedProviderChild
+      return claudeKeptLaunchOutgrown(child, {})
+    }
+
+    const earlier = await outgrown(`own-settings tools=${toolsKey} task-stops`)
+    expect(await earlier(false, async () => true)).toBe(false)
+    expect(acked).toBe(false)
+    expect(await earlier(false, async () => false)).toBe(true)
+    expect(acked).toBe(true)
+
+    const replacement = await outgrown(claudeRelayKeepFor([], toolsKey, true).note)
+    expect(await replacement(false, async () => false)).toBeUndefined()
   })
 })

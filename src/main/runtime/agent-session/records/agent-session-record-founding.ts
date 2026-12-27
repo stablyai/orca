@@ -1,10 +1,10 @@
-import { AGENT_SESSION_FOUNDING_FENCE } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { AGENT_SESSION_FOUNDING_FENCE } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   AGENT_SESSION_RECORD_SCHEMA_VERSION,
   type AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { normalizeAgentSessionConversationName } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import { normalizeAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
 
 export type AgentSessionRecordIdentity = Pick<
   AgentSessionRecord,
@@ -13,6 +13,7 @@ export type AgentSessionRecordIdentity = Pick<
   | 'provider'
   | 'accountHome'
   | 'options'
+  | 'permissionModeOrigin'
   | 'launchArgs'
   | 'launchDirectory'
   | 'forkedFrom'
@@ -36,6 +37,7 @@ export function agentSessionRecordIdentityFields(
     accountHome: identity.accountHome,
     ...(identity.forkedFrom ? { forkedFrom: identity.forkedFrom } : {}),
     ...(Object.keys(options).length > 0 ? { options } : {}),
+    ...(identity.permissionModeOrigin && { permissionModeOrigin: identity.permissionModeOrigin }),
     ...(permissionMode ? { permissionMode } : {}),
     ...(identity.launchArgs ? { launchArgs: [...identity.launchArgs] } : {}),
     // /clear retains its tab and launch directory.

@@ -1,5 +1,7 @@
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import { describe, expect, it, vi } from 'vitest'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { openCodexStructuredSession } from './codex-structured-session-start'
 
 type Context = Parameters<typeof openCodexStructuredSession>[0]
@@ -147,4 +149,58 @@ describe('a native chat Codex start with a bot’s tools', () => {
     expect(server.calls.filter((call) => call.method === 'thread/start')).toEqual([])
     expect(start.setPrimaryThreadId).not.toHaveBeenCalled()
   })
+
+  // Without them, a bot loses Orca's rules for good at the reopened chat's next compaction.
+  it('gives a reopened thread its instructions, which Codex does not save', async () => {
+    const server = codexAppServer({})
+    await openCodexThread(
+      server.connection,
+      { cwd: '/work', resumeThreadId: 'thread-old', developerInstructions: 'You are Pip.' },
+      null
+    )
+    expect(server.calls).toMatchObject([
+      {
+        method: 'thread/resume',
+        params: { threadId: 'thread-old', developerInstructions: 'You are Pip.' }
+      }
+    ])
+  })
+})
+
+it('rechecks an opt-in own launch after unarchiving and records the mode really acquired', async () => {
+  let archived = true
+  const server = codexAppServer({}, false, (method) => {
+    if (method === 'thread/resume' && archived) {
+      const text = 'thread thread-old is archived'
+      throw new CodexAppServerRequestError(
+        method,
+        -32600,
+        `codex app-server ${method} failed: ${text}`,
+        text
+      )
+    }
+    if (method === 'thread/unarchive') {
+      archived = false
+      setAgentFullAccessPolicy(() => true)
+    }
+  })
+  try {
+    const { start } = context(server.connection, 'thread-old')
+    const opened = await openCodexThread(
+      start.connection,
+      {
+        cwd: '/work',
+        resumeThreadId: 'thread-old',
+        optInOwnPermission: true,
+        requestedMode: 'own'
+      },
+      null
+    )
+    expect(
+      server.calls.filter((c) => c.method === 'thread/resume').map((c) => c.params?.sandbox)
+    ).toEqual([undefined, 'read-only'])
+    expect(opened.acquiredMode).toBe('ask')
+  } finally {
+    setAgentFullAccessPolicy(() => false)
+  }
 })

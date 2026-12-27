@@ -1,20 +1,18 @@
+import { isAgentFullAccessBlocked } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import {
   isCodexAppServerRequestError,
   type CodexAppServerRequestError
 } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
-import {
-  codexThreadStuckOnOrcaServer,
-  waitForCodexThreadClosings,
-  waitForCodexWriterRelease
-} from '../../app-server/codex-thread-closings'
-import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
+import * as closings from '../../app-server/codex-thread-closings'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import * as permissions from '#shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import {
   readCodexSandboxPolicy,
@@ -22,6 +20,7 @@ import {
 } from '../launch/codex-structured-sandbox-policy'
 
 export type CodexOpenedThread = {
+  acquiredMode?: AgentChatPermissionChoice
   threadId: string
   reportedPermissionMode?: string | null
   supersededThreadId?: string
@@ -108,7 +107,9 @@ export async function openCodexThread(
     cwd: string
     resumeThreadId: string | null
     supersedeIfUnsaved?: boolean
-    permissionPolicy?: CodexStructuredPermissionPolicy
+    permissionPolicy?: permissions.CodexStructuredPermissionPolicy
+    optInOwnPermission?: boolean
+    requestedMode?: AgentChatPermissionChoice
     /** Avoid a duplicate base prompt caused by switching models on the first turn. */
     model?: string
     threadConfig?: Record<string, unknown>
@@ -123,25 +124,43 @@ export async function openCodexThread(
 ): Promise<CodexOpenedThread> {
   const resumeThreadId = launch.resumeThreadId
   const config = { ...launch.threadConfig, ...shellEnvironmentSetConfig(launch.commandEnv) }
-  const threadSettings = {
-    cwd: launch.cwd,
-    ...launch.permissionPolicy,
-    ...(Object.keys(config).length > 0 ? { config } : {})
+  let acquiredMode = launch.requestedMode
+  const threadSettings = () => {
+    let policy = launch.permissionPolicy
+    if (
+      isAgentFullAccessBlocked() &&
+      (policy?.sandbox === 'danger-full-access' || launch.optInOwnPermission)
+    ) {
+      policy = permissions.codexStructuredPermissionPolicy('ask')
+    }
+    acquiredMode =
+      policy?.sandbox === 'read-only'
+        ? 'ask'
+        : policy?.sandbox === 'workspace-write'
+          ? 'auto'
+          : policy?.sandbox === 'danger-full-access'
+            ? 'full-access'
+            : launch.requestedMode
+    return {
+      cwd: launch.cwd,
+      ...policy,
+      ...(Object.keys(config).length > 0 ? { config } : {}),
+      // On resume too: Codex doesn't save these, and a compaction rebuilds the context without them.
+      ...(launch.developerInstructions
+        ? { developerInstructions: launch.developerInstructions }
+        : {})
+    }
   }
   const startThread = (): Promise<unknown> => {
     throwIfSignalAborted(signal)
     return connection.request(
       'thread/start',
       {
-        ...threadSettings,
+        ...threadSettings(),
         // Codex shows a server's form in Full Access only on a user thread.
         threadSource: 'user',
         ...(launch.ephemeral ? { ephemeral: true } : {}),
-        ...(launch.model ? { model: launch.model } : {}),
-        // A resumed thread keeps the instructions it started with; Codex ignores new ones.
-        ...(launch.developerInstructions
-          ? { developerInstructions: launch.developerInstructions }
-          : {})
+        ...(launch.model ? { model: launch.model } : {})
       },
       { timeoutMs }
     )
@@ -152,15 +171,11 @@ export async function openCodexThread(
     opened = await startThread()
   } else {
     // Omitting model preserves the resumed thread's model, provider and effort.
-    const resumeParams = {
-      threadId: resumeThreadId,
-      ...threadSettings
-    }
     const requestResume = (): Promise<unknown> => {
       throwIfSignalAborted(signal)
       return connection.request(
         'thread/resume',
-        { ...resumeParams, excludeTurns: true },
+        { threadId: resumeThreadId, ...threadSettings(), excludeTurns: true },
         { timeoutMs }
       )
     }
@@ -176,12 +191,12 @@ export async function openCodexThread(
           /\bthread\s+(\S+)\s+is closing\b/i.exec(error.message)?.[1] === resumeThreadId
         ) {
           retriedClosing = true
-          await waitForCodexThreadClosings(resumeThreadId, signal)
+          await closings.waitForCodexThreadClosings(resumeThreadId, signal)
           return resume()
         }
         if (!retriedWriter && isCodexActiveWriterError(error, resumeThreadId)) {
           retriedWriter = true
-          await waitForCodexWriterRelease(resumeThreadId, signal)
+          await closings.waitForCodexWriterRelease(resumeThreadId, signal)
           return resume()
         }
         throw error
@@ -219,7 +234,7 @@ export async function openCodexThread(
           Object.assign(
             new AgentSessionAcquisitionRefusal(
               error.message,
-              stuckWriter || codexThreadStuckOnOrcaServer(resumeThreadId)
+              stuckWriter || closings.codexThreadStuckOnOrcaServer(resumeThreadId)
                 ? 'conversationHeldByOrcaServer'
                 : 'conversationOpenElsewhere'
             ),
@@ -266,6 +281,7 @@ export async function openCodexThread(
     (launch.ephemeral === true && (!resumeThreadId || supersededThreadId !== undefined))
   return {
     threadId,
+    ...(acquiredMode && { acquiredMode }),
     reportedPermissionMode: reportedCodexPermissionMode(result),
     ...(supersededThreadId === undefined ? {} : { supersededThreadId }),
     thread,

@@ -1,17 +1,17 @@
+import { appStoreActions } from '@/store/actions'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useChatSettingsOwnPermissions } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { toast } from 'sonner'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { wholeAgentEnvironmentUpdates } from '../../../../../../shared/agent-launch/choices/agent-launch-permission-updates'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { agentEnvironmentPatch } from '#shared/agent-launch/choices/agent-launch-environment-updates'
 import { useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import {
-  agentLaunchSettingsMutationUpdates,
   projectAgentLaunchSettings,
   type AgentLaunchSettingsMutation
-} from '../../../../../../shared/agent-launch/choices/agent-launch-settings'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+} from '#shared/agent-launch/choices/agent-launch-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   AgentLaunchSettingsCatalog,
   type AgentPermissionsRenderer
@@ -19,7 +19,7 @@ import {
 import { AgentLaunchSettingsLoading } from './AgentLaunchSettingsLoading'
 import { HostAgentLaunchSettings } from './HostAgentLaunchSettings'
 import { SettingsHostScopeUnavailableNotice } from '../../host-scope/SettingsHostScopePicker'
-import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -105,28 +105,6 @@ function LocalAgentLaunchSettings({
     )
     throw error
   }
-  const write = (
-    agent: TuiAgent | undefined,
-    compute: (current: GlobalSettings, platform: NodeJS.Platform) => Partial<GlobalSettings>
-  ): Promise<GlobalSettings> => {
-    return Promise.resolve()
-      .then(async () => {
-        const latest = current()
-        const updates = compute(latest, window.api.platform.get().platform)
-        let acknowledged = latest
-        if (Object.keys(updates).length) {
-          await useAppStore.getState().updateSettingsOrThrow(updates, (settings) => {
-            acknowledged = settings
-          })
-        }
-        return acknowledged
-      })
-      .catch(failed(agent))
-  }
-  const apply = (agent: TuiAgent | undefined, compute: Parameters<typeof write>[1]) =>
-    enqueue(async () => {
-      await write(agent, compute)
-    })
   const follow = (select: SelectPermissionOverrides) =>
     enqueue(async () => {
       let agent: TuiAgent | undefined
@@ -146,32 +124,29 @@ function LocalAgentLaunchSettings({
         failed(agent)(error)
       } finally {
         if (attempted) {
-          await useAppStore.getState().fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
+          await appStoreActions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
         }
       }
     })
   const mutate = (mutation: AgentLaunchSettingsMutation): Promise<void> =>
     enqueue(async () => {
       const before = permissions()
-      if (mutation.type === 'launch-choices') {
-        try {
-          await callRuntimeRpc(LOCAL_DETECTION_TARGET, 'settings.mutateAgentLaunch', mutation)
-          await useAppStore.getState().fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
-        } catch (error) {
-          failed(mutation.agent)(error)
-        }
-        return
+      try {
+        await callRuntimeRpc(LOCAL_DETECTION_TARGET, 'settings.mutateAgentLaunch', mutation)
+        await appStoreActions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
+        notify(before, permissions(), mutation, follow)
+      } catch (error) {
+        failed(mutation.type !== 'default' && 'agent' in mutation ? mutation.agent : undefined)(
+          error
+        )
       }
-      const after = await write(
-        mutation.type !== 'default' && 'agent' in mutation ? mutation.agent : undefined,
-        (latest, platform) => agentLaunchSettingsMutationUpdates(latest, mutation, platform)
-      )
-      notify(before, permissions(after), mutation, follow)
     })
-  const saveEnvironment = (agent: TuiAgent, requested: Record<string, string>): Promise<void> =>
-    apply(agent, (current, platform) =>
-      wholeAgentEnvironmentUpdates(current, agent, requested, platform)
-    )
+  const saveEnvironment = (
+    agent: TuiAgent,
+    requested: Record<string, string>,
+    origin: Record<string, string>
+  ): Promise<void> =>
+    mutate(agentEnvironmentPatch(agent, origin, requested, window.api.platform.get().platform))
 
   return (
     <AgentLaunchSettingsCatalog

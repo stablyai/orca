@@ -71,4 +71,55 @@ describe('upsertTableSettingsInContent dotted multiline values', () => {
     )
     expect(parseToml(result)).toEqual({ tui: { status_line: ['model'], theme: 'dark' } })
   })
+
+  it('skips a root scalar update that would collide with an existing table of the same name', () => {
+    const updates = new Map([
+      ['model', '"gpt-5.2"'],
+      ['tui.theme', '"dark"']
+    ])
+
+    expect(parseToml(upsertPromotedSettingsInContent('[model]\nx = 1\n', updates))).toEqual({
+      model: { x: 1 },
+      tui: { theme: 'dark' }
+    })
+    expect(parseToml(upsertPromotedSettingsInContent('["model"]\nx = 1\n', updates))).toEqual({
+      model: { x: 1 },
+      tui: { theme: 'dark' }
+    })
+    expect(parseToml(upsertPromotedSettingsInContent('[[model]]\nx = 1\n', updates))).toEqual({
+      model: [{ x: 1 }],
+      tui: { theme: 'dark' }
+    })
+
+    const granular = [
+      '[approval_policy.granular]',
+      'sandbox_approval = true',
+      'rules = false',
+      'mcp_elicitations = true',
+      ''
+    ].join('\n')
+    const approvalUpdates = new Map([
+      ['approval_policy', '"on-request"'],
+      ['tui.theme', '"dark"']
+    ])
+    expect(parseToml(upsertPromotedSettingsInContent(granular, approvalUpdates))).toEqual({
+      approval_policy: {
+        granular: { sandbox_approval: true, rules: false, mcp_elicitations: true }
+      },
+      tui: { theme: 'dark' }
+    })
+  })
+
+  it('skips a root scalar update that would collide with a preamble dotted-key table', () => {
+    const content = 'model.name = "custom"\r\n'
+    const updates = new Map([
+      ['model', '"gpt-5.2"'],
+      ['approval_policy', '"on-request"']
+    ])
+
+    expect(parseToml(upsertPromotedSettingsInContent(content, updates))).toEqual({
+      model: { name: 'custom' },
+      approval_policy: 'on-request'
+    })
+  })
 })

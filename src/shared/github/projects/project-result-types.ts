@@ -9,6 +9,10 @@ import type {
 } from './project-types'
 import type { GitHubAssignableUser } from '../pull-requests/pull-request-types'
 import type { GitHubWorkItemDetails } from '../work-items/work-item-types'
+import type {
+  GitHubDescriptionNotSaved,
+  GitHubDescriptionSaved
+} from '../../work-items/issue-mutation-types'
 
 export type GitHubProjectViewErrorType =
   | 'auth_required'
@@ -103,8 +107,8 @@ export type ProjectWorkItemDetailsBySlugResult =
   | { ok: false; error: GitHubProjectViewError }
 
 export type GitHubProjectMutationResult =
-  | { ok: true; bodyImageUrls?: Record<string, string> }
-  | { ok: false; error: GitHubProjectViewError }
+  | ({ ok: true } & GitHubDescriptionSaved)
+  | ({ ok: false; error: GitHubProjectViewError } & GitHubDescriptionNotSaved)
 
 export type GitHubProjectCommentMutationResult =
   | { ok: true; comment: PRComment }

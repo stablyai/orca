@@ -171,8 +171,8 @@ export function bindHiddenStartupRendererQueryWrite(
     session.writeHiddenStartupRendererQueries(data)
     session.markHiddenOutputRestoreNeeded()
     session.hiddenRendererStateDirty = true
-    if (session.hiddenOutputRestoreInFlight) {
-      session.hiddenOutputRestoreFreshSnapshotNeeded = true
+    if (session.hiddenRestore.inFlight) {
+      session.hiddenRestore.requireFreshSnapshot()
     }
     recordHiddenRendererSkip(data.length)
   }

@@ -6,7 +6,7 @@ import {
   ClaudePermissionModeUnsettled,
   setClaudeAllowedPermissionMode
 } from './claude-permission-mode-ladder'
-import { claudePermissionPickHolds } from './claude-permission-picks'
+import { claudePermissionPickHolds, recordClaudeBuildMode } from './claude-permission-picks'
 
 /** This process's requested mode, else the mode it opened in; anything else asks for each edit. */
 export function claudePlanApprovalMode(
@@ -99,7 +99,7 @@ export function leaveClaudePlanModeOnApproval(
         if (!holds()) {
           return leave()
         }
-        session.appliedInputOptions?.set('buildPermissionMode', restored)
+        recordClaudeBuildMode(session, holds, restored)
         return undefined
       }
     )

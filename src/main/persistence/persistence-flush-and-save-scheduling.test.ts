@@ -1,3 +1,4 @@
+import { ProfileStateWriterError } from './profile-state/writer/profile-state-writer-errors'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { rmSync, mkdtempSync, mkdirSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,11 +11,11 @@ import {
   writeDataFile,
   makeRepo
 } from './persistence-test-harness'
-import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlite-authority'
 import { loadWslMoveFenceAndMovedChats } from './moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import './persistence-session-fixtures'
-import '../../shared/orca-profiles/constants'
+import '#shared/orca-profiles/constants'
 
 import '../observability/tracer'
 import { _resetPtyBindingSpanSamplingForTests } from './loading-store/terminal-bindings/pty-binding-span'
@@ -71,6 +72,53 @@ describe('Store', () => {
     _resetPtyBindingSpanSamplingForTests()
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it('rolls back failed permission deltas independently and restores authority on disk confirmation', async () => {
+    writeDataFile({
+      settings: {
+        agentPermissionDefault: 'auto',
+        agentPermissionOverrides: { codex: 'own' },
+        agentWorkerHonorAgentPermission: { codex: true }
+      }
+    })
+    const store = createStore()
+    await store.flushPendingOrThrowAsync()
+    const state = store.workerPermissions
+    const old = state.committed
+    const changes: unknown[] = []
+    store.onSettingsChanged(() => changes.push(store.getSettings().agentPermissionDefault))
+    vi.spyOn(
+      ProfileStateSqliteAuthority.prototype,
+      'writeSerializedDomains'
+    ).mockImplementationOnce(() => {
+      expect(store.getSettings()).toMatchObject({
+        agentPermissionDefault: 'auto',
+        agentWorkerHonorAgentPermission: { codex: true }
+      })
+      store.updateSettings({ agentWorkerHonorAgentPermission: { codex: false, claude: true } })
+      throw new ProfileStateWriterError('disk', 'uncertain write', 'indeterminate')
+    })
+    await expect(
+      store.updateSettingsAndFlush(
+        {
+          nativeChatPermissionMode: 'ask',
+          agentWorkerHonorAgentPermission: { codex: false, goose: true }
+        },
+        { notifyListeners: true }
+      )
+    ).rejects.toThrow('uncertain write')
+    expect(changes).toEqual([])
+    expect(state.authorityUncertain).toBe(true)
+    expect(state.committed).toEqual(old)
+    expect(store.getSettings()).toMatchObject({
+      agentPermissionDefault: 'auto',
+      agentPermissionOverrides: { codex: 'own' }
+    })
+    expect(store.getSettings().agentWorkerHonorAgentPermission).toEqual({ claude: true })
+    await store.updateSettingsAndFlush({ theme: 'light' })
+    expect(state.authorityUncertain).toBe(false)
+    expect(state.committed?.agentWorkerHonorAgentPermission).toEqual({ claude: true })
   })
 
   it('keeps Orca cleanup off after a failed opt-in, another save and a restart', async () => {
@@ -149,7 +197,7 @@ describe('Store', () => {
     const store = createStore()
     expect(Object.keys(store.getAllWorktreeMeta())).toContain(deadKey)
 
-    expect(await store.gcStaleWorktreeMeta()).toBe(1)
+    expect(await store.parts.metadata.gcStaleWorktreeMeta()).toBe(1)
     const kept = Object.keys(store.getAllWorktreeMeta())
 
     expect(kept).toContain(liveKey)
@@ -176,7 +224,7 @@ describe('Store', () => {
     })
     const store = createStore()
 
-    const gc = store.gcStaleWorktreeMeta()
+    const gc = store.parts.metadata.gcStaleWorktreeMeta()
     store.setWorktreeMeta(hostWorktreeTarget({ id: key, hostId: 'local' }), { comment: 'keep' })
 
     expect(await gc).toBe(0)
@@ -194,7 +242,7 @@ describe('Store', () => {
       worktreeMeta: { [`r1::${join(root, 'live')}`]: meta, [key]: meta }
     })
 
-    expect(await createStore().gcStaleWorktreeMeta()).toBe(0)
+    expect(await createStore().parts.metadata.gcStaleWorktreeMeta()).toBe(0)
   })
 
   it.each([
@@ -221,7 +269,7 @@ describe('Store', () => {
 
       const store = createStore()
 
-      expect(await store.gcStaleWorktreeMeta()).toBe(0)
+      expect(await store.parts.metadata.gcStaleWorktreeMeta()).toBe(0)
       expect(store.getAllWorktreeMeta()[key]).toMatchObject({
         displayName: 'Payments rewrite',
         comment: 'ask Ana first'
@@ -240,7 +288,7 @@ describe('Store', () => {
     })
 
     const store = createStore()
-    await store.gcStaleWorktreeMeta()
+    await store.parts.metadata.gcStaleWorktreeMeta()
     expect(Object.keys(store.getAllWorktreeMeta())).toContain(folderInstanceKey)
   })
 
@@ -256,7 +304,7 @@ describe('Store', () => {
 
     await withPlatform('win32', async () => {
       const store = createStore()
-      await store.gcStaleWorktreeMeta()
+      await store.parts.metadata.gcStaleWorktreeMeta()
       expect(Object.keys(store.getAllWorktreeMeta())).toContain(wslLinkedKey)
     })
   })

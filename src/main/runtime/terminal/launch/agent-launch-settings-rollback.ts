@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { AgentLaunchSettingsSource } from '../../../../shared/agent-launch/choices/agent-launch-settings'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { AgentLaunchSettingsSource } from '#shared/agent-launch/choices/agent-launch-settings'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 export function agentLaunchSettingsRollbackUpdates(
   before: AgentLaunchSettingsSource,
@@ -37,12 +38,7 @@ export function agentLaunchSettingsRollbackUpdates(
       ? { nativeChatPermissionMode: before.nativeChatPermissionMode ?? 'ask' }
       : {})
   }
-  const fields = [
-    'agentDefaultArgs',
-    'agentLaunchChoices',
-    'agentPermissionOverrides',
-    'agentDefaultEnv'
-  ] as const
+  const fields = ['agentDefaultArgs', 'agentLaunchChoices', 'agentDefaultEnv'] as const
   const changed = new Set(fields.flatMap((field) => Object.keys(updates[field] ?? {})))
   for (const field of fields) {
     if (Object.hasOwn(updates, field)) {
@@ -65,13 +61,52 @@ export function agentLaunchSettingsRollbackUpdates(
       continue
     }
     for (const field of touched) {
-      const restored = { ...(rollback[field] ?? current[field]) }
+      const restored: Partial<Record<TuiAgent, unknown>> = {
+        ...(rollback[field] ?? current[field])
+      }
       if (before[field] && Object.hasOwn(before[field], agent)) {
         Object.assign(restored, { [agent]: before[field]?.[agent] })
       } else {
         delete restored[agent]
       }
       Object.assign(rollback, { [field]: restored })
+    }
+  }
+  if (Object.hasOwn(updates, 'agentPermissionOverrides')) {
+    const restored = { ...current.agentPermissionOverrides }
+    for (const agent of new Set([
+      ...Object.keys(before.agentPermissionOverrides ?? {}),
+      ...Object.keys(applied.agentPermissionOverrides ?? {})
+    ])) {
+      if (
+        !isTuiAgent(agent) ||
+        restored[agent] !== applied.agentPermissionOverrides?.[agent] ||
+        restored[agent] === before.agentPermissionOverrides?.[agent]
+      ) {
+        continue
+      }
+      const value = before.agentPermissionOverrides?.[agent]
+      if (value === undefined) {
+        delete restored[agent]
+      } else {
+        restored[agent] = value
+      }
+      rollback.agentPermissionOverrides = restored
+    }
+  }
+  if (Object.hasOwn(updates, 'agentWorkerHonorAgentPermission')) {
+    for (const agent of Object.keys(updates.agentWorkerHonorAgentPermission ?? {})) {
+      if (
+        isTuiAgent(agent) &&
+        current.agentWorkerHonorAgentPermission?.[agent] ===
+          applied.agentWorkerHonorAgentPermission?.[agent] &&
+        before.agentWorkerHonorAgentPermission?.[agent] !==
+          applied.agentWorkerHonorAgentPermission?.[agent]
+      ) {
+        rollback.agentWorkerHonorAgentPermission ??= {}
+        rollback.agentWorkerHonorAgentPermission[agent] =
+          before.agentWorkerHonorAgentPermission?.[agent] === true
+      }
     }
   }
   return rollback

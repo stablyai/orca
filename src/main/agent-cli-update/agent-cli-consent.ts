@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { managesUpdates } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { managesUpdates } from '#shared/orca-profiles/orca-cloud-team-policy'
 import {
   agentCliUpdateSettingsForMode,
   effectiveAgentCliUpdateMode,
   isAgentCliAutoUpdateByDefault,
   resolveAgentCliUpdateMode
-} from '../../shared/updater/agent-cli-update-mode'
+} from '#shared/updater/agent-cli-update-mode'
 import {
   captureAgentCliPolicy,
   getActiveAgentCliPolicy,
@@ -60,7 +60,7 @@ async function reconcile(store: Store) {
   if (prior === undefined || writes.has(store)) {
     return
   }
-  const verified = store.verifyPersistedRevision()
+  const verified = store.parts.storage.verifyPersistedRevision()
   writes.set(store, verified)
   try {
     await verified
@@ -98,9 +98,10 @@ function snapshot(owner: AgentCliConsentOwner) {
   const fence = captureAgentCliPolicy()
   const policy = getActiveAgentCliPolicy()
   const stored = resolveAgentCliUpdateMode(settings)
-  const explicit = settings.agentCliUpdateMode !== undefined
+  const hasMode = settings.agentCliUpdateMode !== undefined
+  const explicit = hasMode && !(stored === 'auto' && settings.agentCliAutoUpdateDefault === 'on')
   const canAuto = allowed(fence)
-  const key = [stored, explicit, policy, canAuto].join(':')
+  const key = [stored, hasMode, explicit, policy, canAuto].join(':')
   let current = revisions.get(store)
   if (!current || current.owner !== owner || current.fence !== fence || current.key !== key) {
     current = { owner, fence, key, revision: randomUUID() }
@@ -184,7 +185,8 @@ export function prepareAgentCliConsent(
   Object.assign(updates, agentCliUpdateSettingsForMode(mode))
   return async (
     originWebContentsId?: number,
-    deriveUpdates?: (current: GlobalSettings) => Partial<GlobalSettings>
+    deriveUpdates?: (current: GlobalSettings) => Partial<GlobalSettings>,
+    canApply?: (current: GlobalSettings, updates: Partial<GlobalSettings>) => boolean
   ) => {
     if (uncertain.has(store)) {
       await reconcile(store)
@@ -199,13 +201,21 @@ export function prepareAgentCliConsent(
         notifyListeners: true,
         originWebContentsId,
         deriveUpdates,
+        canApply: (current, derived) => {
+          if (canApply?.(current, derived) !== false) {
+            return true
+          }
+          refused = 'Change agent permissions from Agent Settings.'
+          prior = undefined
+          return false
+        },
         shouldUpdate: (current) => {
           // Throwing inside a durable mutation freezes all profile writes.
           refused = refusal(current)
           if (!refused) {
             prior = consentKeys(current)
-            // Neither dismissing the notice nor replaying its Auto value grants new consent.
-            if (mode === 'auto' && !stillWanted && current.agentCliUpdateMode !== 'auto') {
+            // Only a revision-checked Settings choice can confirm an already stored Auto.
+            if (mode === 'auto' && !stillWanted && (rpc || current.agentCliUpdateMode !== 'auto')) {
               updates.agentCliAutoUpdateDefault = undefined
             }
           }

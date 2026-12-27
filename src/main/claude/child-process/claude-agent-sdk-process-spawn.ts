@@ -1,4 +1,5 @@
-import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
+import { isAgentFullAccessBlocked } from '#shared/agent-launch/permissions/agent-full-access-policy'
+import { withOrcaClaudeChatEntrypoint } from '#shared/agent-launch/startup/claude-chat-entrypoint'
 import { awaitProviderChildSpawn, type ProviderChild } from '../../provider-process/provider-child'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
 import type {
@@ -97,6 +98,7 @@ export function createClaudeCodeProcessSpawn(
   launch?: {
     pathToClaudeCodeExecutable: string
     prefixArgs?: readonly string[]
+    optInOwnPermission?: boolean
     /** The chat whose agent should run under the terminal daemon, so it outlives a restart. */
     relayChatKey?: string
     /** Its MCP servers and per-task stop declaration, noted on the relay so a reattach knows them. */
@@ -125,8 +127,25 @@ export function createClaudeCodeProcessSpawn(
       }
       const inheritedEnv = withOrcaClaudeChatEntrypoint(definedEnv(options.env), platform)
       // SDK abort would kill the child outside Orca's ladder, losing observed exit proof.
-      const direct = (): ManagedProviderProcess =>
-        spawnManagedProviderProcess(processLaunch, {
+      const assertBeforeSpawn = () => {
+        if (!isAgentFullAccessBlocked()) {
+          return
+        }
+        const mode = args.findLastIndex(
+          (arg) => arg === '--permission-mode' || arg.startsWith('--permission-mode=')
+        )
+        const selected =
+          args[mode] === '--permission-mode' ? args[mode + 1] : args[mode]?.split('=')[1]
+        if (
+          args.some((arg) => /^--dangerously-skip-permissions(?:=|$)/.test(arg)) ||
+          (launch?.optInOwnPermission && selected !== 'default')
+        ) {
+          throw new Error('Full access is blocked by your team.')
+        }
+      }
+      const direct = (): ManagedProviderProcess => {
+        assertBeforeSpawn()
+        return spawnManagedProviderProcess(processLaunch, {
           spawnImpl,
           platform,
           inheritedEnv,
@@ -134,6 +153,7 @@ export function createClaudeCodeProcessSpawn(
           policy: (supervised) => claudeChildClosePolicy(supervised, platform),
           acceptClose: claudeChildCloseProven
         })
+      }
       const tryRelay = relayChatKey !== undefined && providerRelayRouteInstalled()
       if (!tryRelay && !directProviderSpawnAdmission()) {
         managed = direct()
@@ -153,6 +173,7 @@ export function createClaudeCodeProcessSpawn(
         const kept = tryRelay
           ? await launchRelayedProviderProcess(processLaunch, {
               chatKey: relayChatKey,
+              assertBeforeSpawn,
               markers: CLAUDE_RELAY_WORK_MARKERS,
               keep: claudeRelayKeepFor(
                 args,

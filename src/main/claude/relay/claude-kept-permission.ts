@@ -1,7 +1,8 @@
+import { isAgentFullAccessBlocked } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { claudePermissionModeFor } from '../structured/launch/claude-structured-permission-options'
 import {
   claudeInPlan,
@@ -83,6 +84,7 @@ async function applyPick(
   timeoutMs: number | undefined
 ): Promise<void> {
   // Messages, leaving Plan, a refused Full access and the next reattach all read the pick now.
+  session.confirmedBuildPermissionMode = null
   pickClaudePermissionMode(session, mode)
   const holds = claudePermissionPickHolds(session)
   session.appliedInputOptions.set('buildPermissionMode', mode)
@@ -94,6 +96,7 @@ async function applyPick(
   try {
     if (mode === 'bypassPermissions') {
       await askKeptBypass(session, timeoutMs)
+      recordClaudeBuildMode(session, holds, mode)
       return
     }
     recordClaudeBuildMode(
@@ -202,6 +205,20 @@ export async function applyKeptClaudeModeOwed(
   }
 }
 
+export function keptClaudeRequiresTeamAskReacquire(
+  session: ClaudeSession,
+  mode: AgentChatPermissionChoice
+): boolean {
+  if (mode !== 'ask' || !isAgentFullAccessBlocked()) {
+    return false
+  }
+  const confirmed =
+    session.orderedPermissionMode?.() ??
+    session.reportedOptions?.reportedPermissionMode ??
+    session.firstRootInit?.permissionMode
+  return session.keptModeOwed !== undefined || (confirmed !== 'default' && confirmed !== 'ask')
+}
+
 export function requiresAcquisition(
   sessions: Sessions
 ): NonNullable<Adapter['permissionModeRequiresAcquisition']> {
@@ -218,7 +235,7 @@ export function requiresAcquisition(
         keptClaudeAgentRelay(session.connection)?.ownSettings
       return own ? undefined : true
     }
-    return bypassRefused(session, mode)
+    return keptClaudeRequiresTeamAskReacquire(session, mode) || bypassRefused(session, mode)
   }
 }
 
@@ -251,12 +268,18 @@ const CHOICE_OF_MODE: Readonly<Record<string, AgentChatPermissionChoice>> = {
   bypassPermissions: 'full-access'
 }
 
-/** A kept agent takes picks live, so the mode it runs is its latest applied pick, not its launch. */
+/** The build option also holds queued picks. Only Claude's answer can authorize a worker. */
 export function runningMode(sessions: Sessions): NonNullable<Adapter['runningPermissionMode']> {
   return (sessionId) => {
     const session = keptSession(sessions, sessionId)
-    const applied = session?.appliedInputOptions.get('buildPermissionMode')
-    return applied === undefined ? undefined : CHOICE_OF_MODE[applied]
+    if (!session) {
+      return undefined
+    }
+    const confirmed = session.confirmedBuildPermissionMode
+    if (session.keptModeOwed !== undefined || confirmed === null) {
+      return 'ask'
+    }
+    return confirmed === undefined ? undefined : (CHOICE_OF_MODE[confirmed] ?? 'ask')
   }
 }
 
