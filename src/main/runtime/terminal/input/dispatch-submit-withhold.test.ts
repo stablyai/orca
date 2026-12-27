@@ -42,7 +42,7 @@ it.each([
       getSize: () => ({ cols: 100, rows: 30 })
     })
     const { records } = runtime.parts
-    runtime.registerPty('pty-1', 'wt-1')
+    runtime.parts.registry.registerPty('pty-1', 'wt-1')
     runtime.parts.ingestion.onPtyData('pty-1', COMPOSER, seq)
     records.issuePtyHandle(records.ptysById.get('pty-1')!)
     const [handle] = records.handles.keys()
@@ -75,7 +75,7 @@ it.each([
         enter ? { enteredAt: expect.any(Number) } : { withheldFor: hold }
       )
     } finally {
-      await runtime.onPtyExit('pty-1', 0)
+      await runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   }
 )

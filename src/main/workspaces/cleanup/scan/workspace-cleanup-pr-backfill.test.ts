@@ -142,8 +142,8 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
       repos: [repo]
     }))
     const runtimeStub = {
-      hostPRCache: null,
       parts: {
+        commands: { hostPRCache: null, listHostPRCacheWorktrees },
         overview: {
           getWorktreePs: async () => ({
             truncated: false,
@@ -169,7 +169,6 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
           })
         }
       },
-      listHostPRCacheWorktrees,
       getRepoPRForBranch: vi.fn(async (): Promise<PRSnapshotReply> => {
         // User activates the workspace and starts an agent while PR backfill is in flight.
         activatedDuringBackfill = true
@@ -294,8 +293,8 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
         })
       })
       const runtimeStub = {
-        hostPRCache: null,
         parts: {
+          commands: { hostPRCache: null },
           overview: {
             getWorktreePs: () =>
               Promise.resolve({

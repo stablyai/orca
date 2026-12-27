@@ -1,5 +1,12 @@
-import { expect, it } from 'vitest'
+import { TerminalRunFactsRegister } from '../../terminal/lifecycle/terminal-run-facts'
+import { expect, it, vi } from 'vitest'
+import type {
+  ClaudeManagedAccount,
+  ClaudeRateLimitAccountsState
+} from '#shared/agent-accounts/managed-account-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -10,6 +17,12 @@ import {
 } from '../../terminal/output/tail/terminal-line-ring'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { AutomaticPaneMover, UNSENT_INPUT } from './automatic-pane-move'
+import {
+  createClaudeAutomaticTerminalAdapter,
+  type AutomaticTerminalRuntime
+} from './automatic-terminal-adapters'
+import { ClaudeRunningPaneMoves } from './claude-running-pane-account-move'
+import { makeMockRuntime } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
 
 function makePty(ptyId: string): RuntimePtyWorktreeRecord {
   return {
@@ -184,3 +197,222 @@ it.each([
   })
   expect(held).toEqual(['t1:l1'])
 })
+
+function makeManagedAccount(
+  id: string,
+  email: string,
+  managedAuthPath: string
+): ClaudeManagedAccount {
+  return {
+    id,
+    email,
+    managedAuthPath,
+    authMethod: 'subscription-oauth',
+    createdAt: 0,
+    updatedAt: 0,
+    lastAuthenticatedAt: 0
+  }
+}
+
+it('skips shared Claude viewers in host moves while keeping holder counts, ordinary neighbor moves, and adapter cannotFollow', async () => {
+  const managed: ClaudeManagedAccount[] = [
+    makeManagedAccount('acct-a', 'a@example.test', '/tmp/claude-acct-a'),
+    makeManagedAccount('acct-b', 'b@example.test', '/tmp/claude-acct-b')
+  ]
+  const accts = (id: string): ClaudeRateLimitAccountsState => ({
+    accounts: managed.map((m) => ({
+      id: m.id,
+      email: m.email,
+      authMethod: m.authMethod,
+      createdAt: m.createdAt,
+      updatedAt: m.updatedAt,
+      lastAuthenticatedAt: m.lastAuthenticatedAt,
+      home: m.managedAuthPath
+    })),
+    activeAccountId: id,
+    activeAccountIdsByRuntime: { host: id, wsl: {} }
+  })
+  const key = (n: string) => `tab-1:11111111-1111-4111-8111-1111111111${n}`
+  const run = (specs: [string, string, string, true?][]) => {
+    const entries = specs.map(([ptyId, leaf, id, shared]) => ({
+      ptyId,
+      paneKey: key(leaf),
+      pty: makePty(ptyId),
+      row: {
+        state: 'done',
+        prompt: '',
+        agentType: 'claude',
+        paneKey: key(leaf),
+        connectionId: null,
+        receivedAt: 1,
+        stateStartedAt: 1,
+        ...(shared ? { executionHost: 'shared' as const } : {}),
+        providerSession: {
+          key: 'session_id',
+          id,
+          transcriptPath: `/tmp/claude-acct-a/projects/repo/${id}.jsonl`
+        }
+      } satisfies AgentStatusIpcPayload
+    }))
+    const ptys = new Map(entries.map((e) => [e.ptyId, e.pty]))
+    const restarted: string[] = []
+    let onRestart: (() => void) | undefined
+    const moves = new ClaudeRunningPaneMoves(
+      {
+        ptys,
+        paneKeyOf: (pty) => entries.find((e) => e.ptyId === pty.ptyId)?.paneKey ?? null,
+        statusRowsOf: (k) => entries.filter((e) => e.paneKey === k).map((e) => e.row),
+        savedSessionOf: () => undefined,
+        isAgentTeamsLead: () => false,
+        foregroundName: async () => 'claude',
+        readForeground: async () => true
+      },
+      {
+        refusalBeforeStop: () => null,
+        restart: async (ptyId) => {
+          restarted.push(ptyId)
+          onRestart?.()
+          return { ok: true, ptyId: `${ptyId}-next` }
+        },
+        readUnsentText: async () => false,
+        composerHoldsUnsentText: () => false
+      },
+      {
+        getSettings: () => ({ ...getDefaultSettings('/tmp'), claudeManagedAccounts: managed }),
+        getAccounts: () => accts('acct-b'),
+        tellWindowPaneHeld: () => {}
+      }
+    )
+    const runtime: AutomaticTerminalRuntime = {
+      ptysById: ptys,
+      ptyController: () => null,
+      restartedClaudePanes: moves.restartedPanes,
+      getClaudeSelectionEpoch: () => moves.selectionEpoch,
+      agyTerminalNotes: new Map(),
+      agyPanePlans: async () => undefined,
+      handleByPtyId: new Map(),
+      claudeAgentTeams: { holdsHandle: () => false },
+      accounts: { getClaudeAccountsSnapshot: () => accts('acct-b') },
+      store: () => undefined,
+      isReattachedPty: () => false,
+      getPtyRecordForPaneKey: (k) => entries.find((e) => e.paneKey === k)?.pty,
+      paneOfPty: (pty) => ({
+        paneKey: pty ? (entries.find((e) => e.ptyId === pty.ptyId)?.paneKey ?? null) : null
+      }),
+      listClaudePanes: () => moves.listPanes(),
+      snapshotAgyHostPtys: () => [],
+      claudePaneOf: (r) => moves.paneOf(r),
+      getAgentStatusRowsForPane: (k) => entries.filter((e) => e.paneKey === k).map((e) => e.row),
+      agyTerminalOf: () => null,
+      agyInFront: async () => false,
+      forgetAgyInvocation: () => {}
+    }
+    const adapter = createClaudeAutomaticTerminalAdapter(runtime)
+    return { moves, adapter, restarted, wait: () => new Promise<void>((r) => (onRestart = r)) }
+  }
+  const change = (runningSessions: 'restart' | 'ask') => ({
+    target: { runtime: 'host' as const },
+    before: { state: accts('acct-a'), accountId: 'acct-a' },
+    after: { state: accts('acct-b'), accountId: 'acct-b' },
+    runningSessions
+  })
+
+  const alone = run([['pty-shared', '01', 'shared-job', true]])
+  expect(await alone.moves.move(change('ask'))).toBeUndefined()
+  expect(await alone.moves.move(change('restart'))).toBeUndefined()
+  expect(alone.restarted).toEqual([])
+
+  const mixed = run([
+    ['pty-shared', '01', 'shared-job', true],
+    ['pty-own', '02', 'own-job'],
+    ['pty-dup', '03', 'shared-job']
+  ])
+  const done = mixed.wait()
+  expect(await mixed.moves.move(change('restart'))).toEqual({ restarting: 1, notMoved: 1 })
+  await done
+  expect(mixed.restarted).toEqual(['pty-own'])
+  const [shared, own] = [mixed.adapter.paneForKey!(key('01')), mixed.adapter.paneForKey!(key('02'))]
+  expect([shared?.session?.id, shared?.cannotFollow]).toEqual(['shared-job', true])
+  expect([own?.session?.id, own?.cannotFollow]).toEqual(['own-job', undefined])
+})
+
+it.each([
+  ['member exits', null, 'claude', 'moved'],
+  ['member stays unreadable', null, null, 'foreground_unknown'],
+  ['another program', 'vim', 'claude', 'foreground_other'],
+  ['person types', null, 'claude', UNSENT_INPUT],
+  ['command during first read', 'claude', null, 'busy'],
+  ['command during retry', null, 'claude', 'busy'],
+  ['process replaced', null, 'claude', 'busy'],
+  ['launch replaced during holder check', 'claude', null, 'busy'],
+  ['launch replaced', null, 'claude', 'busy']
+] as const)(
+  'rechecks only inconclusive foreground ownership when %s',
+  async (scenario, first, next, expected) => {
+    const pane = makePane('p1', 't1:l1', 's1')
+    let typed = false
+    const facts = new TerminalRunFactsRegister()
+    let current = pane.pty
+    let sampled = false
+    const controller = {
+      write: () => false,
+      kill: () => false,
+      getForegroundProcess: async () => (sampled ? 'claude' : 'unrecognized'),
+      confirmForegroundProcess: async () => {
+        if (scenario === (sampled ? 'command during retry' : 'command during first read')) {
+          facts.recordInput('p1', 'driving', '\x1asleep 30\r')
+        }
+        if (sampled) {
+          return next
+        }
+        sampled = true
+        typed = scenario === 'person types'
+        if (scenario === 'process replaced') {
+          current = { ...pane.pty, incarnationId: 'new' }
+        }
+        if (scenario === 'launch replaced') {
+          pane.pty.launchToken = 'replacement'
+        }
+        return first
+      }
+    }
+    const runtime = makeMockRuntime(pane.pty, {
+      ptyController: () => controller,
+      claudePaneOf: () => ({ pty: pane.pty, session: pane.session })
+    })
+    const adapter = createClaudeAutomaticTerminalAdapter(runtime)
+    const mover = new AutomaticPaneMover({
+      isSwitchingEnabled: () => true,
+      phaseOf: () => 'done',
+      restartRefusalBeforeStop: () => null,
+      readUnsentText: async () => typed,
+      readTypedInputRevision: (id: string) => facts.readTypedInputRevision(id),
+      restartAgentPaneInPlace: async (_id, _session, stillCurrent, beforeStop) =>
+        (await stillCurrent()) && beforeStop(current)
+          ? { ok: true, ptyId: 'replacement' }
+          : { ok: false, reason: 'busy' }
+    })
+    vi.useFakeTimers()
+    try {
+      const move = mover.movePane(
+        'claude',
+        {
+          ...adapter,
+          hostAccount: () => 'b',
+          paneAccount: () => 'a',
+          panes: async () => [pane]
+        },
+        pane,
+        { deadline: 5000, now: () => 0 }
+      )
+      if (scenario === 'launch replaced during holder check') {
+        pane.pty.launchToken = 'replacement'
+      }
+      await vi.runAllTimersAsync()
+      const result = await move
+      expect(result.moved ? 'moved' : result.reason).toBe(expected)
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+)

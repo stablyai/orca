@@ -96,3 +96,34 @@ describe('prompt ids longer than the cloud takes', () => {
     )
   })
 })
+
+it('lists what each choice means without losing a later question to the size limit', () => {
+  const choices = (meaning: string) =>
+    ['Red shed', 'Blue shed'].map((label, i) => ({ id: `o${i}`, label, description: meaning }))
+  const ask = (source: ExternalConversationLink['source'], ...meanings: string[]) => {
+    const questions = meanings.map((meaning, i) => ({
+      id: `q${i}`,
+      question: `Which shed for garden ${i + 1}?`,
+      multiSelect: false,
+      options: choices(meaning)
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat stub with only the open prompt.
+    const chat = {
+      publishedWork: () => ({
+        actionablePrompts: [{ itemId: 'ask-1', revision: 1, body: { kind: 'question', questions } }]
+      })
+    } as unknown as ConversationChat
+    return pendingChatPrompt(chat, { ...link, source, bot: { kind: 'bot', botId: 'garden' } })
+  }
+  const listed =
+    'Which shed for garden 1?\n\n\u2022 Red shed: Holds the mower.\n\u2022 Blue shed: Holds the mower.'
+  expect(ask('slack', 'Holds the mower.')).toMatchObject({ kind: 'question', question: listed })
+  expect(ask('github', 'Holds the mower.')).toMatchObject({ question: 'Which shed for garden 1?' })
+
+  const long = '\u5de5\u5177 '.repeat(300)
+  const several = ask('slack', long, long, long, long)
+  const text = several?.kind === 'unsupported' ? (several.text ?? '') : ''
+  expect(Buffer.byteLength(text)).toBeLessThanOrEqual(1500)
+  expect(text.match(/\u2022 (?:Red|Blue) shed: \u5de5.*\u2026$/gmu)).toHaveLength(8)
+  expect(text).toContain('4. Which shed for garden 4?')
+})
