@@ -1,44 +1,45 @@
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
-import { RuntimeBrowserHostBindings } from '../browser/installation/runtime-browser-host-bindings'
 
-export abstract class RuntimeEmulatorBinding extends RuntimeBrowserHostBindings {
-  private emulatorBridgeLoader: (() => Promise<EmulatorBridge>) | null = null
-  private emulatorBridgePromise: Promise<EmulatorBridge> | null = null
+/** The host's emulator bridge: installed directly, or loaded on first use. */
+export class RuntimeEmulatorBinding {
+  private bridge: EmulatorBridge | null = null
+  private loader: (() => Promise<EmulatorBridge>) | null = null
+  private loading: Promise<EmulatorBridge> | null = null
 
-  setEmulatorBridge(bridge: EmulatorBridge | null): void {
-    this.emulatorBridge = bridge
-    this.emulatorBridgeLoader = null
-    this.emulatorBridgePromise = null
+  get(): EmulatorBridge | null {
+    return this.bridge
   }
 
-  setEmulatorBridgeLoader(loader: () => Promise<EmulatorBridge>): void {
-    this.emulatorBridgeLoader = loader
-    this.emulatorBridgePromise = null
+  set(bridge: EmulatorBridge | null): void {
+    this.bridge = bridge
+    this.loader = null
+    this.loading = null
   }
 
-  getEmulatorBridge(): EmulatorBridge | null {
-    return this.emulatorBridge
+  setLoader(loader: () => Promise<EmulatorBridge>): void {
+    this.loader = loader
+    this.loading = null
   }
 
-  ensureEmulatorBridge(): Promise<EmulatorBridge | null> {
-    if (this.emulatorBridge) {
-      return Promise.resolve(this.emulatorBridge)
+  ensure(): Promise<EmulatorBridge | null> {
+    if (this.bridge) {
+      return Promise.resolve(this.bridge)
     }
-    const loader = this.emulatorBridgeLoader
+    const loader = this.loader
     if (!loader) {
       return Promise.resolve(null)
     }
-    if (!this.emulatorBridgePromise) {
-      this.emulatorBridgePromise = loader()
+    if (!this.loading) {
+      this.loading = loader()
         .then((bridge) => {
-          this.emulatorBridge = bridge
+          this.bridge = bridge
           return bridge
         })
         .catch((error: unknown) => {
-          this.emulatorBridgePromise = null
+          this.loading = null
           throw error
         })
     }
-    return this.emulatorBridgePromise
+    return this.loading
   }
 }

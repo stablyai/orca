@@ -1,15 +1,25 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { useAppStore } from '@/store/index'
 import { AdvancedPane } from '../advanced/AdvancedPane'
 import { ExperimentalPane } from '../advanced/ExperimentalPane'
 import { PluginsSettingsSection } from '../../plugins/list/PluginsSettingsSection'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
+import {
+  getAdvancedSettingsDescription,
+  getNestedSectionBack,
+  type SettingsRenderContext
+} from './settings-render-context'
 
 const DevToolsPane = import.meta.env.DEV
-  ? lazy(() =>
-      import('../advanced/DevToolsPane').then((module) => ({ default: module.DevToolsPane }))
+  ? lazyWithRetry(
+      () => import('../advanced/DevToolsPane').then((module) => ({ default: module.DevToolsPane })),
+      {
+        reloadKey: 'settings-dev-tools-pane',
+        canRecover: () => useAppStore.getState().activeView === 'settings'
+      }
     )
   : null
 
@@ -18,23 +28,12 @@ export function renderAdvancedSettingsSection(
   t: Translate = translate
 ): React.JSX.Element | null {
   const { model, navigation, view } = context
-  const serverName = getSettingsHostServerName(model, t)
   return model.showDesktopOnlySettings ? (
     <SettingsSection
       id="advanced"
+      back={getNestedSectionBack(context, t)}
       title={t('auto.components.settings.Settings.1c87f8d024', 'Advanced')}
-      description={
-        serverName === null
-          ? t(
-              'auto.components.settings.Settings.499c1cd7f9',
-              'Low-level compatibility settings for troubleshooting.'
-            )
-          : t(
-              'components.settings.advanced.localOnlyNotice',
-              'Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}.',
-              { host: serverName }
-            )
-      }
+      description={getAdvancedSettingsDescription(model, t)}
       searchEntries={navigation.getSectionSearchEntries('advanced')}
     >
       {view.isSectionMounted('advanced') ? (
@@ -52,6 +51,7 @@ export function renderDevSettingsSection(
   return model.showDesktopOnlySettings && import.meta.env.DEV ? (
     <SettingsSection
       id="dev"
+      back={getNestedSectionBack(context, t)}
       title={t('auto.components.settings.Settings.3eac6fb97f', 'Dev tools')}
       description={t(
         'auto.components.settings.Settings.devDescription',
@@ -93,6 +93,7 @@ export function renderExperimentalSettingsSection(
         <ExperimentalPane
           settings={model.settings}
           updateSettings={model.updateSettings}
+          hostScope={model.settingsHostScope}
           hiddenExperimentalUnlocked={model.hiddenExperimentalUnlocked}
           optInOnlyExperimentRows={model.optInOnlyExperimentRows}
         />

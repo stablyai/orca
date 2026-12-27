@@ -17,16 +17,13 @@ import {
   type RelayAntigravityProbeArgs
 } from './relay-antigravity-host-probes'
 import { readHostRepoOverride } from './relay-antigravity-repo-override'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export { RELAY_ANTIGRAVITY_PREFLIGHT_TIMEOUT_MS, type RelayAntigravityCapabilityCache }
 
 type RelayVerifyArgs = RelayAntigravityProbeArgs & {
   method: string
   frame: string
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function parseAgentChoice(value: string | null): CommitMessageAgentChoice | null {
@@ -85,14 +82,14 @@ function parseRelayedGenerationInput(
 }
 
 function rawMentionsAntigravity(value: unknown, depth = 0): boolean {
-  if (depth > 4 || !isRecord(value)) {
+  if (depth > 4 || !isPlainRecord(value)) {
     return false
   }
   if (value.agentId === 'antigravity' || value.defaultTuiAgent === 'antigravity') {
     return true
   }
   for (const nested of Object.values(value)) {
-    if (isRecord(nested) && rawMentionsAntigravity(nested, depth + 1)) {
+    if (isPlainRecord(nested) && rawMentionsAntigravity(nested, depth + 1)) {
       return true
     }
   }
@@ -110,14 +107,14 @@ export function verifyRelayedAntigravityGeneration(
     return Promise.reject(new Error('The relayed request was cancelled.'))
   }
   const parsed: unknown = JSON.parse(args.frame)
-  const rawParams = isRecord(parsed) ? parsed.params : undefined
+  const rawParams = isPlainRecord(parsed) ? parsed.params : undefined
   const budgetMs = Math.min(args.timeoutMs, RELAY_ANTIGRAVITY_PREFLIGHT_TIMEOUT_MS)
   const deadline = Date.now() + budgetMs
   const remainingMs = (): number => Math.max(0, deadline - Date.now())
 
   // Check raw resolved params before full schema parsing so malformed sibling fields cannot bypass the gate.
   const rawResolved =
-    isRecord(rawParams) && isRecord(rawParams.sourceControlAiResolvedParams)
+    isPlainRecord(rawParams) && isPlainRecord(rawParams.sourceControlAiResolvedParams)
       ? rawParams.sourceControlAiResolvedParams
       : undefined
   if (rawResolved !== undefined) {

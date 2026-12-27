@@ -3,8 +3,17 @@ import { Link2, Plus, Webhook } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotConnector } from '../bot-connectors'
+import { cn } from '@/lib/class-names'
+import {
+  BOT_MAX_CONNECTOR_WORKSPACES,
+  botTelegramBots,
+  type Bot
+} from '../../../../../shared/bot-types'
+import type { LocalConnectorHostFailureReason } from '../../../../../shared/connectors/local-connector-host-contract'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import type { BotConnector } from '../connectors/bot-connectors'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
+import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
 import { RemovedGitHubOrgs } from '../github/RemovedGitHubOrgs'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
 import { BotAppLogo, BotAppRow, BotAppRowButton } from './BotAppRow'
@@ -17,7 +26,11 @@ import {
 
 /** A direct app as the dialog lists it, under the name it shows, and whether the bot has it. */
 export type DirectRow = { name: string; added: boolean } & (
-  | { app: Extract<BotDirectApp, { route: 'connector' }>; connector: BotConnector }
+  | {
+      app: Extract<BotDirectApp, { route: 'connector' }>
+      connector: BotConnector
+      startupError?: LocalConnectorHostFailureReason
+    }
   | {
       app: Extract<BotDirectApp, { route: 'mcp' }>
       /** The site or host it was added at, when not the default. */
@@ -109,14 +122,23 @@ export function DirectAppRow({
   row: DirectRow
   onAdd: (row: DirectRow) => void
   /** Another workspace or org for a connector the bot has. */
-  onAnother: (connector: BotConnector['id']) => void
+  onAnother: (connector: BotConnector['id'], options?: ConnectorSetupOptions) => void
   onManage: (row: DirectRow) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const connector = 'connector' in row ? row.connector : null
+  const startupError = 'startupError' in row ? row.startupError : undefined
   // A bot on Slack, Linear or GitHub can join another workspace or org; Google is once per bot.
+  // Telegram stops at the bots a record keeps, as the host refuses another.
+  const full =
+    connector?.id === 'telegram' && botTelegramBots(bot).length >= BOT_MAX_CONNECTOR_WORKSPACES
   const another =
-    row.added && connector && connector.id !== 'google'
+    row.added &&
+    connector &&
+    connector.id !== 'google' &&
+    connector.id !== 'imessage' &&
+    !full &&
+    !startupError
       ? connector.id === 'github'
         ? {
             label: t('bots.connectors.addOrg', 'Add org'),
@@ -127,18 +149,56 @@ export function DirectAppRow({
             aria: t('bots.connectors.addAnotherWorkspace', 'Add another workspace')
           }
       : null
+  const startupTag = startupError ? t('bots.apps.startupFailedTag', 'Failed') : undefined
   return (
     <>
       <BotAppRow
         logo={<BotAppBrandLogo app={'connector' in row ? row.connector : row.app} size="catalog" />}
         added={row.added}
         name={row.name}
-        tag={'tag' in row ? row.tag : undefined}
+        tag={'tag' in row ? row.tag : startupTag}
         line={directAppLine(row.app)}
+        splitAction={row.added && connector?.id === 'github'}
         action={
           row.added ? (
-            <span className="flex min-w-0 max-w-1/2 shrink items-center gap-1">
-              {another && connector ? (
+            <span
+              className={cn(
+                'flex min-w-0 max-w-1/2 shrink items-center gap-1',
+                // Manage keeps its label: Add org truncates, and a narrow row makes room for the 24px arrow.
+                connector?.id === 'github' &&
+                  '@max-[380px]/app-row:max-w-[calc(50%+1.5rem)] @min-[380px]/app-row:*:last:shrink-0'
+              )}
+            >
+              {another && connector?.id === 'github' ? (
+                <ConnectorPageBrowserPicker
+                  bot={bot}
+                  service={connector.label}
+                  label={
+                    <>
+                      <span
+                        title={another.label}
+                        className="hidden @max-[380px]/app-row:inline-flex"
+                      >
+                        <Plus aria-hidden />
+                      </span>
+                      <span
+                        title={another.label}
+                        className="min-w-0 truncate @max-[380px]/app-row:hidden"
+                      >
+                        {another.label}
+                      </span>
+                    </>
+                  }
+                  ariaLabel={another.aria}
+                  size="xs"
+                  className="w-auto min-w-0 shrink @max-[380px]/app-row:shrink-0 @max-[380px]/app-row:[&_.lucide-external-link]:hidden"
+                  choices={connectorBrowserChoices('loopback', {
+                    hostId: bot.hostId,
+                    pairedFallback: true
+                  })}
+                  onChoose={(destination) => onAnother('github', { destination })}
+                />
+              ) : another && connector ? (
                 <AddAnotherButton
                   label={another.label}
                   ariaLabel={another.aria}

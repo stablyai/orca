@@ -1,5 +1,6 @@
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
+import type { AgentJournalBoundedPayload } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   agentJournalItemKey,
@@ -38,6 +39,8 @@ export type KeptCodexTurn = {
   /** Codex's own times (seconds), when it reports them. */
   startedAt?: number | null
   completedAt?: number | null
+  /** Codex's structured turn error when `status === 'failed'`. */
+  error?: unknown
   /** Its commands still running, seeded into the translator under these rows. */
   running?: { itemId: string; identity: AgentJournalItemIdentity }[]
   /** A helper whose saved card already read settled: its end isn't restated (its times stand). */
@@ -61,13 +64,13 @@ export async function seedKeptCodexCommandOutput(
       const key = agentJournalItemKey(identity)
       const output = saved?.has(key) ? saved.get(key) : await keptCommandOutput(journal!, key)
       if (output) {
-        translator.seedRunningOutput(threadId, itemId, output.truncated ? null : output.head)
+        translator.seedRunningOutput(threadId, itemId, output)
       }
     }
   }
 }
 
-type KeptCommandOutput = { head: string; truncated?: boolean } | undefined
+type KeptCommandOutput = AgentJournalBoundedPayload | undefined
 
 async function keptCommandOutput(
   journal: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'> },
@@ -136,11 +139,7 @@ export async function seedCarriedKeptCodexCommands(
     const identity = fromHistory ? (parseAgentJournalItemKey(fromHistory) ?? undefined) : undefined
     translator.seedRunningItems(threadId, turnId, [item], [identity])
     if (body.output) {
-      translator.seedRunningOutput(
-        threadId,
-        itemId,
-        body.output.truncated ? null : body.output.head
-      )
+      translator.seedRunningOutput(threadId, itemId, body.output)
     }
   }
 }
@@ -173,10 +172,18 @@ export function restateKeptCodexBackgroundWork(
       params: { turnId, item }
     })
   spawns.forEach(announce)
-  const restated = new Set<string>()
-  const primaryStartedAt = turns.find(
-    (turn) => turn.threadId === tracker.primaryThreadId
-  )?.startedAt
+  const returned = new Set(
+    turns.flatMap(({ threadId, items }) => items.map(({ id }) => `${threadId}\u0000${id}`))
+  )
+  // Carried commands from turns history didn't return (an earlier turn's) still read running; they
+  // go first so the end of their thread's latest turn backgrounds them.
+  for (const [threadId, itemId] of open) {
+    if (threadId && itemId && !returned.has(`${threadId}\u0000${itemId}`)) {
+      const item = { type: 'commandExecution', id: itemId, status: 'inProgress' }
+      tracker.observe({ method: 'item/started', threadId, params: { item } })
+    }
+  }
+  const primaryTurn = turns.find(({ threadId }) => threadId === tracker.primaryThreadId)
   const endedHere = new Set(ended.map(([threadId, itemId]) => `${threadId}\u0000${itemId}`))
   const carriedHere = new Set(open.map(([threadId, itemId]) => `${threadId}\u0000${itemId}`))
   for (const { threadId, turnId, status, items, completedAt, settledBefore } of turns) {
@@ -191,7 +198,7 @@ export function restateKeptCodexBackgroundWork(
       threadId !== tracker.primaryThreadId &&
       !superseded &&
       !settledBefore &&
-      endedLately(primaryStartedAt, completedAt)
+      endedLately(primaryTurn?.startedAt, completedAt)
     // A helper's older run never takes back a card its newer live run already holds.
     if ((status === 'inProgress' && !superseded) || endedChild) {
       const started = { id: turnId, status: 'inProgress' }
@@ -214,19 +221,11 @@ export function restateKeptCodexBackgroundWork(
       if (item.type === 'commandExecution' && (live || endedDetached || carried)) {
         const running = item.status === 'inProgress' ? item : { ...item, status: 'inProgress' }
         tracker.observe({ method: 'item/started', threadId, params: { turnId, item: running } })
-        restated.add(`${threadId}\u0000${item.id}`)
       }
     }
     // A finished turn's live commands are its background work, as when the turn ended live.
     if (status !== 'inProgress') {
       tracker.observe({ method: 'turn/completed', threadId, params: { turn } })
-    }
-  }
-  // Carried commands from turns history didn't return (an earlier turn's) still read running.
-  for (const [threadId, itemId] of open) {
-    if (threadId && itemId && !restated.has(`${threadId}\u0000${itemId}`)) {
-      const item = { type: 'commandExecution', id: itemId, status: 'inProgress' }
-      tracker.observe({ method: 'item/started', threadId, params: { item } })
     }
   }
   tracker.publishChildWork()
@@ -251,19 +250,28 @@ export function settleKeptCodexHelperTurns(
   primaryThreadId: string,
   turns: readonly KeptCodexTurn[]
 ): void {
-  for (const { threadId, turnId, status, items, completedAt } of turns) {
+  for (const { threadId, turnId, status, items, completedAt, error } of turns) {
     if (threadId === primaryThreadId || status === null || status === 'inProgress') {
       continue
     }
-    const notify = (method: string, params: Record<string, unknown>) =>
-      translator.handle({ type: 'notification', sessionId, threadId, method, params })
+    const event = { type: 'notification', sessionId, threadId, helperSnapshot: true } as const
+    const notify = (method: string, params: unknown) =>
+      translator.handle({ ...event, method, params })
     notify('turn/started', { threadId, turn: { id: turnId, status: 'inProgress' } })
     // A background command still running was seeded as such; its end arrives live.
     for (const item of items.filter((entry) => entry.status !== 'inProgress')) {
       notify('item/completed', { threadId, turnId, item })
     }
     const ended = typeof completedAt === 'number' ? { completedAt } : {}
-    notify('turn/completed', { threadId, turn: { id: turnId, status, items: [], ...ended } })
+    const failed = error != null ? { error } : {}
+    translator.handle({
+      type: 'notification',
+      sessionId,
+      threadId,
+      method: 'turn/completed',
+      ...(typeof completedAt === 'number' ? { observedAt: completedAt * 1000 } : {}),
+      params: { threadId, turn: { id: turnId, status, items: [], ...ended, ...failed } }
+    })
   }
   translator.flush()
 }
@@ -311,6 +319,7 @@ export async function savedRunningCodexRows(
 ): Promise<{
   helpers: string[]
   commands: string[][]
+  running: ReadonlySet<string>
   historyRows: Map<string, AgentJournalItemIdentity>
 }> {
   const helpers = new Set<string>()
@@ -342,7 +351,8 @@ export async function savedRunningCodexRows(
       .filter(([at]) => !live.has(at))
       .map(([, { turnItemKey, identity }]) => [turnItemKey, identity])
   )
-  return { helpers: [...helpers], commands, historyRows }
+  history.forEach(([at]) => live.add(at))
+  return { helpers: [...helpers], commands, historyRows, running: live }
 }
 
 /** The saved running commands still open: on a thread Codex just read (an older row it can't

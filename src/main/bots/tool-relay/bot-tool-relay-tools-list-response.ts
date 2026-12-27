@@ -14,7 +14,7 @@ import {
   findNextSseEventEnd,
   INITIAL_CHUNKED_RESERVE_BYTES,
   MAX_NORMALIZED_BODY_BYTES,
-  mayContainArrayType,
+  mayNeedSchemaNormalization,
   OUTPUT_EXPANSION_FACTOR,
   OVERSIZED_SAMPLE_BYTES,
   readNextChunk,
@@ -64,7 +64,7 @@ async function normalizeSseEventAsync(
     return rawEvent
   }
   const matched = takeMatchedResponseIds(parsed, remainingIds)
-  if (matched.size === 0 || !mayContainArrayType(rawEvent)) {
+  if (matched.size === 0 || !mayNeedSchemaNormalization(rawEvent)) {
     return rawEvent
   }
   const normalized = await normalizeMcpToolsListMessageAsync(parsed, matched, signal)
@@ -124,7 +124,7 @@ async function streamNormalizedJsonResponse(
       const raw = chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, size)
       chunks.length = 0
       let payload = raw
-      if (mayContainArrayType(raw)) {
+      if (mayNeedSchemaNormalization(raw)) {
         try {
           const parsed: unknown = JSON.parse(raw.toString('utf8'))
           const normalized = await normalizeMcpToolsListMessageAsync(parsed, ids, signal)
@@ -274,14 +274,14 @@ export async function streamRelayUpstreamResponse(
   res: ServerResponse,
   upstream: Response,
   body: Buffer | undefined,
-  normalizeArrayItems: boolean,
+  normalizeForAntigravity: boolean,
   signal: AbortSignal
 ): Promise<void> {
   const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase()
   const isJson = contentType.includes('application/json')
   const isSse = contentType.includes('text/event-stream')
   if (
-    !normalizeArrayItems ||
+    !normalizeForAntigravity ||
     req.method !== 'POST' ||
     !upstream.ok ||
     upstream.status === 204 ||

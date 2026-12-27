@@ -1,4 +1,5 @@
 import type { RuntimeTerminalUnavailableReason } from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   parseIncompatibleArchitecture,
   parseMissingSharedLibrary,
@@ -55,5 +56,5 @@ export function classifyNodePtyLoaderMessage(message: string): NodePtyLoadCause 
 export function firstErrorLine(text: string): string {
   const lines = text.split('\n').filter((candidate) => candidate.trim().length > 0)
   const errorLine = lines.find((candidate) => /^[A-Za-z]*(Error|Exception):/.test(candidate.trim()))
-  return (errorLine ?? lines[0] ?? text).trim().slice(0, 400)
+  return sliceAtCodeUnitLimit((errorLine ?? lines[0] ?? text).trim(), 400)
 }

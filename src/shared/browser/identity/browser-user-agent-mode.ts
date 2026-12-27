@@ -9,7 +9,6 @@ export type BrowserIdentityModeSnapshot =
       appliedMode: BrowserUserAgentMode
       configuredMode: BrowserUserAgentMode
       explicitSelection: boolean
-      migrationNoticePending: boolean
       restartRequired: boolean
     }
   | {
@@ -17,13 +16,11 @@ export type BrowserIdentityModeSnapshot =
       appliedMode: typeof DEFAULT_BROWSER_USER_AGENT_MODE
       configuredMode: null
       explicitSelection: null
-      migrationNoticePending: null
       restartRequired: false
     }
 
 export type BrowserIdentityModeStatus = {
   identity: BrowserIdentityModeSnapshot
-  migrationNotice: { degraded: boolean } | null
 }
 
 export type BrowserIdentityModeSetResult =

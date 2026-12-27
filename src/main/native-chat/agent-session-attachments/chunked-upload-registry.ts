@@ -8,6 +8,7 @@ type RegistryEntry<T> = {
   working: boolean
   /** Aborted mid-I/O: gone to callers, but it keeps its slot until the I/O settles. */
   retired: boolean
+  replacement?: { resume: () => void; cancel: (reason: Error) => void }
 }
 
 export type ChunkedUploadRegistryOptions<T> = {
@@ -30,24 +31,25 @@ export class ChunkedUploadRegistry<T> {
     return this.entries.size
   }
 
-  create(build: (uploadId: string) => T): string {
+  /** Staging starts I/O immediately. The first idle period begins when it settles. */
+  createWorking(build: (uploadId: string) => T): { uploadId: string; upload: T } {
     this.pruneExpired()
     if (this.entries.size >= this.options.maxConcurrent) {
       throw new Error(this.options.tooManyMessage)
     }
     const uploadId = randomUUID()
+    const upload = build(uploadId)
     this.entries.set(uploadId, {
-      value: build(uploadId),
-      expiresAt: Date.now() + this.options.ttlMs,
-      ttlTimer: this.scheduleExpiry(uploadId),
-      working: false,
+      value: upload,
+      expiresAt: Number.POSITIVE_INFINITY,
+      ttlTimer: undefined,
+      working: true,
       retired: false
     })
-    return uploadId
+    return { uploadId, upload }
   }
 
   require(uploadId: string): T {
-    this.pruneExpired()
     const value = this.peek(uploadId)
     if (value === undefined) {
       throw new Error(this.options.notFoundMessage)
@@ -64,6 +66,26 @@ export class ChunkedUploadRegistry<T> {
   /** Includes a retired entry with live I/O, so nothing removes what it may still write. */
   has(uploadId: string): boolean {
     return this.entries.has(uploadId)
+  }
+
+  /** A reconnect can replace an interrupted upload, even one already aborted mid-write. */
+  retireMatching(matches: (upload: T) => boolean): Promise<void> | undefined {
+    for (const [id, entry] of this.entries) {
+      if (!matches(entry.value)) {
+        continue
+      }
+      if (!entry.working) {
+        this.expire(id)
+        return undefined
+      }
+      // The reconnect itself may have lost its connection. Only the last caller needs a slot.
+      entry.replacement?.cancel(new Error(this.options.notFoundMessage))
+      entry.retired = true
+      return new Promise<void>((resume, cancel) => {
+        entry.replacement = { resume, cancel }
+      })
+    }
+    return undefined
   }
 
   isWorking(uploadId: string): boolean {
@@ -125,6 +147,7 @@ export class ChunkedUploadRegistry<T> {
     }
     clearTimeout(entry.ttlTimer)
     this.entries.delete(uploadId)
+    entry.replacement?.resume()
     return entry.value
   }
 

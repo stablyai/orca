@@ -11,10 +11,14 @@ import {
   type ProfileStateRecoveryRequest,
   type ProfileStateRecoveryResponse
 } from '../../../shared/orca-profiles/profile-state-recovery-command'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { hasAppEnvironment, setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { ElectronAppEnvironment } from '../../host/electron-app-environment'
 import { prepareEarlyMainUiLanguage, translateMain } from '../../i18n/main-i18n'
 import { acquireProfileStateMaintenance } from '../../persistence/profile-state/access/profile-state-access'
 import { rollbackProfileState } from '../../persistence/profile-state/recovery/profile-state-recovery-command'
 import { applyBackgroundActivationPolicy } from '../../window/activation/foreground-activation-policy'
+import { relaunchWithoutNoNewPrivs } from '../quit/relaunch-without-no-new-privs'
 import { acquireSingleInstanceLock } from './single-instance-lock'
 
 /** The process owning both locks performs recovery before Electron can initialize a runtime. */
@@ -65,11 +69,14 @@ function runDesktopRecovery(argv: readonly string[]): void {
       : runRecoveryRequest(argv[index + 1])
   if (response.ok) {
     // Why relaunch: ordinary startup must run in a process that never held maintenance.
-    app.relaunch({ args: stripRecoveryArgs(argv.slice(1)) })
+    relaunchWithoutNoNewPrivs({ args: stripRecoveryArgs(argv.slice(1)) })
     app.exit(0)
     return
   }
   console.error(`[profile-state] Desktop recovery failed: ${response.message}`)
+  if (!hasAppEnvironment()) {
+    setAppEnvironment(new ElectronAppEnvironment())
+  }
   void app
     .whenReady()
     .then(prepareEarlyMainUiLanguage)
@@ -138,7 +145,7 @@ function runRecoveryRequest(payload: string | undefined): ProfileStateRecoveryRe
     return {
       ok: false,
       code: isProfileStateRecoveryCommandError(error) ? error.code : 'runtime_error',
-      message: error instanceof Error ? error.message : String(error)
+      message: errorMessage(error)
     }
   }
 }

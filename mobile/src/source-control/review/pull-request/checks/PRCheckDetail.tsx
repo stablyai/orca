@@ -10,7 +10,7 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 export type DetailEntry =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'loaded'; details: PRCheckRunDetails | null }
+  | { status: 'loaded'; details: PRCheckRunDetails | null; transient?: true }
 
 // Match desktop check conclusion/summary/annotations/failed jobs; keep output muted and scrollable to bound sidebar layout.
 export function PRCheckDetailView({ entry }: { entry: DetailEntry | undefined }) {

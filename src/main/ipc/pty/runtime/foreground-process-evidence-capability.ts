@@ -1,4 +1,4 @@
-import { getProvider, registeredPtyProviders } from '../provider/registry'
+import { getProvider, registeredPtyProviders } from '../../../providers/pty/registry'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId

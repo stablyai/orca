@@ -1,7 +1,8 @@
 import type React from 'react'
+import { contrastRatio, over, type Rgba } from '../../../../../shared/color/rgba-contrast'
 
 export function colorHex(color: string): string {
-  if (!color) {
+  if (typeof color !== 'string' || !color) {
     return 'inherit'
   }
   if (color.startsWith('#')) {
@@ -51,7 +52,7 @@ export function labelChipColors(color: string): ChipColors {
     fgDark: '#e6edf3',
     border: 'rgba(125,125,125,0.36)'
   }
-  if (!color) {
+  if (typeof color !== 'string' || !color) {
     return fallback
   }
   const hex = color.startsWith('#') ? color.slice(1) : color
@@ -61,13 +62,58 @@ export function labelChipColors(color: string): ChipColors {
   const r = Number.parseInt(hex.slice(0, 2), 16)
   const g = Number.parseInt(hex.slice(2, 4), 16)
   const b = Number.parseInt(hex.slice(4, 6), 16)
-  const [h, s] = rgbToHsl(r, g, b)
+  const [h, s, l] = rgbToHsl(r, g, b)
+  // Keep achromatic/near-neutral labels (e.g. #ffffff, #ededed, #000000) legible instead of shifting to red or vanishing.
+  const isNeutral = s < 0.05
+  if (isNeutral && (l > 0.85 || l < 0.15)) {
+    return fallback
+  }
+  const fgLightSat = isNeutral ? s : Math.max(s, 0.45)
+  const fgDarkSat = isNeutral ? s : Math.max(s, 0.5)
+  const tint: Rgba = [r, g, b, 0.18]
   return {
     bg: `rgba(${r}, ${g}, ${b}, 0.18)`,
     border: `rgba(${r}, ${g}, ${b}, 0.3)`,
-    fgLight: hslToCss(h, Math.max(s, 0.45), 0.32),
-    fgDark: hslToCss(h, Math.max(s, 0.5), 0.85)
+    fgLight: hslToCss(h, fgLightSat, foregroundLightness(h, fgLightSat, tint, true)),
+    fgDark: hslToCss(h, fgDarkSat, foregroundLightness(h, fgDarkSat, tint, false))
   }
+}
+
+function hslToRgb(h: number, s: number, l: number): Rgba {
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
+  const m = l - c / 2
+  let rn = 0
+  let gn = 0
+  let bn = 0
+  if (h < 60) {
+    ;[rn, gn, bn] = [c, x, 0]
+  } else if (h < 120) {
+    ;[rn, gn, bn] = [x, c, 0]
+  } else if (h < 180) {
+    ;[rn, gn, bn] = [0, c, x]
+  } else if (h < 240) {
+    ;[rn, gn, bn] = [0, x, c]
+  } else if (h < 300) {
+    ;[rn, gn, bn] = [x, 0, c]
+  } else {
+    ;[rn, gn, bn] = [c, 0, x]
+  }
+  return [Math.round((rn + m) * 255), Math.round((gn + m) * 255), Math.round((bn + m) * 255), 1]
+}
+
+// The accent hover surface is the lowest-contrast parent in each scheme.
+function foregroundLightness(h: number, s: number, tint: Rgba, light: boolean): number {
+  const surface = light ? 245 : 64
+  const bg = over(tint, [surface, surface, surface, 1])
+  const cssHue = Number(h.toFixed(0)) % 360
+  const cssSat = Number((s * 100).toFixed(0)) / 100
+  for (let percent = light ? 32 : 85; percent > 0 && percent < 100; percent += light ? -2 : 2) {
+    if (contrastRatio(hslToRgb(cssHue, cssSat, percent / 100), bg) >= 4.6) {
+      return percent / 100
+    }
+  }
+  return light ? 0 : 1
 }
 
 function rgbToHsl(r: number, g: number, b: number): [number, number, number] {

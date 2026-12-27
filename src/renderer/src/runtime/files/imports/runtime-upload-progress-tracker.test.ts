@@ -35,7 +35,7 @@ describe('createRuntimeUploadProgressTracker', () => {
     tracker.beginFile(0)
     tracker.reportFileProgress(50, 0)
     tracker.reportFileProgress(100, 0)
-    tracker.completeFile(100)
+    tracker.completeFile(100, 0)
     tracker.beginFile(1)
     tracker.reportFileProgress(75, 1)
 
@@ -49,7 +49,7 @@ describe('createRuntimeUploadProgressTracker', () => {
     tracker.beginFile(0)
     tracker.reportFileProgress(10, 0)
     // completeFile does not re-emit: the figure has not moved.
-    tracker.completeFile(10)
+    tracker.completeFile(10, 0)
     tracker.beginFile(1)
     tracker.reportFileProgress(20, 1)
 
@@ -63,7 +63,7 @@ describe('createRuntimeUploadProgressTracker', () => {
     tracker.beginFile(0)
     tracker.reportFileProgress(40, 0)
     tracker.reportFileProgress(40, 0)
-    tracker.completeFile(40)
+    tracker.completeFile(40, 0)
 
     expect(seen).toEqual([40])
   })
@@ -85,10 +85,25 @@ describe('createRuntimeUploadProgressTracker', () => {
     for (const [sequence, size] of [10, 10, 10].entries()) {
       tracker.beginFile(sequence)
       tracker.reportFileProgress(size, sequence)
-      tracker.completeFile(size)
+      tracker.completeFile(size, sequence)
     }
 
     expect(seen).toEqual([10, 20, 30])
+  })
+
+  it('adds up files that upload side by side', () => {
+    const seen: number[] = []
+    const tracker = createRuntimeUploadProgressTracker(100, (p) => seen.push(p.sentBytes))
+
+    tracker.beginFile(0)
+    tracker.beginFile(1)
+    tracker.reportFileProgress(20, 0)
+    tracker.reportFileProgress(30, 1)
+    tracker.completeFile(60, 1)
+    tracker.reportFileProgress(40, 0)
+    tracker.completeFile(40, 0)
+
+    expect(seen).toEqual([20, 50, 80, 100])
   })
 
   it('ignores a progress event that lands after the file completed', () => {
@@ -97,7 +112,7 @@ describe('createRuntimeUploadProgressTracker', () => {
 
     tracker.beginFile(0)
     tracker.reportFileProgress(40, 0)
-    tracker.completeFile(40)
+    tracker.completeFile(40, 0)
     // Electron does not order webContents.send against the invoke reply, so the
     // last chunk's event can arrive here; counting it would double the file.
     tracker.reportFileProgress(40, 0)
@@ -111,7 +126,7 @@ describe('createRuntimeUploadProgressTracker', () => {
 
     tracker.beginFile(0)
     tracker.reportFileProgress(40, 0)
-    tracker.completeFile(40)
+    tracker.completeFile(40, 0)
     tracker.beginFile(1)
     // File 0's last event, delivered after file 1 opened the gate.
     tracker.reportFileProgress(40, 0)

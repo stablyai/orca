@@ -122,6 +122,18 @@ That means:
 - creating a workspace on a remote host does not pull other connected desktops to it;
 - projects you delete on the server disappear from every paired client's sidebar (no permanent ghost rows).
 
+### Run a bot on the server
+
+A paired server can host a bot. The bot's folder, memory and agent stay on the server, so it keeps working while your laptop sleeps.
+
+1. In the sidebar's **Bots** section, select **+**, then **New bot**.
+1. Under **Host**, pick the server. Under **Agent**, pick an agent that is signed in there.
+1. Name the bot and select **Create**.
+
+If the server is listed as unavailable, select **Reconnect** when Orca can't reach it, or **Update** when its Orca is too old to run bots.
+
+An SSH host can host a bot too, once Orca has set up its [managed server](/docs/ssh#managed-orca-server) there. Until then the host shows **Needs Orca server** and can't be picked.
+
 ## Access and security
 
 Orca creates a separate, revocable token for each paired client. On the server, open **Settings → Remote Orca Servers → Share this computer** to see them under **Active links**.
@@ -217,7 +229,7 @@ sudo tar -xzf "orca-server-linux-$arch.tar.gz" -C /opt/orca-server --strip-compo
 
 To pin a release, replace `latest/download` with `download/v<version>`, and keep that release's checksum in your script rather than downloading it next to the archive. The server needs glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later).
 
-`orca-ide serve` takes the same flags as above, including `--supervise` under a service manager and `--recipe-json`. To update, stop the server, replace `/opt/orca-server` with a newer release, and start it again; paired clients cannot update it for you. For `orca-ide serve service install`, pass `--command /opt/orca-server/bin/orca-ide` or put `/opt/orca-server/bin` on `PATH`. A server-only install has no browser panes, dictation or paired web client, because those come with the desktop app.
+`orca-ide serve` takes the same flags as above, including `--supervise` under a service manager and `--recipe-json`. Paired desktops (and phones connected through a paired desktop) can update a Linux x64 server installed from the Node server tarball, the AppImage or a `.deb`/`.rpm` package and run with `--supervise` (for example via `orca-ide serve service install`) when its data directory is writable; servers without `--supervise`, Bun packages and arm64 installs still update by hand. Servers on an older build need one manual upgrade first: stop the server, replace `/opt/orca-server` (or upgrade the package or AppImage) with a newer release, and start it again, after which paired clients can update it. After a remote update, the server runs from a copy under its data directory rather than `/opt/orca-server` or the package; replacing either later with a newer release boots that newer release and keeps remote updates working, while an older or equal one is ignored (logged at startup), provided it is a release that can update remotely. A package server keeps using the installed package for browser panes and dictation. If a new version fails its startup check, the server goes back to the previous version on its own; if an updated server later crashes repeatedly (6 failures in 15 minutes), the supervisor stops restarting it and it stays stopped until someone logs in to that machine and starts it (for example with `orca-ide serve service install`, or `orca-ide serve --supervise --force` outside a service). For `orca-ide serve service install`, pass `--command /opt/orca-server/bin/orca-ide` or put `/opt/orca-server/bin` on `PATH`. A server-only install has no browser panes, dictation or paired web client, because those come with the desktop app.
 
 ### `orca serve` as a service
 
@@ -282,6 +294,8 @@ orca serve --pairing-address 100.64.1.20 --mobile-pairing
 orca-ide serve --pairing-address 100.64.1.20 --mobile-pairing
 ```
 
+Without `--pairing-address`, the QR code uses this machine's LAN or Tailscale address, the same one `orca pair --mobile` picks. Pass `--pairing-address` to choose another, such as a reverse proxy URL.
+
 Keep the phone on the same tailnet, open Orca Mobile, choose **Pair**, and scan the terminal QR code or paste the printed link.
 
 ### Pair without restarting the server
@@ -295,7 +309,9 @@ orca pair --address 100.64.1.20            # access link for another Orca
 orca-ide pair --mobile --address 100.64.1.20
 ```
 
-It works the same against the desktop app, a foreground `orca serve`, or `orca serve service install`. Only the machine's own user can run it; paired clients and phones cannot create pairings.
+It works the same against the desktop app, a foreground `orca serve`, or `orca serve service install`. Only the machine's own user can run it.
+
+A browser paired with the server can show the phone QR code itself: turn on **Orca Mobile** in the rail's **Customize** menu and open it. When the server listens on the network, QR codes requested by a paired browser or desktop use the server's `--pairing-address`. If it is unset or a loopback address, the server uses its bound address or selects a LAN or Tailscale address. For a one-off override, run `orca pair --mobile --address` on the server.
 
 A server bound to loopback, such as one Orca manages over SSH or `--bind 127.0.0.1`, stays on loopback. Pair a phone with it through Orca Relay: sign the server in with `orca auth login`, then run `orca pair --mobile --relay`. Or pass `--address` for a tunnel that forwards to it.
 
@@ -328,6 +344,23 @@ If the other machine is a computer you already use with the Orca desktop app, su
 See [Ways to run Orca](/docs/ways-to-run) for the full comparison.
 
 ## Troubleshooting
+
+### The server cannot start on a network home directory
+
+Some network filesystems cannot create Unix sockets (`listen ENOTSUP`) or map SQLite shared memory (`SQLITE_IOERR_SHMMAP`). If you see either error at startup, choose a private directory you own on the server's persistent local disk.
+
+If you [installed a service](#orca-serve-as-a-service), it keeps the profile selected at install time. Before changing the path, note your install options and save any custom settings you added to the service unit (such as `ORCA_TERMINAL_MEMORY_MAX`, `ORCA_TERMINAL_MEMORY_SWAP_MAX`, or `ORCA_SERVE_GPU`), because `uninstall` deletes the old unit file and `install` does not copy manual unit edits. Then run `orca-ide serve service uninstall` with the old profile selected; changing the path first would target a different service.
+
+On Linux, substitute your local directory below. For a service, replace the second line with `orca-ide serve service install` and the same options you used before, then reapply your saved unit customizations to the new unit, run `systemctl --user daemon-reload`, and restart the service. [Terminal memory limits](#limit-terminal-memory-on-a-linux-server) apply after the terminal host process restarts too.
+
+```bash
+export ORCA_USER_DATA_PATH=/path/to/local/orca-profile
+orca-ide serve
+```
+
+Use the same setting for subsequent starts and other CLI commands for that profile. An empty directory starts a fresh profile. Your existing settings and pairings stay in the original directory.
+
+If you launch `orcad` directly, set `ORCA_USER_DATA` instead. The CLI's `--data-root` option only selects the directory to check with `--reclaim-stale-lock`.
 
 ### The Tailscale address is not listed
 

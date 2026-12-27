@@ -19,12 +19,18 @@ import {
   resolveMergeBase,
   resolveRefOid
 } from './compare-ref-oids'
+import {
+  isLocalBranchRef,
+  readLocalCompareBase,
+  resolveLocalCompareBaseOid,
+  type LocalCompareBase
+} from './local-compare-base'
 
 const BRANCH_COMPARE_FAILED_MESSAGE = 'Failed to load branch compare'
 
-// `rev-parse --verify --quiet` exits 1 only for a missing ref; git's own failures exit 128.
+// `rev-parse --verify --quiet` and `merge-base` exit 1 when absent; git's own failures exit 128.
 // Stderr is ignored because WSL login-shell wrappers can add noise to it.
-function isMissingRefExit(error: unknown): boolean {
+function isGitExitOne(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 1
 }
 
@@ -45,28 +51,41 @@ export async function getBranchCompare(
 
   // Never rejects; read alongside ref resolution so cache hits add no latency.
   const pairScopePromise = readCommitPairScope(worktreePath, options)
-  // Reuse peeled commit OIDs only for branch refs; remote-tracking refs may hold annotated tags.
-  const reusableProbedOidByRef = new Map<string, string>()
-  const { compareRef, headOidResult, baseOidResult } = await readBranchCompareHead({
-    readCompareRef: () => resolveCompareRef(worktreePath, options),
-    resolveBaseRef: () =>
-      // Short remote names can collide with local branches; resolve the qualified ref.
-      resolveWorktreeAddBaseRef(baseRef, async (qualifiedRef) => {
-        const oid = await resolveWorktreeBaseCommitOid(worktreePath, qualifiedRef, options)
-        if (oid !== null && qualifiedRef.startsWith('refs/heads/')) {
-          reusableProbedOidByRef.set(qualifiedRef, oid)
+  let localBase: LocalCompareBase | null = null
+  const { compareRef, resolvedBaseRef, headOidResult, baseOidResult } = await readBranchCompareHead(
+    {
+      readCompareRef: () => resolveCompareRef(worktreePath, options),
+      resolveBaseRef: () =>
+        // Short remote names can collide with local branches; resolve the qualified ref.
+        resolveWorktreeAddBaseRef(baseRef, async (qualifiedRef) => {
+          if (!isLocalBranchRef(qualifiedRef)) {
+            return (
+              (await resolveWorktreeBaseCommitOid(worktreePath, qualifiedRef, options)) !== null
+            )
+          }
+          localBase = await readLocalCompareBase(
+            worktreePath,
+            qualifiedRef,
+            pairScopePromise,
+            options
+          )
+          return localBase !== null
+        }),
+      readHeadOid: () => resolveRefOid(worktreePath, 'HEAD', options),
+      readBaseOid: async (ref) => {
+        if (isLocalBranchRef(ref)) {
+          localBase ??= await readLocalCompareBase(worktreePath, ref, pairScopePromise, options)
         }
-        return oid !== null
-      }),
-    readHeadOid: () => resolveRefOid(worktreePath, 'HEAD', options),
-    readBaseOid: (ref) => {
-      const reusableOid = reusableProbedOidByRef.get(ref)
-      return reusableOid === undefined
-        ? resolveRefOid(worktreePath, ref, options)
-        : Promise.resolve(reusableOid)
+        return localBase
+          ? resolveLocalCompareBaseOid(worktreePath, localBase, pairScopePromise, options)
+          : resolveRefOid(worktreePath, ref, options)
+      }
     }
-  })
+  )
   summary.compareRef = compareRef
+  if (baseOidResult.ok) {
+    summary.resolvedBaseRef = resolvedBaseRef
+  }
 
   let headOid = ''
   let baseOid = ''
@@ -74,7 +93,7 @@ export async function getBranchCompare(
     headOid = headOidResult.oid
     summary.headOid = headOid
   } else {
-    if (!isMissingRefExit(headOidResult.error)) {
+    if (!isGitExitOne(headOidResult.error)) {
       summary.status = 'error'
       summary.errorMessage =
         headOidResult.error instanceof Error
@@ -121,7 +140,12 @@ export async function getBranchCompare(
       () => resolveMergeBase(worktreePath, baseOid, headOid, options)
     )
     summary.mergeBase = mergeBase
-  } catch {
+  } catch (error) {
+    if (!isGitExitOne(error)) {
+      summary.status = 'error'
+      summary.errorMessage = error instanceof Error ? error.message : BRANCH_COMPARE_FAILED_MESSAGE
+      return { summary, entries: [] }
+    }
     summary.status = 'no-merge-base'
     summary.errorMessage = `This branch and ${baseRef} do not share a merge base, so compare-to-base is unavailable.`
     return { summary, entries: [] }

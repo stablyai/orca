@@ -18,7 +18,8 @@ const rowHashesByServer = new Map<string, WorktreeCatalogRowHashes>()
 function serverRowHashes(hostId: string): WorktreeCatalogRowHashes {
   let rowHashes = rowHashesByServer.get(hostId)
   if (!rowHashes) {
-    rowHashes = new WorktreeCatalogRowHashes()
+    // Relayed rows are never mutated once cached, so a row the desktop hands back as the same object is unchanged.
+    rowHashes = new WorktreeCatalogRowHashes({ trustRowIdentity: true })
     rowHashesByServer.set(hostId, rowHashes)
   }
   return rowHashes
@@ -45,6 +46,8 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
     name: MOBILE_RELAY_HOSTS_LIST_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    // Only the desktop knows its configured servers and the workspace lists it last fetched from them.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: null,
     handler: async (_params, ctx) =>
       (await ctx.mobileRelayHosts?.list(capablePhone(ctx, 'relay-host-list'))) ?? { hosts: [] }
@@ -53,13 +56,18 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
     name: MOBILE_RELAY_HOST_WORKTREES_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: MobileRelayHostWorktreesParamsSchema,
     handler: async (params, ctx) => {
       const reader = capablePhone(ctx, `relay-host-rows:${params.hostId}`)
       // Why: like worktree.ps, snapshot pollers get coarse activity so server terminal output does not move the id every poll.
       const snapshotPoll = params.afterSnapshotId !== undefined || params.acceptRowDelta === true
-      const result = (await (snapshotPoll
-        ? ctx.mobileRelayHosts?.worktrees(params.hostId, reader, { coarseActivity: true })
+      const options = {
+        ...(snapshotPoll ? { coarseActivity: true as const } : {}),
+        ...(params.retryTooLarge ? { retryTooLarge: true as const } : {})
+      }
+      const result = (await (snapshotPoll || params.retryTooLarge
+        ? ctx.mobileRelayHosts?.worktrees(params.hostId, reader, options)
         : ctx.mobileRelayHosts?.worktrees(params.hostId, reader))) ?? { worktrees: null }
       // Why: a server without rows yet gets the plain reply.
       if (!result.worktrees) {
@@ -69,17 +77,20 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
       if (!snapshotPoll) {
         return result
       }
-      return resolveWorktreeCatalogSnapshot(
-        { worktrees: result.worktrees },
+      const snapshot = resolveWorktreeCatalogSnapshot(
+        { ...result, worktrees: result.worktrees },
         params,
         serverRowHashes(params.hostId)
       )
+      // Preserve tooLarge across full, delta, and unchanged replies when asleep fallback rows are present.
+      return result.tooLarge ? { ...snapshot, tooLarge: true as const } : snapshot
     }
   }),
   defineMethod({
     name: MOBILE_RELAY_HOSTS_UNWATCH_ROWS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: null,
     handler: async (_params, ctx) => {
       if (ctx.connectionId) {

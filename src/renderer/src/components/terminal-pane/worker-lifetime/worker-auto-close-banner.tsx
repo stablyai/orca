@@ -20,15 +20,22 @@ export function workerAutoCloseBannerProps(
   if (!state || state.kept) {
     return null
   }
+  const minutes = Math.round(WORKER_AUTO_CLOSE_GRACE_MS / 60_000)
   const countdown =
     state.closesAt === null ? null : formatWorkerAutoCloseCountdown(state.closesAt, nowMs)
-  const title = state.boundTo ? (
-    <BoundWorkerTitle boundTo={state.boundTo} countdown={countdown} environmentId={environmentId} />
+  const boundTo = state.boundTo
+  const title = boundTo ? (
+    <BoundWorkerTitle
+      key="bound-worker"
+      boundTo={boundTo}
+      countdown={countdown}
+      environmentId={environmentId}
+    />
   ) : countdown === null ? (
     t(
       'components.orchestration.workerAutoClose.bannerRunning',
       'Closes {{minutes}} min after finishing',
-      { minutes: Math.round(WORKER_AUTO_CLOSE_GRACE_MS / 60_000) }
+      { minutes }
     )
   ) : (
     t(
@@ -37,6 +44,26 @@ export function workerAutoCloseBannerProps(
       { countdown }
     )
   )
+  const narrowTitles =
+    countdown === null
+      ? undefined
+      : boundTo
+        ? [
+            <BoundWorkerTitle
+              key="bound-worker"
+              boundTo={boundTo}
+              countdown={countdown}
+              environmentId={environmentId}
+              density="compact"
+            />
+          ]
+        : [
+            t(
+              'components.orchestration.workerAutoClose.bannerFinishedShort',
+              'Closes in {{countdown}}',
+              { countdown }
+            )
+          ]
   return {
     // Why empty while running: one live node that mounts empty is announced reliably when finishing
     // fills it; a pre-filled or re-mounted region may be skipped. The ticking countdown stays outside it.
@@ -48,11 +75,16 @@ export function workerAutoCloseBannerProps(
             'Worker finished · closes soon'
           ),
     tone: 'quiet',
+    // Why only unbound: a bound terminal is not a worker; its title already names the worker it closes with.
+    badge: state.boundTo
+      ? undefined
+      : t('components.orchestration.workerAutoClose.badge', 'Worker'),
+    badgeTooltip: t(
+      'components.orchestration.workerAutoClose.badgeTooltip',
+      'Orchestration worker'
+    ),
     title,
-    progress:
-      state.closesAt === null
-        ? undefined
-        : (Date.parse(state.closesAt) - nowMs) / WORKER_AUTO_CLOSE_GRACE_MS,
+    narrowTitles,
     actionPlacement: 'start',
     primaryAction: (
       // Why ghost, not ghost-muted: beside the muted title it must read as the action; a terminal pane recolours it to its surface.

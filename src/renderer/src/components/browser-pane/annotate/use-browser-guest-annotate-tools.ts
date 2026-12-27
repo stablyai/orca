@@ -11,8 +11,9 @@ import {
   type SetStateAction
 } from 'react'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { syncGuestAnnotationViewportBridge } from './viewport/guest-annotation-viewport-bridge'
 import { consumeBrowserAnnotationViewportMessage } from './viewport/browser-annotation-viewport-message'
 import { useBrowserPageAnnotationSend } from './delivery/use-browser-page-annotation-send'
@@ -103,8 +104,8 @@ export function useBrowserGuestAnnotateTools({
   const [browserOverlayViewport, setBrowserOverlayViewport] = useState<BrowserOverlayViewport>(
     INITIAL_BROWSER_OVERLAY_VIEWPORT
   )
-  const grabElementShortcut = useShortcutLabel('browser.grabElement')
-  const annotateElementShortcut = useShortcutLabel('browser.annotateElement')
+  const grabElementShortcut = useOptionalShortcutLabel('browser.grabElement')
+  const annotateElementShortcut = useOptionalShortcutLabel('browser.annotateElement')
   const grab = useGrabMode(toolTargetId, transport, paletteKeys)
   const annotationSend = useBrowserPageAnnotationSend({ browserTabId: browserPageId, worktreeId })
   const grabAnnotations = useBrowserPageGrabAnnotations({
@@ -122,10 +123,12 @@ export function useBrowserGuestAnnotateTools({
   const { browserAnnotations } = annotationSend
   const { pendingAnnotationPayload, selectedPayloads, cancelPendingBrowserCapture } =
     grabAnnotations
-  const markerIds = useAppStore((s) =>
-    currentDocumentUrl === undefined
-      ? undefined
-      : s.browserAnnotationMarkerIdsByPageId[browserPageId]
+  const markerIds = useAppStoreKey(
+    'browserAnnotationMarkerIdsByPageId',
+    (browserAnnotationMarkerIdsByPageId) =>
+      currentDocumentUrl === undefined
+        ? undefined
+        : browserAnnotationMarkerIdsByPageId[browserPageId]
   )
 
   const [token] = useState(createViewportBridgeToken)
@@ -277,8 +280,10 @@ export function useBrowserGuestAnnotateTools({
       activeIntent: grab.state !== 'idle' ? grabAnnotations.grabIntent : null,
       onStartIntent: grabAnnotations.startGrabIntent,
       disabled: !toolTargetId || toolsDisabled || markupIsActive,
-      grabShortcutLabel: grabElementShortcut,
-      ...(hasShortcuts ? { annotateShortcutLabel: annotateElementShortcut } : {}),
+      grabShortcutLabel: hasShortcuts ? (grabElementShortcut ?? '') : '',
+      ...(hasShortcuts && annotateElementShortcut
+        ? { annotateShortcutLabel: annotateElementShortcut }
+        : {}),
       annotationCount: browserAnnotations.length
     }),
     [

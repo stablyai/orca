@@ -5,6 +5,7 @@ import {
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
+import { withoutVanishedPaths } from './vanished-stage-paths'
 import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
 import {
   getConflictResolutions,
@@ -19,6 +20,7 @@ import {
 import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
 import { checkIgnoredPaths } from '../ignores/check-ignored-paths'
 import { withoutPathsInsideSubmodules } from '../submodules/submodule-paths'
+import { findLeftoverConflictMarkers } from './leftover-conflict-markers'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
 import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
@@ -70,16 +72,28 @@ export function resolveConflict(
           (line) => line.startsWith('u ') && line.split(' ').slice(10).join(' ') === reportedPath
         )
       const entry = record ? await parseUnmergedEntry(worktreePath, record) : null
-      if (!entry) {
+      if (!record || !entry) {
         throw new Error(`${filePath} is no longer in conflict. Refresh to see its current state.`)
       }
-      // The UI's own rule on the live conflict (no git rm for a both-modified file), plus a present file to keep:
-      // the shared status ignores worktree presence for both-modified/added, where git add would stage a deletion.
-      const keepsMissingFile = resolution !== 'keep_deletion' && record?.split(' ')[6] === '000000'
-      if (!getConflictResolutions(entry).includes(resolution) || keepsMissingFile) {
+      // The UI's own rule on the live conflict: a file missing from disk only offers keep_deletion.
+      if (!getConflictResolutions(entry).includes(resolution)) {
         throw new Error(
           `${filePath} has changed since this list loaded. Refresh to see its current state.`
         )
+      }
+      if (resolution === 'mark_resolved') {
+        const lines = await findLeftoverConflictMarkers(
+          worktreePath,
+          pathspec,
+          record,
+          executionOptions
+        )
+        if (lines.length > 0) {
+          const listed = lines.slice(0, 4).join(', ') + (lines.length > 4 ? ', …' : '')
+          throw new Error(
+            `${filePath} still has conflict markers (${lines.length > 1 ? 'lines' : 'line'} ${listed}). Remove them, or stage the file from a terminal if they belong in it.`
+          )
+        }
       }
       if (resolution !== 'keep_deletion') {
         await stageFile(worktreePath, filePath, executionOptions)
@@ -129,13 +143,22 @@ export async function bulkStageFiles(
     return
   }
   try {
-    await gitExecFileAsync(['add', '--pathspec-from-file=-', '--pathspec-file-nul'], {
-      ...gitOptionsForWorktree(worktreePath, options),
-      stdin: encodeGitPathspecs(
-        filePaths.map((filePath) => literalPathspec(filePath, worktreePath, options))
-      )
-    })
-    await redoWriteForDriveCheckoutSuspects(worktreePath, filePaths, STAGE_WRITE, options)
+    let remaining = filePaths
+    while (remaining.length > 0) {
+      try {
+        await gitExecFileAsync(['add', '--pathspec-from-file=-', '--pathspec-file-nul'], {
+          ...gitOptionsForWorktree(worktreePath, options),
+          stdin: encodeGitPathspecs(
+            remaining.map((filePath) => literalPathspec(filePath, worktreePath, options))
+          )
+        })
+        break
+      } catch (error) {
+        // One path deleted since the listing makes Git stage nothing; each retry has fewer paths.
+        remaining = await withoutVanishedPaths(worktreePath, remaining, error, options)
+      }
+    }
+    await redoWriteForDriveCheckoutSuspects(worktreePath, remaining, STAGE_WRITE, options)
   } finally {
     invalidateGitReadCaches()
   }

@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
 import {
   DESKTOP_SECRETS_SEAL_METHOD,
@@ -21,6 +21,21 @@ import {
   retainLegacyOpenCodeGoApiKey
 } from '../persistence/loading-store/profile-loading/legacy-opencode-go-api-key-migration'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
+
+const safeStorage = vi.hoisted(() => ({
+  isEncryptionAvailable: () => true,
+  isAsyncEncryptionAvailable: async () => true,
+  encryptString: vi.fn<(value: string) => Buffer>(),
+  decryptString: vi.fn<(cipher: Buffer) => string>(),
+  encryptStringAsync: vi.fn<(value: string) => Promise<Buffer>>(),
+  decryptStringAsync:
+    vi.fn<(cipher: Buffer) => Promise<{ result: string; shouldReEncrypt: boolean }>>()
+}))
+
+vi.mock('electron', () => ({
+  app: { commandLine: { hasSwitch: () => false } },
+  safeStorage
+}))
 
 function wrapNodePort(port: MessagePort): BackendPort {
   return {
@@ -61,7 +76,7 @@ function createRealAesCipher() {
   }
 }
 
-function createControlPair(deps: DesktopSecretsHostDeps) {
+function createControlPair(deps?: DesktopSecretsHostDeps) {
   const host = createDesktopSecretsHost(deps)
   const { port1, port2 } = new MessageChannel()
   const mainRpc = new BackendPortRpc(wrapNodePort(port1), 'desktop', async (method, params) => {

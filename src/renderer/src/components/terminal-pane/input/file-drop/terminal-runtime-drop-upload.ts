@@ -5,16 +5,16 @@ import type { NativeDropFlowArgs } from './terminal-drop-paste'
 import { pasteResolvedDropPaths } from './terminal-drop-paste'
 import { describeDropWorkspaceIfInactive } from './terminal-drop-workspace-label'
 import { reportTerminalDropUploadSkipsAndFailures } from './terminal-drop-upload-report'
-import { getTerminalTargetShellForWorktreePath } from './terminal-drop-shell'
+import type { TerminalTargetShell } from '#shared/shell/launch/shell-path-quoting'
 import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
 
 export async function uploadRuntimeDropPaths(
   args: NativeDropFlowArgs & {
     runtimeEnvironmentId: string
     worktreeId: string
+    targetShell: TerminalTargetShell
   }
 ): Promise<void> {
-  const targetShell = getTerminalTargetShellForWorktreePath(args.worktreePath)
   const panel = createUploadProgressPanel({ worktreeId: args.worktreeId })
   try {
     const { staged, skipped, failed } = await stageClientFilesForAgent(
@@ -34,8 +34,7 @@ export async function uploadRuntimeDropPaths(
     await pasteResolvedDropPaths({
       ...args,
       paths: staged.map(({ hostPath }) => hostPath),
-      uploaded: true,
-      targetShell
+      uploaded: true
     })
     reportTerminalDropUploadSkipsAndFailures(
       skipped,

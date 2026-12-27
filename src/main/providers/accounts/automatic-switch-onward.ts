@@ -1,32 +1,131 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
 import {
   automaticAccountSwitchAfter,
+  formatHandledSwitchWalkEntry,
   readAutomaticAccountSwitchHandledCuts,
+  readHandledSwitchRoot,
   type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
-import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import {
   ANTIGRAVITY_AUTH_ACCOUNT_IDS,
   normalizeAntigravityHitAccountId
-} from '../../antigravity/agy-usage-limit-accounts'
+} from '../../antigravity/accounts/agy-usage-limit-accounts'
 import {
-  usageLimitContinueIdentity,
+  switchFreeIdentity,
   type HostUsageLimitCut
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
+import { cutMarks, renewals } from './automatic-switch-adapter'
 import { hostSelectionId } from './host-account-mutation-queue'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
-import type { AutomaticSwitchAdapter, AutomaticSwitchProvider } from './automatic-switch-adapter'
+import type {
+  AutomaticSwitchAdapter,
+  AutomaticSwitchOnwardCause,
+  AutomaticSwitchProvider
+} from './automatic-switch-adapter'
+
+export { formatHandledSwitchWalkEntry, readHandledSwitchRoot }
+
+export const SWITCH_BOUNDED_TIMEOUT = Symbol('switch-bounded-timeout')
+export const SWITCH_LOCAL_OP_TIMEOUT_MS = 15_000
+
+/** Awaits `promise` up to `deadlineAt`, throwing `onTimeout` on expiry and rethrowing rejections. */
+export async function boundedSwitchAwait<T>(
+  promise: Promise<T>,
+  deadlineAt: number,
+  now: () => number,
+  onTimeout: unknown = SWITCH_BOUNDED_TIMEOUT
+): Promise<T> {
+  const ms = deadlineAt - now()
+  if (ms <= 0) {
+    void promise.catch(() => {})
+    throw onTimeout
+  }
+  const r = await withTimeoutResult(
+    promise.then(
+      (v) => ({ ok: true as const, v }),
+      (e: unknown) => ({ ok: false as const, e })
+    ),
+    ms
+  )
+  if (!r.ok) {
+    throw onTimeout
+  }
+  if (!r.value.ok) {
+    throw r.value.e
+  }
+  return r.value.v
+}
+
+export function onTimedOutSelect<T extends { activeAccountId: string | null } | undefined>(
+  promise: Promise<T> | undefined,
+  expectedId: string,
+  onSettled: (committed: boolean, error?: unknown) => void | Promise<void>
+): void {
+  void promise
+    ?.then(
+      (v) => onSettled(v?.activeAccountId === expectedId),
+      (e: unknown) => onSettled(false, e)
+    )
+    .catch(() => {})
+}
 
 const BUSINESS_PREFIX = `${ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthBusiness}:`
+
+const stripBusinessPrefix = (id: string | undefined): string | undefined =>
+  id?.startsWith(BUSINESS_PREFIX) ? id.slice(BUSINESS_PREFIX.length) : id
 
 export const automaticSwitchOutMarker = (cutId: string, accountId: string): string =>
   `${cutId}:out:${accountId}`
 
+export const automaticSwitchStopMarker = (cutId: string): string => `${cutId}:stop`
+
 export const countAutomaticSwitchOutMarkers = (handled: ReadonlySet<string>, cutId: string) =>
-  [...handled].filter((entry) => entry.startsWith(`${cutId}:out:`)).length
+  readHandledSwitchRoot(handled, cutId).visited.size
+
+export function isOnwardSwitchCutEligible(
+  handled: ReadonlySet<string>,
+  cutId: string,
+  accountId: string,
+  accountCount?: number,
+  options?: { maxHops?: number }
+): boolean {
+  const root = readHandledSwitchRoot(handled, cutId)
+  if (!root.present || root.stopped || root.visited.has(accountId)) {
+    return false
+  }
+  const cap = options?.maxHops ?? 3
+  if (!Number.isFinite(cap)) {
+    return accountCount === undefined || root.visited.size < Math.max(0, accountCount - 1)
+  }
+  const maxHops = accountCount === undefined ? cap : Math.min(cap, Math.max(0, accountCount - 1))
+  return root.visited.size < maxHops
+}
+
+export const resolveOnwardHostAccount = (
+  settings: AutomaticAccountSwitchSettings,
+  provider: AutomaticAccountSwitchProvider,
+  selectedId: string | null | undefined,
+  cutId: string,
+  failedAccountId: string | undefined,
+  accountCount?: number
+): string | undefined =>
+  selectedId &&
+  (failedAccountId === undefined || failedAccountId === selectedId) &&
+  isOnwardSwitchCutEligible(
+    readAutomaticAccountSwitchHandledCuts(settings, provider),
+    cutId,
+    selectedId,
+    accountCount,
+    { maxHops: provider === 'antigravity' ? Infinity : 3 }
+  )
+    ? selectedId
+    : undefined
 
 export function isSignedOutContinueBlockedOnHost(
   settings: AutomaticAccountSwitchSettings,
@@ -35,24 +134,36 @@ export function isSignedOutContinueBlockedOnHost(
   authAt: number,
   signedOutAt: number,
   failedAccountId: string | undefined,
-  cutId: string
+  cutId: string,
+  cause: AutomaticSwitchOnwardCause = 'signed-out'
 ): boolean {
   if (selectedId === undefined) {
     return true
+  }
+  if (cause !== 'signed-out') {
+    if (!selectedId || failedAccountId === undefined || selectedId === failedAccountId) {
+      return true
+    }
+    const root = readHandledSwitchRoot(
+      readAutomaticAccountSwitchHandledCuts(settings, provider),
+      cutId
+    )
+    const manual =
+      (provider === 'antigravity' && selectedId.startsWith('auth:')) ||
+      settings.automaticAccountSwitching !== true ||
+      automaticAccountSwitchAfter(settings, provider) > signedOutAt
+    return root.visited.has(selectedId) || (!manual && (!root.present || root.stopped))
   }
   if (failedAccountId !== undefined) {
     return selectedId === failedAccountId && authAt <= signedOutAt
   }
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
+  const root = readHandledSwitchRoot(handled, cutId)
   const after = automaticAccountSwitchAfter(settings, provider)
   return (
     authAt <= signedOutAt &&
     (!Number.isFinite(after) || after <= signedOutAt) &&
-    !(
-      selectedId &&
-      countAutomaticSwitchOutMarkers(handled, cutId) > 0 &&
-      !handled.has(automaticSwitchOutMarker(cutId, selectedId))
-    )
+    !(selectedId && root.visited.size > 0 && !root.stopped && !root.visited.has(selectedId))
   )
 }
 
@@ -60,44 +171,59 @@ export function onwardAdapterMethods(
   provider: OrderedAccountProvider | 'antigravity',
   settings: () => AccountSwitchSettings,
   launchAccountId?: (record: AgentSessionRecord) => string | undefined
-): Pick<AutomaticSwitchAdapter, 'holdsAcquire' | 'isSignedOutContinueBlocked'> {
-  if (provider === 'antigravity') {
-    return {
-      holdsAcquire: true,
-      isSignedOutContinueBlocked: (record, signedOutAt, failedId, cutId) => {
-        const selectedId = launchAccountId?.(record)
-        const rawSelectedId = selectedId?.startsWith(BUSINESS_PREFIX)
-          ? selectedId.slice(BUSINESS_PREFIX.length)
-          : selectedId
-        const authAt =
-          (rawSelectedId ? AGY_HOST_SELECTION.updatedAt(rawSelectedId) : undefined) ?? 0
-        return isSignedOutContinueBlockedOnHost(
-          settings(),
-          'antigravity',
-          selectedId !== undefined ? normalizeAntigravityHitAccountId(selectedId) : undefined,
-          authAt,
-          signedOutAt,
-          failedId !== undefined ? normalizeAntigravityHitAccountId(failedId) : undefined,
-          cutId
-        )
+): Partial<AutomaticSwitchAdapter> {
+  const readSelected = (s: AccountSwitchSettings, record?: AgentSessionRecord) => {
+    if (provider === 'antigravity') {
+      const selectedId = record ? launchAccountId?.(record) : undefined
+      const rawId = stripBusinessPrefix(selectedId)
+      return {
+        id: selectedId !== undefined ? normalizeAntigravityHitAccountId(selectedId) : undefined,
+        authAt: (rawId ? AGY_HOST_SELECTION.updatedAt(rawId) : undefined) ?? 0
       }
     }
+    const id = hostSelectionId(provider, s)
+    const accounts = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
+    return {
+      id,
+      authAt: accounts?.find((a) => a.id === id)?.lastAuthenticatedAt ?? 0,
+      count: accounts?.length ?? 0
+    }
   }
-  const list = (s: AccountSwitchSettings) =>
-    provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
   return {
-    isSignedOutContinueBlocked: (_record, signedOutAt, failedId, cutId) => {
+    ...(provider === 'antigravity' ? { holdsAcquire: true } : {}),
+    isRenewed: (id, cut, now) => {
+      const stop = { ...cut, turnEndedAt: cut.turnEndedAt ?? Infinity }
+      const payer = codec.hostCooldownPayer(provider, id)
+      const renewed = renewals(readAutomaticAccountSwitchHandledCuts(settings(), provider))
+      const marks = payer && Object.values(cutMarks(provider, payer, stop, now, renewed))
+      const covered = marks?.every((m) => Object.keys(m).length === 0) === true
+      return covered && codec.effectiveCutCooldownResetAt(stop, now) > now
+    },
+    onwardAccount: (cutId, record, failedId) => {
       const s = settings()
-      const selectedId = hostSelectionId(provider, s)
-      const authAt = list(s)?.find((a) => a.id === selectedId)?.lastAuthenticatedAt ?? 0
+      const target =
+        provider === 'antigravity'
+          ? { id: AGY_HOST_SELECTION.target(), count: undefined }
+          : readSelected(s, record)
+      const normalizedFailed = provider === 'antigravity' ? stripBusinessPrefix(failedId) : failedId
+      return resolveOnwardHostAccount(s, provider, target.id, cutId, normalizedFailed, target.count)
+    },
+    isSignedOutContinueBlocked: (record, signedOutAt, failedId, cutId, cause) => {
+      const s = settings()
+      const { id, authAt } = readSelected(s, record)
+      const normalizedFailed =
+        provider === 'antigravity' && failedId !== undefined
+          ? normalizeAntigravityHitAccountId(failedId)
+          : failedId
       return isSignedOutContinueBlockedOnHost(
         s,
         provider,
-        selectedId,
+        id,
         authAt,
         signedOutAt,
-        failedId,
-        cutId
+        normalizedFailed,
+        cutId,
+        cause
       )
     }
   }
@@ -121,6 +247,7 @@ export function isSignedOutReSignInMove(
 ): boolean {
   return (
     limited.signedOut !== undefined &&
+    (limited.signedOut.cause ?? 'signed-out') === 'signed-out' &&
     launchedFence !== undefined &&
     limited.signedOut.fence !== limited.fence &&
     launchedFence === limited.signedOut.fence &&
@@ -146,14 +273,17 @@ export function isSignedOutContinueAllowed(
   if (!record) {
     return false
   }
-  const failedAccountId = usageLimitCutLaunch(record.launchedAccount, cut.signedOut.fence).accountId
+  const failedId = usageLimitCutLaunch(record, cut.signedOut.fence).accountId
   const adapter = host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
   if (adapter?.isSignedOutContinueBlocked) {
-    const cutId = `${id}:${usageLimitContinueIdentity(cut)}`
-    return !adapter.isSignedOutContinueBlocked(record, cut.signedOut.at, failedAccountId, cutId)
+    return !adapter.isSignedOutContinueBlocked(
+      record,
+      cut.signedOut.at,
+      failedId,
+      `${id}:${switchFreeIdentity(cut)}`,
+      cut.signedOut.cause
+    )
   }
   const selectedId = host.usageLimitAutoContinue?.launchAccountId?.(record)
-  return (
-    failedAccountId === undefined || (selectedId !== undefined && selectedId !== failedAccountId)
-  )
+  return failedId === undefined || (selectedId !== undefined && selectedId !== failedId)
 }

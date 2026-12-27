@@ -2,6 +2,7 @@ import {
   isWindowsAbsolutePathLike,
   msysDrivePathToWindows
 } from '../file-access/cross-platform-path'
+import { stripWin32LongPathPrefix } from '../file-access/windows-path-access'
 import { isWslUncPath } from '../file-access/wsl-paths'
 
 export type NormalizedAbsolutePath = {
@@ -38,8 +39,8 @@ export function parseWindowsDriveRelativePath(pathValue: string): WindowsDriveRe
   }
 }
 
-function normalizeSegments(pathValue: string): string[] {
-  const segments = pathValue.split(/[\\/]+/)
+function normalizeSegments(pathValue: string, backslashSeparates: boolean): string[] {
+  const segments = pathValue.split(backslashSeparates ? /[\\/]+/ : /\/+/)
   const stack: string[] = []
   for (const segment of segments) {
     if (!segment || segment === '.') {
@@ -57,12 +58,21 @@ function normalizeSegments(pathValue: string): string[] {
   return stack
 }
 
-export function normalizeAbsolutePath(pathValue: string): NormalizedAbsolutePath | null {
+export type NormalizeAbsolutePathOptions = {
+  /** Compare POSIX paths by NFC spelling; only for hosts that treat NFC and NFD names as one file (macOS). */
+  foldUnicode?: boolean
+}
+
+export function normalizeAbsolutePath(
+  rawPathValue: string,
+  options?: NormalizeAbsolutePathOptions
+): NormalizedAbsolutePath | null {
+  const pathValue = stripWin32LongPathPrefix(rawPathValue)
   // Require a separator after the drive colon (or bare `D:` root) so `C:foo` is not read as `C:/foo`.
   const windowsDriveMatch = /^([A-Za-z]):(?:[\\/]([\s\S]*)|$)$/.exec(pathValue)
   if (windowsDriveMatch) {
     const driveLetter = windowsDriveMatch[1].toUpperCase()
-    const suffix = normalizeSegments(windowsDriveMatch[2] ?? '').join('/')
+    const suffix = normalizeSegments(windowsDriveMatch[2] ?? '', true).join('/')
     const normalized = suffix ? `${driveLetter}:/${suffix}` : `${driveLetter}:/`
     return {
       normalized,
@@ -75,7 +85,7 @@ export function normalizeAbsolutePath(pathValue: string): NormalizedAbsolutePath
   if (uncMatch) {
     const server = uncMatch[1]
     const share = uncMatch[2]
-    const suffix = normalizeSegments(uncMatch[3] ?? '').join('/')
+    const suffix = normalizeSegments(uncMatch[3] ?? '', true).join('/')
     const normalizedRoot = `//${server}/${share}`
     const normalized = suffix ? `${normalizedRoot}/${suffix}` : normalizedRoot
     return {
@@ -86,10 +96,11 @@ export function normalizeAbsolutePath(pathValue: string): NormalizedAbsolutePath
   }
 
   if (pathValue.startsWith('/')) {
-    const normalized = `/${normalizeSegments(pathValue).join('/')}`.replace(/\/+$/, '') || '/'
+    const normalized =
+      `/${normalizeSegments(pathValue, false).join('/')}`.replace(/\/+$/, '') || '/'
     return {
       normalized,
-      comparisonKey: normalized,
+      comparisonKey: options?.foldUnicode ? normalized.normalize('NFC') : normalized,
       rootKind: 'posix'
     }
   }
@@ -103,7 +114,7 @@ function inferHomePathFromCwd(cwd: string): string | null {
     return null
   }
 
-  const segments = normalizeSegments(normalizedCwd.normalized)
+  const segments = normalizeSegments(normalizedCwd.normalized, normalizedCwd.rootKind !== 'posix')
   if (normalizedCwd.rootKind === 'windows') {
     const [drive, usersSegment, userSegment] = segments
     if (!drive || !usersSegment || !userSegment || usersSegment.toLowerCase() !== 'users') {
@@ -157,7 +168,7 @@ export function joinNormalizedAbsolutePath(
   relativePath: string
 ): string | null {
   const base = normalizedBase.normalized.replace(/\/$/, '')
-  const suffix = relativePath.replace(/^[\\/]+/, '')
+  const suffix = relativePath.replace(normalizedBase.rootKind === 'posix' ? /^\/+/ : /^[\\/]+/, '')
   // Resolve parent segments against the base while its drive or UNC share remains the root.
   return normalizeAbsolutePath(`${base}/${suffix}`)?.normalized ?? null
 }

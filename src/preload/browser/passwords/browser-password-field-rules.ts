@@ -24,7 +24,7 @@ export type PasswordFieldDescriptor = {
 
 const TEXT_LIKE_TYPES = new Set(['text', 'email', 'number', 'search', 'tel', 'url'])
 const OTP_PATTERN =
-  /one.?time|\b(otp|otc|totp|sms|2fa|mfa)\b|verif(y|ication)?.?code|two.?factor|2.?factor|security.?code/i
+  /one.?time|\b(otp|otc|totp|sms|2fa|mfa)(?:code)?\b|verif(y|ication)?.?code|two.?factor|2.?factor|security.?code/i
 const SSN_PATTERN = /ssn|social.?security/i
 const CVC_PATTERN = /cvc|cvv|csc|card.?(verification|security)/i
 const USERNAME_WORDS_PATTERN = /user.?name|login|email|e-mail|account|userid|user.?id|identifier/i

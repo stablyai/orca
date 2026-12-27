@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
+import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 
 export type ToastId = string | number
 
@@ -38,8 +39,8 @@ export function openWorktreeScopedToast(args: {
   if (active) {
     show()
   }
-  const unsubscribe = useAppStore.subscribe((state) => {
-    const nextActive = state.activeWorktreeId === args.worktreeId
+  const unsubscribe = subscribeAppStoreKeys(['activeWorktreeId'], () => {
+    const nextActive = useAppStore.getState().activeWorktreeId === args.worktreeId
     if (closed || nextActive === active) {
       return
     }

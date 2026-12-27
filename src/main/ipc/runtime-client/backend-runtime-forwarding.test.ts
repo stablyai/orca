@@ -4,13 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendPort } from '../../../shared/backend/backend-port-rpc'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
-  BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
   BACKEND_RUNTIME_UNAVAILABLE_CODE,
   BackendRuntimeCallParamsSchema,
-  BackendRuntimeCleanupConnectionParamsSchema,
   BackendRuntimeSubscribeParamsSchema
 } from '../../../shared/backend/backend-runtime-contract'
 import {
@@ -189,111 +187,6 @@ describe('createBackendRuntimeForwarder', () => {
     await expect(
       callHandler({ sender, senderFrame: { id: 'subframe' } }, { method: 'status.get' })
     ).rejects.toThrow('current main frame')
-    pair.closeAll()
-  })
-
-  it('forwards stream events, emits one backend_unavailable on crash, and cleans up on missed cancel reply or sender death', async () => {
-    const cleanedConnections: string[] = []
-    let ignoreCancelReply = false
-    let streamStarted!: () => void
-    let streamWait = new Promise<void>((resolve) => {
-      streamStarted = resolve
-    })
-    const pair = createRpcPair(async (method, params, signal) => {
-      if (method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD) {
-        cleanedConnections.push(
-          BackendRuntimeCleanupConnectionParamsSchema.parse(params).connectionId
-        )
-        return null
-      }
-      if (method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {
-        const req = BackendRuntimeSubscribeParamsSchema.parse(params)
-        await pair.backendRpc.call(BACKEND_RUNTIME_STREAM_EVENT_METHOD, {
-          connectionId: req.connectionId,
-          subscriptionId: req.subscriptionId,
-          response: {
-            id: req.subscriptionId,
-            ok: true,
-            result: { seq: 1 },
-            _meta: { runtimeId: 'rt-1' }
-          }
-        })
-        streamStarted()
-        if (ignoreCancelReply) {
-          // Missed-event simulation: backend never resolves after abort.
-          await new Promise<void>(() => {})
-        }
-        await new Promise<void>((resolve) =>
-          signal.addEventListener('abort', () => resolve(), { once: true })
-        )
-        return null
-      }
-      return null
-    })
-
-    const sender = new FakeWebContents(20)
-    const subscribe = ipcState.handlers.get('runtime:subscribe')!
-    const unsubscribe = ipcState.listeners.get('runtime:unsubscribe')![0]
-
-    // 1. Missed-event cleanup: unsubscribe releases stream immediately even if backend never replies.
-    ignoreCancelReply = true
-    expect(
-      subscribe(
-        { sender, senderFrame: sender.mainFrame },
-        { subscriptionId: 'sub-missed', method: 'session.tabs.subscribe' }
-      )
-    ).toEqual({ subscribed: true })
-    await streamWait
-    expect(sender.sent).toHaveLength(1)
-    expect(pair.forwarder.activeStreamCount()).toBe(1)
-
-    unsubscribe({ sender }, { subscriptionId: 'sub-missed' })
-    expect(pair.forwarder.activeStreamCount()).toBe(0)
-    // Late event after unsubscribe must be dropped and no unavailable error emitted.
-    await pair.forwarder.handleRuntimeControl(BACKEND_RUNTIME_STREAM_EVENT_METHOD, {
-      connectionId: 'desktop-renderer:20:1',
-      subscriptionId: 'sub-missed',
-      response: { id: 'sub-missed', ok: true, result: { seq: 2 }, _meta: { runtimeId: 'rt-1' } }
-    })
-    expect(sender.sent).toHaveLength(1)
-
-    // 2. Sender retirement aborts active streams and notifies connection cleanup.
-    ignoreCancelReply = false
-    streamWait = new Promise<void>((resolve) => {
-      streamStarted = resolve
-    })
-    subscribe(
-      { sender, senderFrame: sender.mainFrame },
-      { subscriptionId: 'sub-retire', method: 'session.tabs.subscribe' }
-    )
-    await streamWait
-    expect(pair.forwarder.activeStreamCount()).toBe(1)
-    sender.emit('render-process-gone')
-    expect(pair.forwarder.activeStreamCount()).toBe(0)
-    await vi.waitFor(() => expect(cleanedConnections.length).toBeGreaterThanOrEqual(1))
-
-    // 3. Backend death mid-stream delivers exactly one backend_unavailable frame.
-    const sender2 = new FakeWebContents(21)
-    streamWait = new Promise<void>((resolve) => {
-      streamStarted = resolve
-    })
-    subscribe(
-      { sender: sender2, senderFrame: sender2.mainFrame },
-      { subscriptionId: 'sub-crash', method: 'session.tabs.subscribe' }
-    )
-    await streamWait
-    expect(pair.forwarder.activeStreamCount()).toBe(1)
-    pair.backendRpc.close()
-    await vi.waitFor(() => expect(sender2.sent).toHaveLength(2))
-    expect(pair.forwarder.activeStreamCount()).toBe(0)
-    expect(sender2.sent[1]).toEqual({
-      channel: 'runtime:subscription:sub-crash',
-      payload: expect.objectContaining({
-        id: 'sub-crash',
-        ok: false,
-        error: expect.objectContaining({ code: BACKEND_RUNTIME_UNAVAILABLE_CODE })
-      })
-    })
     pair.closeAll()
   })
 

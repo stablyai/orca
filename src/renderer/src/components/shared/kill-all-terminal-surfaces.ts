@@ -1,18 +1,17 @@
 import { useAppStore } from '@/store/index'
-import type { AppState } from '@/store/types'
 import { closeTerminalTab } from '../terminal/tab-lifecycle/terminal-tab-actions'
 import type { PrecomputedTerminalCloseState } from '../terminal/tab-lifecycle/terminal-close-target'
 import {
   buildTerminalTabRetirementPlans,
-  type TerminalTabRetirementPlan,
-  type TerminalTabRetirementState
+  type TerminalTabRetirementPlan
 } from '@/store/terminals/retirement/terminal-tab-retirement'
 import { reserveTerminalRetirementTeardowns } from '@/store/terminals/retirement/terminal-retirement-teardown-reservation'
 import { notifyDaemonSessionInventoryInvalidated } from '../status-bar/resources/inventory/daemon-session-inventory-invalidation'
 import {
-  ownWorkspaceEntries,
-  ownWorkspaceValues
-} from '@/lib/workspace/ownership/own-workspace-entries'
+  getKillAllTargetIndex,
+  snapshotKillAllTerminalSurfaceIds,
+  type KillAllTerminalSurfaceState
+} from '@/lib/workspace/ownership/kill-all-terminal-targets'
 
 const CLOSE_BATCH_SIZE = 2
 
@@ -22,9 +21,6 @@ type DaemonKillAllResult = {
   killedSessionIds?: string[]
   listingIncomplete?: boolean
 }
-
-export type KillAllTerminalSurfaceState = TerminalTabRetirementState &
-  Pick<AppState, 'activeWorktreeId'>
 
 export type KillAllTerminalSurfacesSummary = {
   targetCount: number
@@ -59,67 +55,10 @@ type KillAllTerminalSurfaceDependencies = {
       precomputedCloseState: PrecomputedTerminalCloseState
     }
   ) => void
-  killPty: (ptyId: string) => Promise<void>
+  killPty: (ptyId: string) => Promise<void | false>
   now: () => number
   yieldToRenderer: () => Promise<void>
   reportSummary: (summary: KillAllTerminalSurfacesSummary) => void
-}
-
-export function snapshotKillAllTerminalSurfaceIds(
-  state: KillAllTerminalSurfaceState = useAppStore.getState()
-): string[] {
-  const targetIds = new Set<string>()
-  for (const tabs of ownWorkspaceValues(state.tabsByWorktree)) {
-    for (const tab of tabs) {
-      targetIds.add(tab.id)
-    }
-  }
-  for (const tabs of ownWorkspaceValues(state.unifiedTabsByWorktree)) {
-    for (const tab of tabs) {
-      if (tab.contentType === 'terminal') {
-        targetIds.add(tab.entityId)
-      }
-    }
-  }
-  return [...targetIds]
-}
-
-function getTargetIndex(
-  state: KillAllTerminalSurfaceState,
-  targetIds: ReadonlySet<string>
-): {
-  ownerByTargetId: Map<string, string>
-  terminalIdsByWorktree: Map<string, Set<string>>
-} {
-  const ownerByTargetId = new Map<string, string>()
-  const terminalIdsByWorktree = new Map<string, Set<string>>()
-  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree)) {
-    const ids = terminalIdsByWorktree.get(worktreeId) ?? new Set<string>()
-    for (const tab of tabs) {
-      ids.add(tab.id)
-      if (targetIds.has(tab.id) && !ownerByTargetId.has(tab.id)) {
-        ownerByTargetId.set(tab.id, worktreeId)
-      }
-    }
-    terminalIdsByWorktree.set(worktreeId, ids)
-  }
-  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.unifiedTabsByWorktree)) {
-    const ids = terminalIdsByWorktree.get(worktreeId) ?? new Set<string>()
-    for (const tab of tabs) {
-      if (tab.contentType === 'terminal') {
-        ids.add(tab.entityId)
-      }
-      if (
-        tab.contentType === 'terminal' &&
-        targetIds.has(tab.entityId) &&
-        !ownerByTargetId.has(tab.entityId)
-      ) {
-        ownerByTargetId.set(tab.entityId, worktreeId)
-      }
-    }
-    terminalIdsByWorktree.set(worktreeId, ids)
-  }
-  return { ownerByTargetId, terminalIdsByWorktree }
 }
 
 function getNextTerminalId(ids: ReadonlySet<string>, closingId: string): string | null {
@@ -155,7 +94,8 @@ function createDefaultDependencies(): KillAllTerminalSurfaceDependencies {
 
 export async function runKillAllTerminalSurfaces(
   snapshotTargetIds: readonly string[],
-  dependencies: Partial<KillAllTerminalSurfaceDependencies> = {}
+  dependencies: Partial<KillAllTerminalSurfaceDependencies> = {},
+  options: { abortOnIncompleteInventory?: boolean } = {}
 ): Promise<KillAllTerminalSurfacesSummary> {
   const deps = { ...createDefaultDependencies(), ...dependencies }
   const targetIds = [...new Set(snapshotTargetIds)]
@@ -173,11 +113,15 @@ export async function runKillAllTerminalSurfaces(
     // A stale badge must not abort the destructive action already in progress.
   }
 
+  const abortCloseWave =
+    options.abortOnIncompleteInventory === true &&
+    (daemon.status !== 'fulfilled' || daemon.listingIncomplete || daemon.remainingCount > 0)
+
   const cleanupState = deps.getState()
   const remainingTargetIds = new Set(targetIds)
   const createCloseWave = (state: KillAllTerminalSurfaceState) => {
     const remainingIdSet = new Set(remainingTargetIds)
-    const { ownerByTargetId, terminalIdsByWorktree } = getTargetIndex(state, remainingIdSet)
+    const { ownerByTargetId, terminalIdsByWorktree } = getKillAllTargetIndex(state, remainingIdSet)
     const presentTargetIds = [...remainingTargetIds].filter((targetId) =>
       ownerByTargetId.has(targetId)
     )
@@ -206,14 +150,14 @@ export async function runKillAllTerminalSurfaces(
     daemon.status === 'fulfilled' ? (daemon.killedSessionIds ?? []) : []
   )
   const scheduledPtyOwners = new Set<string>()
-  const exactKillTasks: Promise<void>[] = []
+  const exactKillTasks: Promise<void | false>[] = []
   const attemptedTargetIds: string[] = []
   const failedCloseTargetIds = new Set<string>()
   const closeStartedAt = deps.now()
   let closeBatchStartedAt = closeStartedAt
   let maxCloseBatchDurationMs = 0
   let closeYieldCount = 0
-  while (closeWave.closeOrder.length > 0) {
+  while (!abortCloseWave && closeWave.closeOrder.length > 0) {
     const batchTargetIds = closeWave.closeOrder.splice(0, CLOSE_BATCH_SIZE)
     let mustReplanAfterYield = false
     for (const targetId of batchTargetIds) {
@@ -290,7 +234,7 @@ export async function runKillAllTerminalSurfaces(
   // The sweep already settled daemon IDs; await reserved exact kills once per provider identity.
   const exactKillResults = await Promise.allSettled(exactKillTasks)
   const exactKillAcceptedCount = exactKillResults.filter(
-    (result) => result.status === 'fulfilled'
+    (result) => result.status === 'fulfilled' && result.value !== false
   ).length
   const finalTargetIds = new Set(snapshotKillAllTerminalSurfaceIds(deps.getState()))
   const absentTargetCount = targetIds.filter((targetId) => !finalTargetIds.has(targetId)).length

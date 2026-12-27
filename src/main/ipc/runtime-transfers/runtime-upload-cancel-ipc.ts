@@ -1,4 +1,5 @@
-import { ipcMain, type WebContents } from 'electron'
+import type { WebContents } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import {
   cancelRuntimeUpload,
@@ -40,8 +41,8 @@ function forgetCancelsWhenRendererGoes(sender: CancelSender): void {
   )
 }
 
-export function registerRuntimeUploadCancelHandlers(): void {
-  ipcMain.handle('fs:cancelRuntimeUpload', (event, args: unknown): void => {
+export function registerRuntimeUploadCancelHandlers(ipc: IpcHandleRegistrar): void {
+  ipc.handle('fs:cancelRuntimeUpload', (event, args: unknown): void => {
     const uploadId = readUploadId(args)
     if (uploadId) {
       forgetCancelsWhenRendererGoes(event.sender)
@@ -49,7 +50,7 @@ export function registerRuntimeUploadCancelHandlers(): void {
     }
   })
 
-  ipcMain.handle('fs:releaseRuntimeUpload', (event, args: unknown): void => {
+  ipc.handle('fs:releaseRuntimeUpload', (event, args: unknown): void => {
     const uploadId = readUploadId(args)
     if (uploadId) {
       forgetRuntimeUploadCancellation(scopeRuntimeUploadId(event.sender.id, uploadId))

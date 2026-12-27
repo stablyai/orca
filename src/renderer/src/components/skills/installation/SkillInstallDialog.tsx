@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   SkillInstallDestination,
   SkillInstallPreview,
@@ -47,10 +48,10 @@ export function SkillInstallDialog({
   initialLink?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatus = useRuntimeStatusByEnvironmentId()
   const worktreesByRepo = useAppStore((state) => selectWorktreesByRepo(state))
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
   const [link, setLink] = useState(initialLink)
   const [preview, setPreview] = useState<ResolvedSkillShare | null>(null)
@@ -65,10 +66,11 @@ export function SkillInstallDialog({
   const [busy, setBusy] = useState(false)
   const [bundleBusy, setBundleBusy] = useState(false)
   const autoResolved = useRef(false)
+  const resolveGeneration = useRef(0)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<SkillInstallResult | null>(null)
   const [destinationPreview, setDestinationPreview] = useState<SkillInstallPreview | null>(null)
-  const installProgress = useSkillInstallProgress()
+  const installProgress = useSkillInstallProgress(open)
   const detectedAgents = useSkillInstallDetectedAgents({
     environmentId,
     wslDistro: executionTarget?.distro ?? null
@@ -82,8 +84,10 @@ export function SkillInstallDialog({
   )
 
   const resolveLink = useCallback(async (value: string): Promise<void> => {
+    const generation = ++resolveGeneration.current
     const shareId = parseSkillShareId(value)
     if (!shareId) {
+      setBusy(false)
       setError(
         translate(
           'auto.components.skills.install.enterShareLink',
@@ -97,6 +101,9 @@ export function SkillInstallDialog({
     setResult(null)
     try {
       const operation = await resolveSkillShareForInstall(shareId)
+      if (generation !== resolveGeneration.current) {
+        return
+      }
       if (operation.status !== 'ok') {
         setError(
           operation.status === 'unconfigured'
@@ -110,6 +117,9 @@ export function SkillInstallDialog({
       }
       setPreview({ shareId, version: operation.value.version })
     } catch (cause) {
+      if (generation !== resolveGeneration.current) {
+        return
+      }
       console.warn('[skills] share resolution failed:', cause)
       setError(
         translate(
@@ -118,7 +128,9 @@ export function SkillInstallDialog({
         )
       )
     } finally {
-      setBusy(false)
+      if (generation === resolveGeneration.current) {
+        setBusy(false)
+      }
     }
   }, [])
 
@@ -247,7 +259,9 @@ export function SkillInstallDialog({
     setDestinationPreview(null)
     setError(null)
     setLink('')
+    setEnvironmentId('local')
     setScope('global')
+    setProviderChoice(null)
     setWorkspace('')
     setExecutionTarget(null)
     setBundleBusy(false)
@@ -280,7 +294,11 @@ export function SkillInstallDialog({
         ) : !preview ? (
           <SkillShareLinkInputForm
             link={link}
-            onLinkChange={setLink}
+            error={error}
+            onLinkChange={(next) => {
+              setLink(next)
+              setError(null)
+            }}
             onSubmit={() => void inspect()}
           />
         ) : bundleVersion ? (
@@ -333,8 +351,8 @@ export function SkillInstallDialog({
           </SkillInstallReview>
         )}
 
-        {!bundleVersion && error ? (
-          <p className="text-xs text-destructive" role="alert">
+        {!bundleVersion && preview && error ? (
+          <p className="text-xs text-destructive wrap-anywhere" role="alert">
             {error}
           </p>
         ) : null}
@@ -348,7 +366,6 @@ export function SkillInstallDialog({
           busy={busy}
           hasBundleVersion={Boolean(bundleVersion)}
           hasPreview={Boolean(preview)}
-          link={link}
           resolvingInitialLink={resolvingInitialLink}
           result={result}
           scope={scope}

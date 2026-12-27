@@ -7,6 +7,7 @@ import { describeDropWorkspaceIfInactive } from './terminal-drop-workspace-label
 import { pasteResolvedDropPaths, type NativeDropFlowArgs } from './terminal-drop-paste'
 import { uploadRuntimeDropPaths } from './terminal-runtime-drop-upload'
 import { resolveTerminalDropTargetShell } from './terminal-drop-shell'
+import type { TerminalTargetShell } from '../../../../../../shared/shell/launch/shell-path-quoting'
 import type { captureTerminalDropTransportOwner } from './terminal-drop-transport-owner'
 import { toLocalWslDropPath } from './terminal-drop-local-wsl'
 import type { LocalWslDropTarget } from './terminal-drop-local-wsl'
@@ -27,14 +28,25 @@ export async function deliverNativeTerminalFileDrop(
     pane,
     dataPaths,
     dropTarget,
+    typedAtDrop,
     owner,
     worktreePath,
     localWslDrop
   } = args
+  const targetShell = resolveTerminalDropTargetShell({
+    runtimeEnvironmentId: owner?.runtimeEnvironmentId,
+    worktreePath,
+    connectionId: owner?.connectionId,
+    worktreeId,
+    tabId,
+    leafId: pane.leafId,
+    transport: dropTarget.transport
+  })
   if (owner?.runtimeEnvironmentId) {
     await uploadRuntimeDropPaths({
       dataPaths,
       dropTarget,
+      typedAtDrop,
       manager,
       paneTransports,
       pane,
@@ -42,7 +54,8 @@ export async function deliverNativeTerminalFileDrop(
       worktreeId,
       worktreePath,
       ...owner,
-      runtimeEnvironmentId: owner.runtimeEnvironmentId
+      runtimeEnvironmentId: owner.runtimeEnvironmentId,
+      targetShell
     })
     return
   }
@@ -57,17 +70,13 @@ export async function deliverNativeTerminalFileDrop(
     )
     return
   }
-  const targetShell = resolveTerminalDropTargetShell({
-    activeRuntimeEnvironmentId: null,
-    worktreePath,
-    connectionId
-  })
   const isRemote = connectionId !== null
 
   if (!isRemote) {
     await pasteLocalDropPaths({
       dataPaths,
       dropTarget,
+      typedAtDrop,
       localWslDrop,
       manager,
       paneTransports,
@@ -85,6 +94,7 @@ export async function deliverNativeTerminalFileDrop(
     connectionId,
     dataPaths,
     dropTarget,
+    typedAtDrop,
     manager,
     paneTransports,
     pane,
@@ -98,7 +108,7 @@ export async function deliverNativeTerminalFileDrop(
 async function pasteLocalDropPaths(
   args: NativeDropFlowArgs & {
     localWslDrop: LocalWslDropTarget | null
-    targetShell: 'posix' | 'windows'
+    targetShell: TerminalTargetShell
   }
 ): Promise<void> {
   // Local WSL shells need distro-aware POSIX paths despite their Windows host.
@@ -137,7 +147,7 @@ async function pasteLocalDropPaths(
 async function uploadRemoteDropPaths(
   args: NativeDropFlowArgs & {
     connectionId: string
-    targetShell: 'posix' | 'windows'
+    targetShell: TerminalTargetShell
     worktreeId: string
   }
 ): Promise<void> {

@@ -1,4 +1,5 @@
 import { BROWSER_PICKER_FRAME_DOM_SCRIPT } from '../element-grab/browser-picker-frame-dom'
+import { BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT } from './browser-annotation-marker-targets-script'
 import {
   BROWSER_ANNOTATION_VIEWPORT_MESSAGE_PREFIX,
   BROWSER_GRAB_SELECTED_ATTRIBUTE,
@@ -11,7 +12,6 @@ export {
   BROWSER_ANNOTATION_VIEWPORT_MESSAGE_PREFIX,
   BROWSER_GRAB_HOVER_ATTRIBUTE,
   BROWSER_GRAB_SELECTED_ATTRIBUTE,
-  GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT,
   isValidBrowserAnnotationViewportBridgeMarkers,
   isValidBrowserAnnotationViewportBridgeToken,
   type BrowserAnnotationViewportBridgeMarker,
@@ -20,7 +20,7 @@ export {
 } from './browser-annotation-viewport-bridge-contract'
 
 // Why: persisted badges need to follow guest scroll without a React roundtrip;
-// the bridge mirrors only numeric marker geometry into a closed shadow overlay.
+// the bridge draws them in a closed shadow overlay, tracking each marker's live element.
 export function buildBrowserAnnotationViewportBridgeScript({
   emitViewport,
   enabled,
@@ -63,9 +63,12 @@ ${BROWSER_PICKER_FRAME_DOM_SCRIPT}
       window.removeEventListener('beforeunload', state.onBeforeUnload);
     }
     state.stopWatchingTarget?.();
+    state.targetWatch?.stop();
     removeOverlay(state);
   };
 
+${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
+${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
   const existing = globalThis[stateKey];
   if (!enabled) {
     cleanup(existing);
@@ -81,15 +84,13 @@ ${BROWSER_PICKER_FRAME_DOM_SCRIPT}
     scrollY: toNumber(window.scrollY, toNumber(window.pageYOffset, 0))
   });
 
-${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
-
   // Why: the card must follow the element itself, not a click-time copy; the grab overlay
   // marks it in the shared DOM because this world cannot see the page's objects.
   const trackTarget = (state) => {
     const current = state.target;
     let next = null;
     if (emitViewportMessages && selectionId) {
-      let found = findMarked(document);
+      let found = findMarked(document, selectionId);
       if (found.length === 0) {
         // The marker is set before the selection reaches this bridge, so one shadow walk per selection suffices.
         const keep =
@@ -100,10 +101,12 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
         if (keep) found = [current];
         else if (state.searchedSelectionId !== selectionId) {
           state.searchedSelectionId = selectionId;
-          found = findMarkedInDescendants(document);
+          found = findMarkedInDescendants(document, selectionId);
         }
       }
       next = found.length === 1 ? found[0] : null;
+      // The tag leaves with the pick, so the saved badge keeps the element from here.
+      if (next) markerTargets.set(selectionId, next);
     }
     if (next !== current) {
       state.target = next;
@@ -152,6 +155,7 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
 
   const updateMarkers = (state, nextMarkers) => {
     state.markers = Array.isArray(nextMarkers) ? nextMarkers : [];
+    watchMarkerTargets(state);
     if (state.markers.length === 0) {
       removeOverlay(state);
       state.host = null;
@@ -203,15 +207,19 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
     const viewport = readViewport();
     const viewportWidth = toNumber(window.innerWidth, 0);
     const viewportHeight = toNumber(window.innerHeight, 0);
-    state.markers.forEach((marker) => {
+    const liveRects = readMarkerTargets(state);
+    state.markers.forEach((marker, markerIndex) => {
       const element = state.markerElements.get(marker.id);
       if (!element) return;
-      const sourceRect = marker.isFixed ? marker.rectViewport : marker.rectPage;
-      const x = marker.isFixed ? sourceRect.x : sourceRect.x - viewport.scrollX;
-      const y = marker.isFixed ? sourceRect.y : sourceRect.y - viewport.scrollY;
+      const liveRect = liveRects[markerIndex];
+      const sourceRect = liveRect || (marker.isFixed ? marker.rectViewport : marker.rectPage);
+      const scrolls = !liveRect && !marker.isFixed;
+      const x = scrolls ? sourceRect.x - viewport.scrollX : sourceRect.x;
+      const y = scrolls ? sourceRect.y - viewport.scrollY : sourceRect.y;
       const width = toNumber(sourceRect.width, 0);
       const height = toNumber(sourceRect.height, 0);
       const visible =
+        liveRect !== null &&
         x + width >= 0 &&
         y + height >= 0 &&
         x <= viewportWidth &&
@@ -255,6 +263,7 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
     host: null,
     markerElements: new Map(),
     markers: [],
+    targetWatch: createTargetWatch(() => state.requestUpdate()),
     shadowRoot: null,
     requestUpdate: null,
     onBeforeUnload: null,

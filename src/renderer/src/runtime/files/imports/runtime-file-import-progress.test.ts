@@ -10,7 +10,7 @@ import {
 } from '../runtime-file-client-test-harness'
 import { getRuntimeEnvironmentStatus } from '../../rpc/compatibility/runtime-compatibility-probe'
 import type { RuntimeImportProgressHandlers } from './runtime-upload-progress-tracker'
-import type { ImportItemResult } from '../../../../../shared/file-import/filesystem-import-result'
+import type { ImportItemResult } from '#shared/file-import/filesystem-import-result'
 
 installRuntimeFileClientEnvironment()
 
@@ -128,7 +128,6 @@ describe('runtime file import progress and cancel', () => {
       .mockResolvedValueOnce(okResponse('create-destination-dir'))
       .mockResolvedValueOnce(notFoundResponse('stat-miss'))
       .mockResolvedValueOnce(okResponse('commit-upload'))
-      .mockResolvedValueOnce(okResponse('delete-temp'))
     const progress = {
       onStart: vi.fn<RuntimeImportProgressHandlers['onStart']>(),
       onRowProgress: vi.fn<RuntimeImportProgressHandlers['onRowProgress']>(),
@@ -174,12 +173,10 @@ describe('runtime file import progress and cancel', () => {
       .mockResolvedValueOnce(okResponse('create-destination-dir'))
       .mockResolvedValueOnce(notFoundResponse('stat-miss'))
       .mockResolvedValueOnce(okResponse('commit-upload'))
-      .mockResolvedValueOnce(okResponse('delete-temp'))
       // The copy first finds `logo.png` reserved by the first, then takes `logo copy.png`.
       .mockResolvedValueOnce(notFoundResponse('stat-name-miss'))
       .mockResolvedValueOnce(notFoundResponse('stat-copy-miss'))
       .mockResolvedValueOnce(okResponse('commit-copy'))
-      .mockResolvedValueOnce(okResponse('delete-copy-temp'))
     const progress = {
       onStart: vi.fn<RuntimeImportProgressHandlers['onStart']>(),
       onRowProgress: vi.fn<RuntimeImportProgressHandlers['onRowProgress']>(),

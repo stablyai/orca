@@ -90,12 +90,15 @@ async function tunnelAsTeammate(owned: ReturnType<typeof lease>): Promise<string
 
 it('opens a tunnel on the teammate’s own lease, never on another computer’s', async () => {
   const others = lease('host-owner', 'desk-owner')
+  expect(await tunnelAsTeammate(others)).toBe('browser_host_lease_required')
+  expect(resolveExecutionRoute).not.toHaveBeenCalled()
+
+  // Even holding its own lease with the same client ID, it cannot use the owner's generation.
+  const ownSameClientId = lease('host-owner', 'desk-b')
   expect(await tunnelAsTeammate(others)).toBe('browser_host_lease_stale')
   expect(resolveExecutionRoute).not.toHaveBeenCalled()
 
   // Admitted and on its own lease: it reaches the route lookup, which this stand-in fails.
-  expect(await tunnelAsTeammate(lease('host-b', 'desk-b'))).toBe(
-    'browser_tunnel_execution_host_unavailable'
-  )
+  expect(await tunnelAsTeammate(ownSameClientId)).toBe('browser_tunnel_execution_host_unavailable')
   expect(resolveExecutionRoute).toHaveBeenCalledOnce()
 })

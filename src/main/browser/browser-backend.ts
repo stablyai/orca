@@ -5,6 +5,7 @@ export type BrowserBackendCreateTab = {
   worktreeId?: string
   profileId?: string
   browserPageId?: string
+  httpReferrer?: Electron.Referrer
 }
 
 export type BrowserBackend = {

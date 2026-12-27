@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
+import { notifyCookieRefreshSourcesChanged } from '@/lib/browser/cookies/browser-cookie-refresh-events'
 import { useAppStore } from '@/store/index'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type {
@@ -8,7 +9,7 @@ import type {
   BrowserDataImportSelection
 } from '../../../../../shared/browser/import/browser-data-import-types'
 import type { BrowserCookieImportSummary } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { BrowserImportSourceOption } from './browser-data-import-model'
+import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-data-import-model'
 
 export type RunBrowserDataImportResult = {
   results: BrowserDataImportCategoryResults
@@ -22,7 +23,11 @@ function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | u
       translate(
         'browser.import.cookieWarning.undecryptable',
         "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
-        { count: summary.warning.failedCookies }
+        {
+          count: summary.warning.failedCookies,
+          defaultValue_one:
+            "{{count}} cookie couldn't be decrypted. Try closing the browser or importing a cookie file."
+        }
       )
     )
   }
@@ -31,7 +36,10 @@ function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | u
       translate(
         'browser.import.cookieWarning.partitionSkipped',
         '{{count}} cookies had unreadable site partitions.',
-        { count: summary.partitionSkippedCookies }
+        {
+          count: summary.partitionSkippedCookies,
+          defaultValue_one: '{{count}} cookie had an unreadable site partition.'
+        }
       )
     )
   }
@@ -40,7 +48,10 @@ function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | u
       translate(
         'browser.import.cookieWarning.writeRejected',
         "{{count}} cookies couldn't be written to the session.",
-        { count: summary.writeRejectedCookies }
+        {
+          count: summary.writeRejectedCookies,
+          defaultValue_one: "{{count}} cookie couldn't be written to the session."
+        }
       )
     )
   }
@@ -57,6 +68,8 @@ export async function runBrowserDataImport(args: {
   pageRoute?: BrowserPageCookieImportRoute
   sshTargetId?: string
   cookiesOnlyRemote: boolean
+  /** Registrable domains to import cookies for; undefined imports every site. */
+  sites?: readonly string[]
 }): Promise<RunBrowserDataImportResult> {
   const merged: BrowserDataImportCategoryResults = args.existingResults
     ? { ...args.existingResults }
@@ -73,7 +86,8 @@ export async function runBrowserDataImport(args: {
         args.profileId,
         args.option.browserFamily,
         args.option.profileDirectory,
-        args.pageRoute
+        args.pageRoute,
+        args.sites
       )
     if (cookieRes.ok) {
       const warning = summarizeCookieWarning(cookieRes.summary)
@@ -101,7 +115,8 @@ export async function runBrowserDataImport(args: {
     browserFamily: args.option.browserFamily,
     browserProfile: args.option.profileDirectory,
     ...(args.sshTargetId ? { sshTargetId: args.sshTargetId } : {}),
-    categories: args.categoriesToRun
+    categories: args.categoriesToRun,
+    ...(args.sites && args.categoriesToRun.cookies ? { sites: [...args.sites] } : {})
   })
   if (!response.ok) {
     throw new Error(response.reason)
@@ -130,6 +145,7 @@ export async function runBrowserDataImport(args: {
         .getState()
         .fetchBrowserSessionProfiles()
         .catch(() => {})
+      notifyCookieRefreshSourcesChanged()
     }
   }
   if (response.categories.history) {

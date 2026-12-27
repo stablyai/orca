@@ -2,7 +2,7 @@ import { isValidElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import type { RuntimeImportProgressHandlers } from '@/runtime/files/imports/runtime-upload-progress-tracker'
-import type { ImportItemResult } from '../../../../../../shared/file-import/filesystem-import-result'
+import type { ImportItemResult } from '#shared/file-import/filesystem-import-result'
 
 const mocks = vi.hoisted(() => {
   const listeners = new Set<(state: { activeWorktreeId: string | null }) => void>()
@@ -53,7 +53,7 @@ vi.mock('@/i18n/i18n', () => ({
       : fallback
     ).replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(values?.[name] ?? ''))
 }))
-vi.mock('../../../../../../shared/identifiers/non-secure-context-uuid', () => ({
+vi.mock('#shared/identifiers/non-secure-context-uuid', () => ({
   createNonSecureContextUuid: () => 'session-1'
 }))
 vi.mock('@/runtime/files/imports/runtime-file-import-client', () => ({
@@ -103,7 +103,9 @@ function dropArgs(dataPaths: string[]): Parameters<typeof uploadRuntimeDropPaths
     tabId: 'tab-1',
     worktreePath: '/srv/a',
     runtimeEnvironmentId: 'env-1',
-    worktreeId: 'wt-a'
+    worktreeId: 'wt-a',
+    typedAtDrop: undefined,
+    targetShell: 'posix'
   }
 }
 

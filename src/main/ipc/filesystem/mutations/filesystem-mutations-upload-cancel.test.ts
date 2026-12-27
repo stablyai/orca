@@ -4,20 +4,13 @@ import { expect, it, vi } from 'vitest'
 const handlers = new Map<string, (event: unknown, args: unknown) => unknown>()
 const { streamMock } = vi.hoisted(() => ({ streamMock: vi.fn() }))
 
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: (channel: string, handler: (event: unknown, args: unknown) => unknown) =>
-      handlers.set(channel, handler)
-  },
-  app: { getPath: () => '/user-data' }
-}))
 vi.mock('../../runtime-transfers/runtime-upload-file-stream', () => ({
   streamExternalFileToRuntime: streamMock
 }))
 vi.mock('../../runtime-transfers/runtime-upload-temp-sweep', () => ({
   sweepAbandonedRuntimeUploadTempPath: vi.fn()
 }))
-vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   resolveEnvironment: (_userDataPath: string, selector: string) => ({ id: selector })
 }))
 
@@ -25,7 +18,9 @@ import { registerFilesystemMutationHandlers } from './filesystem-mutations'
 
 registerFilesystemMutationHandlers(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the upload and cancel handlers under test never read the store.
-  { getRepos: () => [], getSettings: () => ({ workspaceDir: '/workspace' }) } as never
+  { getRepos: () => [], getSettings: () => ({ workspaceDir: '/workspace' }) } as never,
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read only the sender's id and lifetime events.
+  { handle: (channel, handler) => handlers.set(channel, handler as never) }
 )
 
 function renderer(id: number): EventEmitter & { id: number; isDestroyed: () => boolean } {

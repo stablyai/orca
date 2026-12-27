@@ -109,4 +109,20 @@ describe('runtime upload cancellation', () => {
     expect(isRuntimeUploadCancelled(new Error('disk full'))).toBe(false)
     expect(isRuntimeUploadCancelled('cancelled')).toBe(false)
   })
+
+  it('cancels every file uploading side by side under one id', () => {
+    const first = registerCancellableUpload('side-by-side')
+    const second = registerCancellableUpload('side-by-side')
+    const finished = registerCancellableUpload('side-by-side')
+    finished.release()
+
+    cancelRuntimeUpload('side-by-side')
+
+    expect(first.signal.aborted).toBe(true)
+    expect(second.signal.aborted).toBe(true)
+    expect(finished.signal.aborted).toBe(false)
+    first.release()
+    second.release()
+    forgetRuntimeUploadCancellation('side-by-side')
+  })
 })

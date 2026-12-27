@@ -91,6 +91,12 @@ export type AntigravityChatSignInState = {
   /** agy launched the browser on this host; only a local desktop client skips opening `url`. */
   hostOpenedBrowser?: true
   error?: string
+  /** Set when `error` is Orca's own HOST_COPY text; absent from older hosts. */
+  errorCode?: string
+  /** Google requires account verification before this account can sign in. */
+  verificationRequired?: true
+  /** Short-lived Google verification challenge URL; only sent to the client that started the flow. */
+  verificationUrl?: string
 }
 
 /** The server's latest answer on this host: a chat session started, or it asked to sign in.

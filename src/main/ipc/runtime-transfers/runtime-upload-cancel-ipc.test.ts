@@ -1,19 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const handlers = new Map<
-  string,
-  (event: { sender: EventEmitter & { id: number } }, args: unknown) => unknown
->()
-
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: (
-      channel: string,
-      handler: (event: { sender: EventEmitter & { id: number } }, args: unknown) => unknown
-    ) => handlers.set(channel, handler)
-  }
-}))
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { registerRuntimeUploadCancelHandlers } from './runtime-upload-cancel-ipc'
 import {
@@ -22,7 +8,15 @@ import {
   scopeRuntimeUploadId
 } from './runtime-upload-cancellation'
 
-registerRuntimeUploadCancelHandlers()
+const handlers = new Map<
+  string,
+  (event: { sender: EventEmitter & { id: number } }, args: unknown) => unknown
+>()
+
+registerRuntimeUploadCancelHandlers({
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read only the sender's id and lifetime events.
+  handle: (channel, handler) => handlers.set(channel, handler as never)
+})
 
 function renderer(id: number): EventEmitter & { id: number } {
   return Object.assign(new EventEmitter(), { id })

@@ -47,15 +47,23 @@ const HOSTED_PROVIDERS: readonly HostedReviewProvider[] = [
 export async function loadMobilePrCreateDraft(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  input: { branch: string; status: MobileGitStatusResult | null; commitsAhead?: number | null }
+  input: { branch: string; status: MobileGitStatusResult | null; commitsAhead?: number | null },
+  /** The sheet's opening, once: its reads may start a stopped WSL distro. */
+  wakeWslDistro: boolean
 ): Promise<MobilePrCreateDraft> {
+  const readHistory = () =>
+    fetchMobileGitHistory(client, worktreeId, undefined, wakeWslDistro).catch(() => null)
+  const historyRead = readHistory()
   const prefill = await resolveMobilePrPrefill(client, worktreeId, {
     branch: input.branch,
     title: '',
-    ...getMobilePrEligibilityReadiness(input.status)
+    ...getMobilePrEligibilityReadiness(input.status),
+    wakeWslDistro
   })
+  // A dropped connection fails both reads; the retry waits for the reconnect.
   // A failed history read still leaves the branch-name seed.
-  const history = await fetchMobileGitHistory(client, worktreeId).catch(() => null)
+  const eligibilityFailed = prefill.canCreate === undefined
+  const history = (await historyRead) ?? (eligibilityFailed ? await readHistory() : null)
   const commits = history
     ? branchCommitsSinceBase(history, input.commitsAhead)
         .toReversed()

@@ -7,6 +7,8 @@ import {
   cleanupClaimedCloneTarget,
   type ClaimedCloneTarget
 } from './repo-clone-path'
+import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export const CLONE_TARGET_ALREADY_EXISTS_ERROR =
   'The clone folder already exists. Choose a different folder name.'
@@ -27,16 +29,12 @@ export type StagedCloneTarget = {
 const WINDOWS_RENAME_RETRY_DELAYS_MS = [150, 300, 500, 1_000, 1_500, 2_000, 2_500, 3_000]
 const MAX_STAGING_DIR_ATTEMPTS = 5
 
-function isErrnoCode(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code
-}
-
 export async function cloneTargetExists(clonePath: string): Promise<boolean> {
   try {
     await lstat(clonePath)
     return true
   } catch (error) {
-    if (isErrnoCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return false
     }
     throw error
@@ -122,7 +120,7 @@ export async function publishOrPreserveStagedCloneTarget(
       await cleanupClaimedCloneTarget(staged.stagingPath, staged.claimedTarget)
       throw new Error(`Clone failed: ${error.message}`)
     }
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     throw new Error(
       `Clone failed: downloaded to ${staged.stagingPath} but could not move to ${clonePath}: ${reason}`
     )
@@ -141,15 +139,17 @@ async function publishStagedCloneTarget(stagingPath: string, clonePath: string):
       return
     } catch (error) {
       if (
-        isErrnoCode(error, 'EEXIST') ||
-        isErrnoCode(error, 'ENOTEMPTY') ||
-        isErrnoCode(error, 'ENOTDIR')
+        hasErrorCode(error, 'EEXIST') ||
+        hasErrorCode(error, 'ENOTEMPTY') ||
+        hasErrorCode(error, 'ENOTDIR')
       ) {
         throw new CloneTargetAlreadyExistsError()
       }
       if (
         process.platform === 'win32' &&
-        (isErrnoCode(error, 'EPERM') || isErrnoCode(error, 'EACCES') || isErrnoCode(error, 'EBUSY'))
+        (hasErrorCode(error, 'EPERM') ||
+          hasErrorCode(error, 'EACCES') ||
+          hasErrorCode(error, 'EBUSY'))
       ) {
         if (await cloneTargetExists(clonePath)) {
           throw new CloneTargetAlreadyExistsError()

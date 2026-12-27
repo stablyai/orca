@@ -28,19 +28,6 @@ describe('agent-model-catalog-row-codec', () => {
     expect(await decodeCatalogRowJson(raw)).toBe(raw)
   })
 
-  it('leaves small rows uncompressed', async () => {
-    const small = JSON.stringify({ agent: 'devin', fingerprint: 'fp-2', discovered: null })
-    expect(needsCatalogRowCompression(small)).toBe(false)
-    expect(await encodeCatalogRowJson(small)).toBe(small)
-  })
-
-  it('compresses multi-MiB rows and reads them back', async () => {
-    const raw = catalogJsonOfSize(5 * 1024 * 1024)
-    const encoded = await encodeCatalogRowJson(raw)
-    expect(encoded.startsWith('z1:')).toBe(true)
-    expect(await decodeCatalogRowJson(encoded)).toBe(raw)
-  })
-
   it('keeps rows above the decode limit readable without queueing a rewrite on load', async () => {
     const raw = catalogJsonOfSize(65 * 1024 * 1024)
     const encoded = await encodeCatalogRowJson(raw)

@@ -47,10 +47,12 @@ import {
 import { openBrowserExtensionTab } from '../tabs-and-windows/browser-extension-tab-open'
 import { getPinnedBrowserExtensionIds } from './browser-extension-toolbar-pins'
 import { getBrowserExtensionMainWindow } from '../tabs-and-windows/browser-extension-window-model'
+import { sendToAllFullWindowsOrFallback } from '../../../window/app-window-routing'
 import {
   parseChromeExtensionUrl,
   resolveBrowserExtensionRequestedUrl
 } from '../../../../shared/browser/extensions/browser-extension-url'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 const TOOLBAR_CHANGED_DELAY_MS = 50
 
@@ -221,7 +223,7 @@ export function activateBrowserExtensionAction(args: {
     }
     return { ok: true }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
 }
 
@@ -270,7 +272,7 @@ export function installBrowserExtensionToolbarNotifications(): void {
       changedTimer = null
       const mainWindow = getBrowserExtensionMainWindow()
       for (const changed of changedProfiles) {
-        mainWindow?.webContents.send(BROWSER_EXTENSION_TOOLBAR_CHANGED_CHANNEL, {
+        sendToAllFullWindowsOrFallback(mainWindow, BROWSER_EXTENSION_TOOLBAR_CHANGED_CHANNEL, {
           profileId: changed
         })
       }

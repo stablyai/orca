@@ -9,9 +9,9 @@ export function isRuntimeUploadCancelled(error: unknown): boolean {
   return error instanceof Error && error.name === 'RuntimeUploadCancelledError'
 }
 
-const controllers = new Map<string, AbortController>()
-// Why: a drop's files stream one at a time, so cancel can land between two of
-// them. Remembering the id means the next file aborts instead of the click
+// Why: a folder's small files upload side by side under one id, so a cancel must reach them all.
+const controllers = new Map<string, Set<AbortController>>()
+// Why: cancel can also land between two of a drop's files. Remembering the id means the next file aborts instead of the click
 // silently doing nothing.
 const cancelled = new Set<string>()
 
@@ -29,11 +29,14 @@ export function registerCancellableUpload(uploadId: string): {
   if (cancelled.has(uploadId)) {
     controller.abort()
   }
-  controllers.set(uploadId, controller)
+  const active = controllers.get(uploadId) ?? new Set()
+  active.add(controller)
+  controllers.set(uploadId, active)
   return {
     signal: controller.signal,
     release: () => {
-      if (controllers.get(uploadId) === controller) {
+      active.delete(controller)
+      if (active.size === 0 && controllers.get(uploadId) === active) {
         controllers.delete(uploadId)
       }
     }
@@ -42,7 +45,9 @@ export function registerCancellableUpload(uploadId: string): {
 
 export function cancelRuntimeUpload(uploadId: string): void {
   cancelled.add(uploadId)
-  controllers.get(uploadId)?.abort()
+  for (const controller of controllers.get(uploadId) ?? []) {
+    controller.abort()
+  }
 }
 
 /**

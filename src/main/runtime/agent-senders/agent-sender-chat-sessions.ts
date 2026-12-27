@@ -1,8 +1,3 @@
-import 'node:crypto'
-import '../../../shared/orchestration/workers/structured-worker-handle'
-import '../../../shared/workspace-layout/stable-pane-id'
-import '../../../shared/orchestration/workers/worker-terminal-host-scope'
-import 'zod'
 import type { AgentSessionRecordReader } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { createCanonicalSessionResolver } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'

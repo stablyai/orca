@@ -10,8 +10,8 @@ import { formatByteCeiling, REMOTE_IMPORT_MAX_FILE_BYTES } from './runtime-impor
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   RUNTIME_MANUALLY_DISCONNECTED_MESSAGE
-} from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
-import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
+} from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
+import { callRuntimeUploadFileMutation } from './runtime-upload-file-mutation'
 
 // Base64 expands 384 KiB into the established 512 KiB wire chunk.
 export const RUNTIME_UPLOAD_SLICE_BYTES = 384 * 1024
@@ -19,7 +19,7 @@ export const RUNTIME_UPLOAD_SLICE_BYTES = 384 * 1024
 const RUNTIME_UPLOAD_CHUNK_TIMEOUT_MS = 30_000
 
 export type RuntimeUploadFileStreamArgs = RuntimeUploadFileStreamRequest & {
-  /** Resolved environment id, not a selector: the manual-disconnect check keys on it. */
+  /** Canonical environment id or the complete relayed WSL id. */
   environmentId: string
   userDataPath: string
   signal?: AbortSignal
@@ -45,7 +45,8 @@ export async function streamExternalFileToRuntime(
     onProgress: args.onProgress,
     maxFileBytes: REMOTE_IMPORT_MAX_FILE_BYTES,
     limitLabel: 'per-file remote import limit',
-    writeSlice: (bytes, offset) => sendChunk(args, bytes.toString('base64'), offset > 0)
+    writeSlice: (bytes, offset, createMode) =>
+      sendChunk(args, bytes.toString('base64'), offset > 0, createMode)
   })
 }
 
@@ -65,7 +66,7 @@ export type ExternalFileSliceStreamArgs = {
   /** Fixed frame size and buffer ring for a windowed transfer. */
   frames?: { byteLength: number; window: number }
   /** Sends one slice; `offset` is in source bytes. An empty file sends one empty slice. */
-  writeSlice: (bytes: Buffer, offset: number) => Promise<void>
+  writeSlice: (bytes: Buffer, offset: number, createMode?: number) => Promise<void>
 }
 
 /** Recheck staged source identity while streaming; refuse changes before committing the temporary destination. */
@@ -112,9 +113,10 @@ export async function streamExternalFileSlices(
           `${formatByteCeiling(args.maxFileBytes)} ${args.limitLabel}`
       )
     }
+    const createMode = process.platform === 'win32' ? undefined : openedStat.mode & 0o777
     if (totalBytes === 0) {
       // Empty sources still need a temporary destination for commitUpload to rename.
-      await args.writeSlice(Buffer.alloc(0), 0)
+      await args.writeSlice(Buffer.alloc(0), 0, createMode)
       args.onProgress?.({ sentBytes: 0, totalBytes: 0 })
     } else {
       const sliceBytes = args.frames?.byteLength ?? RUNTIME_UPLOAD_SLICE_BYTES
@@ -136,7 +138,11 @@ export async function streamExternalFileSlices(
           }
           read += bytesRead
         } while (args.frames && read < length)
-        await args.writeSlice(buffer.subarray(0, read), offset)
+        await args.writeSlice(
+          buffer.subarray(0, read),
+          offset,
+          offset === 0 ? createMode : undefined
+        )
         offset += read
         // Why: reported after the chunk is acknowledged, so the bar tracks bytes the
         // runtime actually has rather than bytes handed to the socket.
@@ -183,37 +189,35 @@ function isSameFile(a: Stats, b: Stats): boolean {
 async function sendChunk(
   args: RuntimeUploadFileStreamArgs,
   contentBase64: string,
-  append: boolean
+  append: boolean,
+  createMode?: number
 ): Promise<void> {
   // Main now owns chunk dispatch; each slice must still honor a concurrent manual disconnect.
   if (isRuntimeEnvironmentManuallyDisconnected(args.environmentId)) {
     throw new Error(RUNTIME_MANUALLY_DISCONNECTED_MESSAGE)
   }
-  const response = await callRuntimeEnvironment(
-    args.userDataPath,
-    args.environmentId,
-    'files.writeBase64Chunk',
-    {
+  const response = await callRuntimeUploadFileMutation(args.userDataPath, {
+    selector: args.environmentId,
+    method: 'files.writeBase64Chunk',
+    params: {
       worktree: args.worktree,
       relativePath: args.relativePath,
       contentBase64,
       append,
+      ...(createMode === undefined ? {} : { createMode }),
       expectedSshTargetId: args.expectedSshTargetId,
       expectedSshConnectionGeneration: args.expectedSshConnectionGeneration,
       expectedExecutionHostId: args.expectedExecutionHostId
     },
-    RUNTIME_UPLOAD_CHUNK_TIMEOUT_MS,
-    // Abort if re-pairing changes the host between chunks.
-    args.expectedEnvironmentPairingRevision,
-    undefined,
-    {
-      // Restarts retain pairing but invalidate runtime capability proof; pin every chunk to its runtime.
-      expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
-      signal: args.signal,
-      // An upload is the user's own act: it may wake an idle-stopped WSL host (#46567).
-      wake: true
-    }
-  )
+    timeoutMs: RUNTIME_UPLOAD_CHUNK_TIMEOUT_MS,
+    expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
+    expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
+    signal: args.signal,
+    // An upload is the user's own act: it may wake an idle-stopped WSL host (#46567).
+    wake: true,
+    // Later chunks only follow the first.
+    personAsked: !append
+  })
   if (response.ok !== true) {
     throw new Error(response.error.message || response.error.code)
   }

@@ -22,6 +22,8 @@ import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
 import { collectManagedTerminalCensus } from './orcad-terminal-census-client'
 import { updateTerminalCounts } from '../activation/orcad-fenced-stop'
 import { stopIdleOrcadForRestart } from './orcad-idle-restart-stop'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 export async function readManagedOrcadLaunchSshSession(
   userDataPath: string,
@@ -69,7 +71,14 @@ export async function restartManagedOrcadEnvironment(
     async ({ environment, deployment }) => {
       const context = await resolveLinkedOrcadContext(environment, deployment)
       if (!context.activationRecord.active) {
-        return { outcome: 'not-restarted', reason: 'This host has no activated Orca server.' }
+        const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+        return {
+          outcome: 'not-restarted',
+          reason: translate(
+            'settings.recoverServer.errors.noActivatedServer',
+            'This host has no activated Orca server.'
+          )
+        }
       }
       const counts = updateTerminalCounts((options) =>
         collectManagedTerminalCensus(
@@ -104,12 +113,17 @@ export async function restartManagedOrcadEnvironment(
       // Wake even when daemon retirement failed: the stopped server cannot serve clients.
       const wake = await wakeStoppedManagedOrcad(slot)
       if (wake.outcome !== 'started' && wake.outcome !== 'serving') {
+        const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
         return {
           outcome: 'not-restarted',
           reason:
             wake.outcome === 'recovery-refused'
               ? wake.reason
-              : `This host’s Orca server stopped but did not start again (${wake.outcome}); reconnect to start it.`
+              : translate(
+                  'settings.recoverServer.errors.stoppedButDidNotStart',
+                  'This host’s Orca server stopped but did not start again ({{outcome}}); reconnect to start it.',
+                  { outcome: wake.outcome }
+                )
         }
       }
       // Restart may bind a different port than the existing forward.
@@ -126,13 +140,13 @@ export async function restartManagedOrcadEnvironment(
         )
       )
       if (session === 'exited') {
+        const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
         return {
           outcome: 'not-restarted',
-          reason:
-            'This host’s Orca server restarted, but its terminals still belong to an SSH session ' +
-            'that has ended: its terminal daemon was still running, or this connection opens a ' +
-            'new SSH session for each command. Turn on SSH connection reuse for this host if ' +
-            'it is off, then restart again.'
+          reason: translate(
+            'settings.recoverServer.errors.restartedEndedSshSession',
+            'This host’s Orca server restarted, but its terminals still belong to an SSH session that has ended: its terminal daemon was still running, or this connection opens a new SSH session for each command. Turn on SSH connection reuse for this host if it is off, then restart again.'
+          )
         }
       }
       return { outcome: 'restarted', environmentId: environment.id }

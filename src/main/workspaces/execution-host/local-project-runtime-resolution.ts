@@ -267,7 +267,7 @@ export function resolveLocalProjectRuntimeForWorktreeId(
   return repo ? resolveLocalProjectRuntimeForRepo(store, repo) : undefined
 }
 
-/** Plain terminals use the project runtime and fall back to COMSPEC for the Windows host shell. */
+/** Plain terminals use the project runtime and fall back to PowerShell for the Windows host shell. */
 export function resolvePlainTerminalPtyOptions(
   store: LaunchScopeRuntimeStore | undefined,
   settings: LocalPtySettings | undefined,
@@ -285,7 +285,6 @@ export function resolvePlainTerminalPtyOptions(
       tabId,
       workspace?.connectionId
     ),
-    requestedShellOverride,
-    process.env.COMSPEC || 'powershell.exe'
+    requestedShellOverride
   )
 }

@@ -1,13 +1,22 @@
 import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import type * as fs from 'node:fs/promises'
+import { expect, it, vi } from 'vitest'
 import { getConflictResolutions } from '../../source-control/listing/source-control-entry-actions'
 import {
   parseUnmergedStageRecord,
   unmergedEntryFromStages,
   unmergedXyFromStages
 } from './git-status-conflict-entries'
+
+const { lstat } = vi.hoisted(() => ({ lstat: vi.fn() }))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof fs>()
+  lstat.mockImplementation(actual.lstat)
+  return { ...actual, lstat }
+})
 
 it('maps ls-files stage sets to the porcelain v2 unmerged key', () => {
   const keys = [[1], [2], [1, 2], [3], [1, 3], [2, 3], [1, 2, 3]].map(unmergedXyFromStages)

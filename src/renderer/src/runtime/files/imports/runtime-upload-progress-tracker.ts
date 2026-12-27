@@ -1,33 +1,33 @@
 export type RuntimeUploadProgressReport = { sentBytes: number; totalBytes: number }
 
 export type RuntimeUploadProgressTracker = {
-  /** Opens the window in which progress for the next file is accepted. */
+  /** Opens the window in which progress for this file is accepted. */
   beginFile: (fileSequence: number) => void
-  /** Bytes of the file in flight; an event without this file's sequence is dropped. */
+  /** Bytes of one file in flight; an event for a file that is not in flight is dropped. */
   reportFileProgress: (sentBytes: number, fileSequence: number | undefined) => void
   /** Called once a file is committed, so its bytes move from in-flight to done. */
-  completeFile: (byteLength: number) => void
+  completeFile: (byteLength: number, fileSequence: number) => void
 }
 
-/** Committed files plus the one in flight; uploads are strictly sequential. */
+/** Committed files plus those in flight; a folder's small files upload side by side. */
 export function createRuntimeUploadProgressTracker(
   totalBytes: number,
   report: (progress: RuntimeUploadProgressReport) => void
 ): RuntimeUploadProgressTracker {
   let completedBytes = 0
-  let inFlightBytes = 0
   let lastReported = -1
-  // Electron does not order webContents.send against an invoke reply, so a final
-  // progress event can land after completeFile and be counted twice.
-  let acceptingProgress = false
-  // Why: a late event from the previous file can also land after the next file's
-  // beginFile; the sequence main echoes back tells the two apart.
-  let currentFileSequence: number | undefined
+  // Electron does not order webContents.send against an invoke reply, so a file's last
+  // progress event can land after completeFile; only files still in this map are counted.
+  const inFlightBytes = new Map<number, number>()
 
   const emit = (): void => {
+    let movedBytes = completedBytes
+    for (const sentBytes of inFlightBytes.values()) {
+      movedBytes += sentBytes
+    }
     // Why: a source can grow between staging and upload, so the sum of what
     // actually moved may exceed the total staging measured.
-    const sentBytes = Math.min(completedBytes + inFlightBytes, totalBytes)
+    const sentBytes = Math.min(movedBytes, totalBytes)
     if (sentBytes === lastReported) {
       return
     }
@@ -37,24 +37,18 @@ export function createRuntimeUploadProgressTracker(
 
   return {
     beginFile: (fileSequence) => {
-      acceptingProgress = true
-      currentFileSequence = fileSequence
-      inFlightBytes = 0
+      inFlightBytes.set(fileSequence, 0)
     },
     reportFileProgress: (sentBytes, fileSequence) => {
-      if (!acceptingProgress) {
+      if (fileSequence === undefined || !inFlightBytes.has(fileSequence)) {
         return
       }
-      if (fileSequence === undefined || fileSequence !== currentFileSequence) {
-        return
-      }
-      inFlightBytes = sentBytes
+      inFlightBytes.set(fileSequence, sentBytes)
       emit()
     },
-    completeFile: (byteLength) => {
-      acceptingProgress = false
+    completeFile: (byteLength, fileSequence) => {
+      inFlightBytes.delete(fileSequence)
       completedBytes += byteLength
-      inFlightBytes = 0
       emit()
     }
   }
