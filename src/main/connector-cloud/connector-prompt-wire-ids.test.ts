@@ -133,9 +133,10 @@ it('reads typed numbers as the listed choices and sends no partial pick', async 
   const reply = async (
     text: string,
     source: ExternalConversationLink['source'],
-    ownWords?: { freeTextQuestionId: string }
+    ownWords?: { freeTextQuestionId: string },
+    asked = 'Which tools?'
   ) => {
-    const question = { id: 'q1', question: 'Which tools?', multiSelect: true, options, ...ownWords }
+    const question = { id: 'q1', question: asked, multiSelect: true, options, ...ownWords }
     const item = { itemId: 'ask-1', revision: 1, body: { kind: 'question', questions: [question] } }
     const respondToPrompt = vi.fn(async (_caller: unknown, _fields: unknown) => ({ ok: true }))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat stub with only the open prompt.
@@ -173,6 +174,12 @@ it('reads typed numbers as the listed choices and sends no partial pick', async 
   expect((await reply('the red one', 'lark', ownWords)).sent).toMatchObject({
     answers: [{ optionIds: [], other: 'the red one' }]
   })
+  // The list is cut before its end, so its numbers can't all be seen.
+  const cut = await reply('3', 'telegram', ownWords, 'Which tools? '.repeat(115))
+  expect(cut.prompt).toMatchObject({ text: expect.not.stringContaining('Hose') })
+  expect(cut.prompt).not.toHaveProperty('byReply')
+  expect(cut.result).toEqual({ outcome: 'refused', reason: 'option_not_offered' })
+  expect(cut.sent).toBeUndefined()
   // The cloud answers Slack's replies and is not told of numbers.
   expect((await reply('1', 'slack')).prompt).toEqual({
     kind: 'unsupported',

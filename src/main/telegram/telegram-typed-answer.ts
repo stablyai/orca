@@ -3,7 +3,7 @@ import { answerByTyping } from '../external-conversations/connector-typed-answer
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { canActOnLocalConversation } from '../local-connectors/sender-role'
-import { stripMention, type TelegramRoutedMessage } from './telegram-addressing'
+import { getRealReply, stripMention, type TelegramRoutedMessage } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { buildTelegramStartInput } from './telegram-media'
 import { retireTelegramPrompts, type PendingTelegramPrompt } from './telegram-prompt-format'
@@ -33,6 +33,8 @@ export function answerTelegramByTyping(input: {
       !message.via_bot &&
       !message.forward_origin &&
       message.message_id > card.messageId &&
+      // A reply to something older is about that, such as a question since closed.
+      (getRealReply(message)?.message_id ?? card.messageId) >= card.messageId &&
       canActOnLocalConversation(
         bot,
         'telegram',

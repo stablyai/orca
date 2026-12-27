@@ -64,11 +64,14 @@ function replyQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | nul
     : null
 }
 
-/** One pick-several question, answered with the numbers of its listed options. */
+/** One pick-several question whose whole list fits a card, answered with the listed numbers. */
 function numbersQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | null {
   const questions = item.body.kind === 'question' ? agentSessionPromptQuestions(item.body) : []
   const [question] = questions
-  return questions.length === 1 && question?.multiSelect && question.options.length > 0
+  return questions.length === 1 &&
+    question?.multiSelect &&
+    question.options.length > 0 &&
+    Buffer.byteLength(wholeText(questions, true)) <= CONNECTOR_PROMPT_LIMITS.maxTextBytes
     ? question
     : null
 }
@@ -91,12 +94,8 @@ function numbersAnswer(question: AgentJournalQuestion, text: string) {
     : null
 }
 
-function questionText(item: AgentJournalRenderItem, numbered: boolean): string | undefined {
-  if (item.body.kind !== 'question') {
-    return undefined
-  }
-  const questions = agentSessionPromptQuestions(item.body)
-  const text = fitOptionMeanings((room) =>
+function wholeText(questions: readonly AgentJournalQuestion[], numbered: boolean): string {
+  return fitOptionMeanings((room) =>
     questions
       .map((question, index) => {
         const meanings = optionMeanings(question.options, room, numbered)
@@ -110,6 +109,13 @@ function questionText(item: AgentJournalRenderItem, numbered: boolean): string |
       })
       .join('\n\n')
   )
+}
+
+function questionText(item: AgentJournalRenderItem, numbered: boolean): string | undefined {
+  if (item.body.kind !== 'question') {
+    return undefined
+  }
+  const text = wholeText(agentSessionPromptQuestions(item.body), numbered)
   let result = ''
   let bytes = 0
   for (const char of text) {

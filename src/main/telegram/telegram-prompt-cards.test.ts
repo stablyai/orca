@@ -349,7 +349,7 @@ it('takes a typed answer only from someone who may answer the question the chat 
   expect(h.delivered.at(-1)).toBe('the left one')
 })
 
-it('keeps a group reply to the wrong-number note with its question, and a bare mention out of it', async () => {
+it('keeps a group reply with the question it is about, and a bare mention out of it', async () => {
   const h = await createHarness()
   const send = vi.spyOn(h.client, 'sendMessage')
   const lastSent = async () => (await send.mock.results.at(-1)!.value).message_id
@@ -363,17 +363,19 @@ it('keeps a group reply to the wrong-number note with its question, and a bare m
     })
   await say('@scout_a8f29c10fe_bot good morning', 50)
   const externalId = 'telegram:100001001:-800:chain:50'
-  h.emit(externalId, {
-    kind: 'prompt',
-    prompt: {
-      kind: 'unsupported',
-      promptId: 'p-tools',
-      text: 'Which tools?',
-      byReply: true,
-      byNumber: true,
-      raisedBy: 'conversation'
-    }
-  })
+  const ask = (promptId: string, text: string) =>
+    h.emit(externalId, {
+      kind: 'prompt',
+      prompt: {
+        kind: 'unsupported',
+        promptId,
+        text,
+        byReply: true,
+        byNumber: true,
+        raisedBy: 'conversation'
+      }
+    })
+  ask('p-tools', 'Which tools?')
   await vi.waitFor(() => expect(h.sent('Which tools?')).toHaveLength(1))
   // Only a reply reaches the assistant here, so the card promises nothing about other messages.
   expect(h.sent('Which tools?')[0]!.body.text).not.toContain('The next message')
@@ -396,4 +398,12 @@ it('keeps a group reply to the wrong-number note with its question, and a bare m
     expect.anything()
   )
   expect(h.delivered).toHaveLength(delivered)
+
+  // Somebody still replying to the closed question says nothing about the next one.
+  ask('p-pots', 'Which pots?')
+  await vi.waitFor(() => expect(h.sent('Which pots?')).toHaveLength(1))
+  h.answer.mockClear()
+  await say('2', 5_003, card)
+  expect(h.answer).not.toHaveBeenCalled()
+  expect(h.delivered.at(-1)).toBe('2')
 })
