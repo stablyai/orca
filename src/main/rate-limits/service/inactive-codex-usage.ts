@@ -195,8 +195,7 @@ export class InactiveCodexUsage {
     try {
       // Read the managed home directly; do not materialize credentials in the shared runtime.
       const fresh = await this.fetchForHome(account, home, signal, plain)
-      // An eviction clears the mark: the login changed while this read ran.
-      if (!fresh || isCancelled() || !this.fetching.has(account.id)) {
+      if (!fresh || isCancelled()) {
         return
       }
       if (!this.isCurrent(account.id)) {

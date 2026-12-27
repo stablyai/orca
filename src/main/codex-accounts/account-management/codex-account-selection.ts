@@ -1,4 +1,3 @@
-import type { AccountChangeOptions } from '../../rate-limits/service/selected-account-refresh'
 import { bindCodexUser, codexLoginFields, savedCodexUser } from '../credentials/saved-codex-user'
 import { isDeepStrictEqual } from 'node:util'
 import type {
@@ -209,8 +208,6 @@ export class CodexAccountSelection {
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
       activeCodexManagedAccountIdsByRuntime: nextSelection
     }
-    const login = beforeCommit && accountId ? this.requireAccount(accountId) : null
-    const incoming = login && this.dependencies.rateLimits.inactiveReading('codex', login)
     this.saveSettings(patch)
     try {
       await this.dependencies.configMirror.safeSyncToManagedHomes()
@@ -222,16 +219,12 @@ export class CodexAccountSelection {
         this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
       }
     } finally {
-      // A folder signed in to another login during the sync has a relabeled row.
-      const sameLogin = this.dependencies.store
-        .getSettings()
-        .codexManagedAccounts.some((a) => a.id === accountId && a.updatedAt === login?.updatedAt)
       // The saved selection stands even if sync throws; its usage must not stay the old account's.
       // Keep System default's last reading on its row, as an outgoing saved account's is kept.
       this.startQuotaRefresh(
         outgoingAccountId ?? hostSystemDefaultUsageId('codex', effectiveTarget),
         effectiveTarget,
-        beforeCommit ? { skipFetch: true, incoming: sameLogin ? incoming : null } : undefined
+        beforeCommit ? { skipFetch: true } : undefined
       )
     }
     return this.snapshot()
@@ -246,7 +239,7 @@ export class CodexAccountSelection {
   private adoptManagedHomeIdentities(): void {
     const settings = this.dependencies.store.getSettings()
     let learnedUserId = false
-    const relabeled: string[] = []
+    let labelChanged = false
     const accounts = settings.codexManagedAccounts.map((account) => {
       // WSL homes are read over UNC, which can block when the distro is stopped.
       if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
@@ -276,20 +269,18 @@ export class CodexAccountSelection {
       console.warn(
         '[codex-accounts] Managed home holds a different Codex login; updating its label'
       )
-      relabeled.push(account.id)
+      labelChanged = true
       return {
         ...account,
         ...codexLoginFields(identity, account.lastAuthenticatedAt),
         updatedAt: Date.now()
       }
     })
-    if (relabeled.length > 0 || learnedUserId) {
+    if (labelChanged || learnedUserId) {
       this.dependencies.store.updateSettings(
         { codexManagedAccounts: accounts },
-        { notifyListeners: relabeled.length > 0 }
+        { notifyListeners: labelChanged }
       )
-      // The cached usage is the replaced login's.
-      relabeled.forEach((id) => this.dependencies.rateLimits.evictInactiveCodexCache(id))
     }
   }
 
@@ -315,7 +306,7 @@ export class CodexAccountSelection {
   private startQuotaRefresh(
     outgoingAccountId: string | null | undefined,
     target: CodexAccountSelectionTarget | undefined,
-    options?: AccountChangeOptions
+    options?: { skipFetch?: boolean }
   ): void {
     void this.dependencies.rateLimits
       .refreshForCodexAccountChange(outgoingAccountId, target, options)

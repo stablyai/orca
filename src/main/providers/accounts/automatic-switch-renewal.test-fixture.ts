@@ -191,10 +191,7 @@ export async function createRenewalRig(
           const live = readings.current[provider]
           return live?.usageMetadata?.readingAccount?.accountId === id ? live : null
         }
-        // As in production, a reading kept across a switch has no source until the account is read.
-        return rateLimits.usageReadingAccount(provider)
-          ? { scope: id, account: { key: id, read, refresh: () => false } }
-          : { scope: id, bootstrap: () => false }
+        return { scope: id, account: { key: id, read, refresh: () => false } }
       },
       accountWitness: active,
       isAccountSwitchingEnabled: () => enabled,
@@ -249,15 +246,11 @@ export async function createRenewalRig(
     readInactive: (id: string, usedPercent: number, resetsAt: number, updatedAt = clock) =>
       void cache.set(id, makeReading(provider, id, { weekly: [usedPercent, resetsAt], updatedAt })),
     /** A usage reading of the selected account. */
-    readLive: (usedPercent: number, resetsAt: number) => {
-      const host = { runtime: 'host', wslDistro: null } as const
-      const login = rateLimits['parts'][provider]
-      login.rememberReadingSource(host, launchHome().path, `profile:${active()}`)
+    readLive: (usedPercent: number, resetsAt: number) =>
       readings.set(
         provider,
         makeReading(provider, active(), { weekly: [usedPercent, resetsAt], updatedAt: clock })
-      )
-    },
+      ),
     attachOn: async (sessionId: string, account: string) => {
       attachingOn = account
       const params = hostTestAttachParams(null, {

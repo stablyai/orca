@@ -27,11 +27,6 @@ import { withFetchingStatus } from './service-result-policy'
 import type { SharedFetchQueue } from './shared-fetch-queue'
 import { isSameUsageTarget } from './usage-reading-source'
 
-export type AccountChangeOptions = {
-  skipFetch?: boolean
-  incoming?: ProviderRateLimits | null
-}
-
 /** Kept for the switcher, and a sign-out so automatic switching doesn't return to it. */
 function isWorthKeeping(
   reading: ProviderRateLimits,
@@ -84,7 +79,7 @@ export class SelectedAccountRefresh {
   async changeCodexAccount(
     outgoingAccountId?: string | null,
     target?: CodexAccountSelectionTarget,
-    options?: AccountChangeOptions
+    options?: { skipFetch?: boolean }
   ): Promise<RateLimitState> {
     const { codex, inactiveCodex } = this.deps
     const nextTarget = normalizeCodexAccountSelectionTarget(target)
@@ -92,7 +87,7 @@ export class SelectedAccountRefresh {
     codex.target = nextTarget
     codex.generation += 1
     inactiveCodex.discardRunningReads()
-    return this.finishAccountChange('codex', outgoingAccountId, same, options)
+    return this.finishAccountChange('codex', outgoingAccountId, same, options?.skipFetch)
   }
 
   async refreshCodexForTarget(
@@ -124,7 +119,7 @@ export class SelectedAccountRefresh {
   async changeClaudeAccount(
     outgoingAccountId?: string | null,
     target?: ClaudeAccountSelectionTarget,
-    options?: AccountChangeOptions
+    options?: { skipFetch?: boolean }
   ): Promise<RateLimitState> {
     const { claude, coord, inactiveClaude } = this.deps
     claude.abortReads()
@@ -136,7 +131,7 @@ export class SelectedAccountRefresh {
     inactiveClaude.prune()
     claude.generation += 1
     claude.lastCheckedAt = null
-    return this.finishAccountChange('claude', outgoingAccountId, same, options)
+    return this.finishAccountChange('claude', outgoingAccountId, same, options?.skipFetch)
   }
 
   async refreshClaudeForTarget(
@@ -198,7 +193,7 @@ export class SelectedAccountRefresh {
     p: 'claude' | 'codex',
     outId: string | null | undefined,
     sameTarget: boolean,
-    options: AccountChangeOptions = {}
+    skip?: boolean
   ): Promise<RateLimitState> {
     const { readings, inactiveClaude, inactiveCodex, backoff, gate, queue, getState } = this.deps
     const prev = readings.current[p]
@@ -209,9 +204,9 @@ export class SelectedAccountRefresh {
     this.deps[p].forgetObservations()
     gate.clearSuspendedReading(p)
     const on = gate.isEnabled(p)
-    const next = options.skipFetch ? (options.incoming ?? null) : withFetchingStatus(null, p)
-    readings.set(p, on ? next : providerDisabledUsageSnapshot(p))
-    if (on && options.skipFetch) {
+    const next = on ? (skip ? null : withFetchingStatus(null, p)) : providerDisabledUsageSnapshot(p)
+    readings.set(p, next)
+    if (on && skip) {
       queue.dropQueued(p)
     } else if (on) {
       await (p === 'claude'
