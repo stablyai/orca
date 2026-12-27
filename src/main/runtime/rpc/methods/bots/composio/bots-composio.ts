@@ -4,7 +4,7 @@ import { botShareScopedView } from '../../../../../bots/team-share/bot-share-sco
 // teammate's on a shared bot), never by a bot.
 import { randomUUID } from 'node:crypto'
 import { composioSetupCardBody } from '../../../../../../shared/composio/composio-setup-card'
-import type { BotHomeOf } from '../../../../../../shared/bots/chats/bot-home-of'
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import { composioAppName } from '../../../../../../shared/composio/composio-curated-apps'
 import {
   ComposioApp,

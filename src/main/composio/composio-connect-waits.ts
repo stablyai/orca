@@ -1,6 +1,6 @@
 // The Connects this host is waiting on, per bot and app: each polls its sign-in at Composio until it
 // ends or the wait runs out, and a newer Connect or a Cancel replaces it.
-import type { BotHomeOf } from '../../shared/bots/chats/bot-home-of'
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import type {
   ComposioConnection,
   ComposioPendingConnect
