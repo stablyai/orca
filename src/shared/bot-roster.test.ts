@@ -50,3 +50,27 @@ describe('quotePosixDoubleQuotedUnlessPlain', () => {
     expect(quotePosixDoubleQuotedUnlessPlain('a\\b')).toBe('"a\\b"')
   })
 })
+
+describe('formatBotRosterEntry chat summary', () => {
+  const entry = {
+    id: 'bot-1',
+    name: 'Helper',
+    agent: 'claude' as const,
+    paused: false,
+    specialty: null,
+    linked: [],
+    chats: { count: 1, home: true }
+  }
+
+  it('does not say Home plus 0 others when Home is the only chat', () => {
+    expect(formatBotRosterEntry(entry)).toContain(
+      '  Chats: 1 (Home; list them with: orca bot chats'
+    )
+  })
+
+  it('keeps the other count when there are more chats', () => {
+    expect(formatBotRosterEntry({ ...entry, chats: { count: 2, home: true } })).toContain(
+      '  Chats: 2 (Home plus 1 other; list them with: orca bot chats'
+    )
+  })
+})
