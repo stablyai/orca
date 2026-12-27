@@ -28,7 +28,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { EditorFileTabStatusSlot } from './EditorFileTabCloseButton'
-import { useTabStripActivation } from '../strip/tab-strip-activation'
+import { tabStripTabProps, useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { editorTabDocumentFolderAccess } from '@/lib/files/access/local-file-access'
 import { useTabCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
@@ -72,7 +72,7 @@ export default function EditorFileTab({
     customEditorIconUrl: customEditor?.iconUrl
   }
   // Keep dragged tabs anchored; only the insertion bar moves.
-  const { attributes, listeners, setNodeRef } = useSortable({
+  const { listeners, setNodeRef } = useSortable({
     // Split copies share a file entity; unified tab IDs keep each copy independently draggable.
     id: file.tabId ?? file.id,
     data: { ...dragData, leadingIcon }
@@ -198,14 +198,18 @@ export default function EditorFileTab({
     }
   }, [menuOpen])
 
+  const tabTitle = `${getEditorDisplayLabel(file, undefined, t)}${placedElsewhere && repo ? ` · ${repo.displayName}` : ''}`
   const middleClickCloses = !isPinned && !isRenaming
   const dragListeners = isRenaming ? undefined : listeners
-  const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
+  const { onPointerDown, retirePendingActivation } = useTabStripActivation({
     onActivate,
     disabled: isRenaming
   })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
-  const slotProps = useTabStripSlotProps(file.tabId ?? file.id, isActive)
+  const { slotProps, tabStop, actionTabIndex } = useTabStripSlotProps(
+    file.tabId ?? file.id,
+    isActive
+  )
 
   const tabRoot = (
     <div
@@ -214,11 +218,9 @@ export default function EditorFileTab({
       data-active={isActive ? 'true' : 'false'}
       data-closes-on-middle-click={middleClickCloses}
       data-pinned={isPinned ? 'true' : 'false'}
-      {...attributes}
       {...dragListeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
       style={tabStatusVariables}
-      onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         onPointerDown(
           e,
@@ -248,7 +250,7 @@ export default function EditorFileTab({
     >
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
       <span className="mr-1 flex min-w-0 flex-1 items-baseline gap-1">
-        {isRenaming ? (
+        {isRenaming && (
           <TabRenameInput
             ref={setRenameInputElement}
             aria-label={t(
@@ -279,28 +281,31 @@ export default function EditorFileTab({
             }}
             onBlur={commitRename}
           />
-        ) : (
-          <span
-            className={`${TAB_LABEL_WIDTH_CLASSES}${isPreviewTab ? ' italic' : ''}${isMissingFileMutation ? ' line-through' : ''}`}
-            style={tabStatusStyle}
-            onDoubleClick={(e) => {
-              if (isPreviewTab && onMakePermanent) {
-                e.stopPropagation()
-                onMakePermanent()
-                return
-              }
-              // Preview double-click promotes the tab; rename filename text only after it is permanent.
-              if (!canRename) {
-                return
-              }
-              e.stopPropagation()
-              openRenameInput()
-            }}
-          >
-            {getEditorDisplayLabel(file, undefined, t)}
-            {placedElsewhere && repo ? ` · ${repo.displayName}` : ''}
-          </span>
         )}
+        <span
+          {...tabStripTabProps(isActive, onActivate, tabStop, isRenaming)}
+          className={
+            isRenaming
+              ? 'sr-only'
+              : `${TAB_LABEL_WIDTH_CLASSES}${isPreviewTab ? ' italic' : ''}${isMissingFileMutation ? ' line-through' : ''}`
+          }
+          style={tabStatusStyle}
+          onDoubleClick={(e) => {
+            if (isPreviewTab && onMakePermanent) {
+              e.stopPropagation()
+              onMakePermanent()
+              return
+            }
+            // Preview double-click promotes the tab; rename filename text only after it is permanent.
+            if (!canRename) {
+              return
+            }
+            e.stopPropagation()
+            openRenameInput()
+          }}
+        >
+          {tabTitle}
+        </span>
         {isMissingFileMutation && !isRenaming && (
           <span className="shrink-0 text-[10px] leading-none font-semibold tracking-wide text-muted-foreground">
             {file.externalMutation}
@@ -316,6 +321,8 @@ export default function EditorFileTab({
         )}
       </span>
       <EditorFileTabStatusSlot
+        tabTitle={tabTitle}
+        tabIndex={actionTabIndex}
         isDirty={file.isDirty}
         isPinned={isPinned}
         showsSelectionChrome={isActive}
@@ -338,7 +345,7 @@ export default function EditorFileTab({
             tabRoot
           ) : (
             <TabHoverCard
-              title={`${getEditorDisplayLabel(file, undefined, t)}${placedElsewhere && repo ? ` · ${repo.displayName}` : ''}`}
+              title={tabTitle}
               programName={customEditor?.title ?? t('tabHoverCard.editor', 'Editor')}
               icon={
                 <EditorFileTabIcon

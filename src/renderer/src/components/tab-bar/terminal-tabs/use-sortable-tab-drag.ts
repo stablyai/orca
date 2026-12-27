@@ -6,14 +6,9 @@ export function useSortableTabDrag<T extends Pick<TabDragItemData, 'fixedFirst'>
   id: string,
   data: T
 ) {
-  const sortable = useSortable({
+  return useSortable({
     id,
     disabled: { draggable: data.fixedFirst === true, droppable: false },
     data
   })
-  // Why: Home can't move but is still selectable; dnd-kit's aria-disabled would announce it as unavailable.
-  const attributes = data.fixedFirst
-    ? { ...sortable.attributes, 'aria-disabled': undefined }
-    : sortable.attributes
-  return { attributes, listeners: sortable.listeners, setNodeRef: sortable.setNodeRef }
 }

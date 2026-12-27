@@ -21,7 +21,7 @@ import { useSortableTabDrag } from './use-sortable-tab-drag'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
-import { useTabStripActivation } from '../strip/tab-strip-activation'
+import { tabStripTabProps, useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import {
@@ -159,7 +159,7 @@ export default function SortableTab({
     identity: identityIcon
   }
   // Why: carry the tab's resolved leading icon into the drag overlay so dragged tabs match their resting avatar and status.
-  const { attributes, listeners, setNodeRef } = useSortableTabDrag(tab.id, {
+  const { listeners, setNodeRef } = useSortableTabDrag(tab.id, {
     ...dragData,
     agent: tabAgent,
     leadingIcon
@@ -179,18 +179,18 @@ export default function SortableTab({
     }
   }, [menuOpen, setMenuOpen])
 
-  // Why: while editing, drop drag listeners so typing can't start a drag; attributes stay spread to keep dnd-kit a11y.
+  // While editing, typing must not start a drag.
   const dragListeners = isEditing ? undefined : listeners
   const handleActivate = useCallback(() => {
     onActivate(tab.id)
   }, [onActivate, tab.id])
   // Why: defer activation to pointer-up so a drag doesn't switch tabs or steal focus mid-gesture (tab-strip-activation).
-  const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
+  const { onPointerDown, retirePendingActivation } = useTabStripActivation({
     onActivate: handleActivate,
     disabled: isEditing
   })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
-  const slotProps = useTabStripSlotProps(tab.id, isActive)
+  const { slotProps, tabStop, actionTabIndex } = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
   const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : displayTitle
   const tabRoot = (
@@ -205,9 +205,6 @@ export default function SortableTab({
       data-active={isActive ? 'true' : 'false'}
       data-agent-activity-status={activityStatus}
       data-bot-home={isBotHome ? '' : undefined}
-      // The drag handle's describedby owns the description, so the names join the tab's name.
-      aria-label={identityDetail ? `${tabTitle}, ${identityDetail}` : undefined}
-      {...attributes}
       {...dragListeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
       onDoubleClick={(e) => {
@@ -217,7 +214,6 @@ export default function SortableTab({
         e.stopPropagation()
         handleRenameOpen()
       }}
-      onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         onPointerDown(
           e,
@@ -249,7 +245,18 @@ export default function SortableTab({
         />
       )}
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
-      {isEditing ? (
+      <span
+        {...tabStripTabProps(isActive, handleActivate, tabStop, isEditing)}
+        aria-label={identityDetail ? `${tabTitle}, ${identityDetail}` : undefined}
+        className={
+          isEditing
+            ? 'sr-only'
+            : `${TAB_LABEL_WIDTH_CLASSES} mr-1 ${isBotHome ? 'font-semibold' : ''}`
+        }
+      >
+        {titleNode}
+      </span>
+      {isEditing && (
         <TabRenameInput
           ref={setRenameInputElement}
           value={renameValue}
@@ -270,10 +277,6 @@ export default function SortableTab({
           onDoubleClick={(event) => event.stopPropagation()}
           onAuxClick={(event) => event.stopPropagation()}
         />
-      ) : (
-        <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1 ${isBotHome ? 'font-semibold' : ''}`}>
-          {titleNode}
-        </span>
       )}
       {tab.color && !isEditing && (
         <span
@@ -284,10 +287,11 @@ export default function SortableTab({
       )}
       {isExpanded && !isEditing && (
         <button
+          tabIndex={actionTabIndex}
           className={`mr-1 flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
             isActive
               ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
-              : 'text-transparent group-hover:text-muted-foreground hover:!text-foreground hover:!bg-muted'
+              : 'text-transparent group-hover:text-muted-foreground hover:!text-foreground hover:!bg-muted focus-visible:text-foreground'
           }`}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
@@ -302,6 +306,7 @@ export default function SortableTab({
       )}
       {!isEditing && closable && (
         <SortableTabCloseButton
+          tabIndex={actionTabIndex}
           tabTitle={fork ? forkMarkedNameText(t, displayTitle) : tabTitle}
           isActive={isActive}
           isPinned={isPinned}

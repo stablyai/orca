@@ -16,6 +16,7 @@ import type { TabBarCreateMenuShell } from '../create-menu/use-tab-bar-create-me
 import type { TabBarItemProjection } from '../model/use-tab-bar-item-projection'
 import type { TabBarItemActions } from '../model/use-tab-bar-item-actions'
 import { renderTabBarItems } from '../model/tab-bar-item-surface'
+import { TabStripFocusContext } from './use-tab-strip-slot-props'
 import { WindowedTabStrip } from './WindowedTabStrip'
 import type { TabStripSegment } from './tab-strip-window'
 import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRows'
@@ -33,6 +34,22 @@ import {
   type RenderedTabStrip,
   stripSizeClassName
 } from './rendered-tab-strip'
+
+// Keep keyboard focus local to this group, including its pinned Home and hosted pages.
+function TabStripFocusProvider({
+  children,
+  fallbackId
+}: {
+  children: React.ReactNode
+  fallbackId: string | null
+}): React.JSX.Element {
+  const [focusedId, setFocusedId] = React.useState<string | null>(null)
+  const value = React.useMemo(
+    () => ({ focusedId, setFocusedId, fallbackId }),
+    [focusedId, fallbackId]
+  )
+  return <TabStripFocusContext.Provider value={value}>{children}</TabStripFocusContext.Provider>
+}
 
 function TabBarNewTabMenuContentHost(
   menuProps: TabBarNewTabMenuContentProps
@@ -102,6 +119,23 @@ export function renderTabBarSurface(
   } = strip
   const { tabStripRef, tabStripOverflowState, scrollTabStrip, subscribeToStripResize } =
     tabStripNavigation
+  // A restored tab may still be pending, or a hosted row may have moved to a different group.
+  const hasSelectedTab =
+    activeClientHostedBrowserRowId === null
+      ? activeVisibleTabId !== null
+      : clientHostedBrowserRows.some((row) => row.browserPageId === activeClientHostedBrowserRowId)
+  const fallbackId = hasSelectedTab
+    ? null
+    : (orderedItems[0]?.id ?? clientHostedBrowserRows[0]?.browserPageId ?? null)
+  // A pinned Home sits outside the scroller but belongs to the same tablist.
+  const tabListProps =
+    pinnedCount > 0 || strip.stripHasTabs
+      ? {
+          role: 'tablist',
+          'aria-label': t('settings.general.tabs.title', 'Tabs'),
+          onKeyDown: tabStripNavigation.onTabListKeyDown
+        }
+      : undefined
   const renderItems = (
     segments: readonly TabStripSegment[],
     itemOffset = pinnedCount
@@ -120,8 +154,12 @@ export function renderTabBarSurface(
       itemOffset
     })
 
-  return (
-    <div ref={surfaceRef} className="flex items-stretch h-full overflow-hidden flex-1 min-w-0">
+  const surface = (
+    <div
+      ref={surfaceRef}
+      {...(pinnedCount > 0 ? tabListProps : undefined)}
+      className="flex items-stretch h-full overflow-hidden flex-1 min-w-0"
+    >
       {pinnedCount > 0 ? (
         <PinnedHomeTabSlot sortableIds={strip.pinnedSortableIds} withStrip={strip.stripHasTabs}>
           {renderItems([{ kind: 'tabs', start: 0, end: pinnedCount }], 0)}
@@ -157,7 +195,7 @@ export function renderTabBarSurface(
         stripRef={tabStripRef}
         subscribeToStripResize={subscribeToStripResize}
         sortableIds={sortableIds}
-        activeVisibleTabId={activeVisibleTabId}
+        activeVisibleTabId={fallbackId ?? activeVisibleTabId}
         renderStrip={(segments) => (
           <div
             // Why: tabs are the only drag source, so a narrow pane clips the "+" before the last tab sliver.
@@ -170,6 +208,7 @@ export function renderTabBarSurface(
             />
             <div
               ref={tabStripRef}
+              {...(pinnedCount === 0 ? tabListProps : undefined)}
               // Tab drags clip drop targets to this box (tab-drag-collision.ts).
               data-tab-strip-scroller=""
               // Why initial, not none (which computes to no-drag): scrolled tabs must emit no app-region box at all.
@@ -272,4 +311,5 @@ export function renderTabBarSurface(
       </DropdownMenu>
     </div>
   )
+  return <TabStripFocusProvider fallbackId={fallbackId}>{surface}</TabStripFocusProvider>
 }

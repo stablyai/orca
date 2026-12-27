@@ -21,7 +21,7 @@ import '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
-import { useTabStripActivation } from '../strip/tab-strip-activation'
+import { tabStripTabProps, useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
 import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
@@ -106,7 +106,7 @@ export default function BrowserTab({
     agentDrivingLabel
   }
   // Keep dragged tabs anchored; only the insertion bar moves.
-  const { attributes, listeners, setNodeRef } = useSortable({
+  const { listeners, setNodeRef } = useSortable({
     id: tab.id,
     data: { ...dragData, leadingIcon }
   })
@@ -126,13 +126,11 @@ export default function BrowserTab({
   }, [menuOpen])
 
   // Activate on pointer-up so drag gestures cannot switch tabs mid-drag.
-  const {
-    onPointerDown: onTabPointerDown,
-    retirePendingActivation,
-    onKeyDown: onTabKeyDown
-  } = useTabStripActivation({ onActivate })
+  const { onPointerDown: onTabPointerDown, retirePendingActivation } = useTabStripActivation({
+    onActivate
+  })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
-  const slotProps = useTabStripSlotProps(tab.id, isActive)
+  const { slotProps, tabStop, actionTabIndex } = useTabStripSlotProps(tab.id, isActive)
 
   const tabRoot = (
     <div
@@ -141,10 +139,8 @@ export default function BrowserTab({
       data-active={isActive ? 'true' : 'false'}
       data-closes-on-middle-click={!isPinned}
       data-pinned={isPinned ? 'true' : 'false'}
-      {...attributes}
       {...listeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive, { agentDriving })}`}
-      onKeyDown={onTabKeyDown}
       onPointerDown={(e) => {
         onTabPointerDown(
           e,
@@ -173,12 +169,14 @@ export default function BrowserTab({
       {/* Let the full title size the tab. Only its visible text gives way to the speaker. */}
       <span className="relative mr-1 flex min-w-0 flex-1 items-center">
         <span
+          {...tabStripTabProps(isActive, onActivate, tabStop)}
           className={`${TAB_LABEL_WIDTH_CLASSES} ${showAudioControl ? 'max-w-[calc(100%-1rem)]' : ''}`}
         >
           {tabLabel}
         </span>
         {showAudioControl && (
           <button
+            tabIndex={actionTabIndex}
             type="button"
             aria-label={toggleAudioMutedLabel}
             className="absolute right-0 flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -201,7 +199,9 @@ export default function BrowserTab({
         />
       )}
       <button
+        tabIndex={actionTabIndex}
         type="button"
+        aria-description={tabLabel}
         aria-label={t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')}
         className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
           isActive || isPinned
