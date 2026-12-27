@@ -129,7 +129,7 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
   return cards.join('\n\n')
 }
 
-const BLOCK_LINE = /^\s*(?:$|>|#{1,6}\s|[-*+]\s|\d+[.)]\s)/
+const BLOCK_LINE = /^\s*(?:$|>|#{1,6}(?:\s|$)|[-*+]\s|\d+[.)]\s)/
 const DIVIDER_LINE = /^\s*([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 
 /** Past the last line of the paragraph at `start`: bold text, links and code can wrap across its lines. */
