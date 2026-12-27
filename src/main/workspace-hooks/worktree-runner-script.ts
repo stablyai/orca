@@ -1,6 +1,6 @@
 import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { shouldWaitForSetupBeforeAgentStartup } from '../../shared/agent-launch/startup/setup-agent-startup-policy'
+import { shouldWaitForSetupBeforeAgentStartup } from '#shared/workspace-setup/setup-agent-startup-policy'
 import {
   nativeWindowsPathToPosixShellPath,
   type SetupRunnerShell
