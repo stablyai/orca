@@ -27325,6 +27325,7 @@
       "openAnyway": "仍然打开"
     },
     "fileLoad": {
+      "missingTaskLink": "任务目录“{{task}}”中的链接“{{file}}”指向的文件“{{target}}”已不存在。请打开项目根目录“{{project}}”，按现在的名称查找文件。刷新任务不会重建链接。",
       "hostUnresolved": "主机找不到此文件所属的工作区，该工作区可能已被移除，或者主机尚未识别它，请重试，或从标签栏关闭此标签页",
       "remoteTooLarge": "此文件过大，无法从其主机打开",
       "hostConnecting": "正在连接远程主机…工作区就绪后将自动重试。",

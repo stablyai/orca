@@ -1,3 +1,4 @@
+import { explainTaskLinkReadError } from './task-link-read-error'
 import { classifyFilesystemDirectoryEntries } from '../../../filesystem/local-file-io/filesystem-symlink-directory-entries'
 import { registerSymlinkReadHandlers } from './filesystem-symlink-read-handlers'
 import { markdownDocumentsFromRelativePaths } from '../../../../shared/file-listing/markdown-document-paths'
@@ -151,7 +152,12 @@ export function registerFilesystemReadHandlers(
               })
         },
         { wake: args.wakeWslDistro === true }
-      )
+      ).catch(async (error: unknown) => {
+        if (!args.decodeUtf16Bom) {
+          throw error
+        }
+        throw await explainTaskLinkReadError(error, args.filePath, store)
+      })
     }
   )
 

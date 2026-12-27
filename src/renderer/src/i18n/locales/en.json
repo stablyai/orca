@@ -1108,6 +1108,7 @@
       "refreshFailed": "Preview update failed. Showing the previous version; open source view for current content."
     },
     "fileLoad": {
+      "missingTaskLink": "The link “{{file}}” in task folder “{{task}}” points to a missing file: “{{target}}”. Open the project folder “{{project}}” and look for the file under its current name. Refreshing the task won’t rebuild the link.",
       "hostUnresolved": "The host couldn't find this file's workspace. It may have been removed, or the host may not know about it yet. Retry, or close this tab from the tab strip.",
       "remoteTooLarge": "This file is too large to open from its host.",
       "hostConnecting": "Connecting to the remote host… retrying once the workspace is ready.",
