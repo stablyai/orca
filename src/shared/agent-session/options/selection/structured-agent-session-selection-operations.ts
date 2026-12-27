@@ -3,7 +3,11 @@ import {
   STRUCTURED_LAUNCH_SEED_OPTION_IDS
 } from '../../../native-chat/input/session-options/native-chat-session-option-defaults'
 import { decodeStructuredAgentSessionOptionValue } from './structured-agent-session-option-codec'
-import type { NativeChatSessionOptionSettingsMutation } from '../../../native-chat/input/native-chat-session-options'
+import {
+  nextCodexSpeedOrder,
+  type CodexSpeedEdit,
+  type NativeChatSessionOptionSettingsMutation
+} from '../../../native-chat/input/native-chat-session-options'
 import type { AgentSessionWriteFailure } from '../../failures/agent-session-write-failure'
 
 export type SelectionOutcome =
@@ -18,15 +22,13 @@ type RememberedPicks = Extract<
   NativeChatSessionOptionSettingsMutation,
   { type: 'apply-picks' }
 >['picks']
-export type SelectionOperation = {
+export type SelectionOperation = CodexSpeedEdit & {
   identity: number
   key: string
   value: string
   model: string | null
   /** False when remembering must leave the new-chat model alone. */
   adoptsModel?: false
-  implicitSpeed?: boolean
-  fastServiceTier?: string
   saveWithModel?: boolean
   modelPicks?: Map<string, SelectionOperation>
   transmitted: boolean
@@ -38,10 +40,7 @@ export type SelectionOperation = {
   nextPending?: SelectionOperation
 }
 
-type RememberSelection = (
-  picks: RememberedPicks,
-  speed: Pick<SelectionOperation, 'implicitSpeed' | 'fastServiceTier'>
-) => Promise<void> | void
+type RememberSelection = (picks: RememberedPicks, speed: CodexSpeedEdit) => Promise<void> | void
 
 function createSelectionMemory(
   remember: RememberSelection,
@@ -83,7 +82,7 @@ function createSelectionMemory(
       choices.push(...group.values())
     }
     const picks: RememberedPicks[number][] = []
-    const speed: Pick<SelectionOperation, 'implicitSpeed' | 'fastServiceTier'> = {}
+    const speed: CodexSpeedEdit = {}
     for (const op of choices) {
       if (
         op.outcome?.kind !== 'accepted' ||
@@ -104,11 +103,14 @@ function createSelectionMemory(
         speed.implicitSpeed = true
       } else {
         remembered.set(key, op.identity)
+        if (op.speedOrder) {
+          speed.speedOrder = op.speedOrder
+        }
         if (op.key === 'serviceTier' && op.value === value && value === op.fastServiceTier) {
           speed.fastServiceTier = value
         }
       }
-      const adopt = op === operation && adopted <= op.identity
+      const adopt = op === operation && op.adoptsModel !== false && adopted <= op.identity
       if (adopt) {
         adopted = op.identity
       }
@@ -116,7 +118,7 @@ function createSelectionMemory(
         modelId: model,
         optionId: op.key,
         value,
-        ...(!adopt || op.adoptsModel === false ? { adoptModelAsLaunchDefault: false } : {})
+        ...(!adopt && { adoptModelAsLaunchDefault: false })
       })
     }
     if (picks.length) {
@@ -268,6 +270,13 @@ export function createStructuredSessionSelectionController(
         transmitted: false,
         result,
         resolve
+      }
+      if (
+        agent === 'codex' &&
+        !operation.implicitSpeed &&
+        (key === 'serviceTier' || key === 'fastMode')
+      ) {
+        operation.speedOrder = nextCodexSpeedOrder()
       }
       if (selected && selected.model === operation.model) {
         if (key === 'model') {

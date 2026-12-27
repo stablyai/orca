@@ -1,3 +1,4 @@
+import type { CodexSwitchSpeed } from '#shared/native-chat/input/session-options/codex-chat-speed'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
@@ -62,7 +63,7 @@ export type NativeChatHarnessSwitchControl = {
     agent: string,
     options?: Readonly<Record<string, string>>,
     modelLabel?: string,
-    fastTier?: boolean
+    details?: { fastTier?: boolean; speed?: CodexSwitchSpeed }
   ) => Promise<boolean>
   /** What each send carries while switching is released: the pick, or the chat's own agent. */
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -167,13 +168,8 @@ export function useNativeChatHarnessSwitch(args: {
     watchesPick
   ])
 
-  const switchTo = useCallback(
-    async (
-      agent: string,
-      options?: Readonly<Record<string, string>>,
-      modelLabel?: string,
-      fastTier?: boolean
-    ): Promise<boolean> => {
+  const switchTo = useCallback<NativeChatHarnessSwitchControl['switchTo']>(
+    async (agent, options, modelLabel, { fastTier, speed } = {}) => {
       if (unavailable) {
         return agent === activeAgent
       }
@@ -196,7 +192,7 @@ export function useNativeChatHarnessSwitch(args: {
       }
       const remember = () => {
         if (agent !== activeAgent) {
-          rememberChosenModel(target, agent, options, sessionId)
+          rememberChosenModel(target, agent, options, sessionId, speed)
         }
       }
       if (!stagedTargetSupported) {

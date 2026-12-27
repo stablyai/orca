@@ -43,7 +43,7 @@ function composeLiveCodexCatalog(
     current: {
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
-      ...(serviceTier ? { serviceTier } : {})
+      ...(serviceTier && serviceTier !== session.nativeDefaults?.serviceTier ? { serviceTier } : {})
     },
     ...(serviceTier ? { reportedServiceTier: serviceTier, reportedServiceTierKnown: true } : {})
   })

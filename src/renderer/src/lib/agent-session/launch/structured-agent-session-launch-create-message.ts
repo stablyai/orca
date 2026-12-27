@@ -21,6 +21,8 @@ import {
 import type { StructuredAgentLaunchReceipt } from './structured-agent-session-launch-recovery'
 import {
   structuredAgentSessionMessageSelection,
+  codexStandardOverride,
+  structuredAgentSessionShownSnapshot,
   structuredAgentSessionOptionView,
   structuredAgentSessionSendSelection
 } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
@@ -71,18 +73,18 @@ export function prepareStructuredLaunchCreateMessage(
     intent.beforeCreate = () =>
       beforeCreate?.() !== false && issueStructuredLaunchPromptForCreate(intent.sessionId)
   }
-  const { options: requested, selection } = structuredLaunchCreateOptions(
-    state,
-    firstMessage !== undefined
-  )
+  const launch = structuredLaunchCreateOptions(state, firstMessage !== undefined)
+  const { options: requested, selection } = launch
   const options =
     requested && state.selection.explicit && !optionsMode
       ? structuredLaunchCompatibleOptions(intent.agent, requested)
       : requested
+  const fast =
+    launch.skipChatFast && intent.skipChatFastSupport ? { skipChatFast: true as const } : {}
   const params = {
     ...intent.params,
     ...(firstMessage
-      ? { firstMessage: { ...firstMessage, ...(selection !== undefined ? { selection } : {}) } }
+      ? { firstMessage: { ...firstMessage, ...fast, ...(selection ? { selection } : {}) } }
       : {}),
     ...(options ? { options } : {}),
     ...(optionsMode ? { optionsMode } : {})
@@ -114,6 +116,24 @@ function omitStructuredLaunchPermissionMode(state: StructuredLaunchState): void 
   state.selection = { ...state.selection, explicit: kept }
 }
 
+function openingChoices(
+  view: ReturnType<typeof structuredAgentSessionOptionView>,
+  options: Readonly<Record<string, string>>,
+  firstMessage: boolean,
+  capture: boolean
+) {
+  const openingCodex = firstMessage && view.record.agent === 'codex'
+  const rows = openingCodex ? structuredAgentSessionShownSnapshot(view) : undefined
+  const selection = capture ? structuredAgentSessionMessageSelection(view, rows) : undefined
+  const override = rows && !selection ? codexStandardOverride(view, rows) : undefined
+  const launch = override === 'default' ? { ...options, serviceTier: 'default' } : options
+  return {
+    options: Object.keys(launch).length ? launch : undefined,
+    selection,
+    skipChatFast: override === 'unpicked'
+  }
+}
+
 /** The first turn uses held picks over the action's choices over the chat's shown selection. */
 function structuredLaunchCreateOptions(
   state: StructuredLaunchState,
@@ -121,6 +141,7 @@ function structuredLaunchCreateOptions(
 ): {
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
+  skipChatFast?: boolean
 } {
   const { intent } = state
   // A fork's options are its source's, which the host copies.
@@ -136,7 +157,8 @@ function structuredLaunchCreateOptions(
   })
   if (intent.params.resumeFrom) {
     holdStructuredLaunchCreatePicks(state)
-    const options = { ...requested, ...overlay }
+    const picks = { ...requested, ...overlay }
+    const options = firstMessage ? codexLaunchOptions(intent.agent, picks) : picks
     const view = structuredAgentSessionOptionView(
       firstFrame,
       undefined,
@@ -144,12 +166,8 @@ function structuredLaunchCreateOptions(
       state.selection.explicit
     )
     const hasLaunchBase = state.selection.explicit?.model !== undefined
-    return {
-      ...(Object.keys(options).length ? { options } : {}),
-      ...(intent.sendSelectionSupport && hasLaunchBase
-        ? { selection: structuredAgentSessionMessageSelection(view) }
-        : {})
-    }
+    const capture = intent.sendSelectionSupport === true && hasLaunchBase
+    return openingChoices(view, options, firstMessage, capture)
   }
   // Create has always carried options, so any host takes what the chat shows.
   const view = structuredAgentSessionOptionView(
@@ -186,12 +204,8 @@ function structuredLaunchCreateOptions(
   const hasLaunchBase =
     state.selection.seedPending !== true &&
     (intent.seedOptions !== undefined || state.selection.explicit?.model !== undefined)
-  return {
-    ...(Object.keys(options).length ? { options } : {}),
-    ...(intent.sendSelectionSupport && hasLaunchBase && sendSelection
-      ? { selection: structuredAgentSessionMessageSelection(view) }
-      : {})
-  }
+  const capture = intent.sendSelectionSupport === true && hasLaunchBase && sendSelection
+  return openingChoices(view, options, firstMessage, capture)
 }
 
 /** Later picks use the normal option path without holding publication behind startup. */

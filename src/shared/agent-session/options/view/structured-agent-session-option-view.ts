@@ -1,3 +1,4 @@
+import { isCodexFastId } from '../reconciliation/structured-agent-session-effective-tier'
 import { structuredLaunchRequestedOptions } from '../../../native-chat/input/session-options/native-chat-session-option-defaults'
 import {
   commitStructuredAgentSessionOption,
@@ -21,7 +22,10 @@ import {
 } from '../reconciliation/structured-agent-session-option-state'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { antigravityCarriedLevel } from '../catalog-providers/agent-session-option-catalog-antigravity'
-import { listedOptionDefault } from '../model-catalog/structured-agent-session-discovered-model'
+import {
+  listedOptionDefault,
+  isFastServiceTier
+} from '../model-catalog/structured-agent-session-discovered-model'
 import { catalogEffortLevels } from '../reconciliation/structured-agent-session-effective-effort'
 
 /** Query base or immutable launch seed, with finite controller operations above it.
@@ -272,12 +276,36 @@ const MESSAGE_SELECTION_OPTION_IDS = [
   'interactionMode'
 ] as const
 
+// Only an actual Standard choice or a hidden Fast needs an override. Flex can run without a control.
+export function codexStandardOverride(
+  view: StructuredAgentSessionOptionState,
+  rows: SessionOptionDescriptor[]
+): 'default' | 'unpicked' | undefined {
+  const tier = view.record.values.serviceTier?.value ?? view.record.values.fastMode?.value
+  if (tier === 'default' || tier === false) {
+    return 'default'
+  }
+  const speed = rows.find((row) => row.id === 'serviceTier' || row.id === 'fastMode')
+  const shown = speed?.kind.currentValue
+  const listed = view.catalogSource === 'host' || view.catalogSource === 'live'
+  if ((shown && shown !== 'default') || (!speed && (!listed || view.listingInProgress))) {
+    return
+  }
+  if (view.record.values.serviceTier?.source === 'reported') {
+    return
+  }
+  if (tier === undefined) {
+    return !speed && view.olderHost && view.sessionNeverStarted === false ? 'default' : 'unpicked'
+  }
+  return tier === true || isCodexFastId(tier) ? 'default' : undefined
+}
+
 /** Exact capture uses accepted origins; absent metadata keeps the older host contract. */
 export function structuredAgentSessionMessageSelection(
-  view: StructuredAgentSessionOptionState
+  view: StructuredAgentSessionOptionState,
+  snapshot = structuredAgentSessionOptionSnapshot(view)
 ): Record<string, string> {
   const selection: Record<string, string> = {}
-  const snapshot = structuredAgentSessionOptionSnapshot(view)
   for (const id of MESSAGE_SELECTION_OPTION_IDS) {
     const descriptor = snapshot.find((entry) => entry.id === id)
     if (view.acceptedInputSources !== undefined) {
@@ -292,6 +320,7 @@ export function structuredAgentSessionMessageSelection(
       continue
     }
     const raw =
+      (id === 'serviceTier' && view.record.agent === 'codex' && !descriptor) ||
       (id === 'effort' && view.acceptedInputSources !== undefined) ||
       (view.record.agent === 'pi' && (id === 'model' || id === 'effort'))
         ? view.record.values[id]?.value
@@ -306,6 +335,15 @@ export function structuredAgentSessionMessageSelection(
       selection[id] = String(value)
     }
   }
+  if (view.record.agent === 'codex') {
+    const override = codexStandardOverride(view, snapshot)
+    if (override === 'default' || view.acceptedInputSources?.fastMode === 'policy') {
+      delete selection.fastMode
+    }
+    if (override === 'default') {
+      selection.serviceTier = 'default'
+    }
+  }
   return selection
 }
 
@@ -314,7 +352,11 @@ export function structuredAgentSessionMessageSendControl(
   view: StructuredAgentSessionOptionState,
   hasLaunchBase: boolean
 ): { selection?: Record<string, string>; options?: Record<string, string> } {
-  const selection = structuredAgentSessionMessageSelection(view)
+  const rows =
+    view.record.agent === 'codex' && view.record.values.fastMode?.value === true
+      ? structuredAgentSessionShownSnapshot(view)
+      : structuredAgentSessionOptionSnapshot(view)
+  const selection = structuredAgentSessionMessageSelection(view, rows)
   if (view.optionsAnswerPresent === true ? !view.acceptedInputsStale : hasLaunchBase) {
     return { selection }
   }
@@ -322,6 +364,24 @@ export function structuredAgentSessionMessageSendControl(
   for (const id of MESSAGE_SELECTION_OPTION_IDS) {
     if (view.acceptedInputSources?.[id] === 'picked' && selection[id] !== undefined) {
       picked[id] = selection[id]
+    }
+  }
+  if (view.record.agent === 'codex' && !picked.serviceTier && !picked.fastMode) {
+    const stale = view.acceptedInputsStale && view.acceptedInputSources?.fastMode !== 'picked'
+    if (!stale && selection.serviceTier === 'default') {
+      picked.serviceTier = 'default'
+    } else if (
+      (view.newChat || stale) &&
+      !view.listingInProgress &&
+      (view.catalogSource === 'host' || view.catalogSource === 'live') &&
+      !rows.some(
+        ({ id, kind }) =>
+          id === 'fastMode' ||
+          (id === 'serviceTier' && kind.type === 'select' && kind.choices.some(isFastServiceTier))
+      )
+    ) {
+      // Only the host knows the actual saved tier. The execution codec strips this send hint.
+      picked.skipChatFast = 'true'
     }
   }
   return Object.keys(picked).length > 0 ? { options: picked } : {}

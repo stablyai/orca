@@ -34,6 +34,7 @@ import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-f
 import * as codexSessionOptions from '../catalog/codex-structured-session-options'
 import { CodexSkillReport } from '../catalog/codex-structured-skill-report'
 import { codexMessageInputOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
+import { isCodexFastId } from '#shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 import { codexAcquireCatalogAccess } from '../catalog/codex-structured-acquire-catalog'
 import {
   CODEX_DEFAULT_SERVICE_TIER,
@@ -206,6 +207,7 @@ export async function openCodexStructuredSession(
   )
   current()
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
+  const configuredNonFast = opened.serviceTier === undefined && !isCodexFastId(serviceTier)
   const session: sessionState.CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
     ...(opened.ephemeral ? { ephemeral: true as const } : {}),
@@ -237,7 +239,8 @@ export async function openCodexStructuredSession(
     prompts: attempt.window.prompts,
     options: codexSessionOptions.restoredCodexSessionOptions(input.options),
     reportedOptions: reportedCodexThreadOptions(opened),
-    nativeDefaults: serviceTier ? { serviceTier } : {},
+    nativeDefaults:
+      serviceTier && (configuredNonFast || !input.options?.serviceTier) ? { serviceTier } : {},
     appliedTurnOptions: {
       ...(opened.model ? { model: opened.model } : {}),
       ...(opened.effort ? { effort: opened.effort } : {}),

@@ -17,7 +17,7 @@ import {
   filterSupportedSwitchOptions,
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
-import { flushPendingModelChange } from './structured-agent-session-target-selection'
+import { flushPendingModelChange, targetForSend } from './structured-agent-session-target-selection'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import {
   failSwitch,
@@ -273,7 +273,7 @@ export function createHostSwitchHandoverHooks(
       }
       lookups.delete(sessionId)
       const opts = filterSupportedSwitchOptions(ctx.deps.agents, target.agent, target.options)
-      const st = latest.stagedTargetSelection
+      const st = targetForSend(latest.stagedTargetSelection)
       const stExt = ps.isExternalStagedTarget(st)
       const match =
         st !== undefined && ps.structuredTargetSelectionsEqual({ ...target, options: opts }, st)

@@ -74,7 +74,7 @@ export function harnessSwitcherValue(
     !picked && activeAgent === 'codex'
       ? live.find((row) => row.id === 'serviceTier' && row.valueSource === 'default')
       : undefined
-  const { model, ...options } = picked
+  const { model, seededSpeed, serviceTier, ...rest } = picked
     ? (picked.options ?? {})
     : Object.fromEntries(
         live.flatMap((row) => {
@@ -85,6 +85,8 @@ export function harnessSwitcherValue(
         })
       )
   const agent = picked?.agent ?? activeAgent
+  const seeded = agent === 'codex' && seededSpeed === serviceTier
+  const options = serviceTier && !seeded ? { ...rest, serviceTier } : rest
   if (!isTuiAgent(agent)) {
     return undefined
   }

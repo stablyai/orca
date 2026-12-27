@@ -1,4 +1,5 @@
 // A model or option picked in one of a bot's own conversations belongs to that bot, not to the owner's chats.
+import { codexSpeedOrder } from '../../native-chat/agent-session-wire/options/codex-speed-order'
 import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
 import { botLaunchWithPicks } from '../../../shared/bots/chats/bot-launch'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../shared/native-chat/input/native-chat-session-options'
@@ -33,18 +34,43 @@ export async function keepSessionPicksOnBot(
   if (!host || botHomeOfSession(bot, mutation.sessionId, botHomeRootOf(host)) !== 'owner') {
     return true
   }
-  if (sameLaunch(botLaunchWithPicks(bot.agent, bot.launch, mutation.picks), bot.launch)) {
+  const edits = mutation.picks.map((pick) =>
+    bot.agent === 'codex' && pick.optionId === 'fastMode'
+      ? { ...pick, optionId: 'serviceTier', value: pick.value ? 'fast' : 'default' }
+      : pick
+  )
+  const order = codexSpeedOrder(bots, { ...mutation, picks: edits }, bot.id)
+  const apply = (current: typeof bot, picks = edits) =>
+    botLaunchWithPicks(current.agent, current.launch, picks, mutation.explicitSpeed)
+  if (order ? order.stale() && edits.length === 1 : sameLaunch(apply(bot), bot.launch)) {
     return true
   }
-  await bots
-    .update(bot.id, (current) =>
-      current.agent === mutation.agent
-        ? { launch: botLaunchWithPicks(current.agent, current.launch, mutation.picks) ?? null }
-        : {}
-    )
-    .catch((error: unknown) => {
-      console.warn("[bots] could not keep a chat's model pick on its bot", error)
+  try {
+    // An earlier write may still be pending, even when this pick matches the current launch.
+    const saved = await bots.update(bot.id, (current) => {
+      if (current.agent !== mutation.agent) {
+        return null
+      }
+      const picks = order?.stale() ? edits.filter((pick) => pick.optionId !== 'serviceTier') : edits
+      if (!picks.length) {
+        return null
+      }
+      const launch = apply(current, picks)
+      return sameLaunch(launch, current.launch) ? null : { launch: launch ?? null }
     })
+    if (
+      order &&
+      saved.agent === mutation.agent &&
+      // An inherited model can't keep a native Fast id, but its accepted edit supersedes older ones.
+      (!saved.launch?.model ||
+        (saved.launch.model === order.pick.modelId &&
+          saved.launch.options?.[order.pick.optionId] === String(order.pick.value)))
+    ) {
+      order.remember()
+    }
+  } catch (error) {
+    console.warn("[bots] could not keep a chat's model pick on its bot", error)
+  }
   return true
 }
 

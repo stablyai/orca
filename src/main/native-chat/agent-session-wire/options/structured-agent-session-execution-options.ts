@@ -1,3 +1,4 @@
+import { isCodexFastId } from '#shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 import {
   readAgentSessionExecutionOptions,
   type AgentSessionExecutionOptions
@@ -10,13 +11,23 @@ import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { structuredAgentSessionOptionOverridesRefusal } from './structured-agent-session-option-intent'
 
+// The host knows the current saved tier even while the sender is waiting for its options read.
+export function withoutCodexChatFast(options: Readonly<Record<string, string>>) {
+  const { fastMode, ...rest } = options
+  const tier = rest.serviceTier ?? (fastMode === 'true' ? 'fast' : undefined)
+  return isCodexFastId(tier) ? { ...rest, serviceTier: 'default' } : options
+}
+
 /** Capture send-specific choices or saved defaults once under the acceptance lane. */
 export function captureStructuredExecutionOptions(
   ctx: Pick<AgentSessionTurnContext, 'agents' | 'agent' | 'persistedOptions'>,
   supplied?: Readonly<Record<string, string>>,
   selection?: Readonly<Record<string, string>>
 ): { options: AgentSessionExecutionOptions } | { refusal: AgentSessionWireRefusal } {
-  const saved = ctx.persistedOptions ?? {}
+  let saved = ctx.persistedOptions ?? {}
+  if (ctx.agent === 'codex' && supplied?.skipChatFast === 'true') {
+    saved = withoutCodexChatFast(saved)
+  }
   const candidate: Record<string, string> =
     selection === undefined
       ? { ...saved, ...supplied }

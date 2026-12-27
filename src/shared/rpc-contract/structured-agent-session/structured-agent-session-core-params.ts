@@ -149,7 +149,8 @@ export const CreateIntentParams = lazyZodSchema(() =>
         .object({
           clientMessageId: Identifier('Invalid client message id'),
           body: SendBody,
-          selection: AgentSessionSelectionSchema.optional()
+          selection: AgentSessionSelectionSchema.optional(),
+          skipChatFast: z.literal(true).optional()
         })
         .strict()
         .optional(),

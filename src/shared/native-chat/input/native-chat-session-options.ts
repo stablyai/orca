@@ -1,3 +1,4 @@
+import { createNonSecureContextUuid } from '../../identifiers/non-secure-context-uuid'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type {
   AgentCliChannelLag,
@@ -133,10 +134,29 @@ export function remembersInteractiveChatPicks(
 // Older desktop clients also submit Standard when the user changes only the model.
 export const AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY = 'agent-session.explicit-codex-speed.v1'
 
+export const AGENT_SESSION_ORDERED_CODEX_SPEED_CAPABILITY = 'agent-session.explicit-codex-speed.v2'
+
+type SpeedOrder = { writer: string; sequence: number }
+export type CodexSpeedEdit = {
+  implicitSpeed?: boolean
+  fastServiceTier?: string
+  speedOrder?: SpeedOrder
+}
+
+let writer: string | undefined
+let sequence = 0
+
+// A reply in another chat can overtake a pick. Compare only edits issued by this client instance.
+export function nextCodexSpeedOrder(): SpeedOrder {
+  writer ??= createNonSecureContextUuid()
+  return { writer, sequence: ++sequence }
+}
+
 export type NativeChatSessionOptionSettingsMutation =
   | {
       type: 'apply-picks'
       explicitSpeed?: true
+      speedOrder?: SpeedOrder
       fastServiceTier?: string
       agent: AgentType
       picks: readonly {
@@ -157,6 +177,27 @@ export function codexSpeedPick(
     mutation.agent === 'codex' &&
     mutation.picks.findLast(({ optionId }) => optionId === 'serviceTier' || optionId === 'fastMode')
   )
+}
+
+export function explicitCodexSpeedMutation(
+  mutation: Extract<NativeChatSessionOptionSettingsMutation, { type: 'apply-picks' }>,
+  speed: CodexSpeedEdit | undefined,
+  capabilities: 'local' | readonly string[] | null | undefined
+): NativeChatSessionOptionSettingsMutation {
+  if (
+    capabilities !== 'local' &&
+    !capabilities?.includes(AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY)
+  ) {
+    return mutation
+  }
+  const ordered =
+    capabilities === 'local' || capabilities.includes(AGENT_SESSION_ORDERED_CODEX_SPEED_CAPABILITY)
+  return {
+    ...mutation,
+    explicitSpeed: true,
+    ...(speed?.fastServiceTier && { fastServiceTier: speed.fastServiceTier }),
+    ...(ordered && speed?.speedOrder && { speedOrder: speed.speedOrder })
+  }
 }
 
 /** The user's own CLI on the chat's host, too old for models on Orca's list. */

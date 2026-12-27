@@ -1,4 +1,4 @@
-import { codexChatSpeed, rememberedCodexSpeed } from './codex-chat-speed'
+import { codexChatSpeed, rememberedCodexSpeed, type CodexSwitchSpeed } from './codex-chat-speed'
 import { resolveAgentChoiceLayers } from '../../../agent-launch/choices/agent-choice-layers'
 import { isTuiAgent } from '../../../agent-launch/catalog/tui-agent-config'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
@@ -213,15 +213,26 @@ export function applyNativeChatSessionOptionPicks(args: {
 
 /** Picks for a model chosen with its agent (a switch or a launch), which no in-chat option write reports. */
 export function chosenModelOptionPicks(
-  options: Readonly<Record<string, string>> | undefined
+  options: Readonly<Record<string, string>> | undefined,
+  speed?: CodexSwitchSpeed
 ): Extract<NativeChatSessionOptionSettingsMutation, { type: 'apply-picks' }>['picks'] {
-  const { model, effort } = options ?? {}
-  return model
+  const { model, effort, serviceTier } = options ?? {}
+  const picks = model
     ? [
         { modelId: model, optionId: 'model', value: model },
         ...(effort ? [{ modelId: model, optionId: 'effort', value: effort }] : [])
       ]
     : []
+  if (speed && serviceTier) {
+    const pick = {
+      modelId: speed.modelId,
+      optionId: 'serviceTier',
+      value: serviceTier,
+      adoptModelAsLaunchDefault: false
+    }
+    picks.push(pick)
+  }
+  return picks
 }
 
 // Claude Code keeps these to one session, so one costly chat never sets the level of every later one.

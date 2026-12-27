@@ -44,6 +44,7 @@ export type StructuredAgentSessionFirstMessage = {
       'memorySource' | 'triggeredBy' | 'origin' | 'automationRun' | 'quoted'
     >
   selection?: Readonly<Record<string, string>>
+  skipChatFast?: true
 }
 
 /** Share create fingerprints across clients and host recomputation; ambiguous transport failures replay this durable envelope. */

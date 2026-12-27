@@ -1,3 +1,4 @@
+import { isCodexFastId } from '#shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 import {
   normalizeCodexMessageOptions,
   type CodexMessageCompilerInputs
@@ -52,7 +53,7 @@ export function readCodexServiceTiers(
   if (Array.isArray(row.additionalSpeedTiers) && row.additionalSpeedTiers.length > 0) {
     return row.additionalSpeedTiers.flatMap((value) => {
       const id = text(value)
-      return id ? [{ value: id, label: id.toLowerCase() === 'fast' ? 'Fast' : id }] : []
+      return id ? [{ value: id, label: isCodexFastId(id) ? 'Fast' : id }] : []
     })
   }
   return Array.isArray(row.serviceTiers) || Array.isArray(row.additionalSpeedTiers) ? [] : undefined
@@ -127,7 +128,7 @@ export function projectCodexSessionOptions(
 /** Capture only the immutable capability fields consumed by the message compiler. */
 export function captureCodexMessageCompilerInputs(
   session: Parameters<typeof codexSessionCapabilities>[0] &
-    Partial<Pick<CodexSession, 'appliedTurnInputOptions'>>,
+    Partial<Pick<CodexSession, 'appliedTurnInputOptions' | 'nativeDefaults'>>,
   kickoffModels?: readonly AgentSessionModelOption[]
 ): CodexMessageCompilerInputs {
   const capabilities = codexSessionCapabilities(session)
@@ -142,6 +143,7 @@ export function captureCodexMessageCompilerInputs(
           defaultEffort
         }))
       : capabilities.models
+  const configured = session.nativeDefaults?.serviceTier
   const defaults: Record<string, string> = {}
   for (const key of [
     'model',
@@ -175,6 +177,7 @@ export function captureCodexMessageCompilerInputs(
       }
     }),
     listedServiceTiers: [...capabilities.listedServiceTiers],
-    reportedServiceTier: session.reportedOptions?.serviceTier
+    reportedServiceTier:
+      session.reportedOptions?.serviceTier ?? (isCodexFastId(configured) ? undefined : configured)
   }
 }

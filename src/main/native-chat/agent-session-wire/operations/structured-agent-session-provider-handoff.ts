@@ -124,6 +124,9 @@ export function filterSupportedSwitchOptions(
     }
     clean[key] = value
   }
+  if (provider === 'codex' && options.fastMode === 'false' && clean.serviceTier !== 'flex') {
+    clean.serviceTier = 'default'
+  }
   return Object.keys(clean).length > 0 ? clean : undefined
 }
 

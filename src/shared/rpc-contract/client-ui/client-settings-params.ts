@@ -64,6 +64,10 @@ export const NativeChatSessionOptionsMutation = lazyZodSchema(() =>
       .object({
         type: z.literal('apply-picks'),
         explicitSpeed: z.literal(true).optional(),
+        speedOrder: z
+          .object({ writer: z.string().uuid(), sequence: z.number().int().positive().safe() })
+          .strict()
+          .optional(),
         fastServiceTier: z.string().trim().min(1).max(512).optional(),
         agent: NativeChatSessionOptionAgent,
         picks: z.array(NativeChatSessionOptionPick).min(1).max(8),

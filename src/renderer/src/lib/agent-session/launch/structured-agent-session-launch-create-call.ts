@@ -1,3 +1,4 @@
+import { AGENT_SESSION_ORDERED_CODEX_SPEED_CAPABILITY } from '#shared/native-chat/input/native-chat-session-options'
 import { structuredAgentSessionSettledSends } from '../../../../../shared/agent-session/requests/structured-agent-session-send-settlement'
 import {
   AGENT_SESSION_SEND_SELECTION_RUNTIME_CAPABILITY,
@@ -173,6 +174,12 @@ export async function launchStructuredAgentSession(
         intent.target,
         AGENT_SESSION_SEND_SELECTION_RUNTIME_CAPABILITY
       )
+      intent.skipChatFastSupport =
+        intent.agent === 'codex' &&
+        (await structuredAgentSessionHostSupports(
+          intent.target,
+          AGENT_SESSION_ORDERED_CODEX_SPEED_CAPABILITY
+        ))
       intent.sendSkillsSupport = await structuredAgentSessionHostSupports(
         intent.target,
         AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
