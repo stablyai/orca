@@ -41,37 +41,42 @@ describe('ComposioCleanup', () => {
     expect(listed.toSorted()).toEqual(['bot-a', 'bot-b'])
   })
 
-  it('keeps a bot deleted with an unreadable key until a key of its project cleans it up', async () => {
+  it('signs a bot listed without a project out of every project whose key is saved later', async () => {
     const cleanup = new ComposioCleanup(file)
-    await cleanup.addUnreadable('bot-a', 'session-old')
-    await cleanup.addUnreadable('bot-b', null)
-    const listed = async () => (await cleanup.pending()).map((entry) => entry.botId)
-    const signIns = new Set(['bot-b'])
-    const apiOf = (key: string, reaches: boolean) =>
-      new ComposioApi(key, async (input, init) => {
-        const url = new URL(String(input))
-        if (url.pathname.includes('/session/')) {
-          return Response.json({}, { status: reaches ? 200 : 404 })
+    await cleanup.add({ botId: 'bot-a', project: null })
+    const signIns = new Set(['key-a', 'key-b'])
+    let requests = 0
+    let failing = true
+    const drain = async (key: string) => {
+      requests = 0
+      const api = new ComposioApi(key, async (input, init) => {
+        requests += 1
+        if (failing) {
+          return Response.json({}, { status: 500 })
         }
         if (init?.method === 'DELETE') {
-          signIns.clear()
+          signIns.delete(key)
           return Response.json({})
         }
-        const held =
-          reaches &&
-          url.pathname.endsWith('/connected_accounts') &&
-          url.searchParams.get('user_ids') === 'orca-bot-bot-b' &&
-          signIns.has('bot-b')
+        const held = String(input).includes('/connected_accounts') && signIns.has(key)
         return Response.json({
-          items: held ? [{ id: 'account-b', toolkit: { slug: 'gmail' }, status: 'ACTIVE' }] : []
+          items: held ? [{ id: 'account', toolkit: { slug: 'gmail' }, status: 'ACTIVE' }] : []
         })
       })
+      await cleanup.drain(api, key, () => false)
+    }
 
-    await cleanup.drain(apiOf('other-project', false), 'other-project', () => false)
-    expect(await listed()).toEqual(['bot-a', 'bot-b'])
+    await drain('key-a')
+    expect([...signIns]).toEqual(['key-a', 'key-b'])
 
-    await cleanup.drain(apiOf('own-project', true), 'own-project', () => false)
-    expect(await listed()).toEqual([])
+    failing = false
+    await drain('key-a')
+    expect([...signIns]).toEqual(['key-b'])
+
+    await drain('key-a')
+    expect(requests).toBe(0)
+
+    await drain('key-b')
     expect([...signIns]).toEqual([])
   })
 

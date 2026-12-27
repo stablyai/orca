@@ -2,7 +2,8 @@
 // project its sign-ins were made in, until that project's key confirms it's gone; so a bot deleted
 // while the key was unusable, or before switching projects, is cleaned up later. A project is named
 // by its key's fingerprint, so a regenerated key looks like another project: every key removes what
-// it can see of a listed bot, and only its own project's key, or one shown to reach it, drops it.
+// it can see of a listed bot, and only its own project's key, or one shown to reach it, drops it. A
+// bot listed without a project stays listed, and each key cleans it up once.
 import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
@@ -12,18 +13,16 @@ import type { ComposioApi } from './composio-api'
 import { composioKeyEnvelopeFile } from './composio-key-store'
 import { ComposioSavedFile } from './composio-saved-file'
 
-/** The bot, and its project named by its key's fingerprint; null when no key was known. A key that
- *  couldn't be read leaves a session of its project instead, or without one a time to stop trying. */
+/** The bot, and its project named by its key's fingerprint; null when no key was known.
+ *  `tried` names the keys that already removed all they could see of a bot without a project. */
 const Entry = lazyZodSchema(() =>
   z.object({
     botId: z.string().min(1),
     project: z.string().nullable(),
-    session: z.string().optional(),
-    until: z.number().optional()
+    tried: z.array(z.string()).optional()
   })
 )
 type Entry = z.infer<typeof Entry>
-const UNKNOWN_PROJECT_TRIES_MS = 30 * 24 * 60 * 60_000
 const PendingFile = lazyZodSchema(() => z.object({ bots: z.array(Entry) }))
 
 /** Next to the key, on the host that runs the bots. */
@@ -34,22 +33,14 @@ export const composioCleanupFile = (): string =>
 export const composioProjectOf = (key: string): string =>
   createHash('sha256').update(key).digest('hex').slice(0, 16)
 
-/** Signs the user out of every app and deletes every trigger it had; whether it had any. */
-export async function removeComposioUser(api: ComposioApi, userId: string): Promise<boolean> {
-  const triggers = await api.triggers(userId)
-  for (const trigger of triggers) {
+/** Signs the user out of every app and deletes every trigger it had. */
+export async function removeComposioUser(api: ComposioApi, userId: string): Promise<void> {
+  for (const trigger of await api.triggers(userId)) {
     await api.deleteTrigger(trigger.id)
   }
-  const connections = await api.connections(userId)
-  for (const connection of connections) {
+  for (const connection of await api.connections(userId)) {
     await api.disconnect(connection.id)
   }
-  return triggers.length + connections.length > 0
-}
-
-/** Whether `api`'s key is done with a bot listed without a project, having found nothing of it. */
-async function isUnnamedDone(api: ComposioApi, { session, until }: Entry): Promise<boolean> {
-  return session ? api.refreshSession(session) : until === undefined || Date.now() >= until
 }
 
 export class ComposioCleanup {
@@ -69,12 +60,6 @@ export class ComposioCleanup {
     }
   }
 
-  /** Lists a bot whose key can't be read, by a session saved under that key if there is one. */
-  async addUnreadable(botId: string, session: string | null): Promise<void> {
-    const named = session ? { session } : { until: Date.now() + UNKNOWN_PROJECT_TRIES_MS }
-    await this.add({ botId, project: null, ...named })
-  }
-
   /** Lists the bot; a list that can't be read is left alone, and the bot's delete still goes on. */
   async add(entry: Entry): Promise<void> {
     try {
@@ -92,26 +77,32 @@ export class ComposioCleanup {
   async drain(api: ComposioApi, key: string, live: (botId: string) => boolean): Promise<void> {
     const project = composioProjectOf(key)
     const done = new Set<string>()
+    const tried = new Set<string>()
     for (const entry of await this.pending()) {
-      if (live(entry.botId)) {
+      if (live(entry.botId) || (entry.project === null && entry.tried?.includes(project))) {
         continue
       }
       try {
-        const found = await removeComposioUser(api, composioUserOfBot(entry.botId))
-        if (
-          entry.project === project ||
-          (entry.project === null && (found || (await isUnnamedDone(api, entry))))
-        ) {
+        await removeComposioUser(api, composioUserOfBot(entry.botId))
+        if (entry.project === project) {
           done.add(entry.botId)
+        } else if (entry.project === null) {
+          tried.add(entry.botId)
         }
       } catch (error) {
         console.warn('[composio] cleaning up a deleted bot failed; trying again later', error)
       }
     }
     // From the list as it is now, so a bot listed during the pass stays for the next one.
-    if (done.size > 0) {
+    if (done.size > 0 || tried.size > 0) {
       await this.saved.update(({ bots }) => ({
-        bots: bots.filter((entry) => !done.has(entry.botId))
+        bots: bots
+          .filter((entry) => !done.has(entry.botId))
+          .map((entry) =>
+            tried.has(entry.botId)
+              ? { ...entry, tried: [...new Set(entry.tried).add(project)] }
+              : entry
+          )
       }))
     }
   }
