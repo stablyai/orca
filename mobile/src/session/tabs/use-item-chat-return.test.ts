@@ -11,13 +11,19 @@ import {
 import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
 import { openBotChatTab, type BotChatTabScope } from '../bot-chat-tab-open'
 import { useMobileStructuredSessionOpening } from '../use-mobile-structured-session-opening'
+import { useMobileSessionContentCreateActions } from '../use-mobile-session-content-create-actions'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
+import { runAcceptedMobileSessionTabsEffects } from './mobile-session-tabs-accepted-effects'
 import { MobileSessionTabsStreamHealth } from './mobile-session-tabs-stream-health'
 import type { PendingSessionSelection } from './pending-session-selection'
 import { settlePendingSelection } from './pending-session-tab-application'
 import { useItemChatReturn } from './use-item-chat-return'
 import { useMobileSessionTabSwitching } from './use-mobile-session-tab-switching'
 
+vi.mock('@react-native-async-storage/async-storage', async () => {
+  const { createInMemoryAsyncStorage } = await import('../../test-support/in-memory-async-storage')
+  return { default: createInMemoryAsyncStorage() }
+})
 // Only its notice and pushes are stood in for; the opener itself runs.
 vi.mock('../../host-update-notice/HostUpdateNotice', () => ({
   useHostUpdateToast: () => ({ message: '', action: null })
@@ -49,6 +55,11 @@ type Screen = ReturnType<typeof useItemChatReturn> & {
   setFileChat: (tabId: string | null) => void
   health: MobileSessionTabsStreamHealth<SessionTabsResult, MobileSessionTab>
   openNativeSession: ReturnType<typeof useMobileStructuredSessionOpening>
+  /** `tappedLink` false is a connector's sign-in, which opens the same way. */
+  openUrl: (url: string, tappedLink: boolean) => void
+  /** A tab list from the computer. */
+  receiveTabs: (tabs: MobileSessionTab[]) => void
+  pick: (tab: MobileSessionTab) => void
 }
 
 let renderer: ReactTestRenderer | undefined
@@ -105,13 +116,18 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
       selectedSessionTabIdRef: selected,
       tabSwitchSeqRef: seq
     })
+    const [refs] = useState(() => ({
+      pendingBrowserFocusPageIdRef: { current: null },
+      switchSessionTabRef: { current: null },
+      handleCreateBrowserRef: { current: null },
+      linkTabRef: { current: { pageId: null, onShow: null } }
+    }))
     const selection = mountFixture<Scope['selection']>({
+      ...refs,
       activeSessionTab: tabs.find((tab) => tab.id === active) ?? null,
       activeHandleRef: { current: null },
-      pendingBrowserFocusPageIdRef: { current: null },
       activeSessionTabTypeRef: { current: null },
-      pendingSelectionRef: pending,
-      switchSessionTabRef: { current: null }
+      pendingSelectionRef: pending
     })
     const tabSwitching = useMobileSessionTabSwitching(
       mountFixture<Scope>({
@@ -140,6 +156,21 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
         tabSwitching
       })
     )
+    useMobileSessionContentCreateActions(
+      mountFixture<Parameters<typeof useMobileSessionContentCreateActions>[0]>({
+        route: { hostId: 'host', worktreeId: 'w1' },
+        connection: { client },
+        tabState,
+        selection,
+        creation: { setCreatingBrowser: () => {}, setCreateError: () => {} },
+        hostFeatures: { browserScreencastSupportedRef: { current: true } },
+        feedback: { showToast: () => {}, scheduleDelayedAction: () => {} },
+        tabReconciliation: {
+          fetchSessionTabs: () => Promise.resolve(),
+          fetchPendingBrowserSessionTabs: () => Promise.resolve()
+        }
+      })
+    )
     const back = useItemChatReturn(
       { tabState, selection, tabSwitching },
       tabs.find((tab) => tab.id === fileChat) ?? null
@@ -159,7 +190,23 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
       setTabs,
       setFileChat,
       health,
-      openNativeSession
+      openNativeSession,
+      openUrl: (url, tappedLink) =>
+        void selection.handleCreateBrowserRef.current?.(url, undefined, tappedLink),
+      receiveTabs: (next) => {
+        setTabs(next)
+        runAcceptedMobileSessionTabsEffects<MobileSessionTab>({
+          effectiveTabs: next,
+          source: 'stream',
+          getPendingBrowserPageId: () => selection.pendingBrowserFocusPageIdRef.current,
+          clearPendingBrowserPageId: () => {
+            selection.pendingBrowserFocusPageIdRef.current = null
+          },
+          activateBrowserTab: (tab) => selection.switchSessionTabRef.current?.(tab),
+          markActiveMarkdownStale: () => {}
+        })
+      },
+      pick: tabSwitching.switchSessionTab
     }
     return null
   }
@@ -207,6 +254,69 @@ async function answer(client: FakeRpcClient, method: string, result: unknown = {
     await new Promise((resolve) => setImmediate(resolve))
   })
 }
+
+/** Opens a url and returns the browser tab the computer makes for it. */
+async function openUrl(
+  client: FakeRpcClient,
+  { tappedLink = true, named }: { tappedLink?: boolean; named?: string } = {}
+): Promise<MobileSessionTab> {
+  await act(async () => {
+    screen.openUrl('https://example.com/pull/1', tappedLink)
+    await new Promise((resolve) => setImmediate(resolve))
+  })
+  const request = client.requests.at(-1)!
+  expect(request.method).toBe('browser.tabCreate')
+  const params = request.args[1]
+  const page = params && typeof params === 'object' && 'page' in params ? String(params.page) : ''
+  return mountFixture<Extract<MobileSessionTab, { type: 'browser' }>>({
+    type: 'browser',
+    id: 'link',
+    title: 'Pull request',
+    browserPageId: named ?? page,
+    isActive: false
+  })
+}
+
+it('returns from a tapped link to the tab it was in, whichever way its tab arrives', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  // In a tab list, before the create answers.
+  const link = await openUrl(client)
+  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+  act(() => screen.receiveTabs([...TABS, link]))
+  expect([screen.active, screen.holdsBack]).toEqual(['link', true])
+  back()
+  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+
+  // Already listed when the create answers, by an older computer that names the page itself.
+  const other = createFakeRpcClient()
+  act(() => renderer?.unmount())
+  mount(other)
+  const named = await openUrl(other, { named: 'named-by-computer' })
+  act(() => screen.receiveTabs([...TABS, named]))
+  expect(screen.active).toBe('first')
+  await answer(other, 'browser.tabCreate', { browserPageId: 'named-by-computer' })
+  expect([screen.active, screen.holdsBack]).toEqual(['link', true])
+})
+
+it('saves no way back once the owner moves on, or for a sign-in opened the same way', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  const late = await openUrl(client)
+  act(() => screen.pick(TABS[1]!))
+  act(() => screen.receiveTabs([...TABS, late]))
+  expect(screen.active).toBe('second')
+  // Picked by hand later, it is a tab like any other.
+  act(() => screen.pick(late))
+  expect([screen.active, screen.canReturnToItem]).toEqual(['link', false])
+
+  act(() => renderer?.unmount())
+  const other = createFakeRpcClient()
+  mount(other)
+  const signIn = await openUrl(other, { tappedLink: false })
+  act(() => screen.receiveTabs([...TABS, signIn]))
+  expect([screen.active, screen.holdsBack]).toEqual(['link', false])
+})
 
 it('returns to the chat another was opened from, only while that chat is there', async () => {
   const client = createFakeRpcClient()
