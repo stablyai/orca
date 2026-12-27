@@ -41,6 +41,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'from-y': '--from-y <y>           Source window-local y coordinate',
   help: '--help                 Show this help message',
   'include-wsl': '--include-wsl         Ask paired desktops for their WSL hosts',
+  'allow-partial':
+    '--allow-partial          List ready terminals and report how many are awaiting pane ownership',
   'include-visual-layouts': '--include-visual-layouts Include tab and pane topology in JSON output',
   interrupt: '--interrupt            Send as an interrupt-style input when supported',
   'keep-open': '--keep-open            Stay open after the worker finishes',

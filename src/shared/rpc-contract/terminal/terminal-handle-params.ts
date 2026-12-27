@@ -72,6 +72,7 @@ export const TerminalInspectProcess = lazyZodSchema(() =>
 
 export const TerminalListParams = lazyZodSchema(() =>
   z.object({
+    allowPartial: z.boolean().optional(),
     worktree: OptionalString,
     limit: OptionalFiniteNumber,
     handles: z

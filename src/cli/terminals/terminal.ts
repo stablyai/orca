@@ -60,9 +60,17 @@ const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }
 
 export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
   'terminal list': async ({ flags, client, cwd, json }) => {
+    const allowPartial = flags.get('allow-partial') === true
+    if (allowPartial && flags.has('worktree')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--allow-partial cannot be used with --worktree'
+      )
+    }
     const result = await client.call<
       Extract<RpcResultByMethod['terminal.list'], RuntimeTerminalListResult>
     >('terminal.list', {
+      ...(allowPartial ? { allowPartial } : {}),
       worktree: await getOptionalWorktreeSelector(flags, 'worktree', cwd, client),
       limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
       // Omit topology from JSON unless requested to keep agent responses small.

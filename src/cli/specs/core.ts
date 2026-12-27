@@ -148,9 +148,10 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'List live Orca-managed terminals',
     rootHelp: { section: 'Terminals' },
     usage:
-      'orca terminal list [--worktree <selector>] [--limit <n>] [--include-visual-layouts] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'limit', 'include-visual-layouts'],
+      'orca terminal list [--worktree <selector> | --allow-partial] [--limit <n>] [--include-visual-layouts] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'allow-partial', 'limit', 'include-visual-layouts'],
     notes: [
+      'Use --allow-partial for lookups only. By default unresolved pane ownership fails the list. With this flag, unresolvedCount reports omitted terminals separately from totalCount and truncated. Older hosts still fail in that case.',
       'JSON omits visualLayouts by default; pass --include-visual-layouts when machine-readable tab and pane topology is required.'
     ]
   },
