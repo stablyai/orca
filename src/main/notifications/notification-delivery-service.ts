@@ -6,7 +6,11 @@ import type {
   NotificationSettings
 } from '../../shared/notifications/notification-settings-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { buildNotificationOptions, notificationNeedsSlackReplyCheck } from './notification-options'
+import {
+  buildNotificationOptions,
+  desktopAgentTitle,
+  notificationNeedsSlackReplyCheck
+} from './notification-options'
 import { translateMain } from '../i18n/main-i18n'
 import { agentPushTurnId } from '../runtime/push/mobile-push-delivery-policy'
 import { isAgentNeedsInputAlert } from '../../shared/notifications/mobile-push-alert'
@@ -280,8 +284,18 @@ export function createNotificationDeliveryService(
       }
 
       const reservation = deps.reserveNative?.(request)
-      const deliverNative = () =>
-        deliverNativeAndRecord(request, readNotificationOptions(), settings, reservation)
+      const deliverNative = () => {
+        const options = readNotificationOptions()
+        const title = settings.showSessionName
+          ? desktopAgentTitle(request, translateMain)
+          : undefined
+        return deliverNativeAndRecord(
+          request,
+          title ? { ...options, title } : options,
+          settings,
+          reservation
+        )
+      }
       try {
         // macOS swallows denied/undecided notifications; allow the renderer fallback instead.
         const result =

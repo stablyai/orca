@@ -170,6 +170,23 @@ export function NotificationsPane({
         />
 
         <NotificationSettingToggle
+          label={t(
+            'settings.notifications.showSessionName.label',
+            'Show session name in notifications'
+          )}
+          description={t(
+            'settings.notifications.showSessionName.description',
+            'Include names you set for tabs, panes, and chats in desktop alerts. Names may appear on the lock screen.'
+          )}
+          checked={notificationSettings.showSessionName}
+          disabled={!notificationSettings.enabled}
+          onToggle={() => {
+            void updateNotificationSettings({
+              showSessionName: !notificationSettings.showSessionName
+            })
+          }}
+        />
+        <NotificationSettingToggle
           icon={<Siren className="size-4" />}
           label={t('auto.components.settings.NotificationsPane.6bc7bd7b6e', 'Terminal bell')}
           description={t(

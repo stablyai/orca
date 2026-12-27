@@ -55,6 +55,7 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       candidate.agentNeedsInput,
       booleanOr(candidate.agentTaskComplete, defaults.agentNeedsInput)
     ),
+    showSessionName: booleanOr(candidate.showSessionName, defaults.showSessionName),
     terminalBell: booleanOr(candidate.terminalBell, defaults.terminalBell),
     suppressWhenFocused: booleanOr(candidate.suppressWhenFocused, defaults.suppressWhenFocused),
     customSoundId,
@@ -108,8 +109,8 @@ export function persistedNotificationSettingsRepaired(
   const raw = value as Record<string, unknown>
   return Object.entries(normalized).some(
     ([key, normalizedValue]) =>
-      // Why: a missing Dock flag reads as off; writing it alone is not worth an upgrade-time profile save.
-      !(key === 'dockUnreadBadge' && raw[key] === undefined) &&
+      // Why: Missing opt-in flags default to off without an upgrade-time profile save.
+      !((key === 'dockUnreadBadge' || key === 'showSessionName') && raw[key] === undefined) &&
       !sameNotificationSettingValue(raw[key], normalizedValue)
   )
 }

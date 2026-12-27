@@ -12,8 +12,28 @@ import {
 import { resolveTerminalTabTitle } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { AppState } from '../../../store/types'
 import { readLiveRuntimePaneTitles } from '../../../store/keyed-subscriptions/live-tab-title-store'
-import { getFirstTerminalTab } from '../../../store/terminals/ownership/terminal-tab-owner-index'
+import {
+  getFirstTerminalTab,
+  terminalTabHasOwnerOutside
+} from '../../../store/terminals/ownership/terminal-tab-owner-index'
 import { findRegisteredTerminalTab } from '../../../runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
+
+export function readNotificationSessionName(
+  state: AppState,
+  worktreeId: string,
+  paneKey: string | undefined
+): string | undefined {
+  const parsed = paneKey ? parsePaneKey(paneKey) : null
+  if (!parsed || terminalTabHasOwnerOutside(state.tabsByWorktree, parsed.tabId, worktreeId)) {
+    return undefined
+  }
+  const tab = getFirstTerminalTab(state.tabsByWorktree, parsed.tabId)
+  if (!tab) {
+    return undefined
+  }
+  const layout = state.terminalLayoutsByTabId[parsed.tabId]
+  return layout?.titlesByLeafId?.[parsed.leafId]?.trim() || tab.customTitle?.trim() || undefined
+}
 
 function resolvePaneTitleForLeaf(
   state: AppState,

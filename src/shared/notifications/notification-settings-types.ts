@@ -18,6 +18,7 @@ export type NotificationSettings = {
   /** An agent finished its turn; permission and question prompts use agentNeedsInput. */
   agentTaskComplete: boolean
   agentNeedsInput: boolean
+  showSessionName: boolean
   terminalBell: boolean
   suppressWhenFocused: boolean
   customSoundId:
@@ -112,6 +113,7 @@ export type NotificationDispatchRequest = {
   /** Legacy senders may still provide this; project labels are now always shown. */
   hasMultipleActiveRepos?: boolean
   terminalTitle?: string
+  desktopSessionName?: string
   isActiveWorktree?: boolean
   agentType?: AgentType
   agentState?: AgentStatusState

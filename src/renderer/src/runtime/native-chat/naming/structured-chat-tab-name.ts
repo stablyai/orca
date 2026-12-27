@@ -21,23 +21,25 @@ type ChatTabNameSource = Pick<
 export function resolveStructuredChatTabName(
   tab: ChatTabNameSource,
   state: AppState
-): StructuredChatTabName {
+): StructuredChatTabName & { readonly userName: string | null } {
   const owner = structuredAgentSessionOwnerForTab(state, tab)
   const target = structuredAgentSessionTargetForHost(owner)
   const feed = target ? getStructuredAgentSessionStatusFeed(target) : null
   const note = feed?.getNamingSnapshot().get(tab.entityId)
   const name = feed ? structuredChatShownName(feed, tab.entityId) : undefined
   const conversationName = isAgentSessionConversationName(name) ? name : null
+  const savedName =
+    structuredChatDisplayName(
+      tab.customLabel,
+      conversationName,
+      '',
+      note?.conversationNameSource
+    ) || null
   return {
     owner,
     sessionId: tab.entityId,
-    savedName:
-      structuredChatDisplayName(
-        tab.customLabel,
-        conversationName,
-        '',
-        note?.conversationNameSource
-      ) || null
+    savedName,
+    userName: note?.conversationNameSource === 'user' || tab.customLabel?.trim() ? savedName : null
   }
 }
 
