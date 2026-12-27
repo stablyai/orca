@@ -13,10 +13,7 @@ import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import * as host from '../../../providers/accounts/host-account-mutation-queue'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
-import {
-  isAgentPaneIdlePhase as isIdle,
-  TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as WAIT
-} from '../../session-lifecycle/projection/automatic-pane-move'
+import * as movePane from '../../session-lifecycle/projection/automatic-pane-move'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import * as limits from '../../terminal/recovery/terminal-usage-limit-detect'
 import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
@@ -34,6 +31,7 @@ async function stoppedTerminals(
     runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)!
   const terminal = adapter.terminal!
+  const idle = movePane.isAgentPaneIdlePhase
   const readHookRow = (key: string) => runtime.agentTransitions.latestRow(key)
   const phaseOf = (key: string) => runtime.agentTransitions.phaseOf(key)
   const target = terminal.hostAccount()
@@ -48,7 +46,7 @@ async function stoppedTerminals(
       row.providerSessionOnly ||
       row.mainAgent?.outcome !== 'failure' ||
       row.turnEndDisposition === 'ambiguous' ||
-      !isIdle(phaseOf(paneKey)) ||
+      !idle(phaseOf(paneKey)) ||
       !isOwnerFiled(pty.worktreeId)
     ) {
       return []
@@ -94,7 +92,7 @@ async function stoppedTerminals(
         ]),
         run: async (selected: () => boolean) => {
           const now = Date.now()
-          const deadline = now + WAIT
+          const deadline = now + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
           const cd = readCooldowns(provider, now)
           if (
             db?.isClosed ||
@@ -112,11 +110,13 @@ async function stoppedTerminals(
             canContinue: selected,
             isCurrent: () =>
               terminal.paneAccount(pane) === source &&
-              limits.isTerminalPaneCurrent(deps, isIdle, terminal, pane, row.stateStartedAt)
+              limits.isTerminalPaneCurrent(deps, idle, terminal, pane, row.stateStartedAt)
           })
           const rebound = dispatch && worker.stopStarted && (await worker.workerBound)
           if (move.moved && move.followupAccepted) {
-            const until = rebound ? Date.now() + WAIT : deadline
+            const until = rebound
+              ? Date.now() + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
+              : deadline
             const accepted = await awaitWithinDeadline(move.followupAccepted, until, Date.now)
             if (accepted.ok && accepted.value) {
               return

@@ -1,4 +1,5 @@
-import { handleTerminalLimit } from './terminal-usage-limit-attempt'
+import { handleTerminalLimit, noteChildWorkActive } from './terminal-usage-limit-attempt'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { agentPaneWorkspace } from '../../../agent-hooks/observations/agent-transition-detector'
 import { pendingClaudeStop } from './claude-terminal-onward-gate'
 import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
@@ -35,6 +36,7 @@ export class TerminalUsageLimit {
     AutomaticSwitchAdapter['provider'],
     InFlightTerminalSwitch
   >()
+  private readonly childStops = new BoundedMap<string, number>({ maxEntries: 512 })
   private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
   private readonly startedAt: number
   private readonly generations = new Map<AutomaticSwitchAdapter['provider'], number>()
@@ -126,7 +128,8 @@ export class TerminalUsageLimit {
     if (isRestored) {
       this.pendingOnwardByPane.delete(paneIdentityKey(change.paneKey))
     }
-    if (!isTurnEnd && !isRestored) {
+    const held = change.kind === 'observed' && change.heldFailure
+    if (!isTurnEnd && !isRestored && !held) {
       return
     }
     const row = snapshot === undefined ? this.deps.readHookRow(change.paneKey) : snapshot
@@ -135,6 +138,12 @@ export class TerminalUsageLimit {
     }
     const eligibleRow =
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
+    const switchingEnabled =
+      !!eligibleRow?.agentType && this.deps.isSwitchingEnabled(eligibleRow.agentType)
+    if (held) {
+      noteChildWorkActive(this.childStops, this.startedAt, change, eligibleRow, switchingEnabled)
+      return
+    }
     const entry = this.outcomeByPane.get(change.paneKey)
     if (entry?.onward && entry.unhydrated && entry.stateStartedAt === eligibleRow?.stateStartedAt) {
       retry ??= entry
@@ -147,8 +156,6 @@ export class TerminalUsageLimit {
     }
     const now = this.deps.now()
     const isRemote = Boolean(change.workspace?.sshHostId)
-    const switchingEnabled =
-      !!eligibleRow?.agentType && this.deps.isSwitchingEnabled(eligibleRow.agentType)
     if (!switchingEnabled || isRemote) {
       noteDisabledOrRemoteTerminalLimit(
         this.limitReached,

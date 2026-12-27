@@ -107,10 +107,12 @@ export function assertCodexAutomaticResumeOwnerEligible(args: {
   now: number
 }): void {
   const { settings, expectedSelectedAccountId } = args
-  if (
-    (args.automaticRedirect && !isAutomaticSwitchingOn(settings, 'codex')) ||
-    (args.requireSharing && (!settings || !isCodexHistorySharedAcrossAccounts(settings)))
-  ) {
+  if (args.automaticRedirect && settings && !isAutomaticSwitchingOn(settings, 'codex')) {
+    throw new Error(
+      'Automatic account switching was turned off. Reopen the terminal to resume on the original account.'
+    )
+  }
+  if (args.requireSharing && (!settings || !isCodexHistorySharedAcrossAccounts(settings))) {
     throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
   }
   if (!settings || !isAutomaticSwitchingOn(settings, 'codex')) {
