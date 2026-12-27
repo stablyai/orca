@@ -1,6 +1,5 @@
 import { Timer } from 'lucide-react'
 import {
-  DEFAULT_LONG_RUNNING_COMMAND_SECONDS,
   MAX_LONG_RUNNING_COMMAND_SECONDS,
   MIN_LONG_RUNNING_COMMAND_SECONDS
 } from '#shared/notifications/long-running-command'
@@ -41,7 +40,6 @@ export function LongRunningCommandSetting({
           <NumberField
             label={t('settings.notifications.longRunningCommand.threshold', 'Threshold')}
             value={longRunningCommandSeconds}
-            defaultValue={DEFAULT_LONG_RUNNING_COMMAND_SECONDS}
             min={MIN_LONG_RUNNING_COMMAND_SECONDS}
             max={MAX_LONG_RUNNING_COMMAND_SECONDS}
             integer
