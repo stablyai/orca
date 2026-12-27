@@ -209,6 +209,8 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
     await write(restored, '\x1b[4mV')
     expect(cellAt(restored, 0, 0).getUnderlineColor()).toBe(-1)
     expect(cellAt(restored, 0, 1).getUnderlineColor()).toBe(178)
+    await write(restored, '\x1b[?1049l\x1b[4mX')
+    expect(cellAt(restored, 0, 0).getUnderlineColor()).toBe(-1)
   })
 
   it('keeps selective erase protection on the saved pen alone', async () => {

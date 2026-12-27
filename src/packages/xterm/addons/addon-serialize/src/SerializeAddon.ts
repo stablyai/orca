@@ -810,10 +810,10 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
     if (!options?.excludeAltBuffer) {
       if (this._terminal.buffer.active.type === 'alternate') {
         const alternativeScreenContent = this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.alternate, undefined);
-        // PATCH(orca): the normal buffer ends in the cursor's style, which would paint the alternate one.
+        // PATCH(orca): the normal buffer ends in the cursor's style. Entering would save it for the shell and fill the alternate buffer with it.
         const curAttrData: IAttributeData = (this._terminal as any)._core._inputHandler._curAttrData;
         const reset = isDefaultPen(curAttrData) ? '' : '\u001b[0m';
-        content += `\u001b[?1049h\u001b[H${reset}${alternativeScreenContent}`;
+        content += `${reset}\u001b[?1049h\u001b[H${alternativeScreenContent}`;
       }
     }
 
