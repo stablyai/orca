@@ -1,8 +1,8 @@
-import type { BotRef } from '@/lib/bot-hosts'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 // Where a bot's settings view stands in each of its two hosts: the bot's right panel and Settings › Bots.
 import { useSyncExternalStore } from 'react'
 import { translate } from '@/i18n/i18n'
+import type { BotRef } from '@/lib/bot-hosts'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 /** One drill-in of the view; the root has none. */

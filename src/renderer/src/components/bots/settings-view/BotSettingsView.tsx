@@ -161,6 +161,7 @@ export function BotSettingsView({
   onDeleted: () => void
 }): React.JSX.Element {
   useResetOtherBotConnectorPage(bot)
+  const botKey = botSettingsKey(bot)
   const place = useBotSettingsPlace(host, bot)
   const page = place?.page ?? null
   const home = useBotHome(bot)
@@ -186,7 +187,7 @@ export function BotSettingsView({
       }
     }
     cameFrom.current = null
-    setBotSettingsPlace(host, { botKey: botSettingsKey(bot), page: next })
+    setBotSettingsPlace(host, { botKey, page: next })
   }
   // Resolves false when the open subpage's guard kept the view where it is.
   const go = useCallback(
@@ -199,10 +200,10 @@ export function BotSettingsView({
         return true
       }
       cameFrom.current = page
-      setBotSettingsPlace(host, { botKey: botSettingsKey(bot), page: null })
+      setBotSettingsPlace(host, { botKey, page: null })
       return true
     },
-    [bot, guards, host, onExit, page]
+    [botKey, guards, host, onExit, page]
   )
   const back = useCallback(() => go(page ? 'root' : 'exit'), [go, page])
 
