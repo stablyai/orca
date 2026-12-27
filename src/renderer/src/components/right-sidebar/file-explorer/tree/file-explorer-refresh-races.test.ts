@@ -120,6 +120,15 @@ it('rechecks a scoped alias after a late pre-retarget parent read and trusts a f
   const verified = result.current.dirCache[alias]
   await event({ kind: 'create', absolutePath: `${parent}/old/unrelated` })
   expect(result.current.dirCache[alias]).toBe(verified)
+
+  // The refresh skips the closed parent, so its row can predate a retarget no event reported.
+  await act(async () => {
+    await result.current.refreshTree()
+  })
+  target = 'old'
+  contents = 'retargeted'
+  await event({ kind: 'create', absolutePath: `${parent}/old/later` })
+  expect(result.current.dirCache[alias].children[0]?.name).toBe('retargeted')
 })
 
 it('finishes a running full refresh when a closed root link changes during its root read', async () => {

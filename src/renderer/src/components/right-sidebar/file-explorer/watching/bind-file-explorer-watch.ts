@@ -34,6 +34,7 @@ type WatchBindingParams = Pick<
   | 'markDirsStale'
   | 'invalidateDirLoads'
   | 'isDirLoadOutstanding'
+  | 'isDirStale'
   | 'subscribeRestoreSettled'
 > & {
   worktreePath: string
@@ -57,6 +58,7 @@ export function bindFileExplorerWatch({
   markDirsStale,
   invalidateDirLoads,
   isDirLoadOutstanding,
+  isDirStale,
   subscribeRestoreSettled,
   recheckRepointedLinks,
   refs
@@ -160,7 +162,8 @@ export function bindFileExplorerWatch({
         markDirsStale,
         invalidateDirLoads,
         cancelDirRefreshes: scheduler.cancelSubtrees,
-        isDirLoadOutstanding
+        isDirLoadOutstanding,
+        isDirStale
       })
       if (purged) {
         for (const key of purged.purgedCacheKeys) {

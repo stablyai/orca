@@ -71,6 +71,7 @@ export type UseFileExplorerWatchParams = {
   markDirsStale: (paths: string[]) => void
   invalidateDirLoads: UseFileExplorerTreeResult['invalidateDirLoads']
   isDirLoadOutstanding: (dirPath: string) => boolean
+  isDirStale: UseFileExplorerTreeResult['isDirStale']
   subscribeRestoreSettled: (listener: () => void) => () => void
   inlineInput: InlineInput | null
   dragSourcePath: string | null
@@ -96,6 +97,7 @@ export function useFileExplorerWatch({
   markDirsStale,
   invalidateDirLoads,
   isDirLoadOutstanding,
+  isDirStale,
   subscribeRestoreSettled,
   inlineInput,
   dragSourcePath,
@@ -205,6 +207,7 @@ export function useFileExplorerWatch({
       markDirsStale,
       invalidateDirLoads,
       isDirLoadOutstanding,
+      isDirStale,
       subscribeRestoreSettled,
       recheckRepointedLinks,
       refs: {
@@ -242,6 +245,7 @@ export function useFileExplorerWatch({
     markDirsStale,
     invalidateDirLoads,
     isDirLoadOutstanding,
+    isDirStale,
     subscribeRestoreSettled,
     recheckRepointedLinks
   ])

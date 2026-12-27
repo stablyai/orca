@@ -49,6 +49,7 @@ export type ProcessFileExplorerFsPayloadArgs = {
   cancelDirRefreshes?: (roots: ReadonlySet<string>) => void
   /** Whether a dir has a read outstanding, so a dir whose row has not rendered still counts as listed. */
   isDirLoadOutstanding?: (dirPath: string) => boolean
+  isDirStale?: UseFileExplorerTreeResult['isDirStale']
 }
 
 const cachedChildPathIndexes = new WeakMap<readonly TreeNode[], ReadonlyMap<string, TreeNode>>()
@@ -84,16 +85,16 @@ function cachedLinks(children: readonly TreeNode[]): TreeNode[] {
   return links
 }
 
-/** A sibling name is useful only if the listing itself is reached without traversing another link. */
+/** A sibling name is useful only if current listings reach it without traversing another link. */
 function isPlainDirectory(
   path: string,
   rootKey: string,
-  cache: Record<string, DirCache>,
+  { cache, isDirStale }: ProcessFileExplorerFsPayloadArgs,
   index: ReadonlyMap<string, string>
 ): boolean {
   while (normalizeRuntimePathForComparison(path) !== rootKey) {
     const parent = index.get(normalizeRuntimePathForComparison(parentDirForWatchPath(path)))
-    if (!parent || parent === path) {
+    if (!parent || parent === path || isDirStale?.(parent)) {
       return false
     }
     const row = cachedDirectoryChild(cache, parent, path)
@@ -174,7 +175,7 @@ function addLinkedFolderReads(
         // The WSL poll sees only two levels, so an event may never name the target.
         !isWslUncPath(target.path) &&
         isCoveredByRecursiveWatch(target.path, currentWorktreePath) &&
-        isPlainDirectory(target.path, rootKey, cache, index)
+        isPlainDirectory(target.path, rootKey, args, index)
       ) {
         if (!ancestors.has(normalizeRuntimePathForComparison(target.path))) {
           continue
@@ -418,16 +419,24 @@ export function processFileExplorerFsPayload(
         needsFullRefresh
       )
     : 'none'
-  if (needsFullRefresh || links === 'full') {
+  // A delete+create pair already rereads the recreated tree; a bare create must reread the folder it names.
+  const bareCreatedDirs = new Set(
+    [...createdCachedDirs].filter((dirPath) => batch.fateOf(dirPath) === 'untouched')
+  )
+  const inBareCreatedDir = createSubtreeMatcher(bareCreatedDirs)
+  if (
+    needsFullRefresh ||
+    links === 'full' ||
+    // The folder may be a replacement, so its cached descendants need rereading too.
+    (links === 'linked' &&
+      bareCreatedDirs.size > 0 &&
+      cacheKeys().some((dirPath) => inBareCreatedDir(parentDirForWatchPath(dirPath))))
+  ) {
     refreshTree()
     return purged
   }
-
-  // A delete+create pair already rereads the recreated tree; a bare create must reread the folder it names.
-  for (const dirPath of createdCachedDirs) {
-    if (batch.fateOf(dirPath) === 'untouched') {
-      dirsToRefresh.add(dirPath)
-    }
+  for (const dirPath of bareCreatedDirs) {
+    dirsToRefresh.add(dirPath)
   }
 
   scheduleDirectoryReads(args, dirsToRefresh, aliasDirs, batch, rootKey, links === 'linked')

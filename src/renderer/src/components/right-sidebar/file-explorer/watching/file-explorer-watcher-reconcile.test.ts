@@ -114,6 +114,11 @@ it('reconciles both sides of a directory link across Windows spellings and a pen
       oldAbsolutePath: 'c:/repo/otherlink/x'
     }).reads
   ).toEqual(new Set(['full']))
+  cache['C:/repo/Busy/Nested'] = { children: [] }
+  // Without a delete event, the folder may be a replacement whose open descendants are out of date.
+  expect(refresh({ kind: 'create', absolutePath: 'c:/repo/BUSY' }).reads).toEqual(new Set(['full']))
+  expect(refresh(create).reads).toEqual(new Set(['C:/repo/Busy']))
+  delete cache['C:/repo/Busy/Nested']
   cache['C:/repo/DistLink'] = { children: [] }
   expanded.add('C:/repo/DistLink')
   // The watch never reports `dist`, so no event would say when this alias is out of date.
