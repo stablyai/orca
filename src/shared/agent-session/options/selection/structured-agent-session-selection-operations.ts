@@ -34,6 +34,44 @@ export type SelectionOperation = {
   nextPending?: SelectionOperation
 }
 
+function createSelectionOperation(
+  identity: number,
+  key: string,
+  value: string,
+  model: string | null,
+  adoptsModel?: false
+): SelectionOperation {
+  // Not Promise.withResolvers: the phone's WebKit before iOS 17.4 lacks it.
+  let resolve: (outcome: SelectionOutcome) => void = () => {}
+  const result = new Promise<SelectionOutcome>((resolveResult) => {
+    resolve = resolveResult
+  })
+  return {
+    identity,
+    key,
+    value,
+    model: key === 'model' ? value : model,
+    ...(adoptsModel === false && key !== 'model' ? { adoptsModel } : {}),
+    transmitted: false,
+    result,
+    resolve
+  }
+}
+
+function pendingModelAfter(
+  op: SelectionOperation,
+  clearsEffortOnModelChange: boolean
+): SelectionOperation | undefined {
+  if (clearsEffortOnModelChange && op.key === 'effort') {
+    for (let next = op.nextPending; next; next = next.nextPending) {
+      if (next.key === 'model') {
+        return next
+      }
+    }
+  }
+  return undefined
+}
+
 function shouldSupersedeSettledEffort(
   clearsEffortOnModelChange: boolean,
   operation: SelectionOperation,
@@ -118,16 +156,6 @@ export function createStructuredSessionSelectionController(
   const pendingCounts = new Map<string, number>()
   let pendingTail: SelectionOperation | undefined
   const currentOperations = () => [...latest.values()].flatMap((id) => operations.get(id) ?? [])
-  const pendingModelAfter = (op: SelectionOperation) => {
-    if (clearsEffortOnModelChange && op.key === 'effort') {
-      for (let next = op.nextPending; next; next = next.nextPending) {
-        if (next.key === 'model') {
-          return next
-        }
-      }
-    }
-    return undefined
-  }
   const listeners = new Set<() => void>()
   const notify = () => {
     revision += 1
@@ -226,7 +254,7 @@ export function createStructuredSessionSelectionController(
       return operation.request ?? operation.result
     }
     // Only a definite refusal leaves the original model available for its queued effort.
-    const model = pendingModelAfter(operation)
+    const model = pendingModelAfter(operation, clearsEffortOnModelChange)
     if (model) {
       void model.result.then((outcome) => {
         if (outcome.kind === 'refused') {
@@ -282,21 +310,7 @@ export function createStructuredSessionSelectionController(
           settle(previous, { kind: 'superseded' })
         }
       }
-      // Not Promise.withResolvers: the phone's WebKit before iOS 17.4 lacks it.
-      let resolve: (outcome: SelectionOutcome) => void = () => {}
-      const result = new Promise<SelectionOutcome>((resolveResult) => {
-        resolve = resolveResult
-      })
-      const operation: SelectionOperation = {
-        identity: ++sequence,
-        key,
-        value,
-        model: key === 'model' ? value : model,
-        ...(adoptsModel === false && key !== 'model' ? { adoptsModel } : {}),
-        transmitted: false,
-        result,
-        resolve
-      }
+      const operation = createSelectionOperation(++sequence, key, value, model, adoptsModel)
       operation.previousPending = pendingTail
       if (pendingTail) {
         pendingTail.nextPending = operation
@@ -344,7 +358,7 @@ export function createStructuredSessionSelectionController(
         }
       }
       const frozen = currentOperations().filter(
-        (op) => !op.transmitted && !op.outcome && !pendingModelAfter(op)
+        (op) => !op.transmitted && !op.outcome && !pendingModelAfter(op, clearsEffortOnModelChange)
       )
       for (const op of frozen) {
         op.transmitted = true
