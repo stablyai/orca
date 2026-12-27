@@ -1,3 +1,4 @@
+import type { LinearConnectionChoice } from './connection-choice'
 import type { SecretAtRestProtection } from '../secure-storage/secret-at-rest-protection'
 export type LinearViewer = {
   displayName: string
@@ -11,8 +12,12 @@ export type LinearWorkspace = LinearViewer & {
   id: string
   organizationId: string
   isLegacy?: true
+  /** Reached through the Linear MCP server in this host's Claude Code: no key in Orca. */
+  viaClaude?: true
   credentialRevision?: number
 }
+
+export type LinearConnectArgs = { apiKey: string } | { viaClaude: true }
 
 export type LinearWorkspaceSelection = (string & {}) | 'all'
 export type LinearConcreteWorkspaceId = string
@@ -40,6 +45,8 @@ export type LinearConnectionStatus = {
   credentialError?: string
   // Plaintext means some tokens are unsealed; absent from older hosts means unknown, never sealed.
   credentialProtection?: SecretAtRestProtection | null
+  // Null means never picked. COMPAT(linear-connection-choice): absent from older hosts; remove once hosts before v1.4.215 are refused.
+  connectionChoice?: LinearConnectionChoice | null
 }
 
 /** Key only fields changing Linear read results; full linearStatusScopeSignature also hashes viewer/workspace metadata and churns on irrelevant edits. */
@@ -64,9 +71,12 @@ export function linearWorkspaceScopeSignature(
     viewerOrganizationUrlKey: status.viewer?.organizationUrlKey ?? null,
     workspaces: (status.workspaces ?? [])
       .map((workspace) =>
-        [workspace.id, workspace.organizationUrlKey ?? '', workspace.credentialRevision ?? 0].join(
-          '\u001f'
-        )
+        [
+          workspace.id,
+          workspace.organizationUrlKey ?? '',
+          workspace.credentialRevision ?? 0,
+          workspace.viaClaude ? 'claude' : ''
+        ].join('\u001f')
       )
       .sort()
   })
@@ -101,4 +111,6 @@ export type LinearTeam = {
   name: string
   key: string
   url?: string
+  /** Its connection cannot create or change issues. */
+  readOnly?: true
 }

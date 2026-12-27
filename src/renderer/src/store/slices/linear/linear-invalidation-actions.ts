@@ -2,14 +2,25 @@ import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { patchLinearIssueCollectionCache } from './linear-cache'
 import { publishLinearIssuePatch } from './linear-issue-read-lifecycle'
-import { getLinearReadScope, canPublishLinearScopeCache } from './linear-slice-scope'
+import { evictLinearScopeCaches, invalidateLinearCaches } from './linear-slice-request-state'
+import {
+  getLinearReadScope,
+  linearHostScope,
+  canPublishLinearScopeCache
+} from './linear-slice-scope'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createLinearInvalidationActions(
   set: AppStoreSet,
   get: AppStoreGet
-): Pick<LinearSlice, 'invalidateLinearIssueLists' | 'patchLinearIssue'> {
+): Pick<LinearSlice, 'invalidateLinearIssueLists' | 'patchLinearIssue' | 'forgetLinearReads'> {
   return {
+    forgetLinearReads: (target) => {
+      const scope = linearHostScope(target)
+      set(evictLinearScopeCaches(get(), scope))
+      invalidateLinearCaches(scope)
+    },
+
     invalidateLinearIssueLists: (options?: Pick<LinearFetchOptions, 'sourceContext' | 'scope'>) => {
       const scope = options?.scope ?? getLinearReadScope(get().settings, options?.sourceContext)
       if (!canPublishLinearScopeCache(scope, get().settings)) {

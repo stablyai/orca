@@ -764,6 +764,7 @@ import {
   McpListIssues
 } from './linear/linear-issue-list-params'
 import {
+  ChooseConnection,
   Connect as ConnectOfLinearParams,
   CreateIssue as CreateIssueOfLinearParams,
   CustomViewContents,
@@ -2234,6 +2235,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'linear.agentTeamList': LinearWorkspaceRead,
   'linear.agentTeamMembers': LinearTeamLookup,
   'linear.agentTeamStates': LinearTeamLookup,
+  'linear.chooseConnection': ChooseConnection,
   'linear.commentDelete': LinearCommentDelete,
   'linear.commentEdit': LinearCommentEdit,
   'linear.connect': ConnectOfLinearParams,

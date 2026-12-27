@@ -47,7 +47,8 @@ export function linearProjectDateLabel(
     return linearProjectNoneLabel(t)
   }
   const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {
+  // A period such as "Q1 2026" can parse as a date it does not mean.
+  if (!/^\d{4}-\d{2}-\d{2}/.test(value) || Number.isNaN(date.getTime())) {
     return value
   }
   // Why: Linear sends start/target dates as a bare day, which parses as UTC midnight.

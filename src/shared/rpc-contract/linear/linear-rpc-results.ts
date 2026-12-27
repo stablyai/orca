@@ -30,6 +30,7 @@ export type LinearCommentResult = { ok: true; id: string } | { ok: false; error:
 
 export type LinearRpcResults = {
   'linear.addIssueComment': LinearCommentResult
+  'linear.chooseConnection': LinearConnectionStatus
   'linear.connect': LinearConnectResult
   'linear.createIssue': LinearCreateIssueResult
   'linear.createProject': LinearCreateProjectResult

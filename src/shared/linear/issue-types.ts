@@ -35,6 +35,10 @@ export type LinearIssue = {
   /** Older hosts omit it. */
   createdAt?: string
   updatedAt: string
+  /** Read through Claude Code. */
+  viaClaude?: true
+  /** The connection it was read through cannot change it. */
+  readOnly?: true
 }
 
 // `duplicate` is Linear's native state type for issues marked as duplicates.

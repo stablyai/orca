@@ -1,6 +1,7 @@
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import type { IntegrationHostWritePin } from '../rpc/environment-revisions/runtime-environment-revision'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { LinearConnectionChoice } from '#shared/linear/connection-choice'
 import type { LinearConnectionStatus } from '../../../../shared/linear/workspace-types'
 import type { LinearConnectResult } from '../../../../shared/rpc-contract/linear/linear-rpc-results'
 
@@ -21,12 +22,26 @@ export async function linearStatusOfHost(
 
 export async function linearConnectForTarget(
   target: RuntimeClientTarget,
-  apiKey: string,
+  access: string | { viaClaude: true },
   pin?: IntegrationHostWritePin
 ): Promise<LinearConnectResult> {
+  const args = typeof access === 'string' ? { apiKey: access } : access
   return target.kind === 'environment'
-    ? callRuntimeRpc(target, 'linear.connect', { apiKey }, { timeoutMs: 30_000, ...pin })
-    : window.api.linear.connect({ apiKey })
+    ? callRuntimeRpc(target, 'linear.connect', args, { timeoutMs: 30_000, ...pin })
+    : window.api.linear.connect(args)
+}
+
+export async function linearChooseConnectionForTarget(
+  target: RuntimeClientTarget,
+  choice: LinearConnectionChoice,
+  pin?: IntegrationHostWritePin
+): Promise<LinearConnectionStatus> {
+  return callRuntimeRpc(
+    target,
+    'linear.chooseConnection',
+    { choice },
+    { timeoutMs: 15_000, ...pin }
+  )
 }
 
 export async function linearTestConnectionForTarget(

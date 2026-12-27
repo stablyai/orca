@@ -126,13 +126,15 @@ export function LinearIssueActivity({
         </div>
       ) : null}
 
-      <LinearIssueCommentFooter
-        issueId={issue.id}
-        workspaceId={issue.workspaceId}
-        onCommentAdded={onCommentAdded}
-        variant="linear-page"
-        sourceContext={sourceContext}
-      />
+      {issue.readOnly ? null : (
+        <LinearIssueCommentFooter
+          issueId={issue.id}
+          workspaceId={issue.workspaceId}
+          onCommentAdded={onCommentAdded}
+          variant="linear-page"
+          sourceContext={sourceContext}
+        />
+      )}
     </section>
   )
 }

@@ -44,6 +44,9 @@ export type HostIntegrationConnection<Status, ConnectArg, ConnectResult, TestArg
   connect: (arg: ConnectArg) => Promise<ConnectResult>
   test: (arg: TestArg) => Promise<ConnectResult>
   disconnect: (arg: DisconnectArg) => Promise<void>
+  change: (
+    send: (target: RuntimeClientTarget, pin?: IntegrationHostWritePin) => Promise<Status>
+  ) => Promise<void>
 }
 
 type PinnedCall<Arg, Result> = (
@@ -306,6 +309,13 @@ export function useHostIntegrationConnection<
       return applyChange(adapter.test(target, arg, admission.pin), (result, status) =>
         adapter.afterTest(result, arg, status)
       ).catch((error) => adapter.failedResult(errorMessage(error)))
+    },
+    change: async (send) => {
+      const admission = admit()
+      if (typeof admission === 'string') {
+        throw new Error(admission)
+      }
+      await applyChange(send(target, admission.pin), (status) => status, { supersedesReads: true })
     },
     disconnect: async (arg) => {
       const admission = admit()

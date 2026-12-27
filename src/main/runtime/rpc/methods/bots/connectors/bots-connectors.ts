@@ -20,6 +20,7 @@ import {
   listLocalChatActions,
   type LocalChatActionRuntime
 } from '../../../../../local-connectors/chat-actions'
+import { asLinearAgent } from '../../../../../linear/accounts/linear-connection-choice'
 import { ownerPostTarget } from '../../../../../local-connectors/post-to-owner'
 import { telegramConnectorOn } from '../../../../../telegram/telegram-switch'
 import { defineMethod, InvalidArgumentError } from '../../../core'
@@ -220,6 +221,8 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
                 : 'Orca Cloud could not list them.'
         }
     const googleConnect = await resolveGoogleConnect()
+    // A bot needs its own Linear access; reading through Claude lends it none.
+    const linearStatus = await asLinearAgent(() => runtime.linearStatus())
     return {
       bot: bot.name,
       services: botConnectorServices(
@@ -233,7 +236,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
               : capabilities && !capabilities.ok
                 ? capabilities.message
                 : undefined,
-          linear: (await runtime.linearStatus()).connected,
+          linear: linearStatus.connected,
           google: (await googleConnect?.accounts()) ?? [],
           googleApp: Boolean(await googleConnect?.client()),
           googleDefault: googleConnect ? await readGoogleDefaultAccount() : { email: null },

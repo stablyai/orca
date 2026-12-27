@@ -1,4 +1,5 @@
 import type { TaskPageGroups } from './task-page-groups'
+import { linearConnectionOf, linearStatusConnection } from '#shared/linear/connection-choice'
 import { appStoreActions } from '@/store/actions'
 import { useLinearCommittedState } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
@@ -51,7 +52,21 @@ export function useTaskPageDetailRouting(
   const saved = useLinearCommittedState(target, seed, scope)
   const { publish, committed } = saved
   const linearSelection = saved.value
-  const selectedLinearIssueId = linearSelection.id
+  const fromOtherConnection = useAppStoreFields(
+    ['linearStatusContextKey', 'linearStatus'],
+    (state) => {
+      const connection =
+        state.linearStatusContextKey === scope.runtimeContextKey
+          ? linearStatusConnection(state.linearStatus)
+          : null
+      return (
+        connection !== null &&
+        linearSelection.fallback !== null &&
+        connection !== linearConnectionOf(linearSelection.fallback)
+      )
+    }
+  )
+  const selectedLinearIssueId = fromOtherConnection ? null : linearSelection.id
   const selectedLinearIssueFallback = linearSelection.fallback
   const selectedLinearIssueCanFloat = linearSelection.canFloat
   const selectedLinearIssue = selectedLinearIssueId ? selectedLinearIssueFallback : null

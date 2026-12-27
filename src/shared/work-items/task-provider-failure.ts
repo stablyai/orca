@@ -1,6 +1,10 @@
+import type { ClaudeLinearErrorCode } from '../linear/claude-linear-errors'
+
 export type TaskProviderErrorCode =
+  | ClaudeLinearErrorCode
   | 'linear.issuesLoadFailed'
   | 'linear.notConnected'
+  | 'linear.otherConnectionPicked'
   | 'linear.createFailed'
   | 'linear.createdButUnavailable'
   | 'linear.updateFailed'

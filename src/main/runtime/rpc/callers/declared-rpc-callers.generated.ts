@@ -2085,6 +2085,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'linear.agentTeamList': { phone: 'refused', teammate: 'refused' },
   'linear.agentTeamMembers': { phone: 'refused', teammate: 'refused' },
   'linear.agentTeamStates': { phone: 'refused', teammate: 'refused' },
+  'linear.chooseConnection': { phone: 'refused', teammate: 'refused' },
   'linear.commentDelete': { phone: 'refused', teammate: 'refused' },
   'linear.commentEdit': { phone: 'refused', teammate: 'refused' },
   'linear.connect': { phone: 'default-scope-host', teammate: 'refused' },

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { LINEAR_CONNECTION_CHOICES } from '../../linear/connection-choice'
 import {
   OptionalFiniteNumber,
   OptionalString,
@@ -16,9 +17,14 @@ export const LinearLabelIds = lazyZodSchema(() =>
 )
 
 export const Connect = lazyZodSchema(() =>
-  z.object({
-    apiKey: requiredString('Invalid API key')
-  })
+  z.union([
+    z.object({ viaClaude: z.literal(true) }),
+    z.object({ apiKey: requiredString('Invalid API key') })
+  ])
+)
+
+export const ChooseConnection = lazyZodSchema(() =>
+  z.object({ choice: z.enum(LINEAR_CONNECTION_CHOICES) })
 )
 
 export const WorkspaceSelection = lazyZodSchema(() =>

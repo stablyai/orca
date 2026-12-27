@@ -2,6 +2,8 @@ export type LinearMobileIssue = {
   id: string
   workspaceId?: string
   workspaceName?: string
+  /** Read through the host's Claude Code, which cannot change it. */
+  readOnly?: true
   identifier: string
   title: string
   description?: string
