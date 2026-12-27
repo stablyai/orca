@@ -36,6 +36,13 @@ export function useBrowserAnnotationDrafts(
       modeIsOn ? cardClosed && documentChanged : cardClosed || pageChanged || leftByUserRef?.current
     ) {
       draftsRef.current.clear()
+    } else if (!modeIsOn) {
+      // Closed cards may belong to an earlier hash route.
+      for (const key of draftsRef.current.keys()) {
+        if (key !== card.key) {
+          draftsRef.current.delete(key)
+        }
+      }
     }
   }, [documentUrl, leftByUserRef, modeIsOn])
   useEffect(() => {
