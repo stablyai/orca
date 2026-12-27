@@ -200,39 +200,53 @@ it('discards a draft a silent retry supersedes, but never across a steer or for 
 })
 
 it('keeps the end of a reply whose last text adds nothing, on the wire and in a reopened journal', async () => {
-  const bodies: AgentJournalMessageItem[] = []
-  const translator = createCodexJournalTranslator({
-    sink: {
-      appendItem: (_identity, body) => body.kind === 'message' && bodies.push(body),
-      appendTombstone: () => {},
-      publish: () => {}
-    }
-  })
-  const send = (method: string, params: Record<string, unknown>): void => {
-    translator.handle({
-      type: 'notification',
-      sessionId: 's',
-      threadId: 't',
-      method,
-      params: { threadId: 't', turnId: 'turn-1', ...params },
-      observedAt: 5_000
-    })
+  const words = 'All tests pass.'
+  const growing = {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [{ type: 'text', text: words }]
   }
-  const item = { type: 'agentMessage', id: 'msg', text: '' }
-  send('turn/started', { turn: { id: 'turn-1' } })
-  send('item/started', { item })
-  send('item/agentMessage/delta', { itemId: 'msg', delta: 'All tests pass.' })
-  translator.flush()
-  // The final frame can be empty; the words are the streamed ones.
-  send('item/completed', { item })
-  const blocks = [{ type: 'text', text: 'All tests pass.' }]
-  const growing = { kind: 'message', role: 'assistant', blocks }
   const ended = { ...growing, state: 'completed', completedAt: 5_000 }
-  expect([bodies.at(-2), bodies.at(-1)]).toEqual([growing, ended])
+  // Codex can send a reply's start and its pieces, only its pieces, or all its words on its start.
+  const replyBodies = (startText: string | null, pieces: boolean): AgentJournalMessageItem[] => {
+    const bodies: AgentJournalMessageItem[] = []
+    const translator = createCodexJournalTranslator({
+      sink: {
+        appendItem: (_identity, body) => body.kind === 'message' && bodies.push(body),
+        appendTombstone: () => {},
+        publish: () => {}
+      }
+    })
+    const send = (method: string, params: Record<string, unknown>): void => {
+      translator.handle({
+        type: 'notification',
+        sessionId: 's',
+        threadId: 't',
+        method,
+        params: { threadId: 't', turnId: 'turn-1', ...params },
+        observedAt: 5_000
+      })
+    }
+    const item = { type: 'agentMessage', id: 'msg', text: '' }
+    send('turn/started', { turn: { id: 'turn-1' } })
+    if (startText !== null) {
+      send('item/started', { item: { ...item, text: startText } })
+    }
+    if (pieces) {
+      send('item/agentMessage/delta', { itemId: 'msg', delta: words })
+    }
+    translator.flush()
+    send('item/completed', { item })
+    return bodies.slice(-2)
+  }
+  const bodies = replyBodies('', true)
+  expect(bodies).toEqual([growing, ended])
+  expect(replyBodies(null, true)).toEqual([growing, ended])
+  expect(replyBodies(words, false)).toEqual([growing, ended])
 
   const read = createAgentSessionTextAppendReader({})
   const wire = sendingTextAppends((event: AgentSessionSubscribeEvent) => read(event), {})
-  const received = bodies.slice(-2).map((body, index) =>
+  const received = bodies.map((body, index) =>
     wire({
       type: 'batch',
       sessionId: 's',
@@ -256,8 +270,7 @@ it('keeps the end of a reply whose last text adds nothing, on the wire and in a 
         tryAppendTransition: ({ steps, onResolved }) => {
           for (const step of steps) {
             if (step.kind === 'item' && step.resolution.kind === 'text-snapshot') {
-              const { body } = step.resolution
-              expect(body.kind === 'message' && streamed.push(body)).toBeTruthy()
+              streamed.push(step.resolution.body as AgentJournalMessageItem)
             }
           }
           onResolved?.(steps.map(() => ({ kind: 'committed', wrote: true })))
@@ -278,7 +291,7 @@ it('keeps the end of a reply whose last text adds nothing, on the wire and in a 
 
     const db = new Database(join(dir, 'journal.db'))
     const { commit } = messageFixture(db)
-    for (const [id, saves] of Object.entries({ codex: bodies.slice(-2), streamed })) {
+    for (const [id, saves] of Object.entries({ codex: bodies, streamed })) {
       for (const body of saves) {
         await commit({ ...message('All tests pass.', id), body })
       }
