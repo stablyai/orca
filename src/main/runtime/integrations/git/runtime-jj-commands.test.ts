@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -105,9 +105,15 @@ describe.skipIf(!hasSupportedJj())('RuntimeJjCommands Refresh with real jj', () 
       resolutions++ === 0 ? target(repo, { instanceId: 'first' }) : later()
     )
 
+    const operations = (): string[] =>
+      readdirSync(join(repo, '.jj', 'repo', 'op_store', 'operations')).sort()
+    const before = operations()
+
     await expect(jj.refreshRuntimeJjWorkspace('id:wt-1')).resolves.toEqual({
       kind: 'target-changed'
     })
+    // a.txt is not yet recorded, so a snapshot would have added an operation.
+    expect(operations()).toEqual(before)
   })
 
   it('refreshes a workspace Orca still has', async () => {

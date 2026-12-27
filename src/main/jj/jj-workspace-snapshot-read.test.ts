@@ -355,7 +355,7 @@ describe.skipIf(!hasSupportedJj())('jj workspace reads with real jj', () => {
     expect(snapshots).toBe(1)
   })
 
-  it('runs the snapshot in its own process group, so losing a spawn worker keeps the queue held', async () => {
+  it('passes ownedPosixGroup to the snapshot executor', async () => {
     const snapshotOptions: Parameters<JjExecFile>[1][] = []
     const recording: JjExecFile = (args, options) => {
       if (args.includes('snapshot')) {
