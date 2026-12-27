@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import {
   parseWslUncPath,
   toWindowsWslDrivePath,
   toWindowsWslPath
-} from '../../../../shared/file-access/wsl-paths'
+} from '#shared/file-access/wsl-paths'
 import { reverifyWslMappedDriveFromGate } from '../../../wsl/filesystem/wsl-mapped-drive-gate-checks'
 import {
   wslMappedDriveLastKnownShare,
@@ -19,7 +19,7 @@ import {
   hasRepoAlternates,
   normalizeRepoCommonDirKey
 } from './repo-pack-repack-guards'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 // Cap post-exit termination wait so worker loss or an unverifiable tree can never hang forever.
 const PROCESS_TREE_VERIFY_GRACE_MS = 5_000

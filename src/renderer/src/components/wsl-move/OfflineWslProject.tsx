@@ -18,7 +18,6 @@ import {
   wslBridgeOfflineProjectRepoIds,
   type WslBridgeOfflineNextStep
 } from './wsl-bridge-offline'
-import { removeWslMoveLeftOutFolder } from './wsl-move-left-out-project'
 
 /** An offline project as the marks, the strip and the workspace menu show it. */
 export type WslBridgeOfflineProject = {
@@ -74,7 +73,12 @@ function useFolderWorkspaceWslBridgeOffline(
 ): WslBridgeOfflineProject {
   const t = useTranslate()
   const drivePath = drive ? wslBridgeOfflineDrivePath(folder.folderPath) : null
-  const onRemove = (): void => void removeWslMoveLeftOutFolder(folder.id, folder.name)
+  const onRemove = (): void =>
+    appStoreActions.openModal('confirm-remove-folder', {
+      folderWorkspaceId: folder.id,
+      displayName: folder.name,
+      hostId: LOCAL_EXECUTION_HOST_ID
+    })
   return {
     distro,
     drive: drive

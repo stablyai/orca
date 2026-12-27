@@ -14,7 +14,6 @@ import {
   type MainHeldPtyInputSegment
 } from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { appWindowByKey } from '../app-window-registry'
 import type { SecondaryAppWindowKind } from '../window-list/window-list-types'
 import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
 
@@ -91,10 +90,7 @@ export function createInProcessDesktopWindowOwnershipCore(
       ownership.handleWindowRendererGone(windowKey, expectedRendererId),
     waitForOwnershipSettled: () => ownership.waitForOwnershipSettled(),
     waitUntilWindowReady: (windowKey, timeoutMs) =>
-      typeof runtime.hasLayoutSubscription === 'function' &&
-      typeof runtime.onLayoutSubscriptionReady === 'function'
-        ? waitUntilDesktopWindowReady(runtime, windowKey, timeoutMs)
-        : Promise.resolve(appWindowByKey(windowKey) !== null),
+      waitUntilDesktopWindowReady(runtime.parts.layout, windowKey, timeoutMs),
     deliverLateHeldInput: (ptyId, segments, allowedWorkspaces) => {
       const ws = ownership.workspaceOfPty(ptyId)
       if (!ws || !allowedWorkspaces.has(ws)) {
@@ -117,7 +113,7 @@ export function createInProcessDesktopWindowOwnershipCore(
         title: ownership.describeClaimsTitle(restored.payload.claims)
       }
     },
-    hasLayoutSubscription: (windowKey) => runtime.hasLayoutSubscription(windowKey),
+    hasLayoutSubscription: (windowKey) => runtime.parts.layout.hasLayoutSubscription(windowKey),
     describeClaimsTitle: (claims) => ownership.describeClaimsTitle(claims)
   }
 }

@@ -33,6 +33,8 @@ export type QuickComposerStartupInput = {
   settings: GlobalSettings | null | undefined
   /** Withheld fails an agent launch; a workspace created without an agent never reads it. */
   launchHost: ExecutionHostPlatformFact
+  /** The shell the workspace's local tab spawns; a remote host ignores it. */
+  tabWindowsShell: string | undefined
   isRemote: boolean
   telemetrySource: WorktreeCreationRequest['telemetrySource']
   launchInputs?: WorktreeCreationRequest['launchInputs']
@@ -41,12 +43,9 @@ export type QuickComposerStartupInput = {
 
 /** Read when the command is built, not at render: Git Bash may have been found since. */
 function quickStartupShell(
-  input: Pick<QuickComposerStartupInput, 'launchHost' | 'settings'>
+  input: Pick<QuickComposerStartupInput, 'launchHost' | 'tabWindowsShell'>
 ): AgentStartupShell | undefined {
-  return resolveExecutionHostAgentStartupShell(
-    input.launchHost,
-    input.settings?.terminalWindowsShell
-  )
+  return resolveExecutionHostAgentStartupShell(input.launchHost, input.tabWindowsShell)
 }
 
 export type QuickComposerStartup = {

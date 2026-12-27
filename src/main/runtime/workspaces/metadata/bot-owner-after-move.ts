@@ -19,9 +19,7 @@ export function botOwnerUnderParent(
   ) {
     return undefined
   }
-  const bot = store
-    .getBots?.()
-    .find((entry) => entry.folderWorkspaceId === parent.folderWorkspace.id)
+  const bot = store.getBots().find((entry) => entry.folderWorkspaceId === parent.folderWorkspace.id)
   return bot && ownerUnderBotHome(store, target, { installationId, botId: bot.id })
 }
 
@@ -46,7 +44,7 @@ function ownerUnderBotHome(
   { installationId, botId }: Pick<WorkspaceBotOwner, 'installationId' | 'botId'>
 ): WorkspaceBotOwner {
   const meta =
-    store.getWorktreeMetaForHost?.(target.id, target.hostId) ?? store.getWorktreeMeta(target.id)
+    store.getWorktreeMetaForHost(target.id, target.hostId) ?? store.getWorktreeMeta(target.id)
   const current = meta?.botOwner
   if (current && current.installationId === installationId && current.botId === botId) {
     const { placement: _placement, released: _released, ...kept } = current

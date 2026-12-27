@@ -1,5 +1,5 @@
-import { acpCommandName } from '../../../shared/agent-session/requests/acp-command-text'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { acpCommandName } from '#shared/agent-session/requests/acp-command-text'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import type { AcpSteerMode } from './acp-turn-dispatch-contract'
 

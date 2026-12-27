@@ -70,7 +70,7 @@ export function readConsumedWorkerReports(
         AND m.read = 1 AND m.type = 'worker_done' AND m.delivery_contract <> 'audit_only'
         AND l.run_id = d.run_id AND l.environment_id = d.environment_id AND l.state = 'open'
         AND l.peer_run_id = ? AND l.last_imported_sequence >= ?
-        AND l.peer_fingerprint = ? AND l.home_fingerprint = ? AND l.pairing_revision IS ?`
+        AND l.peer_fingerprint = ? AND l.home_fingerprint = ?`
   )
   return reports.filter((report) =>
     lookup.get(
@@ -82,8 +82,7 @@ export function readConsumedWorkerReports(
       report.peerRunId,
       report.sequence,
       pin.peer_fingerprint,
-      pin.home_fingerprint,
-      pin.pairing_revision
+      pin.home_fingerprint
     )
   )
 }

@@ -28,7 +28,10 @@ import {
   type PendingWorktreeCreation,
   type WorktreeCreationRequest
 } from './pending-worktree-creation'
-import { capturePendingCreationQueuedChatMessages } from './worktree-creation-queued-chat-messages'
+import {
+  batchPendingChatMessages,
+  capturePendingCreationQueuedChatMessages
+} from './worktree-creation-queued-chat-messages'
 import { retryBackgroundWorktreeCreation } from './worktree-creation-flow'
 
 // The host refuses to open the chat, as a layout refusal does.
@@ -130,6 +133,40 @@ describe('messages queued while a worktree is created', () => {
     // Every step after the first message settles is a microtask; one macrotask turn covers them.
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(readNativeChatComposerDraft(removed).text).toBe('')
+  })
+
+  it('keep each picture reference on its own picture when joined into one message', () => {
+    const image = (id: string) => ({ id, path: `/tmp/${id}.png` })
+    const batched = batchPendingChatMessages({
+      creationId: 'creation-pictures',
+      phase: 'creating',
+      status: 'creating',
+      startedAt: 0,
+      indeterminate: false,
+      loaderVisible: true,
+      heldChatMessage: 'A [Image #1]',
+      heldChatAttachments: [image('a')],
+      queuedChatMessages: [
+        { id: 'q1', text: 'B [Image #2] [Image #1]', attachments: [image('b'), image('c')] },
+        { id: 'q2', text: 'no picture [Image #1]' },
+        { id: 'q3', text: 'D [Image #1]', attachments: [image('d')] }
+      ],
+      request: {
+        repoId: 'repo-1',
+        name: 'feature',
+        setupDecision: 'skip',
+        agent: 'claude',
+        pendingFirstAgentMessageRename: false,
+        note: '',
+        startupPlan: null,
+        quickPrompt: '',
+        quickTelemetry: null
+      }
+    })
+    expect(batched?.heldChatMessage).toBe(
+      'A [Image #1]\n\nB [Image #3] [Image #2]\n\nno picture [Image #1]\n\nD [Image #4]'
+    )
+    expect(batched?.heldChatAttachments?.map(({ id }) => id)).toEqual(['a', 'b', 'c', 'd'])
   })
 })
 

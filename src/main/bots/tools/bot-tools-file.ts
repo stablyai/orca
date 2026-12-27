@@ -3,10 +3,12 @@
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { writeFileAtomicallyIfUnchanged } from '../../filesystem/atomic-file-publication'
-import { botToolDetail, type BotOwnTool, type BotToolServer } from '../../../shared/bot-tools'
+import type { BotOwnTool, BotToolServer, ListedBotOwnTool } from '#shared/bot-tools'
+import { redactedBotToolDetail } from './bot-tool-redaction'
 import {
   advanceBotToolsEpoch,
   botToolsEpoch,
+  botToolSettingsRevision,
   botToolsRevision,
   type BotLaunchedTools
 } from './bot-tools-revision'
@@ -305,10 +307,16 @@ export async function listedBotOwnTools(
   servers: readonly BotToolServer[],
   folder: string,
   { unreadable = false }: { unreadable?: boolean } = {}
-): Promise<BotOwnTool[]> {
+): Promise<ListedBotOwnTool[]> {
   const reader = await readBotToolCredentialsReader(folder, servers)
   const lost = knownLostBotToolLogins(reader, servers, folder)
-  return servers.map((server) => ownTool(server, reader, unreadable, lost))
+  return servers.map((server) => ({
+    ...ownTool(server, reader, unreadable, lost),
+    revision: botToolSettingsRevision(
+      server,
+      'url' in server && server.credential ? reader.credential(server.credential) : null
+    )
+  }))
 }
 
 function ownTool(
@@ -329,7 +337,7 @@ function ownTool(
     : null
   return {
     name: server.name,
-    detail: botToolDetail(server),
+    detail: redactedBotToolDetail(server),
     // A tool with saved values or Orca's own sign-in goes through Orca's relay; its CLI never signs in.
     remote: 'url' in server && !server.credential,
     ...(signIn ? { signIn } : {}),
