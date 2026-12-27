@@ -59,6 +59,18 @@ export const getKeepLocalMainUpToDateSearchEntry = createLocalizedCatalog(
   })
 )
 
+export const getDefaultUncommittedSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.defaultUncommitted', 'Show only uncommitted changes by default'),
+  description: translate(
+    'settings.defaultUncommittedHint',
+    'Hide committed files when switching workspaces. Choose All changes in Source Control to see them.'
+  ),
+  keywords: searchKeywords([
+    ['auto.components.settings.git.search.sourceControl', 'source control'],
+    ['auto.components.settings.git.search.gitChanges', 'git changes']
+  ])
+}))
+
 export const getSourceControlGroupOrderSearchEntry = createLocalizedCatalog(
   (): SettingsSearchEntry => ({
     title: translate(
@@ -107,6 +119,7 @@ export const getGitPaneSearchEntries = createLocalizedCatalog((): SettingsSearch
   getJiraIssueKeyCasingSearchEntry(),
   getKeepLocalMainUpToDateSearchEntry(),
   getSourceControlGroupOrderSearchEntry(),
+  getDefaultUncommittedSearchEntry(),
   getDefaultCompareBaseSearchEntry(),
   ...getAutoRenameBranchSearchEntries()
 ])

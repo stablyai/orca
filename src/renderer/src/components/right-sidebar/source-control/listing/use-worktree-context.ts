@@ -36,6 +36,7 @@ const SOURCE_CONTROL_SETTINGS = [
   'terminalWindowsShell',
   'sourceControlViewMode',
   'sourceControlGroupOrder',
+  'sourceControlDefaultUncommitted',
   'sourceControlCompareAgainstUpstream'
 ] as const satisfies readonly (keyof NonNullable<AppState['settings']>)[]
 
@@ -164,6 +165,7 @@ export function useSourceControlWorktreeContext() {
         terminalWindowsShell: settings.terminalWindowsShell,
         sourceControlViewMode: settings.sourceControlViewMode,
         sourceControlGroupOrder: settings.sourceControlGroupOrder,
+        sourceControlDefaultUncommitted: settings.sourceControlDefaultUncommitted,
         sourceControlCompareAgainstUpstream: settings.sourceControlCompareAgainstUpstream
       }
       return previous

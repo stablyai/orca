@@ -40,6 +40,8 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "defaultUncommittedHint": "切换工作区时隐藏已提交的文件。在源代码管理中选择“所有更改”即可查看。",
+    "defaultUncommitted": "默认仅显示未提交的更改",
     "pages": {
       "groups": {
         "agents": "智能体",

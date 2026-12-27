@@ -1160,6 +1160,8 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "defaultUncommittedHint": "切換工作區時隱藏已提交的檔案。在原始檔控制中選擇「所有變更」即可查看。",
+    "defaultUncommitted": "預設僅顯示未提交的變更",
     "sidebarSections": {
       "title": "側邊欄區塊",
       "hide": "隱藏此區塊",

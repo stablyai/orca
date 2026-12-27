@@ -40,6 +40,8 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "defaultUncommittedHint": "Oculta los archivos confirmados al cambiar de espacio de trabajo. Elige Todos los cambios en Control de código fuente para verlos.",
+    "defaultUncommitted": "Mostrar solo los cambios sin confirmar de forma predeterminada",
     "sidebarSections": {
       "title": "Secciones de la barra lateral",
       "hide": "Ocultar esta sección",

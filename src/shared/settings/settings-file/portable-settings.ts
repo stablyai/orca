@@ -180,6 +180,7 @@ const PORTABLE_SETTINGS = {
   showGitIgnoredFiles: setting('files.showGitIgnored', bool),
   followSymlinkedDirectories: setting('files.followSymlinks', bool),
   sourceControlViewMode: setting('git.changesView', oneOf('sourceControlViewMode')('list', 'tree')),
+  sourceControlDefaultUncommitted: setting('git.defaultUncommitted', bool),
   sourceControlGroupOrder: setting(
     'git.changesGroupOrder',
     oneOf('sourceControlGroupOrder')('changes-first', 'staged-first', 'untracked-first')

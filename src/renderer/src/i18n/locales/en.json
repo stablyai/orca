@@ -1174,6 +1174,8 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "defaultUncommittedHint": "Hide committed files when switching workspaces. Choose All changes in Source Control to see them.",
+    "defaultUncommitted": "Show only uncommitted changes by default",
     "sidebarSections": {
       "title": "Sidebar sections",
       "hide": "Hide this section",
