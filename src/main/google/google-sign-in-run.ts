@@ -17,7 +17,7 @@ import { exchangeFailureCategory, signInFailure } from './google-sign-in-failure
 import { checkGoogleServices } from './google-readiness'
 import {
   readGoogleAccount,
-  saveGoogleAccount,
+  saveGoogleSignIn,
   type GoogleAccountRecord
 } from './google-credential-store'
 import {
@@ -328,8 +328,12 @@ async function finishGoogleSignIn(
     checkedAt: now,
     connectedAt: now
   }
-  await saveGoogleAccount(record).catch(() => {
+  const saved = await saveGoogleSignIn(record, previous, args.signal).catch(() => {
+    args.signal.throwIfAborted()
     throw signInFailure('save', 'save_failed')
   })
+  if (!saved) {
+    throw new HostCopyError('googleExistingGrantAtRisk')
+  }
   return record
 }

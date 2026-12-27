@@ -39,6 +39,8 @@ async function signIn(
     currentApp = false,
     implicitDefault = false,
     legacyClient,
+    signal = new AbortController().signal,
+    duringProbe,
     choices = [],
     scope = 'openid email'
   }: {
@@ -46,6 +48,8 @@ async function signIn(
     currentApp?: boolean
     implicitDefault?: boolean
     legacyClient?: 'phone' | 'desktop'
+    signal?: AbortSignal
+    duringProbe?: () => void | Promise<void>
     choices?: GoogleServiceChoice[]
     scope?: string | null
   } = {}
@@ -68,6 +72,7 @@ async function signIn(
         id_token: idToken(signedInAs)
       })
     }
+    await duringProbe?.()
     return Response.json({})
   }
   let returned: (query: string) => void = () => {}
@@ -83,8 +88,8 @@ async function signIn(
       ...(currentApp ? { currentApp } : {})
     },
     {
-      signal: new AbortController().signal,
-      stopped: () => null,
+      signal,
+      stopped: () => (signal.aborted ? 'cancelled' : null),
       onPrompt: (prompt) => {
         const url = new URL(prompt.authorizeUrl)
         used.authorize = url.searchParams.get('client_id') ?? undefined
@@ -170,6 +175,36 @@ describe('the Google app a sign-in goes through', () => {
 })
 
 describe('read-only Gmail authorization', () => {
+  it('does not upgrade read-only Gmail when the owner cancels during the readiness check', async () => {
+    await saveGrantedAccount('reader@gmail.com', 'gmail-readonly')
+    const before = await readGoogleAccount('reader@gmail.com')
+    const controller = new AbortController()
+    await expect(
+      signIn('reader@gmail.com', 'reader@gmail.com', {
+        choices: ['gmail'],
+        scope: 'openid email https://www.googleapis.com/auth/gmail.modify',
+        signal: controller.signal,
+        duringProbe: () => controller.abort()
+      })
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
+  })
+
+  it('does not reconnect a mailbox removed while its Gmail upgrade is being checked', async () => {
+    await saveGrantedAccount('reader@gmail.com', 'gmail-readonly')
+    const connect = new GoogleConnect()
+    await expect(
+      signIn('reader@gmail.com', 'reader@gmail.com', {
+        choices: ['gmail'],
+        scope: 'openid email https://www.googleapis.com/auth/gmail.modify',
+        duringProbe: async () => {
+          await connect.disconnect('reader@gmail.com', false)
+        }
+      })
+    ).rejects.toMatchObject({ data: { hostCopy: { code: 'googleExistingGrantAtRisk' } } })
+    expect(await readGoogleAccount('reader@gmail.com')).toBeNull()
+  })
+
   it('retains read-only Gmail when reconnecting before readiness can be recovered', async () => {
     await saveGrantedAccount('reader@gmail.com', 'gmail-readonly')
     const connect = new GoogleConnect({ client: () => ({ ...CURRENT, ...OWN }) })

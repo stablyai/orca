@@ -155,57 +155,86 @@ export async function resolveGoogleClient(): Promise<GoogleClientConfig | null> 
   )
 }
 
+function sameGoogleGrant(before: GoogleAccountRecord, current: GoogleAccountRecord): boolean {
+  return (
+    before.connectedAt === current.connectedAt &&
+    before.status === current.status &&
+    before.client.clientId === current.client.clientId &&
+    isDeepStrictEqual(before.choices, current.choices) &&
+    isDeepStrictEqual(new Set(before.grantedScopes), new Set(current.grantedScopes))
+  )
+}
+
 export function sameGoogleLogin(
   before: GoogleAccountRecord,
   current: GoogleAccountRecord
 ): boolean {
   return (
-    before.connectedAt === current.connectedAt &&
-    before.client.clientId === current.client.clientId &&
     before.refreshToken === current.refreshToken &&
     before.accessToken === current.accessToken &&
-    isDeepStrictEqual(before.choices, current.choices) &&
-    isDeepStrictEqual(before.grantedScopes, current.grantedScopes)
+    sameGoogleGrant(before, current)
   )
 }
 
-export function saveGoogleAccount(
+/** A token refresh can finish during consent, but a removal or a different grant wins. */
+export function saveGoogleSignIn(
+  record: GoogleAccountRecord,
+  previous: GoogleAccountRecord | null,
+  signal: AbortSignal
+): Promise<boolean> {
+  return storeGoogleAccount(
+    record,
+    (current) => (previous ? !!current && sameGoogleGrant(previous, current) : current === null),
+    signal
+  )
+}
+
+export async function saveGoogleAccount(
   record: GoogleAccountRecord,
   expected?: GoogleAccountRecord
 ): Promise<void> {
-  return storeGoogleAccount(record, expected && ((current) => sameGoogleLogin(expected, current)))
+  await storeGoogleAccount(
+    record,
+    expected && ((current) => !!current && sameGoogleLogin(expected, current))
+  )
 }
 
-export function saveGoogleReadiness(
+export async function saveGoogleReadiness(
   expected: GoogleAccountRecord,
   services: GoogleAccountRecord['services'],
   checkedAt = expected.checkedAt
 ): Promise<void> {
-  return storeGoogleAccount({ ...expected, services, checkedAt }, (current) =>
+  await storeGoogleAccount({ ...expected, services, checkedAt }, (current) =>
     isDeepStrictEqual(current, expected)
   )
 }
 
 async function storeGoogleAccount(
   record: GoogleAccountRecord,
-  matches?: (current: GoogleAccountRecord) => boolean
-): Promise<void> {
+  matches?: (current: GoogleAccountRecord | null) => boolean,
+  signal?: AbortSignal
+): Promise<boolean> {
   const saved = await inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
+    signal?.throwIfAborted()
     if (matches) {
       const current = valueOf(await readJson(accountPath(record.email), GoogleAccountRecordSchema))
-      if (!current || !matches(current)) {
+      if (!matches(current)) {
         return false
       }
     }
-    await writeGoogleAccount(record)
+    await writeGoogleAccount(record, signal)
     return true
   })
   if (saved) {
     googleAccountWritten()
   }
+  return saved
 }
 
-async function writeGoogleAccount(record: GoogleAccountRecord): Promise<void> {
+async function writeGoogleAccount(
+  record: GoogleAccountRecord,
+  signal?: AbortSignal
+): Promise<void> {
   await mkdir(accountsDir(), { recursive: true, mode: 0o700 })
   const stored = record.choices?.includes('gmail-readonly')
     ? {
@@ -214,7 +243,12 @@ async function writeGoogleAccount(record: GoogleAccountRecord): Promise<void> {
         gmailReadOnly: true
       }
     : record
-  await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(stored))
+  await writeEncryptedCredential(
+    'Google',
+    accountPath(record.email),
+    JSON.stringify(stored),
+    signal
+  )
 }
 
 /** The saved account; null when there is none or this host can't read it, so a new sign-in replaces it. */
