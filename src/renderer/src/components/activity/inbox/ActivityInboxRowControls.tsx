@@ -48,7 +48,7 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
     </RowAction>
   ) : null
   if (handlers && entry.kind === 'message') {
-    return { actions: clear }
+    return { actions: <OwnerMessageAction entry={entry} onDone={() => handlers.clear(entry)} /> }
   }
   if (!handlers || !news) {
     return {}
@@ -117,4 +117,27 @@ const NULL_SELECTION: ActivityInboxSelection = {
   set: () => {},
   clear: () => {},
   setPickable: () => {}
+}
+
+/** A note is marked read; a question is set aside without an answer, which mails its agent nothing. */
+function OwnerMessageAction({
+  entry,
+  onDone
+}: {
+  entry: Extract<ActivityInboxEntry, { kind: 'message' }>
+  onDone: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return entry.message.kind === 'note' ? (
+    <RowAction label={t('activityInbox.markRead', 'Mark as read')} onClick={onDone}>
+      <Check className="size-3.5" />
+    </RowAction>
+  ) : (
+    <RowAction
+      label={t('activityInbox.clearUnanswered', 'Clear without answering')}
+      onClick={onDone}
+    >
+      <X className="size-3.5" />
+    </RowAction>
+  )
 }

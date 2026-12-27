@@ -1,4 +1,4 @@
-// What an agent wrote for its owner, in full. It stays until the owner clears it.
+// What an agent wrote for its owner, in full: a question with its answer field, a note until it is read.
 import React from 'react'
 import { CircleHelp, StickyNote } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,6 +7,7 @@ import { BotItemClampedText } from '@/components/bots/items/comments/BotItemClam
 import { activityThreadRowCopy } from '../threads/activity-thread-presentation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { ActivityInboxRow } from './ActivityInboxRow'
+import { ActivityQuestionReplies } from './ActivityQuestionReplies'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { openOwnerMessageAgent } from './open-owner-message-agent'
@@ -57,8 +58,13 @@ export function ActivityInboxMessageRow({
       context={[kind, copy?.workspaceLabel].filter(Boolean).join(' · ')}
       contextEnd={thread ? <ThreadAgentMark thread={thread} /> : undefined}
       detail={
-        message.body ? (
-          <BotItemClampedText text={message.body} clampClassName="max-h-60" clampLines={12} />
+        message.body || question ? (
+          <>
+            {message.body ? (
+              <BotItemClampedText text={message.body} clampClassName="max-h-60" clampLines={12} />
+            ) : null}
+            {question ? <ActivityQuestionReplies question={message} /> : null}
+          </>
         ) : undefined
       }
       selected={selected}

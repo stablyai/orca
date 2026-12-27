@@ -36290,7 +36290,14 @@
     "viewAll": "All",
     "viewMessages": "Messages",
     "viewChats": "Chats",
-    "view": "Show"
+    "view": "Show",
+    "answerQuestion": "Answer the question",
+    "yourAnswer": "Your answer…",
+    "send": "Send",
+    "questionChanged": "The agent changed this question. Read it again, then send; your text is kept.",
+    "askerUnavailable": "The agent that asked is no longer running here, so it cannot get your answer. The question stays open.",
+    "answerFailed": "Could not send the answer.",
+    "clearUnanswered": "Clear without answering"
   },
   "orchestration": {
     "progressNote": {

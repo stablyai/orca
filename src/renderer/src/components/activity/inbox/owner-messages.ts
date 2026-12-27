@@ -85,7 +85,9 @@ export function clearOwnerMessages(ids: readonly string[]): void {
   ids.forEach((id) => clearing.add(id))
   publish(before)
   for (const id of ids) {
-    void callRuntimeRpc(ownBotHost().target, 'ownerMessages.owner.clear', { id }).then(
+    // A question names the wording the owner saw, so a newer one is not set aside unread.
+    const revision = before.find((message) => message.id === id)?.revision
+    void callRuntimeRpc(ownBotHost().target, 'ownerMessages.owner.clear', { id, revision }).then(
       () => settleClear(id),
       (error: unknown) => {
         console.warn('Failed to clear an agent message:', error)
@@ -104,4 +106,22 @@ function settleClear(id: string, refused?: OwnerMessage): void {
     publish([...messages, refused].toSorted((a, b) => a.createdAt - b.createdAt))
   }
   void read()
+}
+
+/** Sends the owner's answer to the wording they read. Taken, the question leaves the list; refused, it
+ *  stays, and a reworded one is read again. */
+export async function answerOwnerQuestion(question: OwnerMessage, text: string): Promise<void> {
+  try {
+    await callRuntimeRpc(ownBotHost().target, 'ownerMessages.owner.answer', {
+      id: question.id,
+      revision: question.revision,
+      text
+    })
+  } catch (error) {
+    void read()
+    throw error
+  }
+  clearing.add(question.id)
+  publish(messages)
+  settleClear(question.id)
 }

@@ -1,0 +1,156 @@
+// The owner's answer to an agent's question, in its Activity row: the agent's quick replies, the
+// recommended one first and starred, an Other… field, and Send. The answer reaches only the agent that asked.
+import React, { useMemo, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import type { BotItemQuickReply } from '#shared/bots/items/bot-item-ask'
+import type { OwnerMessage } from '#shared/owner-messages/owner-message'
+import { BotItemQuickReplyRows } from '@/components/bots/items/questions/BotItemQuickReplyRows'
+import { answerOwnerQuestion } from './owner-messages'
+import {
+  forgetQuestionDraft,
+  keepQuestionDraft,
+  questionDraft,
+  rebaseQuestionDraft
+} from './owner-question-drafts'
+
+function changedText(t: Translate): string {
+  return t(
+    'activityInbox.questionChanged',
+    'The agent changed this question. Read it again, then send; your text is kept.'
+  )
+}
+
+/** The host's own refusals in the owner's words; any other failure shows as it came. */
+function refusalText(failure: unknown, t: Translate): string {
+  const code =
+    typeof failure === 'object' && failure !== null && 'code' in failure ? failure.code : null
+  if (code === 'question_changed') {
+    return changedText(t)
+  }
+  if (code === 'asker_unavailable') {
+    return t(
+      'activityInbox.askerUnavailable',
+      'The agent that asked is no longer running here, so it cannot get your answer. The question stays open.'
+    )
+  }
+  return failure instanceof Error
+    ? failure.message
+    : t('activityInbox.answerFailed', 'Could not send the answer.')
+}
+
+export function ActivityQuestionReplies({
+  question
+}: {
+  question: OwnerMessage
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [text, setText] = useState(() => questionDraft(question.id)?.text ?? '')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const replies = useMemo<BotItemQuickReply[]>(
+    () =>
+      (question.replies?.options ?? []).map((option, index) => ({
+        ...option,
+        recommended: index === question.replies?.recommended
+      })),
+    [question.replies]
+  )
+
+  const changeText = (next: string): void => {
+    setError(null)
+    setText(next)
+    keepQuestionDraft(question.id, next, question.revision)
+  }
+
+  const send = (words: string, typed: boolean): void => {
+    const answer = words.trim()
+    if (!answer || sending) {
+      return
+    }
+    // Words typed for an older wording are held back once, so the owner reads the new one first.
+    const draft = typed ? questionDraft(question.id) : undefined
+    if (draft && draft.revision !== question.revision) {
+      rebaseQuestionDraft(question.id, question.revision)
+      setError(changedText(t))
+      return
+    }
+    setSending(true)
+    setError(null)
+    answerOwnerQuestion(question, answer).then(
+      () => forgetQuestionDraft(question.id),
+      (failure: unknown) => {
+        setSending(false)
+        setError(refusalText(failure, t))
+      }
+    )
+  }
+
+  return (
+    <fieldset
+      disabled={sending}
+      className="mt-2 flex min-w-0 flex-col gap-1.5"
+      aria-label={t('activityInbox.answerQuestion', 'Answer the question')}
+    >
+      {replies.length > 0 ? (
+        <BotItemQuickReplyRows
+          question={question.title}
+          quickReplies={replies}
+          sendDisabled={sending}
+          onPick={(reply) => send(reply.label, false)}
+          other={text}
+          onOtherChange={changeText}
+          onOther={(words) => {
+            send(words, true)
+            // The words stay until the answer is taken, so a refused send costs no retyping.
+            return false
+          }}
+          onAnswerInBox={(words) => send(words, true)}
+        />
+      ) : (
+        <AnswerField value={text} onChange={changeText} onSend={() => send(text, true)} />
+      )}
+      {error ? (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </fieldset>
+  )
+}
+
+/** A question without quick replies: Enter sends (Shift+Enter breaks the line), as does Send. */
+function AnswerField({
+  value,
+  onChange,
+  onSend
+}: {
+  value: string
+  onChange: (value: string) => void
+  onSend: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Textarea
+        value={value}
+        rows={2}
+        className="min-h-14 text-[13px]"
+        placeholder={t('activityInbox.yourAnswer', 'Your answer…')}
+        aria-label={t('activityInbox.yourAnswer', 'Your answer…')}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.shiftKey && !isImeOwnedKeyboardEvent(event)) {
+            event.preventDefault()
+            onSend()
+          }
+        }}
+      />
+      <Button size="xs" className="self-end" disabled={!value.trim()} onClick={onSend}>
+        {t('activityInbox.send', 'Send')}
+      </Button>
+    </div>
+  )
+}
