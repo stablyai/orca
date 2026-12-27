@@ -2,7 +2,7 @@
 // more), the close note, Status (what it waits on under it) and Snoozed while it is, Chat, Done means,
 // Links, Activity, and the comment box docked at the bottom. The agent's question docks chat's answer
 // card in the box's place. Up and down under the box step through the list it opened from, "4 of 6".
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef } from 'react'
 import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
@@ -34,6 +34,7 @@ import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/items
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileBotItemActivity } from './MobileBotItemActivity'
+import { NavBarRefreshLine } from '../../components/nav-bar/NavBar'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { useRefreshHint } from '../../query/refresh-hint'
 import { ItemWaitChatOpener } from './MobileItemWaitLines'
@@ -84,6 +85,7 @@ export function MobileBotItemPage({
   onBack,
   setSheet,
   onOpenChat,
+  openingChat,
   onOpenWorker,
   onOpenFile,
   onCommentBoxHeight,
@@ -112,8 +114,9 @@ export function MobileBotItemPage({
   direct?: boolean
   onBack: () => void
   setSheet: (sheet: BotItemSheet) => void
-  /** A promise while the chat is readied over this page. */
-  onOpenChat: (item: BotItem, chatId?: string) => void | Promise<void>
+  onOpenChat: (item: BotItem, chatId?: string) => void
+  /** The chat being readied over this page, by id. */
+  openingChat?: string
   onOpenWorker: (worker: BotChatTreeWorker) => void
   onOpenFile: (path: string, options?: OpenBotItemFileOptions) => void
   /** The docked box's height, so a toast sits just above it. */
@@ -127,9 +130,10 @@ export function MobileBotItemPage({
   const itemKey = botItemAskCardKey(hostKey, bot.id, uid)
   const view = usePhoneBotItemView({ client, itemKey, uid, reads })
   const now = useNow(60_000)
-  const [openingChat, setOpeningChat] = useState(false)
-  // A quick open never flashes it.
-  const showOpening = useRefreshHint(openingChat)
+  // The item's own chat marks its row; another the activity links to, the header. A quick open flashes neither.
+  const openingOwn = openingChat !== undefined && openingChat === view.item?.chat.id
+  const showOpening = useRefreshHint(openingOwn)
+  const showOpeningOther = useRefreshHint(openingChat !== undefined && !openingOwn)
   const lastEventId = view.events.at(-1)?.id ?? ''
   const takesImages = useRouteCapability(BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY)
   const stagesImages = useRouteCapability(BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY)
@@ -233,14 +237,6 @@ export function MobileBotItemPage({
       </View>
     )
   }
-  const openChat = (chatId = item.chat.id) => {
-    const own = chatId === item.chat.id
-    const opening = own && openingChat ? undefined : onOpenChat(item, chatId)
-    if (own && opening) {
-      setOpeningChat(true)
-      void opening.finally(() => setOpeningChat(false))
-    }
-  }
   const chatTitle = botItemChatName(item, t)
   const ChatIcon = item.chat.kind === 'home' || item.chat.gone === true ? House : MessageSquare
   const closed = item.status === 'done' || item.status === 'canceled'
@@ -258,6 +254,7 @@ export function MobileBotItemPage({
     <MobileNativeChatOpenFileContext value={openCommentFile}>
       <View style={styles.page}>
         {back}
+        <View>{showOpeningOther ? <NavBarRefreshLine /> : null}</View>
         <MobileNativeChatComposerMenuHost style={styles.scroll}>
           <View style={styles.scroll}>
             <ScrollView
@@ -330,8 +327,8 @@ export function MobileBotItemPage({
                   // In the chevron's place, at its size.
                   accessory={showOpening && <LoadingSpinner size={15} color={colors.textMuted} />}
                   navigates={!showOpening}
-                  busy={openingChat}
-                  onPress={() => openChat()}
+                  busy={openingOwn}
+                  onPress={() => onOpenChat(item)}
                 />
               </ListGroup>
               {item.doneMeans ? (
@@ -344,7 +341,7 @@ export function MobileBotItemPage({
               ) : null}
               {links.section}
               <SectionHeader title={t('bots.items.view.activity', 'Activity')} />
-              <ItemWaitChatOpener value={openChat}>
+              <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
                 <MobileBotItemActivity
                   viewer={bot}
                   item={item}

@@ -25,6 +25,7 @@ export function MobileBotPanelHeader(props: {
   needsYouOnly: boolean
   onNeedsYouOnly: () => void
   onSettings: () => void
+  refreshing: boolean
   dividerOpacity?: Animated.AnimatedInterpolation<number>
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -65,6 +66,7 @@ export function MobileBotPanelHeader(props: {
       }
       grouped
       dividerOpacity={props.dividerOpacity}
+      refreshing={props.refreshing}
       style={styles.bar}
       title={props.name}
       subtitle={props.sub}

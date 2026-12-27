@@ -48,6 +48,7 @@ import { MobileBotItemPage } from '../items/MobileBotItemPage'
 import { MobileBotItemSheets, type BotItemSheet } from '../items/MobileBotItemSheets'
 import { MobileBotItemSelectionBar } from '../items/MobileBotItemRow'
 import { MobileBotItemsTab } from '../items/MobileBotItemsTab'
+import { useRefreshHint } from '../../query/refresh-hint'
 import { MobileBotPanelHeader, type PanelTab } from './MobileBotPanelHeader'
 import { useBotItemMoves } from '../items/use-bot-item-moves'
 import { usePhoneBotItems } from '../items/use-phone-bot-items'
@@ -315,9 +316,19 @@ export function MobileBotPanel(props: {
     )
   }
 
+  const page = pager.page
+  const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
+  const front = `${page ?? ''}\n${shownItem?.uid ?? ''}`
+  // An item's chat being readied, while the page it was asked from is still in front.
+  const [opening, setOpening] = useState<{ uid: string; chatId: string; front: string } | null>(
+    null
+  )
+  const openingNow = props.shown && opening?.front === front ? opening : null
+  const openingFromList = useRefreshHint(openingNow !== null && !shownItem)
   const main = (
     <View style={styles.root}>
       <MobileBotPanelHeader
+        refreshing={openingFromList}
         name={bot.name}
         sub={`${botAgentLabel(bot.agent)} · ${props.hostName}`}
         docked={props.docked}
@@ -343,17 +354,27 @@ export function MobileBotPanel(props: {
     </View>
   )
 
-  const page = pager.page
-  const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
-  const front = `${page ?? ''}\n${shownItem?.uid ?? ''}`
   useEffect(() => {
     frontRef.current = front
   })
   const stillInFront = () => shownRef.current && frontRef.current === front
   const fileOpener: BotItemFileOpener = (path, options) =>
     props.onOpenFile(path, showToast, stillInFront, options)
-  const openItemChat = (item: BotItem, chatId?: string) =>
-    props.onOpenItemChat(item, chatId, { showToast, isCancelled: () => !stillInFront() })
+  const openItemChat = (item: BotItem, chatId = item.chat.id) => {
+    if (openingNow?.uid === item.uid && openingNow.chatId === chatId) {
+      return
+    }
+    const opened = props.onOpenItemChat(item, chatId, {
+      showToast,
+      isCancelled: () => !stillInFront()
+    })
+    if (opened) {
+      const mine = { uid: item.uid, chatId, front }
+      setOpening(mine)
+      // A newer open has already taken the mark.
+      void opened.finally(() => setOpening((now) => (now === mine ? null : now)))
+    }
+  }
   const pageNode =
     page === 'settings' ? (
       <SheetPageScroll style={styles.scroll}>
@@ -398,6 +419,7 @@ export function MobileBotPanel(props: {
         onBack={pager.close}
         setSheet={setSheet}
         onOpenChat={openItemChat}
+        openingChat={openingNow?.chatId}
         onOpenWorker={openWorker}
         onOpenFile={fileOpener}
         onCommentBoxHeight={setBoxHeight}
@@ -409,6 +431,7 @@ export function MobileBotPanel(props: {
   return (
     <>
       <View
+        aria-busy={openingNow !== null}
         style={[
           styles.root,
           styles.screen,
