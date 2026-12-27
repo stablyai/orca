@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { createElement, isValidElement, type ComponentProps, type ReactNode } from 'react'
-import { act, cleanup, render, renderHook } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
@@ -11,7 +11,7 @@ import {
 import NewWorkspaceComposerCard from '../new-workspace/composer/NewWorkspaceComposerCard'
 import { NewWorkspaceComposerBody } from '../new-workspace/composer/NewWorkspaceComposerBody'
 import { keepStartPages } from './saved-start-pages'
-import { settleStartPage, useStartPageDrafts } from './start-page-drafts'
+import { settleStartPage } from './start-page-drafts'
 
 type Card = ComponentProps<typeof NewWorkspaceComposerCard>
 
@@ -75,7 +75,7 @@ function openForm(id: number): { card: () => Card; close: () => void } {
       onClose: (outcome) => settleStartPage(id, outcome),
       isSubmissionCancelled: () => false,
       renderPage: capture,
-      taskBox: { draftScopeKey: `start-page:${page?.key}`, render: () => null },
+      taskBox: { draftScopeKey: `start-page:${page?.key}`, fullPage: false, render: () => null },
       onDraftChange: (draft) => store().reportStartPageDraft(id, draft)
     })
   )
@@ -201,12 +201,22 @@ it('leaves the drafts another window has open alone', async () => {
   quitAgain()
 })
 
-it('lists a draft again when its create fails and drops it once the workspace exists', async () => {
+it('brings a draft back from New once its create fails and drops it once the workspace exists', async () => {
   const quit = keepStartPages('profile')
   const id = writeDraft('Fix the login')
   openForm(id).close()
   const scope = `start-page:${store().startPages[0]!.key}`
-  const drafts = renderHook(() => useStartPageDrafts().map(({ draft }) => draft.text))
+  const pressNew = (data: Record<string, unknown> = {}) => {
+    act(() => {
+      store().leaveStartPage()
+      store().openModal('new-workspace-composer', { telemetrySource: 'sidebar', ...data })
+    })
+    return store().startPages.find(({ shown }) => shown)?.draft.text
+  }
+  expect(pressNew()).toBe('Fix the login')
+  expect(pressNew({ initialRepoId: REPO, startsWorkspace: true })).toBe('Fix the login')
+  expect(pressNew({ initialRepoId: 'another' })).toBe('')
+  expect(pressNew({ prefilledName: 'from an issue' })).toBe('')
   const startPageDraft = { scope, text: 'Fix the login' }
   act(() => {
     store().beginPendingWorktreeCreation({
@@ -231,11 +241,12 @@ it('lists a draft again when its create fails and drops it once the workspace ex
     })
     settleStartPage(id, 'creating')
   })
-  expect(drafts.result.current).toEqual([])
+  expect(pressNew()).toBe('')
   act(() => store().updatePendingWorktreeCreation('creation', { status: 'error' }))
-  expect(drafts.result.current).toEqual(['Fix the login'])
+  expect(pressNew()).toBe('Fix the login')
+  act(() => store().leaveStartPage())
   act(() => store().finishStartPageDraft(startPageDraft))
-  expect(drafts.result.current).toEqual([])
+  expect(pressNew()).toBe('')
   expect(entries()).toEqual([])
   expect(readNativeChatComposerDraft(scope).text).toBe('')
   quit()

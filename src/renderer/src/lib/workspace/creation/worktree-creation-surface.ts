@@ -98,8 +98,8 @@ export type CreationSurfaceState = Pick<
   | 'groupsByWorktree'
 >
 
-/** The tab group the start page lies over, or null when it has the main area to itself. */
-export function selectStartPageGroupId(state: CreationSurfaceState): string | null {
+/** The tab group the start page opened over, which a full page hides along with the rest. */
+export function selectGroupIdBehindStartPage(state: CreationSurfaceState): string | null {
   const { startPages, activeWorktreeId } = state
   if (
     startPages.length === 0 ||
@@ -115,6 +115,23 @@ export function selectStartPageGroupId(state: CreationSurfaceState): string | nu
   return (
     (groups.find(({ id }) => id === own) ?? groups.find(({ id }) => id === focused))?.id ?? null
   )
+}
+
+/** The tab group the start page is a tab of, or null when it has the main area to itself. */
+export function selectStartPageGroupId(state: CreationSurfaceState): string | null {
+  return shownStartPage(state.startPages)?.fullPage ? null : selectGroupIdBehindStartPage(state)
+}
+
+/** Whether a tab group is out of sight under the start page. */
+export function isGroupUnderStartPage(
+  state: CreationSurfaceState,
+  worktreeId: string,
+  groupId: string
+): boolean {
+  const behind = selectGroupIdBehindStartPage(state)
+  return shownStartPage(state.startPages)?.fullPage
+    ? behind !== null && worktreeId === state.activeWorktreeId
+    : groupId === behind
 }
 
 /** The start page is the selected tab, so tab commands are its own. */

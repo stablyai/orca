@@ -36832,7 +36832,9 @@
     "projectName": "專案名稱",
     "agentIcon": "代理程式圖示",
     "timestamp": "上次活動時間",
-    "status": "狀態指示器"
+    "status": "狀態指示器",
+    "limited": "受限",
+    "unconfirmed": "未確認"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 發行版「{{distro}}」未在執行。",

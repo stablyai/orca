@@ -113,6 +113,7 @@ export type QuickCreationRequestInput = {
   creationStartup?: WorktreeCreationRequest['creationStartup']
   startupPlan: AgentStartupPlan | null
   quickPrompt: string
+  promptImages?: WorktreeCreationRequest['promptImages']
   launchDraftPrompt: string | null | undefined
   promptDelivery: 'draft' | 'auto-submit'
   quickTelemetry: AgentStartedTelemetry | null
@@ -121,6 +122,8 @@ export type QuickCreationRequestInput = {
 }
 
 export type QuickSubmitOptions = {
+  /** Images sent with the typed prompt, for a launch that opens a chat. */
+  promptImages?: WorktreeCreationRequest['promptImages']
   onLegacyPreparationFailure?: (error: unknown) => void
   setupOnly?: boolean
   /** Without an agent: what the new workspace's terminal runs first. */
@@ -204,6 +207,7 @@ export function buildQuickCreationRequest(
     note: input.note,
     startupPlan: input.startupPlan,
     quickPrompt: input.quickPrompt,
+    ...(input.promptImages?.length ? { promptImages: input.promptImages } : {}),
     ...(input.launchDraftPrompt ? { launchDraftPrompt: input.launchDraftPrompt } : {}),
     promptDelivery: input.promptDelivery,
     quickTelemetry: input.quickTelemetry,

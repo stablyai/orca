@@ -1,42 +1,9 @@
-import { toast } from 'sonner'
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'
-import type { Translate } from '@/i18n/use-translate'
-import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
 import { useAppStore } from '@/store'
-import { useShallow } from '@/store/shallow'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import {
-  findStartPage,
-  hasDraftRow,
-  startPageDraftScope,
-  type StartPageState
-} from '@/store/slices/ui/start-page-state'
+import { findStartPage, startPageDraftScope } from '@/store/slices/ui/start-page-state'
 import type { ComposerModalData } from '../new-workspace/composer/composer-modal-data'
-
-/** Its workspace is being made; should that fail, the page is a Draft row again. */
-function isBeingCreated(
-  page: StartPageState,
-  creations: Readonly<Record<string, PendingWorktreeCreation>>
-): boolean {
-  const scope = startPageDraftScope(page)
-  return Object.values(creations).some(
-    ({ status, request }) => status === 'creating' && request.startPageDraft?.scope === scope
-  )
-}
-
-/** Pages the user has left with something typed, newest first, each one a Draft row. */
-export function useStartPageDrafts(): StartPageState[] {
-  return useAppStoreFields(
-    ['startPages', 'pendingWorktreeCreations'],
-    useShallow(({ startPages, pendingWorktreeCreations }) =>
-      startPages
-        .filter((page) => hasDraftRow(page) && !isBeingCreated(page, pendingWorktreeCreations))
-        .toSorted((a, b) => b.createdAt - a.createdAt)
-    )
-  )
-}
 
 /** The form is done with a page: what it did not hand over stays a draft. */
 export function settleStartPage(id: number, outcome: ComposerSubmitOutcome): void {
@@ -69,25 +36,4 @@ export function reopenStartPage(scope: string): boolean {
     appStoreActions.showStartPage(page.id)
   }
   return page !== undefined
-}
-
-export function discardStartPageDraft(id: number, t: Translate): void {
-  appStoreActions.setStartPageDiscarded(id, true)
-  let undone = false
-  const settle = (): void => {
-    if (!undone) {
-      appStoreActions.closeStartPage(id)
-    }
-  }
-  toast(t('startPage.draftDiscarded', 'Draft discarded'), {
-    action: {
-      label: t('startPage.undo', 'Undo'),
-      onClick: () => {
-        undone = true
-        appStoreActions.setStartPageDiscarded(id, false)
-      }
-    },
-    onAutoClose: settle,
-    onDismiss: settle
-  })
 }

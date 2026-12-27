@@ -97,9 +97,17 @@ export function NewWorkspaceComposerBody({
   const [agentSettingsOpen, setAgentSettingsOpen] = useState(false)
   const agentSettingsMounted = useLatchedOpen(agentSettingsOpen)
   const agentSettingsInvoker = useRef<HTMLButtonElement | null>(null)
+  const [openedInProject] = useState(() =>
+    Boolean(
+      modalData.initialRepoId ||
+      modalData.initialProjectGroupId ||
+      modalData.initialWorkspaceTarget ||
+      useAppStore.getState().activeWorktreeId
+    )
+  )
   const noProject = useNoProjectChoice({
     enabled: renderPage !== undefined && !modalData.lockProject,
-    hasProjects: cardProps.projectOptions.length > 0,
+    inProject: openedInProject && cardProps.projectOptions.length > 0,
     startsWorkspace: asksForNewWorkspace(modalData),
     resumed: modalData.resumed?.projectless
   })

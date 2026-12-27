@@ -62,13 +62,13 @@ function cancelFocusFrame(frame: { current: number | null }): void {
 }
 
 function ChipLabel({ branch }: { branch: string }): React.JSX.Element {
-  const t = useTranslate()
   return (
-    <FilePathCursorTooltip path={branch}>
-      <span className="min-w-0 truncate">
-        {t('startPage.fromBranch', 'from {{branch}}', { branch })}
-      </span>
-    </FilePathCursorTooltip>
+    <>
+      <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
+      <FilePathCursorTooltip path={branch}>
+        <span className="min-w-0 truncate">{branch}</span>
+      </FilePathCursorTooltip>
+    </>
   )
 }
 
@@ -91,7 +91,7 @@ export function CreateFromPicker({
   value: string
   triggerClassName?: string
   compact?: boolean
-  /** One of the start page's choices, reading "from <branch>". */
+  /** One of the start page's choices, reading as the bare branch name. */
   chip?: boolean
   onCloseAutoFocus?: (event: Event) => void
   readOnly?: boolean
@@ -197,7 +197,7 @@ export function CreateFromPicker({
     readOnly ? (
       <span
         aria-label={`${t('auto.components.automations.CreateFromPicker.dd3841b442', 'Branch from')}: ${compactLabel}`}
-        className="inline-flex h-6 max-w-44 items-center px-1.5 text-xs text-muted-foreground opacity-70"
+        className="inline-flex h-6 max-w-44 items-center gap-1 px-1.5 text-xs text-muted-foreground opacity-70"
       >
         <ChipLabel branch={compactLabel} />
       </span>
@@ -209,7 +209,7 @@ export function CreateFromPicker({
         role="combobox"
         aria-expanded={open}
         aria-controls={listId}
-        aria-label={t('auto.components.automations.CreateFromPicker.dd3841b442', 'Branch from')}
+        aria-label={`${t('auto.components.automations.CreateFromPicker.dd3841b442', 'Branch from')}: ${compactLabel}`}
         className="max-w-44"
       >
         <ChipLabel branch={compactLabel} />

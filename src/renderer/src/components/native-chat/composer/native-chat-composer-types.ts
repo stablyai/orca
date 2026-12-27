@@ -52,6 +52,8 @@ export type NativeChatComposerRoom = {
 
 /** A launch prompt that is the page's whole box: the chat's own control row, with the page's agent and button. */
 export type NativeChatLaunchToolbar = {
+  /** Beside Attach. */
+  source?: React.ReactNode
   agent: React.ReactNode
   primary: React.ReactNode
   onEscape: () => void

@@ -9,6 +9,8 @@ import NewWorkspaceComposerCard from '../new-workspace/composer/NewWorkspaceComp
 import type { NewWorkspaceComposerCardProps } from '../new-workspace/composer/new-workspace-composer-card-props'
 import type { StartPageComposerProps } from './start-page-composer-props'
 import { START_PAGE_DRAFT_SCOPE_PREFIX } from '../../../../shared/native-chat/input/drafts/draft-namespace'
+import { imageReferenceToken } from '../../../../shared/native-chat/attachments/native-chat-image-reference'
+import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { StartPageTaskBox } from './StartPageTaskBox'
 import { useStartPageTask } from './use-start-page-task'
 import { StartPagePlacementChip } from './StartPagePlacementChip'
@@ -62,6 +64,7 @@ function StartPage({
   agent = 'claude',
   initialTask = '',
   initialReuse = true,
+  withImage = false,
   page,
   ...card
 }: {
@@ -69,10 +72,24 @@ function StartPage({
   agent?: NewWorkspaceComposerCardProps['quickAgent']
   initialTask?: string
   initialReuse?: boolean
+  withImage?: boolean
   page?: Partial<StartPageComposerProps>
 } & Partial<NewWorkspaceComposerCardProps>): React.JSX.Element {
   const [name, setName] = useState('')
   const draftScopeKey = `${START_PAGE_DRAFT_SCOPE_PREFIX}${useId()}`
+  // Written before the box mounts, as a draft that comes back.
+  useState(() => {
+    if (withImage) {
+      updateNativeChatComposerDraft(
+        draftScopeKey,
+        {
+          text: `${TASK} ${imageReferenceToken('shot')} `,
+          images: [{ id: 'shot', path: '/tmp/cart.png' }]
+        },
+        'immediate'
+      )
+    }
+  })
   const task = useStartPageTask(draftScopeKey, initialTask)
   const [command, setCommand] = useState('')
   const [reuse, setReuse] = useState(initialReuse)
@@ -83,16 +100,22 @@ function StartPage({
       <NewWorkspaceComposerCard
         startPage={{
           startsThread: on !== null,
+          fullPage: false,
           starting: false,
           prompt: { value: task.text, onChange: noop },
           task: {
             render: (props) => <StartPageTaskBox {...props} draftScopeKey={draftScopeKey} />,
             box: task.box,
             hasTask: task.hasTask,
-            worktreeId: undefined
+            worktreeId: undefined,
+            holdsFiles: true
           },
           command: { value: command, onChange: setCommand },
+          modelPill: agent ? { model: 'Opus 5.5', options: 'High' } : undefined,
           sourceRequest: 0,
+          showsName: Boolean(card.smartNameSelection),
+          runTarget: { shown: false, onPicked: noop },
+          source: { linked: Boolean(card.smartNameSelection), browse: noop, cancel: null },
           noProject: { selected: false, onSelect: noop },
           onUseNewWorkspace: null,
           placement: (
@@ -100,8 +123,12 @@ function StartPage({
               value={on}
               workspaces={WORKSPACES}
               isGit
+              namesWorktree={page?.fullPage ?? false}
               onChange={noop}
+              onName={noop}
               onBrowseSources={noop}
+              onChooseHost={noop}
+              onOpenOptions={noop}
             />
           ),
           ...page
@@ -111,7 +138,14 @@ function StartPage({
         defaultTuiAgent={null}
         onSetDefaultAgent={noop}
         agentSurfaceRows={{
-          model: { state: 'settled', rows: [], detection: DETECTION },
+          model: {
+            state: 'settled',
+            rows: [
+              { kind: 'cli', agent: 'claude', chat: true },
+              { kind: 'cli', agent: 'codex', chat: true }
+            ],
+            detection: DETECTION
+          },
           selection: { ready: true, cli: false, choice: undefined },
           surface: undefined,
           contextKey: undefined,
@@ -141,7 +175,6 @@ function StartPage({
         pendingEmojiShortcodes={emoji}
         branchNameOverride={branch}
         onBranchNameOverrideChange={setBranch}
-        baseBranch="refs/heads/main"
         onBaseBranchChange={noop}
         selectedRepoExecutionHostId="local"
         selectedRepoProjectId={REPO.id}
@@ -228,7 +261,22 @@ const FRAME = {
     ]
   }
 }
+const SHOT = btoa(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="#7c3aed"/></svg>'
+)
 const TASK = 'Fix the cart badge'
+const BUILD_BOX: NewWorkspaceComposerCardProps['projectHostSetupOptions'] = [
+  {
+    id: 'fixture-box',
+    kind: 'ready',
+    projectId: REPO.id,
+    hostId: 'ssh:build-box',
+    repoId: REPO.id,
+    label: 'build-box',
+    detail: '/srv/shop',
+    path: '/srv/shop'
+  }
+]
 const PICKED_BRANCH: Partial<NewWorkspaceComposerCardProps> = {
   smartNameSelection: { kind: 'branch', label: 'feature/login' },
   baseBranch: 'feature/login',
@@ -240,6 +288,108 @@ export const newWorkspace = defineFixture({ ...FRAME, render: () => <StartPage /
 export const newWorkspaceTyped = defineFixture({
   ...FRAME,
   render: () => <StartPage initialTask={TASK} />
+})
+export const noProject = defineFixture({
+  ...FRAME,
+  render: () => (
+    <StartPage
+      page={{
+        startsThread: true,
+        placement: null,
+        source: null,
+        noProject: { selected: true, onSelect: noop }
+      }}
+    />
+  )
+})
+export const changed = defineFixture({
+  ...FRAME,
+  render: () => (
+    <StartPage
+      initialTask={TASK}
+      baseBranch="origin/release/2.4"
+      note="Ship with 2.4.1"
+      page={{ runTarget: { shown: true, onPicked: noop } }}
+      projectHostSetupOptions={BUILD_BOX}
+      selectedProjectHostSetupId="fixture-box"
+      selectedRepoExecutionHostId="ssh:build-box"
+    />
+  )
+})
+export const whereSearch = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[420px]">
+      <StartPage />
+    </div>
+  ),
+  interact: async () => {
+    document.querySelector<HTMLElement>('[aria-label="Where: New workspace"]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    const input = document.querySelector<HTMLInputElement>('[cmdk-input]')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'docs')
+    input?.dispatchEvent(new Event('input', { bubbles: true }))
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+})
+export const newWorktree = defineFixture({
+  ...FRAME,
+  render: () => <StartPage initialTask={TASK} page={{ fullPage: true }} />
+})
+export const newWorktreeOpen = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[520px]">
+      <StartPage page={{ fullPage: true }} />
+    </div>
+  ),
+  interact: async () => {
+    document.querySelector<HTMLElement>('[aria-label="Where: New worktree"]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+})
+export const newWorktreeTerminal = defineFixture({
+  ...FRAME,
+  render: () => <StartPage agent={null} page={{ fullPage: true }} />
+})
+export const withImage = defineFixture({
+  ...FRAME,
+  setup: () => {
+    FRAME.setup()
+    window.api.fs.readFile = async () => ({
+      content: SHOT,
+      isBinary: true,
+      isImage: true,
+      mimeType: 'image/svg+xml'
+    })
+  },
+  render: () => <StartPage withImage />
+})
+export const projectsOpen = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[420px]">
+      <StartPage />
+    </div>
+  ),
+  interact: async () => {
+    document.querySelector<HTMLElement>('input[data-project-combobox-root]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+})
+export const pickerOpen = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[640px]">
+      <StartPage initialTask={TASK} />
+    </div>
+  ),
+  interact: async () => {
+    document
+      .querySelector('[data-agent-launch-picker-trigger]')
+      ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
 })
 export const onMain = defineFixture({
   ...FRAME,
@@ -267,7 +417,7 @@ export const newBranch = defineFixture({
 })
 export const sourcesOpen = defineFixture({
   ...FRAME,
-  render: () => <StartPage page={{ sourceRequest: 1 }} />
+  render: () => <StartPage page={{ sourceRequest: 1, showsName: true }} />
 })
 export const problems = defineFixture({
   ...FRAME,

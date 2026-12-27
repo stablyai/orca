@@ -6,7 +6,7 @@ import type { ComposerModalData } from '../new-workspace/composer/composer-modal
 
 const MAX_DRAFT_TITLE = 200
 
-/** Tells the sidebar what a page holds, so leaving it can keep the draft as a row. */
+/** Tells the store what a page holds, so leaving it can keep the draft for New to bring back. */
 export function useStartPageDraftReport({
   onDraftChange,
   title,

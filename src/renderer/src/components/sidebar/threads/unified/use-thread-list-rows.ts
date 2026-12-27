@@ -17,9 +17,9 @@ export function useThreadListRows(
   view: UnifiedSidebarView
 ) {
   const t = useTranslate()
-  const { active, archived, workspaces, drafts, currentWorkspace, repoMap } = list
+  const { active, archived, workspaces, currentWorkspace, repoMap } = list
   const { hostIds, projectFilter } = list
-  const { threadGroupBy, threadSortBy, emptyWorkspaces } = view
+  const { threadGroupBy, threadSortBy } = view
   const folded = useAppStoreKey('collapsedGroups')
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const toggleMore = (key: string): void =>
@@ -64,10 +64,9 @@ export function useThreadListRows(
         threads: active,
         archived,
         workspaces,
-        drafts,
         archivedLabel: t('threads.archived', 'Archived'),
         noProjectLabel: t('startPage.noProject', 'No project'),
-        view: { threadGroupBy, threadSortBy, emptyWorkspaces },
+        view: { threadGroupBy, threadSortBy },
         folded: folds,
         opened,
         frontKey,
@@ -78,11 +77,9 @@ export function useThreadListRows(
       active,
       archived,
       workspaces,
-      drafts,
       t,
       threadGroupBy,
       threadSortBy,
-      emptyWorkspaces,
       opened,
       frontKey,
       currentWorkspace,

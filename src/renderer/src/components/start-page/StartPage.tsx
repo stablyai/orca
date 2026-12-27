@@ -34,9 +34,9 @@ import { START_PAGE_FRAME_ID, StartPageFrame } from './StartPageFrame'
 import { StartPageTab } from './StartPageTab'
 import { StartPageTaskBox, type StartPageTaskBoxProps } from './StartPageTaskBox'
 import { useStartPageTabSlot } from './StartPageTabSlot'
-import { useStartPageGroupId } from './use-start-page-group'
+import { useGroupIdBehindStartPage, useStartPageGroupId } from './use-start-page-group'
 
-/** One draft: the create form as the selected tab of the group it lies over. */
+/** One draft: the create form over the whole main area, or as the selected tab of one group. */
 export default function StartPage({
   page,
   reserveCollapsedSidebarHeaderSpace
@@ -44,13 +44,14 @@ export default function StartPage({
   page: StartPageState
   reserveCollapsedSidebarHeaderSpace: boolean
 }): React.JSX.Element {
-  const { id, shown, opened } = page
+  const { id, shown, opened, fullPage } = page
   const appearance = useNativeChatAppearanceStyle(useAppStoreKey('settings'))
   const root = useRef<HTMLDivElement>(null)
   const tabSlot = useStartPageTabSlot()
   const worktreeId = useAppStoreKey('activeWorktreeId')
   const coveredGroupId = useStartPageGroupId()
   const groupId = shown ? coveredGroupId : null
+  const groupIdBehind = useGroupIdBehindStartPage(shown)
   useEffect(() => {
     if (shown) {
       focusStartPageField(root.current)
@@ -59,7 +60,7 @@ export default function StartPage({
   useEffect(() => (shown ? returnFocusToFrontPane : undefined), [shown])
   useTypeOnAfterOverlay(root, shown)
   useLeaveOnEscape(root, shown)
-  useLeaveForNewFrontTab(root, worktreeId, groupId)
+  useLeaveForNewFrontTab(root, worktreeId, groupIdBehind)
 
   // Once the form is done, what it started goes on without the page.
   const doneAt = useRef(0)
@@ -78,16 +79,17 @@ export default function StartPage({
   const taskBox = useMemo(
     () => ({
       draftScopeKey,
+      fullPage,
       render: (props: StartPageTaskBoxProps) => (
         <StartPageTaskBox {...props} draftScopeKey={draftScopeKey} />
       )
     }),
-    [draftScopeKey]
+    [draftScopeKey, fullPage]
   )
   const isGone = useCallback(
     () =>
       doneAt.current !== opened &&
-      !useAppStore.getState().startPages.some((other) => other.id === id && !other.discarded),
+      !useAppStore.getState().startPages.some((other) => other.id === id),
     [id, opened]
   )
   const focusGroup = useCallback(
@@ -102,7 +104,10 @@ export default function StartPage({
   return (
     <>
       {shown && groupId === null ? (
-        <StartPageFrame reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace} />
+        <StartPageFrame
+          reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
+          hasTab={!fullPage}
+        />
       ) : null}
       <RetainedPaneHost
         worktreeId={worktreeId ?? ''}

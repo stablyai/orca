@@ -6,6 +6,7 @@ import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { cn } from '@/lib/class-names'
 import type { Translate } from '@/i18n/use-translate'
 import type { AgentPickerSurface } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { NativeChatModelPillLabel } from '../native-chat/session/options/controls/NativeChatModelPillLabel'
 import { isTypedCharacterKey } from './use-agent-launch-picker-typed-query'
 
 /** Where an agent opens, as the field and its accessible name say it. */
@@ -92,10 +93,12 @@ export function AgentLaunchPickerTrigger({
           type="button"
           data-agent-launch-picker-trigger="true"
           // Why: the name carries the shown choice, as screen readers and voice control read it.
-          aria-label={inline ? undefined : triggerName}
-          variant={inline === 'chip' ? 'choice-chip' : 'outline'}
+          aria-label={inline === true ? undefined : triggerName}
+          variant={inline === 'chip' ? 'ghost' : 'outline'}
           size={inline ? 'xs' : 'default'}
-          className={inline ? 'min-w-0 max-w-full' : 'w-full min-w-0'}
+          className={
+            inline === 'chip' ? 'max-w-72' : inline ? 'min-w-0 max-w-full' : 'w-full min-w-0'
+          }
           disabled={disabled || !settled}
           onKeyDown={(event) => {
             if (open) {
@@ -113,16 +116,27 @@ export function AgentLaunchPickerTrigger({
             }
           }}
         >
-          <AgentLaunchPickerTriggerLabel
-            icon={icon}
-            label={label}
-            detail={detail}
-            muted={muted && inline !== 'chip'}
-            surface={surface}
-          />
-          <ChevronDown
-            className={inline ? 'size-3 opacity-60' : 'size-3.5 text-muted-foreground'}
-          />
+          {inline === 'chip' ? (
+            <NativeChatModelPillLabel
+              icon={icon}
+              modelLabel={label}
+              optionsLabel={detail}
+              compactIcon={icon}
+            />
+          ) : (
+            <>
+              <AgentLaunchPickerTriggerLabel
+                icon={icon}
+                label={label}
+                detail={detail}
+                muted={muted}
+                surface={surface}
+              />
+              <ChevronDown
+                className={inline ? 'size-3 opacity-60' : 'size-3.5 text-muted-foreground'}
+              />
+            </>
+          )}
         </Button>
       </DropdownMenuTrigger>
     </AgentDefaultContextMenu>

@@ -9,12 +9,13 @@ import { parseRoutableExecutionHostId } from '../../../../shared/execution-host/
 /** The project chip's "No project": whether this machine has it, and which agents it would start. */
 export function useNoProjectChoice({
   enabled,
-  hasProjects,
+  inProject,
   startsWorkspace,
   resumed
 }: {
   enabled: boolean
-  hasProjects: boolean
+  /** The page was opened from a project, or for one. */
+  inProject: boolean
   startsWorkspace: boolean
   resumed: boolean | undefined
 }) {
@@ -23,7 +24,7 @@ export function useNoProjectChoice({
   // SSH machines have no Home to put such a thread in.
   const offered = host !== null && host.kind !== 'ssh'
   const [picked, choose] = useState<boolean | null>(resumed ?? null)
-  const selected = offered && (picked ?? (!hasProjects && !startsWorkspace))
+  const selected = offered && (picked ?? (!inProject && !startsWorkspace))
   const environmentId = host?.kind === 'runtime' ? host.environmentId : null
   const agentRows = useMemo<ComposerAgentRows | null>(
     () =>
@@ -41,7 +42,9 @@ export function useNoProjectChoice({
         : null,
     [environmentId, hostId, selected]
   )
-  return { offered, selected, choose, agentRows }
+  /** The thread will run on this machine, which can read files attached before it has a folder. */
+  const startsHere = selected && host?.kind === 'local'
+  return { offered, selected, startsHere, choose, agentRows }
 }
 
 export type NoProjectChoice = ReturnType<typeof useNoProjectChoice>

@@ -33,7 +33,7 @@ export function formatWorkspaceCreateError(error: unknown): WorkspaceCreateError
       ),
       startPageHelp: translate(
         'startPage.baseBranchLookupFailedHelp',
-        'Try again, or pick the branch to start from under the task.'
+        'Try again, or pick another branch to start from in Options.'
       )
     }
   }
@@ -50,7 +50,7 @@ export function formatWorkspaceCreateError(error: unknown): WorkspaceCreateError
       ),
       startPageHelp: translate(
         'startPage.missingBaseBranchHelp',
-        'Create an initial commit (for example on main), or pick the branch to start from under the task, then try again.'
+        'Create an initial commit (for example on main), or pick another branch to start from in Options, then try again.'
       )
     }
   }

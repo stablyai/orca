@@ -52,7 +52,6 @@ export function selectListedThreadHomes(
 /** The heading that ends the card list, with a card for each computer's threads. */
 export function buildNoProjectRows(args: {
   homes: readonly FolderWorkspace[]
-  draftCount: number
   label: string
   collapsedGroups: ReadonlySet<string>
   hostOptions: readonly { id: ExecutionHostId; label: string }[]
@@ -63,7 +62,7 @@ export function buildNoProjectRows(args: {
       type: 'header',
       key: NO_PROJECT_GROUP_KEY,
       label,
-      count: homes.length + args.draftCount,
+      count: homes.length,
       icon: { kind: 'project' }
     },
     ...(collapsedGroups.has(NO_PROJECT_GROUP_KEY) ? [] : homes).map((folder) => {

@@ -16,6 +16,7 @@ export function StartPageNotices({
   disabledReason,
   disabledReasonId,
   startsThread,
+  namesWorktree,
   onUseNewWorkspace,
   createError,
   ...props
@@ -39,6 +40,7 @@ export function StartPageNotices({
 > &
   Pick<StartPageComposerProps, 'startsThread' | 'onUseNewWorkspace' | 'noProject'> & {
     host: StartPageHost
+    namesWorktree: boolean
     projectErrorId: string
     disabledReason: string | undefined
     disabledReasonId: string
@@ -81,7 +83,11 @@ export function StartPageNotices({
       ) : null}
       {onUseNewWorkspace ? (
         <Hint
-          action={t('startPage.useNewWorkspace', 'Use a new workspace')}
+          action={
+            namesWorktree
+              ? t('startPage.useNewWorktree', 'Use a new worktree')
+              : t('startPage.useNewWorkspace', 'Use a new workspace')
+          }
           onAction={(event) => {
             const page = event.currentTarget.closest('[data-start-page]')
             onUseNewWorkspace()

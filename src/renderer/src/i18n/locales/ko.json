@@ -36824,7 +36824,9 @@
     "projectName": "프로젝트 이름",
     "agentIcon": "에이전트 아이콘",
     "timestamp": "마지막 활동 시간",
-    "status": "상태 표시기"
+    "status": "상태 표시기",
+    "limited": "제한됨",
+    "unconfirmed": "미확인"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 배포판 '{{distro}}'이(가) 실행 중이 아닙니다.",

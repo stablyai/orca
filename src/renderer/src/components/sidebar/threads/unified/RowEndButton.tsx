@@ -9,17 +9,32 @@ export function RowEndButton({
   label,
   icon: Icon,
   onPress,
-  time
+  time,
+  besideTime = false
 }: {
   label: string
   icon: LucideIcon
   onPress: () => void
   time?: ReactNode
+  /** Where nothing hovers the button always shows; keep what it would cover next to it. */
+  besideTime?: boolean
 }): React.JSX.Element {
   return (
-    <span className="group/archive relative grid shrink-0 items-center justify-items-end leading-none">
+    <span
+      className={cn(
+        'group/archive relative grid shrink-0 items-center justify-items-end leading-none',
+        besideTime && '[@media(hover:none)]:flex [@media(hover:none)]:gap-1.5'
+      )}
+    >
       {time ? (
-        <span className="pointer-events-none flex items-center [grid-area:1/1] transition-opacity duration-150 group-hover/compact-agent-row:opacity-0 group-has-focus-visible/archive:opacity-0 [@media(hover:none)]:opacity-0">
+        <span
+          className={cn(
+            'pointer-events-none flex items-center [grid-area:1/1] transition-opacity duration-150',
+            besideTime
+              ? '[@media(hover:none)]:min-w-6 [@media(hover:none)]:justify-end can-hover:group-hover/compact-agent-row:opacity-0 can-hover:group-has-focus-visible/archive:opacity-0'
+              : 'group-hover/compact-agent-row:opacity-0 group-has-focus-visible/archive:opacity-0 [@media(hover:none)]:opacity-0'
+          )}
+        >
           {time}
         </span>
       ) : null}
@@ -42,7 +57,8 @@ export function RowEndButton({
           }
         }}
         className={cn(
-          '[grid-area:1/1] -me-[3px] inline-flex size-5 items-center justify-center rounded-sm text-muted-foreground/70 hover:text-foreground',
+          // Its row lets clicks through everywhere else.
+          'pointer-events-auto [grid-area:1/1] -me-[3px] inline-flex size-5 items-center justify-center rounded-sm text-muted-foreground/70 hover:text-foreground',
           'can-hover:opacity-0 transition-opacity duration-150',
           'group-hover/compact-agent-row:opacity-100 focus-visible:opacity-100'
         )}

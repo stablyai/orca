@@ -1,4 +1,5 @@
 import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
+import { cn } from '@/lib/class-names'
 import { tabGroupBodyAnchorName } from '../tab-group/retained-pane/tab-group-body-anchor'
 import { registerTabGroupBody } from '../tab-group/retained-pane/tab-group-body-geometry'
 import { StartPageTabSlot } from './StartPageTabSlot'
@@ -9,11 +10,13 @@ function registerBody(node: HTMLDivElement | null): (() => void) | undefined {
   return node ? registerTabGroupBody(START_PAGE_FRAME_ID, node) : undefined
 }
 
-/** The strip and body of a page with no tab group under it: no workspace yet, or one being made. */
+/** The strip and body of a page with the main area to itself: a full page, no workspace yet, or one being made. */
 export function StartPageFrame({
-  reserveCollapsedSidebarHeaderSpace
+  reserveCollapsedSidebarHeaderSpace,
+  hasTab
 }: {
   reserveCollapsedSidebarHeaderSpace: boolean
+  hasTab: boolean
 }): React.JSX.Element {
   return (
     <div
@@ -24,12 +27,17 @@ export function StartPageFrame({
         <div
           data-tab-group-strip-id={START_PAGE_FRAME_ID}
           data-shell-top-strip=""
-          className="flex h-(--app-header-height) shrink-0 items-stretch border-b border-sidebar-border"
+          className={cn(
+            'flex h-(--app-header-height) shrink-0 items-stretch',
+            hasTab ? 'border-b border-sidebar-border' : '[-webkit-app-region:drag]'
+          )}
         >
           {reserveCollapsedSidebarHeaderSpace ? <CollapsedSidebarHeaderSpacer /> : null}
-          <div className="flex shrink-0 items-center px-tab-strip-inset">
-            <StartPageTabSlot />
-          </div>
+          {hasTab ? (
+            <div className="flex shrink-0 items-center px-tab-strip-inset">
+              <StartPageTabSlot />
+            </div>
+          ) : null}
         </div>
         <div
           ref={registerBody}

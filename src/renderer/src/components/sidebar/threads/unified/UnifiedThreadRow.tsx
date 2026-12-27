@@ -1,25 +1,19 @@
-import { Archive, Terminal } from 'lucide-react'
-import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { RepoMark } from '@/components/repo/RepoMark'
-import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { isThreadHomeWorktree } from '../../../../../../shared/folder-workspaces/thread-home-worktree'
-import type { UnifiedSidebarView } from '../../../../../../shared/settings/unified-sidebar-view'
-import { threadAgentStateLabel } from '../../../activity/threads/activity-thread-presentation'
-import { CardHostBadge } from '../../workspace-card/host/CardHostBadge'
+import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { SidebarThread } from '../thread-record'
 import { RowArchiveButton } from './RowArchiveButton'
 import { isThreadRunning } from './thread-archive-rule'
-import { threadMark, threadStarted } from './thread-mark'
-import { ThreadMarkGlyph } from './ThreadMarkGlyph'
-import { ThreadReviewMark } from './ThreadReviewMark'
+import { useThreadRowFacts } from './thread-row-facts'
+import { threadRowPlaces } from './thread-row-places'
 import { ThreadRowFrame } from './ThreadRowFrame'
+import { ThreadRowLines } from './ThreadRowLines'
+import { ThreadRowMarks } from './ThreadRowMarks'
+import { ThreadMarkState } from './ThreadRowState'
 import { ThreadRowTime } from './ThreadRowTime'
 import { UnifiedThreadMenu } from './UnifiedThreadMenu'
 import { useUnifiedThreads, type UnifiedThreadActions } from './unified-threads-store'
-import { useHomeHostName } from './use-home-host-name'
 
 /** One thread in the thread list. */
 export function UnifiedThreadRow({
@@ -39,7 +33,6 @@ export function UnifiedThreadRow({
   revealed: boolean
   view: UnifiedSidebarView
 }): React.JSX.Element {
-  const t = useTranslate()
   const recorded = useUnifiedThreads((state) => state.threadPanes.has(thread.paneKey))
   const running = useAppStoreKeyWhen(
     recorded,
@@ -47,115 +40,74 @@ export function UnifiedThreadRow({
     (status) => isThreadRunning(status.projection, thread.paneKey),
     false
   )
+  const facts = useThreadRowFacts(thread, archived, namesHomeHosts)
   const isThread = recorded || thread.saved !== undefined
   const archivable = isThread && !running
-  const workspace = isThreadHomeWorktree(thread.worktree)
-    ? t('startPage.noProject', 'No project')
-    : thread.worktree.displayName?.trim() || thread.worktree.branch?.trim()
-  const host = useHomeHostName(thread.worktree, namesHomeHosts)
-  const project = thread.repo?.displayName
-  const title = thread.paneTitle.trim() || workspace || t('threads.untitled', 'New thread')
-  const agent = thread.plainTerminal
-    ? t('threads.terminal', 'Terminal')
-    : formatAgentTypeLabel(thread.agentType)
-  const mark = threadMark(thread)
-  const status = archived
-    ? t('threads.archived', 'Archived')
-    : thread.saved
-      ? t('threads.closed', 'Closed')
-      : threadStarted(thread)
-        ? threadAgentStateLabel(thread, t)
-        : t('threads.open', 'Open')
-  const time = view.timestamp ? (
-    <ThreadRowTime at={thread.latestTimestamp} layout="compact" />
-  ) : null
-  const fullPlace = [project, workspace, host].filter(Boolean).join(' · ')
-  const shownProject = view.projectName && project
-  // A project's own checkout goes by the project's name.
-  const ownCheckout = Boolean(
-    shownProject && (thread.worktree.isMainWorktree || workspace === project)
-  )
-  const place = [shownProject, view.workspaceName && !ownCheckout && workspace]
-    .filter(Boolean)
-    .join(' · ')
-  // Archived rows from every project share one group, so each says where it was.
-  const detailed = view.threadRows === 'detailed' || archived
+  const detailed = view.threadRows === 'detailed'
+  // Busy, or read with nothing new: only what is news or wants an answer stands out.
+  const settled =
+    detailed &&
+    !selected &&
+    (!facts.mark || facts.mark === 'working' || facts.mark === 'monitoring')
+  const namesProject = archived || view.threadGroupBy === 'none'
+  const state =
+    view.status && facts.mark ? (
+      <ThreadMarkState mark={facts.mark} worded={detailed} />
+    ) : view.timestamp ? (
+      <ThreadRowTime at={thread.latestTimestamp} layout={detailed ? 'corner' : 'compact'} />
+    ) : null
   const row = (
-    <ThreadRowFrame
-      label={[title, agent, fullPlace, status].filter(Boolean).join(', ')}
-      title={[title, fullPlace].filter(Boolean).join('\n')}
-      selected={selected}
-      revealed={revealed}
-      onOpen={() => actions.open(thread)}
-      state={
-        view.status ? (
-          archived ? (
-            <Archive className="size-3" />
-          ) : mark ? (
-            <ThreadMarkGlyph mark={mark} />
-          ) : null
-        ) : undefined
-      }
-      mark={
-        view.threadGroupBy === 'none' && !detailed ? (
-          thread.repo ? (
+    <div className={detailed ? 'pb-1' : 'pb-0.5'}>
+      <ThreadRowFrame
+        layout={detailed ? 'detailed' : 'compact'}
+        label={facts.label}
+        title={facts.tooltip}
+        selected={selected}
+        revealed={revealed}
+        onOpen={() => actions.open(thread)}
+        lead={
+          detailed ? undefined : namesProject && thread.repo ? (
             <RepoMark repo={thread.repo} />
           ) : null
-        ) : undefined
-      }
-      agent={
-        view.agentIcon ? (
-          thread.plainTerminal ? (
-            <Terminal className="size-3.5" />
-          ) : (
-            <AgentTypeIcon agentType={thread.agentType} size={14} />
-          )
-        ) : undefined
-      }
-    >
-      <div className="flex h-6.5 items-center gap-1.5">
-        <span
-          aria-hidden
-          className={cn(
-            'min-w-0 flex-1 truncate text-[13px] leading-tight',
-            thread.unread
-              ? 'font-semibold text-foreground'
-              : thread.saved || archived
-                ? 'font-normal text-muted-foreground'
-                : 'font-normal text-foreground'
+        }
+      >
+        <ThreadRowLines
+          detailed={detailed}
+          title={facts.title}
+          titleClassName={cn(
+            settled && 'font-normal text-foreground/75',
+            (thread.saved || archived) && 'font-normal text-muted-foreground',
+            thread.unread && 'font-semibold text-foreground'
           )}
-        >
-          {title}
-        </span>
-        {view.reviews && thread.repo && thread.worktree.branch ? (
-          <ThreadReviewMark worktree={thread.worktree} repo={thread.repo} />
-        ) : null}
-        <span className="pointer-events-auto flex shrink-0">
-          {archivable || archived ? (
-            <RowArchiveButton
-              archived={archived}
-              onArchive={() =>
-                archived ? actions.restore(thread.paneKey) : actions.archive(thread.paneKey)
-              }
-              time={time}
-            />
-          ) : (
-            time
-          )}
-        </span>
-      </div>
-      {detailed && place ? (
-        <div
-          aria-hidden
-          className="-mt-0.5 flex items-center gap-1.5 pb-1.5 text-[11px] leading-4 text-muted-foreground"
-        >
-          <span className="min-w-0 flex-1 truncate">{place}</span>
-          {host ? (
-            <CardHostBadge card={{ worktree: thread.worktree, repo: undefined }} label={host} />
-          ) : null}
-        </div>
-      ) : null}
-    </ThreadRowFrame>
+          {...(detailed ? threadRowPlaces({ ...facts, thread, view }) : null)}
+          marks={<ThreadRowMarks thread={thread} view={view} />}
+          corner={
+            <span
+              className={cn(
+                'flex h-5 shrink-0 items-center',
+                // Keeps the agents of one-line rows in a column.
+                !detailed && 'min-w-6 justify-end',
+                // As wide as the Archive that always shows on the other rows where nothing hovers.
+                !(archivable || archived) && '[@media(hover:none)]:pr-5.75'
+              )}
+            >
+              {archivable || archived ? (
+                <RowArchiveButton
+                  archived={archived}
+                  onArchive={() =>
+                    archived ? actions.restore(thread.paneKey) : actions.archive(thread.paneKey)
+                  }
+                  time={state}
+                  besideTime
+                />
+              ) : (
+                state
+              )}
+            </span>
+          }
+        />
+      </ThreadRowFrame>
+    </div>
   )
   return isThread ? (
     <UnifiedThreadMenu
@@ -164,9 +116,9 @@ export function UnifiedThreadRow({
       archived={archived}
       archivable={archivable}
     >
-      <div className="pb-0.5">{row}</div>
+      {row}
     </UnifiedThreadMenu>
   ) : (
-    <div className="pb-0.5">{row}</div>
+    row
   )
 }

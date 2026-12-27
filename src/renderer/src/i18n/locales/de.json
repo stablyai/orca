@@ -36832,7 +36832,9 @@
     "projectName": "Projektname",
     "agentIcon": "Agentensymbol",
     "timestamp": "Letzte Aktivität",
-    "status": "Statusanzeige"
+    "status": "Statusanzeige",
+    "limited": "Begrenzt",
+    "unconfirmed": "Unbestätigt"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL-Distribution „{{distro}}“ läuft nicht.",

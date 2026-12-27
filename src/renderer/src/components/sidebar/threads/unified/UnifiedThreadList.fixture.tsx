@@ -11,7 +11,6 @@ import SidebarWorkspaceOptionsMenu from '../../worktree-list/controls/SidebarWor
 import {
   ARCHIVED,
   CLOSED,
-  DRAFTS,
   FOLDER,
   FOLDER_GROUP,
   NO_PROJECT_THREAD,
@@ -54,7 +53,6 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
     worktreesByRepo: empty ? {} : WORKTREES,
     projectGroups: grouped ? PROJECT_GROUPS : [FOLDER_GROUP],
     folderWorkspaces: empty ? [] : [FOLDER],
-    startPages: empty ? [] : DRAFTS,
     collapsedGroups: new Set([
       ...(options.openArchived ? [ARCHIVED_GROUP_KEY] : []),
       ...(options.folded ?? []).map((id) => `threads:project:repo:${id}`)
@@ -154,7 +152,7 @@ export const frontPastCap = list({ threadSortBy: 'name' }, { front: 'oldest' })
 export const currentWorkspace = list({ threadRows: 'compact' })
 export const folded = list({}, { folded: ['orca', 'shop'], height: 480 })
 export const fewerParts = list(
-  { status: false, reviews: false, timestamp: false, projectName: false, emptyWorkspaces: false },
+  { status: false, reviews: false, timestamp: false, projectName: false },
   { front: 'totals' }
 )
 export const empty = list({}, { empty: true, height: 240 })

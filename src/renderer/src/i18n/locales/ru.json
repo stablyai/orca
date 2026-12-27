@@ -38156,7 +38156,9 @@
     "projectName": "Название проекта",
     "agentIcon": "Значок агента",
     "timestamp": "Время последней активности",
-    "status": "Индикатор состояния"
+    "status": "Индикатор состояния",
+    "limited": "Ограничено",
+    "unconfirmed": "Не подтверждено"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "Дистрибутив WSL «{{distro}}» не запущен.",

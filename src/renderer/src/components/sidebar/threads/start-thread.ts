@@ -43,6 +43,7 @@ type ThreadLaunchOptions = {
   launch?: Pick<
     LaunchAgentInNewTabArgs,
     | 'prompt'
+    | 'promptAttachments'
     | 'promptDelivery'
     | 'requestedSurface'
     | 'selectedExecutionHostId'

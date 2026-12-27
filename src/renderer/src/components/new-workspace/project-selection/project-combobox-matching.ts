@@ -224,7 +224,7 @@ function liftUsedAboveEqualUnused(
 }
 
 export type ProjectOptionSection = {
-  key: 'recent' | 'projects' | 'folders' | 'results' | 'last'
+  key: 'recent' | 'projects' | 'folders' | 'results'
   heading: string | null
   items: ScoredProjectOption[]
 }
@@ -270,20 +270,13 @@ function sectionProjectOptions(
   return sections.filter((section) => section.items.length > 0)
 }
 
-/** Every row in display order; `lastOption` is no project, so it is never ranked among them. */
+/** Every row in display order. */
 export function projectComboboxSections(
   options: readonly NewWorkspaceProjectOption[],
-  lastOption: NewWorkspaceProjectOption | undefined,
   query: string,
   recentIds: readonly string[]
 ): ProjectOptionSection[] {
-  const sections = sectionProjectOptions(
-    rankProjectOptions(options, query, recentIds),
-    query,
-    recentIds
-  )
-  const last = lastOption ? rankProjectOptions([lastOption], query, []) : []
-  return last.length > 0 ? [...sections, { key: 'last', heading: null, items: last }] : sections
+  return sectionProjectOptions(rankProjectOptions(options, query, recentIds), query, recentIds)
 }
 
 /** Ids whose displayName repeats — those rows can't be read by name alone. */

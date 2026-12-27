@@ -132,8 +132,6 @@ export type UISliceContextual = {
   reportStartPageDraft: (id: number, draft: StartPageDraft) => void
   /** Adds an earlier run's drafts, each one asleep until it is opened. */
   restoreStartPages: (saved: readonly SavedStartPage[]) => void
-  /** Keeps the page mounted for Undo until it is closed. */
-  setStartPageDiscarded: (id: number, discarded: boolean) => void
   /** Removes one page for good, or every page when the setting goes off. */
   closeStartPage: (id: number | 'all') => void
   featureTipsSeenIds: FeatureTipSeenId[]

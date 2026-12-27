@@ -1,6 +1,6 @@
-import { useId, type ReactNode, type RefObject } from 'react'
+import { useId, useMemo, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUp, LoaderCircle, SlidersHorizontal } from 'lucide-react'
+import { ArrowUp, LoaderCircle, SlidersHorizontal, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -13,22 +13,29 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { ComposerBaseRefPicker } from '../new-workspace/branch-selection/ComposerBaseRefPicker'
 import { ComposerBranchToggle } from '../new-workspace/branch-selection/ComposerBranchToggle'
 import { shouldShowComposerBaseRefPicker } from '../new-workspace/branch-selection/base-ref-picker-visibility'
+import {
+  PROPERTY_KEY_CLASS,
+  PROPERTY_ROW_CLASS
+} from '../new-workspace/composer/composer-property-row-classes'
 import { ComposerAgentPicker } from '../new-workspace/composer/ComposerAgentPicker'
 import { NativeChatComposerPrimaryButton } from '../native-chat/composer/controls/NativeChatComposerPrimaryButton'
+import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { NewWorkspaceComposerCardProps } from '../new-workspace/composer/new-workspace-composer-card-props'
 import type { StartPageComposerProps } from './start-page-composer-props'
 import { focusOpenStartPage } from './start-page-focus'
 import { StartPageNotices, type StartPageHost } from './StartPageNotices'
+import { StartPageSourceButton } from './StartPageSourceButton'
+import { cancelledSourceText, isSourceTrigger } from './start-page-source-keys'
 import './start-page.css'
 
 function createActionLabel(
-  startsThread: boolean,
+  createsWorkspace: boolean,
   agent: TuiAgent | null,
   hasTask: boolean,
   t: Translate
 ): string {
-  if (!startsThread) {
+  if (createsWorkspace) {
     return t('startPage.createWorkspace', 'Create workspace')
   }
   if (agent === null) {
@@ -47,11 +54,15 @@ export function StartPageComposer({
   memberBranchesSection,
   advancedSection,
   startsThread,
+  fullPage,
   starting,
+  showsName,
+  source,
   placement,
   prompt,
   task,
   command,
+  modelPill,
   host,
   projectErrorId,
   disabledReason,
@@ -71,17 +82,20 @@ export function StartPageComposer({
   const disabledReasonId = useId()
   const { quickAgent, createDisabled, creating, onCreate, smartNameSelection } = props
   const busy = creating || starting
-  const action = createActionLabel(startsThread, quickAgent, task.hasTask, t)
+  const namesCreate = !startsThread && !fullPage
+  const action = createActionLabel(namesCreate, quickAgent, task.hasTask, t)
   const create = useLatestHandler(onCreate)
-  const send = useLatestHandler((text: string): boolean => {
-    if (!createDisabled && !busy) {
-      // The create reads the task from the form, so it has to be there first.
-      flushSync(() => prompt.onChange(text))
-      void create()
+  const send = useLatestHandler(
+    (text: string, images: readonly NativeChatComposerDraftImage[]): boolean => {
+      if (!createDisabled && !busy) {
+        // The create reads the task from the form, so it has to be there first.
+        flushSync(() => prompt.onChange(text, images))
+        void create()
+      }
+      // The box keeps it until the page closes, in case the create fails.
+      return false
     }
-    // The box keeps it until the page closes, in case the create fails.
-    return false
-  })
+  )
   const submit = useLatestHandler(() => {
     const { current } = task.box
     if (current?.submit) {
@@ -93,7 +107,7 @@ export function StartPageComposer({
   const agentPicker = (
     <div
       // As a block the picker's inline button would hang on a text baseline.
-      className="flex max-w-[45cqw] min-w-0 items-center [&>div]:flex [&>div]:min-w-0"
+      className="flex min-w-0 items-center text-chat-foreground-faint [&>div]:flex [&>div]:min-w-0"
       data-contextual-tour-target="workspace-creation-agent"
     >
       <ComposerAgentPicker
@@ -101,61 +115,75 @@ export function StartPageComposer({
         onCreate={submit}
         onPicked={focusOpenStartPage}
         inline="chip"
+        modelPill={modelPill}
       />
     </div>
   )
+  const browse = useLatestHandler((typed: boolean): void => {
+    // Mounted before the next key, which belongs to the search already.
+    flushSync(() => source?.browse(typed))
+    nameRow.current?.querySelector<HTMLElement>('[data-workspace-name-input]')?.focus()
+  })
+  const canBrowse = source !== null && !source.linked && !props.selectedRepoRequiresConnection
+  const sourceButton = useMemo(
+    () => (canBrowse ? <StartPageSourceButton onClick={() => browse(false)} /> : null),
+    [browse, canBrowse]
+  )
   const describedBy = disabledReason ? disabledReasonId : undefined
-  // One button for each mode, whatever is typed, so nothing beside it moves.
-  const button =
-    startsThread && quickAgent !== null ? (
-      <NativeChatComposerPrimaryButton
-        aria-label={action}
-        aria-describedby={describedBy}
-        disabled={createDisabled || busy}
-        onClick={submit}
-      >
-        {busy ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
-      </NativeChatComposerPrimaryButton>
-    ) : (
-      <Button
-        type="button"
-        variant="composer-primary"
-        size="pill"
-        aria-label={action}
-        aria-describedby={describedBy}
-        disabled={createDisabled || busy}
-        onClick={submit}
-        // In a narrow split it is the chat's round Send, which leaves the row its room.
-        className="@max-[26rem]:size-8"
-      >
-        {busy ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
-        <span className="@max-[26rem]:hidden">{action}</span>
-        {busy ? null : <ArrowUp className="hidden size-4 @max-[26rem]:block" />}
-      </Button>
-    )
   const primary = (
     <Tooltip>
       <TooltipTrigger asChild>
         {/* A disabled button gets no pointer events, so the wrapper carries the hover. */}
-        <span className="flex h-8 items-center">{button}</span>
+        <span className="flex h-8 items-center">
+          <NativeChatComposerPrimaryButton
+            aria-label={action}
+            aria-describedby={describedBy}
+            disabled={createDisabled || busy}
+            onClick={submit}
+          >
+            {busy ? (
+              <LoaderCircle className="size-4 animate-spin" />
+            ) : (
+              <ArrowUp className="size-4" />
+            )}
+          </NativeChatComposerPrimaryButton>
+        </span>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         {`${action} (${getScreenSubmitModifierLabel()}↵)`}
       </TooltipContent>
     </Tooltip>
   )
-  const showsBase =
-    !startsThread &&
-    Boolean(props.onBaseBranchChange) &&
-    // A new branch from a picked one starts there; choosing another start drops the pick.
-    ((props.canReuseSelectedBranch && !props.reuseSelectedBranch) ||
-      shouldShowComposerBaseRefPicker({
-        selectedRepoIsGit: props.selectedRepoIsGit,
-        branchesEnabled: props.branchesEnabled ?? true,
-        // The Branch list closes here, and the chip is all that names the start then.
-        smartNameMode: 'smart',
-        smartNameSelectionKind: smartNameSelection?.kind ?? null
-      }))
+  const choosesBase = shouldShowComposerBaseRefPicker({
+    selectedRepoIsGit: props.selectedRepoIsGit,
+    branchesEnabled: props.branchesEnabled ?? true,
+    // The Branch list closes here, so its mode says nothing about the start.
+    smartNameMode: 'smart',
+    smartNameSelectionKind: smartNameSelection?.kind ?? null
+  })
+  // A new branch from a picked one starts there; choosing another start drops the pick.
+  const basePicker = (chip: boolean): ReactNode =>
+    props.onBaseBranchChange &&
+    (choosesBase || (!chip && props.canReuseSelectedBranch && !props.reuseSelectedBranch)) ? (
+      <ComposerBaseRefPicker
+        repoId={props.repoId}
+        baseBranch={props.baseBranch}
+        onBaseBranchChange={props.onBaseBranchChange}
+        resetHint={null}
+        readOnly={props.selectedRepoRequiresConnection}
+        chip={chip}
+      />
+    ) : null
+  const panelOpen = !startsThread && props.advancedOpen
+  const panelBase = panelOpen ? basePicker(false) : null
+  // Nothing chosen in the closed panel is sent unseen.
+  const hasHiddenOptions = Boolean(
+    props.note.trim() ||
+    props.parentWorktreeId ||
+    props.sparseSelectedPresetId ||
+    props.setupDecision ||
+    (!props.canReuseSelectedBranch && props.branchNameOverride?.trim())
+  )
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <h1 className="pb-3 text-center text-xl font-semibold tracking-tight text-foreground">
@@ -163,12 +191,33 @@ export function StartPageComposer({
       </h1>
       <div
         data-start-page-box=""
+        onFocusCapture={({ target }) => {
+          // Back in the task without a pick: an empty search has nothing to stay for.
+          if (props.name === '' && target.closest('[data-native-chat-prompt-editor]')) {
+            source?.cancel?.()
+          }
+        }}
+        onKeyDownCapture={(event) => {
+          if (canBrowse && isSourceTrigger(event)) {
+            event.preventDefault()
+            event.stopPropagation()
+            browse(true)
+          }
+        }}
         className="@container rounded-xl border border-chat-composer-border bg-chat-composer-surface shadow-xs"
       >
-        {startsThread ? null : (
+        {showsName ? (
           <div
             ref={nameRow}
             data-start-page-name=""
+            onKeyDownCapture={(event) => {
+              const text = source?.cancel ? cancelledSourceText(event) : null
+              if (text !== null) {
+                event.preventDefault()
+                event.stopPropagation()
+                source?.cancel?.(text)
+              }
+            }}
             className="group/name flex min-h-9.25 flex-wrap items-start gap-x-2 border-b border-chat-composer-border pr-1.5 pl-1 *:min-h-9 @lg:flex-nowrap"
           >
             <div
@@ -191,13 +240,15 @@ export function StartPageComposer({
               </div>
             ) : null}
           </div>
-        )}
+        ) : null}
         {quickAgent !== null ? (
           task.render({
             agent: quickAgent,
             worktreeId: task.worktreeId,
+            holdsFiles: task.holdsFiles,
             handle: task.box,
             agentPicker,
+            source: sourceButton,
             primary,
             onSend: send
           })
@@ -233,6 +284,7 @@ export function StartPageComposer({
               </label>
             ) : null}
             <div className="flex items-center justify-end gap-2">
+              {sourceButton ? <span className="mr-auto">{sourceButton}</span> : null}
               {agentPicker}
               {primary}
             </div>
@@ -242,32 +294,24 @@ export function StartPageComposer({
       <div data-start-page-chips="" className="flex min-w-0 flex-wrap items-center gap-1 pl-2">
         {projectSection}
         {placement}
-        {showsBase && props.onBaseBranchChange ? (
-          <ComposerBaseRefPicker
-            repoId={props.repoId}
-            baseBranch={props.baseBranch}
-            onBaseBranchChange={props.onBaseBranchChange}
-            resetHint={props.startFromResetHint}
-            readOnly={props.selectedRepoRequiresConnection}
-            chip
-          />
-        ) : null}
-        {startsThread ? null : (
+        {!startsThread && !panelOpen && props.baseBranch ? basePicker(true) : null}
+        {!startsThread && !panelOpen && hasHiddenOptions ? (
           <Button
             type="button"
             variant="choice-chip"
             size="xs"
-            aria-expanded={props.advancedOpen}
+            aria-expanded={false}
             onClick={props.onToggleAdvanced}
           >
             <SlidersHorizontal className="size-3.5" />
             {t('startPage.options', 'Options')}
           </Button>
-        )}
+        ) : null}
       </div>
       <StartPageNotices
         {...props}
         startsThread={startsThread}
+        namesWorktree={fullPage && props.selectedRepoIsGit}
         host={host}
         projectErrorId={projectErrorId}
         disabledReason={disabledReason}
@@ -275,7 +319,38 @@ export function StartPageComposer({
       />
       {startsThread ? null : memberBranchesSection}
       {startsThread ? null : (
-        <div className={cn(props.advancedOpen && 'rounded-xl border border-border px-3.5')}>
+        <div
+          data-start-page-options=""
+          className={cn(panelOpen && 'rounded-xl border border-border px-3.5')}
+        >
+          {panelOpen ? (
+            <div className="@container">
+              <div className="flex h-9 items-center justify-between border-b border-border text-xs font-medium">
+                {t('startPage.options', 'Options')}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  className="-mr-1.5"
+                  aria-label={t('startPage.closeOptions', 'Close options')}
+                  onClick={() => {
+                    props.onToggleAdvanced()
+                    focusOpenStartPage()
+                  }}
+                >
+                  <X className="size-3.5" />
+                </Button>
+              </div>
+              {panelBase ? (
+                <div className={PROPERTY_ROW_CLASS}>
+                  <span className={PROPERTY_KEY_CLASS}>
+                    {t('startPage.startFrom', 'Start from')}
+                  </span>
+                  {panelBase}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {advancedSection}
         </div>
       )}

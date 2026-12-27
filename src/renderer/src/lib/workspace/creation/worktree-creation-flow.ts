@@ -4,6 +4,7 @@ import {
   canSwitchCreationToChat,
   findPendingLinkedWorkItemCreationId,
   pendingCreationChatDraftScopeKey,
+  type PendingWorktreeCreation,
   type WorktreeCreationPhase,
   type WorktreeCreationRequest
 } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -103,6 +104,13 @@ export function switchCreationToChat(creationId: string): void {
   appStoreActions.updatePendingWorktreeCreation(creationId, { request })
 }
 
+/** The prompt is the pending chat's first message, so its images are held with it. */
+function heldPromptImages({
+  promptImages
+}: WorktreeCreationRequest): Pick<PendingWorktreeCreation, 'heldChatAttachments'> {
+  return promptImages?.length ? { heldChatAttachments: promptImages } : {}
+}
+
 function revealPendingCreation(
   creationId: string,
   request: WorktreeCreationRequest,
@@ -122,6 +130,7 @@ function revealPendingCreation(
     startedAt: Date.now(),
     indeterminate,
     loaderVisible,
+    ...heldPromptImages(request),
     request
   })
   seedPendingChatDraft(creationId, request)
@@ -181,6 +190,7 @@ export function continueBackgroundWorktreeCreation(
     errorHelp: undefined,
     provisioningLog: undefined,
     checkoutProgress: undefined,
+    ...heldPromptImages(request),
     request
   })
   // Late background preflight preserves pending rows without reselecting creation after navigation.

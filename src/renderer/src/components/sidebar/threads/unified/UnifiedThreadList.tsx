@@ -20,7 +20,6 @@ import { useProjectGroupDialogs } from '../../worktree-list/rows/use-project-gro
 import { useRepoHeaderProjectActions } from '../../worktree-list/viewport/use-repo-header-project-actions'
 import { SidebarLoadingStatus } from '../../SidebarLoadingStatus'
 import { useStartPageFocused } from '../../use-start-page-focused'
-import { ThreadDraftRow } from './ThreadDraftRow'
 import { UnifiedThreadGroupHeader } from './UnifiedThreadGroupHeader'
 import { UnifiedThreadRow } from './UnifiedThreadRow'
 import { ThreadListMoreLine, ThreadListWorkspaceRow } from './UnifiedThreadListLines'
@@ -61,10 +60,20 @@ export default function UnifiedThreadList({
   )
 }
 
+// The longest title that fits one line of a sidebar at its default width.
+const ONE_LINE_TITLE_LENGTH = 34
+
 const compactRowHeightPx = ({ kind }: ThreadListRow): number =>
   kind === 'gap' ? 8 : kind === 'more' ? 28 : HEADING_HEIGHT_PX
-const detailedRowHeightPx = (row: ThreadListRow): number =>
-  row.kind === 'thread' ? 50 : compactRowHeightPx(row)
+const detailedRowHeightPx = (row: ThreadListRow, namesProject: boolean): number => {
+  if (row.kind !== 'thread') {
+    return compactRowHeightPx(row)
+  }
+  const oneLine = namesProject ? 84 : 64
+  return row.thread.paneTitle.length > ONE_LINE_TITLE_LENGTH ? oneLine + 20 : oneLine
+}
+const threeLineRowHeightPx = (row: ThreadListRow): number => detailedRowHeightPx(row, true)
+const twoLineRowHeightPx = (row: ThreadListRow): number => detailedRowHeightPx(row, false)
 
 function Threads({
   actions,
@@ -76,6 +85,8 @@ function Threads({
   view: UnifiedSidebarView
 }): React.JSX.Element {
   const t = useTranslate()
+  const detailed = view.threadRows === 'detailed'
+  const byProject = view.threadGroupBy === 'repo'
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const list = useListedThreads()
   const { repoMap, repoOf, namesHomeHosts, currentWorkspace } = list
@@ -134,20 +145,21 @@ function Threads({
       case 'gap':
         return <div className="h-2" />
       case 'more':
-        return <ThreadListMoreLine row={row} onToggle={() => toggleMore(row.key)} />
+        return (
+          <ThreadListMoreLine row={row} detailed={detailed} onToggle={() => toggleMore(row.key)} />
+        )
       case 'workspace':
         return (
           <ThreadListWorkspaceRow
             worktree={row.worktree}
-            project={repoOf(row.worktree)?.displayName}
+            repo={repoOf(row.worktree)}
+            detailed={detailed}
             namesHomeHosts={namesHomeHosts}
-            selected={row.current && marksCurrent}
+            selected={marksCurrent}
             revealed={row.key === revealedKey}
-            ungrouped={view.threadGroupBy === 'none'}
+            ungrouped={!byProject}
           />
         )
-      case 'draft':
-        return <ThreadDraftRow page={row.page} view={view} />
       case 'thread':
         return (
           <UnifiedThreadRow
@@ -170,6 +182,7 @@ function Threads({
         projectGroups={projectGroups}
         projectActions={projectActions}
         groupDialogs={groupDialogs}
+        large={detailed}
         onToggleAll={collapse.toggle}
       />
     ) : (
@@ -225,7 +238,11 @@ function Threads({
           revealActiveRowOnKeyChangeOnly
           scrollElement={scroller}
           estimateRowHeightPx={
-            view.threadRows === 'detailed' ? detailedRowHeightPx : compactRowHeightPx
+            !detailed
+              ? compactRowHeightPx
+              : view.projectName
+                ? threeLineRowHeightPx
+                : twoLineRowHeightPx
           }
           stickyRowKeys={headings}
           stickyRowHeightPx={HEADING_HEIGHT_PX}

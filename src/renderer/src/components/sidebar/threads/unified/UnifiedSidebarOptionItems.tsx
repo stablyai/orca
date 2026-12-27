@@ -42,7 +42,7 @@ function ViewCheckbox({
   view,
   children
 }: {
-  option: 'reviews' | 'plainTerminals' | 'emptyWorkspaces'
+  option: 'reviews' | 'plainTerminals'
   view: UnifiedSidebarView
   children: ReactNode
 }): React.JSX.Element {
@@ -82,10 +82,15 @@ function ThreadListShowSubmenu({ view }: { view: UnifiedSidebarView }): React.JS
         <ViewCheckbox option="plainTerminals" view={view}>
           {t('sidebar.unified.plainTerminals', 'Plain terminals')}
         </ViewCheckbox>
-        <ViewCheckbox option="emptyWorkspaces" view={view}>
-          {t('sidebar.unified.emptyWorkspaces', 'Workspaces with no threads')}
-        </ViewCheckbox>
-        <RowDisplayItems display={view} onChange={saveView} />
+        <RowDisplayItems
+          display={{
+            ...view,
+            // Offer only what the rows as arranged can show.
+            workspaceName: view.threadRows === 'detailed' ? view.workspaceName : undefined,
+            projectName: view.threadRows === 'detailed' ? view.projectName : undefined
+          }}
+          onChange={saveView}
+        />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   )
