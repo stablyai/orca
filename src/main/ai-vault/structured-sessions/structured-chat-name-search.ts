@@ -32,10 +32,12 @@ export function historyRowsOfChatsNamed(query: string): AiVaultSearchNamedSessio
 }
 
 /** Every history row a chat can be listed by: its provider transcripts and its own journal.
- *  With `titleQuery`, each row carries how closely its chat's name fits it. */
+ *  With `titleQuery`, each row carries how closely its chat's name fits it. `everyPast` adds each
+ *  past conversation the chat still owns, not only the one it just left. */
 export function historyRowsOfChats(
   chats: readonly AgentSessionConversationView[],
-  titleQuery?: AiVaultTitleQuery
+  titleQuery?: AiVaultTitleQuery,
+  { everyPast = false }: { everyPast?: boolean } = {}
 ): AiVaultSearchNamedSession[] {
   // A chat without a provider transcript is indexed from its journal, under its own id.
   const rows: {
@@ -52,12 +54,15 @@ export function historyRowsOfChats(
     })),
     // A chat that has just left its conversation is found by its latest past one.
     ...chats.flatMap(({ sessionId: opens, conversationName, providerHandleChain, ...chat }) => {
-      const past = providerHandleChain.length === 0 ? chat.pastConversations?.at(-1) : undefined
-      if (!past) {
-        return []
-      }
-      const { provider, providerSessionId } = historyConversation(past.provider, past)
-      return [{ provider, sessionId: providerSessionId, conversationName, opens }]
+      const pasts = everyPast
+        ? (chat.pastConversations ?? [])
+        : providerHandleChain.length === 0
+          ? (chat.pastConversations?.slice(-1) ?? [])
+          : []
+      return pasts.map((past) => {
+        const { provider, providerSessionId } = historyConversation(past.provider, past)
+        return { provider, sessionId: providerSessionId, conversationName, opens }
+      })
     }),
     ...chats
   ]

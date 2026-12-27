@@ -41,7 +41,13 @@ export function historyRowsOfMovedChats(): MovedChatHistoryRow[] {
       taskFolderRoots
     )
     if (cwd) {
-      rows.push(...historyRowsOfChats([chat]).map((row) => ({ ...row, cwd })))
+      // Every past conversation the chat owns moved with it, so a match only in one follows too.
+      rows.push(
+        ...historyRowsOfChats([chat], undefined, { everyPast: true }).map((row) => ({
+          ...row,
+          cwd
+        }))
+      )
     }
   }
   return rows
