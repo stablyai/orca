@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 import { DurablePushStore } from './durable-push-store.js'
 import {
@@ -94,7 +94,12 @@ it.skipIf(!durablePushTestDatabaseUrl)(
     })
     await holding.promise
     const accepting = new DurablePushStore(db, clock).accept('other-host', 'phone', notification(2))
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    await vi.waitFor(async () => {
+      const waiting = await db.query(
+        "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'advisory' AND query LIKE '%push_event_recipients%'"
+      )
+      expect(waiting).toHaveLength(1)
+    })
     gate.resolve()
     await holder
     expect(await within(accepting, 2000)).toMatchObject({ status: 'queued' })
@@ -104,14 +109,23 @@ it.skipIf(!durablePushTestDatabaseUrl)(
 )
 
 it.skipIf(!durablePushTestDatabaseUrl)(
-  'answers a repeated send while its phone is locked',
+  'answers repeated and refused sends while their phone is locked',
   async () => {
-    const { db, store } = await fixture()
-    await store.accept('host', 'phone', notification(1))
+    const { db, store, clock } = await fixture()
+    for (let seq = 1; seq <= PUSH_LIMITS.hostEventsPerWindow; seq++) {
+      await store.accept('host', 'phone', notification(seq))
+    }
+    const over = notification(PUSH_LIMITS.hostEventsPerWindow + 1)
     await db.transaction(async (tx) => {
       await tx.lockQuotaScope(registrationLockKey('phone'))
-      const repeated = store.accept('host', 'phone', notification(1))
-      expect(await within(repeated, 500)).toMatchObject({ status: 'queued' })
+      for (const [host, send, status] of [
+        ['host', notification(1), 'queued'],
+        ['host', { ...notification(1), title: 'Changed' }, 'error'],
+        ['host', over, 'rate_limited'],
+        ['other-host', { ...over, expiresAt: clock() }, 'error']
+      ] as const) {
+        expect(await within(store.accept(host, 'phone', send), 500)).toMatchObject({ status })
+      }
     })
   }
 )

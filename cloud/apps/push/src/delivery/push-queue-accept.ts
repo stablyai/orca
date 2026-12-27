@@ -33,14 +33,16 @@ export async function acceptNotification(tx: PushDatabase, input: Queued): Promi
   const { sound: _sound, kind: _kind, ...content } = notification
   const fingerprint = sha256({ kind, ...content })
   await tx.lockQuotaScope(`push-events:${host}`)
-  const saved = await readEvent(tx, input, kind, eventId)
+  const newExpiry = Math.min(
+    notification.expiresAt ?? Infinity,
+    now + PUSH_LIMITS.notificationTtlSeconds * 1000
+  )
+  const saved = await readEvent(tx, input, { kind, eventId, fingerprint, newExpiry })
   const isNew = saved?.fingerprint == null
   if (!isNew && saved.fingerprint !== fingerprint) {
     return { registrationId, status: 'error' }
   }
-  const expiresAt = isNew
-    ? Math.min(notification.expiresAt ?? Infinity, now + PUSH_LIMITS.notificationTtlSeconds * 1000)
-    : Number(saved.expires_at)
+  const expiresAt = isNew ? newExpiry : Number(saved.expires_at)
   if (expiresAt <= now) {
     return { registrationId, status: 'error' }
   }
@@ -107,33 +109,41 @@ function sha256(value: unknown): string {
 
 // The host lock, taken in an earlier statement, covers all of these rows. This also takes the
 // registration lock, for the statements after it: its own snapshot is older than the wait. A send
-// this phone already has needs no lock, so a retry never waits for a busy phone.
+// that will be refused, or that this phone already has, skips the lock and never waits for a phone.
 async function readEvent(
   tx: PushDatabase,
   { host, registrationId, now }: Queued,
-  kind: string,
-  eventId: string
+  event: { kind: string; eventId: string; fingerprint: string; newExpiry: number }
 ): Promise<SqlRow | undefined> {
   const lock =
     tx.dialect === 'postgres'
-      ? `CASE WHEN received.event_id IS NULL THEN pg_advisory_xact_lock(hashtext('${registrationLockKey('')}' || ?::text)) END`
+      ? `pg_advisory_xact_lock(hashtext('${registrationLockKey('')}' || ?::text))`
       : '?'
   const [row] = await tx.query(
-    `SELECT ${lock} AS locked,
-      (SELECT fingerprint FROM push_events WHERE event_id = ?) AS fingerprint,
-      (SELECT expires_at FROM push_events WHERE event_id = ?) AS expires_at,
-      (SELECT COUNT(*) FROM push_events WHERE host_fingerprint = ? AND kind = ? AND created_at > ?) AS total,
-      received.event_id IS NOT NULL AS received, received.receipt_id
-    FROM (SELECT 1 AS one) AS request
+    `WITH saved AS MATERIALIZED (
+      SELECT (SELECT fingerprint FROM push_events WHERE event_id = ?) AS fingerprint,
+        (SELECT expires_at FROM push_events WHERE event_id = ?) AS expires_at,
+        (SELECT COUNT(*) FROM push_events WHERE host_fingerprint = ? AND kind = ? AND created_at > ?) AS total
+    )
+    SELECT saved.fingerprint, saved.expires_at, saved.total,
+      received.event_id IS NOT NULL AS received, received.receipt_id,
+      CASE WHEN received.event_id IS NULL AND COALESCE(saved.expires_at, ?) > ?
+        AND ((saved.fingerprint IS NULL AND saved.total < ?) OR saved.fingerprint = ?)
+        THEN ${lock} END AS locked
+    FROM saved
     LEFT JOIN push_event_recipients received ON received.event_id = ? AND received.registration_id = ?`,
     [
-      registrationId,
-      eventId,
-      eventId,
+      event.eventId,
+      event.eventId,
       host,
-      kind,
+      event.kind,
       now - PUSH_LIMITS.eventQuotaWindowMs,
-      eventId,
+      event.newExpiry,
+      now,
+      PUSH_LIMITS.hostEventsPerWindow,
+      event.fingerprint,
+      registrationId,
+      event.eventId,
       registrationId
     ]
   )
