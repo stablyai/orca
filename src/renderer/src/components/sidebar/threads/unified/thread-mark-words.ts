@@ -1,13 +1,14 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { ThreadMark } from './thread-mark'
 
-/** A mark in one or two words; the loader and the unread dot need none. */
+/** A mark in one or two words; the loader and the dot of an unread result need none. */
 export function threadMarkWords(
   mark: ThreadMark,
   t: Translate
 ): [words: string, className: string] | null {
   switch (mark) {
     case 'working':
+    case 'done':
     case 'unread':
     case 'idle':
       return null
@@ -21,11 +22,6 @@ export function threadMarkWords(
       return [t('threads.limited', 'Limited'), 'text-agent-question-text']
     case 'failed':
       return [t('sidebar.cardSlot.failed', 'Failed'), 'text-destructive']
-    case 'done':
-      return [
-        t('auto.components.activity.ActivityPrototypePage.state.done', 'Done'),
-        'text-emerald-700 dark:text-emerald-400'
-      ]
     case 'interrupted':
       return [
         t('components.native-chat.subagents.stateHeading.stopped', 'Stopped'),

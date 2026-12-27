@@ -142,6 +142,7 @@
   --color-agent-question: var(--agent-question);
   --color-agent-working: var(--agent-working);
   --color-agent-working-text: var(--agent-working-text);
+  --color-agent-done: var(--agent-done);
   --color-agent-question-text: var(--agent-question-text);
   --color-question-card-border: var(--question-card-border);
   --color-question-option-border: var(--question-option-border);
@@ -423,6 +424,8 @@
   --agent-working: var(--color-yellow-500);
   /* High-contrast amber ink for thin working/monitoring glyphs on light/dark cards. */
   --agent-working-text: var(--color-amber-700);
+  /* A finished result nobody has opened, in both themes. */
+  --agent-done: var(--color-emerald-500);
   /* Legible weight for text/glyphs on a tinted --agent-question surface. */
   --agent-question-text: var(--color-orange-700);
   /* Answer card edge and the outline shared by its option tiles, badges, answer field and Skip. */
