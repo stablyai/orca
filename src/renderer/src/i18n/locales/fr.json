@@ -29907,6 +29907,7 @@
     }
   },
   "tabHoverCard": {
+    "openedAt": "Ouvert le {{time}}",
     "browser": "Navigateur",
     "editor": "Éditeur",
     "terminal": "Terminal",

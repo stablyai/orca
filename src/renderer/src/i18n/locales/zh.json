@@ -29297,6 +29297,7 @@
     }
   },
   "tabHoverCard": {
+    "openedAt": "打开于 {{time}}",
     "browser": "浏览器",
     "editor": "编辑器",
     "terminal": "终端",

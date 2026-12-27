@@ -29070,6 +29070,7 @@
     }
   },
   "tabHoverCard": {
+    "openedAt": "Açılış zamanı {{time}}",
     "browser": "Tarayıcı",
     "editor": "Düzenleyici",
     "terminal": "Terminal",

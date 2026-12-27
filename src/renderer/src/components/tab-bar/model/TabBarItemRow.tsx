@@ -261,7 +261,8 @@ function TabBarItemRow({
           worktreeId,
           title: conversationName ?? chatTabLabel(chatTab.label, t),
           customTitle: customLabel,
-          color: chatTab.color
+          color: chatTab.color,
+          createdAt: chatTab.createdAt
         }}
         titleIsUserNamed={showsUserName}
         // Why: a chat records its provider, so its title or turn state must never re-identify it.
@@ -316,7 +317,8 @@ function TabBarItemRow({
           worktreeId,
           title: effectiveItem.data.label,
           customTitle: effectiveItem.data.customLabel,
-          color: effectiveItem.data.color
+          color: effectiveItem.data.color,
+          createdAt: effectiveItem.data.createdAt
         }}
         agent={null}
         isExpanded={false}

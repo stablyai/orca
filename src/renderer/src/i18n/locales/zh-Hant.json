@@ -29285,6 +29285,7 @@
     }
   },
   "tabHoverCard": {
+    "openedAt": "開啟於 {{time}}",
     "browser": "瀏覽器",
     "editor": "編輯器",
     "terminal": "終端機",

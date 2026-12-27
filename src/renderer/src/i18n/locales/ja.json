@@ -29223,6 +29223,7 @@
     }
   },
   "tabHoverCard": {
+    "openedAt": "{{time}} に開きました",
     "browser": "ブラウザ",
     "editor": "エディター",
     "terminal": "ターミナル",
