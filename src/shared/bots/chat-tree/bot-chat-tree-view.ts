@@ -168,6 +168,34 @@ export function botChatOlderRunsLabel(t: Translate, count: number): string {
   })
 }
 
+export function botChatSearchScopeNote(
+  t: Translate,
+  messageSearch: BotChatSearchResult['messageSearch']
+): string {
+  if (messageSearch === 'disabled') {
+    return t(
+      'bots.chats.searchIndexOff',
+      'Message indexing is off. Search covers chat and worker titles, sources and previews.'
+    )
+  }
+  if (messageSearch === 'unavailable') {
+    return t(
+      'bots.chats.searchIndexUnavailable',
+      'Couldn’t search message history. Search covered chat and worker titles, sources and previews.'
+    )
+  }
+  if (messageSearch === 'searched') {
+    return t(
+      'bots.chats.searchIndexed',
+      'Search covers chat and worker titles, sources, previews and indexed messages.'
+    )
+  }
+  return t(
+    'bots.chats.searchScopeUnknown',
+    'Search covers chat and worker titles, sources and previews. Older messages may be excluded.'
+  )
+}
+
 export function botChatMoreMatchesNote(t: Translate, count: number): string {
   return t(
     'bots.chats.moreMatches',

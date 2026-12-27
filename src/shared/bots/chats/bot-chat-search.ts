@@ -33,6 +33,8 @@ export type BotChatSearchResult = {
   matches: BotChatSearchMatch[]
   /** Matching chats past the limit. */
   more: number
+  /** Older hosts don't report whether they searched indexed messages. */
+  messageSearch?: 'searched' | 'disabled' | 'unavailable'
 }
 
 /** Chats in the order given (the list's), the first `limit` that match, and how many more do. */

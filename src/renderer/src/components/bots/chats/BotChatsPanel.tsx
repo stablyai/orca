@@ -16,7 +16,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   botChatListView,
-  botChatMoreMatchesNote
+  botChatMoreMatchesNote,
+  botChatSearchScopeNote
 } from '../../../../../shared/bots/chat-tree/bot-chat-tree-view'
 import {
   createBotChatSearchHook,
@@ -344,6 +345,7 @@ export function BotChatsTab({
             {noMatch ? (
               <p className={NOTE} role="status">
                 {t('bots.chats.noMatch', 'No chats or workers match.')}{' '}
+                {botChatSearchScopeNote(t, search?.messageSearch)}{' '}
                 <Button variant="link" size="inlineText" onClick={clearSearch}>
                   {clearLabel}
                 </Button>

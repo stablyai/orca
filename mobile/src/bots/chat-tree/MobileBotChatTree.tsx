@@ -23,6 +23,7 @@ import {
   botChatListView,
   botChatMoreMatchesNote,
   botChatPlace,
+  botChatSearchScopeNote,
   botChatTreeSlice,
   botChatTreeStepIsPartial,
   nextFinishedStep,
@@ -331,9 +332,10 @@ export function MobileBotChatTree({
   )
   if (searchState && !view.found.length) {
     if (view.noMatch) {
+      const hint = t('bots.chats.noResults', 'Try a different chat or worker name.')
       return (
         <MobileNoMatchState
-          message={t('bots.chats.noResults', 'Try a different chat or worker name.')}
+          message={`${botChatSearchScopeNote(t, searchState.messageSearch)} ${hint}`}
           onClear={onClearSearch}
         />
       )
