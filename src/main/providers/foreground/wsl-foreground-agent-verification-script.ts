@@ -27,6 +27,13 @@ function needsGuestCwd(token: string): boolean {
   return !token.startsWith('/')
 }
 
+function normalizeNodeEntryScript(token: string, cwd: string | null): string | null {
+  if (path.posix.isAbsolute(token)) {
+    return path.posix.normalize(token)
+  }
+  return cwd ? path.posix.normalize(path.posix.join(cwd, token)) : null
+}
+
 function buildEnvFileCheckLines(
   runtimeArgs: readonly string[],
   cwd: string | null
@@ -135,12 +142,19 @@ export function buildWslForegroundVerificationScript(
     if (!envFileLines) {
       return null
     }
+    const staticScript =
+      normalizeCommandBasename(args.executablePath) === 'bun'
+        ? scriptToken
+        : normalizeNodeEntryScript(scriptToken, args.cwd)
+    if (!staticScript) {
+      return null
+    }
     const argvPrefix = [argvHead, ...wrapperPrefix]
     const argvBytes = Buffer.from(`${argvPrefix.join('\0')}\0`, 'utf8')
     lines.push(
       `_orca_verify_argv_b64=${quotePosixShell(argvBytes.toString('base64'))}`,
       `_orca_verify_argv_bytes=${quotePosixShell(String(argvBytes.length))}`,
-      `_orca_static_script=${quotePosixShell(scriptToken)}`,
+      `_orca_static_script=${quotePosixShell(staticScript)}`,
       ...buildGuestPathResolutionLines('_orca_static_script'),
       ...envFileLines,
       '_orca_static_target=$_orca_static_script'

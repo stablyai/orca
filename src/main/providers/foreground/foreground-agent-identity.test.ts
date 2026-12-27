@@ -395,6 +395,21 @@ describe('foreground Step Code process identity verification', () => {
     ).resolves.toBeNull()
   })
 
+  it.skipIf(process.platform === 'win32')('deepest Step row and ties', async () => {
+    const stepPath = await writeStepCli()
+    const rows = makePosixPaneRows({ pid: 850, command: 'step', startTime: '850' })
+    const child = (pid: number, ppid = 850) => ({ ...rows[1], pid, ppid, startTime: String(pid) })
+    const deps = { ...posixStepDeps(stepPath), readStartToken: async (pid: number) => String(pid) }
+    const tty = (r: ProcessTableRow[]) => resolveVerifiedTtyGroupForegroundAgentProof(r, 850, deps)
+    const all = [...rows, child(851), child(852), child(853, 851)]
+    const key = expectStepProcessKey(await tty(all.slice(0, 3)))
+    expect(expectStepProcessKey(await tty(all.slice(0, 3).toReversed()))).toBe(key)
+    await expect(tty(all.slice(0, 4))).resolves.toBeNull()
+    await expect(tty(all.slice(0, 4).toReversed())).resolves.toBeNull()
+    const allKey = expectStepProcessKey(await tty(all))
+    expect(expectStepProcessKey(await tty(all.toReversed()))).toBe(allKey)
+  })
+
   it('rejects an unrelated script that only mentions step.js in its arguments or path', async () => {
     if (process.platform === 'win32') {
       return

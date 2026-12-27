@@ -194,51 +194,44 @@ export function selectWslForegroundAgentCandidate(
     return null
   }
   const root = roots[0]
-  let foreground: readonly WslForegroundProcessRow[]
-  if (isShellProcess(root.comm)) {
-    if (!isLiveProcessState(root.state) || root.tty <= 0 || root.tpgid <= 0 || root.pgid <= 0) {
-      return null
-    }
-    const children = new Map<number, WslForegroundProcessRow[]>()
-    for (const row of rows) {
-      const siblings = children.get(row.ppid) ?? []
-      siblings.push(row)
-      children.set(row.ppid, siblings)
-    }
-    const subtree = new Set<number>()
-    const pending = [root.pid]
-    while (pending.length > 0) {
-      const pid = pending.pop()!
-      if (subtree.has(pid)) {
-        continue
-      }
-      subtree.add(pid)
-      for (const child of children.get(pid) ?? []) {
-        pending.push(child.pid)
-      }
-    }
-    foreground = rows.filter(
-      (row) =>
-        subtree.has(row.pid) &&
-        row.pgid > 0 &&
-        row.tpgid > 0 &&
-        row.pgid === row.tpgid &&
-        row.pgid === root.tpgid &&
-        row.tty === root.tty &&
-        isLiveProcessState(row.state)
-    )
-  } else {
-    if (
-      !isLiveProcessState(root.state) ||
-      root.tty <= 0 ||
-      root.pgid <= 0 ||
-      root.tpgid <= 0 ||
-      root.pgid !== root.tpgid
-    ) {
-      return null
-    }
-    foreground = [root]
+  const isShell = isShellProcess(root.comm)
+  if (
+    !isLiveProcessState(root.state) ||
+    root.tty <= 0 ||
+    root.pgid <= 0 ||
+    root.tpgid <= 0 ||
+    (!isShell && root.pgid !== root.tpgid)
+  ) {
+    return null
   }
+  const children = new Map<number, WslForegroundProcessRow[]>()
+  for (const row of rows) {
+    const siblings = children.get(row.ppid) ?? []
+    siblings.push(row)
+    children.set(row.ppid, siblings)
+  }
+  const subtree = new Set<number>()
+  const pending = [root.pid]
+  while (pending.length > 0) {
+    const pid = pending.pop()!
+    if (subtree.has(pid)) {
+      continue
+    }
+    subtree.add(pid)
+    for (const child of children.get(pid) ?? []) {
+      pending.push(child.pid)
+    }
+  }
+  const foreground = rows.filter(
+    (row) =>
+      subtree.has(row.pid) &&
+      row.pgid > 0 &&
+      row.tpgid > 0 &&
+      row.pgid === row.tpgid &&
+      row.pgid === root.tpgid &&
+      row.tty === root.tty &&
+      isLiveProcessState(row.state)
+  )
   if (foreground.length === 0 || foreground.some((row) => row.commandTokens.length === 0)) {
     return null
   }
@@ -250,6 +243,9 @@ export function selectWslForegroundAgentCandidate(
     return null
   }
   const selected = matches[0]
+  if (!isShell && selected.row.pid !== root.pid) {
+    return null
+  }
   const row = selected.row
   if (
     !row.startToken ||

@@ -99,13 +99,49 @@ export function trimExactForegroundArgv(tokens: readonly string[]): readonly str
   return wrapperPrefix ? [first, ...wrapperPrefix] : [first]
 }
 
+/** Compute ppid depths for flat rows, stopping on missing parents and PID cycles. */
+export function withProcessDepths<Row extends { pid: number; ppid: number }>(
+  rows: readonly Row[]
+): (Row & { depth: number })[] {
+  const byPid = new Map<number, Row>()
+  for (const row of rows) {
+    if (!byPid.has(row.pid)) {
+      byPid.set(row.pid, row)
+    }
+  }
+  return rows.map((row) => {
+    let depth = 0
+    let parent = row.ppid
+    const seen = new Set([row.pid])
+    while (!seen.has(parent)) {
+      seen.add(parent)
+      const ancestor = byPid.get(parent)
+      if (!ancestor) {
+        break
+      }
+      depth += 1
+      parent = ancestor.ppid
+    }
+    return { ...row, depth }
+  })
+}
+
 function selectUniqueVerificationMatch<T extends { depth?: number }>(
-  matches: readonly VerificationRowMatch<T>[]
+  matches: readonly VerificationRowMatch<T>[],
+  rejectDepthTies = false
 ): VerificationRowMatch<T> | null {
   if (matches.length === 0 || new Set(matches.map((entry) => entry.agent)).size > 1) {
     return null
   }
-  return [...matches].sort((a, b) => (b.row.depth ?? 0) - (a.row.depth ?? 0))[0] ?? null
+  const sorted = [...matches].sort((a, b) => (b.row.depth ?? 0) - (a.row.depth ?? 0))
+  const [best, runnerUp] = sorted
+  if (!best) {
+    return null
+  }
+  if (rejectDepthTies && runnerUp && (runnerUp.row.depth ?? 0) === (best.row.depth ?? 0)) {
+    return null
+  }
+  return best
 }
 
 export function selectVerificationRow<T extends { pid: number; command: string; depth?: number }>(
@@ -151,7 +187,7 @@ export async function selectVerificationRowWithArgv<
       matches.push({ agent, row })
     }
   }
-  return selectUniqueVerificationMatch(matches)
+  return selectUniqueVerificationMatch(matches, true)
 }
 
 export type PosixForegroundSelection = {

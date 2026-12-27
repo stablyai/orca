@@ -281,6 +281,65 @@ describe('WSL guest foreground Step Code identity', () => {
       )
     ).toMatchObject({ pid: 500, tty: 1, pgid: 500, tpgid: 500 })
 
+    const toolShell = tableRow({
+      pid: 501,
+      ppid: 500,
+      pgid: 500,
+      tpgid: 500,
+      start: '901',
+      comm: 'sh',
+      exe: '/bin/sh',
+      commandTokens: ['sh', '-c', 'step']
+    })
+    const descendantStep = tableRow({
+      pid: 502,
+      ppid: 501,
+      pgid: 500,
+      tpgid: 500,
+      start: '902',
+      comm: 'step',
+      exe: '/home/u/.stepcode/bin/step',
+      commandTokens: ['/home/u/.stepcode/bin/step']
+    })
+    const wrapperRoot = tableRow({
+      pid: 500,
+      ppid: 1,
+      pgid: 500,
+      tpgid: 500,
+      start: '900',
+      comm: 'timeout',
+      exe: '/usr/bin/timeout',
+      commandTokens: ['timeout', '1h', 'step']
+    })
+    expect(
+      selectWslForegroundAgentCandidate(
+        parseWslForegroundProcessRows(tableOutput([wrapperRoot, toolShell, descendantStep]))!,
+        'pane:root'
+      )
+    ).toBeNull()
+    expect(
+      selectWslForegroundAgentCandidate(
+        parseWslForegroundProcessRows(tableOutput([rootRow, toolShell, descendantStep]))!,
+        'pane:root'
+      )
+    ).toBeNull()
+    const detachedRoot = tableRow({
+      pid: 500,
+      ppid: 1,
+      pgid: 500,
+      tpgid: 600,
+      start: '900',
+      comm: 'timeout',
+      exe: '/usr/bin/timeout',
+      commandTokens: ['timeout']
+    })
+    expect(
+      selectWslForegroundAgentCandidate(
+        parseWslForegroundProcessRows(tableOutput([detachedRoot, toolShell, descendantStep]))!,
+        'pane:root'
+      )
+    ).toBeNull()
+
     for (const invalidRoot of [
       tableRow({
         pid: 500,
@@ -414,7 +473,14 @@ describe('WSL guest foreground Step Code identity', () => {
       comm: 'node',
       exe: '/usr/bin/node',
       cwd: '/home/u/app',
-      commandTokens: ['node', '--env-file', 'step.env', './step.mjs', '--', 'prompt\nwith\ttab']
+      commandTokens: [
+        'node',
+        '--env-file',
+        'step.env',
+        'front/current/../step.mjs',
+        '--',
+        'prompt\nwith\ttab'
+      ]
     })
     const rows = parseWslForegroundProcessRows(tableOutput([wrapperShell, wrapperRow]))
     expect(rows).not.toBeNull()
@@ -427,7 +493,7 @@ describe('WSL guest foreground Step Code identity', () => {
       tpgid: 300,
       executablePath: '/usr/bin/node',
       cwd: '/home/u/app',
-      commandTokens: ['node', '--env-file', 'step.env', './step.mjs']
+      commandTokens: ['node', '--env-file', 'step.env', 'front/current/../step.mjs']
     })
 
     vi.mocked(runWslProcess)
@@ -438,7 +504,7 @@ describe('WSL guest foreground Step Code identity', () => {
     )
 
     const script = vi.mocked(runWslProcess).mock.calls[1]?.[0]?.script ?? ''
-    expect(script).toContain("_orca_static_script='./step.mjs'")
+    expect(script).toContain("_orca_static_script='/home/u/app/front/step.mjs'")
     expect(script).toContain("_orca_verify_cwd='/home/u/app'")
     expect(script).toContain('if [ ! -f "$_orca_static_env" ]; then exit 1; fi')
     expect(script).not.toContain('prompt')

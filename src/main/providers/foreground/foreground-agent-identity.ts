@@ -24,6 +24,7 @@ import {
   selectVerificationRow,
   selectVerificationRowWithArgv,
   samePosixSelection,
+  withProcessDepths,
   type ForegroundIdentityCandidate
 } from './foreground-agent-identity-selection'
 import {
@@ -88,7 +89,7 @@ async function resolveVerifiedTtyGroupForegroundAgentProofCore(
   deps: ForegroundIdentityVerificationDeps,
   platform: NodeJS.Platform
 ): Promise<VerifiedForegroundProcessProof | null> {
-  const foreground = rows.filter(
+  const foreground = withProcessDepths(rows).filter(
     (row) => row.pgid === foregroundPgid && isLiveProcessState(row.stat)
   )
   if (

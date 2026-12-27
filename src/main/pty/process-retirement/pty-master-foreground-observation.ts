@@ -7,6 +7,7 @@ import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-stat
 import { selectForegroundProcessCandidate } from '../../../shared/agent-status/process/foreground-process-selection'
 import { resolveOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
 import { resolveVerifiedTtyGroupForegroundAgentProof } from '../../providers/foreground/foreground-agent-identity'
+import { withProcessDepths } from '../../providers/foreground/foreground-agent-identity-selection'
 import {
   unreadableArgvName,
   type ProcessTableRow
@@ -70,21 +71,7 @@ export function resolvePtyForegroundMembers(
   ) {
     return { verdict: 'unverifiable', reason: 'foreground_argv_unreadable' }
   }
-  const candidates = rows.map((row) => {
-    let depth = 0
-    let parent = row.ppid
-    const seen = new Set([row.pid])
-    while (!seen.has(parent)) {
-      seen.add(parent)
-      const ancestor = rows.find((r) => r.pid === parent)
-      if (!ancestor) {
-        break
-      }
-      depth++
-      parent = ancestor.ppid
-    }
-    return { ...row, depth }
-  })
+  const candidates = withProcessDepths(rows)
   const foreground = candidates.filter((row) => row.pgid === group && !/[TZ]/.test(row.stat))
   const selected = selectForegroundProcessCandidate(foreground, candidates)
   const name = (row: ProcessTableRow): string =>
