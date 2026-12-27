@@ -72,7 +72,7 @@ export async function resolveExecutionHostCapability(
   })
   args.runtime
     .getOrchestrationDb()
-    .updateFederatedDispatchRuntimeEpoch(args.dispatchId, resolved.runtimeEpoch)
+    .federatedDispatches.updateFederatedDispatchRuntimeEpoch(args.dispatchId, resolved.runtimeEpoch)
   return resolved
 }
 
@@ -116,7 +116,9 @@ export async function releaseFederatedWorker(
   }
 ): Promise<WorkerReleaseReceipt & { remoteOutput?: unknown }> {
   const cache = getOrchestrationPeerCapabilityCache(args.runtime)
-  const homeWorker = args.runtime.getOrchestrationDb().getWorkerDispatch(args.dispatchId)
+  const homeWorker = args.runtime
+    .getOrchestrationDb()
+    .workerDispatches.getWorkerDispatch(args.dispatchId)
   const homeSettledState =
     homeWorker?.state === 'abandoned' || homeWorker?.state === 'stopped'
       ? homeWorker.state
@@ -224,11 +226,11 @@ export function applyConfirmedFederatedReleaseHomeProjection(
 ): void {
   db.db.exec('SAVEPOINT federated_release_home_projection')
   try {
-    const worker = db.getWorkerDispatch(dispatchId)
+    const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
     if (worker && (worker.agent_terminal_handle !== null || worker.stage !== 'released')) {
       // Keep the worker lifecycle state (ready/succeeded/failed) intact; release
       // is terminal cleanup, not a worker outcome.
-      db.transitionLifecycle({
+      db.lifecycle.transitionLifecycle({
         entity: 'worker',
         id: dispatchId,
         from: worker.state,

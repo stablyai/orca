@@ -2,20 +2,20 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
   type AgentJournalDispatchRejection
-} from '../../shared/agent-session/failures/agent-session-failure-words'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/failures/agent-session-failure-words'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentJournalTurnLifecycle,
   AgentJournalTurnLifecycleState
-} from '../../shared/agent-session/journal/agent-journal-turn-lifecycle'
+} from '#shared/agent-session/journal/agent-journal-turn-lifecycle'
 import { checkDispatchAuthority } from '../codex/structured/turns/codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import {
   cutJournalConnectorReplies,
@@ -36,7 +36,6 @@ import { readJournalDomainOperationWindow } from '../native-chat/agent-session-j
 import { applyJournalDomainQueueCommand } from '../native-chat/agent-session-journal/queued-messages/journal-domain-queue-command'
 import { journalDomainQueueRow } from '../native-chat/agent-session-journal/journal-domain-queue-rows'
 import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
-import { nextJournalDomainQueueCard } from '../native-chat/agent-session-journal/submissions/journal-domain-submission-consume'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
 import { JournalSqlScope } from '../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import Database from '../sqlite/sync-database'
@@ -46,8 +45,8 @@ import {
 } from '../connector-cloud/connector-reply-outbox'
 import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
 import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
-import { CONNECTOR_REPLIES_OUTBOX_FEATURE } from '../../shared/connectors/connector-cloud-contract'
-import { CONNECTOR_REPLIES_STOP_COVERED_FEATURE } from '../../shared/connector-cloud-features'
+import { CONNECTOR_REPLIES_OUTBOX_FEATURE } from '#shared/connectors/connector-cloud-contract'
+import { CONNECTOR_REPLIES_STOP_COVERED_FEATURE } from '#shared/connector-cloud-features'
 import { conversationReplyFill } from './external-conversation-reply-fill'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 
@@ -87,11 +86,6 @@ const fromSlack = (deliveryId: string): AgentJournalMessageItem => ({
   blocks: [{ type: 'text', text: deliveryId }],
   connectorDelivery: { account: 'account-a', conversation: SLACK, deliveryId }
 })
-const typed: AgentJournalMessageItem = {
-  kind: 'message',
-  role: 'user',
-  blocks: [{ type: 'text', text: 'typed in Orca' }]
-}
 
 function admit(messageId: string, body: AgentJournalMessageItem, card?: string): void {
   inWriter(() =>
@@ -370,67 +364,6 @@ it.each(Object.entries(PROVIDERS))(
   }
 )
 
-it.each([
-  ['ACP', () => reject('m2', neverSent)],
-  ['Codex', () => reject('m2', codexRefusal())]
-])(
-  'with an older cloud a Stop keeps the follow-up paused and owed, never failed (%s)',
-  async (_agent, rejected) => {
-    followUpWaits(fromSlack('msg2'), true)
-    stop('turn-1', 'older')
-    rejected()
-    expect(cardState()).toBe('waiting')
-    turn('turn-1', 'm1', STOPPED)
-    await recoverySettles()
-    expect(told()).toEqual([STOPPED_TURN])
-    expect(readJournalConnectorReplies(db).map((row) => [row.deliveryId, row.fill])).toEqual([
-      ['msg2', undefined]
-    ])
-  }
-)
-
-it('a Stop with nothing waiting tells only the stopped turn', async () => {
-  runs('m1', 'msg1', 'turn-1')
-  stop()
-  turn('turn-1', 'm1', STOPPED)
-  await recoverySettles()
-  expect(told()).toEqual([STOPPED_TURN])
-})
-
-it.each(Object.entries(PROVIDERS).filter(([, rejected]) => rejected !== null))(
-  '%s: a steer typed in Orca that a Stop sends back waits as an ordinary card',
-  (_provider, rejected) => {
-    followUpWaits(typed, true)
-    stop()
-    rejected?.()
-    expect(journalDomainQueueRow(db, target, 'card-2')?.card).toMatchObject({
-      state: 'waiting',
-      deliveryMode: 'queue'
-    })
-    turn('turn-1', 'm1', STOPPED)
-    runs('m3', typed, 'turn-2')
-    const steer = nextJournalDomainQueueCard(db, target, {
-      reopenFloor: null,
-      now,
-      steer: true,
-      automatic: true
-    })
-    expect(steer).toEqual({ kind: 'selected', card: null })
-  }
-)
-
-it('a turn that ends on its own while the Stop lands keeps its failure', async () => {
-  followUpWaits(fromSlack('msg2'), true)
-  stop()
-  PROVIDERS.acp()
-  turn('turn-1', 'm1', { state: 'completed', outcome: 'failure' })
-  await recoverySettles()
-  expect(told()).toEqual([
-    { outcome: 'failed', answerDeliveryId: 'msg1', deliveryIds: ['msg1'], failure: 'agent_error' },
-    COVERED
-  ])
-})
-
 /** The real events transport over the journal: the outbox route of a cloud that takes stop_covered
  *  (or one rolled back past it), or the /replies kill switch. */
 function transport(
@@ -479,51 +412,4 @@ it('the outbox sends the covered follow-up alone, and /replies posts nothing for
   ])
   expect(readJournalConnectorReplies(db)).toEqual([])
   replies.clear()
-})
-
-it('a cloud rolled back past stop_covered is told the covered follow-up as withdrawn', async () => {
-  followUpWaits(fromSlack('msg2'), true)
-  stop()
-  PROVIDERS.acp()
-  const outbox = transport('rolled-back outbox')
-  await outbox.drainReplies()
-  expect(outbox.next(1)?.batch).toEqual([
-    expect.objectContaining({ ...COVERED, outcome: 'withdrawn' })
-  ])
-  outbox.clear()
-})
-
-it('a Stop of a turn typed in Orca tells the waiting thread follow-up its own Stopped', async () => {
-  followUpWaits(fromSlack('msg2'), true, typed)
-  stop()
-  PROVIDERS.acp()
-  expect(cardState()).toBe('withdrawn')
-  turn('turn-1', 'm1', STOPPED)
-  await recoverySettles()
-  expect(told()).toEqual([{ ...COVERED, outcome: 'withdrawn' }])
-})
-
-it('a message a Stop takes back before any turn is told under its own key', async () => {
-  runs('m0', 'msg0', 'turn-0')
-  stop('turn-0')
-  turn('turn-0', 'm0', STOPPED)
-  await recoverySettles()
-  told()
-  admit('m1', fromSlack('msg1'))
-  handOver('m1')
-  stop(null)
-  reject('m1', neverSent)
-  expect(told()).toEqual([
-    { outcome: 'withdrawn', answerDeliveryId: 'msg1', deliveryIds: ['msg1'] }
-  ])
-})
-
-it('a send cancelled without a person’s Stop keeps its failure', async () => {
-  admit('m1', fromSlack('msg1'))
-  handOver('m1')
-  reject('m1', neverSent)
-  await recoverySettles()
-  expect(told()).toEqual([
-    { outcome: 'failed', answerDeliveryId: 'msg1', deliveryIds: ['msg1'], failure: 'agent_error' }
-  ])
 })

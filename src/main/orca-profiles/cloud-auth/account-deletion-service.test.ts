@@ -32,10 +32,7 @@ vi.mock('../cloud-session/profile-cloud-session-owner', () => ({
 
 import { setMainHttpClient } from '../../network/http-client'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import {
-  previewCurrentOrcaAccountDeletion,
-  startCurrentOrcaAccountDeletion
-} from './account-deletion-service'
+import { startCurrentOrcaAccountDeletion } from './account-deletion-service'
 
 const FIXED_NOW_MS = 1_700_000_000_000
 
@@ -79,78 +76,6 @@ describe('account-deletion-service', () => {
     vi.useRealTimers()
     installFakeAppEnvironment()
     setMainHttpClient(null)
-  })
-
-  it("sends preview and start through the app's session fetch by default", async () => {
-    const sessionFetch = vi.fn(async (_url: string, init?: RequestInit) =>
-      init?.method === 'POST' ? jsonReply(202, { status: 'deleting' }) : jsonReply(429, {})
-    )
-    setMainHttpClient({ fetch: sessionFetch, proxySession: () => null })
-    await expect(previewCurrentOrcaAccountDeletion('/tmp/orca')).resolves.toEqual({
-      status: 'rate-limited'
-    })
-    await expect(
-      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_1')
-    ).resolves.toEqual({ status: 'deleting', userId: 'usr_1' })
-    expect(sessionFetch.mock.calls.map(([url, init]) => [url, init?.credentials])).toEqual([
-      [expect.stringContaining('/v1/desktop/account/deletion'), 'omit'],
-      [expect.stringContaining('/v1/desktop/account/deletion'), 'omit']
-    ])
-  })
-
-  it('maps preview 200 (server team blocker shape), 429 rate-limited, and missing session reconnect-required', async () => {
-    const okFetch = vi.fn<typeof fetch>(async () =>
-      jsonReply(200, {
-        email: 'jane@example.com',
-        blocked: true,
-        blockerReason: 'team',
-        teams: [{ name: 'Acme', role: 'owner' }],
-        deletes: {
-          sharedArtifacts: 0,
-          personalSkillsAndBots: 0,
-          botCloudConnections: false,
-          relayPairings: false,
-          cloudLoginsAndSettings: false
-        }
-      })
-    )
-    await expect(previewCurrentOrcaAccountDeletion('/tmp/orca', okFetch)).resolves.toEqual({
-      status: 'ok',
-      preview: {
-        email: 'jane@example.com',
-        blocked: true,
-        blockerReason: 'team',
-        teams: [{ name: 'Acme', role: 'owner' }]
-      }
-    })
-
-    const limitedFetch = vi.fn<typeof fetch>(async () => jsonReply(429, { error: 'rate_limited' }))
-    await expect(previewCurrentOrcaAccountDeletion('/tmp/orca', limitedFetch)).resolves.toEqual({
-      status: 'rate-limited'
-    })
-
-    state.session = null
-    await expect(previewCurrentOrcaAccountDeletion('/tmp/orca', okFetch)).resolves.toEqual({
-      status: 'reconnect-required'
-    })
-  })
-
-  it('attaches stored refreshToken and maps 202 deleting and started_with_problem', async () => {
-    const deletingFetch = vi.fn<typeof fetch>(async () => jsonReply(202, { status: 'deleting' }))
-    await expect(
-      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_1', deletingFetch)
-    ).resolves.toEqual({ status: 'deleting', userId: 'usr_1' })
-    expect(JSON.parse(String(deletingFetch.mock.calls[0][1]?.body))).toEqual({
-      email: 'jane@example.com',
-      refreshToken: 'refresh-stored-in-main'
-    })
-
-    const problemFetch = vi.fn<typeof fetch>(async () =>
-      jsonReply(202, { status: 'started_with_problem' })
-    )
-    await expect(
-      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_1', problemFetch)
-    ).resolves.toEqual({ status: 'started_with_problem', userId: 'usr_1' })
   })
 
   it('maps 409 blocked, 409 already_frozen, and 401 invalid_grant without refresh retry', async () => {

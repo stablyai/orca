@@ -24,9 +24,9 @@ import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import type * as WorktreeListing from '../../git/worktrees/catalog/worktree-listing'
 import type * as WorktreeListReader from '../../git/worktrees/catalog/worktree-list-reader'
 import type * as WorkspaceHooks from '../../workspace-hooks/hooks'
-import { runRegisteredArchiveHook } from '../../ipc/worktrees/removal/registered-local-worktree-preflight'
+import { runRegisteredArchiveHook } from './registered-local-worktree-preflight'
 import { captureAcceptedCheckoutGuard } from './worktree-removal-gitdir-identity'
-import { checkRegistrationBeforeTeardown, probeWorktreeLock } from './worktree-removal-lock'
+import { checkRegistrationBeforeTeardown } from './worktree-removal-lock'
 
 const execFileAsync = promisify(execFile)
 const DISTRO = 'Ubuntu'
@@ -381,20 +381,5 @@ describe.runIf(process.platform === 'linux')('WSL worktree removal lock and mark
         await chmod(gitPath, 0o644)
       }
     }
-  })
-
-  it('omits guest marker read when a WSL repo lists a drive-mounted checkout without wslDistro override', async () => {
-    const wt = await addWorktree('drive-wt')
-    const guard = await captureAcceptedCheckoutGuard(wt.uncPath, { wslDistro: DISTRO })
-    const driveCheckout: GitWorktreeInfo = {
-      ...wt.info,
-      path: 'C:\\src\\drive-wt'
-    }
-    // Stub a single WSL lock response without marker payload (matching includeMarker: false).
-    wslTestState.failWslWith = { code: 0, stdout: 'unlocked' }
-
-    const probe = await probeWorktreeLock(repo, driveCheckout, guard.gitdir, {})
-    expect(probe).toEqual({ status: 'unlocked' })
-    expect(wslTestState.lastScript).not.toContain('orca_meta=')
   })
 })

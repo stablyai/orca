@@ -4,8 +4,8 @@ import { runProcess, spawnProcess } from '@orca/process-host'
 import {
   mapWithConcurrency,
   mapWithConcurrencyUntilFailure
-} from '../../../../shared/concurrency/map-with-concurrency'
-import { SearchSubprocessLineAccumulator } from '../../../../shared/process-streams/search-subprocess-lines'
+} from '#shared/concurrency/map-with-concurrency'
+import { SearchSubprocessLineAccumulator } from '#shared/process-streams/search-subprocess-lines'
 import { resolveDaemonUnixSocketPath } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import {
   getDaemonPidPath,

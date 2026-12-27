@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { posix as pathPosix } from 'node:path'
 import { wslCodexRuntimeHomeForGuestHome } from '../../pty/shell-startup/codex-home-wsl-env'
 import { WSL_SESSION_BRIDGE_TIMEOUT_MS } from '../../codex/history/bridges/wsl-codex-session-bridge-script'
+import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec-gate'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import {
   describeDrainStepFailure,
@@ -25,8 +26,8 @@ import {
   noteLegacyWslAuthDrainOutcome,
   type LegacyWslAuthDrainOutcome
 } from './legacy-wsl-auth-drain-outcomes'
-
-const DRAIN_MARKER_NAME = 'direct-home-auth-drain-v1.json'
+import { DRAIN_MARKER_NAME } from './legacy-wsl-auth-drain-marker'
+import { dropLegacyWslAuthProof } from './legacy-wsl-auth-free-distros'
 
 export type LegacyWslRuntimeAuthDestination = {
   authContents: string
@@ -97,6 +98,9 @@ export function startLegacyWslRuntimeAuthDrain(
       }
     },
     (error: unknown) => {
+      if (!(error instanceof LegacyWslAuthInspectUnavailableError)) {
+        void dropLegacyWslAuthProof(options.distro, 'unknown')
+      }
       noteLegacyWslAuthDrainOutcome(
         key,
         error instanceof LegacyWslAuthInspectUnavailableError ? 'deferred' : 'failed'
@@ -166,6 +170,7 @@ export async function drainLegacyWslRuntimeAuth(
     )
   }
   assertSuccessfulDrainStep('inspect', inspection)
+  void dropLegacyWslAuthProof(options.distro, 'left')
 
   const payload = inspectPayload(inspection.stdout)
   const inspected = payload === null ? null : parseLegacyRuntimeInspection(payload)
@@ -173,6 +178,8 @@ export async function drainLegacyWslRuntimeAuth(
     note('deferred')
     return 'pending'
   }
+  // Resolving reads the distro's own sign-ins through `wsl.exe`.
+  await assertStillRunning(options.distro)
   const destination = await options.resolveDestination(inspected.authContents)
   if (!destination) {
     note('deferred')
@@ -189,6 +196,7 @@ export async function drainLegacyWslRuntimeAuth(
   ].join('\0')
   const bridgeAllSessions =
     deleteSource || pendingSessionBridgeRouteByDistro.get(distroKey) !== sessionBridgeRoute
+  await assertStillRunning(options.distro)
   const result = await runWslProcess({
     distro: options.distro,
     loginPath: 'none',
@@ -223,10 +231,18 @@ export async function drainLegacyWslRuntimeAuth(
   return deleteSource ? 'complete' : 'pending'
 }
 
+/** The user may stop the distro between two steps; the next `wsl.exe` would start it again. */
+async function assertStillRunning(distro: string): Promise<void> {
+  if (await blockedWslDistroForExec(distro, { fresh: true })) {
+    throw new LegacyWslAuthInspectUnavailableError(`${distro} stopped before the drain finished`)
+  }
+}
+
 async function recoverAfterFailedApply(
   distro: string,
   paths: ReturnType<typeof resolveLegacyRuntimePaths>
 ): Promise<'complete' | 'pending'> {
+  await assertStillRunning(distro)
   const recovery = await runWslProcess({
     distro,
     loginPath: 'none',
@@ -268,6 +284,7 @@ async function finalizeAbsentLegacyAuth(
   distro: string,
   paths: ReturnType<typeof resolveLegacyRuntimePaths>
 ): Promise<'complete' | 'pending'> {
+  await assertStillRunning(distro)
   const result = await runWslProcess({
     distro,
     loginPath: 'none',

@@ -20,14 +20,14 @@ import {
   BotGroupStop,
   BotGroupTurnRows,
   BotGroupUpdate
-} from '../bots/bot-group'
-import { BotOfferAnswerParams } from '../bots/bot-offer-answers'
+} from '../bots/groups/bot-group'
+import { BotOfferAnswerParams } from '../bots/requests/bot-offer-answers'
 import {
   BotShareProvisionPhoneParams,
   BotShareRevokePhoneParams,
   SharedBotsPhoneAnswerParams,
   SharedBotsPhoneProvisionParams
-} from '../bots/bot-share-phone'
+} from '../bots/sharing/bot-share-phone'
 import {
   BrowserClientFileChannelAbortParams,
   BrowserClientFileChannelBeginParams,
@@ -174,6 +174,7 @@ import {
   AutomationCreate,
   AutomationId,
   AutomationList,
+  AutomationRerun,
   AutomationRunNow,
   AutomationRunRef,
   AutomationRuns,
@@ -234,6 +235,9 @@ import {
   BotSlackSetUp,
   BotSlackSetUpForAccount,
   BotSlackTeam,
+  BotTeamsBot,
+  BotTeamsCompany,
+  BotTeamsSetUp,
   BotTelegramConnectToken,
   BotTelegramDisconnect,
   BotTelegramId,
@@ -247,6 +251,7 @@ import {
 } from './bots-connector-setup-params'
 import { BotImportDoneCard, BotImportPlanCard, BotImportSources } from './bots-import-params'
 import {
+  BotItemChatOpenTarget,
   BotItemsAdd,
   BotItemsCancel,
   BotItemsComment,
@@ -505,6 +510,7 @@ import {
   PermissionsParams,
   ReadCaptureParams,
   RotateParams,
+  ScreenshotParams,
   ShutdownParams,
   TapParams,
   TypeParams
@@ -657,7 +663,8 @@ import {
   ContactsFindParams,
   GmailAttachmentParams,
   GmailReadParams,
-  GmailSearchParams
+  GmailSearchParams,
+  GoogleDownloadPartParams
 } from './google-read-params'
 import {
   GoogleSetupAnswer,
@@ -673,8 +680,8 @@ import {
   CalendarSuggestTimeParams,
   CalendarUpdateParams,
   GmailDraftParams,
-  GmailModifyParams,
-  GmailSendParams
+  GmailDraftRefParams,
+  GmailModifyParams
 } from './google-write-params'
 import {
   AgentCliAutoPlanParams,
@@ -700,10 +707,12 @@ import {
 import {
   OrcadMigrationCatalogParams,
   OrcadMigrationCatalogReferenceParams,
-  OrcadMigrationCommitCatalogParams
+  OrcadMigrationCommitCatalogParams,
+  OrcadMigrationStayedTabsParams
 } from './host-management/orcad-migration-params'
 import { RecipeVmWakeParams } from './host-management/recipe-vm-wake-params'
 import { ClientCapabilitiesUpdate } from './host-management/runtime-client-capabilities-params'
+import { ServerUnsavedFilesParams } from './host-management/server-unsaved-files-params'
 import { StatusGetParams } from './host-management/status-params'
 import { WslHostReconnectParams } from './host-management/wsl-host-reconnect-params'
 import { JiraFavouriteFilterParams } from './jira/jira-favourite-filter-params'
@@ -1025,6 +1034,7 @@ import {
   GitRebaseFromBase,
   GitRemoteCommitUrl,
   GitRemoteFileUrl,
+  GitRetryStaleBase,
   GitSwitchBranch,
   GitTargetedRemote,
   GitUpstreamStatusParams
@@ -1143,7 +1153,8 @@ import {
   SubscribeTurnCompletionsParams,
   ThreadGoalParams,
   ToolCallerParams,
-  UnsubscribeParams
+  UnsubscribeParams,
+  WorkflowAgentTranscriptParams
 } from './structured-agent-session/structured-agent-session-params'
 import { RespondToQuestionParams } from './structured-agent-session/structured-agent-session-question-params'
 import {
@@ -1475,6 +1486,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.threadGoal': ThreadGoalParams,
   'agentSession.toolCaller': ToolCallerParams,
   'agentSession.unsubscribe': UnsubscribeParams,
+  'agentSession.workflowAgentTranscript': WorkflowAgentTranscriptParams,
   'agentSessionAttachment.read': AttachmentReadParams,
   'agentSessionAttachment.readTextChunk': AttachmentTextReadParams,
   'agentSessionAttachment.uploadAbort': AttachmentUploadIdParams,
@@ -1506,7 +1518,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'automation.create': AutomationCreate,
   'automation.delete': AutomationId,
   'automation.list': AutomationList,
-  'automation.rerun': AutomationRunRef,
+  'automation.rerun': AutomationRerun,
   'automation.runNow': AutomationRunNow,
   'automation.runs': AutomationRuns,
   'automation.show': AutomationId,
@@ -1600,6 +1612,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.import.sources': BotImportSources,
   'bots.items.add': BotItemsAdd,
   'bots.items.cancel': BotItemsCancel,
+  'bots.items.chatOpenTarget': BotItemChatOpenTarget,
   'bots.items.comment': BotItemsComment,
   'bots.items.done': BotItemsDone,
   'bots.items.link': BotItemsLink,
@@ -1675,6 +1688,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesRemove,
+  'bots.teams.disconnect': BotTeamsCompany,
+  'bots.teams.setUp': BotTeamsSetUp,
+  'bots.teams.state': BotTeamsBot,
   'bots.telegram.cancelPairing': BotTelegramPairingId,
   'bots.telegram.checkPrivacy': BotTelegramId,
   'bots.telegram.claimState': BotTelegramId,
@@ -1911,7 +1927,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.readCapture': ReadCaptureParams,
   'emulator.repairInput': EmulatorRepairInputParams,
   'emulator.rotate': RotateParams,
-  'emulator.screenshot': AxParams,
+  'emulator.screenshot': ScreenshotParams,
   'emulator.shutdown': ShutdownParams,
   'emulator.syncKeyboardLayout': ListParams,
   'emulator.tap': TapParams,
@@ -2010,6 +2026,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.remoteCommitUrl': GitRemoteCommitUrl,
   'git.remoteFileUrl': GitRemoteFileUrl,
   'git.resolveConflict': GitResolveConflict,
+  'git.retryStaleBase': GitRetryStaleBase,
   'git.revert': GitCommitAction,
   'git.sequencerAbort': GitSequencer,
   'git.sequencerContinue': GitSequencer,
@@ -2139,7 +2156,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'google.gmail.modify': GmailModifyParams,
   'google.gmail.read': GmailReadParams,
   'google.gmail.search': GmailSearchParams,
-  'google.gmail.send': GmailSendParams,
+  'google.gmail.send': GmailDraftRefParams,
+  'google.gmail.trashDraft': GmailDraftRefParams,
+  'google.readDownload': GoogleDownloadPartParams,
   'google.sheets.append': SheetsAppendParams,
   'google.sheets.create': SheetsCreateParams,
   'google.sheets.read': SheetsReadParams,
@@ -2313,6 +2332,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orcad.migration.abortCatalogByReference': OrcadMigrationCatalogReferenceParams,
   'orcad.migration.catalogState': OrcadMigrationCatalogParams,
   'orcad.migration.commitCatalog': OrcadMigrationCommitCatalogParams,
+  'orcad.migration.importStayedTabs': OrcadMigrationStayedTabsParams,
   'orcad.migration.stageBlobChunk': OrcadMigrationBlobChunkRequestSchema,
   'orcad.migration.stageCatalog': OrcadMigrationCatalogParams,
   'orcad.migration.stageSnapshotChunk': OrcadMigrationSnapshotChunkRequestSchema,
@@ -2492,6 +2512,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'runtime.clientEvents.subscribe': ClientEventsSubscribeParams,
   'runtime.clientEvents.unsubscribe': ClientEventsUnsubscribeParams,
   'runtimeEnvironment.reconnectWslHost': WslHostReconnectParams,
+  'runtimeEnvironment.unsavedFiles': ServerUnsavedFilesParams,
   'runtimeEnvironment.wakeRecipeVm': RecipeVmWakeParams,
   'session.readTerminalScrollback': SessionReadTerminalScrollbackParams,
   'session.tabs.activate': BotLinkActivateTab,

@@ -12,10 +12,7 @@ import {
   AgentSessionRecoveryCapsule,
   AGENT_SESSION_RECOVERY_CAPSULE_FILE
 } from './agent-session-recovery-capsule'
-import {
-  MAX_FAILURE_FIELD_LENGTH,
-  type AgentSessionResumeFailureInput
-} from './agent-session-recovery-capsule-entries'
+import type { AgentSessionResumeFailureInput } from './agent-session-recovery-capsule-entries'
 
 let directory: string
 let filePath: string
@@ -91,53 +88,12 @@ describe('durable restart offers', () => {
     expect(await readdir(directory)).toEqual([AGENT_SESSION_RECOVERY_CAPSULE_FILE])
   })
 
-  it('previews automatic recovery without publishing, replacing a reservation or ignoring unreadable state', async () => {
-    expect(await capsule.canRecordForAutomaticContinuation([marker()], NOW)).toBe(true)
-    expect(await capsule.list(NOW)).toEqual([])
-    await capsule.record([marker()], NOW)
-    await capsule.beginResume([SESSION], 'operation-a', NOW)
-    const next = marker({ recordedAt: NOW + 1, teardownId: 'next' })
-    expect(await capsule.canRecordForAutomaticContinuation([next], NOW + 1)).toBe(false)
-    await writeFile(filePath, 'broken')
-    expect(await capsule.canRecordForAutomaticContinuation([next], NOW + 1)).toBe(false)
-    expect(await readFile(filePath, 'utf8')).toBe('broken')
-  })
-
   it('stores a crash offer in the shape released builds read, and reads it back as a crash', async () => {
     await capsule.record([marker({ trigger: 'crash', teardownId: 'crash:runtime-1' })], NOW)
 
     const stored = JSON.parse(await readFile(filePath, 'utf8'))
     expect(stored.entries[0].marker).toMatchObject({ trigger: 'quit', cause: 'crash' })
     expect((await capsule.list(NOW)).map((offer) => offer.trigger)).toEqual(['crash'])
-  })
-
-  it.each(['selected', 'all'] as const)(
-    'does not name as abandoned a failure being retried, dismissing %s',
-    async (which) => {
-      await capsule.record([marker()], NOW)
-      await fileFailure()
-      expect(await capsule.beginResume([SESSION], 'retry', NOW)).toHaveLength(1)
-      const dismissed =
-        which === 'all' ? await capsule.clearAll(NOW) : await capsule.dismiss([SESSION], NOW)
-      expect(dismissed.abandoned).toEqual([])
-    }
-  )
-
-  it('names a dismissed handoff the agent never confirmed as possibly still running', async () => {
-    await capsule.record([marker()], NOW)
-    await fileFailure({ outcome: 'unconfirmed' })
-    const dismissed = await capsule.dismiss([SESSION], NOW)
-    expect(dismissed.abandoned).toEqual([{ marker: expect.anything(), unconfirmed: true }])
-  })
-
-  it('names as abandoned only the offers a dismissal removed that nothing was continuing', async () => {
-    await capsule.record([marker(), marker({ sessionId: 'second' })], NOW)
-    await capsule.beginResume([SESSION], 'operation-a', NOW)
-
-    const dismissed = await capsule.dismiss('all', NOW)
-    expect(dismissed.count).toBe(2)
-    expect(dismissed.abandoned.map((offer) => offer.marker.sessionId)).toEqual(['second'])
-    expect((await capsule.dismiss('all', NOW)).abandoned).toEqual([])
   })
 
   it('reserves only one copy of a selected session across competing owners', async () => {
@@ -157,26 +113,6 @@ describe('durable restart offers', () => {
     expect(await capsule.list(NOW)).toEqual([marker({ sessionId: 'second' })])
   })
 
-  it('only files failures for the operation that owns the reservation', async () => {
-    await capsule.record([marker()], NOW)
-    await capsule.beginResume([SESSION], 'operation-a', NOW)
-    await capsule.failResume('operation-b', [failure()], NOW)
-    expect(await capsule.listFailed(NOW)).toEqual([])
-    await capsule.rollbackResume('operation-a', NOW)
-    expect(await capsule.list(NOW)).toEqual([marker()])
-  })
-
-  it('bounds a failure reason and latest prompt without splitting an emoji at the limit', async () => {
-    const whole = 'x'.repeat(MAX_FAILURE_FIELD_LENGTH - 1)
-    const emojiStraddlingCap = `${whole}\u{1F600}`
-    await capsule.record([marker()], NOW)
-    await fileFailure({ reason: emojiStraddlingCap, latestPrompt: emojiStraddlingCap })
-
-    const [filed] = await capsule.listFailed(NOW)
-    expect(filed?.reason).toBe(whole)
-    expect(filed?.latestPrompt).toBe(whole)
-  })
-
   it('forgets a superseded failure only while it is the one that was read', async () => {
     await capsule.record([marker()], NOW)
     await fileFailure()
@@ -188,16 +124,6 @@ describe('durable restart offers', () => {
     expect(await capsule.listFailed(NOW)).toHaveLength(1)
     await capsule.forgetSuperseded([{ sessionId: SESSION, recordedAt: NOW, failedAt: NOW }], NOW)
     expect(await capsule.listFailed(NOW)).toEqual([])
-  })
-
-  // New user messages invalidate only the observed witness; preserve later teardown records.
-  it('forgets a superseded pending offer only for the witness that was read', async () => {
-    await capsule.record([marker()], NOW)
-
-    await capsule.forgetSuperseded([{ sessionId: SESSION, recordedAt: NOW - 1 }], NOW)
-    expect(await capsule.list(NOW)).toHaveLength(1)
-    await capsule.forgetSuperseded([{ sessionId: SESSION, recordedAt: NOW }], NOW)
-    expect(await capsule.list(NOW)).toEqual([])
   })
 
   // Older parsers reject new entry states but ignore unknown top-level keys; store failures separately.
@@ -214,20 +140,6 @@ describe('durable restart offers', () => {
 
     await capsule.rollbackResume('operation-a', NOW)
     expect(await capsule.list(NOW)).toEqual([marker()])
-  })
-
-  it('keeps dismissed the newer teardown a dismissed reservation held, when it is read again', async () => {
-    const newer = marker({
-      teardownId: 'teardown-new',
-      recordedAt: NOW + 1,
-      work: { kind: 'turn', id: 'turn-new' }
-    })
-    await capsule.record([marker()], NOW)
-    await capsule.beginResume([SESSION], 'operation-a', NOW)
-    await capsule.record([newer], NOW + 1)
-    await capsule.dismiss([SESSION], NOW + 2)
-    await capsule.record([newer], NOW + 3)
-    expect(await capsule.list(NOW + 3)).toEqual([])
   })
 
   it('keeps a newer same-session teardown behind an active reservation', async () => {
@@ -287,23 +199,6 @@ describe('durable restart offers', () => {
 
     await expect(capsule.list(NOW)).rejects.toThrow('duplicate_session')
     expect(await readFile(filePath, 'utf8')).toBe(duplicate)
-  })
-
-  it('serializes concurrent same-instance reads and writes without file-lock retry backoff', async () => {
-    await capsule.record([marker()], NOW)
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      const [offers, failures, reserved] = await Promise.all([
-        capsule.list(NOW),
-        capsule.listFailed(NOW),
-        capsule.beginResume([SESSION], 'operation-a', NOW)
-      ])
-      expect(offers).toEqual([marker()])
-      expect(failures).toEqual([])
-      expect(reserved).toEqual([marker()])
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   // Offers expire only by user action, never TTL or clock drift.

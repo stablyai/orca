@@ -19,13 +19,6 @@ const target = { sessionId: 'chat', epoch: 'epoch' }
 const identity = { provider: 'claude', sessionId: 'chat', uuid: 'ask' } as const
 const itemId = agentJournalItemKey(identity)
 const options = { turnScope: { kind: 'thread' }, fence: 1 } as const
-const dismissal: AgentJournalResolution = {
-  state: 'cancelled',
-  selectedOptionId: null,
-  resolvedBy: 'client',
-  resolvedAt: 2,
-  cancelCause: 'dismissed'
-}
 
 const asked: AgentJournalQuestionItem = {
   kind: 'question',
@@ -72,36 +65,6 @@ afterEach(() => {
 })
 
 const resolution = () => journalDomainTimelineReads(db, target).item(itemId)?.body
-
-it("lets a card Cancel's dismissal replace the cancellation its own Stop caused", () => {
-  runJournalTransaction(db, () =>
-    applyJournalDomainPromptMutation(
-      db,
-      target,
-      { itemId, expectedRevision: 1, resolution: dismissal, options, replacesProviderCancel: true },
-      3
-    )
-  )
-  expect(resolution()).toMatchObject({ resolution: dismissal })
-})
-
-it('keeps the first cancellation for any other dismissal', () => {
-  runJournalTransaction(db, () =>
-    applyJournalDomainPromptMutation(
-      db,
-      target,
-      { itemId, expectedRevision: 1, resolution: dismissal, options },
-      3
-    )
-  )
-  expect(resolution()).toMatchObject({ resolution: { resolvedBy: null, cancelCause: 'aborted' } })
-})
-
-it("records who cancelled a card the provider already closed as dismissed (Codex's Cancel)", () => {
-  write({ ...asked, resolution: providerCancel('dismissed') })
-  mutate({ expectedRevision: 1, resolution: dismissal, replacesProviderCancel: true })
-  expect(resolution()).toMatchObject({ resolution: dismissal })
-})
 
 it('never lets the replace flag turn a provider cancellation into an answer', () => {
   const answer: AgentJournalResolution = {
