@@ -27,10 +27,7 @@ import {
   readAgentSessionRecordStore,
   resolveLineageRunningSession
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import {
-  isLocalBotHomeDirectory,
-  lookupFolderWorkspace
-} from '../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
+import { isLocalBotHomeDirectory } from '../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import type { LookAroundRun } from '../automations/bot-background-run-history'
 import {
   isBotBackgroundRun,
@@ -138,8 +135,7 @@ function isDeletedBotOrphanChat(
   runtime: Partial<Pick<OrcaRuntimeService, 'requireStore' | 'lookAround'>>,
   liveBotWorkspaceIds: ReadonlySet<string>,
   record: OrphanCandidateRecord,
-  botsRoot?: string | null,
-  liveFolderIds?: ReadonlySet<string> | null
+  botsRoot?: string | null
 ): boolean {
   const { location } = record
   const parsed = parseWorkspaceKey(location.workspaceId)
@@ -156,10 +152,7 @@ function isDeletedBotOrphanChat(
   const store = readRuntimeStore(runtime)
   if (
     !store ||
-    (!store.getFolderWorkspace && !store.getFolderWorkspaces) ||
-    (liveFolderIds
-      ? liveFolderIds.has(parsed.folderWorkspaceId)
-      : lookupFolderWorkspace(store, parsed.folderWorkspaceId) !== undefined) ||
+    store.getFolderWorkspace(parsed.folderWorkspaceId) !== undefined ||
     (store.getBotsIncludingPending?.() ?? store.getBots?.() ?? []).some(
       (bot) => bot.folderWorkspaceId === parsed.folderWorkspaceId
     )
@@ -180,20 +173,9 @@ export function createDeletedBotOrphanSweeper(
   botsRoot?: string | null
 ) {
   const liveBotWorkspaceIds = new Set(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
-  let liveFolderIds: ReadonlySet<string> | null | undefined
-  const getLiveFolderIds = () => {
-    if (liveFolderIds === undefined) {
-      const store = readRuntimeStore(runtime)
-      liveFolderIds =
-        store && typeof store.getFolderWorkspace !== 'function' && store.getFolderWorkspaces
-          ? new Set(store.getFolderWorkspaces().map((entry) => entry.id))
-          : null
-    }
-    return liveFolderIds
-  }
   return {
     isCandidate: (record: OrphanCandidateRecord) =>
-      isDeletedBotOrphanChat(runtime, liveBotWorkspaceIds, record, botsRoot, getLiveFolderIds()),
+      isDeletedBotOrphanChat(runtime, liveBotWorkspaceIds, record, botsRoot),
     close: async (chatId: string): Promise<boolean> => {
       const host = getStructuredAgentSessionHost()
       const store = readAgentSessionRecordStore()

@@ -16,6 +16,7 @@ import {
 } from './worktree-catalog-worker-protocol'
 import { createWorktreeCatalogWorkerProcessor } from './worktree-catalog-worker-entry'
 import { setWorktreeCatalogWorkerSpawner } from './worktree-catalog-host-transport'
+import { withCatalogReads } from '../../../runtime/construction/test-context/catalog-reads-fixture'
 
 function isDetectedRequest(value: unknown): value is BuildDetectedGitWorktreesRequest {
   return (
@@ -128,7 +129,7 @@ function makeFakeStore(options: {
     }
     return next
   })
-  const partial = {
+  const partial = withCatalogReads({
     getSettings: () => options.settings ?? sampleSettings,
     getRepos: () => repos,
     getProjectHostSetups: () => [],
@@ -146,7 +147,7 @@ function makeFakeStore(options: {
           }
         }
       : {})
-  }
+  })
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture implements all Store methods exercised by buildDetectedGitWorktreesAsync
     store: partial as unknown as Store,

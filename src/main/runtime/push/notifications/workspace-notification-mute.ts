@@ -59,7 +59,7 @@ function cachedGitRow(
 ): GitWorktreeInfo | undefined {
   // A bare workspace id cannot select between registrations on different hosts.
   if (
-    deps.store.getRepoRegistrations?.(repo.id).length !== 1 ||
+    deps.store.getRepoRegistrations(repo.id).length !== 1 ||
     (hostId && hostId !== getRepoExecutionHostId(repo))
   ) {
     return undefined
@@ -98,10 +98,9 @@ export function isWorkspaceHiddenBySidebarFilters(
   const folderScope = parseWorkspaceKey(workspaceId)
   if (folderScope?.type === 'folder') {
     // Folder rows answer only the status and other-client switches, as in the sidebar.
-    const folders =
-      deps.store
-        .getFolderWorkspaces?.()
-        .filter((item) => item.id === folderScope.folderWorkspaceId) ?? []
+    const folders = deps.store
+      .getFolderWorkspaces()
+      .filter((item) => item.id === folderScope.folderWorkspaceId)
     return (
       folders.length > 0 &&
       folders.every(
@@ -112,7 +111,7 @@ export function isWorkspaceHiddenBySidebarFilters(
       )
     )
   }
-  const lineage = Object.values(deps.store.getAllWorktreeLineage?.() ?? {})
+  const lineage = Object.values(deps.store.getAllWorktreeLineage())
   type Row = { listed?: Worktree; meta?: ReturnType<RuntimeStore['getWorktreeMeta']> }
   // A push names no host, so same-id rows on other hosts count too: hidden only when every one is.
   const rowsFor = (id: string): Row[] => {
@@ -123,7 +122,7 @@ export function isWorkspaceHiddenBySidebarFilters(
       return listed.map((row) => ({ listed: row }))
     }
     // The legacy row stands for its first host only, so it cannot vouch for other hosts' rows.
-    const hosts = deps.store.getRepoRegistrations?.(getRepoIdFromWorktreeId(id)).length ?? 1
+    const hosts = deps.store.getRepoRegistrations(getRepoIdFromWorktreeId(id)).length
     return meta && hosts <= 1 ? [{ meta }] : []
   }
   const isRowHidden = (id: string, { listed, meta }: Row): boolean => {

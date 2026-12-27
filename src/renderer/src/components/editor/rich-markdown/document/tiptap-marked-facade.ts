@@ -17,7 +17,7 @@ import {
   type TokensList,
   marked
 } from 'marked'
-import { ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
+import { ORDERED_LIST_MARKER_PATTERN } from '../lists/rich-markdown-ordered-list-lines'
 import { decodeProseEntities } from '../schema/rich-markdown-prose-entities'
 import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
 
@@ -67,10 +67,26 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
   return token?.type === 'list' && Array.isArray(token.items)
 }
 
+// Tiptap splits mixed lists by reading `raw`, and takes a checkbox with no text on its line for a task.
+const BARE_CHECKBOX_BULLET = /^\s*[-+*]\s+(?=\[[ xX]\][\r\n])/
+
 // A paragraph ends at a blank line, or becomes a heading at an underline.
 const PARAGRAPH_END = /\n(?:[ \t]*\n| {0,3}(=+|-+) *(?:\n+|$))/
 
 type ParagraphEnd = { fromTail: number; headingFromTail?: number }
+
+const { gfm: gfmBlockRules } = Lexer.rules.block
+const LIST_INTERRUPTER = String.raw`(?:[*+-]|1[.)])[ \t]`
+const requireListText = (rule: RegExp): RegExp =>
+  new RegExp(rule.source.replace(LIST_INTERRUPTER, String.raw`${LIST_INTERRUPTER}+[^ \t\n]`))
+
+// CommonMark: a bullet with only spaces after it starts a list, but cannot interrupt a paragraph.
+const RICH_MARKDOWN_BLOCK_RULES = {
+  ...gfmBlockRules,
+  list: new RegExp(gfmBlockRules.list.source.replace(String.raw`[^\n]+?`, String.raw`[^\n]*?`)),
+  paragraph: requireListText(gfmBlockRules.paragraph),
+  blockquote: requireListText(gfmBlockRules.blockquote)
+}
 
 class RichMarkdownTokenizer extends Tokenizer {
   private paragraphEnd: ParagraphEnd | undefined
@@ -105,6 +121,9 @@ class RichMarkdownTokenizer extends Tokenizer {
   // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
   list(source: string): Tokens.List | undefined {
     const token = super.list(source)
+    for (const item of token?.items ?? []) {
+      item.raw = item.raw.replace(BARE_CHECKBOX_BULLET, '')
+    }
     if (token || !TIPTAP_LIST_ITEM.test(source)) {
       return token
     }
@@ -195,6 +214,10 @@ export function createTiptapMarkedFacade(): typeof marked {
         tokenizer: options?.tokenizer ?? registry.defaults.tokenizer ?? new RichMarkdownTokenizer(),
         extensions: registry.defaults.extensions
       })
+      const { tokenizer, gfm } = this.options
+      if (gfm && tokenizer) {
+        tokenizer.rules = { ...tokenizer.rules, block: RICH_MARKDOWN_BLOCK_RULES }
+      }
     }
   }
 
