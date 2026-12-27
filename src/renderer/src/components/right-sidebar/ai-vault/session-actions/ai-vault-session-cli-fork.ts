@@ -1,4 +1,4 @@
-import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { confirmNativeChatCliForkQueuedPrompts } from '@/components/tab-bar/session-actions/native-chat-cli-fork-queued'
 import { claimNativeChatCliFork } from '@/components/tab-bar/session-actions/native-chat-cli-fork-pending'
 import { translate } from '@/i18n/i18n'

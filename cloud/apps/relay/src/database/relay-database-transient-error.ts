@@ -1,5 +1,8 @@
 import { isPostgresPoolConnectFailure } from './postgres-pool-pressure.js'
-import { isPostgresReadTimeout, isRelayDatabaseLayerError } from './relay-database-rejection-fence.js'
+import {
+  isPostgresReadTimeout,
+  isRelayDatabaseLayerError
+} from './relay-database-rejection-fence.js'
 
 export function retryablePostgresTransactionError(error: unknown): boolean {
   const code = String((error as { code?: unknown }).code)

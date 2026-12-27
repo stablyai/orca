@@ -10,7 +10,8 @@ import {
   endLayoutFramePositions,
   layoutFramePositionKey,
   noteLayoutFrameEpoch,
-  noteLayoutFramePosition
+  noteLayoutFramePosition,
+  setLayoutFrameRedraw
 } from './layout-frame-position'
 import { subscribeRuntimeLayout, type RuntimeLayoutStreamStatus } from './runtime-layout-client'
 import { framesDrawWorkspace } from './workspace-layout-frame-drawn-workspaces'
@@ -49,9 +50,9 @@ export function openLayoutFrameStream(
   const key = source.positionKey ?? layoutFramePositionKey(source.target)
   const local = source.target.kind === 'local' && !source.subscribeParams?.environmentId
   let open = true
-  let resyncStream: ((reason?: string) => void) | undefined
-  const onStall = (reason?: string): void => {
-    resyncStream?.(reason)
+  let resyncStream: (() => void) | undefined
+  const onStall = (): void => {
+    resyncStream?.()
   }
   beginLayoutFramePositions(key, onStall)
   const stream = subscribeRuntimeLayout(
@@ -87,11 +88,12 @@ export function openLayoutFrameStream(
       )
   )
   resyncStream = stream.resync
-    ? (reason = 'layout stream stalled') => stream.resync?.(new Error(reason))
+    ? () => stream.resync?.(new Error('layout stream stalled'))
     : undefined
   if (!resyncStream) {
     clearLayoutFrameResync(key, onStall)
   }
+  setLayoutFrameRedraw(key, stream.redraw)
   return {
     close: () => {
       clearLayoutFrameResync(key, onStall)

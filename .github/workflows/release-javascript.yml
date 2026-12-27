@@ -134,7 +134,8 @@ jobs:
           page="$RUNNER_TEMP/release-mobile/orcad-mobile-web-bundle"
           maps="$RUNNER_TEMP/release-mobile/orcad-mobile-web-sourcemaps-$(git rev-parse HEAD)"
           verify_mobile_export() {
-            node - "$page" "$maps" <<'NODE'
+            # Bounded: Node hung after a failed assertion here and used up the job's timeout.
+            timeout -k 5 60 node - "$page" "$maps" <<'NODE'
           const assert = require('node:assert/strict')
           const { readdirSync } = require('node:fs')
           const { basename } = require('node:path')
@@ -144,9 +145,11 @@ jobs:
           assert.equal(page.desktopVersion, require('./package.json').version)
           assert.equal(index.desktopVersion, page.desktopVersion)
           assert.equal(index.buildId, page.buildId)
-          const maps = page.assets.filter(asset => asset.path.endsWith('.js')).map(asset => basename(asset.path) + '.map')
-          assert.deepEqual(index.maps, maps.sort())
-          assert.deepEqual(readdirSync(process.argv[3]).sort(), ['index.json', ...maps].sort())
+          const scripts = new Set(page.assets.map(asset => basename(asset.path)).filter(name => name.endsWith('.js')))
+          // Scripts with nothing to map, such as re-exports, have no map.
+          assert(index.maps.length > 0)
+          assert.deepEqual(index.maps.filter(map => !scripts.has(basename(map, '.map'))), [])
+          assert.deepEqual(readdirSync(process.argv[3]).sort(), ['index.json', ...index.maps].sort())
           NODE
           }
           if [[ '${{ steps.mobile-export.outcome }}' == success && -f "$page/manifest.json" && -f "$maps/index.json" ]] && verify_mobile_export; then

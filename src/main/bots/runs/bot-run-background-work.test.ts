@@ -1,12 +1,12 @@
 import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import { ClaudeChildWorkDecoder } from '../../claude/child-work/claude-child-work-decoder'
 import { drainClaudeChildWork } from '../../claude/child-work/claude-child-work-evidence'
 import { restateKeptClaudeBackgroundTasks } from '../../claude/relay/claude-kept-background-tasks'
 import { keptClaudeSubagentLaunches } from '../../claude/relay/claude-kept-turn'
 import { claudeTurnLifecycleIdentity } from '../../claude/structured/turns/claude-turn-lifecycle-item'
-import { watchBotTurnEnds, type BotTurnEnd } from '../bot-run-turn-watch'
+import { watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
 import {
   assistantText,
   bgToolUse,

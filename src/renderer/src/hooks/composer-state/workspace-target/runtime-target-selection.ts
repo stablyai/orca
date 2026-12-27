@@ -10,11 +10,12 @@ import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/fo
 import { parseExecutionHostId, getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getSelectedRepoSshGate } from '@/lib/workspace/creation/new-workspace-ssh-gate'
 import { selectRepoSshGateInput } from '@/lib/workspace/catalog/repo-ssh-connection'
-import { useFolderWorkspaceComposerPathStatus } from '@/components/sidebar/workspace-creation/folder/folder-workspace-composer-path-status'
+import { useFolderWorkspaceComposerPathStatus } from '@/lib/workspace/creation/folder/folder-workspace-composer-path-status'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
+import { resolveNewTabWindowsShell } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 // oxfmt-ignore
 import { resolveRepoExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
@@ -165,6 +166,20 @@ export function useComposerRuntimeTargetSelection(
 
   const sshStateByEnvironment = useAppStoreKey('sshStateByEnvironment')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
+  const selectedRepoProjectRuntime = useMemo(
+    () =>
+      getLocalRepoProjectExecutionRuntimeContext(
+        { activeRepoId, activeWorktreeId: null, projects, repos, settings, worktreesByRepo },
+        selectedRepo?.id,
+        CLIENT_PLATFORM
+      ),
+    [activeRepoId, projects, repos, selectedRepo?.id, settings, worktreesByRepo]
+  )
+  const selectedRepoTabWindowsShell = resolveNewTabWindowsShell(
+    settings?.terminalWindowsShell,
+    selectedRepo?.path,
+    selectedRepoProjectRuntime
+  )
   // Quote for the repo execution host’s OS, not the client’s (#22204).
   const selectedRepoAgentLaunchFact = useMemo((): ExecutionHostPlatformFact => {
     if (!selectedRepo) {
@@ -174,30 +189,14 @@ export function useComposerRuntimeTargetSelection(
       { sshConnectionStates, sshStateByEnvironment },
       runtimeStatusByEnvironmentId,
       selectedRepo,
-      () =>
-        getLocalRepoProjectExecutionRuntimeContext(
-          {
-            activeRepoId,
-            activeWorktreeId: null,
-            projects,
-            repos,
-            settings,
-            worktreesByRepo
-          },
-          selectedRepo.id,
-          CLIENT_PLATFORM
-        )
+      () => selectedRepoProjectRuntime
     )
   }, [
-    activeRepoId,
-    projects,
-    repos,
     runtimeStatusByEnvironmentId,
     selectedRepo,
-    settings,
+    selectedRepoProjectRuntime,
     sshConnectionStates,
-    sshStateByEnvironment,
-    worktreesByRepo
+    sshStateByEnvironment
   ])
 
   // SSH deploys the shim as orca; Linux’s local orca-ide rename must not affect remote commands.
@@ -318,6 +317,7 @@ export function useComposerRuntimeTargetSelection(
     selectedRepoExecutionHostId,
     selectedRepoHookContextKey,
     selectedRepoAgentLaunchFact,
+    selectedRepoTabWindowsShell,
     selectedRepoIsRemote,
     selectedRepoProjectId,
     selectedProjectId,

@@ -1,8 +1,8 @@
 /** The exit proof's production sources: the daemon, in-process terminals, saved history and tabs. */
 import { join } from 'node:path'
-import { decodeSavedLocalPtyId } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { decodeSavedLocalPtyId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { readTerminalHistoryCheckpoint } from '../../daemon/history/restoration/terminal-history-checkpoint-reader'
 import { getHistorySessionDirName } from '../../daemon/history/storage/history-paths'
 import { readTerminalHistoryMetaAsync } from '../../daemon/history/storage/terminal-history-metadata'

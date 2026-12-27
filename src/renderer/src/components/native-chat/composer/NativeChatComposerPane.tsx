@@ -31,8 +31,7 @@ import { useNativeChatComposerSubmit } from './submit/use-native-chat-composer-s
 import { useNativeChatComposerCommandPicker } from './pickers/use-native-chat-composer-command-picker'
 import { useUploadNotices as useUp } from '../attachments/uploads/native-chat-upload-refusal-copy'
 import type * as C from './native-chat-composer-types'
-
-type ComposerHandle = C.NativeChatComposerHandle
+import type { NativeChatComposerHandle as ComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 
 /** Send through the chat’s structured transport or verified PTY route, with agent-aware autocomplete and image handling. */
 export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatComposerProps>(
@@ -103,7 +102,11 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       terminalTabId,
       targetPtyId,
       onOptimisticSendCanceled,
-      { inputOwnedByCard, onPendingSendRetired: optimisticSendOutcome?.reject }
+      {
+        inputOwnedByCard,
+        onPendingSendRetired: optimisticSendOutcome?.reject,
+        onPendingSendAbandoned: optimisticSendOutcome?.returnToComposer
+      }
     )
 
     // Why inputOwnedByCard: the hidden field can still hold keyboard focus for a frame.
@@ -112,7 +115,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       : [targetPtyId !== null, targetPtyId === null || !canSend || inputOwnedByCard]
     const attachDisabled =
       disabled ||
-      (structuredTransport?.runtime === 'remote' && structuredTransport.sessionPending === true)
+      (structuredTransport?.runtime === 'remote' &&
+        structuredTransport.sessionPending === true &&
+        !structuredTransport.attachmentStagingScope)
 
     const { picker, orcaCommands, sideChat, sideChatOpening, sideChatSent } =
       useNativeChatComposerCommandPicker({
@@ -175,7 +180,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setNotice
     })
 
-    const localHandle = useRef<C.NativeChatComposerHandle>(null)
+    const localHandle = useRef<ComposerHandle>(null)
     const root = useRef<HTMLDivElement>(null)
     const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
       resend: (text, imagePaths) => !structuredTransport && sendPty({ text, imagePaths }),

@@ -14,7 +14,7 @@ import {
   type BrowserFocusRequestDetail
 } from '@/lib/browser/navigation/browser-focus'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
-import type { BrowserAddressBarSelection } from '../address-bar/browser-address-bar-edit-session'
+import type { BrowserAddressBarSelection } from '@/lib/browser/navigation/browser-address-bar-edit-session'
 import type { BrowserPageGuestFocus } from './browser-page-guest-focus'
 import { useBrowserHistoryShortcut } from '../../history/use-browser-history-shortcut'
 import { useBrowserAddressBarShortcut } from '../address-bar/use-browser-address-bar-shortcut'

@@ -1,6 +1,9 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotChatTreeRead, BotChatTreeWorker } from '../../../../../shared/bots/bot-chat-tree'
+import type {
+  BotChatTreeRead,
+  BotChatTreeWorker
+} from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   botWorkerTasks,
   type BotWorkerTaskOf

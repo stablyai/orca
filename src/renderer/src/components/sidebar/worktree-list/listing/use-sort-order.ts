@@ -18,7 +18,7 @@ import {
   smartSortPhase
 } from '../../../../../../shared/sidebar-list/sorting/smart-sort-phase'
 import { createIncrementalStampSortTracker } from './incremental-stamp-sort'
-import { useReusedArrayIdentity } from './use-reused-array-identity'
+import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 import { windowSmartSortSources } from './window-smart-sort-sources'
 import { useSidebarListSession } from '@/components/sidebar/sidebar-feed/sidebar-list-session'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'

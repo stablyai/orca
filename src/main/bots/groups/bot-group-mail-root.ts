@@ -3,11 +3,11 @@ import {
   isBotGroupMemberSession,
   type BotGroupMember,
   type BotGroupTurn
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import {
   BotGroupPeerScopeSchema,
   type BotGroupPeerScope
-} from '../../../shared/bots/bot-group-schema'
+} from '../../../shared/bots/groups/bot-group-schema'
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { readMessageSenderDispatch } from '../../runtime/orchestration/db/messages/message-sender-dispatch'
@@ -33,6 +33,9 @@ export const rootOf = (message: {
  *  another computer's reply that lands after the request it served was stopped, which the bot's own
  *  chat reads too, or the same bot's request from one of its other chats. */
 export type OwnRequestMail = 'items' | 'reports' | 'chat'
+
+/** A mail's request, with the turn that sent it, asked for it or started its worker, when known. */
+type GroupMailRoot = BotGroupPeerScope & { operationId?: string }
 
 /** Own-request mail's root before its line is saved: after every earlier request. */
 const ownRequestRoot = (
@@ -80,12 +83,12 @@ function operationRoot(
   member: BotGroupMember,
   mailId: string,
   operationId: string | null
-): BotGroupPeerScope | null {
+): GroupMailRoot | null {
   const message = operationId ? groups.store.operationMessage(operationId) : null
   const owned = message?.turns.some(
     (turn) => turn.operationId === operationId && turn.sessionId === member.sessionId
   )
-  if (!message || !owned) {
+  if (!operationId || !message || !owned) {
     return null
   }
   const root = rootOf(message)
@@ -96,7 +99,8 @@ function operationRoot(
         id: message.groupId,
         ...root,
         sourceSessionId: member.sessionId,
-        targetSessionId: member.sessionId
+        targetSessionId: member.sessionId,
+        operationId
       }
 }
 
@@ -131,7 +135,7 @@ export function mailRoot(
   groupId: string,
   member: BotGroupMember,
   mail: Pick<MessageRow, 'id' | 'thread_id' | 'from_handle' | 'reply_to'>
-): BotGroupPeerScope | null {
+): GroupMailRoot | null {
   if (mail.from_handle === BOT_ITEM_MAIL_SENDER) {
     return ownRequest(groups, groupId, member, mail.id, 'items')
   }
@@ -142,7 +146,8 @@ export function mailRoot(
   if (request) {
     const scope = requestScope(request)
     if (scope) {
-      return scope
+      const operationId = groups.store.peerMailOperation(mail.id) ?? peerAskTurn(groups, mail)
+      return operationId ? { ...scope, operationId } : scope
     }
     // Only the bot's own other chats send it unscoped requests; a reply on that thread must too.
     const fromOwnChat =
@@ -192,7 +197,7 @@ export function mailAnswererSession(
 
 /** The room turn whose sent mail this mail answers: its reply, or the unpair notice on its
  *  thread. Such mail follows the turn that asked. */
-export function peerAskTurn(
+function peerAskTurn(
   groups: BotGroupRuntime,
   mail: Pick<MessageRow, 'thread_id' | 'reply_to'>
 ): string | null {

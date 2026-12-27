@@ -3,8 +3,8 @@
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { acpLaunchSpecFor } from '../agent-acp/acp-launch-registry'
 import { claudeConfigDirEnvPatch } from '../claude/structured/launch/claude-config-dir-pin'
 
 /** `base` with `accountHome` applied as the agent's launch applies it; `base` when that fails. */

@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { nativeChatRewindOutcomeUnknownCopy } from './native-chat-rewind-outcome-unknown-copy'
+import { nativeChatRewindOutcomeUnknownCopy } from '@/lib/agent-session/failure-text/native-chat-rewind-outcome-unknown-copy'
 import type {
   AgentSessionRewindCheckpointUnavailableReason,
   AgentSessionRewindPartlyRestored

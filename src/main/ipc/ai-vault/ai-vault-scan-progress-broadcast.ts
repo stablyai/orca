@@ -1,7 +1,7 @@
 import type {
   AiVaultScanPartialSessionsUpdate,
   AiVaultScanProgressUpdate
-} from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+} from '#shared/ai-vault/scanning/ai-vault-scan-progress'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   localAiVaultScanProgress,

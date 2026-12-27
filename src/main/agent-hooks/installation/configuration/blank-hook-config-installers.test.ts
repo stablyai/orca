@@ -13,7 +13,7 @@ vi.mock('node:os', async () => {
   return { ...actual, homedir: homedirMock }
 })
 
-import { antigravityHookService } from '../../../antigravity/hook-service'
+import { antigravityHookService } from '../../../antigravity/hooks/hook-service'
 import { claudeHookService } from '../../../claude/hook-service'
 import { commandCodeHookService } from '../../../command-code/hook-service'
 import { copilotHookService } from '../../../copilot/hook-service'

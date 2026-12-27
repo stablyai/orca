@@ -4,6 +4,7 @@ export type MobileSessionTerminalCreateScope = Pick<
   MobileSessionGroups,
   | 'route'
   | 'connection'
+  | 'workspace'
   | 'tabState'
   | 'terminalState'
   | 'creation'
