@@ -1,6 +1,9 @@
 import { stat } from 'node:fs/promises'
 import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
-import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
+import {
+  awaitWithinDeadline,
+  withTimeoutResult
+} from '#shared/concurrency/promise-timeout-fallback'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -232,10 +235,13 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
       )
       try {
         const waited = await awaitWithinDeadline(restart, deadline, Date.now)
-        if (!waited.ok && !manualMove.stopBegan) {
-          return failure('timeout')
+        if (!waited.ok) {
+          // The restart itself cleans up; nothing here waits for it or tries again.
+          return manualMove.stopBegan
+            ? { stage: 'stopped', prompt: 'unconfirmed', reason: 'timeout' }
+            : failure('timeout')
         }
-        const result = waited.ok ? waited.value : await restart
+        const result = waited.value
         if (!result.ok) {
           if (result.reason === 'stop_failed') {
             return {
@@ -259,7 +265,15 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
           const account = sameAccount() ? target : undefined
           mover.noteRestarted(agent, terminal, candidate, result.ptyId, account)
         }
-        if ((await worker.workerBound) === false) {
+        // Even past the deadline, a bind that has just happened is still heard.
+        const bound = await withTimeoutResult(
+          worker.workerBound ?? Promise.resolve(true),
+          Math.max(1000, deadline - Date.now())
+        )
+        if (!bound.ok) {
+          return { ...moved, prompt: 'unconfirmed', reason: 'timeout' }
+        }
+        if (!bound.value) {
           return { ...moved, prompt: busy ? 'refused' : 'none', reason: 'worker_not_bound' }
         }
         let prompt: ManualPaneResult['prompt'] = 'none'
