@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { getBrowserCommandTarget, getScopedBrowserWorktreeSelector } from './browser-command-target'
 
 const FLOATING_SELECTOR = 'id:global-floating-terminal'
