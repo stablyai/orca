@@ -89,13 +89,12 @@ pub fn write_data_frame_buffered<W: Write>(
         .checked_add(8)
         .and_then(|n| u32::try_from(n).ok())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "data frame overflow"))?;
-    // A slice avoids out-of-line array indexing on each PTY read in size-optimized builds.
-    let prefix: &mut [u8] = &mut [0; 13];
+    let mut prefix = [0u8; 13];
     prefix[0..4].copy_from_slice(&payload_len.to_be_bytes());
     prefix[4] = KIND_EVT_DATA;
     prefix[5..9].copy_from_slice(&pty_id.to_be_bytes());
     prefix[9..13].copy_from_slice(&fg_pgid.to_be_bytes());
-    writer.write_all(prefix)?;
+    writer.write_all(&prefix)?;
     writer.write_all(data)
 }
 

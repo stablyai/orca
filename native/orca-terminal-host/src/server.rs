@@ -1,4 +1,4 @@
-use crate::pty_session::{HostEvent, SessionSummary};
+use crate::pty_session::{HostEvent, SessionSummary, READ_BUF_SIZE};
 use crate::wire;
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
@@ -9,11 +9,11 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_RECONNECT_BUFFER_BYTES: usize = 4 * 1024 * 1024;
-// Leave the rest of the reconnect buffer for exit output, which must drain even during handover.
-const HANDOVER_PAUSE_BYTES: usize = 512 * 1024;
-// Bound a lost controller's pause to the daemon's export lease, including claim retries.
-const HANDOVER_PAUSE_LIMIT: Duration = Duration::from_secs(30);
 pub const REPLAY_RING_BUFFER_BYTES: usize = 512 * 1024;
+// Even the read crossing the threshold must fit in a replay requested before resume.
+const HANDOVER_PAUSE_BYTES: usize = REPLAY_RING_BUFFER_BYTES - READ_BUF_SIZE;
+// Bound a lost controller's pause from prepare, including claim retries.
+const HANDOVER_PAUSE_LIMIT: Duration = Duration::from_secs(30);
 const UNACKED_EXIT_ORPHAN_TTL: Duration = Duration::from_secs(300);
 const WRITER_BUF_BYTES: usize = 64 * 1024 + 64;
 
@@ -519,7 +519,7 @@ impl OutboundHub {
                     .push_data(fg_pgid, bytes);
                 drop(writer);
                 while guard.should_pause_reader(pty_id) && can_pause() {
-                    // Exit and disposal must still drain ConPTY even without a controller.
+                    // Exit and disposal must still drain the PTY even without a controller.
                     (guard, _) = handover_drained
                         .wait_timeout(guard, Duration::from_millis(20))
                         .unwrap_or_else(|e| e.into_inner());

@@ -26,7 +26,7 @@ use std::time::Instant;
 #[cfg(unix)]
 use std::os::unix::io::{AsRawFd, RawFd};
 
-const READ_BUF_SIZE: usize = 64 * 1024;
+pub(crate) const READ_BUF_SIZE: usize = 64 * 1024;
 pub const MAX_SESSION_META_BYTES: usize = 16 * 1024;
 const MAX_PENDING_WRITE_BYTES: usize = 16 * 1024 * 1024;
 #[cfg(windows)]
@@ -981,7 +981,10 @@ impl PtySession {
     }
 
     pub fn can_pause_reader(&self) -> bool {
-        self.is_alive.load(Ordering::Acquire) && !self.disposed.load(Ordering::Acquire)
+        // Darwin can lose the unread tail on close. ConPTY can block shutdown on pipe drainage.
+        cfg!(target_os = "linux")
+            && self.is_alive.load(Ordering::Acquire)
+            && !self.disposed.load(Ordering::Acquire)
     }
 
     pub fn set_paused(&self, paused: bool) {
