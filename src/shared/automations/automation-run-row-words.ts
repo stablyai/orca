@@ -1,6 +1,5 @@
 // What an automation run's row says, from Orca's own record of the run. The desktop translates each
 // phrase by its key; the phone reads the English.
-import { isLocalChatTrigger } from '#shared/automation-event-triggers'
 import type { AutomationRunMessage, AutomationRunMessageEvent } from './automation-run-message'
 import { SCHEDULED_START_WINDOW_MS } from './scheduling/automation-schedule-spread'
 import {
@@ -104,7 +103,7 @@ function eventPhrase(
   if (event.source === 'webhook' || !where) {
     return what
   }
-  if (event.source === 'slack' || isLocalChatTrigger(event)) {
+  if (event.source === 'slack' || event.source === 'lark' || event.source === 'telegram') {
     return say('whatIn', { what, where })
   }
   return say(joined === 'facts' || DONE_ON.has(whatKey(event)) ? 'whatOn' : 'whatAt', {
