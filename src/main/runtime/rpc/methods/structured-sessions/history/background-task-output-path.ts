@@ -31,7 +31,7 @@ type JournalSource = {
   historyItem: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
 }
 
-/** Paths already found, or when the last scan missed, by session and task. */
+/** Paths already found, or when the last scan missed, by session, task and launch. */
 const known = new Map<string, string | number>()
 
 function remember(key: string, found: string | number): void {
@@ -52,13 +52,12 @@ export async function backgroundTaskOutputPath(
   if (!isBackgroundTaskOutputId(taskId)) {
     return null
   }
-  const key = `${sessionId}\0${taskId}`
+  const row = await newestRow(source.historyItem, sessionId, taskId)
+  const key = `${sessionId}\0${taskId}\0${row?.parentToolUseId ?? ''}`
   const found = known.get(key)
   if (typeof found === 'string') {
     return found
   }
-  const rowKey = agentJournalItemKey(claudeBackgroundTaskIdentity(taskId))
-  const row = taskBlock(await source.historyItem(sessionId, rowKey), taskId)
   let path = finishedPath(row, taskId)
   if (path === null) {
     if (found !== undefined && Date.now() - found < MISS_MS) {
@@ -68,6 +67,23 @@ export async function backgroundTaskOutputPath(
   }
   remember(key, path ?? Date.now())
   return path
+}
+
+/** A restarted Claude can reuse a task id; each run has its own row, numbered from 1. */
+async function newestRow(
+  historyItem: JournalSource['historyItem'],
+  sessionId: string,
+  taskId: string
+): Promise<NativeChatBackgroundTaskBlock | null> {
+  let newest: NativeChatBackgroundTaskBlock | null = null
+  for (let run = 1; ; run++) {
+    const rowKey = agentJournalItemKey(claudeBackgroundTaskIdentity(taskId, run))
+    const row = taskBlock(await historyItem(sessionId, rowKey), taskId)
+    if (row === null) {
+      return newest
+    }
+    newest = row
+  }
 }
 
 function taskBlock(

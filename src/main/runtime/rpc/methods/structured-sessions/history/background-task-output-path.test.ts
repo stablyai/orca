@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionHistoryResult } from '#shared/agent-session/agent-session-wire'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { claudeBackgroundTaskIdentity } from '../../../../../claude/background-tasks/claude-background-task-identity'
 import { backgroundTaskOutputPath } from './background-task-output-path'
 
 const launched = (path: string) =>
@@ -51,6 +54,27 @@ describe('backgroundTaskOutputPath', () => {
       call(launched('/tmp/other/tasks/b1.output'), 'toolu_2')
     )
     expect(await backgroundTaskOutputPath(source, 'chat-7', 'b1')).toBeNull()
+  })
+
+  it('follows a task id that a restarted Claude used again', async () => {
+    const first = row({
+      state: 'done',
+      parentToolUseId: 'toolu_1',
+      outputFile: '/s1/tasks/b1.output'
+    })
+    const second = row({ state: 'working', parentToolUseId: 'toolu_2' })
+    const saved = new Map<string, object>([
+      [agentJournalItemKey(claudeBackgroundTaskIdentity('b1')), first]
+    ])
+    const source = {
+      ...journal(first, call(launched('/s2/tasks/b1.output'), 'toolu_2'), second),
+      historyItem: async (_: string, itemId: string) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lookup reads only the item's body.
+        (saved.get(itemId) ?? null) as AgentJournalRenderItem | null
+    }
+    expect(await backgroundTaskOutputPath(source, 'chat-8', 'b1')).toBe('/s1/tasks/b1.output')
+    saved.set(agentJournalItemKey(claudeBackgroundTaskIdentity('b1', 2)), second)
+    expect(await backgroundTaskOutputPath(source, 'chat-8', 'b1')).toBe('/s2/tasks/b1.output')
   })
 
   it('finds a command that timed out into the background, which has no task row', async () => {
