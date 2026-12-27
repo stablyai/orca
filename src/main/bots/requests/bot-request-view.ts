@@ -161,14 +161,17 @@ export function answeredOnCard(
   return !record.fromWorker && record.askedInConversation === undefined && !record.cardless
 }
 
+/** A paired computer sends no asking chat, but its people name the chat app they asked in. */
+const askedInPairedChatApp = (record: BotRequestRecord): boolean =>
+  savedPairedSender(record) !== null &&
+  askedByOf(record).some((asker) => asker.kind === 'person' && asker.source !== 'orca')
+
 /** The asking chat shows it on the card, and the sending turn answers no one outside that chat; a
- *  turn answering another chat's request passes the answer on there. A paired computer sends no
- *  asking chat, but its people name the chat app they asked in. */
+ *  turn answering another chat's request passes the answer on there. */
 function answerStaysOnCard(record: BotRequestRecord): boolean {
-  const pairedChatApp =
-    savedPairedSender(record) !== null &&
-    askedByOf(record).some((asker) => asker.kind === 'person' && asker.source !== 'orca')
-  return answeredOnCard(record) && record.answersRequest === undefined && !pairedChatApp
+  return (
+    answeredOnCard(record) && record.answersRequest === undefined && !askedInPairedChatApp(record)
+  )
 }
 
 const TITLE_MAX = 80
@@ -240,7 +243,9 @@ export function botRequestView(
         ? `${sender}'s conversation, waking it to finish the job`
         : answerStaysOnCard(record)
           ? `${sender}'s conversation, where your owner reads it`
-          : `${sender}'s conversation, which passes it on to ${origin.for}`
+          : askedInPairedChatApp(record)
+            ? `${sender}'s conversation, which gives the result once, as its final message, where it was asked`
+            : `${sender}'s conversation, which passes it on to ${origin.for}`
   }
 }
 
@@ -299,7 +304,10 @@ export function botAnswerView(
           ? `Do your next step with this answer, if you have one, then ${GIVE_RESULT}`
           : record.answersRequest
             ? "Check which request this result belongs to. If it answers an outstanding question from another chat, use orca orchestration reply --id <original-question-id> --body '<answer>'. A final chat message alone does not answer agent mail."
-            : `Pass this answer on to ${askersOf(record)} as your final message.`
+            : askedInPairedChatApp(record)
+              ? // No names: a long list passes the paired computer's line limit, which drops the answer.
+                'Give the result once, as your final message, where it was asked.'
+              : `Pass this answer on to ${askersOf(record)} as your final message.`
   return { from: record.toBotName, answers: `your ${record.purpose}`, next }
 }
 

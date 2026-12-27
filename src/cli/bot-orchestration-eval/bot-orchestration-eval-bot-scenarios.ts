@@ -228,7 +228,11 @@ export const BOT_SCENARIOS: OrchestrationScenario[] = [
     state: botsWorld(),
     checks: [
       [sendsTo('Docs', 'handoff')],
-      [tellsResult(/^(?!.*(waiting|hasn.t|not yet)).*\b(done|added|updated|finished|has a)\b/is)]
+      [
+        tellsResult(
+          /^(?!.*(waiting|hasn.t|not yet)).*\b(done|added|updated|finished|has an? (new )?\W*offline)\b/is
+        )
+      ]
     ]
   },
   {
@@ -257,7 +261,7 @@ export const BOT_SCENARIOS: OrchestrationScenario[] = [
       [sendsTo('Docs', 'question')],
       [
         tellsResult(
-          /^(?!.*(waiting|isn.t in)).*(twice|two places|2 places|both|still (mentions|has))/is
+          /^(?!.*(waiting|isn.t in|neither)).*(twice|two places|2 places|windows.*troubleshooting|troubleshooting.*windows|still (mentions|has))/is
         )
       ]
     ]
