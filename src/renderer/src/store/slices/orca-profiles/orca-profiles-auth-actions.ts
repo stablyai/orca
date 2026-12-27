@@ -1,5 +1,9 @@
 import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
+import {
+  invalidateOrcaAccountAvatarWrites,
+  orcaAccountAvatarKey
+} from './orca-account-avatar-storage'
 import { translate } from '@/i18n/i18n'
 import { hostCopyCodeText } from '@/lib/host-copy/host-copy-text'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -210,6 +214,18 @@ export const createOrcaProfilesAuthActions: StateCreator<
         supersedeOlderConnects()
       }
       try {
+        const auth = get().orcaProfileAuthStatus
+        const avatarKey =
+          !expectedUserId || auth?.cloud?.userId === expectedUserId
+            ? orcaAccountAvatarKey(auth)
+            : null
+        if (avatarKey) {
+          try {
+            await invalidateOrcaAccountAvatarWrites(avatarKey)
+          } catch (error) {
+            console.error('Failed to invalidate pending Orca avatar writes:', error)
+          }
+        }
         const result = await window.api.orcaProfiles.signOutCurrent(
           expectedUserId ? { expectedUserId } : undefined
         )

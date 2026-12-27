@@ -2,7 +2,11 @@ import { useId, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import { assertRasterImagePreviewWithinLimits } from '#shared/file-preview/raster-image-preview-limits'
-import { saveOrcaAccountAvatar } from '@/components/orca-profiles/OrcaAccountAvatar'
+import {
+  beginOrcaAccountAvatarWrite,
+  commitOrcaAccountAvatarWrite,
+  restoreDefaultOrcaAccountAvatar
+} from '@/store/slices/orca-profiles/orca-account-avatar-storage'
 import { SettingsRow } from '@/components/settings/form-controls/SettingsFormControls'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -66,13 +70,11 @@ export function OrcaAccountAvatarSetting({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<'size' | 'image' | 'storage' | null>(null)
 
-  function save(src: string | null): void {
+  async function restoreDefault(): Promise<void> {
     try {
-      saveOrcaAccountAvatar(storageKey, src)
+      await restoreDefaultOrcaAccountAvatar(storageKey)
       setError(null)
-      if (src === null) {
-        choose.current?.focus()
-      }
+      choose.current?.focus()
     } catch {
       setError('storage')
     }
@@ -85,14 +87,28 @@ export function OrcaAccountAvatarSetting({
     }
     setBusy(true)
     setError(null)
+    let write
     try {
-      const src = await thumbnail(file)
-      // A different account remounts this row, detaching the old input.
-      if (input.current) {
-        save(src)
-      }
+      write = await beginOrcaAccountAvatarWrite(storageKey)
+    } catch {
+      setError('storage')
+      setBusy(false)
+      return
+    }
+    let src: string
+    try {
+      src = await thumbnail(file)
     } catch {
       setError('image')
+      setBusy(false)
+      return
+    }
+    if (input.current) {
+      try {
+        await commitOrcaAccountAvatarWrite(write, src)
+      } catch {
+        setError('storage')
+      }
     }
     setBusy(false)
   }
@@ -158,7 +174,7 @@ export function OrcaAccountAvatarSetting({
               size="sm"
               variant="ghost"
               disabled={busy || disabled}
-              onClick={() => save(null)}
+              onClick={restoreDefault}
             >
               {t('auto.components.settings.orcaAccount.avatarReset', 'Restore default')}
             </Button>
