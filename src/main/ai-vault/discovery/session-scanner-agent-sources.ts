@@ -288,7 +288,12 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
       ]),
     extensions: ['.jsonl'],
     // Exclude log, SQLite and materialized-projection sidecars.
-    filePredicate: (filePath) => basename(filePath) === 'session.jsonl'
+    filePredicate: (filePath) => basename(filePath) === 'session.jsonl',
+    // Descend only YYYY/MM/DD/<sessionId>; never surface nested subagent logs as top-level sessions.
+    directoryPredicate: (name, depth) =>
+      (depth === 0 && /^\d{4}$/.test(name)) ||
+      ((depth === 1 || depth === 2) && /^\d{2}$/.test(name)) ||
+      (depth === 3 && name !== 'subagents')
   },
   dsh: DSH_AGENT_SOURCE
 }
