@@ -4,10 +4,10 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   partialRuntimeStore,
   storeFolderWorkspace

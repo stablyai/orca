@@ -3,9 +3,9 @@
  * abort carries it whole, and a reset that cannot carry it can only ask the host by identity.
  * Capping it when the move is recorded keeps new moves out of that gap entirely.
  */
-import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
+import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
 import { ORCAD_MIGRATION_REQUEST_PARAMS_BUDGET_BYTES } from '../../../managed-server/migration/catalog/orcad-migration-request-budget'
-import { formatFileSize } from '../../../../shared/text/format-bytes'
+import { formatFileSize } from '#shared/text/format-bytes'
 
 // Headroom for a host whose request limit is a little lower than this build's.
 const WSL_MOVE_MANIFEST_MARGIN_BYTES = 16 * 1024

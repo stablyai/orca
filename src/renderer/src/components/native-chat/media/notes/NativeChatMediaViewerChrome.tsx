@@ -264,6 +264,7 @@ export function NativeChatMediaViewerDock({
             type="button"
             onClick={onToggleList}
             aria-expanded={Boolean(list)}
+            aria-keyshortcuts="Shift+C"
             aria-label={
               list
                 ? t('components.native-chat.notes.hide', 'Hide notes')

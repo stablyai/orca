@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, rmSync, writeFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MAILBOX_REPO,
@@ -11,6 +11,7 @@ import {
 } from '../../../../../terminal/layout/bind-first-pane.test-fixture'
 import {
   createWorkerReleaseFixture,
+  workerIncarnation,
   workerPaneKey,
   type WorkerReleaseFixture
 } from '../release/worker-release.test-fixture'
@@ -24,19 +25,22 @@ function setup(...args: Parameters<typeof createWorkerReleaseFixture>): WorkerRe
   return fixture
 }
 
-function saveTranscript(f: WorkerReleaseFixture, dispatchId: string, text: string): void {
+function reply(uuid: string, text: string): string {
+  return `${JSON.stringify({
+    type: 'assistant',
+    uuid,
+    timestamp: '2026-11-24T00:00:00.000Z',
+    message: { role: 'assistant', content: [{ type: 'text', text }] }
+  })}\n`
+}
+
+function saveTranscript(f: WorkerReleaseFixture, dispatchId: string, text: string) {
   const resource = f.db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!
-  const transcriptPath = f.saveSession(resource.id, `settled-missing-${randomUUID()}`)
+  const id = `settled-missing-${randomUUID()}`
+  const transcriptPath = f.saveSession(resource.id, id)
   transcripts.push(transcriptPath)
-  writeFileSync(
-    transcriptPath,
-    `${JSON.stringify({
-      type: 'assistant',
-      uuid: 'msg-1',
-      timestamp: '2026-11-24T00:00:00.000Z',
-      message: { role: 'assistant', content: [{ type: 'text', text }] }
-    })}\n`
-  )
+  writeFileSync(transcriptPath, reply('msg-1', text))
+  return { key: 'session_id', id, transcriptPath } as const
 }
 
 afterEach(() => {
@@ -47,6 +51,37 @@ afterEach(() => {
     fixture.db.close()
   }
   vi.restoreAllMocks()
+})
+
+it('resumes across release only at the same transcript boundary', async () => {
+  const f = setup()
+  const { dispatchId } = await f.startSettledWorker()
+  const providerSession = saveTranscript(f, dispatchId, 'draft')
+  vi.mocked(f.runtime.parts.workers.getExactWorkerProviderSession).mockReturnValue({
+    paneKey: workerPaneKey,
+    processIncarnation: workerIncarnation,
+    agent: 'claude',
+    providerSession,
+    observedAt: 0
+  })
+  const live = await f.call('orchestration.workerRead', { dispatch: dispatchId })
+  if (!live || typeof live !== 'object' || !('cursor' in live)) {
+    throw new Error('Expected a live transcript cursor')
+  }
+  appendFileSync(providerSession.transcriptPath, reply('msg-2', 'final'))
+  await expect(
+    f.call('orchestration.workerRelease', { dispatch: dispatchId })
+  ).resolves.toMatchObject({
+    state: 'released'
+  })
+  const resume = () =>
+    f.call('orchestration.workerRead', { dispatch: dispatchId, cursor: live.cursor })
+  await expect(resume()).resolves.toMatchObject({
+    archived: true,
+    transcript: { messages: [{ blocks: [{ text: 'final' }] }] }
+  })
+  writeFileSync(providerSession.transcriptPath, reply('msg-1', 'other') + reply('msg-2', 'final'))
+  await expect(resume()).rejects.toMatchObject({ code: 'source_changed' })
 })
 
 describe('worker-read for a settled worker whose terminal is gone (#19219)', () => {
@@ -114,7 +149,7 @@ describe('worker-read for a settled worker whose terminal is gone (#19219)', () 
     await f.runtime.parts.exits.onPtyExit('pty-worker', 0, incarnationId, {
       hostExitConfirmed: true
     })
-    await expect(f.runtime.showTerminal('term_worker')).resolves.toMatchObject({
+    await expect(f.runtime.parts.queries.showTerminal('term_worker')).resolves.toMatchObject({
       connected: false,
       orphaned: true
     })

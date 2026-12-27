@@ -2,7 +2,7 @@ import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Store } from '../persistence/loading-store/store'
 import { wslMoveJournalDirectory } from '../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
-import { isFileMissing } from '../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const WSL_MOVE_SLEPT_SPOOL_DIR_NAME = 'wsl-move-slept-scrollback'
 // Matches WSL_MOVE_STARTUP_REWRITE_WAIT_MS so probing + recovery share one bounded startup wait.

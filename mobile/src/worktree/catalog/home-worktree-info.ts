@@ -1,5 +1,6 @@
 import type { AgentWorkingMode } from '../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
@@ -53,7 +54,11 @@ export type HostWorktreeInfo = {
   /** This connection's rows and folder records from its latest list read, for its bots' workers. */
   rows?: readonly Worktree[]
   botHomeWorktreeIds?: readonly string[]
-  wslWorkspaces?: readonly { hostId: ExecutionHostId; rows: readonly Worktree[] }[]
+  wslWorkspaces?: readonly {
+    hostId: MobileRelayHost['hostId']
+    installationId?: string
+    rows: readonly Worktree[]
+  }[]
   workspaceLineage?: Readonly<Record<string, WorkspaceLineage>>
   /** This connection's unread rows, by worktree id. */
   unreadWorktreeIds?: readonly string[]
@@ -66,6 +71,7 @@ export type HostWorktreeInfo = {
   staleCounts?: boolean
   // Epoch ms of the last proven counts.
   countsProvenAt?: number
+  catalogRuntimeId?: string
 }
 
 type AgentWorkspace = Pick<
@@ -164,6 +170,7 @@ export function homeWorktreeInfo(
       ? { workspaceLineage: data.folderRecords.records }
       : {}),
     ...(failed ? { catalogUnavailable: true, staleCounts: true } : {}),
+    ...(data.catalog?.runtimeId ? { catalogRuntimeId: data.catalog.runtimeId } : {}),
     countsProvenAt: read.dataUpdatedAt
   }
 }

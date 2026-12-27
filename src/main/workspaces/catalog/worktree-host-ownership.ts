@@ -1,13 +1,13 @@
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { getRepoKind } from '../../../shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoKind } from '#shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   toSshExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** Registrations of this project ID across every host. */
 export function countRepoOwners(store: Store, repoId: string): number {

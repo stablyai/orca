@@ -1,6 +1,6 @@
-import { providerDiagnostic } from '../../shared/agent-session/failures/agent-session-failure'
-import { BoundedMap } from '../../shared/collections/bounded-map'
-import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { providerDiagnostic } from '#shared/agent-session/failures/agent-session-failure'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type {
   ToolRelayFrontCaller,
   ToolRelayFrontGrant,
