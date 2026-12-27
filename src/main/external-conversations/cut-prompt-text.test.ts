@@ -8,18 +8,18 @@ import { postTelegramPrompt } from '../telegram/telegram-prompt-format'
 import type { ConversationChat } from './external-conversation-chat'
 import { pendingChatPrompt } from './external-conversation-chat-prompts'
 
-const REST = '… (truncated)'
-const said = (text: string): number => text.split(REST).length - 1
+const LINE = '… (truncated)'
+const said = (text: string): number => text.split(LINE).length - 1
 const APPS = ['slack', 'telegram', 'lark', 'imessage'] as const
 const options = [
   { id: 'allow', label: 'Allow' },
   { id: 'deny', label: 'Deny' }
 ]
-const approval = (command: string, description?: string) => ({
+const approval = (command: string, description?: string, more = {}) => ({
   kind: 'approval',
   title: 'Bash',
   toolName: 'Bash',
-  detail: JSON.stringify({ command }),
+  detail: JSON.stringify({ command, ...more }),
   description,
   options
 })
@@ -82,14 +82,20 @@ it.each(['truncated', '(truncated)', 'rest', 'Open', 'Orca', 'npm test'])(
   'shows the command %s under a long description, and says that words are missing',
   async (command) => {
     for (const source of APPS) {
-      // The second is cut inside a word that starts like the command.
+      // Each names the command, or a longer word that starts like it, where a cut could fall.
       const upToCut = 'x'.repeat(1483 - command.length)
       for (const long of [
         'It cleans up. '.repeat(200),
-        `${upToCut} ${command}${'z'.repeat(3000)}`
+        `Runs ${command} once. ${'It cleans up. '.repeat(200)}`,
+        `${upToCut} ${command}of first, then ${command} in the folder.`
       ]) {
-        const shown = await shownIn(source, approval(command, long))
-        expect(shown.replace(REST, '').split('\n')).toContain(command)
+        const shown = await shownIn(
+          source,
+          approval(command, long, { dangerouslyDisableSandbox: true })
+        )
+        const lines = shown.replace(LINE, '').split('\n')
+        expect(lines).toContain(command)
+        expect(lines).toContain('{"dangerouslyDisableSandbox":true}')
         expect(said(shown)).toBe(1)
       }
     }
@@ -107,7 +113,7 @@ it('keeps a prompt that fits as it is', async () => {
 
 it('ends a Lark card with the line once, under long choices that look alike', () => {
   const alike = [1, 2].map((n) => ({ id: `${n}`, label: `${'z'.repeat(1000)}${n}` }))
-  for (const body of ['x'.repeat(22_000), `ls\n${REST}`, `${'x'.repeat(22_000)}\n${REST}`]) {
+  for (const body of ['x'.repeat(22_000), `ls\n${LINE}`, `${'x'.repeat(22_000)}\n${LINE}`]) {
     const card = buildPromptCard({
       promptId: 'p',
       kind: 'question',
@@ -118,7 +124,7 @@ it('ends a Lark card with the line once, under long choices that look alike', ()
     const shown = String(card.body.elements[0]!.content)
     expect(cardFits(card)).toBe(true)
     expect(said(shown)).toBe(1)
-    expect(shown.endsWith(`\n${REST}`)).toBe(true)
+    expect(shown.endsWith(`\n${LINE}`)).toBe(true)
   }
 })
 

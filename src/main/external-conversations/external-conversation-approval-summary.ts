@@ -54,30 +54,23 @@ export function formatConnectorApprovalSummary(
   const command = shell?.command ?? rawDetail
   const others = shell?.otherArguments ?? ''
   const join = (parts: string[], by: string) => parts.filter(Boolean).join(by)
-  // What stands under the description, given its words that are shown. A word cut short is no command.
-  const detailUnder = (shown: string): string => {
-    const has = [shown, description].every((text) => descriptionContainsCommand(text, command))
-    return join([has ? '' : command, has && shown.includes(others) ? '' : others], '\n')
-  }
-
-  let detail = detailUnder(description)
-  const whole = join([description, detail && inBlock ? fenced(detail) : detail], '\n\n')
+  const has = descriptionContainsCommand(description, command)
+  const parts = [has ? '' : command, has && description.includes(others) ? '' : others]
+  const under = join(parts, '\n')
+  const whole = join([description, under && inBlock ? fenced(under) : under], '\n\n')
   if (Buffer.byteLength(whole) <= CONNECTOR_PROMPT_LIMITS.maxTextBytes) {
     return whole || undefined
   }
-  // Words are missing from here on, so the line's room is taken first.
+  // Words are missing from here on: the line's room comes first, and the detail always stands on its own.
   const room = CONNECTOR_PROMPT_LIMITS.maxTextBytes - Buffer.byteLength(PROMPT_CUT_LINE)
-  let words = fitPromptWords(description, room)
-  detail = detailUnder(words)
-  if (detail) {
-    // The description makes room for the whole detail, else for the command, else for most of it.
-    const shape = inBlock ? fenced : closeBlock
-    const beside = (text: string) => room - Buffer.byteLength(`\n\n${shape(text)}`)
-    const third = Math.floor(room / 3)
-    const budgets = [beside(detailUnder('')), Math.min(third, beside(command)), third]
-    words = fitPromptWords(description, budgets.find((budget) => budget >= -2) ?? third)
-    const left = room - (words ? Buffer.byteLength(`${words}\n\n`) : 0)
-    detail = fitPromptWords(detailUnder(words), left, shape)
-  }
-  return `${join([words, detail], '\n\n')}${PROMPT_CUT_LINE}`
+  const detail = join([command, others], '\n')
+  const shape = inBlock ? fenced : closeBlock
+  const third = Math.floor(room / 3)
+  // Below -2, not even the text alone fits.
+  const beside = [detail, command]
+    .map((text) => Math.min(third, room - Buffer.byteLength(`\n\n${shape(text)}`)))
+    .find((budget) => budget >= -2)
+  const words = fitPromptWords(description, detail ? (beside ?? third) : room)
+  const left = room - (words ? Buffer.byteLength(`${words}\n\n`) : 0)
+  return `${join([words, detail && fitPromptWords(detail, left, shape)], '\n\n')}${PROMPT_CUT_LINE}`
 }
