@@ -58,7 +58,7 @@ export const terminalCloseHandler: CommandHandler = async ({ flags, client, cwd,
       )
     }
     try {
-      const result = await client.call<RuntimeWorktreeTerminalCloseResult>('terminal.closeAll', {
+      const result = await client.call('terminal.closeAll', {
         worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
       })
       const failure = terminalCloseAllFailure(result.result)
