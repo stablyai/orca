@@ -27211,7 +27211,7 @@
         "adoptedDescription": "Orca s’est connecté à un service de terminal existant. Le redémarrage de ce service fermera ses terminaux et arrêtera ses agents, y compris ceux sans onglet ouvert. Tout travail non enregistré sera perdu.",
         "killAllSessionsDescription": "Termine chaque session de terminal et ses agents, y compris ceux sans onglet ouvert. Le travail non enregistré est perdu.",
         "someSessionsUnchecked": "Certaines sessions n’ont pas pu être vérifiées.",
-        "restartDescription": "Le redémarrage arrête tous les processus en cours dans vos terminaux ouverts, y compris les agents. Les travaux non enregistrés seront perdus. Les terminaux sur les hôtes distants ne sont pas affectés."
+        "restartDescription": "Le redémarrage arrête tous les processus en cours dans vos terminaux ouverts, y compris les agents. Tout travail non enregistré sera perdu. Les terminaux sur les hôtes distants ne sont pas affectés."
       }
     },
     "sidebar": {
@@ -29423,7 +29423,7 @@
       "newTabRun": "Depuis la barre d’onglets, cette commande s’exécute toujours dans un nouveau terminal."
     },
     "unkeptTerminalsBanner": {
-      "title": "Les nouveaux terminaux se ferment lorsque Orca quitte.",
+      "title": "Les nouveaux terminaux se ferment quand vous quittez Orca",
       "body": "Le service du terminal de cet ordinateur ne peut pas les garder en cours d’exécution. Redémarrez-le pour résoudre ce problème. Le redémarrage ferme aussi vos terminaux ouverts et vos agents.",
       "restart": "Redémarrer le service",
       "dismiss": "Ignorer"
