@@ -453,6 +453,15 @@ test('@golden notes fit tiny, very long and crowded pictures', async ({
   await button('Done').click()
   await expect(viewer).toBeHidden(SLOW)
   await testInfo.attach('crowded-notes.png', { path: markedPicture, contentType: 'image/png' })
+  // For one CI run only: the made-up picture as text, and nothing but its image data.
+  const png = readFileSync(markedPicture)
+  const parts = new Set<string>()
+  for (let at = 8; at < png.length; at += png.readUInt32BE(at) + 12) {
+    parts.add(png.toString('latin1', at + 4, at + 8))
+  }
+  expect([...parts].every((part) => ['IHDR', 'sRGB', 'IDAT', 'IEND'].includes(part))).toBe(true)
+  const lines = png.toString('base64').match(/.{1,400}/g) ?? []
+  process.stdout.write(['', 'PICTURE-START', ...lines, 'PICTURE-END', ''].join('\n'))
 })
 
 test('@golden half-typed video notes survive seek and play', async ({
