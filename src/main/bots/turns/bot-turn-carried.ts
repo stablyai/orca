@@ -1,8 +1,9 @@
 // What each send gave a bot chat's agent, so one withdrawn before it ran can be taken back.
 import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionUnrunContext } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
+import { UNKNOWN_CONTEXT_KEY as UNKNOWN_KEY } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { BotTurnNote } from '../items/bot-idle-items-note'
-import type { BotTurnGiven } from './bot-turn-given'
+import { type BotTurnGiven, lastBotMemoryText } from './bot-turn-given'
 import { botListKey, unrunBotLists } from './bot-turn-lists'
 
 export type BotTurnCarried = {
@@ -19,8 +20,6 @@ export type BotTurnCarried = {
   unsayNote?: () => void
 }
 
-/** Matches no key and still reads as a receipt: null would read as a rewind. */
-const UNKNOWN_KEY = '?'
 /** Far more sends than can wait on one agent at once. */
 const KEPT_SENDS = 32
 
@@ -79,7 +78,8 @@ export function unrunBotTurn(
       ...(sent?.memory ? { memory: null, memoryText: null } : {}),
       lastHad: {
         soul: entry.soul ?? entry.lastHad.soul,
-        memory: entry.memory ?? entry.lastHad.memory
+        memory: entry.memory ?? entry.lastHad.memory,
+        memoryText: lastBotMemoryText(entry)
       },
       ...(sent?.topics && entry.topics
         ? {

@@ -242,33 +242,40 @@ export function notifyCompactedSteps(
   steps: readonly JournalWriterStep[],
   outcomes: readonly JournalStepOutcome[]
 ): void {
-  if (bound.onCompacted && compactedBySteps(steps, outcomes)) {
-    bound.onCompacted()
+  const by = compactedBySteps(steps, outcomes)
+  if (by) {
+    bound.onCompacted?.(by)
   }
 }
 
-/** Whether committed steps say the chat's context was compacted. */
+/** Who committed steps say compacted the chat's context: the running agent, or `history` read back,
+ *  where another client may have done it. Null: nobody. */
 export function compactedBySteps(
   steps: readonly JournalWriterStep[],
   outcomes: readonly JournalStepOutcome[]
-): boolean {
-  return steps.some((step, i) => {
+): 'agent' | 'history' | null {
+  let by: 'agent' | null = null
+  for (const [i, step] of steps.entries()) {
     const outcome = outcomes[i]
     if (outcome?.kind !== 'committed') {
-      return false
+      continue
     }
     if (step.kind === 'settlement') {
       // An import can find a compaction and nothing to write.
-      return step.resolution.kind === 'history-catch-up' && step.resolution.compacted === true
-    }
-    return (
+      if (step.resolution.kind === 'history-catch-up' && step.resolution.compacted === true) {
+        return 'history'
+      }
+    } else if (
       outcome.wrote &&
       ((step.kind === 'item' && isAgentSessionCompactionRow(step.body)) ||
         (step.kind === 'resolved-item' &&
           'body' in step.resolution &&
           isAgentSessionCompactionRow(step.resolution.body)))
-    )
-  })
+    ) {
+      by = 'agent'
+    }
+  }
+  return by
 }
 
 function sinkWorkOperations(operation: StructuredAgentSessionSinkOperation): number {

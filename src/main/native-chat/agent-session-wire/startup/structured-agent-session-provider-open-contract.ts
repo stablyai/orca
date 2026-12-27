@@ -27,6 +27,9 @@ export type StructuredAgentSessionProviderOpenResult = {
   /** Actual provider creation, independent of a head already committed by rewind. */
   newConversation?: boolean
   link?: AgentSessionProviderHandleLink
+  /** Whose instructions a compaction puts back: this launch's, or those an agent that kept running
+   *  was started with. Absent: unproven. */
+  compactsWith?: 'launched' | 'kept'
   reportedOptions: AgentSessionOptionsResult['current']
   /** Live steering mode reported by an agent whose steering command is discovered at runtime. */
   steering?: AgentSessionCapabilities['steering']

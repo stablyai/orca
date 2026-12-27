@@ -7,11 +7,18 @@ export async function noteStructuredAgentSessionCompacted(
     store?: Partial<Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>>
   },
   sessionId: string,
-  fence: number
+  fence: number,
+  by: 'agent' | 'history' = 'history'
 ): Promise<void> {
-  deps.turnContext?.compacted?.(sessionId, deps.store?.getRecord?.(sessionId)?.botContextKeys)
+  const byAgent = by === 'agent'
+  const record = deps.store?.getRecord?.(sessionId)
+  deps.turnContext?.compacted?.(
+    sessionId,
+    record?.botContextKeys,
+    byAgent ? record?.openedHomeKeys : undefined
+  )
   try {
-    await deps.store?.updateRecord?.(sessionId, { kind: 'context-compacted', fence })
+    await deps.store?.updateRecord?.(sessionId, { kind: 'context-compacted', fence, byAgent })
   } catch (error) {
     deps.logger.warn('failed to update the context receipt after compaction', {
       scope: 'compaction-clear',

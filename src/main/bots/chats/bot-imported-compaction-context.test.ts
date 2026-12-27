@@ -111,3 +111,15 @@ it.each(cases)('imported live: %s', async (_name, rows, resends) => {
   expect(await chat.send()).toBe(WORDS)
   expect(await contextNotes()).toBe(0)
 })
+
+it('imported live: another client compacted a chat whose own agent would put its instructions back', async () => {
+  await chat.rig.dispose()
+  chat = await createBotContextRig({ soul: SOUL, memory: '- a fact', compactsWith: 'launched' })
+  await chat.send()
+  await writeTranscript(terminalCompact)
+  expect(await importTranscript(chat.rig.providerEvents())).toBe(true)
+  const next = await chat.send()
+  expect(next).toContain('Your name is Pip.')
+  expect(next).toContain(SOUL)
+  expect(await chat.send()).toBe(WORDS)
+})

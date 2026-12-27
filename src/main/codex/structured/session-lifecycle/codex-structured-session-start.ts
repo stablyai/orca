@@ -57,12 +57,27 @@ type CodexOpenContext = {
   acquisitions: sessionState.CodexAcquisitionRegistry
   attempt: sessionState.CodexAcquisitionAttempt
   connection: CodexAppServerConnection
+  /** Other chats' threads run on the same app-server. */
+  sharedServer: boolean
   translator: CodexJournalTranslator | null
   dispatchEchoes: CodexDispatchEchoes
   subagentExecutions: CodexSubagentExecutions
   setPrimaryThreadId: (threadId: string) => void
   forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
   unbindReadingControl?: () => void
+}
+
+/** Codex compacts with the instructions it loaded the thread with. It ignores a resume's for a thread
+ *  it has loaded, as a shared server still may. */
+function codexCompactsWith(
+  resumed: boolean,
+  relay: CodexAppServerConnection['relay'],
+  sharedServer: boolean
+): Pick<StructuredAgentSessionProviderOpenResult, 'compactsWith'> {
+  if (resumed && (relay?.reattached || relay?.rebuilt)) {
+    return { compactsWith: 'kept' }
+  }
+  return resumed && sharedServer ? {} : { compactsWith: 'launched' }
 }
 
 /** The host owns the open promise and closes the spawned child if this rejects. */
@@ -294,6 +309,11 @@ export async function openCodexStructuredSession(
   void session.skillReport.refresh()
   const suffix = extractCodexDatedPlainRolloutSuffix(opened.thread?.path, threadId)
   return {
+    ...codexCompactsWith(
+      launch.resumeThreadId !== null && !opened.supersededThreadId,
+      connection.relay,
+      start.sharedServer
+    ),
     link: codexProviderHandleLink({
       threadId,
       ...(suffix ? { codexRolloutSuffix: suffix } : {}),

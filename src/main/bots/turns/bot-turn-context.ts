@@ -172,7 +172,7 @@ export function createBotTurnContext(
       turnNote(sessionId, stored.botId, message, noteId, recorded).catch(() => null)
     ])
     const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, personTurn)
-    update(sessionId, home.atStart)
+    update(sessionId, { ...home.atStart, compactionsAtStart: gen })
     const skillsNow = skillsUpdate(entry)
     const rules = carriesBotFirstRunRules(message)
       ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul ?? null)
@@ -245,7 +245,8 @@ export function createBotTurnContext(
           resumed,
           // Compacted since: keys still on the record are ones whose clear failed to save.
           recordedKeys: heldAtRest.has(sessionId) ? undefined : recordedKeys,
-          heldKeys: heldAtRest.get(sessionId)
+          heldKeys: heldAtRest.get(sessionId),
+          compactions: compactionGeneration(sessionId)
         })
       )
       heldAtRest.delete(sessionId)
@@ -271,11 +272,11 @@ export function createBotTurnContext(
         : null
     },
     providerDisconnected: (sessionId) => update(sessionId, { lists: unknownBotLists() }),
-    compacted: (sessionId, held) => {
+    compacted: (sessionId, held, restored) => {
       compactions.set(sessionId, (compactions.get(sessionId) ?? 0) + 1)
       const entry = given.get(sessionId)
       if (entry) {
-        update(sessionId, clearedBotTurnFiles(entry))
+        update(sessionId, clearedBotTurnFiles(entry, restored))
       } else if (held) {
         heldAtRest.set(sessionId, held)
       }
@@ -294,7 +295,12 @@ export function createBotTurnContext(
     launchUpdate: (sessionId, message, held, id) => planTurn(sessionId, message, held, id, false),
     plan: (sessionId, message, held, id) => planTurn(sessionId, message, held, id, true),
     handedOver: (sessionId) =>
-      markTurnActive(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
+      markTurnActive(sessionId, {
+        memoryAtStart: null,
+        topicsAtStart: null,
+        receiptAtStart: null,
+        compactionsAtStart: compactionGeneration(sessionId)
+      }),
     turnRunning: (sessionId) => markTurnActive(sessionId),
     turnReplied: (sessionId, turnId, readItems) => {
       const entry = given.get(sessionId)

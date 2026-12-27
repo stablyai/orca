@@ -6,7 +6,10 @@ import type {
   AgentJournalMessageItem,
   AgentJournalPlainStatusItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionBotContextKeys,
+  AgentSessionHomeKeys
+} from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionLaunchedInstructions } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { AgentSessionTurnCompletion } from '../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { JournalSqlReads } from '../agent-session-journal/journal-sql-reads'
@@ -67,8 +70,13 @@ export type StructuredAgentSessionTurnContext = {
   /** An interrupted provider may have lost input already accepted on write. */
   providerDisconnected?: (sessionId: string) => void
   /** The provider compacted this conversation; earlier turn updates may have been summarized away.
-   *  `held`: the receipts it had, for a chat this host has not started an agent for yet. */
-  compacted?: (sessionId: string, held?: AgentSessionBotContextKeys) => void
+   *  `held`: the receipts it had, for a chat this host has not started an agent for yet.
+   *  `restored`: the home files as the agent's own prompt states them, which it has again. */
+  compacted?: (
+    sessionId: string,
+    held?: AgentSessionBotContextKeys,
+    restored?: AgentSessionHomeKeys
+  ) => void
   /** Monotonic per-session compaction counter; lets an in-flight turn drop stale keys in `taken`. */
   compactionGeneration?: (sessionId: string) => number
   /** What this person's message alone needs said, such as who the bots it names are; rides with

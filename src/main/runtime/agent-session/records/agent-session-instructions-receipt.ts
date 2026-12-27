@@ -2,6 +2,7 @@
 // agent took the turn that carried them, by the owner that sent them, into the same context.
 import type {
   AgentSessionBotContextKeys,
+  AgentSessionHomeKeys,
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -13,8 +14,13 @@ import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session
 export type AgentSessionLaunchedInstructions = {
   key: string
   rebuilt: boolean
-  botContextKeys?: AgentSessionBotContextKeys
+  botContextKeys?: AgentSessionHomeKeys
+  /** See `StructuredAgentSessionProviderOpenResult.compactsWith`. */
+  compactsWith?: 'launched' | 'kept'
 }
+
+/** Matches no key and still reads as a receipt: none would read as a rewind. */
+export const UNKNOWN_CONTEXT_KEY = '?'
 
 const sameKeys = (a?: AgentSessionBotContextKeys, b?: AgentSessionBotContextKeys): boolean =>
   a?.soul === b?.soul &&
@@ -82,10 +88,18 @@ export function withOpenedAgentSessionInstructionsKey(
   if (!launched) {
     return record
   }
+  const { openedInstructionsKey, openedHomeKeys: _earlier, ...unopened } = record
+  const putsBack = launched.compactsWith === 'launched'
+  const openedHomeKeys =
+    putsBack && launched.botContextKeys ? { openedHomeKeys: launched.botContextKeys } : {}
   if (!launched.rebuilt && opened.origin !== 'created') {
-    // A compaction can swap in this launch's prompt (Claude, Codex, Hermes), so neither is certain.
-    const { openedInstructionsKey, ...rest } = record
-    return openedInstructionsKey && openedInstructionsKey !== launched.key ? rest : record
+    if (launched.compactsWith === 'kept') {
+      return record
+    }
+    // A compaction can swap in this launch's prompt (Claude, Codex, Hermes): unproven, neither is certain.
+    return putsBack || openedInstructionsKey === launched.key
+      ? { ...unopened, openedInstructionsKey: launched.key, ...openedHomeKeys }
+      : unopened
   }
   const kept = opened.origin === 'created' ? undefined : record.botContextKeys
   const botContextKeys = launched.botContextKeys
@@ -97,11 +111,12 @@ export function withOpenedAgentSessionInstructionsKey(
         ...launched.botContextKeys
       }
     : kept
-  const { botContextKeys: _prev, ...rest } = record
+  const { botContextKeys: _prev, ...rest } = unopened
   return {
     ...rest,
     instructionsKey: launched.key,
     openedInstructionsKey: launched.key,
+    ...openedHomeKeys,
     ...(botContextKeys ? { botContextKeys } : {})
   }
 }
@@ -111,6 +126,7 @@ export function withoutAgentSessionInstructionsKey(record: AgentSessionRecord): 
   const {
     instructionsKey: _dropped,
     openedInstructionsKey: _droppedOpened,
+    openedHomeKeys: _droppedOpenedFiles,
     botContextKeys: _droppedContext,
     ...rest
   } = record
@@ -118,21 +134,33 @@ export function withoutAgentSessionInstructionsKey(record: AgentSessionRecord): 
 }
 
 /** Compaction keeps the agent's own prompt but may drop or keep an update a message carried, so a
- *  context that was given one is unknown. */
+ *  context that was given one is unknown. An agent that puts its prompt back as it compacts (it has
+ *  `openedHomeKeys`) keeps none when another client compacts, so that must be `byAgent`. */
 export function withCompactedAgentSessionContext(
   record: AgentSessionRecord,
-  fence?: number
+  fence?: number,
+  byAgent = false
 ): AgentSessionRecord {
-  const { instructionsKey, openedInstructionsKey, botContextKeys } = record
-  const heldKey = instructionsKey === openedInstructionsKey ? instructionsKey : undefined
+  const { instructionsKey, openedInstructionsKey, openedHomeKeys, botContextKeys } = record
+  const rulesHeld = instructionsKey === openedInstructionsKey && (byAgent || !openedHomeKeys)
+  const heldKey = instructionsKey && !rulesHeld ? UNKNOWN_CONTEXT_KEY : instructionsKey
+  const restored = byAgent ? openedHomeKeys : undefined
+  const soul = botContextKeys?.soul === restored?.soul ? restored?.soul : undefined
+  const memory = botContextKeys?.memory === restored?.memory ? restored?.memory : undefined
   if (
     (!botContextKeys && instructionsKey === heldKey) ||
     (fence !== undefined && record.lease.runtimeFence !== fence)
   ) {
     return record
   }
-  const { instructionsKey: _instructions, botContextKeys: _context, ...rest } = record
-  return heldKey ? { ...rest, instructionsKey: heldKey } : rest
+  const { botContextKeys: _context, ...rest } = record
+  return {
+    ...rest,
+    ...(heldKey ? { instructionsKey: heldKey } : {}),
+    ...(soul || memory
+      ? { botContextKeys: { ...(soul ? { soul } : {}), ...(memory ? { memory } : {}) } }
+      : {})
+  }
 }
 
 /** Merge what the agent is now known to hold into receipts it already has. */

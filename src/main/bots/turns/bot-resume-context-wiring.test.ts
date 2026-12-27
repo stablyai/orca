@@ -61,6 +61,7 @@ async function setupWiredBotChat(options?: {
   lists?: Parameters<typeof createBotTurnContext>[6]
   turnEndWaitMs?: number
   beforeTurnEndRead?: (turnId: string) => Promise<void>
+  compactsWith?: 'launched' | 'kept'
 }) {
   const soul = options?.soul ?? SOUL_V1
   let botState: {
@@ -143,7 +144,8 @@ async function setupWiredBotChat(options?: {
       return turnContext.launchUpdate?.(...args) ?? Promise.resolve(null)
     },
     launchedInstructions: (id: string) => turnContext.launchedInstructions?.(id) ?? null,
-    compacted: (id: string) => turnContext.compacted?.(id),
+    compacted: (...args: Parameters<NonNullable<typeof turnContext.compacted>>) =>
+      turnContext.compacted?.(...args),
     providerDisconnected: (id: string) => turnContext.providerDisconnected?.(id),
     unrun: (id: string, messageId: string) => turnContext.unrun?.(id, messageId),
     compactionGeneration: (id: string) => turnContext.compactionGeneration?.(id) ?? 0,
@@ -193,6 +195,10 @@ async function setupWiredBotChat(options?: {
     },
     wrapAdapter: (scripted) => ({
       ...scripted,
+      open: async (input) => {
+        const opened = await scripted.open!(input)
+        return { ...opened, ...(options?.compactsWith && { compactsWith: options.compactsWith }) }
+      },
       awaitStoppedRequestEnd: async () => options?.onStoppedRequest?.(),
       acquire: async (input) => {
         await launchedOnAcquire()
@@ -304,6 +310,7 @@ async function setupWiredBotChat(options?: {
     restartOrca,
     writeSoul: (text: string) => writeFile(join(homeDir, 'SOUL.md'), text),
     writeMemory: (text: string) => writeFile(join(homeDir, 'MEMORY.md'), text),
+    forget: (fact: string) => memoryRecord.forget(BOT_ID, homeDir, fact, { kind: 'owner' }),
     settleTurnEnd: async (expectedCount: number) => {
       await eventually(() => expect(turnEnds).toBeGreaterThanOrEqual(expectedCount))
       await memoryRecord.after(BOT_ID, async () => undefined)
@@ -384,6 +391,57 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
   expect(resumed).not.toContain('Your SOUL.md was updated')
   expect(resumed).not.toContain('Your MEMORY.md changed')
   expect(await chat.sendAndComplete(textMsg('Again'))).toBe('Again')
+})
+
+it('sends after a compaction only what the instructions it puts back lack', async () => {
+  const FACT = '- 2026-11-02 staging deploys from the release branch\n'
+  const options: Parameters<typeof setupWiredBotChat>[0] = { compactsWith: 'launched' }
+  const chat = await setupWiredBotChat(options)
+  await chat.sendAndComplete(textMsg('Warm up'))
+  await chat.settleTurnEnd(1)
+  await chat.emitCompaction()
+  const unchanged = await chat.sendAndComplete(textMsg('Unchanged'))
+  expect(unchanged).toContain(RECENT_DIGEST.text)
+  expect(unchanged).not.toContain('SOUL.md')
+  expect(unchanged).not.toContain('MEMORY.md')
+  await chat.settleTurnEnd(2)
+
+  // The bot saves a fact, and its context is compacted before the turn ends.
+  await chat.sendAndComplete(textMsg('Remember this'), {
+    duringTurn: async (turnId) => {
+      await chat.writeMemory(`${MEMORY_V1}${FACT}`)
+      rig!.providerEvents().appendItem(
+        { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-memory` },
+        {
+          kind: 'tool-call',
+          name: 'Write',
+          state: 'completed',
+          input: { file_path: join(chat.homeDir, 'MEMORY.md'), content: `${MEMORY_V1}${FACT}` }
+        },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await chat.emitCompaction()
+    }
+  })
+  await chat.settleTurnEnd(3)
+  const saved = await chat.sendAndComplete(textMsg('Next'))
+  expect(saved).toContain(`Added:\n<<<\n${FACT}>>>`)
+  expect(saved).not.toContain('canary')
+  await chat.settleTurnEnd(4)
+
+  // Forgotten before the chat hears of it: the summary may still state it.
+  await chat.forget(FACT)
+  await chat.emitCompaction()
+  expect(await chat.sendAndComplete(textMsg('Forgotten'))).toContain(`Removed:\n<<<\n${FACT}>>>`)
+
+  // An agent that outlives Orca puts back the SOUL.md it was started with.
+  options.compactsWith = 'kept'
+  await chat.writeSoul(SOUL_V2)
+  await chat.restartOrca()
+  expect(await chat.sendAndComplete(textMsg('After restart'))).toContain(SOUL_V2.trim())
+  await waitForContextReceipt()
+  await chat.emitCompaction()
+  expect(await chat.sendAndComplete(textMsg('Compacted again'))).toContain(SOUL_V2.trim())
 })
 
 it('does not let an in-flight turn taken receipt overwrite a compaction clear', async () => {

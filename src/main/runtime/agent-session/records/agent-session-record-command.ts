@@ -106,7 +106,7 @@ export type AgentSessionRecordCommand =
       launched?: AgentSessionLaunchedInstructions | null
     }
   | { kind: 'instructions-key'; receipt: AgentSessionInstructionsReceipt }
-  | { kind: 'context-compacted'; fence?: number }
+  | { kind: 'context-compacted'; fence?: number; byAgent?: boolean }
   | { kind: 'bot-context-keys'; keys: AgentSessionBotContextKeys; instructionsKey?: string }
   | { kind: 'resume-point'; args: WithoutRecord<typeof reviseAgentSessionProviderResumePoint> }
   | {
@@ -219,7 +219,7 @@ export function applyAgentSessionRecordCommand(
       next = recordAgentSessionInstructionsKey(record, command.receipt)
       break
     case 'context-compacted':
-      next = withCompactedAgentSessionContext(record, command.fence)
+      next = withCompactedAgentSessionContext(record, command.fence, command.byAgent)
       break
     case 'bot-context-keys':
       next = recordAgentSessionBotContextKeys(record, command.keys, command.instructionsKey)

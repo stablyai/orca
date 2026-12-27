@@ -1,7 +1,10 @@
 // What a bot chat's agent was given, as far as Orca knows: per session, in memory.
 import { join } from 'node:path'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionBotContextKeys,
+  AgentSessionHomeKeys
+} from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   botContextNoteBody,
   type BotContextChange
@@ -39,9 +42,11 @@ export type BotTurnGiven = BotTurnSkills & {
   memoryText: string | null
   /** The files as the chat last had them, so a post-compaction or post-rewind resend names only a
    *  file that actually changed. */
-  lastHad: { soul: string | null; memory: string | null }
+  lastHad: { soul: string | null; memory: string | null; memoryText: string | null }
   /** Home file keys rendered into this launch's prompt, persisted when a fresh or rebuilt open confirms. */
   launchedHomeKeys: { soul: string; memory: string }
+  /** MEMORY.md as this launch's prompt states it. */
+  launchedMemory: string
   /** memory/ as the agent has seen it; null: unknown, so the next turn takes it as seen. */
   topics: BotMemoryTopics | null
   /** memory/ when the running turn started (its key); null: unchecked. */
@@ -61,6 +66,8 @@ export type BotTurnGiven = BotTurnSkills & {
   /** MEMORY.md when the running turn started; null: unchecked, so nothing it holds is the turn's. */
   memoryAtStart: string | null
   receiptAtStart: BotTurnMemorySnapshot | null
+  /** The chat's compactions when the running turn started: one since may have dropped its edits. */
+  compactionsAtStart: number
   /** The journal read through at the last turn end; null before the first. */
   scannedThrough: number | null
   /** Where the chat's last turn end before Orca started read through; null: not saved. */
@@ -109,6 +116,7 @@ export function launchedBotTurnGiven(launch: {
   recordedKeys?: AgentSessionBotContextKeys
   /** What it held before a compaction cleared them. */
   heldKeys?: AgentSessionBotContextKeys
+  compactions: number
 }): BotTurnGiven {
   const { files, delivered, prior, resumed, recordedKeys } = launch
   const lastKeys = resumed ? (recordedKeys ?? launch.heldKeys) : undefined
@@ -121,21 +129,24 @@ export function launchedBotTurnGiven(launch: {
     resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null
   const soul = delivered ? launchedHomeKeys.soul : resumedKey('soul')
   const memory = delivered ? launchedHomeKeys.memory : resumedKey('memory')
+  const launchedMemory = botMemoryKnown(null, files.memory)
   return {
     botId: launch.botId,
     folder: launch.folder,
     soul,
     memory,
     memoryText: delivered
-      ? botMemoryKnown(null, files.memory)
+      ? launchedMemory
       : memory !== null && kept?.memory === memory
         ? kept.memoryText
         : null,
     lastHad: {
       soul: prior?.soul ?? prior?.lastHad.soul ?? lastKeys?.soul ?? null,
-      memory: prior?.memory ?? prior?.lastHad.memory ?? lastKeys?.memory ?? null
+      memory: prior?.memory ?? prior?.lastHad.memory ?? lastKeys?.memory ?? null,
+      memoryText: prior ? lastBotMemoryText(prior) : null
     },
     launchedHomeKeys,
+    launchedMemory,
     topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
     // A failed receipt write can leave a stale digest on disk. Trust only this host's live copy.
@@ -147,6 +158,7 @@ export function launchedBotTurnGiven(launch: {
     memoryRecord: launch.memoryRecord,
     memoryAtStart: null,
     receiptAtStart: null,
+    compactionsAtStart: launch.compactions,
     scannedThrough: kept?.scannedThrough ?? null,
     resumedAfter: kept
       ? kept.resumedAfter
@@ -163,13 +175,27 @@ export function launchedBotTurnGiven(launch: {
   }
 }
 
+/** What the chat last knew of MEMORY.md, a compaction or rewind since aside. */
+export const lastBotMemoryText = (entry: BotTurnGiven): string | null =>
+  entry.memory === null ? entry.lastHad.memoryText : entry.memoryText
+
 /** Forget what the agent holds of home files, recent chats and skill updates (compaction or
- *  rewind), keeping `lastHad` so the UI row names only files that actually changed. */
-export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> {
+ *  rewind), keeping `lastHad` so the UI row names only files that actually changed. A file whose
+ *  copy the compaction `restored` is the one the chat last had stays held. */
+export function clearedBotTurnFiles(
+  entry: BotTurnGiven,
+  restored?: AgentSessionHomeKeys
+): Partial<BotTurnGiven> {
+  const memory = entry.memory !== null && entry.memory === restored?.memory ? entry.memory : null
+  const hadText = lastBotMemoryText(entry)
   return {
-    soul: null,
-    memory: null,
-    memoryText: null,
+    soul: entry.soul !== null && entry.soul === restored?.soul ? entry.soul : null,
+    memory,
+    // Changed since, MEMORY.md is told as its change from the restored copy, when both are known.
+    memoryText:
+      restored?.memory === entry.launchedHomeKeys.memory && (memory !== null || hadText !== null)
+        ? entry.launchedMemory
+        : null,
     // An in-flight send can populate even a previously empty list after compaction.
     lists: unknownBotLists(),
     // Orca's rules are held apart from the files.
@@ -180,7 +206,8 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     skills: skillsAfterCompaction(entry),
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
-      memory: entry.memory ?? entry.lastHad.memory
+      memory: entry.memory ?? entry.lastHad.memory,
+      memoryText: hadText
     }
   }
 }
@@ -209,7 +236,8 @@ export async function readBotTurnHomeFiles(
 }
 
 /** SOUL.md, MEMORY.md and memory/ as a turn of any kind sends them: each that differs from what the
- *  agent is known to hold (an unknown copy goes whole), the row naming only a file that differs from
+ *  agent is known to hold (an unknown copy goes whole, or as its change from the one a compaction
+ *  restored), the row naming only a file that differs from
  *  what the chat last had, and what the agent holds once the turn is taken. `memoryRecord` is the
  *  record's version from before the files were read, so a write landing during the read stays
  *  another writer's. A file whose text is unknown sends nothing and stays as last given; memory/
@@ -225,7 +253,13 @@ export function botTurnHomeUpdate(
   const soul = files.soul === undefined ? entry.soul : fingerprint(files.soul)
   const memory = files.memory === undefined ? entry.memory : fingerprint(files.memory)
   const memoryNow =
-    memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory ?? null) : null
+    memory !== entry.memory
+      ? botMemoryUpdateText(
+          entry.memoryText,
+          files.memory ?? null,
+          entry.memory === null ? entry.lastHad.memoryText : null
+        )
+      : null
   const topicsNow = entry.topics && topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
   const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul, personTurn) : null
   // The row names only a file that differs from what the chat last had, not a resume's resend.

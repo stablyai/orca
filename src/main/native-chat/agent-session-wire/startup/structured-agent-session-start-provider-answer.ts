@@ -123,10 +123,11 @@ export async function recordStartedHandle(
     return store.getRecord(event.sessionId)?.lease.provenHandleLinkId != null
   }
   try {
+    const launched = context.deps.turnContext?.launchedInstructions?.(event.sessionId)
     const committed = await store.updateRecord(event.sessionId, {
       kind: 'provider-handle',
       args: { fence: event.fence, link, now: context.now() },
-      launched: context.deps.turnContext?.launchedInstructions?.(event.sessionId) ?? null
+      launched: launched ? { ...launched, compactsWith: event.compactsWith } : null
     })
     // Inherit only a committed new context; a resumed CLI keeps its own later title.
     if (event.newConversation ?? (link.origin === 'created' || link.origin === 'forked')) {
