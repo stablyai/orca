@@ -629,6 +629,9 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     }
     const callHost = (params: unknown) =>
       backendRpc.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params)
+    const windowSurface: { current: Parameters<typeof terminalHost.setWindowSurface>[0] } = {
+      current: null
+    }
     const relays = installBackendWindowRelays({
       runtime,
       coreIpcHost: coreHost,
@@ -636,7 +639,10 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       notifyHost: async (params) => {
         await callHost(params).catch(() => {})
       },
-      setWindowSurface: (surface) => terminalHost.setWindowSurface(surface)
+      setWindowSurface: (surface) => {
+        windowSurface.current = surface
+        terminalHost.setWindowSurface(surface)
+      }
     })
     const disposeGraph = registerBackendWindowGraphIpcHandlers({
       registrar: coreHost.registrar,
@@ -688,10 +694,22 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
           senderId: 0,
           args: []
         })
-      const inFlight = Array.from({ length: 256 }, fillCall)
-      await vi.waitFor(() => expect(releases).toHaveLength(256))
-      const waiting = Array.from({ length: 4_096 }, fillCall)
-      expect(mainRpc.waitingCount).toBe(4_096)
+      const fillQueue = async () => {
+        holdFill = true
+        const inFlight = Array.from({ length: 256 }, fillCall)
+        await vi.waitFor(() => expect(releases).toHaveLength(256))
+        const waiting = Array.from({ length: 4_096 }, fillCall)
+        expect(mainRpc.waitingCount).toBe(4_096)
+        return async () => {
+          holdFill = false
+          for (const release of releases.splice(0)) {
+            release()
+          }
+          await Promise.all([...inFlight, ...waiting])
+          await vi.waitFor(() => expect(mainRpc.pendingCount).toBe(0))
+        }
+      }
+      const drainMainFinish = await fillQueue()
 
       // Finish reload while the queue is full: both loadFinished and window:visibility are refused.
       mainWin.webContents.emit('did-finish-load')
@@ -699,11 +717,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       await Promise.resolve()
 
       // Drain every queued call; reloaded renderer syncs its graph, but delivery is still suspended.
-      holdFill = false
-      for (const release of releases.splice(0)) {
-        release()
-      }
-      await Promise.all([...inFlight, ...waiting])
+      await drainMainFinish()
       await syncMainGraph('gen-2')
       const handleA = (await runtime.parts.queries.listTerminals()).terminals.find(
         (t) => t.worktreeId === WORKTREE_A
@@ -725,6 +739,45 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       expect(focusCalls).toEqual([
         ['ui:focusTerminal', { tabId: TAB_A, worktreeId: WORKTREE_A, leafId: LEAF_A }]
       ])
+
+      // First row with loading=false after a reloadStarted recorded in pendingReload must not stay blocked.
+      const drainForOpen = await fillQueue()
+      const secondWin = makeFakeWindow(42, 'workspace', 'win-second')
+      await Promise.resolve()
+      await Promise.resolve()
+      await drainForOpen()
+
+      secondWin.webContents.emit(
+        'did-start-navigation',
+        {},
+        'http://localhost:5173/index.html?reload=2',
+        false,
+        true
+      )
+      await vi.waitFor(() => expect(mainRpc.pendingCount).toBe(0))
+
+      const drainForSecondFinish = await fillQueue()
+      secondWin.webContents.emit('did-finish-load')
+      await Promise.resolve()
+      await Promise.resolve()
+      await drainForSecondFinish()
+
+      secondWin.win.emit('focus')
+      await vi.waitFor(() => expect(mainRpc.pendingCount).toBe(0))
+      secondWin.webContents.send.mockClear()
+      expect(
+        windowSurface.current?.sendToWindow?.(42, 'ui:focusTerminal', {
+          tabId: TAB_B,
+          worktreeId: WORKTREE_B,
+          leafId: LEAF_B
+        })
+      ).toBe(true)
+      await vi.waitFor(() => expect(backendRpc.pendingCount).toBe(0))
+      expect(secondWin.webContents.send).toHaveBeenCalledWith('ui:focusTerminal', {
+        tabId: TAB_B,
+        worktreeId: WORKTREE_B,
+        leafId: LEAF_B
+      })
     } finally {
       visibility.dispose()
       lifecycle.dispose()

@@ -152,9 +152,10 @@ function createWindowDirectory(
     byKey.set(row.windowKey, created)
     byId.set(row.windowId, created)
     entryOf.set(win, created)
+    pendingReload.delete(row.windowId)
     if (row.crashed) {
       markCrashed(created)
-    } else if (pendingReload.delete(row.windowId) || row.loading) {
+    } else if (row.loading) {
       markReload(row.windowId)
     }
   }
