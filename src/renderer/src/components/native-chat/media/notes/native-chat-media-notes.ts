@@ -330,9 +330,7 @@ export function nativeChatNoteImageSize(
 } {
   const longest = Math.max(width, height)
   const scale =
-    longest < 240
-      ? Math.min(8, 256 / longest)
-      : Math.min(1, NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE / longest)
+    longest < 240 ? 256 / longest : Math.min(1, NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE / longest)
   return {
     width: Math.max(1, Math.round(width * scale)),
     height: Math.max(1, Math.round(height * scale))

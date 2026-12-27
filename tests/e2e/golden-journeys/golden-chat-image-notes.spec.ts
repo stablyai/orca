@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
@@ -25,6 +25,8 @@ const VIDEO = 'short-video.webm'
 
 const stubRoot = mkdtempSync(path.join(os.tmpdir(), 'orca-image-notes-e2e-'))
 const stub = installClaudeStubForGolden(stubRoot)
+/** The last marked picture put in a message, kept by `watchImageSaves`. */
+const markedPicture = path.join(stubRoot, 'marked.png')
 
 test.use({
   orcaAppExtraEnv: { PATH: `${stub.binDir}${path.delimiter}${process.env.PATH ?? ''}` }
@@ -66,30 +68,39 @@ async function pastePicture(page: Page, size = { width: 1200, height: 760 }): Pr
   }, size)
 }
 
-/** Fails every image save until `allowImageSaves`, as a full disk would. */
-async function refuseImageSaves(app: ElectronApplication): Promise<void> {
-  await app.evaluate(({ ipcMain }) => {
+/** Keeps a copy of each marked picture as it is saved, and lets `refuseImageSaves` fail a save. */
+async function watchImageSaves(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ ipcMain }, copy) => {
     const channel = 'clipboard:saveImageAsTempFile'
     type InvokeHandler = (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron stores ipcMain.handle callbacks in _invokeHandlers on ipcMain.
     const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, InvokeHandler> })
       ._invokeHandlers
     const save = handlers.get(channel)!
-    process.env.ORCA_E2E_REFUSE_IMAGE_SAVES = '1'
+    const { writeFileSync } = process.getBuiltinModule('node:fs')
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
       if (process.env.ORCA_E2E_REFUSE_IMAGE_SAVES) {
         throw new Error('Refused by the notes test')
       }
+      const [given] = args
+      if (given && typeof given === 'object' && 'png' in given && given.png instanceof Uint8Array) {
+        writeFileSync(copy, given.png)
+      }
       return save(event, ...args)
     })
-  })
+  }, markedPicture)
 }
 
-async function allowImageSaves(app: ElectronApplication): Promise<void> {
-  await app.evaluate(() => {
-    delete process.env.ORCA_E2E_REFUSE_IMAGE_SAVES
-  })
+/** Fails every image save until allowed again, as a full disk would. */
+async function refuseImageSaves(app: ElectronApplication, refuse: boolean): Promise<void> {
+  await app.evaluate((_electron, on) => {
+    if (on) {
+      process.env.ORCA_E2E_REFUSE_IMAGE_SAVES = '1'
+    } else {
+      delete process.env.ORCA_E2E_REFUSE_IMAGE_SAVES
+    }
+  }, refuse)
 }
 
 /** The open notes viewer: its parts, and a click that starts a new, empty note. */
@@ -272,7 +283,8 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(images).toHaveCount(attached + 1, SLOW)
 
   // Close can't save the marked image: Discard asks once, and Esc and Keep leave the note.
-  await refuseImageSaves(electronApp)
+  await watchImageSaves(electronApp)
+  await refuseImageSaves(electronApp, true)
   await images.last().click(SLOW)
   await button('Annotate').click(SLOW)
   // Narrow, with a tall picture, the message's buttons are fully in view.
@@ -340,12 +352,107 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await page.keyboard.type('Inside')
   await button('Done').click()
   await expect(discard).toBeVisible(SLOW)
-  await allowImageSaves(electronApp)
+  await refuseImageSaves(electronApp, false)
   await button('Done').click()
   await expect(viewer).toBeHidden(SLOW)
   for (const text of ['Eighth', 'Ninth', 'Around', 'Inside']) {
     await expect(messageBox).toContainText(text)
   }
+})
+
+test('@golden notes fit tiny, very long and crowded pictures', async ({
+  electronApp,
+  orcaPage: page
+}, testInfo) => {
+  // Three pictures are pasted, marked and handed to the message in one launch.
+  test.setTimeout(180_000)
+  await waitForSessionReady(page)
+  await waitForActiveWorktree(page)
+  await ensureTerminalVisible(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const chat = await openClaudeChat(page)
+  const messageBox = chat.getByRole('textbox')
+  const images = chat.getByRole('button', { name: /View image/ })
+  await watchImageSaves(electronApp)
+  const { viewer, picture, button, pin } = notesViewer(page)
+  const number = (text: string): Locator => picture.getByRole('button', { name: `: ${text}` })
+  const boxOf = async (locator: Locator) => (await locator.boundingBox())!
+  const annotate = async (size: { width: number; height: number }): Promise<void> => {
+    const attached = await images.count()
+    await messageBox.click()
+    await pastePicture(page, size)
+    await expect(images).toHaveCount(attached + 1, SLOW)
+    await images.last().click(SLOW)
+    await button('Annotate').click(SLOW)
+    await expect(picture).toBeVisible(SLOW)
+  }
+  const note = async (x: number, y: number, text: string): Promise<void> => {
+    await pin(x, y)
+    await page.keyboard.type(text)
+    await page.keyboard.press('Enter')
+    await expect(number(text)).toBeFocused()
+  }
+
+  // Tiny: it starts enlarged, its number leaves most of it free, and the agent gets it large too.
+  await annotate({ width: 24, height: 24 })
+  await expect.poll(async () => (await boxOf(picture)).width).toBeGreaterThan(150)
+  await note(0.5, 0.5, 'Tiny')
+  const icon = await boxOf(picture)
+  const badge = await boxOf(number('Tiny'))
+  expect(badge.width * badge.height).toBeLessThan((icon.width * icon.height) / 10)
+  await button('Done').click()
+  await expect(viewer).toBeHidden(SLOW)
+  // A PNG says its width in the bytes from 16.
+  expect(readFileSync(markedPicture).readUInt32BE(16)).toBeGreaterThanOrEqual(240)
+
+  // Very long: it starts readable, from its top, and Fit shows all of it.
+  await annotate({ width: 300, height: 6000 })
+  await expect.poll(async () => (await boxOf(picture)).width).toBeGreaterThan(250)
+  expect((await boxOf(picture)).y).toBeGreaterThan(20)
+  await viewer.getByRole('button', { name: /Fit$/ }).click()
+  await expect(picture).toBeInViewport({ ratio: 1 })
+  await button('Done').click()
+  await expect(viewer).toBeHidden(SLOW)
+
+  // Crowded: one pushed aside is dragged away, the others stay, and all of them open.
+  await annotate({ width: 1200, height: 760 })
+  await note(0.4, 0.4, 'One')
+  await note(0.4, 0.42, 'Two')
+  await note(0.4, 0.44, 'Three')
+  const from = await boxOf(number('Two'))
+  await page.mouse.move(from.x + 10, from.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 210, from.y + 110, { steps: 8 })
+  await page.mouse.up()
+  const dropped = await boxOf(number('Two'))
+  expect(dropped.x - from.x).toBeGreaterThan(150)
+  expect(dropped.y - from.y).toBeGreaterThan(60)
+  for (const text of ['Two', 'One', 'Three']) {
+    await number(text).click()
+    await expect(viewer.getByRole('textbox')).toHaveValue(text)
+    await page.keyboard.press('Enter')
+    await expect(number(text)).toBeFocused()
+  }
+
+  // From the number just closed, plus zooms and an arrow pans; the note stays on its spot.
+  const spot = async () => {
+    const [mark, all] = [await boxOf(number('Three')), await boxOf(picture)]
+    return { left: all.x, width: all.width, x: mark.x - all.x, y: mark.y - all.y }
+  }
+  const fitted = await spot()
+  await page.keyboard.press('+')
+  await page.keyboard.press('+')
+  await page.keyboard.press('+')
+  await expect.poll(async () => (await spot()).width).toBeGreaterThan(fitted.width * 1.5)
+  const zoomed = await spot()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await spot()).left).toBeLessThan(zoomed.left - 20)
+  const panned = await spot()
+  expect(Math.abs(panned.x - zoomed.x)).toBeLessThan(2)
+  expect(Math.abs(panned.y - zoomed.y)).toBeLessThan(2)
+  await button('Done').click()
+  await expect(viewer).toBeHidden(SLOW)
+  await testInfo.attach('crowded-notes.png', { path: markedPicture, contentType: 'image/png' })
 })
 
 test('@golden half-typed video notes survive seek and play', async ({
