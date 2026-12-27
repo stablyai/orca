@@ -1,4 +1,29 @@
-import type { BotToolProblem, BotToolServer } from '../../../shared/bot-tools'
+import { botToolDetail, type BotToolProblem, type BotToolServer } from '#shared/bot-tools'
+import { isCredentialName } from '#shared/observability/credential-assignment-redaction'
+import { redactString } from '#shared/observability/redactor'
+
+const URL_USERINFO = /(:\/\/)[^/@\s]+@/g
+
+function redactedArg(arg: string, flag = ''): string {
+  if (flag === '--header' || flag === '-H') {
+    return arg.replace(/:[\s\S]*/, ': [redacted]')
+  }
+  if (flag.startsWith('-') && isCredentialName(flag) && !arg.startsWith('-')) {
+    return '[redacted]'
+  }
+  return redactString(arg).replace(URL_USERINFO, '$1[redacted]@')
+}
+
+/** `botToolDetail` for lists and chat cards, without the credentials a command takes as arguments. */
+export const redactedBotToolDetail = (server: BotToolServer): string =>
+  botToolDetail(
+    'url' in server
+      ? server
+      : {
+          ...server,
+          args: server.args.map((arg, index) => redactedArg(arg, server.args[index - 1]))
+        }
+  )
 
 /** The servers' saved values, each once, longest first so a value inside another leaves no part. */
 function botToolSecrets(servers: readonly BotToolServer[]): string[] {
