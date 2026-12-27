@@ -65,7 +65,7 @@ function assertTargetIsWorktreeChild(
   }
 }
 
-async function validateUntrackedDiscardTarget(
+export async function validateWorktreeLeafPath(
   worktreePath: string,
   filePath: string
 ): Promise<string> {
@@ -77,7 +77,7 @@ async function validateUntrackedDiscardTarget(
 
   try {
     const targetStats = await lstat(resolvedTarget)
-    // Remove symlink leaves themselves; symlink parents must not redirect recursive deletion outside the worktree.
+    // The leaf can be a link itself, but its parents must stay inside the worktree.
     const pathToValidate = targetStats.isSymbolicLink()
       ? path.dirname(resolvedTarget)
       : resolvedTarget
@@ -97,7 +97,7 @@ export async function removeSafeUntrackedDiscardTarget(
   filePath: string,
   removePath: (filePath: string) => Promise<void>
 ): Promise<void> {
-  await validateUntrackedDiscardTarget(worktreePath, filePath)
+  await validateWorktreeLeafPath(worktreePath, filePath)
   await removePath(filePath)
 }
 
@@ -108,14 +108,14 @@ export async function removeSafeUntrackedDiscardTargets(
   beforeRemove?: () => Promise<void>
 ): Promise<void> {
   await forEachWithConcurrency(filePaths, DISCARD_PATH_VALIDATION_CONCURRENCY, async (filePath) => {
-    await validateUntrackedDiscardTarget(worktreePath, filePath)
+    await validateWorktreeLeafPath(worktreePath, filePath)
   })
 
   // Validate all untracked paths before tracked mutations, then recheck before Git-bounded cleanup.
   await beforeRemove?.()
 
   await forEachWithConcurrency(filePaths, DISCARD_PATH_VALIDATION_CONCURRENCY, async (filePath) => {
-    await validateUntrackedDiscardTarget(worktreePath, filePath)
+    await validateWorktreeLeafPath(worktreePath, filePath)
   })
   await removePaths(filePaths)
 }

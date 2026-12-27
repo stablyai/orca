@@ -1,4 +1,6 @@
 import { lstat, readFile } from 'node:fs/promises'
+import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
 import { isRasterImagePath } from '../../../../shared/file-preview/file-preview-kind'
 import { hasPdfHeader, isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
@@ -126,19 +128,45 @@ export async function readDiffEntry(
   worktreePath: string,
   oid: string | undefined,
   filePath: string,
-  options: GitRuntimeOptions
-): Promise<{ type: string; oid: string } | undefined> {
+  options: GitRuntimeOptions,
+  purpose: 'probe' | 'preview' = 'probe'
+): Promise<{ type: string; oid: string } | { type: 'unmerged' } | undefined> {
   const gitPath = gitReportedPath(filePath, worktreePath, options)
   const stdout = await listPathEntry(
     worktreePath,
     oid,
     gitPath,
     options,
-    // The failed read already tried any partial-clone fetch; don't wait on the network again.
-    offlineGitEnv()
+    // A fallback probe follows a blob read that already tried any partial-clone fetch.
+    purpose === 'probe' ? offlineGitEnv() : undefined
   )
+  if (!stdout && purpose === 'preview') {
+    options.signal?.throwIfAborted()
+    if (oid === 'HEAD') {
+      try {
+        await gitExecFileAsyncBuffer(
+          ['rev-parse', '--verify', '--quiet', 'HEAD'],
+          gitReadOptionsForWorktree(worktreePath, options)
+        )
+      } catch (error) {
+        options.signal?.throwIfAborted()
+        if (isShowRefNoMatchError(error)) {
+          return undefined
+        }
+      }
+    }
+    throw new UnreadableGitBlobError(filePath, oid ?? 'index')
+  }
   if (oid === undefined) {
-    const entry = stdout?.toString('utf8').match(/^(\d+) ([0-9a-f]+) 0\t([^\0]+)\0$/)
+    const rows = stdout?.toString('utf8')
+    const entry = rows?.match(/^(\d+) ([0-9a-f]+) 0\t([^\0]+)\0$/)
+    if (!entry && purpose === 'preview' && rows) {
+      for (const row of iterateNulDelimitedFields(rows)) {
+        if (row.match(/^160000 [0-9a-f]+ [123]\t([\s\S]*)$/)?.[1] === gitPath) {
+          return { type: 'unmerged' }
+        }
+      }
+    }
     return entry?.[3] === gitPath
       ? { type: entry[1] === '160000' ? 'commit' : 'blob', oid: entry[2] }
       : undefined
