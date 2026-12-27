@@ -8,8 +8,10 @@ import {
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { toolCallInput } from '../../../../../acp/timeline/acp-tool-call-body'
 import {
+  boundInlineText,
   boundLegacyImportBody,
   boundRunningToolOutput,
+  boundToolInput,
   JOURNAL_RUNNING_PREVIEW_LIMITS,
   journalPayload
 } from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
@@ -150,8 +152,44 @@ describe('structured worker journal tailing and cursor continuation', () => {
   const tool = { kind: 'tool-call', name: 'Read', input: {}, state: 'running' } as const
   const rawInput = { content: 'x'.repeat(20_000) }
   const preview = toolCallInput(rawInput, true, 'running', undefined)
+  const marked = boundInlineText(rawInput.content, { inlineHeadBytes: 32 }).text
+  const resolution = {
+    state: 'cancelled',
+    resolvedBy: null,
+    resolvedAt: null,
+    selectedOptionId: null
+  } as const
+  const inlineLoss: AgentJournalRenderItem['body'][] = [
+    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: marked }] },
+    { kind: 'message', role: 'system', blocks: [{ type: 'text', text: 'head\n… (100 bytes)' }] },
+    { kind: 'message', role: 'user', blocks: [{ type: 'tool-result', output: marked }] },
+    {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [
+        {
+          type: 'subagent-group',
+          groupId: 'g',
+          agents: [{ id: 'a', state: 'failed', label: marked }]
+        }
+      ]
+    },
+    { kind: 'approval', title: 'Allow?', detail: marked, options: [], resolution },
+    { kind: 'approval', title: marked, detail: null, options: [], resolution },
+    { kind: 'question', question: marked, options: [], resolution },
+    { kind: 'question', question: 'Choose', options: [{ id: 'a', label: marked }], resolution }
+  ]
   const missing = { ...output, head: '', truncated: true }
   const sourceLoss: AgentJournalRenderItem[] = [
+    ...inlineLoss.map((body) => ({ ...journalMessage(0), body })),
+    {
+      ...journalMessage(0),
+      body: {
+        ...tool,
+        state: 'completed',
+        input: toolCallInput(undefined, false, 'completed', { body: { ...tool, input: preview } })
+      }
+    },
     {
       ...journalMessage(0),
       body: { ...tool, input: toolCallInput(1n, true, 'running', undefined) }
@@ -219,7 +257,13 @@ describe('structured worker journal tailing and cursor continuation', () => {
 
   it('does not mistake ordinary tool input for a journal preview', async () => {
     const data = { truncated: true, head: 'hello', byteLength: 5, digest: 'a'.repeat(64) }
+    const sentinel = { ...journalPayload(''), truncated: true }
+    const nested = boundToolInput(rawInput, { inlineHeadBytes: 32 })
     const inputs = [
+      { ...sentinel, head: 'ordinary' },
+      { ...sentinel, head: '[unserializable input]', digest: data.digest },
+      { nested },
+      [nested],
       { truncated: true },
       data,
       { ...data, head: 'ééé', byteLength: 6 },
@@ -232,6 +276,29 @@ describe('structured worker journal tailing and cursor continuation', () => {
       items: inputs.map((input, i) => ({ ...journalMessage(i), body: { ...tool, input } }))
     })
     const page = await readLive()
+    expect(page.contentComplete).toBe(true)
+    expect(page.clipping).toBeUndefined()
+  })
+
+  it('ignores quoted markers, ordinary prose and pending prompts', async () => {
+    const bodies: AgentJournalRenderItem['body'][] = [
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: marked }] },
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: `${marked} quoted` }] },
+      {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'tool-result', output: 'output truncated' }]
+      },
+      {
+        kind: 'question',
+        question: marked,
+        options: [],
+        resolution: { ...resolution, state: 'pending' }
+      }
+    ]
+    installJournalHost({ items: bodies.map((body, i) => ({ ...journalMessage(i), body })) })
+    const page = await readLive()
+    expect(page.transcript.returnedMessageCount).toBe(3)
     expect(page.contentComplete).toBe(true)
     expect(page.clipping).toBeUndefined()
   })

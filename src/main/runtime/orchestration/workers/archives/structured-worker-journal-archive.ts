@@ -4,7 +4,8 @@ import type { AgentType } from '../../../../../shared/agent-status/contracts/age
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import {
   projectStructuredItemToNativeChat,
-  projectStructuredItemsToNativeChat
+  projectStructuredItemsToNativeChat,
+  stripBoundedTextMarker
 } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isBoundedToolInput } from '../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
@@ -39,17 +40,47 @@ function journalUnavailable(warning: string): boolean {
   )
 }
 
-// Projection can drop shortening on tool inputs and stored previews without a full output link.
+// Check the original fields before projection joins prompts and page bounds clip off their markers.
 function clippedJournalItem(item: AgentJournalRenderItem): boolean {
-  const { body } = item
-  const clipped =
-    item.shortened === true ||
-    (body.kind === 'tool-call' &&
-      (body.output?.truncated === true || isBoundedToolInput(body.input))) ||
-    (body.kind === 'message' &&
-      body.blocks.some((block) => block.type === 'tool-call' && isBoundedToolInput(block.input))) ||
-    (body.kind === 'diff' && body.patch.truncated === true)
-  return clipped && projectStructuredItemToNativeChat(item) !== null
+  return (
+    (item.shortened === true || clippedBody(item.body)) &&
+    projectStructuredItemToNativeChat(item) !== null
+  )
+}
+
+function clippedBody(body: AgentJournalRenderItem['body']): boolean {
+  switch (body.kind) {
+    case 'tool-call':
+      return body.output?.truncated === true || isBoundedToolInput(body.input)
+    case 'diff':
+      return body.patch.truncated
+    case 'approval':
+      return marked(body.title) || marked(body.detail ?? '')
+    case 'question':
+      return marked(body.question) || body.options.some((option) => marked(option.label))
+    case 'message':
+      return body.blocks.some((block) => {
+        switch (block.type) {
+          case 'text':
+            // Legacy imports keep assistant prose whole, including quoted markers.
+            return body.role !== 'assistant' && marked(block.text)
+          case 'tool-call':
+            return isBoundedToolInput(block.input)
+          case 'tool-result':
+            return marked(block.output)
+          case 'subagent-group':
+            return block.agents.some((agent) => marked(agent.label))
+          default:
+            return false
+        }
+      })
+    default:
+      return false
+  }
+}
+
+function marked(text: string): boolean {
+  return stripBoundedTextMarker(text).truncated
 }
 
 /** History can shorten messages, tool results and diff patches, or replace entire rows. */
