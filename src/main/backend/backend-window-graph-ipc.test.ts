@@ -1,6 +1,10 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  projectIdentityOf,
+  WINDOW_OWNERSHIP_PAYLOAD_VERSION
+} from '../../shared/window-ownership/window-claims'
 
 const mocks = vi.hoisted(() => {
   const browserWindows: {
@@ -29,7 +33,10 @@ vi.mock('electron', () => ({
     fromWebContents: () => null,
     getAllWindows: () => mocks.browserWindows
   },
-  webContents: { fromId: () => null },
+  webContents: {
+    fromId: (id: number) =>
+      mocks.browserWindows.find((win) => win.webContents.id === id)?.webContents ?? null
+  },
   shell: { trashItem: vi.fn(async () => {}) }
 }))
 
@@ -40,9 +47,11 @@ import {
   BackendRuntimeControlNotifyParamsSchema
 } from '../../shared/backend/backend-control-lane'
 import {
+  BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BackendRuntimeCoreIpcInvokeParamsSchema
 } from '../../shared/backend/backend-runtime-contract'
+import { BACKEND_WINDOW_HOST_CORE_CHANNEL } from '#shared/backend/backend-window-host-contract'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
@@ -55,7 +64,10 @@ import {
 import { reportProfileStateSaveDelay } from '../startup/profile-startup/profile-state-save-delay'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
+import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
+import { installBackendWindowHost } from './backend-window-host'
+import { installBackendWindowRelays } from './backend-window-relays'
 
 const WORKTREE_B = 'repo-1::/workspace-b'
 const TAB_A = '11111111-1111-4111-8111-111111111111'
@@ -339,6 +351,172 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       timers.mockRestore()
       h.dispose()
       vi.useRealTimers()
+    }
+  })
+
+  it('after a restart, holds window notifier until finishRestore so a secondary workspace command never goes to main', async () => {
+    const runtime = createRealRuntime()
+    runtime.windowOwnership.setPorts({
+      catalog: {
+        getMembershipInput: () => ({ rows: [] }),
+        getRestoreCatalogSnapshot: () => ({
+          registeredProjects: new Set([projectIdentityOf('local', 'repo-1')]),
+          existingFolderWorkspaces: new Set()
+        }),
+        hasProject: () => true,
+        findWorkspaceRow: () => ({ exists: true, isArchived: false }),
+        getMainActiveWorkspace: () => null,
+        getMainActiveRepoId: () => null
+      }
+    })
+    publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })
+    const coreHost = createBackendCoreIpcHost()
+    const terminalHost = createBackendTerminalIpcHost()
+    terminalHost.attachRuntime(runtime)
+    const runtimeForwarder = createBackendRuntimeForwarder({
+      callRuntimeControl: async () => null
+    })
+    const callHost = (params: unknown) =>
+      runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params)
+    const notifyHost = async (params: unknown) => {
+      await callHost(params).catch(() => {})
+    }
+    const relays = installBackendWindowRelays({
+      runtime,
+      coreIpcHost: coreHost,
+      callHost,
+      notifyHost,
+      setWindowSurface: (surface) => terminalHost.setWindowSurface(surface)
+    })
+    const disposeGraph = registerBackendWindowGraphIpcHandlers({
+      registrar: coreHost.registrar,
+      runtime,
+      onWindowLifecycle: relays.onWindowLifecycle
+    })
+    const windowHost = installBackendWindowHost({
+      runtime,
+      registrar: coreHost.registrar,
+      callHost,
+      onWindowRowOpened: relays.ensureRow,
+      onRestoreFinished: relays.onRestoreFinished
+    })
+    const mainWin = makeFakeWindow(41, 'main', MAIN_WINDOW_KEY)
+    const secondaryWin = makeFakeWindow(42, 'workspace', 'ws-secondary')
+    const invokeWindowHost = (call: unknown) =>
+      coreHost.invoke(
+        BackendRuntimeControlInvokeParamsSchema.parse({
+          channel: BACKEND_WINDOW_HOST_CORE_CHANNEL,
+          senderId: 0,
+          args: [call]
+        }),
+        new AbortController().signal
+      )
+
+    try {
+      // Main publishes reconnected visibility before claims are reseeded.
+      coreHost.notify(
+        BackendRuntimeControlNotifyParamsSchema.parse({
+          channel: 'window:visibility',
+          senderId: 0,
+          args: [
+            {
+              live: true,
+              visible: true,
+              focused: true,
+              battery: false,
+              reconnected: true,
+              windows: [
+                {
+                  windowKey: MAIN_WINDOW_KEY,
+                  kind: 'main',
+                  rendererId: mainWin.webContents.id,
+                  windowId: mainWin.win.id,
+                  crashed: false,
+                  focused: true
+                },
+                {
+                  windowKey: 'ws-secondary',
+                  kind: 'workspace',
+                  rendererId: secondaryWin.webContents.id,
+                  windowId: secondaryWin.win.id,
+                  crashed: false,
+                  focused: false
+                }
+              ]
+            }
+          ]
+        })
+      )
+
+      await runtime.parts.graph.syncWindowGraph(41, {
+        tabs: [
+          { tabId: TAB_A, worktreeId: WORKTREE_A, title: 'A', activeLeafId: LEAF_A, layout: null }
+        ],
+        leaves: [
+          { tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 1, ptyId: 'pty-a', worktreeId: WORKTREE_A }
+        ],
+        rendererGeneration: 'gen-main'
+      })
+      await runtime.parts.graph.syncWindowGraph(42, {
+        tabs: [
+          { tabId: TAB_B, worktreeId: WORKTREE_B, title: 'B', activeLeafId: LEAF_B, layout: null }
+        ],
+        leaves: [
+          { tabId: TAB_B, leafId: LEAF_B, paneRuntimeId: 2, ptyId: 'pty-b', worktreeId: WORKTREE_B }
+        ],
+        rendererGeneration: 'gen-sec'
+      })
+      const handleB = (await runtime.parts.queries.listTerminals()).terminals.find(
+        (terminal) => terminal.worktreeId === WORKTREE_B
+      )!.handle
+
+      // Before finishRestore settles, a command for the secondary workspace must NOT reach main.
+      const beforeRestore = await runtime.parts.queries.terminalFocus.focus(handleB)
+      expect(beforeRestore.navigated).toBe(false)
+      expect(mainWin.webContents.send).not.toHaveBeenCalled()
+      expect(secondaryWin.webContents.send).not.toHaveBeenCalled()
+
+      // Reseed claims and settle finishRestore; the same command now goes only to the secondary window.
+      await invokeWindowHost({
+        call: 'restore',
+        args: {
+          records: [
+            {
+              windowKey: 'ws-secondary',
+              kind: 'workspace',
+              payload: {
+                v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+                claims: [{ kind: 'workspace', hostId: 'local', workspaceKey: WORKTREE_B }],
+                view: {
+                  activeWorkspace: { hostId: 'local', workspaceKey: WORKTREE_B },
+                  activeRepoId: null
+                }
+              }
+            }
+          ]
+        }
+      })
+      await invokeWindowHost({
+        call: 'finishRestore',
+        args: { registeredWindowKeys: [MAIN_WINDOW_KEY, 'ws-secondary'] }
+      })
+
+      const afterRestore = await runtime.parts.queries.terminalFocus.focus(handleB)
+      await Promise.resolve()
+      expect(afterRestore.navigated).toBe(true)
+      expect(mainWin.webContents.send).not.toHaveBeenCalled()
+      expect(secondaryWin.webContents.send).toHaveBeenCalledWith('ui:focusTerminal', {
+        tabId: TAB_B,
+        worktreeId: WORKTREE_B,
+        leafId: LEAF_B
+      })
+    } finally {
+      windowHost.dispose()
+      disposeGraph()
+      relays.dispose()
+      runtimeForwarder.dispose()
+      terminalHost.dispose()
+      coreHost.dispose()
     }
   })
 })

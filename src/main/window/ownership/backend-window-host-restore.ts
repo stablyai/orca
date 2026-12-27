@@ -166,10 +166,28 @@ export function createBackendWindowHostRestore(deps: {
     }
     if (!hasSecondaryRecord(records)) {
       startupRestoreDone = true
-      lastSyncedIncarnation = currentIncarnation
+      const targetIncarnation = currentIncarnation
+      if (sawBackendRestart && connected && !isQuitting()) {
+        try {
+          await invoke({
+            call: 'finishRestore',
+            args: { registeredWindowKeys: liveRegisteredWindowKeys() }
+          })
+          if (currentIncarnation === targetIncarnation) {
+            lastSyncedIncarnation = targetIncarnation
+          }
+        } catch (error) {
+          console.warn('[window-ownership] Backend restart finishRestore failed:', error)
+        }
+      } else {
+        lastSyncedIncarnation = currentIncarnation
+      }
       await appWindowList.restoreSecondaryWindowsAfterPrimary(primaryWindow).catch((error) => {
         console.warn('[window-list] Secondary window restore failed:', error)
       })
+      if (!disposed && connected && !isQuitting() && currentIncarnation !== lastSyncedIncarnation) {
+        await reseedLiveWindows()
+      }
       return
     }
     if (!connected || isQuitting()) {
