@@ -156,7 +156,11 @@ function returnToComposer(
       entry.body,
       entry.imageConnectionIds,
       expiredUploadIds,
-      entry.replyCustody?.()
+      {
+        replyCustody: entry.replyCustody?.(),
+        // Each unissued chat send has its own slot, even when the words match.
+        independent: entry.returnOnPageHide === true && !entry.issued
+      }
     )
     return true
   } catch (error) {
