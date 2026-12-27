@@ -6,6 +6,10 @@ export function canReusePdfDocument(
   hasSession: boolean
 ): boolean {
   return Boolean(
-    hasSession && !next.src && previous && !previous.src && previous.content === next.content
+    hasSession &&
+    previous &&
+    previous.src === next.src &&
+    previous.byteSize === next.byteSize &&
+    previous.content === next.content
   )
 }
