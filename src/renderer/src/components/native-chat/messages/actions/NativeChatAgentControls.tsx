@@ -85,7 +85,7 @@ export function NativeChatAgentControls({
           </TooltipContent>
         </Tooltip>
       </div>
-      <NativeChatMessageTimestamp timestamp={timestamp} />
+      <NativeChatMessageTimestamp timestamp={timestamp} className={reveal.timestampClassName} />
     </div>
   )
 }

@@ -330,7 +330,6 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
                 >
                   <MobileNativeChatMessageTime
                     timestamp={
-                      messages.findLast((message) => message.timestamp)?.timestamp ??
                       shown.findLast((message) => message.timestamp)?.timestamp ??
                       (clock?.state === 'completed' ? clock.completedAt : null)
                     }
