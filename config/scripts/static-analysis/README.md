@@ -65,11 +65,15 @@ React Compiler would run differently, outside the hand-kept
 
 These have no list. Each fails when a change makes the number in its row go up:
 
-| Check                                                                                         | Counts                                                                                                                                         | Do this instead                               |
-| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| [`folder-cycle`](process-boundaries/check-folder-cycle-ratchet.mjs)                           | pairs of folders that import each other, types included, in `src/main`, `src/shared` or the renderer (`lib/editor`, `store/plugins` and so on) | move what both need to the lower-level folder |
-| [`relative-shared-import`](ratchets/source-budget/check-relative-shared-import-ratchet.mjs)   | relative imports of `src/shared` in the files the change touches                                                                               | `#shared/…`                                   |
-| [`runtime-shortcut-name`](ratchets/runtime-lifecycle/check-runtime-shortcut-name-ratchet.mjs) | names in the runtime's `*_API` lists                                                                                                           | call `runtime.parts.<part>.<name>`            |
+| Check                                                                                         | Counts                                                                                                                                         | Do this instead                                                                                             |
+| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [`folder-cycle`](process-boundaries/check-folder-cycle-ratchet.mjs)                           | pairs of folders that import each other, types included, in `src/main`, `src/shared` or the renderer (`lib/editor`, `store/plugins` and so on) | move what both need to the lower-level folder                                                               |
+| [`ipc-rpc-twin`](process-boundaries/check-ipc-rpc-twin-ratchet.mjs)                           | IPC channels in `src/preload` that share a name with an RPC method, as `worktrees:sleep` and `worktree.sleep` do                               | keep only the RPC method; [the steps](../../../docs/ARCHITECTURE.md#moving-an-ipc-copy-onto-its-rpc-method) |
+| [`relative-shared-import`](ratchets/source-budget/check-relative-shared-import-ratchet.mjs)   | relative imports of `src/shared` in the files the change touches                                                                               | `#shared/…`                                                                                                 |
+| [`runtime-shortcut-name`](ratchets/runtime-lifecycle/check-runtime-shortcut-name-ratchet.mjs) | names in the runtime's `*_API` lists                                                                                                           | call `runtime.parts.<part>.<name>`                                                                          |
+
+`ipc-rpc-twin` compares names only. It misses channels the preload names through a constant and pairs whose names
+differ, and it cannot tell whether a pair does the same thing.
 
 To rewrite only the new relative imports, run
 `node config/scripts/static-analysis/ratchets/source-budget/check-relative-shared-import-ratchet.mjs --fix`. CI skips
