@@ -1,8 +1,8 @@
 import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { assertPortNotShadowingListener } from '../../runtime/rpc/transports/websocket/shadowed-port-probe'
 import { assertIpv6LoopbackPortFree } from './local-forward-ipv6-loopback-probe'
-import { serializePortForwardChange } from '../../ipc/ssh/ssh-managed-port-forward-restore'
-import { portForwardManager as sshPortForwardManager } from '../../ipc/ssh/ssh-ipc-context'
+import { serializePortForwardChange } from './ssh-managed-port-forward-restore'
+import { portForwardManager as sshPortForwardManager } from '../application/ssh-application-context'
 
 // Loopback answers at once on POSIX; Windows retries a refused SYN for seconds, which also means nothing listens.
 const LOOPBACK_PROBE_TIMEOUT_MS = 150

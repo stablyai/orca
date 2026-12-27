@@ -126,6 +126,7 @@ export function createStatusRowParts({ apply, restate, normalize, ownerLoaded }:
   const continuations = new ClaudePaneContinuations({ rows, aliases, run, terminals, exits, apply })
   const helperKills = new ClaudeHelperKills({
     rows,
+    publisher,
     localHooks,
     run,
     ownerLoaded,

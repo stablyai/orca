@@ -45,8 +45,8 @@ import {
   retireRestoredStatusesWithDeadTerminals
 } from '../../agent-hooks/observations/restored-status-dead-terminal-sweep'
 import { startFirstWindowStartupServices } from './first-window-startup-services'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
-import type { WindowsDesktopStartupServices } from '../shell-environment/windows-desktop-shell-path-startup'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
+import type { WindowsDesktopStartupServices } from '../../shell-environment/windows-desktop-shell-path-startup'
 import type { RuntimeWorktreeLifecycleEvent } from '../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 import { mainProcessState as state } from '../main-process-state'
 import { shortPluginBranchName } from '../../../shared/plugins/events/plugin-events'
@@ -105,7 +105,9 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
   const provider = getDaemonProvider()
   if (!provider) {
     state.core.runtime?.agentTransitions.seedRestoredRows()
-    await state.core.runtime?.sidebarFacts?.reconcileSortStampTiers(getLocalPtyProvider())
+    await state.core.runtime?.parts.sidebar.sidebarFacts?.reconcileSortStampTiers(
+      getLocalPtyProvider()
+    )
     return
   }
   await scheduleRebootRecovery(state.core.runtime, store, agentHookServer, provider)
@@ -121,7 +123,7 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
     getPersistedPtyIdForPaneKey: (paneKey) => persistedPtyIdByPaneKey.get(paneKey)
   })
   state.core.runtime?.agentTransitions.seedRestoredRows()
-  await state.core.runtime?.sidebarFacts?.reconcileSortStampTiers(provider)
+  await state.core.runtime?.parts.sidebar.sidebarFacts?.reconcileSortStampTiers(provider)
 }
 
 export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServices {
@@ -275,6 +277,9 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       // #11217: IDS resets of loopback POSTs otherwise silently stale all agent status; log/track transport interference.
       agentHookServer.setTransportInterferenceListener((report) => {
         track('agent_hook_transport_blocked', { count: report.count })
+      })
+      agentHookServer.setLateHookListener((report) => {
+        track('agent_hook_ran_long', report)
       })
       const proof = pendingAgentHookBirthProof()
       if (proof) {

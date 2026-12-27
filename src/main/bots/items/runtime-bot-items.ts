@@ -67,7 +67,7 @@ export function runtimeBotItems(runtime: {
     db: runtime.db,
     bots: runtime.bots,
     githubCache: () => runtime.store()?.getGitHubCache() ?? { pr: {}, issue: {} },
-    automations: () => runtime.store()?.listAutomations?.() ?? [],
+    automations: () => runtime.store()?.listAutomations() ?? [],
     chatTitle: (chatId) =>
       readAgentSessionRecordStore()?.getRecord(chatId)?.conversationName ?? null,
     chatExists: (chatId) => {
@@ -85,7 +85,7 @@ export function runtimeBotItems(runtime: {
         : []
     },
     automationRunChat: (chatId) =>
-      (runtime.store()?.listAutomationRuns?.() ?? []).some((run) =>
+      (runtime.store()?.listAutomationRuns() ?? []).some((run) =>
         Boolean(run.chatSessionId && rootOf(run.chatSessionId) === chatId)
       ) ||
       Boolean(

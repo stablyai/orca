@@ -10,6 +10,7 @@ import {
   ReopenBrowserPageOnServerButton,
   reopenOnServerCaveat
 } from '../../navigate/reopen-on-server/ReopenBrowserPageOnServerButton'
+import { RESTORED_BROWSER_CLIENT_HOST_ID } from '#shared/browser/client-hosting/runtime-browser-placement'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
 import { ClientHostedBrowserHostRowPane } from './client-hosted-browser-host-row-pane'
@@ -41,17 +42,16 @@ export function ClientHostedBrowserUnavailableNotice({
   const onOtherDesktop = Boolean(
     placementHostClientId && ownHostClientId && placementHostClientId !== ownHostClientId
   )
-  // Reclaim on mount (a failed lease reconnect has no later contact edge) and on the host's first status; the store reclaims on its later returns.
+  // A restored page may be ours: hosting again brings it back, and leaves another desktop's alone.
+  const restored = placementHostClientId === RESTORED_BROWSER_CLIENT_HOST_ID
+  const mayHostHere = !onOtherDesktop || restored
+  // Reclaim on mount (a failed lease reconnect has no later contact edge) and on the host's first status, and when a restarted host restores the page (`restored`); the store reclaims on its later returns.
   useEffect(() => {
     const state = useAppStore.getState()
-    if (
-      statusListed &&
-      !onOtherDesktop &&
-      readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status
-    ) {
+    if (statusListed && mayHostHere && readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status) {
       void ensureBrowserClientHostOnRuntimeContact(state, runtimeEnvironmentId)
     }
-  }, [onOtherDesktop, runtimeEnvironmentId, statusListed])
+  }, [mayHostHere, restored, runtimeEnvironmentId, statusListed])
   const teammateName = useViewedTeammateName(worktreeId)
   // The page lives on another computer (a viewed teammate's, or ours behind a browserless server); say so.
   if (onOtherDesktop && (teammateName !== null || !runtimeCanHostPage)) {

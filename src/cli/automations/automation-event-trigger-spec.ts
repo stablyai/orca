@@ -63,7 +63,8 @@ function tokensOf(spec: string): RegExpMatchArray[] {
 const EVENTS: Pick<AutomationConnectorEventTrigger, 'source' | 'event'>[] = [
   ...AUTOMATION_EVENT_KINDS.slack.map((event) => ({ source: 'slack' as const, event })),
   ...AUTOMATION_EVENT_KINDS.github.map((event) => ({ source: 'github' as const, event })),
-  ...AUTOMATION_EVENT_KINDS.linear.map((event) => ({ source: 'linear' as const, event }))
+  ...AUTOMATION_EVENT_KINDS.linear.map((event) => ({ source: 'linear' as const, event })),
+  ...AUTOMATION_EVENT_KINDS.lark.map((event) => ({ source: 'lark' as const, event }))
 ]
 
 function eventOf(head: string): Pick<AutomationConnectorEventTrigger, 'source' | 'event'> {
@@ -152,11 +153,13 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
   if (onSubject === '') {
     throw invalid(`--on "${spec}" needs one value for subject=.`)
   }
+  // The host looks up a place in its own chat apps by what was written.
+  const cloudSource = sourceEvent.source === 'lark' ? null : sourceEvent.source
   // An id or key in its one spelling, so one rule has one id; the host looks the rest up as refs.
   const ids = filters
     .get('in')
     ?.split(',')
-    .map((place) => legacyPlaceOf(sourceEvent.source, place) ?? place.trim())
+    .map((place) => (cloudSource && legacyPlaceOf(cloudSource, place)) || place.trim())
   // A blank place would silently widen the rule to everywhere.
   if (ids?.some((place) => !place)) {
     throw invalid(`--on "${spec}" needs in= to list places, separated by commas.`)
@@ -198,7 +201,9 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
     filters.has('contains') ? { textContains: filters.get('contains') } : {},
     label ? { label } : {},
     waited.run ? { run: waited.run } : {},
-    onSubject ? { subject: legacySubjectOf(sourceEvent.source, onSubject) ?? onSubject } : {},
+    onSubject
+      ? { subject: (cloudSource && legacySubjectOf(cloudSource, onSubject)) || onSubject }
+      : {},
     others?.length ? { from: [...new Set(others)].sort() } : {},
     except ? { exceptFrom: except } : {},
     onMine ? { onOwnerMessage: true as const } : {},

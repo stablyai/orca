@@ -4,10 +4,12 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { orchestrationMailFixture } from '#shared/agent-session/orchestration-mail.test-fixture'
 import { agentJournalTurnBody } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { claudeProviderHandle } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { createTrackedJournalOpener } from '../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { createStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { structuredAgentSessionCompactBody } from '../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import { StructuredAgentSessionClientDelivery } from '../native-chat/agent-session-wire/publication/subscribers/structured-agent-session-client-delivery'
 import { indexedStatusFeedSession } from '../native-chat/agent-session-wire/observations/testing/structured-agent-session-status-feed-test-session.test-fixture'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -24,7 +26,16 @@ const SESSION_ID = 'reopened-chat-1'
 const FOLDER_ID = 'reopened-home-1'
 const THREAD = { source: 'telegram' as const, externalId: '900001:dm' }
 const SLACK_DM = { source: 'slack' as const, externalId: 'T01:D01:D01:U01' }
-type Conversation = typeof THREAD | typeof SLACK_DM
+const DISCORD_THREAD = { source: 'discord' as const, externalId: '800001:800002' }
+type Conversation = typeof THREAD | typeof SLACK_DM | typeof DISCORD_THREAD
+/** Mail from a worker the conversation's own turn started. */
+const { from: workerMail } = orchestrationMailFixture()
+const WORKER_REPORT = {
+  from: {
+    ...workerMail,
+    senders: workerMail.senders.map((sender) => ({ ...sender, toConversation: true as const }))
+  }
+}
 const ANSWER = 'The folder is tidy: https://github.com/example/garden/pull/7'
 const journals = createTrackedJournalOpener()
 let stateDirectory: string | undefined
@@ -45,7 +56,11 @@ afterEach(async () => {
 
 async function journalWithOpenApproval(
   conversation: Conversation,
-  { typedInOrca, askedLater }: { typedInOrca: boolean; askedLater: boolean }
+  {
+    typedInOrca,
+    askedLater,
+    reported
+  }: { typedInOrca: boolean; askedLater: boolean; reported: boolean }
 ) {
   stateDirectory = await mkdtemp(join(tmpdir(), 'orca-reopened-prompt-'))
   const journal = await journals.open({
@@ -72,11 +87,13 @@ async function journalWithOpenApproval(
       role: 'user',
       ...(typedInOrca
         ? {}
-        : {
-            origin: 'connector' as const,
-            connectorConversation: conversation,
-            connectorDelivery: { account: 'account-1', conversation, deliveryId: 'delivery-1' }
-          }),
+        : reported
+          ? WORKER_REPORT
+          : {
+              origin: 'connector' as const,
+              connectorConversation: conversation,
+              connectorDelivery: { account: 'account-1', conversation, deliveryId: 'delivery-1' }
+            }),
       blocks: [{ type: 'text', text: 'tidy the folder' }]
     },
     inThread
@@ -141,7 +158,19 @@ async function journalWithOpenApproval(
       options: { fence: 0, turnScope: { kind: 'thread' } }
     })
   const askNow = async () => void (asked = await ask())
-  return { journal, promptId: asked?.itemId ?? '', askNow, answerInOrca, endTurn }
+  const compact = async () => {
+    const clientMessageId = 'compact-1'
+    await journal.appendSubmission({
+      clientMessageId,
+      payloadFingerprint: 'f'.repeat(64),
+      body: structuredAgentSessionCompactBody(undefined, true),
+      fence: 0,
+      handoverRecorded: true,
+      origin: 'host'
+    })
+    await journal.openCommand({ clientMessageId, submittedAt: Date.now(), ...inThread })
+  }
+  return { journal, promptId: asked?.itemId ?? '', askNow, answerInOrca, endTurn, compact }
 }
 
 /** A chat whose agent asked, then Orca restarted: it is opened first, its kept agent comes back after. */
@@ -150,18 +179,18 @@ async function reopenedChat({
   bot = { kind: 'bot', botId: 'bot-1' },
   typedInOrca = false,
   askedLater = false,
+  reported = false,
   outbox = true
 }: {
   conversation?: Conversation
   bot?: ExternalConversationLink['bot']
   typedInOrca?: boolean
   askedLater?: boolean
+  reported?: boolean
   outbox?: boolean
 } = {}) {
-  const { journal, promptId, askNow, answerInOrca, endTurn } = await journalWithOpenApproval(
-    conversation,
-    { typedInOrca, askedLater }
-  )
+  const { journal, promptId, askNow, answerInOrca, endTurn, compact } =
+    await journalWithOpenApproval(conversation, { typedInOrca, askedLater, reported })
   type Sessions = ConstructorParameters<typeof StructuredAgentSessionClientDelivery>[0]
   const sessions: Sessions = new Map()
   const published: unknown = {
@@ -295,6 +324,7 @@ async function reopenedChat({
     askNow,
     answerInOrca,
     endTurn,
+    compact,
     seam: conversations,
     delivery,
     host,
@@ -381,4 +411,21 @@ it("sends the answer of a chat's own request to it after a restart, with its wor
   await vi.waitFor(() => expect(told.some((event) => event.startsWith('turn-ended'))).toBe(true))
   expect(chat.filled).toMatchObject([{ stamps: [{ deliveryId: 'delivery-1' }], prose: ANSWER }])
   expect(told.filter((event) => event.endsWith('in Orca'))).toEqual([])
+})
+
+it.each([
+  { opener: 'a Slack request', conversation: SLACK_DM, reported: false },
+  { opener: 'a worker report', conversation: DISCORD_THREAD, reported: true }
+])('never tells a conversation of an idle compact after $opener', async (last) => {
+  const chat = await reopenedChat({ ...last, askedLater: true })
+  await chat.endTurn()
+  await chat.open()
+  await chat.agent('ready')
+  const told = chat.connect()
+  await vi.advanceTimersByTimeAsync(HOLD_MS)
+  await chat.compact()
+  await chat.committed()
+  chat.pane('working')
+  await vi.advanceTimersByTimeAsync(HOLD_MS)
+  expect(told).toEqual(['snapshot none'])
 })

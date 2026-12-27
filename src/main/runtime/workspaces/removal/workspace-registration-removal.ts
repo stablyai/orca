@@ -28,8 +28,10 @@ import {
   cleanupCompanionMembersForWorktree
 } from '../task-folder/project-worktree-companion-cleanup'
 import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
+import { cancelLocalNaming } from '../../../text-generation/execution/source-control-generation-lanes'
 import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
@@ -46,8 +48,7 @@ export type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
     | 'clearOptimisticReconcileToken'
     | 'invalidateResolvedWorktreeCache'
     | 'invalidateWorktreeScanCacheForRepo'
-    | 'notifyWorktreesChanged'
-  >
+  > & { parts: { events: Pick<RuntimeEvents, 'notifyWorktreesChanged'> } }
 
 /** What the runtime still keeps for a workspace whose checkout is gone or was never Git's. */
 export type WorkspaceRemovalRecords = Pick<
@@ -140,7 +141,7 @@ export async function removeOrphanOrFolderWorktree({
     runtime.invalidateResolvedWorktreeCache()
     runtime.invalidateWorktreeScanCacheForRepo(removalTarget.repoId)
     invalidateAuthorizedRootsCache()
-    runtime.notifyWorktreesChanged(removalTarget.repoId)
+    runtime.parts.events.notifyWorktreesChanged(removalTarget.repoId)
     return { warning: forgotten }
   }
 
@@ -212,6 +213,7 @@ export async function removeOrphanOrFolderWorktree({
       folderConnectionId
     )
     if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
+      cancelLocalNaming(existingMeta.taskFolderRoot)
       await cleanupCompanionMembersForWorktree({
         taskFolderRoot: existingMeta.taskFolderRoot,
         members: existingMeta.taskFolderMembers,
@@ -230,7 +232,7 @@ export async function removeOrphanOrFolderWorktree({
     removeFolderWorkspaceRunnerFiles(repo, removalTarget.id)
     removal.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
     runtime.invalidateResolvedWorktreeCache()
-    runtime.notifyWorktreesChanged(repo.id)
+    runtime.parts.events.notifyWorktreesChanged(repo.id)
     return accepted
   } finally {
     await gate.finish(false)

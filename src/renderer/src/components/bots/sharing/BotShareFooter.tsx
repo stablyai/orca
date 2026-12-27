@@ -200,7 +200,7 @@ export function Footer({
         : t('bots.share.description', 'Anyone with the link can make a copy.')}
     </span>
   )
-  const off = !candidate || candidate.blocked || !state.committed || busy
+  const off = !candidate || secret !== null || !state.committed || busy
   let second: React.ReactNode
   let primary: React.ReactNode
   if (read.kind === 'loading') {

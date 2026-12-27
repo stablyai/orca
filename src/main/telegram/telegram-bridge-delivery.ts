@@ -3,7 +3,7 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
-import { canActOnLocalConversation } from '../local-connectors/sender-role'
+import { canActOnLocalConversation, refusedText } from '../local-connectors/sender-role'
 import type { StopTarget } from '../local-connectors/turn-ui'
 import {
   isPrivateTelegramChatId,
@@ -78,7 +78,7 @@ export async function resolveTelegramCallback(params: {
   )
   if (cb.action === 'stop') {
     if (!allowed) {
-      await answer('Only the owner or invited people can stop this.', true)
+      await answer(refusedText('stop this'), true)
       return
     }
     const target = resolveStop(cb.token)
@@ -92,7 +92,7 @@ export async function resolveTelegramCallback(params: {
     return
   }
   if (!allowed) {
-    await answer('Only the owner or invited people can answer this.', true)
+    await answer(refusedText('answer'), true)
     return
   }
   const pending = prompts.find(cb.token)

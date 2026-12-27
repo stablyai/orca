@@ -8,7 +8,15 @@ import {
 
 /** Fix key order for JSON.stringify and make new push-target fields fail the exhaustive type check. */
 function pushTargetKeyParts(pushTarget: GitPushTarget): readonly unknown[] {
-  const { remoteName, branchName, remoteUrl, remoteCreated, localBranchName, ...rest } = pushTarget
+  const {
+    remoteName,
+    branchName,
+    remoteUrl,
+    remoteCreated,
+    localBranchName,
+    formerBranchTip,
+    ...rest
+  } = pushTarget
   const exhaustive: Record<string, never> = rest
   void exhaustive
   return [
@@ -17,7 +25,8 @@ function pushTargetKeyParts(pushTarget: GitPushTarget): readonly unknown[] {
     branchName,
     remoteUrl ?? null,
     remoteCreated ?? null,
-    localBranchName ?? null
+    localBranchName ?? null,
+    formerBranchTip ?? null
   ]
 }
 
