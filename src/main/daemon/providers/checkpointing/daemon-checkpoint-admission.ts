@@ -8,8 +8,8 @@ export class CheckpointAdmission {
   private readonly denied = new Set<string>()
   private globalWarningActive = false
   private readonly waiting = new Map<string, (admitted: boolean) => void>()
-  // Set when a whole wait saw no slot open; later callers then skip the wait until one does.
-  private stalled = false
+  // Set when a wait ran out; later callers skip the wait until the next slot opens.
+  private waitRanOut = false
 
   get isFull(): boolean {
     return this.admitted.size >= MAX_CONCURRENT_CHECKPOINTS
@@ -36,12 +36,12 @@ export class CheckpointAdmission {
   async admitWithin(sessionId: string, waitMs: number): Promise<boolean> {
     // A claimed spawn can reach a session whose own restore already waits; the second is answered at once.
     const alreadyHeld = this.admitted.has(sessionId) || this.waiting.has(sessionId)
-    if (!this.isFull || this.stalled || alreadyHeld) {
+    if (!this.isFull || this.waitRanOut || alreadyHeld) {
       return this.tryAdmit(sessionId)
     }
     const { promise, resolve } = Promise.withResolvers<boolean>()
     const timer = setTimeout(() => {
-      this.stalled = true
+      this.waitRanOut = true
       this.reportGlobalDenial(sessionId)
       this.stopWaiting(sessionId)
     }, waitMs)
@@ -73,7 +73,7 @@ export class CheckpointAdmission {
     if (this.admitted.delete(sessionId)) {
       this.denied.delete(sessionId)
       this.globalWarningActive = false
-      this.stalled = false
+      this.waitRanOut = false
       // Handing the slot over at once keeps a later caller from taking it first.
       const [next] = this.waiting
       if (next) {
