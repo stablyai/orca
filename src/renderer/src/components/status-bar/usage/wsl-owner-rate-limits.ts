@@ -77,6 +77,7 @@ export function wslOwnerRateLimits(
   const grokAuthConfigured =
     providers.grok?.kind === 'value' &&
     grokReading !== null &&
+    grokReading.usageMetadata?.unsupportedUsage !== true &&
     grokFailureKind !== 'missing-credentials' &&
     grokFailureKind !== 'cli-unavailable'
   return createEmptyRateLimitState({

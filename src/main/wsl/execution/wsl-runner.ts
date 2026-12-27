@@ -4,10 +4,10 @@ import {
   MAX_COMMAND_LINE_CHARS
 } from '../../../shared/shell/launch/windows-command-line-budget'
 import { runProcess } from '@orca/process-host'
-import { resolveWslInteropSpawnCwd } from './wsl-interop-spawn-directory'
+import { resolveWslInteropSpawnCwdAsync } from './wsl-interop-spawn-directory'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { getWslGuestEnvironment, type WslGuestEnvironment } from './wsl-guest-environment'
-import { resolveWslExecutablePath } from './wsl-executable-path'
+import { resolveWslExecutablePathAsync } from './wsl-executable-path'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 
 /** Shared WSL argv/environment/payload rules; argv goes through buildWslExecArgs. */
@@ -49,6 +49,8 @@ export type WslSpec = WslCommand & {
   timeoutMs?: number
   maxOutputBytes?: number
   signal?: AbortSignal
+  /** Asked right before the command's wsl.exe starts; false skips it, so a distro stopped meanwhile stays stopped. */
+  canStart?: () => Promise<boolean>
   /** Every raw stdout chunk as it arrives. */
   onStdout?: (chunk: Buffer | string) => void
   /** Guest stdin, so secrets stay off the command line; the command must fit argv delivery. */
@@ -211,7 +213,11 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   const environment = wantsEnvironment
     ? await raceWithAbort(getWslGuestEnvironment(spec.distro, probeBudgetMs), spec.signal)
     : null
-  if (spec.signal?.aborted) {
+  const program = await resolveWslExecutablePathAsync()
+  // Use stable Windows cwd: inherited worktrees can disappear and break all later spawns (#16463). Guest cd stays inside.
+  const hostCwd = await resolveWslInteropSpawnCwdAsync()
+  const mayStart = spec.signal?.aborted || !spec.canStart || (await spec.canStart())
+  if (spec.signal?.aborted || !mayStart) {
     return {
       environmentResolved: !wantsEnvironment || environment !== null,
       code: null,
@@ -225,10 +231,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   // Never fall back to a blocking login shell after probe failure (#14288); use default PATH. Measure the complete argv including env before choosing transport.
   const argvForm = buildGuestArgv(environment, spec, 'argv')
   // Windows counts executable, distro and --exec prefix in the same command-line budget.
-  const fullLine = [
-    resolveWslExecutablePath(),
-    ...buildWslExecArgs(spec.distro, argvForm, { user: spec.user })
-  ]
+  const fullLine = [program, ...buildWslExecArgs(spec.distro, argvForm, { user: spec.user })]
   // Prefer argv to preserve stdin; oversized unbounded hooks must use stdin or fail to spawn.
   const delivery: 'argv' | 'stdin' =
     spec.script !== undefined && commandLineLength(fullLine) > MAX_COMMAND_LINE_CHARS
@@ -242,10 +245,9 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   // Probe and command share one deadline; never add an independent probe timeout.
   const remainingMs = Math.max(1, deadline - Date.now())
   const result = await runProcess({
-    program: resolveWslExecutablePath(),
+    program,
     args: buildWslExecArgs(spec.distro, argv, { user: spec.user }),
-    // Use stable Windows cwd: inherited worktrees can disappear and break all later spawns (#16463). Guest cd stays inside.
-    cwd: resolveWslInteropSpawnCwd(),
+    cwd: hostCwd,
     env: buildHostEnv(spec.env),
     input: delivery === 'stdin' ? spec.script : spec.input,
     timeoutMs: remainingMs,

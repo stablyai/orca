@@ -34,7 +34,12 @@ esac
     env: { HOME: home, PATH: '/usr/bin:/bin' }
   })
   return {
-    reading: parseGrokWslUsage({ code: 0, stdout, timedOut: false }, 'Ubuntu'),
+    reading: parseGrokWslUsage({
+      code: 0,
+      stdout,
+      timedOut: false,
+      environmentResolved: true
+    }),
     usageRan: existsSync(join(home, 'usage-ran'))
   }
 }
