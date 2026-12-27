@@ -29,9 +29,9 @@ export const BUN_AOT_STAGED_HELPERS = [
   'macos-daemon',
   'macos-computer-sidecar',
   'terminal-daemon',
-  'linux-daemon-v3',
-  'macos-daemon-v3',
-  'windows-daemon-v3',
+  'linux-daemon-v4',
+  'macos-daemon-v4',
+  'windows-daemon-v4',
   // The server on SSH Linux hosts, whatever the desktop's own platform.
   'linux-server',
   // That server's terminals, once it runs on Bun itself.
@@ -52,9 +52,9 @@ export type BunAotStagedHelper = (typeof BUN_AOT_STAGED_HELPERS)[number]
 export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper> = new Set([
   'macos-daemon',
   'terminal-daemon',
-  'linux-daemon-v3',
-  'macos-daemon-v3',
-  'windows-daemon-v3',
+  'linux-daemon-v4',
+  'macos-daemon-v4',
+  'windows-daemon-v4',
   'linux-server',
   'linux-server-daemon',
   'guest-helpers',

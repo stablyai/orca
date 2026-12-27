@@ -35,6 +35,7 @@ import {
 } from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
 import { readSystemBootId } from '../system/system-boot'
+import { startBunDaemonRun, type BunDaemonRunRecord } from './launch/bun-daemon-run-record'
 import {
   initializeTerminalScopes,
   setTerminalScopeHost,
@@ -137,9 +138,11 @@ async function main(): Promise<void> {
   let daemon: DaemonHandle | null = null
   let deathWatch: MacosLoginSessionDeathWatch | null = null
   let shuttingDown = false
+  let bunRun: BunDaemonRunRecord | null = null
   const shutdownDeadline = createDaemonShutdownDeadline(daemonLog, () => daemon)
   const beginShutdown = (): void => {
     shuttingDown = true
+    bunRun?.end()
     shutdownDeadline.start()
     // Mark the stop before teardown: losing the AppImage mount to scope shutdown can interrupt it with SIGBUS.
     daemon?.recordStopRequested()
@@ -220,6 +223,7 @@ async function main(): Promise<void> {
             shuttingDown = true
             daemonLog.log('login-session-dead-retire', details)
             daemon?.recordOrderlyExit()
+            bunRun?.end()
             // Skip PTY teardown so replacement daemons cold-restore scrollback from unclean session metadata.
             process.exit(1)
           }
@@ -294,6 +298,21 @@ async function main(): Promise<void> {
   shutdownDeadline.exitIfStarted()
   deathWatch?.start()
 
+  if ('bun' in process.versions && launchNonce) {
+    bunRun = startBunDaemonRun(runtimeDir, {
+      ...readyIdentity,
+      bootId,
+      launchNonce,
+      socketPath,
+      tokenPath
+    })
+    process.once('exit', (code) => {
+      if (code === 0) {
+        bunRun?.end()
+      }
+    })
+    await bunRun?.saved
+  }
   reportDaemonReady(readyIdentity, daemonLog)
 
   if (process.platform === 'linux' && daemonScope) {
