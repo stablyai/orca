@@ -8678,6 +8678,7 @@
           "placementsChecked_other": "{{count}} Installationsorte geprüft."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "Host {{distro}}",
           "8e6a972229": "Auf diesem Rechner sind keine Arbeitsbereiche bekannt.",
           "7a366323e7": "Ordner",
           "d628c416a2": "Git-Worktree",
@@ -36907,7 +36908,8 @@
       "pathTooLong": "Der neue Pfad wäre zu lang für Windows: {{path}}.",
       "targetNotOnDrive": "Neue Arbeitsbereiche dieses Projekts werden nicht auf einem Windows-Laufwerk angelegt. Ändere zuerst den Ordner in den Projekteinstellungen.",
       "noFreeFolder": "Orca hat keinen freien Ordnernamen dafür gefunden.",
-      "checkFailed": "Orca konnte die Prüfung nicht abschließen."
+      "checkFailed": "Orca konnte die Prüfung nicht abschließen.",
+      "checkFailedGit": "Orca konnte die Prüfung nicht abschließen. Meldung von Git: {{detail}}"
     },
     "closeChatsFirst": "Schließe zuerst diese Chats: {{names}}.",
     "untitledChat": "Unbenannter Chat",

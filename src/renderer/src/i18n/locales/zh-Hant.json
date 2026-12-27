@@ -8678,6 +8678,7 @@
           "placementsChecked_other": "已檢查 {{count}} 個安裝位置。"
         },
         "SkillInstallTargetFields": {
+          "wslHost": "{{distro}} 主機",
           "8e6a972229": "這台機器上沒有已知的工作區。",
           "7a366323e7": "資料夾",
           "d628c416a2": "Git 工作樹",
@@ -36919,7 +36920,8 @@
       "pathTooLong": "新路徑對 Windows 來說太長：{{path}}。",
       "targetNotOnDrive": "此專案的新工作區不會建立於 Windows 磁碟機上。請先在專案設定中變更資料夾。",
       "noFreeFolder": "Orca 找不到可用的資料夾名稱。",
-      "checkFailed": "Orca 無法完成檢查。"
+      "checkFailed": "Orca 無法完成檢查。",
+      "checkFailedGit": "Orca 無法完成檢查。Git 訊息：{{detail}}"
     },
     "closeChatsFirst": "請先關閉這些聊天：{{names}}。",
     "untitledChat": "未命名聊天",

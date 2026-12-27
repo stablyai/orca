@@ -7604,6 +7604,7 @@
           "placementsChecked_other": "설치 위치 {{count}}개를 확인했습니다."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "{{distro}} 호스트",
           "8e6a972229": "이 머신에는 알려진 워크스페이스가 없습니다.",
           "7a366323e7": "폴더",
           "d628c416a2": "Git 워크트리",
@@ -36894,7 +36895,8 @@
       "pathTooLong": "새 경로가 Windows에 비해 너무 깁니다: {{path}}.",
       "targetNotOnDrive": "이 프로젝트의 새 워크스페이스가 Windows 드라이브에 생성되지 않습니다. 먼저 프로젝트 설정에서 폴더를 변경하세요.",
       "noFreeFolder": "Orca가 사용 가능한 폴더 이름을 찾지 못했습니다.",
-      "checkFailed": "Orca가 확인을 끝내지 못했습니다."
+      "checkFailed": "Orca가 확인을 끝내지 못했습니다.",
+      "checkFailedGit": "Orca가 확인을 끝내지 못했습니다. Git 메시지: {{detail}}"
     },
     "closeChatsFirst": "먼저 다음 채팅을 닫으세요: {{names}}.",
     "untitledChat": "제목 없는 채팅",
