@@ -73,7 +73,9 @@ export function createOpenFileAction(
       return { fileId: scratch.editorItemFileId, result: null }
     }
     if (options?.selection !== 'none') {
-      noteUserFilePick(scratch.editorItemFileId)
+      if (options?.selection !== 'background') {
+        noteUserFilePick(scratch.editorItemFileId)
+      }
       notifyEditorFileChosen(scratch.editorItemFileId)
     }
     // Why: a reentrant update may remove the chosen group after selection; never recreate it.

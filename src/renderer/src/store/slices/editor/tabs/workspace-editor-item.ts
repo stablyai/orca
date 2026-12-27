@@ -26,7 +26,7 @@ export function openWorkspaceEditorItem(
   /** Where in its group a reopened tab goes back to. */
   index?: number
 ): string {
-  if (selection !== 'none') {
+  if (selection === 'focus') {
     noteUserFilePick(fileId)
   }
   // A task workspace can show its own graph or PR alongside a companion's.

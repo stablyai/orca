@@ -161,21 +161,27 @@ export function useEditorPanelContentState({
   })
 
   // Route explicit reloads by mode so diff banners refresh diff bodies instead of plain-file caches.
+  const reloadDiff = useCallback(
+    (file: OpenFile, options?: ReloadContentOptions): void => {
+      setDiffContents((prev) => {
+        if (!prev[file.id]) {
+          return prev
+        }
+        const next = { ...prev }
+        delete next[file.id]
+        return next
+      })
+      void loadDiffContent(file, {
+        force: true,
+        ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
+      })
+    },
+    [loadDiffContent]
+  )
   const reloadContent = useCallback(
     (file: OpenFile, options?: ReloadContentOptions): void => {
       if (file.mode === 'diff') {
-        setDiffContents((prev) => {
-          if (!prev[file.id]) {
-            return prev
-          }
-          const next = { ...prev }
-          delete next[file.id]
-          return next
-        })
-        void loadDiffContent(file, {
-          force: true,
-          ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
-        })
+        reloadDiff(file, options)
         return
       }
       // Why: the WSL retry may already have reloaded it when the host turned ready; a second read would flash.
@@ -196,7 +202,7 @@ export function useEditorPanelContentState({
         ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
       })
     },
-    [loadDiffContent, loadFileContent]
+    [loadFileContent, reloadDiff]
   )
 
   useLocalLogTail({ openFiles, fileContents, setFileContents, reloadContent })
@@ -245,12 +251,14 @@ export function useEditorPanelContentState({
 
   useReadOfChosenFile({
     activeContentFileIdRef,
+    diffContentsRef,
     fileContentsRef,
     fileReadGenerationRef,
     isVisibleRef,
     openFilesRef,
     outstandingFileReadsRef,
-    reloadContent
+    reloadContent,
+    reloadDiff
   })
 
   useEditorPanelContentReloadTriggers({

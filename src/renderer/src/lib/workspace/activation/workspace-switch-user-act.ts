@@ -1,3 +1,5 @@
+import { isAutomaticWorkspaceOpen } from './automatic-workspace-open'
+
 /**
  * The user's own switches to a workspace (opening it, picking one of its tabs) in this window. Only
  * these may wake or start a stopped WSL distro; launch restore, a reload, remounts and Orca's own
@@ -77,7 +79,10 @@ const filePickKey = (fileId: string): string => `file:${fileId}`
 
 /** Notes that the user opened this file or picked its tab here; a restored tab never gets one. */
 export function noteUserFilePick(fileId: string): void {
-  noteUserWorkspaceSwitch(filePickKey(fileId))
+  // The open focuses the tab it shows, but the user picked neither.
+  if (!isAutomaticWorkspaceOpen()) {
+    noteUserWorkspaceSwitch(filePickKey(fileId))
+  }
 }
 
 /** True once per pick of the file, or of its workspace: only that load may start a stopped distro. */
