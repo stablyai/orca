@@ -142,6 +142,19 @@ function boundDiagnosticLine(diagnostic: string): string {
     : line
 }
 
+// Why: Git prints merge conflicts on stdout, which error.message (stderr) never carries.
+function extractPullConflict(error: Error, stderr: string): string | null {
+  const stdout = 'stdout' in error && typeof error.stdout === 'string' ? error.stdout : ''
+  const conflict = /^CONFLICT \(.*/m.exec(stdout)?.[0]
+  if (!conflict) {
+    return null
+  }
+  const line = boundDiagnosticLine(stripCredentialsFromMessage(stripAnsiEscapeSequences(conflict)))
+  // Why: a rebase's stop line ("could not apply") keeps the renderer from advising a merge commit.
+  const stopLine = findDiagnosticLine(stderrTail(stderr))
+  return stopLine ? `${line}\n${boundDiagnosticLine(stopLine)}` : line
+}
+
 // Why: over HTTPS Git's closing fatal: line gives only a status; the server's refusal is on remote: lines.
 const SERVER_MESSAGE_LINE_PATTERN = /^remote:[ \t=]*[^\s=].*/m
 
@@ -270,6 +283,12 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
   const submodulePushFailureDetail = formatSubmodulePushFailureDetail(raw)
   if ((operation === 'push' || operation === undefined) && submodulePushFailureDetail) {
     return submodulePushFailureDetail
+  }
+
+  // Why: checked before the rest; a rebase's stderr quotes the commit subject that later checks scan.
+  const pullConflict = operation === 'pull' ? extractPullConflict(error, raw) : null
+  if (pullConflict) {
+    return pullConflict
   }
 
   // Why: `non-fast-forward`/`fetch first` also occur on fetch/pull, so gate this push-specific guidance to push.
