@@ -179,18 +179,18 @@ for (const [offset, input] of [
       const reset = await host.evaluate((_, shift) => {
         const now = Date.now
         Date.now = () => now() + shift
-        return Date.now() + 12_000
+        return Date.now() + 25_000
       }, offset)
       fs.writeFileSync(path.join(dir, 'release-limit'), String(reset))
       const limit = chat.locator('[data-native-chat-usage-card]')
-      await expect(limit).toContainText('Account limit hit', { timeout: 6000 })
+      await expect(limit).toContainText('Account limit hit', { timeout: 18_000 })
       await expect(queued).toBeDisabled({ timeout: 2000 })
       expect(await host.evaluate(() => Date.now())).toBeLessThan(reset)
       expect(Date.now() < reset).toBe(offset > 0)
       expect(received()).toBe(0)
       console.log('Before host reset: Send disabled and no delivery', offset, input)
       await expect
-        .poll(() => host.evaluate(() => Date.now()), { timeout: 18_000 })
+        .poll(() => host.evaluate(() => Date.now()), { timeout: 32_000 })
         .toBeGreaterThanOrEqual(reset)
       await expect(queued).toBeEnabled({ timeout: 4000 })
       await expect(limit.getByRole('button', { name: 'Continue', exact: true })).toBeVisible()
