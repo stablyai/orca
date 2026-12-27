@@ -35,7 +35,7 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
   const writes: { data: string; at: number }[] = []
   const { records, screens } = runtime.parts
   const feed = (chunk: string): void => {
-    runtime.onPtyData('pty-claude', chunk, Date.now())
+    runtime.parts.ingestion.onPtyData('pty-claude', chunk, Date.now())
   }
   runtime.setPtyController({
     write: (_ptyId: string, data: string) => {
@@ -51,7 +51,7 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
     getForegroundProcess: async () => (identity === 'launchAgent' ? 'claude' : 'node'),
     getSize: () => ({ cols: 100, rows: 30 })
   })
-  runtime.registerPty('pty-claude', 'wt-claude')
+  runtime.parts.registry.registerPty('pty-claude', 'wt-claude')
   const pty = records.ptysById.get('pty-claude')!
   pty[identity] = 'claude'
   records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
@@ -89,14 +89,14 @@ async function sendToClaudePane(
   await vi.advanceTimersByTimeAsync(10_000)
   const result = await send
   const { pastedAt, enteredAt } = pane.readWriteTimes()
-  await pane.runtime.onPtyExit('pty-claude', 0)
+  await pane.runtime.parts.exits.onPtyExit('pty-claude', 0)
   return { submit: result.prompt?.submit, pasteToEnterMs: enteredAt! - pastedAt! }
 }
 
 /** Sends while Claude boots: a cursor-show at 500 ms, then silence until the composer draws at 5 s. */
 async function sendToBootingClaudePane(observer?: AbortController) {
   const pane = openClaudePane([FIRST_ROW_FRAME, WRAPPED_DRAFT_FRAME], 'launchCommandAgent')
-  pane.runtime.watchLaunchComposer('pty-claude', 'claude')
+  pane.runtime.parts.startupPrompts.watchLaunchComposer('pty-claude', 'claude')
   const startedAt = Date.now()
   const send = pane.send(PROMPT, observer?.signal).catch((error: unknown) => error)
   await vi.advanceTimersByTimeAsync(500)
@@ -108,7 +108,7 @@ async function sendToBootingClaudePane(observer?: AbortController) {
   await vi.advanceTimersByTimeAsync(20_000)
   const result = await send
   const { pastedAt, enteredAt } = pane.readWriteTimes()
-  await pane.runtime.onPtyExit('pty-claude', 0)
+  await pane.runtime.parts.exits.onPtyExit('pty-claude', 0)
   return { result, pastedAt: pastedAt! - startedAt, enteredAt: enteredAt! - startedAt }
 }
 

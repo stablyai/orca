@@ -417,16 +417,6 @@
     "threadsSplit": {
       "resize": "調整討論串區域的高度"
     },
-    "hoverCard": {
-      "pullRequest": "PR {{reference}}",
-      "mergeRequest": "合併請求 {{reference}}",
-      "issue": "議題 {{reference}}",
-      "startedByAutomation": "由自動化啟動",
-      "startedBy": "由 {{name}} 啟動",
-      "madeWithCli": "使用 Orca CLI 建立",
-      "stopPort": "停止",
-      "stopNamedPort": "停止 {{name}}"
-    },
     "workspaceDelete": {
       "startFailed": "無法開始刪除",
       "startFailedDetail": "未刪除任何內容。請再試一次。"
@@ -2083,7 +2073,7 @@
       "fileChangedOnDisk": "{{file}} 已在磁碟上變更。",
       "pictureCurrent": "目前的圖片",
       "agent": "代理程式",
-      "agentModelDescription": "適用於 bot 聊天與自動化。現有主聊天會在下一則訊息時更新。",
+      "agentModelDescription": "適用於 bot 聊天與自動化。現有主聊天和群組會在下一則訊息時更新。",
       "permissions": "權限",
       "permissionsDescription": "適用於新聊天與現有的主聊天。",
       "active": "使用中",
@@ -4895,7 +4885,6 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "無法解析 PR 的基礎參照。",
-        "3db83fc58a": "此主機沒有可用於附件的專案路徑。",
         "ba6cb77082": "無法連線到專案。",
         "chooseOrAddProjectBeforeWorkspace": "建立工作區前，請選擇或新增專案。",
         "folderWorkspaceCreateFailedTitle": "資料夾工作區建立失敗",
@@ -4904,11 +4893,7 @@
         "githubLinkUnresolvedForProject": "無法載入 {{repository}}#{{number}}。請確認它存在、你有權存取，且它屬於所選專案的 origin 或 upstream 存放庫。",
         "githubItemUnresolved": "建立工作區前無法解析 GitHub 項目。",
         "5f3d2c8a1b": "解析 MR 基礎分支失敗",
-        "dropPartiallyAttached_one": "{{count}} 項中有 {{failureCount}} 項無法附加。",
-        "dropPartiallyAttached_other": "無法附加 {{count}} 項中的 {{failureCount}} 項。",
-        "dropPartiallyAttached": "無法附加 {{count}} 項中的 {{failureCount}} 項。",
         "folderSetupSupportCheckFailed": "無法確認此主機是否會執行資料夾設定指令碼。請再試一次。",
-        "addAttachmentFailed": "無法新增附件。",
         "sparseError": {
           "emptyDirectories": "請至少輸入一個相對於存放庫的目錄。",
           "invalidDirectories": "請使用相對於存放庫的目錄，而非根目錄或上層目錄路徑。",
@@ -18347,7 +18332,6 @@
             "agentSessionQueued": "{{value0}} 工作階段已排隊",
             "sessionHistory": "代理程式工作階段歷史",
             "agents": "代理程式",
-            "resumePastSessions": "恢復過往工作階段",
             "refreshSessionHistory": "重新整理工作階段歷史",
             "searchSessions": "搜尋工作階段",
             "clearSearch": "清除搜尋",
@@ -18415,11 +18399,6 @@
             "daysAgo": "{{value0}} 天前",
             "monthsAgo": "{{value0}} 個月前",
             "yearsAgo": "{{value0}} 年前",
-            "userRole": "你",
-            "agentRole": "代理程式",
-            "toolRole": "工具",
-            "systemRole": "系統",
-            "sessionRole": "工作階段",
             "worktree": "工作樹",
             "prompt": "提示詞",
             "firstPrompt": "首次提示詞",
@@ -18444,7 +18423,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "沒有可用的對話預覽",
-            "recoverableBadge": "未儲存",
             "dragToResume": "拖曳以在新分頁中恢復",
             "resumeInNewTab": "在新分頁中恢復",
             "toggleSessionDetails": "{{value0}} 工作階段詳情",
@@ -18455,7 +18433,6 @@
             "revealArtifactsFolder": "顯示成品資料夾",
             "copySessionId": "複製工作階段 ID",
             "copyLogPath": "複製日誌路徑",
-            "messageCount": "{{value0}} 則訊息",
             "hideDetails": "隱藏詳情",
             "showDetails": "顯示詳情",
             "moreSessionActions": "更多工作階段操作",
@@ -18467,8 +18444,6 @@
             "sessionRole": "工作階段",
             "jumpToOriginalPane": "跳至原始窗格",
             "jumpToWorktree": "跳至工作樹",
-            "subagentCountSingular": "1 個子代理程式",
-            "subagentCountPlural": "{{value0}} 個子代理程式",
             "delete": "刪除",
             "deleteReasonNonLocalHost": "只能刪除此裝置上的工作階段。",
             "deleteReasonHostUpdateRequired": "更新 {{value0}} 後，即可從這裡刪除其工作階段。",
@@ -18529,7 +18504,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "子代理程式（{{value0}}）",
-            "messageCount": "{{value0}} 則訊息",
             "viewLog": "檢視日誌"
           },
           "aiVaultSessionLogOpen": {
@@ -24519,6 +24493,7 @@
         "startFailedNext": "請在「設定 → 遠端 Orca 伺服器」中查看。",
         "unverifiable": "Orca 無法確認 {{distro}} 是否正在執行",
         "startToSend": "請啟動 {{distro}} 後再傳送。",
+        "startToLoad": "啟動 {{distro}} 以載入",
         "startDistro": "啟動 {{distro}}"
       },
       "interruptedContinue": {
@@ -25745,6 +25720,10 @@
         "phasePosition": "階段 {{position}}/{{phases}}",
         "notListed": "另有 {{count}} 個未列出"
       },
+      "movedProjectChat": {
+        "text": "此專案已移至 {{distro}} 主機，因此新聊天會在那裡開始。",
+        "open": "在那裡開啟新聊天"
+      },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"
       }
@@ -25985,6 +25964,14 @@
           "morePaths_other": "以及另外 {{count}} 個僅本機路徑",
           "incompleteNotice": "檢查提前終止；此工作樹中可能還有更多僅本機檔案會被刪除。",
           "listLabel": "將被刪除的僅本機檔案"
+        },
+        "lostTexts": {
+          "chatDrafts_one": "{{count}} 則未傳送的聊天訊息將被刪除。",
+          "chatDrafts_other": "{{count}} 則未傳送的聊天訊息將被刪除。",
+          "savedTerminals_one": "{{count}} 個終端機中已儲存的文字將被刪除。",
+          "savedTerminals_other": "{{count}} 個終端機中已儲存的文字將被刪除。",
+          "keptFiles_one": "{{count}} 個檔案的未儲存編輯內容（來自已找不到的工作區）將被刪除：{{files}}",
+          "keptFiles_other": "{{count}} 個檔案的未儲存編輯內容（來自已找不到的工作區）將被刪除：{{files}}"
         }
       },
       "atRiskLocalFiles": {
@@ -28047,7 +28034,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "載入更多符合項目",
-      "indexedHistory": "已建立索引的歷史記錄",
       "hostsSkipped": "未搜尋：{{value0}}",
       "sortRelevance": "最相關",
       "sortNewest": "最新",
@@ -28143,6 +28129,23 @@
     }
   },
   "aiVault": {
+    "sessionType": "工作階段類型",
+    "allSessions": "所有工作階段",
+    "mainSessions": "主要工作階段",
+    "subagentSessions": "子代理程式",
+    "messageCount_one": "{{count}} 則訊息",
+    "messageCount_other": "{{count}} 則訊息",
+    "childSessions_one": "{{count}} 個子工作階段",
+    "childSessions_other": "{{count}} 個子工作階段",
+    "currentWorkspaceHint": "（目前）",
+    "taskAssigned": "已指派任務",
+    "prompt": "提示詞",
+    "noMainSessions": "此清單中沒有主要工作階段",
+    "noSubagents": "此清單中沒有子代理程式",
+    "showAllSessions": "顯示所有工作階段",
+    "includesOrcaWorkers": "包含 Orca 工作者",
+    "orcaWorker": "Orca 工作者",
+    "codexSubagent": "子代理程式",
     "antigravityReferenceDescription": "使用此記錄作為參考繼續新的 Antigravity CLI 對話。",
     "searchHitSourceHost": "在 {{value0}} 上找到",
     "antigravityIdeToCli": "IDE → CLI",
@@ -30615,7 +30618,8 @@
       "sharedAutomationBlocked": "它與另一個專案共用自動化，而 Orca 目前還無法移動這些專案的部分已儲存資料，因此它們會留在這台電腦上。",
       "savedStateClash": "其已儲存的資料與此移動中的另一個專案衝突，因此會留在這台電腦上。",
       "outsideWorkspaceTabsMore": "它有開啟中的分頁位於此發行版無法存取的資料夾（{{paths}}，以及另外 {{more}} 個）。請在 WSL 中掛載這些資料夾所在的磁碟機，或關閉這些工作區中的終端機、檔案和瀏覽器分頁，再選擇「重新檢查」。聊天可以保持開啟。",
-      "outsideWorkspaceTabs": "它有開啟中的分頁位於此發行版無法存取的資料夾（{{paths}}）。請在 WSL 中掛載該資料夾所在的磁碟機，或關閉其中的終端機、檔案和瀏覽器分頁，再選擇「重新檢查」。聊天可以保持開啟。"
+      "outsideWorkspaceTabs": "它有開啟中的分頁位於此發行版無法存取的資料夾（{{paths}}）。請在 WSL 中掛載該資料夾所在的磁碟機，或關閉其中的終端機、檔案和瀏覽器分頁，再選擇「重新檢查」。聊天可以保持開啟。",
+      "folderNotInDistro": "其資料夾不在此發行版中，因此會留在這台電腦上。"
     },
     "reloadToast": {
       "title": "重新載入以完成移動"
@@ -31368,6 +31372,7 @@
       "repoNotFound": "找不到存放庫：{{repoId}}",
       "remoteRepoUnsupported": "在 v1 中，臨時虛擬機器環境範本會在本機桌面主機上執行。",
       "recipeNotFound": "找不到環境範本：{{recipeId}}",
+      "recipeTrustMismatch": "環境範本 {{recipeId}} 在 orca.yaml 中已變更，需要核准後才能執行。",
       "runtimeNotFound": "未知的臨時虛擬機器執行環境：{{runtimeId}}",
       "runtimeRepoMissing": "臨時虛擬機器執行環境沒有存放庫 ID：{{runtimeId}}",
       "provisionCancelled": "已取消佈建。",
@@ -31544,6 +31549,7 @@
       "hideBotWorkspaces": "隱藏 bot 的工作區",
       "hideBotWorkspacesAria": "bot 建立或接手的工作區只列在該 bot 底下，不列在其專案中",
       "madeBy": "由 {{name}} 建立",
+      "botHeader": "Bot",
       "moveToProject": "移至專案",
       "heading": "工作區 · {{total}}"
     },
@@ -31926,6 +31932,15 @@
       "moveTo": "移到 {{bot}}",
       "handOver": "移交",
       "menu": "移交給 bot…"
+    },
+    "sendTask": {
+      "menu": "傳送給 bot…",
+      "title": "在新聊天中傳送給 bot",
+      "note": "它要做什麼？",
+      "send": "傳送",
+      "moreWorkspaceActions": "更多工作區操作",
+      "notSent": "無法傳送給 {{bot}}。請再試一次。",
+      "unavailable": "{{bot}} 目前無法接手。請選擇其他 bot。"
     },
     "palette": {
       "description": "搜尋 bots、聊天、終端機、工作區、任務、設定和操作",
@@ -35492,7 +35507,7 @@
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
       "titleWithModel": "要將 {{name}} 切換到 {{agent}} · {{model}} 嗎？",
       "action": "切換到 {{agent}}",
-      "body": "主聊天、新聊天和自動化將使用 {{agent}}。其他聊天和 Slack 討論串不會變更。"
+      "body": "主聊天、新聊天和自動化將使用 {{agent}}。群組也會切換。其他聊天和 Slack 討論串不會變更。"
     },
     "followUpsChangeNotice": {
       "title": "新變化：bots 會更早讀取訊息",
@@ -36535,6 +36550,7 @@
     "title": "PR"
   },
   "installedBundleReplaced": {
+    "reopen": "請重新啟動 Orca 以開啟視窗。如果選擇「稍後」，Orca 將繼續執行，但不會開啟視窗。",
     "title": "磁碟上的 Orca 已更新",
     "message": "Orca 在執行期間已於此電腦上更新。",
     "detailWithVersions": "目前已安裝版本 {{installedVersion}}，但此視窗仍在執行 {{runningVersion}}。在重新啟動 Orca 之前，部分面板和檔案可能無法開啟。",

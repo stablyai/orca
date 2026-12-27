@@ -61,7 +61,10 @@ export async function completePaneAdoption(
     )
   }
   const cachedBeforeAttach = ptySizes.get(owner.ptyId)
-  const claim = runtime?.beginPtyRegistration?.(owner.ptyId, owner.runtimeIncarnationId)
+  const claim = runtime?.parts.registry.beginPtyRegistration(
+    owner.ptyId,
+    owner.runtimeIncarnationId
+  )
   runtime?.parts.ptyHost.ptyExecutionContexts.prepare(owner.ptyId, null, {
     preserveExisting: true
   })
@@ -91,13 +94,17 @@ export async function completePaneAdoption(
     }
     assertClaim()
     assertSpawnReplyWasLive(result)
-    runtime?.assertPtyRegistrationAllowed?.(result.id, result.incarnationId)
+    runtime?.parts.registry.assertPtyRegistrationAllowed(result.id, result.incarnationId)
     const beforeReconcile = runtime?.getPtyOutputSequence?.(result.id) ?? 0
     const continuedSnapshotSeq = result.providerSequence
-      ? runtime?.resolveProviderSnapshotSequence?.(result.id, result.providerSequence, beforeAttach)
+      ? runtime?.parts.screens.resolveProviderSnapshotSequence(
+          result.id,
+          result.providerSequence,
+          beforeAttach
+        )
       : undefined
     const snapshotSeq = result.providerSequence
-      ? runtime?.synchronizePtyOutputSequenceFromProvider?.(
+      ? runtime?.parts.screens.synchronizePtyOutputSequenceFromProvider(
           result.id,
           result.providerSequence,
           beforeAttach
@@ -110,7 +117,7 @@ export async function completePaneAdoption(
     runtime?.parts.ptyHost.ptyExecutionContexts.prepare(result.id, result.wslDistro ?? null, {
       preserveExisting: result.wslDistro === undefined
     })
-    admitPtySpawnOwnership(runtime, result)
+    admitPtySpawnOwnership(runtime?.parts.registry, result)
     if (
       !result.wslDistro &&
       isNativeWindowsLocalPtySpawn({
@@ -121,7 +128,7 @@ export async function completePaneAdoption(
     ) {
       markNativeWindowsConptyPty(result.id)
     }
-    seedHeadlessTerminalFromSpawnResult(runtime, result)
+    seedHeadlessTerminalFromSpawnResult(runtime?.parts.screens, result)
     seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
     try {
       await persistAdmittedStablePaneBinding({
@@ -213,7 +220,7 @@ export async function completePaneAdoption(
     reflowHeadlessTerminalToCommittedGrid({
       result,
       committedSize,
-      reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
+      screens: runtime?.parts.screens
     })
     seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
     rememberPaneKeyForPty(result.id, paneKey, true)
@@ -240,7 +247,7 @@ export async function completePaneAdoption(
       pendingPtyIdBySerializerGeneration.set(pending.gen, result.id)
     }
     if (!args.connectionId && !result.wslDistro) {
-      runtime?.reconcileHydratedTerminalLimit?.(paneKey)
+      runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(paneKey)
     }
     const native = result.wslDistro === null || (!result.wslDistro && process.platform !== 'win32')
     if (native && initial && hooks.ptyHookSettings(() => initial, false).awaitingHookDecision) {
@@ -255,6 +262,6 @@ export async function completePaneAdoption(
       materialized: true as const
     }
   } finally {
-    runtime?.cancelPendingPtyRegistration?.(owner.ptyId, incarnationId, claim)
+    runtime?.parts.registry.cancelPendingPtyRegistration(owner.ptyId, incarnationId, claim)
   }
 }

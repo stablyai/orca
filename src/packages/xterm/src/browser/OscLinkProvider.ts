@@ -8,6 +8,7 @@ import { ILinkProvider } from './services/Services';
 import { CellData } from '../common/buffer/CellData';
 import { IBufferLine } from '../common/buffer/Types';
 import { IBufferService, IOptionsService, IOscLinkService } from '../common/services/Services';
+import { IOscLinkData } from '../common/Types';
 
 export class OscLinkProvider implements ILinkProvider {
   private readonly _workCell = new CellData();
@@ -56,7 +57,8 @@ export class OscLinkProvider implements ILinkProvider {
       }
 
       if (finishLink || (currentStart !== -1 && x === lineLength - 1)) {
-        const text = this._oscLinkService.getLinkData(currentLinkId)?.uri;
+        const linkData = this._oscLinkService.getLinkData(currentLinkId);
+        const text = linkData?.uri;
         if (text) {
           const endX = x + (!finishLink && x === lineLength - 1 ? 1 : 0);
           const range = this._getRangeWithLineWrap(y, currentStart, endX, currentLinkId);
@@ -80,7 +82,8 @@ export class OscLinkProvider implements ILinkProvider {
               range,
               activate: (e, text) => (linkHandler ? linkHandler.activate(e, text, range) : defaultActivate(e, text)),
               hover: (e, text) => linkHandler?.hover?.(e, text, range),
-              leave: (e, text) => linkHandler?.leave?.(e, text, range)
+              leave: (e, text) => linkHandler?.leave?.(e, text, range),
+              getSiblingRanges: () => this._getSiblingRanges(range, linkData)
             });
           }
         }
@@ -97,8 +100,6 @@ export class OscLinkProvider implements ILinkProvider {
       }
     }
 
-    // TODO: Handle fetching and returning other link ranges to underline other links with the same
-    //       id
     callback(result);
   }
 
@@ -170,6 +171,48 @@ export class OscLinkProvider implements ILinkProvider {
         y: endY
       }
     };
+  }
+
+  // Orca: rows an application wrapped itself, matched by URI and `id` because without an `id`
+  // each OSC 8 sequence gets its own link id. Only visible rows are read.
+  private _getSiblingRanges(range: IBufferRange, linkData: IOscLinkData): IBufferRange[] {
+    const firstY = this._bufferService.buffer.ydisp + 1;
+    const lastY = this._bufferService.buffer.ydisp + this._bufferService.rows;
+    const result: IBufferRange[] = [];
+    for (const [startY, step] of [[range.start.y - 1, -1], [range.end.y + 1, 1]]) {
+      for (let y = startY; y >= firstY && y <= lastY; y += step) {
+        const rowRange = this._getRowRange(y, linkData);
+        if (!rowRange) {
+          break;
+        }
+        result.push(rowRange);
+      }
+    }
+    return result;
+  }
+
+  private _getRowRange(y: number, linkData: IOscLinkData): IBufferRange | undefined {
+    const line = this._bufferService.buffer.lines.get(y - 1);
+    const lineLength = line?.getTrimmedLength() ?? 0;
+    let start = 0;
+    while (start < lineLength && !this._isSameLink(line!, start, linkData)) {
+      start++;
+    }
+    if (start === lineLength) {
+      return undefined;
+    }
+    let end = start + 1;
+    while (end < lineLength && this._isSameLink(line!, end, linkData)) {
+      end++;
+    }
+    return { start: { x: start + 1, y }, end: { x: end, y } };
+  }
+
+  private _isSameLink(line: IBufferLine, x: number, linkData: IOscLinkData): boolean {
+    const cell = this._workCell;
+    line.loadCell(x, cell);
+    const cellData = cell.hasExtendedAttrs() ? this._oscLinkService.getLinkData(cell.extended.urlId) : undefined;
+    return cellData?.uri === linkData.uri && cellData.id === linkData.id;
   }
 
   private _hasUrlId(line: IBufferLine, x: number, linkId: number): boolean {

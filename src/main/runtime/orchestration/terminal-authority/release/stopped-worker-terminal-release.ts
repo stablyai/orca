@@ -1,9 +1,10 @@
-import type { WorkerTerminalReleaseRuntime } from './worker-terminal-release-runtime'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   isMintedPtyIncarnation,
   type WorkerTerminalHostInventory
 } from './worker-terminal-process-liveness'
 import type { WorkerTerminalResourceRow } from './worker-terminal-ownership'
+import type { AgentWorkersPart } from '../../workers/agent-workers-part'
 import { archiveWorkerOutputBeforeStop } from '../../../rpc/methods/orchestration/worker/stop/worker-stop-archive'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerTerminalReleaseAttempt } from '../../db/worker-terminal/worker-terminal-release-attempt'
@@ -13,11 +14,16 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 // Rows handled between yields, so a long backlog never holds main for long.
 const ROWS_PER_SLICE = 500
 
-const activeSweeps = new WeakMap<WorkerTerminalReleaseRuntime, Promise<void>>()
+type StoppedWorkerSweepRuntime = Pick<
+  OrcaRuntimeService,
+  'getExistingOrchestrationDb' | 'inspectTerminalProcessIncarnationLiveness'
+> & { parts: { workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'> } }
+
+const activeSweeps = new WeakMap<StoppedWorkerSweepRuntime, Promise<void>>()
 
 /** Run after a terminal inventory, when an absent process reads as exited rather than not yet found. */
 export function sweepStoppedWorkerTerminals(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: StoppedWorkerSweepRuntime,
   stopped: () => boolean
 ): Promise<void> {
   const active = activeSweeps.get(runtime)
@@ -47,7 +53,7 @@ export function sweepStoppedWorkerTerminals(
  * mail between the check and the release, so only their proven stop releases them.
  */
 async function releaseExitedWorkerTerminals(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: StoppedWorkerSweepRuntime,
   stopped: () => boolean
 ): Promise<number> {
   const db = runtime.getExistingOrchestrationDb()
@@ -109,7 +115,7 @@ async function releaseExitedWorkerTerminals(
 }
 
 async function releaseExitedSlice(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: StoppedWorkerSweepRuntime,
   db: OrchestrationDb,
   candidates: {
     resource: WorkerTerminalResourceRow
@@ -160,7 +166,7 @@ async function releaseExitedSlice(
   for (const release of exited) {
     // Record where its output still lives, as a stop does; synchronous, so nothing runs in between.
     archiveWorkerOutputBeforeStop({
-      runtime,
+      workers: runtime.parts.workers,
       db,
       dispatchId: release.requestingDispatchId,
       terminalHandle: release.terminalHandle,

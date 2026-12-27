@@ -247,26 +247,25 @@ export async function runCleanupScenario(args: {
   })
   let capturedOptions: RemoveManagedWorktreeOptions | undefined
   let ptysStopped = false
+  const getWorktreePs = async () => ({
+    truncated: false,
+    worktrees: [
+      {
+        ...summary,
+        isActive: args.isActive?.() ?? false,
+        agents: [
+          ...scenarioTerminals.flatMap((terminal) => terminal.agents()),
+          ...(args.agents ?? [])
+        ]
+      }
+    ]
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub exposes only cleanup host methods and delegates deletion to real removeWorktree.
   const runtime = {
-    getWorktreePs: () =>
-      Promise.resolve({
-        truncated: false,
-        worktrees: [
-          {
-            ...summary,
-            isActive: args.isActive?.() ?? false,
-            agents: [
-              ...scenarioTerminals.flatMap((terminal) => terminal.agents()),
-              ...(args.agents ?? [])
-            ]
-          }
-        ]
-      }),
+    parts: { events: { notifyWorkspaceCleanupRunFinished: () => {} }, overview: { getWorktreePs } },
     getExistingOrchestrationDb: () => db,
     onClientEvent: () => () => {},
     listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] }),
-    notifyWorkspaceCleanupRunFinished: () => {},
     listConnectedClientSessions: () => [],
     registerSubscriptionCleanup: () => {},
     listTerminals: () =>

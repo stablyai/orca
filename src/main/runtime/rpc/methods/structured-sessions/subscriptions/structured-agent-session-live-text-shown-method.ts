@@ -12,6 +12,8 @@ export const STRUCTURED_AGENT_SESSION_LIVE_TEXT_SHOWN_METHOD = defineMethod({
   name: 'agentSession.liveTextShown',
   permission: 'workspace',
   share: SHARE_BY_SESSION,
+  // Whether the phone's chat is on screen; gated on agent-session.live-text-viewer.v1.
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: LiveTextShownParams,
   handler: (params) => {
     setLiveTextViewerShown(

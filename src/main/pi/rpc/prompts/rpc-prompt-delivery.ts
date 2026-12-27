@@ -17,6 +17,7 @@ type Submission = {
   frame?: JsonlRpcRecord
   bytes: number
   accepted: boolean
+  writeStarted?: true
   /** Rows Pi sent while running this prompt's command, before its reply; they follow its opener. */
   held: ProviderTimelineEvent[]
   retries: number
@@ -26,6 +27,7 @@ type Submission = {
 }
 type DeliveryDeps = {
   send: (frame: JsonlRpcRecord) => Promise<void>
+  rootExited?: () => boolean
   accepted: (id: string, at: number, held: readonly ProviderTimelineEvent[]) => void
   commandOnly: () => void
   rejectedAfterAcceptance: (fact: SubmissionRejectionFact) => void
@@ -41,6 +43,10 @@ function piRejection(fact: SubmissionRejectionFact): AgentSessionDispatchOutcome
     state: 'rejected',
     ...agentSessionFailureWords(fact, { agentName: 'Pi', surface: 'rejection' })
   }
+}
+
+export function piExitedBeforeDispatch(): AgentSessionDispatchOutcome {
+  return piRejection(agentSessionFailureFact('providerExited', { neverReachedAgent: true }))
 }
 
 export class PiRpcPromptDelivery {
@@ -95,14 +101,16 @@ export class PiRpcPromptDelivery {
     this.heldBytes += bytes
     try {
       await before?.()
-      if (this.ended) {
-        throw new Error('Pi ended before writing the prompt')
+      if (this.ended || this.deps.rootExited?.()) {
+        this.remove(submission)
+        return piExitedBeforeDispatch()
       }
       if (canWrite && !canWrite()) {
         this.remove(submission)
         return liveInputNotDelivered()
       }
       this.deps.beforeWrite?.()
+      submission.writeStarted = true
       this.acknowledgements.push(submission)
       this.waiting.push(submission)
       await this.deps.send(frame)
@@ -148,7 +156,7 @@ export class PiRpcPromptDelivery {
         this.removeWaiting(submission)
         const timer = setTimeout(() => {
           this.retries.delete(timer)
-          if (this.ended) {
+          if (this.ended || this.deps.rootExited?.()) {
             return
           }
           const frame = submission.frame
@@ -216,6 +224,8 @@ export class PiRpcPromptDelivery {
             neverReachedAgent: true
           })
         )
+      } else if (!submission.writeStarted) {
+        this.deps.settled(submission.id, piExitedBeforeDispatch())
       } else if (!submission.accepted) {
         this.deps.settled(submission.id, {
           state: 'unknown',

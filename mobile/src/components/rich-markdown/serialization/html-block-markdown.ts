@@ -7,6 +7,7 @@ import { BLOCK_WRAPPER, listMarkdown } from './html-list-markdown'
 import { LIST_RUN_ATTRIBUTE, SOURCE_BREAK_ATTRIBUTE } from './markdown-inline-render'
 import { isWrapBreak } from './html-emphasis-delimiter'
 import { escapeParagraphLines } from './markdown-paragraph-escape'
+import type { BlockMarkdownCache } from './block-markdown-cache'
 
 const BLOCK = /^(h[1-6]|blockquote|pre|ul|ol|table|hr)$/i
 
@@ -111,7 +112,8 @@ export function blocksMarkdown(
   element: Element,
   context: 'document' | 'quote',
   legacyChildIndent = false,
-  metadata?: Element | null
+  metadata?: Element | null,
+  cache?: BlockMarkdownCache
 ): string {
   const blocks: string[] = []
   let previous: Element | null = null
@@ -128,7 +130,15 @@ export function blocksMarkdown(
   let inline: Node[] = []
   const flushInline = () => {
     if (inline.length) {
-      push(paragraphMarkdown(inline, context !== 'quote'), inline[0]!.parentElement)
+      const nodes = inline
+      const parent = nodes[0]!.parentElement
+      const write = () => paragraphMarkdown(nodes, context !== 'quote')
+      const wholeParagraph =
+        cache &&
+        parent?.localName === 'p' &&
+        parent.childNodes.length === nodes.length &&
+        nodes.every((node) => node.parentNode === parent)
+      push(wholeParagraph ? cache.markdownOf(parent, write) : write(), parent)
       inline = []
     }
   }
@@ -155,7 +165,8 @@ export function blocksMarkdown(
       }
       if (BLOCK.test(tag)) {
         flushInline()
-        push(blockMarkdown(child, legacyChildIndent), child)
+        const write = () => blockMarkdown(child, legacyChildIndent)
+        push(cache ? cache.markdownOf(child, write) : write(), child)
         continue
       }
     }

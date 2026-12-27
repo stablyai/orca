@@ -1,7 +1,8 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { syncSkillLinks } from './bot-skill-links'
 import { scanSkillProject } from './bot-skill-projects'
 
 let root: string
@@ -21,6 +22,12 @@ async function writeSkill(relativeFolder: string, name: string): Promise<void> {
   const folder = join(project, relativeFolder)
   await mkdir(folder, { recursive: true })
   await writeFile(join(folder, 'SKILL.md'), `---\nname: ${name}\ndescription: ${name} skill\n---\n`)
+}
+
+async function writeSkillFrontmatter(relativeFolder: string, lines: string[]): Promise<void> {
+  const folder = join(project, relativeFolder)
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, 'SKILL.md'), ['---', ...lines, '---', ''].join('\n'))
 }
 
 async function writeClaudeSkillsWithSyncedAccounts(): Promise<void> {
@@ -78,4 +85,60 @@ describe('a linked project skill scan', () => {
     await writeSkill('.agents/skills/synced/x', 'x')
     expect(await scannedNames()).toEqual(['x'])
   })
+
+  it('reads quoted frontmatter keys and a quoted manual-only flag', async () => {
+    await writeSkillFrontmatter('.agents/skills/quote-build', [
+      '"name": quote-build',
+      "'description': Build docs",
+      '"disable-model-invocation": true'
+    ])
+    const scanned = await scanSkillProject(project)
+    expect(scanned?.skills).toHaveLength(1)
+    expect(scanned?.skills[0]).toMatchObject({
+      name: 'quote-build',
+      description: 'Build docs',
+      manualOnly: true
+    })
+  })
+
+  it('reads quoted keys alongside bare keys in the same project', async () => {
+    await writeSkillFrontmatter('.agents/skills/name-quoted', [
+      '"name": name-quoted',
+      'description: Name quoted docs'
+    ])
+    await writeSkillFrontmatter('.agents/skills/description-quoted', [
+      'name: description-quoted',
+      "'description': Description quoted docs"
+    ])
+    await writeSkillFrontmatter('.agents/skills/bare', ['name: bare', 'description: Bare docs'])
+    const skills = (await scanSkillProject(project))?.skills ?? []
+    expect(
+      skills.map(({ name, description, manualOnly }) => ({ name, description, manualOnly }))
+    ).toEqual([
+      { name: 'bare', description: 'Bare docs', manualOnly: undefined },
+      { name: 'description-quoted', description: 'Description quoted docs', manualOnly: undefined },
+      { name: 'name-quoted', description: 'Name quoted docs', manualOnly: undefined }
+    ])
+  })
+})
+
+it('links the other skills when one fails, and drops an unlinked one without touching any files', async () => {
+  const skills = join(root, 'skills')
+  await mkdir(join(skills, 'taken'), { recursive: true })
+  await writeFile(join(skills, 'taken', 'mine.txt'), 'kept')
+  await writeSkill('.', 'linked')
+  await symlink(project, join(skills, 'unlinked'), dirLink)
+  const target = await realpath(project)
+  const failures = await syncSkillLinks(
+    skills,
+    new Map([
+      ['taken', target],
+      ['later', target]
+    ])
+  )
+  expect(failures).toHaveLength(1)
+  expect((await readdir(skills)).sort()).toEqual(['later', 'taken'])
+  expect(await realpath(join(skills, 'later'))).toBe(target)
+  expect(await readdir(join(skills, 'taken'))).toEqual(['mine.txt'])
+  expect(await readdir(target)).toEqual(['SKILL.md'])
 })
