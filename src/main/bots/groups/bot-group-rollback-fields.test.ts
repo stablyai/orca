@@ -4,7 +4,7 @@ import {
   botGroupRemoteKey,
   type BotGroup,
   type BotGroupMessage
-} from '../../../shared/bots/groups/bot-group'
+} from '#shared/bots/groups/bot-group'
 import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
 import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -13,7 +13,11 @@ import {
   remoteRoomMailArrived,
   settleStoredRoomMail
 } from './bot-group-remote-answers'
-import { remoteVisibleHistory } from './bot-group-remote-question'
+import {
+  remoteAsksFor,
+  remoteQuestionSummary,
+  remoteVisibleHistory
+} from './bot-group-remote-question'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
@@ -118,8 +122,9 @@ function room(question = 'q-1', lastActivityAt = 0) {
 }
 
 describe('a rollback to a build that predates these fields', () => {
-  it('keeps the roster, remote answers and image refs an older build writes back without', () => {
+  it('keeps the history setting, roster, remote answers and images on an older write', () => {
     const { db, groups, group, posted, arrive } = room()
+    groups.store.put({ ...group, briefHistory: true })
     arrive('q-1', 'Green on main.')
     remoteRoomMailArrived(groups, group.id)
     const image = { path: '/attachments/a.png', name: 'a.png', bytes: 3 }
@@ -139,7 +144,7 @@ describe('a rollback to a build that predates these fields', () => {
     const groupRecord = db.prepare('SELECT record FROM bot_groups WHERE id = ?').get(group.id)!
     db.prepare(
       'INSERT INTO bot_groups(id, record) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET record = excluded.record'
-    ).run(group.id, strip(groupRecord.record, 'remoteMembers'))
+    ).run(group.id, strip(groupRecord.record, 'remoteMembers', 'briefHistory'))
     const record = db.prepare('SELECT record FROM bot_group_messages WHERE id = ?').get(posted.id)!
     db.prepare('UPDATE bot_group_messages SET record = ? WHERE id = ?').run(
       strip(record.record, 'remoteAsks', 'images'),
@@ -147,10 +152,118 @@ describe('a rollback to a build that predates these fields', () => {
     )
 
     expect(groups.store.get(group.id).remoteMembers).toEqual([ATLAS])
+    expect(groups.store.get(group.id).briefHistory).toBe(true)
+    groups.store.put({ ...group, briefHistory: false })
+    expect(groups.store.get(group.id).briefHistory).toBe(false)
     expect(groups.store.message(posted.id)).toEqual(answered)
     expect(answered.images).toEqual([image])
     expect(answered.remoteAsks![0].reply).toEqual({ kind: 'answer', text: 'Green on main.' })
   })
+})
+
+it('masks quoted paths before excerpting the newest remote history entry', () => {
+  const { group, posted } = room()
+  const store = '/Users/A B/.orca/agent-session-attachments/0b5c6f0e-8e8e-4f0e-9a9a-0123456789ab'
+  const windows = `C:${store.replaceAll('/', '\\')}`
+  // Cutting the text first would leave part of the path without its identifying store prefix.
+  const report = `${'progress '.repeat(700)}See @"${store}/${'private/'.repeat(600)}budget confidential Q4.png" for results`
+  const request = remoteAsksFor(
+    { ...group, briefHistory: true },
+    [botGroupRemoteKey(ATLAS)],
+    [
+      {
+        ...posted,
+        sequence: 1,
+        text: `See "${windows}\\budget confidential Q4.png" for details`,
+        remoteAsks: []
+      },
+      { ...posted, id: 'post-2', sequence: 2, text: report, remoteAsks: [] }
+    ],
+    new Map(),
+    { id: 'post-3', text: '@Atlas status?' },
+    group.name,
+    () => null
+  )!
+  const body = request.bodies.get(request.asks[0].requestId)!
+  const history = body.split('<quoted_room_history>\n')[1].split('\n</quoted_room_history>')[0]
+  expect(history).not.toContain('private/')
+  expect(JSON.parse(history)).toEqual([
+    { author: { kind: 'owner' }, text: 'See "[image]" for details' },
+    {
+      author: { kind: 'owner' },
+      truncated: 'start',
+      text: expect.stringContaining('See @"[image]" for results')
+    }
+  ])
+})
+
+it('keeps instructions after an attached path in the request and its later history', () => {
+  const { group, posted } = room()
+  const name = 'budget confidential Q4.png'
+  const path = `/Users/A B/.orca/agent-session-attachments/0b5c6f0e-8e8e-4f0e-9a9a-0123456789ab/${name}`
+  const post = {
+    id: 'post-2',
+    text: `"${path} compare the labels" with "${path}.private copy.png" and "${path} private copy.png"`,
+    images: [{ path, name, bytes: 12 }]
+  }
+  const request = remoteAsksFor(
+    group,
+    [botGroupRemoteKey(ATLAS)],
+    [{ ...posted, ...post, id: 'earlier', sequence: 1, remoteAsks: [] }],
+    new Map(),
+    post,
+    group.name,
+    () => null
+  )!
+  const body = request.bodies.get(request.asks[0].requestId)!
+  const expected = '"[image] compare the labels" with "[image]" and "[image]"'
+  expect(body).toContain(expected)
+  const history = body.split('<quoted_room_history>\n')[1].split('\n</quoted_room_history>')[0]
+  expect(JSON.parse(history)).toEqual([{ author: { kind: 'owner' }, text: expected }])
+  expect(remoteQuestionSummary(post)).toBe(expected)
+  expect(remoteQuestionSummary({ text: post.text })).toBe('"[image]" with "[image]" and "[image]"')
+  expect(remoteQuestionSummary({ ...post, text: `"${path} other.png, export final.png"` })).toBe(
+    '"[image], export final.png"'
+  )
+  const copy = {
+    path: `${path} other.png, private.png`,
+    name: `${name} other.png, private.png`,
+    bytes: 12
+  }
+  const images = [...post.images, copy]
+  expect(remoteQuestionSummary({ text: `"${copy.path}, export final.png"`, images })).toBe(
+    '"[image], export final.png"'
+  )
+  expect(remoteQuestionSummary({ text: `"${copy.path}: compare"`, images })).toBe(
+    '"[image]: compare"'
+  )
+})
+
+it('masks a second filename with spaces inside the same quoted question', () => {
+  const { group } = room()
+  const store = '/Users/A B/.orca/agent-session-attachments'
+  const first = {
+    path: `${store}/0b5c6f0e-8e8e-4f0e-9a9a-0123456789ab/first.png`,
+    name: 'first.png',
+    bytes: 2
+  }
+  const name = 'budget confidential Q4.png'
+  const second = { path: `${store}/533950b0-318b-410c-91ba-90afdefc6973/${name}`, name, bytes: 4 }
+  const text = `"${first.path} compare with ${second.path}"`
+  const post = { id: 'post-2', text, images: [first, second] }
+  const request = remoteAsksFor(
+    group,
+    [botGroupRemoteKey(ATLAS)],
+    [],
+    new Map(),
+    post,
+    group.name,
+    () => null
+  )!
+  const expected = '"[image] compare with [image]"'
+  expect(request.bodies.get(request.asks[0].requestId)).toContain(expected)
+  expect(remoteQuestionSummary(post)).toBe(expected)
+  expect(remoteQuestionSummary({ text, images: [first] })).toBe(expected)
 })
 
 describe('a remote answer arriving', () => {
@@ -393,7 +506,10 @@ describe('answers from another computer', () => {
       groups.store.message(id)
     )
     const contextOf = (botId: string) =>
-      botGroupContext(history, new Map(), { remoteKey: botGroupRemoteKey({ ...ATLAS, botId }) })
+      botGroupContext(history, new Map(), {
+        remoteKey: botGroupRemoteKey({ ...ATLAS, botId }),
+        maskLocalReferences: (text) => text
+      })
     expect(contextOf('bot-1')).toContain('Green on main.')
     expect(contextOf(ATLAS.botId)).toContain('Note 42.')
   })

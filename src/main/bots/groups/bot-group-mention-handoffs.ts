@@ -1,10 +1,15 @@
 // A member's reply that names other members as @Name wakes them under the same person's post.
 import {
-  BOT_GROUP_CONTEXT_MAX,
+  botGroupContextLimit,
+  botGroupTurnReplyText,
   fitBotGroupContext,
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../../shared/bots/groups/bot-group'
+import {
+  sliceAtCodeUnitLimit,
+  sliceFromCodeUnitStart
+} from '#shared/text/surrogate-safe-text-slice'
 import { botGroupReplyMentions } from '../../../shared/bots/groups/bot-group-mentions'
 import { startsBotGroupRequest } from '../../../shared/bots/groups/bot-group-schema'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
@@ -35,9 +40,8 @@ export async function handOffGroupMentions(
       return []
     }
     // A turn's hand-offs are reserved once; a replayed end finds them marked and wakes no one.
-    const speaking = groups.store
-      .message(message.id)
-      ?.turns.find((candidate) => candidate.operationId === turn.operationId)
+    const source = groups.store.message(message.id)
+    const speaking = source?.turns.find((candidate) => candidate.operationId === turn.operationId)
     const root = groups.store.message(rootRequestId)
     if (!speaking || speaking.handedOff || !root || !startsBotGroupRequest(root)) {
       return []
@@ -53,11 +57,7 @@ export async function handOffGroupMentions(
       )
     // A member this turn already mailed (a peer request, or its answer to the requester) wakes on
     // that mail, so naming it too would start a second turn.
-    const mailed = new Set(speaking.mailed)
-    const requester = groups.store.message(message.id)?.requester
-    if (speaking.answer !== undefined && requester) {
-      mailed.add(requester.id)
-    }
+    const mailed = mailedMembers(speaking, source?.requester)
     const bots = groups.runtime.bots.list()
     const named = active(turn.botId, turn.sessionId)
       ? botGroupReplyMentions(await blankMarkdown(reply.full), room, bots, turn.botId).filter(
@@ -68,12 +68,16 @@ export async function handOffGroupMentions(
     if (!isCurrent()) {
       return []
     }
-    const targets = named.map(({ id }) => id)
-    if (targets.length === 0) {
+    if (named.length === 0) {
       // Saved empty too: a replay after a named member resumes or joins still wakes no one.
       markHandedOff(groups, message.id, turn.operationId, [])
       return []
     }
+    const speaker = { kind: 'bot' as const, id: turn.botId, name: turn.botName }
+    const starts = new Map(named.map(({ id, start }) => [id, start]))
+    const targets = [...starts.keys()]
+    const excerptFor = (id: string, limit: number, answer?: string) =>
+      namingExcerpt(speaker, reply, starts.get(id) ?? 0, limit, answer)
     const { turns, contexts } = await reserveGroupTurns(
       groups,
       room,
@@ -81,18 +85,20 @@ export async function handOffGroupMentions(
       bots,
       targets,
       undefined,
-      isCurrent
+      isCurrent,
+      { operationId: turn.operationId, author: speaker, excerpt: excerptFor }
     )
     if (!isCurrent()) {
       return []
     }
-    // Each woken member sees the part of the reply that named it, however long the reply or late
-    // its history was taken.
-    for (const woken of turns) {
-      const start = named.find(({ id }) => id === woken.botId)?.start ?? 0
-      const context = contexts.get(woken.operationId)
-      if (context !== undefined) {
-        contexts.set(woken.operationId, withNamingReply(context, turn, reply, start))
+    // Brief history reserves the mention in place. Standard history adds it only if missing.
+    if (!room.briefHistory) {
+      for (const woken of turns) {
+        const context = contexts.get(woken.operationId)
+        if (context !== undefined) {
+          const text = excerptFor(woken.botId, botGroupContextLimit())
+          contexts.set(woken.operationId, withNamingReply(context, speaker, text))
+        }
       }
     }
     const place = {
@@ -105,12 +111,10 @@ export async function handOffGroupMentions(
         from: { id: turn.botId, name: turn.botName, operationId: turn.operationId }
       }
     }
-    const speaker = { kind: 'bot' as const, id: turn.botId, name: turn.botName }
     const stored: BotGroupMessage[] = []
     // The marker and each woken line with its owed delivery commit together.
     groups.store.transaction(() => {
-      markHandedOff(groups, message.id, turn.operationId, targets)
-      for (const woken of turns) {
+      for (const woken of markHandedOff(groups, message.id, turn.operationId, turns)) {
         stored.push(
           groups.store.append(
             {
@@ -190,39 +194,48 @@ export function wokenGroupTurnMailed(
   return wokenOperationId ? turn?.wokenMailed?.[wokenOperationId] : undefined
 }
 
+function mailedMembers(turn: BotGroupTurn, requester: BotGroupMessage['requester']): Set<string> {
+  const mailed = new Set(turn.mailed)
+  if (turn.answer !== undefined && requester) {
+    mailed.add(requester.id)
+  }
+  return mailed
+}
+
 function markHandedOff(
   groups: BotGroupRuntime,
   messageId: string,
   operationId: string,
-  handedOff: string[]
-): void {
+  turns: BotGroupTurn[]
+): BotGroupTurn[] {
   const source = groups.store.message(messageId)
-  if (source) {
-    groups.store.update({
-      ...source,
-      turns: source.turns.map((turn) =>
-        turn.operationId === operationId ? { ...turn, handedOff } : turn
-      )
-    })
+  const speaking = source?.turns.find((turn) => turn.operationId === operationId)
+  if (!source || !speaking || speaking.handedOff) {
+    return []
   }
+  // Mail can arrive while we read journals. Record only the turns we will actually start.
+  const mailed = mailedMembers(speaking, source.requester)
+  const remaining = turns.filter((turn) => !mailed.has(turn.botId))
+  const handedOff = remaining.map((turn) => turn.botId)
+  groups.store.update({
+    ...source,
+    turns: source.turns.map((turn) => (turn === speaking ? { ...turn, handedOff } : turn))
+  })
+  return remaining
 }
 
 /** Around a mention past the saved tail of a long reply: what a woken member is asked to do. */
 const EXCERPT_BEFORE = 1_000
 const EXCERPT_AFTER = 3_000
 
-/** `context` (the quoted history lines) holding the speaker's reply where it names this member: the
- *  saved reply when the mention is in it, else an excerpt around the mention, cut further around
- *  the mention until it alone fits the room-history budget. That line is kept and older lines go
- *  first to fit the rest. */
-function withNamingReply(
-  context: string,
-  speaker: BotGroupTurn,
+/** Fit each recipient's mention before deciding how many earlier messages can stay. */
+function namingExcerpt(
+  author: BotGroupMessage['author'],
   reply: GroupMemberReply,
-  mentionAt: number
+  mentionAt: number,
+  limit: number,
+  answer?: string
 ): string {
-  const lines: unknown[] = JSON.parse(context)
-  const author = { kind: 'bot', id: speaker.botId, name: speaker.botName }
   const savedFrom = reply.full.length - reply.text.length
   const inSaved = mentionAt >= savedFrom
   const source = inSaved ? reply.text : reply.full
@@ -230,11 +243,45 @@ function withNamingReply(
   let before = inSaved ? at : EXCERPT_BEFORE
   let after = inSaved ? source.length - at : EXCERPT_AFTER
   let text = excerpt(source, at, before, after)
-  while (JSON.stringify([{ author, text }]).length > BOT_GROUP_CONTEXT_MAX) {
-    before = Math.floor(before / 2)
-    after = Math.floor(after / 2)
+  const fits = (words: string, budget = limit) =>
+    words.length <= budget && JSON.stringify([{ author, text: words }]).length <= budget
+  const whole = answer ? (botGroupTurnReplyText(text, answer) ?? text) : text
+  if (fits(whole)) {
+    return whole
+  }
+  // Keep space for a separate peer answer, including the two escaped newlines.
+  const reserved = answer ? Math.min(Math.floor(limit / 2), JSON.stringify(answer).length + 2) : 0
+  while ((before || after) && !fits(text, limit - reserved)) {
+    const radius = Math.floor(Math.max(before, after) / 2)
+    before = Math.min(before, radius)
+    after = Math.min(after, radius)
     text = excerpt(source, at, before, after)
   }
+  if (!answer) {
+    return text
+  }
+  const joined = botGroupTurnReplyText(text, answer)
+  if (!joined || joined === text) {
+    return text
+  }
+  if (fits(joined)) {
+    return joined
+  }
+  // Answers accumulate on this turn. Keep the latest correction as well as the beginning.
+  const max = Math.min(Math.floor(limit / 4), Math.floor((answer.length - 1) / 2))
+  for (let size = max; size > 0; size = Math.floor(size / 2)) {
+    const start = sliceAtCodeUnitLimit(answer, size)
+    const end = sliceFromCodeUnitStart(answer, answer.length - size)
+    const shorter = `${text}\n\n${start}…${end}`
+    if (fits(shorter)) {
+      return shorter
+    }
+  }
+  return text
+}
+
+function withNamingReply(context: string, author: BotGroupMessage['author'], text: string): string {
+  const lines: unknown[] = JSON.parse(context)
   const index = lines.findIndex(
     (line) =>
       typeof line === 'object' &&
@@ -244,14 +291,13 @@ function withNamingReply(
       'author' in line &&
       JSON.stringify(line.author) === JSON.stringify(author)
   )
-  return index === -1
-    ? fitBotGroupContext([...lines, { author, text }], 1)
-    : fitBotGroupContext(lines, lines.length - index)
+  return index === -1 ? fitBotGroupContext([...lines, { author, text }], 1) : context
 }
 
 /** `source` from `before` units ahead of `at` to `after` units past it, marked where cut. */
 function excerpt(source: string, at: number, before: number, after: number): string {
   const from = Math.max(0, at - before)
   const to = Math.min(source.length, at + after)
-  return `${from > 0 ? '…' : ''}${source.slice(from, to)}${to < source.length ? '…' : ''}`
+  const text = sliceFromCodeUnitStart(sliceAtCodeUnitLimit(source, to), from)
+  return `${from > 0 ? '…' : ''}${text}${to < source.length ? '…' : ''}`
 }

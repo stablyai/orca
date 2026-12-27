@@ -131,7 +131,8 @@ export async function updateBotGroup(
             members: roster(thread.members, joining[index + 1] ?? [])
           }))
         }),
-        replyMode
+        replyMode,
+        ...(input.briefHistory !== undefined && { briefHistory: input.briefHistory })
       }
       return await retireMembers(groups, next, permissions)
     } catch (error) {

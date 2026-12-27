@@ -20,18 +20,23 @@ export async function reserveGroupTurns(
   botIds: readonly string[],
   /** A turn's own operation id, such as an automation run's derived message id. */
   operationIdOf: (botId: string) => string | undefined = () => undefined,
-  isCurrent: () => boolean = () => true
+  isCurrent: () => boolean = () => true,
+  handoff?: {
+    operationId: string
+    author: BotGroupMessage['author']
+    excerpt: (botId: string, limit: number, answer?: string) => string
+  }
 ): Promise<{
   turns: BotGroupTurn[]
   contexts: Map<string, string>
   history: BotGroupMessage[]
-  completed: Awaited<ReturnType<typeof completedGroupReplies>>
+  completed: Map<string, string>
 }> {
   const read = () => groups.store.roomMessages(group.id, threadId, 40)
   const appended = groups.store.watchAppends()
   const page = read()
   const neverReached = new Set<string>()
-  const completed = await completedGroupReplies(
+  const { completed, answers } = await completedGroupReplies(
     groups,
     page,
     { groupId: group.id, threadId },
@@ -44,6 +49,8 @@ export async function reserveGroupTurns(
   }
   // Remote answers that arrived during that read are in this context, also as newer lines.
   const history = placeRemoteAnswers(groups, page).outdated || appended() ? read() : page
+  // A peer can answer while we wait for another member's journal.
+  const answer = handoff && answers.get(handoff.operationId)
   const turns = botIds.flatMap((botId) => {
     const bot = bots.find((bot) => bot.id === botId)
     const member = group.members.find((member) => member.botId === botId)
@@ -51,7 +58,22 @@ export async function reserveGroupTurns(
       return []
     }
     const operationId = operationIdOf(botId) ?? mintAgentSessionOperationId(Date.now())
-    contexts.set(operationId, botGroupContext(history, completed, member, neverReached))
+    contexts.set(
+      operationId,
+      botGroupContext(history, completed, member, {
+        neverReached,
+        briefHistory: group.briefHistory,
+        naming:
+          group.briefHistory && handoff
+            ? {
+                operationId: handoff.operationId,
+                author: handoff.author,
+                excerpt: (limit, unread) =>
+                  handoff.excerpt(botId, limit, unread ? answer : undefined)
+              }
+            : undefined
+      })
+    )
     const { name: botName, avatar, avatarColor, avatarOutfit, agent } = bot
     return [
       {

@@ -8,6 +8,8 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { clearHostQuitPending, markHostQuitPending } from '../../host/host-shutdown-state'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
+import { handOffGroupMentions, noteGroupTurnMailed } from './bot-group-mention-handoffs'
+import { saveGroupPeerAnswer } from './bot-group-peer-answer'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { groupTurnSnapshot as snapshot } from '../chats/bot-journal-submission.test-fixture'
 
@@ -123,6 +125,77 @@ it('replays an ordinary reply below what came since and hands it off once on vet
   })
   expect(store.messages(groupId).filter((line) => line.mentioned)).toHaveLength(1)
   expect(store.listing()[0].latest?.text).toBe('@Bob finish')
+})
+
+it('keeps the unread question alongside a mention in an oversized reply', async () => {
+  const { groups, groupId, store, append } = room()
+  store.put({ ...store.get(groupId), briefHistory: true })
+  const post = append('original')
+  const text = `${'progress '.repeat(1_200)} @Bob check the release`
+  const speaker = { ...post.turns[0], reply: text, answer: 'Build 42 passed' }
+  store.update({ ...post, turns: [speaker] })
+
+  // Pause admission so we can read the actual pending context a retry would send.
+  markHostQuitPending()
+  onTestFinished(clearHostQuitPending)
+  await handOffGroupMentions(groups, post, speaker, { full: text, text }, () => true)
+  const context = store.pendingContext(store.pending()[0].turn.operationId)
+  expect(context?.length).toBeLessThanOrEqual(4_000)
+  expect(JSON.parse(context ?? '[]')).toMatchObject([
+    { author: { kind: 'owner' }, text: 'Check the item' },
+    {
+      author: { name: 'Scout' },
+      text: expect.stringContaining('@Bob check the release\n\nBuild 42 passed')
+    }
+  ])
+  expect(store.message(post.id)?.turns[0].reply).toBe(text)
+  clearHostQuitPending()
+  await vi.waitFor(() => expect(store.pending()).toEqual([]))
+})
+
+it('honors mail and corrections that arrive while a handoff reads a newer report', async () => {
+  const { groups, groupId, store, append } = room()
+  store.put({ ...store.get(groupId), briefHistory: true })
+  const post = append('original')
+  const text = `${'progress '.repeat(840)} @Eve @Bob verify the build`
+  const speaker = { ...post.turns[0], reply: text, answer: 'Build 42 passed' }
+  const reporter = {
+    ...TURN,
+    botId: 'bot-2',
+    botName: 'Eve',
+    sessionId: 'bot-group-member-eve',
+    operationId: 'report'
+  }
+  store.update({ ...post, turns: [speaker] })
+  store.append({
+    id: 'newer',
+    groupId,
+    author: { kind: 'owner' },
+    text: 'log '.repeat(800),
+    createdAt: 1,
+    turns: [reporter]
+  })
+  journal.mockImplementationOnce(async () => {
+    noteGroupTurnMailed(groups, { operationId: 'original' }, 'bot-2')
+    saveGroupPeerAnswer(groups, { operationId: 'original', askerBotId: null }, 'Approval revoked')
+    return { snapshot: snapshot('report', 'success', say(`${'log '.repeat(1500)}Failed on retry`)) }
+  })
+  markHostQuitPending()
+  onTestFinished(clearHostQuitPending)
+  await handOffGroupMentions(groups, post, speaker, { full: text, text }, () => true)
+  expect(store.message(post.id)?.turns[0].handedOff).toEqual(['bot-1'])
+  const context = store.pendingContext(store.pending()[0].turn.operationId)
+  expect(context?.length).toBeLessThanOrEqual(4_000)
+  expect(JSON.parse(context ?? '[]')).toMatchObject([
+    { omitted: 'Earlier room messages' },
+    {
+      author: { name: 'Scout' },
+      text: expect.stringContaining('@Bob verify the build\n\nBuild 42 passed\n\nApproval revoked')
+    },
+    { author: { name: 'Eve' }, truncated: 'start', text: expect.stringMatching(/Failed on retry$/) }
+  ])
+  clearHostQuitPending()
+  await vi.waitFor(() => expect(store.pending()).toEqual([]))
 })
 
 it('recovers a completed owner turn and both peer handoffs once after restart', async () => {

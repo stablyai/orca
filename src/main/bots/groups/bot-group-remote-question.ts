@@ -19,7 +19,7 @@ import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-s
  *  is sent with, fixed now as a local member's are. Every such post carries its (maybe empty) asks,
  *  which marks it as posted where those members could be asked. */
 export function remoteAsksFor(
-  group: Pick<BotGroup, 'remoteMembers'>,
+  group: Pick<BotGroup, 'remoteMembers' | 'briefHistory'>,
   audience: readonly string[],
   history: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
@@ -45,7 +45,10 @@ export function remoteAsksFor(
       ]
     }
     const visible = remoteVisibleHistory(history, member, postOf)
-    bodies.set(requestId, remoteQuestionBody(groupName, member, post, visible, completed))
+    bodies.set(
+      requestId,
+      remoteQuestionBody(groupName, member, post, visible, completed, group.briefHistory)
+    )
     return [ask]
   })
   return { asks, bodies }
@@ -59,17 +62,23 @@ function remoteQuestionBody(
   member: BotGroupRemoteMember,
   post: Pick<BotGroupMessage, 'id' | 'text' | 'images'>,
   history: readonly BotGroupMessage[],
-  completed: ReadonlyMap<string, string>
+  completed: ReadonlyMap<string, string>,
+  briefHistory?: boolean
 ): string {
-  const context = maskLocalReferences(
-    botGroupContext(
-      history.map(({ images: _images, ...message }) => message),
-      completed,
-      { remoteKey: botGroupRemoteKey(member) }
-    )
+  const quoted = botGroupContext(
+    history.map(({ images, ...message }) =>
+      images?.length ? { ...message, text: maskLocalReferences(message.text, images) } : message
+    ),
+    completed,
+    { remoteKey: botGroupRemoteKey(member), maskLocalReferences },
+    { briefHistory }
+  )
+  // Mask only retained values. A path in escaped quotes can swallow the closing quote's backslash.
+  const context = JSON.stringify(JSON.parse(quoted), (_key, value: unknown) =>
+    typeof value === 'string' ? maskLocalReferences(value) : value
   )
   const images = post.images?.length ?? 0
-  const words = maskLocalReferences(post.text)
+  const words = maskLocalReferences(post.text, post.images)
   const instruction = words
     ? `Original human instruction (room message ${post.id}):\n${words}`
     : `Original human instruction (room message ${post.id}):\n(Attached images only.)`
@@ -102,14 +111,15 @@ export function remoteVisibleHistory(
 }
 
 /** This computer's image and attachment-store paths mean nothing elsewhere and reveal its files. */
-function maskLocalReferences(words: string): string {
+function maskLocalReferences(words: string, images?: BotGroupMessage['images']): string {
   return maskStorePaths(
     replaceImageReferences(words, () => '[image]'),
-    '[image]'
+    '[image]',
+    images?.map(({ path }) => path)
   )
 }
 
-export function remoteQuestionSummary(message: Pick<BotGroupMessage, 'text'>): string {
-  const line = maskLocalReferences(message.text).replace(/\s+/g, ' ').trim()
+export function remoteQuestionSummary(message: Pick<BotGroupMessage, 'text' | 'images'>): string {
+  const line = maskLocalReferences(message.text, message.images).replace(/\s+/g, ' ').trim()
   return sliceAtCodeUnitLimit(line || 'Images', 60)
 }
