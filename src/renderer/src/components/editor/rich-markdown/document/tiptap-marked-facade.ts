@@ -17,7 +17,7 @@ import {
   type TokensList,
   marked
 } from 'marked'
-import { ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
+import { ORDERED_LIST_MARKER_PATTERN } from '../lists/rich-markdown-ordered-list-lines'
 import { decodeProseEntities } from '../schema/rich-markdown-prose-entities'
 import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
 
@@ -66,6 +66,9 @@ const INLINE_HTML_LINK_LABEL =
 function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
   return token?.type === 'list' && Array.isArray(token.items)
 }
+
+// Tiptap splits mixed lists by reading `raw`, and takes a checkbox with no text on its line for a task.
+const BARE_CHECKBOX_BULLET = /^\s*[-+*]\s+(?=\[[ xX]\][\r\n])/
 
 // A paragraph ends at a blank line, or becomes a heading at an underline.
 const PARAGRAPH_END = /\n(?:[ \t]*\n| {0,3}(=+|-+) *(?:\n+|$))/
@@ -118,6 +121,9 @@ class RichMarkdownTokenizer extends Tokenizer {
   // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
   list(source: string): Tokens.List | undefined {
     const token = super.list(source)
+    for (const item of token?.items ?? []) {
+      item.raw = item.raw.replace(BARE_CHECKBOX_BULLET, '')
+    }
     if (token || !TIPTAP_LIST_ITEM.test(source)) {
       return token
     }
