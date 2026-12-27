@@ -67,6 +67,7 @@ describe('UsageReadingsStore', () => {
 
   afterEach(() => {
     vi.unstubAllEnvs()
+    vi.useRealTimers()
     for (const dir of tempDirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -93,7 +94,8 @@ describe('UsageReadingsStore', () => {
       vi.stubEnv(key, home)
     }
     const settings = { ...getDefaultSettings(home), claudeOAuthUsageEnabled: true }
-    const now = Math.floor(Date.now() / 1000)
+    vi.useFakeTimers({ toFake: ['Date'], now: BASE_MS })
+    const now = BASE_MS / 1000
     const key = 'local|claude|saved|weekly'
     const series = {
       windowMinutes: 10080,
@@ -109,6 +111,7 @@ describe('UsageReadingsStore', () => {
     )
     const host = createOrcadAccountServices({
       userDataPath: home,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the account services read only these store members here.
       store: {
         parts: {},
         getUI: () => ({}),
@@ -122,6 +125,7 @@ describe('UsageReadingsStore', () => {
       clientCodexHomes: { readLaunchHome: () => null, selectLaunchHome: () => null }
     })!
     let service!: RateLimitService
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attaching and the history handler use only these runtime members.
     const runtime = {
       parts: { usageLimits: {} },
       setAccountServices: ({ rateLimits }: { rateLimits: RateLimitService }) => {
@@ -143,6 +147,7 @@ describe('UsageReadingsStore', () => {
         fiveHour: null,
         sevenDay: { used_percentage: 54, resets_at: now + 3600 }
       })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the runtime.
       const reply = await method.handler(undefined, { runtime } as RpcContext)
       expect(reply).toEqual({
         version: 1,
