@@ -62,7 +62,9 @@ export function makeControl(
         maxPayload: 64 * 1024
       })
       ws.on('message', (raw, bin) => {
-        if (!bin && JSON.parse(raw.toString()).type === 'ping') { events.pings++ }
+        if (!bin && JSON.parse(raw.toString()).type === 'ping') {
+          events.pings++
+        }
       })
       return ws
     }
@@ -100,7 +102,9 @@ export function openPhone(ctx: Ctx, origin = ORIGIN) {
   let hello: unknown = null
   let closed: number | null = null
   ws.on('open', () =>
-    ws.send(JSON.stringify({ type: 'relay-auth', v: 1, mode: 'connect', credential: ctx.phoneToken }))
+    ws.send(
+      JSON.stringify({ type: 'relay-auth', v: 1, mode: 'connect', credential: ctx.phoneToken })
+    )
   )
   ws.on('message', (raw, binary) => {
     if (hello === null) {
@@ -125,7 +129,9 @@ export function openPhone(ctx: Ctx, origin = ORIGIN) {
 export async function waitFor(cond: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms
   while (Date.now() < end) {
-    if (cond()) { return true }
+    if (cond()) {
+      return true
+    }
     await sleep(20)
   }
   return cond()

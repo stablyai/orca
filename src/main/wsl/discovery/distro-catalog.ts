@@ -5,6 +5,7 @@ import { dropStaleWslAvailabilityFailure } from './wsl-availability'
 import {
   WSL_PROBE_TIMEOUT_MS,
   runWslExe,
+  runWslListProbe,
   wslExeProcessSpec,
   wslExeStdout
 } from '../execution/wsl-exe-process'
@@ -18,9 +19,9 @@ import {
   resolveRunningWslDistros,
   type RunningWslDistroReadOptions
 } from './wsl-running-distro-cache'
-import { getWslHomeAsync, wslHomeProbeArgs, wslHomeProbeCache } from './wsl-home-probe'
+import { wslHomeProbeArgs, wslHomeProbeCache } from './wsl-home-probe'
 import { getCachedWslHome, rememberWslHome } from './wsl-home-cache'
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { notifyWslDiscoveryChanged } from './wsl-discovery-change'
 import {
   noteWslDistroForgotten,
@@ -34,6 +35,9 @@ import {
   peekWslInstallationAndRefreshIfDue,
   readWslInstallation
 } from './wsl-installation'
+
+// With the probe's 5 s, an answer is never older than the 15 s a running distro is trusted (WSL_UNC_RUNNING_LEASE_MS).
+const RUNNING_LIST_START_ALLOWANCE_MS = 10_000
 
 let wslDistroCache: string[] | null = null
 
@@ -186,7 +190,9 @@ export async function listWslDistrosAsync(): Promise<string[]> {
       if (installed === 'absent') {
         return rememberWslInstallationAbsent()
       }
-      return runWslExe(['--list', '--quiet']).then(async (output) =>
+      return runWslExe(['--list', '--quiet'], undefined, WSL_PROBE_TIMEOUT_MS, (probe) =>
+        runWslListProbe(probe)
+      ).then(async (output) =>
         cacheWslDistroList(
           await listedOrRegisteredWslDistros(parseWslDistros(output)),
           probeSequence
@@ -224,10 +230,12 @@ export async function listRunningWslDistrosAsync(
       // A host known to lose redirected list output goes straight to the console.
       isWslListOutputLost()
         ? runningFromList('')
-        : runWslExe(['--list', '--running', '--quiet'], {
-            ...process.env,
-            WSL_UTF8: '1'
-          }).then(runningFromList),
+        : runWslExe(
+            ['--list', '--running', '--quiet'],
+            { ...process.env, WSL_UTF8: '1' },
+            WSL_PROBE_TIMEOUT_MS,
+            (probe) => runWslListProbe(probe, RUNNING_LIST_START_ALLOWANCE_MS)
+          ).then(runningFromList),
     options
   )
 }
@@ -301,12 +309,4 @@ export function getWslHome(distro: string): string | null {
   } catch {
     return null
   }
-}
-
-/** UNC home roots for distros that are running at discovery time. */
-export async function listRunningWslHomeDirsAsync(): Promise<string[]> {
-  const homes = await Promise.all(
-    (await listRunningWslDistrosAsync()).map((distro) => getWslHomeAsync(distro))
-  )
-  return homes.filter((home): home is string => Boolean(home))
 }

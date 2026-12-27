@@ -1,3 +1,4 @@
+import { needsAcpInteractionMode, withReportedAcpMode } from '../options/acp-session-option-write'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
@@ -52,13 +53,16 @@ export function mailModelCommand(
     : command
 }
 
+// Validate model and effort before arming a mode that the next prompt will consume.
+const controls = ['model', 'thinking', 'effort', 'fastMode'] as const
+const modeFirst = ['interactionMode', ...controls] as const
+const modeLast = [...controls, 'interactionMode'] as const
+type SetMessageOption = (key: (typeof modeFirst)[number], value: string) => Promise<unknown>
+
 export async function applyAcpMessageOptions(
   session: AcpStructuredSession,
   requested: AgentSessionExecutionOptions | undefined,
-  setOption: (
-    key: 'interactionMode' | 'model' | 'thinking' | 'effort' | 'fastMode',
-    value: string
-  ) => Promise<unknown>,
+  setOption: SetMessageOption,
   isCurrent: () => boolean,
   signal?: AbortSignal,
   /** The agent's own model command when its model option is absent or rejects the value. */
@@ -82,27 +86,29 @@ export async function applyAcpMessageOptions(
 export async function prepareAcpMessageOptions(
   session: AcpStructuredSession,
   requested: AgentSessionExecutionOptions | undefined,
-  setOption: (
-    key: 'interactionMode' | 'model' | 'thinking' | 'effort' | 'fastMode',
-    value: string
-  ) => Promise<unknown>,
+  setOption: SetMessageOption,
   isCurrent: () => boolean,
   signal?: AbortSignal,
   /** The agent's own model command when its model option is absent or rejects the value. */
   modelCommand?: (value: string) => Promise<void>,
   /** Recycles the child once when a degraded process rejects a model as unknown. */
-  staleModel?: AcpStaleModelRecycle
+  staleModel?: AcpStaleModelRecycle,
+  /** Nobody picked options for a chat app's message, so an effort the model lacks is left out. */
+  leavesOutRefusedEffort = false
 ): Promise<{ applied: boolean; confirmedModel?: string }> {
   if (session.turns?.steerCancel.is('recycling')) {
     return { applied: true }
   }
   requested = withRequiredAcpModel(session, requested)
+  if (session.options.modes && !session.turns?.running) {
+    requested = withReportedAcpMode(session.options, requested)
+  }
   if (!requested) {
     return { applied: true }
   }
   const options = withListedModel(session, requested)
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
-  for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
+  for (const key of session.options.modes ? modeLast : modeFirst) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
     if (
       key === 'effort' &&
@@ -110,6 +116,9 @@ export async function prepareAcpMessageOptions(
       confirmsListedEffortAtSend(session.spec.agent) &&
       session.options.refusesEffort(value)
     ) {
+      if (leavesOutRefusedEffort) {
+        continue
+      }
       const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
       throw withProviderDiagnostic(
         new AgentSessionOptionRejectedError(detail),
@@ -119,7 +128,7 @@ export async function prepareAcpMessageOptions(
     if (
       value === undefined ||
       (key === 'interactionMode'
-        ? !session.options.needsInteractionMode(value)
+        ? !needsAcpInteractionMode(session.options, value)
         : session.options.appliedInput.get(key) === value ||
           (key === 'fastMode' || key === 'thinking'
             ? !session.options.write(key, value)
@@ -194,10 +203,12 @@ export async function prepareAcpMessageOptions(
         const detail = acpPromptErrorDetail(session.spec.dialect, error)
         const rejection = acpAuthenticationRequired(session.spec.dialect, error)
           ? acpSignInRequiredFailure(session.spec.dialect, error)
-          : undefined
+          : key === 'model' && session.spec.dialect.unknownModelOption?.(error)
+            ? agentSessionFailureFact('modelUnavailable')
+            : undefined
         throw withProviderDiagnostic(
           new AgentSessionOptionRejectedError(error, 'optionRejected', rejection),
-          providerDiagnostic(detail, 'person')
+          providerDiagnostic(detail, rejection?.kind === 'modelUnavailable' ? 'log' : 'person')
         )
       }
       throw new AgentSessionOptionRejectedError(error)
@@ -288,13 +299,14 @@ function modelCommandRefusal(
   value: string,
   agentUpdate: string | undefined
 ): Error {
-  const { refused, detail } = error.reply
+  const { refused, detail, unlisted } = error.reply
   const fact =
     refused === 'notSignedIn'
       ? agentSessionFailureFact('notSignedIn')
       : agentSessionFailureFact('modelUnavailable', {
           detail: providerDiagnostic(value, 'log'),
-          ...(agentUpdate ? { agentUpdate } : {})
+          ...(agentUpdate ? { agentUpdate } : {}),
+          ...(unlisted ? { modelConfirmedGone: true as const } : {})
         })
   return withProviderDiagnostic(
     new AgentSessionOptionRejectedError(error, 'optionRejected', fact),

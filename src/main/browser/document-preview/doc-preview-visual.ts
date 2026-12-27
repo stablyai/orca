@@ -1,15 +1,15 @@
-import { NATIVE_CHAT_VISUAL_MAX_BYTES } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { NATIVE_CHAT_VISUAL_MAX_BYTES } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import {
   isNativeChatVisualImagePage,
   visualImageLabels,
   composeNativeChatVisualPage,
   readNativeChatVisualImages
-} from '../../../shared/native-chat/visuals/native-chat-visual-image-loading'
+} from '#shared/native-chat/visuals/native-chat-visual-image-loading'
 import { getDocPreviewGrant, type DocPreviewGrant } from './doc-preview-grant-registry'
 import { takeDocPreviewReadIntent } from './doc-preview-read-intent'
 import { translateMain } from '../../i18n/main-i18n'
-import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
-import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { isNativeChatVisualPreview } from '../../native-chat/conversation-files/native-chat-visual-guest-location'
 
 export async function nativeChatVisualPreviewResponse(

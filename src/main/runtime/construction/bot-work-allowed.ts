@@ -1,4 +1,4 @@
-import { isHostShuttingDown, pendingHostQuitVeto } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown, pendingHostQuitVeto } from '../../host/host-shutdown-state'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import { pendingWindowOwnershipResume } from '../window-ownership/window-ownership-resume'
 

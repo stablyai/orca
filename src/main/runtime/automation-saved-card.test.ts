@@ -1,8 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type {
-  Automation,
-  AutomationBotTarget
-} from '../../shared/automations/automation-definition'
+import type { Automation, AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { recordAutomationSavedCard } from './automation-saved-card'

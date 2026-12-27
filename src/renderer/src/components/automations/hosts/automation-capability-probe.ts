@@ -7,14 +7,16 @@ import {
   AUTOMATION_SURFACE_RUNTIME_CAPABILITY,
   AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
   AUTOMATION_OWNER_FENCING_UPDATE_REQUIRED_MESSAGE,
+  AUTOMATION_RERUN_UPDATE_REQUIRED_MESSAGE,
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
   AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY,
   AUTOMATION_SHOW_RUN_CHAT_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../shared/automations/automation-runtime-capabilities'
-import { showsRunChat } from '../../../../../shared/automations/bot-automation-target-edit'
+import { showsRunChat } from '#shared/automations/bot-automation-target-edit'
 import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   EXTRA_AGENT_ARGS_HOST_UPDATE_REQUIRED,
@@ -35,8 +37,15 @@ export class AutomationHostScopeUnsupportedError extends Error {
   }
 }
 
-export const AUTHORITY_CAPABILITY_CONFIRMATION_TTL_MS = 60_000
-export const AUTHORITY_CAPABILITY_CONFIRMATION_MAX = 32
+/** An older host has no `automation.rerun`: ask for the update instead of showing its raw code. */
+export function rethrowRerunError(error: unknown): never {
+  throw hasRuntimeRpcErrorCode(error, 'method_not_found')
+    ? new AutomationHostScopeUnsupportedError(AUTOMATION_RERUN_UPDATE_REQUIRED_MESSAGE)
+    : error
+}
+
+const AUTHORITY_CAPABILITY_CONFIRMATION_TTL_MS = 60_000
+const AUTHORITY_CAPABILITY_CONFIRMATION_MAX = 32
 const confirmedAuthorityCapabilities = new Map<
   string,
   { capabilities: Set<string>; confirmedAt: number }
@@ -62,12 +71,6 @@ function rememberAuthorityCapabilities(
     }
     confirmedAuthorityCapabilities.delete(oldest.value)
   }
-}
-
-/** Test seam: capability state is module-level and must not leak between tests. */
-export function resetAutomationCapabilityProbes(): void {
-  confirmedAuthorityCapabilities.clear()
-  inFlightCapabilityProbes.clear()
 }
 
 export async function assertAuthorityCapability(
@@ -166,7 +169,7 @@ function extraAgentArgsHostUpdateRequired(): string {
 }
 
 /** Older hosts strip the field and would run without it, so nonempty extras need the capability. */
-export async function assertExtraAgentArgsSupported(
+async function assertExtraAgentArgsSupported(
   authority: AutomationAuthorityRef,
   extraAgentArgs: string | undefined,
   freshStatus?: CapabilityStatus
@@ -185,20 +188,6 @@ export async function assertExtraAgentArgsSupported(
     AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
     extraAgentArgsHostUpdateRequired()
   )
-}
-
-/** Same gate for the legacy unfenced path, which knows only the environment id. */
-export async function assertEnvironmentSupportsExtraAgentArgs(
-  environmentId: string,
-  extraAgentArgs: string | undefined
-): Promise<void> {
-  if (!hasExtraAgentArgs(extraAgentArgs)) {
-    return
-  }
-  const status = await getRuntimeEnvironmentStatus(environmentId, REQUEST_TIMEOUT_MS)
-  if (!status.capabilities?.includes(AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY)) {
-    throw new AutomationHostScopeUnsupportedError(extraAgentArgsHostUpdateRequired())
-  }
 }
 
 /** Old hosts keep their terminal contract; an explicit chat must refuse before a move creates anything. */

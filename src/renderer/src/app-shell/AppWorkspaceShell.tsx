@@ -1,11 +1,11 @@
 import { appStoreActions } from '@/store/actions'
 import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithLocalRetry, lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
-import { showsFloatingRightSidebarToggle } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { showsFloatingRightSidebarToggle } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 import Sidebar from '../components/sidebar/index'
@@ -35,7 +35,7 @@ const Landing = lazy(() => import('../components/onboarding/landing/Landing'))
 const WorktreeCreationPanel = lazy(
   () => import('../components/worktree-creation/WorktreeCreationPanel')
 )
-const PendingNativeChatCreation = lazy(
+const PendingNativeChatCreation = lazyWithLocalRetry(
   () => import('../components/worktree-creation/PendingNativeChatCreation')
 )
 const TaskPage = lazy(() => import('../components/task-page/TaskPage'))
@@ -99,7 +99,11 @@ function PendingCreationSurface(props: {
     const entry = pendingWorktreeCreations[props.creationId]
     return entry ? pendingCreationOpensNativeChat(entry) : false
   })
-  return opensChat ? <PendingNativeChatCreation {...props} /> : <WorktreeCreationPanel {...props} />
+  return opensChat ? (
+    <PendingNativeChatCreation fallback={null} {...props} />
+  ) : (
+    <WorktreeCreationPanel {...props} />
+  )
 }
 
 function SkillsPageRoute(): React.JSX.Element | null {
@@ -210,7 +214,7 @@ export function AppWorkspaceShell(props: {
               <div
                 className="flex items-center shrink-0 mr-2"
                 // Why: a rail page lays the left segment out as Workspaces does for the saved state, so Back/Forward
-                // keep their x across the switch; untinted, because the list itself is not on screen.
+                // keep their x across the switch.
                 style={
                   layout.listHiddenByRailPage && layout.savedSidebarOpen
                     ? {
@@ -251,18 +255,11 @@ export function AppWorkspaceShell(props: {
                 ) : null}
                 {/* Why: overflow-clip (not hidden) so focus or scrollIntoView can't scroll the frame and expose a strip below the page. */}
                 <div className="relative flex flex-1 min-w-0 min-h-0 overflow-clip">
-                  {/* Match the open sidebar header’s alignment to prevent toggle jitter. */}
+                  {/* Use the window edge and account for the open header's bottom border. */}
                   {showsFloatingRightSidebarToggle(layout) && (
                     <div
                       data-window-controls-inset=""
-                      className="absolute top-0 z-10 flex h-(--app-header-height) items-center"
-                      style={
-                        {
-                          // Why: --window-controls-width keeps the toggle clear of the fixed window-controls overlay (138px on custom chrome, 0px otherwise); no internal spacer — one would cover the pane-actions Ellipsis button with an unclickable div.
-                          right: 'var(--window-controls-width)',
-                          WebkitAppRegion: 'no-drag'
-                        } as React.CSSProperties
-                      }
+                      className="fixed top-0 right-(--window-controls-width) z-10 flex h-(--app-header-height) items-center pb-px right-sidebar-header-no-drag"
                     >
                       <RightSidebarToggle />
                     </div>

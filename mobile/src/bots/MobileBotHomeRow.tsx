@@ -1,7 +1,6 @@
 import { Pressable, Text } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/workspace-list-types'
-import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import {
   mobileBotGroupLine,
   mobileBotRowLimitAndPane,
@@ -11,7 +10,7 @@ import {
   sideChatPaneKey,
   waitingRows
 } from './mobile-bot-row-line'
-import { useMobileBotUsageLimitStop } from './use-mobile-bot-usage-limit-stop'
+import { useMobileBotUsageLimitStop } from './core/use-mobile-bot-usage-limit-stop'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -22,14 +21,19 @@ import { useTimeAgo } from '../hooks/use-time-ago'
 import { useSharedNow } from '../hooks/use-now'
 import { HostContextPill } from '../worktree/row-presentation/HostContextPill'
 import { feedAskLine } from '../home/feed-ask-line'
-import { BotFace } from './BotFace'
-import { MobileBotAvatar } from './MobileBotAvatar'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
-import { MobileConnectorSourceIcon } from './MobileConnectorSourceIcon'
+import { BotFace } from './avatars/BotFace'
+import { MobileBotAvatar } from './avatars/MobileBotAvatar'
+import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
+import { MobileConnectorSourceIcon } from './connectors/MobileConnectorSourceIcon'
 import { MobileBotRowView } from './MobileBotRowView'
 import { MobileBotUpNextCount } from './MobileBotRowBadges'
 import type { MobileBotGroupRowFacts } from './host-bot-row-facts'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+
+function BotActivityAge({ at }: { at: number }) {
+  const t = useMobileTranslation()
+  return useTimeAgo(at, t)
+}
 
 /** The bot's home opens through the same workspace control as every other row. */
 export function MobileBotHomeRow({
@@ -54,8 +58,12 @@ export function MobileBotHomeRow({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const now = useSharedNow(30_000)
   const bot = view.botFacts!
+  // Completed chats have no status decay. Their visible age still advances independently.
+  const hasTimedStatus =
+    item.agents?.some((row) => row.state !== 'done') ||
+    bot.line.waits.some((wait) => wait.by !== undefined)
+  const now = useSharedNow(30_000, hasTimedStatus)
   // The desktop row's line, from its Chat's and threads' agent rows; waits while nothing works. A
   // search that found the bot by what it's for shows that in its place.
   const line = bot.searchPurpose ? null : mobileBotRowLine(bot, item.agents ?? [], now, t)
@@ -66,7 +74,7 @@ export function MobileBotHomeRow({
   const asking = !down && line?.kind === 'needYouElsewhere'
   // A server's sessions aren't on its paired computer's feed; a search's purpose line keeps its place.
   const feedHost = down || bot.host || bot.searchPurpose ? null : pairedHostId
-  const stop = useMobileBotUsageLimitStop(feedHost, bot.workspaceIds, now)
+  const stop = useMobileBotUsageLimitStop(feedHost, bot.workspaceIds, 30_000)
   const { limitText, previewPaneKey } = mobileBotRowLimitAndPane(
     stop,
     line,
@@ -96,10 +104,8 @@ export function MobileBotHomeRow({
   // Tapping opens the chat whose words the row shows.
   const pressPaneKey = waiting ? sideChatPaneKey(waiting, bot.line.chatSessionId) : previewPaneKey
   const more = askText && needsYou > 1 ? `+${needsYou - 1}` : null
-  const age =
-    !down && !limitText && !askText && line?.kind === 'activity' && line.at !== null
-      ? formatTimeAgo(line.at, now, t)
-      : null
+  const ageAt = !down && !limitText && !askText && line?.kind === 'activity' ? line.at : null
+  const age = ageAt === null ? null : <BotActivityAge at={ageAt} />
   // The desktop's mark before a thread's label, which leads an activity line.
   const placeSource =
     !down && !limitText && !askText && line?.kind === 'activity'

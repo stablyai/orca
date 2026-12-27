@@ -1,8 +1,8 @@
 // A shared agent accepted here before its owner's computer answered its agent list: its row, drawn from
 // the accepted share's own name and picture, until that list (or a list kept from before) replaces it.
 import type { Bot } from '../../../shared/bot-types'
-import { agentCardAvatar } from '../../../shared/bots/shared-agent-card'
-import type { SharedBotHostView } from '../../../shared/bots/shared-bot-hosts'
+import { agentCardAvatar } from '../../../shared/bots/shared-with-me/shared-agent-card'
+import type { SharedBotHostView } from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 
 const HOME_PREFIX = 'accepted-share-'

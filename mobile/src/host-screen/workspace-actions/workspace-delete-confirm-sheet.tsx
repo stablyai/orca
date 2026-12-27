@@ -71,6 +71,7 @@ export function WorkspaceDeleteConfirmSheet(props: {
   hostId: string
   rowClient: RpcClient | null
   routeHost: ExecutionHostId | undefined
+  computer?: string
   onCancel: () => void
   onDelete: () => void
 }) {
@@ -106,6 +107,7 @@ export function WorkspaceDeleteConfirmSheet(props: {
                 }
               )}
         </Text>
+        {props.computer ? <Text style={styles.confirmMessage}>{props.computer}</Text> : null}
         {row.recipeEnvironment ? (
           <Text style={styles.confirmMessage}>
             {row.recipeEnvironment.destroys === false
@@ -125,6 +127,14 @@ export function WorkspaceDeleteConfirmSheet(props: {
         {detail ? (
           <Text style={styles.confirmDetail} numberOfLines={2}>
             {detail}
+          </Text>
+        ) : null}
+        {loss.kind === 'known' && loss.ignoredFiles?.archiveHookOnlyInCheckout ? (
+          <Text style={styles.confirmDetail}>
+            {t(
+              'hostScreen.deleteConfirm.archiveHookOnlyInCheckout',
+              "The archive script won't run: it's in the checkout's orca.yaml, but the project root has no orca.yaml."
+            )}
           </Text>
         ) : null}
       </View>

@@ -1,19 +1,17 @@
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { SkillPackageIdentity } from '../../../shared/skills/installation/skill-install-contract'
-import type { SkillBundlePackageIdentity } from '../../../shared/skills/installation/skill-bundle-install-contract'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { SkillPackageIdentity } from '#shared/skills/installation/skill-install-contract'
+import type { SkillBundlePackageIdentity } from '#shared/skills/installation/skill-bundle-install-contract'
 import {
   SKILL_UPLOAD_CHUNK_MAX_BYTES,
   SkillUploadBeginResultSchema
-} from '../../../shared/skills/sharing/skill-upload-session-contract'
-import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
+} from '#shared/skills/sharing/skill-upload-session-contract'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { downloadSkillPackageGrant } from '../package-download/skill-package-download'
 import { startSkillPhaseOperation } from '../observability/skill-operation-observability'
 import { retrySkillTransferRpc, throwIfSkillTransferCancelled } from './skill-transfer-rpc-retry'
 import { skillPackageDownloadOrigins } from './skill-package-download-origins'
-
-export { skillPackageDownloadOrigins }
 
 const REMOTE_TRANSFER_TIMEOUT_MS = 5 * 60_000
 const REMOTE_TRANSFER_CLEANUP_TIMEOUT_MS = 15_000

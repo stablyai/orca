@@ -1,5 +1,6 @@
 import {
   EVENT_ONLY_SCHEDULE,
+  hostAnswersThreads,
   isConnectorTrigger,
   THREAD_REPLIES_UNSUPPORTED,
   type AutomationEventTrigger
@@ -11,15 +12,15 @@ import type {
   AutomationBotTarget
 } from '../../shared/automations/automation-definition'
 import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent, type Bot } from '../../shared/bot-types'
-import { botAutomationSetup, chatRunAgentSetupRefusal } from '../../shared/bots/bot-agent-setup'
-import { botEventTriggerRefusal } from '../../shared/bot-event-sources'
 import {
-  botResultsOf,
-  type BotResultsTarget
-} from '../../shared/automations/bot-automation-target-edit'
+  botAutomationSetup,
+  chatRunAgentSetupRefusal
+} from '../../shared/bots/settings/bot-agent-setup'
+import { botEventTriggerRefusal } from '../../shared/bot-event-sources'
+import { botResultsOf, type BotResultsTarget } from '#shared/automations/bot-automation-target-edit'
 import type { HandlerContext } from '../dispatch/dispatch'
 import {
-  getOptionalPositiveIntegerFlag,
+  getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getPresentStringFlag,
@@ -36,10 +37,8 @@ import { legacyPlaceOf } from '../../shared/connector-place-names'
 import { assertAutomationFieldsSupported } from './automation-host-support'
 import { callerChat } from './automation-caller-chat'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
-import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/chats/bot-chat-row'
 import type { AutomationOnce } from '../../shared/automation-once'
-
-export { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 
 // A bot brings its own folder and session, so these flags have nothing to set.
 const NOT_WITH_BOT_FLAGS = [
@@ -52,7 +51,8 @@ const NOT_WITH_BOT_FLAGS = [
   'workspace-mode',
   'base-branch',
   'reuse-session',
-  'fresh-session'
+  'fresh-session',
+  'setup'
 ]
 
 const NOT_WITH_BOT_REFUSALS: Record<string, string> = {
@@ -173,8 +173,8 @@ function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undef
   )
 }
 
-// A run started only by Slack, GitHub or Linear events answers in that event's thread unless told
-// otherwise, where the host's Orca Cloud can bind the thread.
+// A run started only by a connected app's events answers in that event's thread unless told
+// otherwise, where the host can bind the thread.
 function defaultResultsTo(
   runsIn: AutomationBotRunsIn,
   on: readonly AutomationEventTrigger[] | undefined,
@@ -182,7 +182,8 @@ function defaultResultsTo(
   threadReplies: boolean
 ): AutomationBotResultsTo {
   const eventsOnly = schedule.dtstart === EVENT_ONLY_SCHEDULE.dtstart && Boolean(on?.length)
-  return threadReplies && eventsOnly && runsIn === 'new' && (on ?? []).every(isConnectorTrigger)
+  const answersThreads = threadReplies || hostAnswersThreads(on)
+  return answersThreads && eventsOnly && runsIn === 'new' && (on ?? []).every(isConnectorTrigger)
     ? 'thread'
     : 'chat'
 }
@@ -239,7 +240,7 @@ export async function getBotTargetFlags(
   assertRunChatIsNew(asked, runsIn)
   // Listing first also refuses a host without bots, which would drop the bot and target cwd.
   const bot = await findBot(client, selector)
-  if (asked?.resultsTo === 'thread' && !bot.threadReplies) {
+  if (asked?.resultsTo === 'thread' && !bot.threadReplies && !hostAnswersThreads(on)) {
     throw new RuntimeClientError('invalid_argument', THREAD_REPLIES_UNSUPPORTED)
   }
   const results = asked ?? {
@@ -323,7 +324,7 @@ export async function createBotAutomation(
     workspaceMode: 'existing',
     ...getTimezoneFlags(flags),
     enabled: getEnabledFlag(flags),
-    missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
+    missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),
     ...schedule,
     ...(on?.length ? { on } : {}),
     ...(once ? { once } : {}),

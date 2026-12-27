@@ -93,6 +93,10 @@ export class StructuredAgentSessionTaskQueue {
       .map(({ sessionId }) => sessionId)
   }
 
+  pendingAttachSessionIds(): string[] {
+    return [...this.pendingLocations.values()].map(({ sessionId }) => sessionId)
+  }
+
   hasPendingAttach(sessionId: string): boolean {
     return [...this.pendingLocations.values()].some((pending) => pending.sessionId === sessionId)
   }

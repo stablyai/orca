@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY } from '../../shared/automations/automation-runtime-capabilities'
+import { AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
 import type { RuntimeClient } from '../runtime/client'
 import { createBotAutomation, getBotTargetFlags } from './automation-bot-create'
 

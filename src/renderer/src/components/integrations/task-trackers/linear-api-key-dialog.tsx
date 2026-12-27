@@ -30,7 +30,7 @@ import {
   resolveLinearApiKeyDialogState
 } from './linear-api-key-dialog-state'
 import { useTranslate } from '@/i18n/use-translate'
-import type { LinearConnectResult } from '@/runtime/linear/runtime-linear-client'
+import type { LinearConnectResult } from '../../../../../shared/rpc-contract/linear/linear-rpc-results'
 import { appStoreActions } from '@/store/actions'
 
 /** An explicitly picked host that takes the key, in place of the default host. */
@@ -269,7 +269,7 @@ export function LinearApiKeyDialog({
             </div>
           </div>
           <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
-            <Lock className="size-3 shrink-0" />
+            <Lock className="size-3 shrink-0 text-muted-foreground opacity-70 forced-colors:opacity-100" />
             {storageCopy}
           </p>
         </div>

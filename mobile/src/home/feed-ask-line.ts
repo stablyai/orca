@@ -1,8 +1,10 @@
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import { agentToolPreviewInput } from '../../../src/shared/agent-status/presentation/agent-tool-preview'
 import { parseAskFromToolInput } from '../../../src/shared/native-chat/input/native-chat-ask'
+import { withoutHeredocBodyLines } from '../../../src/shared/native-chat/tools/native-chat-shell-heredocs'
 import { nativeChatToolCategory } from '../../../src/shared/native-chat/tools/native-chat-tool-icon'
 import { mcpToolIdentity } from '../../../src/shared/native-chat/tools/native-chat-tool-identity'
+import { ellipsizeCodeUnits } from '../../../src/shared/text/surrogate-safe-text-slice'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { Translate } from '../i18n/mobile-i18n'
 import { isQuestionTool } from '../session/tabs/mobile-session-tab-rows'
@@ -16,11 +18,94 @@ const oneLine = (text: string | null | undefined) => text?.replace(/\s+/g, ' ').
 
 // Shell builtins that set the stage for the command that matters ("cd app && pnpm test").
 const SETUP_WORDS: ReadonlySet<string> = new Set(['cd', 'export', 'set', 'source', '.', 'unset'])
+// A compact condition can include separators before its body, as in if(true && test -f file).
+const SHELL_CONTROL_WORD =
+  /^(?:for|while|until|select|do|done|if|then|elif|else|fi|case|esac|function)(?:\(|$)/
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+
+// Only top-level separators count. Inside "$(...)" an inner command has its own quotes.
+function commandHeader(source: string): string {
+  // A Windows path can end in a literal backslash before the closing quote.
+  const windowsPath = /"[A-Za-z]:\\[^"\n]*"(?=\s|$|&&|[;|])/y
+  // Skip only complete, simple case arms. A pattern can contain an unpaired ')'.
+  const flatCase =
+    /case\s+(?:"[\w$.-]+"|[\w$.-]+)\s+in\s+(?:\(?[\w?*.-]+\s*\)[\w$./\s-]*;;\s*)+esac(?=\s*\))/y
+  // Treat the old Bash $[ ] form like $(( )) before either heredoc check sees a shift.
+  const command = source.includes('<<')
+    ? withoutHeredocBodyLines(
+        source.replace(/\$\[(?:[-\w$ \t+*/%<>=!&|^~?:()]|\[[^[\]\n]*\])+\]/g, '$((0))')
+      )
+    : source
+  const mayContainCase = command.includes('esac') || command.endsWith('…')
+  const closers: string[] = []
+  let header = ''
+  let start = 0
+  let wordBoundary = true
+  for (let i = 0; i < command.length; i++) {
+    const at = i
+    const char = command[i]
+    const close = closers.at(-1)
+    const boundary: boolean = wordBoundary
+    wordBoundary = /[\s;&|(]/.test(char)
+    if (char === close) {
+      closers.pop()
+    } else if (close !== "'" && char === '\\') {
+      i++
+      wordBoundary = command[i] === '\n' && boundary
+    } else if (close === '"' && char === '$' && command[i + 1] === '(') {
+      closers.push(')')
+      wordBoundary = true
+      i++
+    } else if (close === '"' || close === "'") {
+      continue
+    } else if (char === '#' && boundary) {
+      const newline = command.indexOf('\n', i)
+      i = newline === -1 ? command.length : newline - 1
+    } else if (
+      close === ')' &&
+      mayContainCase &&
+      char === 'c' &&
+      /[\s;&|(]case\s/.test(command.slice(i - 1, i + 5))
+    ) {
+      flatCase.lastIndex = i
+      if (!flatCase.test(command)) {
+        return header
+      }
+      i = flatCase.lastIndex - 1
+    } else if (char === '"' || char === "'") {
+      windowsPath.lastIndex = i
+      if (char === '"' && windowsPath.test(command)) {
+        i = windowsPath.lastIndex - 1
+      } else {
+        closers.push(char)
+      }
+    } else if (char === '(' && (close === ')' || command[i + 1] === '(')) {
+      closers.push(')')
+    } else {
+      continue
+    }
+    if (!close) {
+      header += command.slice(start, at)
+      if (char !== '#' && !(char === '\\' && command[i] === '\n')) {
+        header += char === '(' ? '(())' : '""'
+      }
+    }
+    if (!closers.length) {
+      start = i + 1
+    }
+  }
+  return closers.length ? header : header + command.slice(start)
+}
 
 /** The program a command runs ("pnpm" for `cd app && FOO=1 pnpm test`), or null when none stands out. */
 export function commandProgram(command: string): string | null {
-  for (const part of command.split(/&&|\|\||;|\|/)) {
+  // A Feed row only needs a prefix. An ellipsis keeps a clipped word from looking like a program.
+  const unquoted = commandHeader(ellipsizeCodeUnits(command, 4096))
+  // Stop at a heredoc line even for delimiters the shared scanner skips, like <<!.
+  const heredoc = unquoted.search(/(?:^|[^<])<<(?!<)/)
+  const body = heredoc === -1 ? -1 : unquoted.indexOf('\n', heredoc + 2)
+  const header = body === -1 ? unquoted : unquoted.slice(0, body)
+  for (const part of header.split(/&&|[;|\n]/)) {
     const words = part
       .trim()
       .split(/\s+/)
@@ -34,6 +119,9 @@ export function commandProgram(command: string): string | null {
     if (!head || SETUP_WORDS.has(head)) {
       continue
     }
+    if (!wrapped && SHELL_CONTROL_WORD.test(head)) {
+      return null
+    }
     const program = head.split('/').pop() ?? ''
     if (/^[\w.+-]+$/.test(program)) {
       return program
@@ -43,7 +131,7 @@ export function commandProgram(command: string): string | null {
 }
 
 const fileName = (path: string) =>
-  path
+  oneLine(path)
     .replace(/[\\/]+$/, '')
     .split(/[\\/]/)
     .pop() ?? ''
@@ -82,7 +170,7 @@ export function feedAskLine(agent: AskSource, t: Translate): string {
   if (toolName === 'ExitPlanMode') {
     return t('home.feed.ask.plan', 'Plan ready for your review')
   }
-  const target = oneLine(agentToolPreviewInput(agent, false))
+  const target = agentToolPreviewInput(agent, false)
   switch (nativeChatToolCategory(toolName, undefined, agent.toolInput)) {
     case 'unknown': {
       const program = commandProgram(target)

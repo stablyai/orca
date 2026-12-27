@@ -1,4 +1,5 @@
 import {
+  getPtyOwnerDeviceThemes,
   getPtyOwnerHostColors,
   resolvePtyOwnerColorQueryColors
 } from './pty-owner-color-query-colors'
@@ -23,7 +24,9 @@ import {
 import {
   formatXColorRgbSpec,
   parseXColorSpec,
-  terminalColorSchemeReport
+  terminalColorSchemeReport,
+  terminalViewColorQueryReplyColors,
+  type TerminalViewAttributes
 } from '../../protocol/queries/terminal-view-attributes'
 
 const MAX_QUERY_CANDIDATE_CHARS = 64
@@ -40,16 +43,33 @@ export class PtyOwnerColorQueryReplies {
     commandMarkers?: TerminalOsc133MarkerSink,
     private readonly suppressColorQueryReplies = false
   ) {
-    this.overrides = new TerminalOscColorOverrideTracker(this.ownsAppearance, commandMarkers)
+    this.overrides = new TerminalOscColorOverrideTracker(
+      this.ownsAppearance || intent?.launcherKey !== undefined,
+      commandMarkers
+    )
   }
 
   get suppressesReplies(): boolean {
     return this.suppressColorQueryReplies || this.intent?.suppressColorQueryReplies === true
   }
 
-  /** A launcher-pinned PTY's owner is its only theme responder, so viewers and the host never answer it. */
+  /** A launcher-pinned PTY's owner is its only theme responder, so viewers and the host never answer it, until its
+   *  launching device leaves. */
   get ownsAppearance(): boolean {
-    return !this.suppressesReplies && this.intent?.launcherColors !== undefined
+    // Read for every chunk of output, so a followed theme is only looked up, not formatted.
+    return !this.suppressesReplies && (this.deviceTheme ?? this.launcherColors) !== undefined
+  }
+
+  private get deviceTheme(): TerminalViewAttributes | undefined {
+    return getPtyOwnerDeviceThemes().get(this.intent?.launcherKey ?? '')
+  }
+
+  private get launcherColors(): TerminalOscColorQueryReplyColors | undefined {
+    if (this.intent?.launcherKey === undefined) {
+      return this.intent?.launcherColors
+    }
+    const theme = this.deviceTheme
+    return theme && terminalViewColorQueryReplyColors(theme)
   }
 
   /** Held torn candidates are bounded; a torn palette query of every slot must still be held, or the viewers would
@@ -119,7 +139,7 @@ export class PtyOwnerColorQueryReplies {
   /** Left to right, as xterm runs them: a SET earlier in the sequence shows in a later query's reply. Each slot
    *  replies under its own OSC number; palette and cursor stay silent without the launcher's palette. */
   private appearanceReplies(entries: readonly TerminalOscAppearanceEntry[]): readonly string[] {
-    const attributes = this.intent?.launcherAttributes
+    const attributes = this.deviceTheme ?? this.intent?.launcherAttributes
     return entries.flatMap((entry) => {
       if (entry.spec !== '?') {
         const target =
@@ -149,7 +169,7 @@ export class PtyOwnerColorQueryReplies {
     return resolvePtyOwnerColorQueryColors(
       this.resolveHostColors(),
       this.intent?.colors,
-      this.intent?.launcherColors
+      this.launcherColors
     )
   }
 }

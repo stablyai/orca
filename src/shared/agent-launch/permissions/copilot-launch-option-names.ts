@@ -11,22 +11,52 @@ export const COPILOT_PERMISSION_CARRIERS = [
   '--yolo'
 ] as const
 
+// Zero-operand Copilot CLI switches forwarded by Orca; optional-value flags stay uncertain.
+export const COPILOT_LAUNCH_SWITCHES = [
+  '--disable-builtin-mcps',
+  '--disable-client-telemetry',
+  '--disallow-temp-dir',
+  '--enable-all-github-mcp-tools',
+  '--experimental',
+  '--no-ask-user',
+  '--no-auto-update',
+  '--no-experimental',
+  '--sandbox'
+] as const
+
 export const COPILOT_VARIADIC = [
   '--allow-tool',
-  '--deny-tool',
   '--allow-url',
-  '--deny-url'
+  '--available-tools',
+  '--deny-tool',
+  '--deny-url',
+  '--excluded-tools',
+  '--secret-env-vars'
 ] as const
 
 export const COPILOT_LAUNCH_VALUE_OPTIONS = [
-  '--model',
-  '--reasoning-effort',
-  '--context',
-  '--agent',
   '--add-dir',
+  '--add-github-mcp-tool',
+  '--add-github-mcp-toolset',
+  '--additional-mcp-config',
+  '--agent',
   '--allow-tool',
-  '--deny-tool',
   '--allow-url',
+  '--auto-tier',
+  '--available-tools',
+  '--context',
+  '--deny-tool',
   '--deny-url',
-  '--mode'
+  '--disable-mcp-server',
+  '--enable-mcp-server',
+  '--excluded-tools',
+  '--log-dir',
+  '--log-level',
+  '--max-ai-credits',
+  '--max-autopilot-continues',
+  '--mode',
+  '--model',
+  '--plugin-dir',
+  '--reasoning-effort',
+  '--secret-env-vars'
 ] as const

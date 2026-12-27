@@ -2,7 +2,7 @@
 
 import type { AutomationBotTarget } from '../../shared/automations/automation-definition'
 import { botResultsPlace } from '../../shared/automation-bot-target'
-import { showsRunChat } from '../../shared/automations/bot-automation-target-edit'
+import { showsRunChat } from '#shared/automations/bot-automation-target-edit'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 type ResultsTarget = Pick<

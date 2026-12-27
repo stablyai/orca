@@ -1,6 +1,6 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
-import { AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
+import { expect, it, vi } from 'vitest'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import { AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
 
 const host = vi.hoisted((): { capabilities: string[] } => ({ capabilities: [] }))
 vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
@@ -9,11 +9,8 @@ vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
 
 import {
   assertAuthorityCapability,
-  prepareAutomationLaunchSetup,
-  resetAutomationCapabilityProbes
+  prepareAutomationLaunchSetup
 } from './automation-capability-probe'
-
-afterEach(resetAutomationCapabilityProbes)
 
 it("refuses to list each run's chat on a host that can't, even one just downgraded", async () => {
   const authority = { kind: 'runtime', environmentId: 'env-1', pairingRevision: 0 } as const

@@ -1,10 +1,7 @@
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import type { PluginImageCache } from '../media/plugin-image-cache'
-import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-fields'
-import {
-  pluginShaImageUrl,
-  type PluginHostImages
-} from '../../../shared/plugins/images/plugin-image-url'
+import { PLUGIN_IMAGE_RULES } from '#shared/plugins/images/plugin-image-fields'
+import { pluginShaImageUrl, type PluginHostImages } from '#shared/plugins/images/plugin-image-url'
 import { readContainedPluginArtifactBytes } from '../artifacts/plugin-contained-artifact'
 import { declaredPluginImages } from '../media/plugin-image-artifact-validation'
 import { pluginManifestHostImages } from '../media/plugin-manifest-images'

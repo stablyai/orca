@@ -98,6 +98,7 @@ export async function pasteTextIntoTerminalPane({
         ? (chunks, signal) => writeTerminalPastePtyInputBatch(transport, chunks, inputKind, signal)
         : undefined,
     isTargetCurrent,
-    canContinue: () => canContinue() && !isHolding()
+    canContinue,
+    isHoldingInput: isHolding
   })
 }

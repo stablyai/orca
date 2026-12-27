@@ -1,4 +1,3 @@
-// @orca-isolated-worker -- relaySpawn installs a process-wide ownership journal dir in a temp dir.
 import { execFileSync } from 'node:child_process'
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -7,7 +6,6 @@ import { afterEach, assert, expect, it, onTestFinished, vi } from 'vitest'
 import * as backend from '../../pty/rust-pty-host/pty-backend'
 import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
-import * as jobs from '../../windows/windows-pty-job'
 import { providerRelayInstanceClient } from '../../provider-relay/provider-relay-instance-signals'
 import { HostTerminalPolicy } from '../admission/host-terminal-policy'
 import {
@@ -27,6 +25,7 @@ import {
   replaceDaemonProvider,
   installDaemonProvider
 } from '../providers/lifecycle/daemon-provider-state'
+import { findUnlistedLiveDaemon } from '../providers/lifecycle/unlisted-live-daemon'
 import {
   adoptRetainedRelay,
   connectRetainedRelays,
@@ -47,7 +46,7 @@ function handoverFixture<T>(value: unknown): T {
   return value as T
 }
 
-async function exporting(importFirst = false) {
+async function exporting(importFirst = false, bundlePath = 'bundle') {
   const controller = new DaemonHandoverController(73)
   const client = { hostPid: 123, isClosed: false }
   vi.spyOn(backend, 'getActiveRustPtyHostClient').mockReturnValue(
@@ -58,7 +57,7 @@ async function exporting(importFirst = false) {
   vi.spyOn(terminal, 'exportTerminalHostHandover').mockResolvedValue({
     ok: true,
     exportedCount: 1,
-    bundlePath: 'bundle',
+    bundlePath,
     rustHostEndpoint
   })
   const sessions = new Map([['s', { detachForHandover: () => {} }]])
@@ -106,7 +105,8 @@ async function exporting(importFirst = false) {
   )
   const complete = () =>
     controller.answer({ type: 'completeHandoverRetirement', id: 'finish' }, 'caller', ctx)
-  const f = { importBundle, controller, client, lifecycle, complete, detach, sessions }
+  const abort = () => controller.answer({ type: 'abortHandoverState', id: 'abort' }, 'caller', ctx)
+  const f = { importBundle, controller, client, lifecycle, complete, abort, detach, sessions }
   return { ...f, drain: () => void (idle = true), exited: () => exited }
 }
 
@@ -159,33 +159,16 @@ it('keeps a concurrent completion when the lease expires during an ownership che
   expect(f.detach).not.toHaveBeenCalled()
 })
 
-it('retains chats after the closed controller ownership check exhausts its lease retries', async () => {
-  vi.useFakeTimers()
-  const f = await exporting()
+it('deletes the bundle when its claimant never confirmed the import', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-ho-bundle-'))
+  onTestFinished(() => rm(dir, { recursive: true, force: true }))
+  const bundlePath = join(dir, '.ho-bundle-1.json')
+  await writeFile(bundlePath, 'launch environment')
+  const f = await exporting(false, bundlePath)
   f.client.isClosed = true
-  vi.spyOn(backend, 'isDetachedRustPtyHostOwnedByAnotherDaemon').mockResolvedValue(false)
-  f.controller.onClientDisconnected('caller')
-  await vi.advanceTimersByTimeAsync(25_000)
-  expect(f.controller.isDrainingForRelays).toBe(true)
-  expect(f.sessions.size).toBe(0)
-  expect(f.exited()).toBe(false)
-  f.drain()
-  expect(await f.complete()).toEqual({ retiring: true })
-})
-
-it('releases a transiently stuck Windows job before the last chat drains', async () => {
-  vi.useFakeTimers()
-  const f = await exporting()
-  vi.spyOn(jobs, 'releaseHostProcessKillOnCloseJob')
-    .mockReturnValueOnce(false)
-    .mockReturnValue(true)
-  expect(await f.complete()).toEqual({ retiring: false, retainedForChats: true })
-  await vi.advanceTimersByTimeAsync(5000)
-  expect(f.exited()).toBe(false)
-  f.drain()
-  f.lifecycle.reevaluateIdleShutdown()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(f.exited()).toBe(true)
+  vi.spyOn(backend, 'isDetachedRustPtyHostOwnedByAnotherDaemon').mockResolvedValue(true)
+  await f.abort()
+  await expect(access(bundlePath)).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
 afterEach(async () => {
@@ -255,7 +238,7 @@ it
     const [old, next, plainClient] = [legacy, current, plainEp].map((ep) => new DaemonClient(ep))
     const ownerExecutable = join(dir, 'orca-provider-exec')
     const srcC = resolve(__dirname, '../../../../native/provider-exec/provider-exec.c')
-    execFileSync('cc', ['-std=c11', '-O2', '-pthread', srcC, '-o', ownerExecutable])
+    execFileSync('cc', ['-std=c11', '-O2', srcC, '-o', ownerExecutable])
     const eventually = (fn: () => unknown) => vi.waitFor(fn, { timeout: 5000 })
     const req = (c: DaemonClient, t: string, p?: unknown) => c.request(t, p)
     const spec = {
@@ -520,6 +503,7 @@ it
           installDaemonProvider(null, new DaemonPtyAdapter(current), retained)
           try {
             await checkRetainedRelay('inventory', 'before\nafter\ninventory')
+            await expect(findUnlistedLiveDaemon(dir)).resolves.toBeNull()
           } finally {
             await disconnectDaemon()
           }

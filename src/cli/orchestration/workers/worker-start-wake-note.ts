@@ -1,6 +1,6 @@
 // A worker start's note on where it came from, for the later turn Orca starts when the command
 // finishes after this one; that turn posts nothing by itself. The bot decides whether to post.
-import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { RuntimeClient } from '../../runtime/client'
 import { orchestrationCliName } from '../agent-view'
 

@@ -1,7 +1,7 @@
 import { refreshBotTelegram } from '@/lib/bot-telegram-state'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
-import { base } from '../bot-connectors-host-fixture'
+import { base } from '../connectors/bot-connectors-host-fixture'
 import { BotTelegramCard } from './BotTelegramCard'
 
 const LINK = {

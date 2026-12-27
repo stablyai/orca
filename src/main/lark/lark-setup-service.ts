@@ -15,6 +15,7 @@ import {
   pollLarkRegistration,
   type LarkRegistrationSession
 } from './lark-register-client'
+import { larkEndpointSettingFailure } from './lark-probe-error'
 import { LarkRestClient } from './lark-rest-client'
 
 type UpdateBotRecord = (
@@ -40,6 +41,9 @@ type PendingQrEntry = {
 
 const qrSessions = new Map<string, PendingQrEntry>()
 
+export const larkQrBotId = (sessionId: string): string | undefined =>
+  qrSessions.get(sessionId)?.botId
+
 function sweepExpiredQrSessions(now: number = Date.now()): void {
   for (const [id, entry] of qrSessions) {
     if (!entry.completed && now >= entry.session.expiresAt) {
@@ -49,15 +53,20 @@ function sweepExpiredQrSessions(now: number = Date.now()): void {
 }
 
 export async function startLarkQrSession(
-  botId: string,
-  botName: string,
-  region: LarkRegion
+  bot: Pick<Bot, 'id' | 'name'>,
+  region: LarkRegion,
+  host?: { domainOverride?: string } | null
 ): Promise<ConnectorLarkResult<ConnectorLarkQrStartResult>> {
   sweepExpiredQrSessions()
+  // Only the save after the scan uses these endpoints: check now, before registration creates an app.
+  const misconfigured = larkEndpointSettingFailure(region, host?.domainOverride)
+  if (misconfigured) {
+    return misconfigured
+  }
   try {
-    const session = await beginLarkRegistration({ region, botName })
+    const session = await beginLarkRegistration({ region, botName: bot.name })
     const sessionId = randomUUID()
-    qrSessions.set(sessionId, { botId, session, controller: new AbortController() })
+    qrSessions.set(sessionId, { botId: bot.id, session, controller: new AbortController() })
     const expiresInSec = Math.max(1, Math.round((session.expiresAt - Date.now()) / 1_000))
     return {
       ok: true,
@@ -177,6 +186,7 @@ export function toLarkAppStatus(
     ...(state.groupMsgStatus ? { groupMsgStatus: state.groupMsgStatus } : {}),
     ...(state.appEnabled !== undefined ? { appEnabled: state.appEnabled } : {}),
     ...(state.canSendReplies !== undefined ? { canSendReplies: state.canSendReplies } : {}),
+    ...(state.overQuota ? { overQuota: true } : {}),
     wsState: state.wsState,
     ...(state.wsFailureReason ? { wsFailureReason: state.wsFailureReason } : {}),
     ...(state.wsFailureDetail ? { wsFailureDetail: state.wsFailureDetail } : {}),

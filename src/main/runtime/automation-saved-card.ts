@@ -1,6 +1,6 @@
 import type { Automation } from '../../shared/automations/automation-definition'
-import { showsRunChat } from '../../shared/automations/bot-automation-target-edit'
-import { botAutomationFacts } from '../../shared/bots/bot-automation-rows'
+import { showsRunChat } from '#shared/automations/bot-automation-target-edit'
+import { botAutomationFacts } from '../../shared/bots/automations/bot-automation-rows'
 import { appendOrcaChatCard } from './orca-chat-card'
 
 /** Show what a chat's agent saved in that chat only. Never fails the save. */
