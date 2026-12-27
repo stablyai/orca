@@ -2,6 +2,7 @@ import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import {
@@ -122,7 +123,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     worktreeRealPath: worktreeRealPath === 'unknown' ? args.worktreePath : worktreeRealPath
   }
   // The file on disk no longer holds these edits, so comparing it with the main checkout proves nothing.
-  const atRiskPaths = [...autostashedPaths]
+  const atRiskPaths = new Set(autostashedPaths)
   let unverified = false
   for (const relativePath of [...listedPaths, ...hiddenEdits]) {
     if (!hasBudgetLeft(budget)) {
@@ -138,7 +139,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
       deadline
     ])
     if (verdict === 'unsaved') {
-      atRiskPaths.push(relativePath)
+      atRiskPaths.add(relativePath)
     } else if (verdict === 'unknown') {
       unverified = true
     }
@@ -146,7 +147,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   if (parentSignal?.aborted) {
     throw createAbortError()
   }
-  return summarizeAtRiskPaths(atRiskPaths, listing.complete && !unverified)
+  return summarizeAtRiskPaths([...atRiskPaths], listing.complete && !unverified)
 }
 
 async function listIgnoredPaths(
@@ -189,6 +190,18 @@ async function listIgnoredPaths(
   }
 }
 
+async function readAutostashCommit(
+  worktreePath: string,
+  options: GitRuntimeOptions,
+  signal: AbortSignal
+): Promise<string | undefined> {
+  const gitDir = await resolveGitDir(worktreePath, options)
+  const stashes = await Promise.all(
+    AUTOSTASH_FILES.map((file) => readGitAdminFile(join(gitDir, file), signal))
+  )
+  return stashes.find((oid) => oid !== null)?.trim()
+}
+
 /** Best effort, like the hidden edits: deleting the worktree's Git directory drops the only pointer to the stash. */
 async function listAutostashedPaths(
   worktreePath: string,
@@ -196,11 +209,11 @@ async function listAutostashedPaths(
   timeoutMs: number
 ): Promise<string[]> {
   try {
-    const gitDir = await resolveGitDir(worktreePath, options)
-    const stashes = await Promise.all(
-      AUTOSTASH_FILES.map((file) => readGitAdminFile(join(gitDir, file), options.signal))
+    const signal = abortSignalWithTimeout(options.signal, timeoutMs)
+    const stash = await waitForPromiseWithSignal(
+      readAutostashCommit(worktreePath, options, signal),
+      signal
     )
-    const stash = stashes.find((oid) => oid !== null)?.trim()
     if (!stash) {
       return []
     }
