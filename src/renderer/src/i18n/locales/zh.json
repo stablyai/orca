@@ -22359,7 +22359,7 @@
           "low": "Low",
           "medium": "Medium",
           "high": "High",
-          "xhigh": "极高",
+          "xhigh": "Extra high",
           "max": "Max",
           "ultra": "极致",
           "persistent": "持续",
@@ -22419,7 +22419,7 @@
         "optionValueShort": {
           "minimal": "最小",
           "medium": "Med",
-          "xhigh": "极高"
+          "xhigh": "XHigh"
         },
         "sessionAttachmentsFailed": "{{agent}} 聊天无法打开，请在聊天中点击重试，然后重新附加文件",
         "sessionAttachmentsStarting": "{{agent}} 聊天仍在打开中，请等待其打开后再重新附加文件",
@@ -27747,7 +27747,7 @@
       "medium": "Medium",
       "high": "High",
       "max": "Max",
-      "xhigh": "极高"
+      "xhigh": "Extra High"
     },
     "variables": {
       "basePrompt": "Orca 为此操作内置的提示词，包含 Orca 能安全收集的上下文",
