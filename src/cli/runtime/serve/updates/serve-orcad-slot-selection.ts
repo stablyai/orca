@@ -30,6 +30,10 @@ import {
   supervisedOrcadRecoveryOptions,
   supervisedOrcadSlotOptions
 } from './serve-orcad-recovery-options'
+import {
+  reportAbandonedOrcadActivationIntent,
+  reportInterruptedOrcadUpdate
+} from './serve-orcad-pending-intent'
 
 export type SupervisedOrcadBoot =
   | {
@@ -75,6 +79,19 @@ async function recoverInterruptedActivation(
 ): Promise<SupervisedOrcadBootBlocked | null> {
   const recovery = await recoverInterruptedOrcadActivation({
     ...supervisedOrcadRecoveryOptions(options),
+    onActivationUndone: async ({ candidateAppVersion, recordBefore }) => {
+      const restored =
+        (!baseOutranksActiveSlot(base, recordBefore) && recordBefore.activeAppVersion) ||
+        base.appVersion
+      if (candidateAppVersion) {
+        // A failed report must not keep the restored server down.
+        await reportInterruptedOrcadUpdate(
+          options.userDataPath,
+          candidateAppVersion,
+          `Update to ${candidateAppVersion} failed and was rolled back to ${restored}: the server was stopped during the cutover.`
+        ).catch(() => undefined)
+      }
+    },
     fallbackIncumbent: async (recordBefore) => {
       if (recordBefore.active && !baseOutranksActiveSlot(base, recordBefore)) {
         return null
@@ -208,6 +225,7 @@ export async function selectSupervisedOrcadBoot(
       diagnostic: `The server's activation state could not be read, so nothing was started and no slot was chosen: ${errorMessage(error)} The record, slots and snapshots were left unchanged; repair or remove the record to recover.`
     }
   }
+  await reportAbandonedOrcadActivationIntent(options.userDataPath).catch(() => undefined)
   if (!record.active) {
     return { kind: 'base', reason: 'no-active-slot' }
   }
