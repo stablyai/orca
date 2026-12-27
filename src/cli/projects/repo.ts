@@ -4,7 +4,7 @@ import type {
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { formatRepoList, formatRepoRefs, formatRepoShow } from './repo-format'
-import { withoutUploadedIconData } from './project-list-icon'
+import { withoutEmbeddedIconData } from './project-list-icon'
 import { printResult } from '../output/command-result-output'
 import type { BrowserProfileListResult } from '../../shared/browser/runtime/runtime-browser-contracts'
 import {
@@ -56,7 +56,7 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
   'repo list': async ({ client, json }) => {
     const response = await client.call<RuntimeRepoList>('repo.list')
     const result = json
-      ? { ...response.result, repos: response.result.repos.map(withoutUploadedIconData) }
+      ? { ...response.result, repos: response.result.repos.map(withoutEmbeddedIconData) }
       : response.result
     printResult({ ...response, result }, json, formatRepoList)
   },
