@@ -242,15 +242,16 @@ export async function updateOrRecallStatusCard(
 }
 
 /** The answer is dropped, so its card says Done over nothing: a recall may take that card back. */
-export function releaseFoldedCard(
+export async function releaseFoldedCard(
   stateStore: LarkStateStore,
   appId: string,
   externalId: string,
   answerDeliveryId: string
-): void {
+): Promise<void> {
   for (const card of stateStore.listPendingStatusCards(appId, externalId)) {
     if (card.patchFolded && card.patchedAnswerDeliveryId === answerDeliveryId) {
-      writeCardPatchStateInMemory(stateStore, appId, card.messageId, {})
+      // On disk before the answer is gone, or a restart would take the card for an answered one.
+      await setCardPatchState(stateStore, appId, card.messageId, {})
     }
   }
 }

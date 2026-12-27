@@ -24,7 +24,7 @@ import { deliverDirectLarkTurnEnd, deliverLarkTurnReply } from './lark-status-ca
 import { keptCardOf } from './lark-unsent-cards'
 
 const OUTBOX_PAGE_SIZE = 50
-// An answer the monthly quota held back longer than this is no longer posted; it stays in the chat in Orca.
+// A group's answer the monthly quota held back longer than this is no longer posted; it stays in the chat in Orca.
 const HELD_REPLY_MAX_AGE_MS = 24 * 60 * 60_000
 
 type FilledRow = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
@@ -35,8 +35,6 @@ export class LarkReplyDrainer {
   private readonly running = new Map<string, Promise<void>>()
   private readonly again = new Set<string>()
   private readonly drainTokens = new Map<string, object>()
-  /** Apps whose replies the monthly quota holds back, until the first drain after the pause. */
-  private readonly held = new Set<string>()
 
   constructor(deps: LarkReplyDrainerDeps) {
     this.deps = deps
@@ -47,14 +45,13 @@ export class LarkReplyDrainer {
     this.retry.stop()
     this.drainTokens.clear()
     this.again.clear()
-    this.held.clear()
   }
 
   clearApp(appId: string): void {
     this.retry.clearApp(appId)
     this.drainTokens.delete(appId)
     this.again.delete(appId)
-    this.held.delete(appId)
+    this.deps.stateStore.setQuotaHeld(appId, false)
   }
 
   async drain(onlyAppId?: string): Promise<void> {
@@ -91,7 +88,7 @@ export class LarkReplyDrainer {
     }
     // While paused this pass only drops what waited too long; nothing is sent.
     const paused = this.pauseIfQuota(appId, client)
-    const isHeld = paused || this.held.has(appId)
+    const isHeld = paused || this.deps.stateStore.isQuotaHeld(appId)
     const account = larkReplyAccount(appId)
     const installationId = this.deps.getInstallationId?.(appId)
     const token = this.drainTokens.get(appId) ?? {}
@@ -140,8 +137,17 @@ export class LarkReplyDrainer {
             return false
           }
           const recall = () => this.deps.recallStatusCard(client, externalId, ids).catch(() => {})
-          if (isHeld && Date.now() - first.fill.filledAt > HELD_REPLY_MAX_AGE_MS) {
-            releaseFoldedCard(this.deps.stateStore, appId, externalId, first.fill.answerDeliveryId)
+          if (
+            isHeld &&
+            Date.now() - first.fill.filledAt > HELD_REPLY_MAX_AGE_MS &&
+            this.isGroup(appId, externalId)
+          ) {
+            await releaseFoldedCard(
+              this.deps.stateStore,
+              appId,
+              externalId,
+              first.fill.answerDeliveryId
+            )
             await recall()
             return true
           }
@@ -201,7 +207,7 @@ export class LarkReplyDrainer {
     }
     // A busy chat drains again when it is done, and its answers were held back too.
     if (!skippedBusy) {
-      this.held.delete(appId)
+      this.deps.stateStore.setQuotaHeld(appId, false)
     }
     if (hadFailure) {
       this.retry.schedule(appId, onlyRefused)
@@ -215,9 +221,16 @@ export class LarkReplyDrainer {
     if (!delayMs) {
       return false
     }
-    this.held.add(appId)
+    this.deps.stateStore.setQuotaHeld(appId, true)
     this.retry.arm(appId, Math.max(1, delayMs), this.deps.onQuotaResume)
     return true
+  }
+
+  private isGroup(appId: string, externalId: string): boolean {
+    const { stateStore, getBotNameForApp } = this.deps
+    return Boolean(
+      resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)?.isGroup
+    )
   }
 
   private async sendGroup(
