@@ -1851,7 +1851,7 @@
       "failed": "Fehlgeschlagen",
       "failedCount": "{{count}} fehlgeschlagen",
       "needsYou": "Braucht dich",
-      "needYouCount": "Braucht dich: {{count}}",
+      "needYouCount": "{{count}} brauchen dich",
       "running": "Läuft",
       "commandCount_one": "{{count}} Befehl",
       "commandCount_other": "{{count}} Befehle",
