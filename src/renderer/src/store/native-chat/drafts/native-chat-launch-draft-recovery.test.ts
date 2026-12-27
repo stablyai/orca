@@ -18,6 +18,7 @@ import {
   readNativeChatComposerDraft as read,
   updateNativeChatComposerDraft as edit
 } from './native-chat-composer-draft-store'
+import { MAX_JOURNAL_ADDITIONS_CHARS } from './native-chat-composer-draft-journal'
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import { recoverLoadedLaunchDrafts } from './native-chat-launch-draft-recovery'
 
@@ -136,4 +137,86 @@ it('holds writes made after the transaction read until the merged draft is durab
   localStorage.setItem(journal, priorRun())
   await start(storage)
   expect(storage.drafts.get(to)?.text).toBe('Typed\n\nNote 1: move the arrow')
+})
+
+it('does not let earlier priorCopies hints crowd out a returned draft near the journal cap', async () => {
+  const storage = memory()
+  const other = 'agent-session:other'
+  const first = { id: 'first', path: '/images/first.png' }
+  const second = { id: 'second', path: '/images/second.png' }
+  const partialDisk = { text: 'Earlier 0', images: [first], savedAt: 1, owner }
+
+  // Measure the exact serialized size of the target returned-draft entry.
+  await start(storage)
+  storage.refuseWrites = true
+  edit(other, { text: 'Keep this draft', images: [] }, 'immediate')
+  const probe = captureNativeChatComposerSubmission(other)
+  edit(other, { text: '', images: [] }, 'immediate')
+  finishNativeChatComposerSubmission(other, probe, true)
+  const targetEntryBytes = localStorage.getItem(journal)!.length - 1
+  await settled()
+
+  // Seed four earlier refused sends with images so each carries a priorCopies hint.
+  localStorage.clear()
+  storage.refuseWrites = false
+  storage.drafts.set('agent-session:earlier-0', partialDisk)
+  await start(storage)
+  storage.refuseWrites = true
+
+  edit(
+    'agent-session:earlier-0',
+    { text: 'Earlier 0 updated', images: [first, second] },
+    'immediate'
+  )
+  const firstPending = captureNativeChatComposerSubmission('agent-session:earlier-0')
+  edit('agent-session:earlier-0', { text: '', images: [] }, 'immediate')
+  finishNativeChatComposerSubmission('agent-session:earlier-0', firstPending, true)
+  for (let i = 1; i < 4; i++) {
+    const scope = `agent-session:earlier-${i}`
+    edit(scope, { text: `Earlier ${i}`, images: [image] }, 'immediate')
+    const pending = captureNativeChatComposerSubmission(scope)
+    edit(scope, { text: '', images: [] }, 'immediate')
+    finishNativeChatComposerSubmission(scope, pending, true)
+  }
+
+  // Normalize prior entries and measure pad-entry overhead, then pad right below the cap without hints.
+  appendToNativeChatComposerDraft('agent-session:pad-1', { text: 'p', images: [] })
+  const beforePad2 = localStorage.getItem(journal)!.length
+  appendToNativeChatComposerDraft('agent-session:pad-2', { text: 'p', images: [] })
+  const afterPad2 = localStorage.getItem(journal)!.length
+  const padEntryOverhead = afterPad2 - beforePad2 - 1
+  const padLength =
+    MAX_JOURNAL_ADDITIONS_CHARS - afterPad2 - padEntryOverhead - targetEntryBytes + 32
+  expect(
+    appendToNativeChatComposerDraft('agent-session:pad-3', {
+      text: 'p'.repeat(padLength),
+      images: []
+    })
+  ).toBe(true)
+
+  edit(other, { text: 'Keep this draft', images: [] }, 'immediate')
+  const waiting = captureNativeChatComposerSubmission(other)
+  edit(other, { text: '', images: [] }, 'immediate')
+  finishNativeChatComposerSubmission(other, waiting, true)
+
+  const raw = localStorage.getItem(journal)!
+  const saved: { scopeKey: string; priorCopies?: number }[] = JSON.parse(raw)
+  expect(raw.length).toBeGreaterThan(MAX_JOURNAL_ADDITIONS_CHARS)
+  expect(saved.filter((entry) => entry.priorCopies !== undefined)).toHaveLength(4)
+  // Payloads that exceed the cap even without hints are still refused.
+  expect(appendToNativeChatComposerDraft('agent-session:too-big', { text: 'z'.repeat(200) })).toBe(
+    false
+  )
+
+  const checkpoint = priorRun()
+  await settled()
+  storage.refuseWrites = false
+  storage.drafts.set('agent-session:earlier-0', partialDisk)
+  localStorage.setItem(journal, checkpoint)
+  await start(storage)
+  expect(read(other).text).toBe('Keep this draft')
+  expect(read('agent-session:earlier-0')).toMatchObject({
+    text: 'Earlier 0\n\nEarlier 0 updated',
+    images: [first, second]
+  })
 })
