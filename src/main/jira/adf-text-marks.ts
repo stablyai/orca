@@ -217,8 +217,6 @@ export function adfInlineNodes(
     // A lone raised space gets no mark, so the text after it still needs one.
     raised = isSuperscript(node) && (wasRaised || adfString(node.text).trim() !== '')
     if (typeof node.text === 'string') {
-      // Markdown has no superscript, and 10^6 must not read as 106.
-      const text = raised && !wasRaised ? node.text.replace(/\S/, '^$&') : node.text
       const marks = adfChildren(node.marks).map(adfRecord)
       const types = new Set(marks.map((mark) => mark.type))
       const link = marks.find((mark) => mark.type === 'link')
@@ -239,10 +237,19 @@ export function adfInlineNodes(
         wrappers.push({ type: 'link', url, children: [] })
       }
       const content: PhrasingContent[] = types.has('code')
-        ? [{ type: 'inlineCode', value: text }]
+        ? [{ type: 'inlineCode', value: node.text }]
         : url
-          ? [{ type: 'text', value: text }]
-          : proseNodes(text)
+          ? [{ type: 'text', value: node.text }]
+          : proseNodes(node.text)
+      // Markdown has no superscript, and 10^6 must not read as 106. Added after links are found.
+      if (raised && !wasRaised) {
+        const [first] = content
+        if (first && (first.type === 'text' || first.type === 'inlineCode')) {
+          first.value = first.value.replace(/\S|$/, '^$&')
+        } else {
+          content.unshift({ type: 'text', value: '^' })
+        }
+      }
       appendWrapped(result, wrappers, content)
     } else if (node.type === 'hardBreak') {
       result.push(inTable ? { type: 'html', value: '<br>' } : { type: 'break' })
