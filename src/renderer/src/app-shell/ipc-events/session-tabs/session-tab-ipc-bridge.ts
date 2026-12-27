@@ -90,6 +90,8 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
         }
         try {
           if (browserTarget) {
+            // Once confirmed, main's reply deadline bounds the wait for the layout.
+            clearTimeout(timeout)
             closeBrowserTabInLayout(useAppStore.getState(), browserTarget.workspaceId, (closed) =>
               respond(closed ? undefined : SESSION_TAB_CLOSE_FAILED_ERROR)
             )
