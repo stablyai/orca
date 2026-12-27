@@ -24,7 +24,7 @@ import {
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-request'
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
-import { effortSliderLevels, ULTRACODE_EFFORT } from './native-chat-effort-levels'
+import { effortSliderLevels } from './native-chat-effort-levels'
 import { useEffortLabel } from './NativeChatEffortLabel'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
@@ -124,18 +124,18 @@ function useEffortShortcut(
       effort.category !== 'thought_level' ||
       effort.action ||
       effort.kind.type !== 'select' ||
-      effort.kind.currentValue === ULTRACODE_EFFORT ||
+      effort.valueSource === 'unknown' ||
       (isWorking && effort.transport !== 'agent-session')
     ) {
       return false
     }
     const { choices, currentValue } = effort.kind
     const { stops } = effortSliderLevels(choices)
-    if (stops.length < 2) {
+    const index = stops.findIndex((stop) => stop.value === currentValue)
+    if (stops.length < 2 || index === -1) {
       return false
     }
-    const index = stops.findIndex((stop) => stop.value === currentValue)
-    const next = stops[index === -1 ? 0 : index + direction]
+    const next = stops[index + direction]
     if (!next || pendingIds.has(effort.id) || pendingIds.has(model.id)) {
       return true
     }
