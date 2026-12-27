@@ -155,7 +155,7 @@ const SET = defineMethod({
       )
     }
     // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
-    const wrote = outcome.asked || comment !== undefined || ask !== undefined
+    const wrote = outcome.asked || Boolean(comment?.trim()) || ask !== undefined
     const advice =
       status === 'needs_you' && result.eventId !== null && !result.advice && wrote
         ? botItemAskAdvice({ comment, ask })

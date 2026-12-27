@@ -6,8 +6,7 @@ import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wa
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
-import { botItemQuestionLine } from '#shared/bots/items/bot-item-ask'
-import { botItemWaitingAsk } from '#shared/bots/items/bot-item-question-answers'
+import { quotedBotItemQuestion, type BotItemShown } from '#shared/bots/items/bot-item-question-view'
 import { botItemEventAssignee } from '../../shared/bots/items/bot-item-schema'
 import {
   botItemCommentImages,
@@ -35,7 +34,7 @@ export type BotItemListView = {
   nextCursor?: string
 }
 
-export type BotItemShowView = { item: BotItem; events: BotItemEvent[]; nextCursor?: string }
+export type BotItemShowView = BotItemShown & { nextCursor?: string }
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
@@ -237,19 +236,6 @@ function eventLine(event: BotItemEvent): string | null {
   return words === null ? null : `${event.id}  ${who}${words}`
 }
 
-/** The questions of an older ask that still waits: the item's own question is only its newest one. */
-function olderAskLines({ item, events }: BotItemShowView): string[] {
-  const id = item.waitingAsk
-  if (!id || id === item.question?.eventId) {
-    return []
-  }
-  const ask = botItemWaitingAsk(item, events)
-  const open = ask?.shape.decisions.filter((_, index) => ask.answers[index] === null) ?? []
-  // Its event can be on another page.
-  const words = ask?.askId === id ? open.map((q) => botItemQuestionLine(q.question)) : ['see there']
-  return words.map((line) => `Asks your owner (still open from ${id}): ${line}`)
-}
-
 export function formatBotItemShow(view: BotItemShowView, now = Date.now()): string {
   const { item } = view
   const until = snoozedUntil(item, now)
@@ -261,7 +247,10 @@ export function formatBotItemShow(view: BotItemShowView, now = Date.now()): stri
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),
     ...(item.description ? [item.description] : []),
     ...(item.doneMeans ? [`Done means: ${item.doneMeans}`] : []),
-    ...olderAskLines(view),
+    ...(view.openAsk?.questions ?? []).map(
+      (question) =>
+        `Asks your owner (still open from ${view.openAsk?.eventId}): ${quotedBotItemQuestion(question) || 'see there'}`
+    ),
     ...(item.question ? [`Asks your owner: ${item.question.text}`] : []),
     ...(item.wait ? [`Waits on: ${item.wait.text}`] : []),
     ...(item.closeNote ? [`Closed: ${item.closeNote}`] : []),

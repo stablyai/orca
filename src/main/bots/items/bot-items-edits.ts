@@ -40,7 +40,10 @@ export class BotItemsEdits {
       BotItemsTables,
       'events' | 'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
     >,
-    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run' | 'waitingAsk'>,
+    private readonly transactions: Pick<
+      BotItemTransactions,
+      'appendEvent' | 'openQuestions' | 'run'
+    >,
     private readonly steps: Pick<BotItemSteps, 'insertLinks' | 'moveToWait' | 'writeStatus'>
   ) {}
 
@@ -128,7 +131,7 @@ export class BotItemsEdits {
     if (waitNote !== undefined && item.status === 'needs_you') {
       throw new BotItemError(
         'invalid_argument',
-        botItemStillAsks(this.tables, item, this.transactions.waitingAsk(item))
+        botItemStillAsks(this.tables, item, this.transactions.openQuestions(item))
       )
     }
     const baseMail = mailsItemChat(item, actor)
@@ -222,10 +225,10 @@ export class BotItemsEdits {
     }
     const asked = status === 'needs_you' && item.status !== 'needs_you'
     const plain = changes.status === 'needs_you' && !changes.ask
-    const ask = plain ? this.transactions.waitingAsk(item) : null
-    const advice = ask !== null && {
+    const open = plain ? this.transactions.openQuestions(item) : []
+    const advice = open.length > 0 && {
       codes: ['still_asks'],
-      tip: botItemStillAsks(this.tables, this.tables.requireItem(uid), ask)
+      tip: botItemStillAsks(this.tables, this.tables.requireItem(uid), open)
     }
     return { uid, eventId, ...(asked ? { asked: true as const } : {}), ...(advice && { advice }) }
   }

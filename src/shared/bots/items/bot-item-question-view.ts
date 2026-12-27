@@ -1,3 +1,4 @@
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import {
   botItemAskText,
   botItemQuestionLine,
@@ -44,6 +45,22 @@ export function botItemQuestionView(
     ...(images.length > 0 ? { images } : {}),
     ...(partiallyAnswered ? { partiallyAnswered: true as const } : {})
   }
+}
+
+/** One item with a page of its events. `openAsk`: the unanswered questions of an ask older than the
+ *  item's own question. Absent when there is none, and from older hosts. */
+export type BotItemShown = {
+  item: BotItem
+  events: BotItemEvent[]
+  openAsk?: { eventId: string; questions: string[] }
+}
+
+/** A question as one short quoted line that nothing in it can end; empty when it has no words. */
+export function quotedBotItemQuestion(text: string): string {
+  const line = botItemQuestionLine(text)
+    .replace(/[\s\p{Cc}]+/gu, ' ')
+    .trim()
+  return line && JSON.stringify(ellipsizeCodeUnits(line, 140))
 }
 
 /** The question's own comment, rebuilt from the item, for a view that has not read its event yet. */

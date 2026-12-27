@@ -100,12 +100,17 @@ it.each([
   }
 )
 
-it('says what waits when a partly answered ask goes back to Needs you', () => {
+it('names only the unanswered questions of a partly answered ask, however long the item', () => {
   const { store, uid, ask, answerFirstLine } = item()
-  answerFirstLine(ask([HOSTS, GO]))
+  const asked = ask([HOSTS, GO])
+  for (let i = 0; i < 60; i += 1) {
+    store.comment(uid, `Update ${i}`, AGENT, [], NOW)
+  }
+  answerFirstLine(asked)
   const { advice } = store.set(uid, { status: 'needs_you' }, AGENT, NOW)
-  expect(advice?.tip).toContain(`"${HOSTS}", "${GO}"`)
-  expect(advice?.tip).toContain('when none of it is left for them to decide')
-  // `orca bot item show` reads the still open ask from here.
-  expect(store.showRows(uid, 0, 50).rows.waitingAsks[uid]).toBe('e2')
+  expect(advice?.tip).toContain(`waits on your owner: "${GO}". It leaves`)
+  // `orca bot item show` prints this, on every page.
+  const openAsk = { eventId: botItemEventId(asked), questions: [GO] }
+  expect(store.showRows(uid, 0, 50).openAsk).toEqual(openAsk)
+  expect(store.showRows(uid, asked, 50).openAsk).toEqual(openAsk)
 })
