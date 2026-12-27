@@ -1,20 +1,13 @@
-import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
-import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { pendingByPaneKey, rendererSerializerReadiness } from './serializer-state'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
-import { buildFreshShellViewportBlankingSequence } from '../../../../shared/terminal-fresh-shell-viewport'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import type { HeadlessScreensPart } from '../../../runtime/terminal/output/headless-screens-part'
+import { rendererSerializerReadiness } from './serializer-state'
+import { buildFreshShellViewportSequence } from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 
 export function seedHeadlessTerminalFromSpawnResult(
-  runtime: OrcaRuntimeService | undefined,
-  result: PtySpawnResult,
-  paneKey: string | null
+  screens: Pick<HeadlessScreensPart, 'seedHeadlessTerminal'> | undefined,
+  result: PtySpawnResult
 ): void {
-  // Renderer-owned layout prefers its richer history; main-owned layout must seed the host copy every view restores.
-  if (
-    !runtime ||
-    (!ORCA_LAYOUT_OWNER_IS_MAIN && paneKey && pendingByPaneKey.has(paneKey)) ||
-    (result.isReattach === true && rendererSerializerReadiness.has(result.id))
-  ) {
+  if (!screens || (result.isReattach === true && rendererSerializerReadiness.has(result.id))) {
     return
   }
   if (typeof result.snapshot === 'string' && result.snapshot.length > 0) {
@@ -22,13 +15,15 @@ export function seedHeadlessTerminalFromSpawnResult(
       typeof result.snapshotCols === 'number' && typeof result.snapshotRows === 'number'
         ? { cols: result.snapshotCols, rows: result.snapshotRows }
         : undefined
-    runtime.seedHeadlessTerminal(result.id, result.snapshot, size, {
+    screens.seedHeadlessTerminal(result.id, result.snapshot, size, {
       ...(typeof result.snapshotKittyKeyboardFlags === 'number'
         ? { kittyKeyboardFlags: result.snapshotKittyKeyboardFlags }
         : {}),
       ...(result.snapshotTerminalOwner ? { terminalOwner: result.snapshotTerminalOwner } : {})
     })
   } else if (
+    // Seed even when the renderer owns history: its xterm holds only this same payload, and a pane
+    // revealed after output arrived while hidden repaints from the host copy (STA-14063).
     result.coldRestore &&
     typeof result.coldRestore.scrollback === 'string' &&
     result.coldRestore.scrollback.length > 0
@@ -39,15 +34,17 @@ export function seedHeadlessTerminalFromSpawnResult(
         : undefined
     // A fresh shell follows the restored history: park the cursor below it, as the window does,
     // or a view painted from this copy (a paired host's desktop, a phone) joins the new prompt.
-    const seed = `${result.coldRestore.scrollback}${buildFreshShellViewportBlankingSequence(
-      size?.rows ?? 24
-    )}`
-    runtime.seedHeadlessTerminal(result.id, seed, size, {
+    // Cold restores come only from this host's daemon, so its platform names the PTY backend.
+    const position =
+      result.coldRestore.shellPositionAnsi ??
+      buildFreshShellViewportSequence(size?.rows ?? 24, process.platform === 'win32')
+    const seed = result.coldRestore.scrollback + position
+    screens.seedHeadlessTerminal(result.id, seed, size, {
       cwd: result.coldRestore.cwd,
       oscLinks: result.coldRestore.oscLinks,
       preferProviderIfExisting: true
     })
   } else if (typeof result.replay === 'string' && result.replay.length > 0) {
-    runtime.seedHeadlessTerminal(result.id, result.replay)
+    screens.seedHeadlessTerminal(result.id, result.replay)
   }
 }

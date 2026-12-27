@@ -1,239 +1,179 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { AgentSessionProcessIdentity } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import * as fs from 'node:fs/promises'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createFakeSpawnedChild } from '../../../../shared/__fixtures__/fake-spawned-child'
+import * as ps from '../../../../shared/process-observation/darwin/libproc-process-table'
+import { spawnManagedProviderProcess } from '../../../provider-process/managed-provider-process'
+import * as spawn from '../../../provider-process/provider-process-spawn'
+import { provenGone } from '../../../provider-relay/provider-relay-exit-probes'
+import type { ProviderProcessRow } from '../../../provider-process/provider-process-row-read'
+import type * as InstallSiblingRequire from '../../../../shared/runtime/install-sibling-require'
 import {
-  PROCESS_START_TIME_TOLERANCE_MS,
+  type AgentSessionProcessProbeDeps,
   probeAgentSessionProcessIdentities,
-  probeAgentSessionProcessIdentity,
-  probeAgentSessionReservation,
-  readProcessStartTimeMs,
-  type AgentSessionProcessProbeDeps
+  probeAgentSessionProcessIdentity
 } from './agent-session-process-identity-probe'
 
-const START_TIME = 1_700_000_000_000
+vi.mock('node:fs/promises', { spy: true })
+const { requireNative } = vi.hoisted(() => ({ requireNative: vi.fn() }))
+vi.mock('../../../../shared/runtime/install-sibling-require', async (importOriginal) => ({
+  ...(await importOriginal<typeof InstallSiblingRequire>()),
+  installSiblingRequire: () => requireNative
+}))
+const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
 
-const IDENTITY: AgentSessionProcessIdentity = {
-  hostId: 'local',
-  pid: 4242,
-  processStartTimeMs: START_TIME,
-  spawnToken: 'spawn-a'
-}
+const start = 'Thu Sep  3 16:02:01 2026'
+const owner = { hostId: 'local', pid: 42, processStartTimeMs: Date.parse(start), spawnToken: 'abc' }
 
-function deps(overrides: AgentSessionProcessProbeDeps = {}): AgentSessionProcessProbeDeps {
-  return {
-    isPidPresent: () => true,
-    readProcessStartTimeMs: async () => START_TIME,
-    readEchoedSpawnToken: async () => 'spawn-a',
-    platform: 'linux',
-    ...overrides
-  }
-}
+afterEach(() => {
+  Object.defineProperty(process, 'platform', originalPlatform)
+  vi.mocked(fs.readFile).mockReset()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
 
-describe('owner identity probe', () => {
-  it('shares one process-table read across a batch without weakening identity checks', async () => {
-    const readProcessStartTimes = vi.fn(
-      async () =>
-        new Map([
-          [4242, START_TIME],
-          [4243, START_TIME + PROCESS_START_TIME_TOLERANCE_MS + 1]
-        ])
-    )
-    const probes = await probeAgentSessionProcessIdentities({
-      identities: [IDENTITY, { ...IDENTITY, pid: 4243, spawnToken: 'spawn-b' }],
-      deps: {
-        isPidPresent: () => true,
-        readEchoedSpawnToken: async () => null,
-        readProcessStartTimesMs: readProcessStartTimes,
-        platform: 'darwin'
-      }
-    })
-
-    expect(readProcessStartTimes).toHaveBeenCalledOnce()
-    expect(readProcessStartTimes).toHaveBeenCalledWith([4242, 4243], 'darwin')
-    expect(probes).toEqual([
-      { outcome: 'identity-matched', matchedOn: ['process-start-time'] },
-      { outcome: 'identity-mismatch', field: 'process-start-time' }
-    ])
-  })
-
-  it('reports an observed exit without touching the host', () => {
-    return expect(
-      probeAgentSessionProcessIdentity({
-        identity: IDENTITY,
-        observedExit: true,
-        deps: deps({
-          isPidPresent: () => {
-            throw new Error('must not probe after an observed exit')
-          }
-        })
-      })
-    ).resolves.toEqual({ outcome: 'exit-observed' })
-  })
-
-  it('reports an absent pid as proven death', async () => {
-    await expect(
-      probeAgentSessionProcessIdentity({
-        identity: IDENTITY,
-        deps: deps({ isPidPresent: () => false })
-      })
-    ).resolves.toEqual({ outcome: 'pid-absent' })
-  })
-
-  it('does not call an unexpected host probe error proof of death', async () => {
-    const kill = vi.spyOn(process, 'kill').mockImplementation(() => {
-      throw Object.assign(new Error('host probe unavailable'), { code: 'EIO' })
-    })
-    try {
-      const probe = await probeAgentSessionProcessIdentity({
-        identity: { ...IDENTITY, processStartTimeMs: null },
-        deps: { readEchoedSpawnToken: async () => null }
-      })
-      expect(probe.outcome).toBe('indeterminate')
-    } finally {
-      kill.mockRestore()
-    }
-  })
-
-  it('catches pid reuse through the spawn token', async () => {
-    await expect(
-      probeAgentSessionProcessIdentity({
-        identity: IDENTITY,
-        deps: deps({ readEchoedSpawnToken: async () => 'spawn-other' })
-      })
-    ).resolves.toEqual({ outcome: 'identity-mismatch', field: 'spawn-token' })
-  })
-
-  it('catches pid reuse through the start time when no token comes back', async () => {
-    await expect(
-      probeAgentSessionProcessIdentity({
-        identity: IDENTITY,
-        deps: deps({
-          readEchoedSpawnToken: async () => null,
-          readProcessStartTimeMs: async () => START_TIME + PROCESS_START_TIME_TOLERANCE_MS + 1
-        })
-      })
-    ).resolves.toEqual({ outcome: 'identity-mismatch', field: 'process-start-time' })
-  })
-
-  it('fails closed when an exact token and the reconstructed start time disagree', async () => {
-    await expect(
-      probeAgentSessionProcessIdentity({
-        identity: IDENTITY,
-        deps: deps({
-          readProcessStartTimeMs: async () => START_TIME + PROCESS_START_TIME_TOLERANCE_MS + 1
-        })
-      })
-    ).resolves.toEqual({
-      outcome: 'indeterminate',
-      reason: 'process identity evidence contradicted'
-    })
-  })
-
-  it('tolerates start-time jitter inside the tolerance', async () => {
-    await expect(
-      probeAgentSessionProcessIdentity({
-        identity: IDENTITY,
-        deps: deps({
-          readEchoedSpawnToken: async () => null,
-          readProcessStartTimeMs: async () => START_TIME + PROCESS_START_TIME_TOLERANCE_MS
-        })
-      })
-    ).resolves.toEqual({ outcome: 'identity-matched', matchedOn: ['process-start-time'] })
-  })
-
-  it('reports every element it could actually verify', async () => {
-    await expect(
-      probeAgentSessionProcessIdentity({ identity: IDENTITY, deps: deps() })
-    ).resolves.toEqual({
-      outcome: 'identity-matched',
-      matchedOn: ['spawn-token', 'process-start-time']
-    })
-  })
-
-  it('fails closed when the pid is live but nothing PID-reuse-safe could be checked', async () => {
-    // A live Windows PID without start time/token is inconclusive; treating it as a match could grant two writers.
-    const probe = await probeAgentSessionProcessIdentity({
-      identity: { ...IDENTITY, processStartTimeMs: null },
-      deps: deps({ readEchoedSpawnToken: async () => null, platform: 'win32' })
-    })
-    expect(probe.outcome).toBe('indeterminate')
-  })
-
-  it('fails closed when the host errors instead of answering', async () => {
-    const probe = await probeAgentSessionProcessIdentity({
-      identity: { ...IDENTITY, processStartTimeMs: null },
-      deps: deps({
-        readEchoedSpawnToken: async () => {
-          throw new Error('handshake unavailable')
-        }
-      })
-    })
-    expect(probe.outcome).toBe('indeterminate')
-  })
-
-  it('still proves life from the token when the start time is unreadable', async () => {
-    await expect(
-      probeAgentSessionProcessIdentity({
-        identity: IDENTITY,
-        deps: deps({ readProcessStartTimeMs: async () => null })
-      })
-    ).resolves.toEqual({ outcome: 'identity-matched', matchedOn: ['spawn-token'] })
-  })
-
-  it('reads a process-table start time on Windows when running there', async () => {
-    const observed = await readProcessStartTimeMs(process.pid, 'win32')
-    expect(observed === null).toBe(process.platform !== 'win32')
-  })
-
-  it('reads a start time for the current process on this platform', async () => {
-    const observed = await readProcessStartTimeMs(process.pid)
-    if (
-      process.platform === 'linux' ||
-      process.platform === 'darwin' ||
-      process.platform === 'win32'
-    ) {
-      expect(observed).not.toBeNull()
-      expect(Math.abs((observed as number) - (Date.now() - process.uptime() * 1000))).toBeLessThan(
-        60_000
+function darwinTable(states: string[], firstPid = 42, startedAt = start): void {
+  vi.spyOn(ps, 'runPsInProcess').mockImplementation(async (args) => ({
+    code: 0,
+    signal: null,
+    timedOut: false,
+    stderr: '',
+    stdout: states
+      .map((stat, i) =>
+        [
+          args[1].includes('pid=') ? firstPid + i : '',
+          args[1].includes('stat=') ? stat : '',
+          startedAt
+        ].join(' ')
       )
-    } else {
-      expect(observed).toBeNull()
-    }
+      .join('\n')
+  }))
+}
+
+it('distinguishes exiting owners from sleepers, stopped processes, reused PIDs and missing state', async () => {
+  const states = ['UEs', 'Z+', 'U', 'T', '', 'SEs']
+  darwinTable(states)
+  const identities = states.map((_, i) => ({ ...owner, pid: 42 + i }))
+  identities[5].processStartTimeMs -= 60_000
+  const deps: AgentSessionProcessProbeDeps = { platform: 'darwin', isPidPresent: () => true }
+  expect(await probeAgentSessionProcessIdentities({ identities, deps })).toEqual([
+    { outcome: 'exit-observed' },
+    { outcome: 'exit-observed' },
+    { outcome: 'identity-matched', matchedOn: ['process-start-time'] },
+    { outcome: 'identity-matched', matchedOn: ['process-start-time'] },
+    expect.objectContaining({ outcome: 'indeterminate' }),
+    { outcome: 'identity-mismatch', field: 'process-start-time' }
+  ])
+  darwinTable(['UEs'])
+  const identity = { ...owner, processStartTimeMs: owner.processStartTimeMs + 1_000 }
+  expect(await probeAgentSessionProcessIdentity({ identity, deps })).toEqual({
+    outcome: 'exit-observed'
+  })
+  vi.mocked(ps.runPsInProcess).mockRejectedValueOnce(new Error('process table unavailable'))
+  expect(await probeAgentSessionProcessIdentity({ identity, deps })).toMatchObject({
+    outcome: 'indeterminate'
   })
 })
 
-describe('reservation probe', () => {
-  it('declares a reservation unused only with positive proof nothing started', async () => {
-    await expect(
-      probeAgentSessionReservation({
-        spawnToken: 'spawn-a',
-        findProcessesWithSpawnToken: async () => [],
-        hasProviderActivitySinceReservation: async () => false
-      })
-    ).resolves.toEqual({ outcome: 'reservation-unused' })
-  })
+it.runIf(process.platform === 'darwin')(
+  'accepts a kernel exit for a relay whose PID is still present',
+  async () => {
+    darwinTable(['RE'], process.pid)
+    expect(await provenGone({ ...owner, pid: process.pid }, false)).toBe(true)
+  }
+)
 
-  it.each([
-    ['a process still carries the token', async () => [999], async () => false],
-    ['the host cannot enumerate', async () => null, async () => false],
-    ['provider activity is unknown', async () => [], async () => null],
-    ['the provider saw activity', async () => [], async () => true]
-  ] as const)('stays indeterminate when %s', async (_name, findProcesses, hasActivity) => {
-    const probe = await probeAgentSessionReservation({
-      spawnToken: 'spawn-a',
-      findProcessesWithSpawnToken: findProcesses,
-      hasProviderActivitySinceReservation: hasActivity
-    })
-    expect(probe.outcome).toBe('indeterminate')
+it('only retires dead Linux writers, even when comm contains parentheses', async () => {
+  const states = ['Z', 'X', 'x', 'D', 'T', 'Z']
+  vi.mocked(fs.readFile).mockImplementation(async (path) => {
+    if (path === '/proc/stat') {
+      return 'btime 1000\n'
+    }
+    const pid = Number(String(path).split('/')[2])
+    const threads = pid === 47 ? 2 : 1
+    return `${pid} (a ) name) ${states[pid - 42]} 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 ${threads} 0 200 0`
   })
+  const probes = await probeAgentSessionProcessIdentities({
+    identities: states.map((_, i) => ({ ...owner, pid: 42 + i, processStartTimeMs: 1_002_000 })),
+    deps: { platform: 'linux', isPidPresent: () => true }
+  })
+  expect(probes.map((probe) => probe.outcome)).toEqual([
+    'exit-observed',
+    'exit-observed',
+    'exit-observed',
+    'identity-matched',
+    'identity-matched',
+    'identity-matched'
+  ])
+})
 
-  it('stays indeterminate when enumeration throws', async () => {
-    const probe = await probeAgentSessionReservation({
-      spawnToken: 'spawn-a',
-      findProcessesWithSpawnToken: async () => {
-        throw new Error('ps unavailable')
-      },
-      hasProviderActivitySinceReservation: async () => false
+it.each([
+  { stage: 'running', unproven: 'live', tree: null },
+  { stage: 'bootstrapping', unproven: 'unverifiable', tree: 'unverifiable' }
+])(
+  'retires only its own exiting $stage writer after an unproven stop, without inventing a wait status or tree exit',
+  async ({ stage, unproven, tree }) => {
+    vi.useFakeTimers()
+    const leader: ProviderProcessRow = {
+      pid: 42,
+      ppid: 1,
+      pgid: 42,
+      startedAt: `microsecond:${owner.processStartTimeMs / 1_000}:250999`,
+      startResolution: 'microsecond'
+    }
+    const child = Object.assign(createFakeSpawnedChild(42), {
+      ownership: { identity: { pgid: 42, leader, watcher: leader } }
     })
-    expect(probe.outcome).toBe('indeterminate')
+    child.kill.mockReturnValue(false)
+    if (stage === 'bootstrapping') {
+      // The direct launcher publishes the leader's identity before it exposes a pid.
+      Reflect.deleteProperty(child, 'pid')
+    }
+    vi.spyOn(spawn, 'spawnProviderProcess').mockReturnValue(child)
+    const managed = spawnManagedProviderProcess(
+      { command: 'agent', args: [] },
+      { site: 'test', platform: 'darwin', ownerExecutable: 'owner' }
+    )
+    vi.spyOn(process, 'kill').mockReturnValue(true)
+    const close = async (state: string, startedAt = start) => {
+      darwinTable([state], 42, startedAt)
+      const closed = managed.close()
+      await vi.runAllTimersAsync()
+      return closed
+    }
+    expect((await close('U')).root).toBe(unproven)
+    expect((await close('')).root).toBe(unproven)
+    expect((await close('UEs', 'Thu Sep  3 16:03:01 2026')).root).toBe(unproven)
+    expect(await close('UEs')).toEqual({ root: 'exited', tree })
+    expect(managed.rootVerdict).toBe('exited')
+    expect(managed.exitStatus).toMatchObject({ code: null, signal: null, outcomeLost: true })
+    expect(managed.rootExitObserved).toBe(false)
+  }
+)
+
+it('proves an EPERM Windows PID gone only when a complete process table omits it', async () => {
+  const pid = process.pid + 1
+  const self = { pid: process.pid, ppid: 1, name: 'node.exe' }
+  const tables: unknown[] = [[self], [self, { pid, ppid: 1, name: 'owner.exe' }], new Error('x')]
+  const native = {
+    ProcessDataFlag: { None: 0, CommandLine: 2, CreationTime: 4 },
+    supportedProcessDataFlags: 4,
+    getSnapshotProcessCreationTime: (): number | undefined => undefined,
+    getAllProcesses: (callback: (rows: unknown) => void) => callback(tables.shift() ?? [self])
+  }
+  requireNative.mockReturnValue(native)
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  vi.spyOn(process, 'kill').mockImplementation(() => {
+    throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
   })
+  const probe = () =>
+    probeAgentSessionProcessIdentity({
+      identity: { hostId: 'host', pid, processStartTimeMs: null, spawnToken: '' }
+    }).then((result) => result.outcome)
+
+  expect(await probe()).toBe('pid-absent')
+  // Listed, unreadable, and an addon that cannot reject truncated walks all stay unproven.
+  expect(await probe()).toBe('indeterminate')
+  expect(await probe()).toBe('indeterminate')
+  Reflect.deleteProperty(native, 'getSnapshotProcessCreationTime')
+  expect(await probe()).toBe('indeterminate')
 })

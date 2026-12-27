@@ -1,20 +1,19 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useAppStore } from '@/store'
-import { PER_REPO_FETCH_LIMIT } from '@/lib/new-workspace'
-import { gitLabApiFor } from '@/runtime/gitlab-owner-api'
-import { useTaskProviderConnections } from '@/components/feature-wall/use-integration-connection-status'
-import { getTaskPageRepoSourceContext } from '@/components/task-page/task-page-source-context'
-import {
-  GITLAB_TASK_FETCH_CONCURRENCY,
-  gitLabTaskRepoSelector
-} from '@/components/task-page/gitlab/use-task-page-gitlab-loading'
-import { getTaskPresetQuery } from '../../../../shared/task-preset-query'
-import { mapSettledWithConcurrency } from '../../../../shared/map-with-concurrency'
-import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
-import type { GitLabWorkItem } from '../../../../shared/gitlab-types'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { PER_REPO_FETCH_LIMIT } from '../../../../shared/work-items/work-item-pagination'
+import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
+import { useTaskProviderConnections } from '@/components/feature-wall/setup/integrations/use-integration-connection-status'
+import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
+import { GITLAB_TASK_FETCH_CONCURRENCY } from '@/components/task-page/gitlab/use-task-page-gitlab-loading'
+import { gitLabTaskRepoSelector } from '@/components/task-page/gitlab/gitlab-task-repo-selector'
+import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
+import { mapSettledWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
-import type { Repo } from '../../../../shared/repo-types'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getQuickTasksRepoHost, splitQuickTasksReposByHost } from './quick-tasks-repo-hosts'
 
 const QUICK_TASKS_DISPLAY_LIMIT = 50
@@ -83,15 +82,20 @@ export function useQuickTasks({
     connections.github === undefined ||
     connections.gitlab === undefined ||
     connections.jira === undefined
-  const fetchWorkItemsAcrossRepos = useAppStore((s) => s.fetchWorkItemsAcrossRepos)
-  const listJiraIssues = useAppStore((s) => s.listJiraIssues)
-  const workItemsInvalidationNonce = useAppStore((s) => s.workItemsInvalidationNonce)
+  const fetchWorkItemsAcrossRepos = appStoreActions.fetchWorkItemsAcrossRepos
+  const listJiraIssues = appStoreActions.listJiraIssues
+  const workItemsInvalidationNonce = useAppStoreKey('workItemsInvalidationNonce')
   // Why: a repo whose remote names its forge is never queried on the other one, so it cannot show an empty foreign list.
   const hostRepos = useMemo(() => splitQuickTasksReposByHost(repos), [repos])
   const githubReposKey = reposKeyOf(hostRepos.github)
   const gitlabReposKey = reposKeyOf(hostRepos.gitlab)
   const githubListKey = `${githubKind}|${githubReposKey}`
   const gitlabListKey = `${gitlabKind}|${gitlabReposKey}`
+  // Why: the list keys name the repos the fetches read; keying the effects off the array refs would refetch on every parent render.
+  const hostReposRef = useRef(hostRepos)
+  useEffect(() => {
+    hostReposRef.current = hostRepos
+  }, [hostRepos])
   const jiraListKey = jiraPreset
   const [github, setGithub] = useState<ProviderList<GitHubWorkItem>>(() => emptyList(false))
   const [gitlab, setGitlab] = useState<ProviderList<GitLabWorkItem>>(() => emptyList(false))
@@ -101,7 +105,7 @@ export function useQuickTasks({
     if (!isVisible) {
       return
     }
-    const githubRepos = hostRepos.github
+    const githubRepos = hostReposRef.current.github
     if (!githubEnabled || githubRepos.length === 0) {
       setGithub(emptyList(false))
       return
@@ -123,6 +127,11 @@ export function useQuickTasks({
     )
       .then((result) => {
         if (stale) {
+          return
+        }
+        // Why: undefined means a newer fetch superseded this one; keep the current items.
+        if (!result) {
+          setGithub((previous) => ({ ...previous, loading: false }))
           return
         }
         const failed = result.items.length === 0 && result.failedCount === githubRepos.length
@@ -150,12 +159,11 @@ export function useQuickTasks({
     return () => {
       stale = true
     }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- githubReposKey covers every repos field read above; keying off the array ref would refetch on every parent render.
   }, [
     fetchWorkItemsAcrossRepos,
     githubEnabled,
     githubKind,
-    githubReposKey,
+    githubListKey,
     isVisible,
     refreshNonce,
     workItemsInvalidationNonce
@@ -165,7 +173,7 @@ export function useQuickTasks({
     if (!isVisible) {
       return
     }
-    const gitlabRepos = hostRepos.gitlab
+    const gitlabRepos = hostReposRef.current.gitlab
     if (!gitlabEnabled || gitlabRepos.length === 0) {
       setGitlab(emptyList(false))
       return
@@ -218,8 +226,7 @@ export function useQuickTasks({
     return () => {
       stale = true
     }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- gitlabReposKey covers every repos field read above; keying off the array ref would refetch on every parent render.
-  }, [gitlabEnabled, gitlabKind, gitlabReposKey, isVisible, refreshNonce])
+  }, [gitlabEnabled, gitlabKind, gitlabListKey, isVisible, refreshNonce])
 
   useEffect(() => {
     if (!isVisible) {

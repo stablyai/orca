@@ -1,6 +1,7 @@
 import { Info, MoreHorizontal } from 'lucide-react'
-import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { Button } from '../../ui/button'
 import {
   DropdownMenu,
@@ -11,35 +12,31 @@ import {
 } from '../../ui/dropdown-menu'
 
 export async function copyPluginId(pluginKey: string): Promise<void> {
-  try {
-    await window.api.ui.writeClipboardText(pluginKey)
-    toast.success(
-      translate('auto.components.settings.PluginManagerRows.copied', 'Plugin ID copied')
+  await copyClipboardText({
+    text: pluginKey,
+    failureMessage: translate(
+      'auto.components.settings.PluginManagerRows.copyFailed',
+      "Couldn't copy the plugin ID."
+    ),
+    successMessage: translate(
+      'auto.components.settings.PluginManagerRows.copied',
+      'Plugin ID copied'
     )
-  } catch {
-    toast.error(
-      translate(
-        'auto.components.settings.PluginManagerRows.copyFailed',
-        "Couldn't copy the plugin ID."
-      )
-    )
-  }
+  })
 }
 
 export async function copyContentHash(hash: string): Promise<void> {
-  try {
-    await window.api.ui.writeClipboardText(hash)
-    toast.success(
-      translate('auto.components.settings.PluginDetailInfo.hashCopied', 'Content hash copied')
+  await copyClipboardText({
+    text: hash,
+    failureMessage: translate(
+      'auto.components.settings.PluginDetailInfo.hashCopyFailed',
+      "Couldn't copy the hash."
+    ),
+    successMessage: translate(
+      'auto.components.settings.PluginDetailInfo.hashCopied',
+      'Content hash copied'
     )
-  } catch {
-    toast.error(
-      translate(
-        'auto.components.settings.PluginDetailInfo.hashCopyFailed',
-        "Couldn't copy the hash."
-      )
-    )
-  }
+  })
 }
 
 export function MoreButton({
@@ -49,13 +46,14 @@ export function MoreButton({
   name: string
   children: React.ReactNode
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={translate(
+          aria-label={t(
             'auto.components.settings.PluginSettingsRow.moreActions',
             'More actions for {{value0}}',
             { value0: name }
@@ -73,10 +71,11 @@ export function MoreButton({
 }
 
 export function DetailsItem({ onSelect }: { onSelect: () => void }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <DropdownMenuItem onSelect={onSelect}>
       <Info />
-      {translate('auto.components.settings.PluginManagerRows.details', 'Details')}
+      {t('auto.components.settings.PluginManagerRows.details', 'Details')}
     </DropdownMenuItem>
   )
 }

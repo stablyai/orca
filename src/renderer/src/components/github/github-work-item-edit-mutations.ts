@@ -1,24 +1,41 @@
 import { getGitHubMutationTarget } from './github-work-item-mutation-target'
-export { getGitHubMutationTarget } from './github-work-item-mutation-target'
-import { callGitHubTargetOperation } from '@/lib/github-work-item-target-request'
+import { callGitHubTargetOperation } from '@/lib/work-items/github/github-work-item-target-request'
 import { useAppStore } from '@/store'
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import {
   getGitHubRepoRoutingTarget,
   getGitHubRuntimeRepoId,
   getGitHubSourceRuntimeHost
-} from '@/lib/github-source-runtime-context'
-import { taskSourceRuntimeTarget } from '@/lib/task-source-runtime-target'
+} from '@/lib/work-items/github/github-source-runtime-context'
+import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
 import {
   resolvePullRequestRepo,
   type GitHubWorkItemProjectOrigin
 } from '@/components/github/github-work-item-identity'
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
-import { githubProjectHost } from '../../../../shared/github/project-identity'
-import type { TaskSourceContext } from '../../../../shared/task-source-context'
-import type { GitHubOwnerRepo } from '../../../../shared/github/pull-request-types'
-import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
-import { codeHostErrorText } from '@/lib/code-host-error-copy'
+import { githubProjectHost } from '../../../../shared/github/projects/project-identity'
+import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type {
+  GitHubDescriptionEdit,
+  GitHubDescriptionNotSaved,
+  GitHubDescriptionSaved
+} from '../../../../shared/work-items/issue-mutation-types'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+
+/** A failed save whose description never left for GitHub. */
+export class GitHubDescriptionNotSentError extends Error {}
+
+function updateError(failure: GitHubDescriptionNotSaved, message: string): Error {
+  return failure.bodyNotSent ? new GitHubDescriptionNotSentError(message) : new Error(message)
+}
+
+function savedDescription(saved: GitHubDescriptionSaved): GitHubDescriptionSaved {
+  const { bodyImageUrls, body } = saved
+  return { bodyImageUrls, ...(body === undefined ? {} : { body }) }
+}
 
 export async function runIssueUpdate(args: {
   repoPath: string | null
@@ -29,7 +46,7 @@ export async function runIssueUpdate(args: {
   type?: 'issue' | 'pr'
   number: number
   updates: Parameters<typeof window.api.gh.updateIssue>[0]['updates']
-}): Promise<void> {
+}): Promise<GitHubDescriptionSaved | undefined> {
   const issueRepo = args.projectOrigin
   if (issueRepo) {
     const target =
@@ -43,19 +60,12 @@ export async function runIssueUpdate(args: {
       number: args.number,
       updates: args.updates
     }
-    const res =
-      target.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.updateIssueBySlug>>>(
-            target,
-            'github.project.updateIssueBySlug',
-            updateArgs,
-            {
-              timeoutMs: 30_000
-            }
-          )
-        : await window.api.gh.updateIssueBySlug({ ...updateArgs, wakeWslDistro: true })
+    const res = await gitHubSlugApiForTarget(target).updateIssueBySlug({
+      ...updateArgs,
+      wakeWslDistro: true
+    })
     if (!res.ok) {
-      throw new Error(res.error.message)
+      throw updateError(res, res.error.message)
     }
     notifyWorkItemDetailsMutation(
       {
@@ -67,7 +77,7 @@ export async function runIssueUpdate(args: {
       },
       { local: target.kind !== 'environment' }
     )
-    return
+    return args.updates.body !== undefined ? savedDescription(res) : undefined
   }
   if (!args.issueRepo) {
     throw new Error('Unable to identify this GitHub item. Open it again from Tasks.')
@@ -98,7 +108,7 @@ export async function runIssueUpdate(args: {
       })
   })
   if (!res.ok) {
-    throw new Error(codeHostErrorText(res))
+    throw updateError(res, codeHostErrorText(res))
   }
   if (runtimeHost || args.type === 'pr') {
     notifyWorkItemDetailsMutation(
@@ -112,6 +122,7 @@ export async function runIssueUpdate(args: {
       { local: !runtimeHost }
     )
   }
+  return args.updates.body !== undefined ? savedDescription(res) : undefined
 }
 
 export async function runWorkItemBodyUpdate(args: {
@@ -120,8 +131,9 @@ export async function runWorkItemBodyUpdate(args: {
   sourceContext?: TaskSourceContext | null
   projectOrigin: GitHubWorkItemProjectOrigin | undefined
   body: string
+  edit: GitHubDescriptionEdit
   parsedSlug: GitHubOwnerRepo | null
-}): Promise<void> {
+}): Promise<GitHubDescriptionSaved | undefined> {
   if (args.item.type === 'pr') {
     const targetSlug = resolvePullRequestRepo(args.item, args.projectOrigin) ?? args.parsedSlug
     if (!targetSlug) {
@@ -136,21 +148,14 @@ export async function runWorkItemBodyUpdate(args: {
       repo: targetSlug.repo,
       host: githubProjectHost(targetSlug.host),
       number: args.item.number,
-      updates: { body: args.body }
+      updates: { body: args.body, ...args.edit }
     }
-    const res =
-      target.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.updatePullRequestBySlug>>>(
-            target,
-            'github.project.updatePullRequestBySlug',
-            updateArgs,
-            {
-              timeoutMs: 30_000
-            }
-          )
-        : await window.api.gh.updatePullRequestBySlug({ ...updateArgs, wakeWslDistro: true })
+    const res = await gitHubSlugApiForTarget(target).updatePullRequestBySlug({
+      ...updateArgs,
+      wakeWslDistro: true
+    })
     if (!res.ok) {
-      throw new Error(res.error.message)
+      throw updateError(res, res.error.message)
     }
     if (target.kind === 'environment') {
       notifyWorkItemDetailsMutation(
@@ -164,17 +169,17 @@ export async function runWorkItemBodyUpdate(args: {
         { local: false }
       )
     }
-    return
+    return savedDescription(res)
   }
 
-  await runIssueUpdate({
+  return runIssueUpdate({
     repoPath: args.repoPath,
     repoId: args.item.repoId,
     sourceContext: args.sourceContext,
     projectOrigin: args.projectOrigin,
     issueRepo: args.parsedSlug,
     number: args.item.number,
-    updates: { body: args.body }
+    updates: { body: args.body, ...args.edit }
   })
 }
 
@@ -199,17 +204,10 @@ export async function runPullRequestStateUpdate(args: {
       number: args.number,
       updates: args.updates
     }
-    const res =
-      target.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.updatePullRequestBySlug>>>(
-            target,
-            'github.project.updatePullRequestBySlug',
-            updateArgs,
-            {
-              timeoutMs: 30_000
-            }
-          )
-        : await window.api.gh.updatePullRequestBySlug({ ...updateArgs, wakeWslDistro: true })
+    const res = await gitHubSlugApiForTarget(target).updatePullRequestBySlug({
+      ...updateArgs,
+      wakeWslDistro: true
+    })
     if (!res.ok) {
       throw new Error(res.error.message)
     }
@@ -234,7 +232,7 @@ export async function runPullRequestStateUpdate(args: {
   }
   const res =
     target.kind === 'environment'
-      ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.updatePRState>>>(
+      ? await callRuntimeRpc(
           target,
           'github.updatePRState',
           {

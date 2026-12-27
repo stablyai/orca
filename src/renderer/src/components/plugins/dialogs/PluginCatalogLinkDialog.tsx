@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { gitRepositoryOwnerLabel } from '../../../../../shared/plugins/catalog/plugin-marketplace'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import {
   Dialog,
@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../ui/dialog'
+import { DialogError } from '@/components/ui/dialog-parts'
 import type { PluginCatalogToAdd } from '../state/use-plugin-install-link'
 
 /** A plugin link named a catalog the user doesn't have; nothing is fetched until they add it. */
@@ -23,10 +24,15 @@ export function PluginCatalogLinkDialog({
   onCancel: () => void
   onConfirm: () => Promise<void>
 }): React.JSX.Element {
+  const t = useTranslate()
   const cancelRef = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const url = catalog?.source.url ?? ''
+  const cancel = (): void => {
+    setError(null)
+    onCancel()
+  }
   const add = async (): Promise<void> => {
     setBusy(true)
     setError(null)
@@ -35,10 +41,7 @@ export function PluginCatalogLinkDialog({
     } catch (cause) {
       console.warn('[plugins] adding a linked catalog failed:', cause)
       setError(
-        translate(
-          'auto.components.plugins.PluginCatalogLinkDialog.failed',
-          'Couldn’t add this catalog.'
-        )
+        t('auto.components.plugins.PluginCatalogLinkDialog.failed', 'Couldn’t add this catalog.')
       )
     } finally {
       setBusy(false)
@@ -49,14 +52,16 @@ export function PluginCatalogLinkDialog({
       open={catalog !== null}
       onOpenChange={(open) => {
         if (!open && !busy) {
-          setError(null)
-          onCancel()
+          cancel()
         }
       }}
     >
       <DialogContent
         surface="security"
-        size="compact"
+        size="confirm"
+        showCloseButton
+        scrollable
+        busy={busy}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           cancelRef.current?.focus()
@@ -64,29 +69,31 @@ export function PluginCatalogLinkDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {translate(
-              'auto.components.plugins.PluginCatalogLinkDialog.title',
-              'Add catalog {{value0}}?',
-              { value0: gitRepositoryOwnerLabel(url) ?? url }
-            )}
+            {t('auto.components.plugins.PluginCatalogLinkDialog.title', 'Add catalog {{value0}}?', {
+              value0: gitRepositoryOwnerLabel(url) ?? url
+            })}
           </DialogTitle>
-          <DialogDescription>
-            {translate(
-              'auto.components.plugins.PluginCatalogLinkDialog.body',
-              'A link asked to show {{value0}} from this catalog. Add catalogs only from people you trust.',
-              { value0: catalog?.pluginKey ?? '' }
-            )}
+          <DialogDescription asChild>
+            <div className="space-y-3">
+              <p className="break-words">
+                {t(
+                  'auto.components.plugins.PluginCatalogLinkDialog.body',
+                  'A link asked to show {{value0}} from this catalog. Add catalogs only from people you trust.',
+                  { value0: catalog?.pluginKey ?? '' }
+                )}
+              </p>
+              <p className="break-all font-mono text-xs">{url}</p>
+            </div>
           </DialogDescription>
         </DialogHeader>
-        <p className="break-all font-mono text-xs text-muted-foreground">{url}</p>
-        {error ? <p className="text-xs text-destructive">{error}</p> : null}
+        {error ? <DialogError>{error}</DialogError> : null}
         <DialogFooter>
-          <Button ref={cancelRef} variant="ghost" disabled={busy} onClick={onCancel}>
-            {translate('auto.components.plugins.PluginCatalogLinkDialog.cancel', 'Cancel')}
+          <Button ref={cancelRef} variant="ghost" size="sm" disabled={busy} onClick={cancel}>
+            {t('auto.components.plugins.PluginCatalogLinkDialog.cancel', 'Cancel')}
           </Button>
-          <Button disabled={busy} onClick={() => void add()}>
+          <Button size="sm" disabled={busy} onClick={() => void add()}>
             {busy ? <Loader2 className="animate-spin" /> : null}
-            {translate('auto.components.plugins.PluginCatalogLinkDialog.add', 'Add catalog')}
+            {t('auto.components.plugins.PluginCatalogLinkDialog.add', 'Add catalog')}
           </Button>
         </DialogFooter>
       </DialogContent>

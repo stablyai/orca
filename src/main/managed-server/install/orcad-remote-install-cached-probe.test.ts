@@ -1,95 +1,80 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
+import { runProcess } from '@orca/process-host'
 
 vi.mock('../../ssh/remote-exec/remote-exec-command', async (importOriginal) => ({
   ...(await importOriginal<typeof ExecCommandModule>()),
   execCommand: vi.fn()
 }))
-vi.mock('./orcad-remote-node-runtime', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  ensureRemoteOrcadNodeRuntime: vi.fn(async () => ({ executable: '/n', transfer: 'cached' }))
-}))
-vi.mock('./remote-versioned-install', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  isRemoteInstallComplete: vi.fn(async () => true)
-}))
 
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
-import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
-import type { OrcadHostTransport } from '../../ssh/orcad-host-transport'
-import { ensureRemoteOrcadNodeRuntime } from './orcad-remote-node-runtime'
-import { isRemoteInstallComplete } from './remote-versioned-install'
-import { installOrcadBundle } from './orcad-remote-install'
-import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
+import { pinnedNodeRuntimeAsset } from '#shared/node-runtime/node-runtime-pin'
+import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import type { OrcadHostTransport } from './orcad-host-transport'
+import { readCachedOrcadSlotState } from './orcad-remote-install-cached-probe'
+import { remoteNodeRuntimeDir } from './orcad-remote-node-runtime'
+import {
+  recordedNodeRuntimeProbeCommand,
+  REMOTE_NODE_RUNTIME_HASHED_STAT_FILENAME
+} from './orcad-remote-node-runtime-recorded-probe'
+import { ORCAD_INSTALL_MODEL } from './remote-install-model'
 
-const mockExec = vi.mocked(execCommand)
-const END = '\n__ORCA_CACHED_SLOT_PROBE_END__\n'
-const SLOT = '/home/u/.orca-remote/orcad-0.1.0+aa'
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: execCommand is mocked, so the transport is never used.
-const conn = {} as OrcadHostTransport
-const linux = getRemoteHostPlatform('linux-x64')
-const options = { conn, host: linux, target: 'linux-x64-glibc' as const }
-
-function bundle(recordedNodeRuntimeProbe?: boolean) {
-  return installOrcadBundle(
-    {
-      ...options,
-      localOrcadDir: '/local/orcad',
-      nodeRuntimeArchive: async () => '/cache/node.tar.gz',
-      ...(recordedNodeRuntimeProbe ? { recordedNodeRuntimeProbe } : {})
-    },
-    '0.1.0+aa',
-    SLOT
-  )
-}
+const host = getRemoteHostPlatform('linux-x64')
+const target = 'linux-x64-glibc'
+let root: string
 
 beforeEach(() => {
-  vi.clearAllMocks()
+  root = mkdtempSync(join(tmpdir(), 'orca-cached-slot-'))
+  vi.mocked(execCommand).mockImplementation(async (_conn, command) => {
+    const result = await runProcess({ program: '/bin/sh', args: ['-c', command] })
+    return result.stdout
+  })
 })
 
-describe('cachedOrcadSlotInstalled', () => {
-  it('skips the install only when the runtime is cached and the slot complete', async () => {
-    mockExec.mockResolvedValueOnce(`ORCA_NODE_RUNTIME_READY${END}OK\n`)
-    await expect(cachedOrcadSlotInstalled(options, SLOT)).resolves.toBe(true)
-    expect(mockExec).toHaveBeenCalledOnce()
-    for (const answer of [
-      `ORCA_NODE_RUNTIME_MISSING${END}OK\n`,
-      `ORCA_NODE_RUNTIME_READY${END}MISSING\n`,
-      'ORCA_NODE_RUNTIME_READY\n'
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true })
+})
+
+describe.skipIf(process.platform === 'win32')('the cached slot probe', () => {
+  // A record whose stat signature still matches must not stand in for the hash on SSH.
+  it('hashes an SSH host runtime even when a recorded signature matches it', async () => {
+    const slotDir = join(root, 'orcad-0.1.0+aaaaaaaaaaaa')
+    for (const filename of [
+      ...ORCAD_INSTALL_MODEL.requiredArtifacts(host, target),
+      ORCAD_INSTALL_MODEL.installCompleteFilename
     ]) {
-      mockExec.mockResolvedValueOnce(answer)
-      await expect(cachedOrcadSlotInstalled(options, SLOT)).resolves.toBe(false)
+      mkdirSync(join(slotDir, filename, '..'), { recursive: true })
+      writeFileSync(join(slotDir, filename), '')
     }
-    mockExec.mockRejectedValueOnce(new Error('exit 1'))
-    await expect(cachedOrcadSlotInstalled(options, SLOT)).resolves.toBe(false)
-  })
+    const runtimeDir = remoteNodeRuntimeDir(host, slotDir, target)
+    const executable = join(runtimeDir, 'bin', 'node')
+    mkdirSync(join(runtimeDir, 'bin'), { recursive: true })
+    writeFileSync(executable, '#!/bin/sh\n', { mode: 0o755 })
+    writeFileSync(join(runtimeDir, '.verified'), '')
+    // The recorded probe signs these bytes under their own digest; re-key that record to the pin.
+    const ownDigest = createHash('sha256').update('#!/bin/sh\n').digest('hex')
+    await runProcess({
+      program: '/bin/sh',
+      args: ['-c', recordedNodeRuntimeProbeCommand(host, runtimeDir, ownDigest)]
+    })
+    const record = join(runtimeDir, REMOTE_NODE_RUNTIME_HASHED_STAT_FILENAME)
+    writeFileSync(
+      record,
+      readFileSync(record, 'utf8').replace(
+        ownDigest,
+        pinnedNodeRuntimeAsset(target).executableSha256
+      )
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: execCommand is mocked, so the transport is never used.
+    const conn = Object.create(null) as OrcadHostTransport
+    const probe = (recordedNodeRuntimeProbe: boolean) =>
+      readCachedOrcadSlotState({ conn, host, target, recordedNodeRuntimeProbe }, slotDir)
 
-  it('leaves Windows hosts to the separate probes', async () => {
-    const windows = { ...options, host: getRemoteHostPlatform('win32-x64') }
-    await expect(cachedOrcadSlotInstalled(windows, SLOT)).resolves.toBe(false)
-    expect(mockExec).not.toHaveBeenCalled()
-  })
-})
-
-describe('installOrcadBundle with the WSL cached-slot probe', () => {
-  it('returns after one exec when both answers are cached', async () => {
-    mockExec.mockResolvedValueOnce(`ORCA_NODE_RUNTIME_READY${END}OK\n`)
-    await bundle(true)
-    expect(ensureRemoteOrcadNodeRuntime).not.toHaveBeenCalled()
-    expect(isRemoteInstallComplete).not.toHaveBeenCalled()
-  })
-
-  it('runs the separate probes when the combined one does not say both', async () => {
-    mockExec.mockResolvedValueOnce(`ORCA_NODE_RUNTIME_MISSING${END}OK\n`)
-    await bundle(true)
-    expect(ensureRemoteOrcadNodeRuntime).toHaveBeenCalledOnce()
-    expect(isRemoteInstallComplete).toHaveBeenCalledOnce()
-  })
-
-  it('never sends the combined probe without the option (SSH)', async () => {
-    await bundle()
-    expect(mockExec).not.toHaveBeenCalled()
-    expect(ensureRemoteOrcadNodeRuntime).toHaveBeenCalledOnce()
-    expect(isRemoteInstallComplete).toHaveBeenCalledOnce()
+    expect(await probe(true)).toEqual({ runtimeReady: true, slotComplete: true })
+    expect(await probe(false)).toEqual({ runtimeReady: false, slotComplete: true })
   })
 })

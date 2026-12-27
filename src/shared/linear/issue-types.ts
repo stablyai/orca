@@ -32,14 +32,20 @@ export type LinearIssue = {
   estimate?: number | null
   priority: number
   dueDate?: string | null
+  /** Older hosts omit it. */
+  createdAt?: string
   updatedAt: string
 }
+
+// `duplicate` is Linear's native state type for issues marked as duplicates.
+export const LINEAR_CLOSED_STATE_TYPES: readonly string[] = ['completed', 'canceled', 'duplicate']
 
 export type LinearIssueChildSummary = {
   id: string
   identifier: string
   title: string
   url: string
+  state?: LinearIssue['state']
 }
 
 export type LinearComment = {

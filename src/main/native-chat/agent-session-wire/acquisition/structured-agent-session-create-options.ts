@@ -1,0 +1,24 @@
+import type { StructuredAgentSessionFirstMessage } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import type { reserveRequestFor } from './structured-agent-session-attach'
+
+export type StructuredAgentSessionCreateOptions = {
+  firstMessage?: StructuredAgentSessionFirstMessage
+  /** Saved with the record as the user's own name, so automatic naming never runs for it. */
+  userConversationName?: string
+  /** In-process callers may reject background work after preparation without taking its slot;
+   *  awaited right before the opening message, and a throw sends nothing. */
+  beforeFirstMessage?: () => void | Promise<void>
+  /** Asked synchronously after the last await, right before the new chat is registered and its
+   *  delivery woken; false withdraws the opening message, which then never reaches the agent. */
+  beforeDelivery?: () => boolean
+  hostLaunchDirectory?: string
+  catalogModels?: Parameters<typeof reserveRequestFor>[0]['models']
+  /** Publish after durable creation, before agent delivery starts. */
+  publishTab?: () => Promise<void>
+}
+
+/** What an in-process caller may give its create, beyond what any client can. */
+export type InProcessCreateOptions = Pick<
+  StructuredAgentSessionCreateOptions,
+  'userConversationName' | 'beforeFirstMessage' | 'beforeDelivery'
+>

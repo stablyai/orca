@@ -1,8 +1,9 @@
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import type { SshPendingPtyKill } from '../../../shared/ssh-pending-pty-kill'
-import type { SshRemotePtyLease } from '../../../shared/ssh-types'
-import type { PtyRetirementEvidence } from '../../pty-exit-proof'
-import { invalidateLocalWorktreeMetadataPruneInputs } from '../../local-worktree-metadata-prune-gate'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { SshPendingPtyKill } from '../../../shared/remote-runtime/ssh/ssh-pending-pty-kill'
+import type { SshRemotePtyLease } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PtyRetirementEvidence } from '../../pty/process-retirement/pty-exit-proof'
+import { sshRemotePtyLeaseAllowsReattach } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { pruneRetiredSshRemotePtyLeaseTombstones } from './ssh-pty-lease-tombstone-retention'
 
 // Only relay-era profiles contain leases; this build retires existing records without creating more.
@@ -80,13 +81,17 @@ export function removeSshRemotePtyLeases(
 ): void {
   operations.state.sshRemotePtyLeases ??= []
   operations.clearBindingsForTarget(targetId)
-  const before = operations.state.sshRemotePtyLeases.length
+  const removed = operations.state.sshRemotePtyLeases.filter((lease) => lease.targetId === targetId)
+  if (removed.length === 0) {
+    return
+  }
   operations.state.sshRemotePtyLeases = operations.state.sshRemotePtyLeases.filter(
     (lease) => lease.targetId !== targetId
   )
-  if (operations.state.sshRemotePtyLeases.length !== before) {
-    // Removing the last lease may release a metadata ownership claim.
-    invalidateLocalWorktreeMetadataPruneInputs()
-    operations.flush()
-  }
+  // Only reattachable leases pin their workspace's metadata.
+  invalidateLocalWorktreeMetadataPruneInputsForOwners(
+    removed.filter(sshRemotePtyLeaseAllowsReattach).map((lease) => lease.worktreeId),
+    'ssh-pty-leases-removed'
+  )
+  operations.flush()
 }

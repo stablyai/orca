@@ -2,22 +2,22 @@ import { useMemo, useState } from 'react'
 import { CircleDot, Github, Gitlab, GitPullRequest, LoaderCircle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
-import { useActiveRepo } from '@/store/selectors'
-import { selectFolderWorkspaces } from '@/store/workspace-record-selectors'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
+import { useActiveRepo } from '@/store/repos/use-repository-catalog'
 import { JiraIcon } from '@/components/icons/JiraIcon'
-import { getTaskPageRepoSourceContext } from '@/components/task-page/task-page-source-context'
+import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import { getJiraPresets } from '@/components/task-page/task-page-localized-options'
-import { getWorkItemRepo } from '@/lib/work-item-repo-row'
-import { openAppHttpLink } from '@/lib/app-http-link-open'
+import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import {
   openComposerForGitHubWorkItem,
   openComposerForGitLabWorkItem,
   openComposerForJiraIssue
 } from '@/components/task-page/work-item-workspace-composer'
-import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
-import type { GitLabWorkItem } from '../../../../shared/gitlab-types'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
 import { getQuickTasksRepos } from './quick-tasks-repos'
 import { QuickTaskRow, QuickTasksSection, QuickTasksToggle } from './QuickTasksList'
@@ -34,13 +34,17 @@ export default function QuickTasksPanel({
 }: {
   isVisible?: boolean
 }): React.JSX.Element {
-  const activeWorkspaceKey = useAppStore((s) => s.activeWorkspaceKey ?? s.activeWorktreeId)
+  const t = useTranslate()
+  const activeWorkspaceKey = useAppStoreFields(
+    ['activeWorkspaceKey', 'activeWorktreeId'],
+    (s) => s.activeWorkspaceKey ?? s.activeWorktreeId
+  )
   const activeRepo = useActiveRepo()
-  const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
-  const projectGroups = useAppStore((s) => s.projectGroups)
-  const repos = useAppStore((s) => s.repos)
-  const openModal = useAppStore((s) => s.openModal)
-  const openTaskPage = useAppStore((s) => s.openTaskPage)
+  const folderWorkspaces = useAppStoreKey('folderWorkspaces')
+  const projectGroups = useAppStoreKey('projectGroups')
+  const repos = useAppStoreKey('repos')
+  const openModal = appStoreActions.openModal
+  const openTaskPage = appStoreActions.openTaskPage
   const [refreshNonce, setRefreshNonce] = useState(0)
   const [githubKind, setGithubKind] = useState<QuickTasksKind>('issues')
   const [gitlabKind, setGitlabKind] = useState<QuickTasksKind>('issues')
@@ -65,8 +69,8 @@ export default function QuickTasksPanel({
     isVisible,
     refreshNonce
   })
-  const issuesLabel = translate('auto.components.rightSidebar.QuickTasksPanel.issues', 'Issues')
-  const emptyIssuesLabel = translate(
+  const issuesLabel = t('auto.components.rightSidebar.QuickTasksPanel.issues', 'Issues')
+  const emptyIssuesLabel = t(
     'auto.components.rightSidebar.QuickTasksPanel.empty',
     'No open issues.'
   )
@@ -107,7 +111,7 @@ export default function QuickTasksPanel({
   if (taskRepos.length === 0 && !jira.enabled) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
-        {translate(
+        {t(
           'auto.components.rightSidebar.QuickTasksPanel.noRepos',
           'Open a git workspace to see its tasks here.'
         )}
@@ -126,17 +130,14 @@ export default function QuickTasksPanel({
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={translate(
-                'auto.components.rightSidebar.QuickTasksPanel.refresh',
-                'Refresh'
-              )}
+              aria-label={t('auto.components.rightSidebar.QuickTasksPanel.refresh', 'Refresh')}
               onClick={() => setRefreshNonce((value) => value + 1)}
             >
               <RefreshCw />
             </Button>
           </TooltipTrigger>
           <TooltipContent>
-            {translate('auto.components.rightSidebar.QuickTasksPanel.refresh', 'Refresh')}
+            {t('auto.components.rightSidebar.QuickTasksPanel.refresh', 'Refresh')}
           </TooltipContent>
         </Tooltip>
       </div>
@@ -148,7 +149,7 @@ export default function QuickTasksPanel({
           </div>
         ) : noSource ? (
           <div className="p-6 text-center text-sm text-muted-foreground">
-            {translate(
+            {t(
               'auto.components.rightSidebar.QuickTasksPanel.noSource',
               'Sign in to GitHub, GitLab or Jira to see this project’s tasks.'
             )}
@@ -158,14 +159,14 @@ export default function QuickTasksPanel({
         {github.enabled ? (
           <QuickTasksSection
             icon={<Github className="size-3.5" />}
-            label={translate('auto.components.TaskPage.acef77f7ca', 'GitHub')}
+            label={t('auto.components.TaskPage.acef77f7ca', 'GitHub')}
             loading={github.loading}
             failed={github.failed}
             count={github.items.length}
             emptyLabel={
               githubKind === 'issues'
                 ? emptyIssuesLabel
-                : translate(
+                : t(
                     'auto.components.rightSidebar.QuickTasksPanel.emptyPullRequests',
                     'No open pull requests.'
                   )
@@ -178,10 +179,7 @@ export default function QuickTasksPanel({
                   { value: 'issues', label: issuesLabel },
                   {
                     value: 'reviews',
-                    label: translate(
-                      'auto.components.rightSidebar.QuickTasksPanel.pullRequests',
-                      'PRs'
-                    )
+                    label: t('auto.components.rightSidebar.QuickTasksPanel.pullRequests', 'PRs')
                   }
                 ]}
               />
@@ -211,14 +209,14 @@ export default function QuickTasksPanel({
         {gitlab.enabled ? (
           <QuickTasksSection
             icon={<Gitlab className="size-3.5" />}
-            label={translate('auto.components.TaskPage.11a828abf8', 'GitLab')}
+            label={t('auto.components.TaskPage.11a828abf8', 'GitLab')}
             loading={gitlab.loading}
             failed={gitlab.failed}
             count={gitlab.items.length}
             emptyLabel={
               gitlabKind === 'issues'
                 ? emptyIssuesLabel
-                : translate(
+                : t(
                     'auto.components.rightSidebar.QuickTasksPanel.emptyReviews',
                     'No open merge requests.'
                   )
@@ -231,10 +229,7 @@ export default function QuickTasksPanel({
                   { value: 'issues', label: issuesLabel },
                   {
                     value: 'reviews',
-                    label: translate(
-                      'auto.components.rightSidebar.QuickTasksPanel.mergeRequests',
-                      'MRs'
-                    )
+                    label: t('auto.components.rightSidebar.QuickTasksPanel.mergeRequests', 'MRs')
                   }
                 ]}
               />
@@ -264,11 +259,11 @@ export default function QuickTasksPanel({
         {jira.enabled ? (
           <QuickTasksSection
             icon={<JiraIcon className="size-3.5" />}
-            label={translate('auto.components.TaskPage.9cd11ba218', 'Jira')}
+            label={t('auto.components.TaskPage.9cd11ba218', 'Jira')}
             loading={jira.loading}
             failed={jira.failed}
             count={jira.items.length}
-            emptyLabel={translate(
+            emptyLabel={t(
               'auto.components.rightSidebar.QuickTasksPanel.emptyJira',
               'No matching issues.'
             )}

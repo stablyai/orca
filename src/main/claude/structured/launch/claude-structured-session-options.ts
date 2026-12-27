@@ -2,7 +2,6 @@ import type { AgentSessionFastModeState } from '../../../../shared/agent-session
 import {
   currentModelIsDefaulted,
   listedModels,
-  record,
   seedModels,
   text
 } from './claude-structured-model-catalog'
@@ -10,26 +9,75 @@ import type { ClaudeSession } from '../claude-structured-session-state'
 import {
   structuredAgentSessionOptionModels,
   type StructuredAgentSessionLiveOptions
-} from '../../../native-chat/agent-session-wire/structured-agent-session-option-models'
-import { wireClaudeModels, type WireClaudeModel } from './claude-structured-catalog-listing'
-import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/structured-agent-session-option-codec'
+} from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
+import { wireClaudeModels } from './claude-structured-catalog-listing'
+import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
-/** Effort comes from settings; system/init omits it. */
-export function readClaudeSettingsEffort(settings: unknown): string | null {
-  return text(record(record(settings)?.effective)?.effortLevel)
+export function claudeObservedEffort(
+  effort: string | null | undefined,
+  ultracode: unknown
+): string | null {
+  return ultracode === true && effort === 'xhigh' ? 'ultracode' : (effort ?? null)
+}
+
+function claudeSettingsEffortFacts(settings: unknown): {
+  raw: string | null | undefined
+  observed: string | null | undefined
+} {
+  const root = asPlainRecord(settings)
+  const applied = asPlainRecord(root?.applied)
+  const raw = applied?.effort === null ? null : (text(applied?.effort) ?? undefined)
+  const legacy =
+    root !== null &&
+    (!Object.hasOwn(root, 'applied') || (applied !== null && !Object.hasOwn(applied, 'effort')))
+  const effort = legacy ? (text(asPlainRecord(root?.effective)?.effortLevel) ?? undefined) : raw
+  return {
+    raw,
+    observed: effort === undefined ? undefined : claudeObservedEffort(effort, applied?.ultracode)
+  }
+}
+
+/** Applied effort includes native overrides; only older CLIs need the settings fallback. */
+export function readClaudeSettingsEffort(settings: unknown): string | null | undefined {
+  return claudeSettingsEffortFacts(settings).observed
+}
+
+export function observeClaudeSettingsEffort(
+  session: ClaudeSession,
+  settings: unknown
+): string | null | undefined {
+  const effort = readClaudeSettingsEffort(settings)
+  if (effort === null) {
+    delete session.reportedOptions.effort
+  } else if (effort !== undefined) {
+    session.reportedOptions.effort = effort
+  }
+  const held = session.options.get('effort')
+  // Native defaults stay observations; only a matching held input is corroborated.
+  if (held === undefined || (effort !== undefined && effort !== held)) {
+    session.confirmedOptions.delete('effort')
+  } else if (effort !== undefined) {
+    session.confirmedOptions.add('effort')
+  }
+  return effort
 }
 
 /** CLI resolution of env, settings and defaults; null effort sends none, and older CLIs omit the block. */
 export function readClaudeSettingsApplied(
   settings: unknown
 ): NonNullable<ClaudeSession['appliedOptions']> | null {
-  const applied = record(record(settings)?.applied)
+  const applied = asPlainRecord(asPlainRecord(settings)?.applied)
   if (!applied) {
     return null
   }
   const model = text(applied.model)
-  const effort = text(applied.effort)
-  return { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
+  const effort = claudeSettingsEffortFacts(settings).raw
+  return {
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+    ...(typeof applied.ultracode === 'boolean' ? { ultracode: applied.ultracode } : {})
+  }
 }
 
 export function observeClaudeSettingsApplied(session: ClaudeSession, settings: unknown): void {
@@ -42,12 +90,12 @@ export function observeClaudeSettingsApplied(session: ClaudeSession, settings: u
 }
 
 export function readClaudeSettingsFastMode(settings: unknown): boolean | null {
-  const value = record(record(settings)?.effective)?.fastMode
+  const value = asPlainRecord(asPlainRecord(settings)?.effective)?.fastMode
   return typeof value === 'boolean' ? value : null
 }
 
 export function readClaudeSettingsFastModePerSessionOptIn(settings: unknown): boolean | null {
-  const value = record(record(settings)?.effective)?.fastModePerSessionOptIn
+  const value = asPlainRecord(asPlainRecord(settings)?.effective)?.fastModePerSessionOptIn
   return typeof value === 'boolean' ? value : null
 }
 
@@ -56,7 +104,7 @@ const FAST_MODE_STATES: readonly AgentSessionFastModeState[] = ['off', 'cooldown
 export function readClaudeFastModeFacts(value: unknown): {
   state?: AgentSessionFastModeState
 } {
-  const state = text(record(value)?.fast_mode_state)
+  const state = text(asPlainRecord(value)?.fast_mode_state)
   const matched = FAST_MODE_STATES.find((entry) => entry === state)
   return matched ? { state: matched } : {}
 }
@@ -93,10 +141,6 @@ function decodedFastMode(session: ClaudeSession): boolean | undefined {
   }
   const decoded = decodeStructuredAgentSessionOptionValue('fastMode', encoded)
   return typeof decoded === 'boolean' ? decoded : undefined
-}
-
-export function claudeFallbackModelOptions(): WireClaudeModel[] {
-  return wireClaudeModels(seedModels())
 }
 
 export async function readClaudeStructuredSessionOptions(
@@ -137,13 +181,10 @@ function observeClaudeSettingsReadback(
   readMutationSequence: number
 ): void {
   if (settings !== null && readMutationSequence === session.optionMutationSequence) {
-    const effort = readClaudeSettingsEffort(settings)
+    observeClaudeSettingsEffort(session, settings)
     const fastMode = readClaudeSettingsFastMode(settings)
     const perSessionOptIn = readClaudeSettingsFastModePerSessionOptIn(settings)
     observeClaudeSettingsApplied(session, settings)
-    if (effort) {
-      session.reportedOptions.effort = effort
-    }
     if (fastMode !== null) {
       session.reportedOptions.fastMode = fastMode
       if (decodedFastMode(session) !== undefined) {
@@ -160,6 +201,11 @@ function observeClaudeSettingsReadback(
 /** Effort and Fast change through a control this CLI never answers. */
 const CLAUDE_CLI_UPDATE_REQUIRED = { supported: false, reason: 'cli-update-required' }
 
+/** A picked model replaces the fallback in every report, before the turn that applies it. */
+export function claudeShownFallbackModel(session: ClaudeSession): string | undefined {
+  return session.modelFallback?.picked ? undefined : session.modelFallback?.model
+}
+
 /** Reuse the initialize catalog and held options without another CLI request. */
 export function claudeStructuredSessionOptionsFrom(
   session: ClaudeSession,
@@ -169,7 +215,7 @@ export function claudeStructuredSessionOptionsFrom(
   const listed = discovered.length > 0 ? discovered : seedModels()
   const current = readClaudeCurrentModel(session)
   const model = current.id === 'default' ? undefined : current.id
-  const models = structuredAgentSessionOptionModels(listed, model, (row) => ({
+  const models = structuredAgentSessionOptionModels('claude', listed, model, (row) => ({
     ...row,
     resolvedModel: null
   }))
@@ -177,7 +223,7 @@ export function claudeStructuredSessionOptionsFrom(
   const effort =
     session.options.get('effort') ??
     session.reportedOptions.effort ??
-    session.appliedOptions?.effort
+    claudeObservedEffort(session.appliedOptions?.effort, session.appliedOptions?.ultracode)
   const desiredFastMode = decodedFastMode(session)
   // Frames can report Fast before settings do; cooldown throttles routing but preserves the preference.
   const fastMode =
@@ -199,6 +245,7 @@ export function claudeStructuredSessionOptionsFrom(
     current: {
       model,
       reportedPermissionMode: session.reportedOptions.reportedPermissionMode,
+      fallbackModel: claudeShownFallbackModel(session),
       ...(effort ? { effort } : {}),
       ...(fastMode !== undefined ? { fastMode } : {}),
       ...(session.fastModeState ? { fastModeState: session.fastModeState } : {}),
