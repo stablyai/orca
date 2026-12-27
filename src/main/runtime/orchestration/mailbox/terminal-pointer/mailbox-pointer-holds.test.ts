@@ -47,7 +47,7 @@ async function setUp() {
       }
     }
   })
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   const title = async (raw: string) => {
     runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b]0;${raw}\x07`, 1)
     await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)

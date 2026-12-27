@@ -79,6 +79,18 @@ export const BotGitHubDefaultBot = lazyZodSchema(() =>
 export const BotGitHubUnlink = lazyZodSchema(() => z.object({ userId: GitHubUserId }))
 
 const DiscordSnowflake = lazyZodSchema(() => z.string().regex(DISCORD_SNOWFLAKE_PATTERN))
+/** A teammate takes the shared bot off one place, or (`on`) puts it back in a GitHub org. */
+export const BotConnectionSet = lazyZodSchema(() =>
+  z
+    .object({
+      botId: Id,
+      source: z.enum(['linear', 'github', 'discord']),
+      id: Id,
+      on: z.boolean()
+    })
+    .refine(({ source, on }) => !on || source === 'github', 'Only a GitHub org can be put back.')
+)
+export type BotConnectionChange = Omit<z.infer<typeof BotConnectionSet>, 'botId'>
 export const BotTeamsBot = lazyZodSchema(() => z.object({ botId: Id }))
 export const BotTeamsCompany = lazyZodSchema(() => z.object({ botId: Id, companyId: TeamsId }))
 export const BotDiscordGuild = lazyZodSchema(() => z.object({ guildId: DiscordSnowflake }))
@@ -184,8 +196,9 @@ export const BotTelegramConnectToken = lazyZodSchema(() =>
 )
 export const BotTelegramPairingId = lazyZodSchema(() => z.object({ pairingId: Id }))
 export const BotTelegramId = lazyZodSchema(() => z.object({ telegramBotId: TelegramNumericId }))
+/** `apps`: the caller tells another bot from a person; without it, none is listed. */
 export const BotTelegramPeople = lazyZodSchema(() =>
-  z.object({ telegramBotId: TelegramNumericId, query: Query })
+  z.object({ telegramBotId: TelegramNumericId, query: Query, apps: z.literal(true).optional() })
 )
 export const BotTelegramDisconnect = lazyZodSchema(() =>
   z.object({ botId: Id, telegramBotId: TelegramNumericId })

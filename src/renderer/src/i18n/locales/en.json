@@ -23869,6 +23869,7 @@
         "uploadTooLarge": "{{name}} is too large (max {{limit}})",
         "uploadMissing": "{{name}} can't be found",
         "uploadUnreadable": "Can't read {{name}}",
+        "uploadWslOffline": "Can't attach {{name}}: Orca no longer opens its project in {{distro}} from Windows. Copy the file to a Windows folder first.",
         "uploadOldHost": "{{host}} can't receive files. Update Orca on it.",
         "uploadMoreNotAttached": "{{count}} more files weren't attached",
         "uploadingLabel": "Uploading",
@@ -24448,6 +24449,7 @@
         "unresolved": "Couldn't resolve {{value0}} in this workspace",
         "folderUnavailable": "This computer can't open the folder {{value0}}",
         "orcaBrowserFailed": "Couldn't open {{value0}} in the Orca Browser",
+        "movedProjectFile": "Can't open {{file}} here: {{project}} was moved to {{distro}}. Open the file from the project there.",
         "movedProjectUnavailable": "{{project}} was moved to {{distro}}, but Orca can't find it there."
       },
       "contextUsage": {
@@ -30061,6 +30063,7 @@
       "pausedWhy": "Orca no longer opens WSL projects from Windows, and moves to WSL hosts are paused for now. You can remove this project from Orca. Your files stay where they are.",
       "drivePausedWhy": "Orca no longer opens Windows-drive projects through WSL, and opening them at their drive path is paused for now. You can remove this project from Orca. Your files stay where they are.",
       "wayBack": "To open WSL projects from Windows for now, turn off WSL hosts in Settings, then restart Orca.",
+      "wayBackDisconnects": "This also disconnects your WSL hosts and their projects. After each restart, connect a host yourself to use its projects.",
       "restart": "Restart Orca",
       "openSettings": "Open WSL hosts settings",
       "driveNoPathWhy": "Orca no longer opens Windows-drive projects through WSL, and this one has no Windows drive path Orca can open. You can remove it from Orca. Your files stay where they are.",
@@ -30693,6 +30696,7 @@
     "leaveDefault": "WSL can't be selected again; you can add projects on their WSL host instead. Projects that use the default also leave WSL."
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "Orca opens this project through WSL again for now.",
     "chatsBusy": "Some chats in this project are working. Let them finish or stop them, then try again.",
     "label": "Location",
     "description": "Orca opens this project through WSL. Open it at {{drivePath}} instead: Git runs on Windows, which is much faster here, and terminals and agents stay in {{distro}}.",
@@ -32363,7 +32367,9 @@
         "description": "{{repos}} · signed in as @{{login}}",
         "unlinked": "Sign in with GitHub to link your GitHub account.",
         "notInstalled": "Signed in as @{{login}}. Install the Orca app on the repositories it may work in.",
+        "removeLastNote": "People can no longer ask it on GitHub, and its GitHub people are cleared. Only the owner can bring GitHub back.",
         "removeNote": "People can no longer ask it on GitHub, and its GitHub people are cleared. The Orca app stays installed.",
+        "removeOrgNote": "People in {{org}} can no longer ask it on GitHub, and its GitHub people there are cleared. The Orca app stays installed there.",
         "removeConfirm": "Remove",
         "finishSetup": "Finish setup",
         "orgDescription": "{{repos}} · signed in as @{{login}}",
@@ -32660,6 +32666,7 @@
       "actions": "{{name}} actions",
       "reconnecting": "Reconnecting…",
       "credentialsUnreadable": "Couldn’t read credentials",
+      "credentialsUnreadableOwner": "Couldn’t read the saved credentials on {{host}}. The owner has to set it up again on that computer.",
       "failedToStart": "Failed to start"
     },
     "webhooks": {
@@ -35355,6 +35362,7 @@
         "installedBy": "installed by {{name}}",
         "yourDefaultHere": "Your default here: {{name}}",
         "removeSharedNote": "People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Your account stays connected in {{server}}; disconnect it in Settings › Discord if no other computer uses it.",
+        "removeTeammateNote": "People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared.",
         "removeLastNote": "People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Orca disconnects {{server}} from your account and stays in Discord if another Orca account still uses it.",
         "removeConfirm": "Remove",
         "disconnectRetryHint": "{{error}} You can retry disconnecting {{server}} in Settings › Discord.",
@@ -35503,6 +35511,7 @@
         "tryItDm": "Direct message {{name}}",
         "tryItGroup": "or mention in any group {{name}} is in",
         "doneNote": "Only you can ask {{name}} right now. Add people anytime in Connectors.",
+        "doneNoteTeammate": "Only you can ask {{name}} here right now. The owner can add people in Connectors.",
         "hostAwakeLocal": "{{name}} listens while {{host}} is awake. Credentials stay encrypted on this computer.",
         "hostAwakeServer": "{{name}} listens while {{host}} is running. Credentials stay encrypted on {{host}}.",
         "openService": "Open in {{service}}",

@@ -32,9 +32,15 @@ function isContainingPath(candidatePath: string, targetPath: string): boolean {
   )
 }
 
+// Git composes macOS paths while a folder on disk or a logged cwd can be decomposed.
+function comparableFsPath(pathValue: string): string {
+  const normalized = normalizeFsPath(pathValue)
+  return process.platform === 'darwin' ? normalized.normalize('NFC') : normalized
+}
+
 async function canonicalizePath(pathValue: string): Promise<string | null> {
   try {
-    return normalizeFsPath(await realpath(pathValue))
+    return comparableFsPath(await realpath(pathValue))
   } catch {
     return null
   }
@@ -44,7 +50,7 @@ function findContainingWorktree(
   cwd: string,
   worktrees: readonly CanonicalizedUsageWorktreeRef[]
 ): UsageScanWorktreeRef | null {
-  const normalizedCwd = normalizeFsPath(cwd)
+  const normalizedCwd = comparableFsPath(cwd)
   for (const worktree of worktrees) {
     if (areWorktreePathsEqual(worktree.canonicalPath, normalizedCwd)) {
       return worktree
@@ -66,12 +72,12 @@ export async function createUsageWorktreeResolver(
 ): Promise<UsageWorktreeResolver> {
   const canonicalized = (await resolveUsageWorktreePaths(worktrees)).map((row) => ({
     ...row,
-    canonicalPath: row.canonicalPath ?? normalizeFsPath(row.path)
+    canonicalPath: comparableFsPath(row.canonicalPath ?? row.path)
   }))
   canonicalized.sort((left, right) => right.canonicalPath.length - left.canonicalPath.length)
   // Providers can report the registered path as typed, including a symlinked workspace root.
   const aliases = canonicalized.flatMap((worktree) => {
-    const registered = normalizeFsPath(worktree.path)
+    const registered = comparableFsPath(worktree.path)
     if (registered === worktree.canonicalPath) {
       return []
     }
@@ -80,7 +86,7 @@ export async function createUsageWorktreeResolver(
       .filter((child) => isContainingPath(worktree.canonicalPath, child.canonicalPath))
       .map((child) => ({
         ...child,
-        canonicalPath: normalizeFsPath(
+        canonicalPath: comparableFsPath(
           paths.join(registered, paths.relative(worktree.canonicalPath, child.canonicalPath))
         )
       }))
@@ -104,7 +110,7 @@ export async function createUsageWorktreeResolver(
       return memoized
     }
     const resolved =
-      worktreeByPath.get(normalizeFsPath(cwd)) ?? findContainingWorktree(cwd, canonicalized)
+      worktreeByPath.get(comparableFsPath(cwd)) ?? findContainingWorktree(cwd, canonicalized)
     worktreeByCwd.set(cwd, resolved)
     return resolved
   }

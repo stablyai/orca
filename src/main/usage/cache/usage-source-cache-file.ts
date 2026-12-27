@@ -83,20 +83,19 @@ export async function loadUsageSourceCache<T>(
     const cachedFingerprint =
       typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null
     restoreMissingWorktreeTargets(worktrees, ref, cachedFingerprint)
-    const attributionCurrent =
-      ref.worktreeFingerprint === null || parsed.attributionVersion === ATTRIBUTION_VERSION
-    if (parsed.worktreeFingerprint === ref.worktreeFingerprint && attributionCurrent) {
-      return {
-        sources: valid,
-        unchangedGzip: valid.length === parsed.sources.length ? gzip : undefined
-      }
-    }
     const sources = await reattributeUsageSourcesForWorktrees(
       valid,
-      typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
+      cachedFingerprint,
       ref.worktreeFingerprint
     )
-    return { sources: attributionCurrent ? sources : invalidateUsageSourceAttribution(sources) }
+    if (ref.worktreeFingerprint !== null && parsed.attributionVersion !== ATTRIBUTION_VERSION) {
+      return { sources: invalidateUsageSourceAttribution(sources) }
+    }
+    const unchanged =
+      parsed.worktreeFingerprint === ref.worktreeFingerprint &&
+      sources.length === parsed.sources.length &&
+      sources.every((source, index) => source === parsed.sources[index])
+    return { sources, unchangedGzip: unchanged ? gzip : undefined }
   } catch {
     return { sources: [] }
   }

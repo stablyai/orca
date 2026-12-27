@@ -68,6 +68,12 @@ export class WslDistroUnverifiableError extends Error {
   }
 }
 
+export function isWslDistroRefusal(
+  error: unknown
+): error is WslDistroStoppedError | WslDistroUnverifiableError {
+  return error instanceof WslDistroStoppedError || error instanceof WslDistroUnverifiableError
+}
+
 /**
  * The distro a touch of `path` (or Git run for it) would run in; null off Windows or for a host path.
  * A drive letter mapped to a distro share is that distro: Windows boots it to serve any read.
