@@ -10,7 +10,7 @@ import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
 import { wslMoveSeeWhyNotLabel } from './wsl-move-scope-refusal-copy'
 
 export type WslBridgeOfflineAction = {
-  id: 'copy' | 'check' | 'restart' | 'move' | 'drive'
+  id: 'copy' | 'check' | 'restart' | 'move' | 'drive' | 'add' | 'settings'
   label: string
   /** The distro's host is being set up. */
   disabled?: boolean
