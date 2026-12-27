@@ -88,7 +88,7 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
     timeoutMs: number,
     eachSecond?: (second: number) => void
   ): Promise<unknown> {
-    const waiting = runtime
+    const waiting = runtime.parts.input
       .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle', timeoutMs })
       .then((result) => result.satisfied)
       .catch((error: Error) => error.message)
