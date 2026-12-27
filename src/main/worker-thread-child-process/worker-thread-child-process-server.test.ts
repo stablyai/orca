@@ -226,7 +226,7 @@ it('kills a child past its run limit, but not one whose exit a blocked launch he
     const { port, events, send } = createTestPort()
     serveWorkerThreadChildProcesses(port)
     send({ type: 'spawn', id: 1, spec: { program: '/bin/ssh', args: [], runTimeoutMs: 5_000 } })
-    await vi.waitFor(() => expect(events).toHaveLength(2))
+    await vi.waitFor(() => expect(events.some((event) => event.type === 'spawn')).toBe(true))
     return { child, events }
   }
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
