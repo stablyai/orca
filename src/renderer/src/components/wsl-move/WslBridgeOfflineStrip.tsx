@@ -6,8 +6,8 @@ import { runWithFinally } from '@/lib/run-with-finally'
 import { openWslHostsSetting } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import type { Repo } from '#shared/repository/repo-types'
 import { useOfflineWorkspaceWayOut } from '../wsl-drive-project/use-offline-workspace-way-out'
-import { useWslHostAddProgressText } from '@/runtime/hosts/wsl/use-wsl-host-add-progress-text'
 import type { WslBridgeOfflineProject } from './OfflineWslProject'
+import { useWslBridgeHostSetup } from './wsl-bridge-host-setup'
 import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
 import { useWslBridgeOfflineActions } from './wsl-bridge-offline-actions'
 import { WslBridgeOfflineMenu, wslBridgeOfflineTitle } from './WslBridgeOfflineIndicator'
@@ -51,15 +51,16 @@ export function WslBridgeOfflineStrip({
   const t = useTranslate()
   const { step, why, moveStatus } = useWslBridgeOfflineStep(project)
   const actions = useWslBridgeOfflineActions(step, project)
-  const [busy, setBusy] = useState(false)
-  const progress = useWslHostAddProgressText(busy ? project.distro : null)
+  const [acting, setActing] = useState(false)
+  const setup = useWslBridgeHostSetup(project.distro)
+  const busy = acting || setup.busy
   useNoteWslBridgeOfflineStrip(worktreeId, project.distro)
   const title = wslBridgeOfflineTitle(project, t)
   const run = (action: (typeof actions)[number]): void => {
-    setBusy(true)
+    setActing(true)
     void runWithFinally(
       async () => action.run(),
-      () => setBusy(false)
+      () => setActing(false)
     )
   }
   return (
@@ -102,7 +103,7 @@ export function WslBridgeOfflineStrip({
     >
       <p>{why}</p>
       {moveStatus ? <p>{moveStatus}</p> : null}
-      {progress ? <p>{progress}</p> : null}
+      {setup.progress ? <p>{setup.progress}</p> : null}
     </StripFrame>
   )
 }

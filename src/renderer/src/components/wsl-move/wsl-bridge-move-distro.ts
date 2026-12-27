@@ -10,6 +10,7 @@ import { runWslDistroAsHost } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
 import { openWslMoveDialogFor } from './wsl-move-entry'
 import { findWslHostForDistro } from './wsl-move-scope-rows'
 import { shortWslFailureReason } from './wsl-failure-reason'
+import { trackWslBridgeHostSetup } from './wsl-bridge-host-setup'
 
 type Refusal = Extract<WslHostAddResult, { ok: false }>
 
@@ -41,11 +42,13 @@ export async function moveWslBridgeDistro(
   try {
     if (!findWslHostForDistro(useAppStore.getState().runtimeEnvironments, distro)) {
       // The user's click is what may start it, as with the add-project offer's "Run as host".
-      const refusal = await runWslDistroAsHost(distro, {
-        readWslHostsSetting: () => isWslHostsSettingOn(useAppStore.getState().settings),
-        updateSettings: (updates) => useAppStore.getState().updateSettingsOrThrow(updates),
-        addWslHost: addWslHostDistro
-      })
+      const refusal = await trackWslBridgeHostSetup(distro, () =>
+        runWslDistroAsHost(distro, {
+          readWslHostsSetting: () => isWslHostsSettingOn(useAppStore.getState().settings),
+          updateSettings: (updates) => useAppStore.getState().updateSettingsOrThrow(updates),
+          addWslHost: addWslHostDistro
+        })
+      )
       if (refusal) {
         toastMoveFailed(distro, refusalReason(refusal))
         return
