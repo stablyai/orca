@@ -19,6 +19,8 @@ import {
   HOST_TEST_THREAD,
   hostTestAttachParams
 } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
+import { ClaudeStructuredSessionAdapter } from '../../../claude/structured/claude-structured-session-adapter'
+import { installClaudeAccountPins } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 import { eventually } from '../host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 
 beforeEach(() => {
@@ -29,6 +31,7 @@ beforeEach(() => {
   }
 })
 afterEach(() => {
+  installClaudeAccountPins(undefined)
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
 })
@@ -205,6 +208,78 @@ it.each([
     await expect(captureSpawn(resolve, input)).rejects.toMatchObject({
       reason: 'managedAccountEnvOverride'
     })
+  } finally {
+    await dispose()
+  }
+})
+
+it('starts a pinned chat only on its own sign-in, and still reattaches its kept agent', async () => {
+  const { accounts, overlay, resolve, input, dispose } = await setup()
+  installClaudeAccountPins((workspaceId) =>
+    workspaceId === input.identity.workspaceId ? 'b' : null
+  )
+  await writeFile(claudeStateFile(accounts.homeB.path), login('b@example.test'))
+  const settingsFile = join(accounts.homeB.path, 'settings.json')
+  const { targetAccount: _target, ...request } = input
+  const spawned = vi.fn()
+  /** Starts the chat; `effective` is what Claude reports once it has read the project's settings. */
+  const start = async (
+    effective: Record<string, unknown> = {},
+    kept?: object,
+    prepared = async () => {}
+  ) => {
+    const adapter = new ClaudeStructuredSessionAdapter({
+      resolveLaunch: resolve,
+      readProcessStartTime: async () => 1,
+      openConnection: async (launch) => {
+        if (!kept) {
+          await prepared()
+          await launch.beforeSpawn?.(launch.cwd, launch.env ?? {})
+        }
+        spawned()
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: acquisition reads only these members of a connection.
+        return {
+          pid: 4243,
+          spawned: Promise.resolve(),
+          closed: false,
+          exitVerdict: { root: 'exited', tree: 'exited' },
+          close: async () => true,
+          initializationResult: async () => ({ account: { tokenSource: 'claude.ai' }, models: [] }),
+          getSettings: async () => ({ effective }),
+          ...(kept ? { kept } : {})
+        } as unknown as Awaited<
+          ReturnType<
+            NonNullable<
+              ConstructorParameters<typeof ClaudeStructuredSessionAdapter>[0]['openConnection']
+            >
+          >
+        >
+      }
+    })
+    return adapter.acquire({ ...request, fence: 1 })
+  }
+  const refused = { reason: 'managedAccountEnvOverride' }
+  try {
+    await expect(start()).resolves.toMatchObject({ launchAccount: { route: 'managed' } })
+    spawned.mockClear()
+    overlay.ANTHROPIC_API_KEY = 'fake'
+    await expect(start()).rejects.toMatchObject(refused)
+    delete overlay.ANTHROPIC_API_KEY
+    await writeFile(settingsFile, JSON.stringify({ apiKeyHelper: 'fake' }))
+    await expect(start()).rejects.toMatchObject(refused)
+    await writeFile(settingsFile, '{}')
+    const swapLogin = () => writeFile(claudeStateFile(accounts.homeB.path), login('a@example.test'))
+    await expect(start({}, undefined, swapLogin)).rejects.toMatchObject({
+      reason: 'claudeBotAccountUnavailable'
+    })
+    await writeFile(claudeStateFile(accounts.homeB.path), login('b@example.test'))
+    expect(spawned).not.toHaveBeenCalled()
+    const project = { env: { ANTHROPIC_AUTH_TOKEN: 'fake' } }
+    await expect(start(project)).rejects.toMatchObject(refused)
+    const kept = { releaseOutput: () => {}, taskIds: [], workCarried: true, launchOutgrown: null }
+    await expect(start(project, kept)).resolves.toBeDefined()
+    installClaudeAccountPins(undefined)
+    await expect(start(project)).resolves.toBeDefined()
   } finally {
     await dispose()
   }

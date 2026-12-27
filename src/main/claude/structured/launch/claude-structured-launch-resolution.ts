@@ -282,6 +282,7 @@ export function claudeStructuredLaunchPart(
         prefixArgs,
         account: accountRecipe.route === 'managed' ? 'managed' : 'system',
         accountRecipe,
+        ...(router && pin ? { pinnedAccount: true as const } : {}),
         ...(kept ? { keptAccountRecipe: kept } : {}),
         freshSpawnRefusal: unprepared ?? historyElsewhere,
         options: {
