@@ -26,11 +26,9 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
-import { createListenerSet } from '#shared/collections/listener-set'
-import { outsideWslUserAct } from '../discovery/wsl-user-act-scope'
 
 let offline = false
-const backOnline = createListenerSet()
+let tellBackOnline: (() => void) | null = null
 // While on from a rollout: whether Stage 2 still moves for this install. Stage 2 can widen once
 // mid-run (a download confirms a policy-decided Stage 2), so the latch is sticky: the first no turns
 // offline off for the rest of the run, and a later yes never turns it back on (fails safe).
@@ -49,25 +47,13 @@ export function noteWslBridgeOffline(
   offline = on
   stillAllowed = on ? whileAllowed : null
   if (lifted) {
-    tellBackOnline()
+    tellBackOnline?.()
   }
 }
 
-/** Offline ended mid-run: what it refused is asked for again, never starting a distro. */
-export function onWslBridgeBackOnline(listener: () => void): () => void {
-  return backOnline.subscribe(() => {
-    try {
-      listener()
-    } catch (error) {
-      console.warn('[wsl] bridge back online:', error)
-    }
-  })
-}
-
-// Later, as a read deep inside other work can be what ends it; and never with that work's user act,
-// which would let a retry start the distro.
-function tellBackOnline(): void {
-  void Promise.resolve().then(() => outsideWslUserAct(backOnline.notify))
+/** wsl-bridge-back-online's: kept out of here, as this module is in every worker that reads WSL paths. */
+export function setWslBridgeBackOnlineSignal(signal: () => void): void {
+  tellBackOnline = signal
 }
 
 /** This run's answer; always off away from Windows, where no bridge exists. */

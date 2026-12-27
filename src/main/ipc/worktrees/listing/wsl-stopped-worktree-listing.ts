@@ -13,10 +13,8 @@ import {
   releaseAllWslStoppedWorktreeRescans,
   releaseWslStoppedWorktreeRescan
 } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
-import {
-  onWslBridgeBackOnline,
-  wslBridgeOffline
-} from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import { onWslBridgeBackOnline } from '../../../wsl/host-lifecycle/wsl-bridge-back-online'
+import { wslBridgeOffline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 
 export type WslDistroNotRunning = NonNullable<DetectedWorktreeListResult['wslDistroStopped']>
 

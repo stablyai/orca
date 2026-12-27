@@ -21,7 +21,6 @@ const { resolveCommand } =
 const { assertWorkspaceAcceptsNewPty } = await import('../../pty/host-env/spawn-cwd')
 const {
   noteWslBridgeOffline,
-  onWslBridgeBackOnline,
   resetWslBridgeOfflineForTests,
   runAsWslBridgeMove,
   setWslBridgeOfflineProjectRoots,
@@ -31,6 +30,7 @@ const {
   wslBridgeOfflineProjectRoots
 } = await import('./wsl-bridge-offline')
 
+const { onWslBridgeBackOnline } = await import('./wsl-bridge-back-online')
 const { runAsWslUserAct } = await import('../discovery/wsl-user-act-scope')
 
 const REPO = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app'

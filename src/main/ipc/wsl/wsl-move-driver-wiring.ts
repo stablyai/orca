@@ -69,7 +69,7 @@ import {
   type PairedDevicesSource
 } from './wsl-move-phone-hold-online'
 import { relayedPhoneHold } from './wsl-move-relayed-phones'
-import { onWslBridgeBackOnline } from '../../wsl/host-lifecycle/wsl-bridge-offline'
+import { onWslBridgeBackOnline } from '../../wsl/host-lifecycle/wsl-bridge-back-online'
 import type { WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { connectWslMoveHost } from './wsl-move-host-wiring'
 import {
