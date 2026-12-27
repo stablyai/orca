@@ -133,7 +133,7 @@ function createHost(options: { advertiseScreencast?: boolean; tabShowError?: Err
   const runtime = {
     getRuntimeId: () => 'runtime-fixture',
     getStartedAt: () => 1,
-    recordFeatureInteraction: () => {},
+    parts: { commands: { recordFeatureInteraction: () => {} } },
     registerSubscriptionCleanup: () => {},
     machineNameReady: async () => {},
     getStatus: () => ({

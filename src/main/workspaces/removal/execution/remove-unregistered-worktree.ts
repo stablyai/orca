@@ -227,7 +227,9 @@ async function withWorktreeReleased(
   removal: UnregisteredRemoval,
   deleteDirectory: () => Promise<void>
 ): Promise<void> {
-  const removalGate = await removal.context.runtime.acquireFileWatcherRemoval(removal.worktreePath)
+  const removalGate = await removal.context.runtime.parts.commands.acquireFileWatcherRemoval(
+    removal.worktreePath
+  )
   let removalCompleted = false
   try {
     await stopWorktreePtys(removal)
