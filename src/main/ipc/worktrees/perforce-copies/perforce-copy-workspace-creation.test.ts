@@ -40,8 +40,13 @@ vi.mock('../../../workspaces/catalog/folder-workspace-model', () => ({
   mergeFolderWorkspace: (_repo: Repo, id: string) => ({ id })
 }))
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: setWorktreeMeta and getSettings are the only store methods this path calls outside the mocked modules.
-const store = { setWorktreeMeta: () => ({}), getSettings: () => ({}) } as unknown as Store
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these are the only store methods this path calls outside the mocked modules.
+const store = {
+  setWorktreeMeta: () => ({}),
+  getSettings: () => ({}),
+  getProjectHostSetups: () => [],
+  getProjects: () => []
+} as unknown as Store
 const mainWindow = null
 
 function repo(patch: Partial<Repo>): Repo {
