@@ -92,7 +92,7 @@ export function WorktreeCardDetailsHover({
     onOpenChange: handleEffectiveHoverOpenChange,
     openDelay
   })
-  const showIdentityHeader = Boolean(branchName || workspaceTitle)
+  const showIdentityHeader = Boolean(branchName || workspaceTitle || identityNotes?.length)
   const attachments = getWorkspaceAttachments(workspace ?? {})
   const linkedItemsFilter =
     linkedItems === 'reviews' || linkedItems === 'tasks' ? linkedItems : undefined
