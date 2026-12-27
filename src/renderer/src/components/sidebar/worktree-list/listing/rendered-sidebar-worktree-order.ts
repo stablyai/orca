@@ -73,7 +73,7 @@ import {
   withoutRelayedWslCopies,
   type RelayedWslCopies
 } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
-import { sweepsSleepingMainWorktrees } from '../../../../../../shared/workspace-view/workspace-row-filters'
+import { sweepsSleepingMainWorktrees } from '#shared/workspace-view/workspace-row-filters'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 
 export function computeRenderedSidebarRows(
