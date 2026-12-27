@@ -1,34 +1,41 @@
 import { z } from 'zod'
-import { botMemoryFenceOpeners } from '../../../shared/bot-memory-fences'
+import { botMemoryFenceOpeners } from '#shared/bot-memory-fences'
 import {
   applyBotMemoryChange,
   botMemoryFactKeys,
   botMemoryLineKey,
   parseBotMemoryFacts,
   type BotMemoryLine
-} from '../../../shared/bot-memory-lines'
-import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
+} from '#shared/bot-memory-lines'
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
 
-const position = z.object({
-  path: z.array(z.string()),
-  left: z.array(z.string()),
-  right: z.array(z.string()),
-  unique: z.array(z.string()),
-  repeated: z.boolean()
-})
-const located = z.object({
-  line: z.string(),
-  after: z.string().nullable(),
-  position: position.optional()
-})
-const side = z.object({ added: z.array(located), removed: z.array(located) })
-export const memoryEffects = z.object({
-  session: z.string(),
-  file: side,
-  record: side,
-  forget: z.boolean(),
-  confirmation: z.boolean()
-})
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+const position = lazyZodSchema(() =>
+  z.object({
+    path: z.array(z.string()),
+    left: z.array(z.string()),
+    right: z.array(z.string()),
+    unique: z.array(z.string()),
+    repeated: z.boolean()
+  })
+)
+const located = lazyZodSchema(() =>
+  z.object({
+    line: z.string(),
+    after: z.string().nullable(),
+    position: position.optional()
+  })
+)
+const side = lazyZodSchema(() => z.object({ added: z.array(located), removed: z.array(located) }))
+export const memoryEffects = lazyZodSchema(() =>
+  z.object({
+    session: z.string(),
+    file: side,
+    record: side,
+    forget: z.boolean(),
+    confirmation: z.boolean()
+  })
+)
 export type MemoryEffects = z.infer<typeof memoryEffects>
 export type Located = z.infer<typeof located>
 type Section = { path: string[]; start: number; rows: number[] }

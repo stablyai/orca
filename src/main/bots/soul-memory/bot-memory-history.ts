@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   type BotMemoryChange,
   botMemoryLineKey,
@@ -30,7 +31,9 @@ const FILE_SUFFIX = '.json'
 // A history file's staged write, as durableWriteTempPath (and before it writeFileAtomically) names it.
 const STAGED_FILE = /\.json\.\d+\.(\d+\.[0-9a-f]+|[0-9a-f-]{36})\.tmp$/
 
-const storedRow = BotMemoryHistoryRowSchema.extend({ effects: memoryEffects.optional() })
+const storedRow = lazyZodSchema(() =>
+  BotMemoryHistoryRowSchema.extend({ effects: memoryEffects.optional() })
+)
 type StoredRow = z.infer<typeof storedRow>
 
 export type BotMemoryHistoryIo = {

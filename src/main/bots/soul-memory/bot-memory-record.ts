@@ -129,6 +129,103 @@ function undoChange(before: string, after: string): BotMemoryChange {
   return { added: botMemoryChange(before, after).added, removed }
 }
 
+function updateTurnProtection(
+  owner: Recorded,
+  asked: Request,
+  made: BotMemoryChange,
+  fromRecord: BotMemoryChange,
+  next: string
+) {
+  for (const line of made.removed) {
+    const key = botMemoryLineKey(line)
+    if (key !== null) {
+      owner.confirmations.delete(key)
+    }
+    owner.preserved.delete(line.line)
+  }
+  if (asked.confirmation) {
+    for (const line of fromRecord.added) {
+      const key = botMemoryLineKey(line)
+      if (key !== null) {
+        owner.confirmations.set(key, line)
+      }
+    }
+  }
+  if (asked.undo && made.removed.length) {
+    const keys = new Set(made.removed.map(botMemoryLineKey))
+    for (const line of botMemoryChange('', next).added) {
+      if (keys.has(botMemoryLineKey(line))) {
+        owner.preserved.add(line.line)
+      }
+    }
+  }
+}
+
+function undoRequest(
+  rows: Awaited<ReturnType<BotMemoryHistory['list']>>,
+  id: string,
+  session: string,
+  file: string,
+  record: string | null,
+  readable?: boolean
+): Request {
+  const index = rows.findIndex((entry) => entry.id === id)
+  const row = rows[index]
+  if (!row?.undoable) {
+    throw new Error('This change can’t be undone.')
+  }
+  const subsequent = rows.slice(0, index).filter(({ by }) => by.kind !== 'kept')
+  const changedSince = (side: 'file' | 'record') =>
+    new Set(
+      subsequent.flatMap((entry) => {
+        const { added, removed } =
+          entry.effects && !entry.effects.forget ? entry.effects[side] : entry.change
+        return [...added, ...removed].map(botMemoryLineKey)
+      })
+    )
+  const laterFile = changedSince('file')
+  const laterRecord = changedSince('record')
+  const effects = row.effects
+  if (!effects && row.by.kind === 'undo') {
+    throw new Error('This older Undo does not identify the affected memory copies.')
+  }
+  // A confirmation only owns a file line if a later turn actually had to put it back.
+  const filled =
+    effects?.confirmation &&
+    rows
+      .slice(0, index)
+      .some(
+        (laterRow) =>
+          laterRow.by.kind === 'kept' &&
+          laterRow.change.added.some((line) =>
+            effects.record.added.some((original) => original.line === line.line)
+          )
+      )
+  const fileChange = filled ? effects.record : (effects?.file ?? row.change)
+  const recordChange = effects?.record ?? row.change
+  // After restart the baseline came from disk. A record-only addition has expired.
+  const expired =
+    effects &&
+    effects.session !== session &&
+    isEmptyBotMemoryChange(fileChange) &&
+    recordChange.added.length > 0
+  const restored = expired
+    ? (record ?? file)
+    : reverseSide(record ?? file, recordChange, laterRecord, !effects)
+  let next = reverseSide(file, fileChange, laterFile, !effects)
+  if (effects?.forget && readable) {
+    const originallyInFile = new Set(fileChange.removed.map(botMemoryLineKey))
+    const cancelled = effects.record.removed.filter(
+      (line) =>
+        !originallyInFile.has(botMemoryLineKey(line)) &&
+        !laterFile.has(botMemoryLineKey(line)) &&
+        !laterRecord.has(botMemoryLineKey(line))
+    )
+    next = restoreLines(next, cancelled)
+  }
+  return { ...NO_CHANGE, undo: { file: next, record: restored } }
+}
+
 export type BotMemoryRecord = ReturnType<typeof createBotMemoryRecord>
 
 export function createBotMemoryRecord(
@@ -250,29 +347,7 @@ export function createBotMemoryRecord(
                 confirmation: !!asked.confirmation
               }
               void history.append(botId, by, made, effects)
-              for (const line of made.removed) {
-                const key = botMemoryLineKey(line)
-                if (key !== null) {
-                  owner.confirmations.delete(key)
-                }
-                owner.preserved.delete(line.line)
-              }
-              if (asked.confirmation) {
-                for (const line of fromRecord.added) {
-                  const key = botMemoryLineKey(line)
-                  if (key !== null) {
-                    owner.confirmations.set(key, line)
-                  }
-                }
-              }
-              if (asked.undo && made.removed.length) {
-                const keys = new Set(made.removed.map(botMemoryLineKey))
-                for (const line of botMemoryChange('', next).added) {
-                  if (keys.has(botMemoryLineKey(line))) {
-                    owner.preserved.add(line.line)
-                  }
-                }
-              }
+              updateTurnProtection(owner, asked, made, fromRecord, next)
               // Both wordings, where the file's and the record's differ (a source tag dropped).
               const removed = [...fromFile.removed, ...fromRecord.removed]
               if (removed.length > 0) {
@@ -362,61 +437,7 @@ export function createBotMemoryRecord(
         async (file, record, readable) => {
           // Read on the bot's queue, so the changes queued ahead of this Undo count as later.
           const rows = await history.list(botId)
-          const index = rows.findIndex((entry) => entry.id === id)
-          const row = rows[index]
-          if (!row?.undoable) {
-            throw new Error('This change can’t be undone.')
-          }
-          const subsequent = rows.slice(0, index).filter(({ by }) => by.kind !== 'kept')
-          const changedSince = (side: 'file' | 'record') =>
-            new Set(
-              subsequent.flatMap((entry) => {
-                const { added, removed } =
-                  entry.effects && !entry.effects.forget ? entry.effects[side] : entry.change
-                return [...added, ...removed].map(botMemoryLineKey)
-              })
-            )
-          const laterFile = changedSince('file')
-          const laterRecord = changedSince('record')
-          const effects = row.effects
-          if (!effects && row.by.kind === 'undo') {
-            throw new Error('This older Undo does not identify the affected memory copies.')
-          }
-          // A confirmation only owns a file line if a later turn actually had to put it back.
-          const filled =
-            effects?.confirmation &&
-            rows
-              .slice(0, index)
-              .some(
-                (laterRow) =>
-                  laterRow.by.kind === 'kept' &&
-                  laterRow.change.added.some((line) =>
-                    effects.record.added.some((original) => original.line === line.line)
-                  )
-              )
-          const fileChange = filled ? effects.record : (effects?.file ?? row.change)
-          const recordChange = effects?.record ?? row.change
-          // After restart the baseline came from disk. A record-only addition has expired.
-          const expired =
-            effects &&
-            effects.session !== session &&
-            isEmptyBotMemoryChange(fileChange) &&
-            recordChange.added.length > 0
-          const restored = expired
-            ? (record ?? file)
-            : reverseSide(record ?? file, recordChange, laterRecord, !effects)
-          let next = reverseSide(file, fileChange, laterFile, !effects)
-          if (effects?.forget && readable) {
-            const originallyInFile = new Set(fileChange.removed.map(botMemoryLineKey))
-            const cancelled = effects.record.removed.filter(
-              (line) =>
-                !originallyInFile.has(botMemoryLineKey(line)) &&
-                !laterFile.has(botMemoryLineKey(line)) &&
-                !laterRecord.has(botMemoryLineKey(line))
-            )
-            next = restoreLines(next, cancelled)
-          }
-          return { ...NO_CHANGE, undo: { file: next, record: restored } }
+          return undoRequest(rows, id, session, file, record, readable)
         }
       )
       return !isEmptyBotMemoryChange(made)
