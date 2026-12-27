@@ -7,6 +7,9 @@ import {
 } from '../protocol/input-modes/terminal-mouse-encoding'
 import { buildTabStopRestoreSequence } from './terminal-tab-stop-restore'
 
+// SGR reset leaves OSC 8 active if the pane missed the link terminator.
+export const CLOSE_OSC_LINK = '\x1b]8;;\x1b\\'
+
 type SerializeCursorTerminal = {
   cols: number
   rows: number
@@ -215,7 +218,7 @@ function buildPendingWrapRestore(
   }
   // Insert mode would shift old cells into skipped blanks; an open OSC 8 link would claim unlinked cells.
   const insertMode = terminal.modes.insertMode
-  return `${insertMode ? '\x1b[4l' : ''}\x1b]8;;\x1b\\${repaint}${insertMode ? '\x1b[4h' : ''}`
+  return `${insertMode ? '\x1b[4l' : ''}${CLOSE_OSC_LINK}${repaint}${insertMode ? '\x1b[4h' : ''}`
 }
 
 function buildBlankEdgeRepaint(

@@ -166,11 +166,11 @@ export class QuestionReconciler {
   private noteTerminalTake(taker: string, ids: readonly string[], inTurn: boolean): void {
     this.changed(`party:${taker}`)
     const terminal = this.deps.reads.terminal(taker.slice('terminal:'.length))
-    if (!terminal?.takesInput || terminal.asking) {
+    if (!terminal?.takesInput && !terminal?.awaitsPerson) {
       return
     }
-    const { ptyId, paneKeys, working } = terminal
-    if (working) {
+    const { ptyId, paneKeys, working, awaitsPerson } = terminal
+    if (working || awaitsPerson) {
       this.terminalTakers.set(taker, { ptyId, paneKeys, awaitingTurn: new Set() })
       return
     }
