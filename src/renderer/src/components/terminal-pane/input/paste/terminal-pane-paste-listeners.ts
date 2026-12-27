@@ -20,6 +20,8 @@ import {
 import { clipboardEventCopiedFilePaths } from '@/components/native-chat/paste/native-chat-clipboard-payload'
 import { clipboardEventImageFile } from '../../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
+import { registerSequenceActionRunner } from '@/lib/keyboard/keybinding-sequence-state'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import {
   APP_MENU_SELECTION_ACTION_EVENT,
   type AppMenuSelectionAction
@@ -254,11 +256,31 @@ export function registerTerminalPanePasteListeners({
     }
   }
 
+  const unregisterSequence = registerSequenceActionRunner(`terminal-paste:${tabSurface.tabId}`, {
+    canRun: (actionId, { target }) =>
+      actionId === 'terminal.paste' &&
+      target instanceof HTMLElement &&
+      target.classList.contains('xterm-helper-textarea') &&
+      container.contains(target) &&
+      !isInsideNativeChatCover(target) &&
+      !isClipboardEventPasteRequired() &&
+      !isModalBackdropShown(),
+    run: (_, { target }) => {
+      const manager = managerRef.current
+      const pane = manager && synchronizeTerminalKeyboardPane(manager, target)
+      if (!pane) {
+        return false
+      }
+      pasteFromClipboard(pane, 'keyboard')
+      return true
+    }
+  })
   container.addEventListener('keydown', onKeyPaste, { capture: true })
   container.addEventListener('paste', onPaste, { capture: true })
   window.addEventListener(APP_MENU_PASTE_EVENT, onAppMenuPaste)
   window.addEventListener(APP_MENU_SELECTION_ACTION_EVENT, onAppMenuSelectionAction)
   return () => {
+    unregisterSequence()
     if (pasteSuppressionTimerId !== null) {
       window.clearTimeout(pasteSuppressionTimerId)
     }

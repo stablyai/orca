@@ -33,6 +33,11 @@ const REASON_COPY: Record<KeybindingReasonCode, () => string> = {
       'settings.shortcuts.validation.sequenceTooLong',
       'Key sequences can have at most 6 steps.'
     ),
+  sequenceUnsupported: () =>
+    translate(
+      'settings.shortcuts.validation.sequenceUnsupported',
+      'This action requires a single shortcut chord.'
+    ),
   selfPrefixConflict: () =>
     translate(
       'settings.shortcuts.validation.selfPrefixConflict',

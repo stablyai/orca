@@ -95,14 +95,14 @@ export function collectActiveKeybindingSequences(options: {
   const allDefinitions = extraDefinitions ? [...definitions, ...extraDefinitions] : definitions
   const entries: KeybindingSequenceEntry[] = []
   for (const definition of allDefinitions) {
-    if (isActionActive && !isActionActive(definition.id)) {
-      continue
-    }
     const bindings = getActiveKeybindingsInContext(definition, platform, overrides, matchOptions)
     for (const binding of bindings) {
       const chords = parseKeybindingSequence(binding)
       if (!chords || chords.length < 2) {
         continue
+      }
+      if (isActionActive && !isActionActive(definition.id)) {
+        break
       }
       entries.push({
         actionId: definition.id,
@@ -193,6 +193,7 @@ function buildPendingSnapshot(
 type PendingSequenceState = {
   prefixChords: string[]
   prefixIdentities: string[]
+  candidates: readonly KeybindingSequenceEntry[]
   firstChord: ParsedKeybinding
   context: KeybindingContext
 }
@@ -237,13 +238,20 @@ export class KeybindingSequenceMatcher {
         this.pending = null
         return { type: 'cancelled', passthroughToTerminal: false }
       }
-      const { prefixChords, prefixIdentities, firstChord, context: pendingContext } = this.pending
+      const {
+        prefixChords,
+        prefixIdentities,
+        candidates,
+        firstChord,
+        context: pendingContext
+      } = this.pending
       const stepIndex = prefixChords.length
       const matching = entries.filter(
         (entry) =>
-          entry.chords.length > stepIndex &&
-          prefixIdentities.every((identity, idx) => entry.identities[idx] === identity) &&
-          chordMatchesInput(entry.chords[stepIndex]!, input, platform)
+          candidates.some(
+            (candidate) =>
+              candidate.actionId === entry.actionId && candidate.binding === entry.binding
+          ) && chordMatchesInput(entry.chords[stepIndex]!, input, platform)
       )
 
       if (matching.length === 0) {
@@ -270,6 +278,7 @@ export class KeybindingSequenceMatcher {
       this.pending = {
         prefixChords: nextPrefixChords,
         prefixIdentities: nextPrefixIdentities,
+        candidates: matching,
         firstChord,
         context: pendingContext
       }
@@ -300,6 +309,7 @@ export class KeybindingSequenceMatcher {
     this.pending = {
       prefixChords: [firstCanonical],
       prefixIdentities: [firstIdentity],
+      candidates: matching,
       firstChord,
       context
     }

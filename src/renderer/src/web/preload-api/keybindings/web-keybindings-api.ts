@@ -98,6 +98,7 @@ export function getWebKeybindingPlatform(): KeybindingPlatform {
 export function readWebKeybindingDocument(): WebKeybindingDocument {
   const document = readJson(KEYBINDINGS_STORAGE_KEY, createEmptyWebKeybindingDocument())
   return {
+    ...document,
     version: 1,
     keybindings: isPlainRecord(document.keybindings)
       ? (document.keybindings as KeybindingOverrides)
@@ -124,10 +125,11 @@ function readConflictIgnoredActionIds(
   ]
 }
 
-export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
+export function getWebKeybindingSnapshot(
+  document = readWebKeybindingDocument()
+): KeybindingFileSnapshot {
   const platform = getWebKeybindingPlatform()
   const diagnostics: KeybindingFileDiagnostic[] = []
-  const document = readWebKeybindingDocument()
   const commonOverrides = normalizeStoredWebOverrides(
     document.keybindings,
     'keybindings',
@@ -179,7 +181,8 @@ export function writeWebKeybindingAction(
     throw new Error(`Unknown keybinding action "${String(actionId)}".`)
   }
   const platform = getWebKeybindingPlatform()
-  const currentSnapshot = getWebKeybindingSnapshot()
+  const document = readWebKeybindingDocument()
+  const currentSnapshot = getWebKeybindingSnapshot(document)
   const normalizedBindings =
     bindings === null
       ? getKeybindingResetBindings(actionId, platform, currentSnapshot.commonOverrides)
@@ -218,7 +221,7 @@ export function writeWebKeybindingAction(
     throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, platform))
   }
 
-  const activePlatform: KeybindingOverrides = { ...currentSnapshot.platformOverrides[platform] }
+  const activePlatform = { ...document.platforms[platform] }
   if (normalizedBindings === null) {
     delete activePlatform[actionId]
   } else {
@@ -226,15 +229,8 @@ export function writeWebKeybindingAction(
   }
 
   writeJson(KEYBINDINGS_STORAGE_KEY, {
-    version: 1,
-    keybindings: currentSnapshot.commonOverrides,
-    platforms: {
-      ...currentSnapshot.platformOverrides,
-      darwin: currentSnapshot.platformOverrides.darwin ?? {},
-      linux: currentSnapshot.platformOverrides.linux ?? {},
-      win32: currentSnapshot.platformOverrides.win32 ?? {},
-      [platform]: activePlatform
-    }
+    ...document,
+    platforms: { ...document.platforms, [platform]: activePlatform }
   } satisfies WebKeybindingDocument)
 
   const snapshot = getWebKeybindingSnapshot()

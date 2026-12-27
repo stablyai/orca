@@ -256,19 +256,20 @@ export function ShortcutRecorderButton({
     if (chords.length === 0 || !onCaptureSequence) {
       return
     }
-    const focusInsideContainer =
-      document.activeElement instanceof Node &&
-      containerRef.current?.contains(document.activeElement) === true
+    const focused = document.activeElement
+    const ownedFocus = focused && containerRef.current?.contains(focused)
     onClearError(actionId)
     const saved = await onCaptureSequence(actionId, chords.join(' '))
-    if (saved === false) {
-      // Keep the draft and restore focus to the recorder so Escape and follow-up keys keep working.
-      recordButtonRef.current?.focus()
-      return
+    if (saved !== false) {
+      setRecordedChords([])
     }
-    setRecordedChords([])
-    if (focusInsideContainer) {
-      recordButtonRef.current?.focus()
+    // Removing the focused Save button returns focus to the body.
+    if (
+      ownedFocus &&
+      (document.activeElement === focused ||
+        (!focused.isConnected && document.activeElement === document.body))
+    ) {
+      recordButtonRef.current?.focus({ preventScroll: true })
     }
   }
 

@@ -10,6 +10,7 @@ import {
 } from '@/lib/plugins/commands/plugin-command-keybindings'
 import { KeybindingSequenceMatcher } from '#shared/keybindings/sequence-matcher'
 import {
+  cancelPendingKeybindingSequence,
   registerSequenceActionRunner,
   setPendingKeybindingSequence
 } from '@/lib/keyboard/keybinding-sequence-state'
@@ -22,7 +23,7 @@ import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/ter
 import { selectedExplorerFolderIncludeGlob } from '@/components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getUnavailableKeybindingActionIds,
   maskUnavailableKeybindingOverrides
@@ -59,6 +60,24 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isAgentTerminalPreviewTarget } from '@/components/dashboard/terminal-preview/agent-terminal-preview-target'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+
+// Navigation from the CLI can replace the focused file without blurring the window.
+function watchSequenceOwner(): () => void {
+  return subscribeAppStoreKeys(
+    [
+      'activeWorkspaceKey',
+      'activeWorktreeId',
+      'activeView',
+      'activeTabType',
+      'activeTabId',
+      'activeBrowserTabId',
+      'activeFileId',
+      'floatingWorkspacePanelOpen',
+      'keybindings'
+    ],
+    cancelPendingKeybindingSequence
+  )
+}
 
 /** Register window listeners once; each key event reads the latest committed shortcut state through a ref. */
 export function useGlobalKeybindings(args: {
@@ -151,6 +170,7 @@ export function useGlobalKeybindings(args: {
       shortcutPlatform,
       readShortcutState
     })
+    const stopWatchingSequenceOwner = watchSequenceOwner()
 
     const dispatchShortcutInput = (input: ShortcutDispatchInput): void => {
       const state = readShortcutState()
@@ -340,6 +360,7 @@ export function useGlobalKeybindings(args: {
     addAppKeyListener('keyup', doubleTapReader.readKeyUp)
     window.addEventListener('blur', onBlur)
     return () => {
+      stopWatchingSequenceOwner()
       unregisterAppCommandDispatcher()
       unregisterGlobalSequenceRunner()
       if (sequenceMatcher.reset()) {

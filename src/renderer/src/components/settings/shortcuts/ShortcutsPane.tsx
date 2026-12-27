@@ -66,6 +66,7 @@ export function ShortcutsPane(): React.JSX.Element {
   )
   const [recordingActionId, setRecordingActionId] = useState<KeybindingActionId | null>(null)
   const [recordingBindingIndex, setRecordingBindingIndex] = useState<number | null>(null)
+  const recordingSession = useRef(0)
   const [disableMemory, setDisableMemory] = useState<Partial<Record<KeybindingActionId, string[]>>>(
     {}
   )
@@ -119,20 +120,14 @@ export function ShortcutsPane(): React.JSX.Element {
 
   const captureBinding = async (
     actionId: KeybindingActionId,
-    input: KeybindingInput
-  ): Promise<void> => {
-    if (await captureBindingAt(actionId, input, recordingBindingIndex)) {
-      setRecordingActionId(null)
-      setRecordingBindingIndex(null)
-    }
-  }
-
-  const captureSequence = async (
-    actionId: KeybindingActionId,
-    bindingString: string
+    input: KeybindingInput | string
   ): Promise<boolean> => {
-    const saved = await captureBindingStringAt(actionId, bindingString, recordingBindingIndex)
-    if (saved) {
+    const session = recordingSession.current
+    const saved =
+      typeof input === 'string'
+        ? await captureBindingStringAt(actionId, input, recordingBindingIndex)
+        : await captureBindingAt(actionId, input, recordingBindingIndex)
+    if (saved && session === recordingSession.current) {
       setRecordingActionId(null)
       setRecordingBindingIndex(null)
     }
@@ -253,12 +248,14 @@ export function ShortcutsPane(): React.JSX.Element {
             recordingActionId={recordingActionId}
             recordingBindingIndex={recordingBindingIndex}
             onStartRecordingAt={(actionId, index) => {
+              recordingSession.current++
               setRecordingActionId(actionId)
               setRecordingBindingIndex(index)
               // Click-away keeps a row's error; drop every stale one once any new recording starts.
               setErrors({})
             }}
             onAppendBinding={(actionId) => {
+              recordingSession.current++
               const current = effectiveBindingsForAction(actionId)
               setRecordingActionId(actionId)
               setRecordingBindingIndex(current.length)
@@ -269,9 +266,7 @@ export function ShortcutsPane(): React.JSX.Element {
               setRecordingBindingIndex(null)
             }}
             onCapture={(actionId, input) => void captureBinding(actionId, input)}
-            onCaptureSequence={(actionId, bindingString) =>
-              captureSequence(actionId, bindingString)
-            }
+            onCaptureSequence={captureBinding}
             onReportError={reportError}
             onClearError={clearError}
             onRemoveBindingAt={(actionId, index) => {

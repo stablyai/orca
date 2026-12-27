@@ -3,8 +3,7 @@ import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   cancelPendingKeybindingSequence,
-  getPendingKeybindingSequenceContext,
-  runSequenceAction,
+  runPendingSequenceHint,
   usePendingKeybindingSequence
 } from '@/lib/keyboard/keybinding-sequence-state'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
@@ -70,11 +69,7 @@ export function KeybindingSequenceHint(): React.JSX.Element | null {
               key={`${hint.chord}-${hint.actionId}`}
               type="button"
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                const actionContext = getPendingKeybindingSequenceContext()
-                cancelPendingKeybindingSequence()
-                runSequenceAction(hint.actionId, actionContext)
-              }}
+              onClick={(event) => runPendingSequenceHint(pending, hint.actionId, event.nativeEvent)}
               className="flex min-w-0 items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="truncate text-foreground">{hint.title}</span>

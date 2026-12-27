@@ -10,6 +10,7 @@ export const KEYBINDING_REASON_COPY = {
   modifierOnly: 'Press a key, not only a modifier.',
   sequenceEscapeReserved: 'Escape cancels a key sequence and cannot be used as a follow-up key.',
   sequenceTooLong: 'Key sequences can have at most 6 steps.',
+  sequenceUnsupported: 'This action requires a single shortcut chord.',
   selfPrefixConflict:
     'A shortcut cannot also be the prefix of another sequence for the same action.',
   invalidBindingValue: 'Use a string, string array, null, or false.',

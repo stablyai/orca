@@ -1,4 +1,12 @@
-import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
+import {
+  shortcutProducesText,
+  textInputOwnsComposition
+} from '#shared/keybindings/text-input-shortcut-policy'
+import { KEYBINDING_DEFINITIONS } from '#shared/keybindings/definitions'
+import {
+  collectActiveKeybindingSequences,
+  KeybindingSequenceMatcher
+} from '#shared/keybindings/sequence-matcher'
 import { isAgentInjectingInput } from '../../../cdp/input/agent-input-injection'
 import {
   isRecentTabSwitcherCommitRelease,
@@ -21,6 +29,54 @@ import {
   type IsMobileEmulatorEnabled,
   type ShouldForwardDictationShortcut
 } from './browser-guest-shortcut-dispatch'
+
+const closeDefinitions = KEYBINDING_DEFINITIONS.filter(({ id }) => id === 'tab.close')
+
+function handleGuestCloseSequence(
+  matcher: KeybindingSequenceMatcher,
+  ctx: GuestShortcutForwardContext,
+  event: Electron.Event,
+  input: Electron.Input,
+  keybindings: KeybindingOverrides | undefined
+): boolean {
+  if (
+    input.type !== 'keyDown' ||
+    (!matcher.isPending() && !keybindings?.['tab.close']?.some((binding) => binding.includes(' ')))
+  ) {
+    return false
+  }
+  if (textInputOwnsComposition(input) || shortcutProducesText(input, process.platform)) {
+    matcher.reset()
+    return true
+  }
+  if (input.isAutoRepeat) {
+    if (!matcher.isPending()) {
+      return false
+    }
+    event.preventDefault()
+    return true
+  }
+  const entries = collectActiveKeybindingSequences({
+    platform: process.platform,
+    overrides: keybindings,
+    definitions: closeDefinitions
+  })
+  const result = matcher.step(input, entries, process.platform, 'browser')
+  if (result.type === 'pass') {
+    return false
+  }
+  event.preventDefault()
+  if (result.type === 'matched') {
+    const renderer = ctx.resolveRenderer(ctx.browserTabId)
+    if (ctx.browserPage === false) {
+      renderer?.send('ui:closeActiveTab')
+    } else {
+      // Guest focus may leave active-tab state stale in splits.
+      renderer?.send('ui:closeActiveTab', { sourceId: ctx.browserTabId })
+    }
+  }
+  return true
+}
 
 // Focused guest key events do not reach renderer shortcut handlers.
 export function setupGuestShortcutForwarding(args: {
@@ -58,7 +114,18 @@ export function setupGuestShortcutForwarding(args: {
     getFloatingWorkspaceShortcutsActive?.() === true
   let ctrlTabSwitching = false
   const doubleTapDetector = new ModifierDoubleTapDetector()
-  const resetDoubleTapDetector = (): void => doubleTapDetector.reset()
+  const closeSequence = new KeybindingSequenceMatcher()
+  let pendingPageId: string | null = null
+  const resetGestures = (): void => {
+    doubleTapDetector.reset()
+    closeSequence.reset()
+    pendingPageId = null
+  }
+  const onMouse = (_event: Electron.Event, input: Electron.MouseInputEvent): void => {
+    if (input.type === 'mouseDown') {
+      resetGestures()
+    }
+  }
 
   const makeForwardContext = (browserTabId: string): GuestShortcutForwardContext => ({
     browserTabId,
@@ -96,7 +163,7 @@ export function setupGuestShortcutForwarding(args: {
 
   const handler = (event: Electron.Event, input: Electron.Input): void => {
     if (event.defaultPrevented) {
-      doubleTapDetector.reset()
+      resetGestures()
       return
     }
     // Agent-injected keys must not trigger Orca actions (#20595).
@@ -104,11 +171,19 @@ export function setupGuestShortcutForwarding(args: {
       return
     }
     const forwardContext = currentContext()
+    if (pendingPageId !== null && pendingPageId !== forwardContext?.browserTabId) {
+      resetGestures()
+    }
     if (!forwardContext) {
       return
     }
     const { browserTabId } = forwardContext
     const keybindings = getKeybindings?.()
+    if (handleGuestCloseSequence(closeSequence, forwardContext, event, input, keybindings)) {
+      doubleTapDetector.reset()
+      pendingPageId = closeSequence.isPending() ? browserTabId : null
+      return
+    }
     if (
       input.type === 'keyDown' &&
       matchesRecentTabSwitcherChord(input, process.platform, keybindings)
@@ -192,12 +267,14 @@ export function setupGuestShortcutForwarding(args: {
 
   guest.on('before-input-event', handler)
   guest.on('zoom-changed', zoomCommandHandler)
-  guest.on('blur', resetDoubleTapDetector)
+  guest.on('blur', resetGestures)
+  guest.on('before-mouse-event', onMouse)
   return () => {
     try {
       guest.off('before-input-event', handler)
       guest.off('zoom-changed', zoomCommandHandler)
-      guest.off('blur', resetDoubleTapDetector)
+      guest.off('blur', resetGestures)
+      guest.off('before-mouse-event', onMouse)
     } catch {
       // The guest may already be destroyed.
     }

@@ -1,7 +1,12 @@
+import { WINDOW_SEQUENCE_ACTION_IDS } from '#shared/keybindings/sequence-actions'
 import {
   collectActiveKeybindingSequences,
   type KeybindingSequenceMatcher
 } from '#shared/keybindings/sequence-matcher'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { pluginCommandKeybindingActionId } from '#shared/plugins/contributions/plugin-command-actions'
+import { isWorkspaceScopedPluginContext } from '#shared/plugins/contributions/plugin-command-contribution'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   shortcutProducesText,
   textInputOwnsComposition
@@ -19,6 +24,8 @@ import {
   type ShortcutDispatchInput
 } from '@/lib/app-commands/app-command-input'
 import {
+  cancelPendingKeybindingSequence,
+  getPendingKeybindingSequenceContext,
   hasSequenceActionRunner,
   runSequenceAction,
   setPendingKeybindingSequence,
@@ -28,6 +35,7 @@ import {
 import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { runPluginCommandFromKeybinding } from '@/lib/plugins/commands/plugin-command-execution'
+import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import {
   buildPluginCommandKeybindingDefinitions,
   globalShortcutTargetYields
@@ -56,28 +64,6 @@ import {
   toggleAgentDashboardFromWindowShortcut,
   toggleQuickCommandsMenuFromShortcut
 } from './workspace-shortcut-ipc-bridge'
-
-const WINDOW_SEQUENCE_ACTION_IDS = new Set<KeybindingActionId>([
-  'app.settings',
-  'app.forceReload',
-  'worktree.palette',
-  'floatingTerminal.toggle',
-  'sidebar.left.toggle',
-  'sidebar.right.toggle',
-  'worktree.quickOpen',
-  'tab.openQuickCommandsMenu',
-  'workspace.create',
-  'workspace.openBoard',
-  'view.tasks',
-  'dashboard.toggle',
-  'tab.previousRecent',
-  'worktree.history.back',
-  'worktree.history.forward',
-  'voice.dictation',
-  'zoom.in',
-  'zoom.out',
-  'zoom.reset'
-])
 
 const EDITOR_SEQUENCE_ACTION_IDS = new Set<KeybindingActionId>([
   'editor.save',
@@ -138,7 +124,7 @@ export function sequenceActionTargetYields(args: {
     return textFieldClaimsActionKey(input, actionId)
   }
   if (isFloatingWorkspaceTerminalInputTarget(input.target)) {
-    return !FLOATING_TERMINAL_SEQUENCE_ACTION_IDS.has(actionId)
+    return !actionId.startsWith('terminal.') && !FLOATING_TERMINAL_SEQUENCE_ACTION_IDS.has(actionId)
   }
   return globalShortcutTargetYields(
     input,
@@ -305,6 +291,16 @@ function runWindowSequenceAction(
 export function createGlobalSequenceActionRunner(
   readShortcutState: () => AppShortcutState
 ): SequenceActionRegistration {
+  const findPlugin = (state: AppShortcutState, actionId: KeybindingActionId) =>
+    state.pluginCommands.find(
+      (command) =>
+        pluginCommandKeybindingActionId(command.pluginKey, command.id) === actionId &&
+        (state.activeWorktreeId || !isWorkspaceScopedPluginContext(command.context)) &&
+        !isPluginCommandInactiveFloatingWorkspaceAlias(
+          command,
+          state.floatingWorkspaceShortcutsActive
+        )
+    )
   const canRun = (actionId: KeybindingActionId): boolean => {
     const state = readShortcutState()
     if (
@@ -315,25 +311,20 @@ export function createGlobalSequenceActionRunner(
     ) {
       return false
     }
-    if (state.pluginCommands.some((command) => `plugin:${command.id}` === actionId)) {
-      return true
+    if (actionId.startsWith('plugin:')) {
+      return Boolean(findPlugin(state, actionId))
     }
     if (actionId === 'tab.previousRecent') {
       return !isModalBackdropShown()
     }
-    if (WINDOW_SEQUENCE_ACTION_IDS.has(actionId)) {
-      return true
-    }
-    return createAppCommandHandlers(state, undefined, 'app').has(actionId)
+    return WINDOW_SEQUENCE_ACTION_IDS.has(actionId)
   }
 
   return {
     canRun,
     run: (actionId, context) => {
       const state = readShortcutState()
-      const pluginMatch = state.pluginCommands.find(
-        (command) => `plugin:${command.id}` === actionId
-      )
+      const pluginMatch = findPlugin(state, actionId)
       if (pluginMatch) {
         runPluginCommandFromKeybinding(pluginMatch)
         return true
@@ -354,6 +345,15 @@ export function createGlobalSequenceKeyDownHandler(args: {
 }): (event: KeyboardEvent) => void {
   const { sequenceMatcher, shortcutPlatform, readShortcutState } = args
   return (event: KeyboardEvent): void => {
+    const wasPending = sequenceMatcher.isPending()
+    const pendingContext = getPendingKeybindingSequenceContext()
+    if (
+      wasPending &&
+      (event.target !== pendingContext.target || pendingContext.isCurrent?.() === false)
+    ) {
+      cancelPendingKeybindingSequence()
+      return
+    }
     if (event.defaultPrevented || event.isComposing || event.key === 'Process') {
       return
     }
@@ -375,11 +375,12 @@ export function createGlobalSequenceKeyDownHandler(args: {
     const context = getKeybindingContext(event.target)
     const dispatchInput = shortcutDispatchInputFromKeyDown(event)
     const matchOptions = { context, terminalShortcutPolicy: state.terminalShortcutPolicy }
-    const actionContext: SequenceActionContext = {
-      target: event.target,
-      floatingWorkspaceFocused: isFloatingWorkspaceKeyTarget(event.target)
-    }
-    const wasPending = sequenceMatcher.isPending()
+    const actionContext: SequenceActionContext = wasPending
+      ? pendingContext
+      : {
+          target: event.target,
+          floatingWorkspaceFocused: isFloatingWorkspaceKeyTarget(event.target)
+        }
     const pluginDefinitions = buildPluginCommandKeybindingDefinitions(state.pluginCommands)
     const entries = collectActiveKeybindingSequences({
       platform: shortcutPlatform,
@@ -420,6 +421,22 @@ export function createGlobalSequenceKeyDownHandler(args: {
     if (stepResult.type === 'pending') {
       event.preventDefault()
       event.stopImmediatePropagation()
+      if (!wasPending) {
+        const worktreeId = actionContext.floatingWorkspaceFocused
+          ? FLOATING_TERMINAL_WORKTREE_ID
+          : state.activeWorktreeId
+        const readTab = () => (worktreeId ? useAppStore.getState().getActiveTab(worktreeId) : null)
+        const initialTab = readTab()
+        const target = event.target
+        actionContext.isCurrent = () => {
+          const tab = readTab()
+          return (
+            tab?.id === initialTab?.id &&
+            tab?.entityId === initialTab?.entityId &&
+            (!(target instanceof Element) || target === document.activeElement)
+          )
+        }
+      }
       setPendingKeybindingSequence(
         stepResult.snapshot,
         () => {
@@ -431,7 +448,16 @@ export function createGlobalSequenceKeyDownHandler(args: {
     }
     if (stepResult.type === 'cancelled') {
       setPendingKeybindingSequence(null)
-      if (!stepResult.passthroughToTerminal) {
+      const paste =
+        context === 'terminal' &&
+        keybindingMatchesAction(
+          'terminal.paste',
+          dispatchInput,
+          shortcutPlatform,
+          state.keybindings,
+          matchOptions
+        )
+      if (!stepResult.passthroughToTerminal && !paste) {
         event.preventDefault()
         event.stopImmediatePropagation()
       }
@@ -440,6 +466,6 @@ export function createGlobalSequenceKeyDownHandler(args: {
     event.preventDefault()
     event.stopImmediatePropagation()
     setPendingKeybindingSequence(null)
-    runSequenceAction(stepResult.actionId, actionContext)
+    runSequenceAction(stepResult.actionId, actionContext, event)
   }
 }

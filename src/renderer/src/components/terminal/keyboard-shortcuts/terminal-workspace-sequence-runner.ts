@@ -1,3 +1,4 @@
+import { WORKSPACE_TAB_SEQUENCE_ACTIONS } from '#shared/keybindings/sequence-actions'
 import type { KeybindingActionId } from '#shared/keybindings/types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { floatingTerminalCreateActions } from '@/components/floating-terminal/workspace/use-floating-terminal-create-actions'
@@ -10,6 +11,8 @@ import type {
   SequenceActionRegistration
 } from '@/lib/keyboard/keybinding-sequence-state'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { selectEmptyFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
+import { isAgentTerminalPreviewTarget } from '@/components/dashboard/terminal-preview/agent-terminal-preview-target'
 import {
   ensureClientCreationActionAllowed,
   showClientCreationActionError
@@ -24,28 +27,6 @@ import { fileHasGitBaseline } from '@/components/editor/view-mode/changes-mode-g
 import { retirePendingEditorFocusRequest } from '@/components/editor/commands/pending-editor-focus-request'
 import { reopenClosedWorkspaceTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
 import type { TerminalActivationController } from '../tab-lifecycle/use-terminal-activation-actions'
-
-const WORKSPACE_TAB_SEQUENCE_ACTIONS = new Set<KeybindingActionId>([
-  'tab.newTerminal',
-  'tab.newBrowser',
-  'tab.newBrowserSplitRight',
-  'tab.newSimulator',
-  'tab.newMarkdown',
-  'tab.reopenClosed',
-  'tab.close',
-  'tab.closeAll',
-  'tab.nextSameType',
-  'tab.previousSameType',
-  'tab.nextAllTypes',
-  'tab.previousAllTypes',
-  'tab.nextTerminal',
-  'tab.previousTerminal',
-  'tab.moveRight',
-  'tab.moveLeft',
-  'editor.save',
-  'editor.toggleWordWrap',
-  'editor.toggleChangesView'
-])
 
 const FLOATING_UNSUPPORTED_TAB_ACTIONS = new Set<KeybindingActionId>([
   'tab.newBrowserSplitRight',
@@ -243,6 +224,21 @@ export function createWorkspaceTabSequenceRunner(args: {
       return false
     }
     const { floatingWorkspaceFocused } = context
+    if (actionId === 'tab.close') {
+      if (isAgentTerminalPreviewTarget(context.target)) {
+        return false
+      }
+      if (selectEmptyFloatingWorkspacePanelVisible(useAppStore.getState())) {
+        return true
+      }
+      // Only the focused xterm can close its active split. Never fall back to closing its tab.
+      if (
+        context.target instanceof Element &&
+        context.target.closest('.xterm, .xterm-helper-textarea')
+      ) {
+        return false
+      }
+    }
     if (!floatingWorkspaceFocused && !isWorkspaceVisible(context)) {
       return false
     }
@@ -265,6 +261,12 @@ export function createWorkspaceTabSequenceRunner(args: {
         return false
       }
       const { floatingWorkspaceFocused } = context
+      if (
+        actionId === 'tab.close' &&
+        selectEmptyFloatingWorkspacePanelVisible(useAppStore.getState())
+      ) {
+        return dispatchWorkspaceTabCommand({ type: 'close' })
+      }
       if (isEditorSequenceAction(actionId)) {
         return runWorkspaceEditorSequenceAction(actionId, floatingWorkspaceFocused)
       }

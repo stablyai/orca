@@ -7,6 +7,10 @@ it('accepts literal + and , keys in bindings, lists and arrays', () => {
   expect(
     normalizeKeybindingArrayWithOptions(['Ctrl+,', 'Mod++, Mod+ ,, Ctrl+Shift+,', 'Mod+K'])
   ).toEqual(['Ctrl+Comma', 'Mod+Plus', 'Mod+Comma', 'Ctrl+Shift+Comma', 'Mod+K'])
+  expect(normalizeKeybindingArrayWithOptions(['Ctrl+, H, Ctrl+K Ctrl+, N'])).toEqual([
+    'Ctrl+Comma H',
+    'Ctrl+K Ctrl+Comma N'
+  ])
 })
 
 it('keeps lenient typos like Mod++K loading and rejects ambiguous trailing commas', () => {

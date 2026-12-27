@@ -45,6 +45,12 @@ describe('multi-key keybinding sequence parsing and normalization', () => {
       errorCode: 'selfPrefixConflict'
     })
     expect(
+      normalizeKeybindingArrayForAction('terminal.switchInputSource', ['Ctrl+X H'])
+    ).toMatchObject({
+      ok: false,
+      errorCode: 'sequenceUnsupported'
+    })
+    expect(
       normalizeKeybindingArrayForAction(
         'sidebar.sleepingWorkspaces.toggle',
         ['Mod+X', 'Ctrl+X H'],
@@ -144,6 +150,27 @@ describe('KeybindingSequenceMatcher state machine', () => {
     'workspace.rename': ['Ctrl+X W R'],
     'sidebar.left.toggle': ['Ctrl+X H']
   }
+
+  it('does not admit rejected siblings or replacement bindings into a pending shortcut', () => {
+    const matcher = new KeybindingSequenceMatcher()
+    const initial = collectActiveKeybindingSequences({
+      platform: 'linux',
+      overrides: { 'editor.save': ['Ctrl+F12 S'] }
+    })
+    const changed = collectActiveKeybindingSequences({
+      platform: 'linux',
+      overrides: {
+        'editor.save': ['Ctrl+F12 R'],
+        'sidebar.sleepingWorkspaces.toggle': ['Ctrl+F12 H']
+      }
+    })
+    for (const key of ['h', 'r', 's']) {
+      expect(matcher.step({ key: 'F12', control: true }, initial, 'linux', 'app').type).toBe(
+        'pending'
+      )
+      expect(matcher.step({ key }, changed, 'linux', 'app').type).toBe('cancelled')
+    }
+  })
 
   it('tracks multi-step sequences, produces which-key hints, and ignores bare modifiers', () => {
     const matcher = new KeybindingSequenceMatcher()

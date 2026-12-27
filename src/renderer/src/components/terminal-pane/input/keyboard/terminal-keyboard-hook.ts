@@ -5,6 +5,7 @@ import { createTerminalKeyboardRuntime } from './terminal-keyboard-runtime'
 import { createTerminalKeyboardEventHandlers } from './terminal-keyboard-event-handlers'
 import { prefetchLayoutCharacters } from '@/lib/keyboard-layout/layout-base-character'
 import { useAppStore } from '@/store/index'
+import { registerSequenceActionRunner } from '@/lib/keyboard/keybinding-sequence-state'
 
 /**
  * Installs terminal-pane shortcuts on the tab keyboard scope.
@@ -126,6 +127,10 @@ export function useTerminalKeyboardShortcuts({
       onNativeOnlyBeforeInput,
       onNativeOnlyBlur
     } = eventHandlers
+    const unregisterSequences = registerSequenceActionRunner(
+      `terminal:${tabId}`,
+      eventHandlers.sequenceRunner
+    )
 
     window.addEventListener('keydown', onModifierDown, { capture: true })
     window.addEventListener('keyup', onKeyUp, { capture: true })
@@ -135,6 +140,7 @@ export function useTerminalKeyboardShortcuts({
     window.addEventListener('beforeinput', onNativeOnlyBeforeInput, { capture: true })
     window.addEventListener('blur', onNativeOnlyBlur)
     return () => {
+      unregisterSequences()
       optionKittyReleases.clear()
       modifiedEnterChordOwner.clear()
       deferredNewlineSender.clearRedispatchedEnters()

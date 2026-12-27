@@ -5,11 +5,16 @@ import type { KeybindingActionId } from '#shared/keybindings/types'
 export type SequenceActionContext = {
   target: EventTarget | null
   floatingWorkspaceFocused: boolean
+  isCurrent?: () => boolean
 }
 
 export type SequenceActionRegistration = {
   canRun: (actionId: KeybindingActionId, context: SequenceActionContext) => boolean
-  run: (actionId: KeybindingActionId, context: SequenceActionContext) => boolean
+  run: (
+    actionId: KeybindingActionId,
+    context: SequenceActionContext,
+    event: KeyboardEvent | MouseEvent
+  ) => boolean
 }
 
 const DEFAULT_ACTION_CONTEXT: SequenceActionContext = {
@@ -63,6 +68,21 @@ export function getPendingKeybindingSequenceContext(): SequenceActionContext {
   return pendingContext
 }
 
+export function runPendingSequenceHint(
+  snapshot: KeybindingSequencePendingSnapshot,
+  actionId: KeybindingActionId,
+  event: MouseEvent
+): void {
+  if (snapshot !== pendingSnapshot) {
+    return
+  }
+  const context = pendingContext
+  cancelPendingKeybindingSequence()
+  if (context.isCurrent?.() !== false) {
+    runSequenceAction(actionId, context, event)
+  }
+}
+
 export function cancelPendingKeybindingSequence(): void {
   if (!pendingSnapshot) {
     return
@@ -98,10 +118,11 @@ export function hasSequenceActionRunner(
 
 export function runSequenceAction(
   actionId: KeybindingActionId,
-  context: SequenceActionContext = pendingContext
+  context: SequenceActionContext,
+  event: KeyboardEvent | MouseEvent
 ): boolean {
   for (const registration of actionRegistrations.values()) {
-    if (registration.canRun(actionId, context) && registration.run(actionId, context)) {
+    if (registration.canRun(actionId, context) && registration.run(actionId, context, event)) {
       return true
     }
   }

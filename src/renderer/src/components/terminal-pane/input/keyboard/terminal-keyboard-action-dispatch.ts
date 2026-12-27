@@ -42,7 +42,7 @@ type ActionDispatchContext = {
 /** Dispatches matched shortcuts while preserving repeat and companion-key ownership. */
 export function dispatchTerminalShortcutAction(
   action: TerminalShortcutAction,
-  event: KeyboardEvent,
+  event: KeyboardEvent | MouseEvent,
   manager: PaneManager,
   context: ActionDispatchContext
 ): void {
@@ -66,17 +66,22 @@ export function dispatchTerminalShortcutAction(
     paneTransportsRef,
     paneCwdRef,
     managerRef,
-    getKeyboardSplitTelemetrySource,
-    armNativeOnlyShortcut
+    getKeyboardSplitTelemetrySource
   } = context
+  const repeat = 'repeat' in event && event.repeat
+  const armNativeOnlyShortcut = (): void => {
+    if ('repeat' in event) {
+      context.armNativeOnlyShortcut(event)
+    }
+  }
 
   if (action.type === 'selectAll') {
     const pane = manager.getActivePane() ?? manager.getPanes()[0]
     if (!pane) {
       return
     }
-    if (!event.repeat) {
-      armNativeOnlyShortcut(event)
+    if (!repeat) {
+      armNativeOnlyShortcut()
       pane.terminal.selectAll()
     }
     event.preventDefault()
@@ -90,8 +95,8 @@ export function dispatchTerminalShortcutAction(
     }
     event.preventDefault()
     event.stopImmediatePropagation()
-    if (!event.repeat) {
-      armNativeOnlyShortcut(event)
+    if (!repeat) {
+      armNativeOnlyShortcut()
       void copyTerminalSelectionFromUserInput(pane.terminal, 'keyboard').catch(() => {})
     }
     return
@@ -100,13 +105,13 @@ export function dispatchTerminalShortcutAction(
     // Consume held repeats too so a user-chosen chord never leaks into the agent's input.
     event.preventDefault()
     event.stopImmediatePropagation()
-    if (!event.repeat) {
-      armNativeOnlyShortcut(event)
+    if (!repeat) {
+      armNativeOnlyShortcut()
       void copyTerminalPaneAgentSessionId(manager.getActivePane() ?? manager.getPanes()[0], tabId)
     }
     return
   }
-  if (event.repeat) {
+  if (repeat) {
     return
   }
   if (action.type === 'toggleSearch') {

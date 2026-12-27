@@ -1,8 +1,29 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
+import { readKeybindingFile, writeKeybindingOverride } from './keybinding-file'
 import { KeybindingService } from './keybinding-service'
+
+it('preserves raw legacy shortcuts valid on another platform when saving a Linux override', () => {
+  const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+  onTestFinished(() => rmSync(homePath, { recursive: true, force: true }))
+  const path = join(homePath, 'keybindings.json')
+  const action = 'sidebar.sleepingWorkspaces.toggle'
+  writeFileSync(
+    path,
+    JSON.stringify({
+      [action]: ['mod+x', 'Ctrl+X H'],
+      platforms: { linux: { [action]: [] } }
+    })
+  )
+
+  const linux = writeKeybindingOverride(path, 'linux', 'tab.newTerminal', ['Mod+Alt+A'])
+  expect(linux.commonOverrides[action]).toBeUndefined()
+  expect(linux.overrides[action]).toEqual([])
+  expect(JSON.parse(readFileSync(path, 'utf8')).keybindings[action]).toEqual(['mod+x', 'Ctrl+X H'])
+  expect(readKeybindingFile(path, 'darwin').commonOverrides[action]).toEqual(['Mod+X', 'Ctrl+X H'])
+})
 
 it('keeps a saved chord that a built-in default claims later, and the default loses only that chord', () => {
   const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))

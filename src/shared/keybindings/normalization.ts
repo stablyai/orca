@@ -16,6 +16,7 @@ import {
 } from './parser'
 import { keybindingSequenceConflictIdentities } from './matching-key'
 import { keybindingValidationFailure } from './keybinding-diagnostic-copy'
+import { supportsKeybindingSequence } from './sequence-actions'
 
 export const MAX_KEYBINDING_SEQUENCE_LENGTH = 6
 
@@ -130,18 +131,18 @@ export function isDoubleTapBinding(binding: string): boolean {
   return Boolean(parseKeybinding(binding)?.doubleTapModifier)
 }
 
-// `,` is both the list separator and the Comma key: `Mod+,` splits into `Mod+` and a blank piece, so rejoin them.
+// A comma after a modifier completes the chord, even when more steps follow.
 function splitKeybindingList(input: string): string[] {
   const pieces: string[] = []
   for (const piece of input.split(',')) {
     const previous = pieces.at(-1)
     if (
       previous !== undefined &&
-      piece.trim() === '' &&
       previous.trimEnd().endsWith('+') &&
-      !endsWithPlusKey(previous)
+      !endsWithPlusKey(previous) &&
+      (piece.trim() === '' || (/^\s/.test(piece) && !parseKeybindingSequence(previous)))
     ) {
-      pieces[pieces.length - 1] = `${previous},`
+      pieces[pieces.length - 1] = `${previous},${piece}`
       continue
     }
     pieces.push(piece)
@@ -214,12 +215,17 @@ export function canonicalizeDigitIndexBinding(binding: string): KeybindingValida
   return { ok: true, value: canonicalizeParsedKeybinding({ ...parsed, key: '1' }) }
 }
 
-export function finalizeDigitIndexBindings(
+function finalizeActionBindings(
   actionId: KeybindingActionId,
   result: KeybindingValidationResult | string[]
 ): KeybindingValidationResult | string[] {
-  if (!isDigitIndexActionId(actionId) || !Array.isArray(result)) {
+  if (!Array.isArray(result)) {
     return result
+  }
+  if (!isDigitIndexActionId(actionId)) {
+    return !supportsKeybindingSequence(actionId) && result.some((binding) => binding.includes(' '))
+      ? keybindingValidationFailure('sequenceUnsupported')
+      : result
   }
   const canonical: string[] = []
   for (const binding of result) {
@@ -239,7 +245,7 @@ export function normalizeKeybindingListForAction(
   input: string,
   platform?: NodeJS.Platform
 ): KeybindingValidationResult | string[] {
-  return finalizeDigitIndexBindings(
+  return finalizeActionBindings(
     actionId,
     normalizeKeybindingListWithOptions(input, { ...normalizeOptionsForAction(actionId), platform })
   )
@@ -250,7 +256,7 @@ export function normalizeKeybindingArrayForAction(
   input: readonly string[],
   platform?: NodeJS.Platform
 ): KeybindingValidationResult | string[] {
-  return finalizeDigitIndexBindings(
+  return finalizeActionBindings(
     actionId,
     normalizeKeybindingArrayWithOptions(input, { ...normalizeOptionsForAction(actionId), platform })
   )

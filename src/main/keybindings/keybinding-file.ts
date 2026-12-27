@@ -170,7 +170,6 @@ export function migrateLegacyKeybindings(
   writeActivePlatformSection(
     path,
     platform,
-    current.commonOverrides,
     (activePlatform) => {
       Object.assign(activePlatform, legacyOverrides)
     },
@@ -184,7 +183,6 @@ export function migrateLegacyKeybindings(
 function writeActivePlatformSection(
   path: string,
   platform: NodeJS.Platform,
-  fallbackCommonOverrides: KeybindingOverrides,
   mutateActivePlatform: (activePlatform: JsonObject) => void,
   defaultOverrides: KeybindingOverrides = {},
   fallbackOverrides: KeybindingOverrides = {},
@@ -197,13 +195,16 @@ function writeActivePlatformSection(
     throw new Error(readResult.error ?? 'Could not read keybindings file.')
   }
   const document = { ...readResult.document }
-  const common = isJsonObject(document.keybindings)
-    ? { ...document.keybindings }
-    : { ...fallbackCommonOverrides }
-  for (const rootKey of Object.keys(document)) {
-    if (isKeybindingActionId(rootKey)) {
-      delete document[rootKey]
+  // A common binding rejected on this platform can still be valid elsewhere.
+  if (document.keybindings === undefined) {
+    const common: JsonObject = {}
+    for (const rootKey of Object.keys(document)) {
+      if (isKeybindingActionId(rootKey)) {
+        common[rootKey] = document[rootKey]
+        delete document[rootKey]
+      }
     }
+    document.keybindings = common
   }
   const platforms = isJsonObject(document.platforms) ? { ...document.platforms } : {}
   const activePlatform = isJsonObject(platforms[keybindingPlatform])
@@ -216,7 +217,6 @@ function writeActivePlatformSection(
   }
 
   document.version = FILE_VERSION
-  document.keybindings = common
   document.platforms = {
     ...platforms,
     darwin: isJsonObject(platforms.darwin) ? platforms.darwin : {},
@@ -276,7 +276,6 @@ export function writeKeybindingOverride(
   return writeActivePlatformSection(
     path,
     platform,
-    currentSnapshot.commonOverrides,
     (activePlatform) => {
       for (const [fallbackAction, fallbackBindings] of Object.entries(fallbackOverrides)) {
         if (
