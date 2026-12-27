@@ -161,7 +161,7 @@ export function assertTerminalLaunchAdmissible(
   mode: AgentLaunchMode
 ): void {
   const options = mode === 'terminal' ? terminalLaunchOptions(intent) : intent.sessionOptions
-  // Only Hermes refuses effort supplied by a saved chat choice on a terminal fallback.
+  // Mobile PR actions can supply the requested Hermes effort through chatOptions alone.
   const explicit = intent.agent === 'hermes' ? options : intent.sessionOptions
   if (mode === 'terminal' && hasExplicitModelOrEffortOption(explicit)) {
     const message = terminalModelLaunchRefusal(intent.agent, explicit?.effort)
@@ -171,6 +171,12 @@ export function assertTerminalLaunchAdmissible(
   }
   if (intent.reuseTerminal || intent.target.kind === 'create-worktree') {
     const preferences = toAgentLaunchPreferences(options, intent.agent)
+    if (intent.reuseTerminal && intent.agent === 'hermes' && preferences?.model) {
+      throw new OrchestrationError(
+        'capability_unsupported',
+        'Hermes cannot change the model on a reused terminal. Start a new terminal to set the model.'
+      )
+    }
     assertOpenCodeModelLaunchPreferencesAbsent(intent.agent, preferences)
   }
 }
