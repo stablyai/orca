@@ -18,6 +18,7 @@ import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-ho
 import CommentMarkdown from '../../comment-markdown/CommentMarkdown'
 import { getTranslatedExecutionHostLabel } from '../../../runtime/hosts/display/execution-host-label'
 import { MetadataActionIcon } from '../../sidebar/workspace-card/metadata/WorktreeCardMetadataControls'
+import StatusIndicator from '../../sidebar/workspace-card/surface/StatusIndicator'
 import { EventTime } from '../thread-list/activity-thread-controls'
 import {
   activityThreadRowCopy,
@@ -136,8 +137,11 @@ export function ActivityThreadHoverCardSummary({
         </div>
         <div className="flex items-center gap-1 text-2xs text-muted-foreground">
           <span className="inline-flex shrink-0" aria-hidden>
-            {/* `unread` keeps the done check green here; the list row tracks what's been read. */}
-            <AgentStateDot state={status} size="md" title={null} unread />
+            {status === 'done' ? (
+              <StatusIndicator status="done" showTooltip={false} />
+            ) : (
+              <AgentStateDot state={status} size="md" title={null} />
+            )}
           </span>
           <span className={cn('font-medium', STATUS_TEXT_CLASS[status])}>
             {threadAgentStateLabel(thread, t)}
