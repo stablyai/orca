@@ -111,7 +111,9 @@ export function useSourceControlRowOpening({
     const activeFile = openFileIndex(s.openFiles).get(activeFileId)
     return activeFile?.worktreeId === activeWorktreeId
       ? buildActiveOpenFileSignature(
-          activeFile.diffSource,
+          activeFile.diffSource === 'staged' && activeFile.stagedInSubmodule
+            ? 'submodule-index'
+            : activeFile.diffSource,
           activeFile.relativePath,
           activeFile.branchCompare,
           branchSummary,

@@ -33,6 +33,7 @@ export function refreshExistingOpenFile(args: {
   const needsExistingUpdate =
     existing.mode !== file.mode ||
     existing.diffSource !== file.diffSource ||
+    existing.stagedInSubmodule !== file.stagedInSubmodule ||
     existing.branchCompare?.compareVersion !== file.branchCompare?.compareVersion ||
     existing.commitCompare?.compareVersion !== file.commitCompare?.compareVersion ||
     existing.conflict?.kind !== file.conflict?.kind ||

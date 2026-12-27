@@ -34,14 +34,15 @@ function ownerKey(
   filePath: string,
   worktreeId: string,
   environmentId: string | null | undefined,
-  { mode, diffSource }: EditorView
+  { mode, diffSource, stagedInSubmodule }: EditorView
 ): string {
   return JSON.stringify([
     worktreeId,
     runtimeOwnerKey(environmentId),
     mode ?? 'edit',
-    // One file's staged and unstaged diffs are separate tabs.
+    // The same file can have both a staged parent range and a staged child index.
     mode === 'diff' ? diffSource : undefined,
+    diffSource === 'staged' && stagedInSubmodule === true,
     filePath
   ])
 }
@@ -118,7 +119,13 @@ export function createMirroredEditorFileResolver(
     const fileId =
       existingFile?.id ??
       (view.diffSource
-        ? buildDiffEditorFileId(worktreeId, view.diffSource, tab.relativePath, environmentId)
+        ? buildDiffEditorFileId(
+            worktreeId,
+            view.diffSource,
+            tab.relativePath,
+            environmentId,
+            view.stagedInSubmodule
+          )
         : sourceFileId
           ? `markdown-preview::${sourceFileId}`
           : editFileId(tab.filePath))

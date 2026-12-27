@@ -141,9 +141,11 @@ export function buildDiffEditorFileId(
   worktreeId: string,
   diffSource: DiffSource,
   relativePath: string,
-  runtimeEnvironmentId: string | null | undefined
+  runtimeEnvironmentId: string | null | undefined,
+  stagedInSubmodule?: boolean
 ): string {
-  return diffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId)
+  const source = diffSource === 'staged' && stagedInSubmodule ? 'submodule-index' : diffSource
+  return diffEditorFileId(worktreeId, source, relativePath, runtimeEnvironmentId)
 }
 
 export function withDiffContentReloadRequest(file: OpenFile): OpenFile {
