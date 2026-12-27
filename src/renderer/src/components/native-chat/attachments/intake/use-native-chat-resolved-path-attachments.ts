@@ -148,6 +148,9 @@ export function useNativeChatResolvedPathAttachments({
           if (attachable.length === 0) {
             continue
           }
+          if (batch.paths[0]?.preserveUploadNotice?.()) {
+            preserveNotice = true
+          }
           const filePaths: string[] = []
           const placements: AttachmentInsertion[] = []
           if (batch.operation) {

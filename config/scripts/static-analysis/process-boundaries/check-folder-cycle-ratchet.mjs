@@ -1,9 +1,6 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import {
-  readChangedSources,
-  resolveComparisonBase
-} from '../../git/pr-diff-base/changed-sources.mjs'
+import { sourcesAtBase } from '../../git/pr-diff-base/changed-sources.mjs'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import {
   isProductTypeScriptPath,
@@ -34,21 +31,6 @@ function isCheckedSource(file) {
     isProductTypeScriptPath(file) &&
     !isTestOnlySourcePath(file)
   )
-}
-
-/** The same sources as they were at the change's base. */
-function sourcesAtBase(root, sources) {
-  const base = new Map(sources)
-  const changes = readChangedSources(root, resolveComparisonBase(root), isCheckedSource)
-  for (const { file } of changes) {
-    base.delete(file)
-  }
-  for (const { basePath, baseSource } of changes) {
-    if (basePath) {
-      base.set(basePath, baseSource)
-    }
-  }
-  return base
 }
 
 /** Never false inside a comment, but may be true outside one: a glob or URL in a string looks the same. */
@@ -147,7 +129,7 @@ export function main(root = process.cwd()) {
     TREES.map((tree) => tree.root),
     isCheckedSource
   )
-  const baseSources = sourcesAtBase(root, sources)
+  const baseSources = sourcesAtBase(root, sources, isCheckedSource)
   const results = TREES.map((tree) => checkTree(tree, sources, baseSources))
   if (results.every(Boolean)) {
     return 0
