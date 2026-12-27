@@ -74,12 +74,20 @@ export class LarkReplyDrainer {
       do {
         this.again.delete(appId)
         const wasHeld = this.held.has(appId)
-        await this.drainApp(journal, appId)
+        const ordinary = await this.drainApp(journal, appId)
         const keepHeld = this.held.has(appId)
         if (wasHeld) {
           this.held.add(appId)
         }
-        await this.drainApp(journal, appId, (id) => `lark-owner-dm:${id}`)
+        const owner = await this.drainApp(journal, appId, (id) => `lark-owner-dm:${id}`)
+        if (ordinary?.hadFailure || owner?.hadFailure) {
+          this.retry.schedule(
+            appId,
+            ordinary?.onlyRefused !== false && owner?.onlyRefused !== false
+          )
+        } else if (ordinary && owner) {
+          this.retry.noteAllSent(appId)
+        }
         if (keepHeld) {
           this.held.add(appId)
         }
@@ -95,7 +103,7 @@ export class LarkReplyDrainer {
     journal: ConnectorReplyJournal,
     appId: string,
     larkReplyAccount = defaultReplyAccount
-  ): Promise<void> {
+  ): Promise<{ hadFailure: boolean; onlyRefused: boolean } | undefined> {
     if (this.deps.connectionCurrent?.(appId) === false) {
       return
     }
@@ -145,10 +153,9 @@ export class LarkReplyDrainer {
         )
       } catch (error) {
         console.warn('[lark-bridge] could not read reply outbox', error)
-        if (this.drainTokens.get(appId) === token) {
-          this.retry.schedule(appId)
-        }
-        return
+        return this.drainTokens.get(appId) === token
+          ? { hadFailure: true, onlyRefused: false }
+          : undefined
       }
       await drainLocalReplies(
         journal,
@@ -207,11 +214,7 @@ export class LarkReplyDrainer {
     if (this.drainTokens.get(appId) !== token || this.pauseIfQuota(appId, client)) {
       return
     }
-    if (hadFailure) {
-      this.retry.schedule(appId, onlyRefused)
-      return
-    }
-    this.retry.noteAllSent(appId)
+    return { hadFailure, onlyRefused }
   }
 
   private pauseIfQuota(appId: string, client: LarkRestClient): boolean {

@@ -54,6 +54,8 @@ export class LarkHostService {
     'lark-owner-dm',
     () => this.deps.replyJournal
   )
+  private readonly pendingConnections = new Map<string, LarkAppCredential>()
+  private readonly connectionEpochs = new Map<string, number>()
   private readonly metadataQueues = new Map<string, Promise<void>>()
   private readonly appsCache = new Map<string, LarkAppCredential>()
   private readonly clients = new Map<string, LarkRestClient>()
@@ -259,6 +261,7 @@ export class LarkHostService {
     if (!this.isEnabled()) {
       return false
     }
+    const epoch = this.connectionEpochs.get(credential.appId)
     try {
       return await this.connectApp(credential)
     } catch (error: unknown) {
@@ -268,19 +271,24 @@ export class LarkHostService {
         return false
       }
       console.warn('[lark] connect failed; retrying', credential.appId, error)
-      this.scheduleConnectRetry(credential)
+      if (this.connectionEpochs.get(credential.appId) === epoch) {
+        this.scheduleConnectRetry(credential)
+      }
       return false
     }
   }
 
   connectApp(credential: LarkAppCredential): Promise<boolean> {
+    const epoch = this.connectionEpochs.get(credential.appId)
+    this.pendingConnections.set(credential.appId, credential)
     return runSerializedByKey(this.metadataQueues, credential.appId, () =>
-      this.connectAppNow(credential)
+      this.connectAppNow(credential, epoch)
     )
   }
 
-  private async connectAppNow(credential: LarkAppCredential): Promise<boolean> {
-    if (this.closed || !this.isEnabled()) {
+  private async connectAppNow(credential: LarkAppCredential, epoch?: number): Promise<boolean> {
+    const currentEpoch = () => this.connectionEpochs.get(credential.appId) === epoch
+    if (!currentEpoch() || this.closed || !this.isEnabled()) {
       return false
     }
     const previous = this.appsCache.get(credential.appId)
@@ -309,13 +317,15 @@ export class LarkHostService {
             entry.region === stored?.region
         )) ?? (await this.credentialStore.getApp(raw.appId))
     }
-    if (!stored || this.closed || !this.isEnabled()) {
+    if (!stored || !currentEpoch() || this.closed || !this.isEnabled()) {
       return false
     }
-    if (raw) {
-      await this.ownerRouting.save(stored)
+    if (raw && stored.ownerDmBindingId && stored.ownerOpenId) {
+      await this.ownerRouting.save(stored).catch((error) => {
+        console.warn('[lark] routing recovery record unavailable', error)
+      })
     }
-    if (this.closed || !this.isEnabled()) {
+    if (!currentEpoch() || this.closed || !this.isEnabled()) {
       return false
     }
     const latest = this.appsCache.get(credential.appId)
@@ -351,6 +361,11 @@ export class LarkHostService {
     this.clients.set(appId, client)
     this.bridge.startWatching(true)
     const started = await this.wsManager.connectApp({ ...login, domainOverride: baseUrl })
+    if (!currentEpoch()) {
+      this.wsManager.disconnectApp(appId)
+      return false
+    }
+    this.pendingConnections.delete(appId)
     this.connectAttempts.delete(appId)
     void this.bridge.drainReplies(appId)
     return started
@@ -358,36 +373,28 @@ export class LarkHostService {
 
   async disconnectApp(appId: string, options: { deleteCredentials?: boolean } = {}): Promise<void> {
     this.teardownAppMemory(appId)
-    await this.ownerReplies.discard(appId)
-    await this.replies.runWithDiscard(appId, async () => {
-      if (options.deleteCredentials) {
-        await this.credentialStore.deleteApp(appId)
-        await this.ownerRouting.remove(appId)
-        this.stateStore.purgeApp(appId)
-      }
+    await runSerializedByKey(this.metadataQueues, appId, async () => {
+      await this.ownerReplies.discard(appId)
+      await this.replies.runWithDiscard(appId, async () => {
+        if (options.deleteCredentials) {
+          await this.credentialStore.deleteApp(appId)
+          await this.ownerRouting.remove(appId)
+          this.stateStore.purgeApp(appId)
+        }
+      })
     })
     this.deps.onStateChanged?.()
   }
 
   async forgetBot(botId: string): Promise<string[]> {
-    const active = [...this.appsCache.values()].filter((e) => e.botId === botId).map((e) => e.appId)
-    active.forEach((appId) => this.teardownAppMemory(appId))
-    const discards = active.map((appId) => this.replies.discard(appId))
-    await Promise.all(active.map((appId) => this.ownerReplies.discard(appId)))
-    let storedIds: string[] = []
-    try {
-      storedIds = await this.credentialStore.deleteAppsForBot(botId)
-    } finally {
-      for (const appId of new Set([...active, ...storedIds])) {
-        this.teardownAppMemory(appId)
-        this.stateStore.purgeApp(appId)
-        await this.ownerRouting.remove(appId)
-        discards.push(this.replies.discard(appId, null), this.ownerReplies.discard(appId))
-      }
-      await Promise.all(discards)
-      this.deps.onStateChanged?.()
-    }
-    return [...new Set([...active, ...storedIds])]
+    const active = [...this.appsCache.values(), ...this.pendingConnections.values()]
+      .filter((app) => app.botId === botId)
+      .map((app) => app.appId)
+    active.forEach((id) => this.teardownAppMemory(id))
+    const stored = await this.credentialStore.getAppsForBot(botId)
+    const ids = [...new Set([...active, ...stored.map((app) => app.appId)])]
+    await Promise.all(ids.map((id) => this.disconnectApp(id, { deleteCredentials: true })))
+    return ids
   }
 
   get domainOverride(): string | undefined {
@@ -418,11 +425,25 @@ export class LarkHostService {
     patch: Partial<Omit<LarkAppCredential, 'appId' | 'appSecret' | 'installationId'>>,
     expected?: (existing: LarkAppCredential) => boolean
   ): Promise<LarkAppCredential | null> {
+    const existing = await this.credentialStore.getApp(appId)
+    if (!existing || (expected && !expected(existing))) {
+      return null
+    }
+    const routingChanged = [
+      'ownerOpenId',
+      'ownerDmBindingId',
+      'ownerDmSelection',
+      'ownerDmRevision',
+      'botId',
+      'region'
+    ].some((key) => Object.hasOwn(patch, key))
+    if (routingChanged) {
+      await this.ownerRouting.remove(appId)
+    }
     const updated = await this.credentialStore.updateApp(appId, patch, expected)
     if (updated) {
-      await this.ownerRouting.save(updated)
       const cached = this.appsCache.get(appId)
-      if (cached && (!expected || expected(cached))) {
+      if (cached) {
         if (cached.installationId !== updated.installationId) {
           this.bridge.clearApp(appId)
           this.replies.bind(appId, updated.installationId)
@@ -434,6 +455,11 @@ export class LarkHostService {
         }
       }
       this.deps.onStateChanged?.()
+      if (routingChanged) {
+        await this.ownerRouting.save(updated).catch((error) => {
+          console.warn('[lark] routing recovery record unavailable', error)
+        })
+      }
     }
     return updated
   }
@@ -452,6 +478,8 @@ export class LarkHostService {
   }
 
   private teardownAppMemory(appId: string): void {
+    this.connectionEpochs.set(appId, (this.connectionEpochs.get(appId) ?? 0) + 1)
+    this.pendingConnections.delete(appId)
     this.clearRetryTimer(appId)
     ;[this.connectAttempts, this.approvalRecheckAt, this.appsCache, this.clients].forEach((m) =>
       m.delete(appId)
@@ -469,9 +497,10 @@ export class LarkHostService {
     this.connectAttempts.set(app.appId, attempt + 1)
     const baseMs = this.deps.connectRetryBaseMs ?? CONNECT_RETRY_BASE_MS
     const delayMs = Math.min(CONNECT_RETRY_MAX_MS, baseMs * 2 ** attempt)
+    const epoch = this.connectionEpochs.get(app.appId)
     const timer = setTimeout(() => {
       this.connectRetryTimers.delete(app.appId)
-      if (this.started && this.isEnabled() && this.appsCache.has(app.appId)) {
+      if (this.started && this.isEnabled() && this.connectionEpochs.get(app.appId) === epoch) {
         void this.connectAppWithRetry(this.appsCache.get(app.appId) ?? app)
       }
     }, delayMs)
@@ -480,6 +509,10 @@ export class LarkHostService {
   }
 
   private pauseAll(): void {
+    for (const id of this.pendingConnections.keys()) {
+      this.connectionEpochs.set(id, (this.connectionEpochs.get(id) ?? 0) + 1)
+    }
+    this.pendingConnections.clear()
     this.connectRetryTimers.forEach((timer) => clearTimeout(timer))
     this.connectRetryTimers.clear()
     this.connectAttempts.clear()
