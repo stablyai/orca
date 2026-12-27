@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Check, ChevronLeft, Copy, FileText } from 'lucide-react-native'
@@ -48,7 +48,6 @@ import {
   exceedsAttachmentClipboardFrame,
   formatAttachmentPreviewError
 } from './MobileChatAttachmentPreview'
-import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 import {
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR,
   useMobileChatAttachmentReader,
@@ -63,7 +62,8 @@ import {
 const useAttachmentTextPreview = createAttachmentTextPreviewHook({
   useState,
   useEffect,
-  useCallback
+  useCallback,
+  startPaused: true
 })
 
 type State =
@@ -76,17 +76,33 @@ function ChatAttachmentPagedSource({
   path,
   read,
   ready,
+  visible,
+  reconnect,
   hostId
 }: {
   path: string
   read: AttachmentTextRead
   ready: boolean
+  visible: boolean
+  reconnect: (() => void) | null
   hostId: string
 }) {
   const t = useMobileTranslation()
   const stableRead = useStableMobileChatAttachmentReader(read)
+  const shown = useRouteShown()
   const { source, revision, error, demand, retry } = useAttachmentTextPreview(path, stableRead)
-  useRetryOnReadyResource(ready ? read : null, revision > 0 && error === '', retry)
+  const lastReader = useRef(read)
+  useLayoutEffect(() => {
+    if (visible && ready && lastReader.current !== read) {
+      lastReader.current = read
+      source.setViewportPaused(true)
+      if (error) {
+        retry()
+        return
+      }
+    }
+    source.setViewportPaused(!visible || !ready)
+  }, [error, read, ready, retry, source, visible])
   if (error === TEXT_ATTACHMENT_HOST_UPDATE_ERROR) {
     return (
       <HostUpdateNotice
@@ -102,7 +118,15 @@ function ChatAttachmentPagedSource({
   if (error) {
     return <MobileLoadErrorState error={formatAttachmentPreviewError(error, t)} onRetry={retry} />
   }
-  return <AttachmentTextScrollView source={source} revision={revision} demand={demand} />
+  return (
+    <AttachmentTextScrollView
+      source={source}
+      revision={revision}
+      demand={demand}
+      visible={shown}
+      offline={ready ? null : <MobileOfflineState onReconnect={reconnect} />}
+    />
+  )
 }
 
 function useAttachmentDocument(hostId: string, path: string, kind: 'markdown' | 'html') {
@@ -110,7 +134,8 @@ function useAttachmentDocument(hostId: string, path: string, kind: 'markdown' | 
   const read = useMobileChatAttachmentReader(client, clientState)
   const shown = useRouteShown()
   const active = useAppActive()
-  const canLoad = kind !== 'html' || (active && shown)
+  const visible = active && shown
+  const canLoad = kind !== 'html' || visible
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<State>({ status: 'loading' })
   const loadRef = useRef<(AttachmentDocumentLoad & { key: string; settled?: number }) | null>(null)
@@ -127,7 +152,7 @@ function useAttachmentDocument(hostId: string, path: string, kind: 'markdown' | 
     if (load.settled === attempt) {
       return
     }
-    if (!client || clientState !== 'connected') {
+    if (!read.connected) {
       setState({ status: 'waiting' })
       return
     }
@@ -157,10 +182,10 @@ function useAttachmentDocument(hostId: string, path: string, kind: 'markdown' | 
     return () => {
       controller.abort()
     }
-  }, [attempt, canLoad, client, clientState, hostId, kind, path, read])
+  }, [attempt, canLoad, hostId, kind, path, read])
 
   const retry = useCallback(() => setAttempt((count) => count + 1), [])
-  return { client, clientState, read, state, retry }
+  return { client, read, state, retry, visible }
 }
 
 export function MobileChatAttachmentDocumentPreview({
@@ -181,11 +206,7 @@ export function MobileChatAttachmentDocumentPreview({
     path,
     t('chat.textAttachmentPreview.pastedText', 'Pasted text')
   )
-  const { client, clientState, read, state, retry } = useAttachmentDocument(
-    params.hostId,
-    path,
-    kind
-  )
+  const { client, read, state, retry, visible } = useAttachmentDocument(params.hostId, path, kind)
   const insets = useSafeAreaInsets()
   const { message: toast, showToast } = useTransientToast()
   const [mode, setMode] = useState<MobilePreviewMode>('preview')
@@ -202,7 +223,7 @@ export function MobileChatAttachmentDocumentPreview({
   const markdownLinks = useMobileMarkdownPreviewLinks(
     client,
     linkParams,
-    clientState === 'connected',
+    read.connected,
     state.status === 'ready' ? state.content : ''
   )
   const forceReconnect = useForceReconnect()
@@ -210,11 +231,11 @@ export function MobileChatAttachmentDocumentPreview({
     () =>
       connectionRetryAction({
         hostId: params.hostId,
-        needsReconnect: state.status === 'waiting' || clientState !== 'connected',
+        needsReconnect: state.status === 'waiting' || !read.connected,
         forceReconnect,
         reload: retry
       }),
-    [clientState, forceReconnect, params.hostId, retry, state.status]
+    [read.connected, forceReconnect, params.hostId, retry, state.status]
   )
   const hasContent = state.status === 'ready' && state.content.length > 0
   const labels =
@@ -276,7 +297,9 @@ export function MobileChatAttachmentDocumentPreview({
       <ChatAttachmentPagedSource
         path={path}
         read={read}
-        ready={client !== null && clientState === 'connected'}
+        visible={visible}
+        reconnect={reconnect}
+        ready={read.connected}
         hostId={params.hostId}
       />
     )

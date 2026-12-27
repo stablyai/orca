@@ -48,7 +48,7 @@ function attachmentReaderEpoch(client: AttachmentReaderClient | null): string {
 export function useMobileChatAttachmentReader(
   client: LiveAttachmentReaderClient | null,
   clientState: ConnectionState
-): AttachmentTextRead {
+): AttachmentTextRead & { connected: boolean } {
   // Read mutable client getters via external-store snapshot so React Compiler never freezes them on client identity.
   const epoch = useSyncExternalStore(
     (onStoreChange) => {
@@ -65,7 +65,12 @@ export function useMobileChatAttachmentReader(
     () => attachmentReaderEpoch(client)
   )
   return useMemo(
-    () => recomputeOn([epoch, clientState], () => createMobileChatAttachmentReader(client)),
+    () =>
+      recomputeOn([epoch, clientState], () =>
+        Object.assign(createMobileChatAttachmentReader(client), {
+          connected: clientState === 'connected' && client?.getState() === 'connected'
+        })
+      ),
     [client, clientState, epoch]
   )
 }
