@@ -4,7 +4,11 @@ import path from 'node:path'
 import { expect, test, type Page } from '@stablyai/playwright-test'
 import { attachRepoAndOpenTerminal, createRestartSession } from '../electron-fixtures/orca-restart'
 import { cleanupE2EDaemons } from '../electron-fixtures/electron-process-shutdown'
-import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from '../renderer-probes/store'
+import {
+  ensureTerminalVisible,
+  waitForActiveWorktree,
+  waitForSessionReady
+} from '../renderer-probes/store'
 import { createSeededTestRepo } from '../../workspaces/repository-fixtures/seeded-test-repo'
 import { cleanupTestRepository } from '../../global-teardown'
 import { waitForActivePanePtyId } from '../../terminal/input/terminal'
@@ -69,16 +73,27 @@ type Scenario = {
   restart: boolean
 }
 const SCENARIOS: Scenario[] = [
-  { name: 'A folder, old dead, restart then reopen', block: 'folder', oldDaemon: 'dead', restart: true },
+  {
+    name: 'A folder, old dead, restart then reopen',
+    block: 'folder',
+    oldDaemon: 'dead',
+    restart: true
+  },
   { name: 'B folder, old dead, reopen only', block: 'folder', oldDaemon: 'dead', restart: false },
-  { name: 'C token, old dead, restart then reopen', block: 'token', oldDaemon: 'dead', restart: true },
+  {
+    name: 'C token, old dead, restart then reopen',
+    block: 'token',
+    oldDaemon: 'dead',
+    restart: true
+  },
   { name: 'D token, old dead, reopen only', block: 'token', oldDaemon: 'dead', restart: false },
   { name: 'E folder, old ALIVE, reopen only', block: 'folder', oldDaemon: 'alive', restart: false },
   { name: 'F folder, old ALIVE, restart', block: 'folder', oldDaemon: 'alive', restart: true }
 ]
 
-for (const scenario of SCENARIOS) {
-  test(scenario.name, async ({}, testInfo) => {
+for (const scenario of SCENARIOS.filter((s) => /^[AE]/.test(s.name))) {
+  test(scenario.name, async ({ browserName }, testInfo) => {
+    void browserName
     test.setTimeout(420_000)
     fs.mkdirSync(OUT, { recursive: true })
     const tag = scenario.name[0]
@@ -95,6 +110,11 @@ for (const scenario of SCENARIOS) {
     const launch = async () => {
       const launched = await session.launch({ onStderr: (chunk) => (log += chunk) })
       app = launched.app
+      launched.page.on('console', (message) => {
+        if (message.text().includes('[proof]')) {
+          log += `\n${message.text()}\n`
+        }
+      })
       await waitForSessionReady(launched.page)
       return launched.page
     }
@@ -109,14 +129,20 @@ for (const scenario of SCENARIOS) {
       const held = await toast.isVisible()
       const text = held ? (await toast.innerText()).match(HELD)?.[0] : 'none'
       const content = await getTerminalContent(page, 20000)
-      note(`${when}: error=${text}; saved output shown=${content.includes(marker)}; old shell alive=${alive(oldShell)}`)
+      note(
+        `${when}: error=${text}; saved output shown=${content.includes(marker)}; old shell alive=${alive(oldShell)}`
+      )
       await shot(page, `${tag}-${when.replaceAll(' ', '-')}`)
       void from
       return held
     }
     const proofLines = (when: string) => {
-      const lines = [...new Set(log.split('\n').filter((l) => l.includes('[proof]') || l.includes('STARTUP FAILED')))]
-      note(`main process, ${when}: ${lines.map((l) => l.slice(0, 260)).join(' | ') || 'nothing'}`)
+      const lines = [
+        ...new Set(
+          log.split('\n').filter((l) => l.includes('[proof]') || l.includes('STARTUP FAILED'))
+        )
+      ]
+      note(`main process, ${when}: ${lines.map((l) => l.slice(0, 420)).join(' | ') || 'nothing'}`)
       log = ''
     }
     try {
@@ -128,7 +154,9 @@ for (const scenario of SCENARIOS) {
       const pty = await waitForActivePanePtyId(first)
       await execInTerminal(first, pty, `echo ${marker}`)
       await wait(8000)
-      note(`first session: pty ${pty}, shell ${oldShell}, output there=${(await getTerminalContent(first)).includes(marker)}`)
+      note(
+        `first session: pty ${pty}, shell ${oldShell}, output there=${(await getTerminalContent(first)).includes(marker)}`
+      )
       await quit()
       if (scenario.oldDaemon === 'dead') {
         // Put the record back: a crashed daemon leaves it behind, a clean stop removes it.
@@ -147,7 +175,10 @@ for (const scenario of SCENARIOS) {
         fs.renameSync(daemonDir, aside)
         fs.writeFileSync(daemonDir, 'blocked')
       } else {
-        const version = fs.readdirSync(daemonDir).map((f) => /^daemon-v(\d+)\./.exec(f)?.[1]).find(Boolean)
+        const version = fs
+          .readdirSync(daemonDir)
+          .map((f) => /^daemon-v(\d+)\./.exec(f)?.[1])
+          .find(Boolean)
         const token = `daemon-v${version}.token`
         fs.rmSync(path.join(daemonDir, token), { force: true })
         fs.mkdirSync(path.join(daemonDir, token, 'blocked'), { recursive: true })
@@ -173,9 +204,13 @@ for (const scenario of SCENARIOS) {
         await closeCards(page)
         const button = page.getByRole('button', { name: 'Retry', exact: true }).first()
         if (await button.isVisible()) {
-          await button.click({ timeout: 5000 }).catch((e) => note(`retry click failed ${String(e).slice(0, 200)}`))
+          await button
+            .click({ timeout: 5000 })
+            .catch((e) => note(`retry click failed ${String(e).slice(0, 200)}`))
           const held = await readTab(page, when)
-          note(`${when}: text ${await page.getByText('Still held').isVisible() ? '"Still held"' : 'no "Still held"'}`)
+          note(
+            `${when}: text ${(await page.getByText('Still held').isVisible()) ? '"Still held"' : 'no "Still held"'}`
+          )
           proofLines(when)
           return held
         }
@@ -189,8 +224,13 @@ for (const scenario of SCENARIOS) {
         proofLines('after restart')
         if (!result.success && 'adoptedNonce' in result) {
           await retry('retry before confirming')
-          const confirmed = await page.evaluate((nonce) => window.api.pty.management.restart(nonce), result.adoptedNonce)
-          note(`confirmed restart: ${JSON.stringify(confirmed)}; old shell alive=${alive(oldShell)}`)
+          const confirmed = await page.evaluate(
+            (nonce) => window.api.pty.management.restart(nonce),
+            result.adoptedNonce
+          )
+          note(
+            `confirmed restart: ${JSON.stringify(confirmed)}; old shell alive=${alive(oldShell)}`
+          )
         }
         await retry('retry after restart')
       } else if (scenario.oldDaemon === 'alive') {
@@ -201,7 +241,9 @@ for (const scenario of SCENARIOS) {
       await readTab(page, 'after reopen')
       proofLines('after reopen')
       const shell = await shellPid(page).catch(() => 0)
-      note(`after reopen: working shell=${shell > 0}, same process as before=${shell === oldShell}, old shell alive=${alive(oldShell)}`)
+      note(
+        `after reopen: working shell=${shell > 0}, same process as before=${shell === oldShell}, old shell alive=${alive(oldShell)}`
+      )
     } catch (error) {
       note(`ENDED EARLY ${String(error).slice(0, 600)}`)
       throw error

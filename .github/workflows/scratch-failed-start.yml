@@ -10,8 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04, windows-2022]
-        build: [held]
+        os: [ubuntu-24.04]
+        build: [why]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:

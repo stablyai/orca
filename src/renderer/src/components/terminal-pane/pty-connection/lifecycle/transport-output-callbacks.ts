@@ -80,6 +80,9 @@ export function bindCaptureTransportOutputCallbacks(
     session.pendingReattachFit?.cancel()
     session.pendingReattachFit = null
     const generation = (session.transportStreamGeneration += 1)
+    console.warn(
+      `[proof] renderer: new connect generation=${generation} ${String(new Error('at').stack).split('\n').slice(2, 4).join(' <- ')}`
+    )
     const processExitState = session.createProcessExitState(startup)
     session.currentProcessExitState = processExitState
     const isCurrent = (): boolean =>
@@ -158,6 +161,9 @@ export function bindCaptureTransportOutputCallbacks(
           }
         },
         onError: (message: string): void => {
+          console.warn(
+            `[proof] renderer: error generation=${generation} isCurrent=${isCurrent()} ${message.slice(0, 160)}`
+          )
           if (isCurrent()) {
             for (const line of message.split('\n')) {
               if (isPaneOwnerRefusal(line)) {

@@ -24,7 +24,13 @@ export function armPaneOwnerRetry(
   if (session.runtimeEnvironmentId) {
     return
   }
+  console.warn(
+    `[proof] renderer: retry armed generation=${generation} current=${session.transportStreamGeneration}`
+  )
   const retryPaneOwner = (): Promise<PaneOwnerRetryOutcome> | null => {
+    console.warn(
+      `[proof] renderer: retry clicked disposed=${session.disposed} generation=${generation} current=${session.transportStreamGeneration} sameTransport=${session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport}`
+    )
     if (
       session.disposed ||
       generation !== session.transportStreamGeneration ||
@@ -36,7 +42,16 @@ export function armPaneOwnerRetry(
     if (skipPaneResumeOwnedElsewhere(session, startupOverride)) {
       return Promise.resolve('running-elsewhere')
     }
-    return retry()
+    return retry().then(
+      (result) => {
+        console.warn(`[proof] renderer: retry result=${String(result)}`)
+        return result
+      },
+      (error: unknown) => {
+        console.warn(`[proof] renderer: retry threw ${String(error)}`)
+        throw error
+      }
+    )
   }
   session.transport.retryPaneOwner = retryPaneOwner
   session.transport.retryRecovery = () => retryPaneOwner() !== null

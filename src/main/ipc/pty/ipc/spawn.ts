@@ -30,6 +30,7 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
   const { getLocalPtyStartupPromise } = deps
 
   ipcMain.handle('pty:spawn', async (event, args: PtySpawnIpcArgs) => {
+    console.error(`[proof] main: pty:spawn asked session=${String(args.sessionId)}`)
     if (isActiveManagedAuthBlocked()) {
       throw new Error('Sign in is required by your organization before starting terminals.')
     }
