@@ -100,7 +100,7 @@ export function showNativeChatNoteMark(inside: HTMLElement, mark: NativeChatNote
   }
   // Focus on a number out of view scrolls the clipped viewport itself, which would shift it all.
   viewport.scrollTo(0, 0)
-  const { width, height, toolbar, picture } = readStage(viewport)
+  const { width, toolbar, picture } = readStage(viewport)
   if (!picture) {
     return
   }

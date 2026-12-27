@@ -265,9 +265,7 @@ export function NativeChatMediaViewerDock({
             variant={annotating ? 'media-note' : 'media-dock-cta'}
             size="toolbar-responsive"
           >
-            {annotating && !inVideoTab ? null : (
-              <MessageSquare aria-hidden className="size-3.5" />
-            )}
+            {annotating && !inVideoTab ? null : <MessageSquare aria-hidden className="size-3.5" />}
             <span className={annotating ? undefined : 'max-[480px]:hidden'}>{annotateLabel}</span>
             {annotating && !escFinishes ? null : (
               <ShortcutKeyCombo
