@@ -26,7 +26,6 @@ export type ExistingLivePtySession = PaneSessionBase &
   PanePtyIdentity &
   Pick<
     ConnectPanePtySession,
-    | 'allowInitialIdleCacheSeed'
     | 'clearPaneMode2031State'
     | 'clearHiddenOutputRestoreState'
     | 'captureTransportOutputCallbacks'
@@ -40,7 +39,6 @@ export function attachExistingLivePanePty(
   registerSerializer: boolean
 ): void {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH detached=${attachPtyId}`)
-  session.allowInitialIdleCacheSeed = false
   // Report synchronous attach failure and clear its stale binding before fresh spawn, or every remount retries the dead ID.
   try {
     session.clearPaneMode2031State()
@@ -184,7 +182,6 @@ export function runDeferredSessionReattachChoice(
     // Attach the exact mirrored-leaf PTY; it should not spawn a replacement host tab.
     attachExistingLivePanePty(session, detachedPtyId, false)
   } else {
-    session.allowInitialIdleCacheSeed = false
     const pendingSpawn = pendingSpawnByPaneKey.get(session.pendingSpawnKey)
     if (pendingSpawn) {
       const pendingGeneration = pendingSpawnGenerationByPaneKey.get(session.pendingSpawnKey)

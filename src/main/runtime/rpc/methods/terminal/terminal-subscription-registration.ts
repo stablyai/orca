@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { HeadlessScreensPart } from '../../../terminal/output/headless-screens-part'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 
 type RegistrationRuntime = Pick<
@@ -7,11 +8,10 @@ type RegistrationRuntime = Pick<
   | 'subscribeToPtyExit'
   | 'handleMobileSubscribe'
   | 'handleMobileUnsubscribe'
-  | 'holdHeadlessTerminalThroughExit'
   | 'getDriver'
   | 'subscribeToDriverChanges'
   | 'canReleaseMobilePresence'
->
+> & { parts: { screens: Pick<HeadlessScreensPart, 'holdHeadlessTerminalThroughExit'> } }
 
 /** `ptyExited`: the PTY's exit released the stream, so its last output should still go out. */
 export type TerminalSubscriptionTeardown = (release: { ptyExited: boolean }) => void
@@ -192,7 +192,7 @@ export function registerTerminalSubscription({
     async publishFirstScreen(publish) {
       // The exit disposes the PTY's model; hold it so publication can still serialize it.
       const releaseModel = exitPtyId
-        ? runtime.holdHeadlessTerminalThroughExit?.(exitPtyId)
+        ? runtime.parts.screens.holdHeadlessTerminalThroughExit(exitPtyId)
         : undefined
       publishingFirstScreen = true
       try {

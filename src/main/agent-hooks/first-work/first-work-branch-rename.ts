@@ -1,3 +1,4 @@
+import { namingMessageText } from '#shared/source-control/ai/naming/naming-message-text'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
 import type { FirstWorkBranchRenameEvent } from './first-work-branch-rename-event'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
@@ -96,13 +97,8 @@ export async function maybeAutoRenameBranchOnFirstWork(
   const fromTerminal = event.isRemoteHost !== undefined || !!event.paneKey
   if (!enabled) {
     // A later turn must not replace the first one if naming is switched back on.
-    const project = deps.getFolderProject?.(worktreeId)
-    if (
-      project &&
-      !firstFolderTurn(deps.getFolderRenameMeta?.(worktreeId)) &&
-      deps.isPendingFirstAgentMessageRename?.(worktreeId) &&
-      event.prompt?.trim()
-    ) {
+    const row = deps.getFolderRenameMeta?.(worktreeId)
+    if (row?.pendingFirstAgentMessageRename && !firstFolderTurn(row) && event.prompt?.trim()) {
       recordFirstFolderTurn(worktreeId, deps, {
         observedAt: event.receivedAt ?? Date.now(),
         fromTerminal,
@@ -111,6 +107,15 @@ export async function maybeAutoRenameBranchOnFirstWork(
     }
     return
   }
+  return nameFirstTurn(event, deps, worktreeId, fromTerminal)
+}
+
+async function nameFirstTurn(
+  event: FirstWorkBranchRenameEvent,
+  deps: FirstWorkBranchRenameDeps,
+  worktreeId: string,
+  fromTerminal: boolean
+): Promise<void> {
   const incarnation = deps.readIncarnation(worktreeId)
   if (!incarnation || isFirstWorkRenameSettled(worktreeId, incarnation)) {
     return
@@ -124,7 +129,7 @@ export async function maybeAutoRenameBranchOnFirstWork(
       return
     }
   }
-  const prompt = event.prompt?.trim()
+  const prompt = namingMessageText(event.prompt ?? '')
   if (!prompt) {
     return
   }
@@ -176,7 +181,10 @@ export async function maybeAutoRenameBranchOnFirstWork(
     kind: 'context',
     context: previous
       ? { firstPrompt: previous.prompt }
-      : { firstPrompt: prompt, assistantMessage: event.assistantMessage }
+      : {
+          firstPrompt: prompt,
+          assistantMessage: event.assistantMessage && namingMessageText(event.assistantMessage)
+        }
   })
   const { outcome } = await startFirstWorkAttempt(
     worktreeId,

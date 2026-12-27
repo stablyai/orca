@@ -3,7 +3,6 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { getGitCurrentBranchNameStrict } from '../../../shared/git/refs/git-current-branch'
 import {
@@ -30,6 +29,7 @@ import {
   wslGitRuntimeDistro
 } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-routing/local-git-runtime-route'
+import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { readBranchChangesForNaming } from './first-work-branch-changes'
 import { runFirstWorkRename, type FirstWorkBranchRenameDeps } from './first-work-branch-rename'
 import { clearFirstWorkAutomaticPause } from './first-work-generation-backoff'
@@ -66,10 +66,10 @@ export type FirstWorkRetryDeps = FirstWorkBranchRenameDeps & {
   runGit?: Parameters<typeof readBranchChangesForNaming>[0]['runGit']
 }
 
-const unreadable = {
+const unreadable: FirstWorkContextResolution = {
   kind: 'outcome',
   outcome: { kind: 'deferred', reason: 'history-unreadable' }
-} satisfies FirstWorkContextResolution
+}
 
 function canRetryFolderTurn(worktreeId: string, deps: FirstWorkBranchRenameDeps): boolean {
   const row = deps.getFolderRenameMeta?.(worktreeId)
@@ -271,13 +271,20 @@ async function lookupContext(
   if (createdAt !== undefined) {
     const repo = deps.getFolderProject?.(worktreeId)
     const wanted = () =>
-      !signal.aborted && attempt.isCurrent() && !(repo && isWslMoveRepoBlocked(repo))
+      !signal.aborted &&
+      attempt.isCurrent() &&
+      (!repo ||
+        (!isWslMoveRepoBlocked(repo) &&
+          deps.getSettings().autoRenameBranchFromWork === true &&
+          deps.isPendingFirstAgentMessageRename?.(worktreeId) === true))
     const read = (at?: number) =>
       leaseNativeFirstMessageRead(
         at === undefined ? incarnation : `${incarnation}\0${at}`,
         wanted,
         (stillWanted) =>
-          readNativeFirstMessage(deps.nativeReads(worktreeId), createdAt, stillWanted)
+          readNativeFirstMessage(deps.nativeReads(worktreeId), createdAt, stillWanted),
+        signal,
+        folderInstance ? 1 : 0
       )
     const started = folderInstance && firstFolderTurn(deps.getFolderRenameMeta?.(worktreeId))
     let native = await read(started ? started.observedAt : undefined)
@@ -294,9 +301,7 @@ async function lookupContext(
       (!retained || retained.checkHistory) &&
       (native.kind === 'unreadable' || (native.kind === 'incomplete' && folderInstance))
     ) {
-      return native.kind === 'unreadable' && native.atCapacity
-        ? { ...unreadable, atCapacity: true }
-        : unreadable
+      return unreadable
     }
     // A new chat may have been created after the terminal's first attempt failed.
     if (

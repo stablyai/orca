@@ -179,7 +179,8 @@ export function UsageRow({
             {action ? <span className="ml-auto shrink-0">{action}</span> : null}
           </>
         ) : (
-          <span className="ml-auto flex shrink-0 items-center gap-2">
+          // Why the huge shrink: the window name gives way before the provider name truncates.
+          <span className="ml-auto flex shrink-9999 items-center gap-2 whitespace-nowrap">
             {action}
             <span className={pulseClass}>
               <UsageRosterRowSummary p={p} display={display} now={now} />
@@ -271,7 +272,9 @@ export function UsageRosterPanel({
       return typeof retryAtMs === 'number' && Number.isFinite(retryAtMs)
         ? [...resets, retryAtMs]
         : resets
-    })
+    }),
+    true,
+    true // Submenus also show ages, such as "Last read 5m ago".
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
   const sorted = sortUsageRosterProviders(

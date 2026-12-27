@@ -8,6 +8,9 @@ import { botGitHubErrorMessage } from '../github/bot-github-copy'
 import { botLinearErrorMessage } from '../linear/bot-linear-copy'
 import { botSlackErrorMessage } from '../slack/bot-slack-copy'
 
+// Teams has no screen yet.
+type CopiedSource = Exclude<ConnectorConnectSource, 'teams'>
+
 /** Sign in with Slack's own trip codes; the rest are Slack setup's. */
 function slackTripErrorMessage(code: string, hostName: string | null): string {
   switch (code) {
@@ -28,10 +31,7 @@ function slackTripErrorMessage(code: string, hostName: string | null): string {
   }
 }
 
-const TRIP_ERRORS: Record<
-  ConnectorConnectSource,
-  (code: string, hostName: string | null) => string
-> = {
+const TRIP_ERRORS: Record<CopiedSource, (code: string, hostName: string | null) => string> = {
   linear: botLinearErrorMessage,
   github: botGitHubErrorMessage,
   slack: slackTripErrorMessage,
@@ -39,14 +39,14 @@ const TRIP_ERRORS: Record<
 }
 
 export function connectorTripErrorMessage(
-  source: ConnectorConnectSource,
+  source: CopiedSource,
   code: string,
   hostName: string | null
 ): string {
   return TRIP_ERRORS[source](code, hostName)
 }
 
-export function connectorConnectedMessage(source: ConnectorConnectSource): string {
+export function connectorConnectedMessage(source: CopiedSource): string {
   switch (source) {
     case 'linear':
       return translate('bots.linear.connect.connected', 'Linear connected.')
@@ -65,4 +65,4 @@ export const CONNECTOR_SETTINGS_PANE = {
   github: 'bots',
   slack: 'orca-account',
   discord: 'bots'
-} as const satisfies Record<ConnectorConnectSource, string>
+} as const satisfies Record<CopiedSource, string>

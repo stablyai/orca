@@ -94,7 +94,6 @@ export async function runFolderWorkspaceTitleAutoRename(
         first &&
         outcome.kind === 'deferred' &&
         outcome.reason === 'history-unreadable' &&
-        !resolved.atCapacity &&
         !deps.getFolderRenameMeta?.(worktreeId)?.firstAgentMessageRenameError
       ) {
         deps.setRenameError(worktreeId, WORKSPACE_NAME_GENERATION_FAILED_HEADLINE)
@@ -106,7 +105,7 @@ export async function runFolderWorkspaceTitleAutoRename(
     return {
       outcome,
       settles: false,
-      generationFailed: first && !resolved.atCapacity ? true : undefined,
+      generationFailed: first ? true : undefined,
       historySource: first
     }
   }

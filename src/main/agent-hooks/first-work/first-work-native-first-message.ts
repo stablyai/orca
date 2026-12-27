@@ -1,3 +1,4 @@
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import type { JournalFirstSubmittedPrompt } from '../../native-chat/agent-session-journal/chat-reads/journal-domain-first-submitted-prompt'
 
 export type NativeFirstMessageLookup =
@@ -6,8 +7,8 @@ export type NativeFirstMessageLookup =
   /** A session hit the scan bound or cannot be read by this build: no earliest message can be
    *  certified, so name from changes. */
   | { kind: 'incomplete' }
-  /** Read failed, the scan was abandoned, or the feature's read capacity is full: retryable. */
-  | { kind: 'unreadable'; atCapacity?: true }
+  /** A read failed or the scan was abandoned. */
+  | { kind: 'unreadable' }
 
 export type NativeFirstMessageReads = {
   listSessions: () => Promise<{ sessionIds: string[]; hasUnreadable: boolean }>
@@ -23,26 +24,34 @@ type PhysicalRead = {
 // Leases outlive a logical timeout until the physical read settles, so expiries cannot pile up reads.
 const physicalReads = new Map<string, PhysicalRead>()
 export const MAX_NATIVE_FIRST_MESSAGE_READS = 2
+const permits = new PrioritySemaphore(MAX_NATIVE_FIRST_MESSAGE_READS)
 
 /** Joins a draining read for the same incarnation before applying feature-wide capacity. */
 export function leaseNativeFirstMessageRead(
   incarnation: string,
   wanted: () => boolean,
-  read: (stillWanted: () => boolean) => Promise<NativeFirstMessageLookup>
+  read: (stillWanted: () => boolean) => Promise<NativeFirstMessageLookup>,
+  signal: AbortSignal,
+  priority = 0
 ): Promise<NativeFirstMessageLookup> {
   const draining = physicalReads.get(incarnation)
   if (draining) {
     draining.wanters.add(wanted)
     return draining.promise
   }
-  if (physicalReads.size >= MAX_NATIVE_FIRST_MESSAGE_READS) {
-    return Promise.resolve({ kind: 'unreadable', atCapacity: true })
-  }
   const wanters = new Set([wanted])
   const stillWanted = () => [...wanters].some((isWanted) => isWanted())
+  const run = async (): Promise<NativeFirstMessageLookup> => {
+    const release = await permits.acquire(priority, signal)
+    try {
+      return stillWanted() ? await read(stillWanted) : { kind: 'unreadable' }
+    } finally {
+      release()
+    }
+  }
   const entry: PhysicalRead = {
     wanters,
-    promise: read(stillWanted).catch((): NativeFirstMessageLookup => ({ kind: 'unreadable' }))
+    promise: run().catch((): NativeFirstMessageLookup => ({ kind: 'unreadable' }))
   }
   physicalReads.set(incarnation, entry)
   void entry.promise.finally(() => {

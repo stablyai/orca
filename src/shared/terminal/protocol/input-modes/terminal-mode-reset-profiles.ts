@@ -82,7 +82,15 @@ const REPLAY_BASELINE_TERMINAL_RESET = `${REPLAY_BASELINE_IN_PLACE_RESET}\x1b[?6
 const REPLAY_BASELINE_BUFFER_RESET = '\x1b[r'
 
 // ?1049h banks the cursor the shell resumes at: skip ?6l and undo DECSTBM’s homing.
-const ENTER_ALTERNATE_SCREEN_KEEPING_NORMAL_CURSOR = `${REPLAY_BASELINE_IN_PLACE_RESET}${SAVE_GROUNDED_CURSOR}${REPLAY_BASELINE_BUFFER_RESET}\x1b8\x1b[?1049h`
+function enterAlternateScreenKeepingNormalCursor(normalBuffer?: string): string {
+  const save = hasSavedNormalCursor(normalBuffer) ? '' : SAVE_GROUNDED_CURSOR
+  return `${REPLAY_BASELINE_IN_PLACE_RESET}${save}${REPLAY_BASELINE_BUFFER_RESET}\x1b8\x1b[?1049h`
+}
+
+// New split snapshots explicitly save the shell pen. Older ones may end in the TUI's live style.
+export function hasSavedNormalCursor(normalBuffer?: string): boolean {
+  return normalBuffer?.endsWith(SAVE_GROUNDED_CURSOR) === true
+}
 
 /** Share the production snapshot baseline with parity/fuzz harnesses (#12101). Switch only when needed: even a no-swap ?1049 restores cursors/swaps Kitty slots.
  * Ground before switching so saveCursor banks defaults, and after so restoreCursor cannot reapply stale state.
@@ -91,6 +99,7 @@ export function buildSnapshotReplayPrologue(args: {
   targetAlternateScreen: boolean
   paneOnAlternateScreen: boolean
   keepScrollback?: boolean
+  normalBuffer?: string
 }): string {
   // ?1049h does not clear alt; explicitly clear it. Only normal payloads carry history, making 3J safe there.
   const clear =
@@ -100,7 +109,7 @@ export function buildSnapshotReplayPrologue(args: {
     return `${ground}${clear}${SAVE_GROUNDED_CURSOR}`
   }
   const bufferSwitch = args.targetAlternateScreen
-    ? ENTER_ALTERNATE_SCREEN_KEEPING_NORMAL_CURSOR
+    ? enterAlternateScreenKeepingNormalCursor(args.normalBuffer)
     : `${ground}\x1b[?1049l`
   return `${bufferSwitch}${ground}${clear}${SAVE_GROUNDED_CURSOR}`
 }

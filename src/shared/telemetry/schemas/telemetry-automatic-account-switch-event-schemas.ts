@@ -158,11 +158,18 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
       provider: automaticAccountSwitchProviderSchema,
       surface: automaticAccountSwitchSurfaceSchema,
       hop: z.number().int().min(0).max(5),
-      reason: z.enum(['person_or_newer_work', 'continue_failed']).optional(),
+      reason: z
+        .enum(['person_or_newer_work', 'continue_failed', 'foreground_unknown', 'foreground_other'])
+        .optional(),
       result: automaticAccountSwitchContinuedResultSchema,
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })
     .strict()
+    .refine(
+      (payload) =>
+        (payload.reason !== 'foreground_unknown' && payload.reason !== 'foreground_other') ||
+        (payload.result === 'not_continued' && payload.surface === 'terminal')
+    )
     .refine(
       (payload) =>
         payload.result === 'turn_started' || payload.result === 'turn_completed'
@@ -181,6 +188,7 @@ export const automaticAccountSwitchLimitReachedSchema = lazyZodSchema(() =>
       provider: automaticAccountSwitchProviderSchema,
       surface: automaticAccountSwitchSurfaceSchema,
       runtime: automaticAccountSwitchRuntimeSchema,
+      repeat_account: z.literal(true).optional(),
       automatic_switching_enabled: z.boolean()
     })
     .strict()
