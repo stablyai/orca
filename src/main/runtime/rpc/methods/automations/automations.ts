@@ -173,7 +173,7 @@ export const AUTOMATION_METHODS = [
       return {
         automation: automationForClient(withLiveBotChatTitle(automation), context),
         ...(await triggerOmissions(context, [automation])),
-        ...(await hearingNotes(context, automation))
+        ...(params.updates.on ? await hearingNotes(context, automation) : {})
       }
     }
   }),

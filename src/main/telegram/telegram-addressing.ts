@@ -89,9 +89,13 @@ export function isPrivateTelegramChatId(chatId: number | string): boolean {
 
 export function telegramConversationExternalId(t: TelegramConversationTarget): string {
   const base = `telegram:${t.telegramBotId}:${t.chatId}:${t.kind}`
-  return t.kind === 'dm'
-    ? base
-    : `${base}:${t.kind === 'topic' ? (t.threadId ?? 0) : (t.rootMessageId ?? 0)}`
+  if (t.kind === 'dm') {
+    return base
+  }
+  // A chain inside a topic names it too: its saved thread may be gone when the chat posts again.
+  return t.kind === 'topic'
+    ? `${base}:${t.threadId ?? 0}`
+    : `${base}:${t.rootMessageId ?? 0}${t.threadId === undefined ? '' : `:${t.threadId}`}`
 }
 
 /** Resolves the most recently used paired owner DM destination for proactive Telegram posts. */
@@ -138,7 +142,7 @@ export async function resolveTelegramOwnerPlace(
 }
 
 export function parseTelegramConversationExternalId(id: string): TelegramConversationTarget | null {
-  const [prefix, telegramBotId, chatRaw, kind, refRaw] = id.split(':')
+  const [prefix, telegramBotId, chatRaw, kind, refRaw, topicRaw] = id.split(':')
   const chatId = Number(chatRaw)
   if (prefix !== 'telegram' || !telegramBotId || !Number.isFinite(chatId)) {
     return null
@@ -152,7 +156,13 @@ export function parseTelegramConversationExternalId(id: string): TelegramConvers
     : kind === 'topic'
       ? { telegramBotId, chatId, kind: 'topic', threadId: ref }
       : kind === 'chain'
-        ? { telegramBotId, chatId, kind: 'chain', rootMessageId: ref }
+        ? {
+            telegramBotId,
+            chatId,
+            kind: 'chain',
+            rootMessageId: ref,
+            ...(Number(topicRaw) ? { threadId: Number(topicRaw) } : {})
+          }
         : null
 }
 

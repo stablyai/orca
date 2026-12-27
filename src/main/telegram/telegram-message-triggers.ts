@@ -7,6 +7,7 @@ import {
   startHeardMessageRuns,
   type LocalMessageTriggers
 } from '../local-connectors/message-triggers'
+import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import {
   formatTelegramChatRef,
   formatTelegramMessageRef,
@@ -22,9 +23,9 @@ import {
   telegramGroupBinding,
   type TelegramBotRef
 } from './telegram-addressing'
-import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
+import { TelegramApiError, type TelegramChat, type TelegramMessage } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
-import { hasTelegramAttachments } from './telegram-media'
+import { listTelegramAttachments, telegramFileLines } from './telegram-media'
 import type { TelegramStateStore } from './telegram-state-store'
 
 /** A person's group message the bot was not asked with. */
@@ -52,8 +53,11 @@ async function isGroupMember(
       ? member.is_member === true
       : member.status !== 'left' && member.status !== 'kicked'
   } catch (error) {
-    // Telegram answers 400 for someone who was never there; anything else is tried again.
-    if (error instanceof TelegramApiError && error.httpStatus === 400) {
+    // Someone who was never in a small group, then a supergroup; any other refusal says nothing.
+    if (
+      error instanceof TelegramApiError &&
+      /member not found|PARTICIPANT_ID_INVALID/.test(error.description)
+    ) {
       return false
     }
     throw error
@@ -72,6 +76,7 @@ export async function startTelegramMessageRuns(
 ): Promise<void> {
   const { telegramBotId: botId, ownerUserId } = botRef
   const { chat, from, message_id: messageId } = message
+  const files = listTelegramAttachments(message)
   if (
     !from ||
     !ownerUserId ||
@@ -81,7 +86,7 @@ export async function startTelegramMessageRuns(
     botTelegramBots(bot).some((each) =>
       isBotAddressed(message, each.telegramBotId, each.botUsername)
     ) ||
-    (!text && !hasTelegramAttachments(message))
+    (!text && files.length === 0)
   ) {
     return
   }
@@ -95,6 +100,15 @@ export async function startTelegramMessageRuns(
     deps.now(),
     true
   )
+  const messageRef = formatTelegramMessageRef(botId, chat.id, messageId, topicId)
+  const mayAsk = canIncludeLocalGroupAttachments(
+    bot,
+    'telegram',
+    botId,
+    ownerUserId,
+    String(chat.id),
+    String(from.id)
+  )
   await startHeardMessageRuns(
     deps.triggers,
     bot,
@@ -105,11 +119,12 @@ export async function startTelegramMessageRuns(
       authorId: String(from.id),
       authorRef: String(from.id),
       key: `${chat.id}:${messageId}`,
-      threadRef: formatTelegramMessageRef(botId, chat.id, messageId, topicId),
-      messageRef: formatTelegramMessageRef(botId, chat.id, messageId, topicId),
+      threadRef: messageRef,
+      messageRef,
       externalId,
       occurredAt: message.date * 1000,
-      text
+      text,
+      files: telegramFileLines(files, mayAsk ? messageRef : null)
     },
     {
       ownerIsInGroup: async () =>
@@ -126,6 +141,21 @@ export async function startTelegramMessageRuns(
     }
   )
 }
+
+const NO_ANSWER = "Telegram didn't answer. Try again in a moment."
+
+/** Null for a chat the bot isn't in, undefined when Telegram gave no answer about it. */
+const chatOf = (
+  client: TelegramBotApiClient,
+  chatId: number
+): Promise<TelegramChat | null | undefined> =>
+  client
+    .getChat(chatId)
+    .catch((error: unknown) =>
+      error instanceof TelegramApiError && (error.httpStatus === 400 || error.httpStatus === 403)
+        ? null
+        : undefined
+    )
 
 type Link = { id: string; client: TelegramBotApiClient }
 
@@ -163,18 +193,17 @@ async function groupRef(host: TelegramActionHost, links: readonly Link[], writte
   const groups = await Promise.all(
     links.flatMap(({ id, client }) =>
       host.stateStore.listGroupChats(id).map(async (chatId) => {
-        const title = await client.getChat(chatId).then(
-          (chat) => chat.title,
-          () => undefined
-        )
-        return { value: formatTelegramChatRef(id, chatId), name: title }
+        const chat = await chatOf(client, chatId)
+        return { value: formatTelegramChatRef(id, chatId), name: chat?.title, chat }
       })
     )
   )
   return onlyMatch(
     groups.filter(({ name }) => name?.toLowerCase() === written.toLowerCase()),
     written,
-    `No Telegram group the bot has seen is called "${written}". Add the bot to it, send a message there, then try again.`
+    groups.some(({ chat }) => chat === undefined)
+      ? NO_ANSWER
+      : `No Telegram group the bot has seen is called "${written}". Add the bot to it, send a message there, then try again.`
   )
 }
 
@@ -184,27 +213,34 @@ const linksOf = (host: TelegramActionHost, bot: Bot): Link[] =>
     return client && host.getCredential(id)?.botId === bot.id ? [{ id, client }] : []
   })
 
-// A message link in a topic, as Telegram copies it: t.me/c/<group>/<topic>/<message>.
-const TOPIC_LINK = /^(?:https:\/\/)?t\.me\/c\/(\d+)\/(\d+)\/\d+$/
+// A message link in a private group's topic: t.me/c/<group>/<topic>/<message>, or <message>?thread=<topic>.
+const TOPIC_LINK =
+  /^(?:https:\/\/)?t\.me\/c\/(\d+)\/(?:(\d+)\/\d+(?:\?single)?|\d+\?(?:single&)?thread=(\d+))$/
 
 async function topicOf(links: readonly Link[], written: string): Promise<LocalTriggerRef> {
-  const [, linkGroup, linkTopic] = TOPIC_LINK.exec(written) ?? []
+  const [, linkGroup, topic, threadParam] = TOPIC_LINK.exec(written) ?? []
   const ref = parseTelegramRef(written)
   const chatId = linkGroup ? Number(`-100${linkGroup}`) : ref?.kind === 'message' ? ref.chatId : 0
-  const topicId = linkTopic ? Number(linkTopic) : ref?.kind === 'message' ? ref.threadId : undefined
-  if (topicId === undefined || topicId === 1) {
+  const topicId = Number(topic ?? threadParam ?? (ref?.kind === 'message' && ref.threadId))
+  if (!(topicId > 1)) {
     throw new Error(
-      `subject= takes one topic of a Telegram group, by a link copied from a message in it, not "${written}". Leave it out for the General topic.`
+      `subject= takes one topic of a private Telegram group, by a link copied from a message in it (https://t.me/c/...), not "${written}". A public group's link (https://t.me/<name>/...) doesn't work. Leave subject= out for the General topic.`
     )
   }
-  for (const { id, client } of links) {
-    const chat =
-      !ref || ref.telegramBotId === id ? await client.getChat(chatId).catch(() => null) : null
-    if (chat?.is_forum) {
-      return { value: topicRef(id, chatId, topicId), ...(chat.title ? { name: chat.title } : {}) }
-    }
-  }
-  throw new Error(`The bot is in no Telegram group with topics that "${written}" belongs to.`)
+  const chats = await Promise.all(
+    links
+      .filter(({ id }) => !ref || ref.telegramBotId === id)
+      .map(async ({ id, client }) => ({ id, chat: await chatOf(client, chatId) }))
+  )
+  return onlyMatch(
+    chats.flatMap(({ id, chat }) =>
+      chat?.is_forum ? [{ value: topicRef(id, chatId, topicId), name: chat.title }] : []
+    ),
+    written,
+    chats.some(({ chat }) => chat === undefined)
+      ? NO_ANSWER
+      : `The bot is in no Telegram group with topics that "${written}" belongs to.`
+  )
 }
 
 /** A group, topic or person of a rule, by name, link or ref, as its ref or user id. */
@@ -238,9 +274,14 @@ export async function telegramTriggerRef(
   if (ref.kind === 'workspace') {
     return { value: written }
   }
-  const chat = await link.client.getChat(ref.chatId).catch(() => {
-    throw new Error(`Telegram can't find the group of "${written}", or the bot isn't in it.`)
-  })
+  const chat = await chatOf(link.client, ref.chatId)
+  if (!chat) {
+    throw new Error(
+      chat === null
+        ? `Telegram can't find the group of "${written}", or the bot isn't in it.`
+        : NO_ANSWER
+    )
+  }
   if (chat.type !== 'group' && chat.type !== 'supergroup') {
     throw new Error(noGroup)
   }
@@ -258,7 +299,7 @@ export async function telegramHearingNote(
   // A rule listens through one connection: the one its places name, or the only one.
   const link = links.find(({ id }) => places[0]?.startsWith(`telegram:${id}:`)) ?? links[0]
   // The rule is saved already: a slow answer must not hold its reply back.
-  const signal = AbortSignal.timeout(5_000)
+  const signal = AbortSignal.timeout(2_000)
   const me = await link?.client.getMe(signal)
   if (!link || me?.can_read_all_group_messages !== false) {
     return null
@@ -267,7 +308,10 @@ export async function telegramHearingNote(
     places.map(async (place) => {
       const ref = parseTelegramRef(place)
       return ref && ref.kind !== 'workspace'
-        ? (await link.client.getChatMember(ref.chatId, Number(link.id), signal)).status
+        ? await link.client.getChatMember(ref.chatId, Number(link.id), signal).then(
+            ({ status }) => status,
+            () => undefined
+          )
         : undefined
     })
   )

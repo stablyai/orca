@@ -34,7 +34,11 @@ afterEach(async () => {
 
 async function setUp(
   rule: Partial<Rule> = {},
-  options: { ownerThere?: boolean; starts?: boolean } = {}
+  options: {
+    ownerThere?: boolean
+    starts?: boolean
+    onRun?: (event: AutomationRunEvent) => void
+  } = {}
 ) {
   const linked = new Set<string>()
   const listeners: Parameters<ExternalConversationSeam['watch']>[1][] = []
@@ -112,6 +116,7 @@ async function setUp(
       automations: () => automations,
       run: async (_id, event, gate) => {
         ran.push(event)
+        options.onRun?.(event)
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this gate reads neither.
         gate?.created({} as Parameters<EventStartGate['created']>[0])
         if (options.starts !== false && event.conversation) {
@@ -153,8 +158,10 @@ async function setUp(
       from: { id: 7999, is_bot: false, first_name: 'Last' },
       chat: { id: 7999, type: 'private' }
     })
-    await vi.waitFor(() =>
-      expect(host.stateStore.listPeople('800101').some((p) => p.userId === '7999')).toBe(true)
+    await vi.waitFor(
+      () =>
+        expect(host.stateStore.listPeople('800101').some((p) => p.userId === '7999')).toBe(true),
+      { timeout: 5_000 }
     )
     return ran
   }
@@ -224,10 +231,50 @@ describe('Telegram messages that start automations', () => {
     expect(await settled()).toEqual([])
   })
 
+  it.each([
+    ['drops the message when the owner was never there', 'PARTICIPANT_ID_INVALID', 0],
+    ['asks again when Telegram will not say', 'member list is inaccessible', 1]
+  ])('%s', async (_, answer, runs) => {
+    const { fake, say, settled } = await setUp()
+    const description = `Bad Request: ${answer}`
+    fake.injectNextError(TOKEN, 'getChatMember', { status: 400, errorCode: 400, description })
+    say('anyone there?')
+    expect(await settled()).toHaveLength(runs)
+  })
+
+  it('tells the run of a file, with its command only from someone who may ask', async () => {
+    const { say, settled } = await setUp()
+    const photo = [{ file_id: 'f-1', file_unique_id: 'AQAD', width: 9, height: 9 }]
+    const id = say('', { text: undefined, photo, from: ADA })
+    say('', { text: undefined, caption: 'x'.repeat(4096), photo })
+    const [owners, others] = (await settled()).map(({ text = '' }) => text)
+    expect(owners).toContain(`orca telegram read telegram:800101:${GROUP}:${id} --download AQAD`)
+    expect(others).toMatch(/^x+\n\n\[image: photo-\d+\.jpg, image\/jpeg\]$/)
+    expect(others).toHaveLength(4096)
+  })
+
   it('starts on every new message of a named topic, and follows only replies to one', async () => {
-    const { fake, listeners, say, settled, sent } = await setUp({
-      subject: `telegram:800101:${GROUP}:40:40`
-    })
+    const ask = (externalId: string, promptId = 'p-1') =>
+      listeners.forEach((listener) =>
+        listener({
+          kind: 'prompt',
+          conversation: { source: 'telegram', externalId },
+          worktreeId: 'ws-scout',
+          paneKey: 'pane-1',
+          prompt: {
+            kind: 'approval',
+            promptId,
+            tool: 'bash',
+            summary: 'ls',
+            raisedBy: 'conversation',
+            options: [{ id: 'allow', label: 'Approve' }]
+          }
+        })
+      )
+    const { fake, host, listeners, say, settled, sent } = await setUp(
+      { subject: `telegram:800101:${GROUP}:40:40` },
+      { onRun: ({ conversation }) => ask(conversation!.externalId) }
+    )
     const chat = { id: GROUP, type: 'supergroup' as const, title: 'Help Desk', is_forum: true }
     const inTopic = (topic: number) => ({
       chat,
@@ -243,35 +290,23 @@ describe('Telegram messages that start automations', () => {
     const parent = { message_id: first, date: 1, chat, from: LIN, text: 'first' }
     say('and the logs?', { ...inTopic(40), from: ADA, reply_to_message: parent })
     expect((await settled()).map(({ text }) => text)).toEqual(['first', 'second'])
-    const externalId = `telegram:800101:${GROUP}:chain:${first}`
+    const externalId = `telegram:800101:${GROUP}:chain:${first}:40`
     expect(sent).toEqual([externalId])
-    // A question of the run is no reply, so only its topic keeps it out of General.
-    listeners.forEach((listener) =>
-      listener({
-        kind: 'prompt',
-        conversation: { source: 'telegram', externalId },
-        worktreeId: 'ws-scout',
-        paneKey: 'pane-1',
-        prompt: {
-          kind: 'approval',
-          promptId: 'p-1',
-          tool: 'bash',
-          summary: 'ls',
-          raisedBy: 'conversation',
-          options: [{ id: 'allow', label: 'Approve' }]
-        }
-      })
-    )
-    await vi.waitFor(() =>
-      expect(
-        fake.recordedCalls.findLast(({ method }) => method === 'sendMessage')?.body
-      ).toMatchObject({ text: expect.stringContaining('bash'), message_thread_id: 40 })
-    )
+    // A question is no reply, so only its topic keeps it out of General: both asked before their
+    // thread was saved, and one asked once it is gone.
+    await host.stateStore.purgeBot('800101')
+    ask(externalId, 'p-2')
+    const asked = () =>
+      fake.recordedCalls.filter(
+        ({ method, body }) => method === 'sendMessage' && String(body.text).includes('bash')
+      )
+    await vi.waitFor(() => expect(asked()).toHaveLength(3))
+    expect(asked().map(({ body }) => body.message_thread_id)).toEqual([40, 40, 40])
   })
 })
 
 it('saves names and links as refs, and no rule that could never start', async () => {
-  const { bot, host, say, settled } = await setUp()
+  const { bot, fake, host, say, settled } = await setUp()
   cleanups.push(async () => registered())
   const registered = registerLocalChatActions(telegramChatActions)
   say('hi')
@@ -288,11 +323,18 @@ it('saves names and links as refs, and no rule that could never start', async ()
     from: ['7002'],
     names: { [place]: 'Help Desk', 7002: 'Lin' }
   })
-  expect(await save({ subject: 'https://t.me/c/5001/40/55' })).toMatchObject({
-    subject: `${place}:40:40`
-  })
+  const link = 'https://t.me/c/5001/'
+  for (const subject of [`${link}40/55`, `${link}40/55?single`, `${link}55?thread=40`]) {
+    expect(await save({ subject })).toMatchObject({ subject: `${place}:40:40` })
+  }
+  for (const subject of [`${link}0/55`, `${link}1/55`, 'https://t.me/helpdesk/40/55']) {
+    await expect(save({ subject })).rejects.toThrow('takes one topic')
+  }
   await expect(save({ subject: `${place}:55` })).rejects.toThrow('takes one topic')
   await expect(save({ in: ['Nowhere'] })).rejects.toThrow('No Telegram group')
+  const busy = { status: 503, errorCode: 503, description: 'Service Unavailable' }
+  fake.injectNextError(TOKEN, 'getChat', busy)
+  await expect(save({ in: ['help desk'] })).rejects.toThrow("didn't answer")
   await expect(save({ in: ['telegram:999:-1'] })).rejects.toThrow('in= takes a group')
   expect(await save({ in: ['telegram:800101:workspace'], subject: `${place}:40:40` })).toBeTruthy()
   bot.telegramBots!.push({ telegramBotId: '800102', botUsername: 'pip_bot' })

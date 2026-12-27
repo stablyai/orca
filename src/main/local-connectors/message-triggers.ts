@@ -38,6 +38,8 @@ export type HeardGroupMessage = {
   externalId: string
   occurredAt: number
   text: string
+  /** Lines on its files for the run, which no rule's words match. */
+  files?: string
 }
 
 /** Asked only once a rule matches. */
@@ -85,7 +87,9 @@ export async function startHeardMessageRuns(
   if (matched.length === 0 || !(await lookups.ownerIsInGroup()) || (await lookups.isGone?.())) {
     return
   }
-  const { source, key, threadRef, messageRef, occurredAt, authorId } = heard
+  const { source, key, threadRef, messageRef, occurredAt, authorId, files = '' } = heard
+  const room = MAX_AUTOMATION_EVENT_TEXT_LENGTH - files.length - 2
+  const told = files ? `${sliceAtCodeUnitLimit(text, room)}\n\n${files}`.trim() : text
   const names = await lookups.names()
   const conversation = { source, externalId: heard.externalId }
   // One at a time: the first to answer in the thread owns it, and the next joins its chat.
@@ -100,7 +104,7 @@ export async function startHeardMessageRuns(
       occurredAt,
       actorId: authorId,
       ...names,
-      ...(text ? { text } : {}),
+      ...(told ? { text: told } : {}),
       ...(inThread ? { conversation } : {}),
       ...(inThread && lookups.threadHasChat()
         ? { threadOwner: { conversation, actsFor: null } }

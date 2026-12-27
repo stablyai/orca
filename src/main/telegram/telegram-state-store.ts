@@ -2,10 +2,6 @@
 import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { connectorStateFolder } from '../bots/core/profile-state-root'
-import {
-  parseTelegramConversationExternalId,
-  type TelegramConversationTarget
-} from './telegram-addressing'
 import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
@@ -223,14 +219,6 @@ export class TelegramStateStore {
     }
     thread.updatedAt = now
     this.schedulePersist()
-  }
-
-  /** Where a conversation posts, with the topic its reply chain is in. */
-  targetOf = (externalId: string): TelegramConversationTarget | null => {
-    const target = parseTelegramConversationExternalId(externalId)
-    const bot = target && this.state.bots[target.telegramBotId]
-    const threadId = target?.threadId ?? bot?.threads[externalId]?.threadId
-    return target && { ...target, ...(threadId === undefined ? {} : { threadId }) }
   }
 
   findThreadByTopic = (botId: string, chatId: number, threadId: number) =>

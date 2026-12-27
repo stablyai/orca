@@ -70,7 +70,14 @@ export async function triggerOmissions(
 }
 
 /** Why a just saved rule may never hear its messages; what the chat app can't say stays unsaid. */
-export async function hearingNotes({ runtime }: RpcContext, { id, bot: target, on }: Automation) {
+export async function hearingNotes(
+  { runtime, caller }: RpcContext,
+  { id, enabled, bot: target, on }: Automation
+) {
+  // Only the command line shows it, so no window or phone waits for the chat app.
+  if (!isAgentRpcCaller(caller) || !enabled) {
+    return {}
+  }
   const bot = target && runtime.bots.list().find((entry) => entry.id === target.botId)
   const notes = bot
     ? await Promise.all(
