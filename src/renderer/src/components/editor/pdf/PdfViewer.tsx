@@ -212,7 +212,8 @@ function PdfDocumentViewer({
           scaleBounds: SCALE_BOUNDS,
           onScaleChanging: setScale,
           onWheelZoom: recordScalePreference,
-          onUserNavigation: onReaderNavigation
+          onUserNavigation: onReaderNavigation,
+          onLinkNavigation: invalidateSource
         })
         setEventBus(session.eventBus)
         findControllerRef.current = session.findController
@@ -255,6 +256,7 @@ function PdfDocumentViewer({
     }
   }, [
     attachFormEditing,
+    invalidateSource,
     filePath,
     preferenceKey,
     recordScalePreference,

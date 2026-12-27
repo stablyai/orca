@@ -40,7 +40,8 @@ export function createPdfViewerSession({
   scaleBounds,
   onScaleChanging,
   onWheelZoom,
-  onUserNavigation
+  onUserNavigation,
+  onLinkNavigation
 }: {
   container: HTMLDivElement
   viewerDiv: HTMLDivElement
@@ -53,6 +54,7 @@ export function createPdfViewerSession({
   onScaleChanging: (scale: number) => void
   onWheelZoom: (scale: PdfScalePreference) => void
   onUserNavigation?: () => void
+  onLinkNavigation?: () => void
 }): {
   viewer: InstanceType<typeof PdfJsViewer>
   eventBus: InstanceType<typeof EventBus>
@@ -138,7 +140,11 @@ export function createPdfViewerSession({
     recorder?.arm()
   }
 
-  observePdfLinkNavigation(linkService, markUserMoved, () => !cancelled)
+  const handleLinkNavigation = (): void => {
+    markUserMoved()
+    onLinkNavigation?.()
+  }
+  observePdfLinkNavigation(linkService, handleLinkNavigation, () => !cancelled)
 
   const ensureInputWatcher = (): void => {
     if (!detachInputWatcher) {
