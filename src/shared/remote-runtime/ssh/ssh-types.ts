@@ -275,6 +275,7 @@ export const SSH_MANAGED_SERVER_UPDATE_STATES = [
   'deferred',
   'failed',
   'rolled-back',
+  'start-failed',
   'no-template',
   'migrating',
   'check-failed'
