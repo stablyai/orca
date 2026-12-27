@@ -1,7 +1,6 @@
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import {
   OPENCODE_MODEL_TRANSPORT_REFUSAL,
-  OPENCODE_MODEL_CONFIG_REFUSAL,
   OPENCODE_MODEL_NOT_FOUND_REFUSAL,
   OPENCODE_MODEL_VERSION_REFUSAL,
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
@@ -21,14 +20,15 @@ export async function prepareWorktreeModelStartupInputs(
   try {
     return await prepareOpenCodeModelStartupInputs(options)
   } catch (error) {
-    // Compilation precedes creation: retain the legacy recipe here without repeating the plugin hook or RPC.
+    // Keep the legacy recipe before creation without repeating the plugin hook or RPC.
+    // Config refusals must propagate: the CLI is known to use the 2.x overlay, and a
+    // legacy command could send the workspace prompt to the project's model.
     if (
       !options.signal?.aborted &&
       error instanceof OrchestrationError &&
       error.code === 'capability_unsupported' &&
       [
         OPENCODE_MODEL_TRANSPORT_REFUSAL,
-        OPENCODE_MODEL_CONFIG_REFUSAL,
         OPENCODE_MODEL_NOT_FOUND_REFUSAL,
         OPENCODE_MODEL_VERSION_REFUSAL,
         OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
