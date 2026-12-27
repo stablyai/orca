@@ -55,7 +55,7 @@ function isSameSubmoduleStatus(
   return previous.status === 'error' && next.status === 'error' && previous.error === next.error
 }
 
-/** Show the rows the failed read still returned, else the last known ones, beside its error. */
+/** Show the rows a failed read still returned, else `previous`, beside its error. Omit `previous` when the working rows were read. */
 function failedSubmoduleStatus(
   previous: SubmoduleStatusState | undefined,
   result: Pick<GitStatusResult, 'entries' | 'didHitLimit'>,
@@ -145,11 +145,12 @@ export function useSourceControlSubmoduleStatus(
           submodulePath,
           area
         )
-        const { entries: innerEntries, didHitLimit, readError } = result
+        const { entries: innerEntries, didHitLimit, readError, submoduleRangeReadError } = result
+        const error = readError ?? submoduleRangeReadError
         settle((previous) =>
-          readError === undefined
+          error === undefined
             ? { status: 'loaded', entries: innerEntries, didHitLimit }
-            : failedSubmoduleStatus(previous, result, readError)
+            : failedSubmoduleStatus(readError === undefined ? undefined : previous, result, error)
         )
       } catch (error) {
         const message = readGitCommandFailureMessage(error) ?? String(error)

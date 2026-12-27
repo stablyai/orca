@@ -48,7 +48,7 @@ export async function getSubmoduleStatus(
   ])
   if (fromOid && toOid && fromOid !== toOid) {
     let rangeEntries: GitStatusEntry[] = []
-    let { readError } = workingResult
+    let rangeReadError: string | undefined
     try {
       rangeEntries = await computeSubmoduleRangeEntries(
         submoduleWorktreePath,
@@ -61,11 +61,14 @@ export async function getSubmoduleStatus(
         throw error
       }
       // The gitlink's commit may not be fetched yet; the working rows still count.
-      readError ??= describeStatusReadError(error)
+      rangeReadError = describeStatusReadError(error)
     }
-    const readErrorField = readError === undefined ? {} : { readError }
     if (options.staged) {
-      return { ...workingResult, ...capGitStatusEntries(rangeEntries, limit), ...readErrorField }
+      return {
+        ...workingResult,
+        ...capGitStatusEntries(rangeEntries, limit),
+        ...(rangeReadError === undefined ? {} : { readError: rangeReadError })
+      }
     }
     const rangePaths = new Set(rangeEntries.map((entry) => entry.path))
     // A range row already compares against disk. The submodule's index is a separate comparison.
@@ -78,7 +81,7 @@ export async function getSubmoduleStatus(
     return {
       ...workingResult,
       ...capGitStatusEntries(entries, limit, workingResult),
-      ...readErrorField
+      ...(rangeReadError === undefined ? {} : { submoduleRangeReadError: rangeReadError })
     }
   }
   if (options.staged) {

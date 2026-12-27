@@ -97,3 +97,14 @@ it('never shows a failed inner read as a clean submodule', async () => {
     error: 'fatal: bad object'
   })
 })
+
+it('drops a reverted inner file when only the commit range cannot be read', async () => {
+  readSubmodule.mockResolvedValueOnce(inner('src/a.ts'))
+  const result = await renderExpanded()
+  readSubmodule.mockResolvedValueOnce({ ...inner(), submoduleRangeReadError: 'fatal: bad object' })
+  await acceptParentStatus('wt')
+  expect(result.current.submoduleStatusByKey[KEY]).toEqual({
+    status: 'error',
+    error: 'fatal: bad object'
+  })
+})
