@@ -45,8 +45,16 @@ export function useUsageRosterSwitch({
 } {
   const bodyRef = useRef<HTMLDivElement>(null)
   const drawn = useRef<{ height: number; mode: StatusBarUsageMode } | null>(null)
+  const settledRef = useRef<{ height: number; mode: StatusBarUsageMode } | null>(null)
   const [measured, setMeasured] = useState<MeasuredRows | null>(null)
   const watchOutcome = useUsageSwitchOutcome(bodyRef, mode)
+  useLayoutEffect(
+    () => () => {
+      drawn.current = null
+      settledRef.current = null
+    },
+    []
+  )
 
   useLayoutEffect(() => {
     const body = bodyRef.current
@@ -59,6 +67,7 @@ export function useUsageRosterSwitch({
     drawn.current = null
     body.style.minHeight = ''
     const to = body.offsetHeight
+    settledRef.current = { height: to, mode }
     if (
       from !== undefined &&
       from !== to &&
@@ -69,7 +78,7 @@ export function useUsageRosterSwitch({
       body.style.transition = GLIDE
       body.style.height = ''
     }
-  }, [isLoading, machineKey])
+  }, [isLoading, machineKey, mode, order.length])
 
   // Why every render: each partial answer can grow the roster, and only the last one may shrink it.
   useLayoutEffect(() => {
@@ -78,7 +87,8 @@ export function useUsageRosterSwitch({
       return
     }
     // Compact and Detailed rows differ in height, so a layout change starts over.
-    body.style.minHeight = drawn.current?.mode === mode ? `${drawn.current.height}px` : ''
+    const floor = drawn.current ?? settledRef.current
+    body.style.minHeight = floor?.mode === mode ? `${floor.height}px` : ''
     drawn.current = { height: body.offsetHeight, mode }
   })
 
