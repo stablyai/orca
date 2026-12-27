@@ -91940,16 +91940,19 @@ function guardRuntimeRead(path36, read2) {
 function guardRuntimeSaveRead(path36, read2) {
   return guardWslUncPathAccess(path36, read2, { wake: true });
 }
-function guardRuntimeLinkedRead(path36, read2, options = {}) {
-  if (options.forSave) {
-    return guardRuntimeSaveRead(path36, read2);
-  }
+function guardRuntimeLinkedRead(path36, read2, alsoReads = []) {
   return guardRuntimeRead(path36, async () => {
-    for (const each of /* @__PURE__ */ new Set([path36, ...options.alsoReads ?? []])) {
+    for (const each of /* @__PURE__ */ new Set([path36, ...alsoReads])) {
       await assertPassiveReadEntersNoStoppedDistro(each);
     }
     return read2();
   });
+}
+function guardRuntimeGrantRead(path36, forSave, read2) {
+  if (forSave === void 0) {
+    return read2();
+  }
+  return forSave ? guardRuntimeSaveRead(path36, read2) : guardRuntimeLinkedRead(path36, read2);
 }
 function requireRuntimeReadFileProvider(target, host, options = {}) {
   const { allowProjectFolderLinks, ancestorAuthCache } = options;
@@ -92718,9 +92721,7 @@ var RuntimeFileReads = class {
 function guardDocPreviewRead(target, read2) {
   const { targetPath, boundaryPath, entryPath, implicitRootPath, authorizedRootPaths } = target;
   const roots = implicitRootPath === null ? authorizedRootPaths : [implicitRootPath, ...authorizedRootPaths];
-  return guardRuntimeLinkedRead(targetPath, read2, {
-    alsoReads: [boundaryPath, entryPath, ...roots]
-  });
+  return guardRuntimeLinkedRead(targetPath, read2, [boundaryPath, entryPath, ...roots]);
 }
 function binaryPreviewMaxBytes(maxContentBytes) {
   return maxContentBytes === void 0 ? LOCAL_PREVIEWABLE_BINARY_MAX_BYTES : previewableBinaryByteLimit(maxContentBytes);
@@ -93079,10 +93080,10 @@ async function writeTerminalArtifactFile(grants, worktreeSelector, grantId, abso
 
 // ../../orca/src/main/runtime/terminal/artifacts/terminal-artifacts.ts
 function openGrantToRead(grant, forSave) {
-  return guardRuntimeLinkedRead(
+  return guardRuntimeGrantRead(
     grant.absolutePath,
-    () => openLocalTerminalArtifactGrant(grant, import_promises89.constants.O_RDONLY),
-    { forSave }
+    forSave,
+    () => openLocalTerminalArtifactGrant(grant, import_promises89.constants.O_RDONLY)
   );
 }
 var RuntimeTerminalArtifacts = class {
@@ -93091,14 +93092,10 @@ var RuntimeTerminalArtifacts = class {
     this.grants = new RuntimeTerminalFileGrants(host);
   }
   async resolveAbsoluteFileGrant(args) {
-    const { canonicalPath, stats, contentDigest, contentBlocks, binary } = await guardRuntimeLinkedRead(
-      args.absolutePath,
-      async () => {
-        const canonicalPath2 = await canonicalPathForArtifactComparison(args.absolutePath);
-        return { canonicalPath: canonicalPath2, ...await statLocalTerminalArtifact(canonicalPath2) };
-      },
-      { forSave: args.forSave }
-    );
+    const { canonicalPath, stats, contentDigest, contentBlocks, binary } = await guardRuntimeGrantRead(args.absolutePath, args.forSave, async () => {
+      const canonicalPath2 = await canonicalPathForArtifactComparison(args.absolutePath);
+      return { canonicalPath: canonicalPath2, ...await statLocalTerminalArtifact(canonicalPath2) };
+    });
     const isDirectory = stats.isDirectory();
     const grant = isDirectory ? null : this.grants.createTerminalFileGrant({
       worktreeId: args.worktreeId,
@@ -93159,7 +93156,7 @@ var RuntimeTerminalArtifacts = class {
       absolutePath,
       clientId
     );
-    const handle = await openGrantToRead(grant);
+    const handle = await openGrantToRead(grant, false);
     try {
       const preview = await readLocalTerminalArtifactPreviewFromHandle(
         handle,
@@ -93179,7 +93176,7 @@ var RuntimeTerminalArtifacts = class {
       absolutePath,
       clientId
     );
-    const handle = await openGrantToRead(grant);
+    const handle = await openGrantToRead(grant, false);
     try {
       const chunk = await readLocalTerminalArtifactRangeFromHandle(handle, grant, offset, length);
       this.grants.refreshTerminalFileGrant(grant);
@@ -93196,7 +93193,7 @@ var RuntimeTerminalArtifacts = class {
       absolutePath,
       clientId
     );
-    const handle = await openGrantToRead(grant);
+    const handle = await openGrantToRead(grant, false);
     try {
       const stats = await handle.stat();
       if (!stats.isFile()) {
@@ -93306,7 +93303,7 @@ async function main() {
     {
       name: "A restored tab or phone preview of a host file (files.resolveTerminalPath)",
       expect: "stays stopped",
-      run: () => artifacts.resolveAbsoluteFileGrant({ worktreeId: "w", absolutePath: file2 })
+      run: () => artifacts.resolveAbsoluteFileGrant({ worktreeId: "w", absolutePath: file2, forSave: false })
     },
     {
       name: "B floating workspace folder in the distro (any files.* on it)",
@@ -93336,7 +93333,7 @@ async function main() {
     {
       name: "G read through a grant given while it ran",
       expect: "stays stopped",
-      run: () => artifacts.readTerminalArtifactFile("w", grantId, granted.absolutePath ?? file2)
+      run: () => artifacts.readTerminalArtifactFile("w", grantId, granted.absolutePath ?? file2, void 0, false)
     },
     {
       name: "H desktop, no click: file behind the link in a C: project",
@@ -93376,6 +93373,11 @@ async function main() {
       name: "M save from a phone: its first read, through the link",
       expect: "starts",
       run: () => reads.readMobileFile("w", "link/note.txt", { forSave: true })
+    },
+    {
+      name: "N older client: a file outside every workspace, as on main",
+      expect: "starts",
+      run: () => artifacts.readTerminalArtifactFile("w", grantId, granted.absolutePath ?? file2)
     }
   ];
   const granted = await artifacts.resolveAbsoluteFileGrant({ worktreeId: "w", absolutePath: file2 });
@@ -93410,7 +93412,7 @@ async function main() {
     console.log(JSON.stringify({ case: probe.name, expect: probe.expect, result: win ? result : "not Windows", outcome }));
   }
   const keepAlive = win ? (0, import_node_child_process7.spawn)("wsl.exe", ["-d", distro, "--", "sleep", "300"], { env, stdio: "ignore" }) : null;
-  for (const probe of cases.filter(({ name }) => /^[A-IK-M] /.test(name))) {
+  for (const probe of cases.filter(({ name }) => /^[A-IK-N] /.test(name))) {
     const startedAt = Date.now();
     let outcome = "";
     do {

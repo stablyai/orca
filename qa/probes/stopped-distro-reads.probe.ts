@@ -117,7 +117,7 @@ async function main(): Promise<void> {
     {
       name: 'A restored tab or phone preview of a host file (files.resolveTerminalPath)',
       expect: 'stays stopped',
-      run: () => artifacts.resolveAbsoluteFileGrant({ worktreeId: 'w', absolutePath: file })
+      run: () => artifacts.resolveAbsoluteFileGrant({ worktreeId: 'w', absolutePath: file, forSave: false })
     },
     {
       name: 'B floating workspace folder in the distro (any files.* on it)',
@@ -147,7 +147,8 @@ async function main(): Promise<void> {
     {
       name: 'G read through a grant given while it ran',
       expect: 'stays stopped',
-      run: () => artifacts.readTerminalArtifactFile('w', grantId, granted.absolutePath ?? file)
+      run: () =>
+        artifacts.readTerminalArtifactFile('w', grantId, granted.absolutePath ?? file, undefined, false)
     },
     {
       name: 'H desktop, no click: file behind the link in a C: project',
@@ -188,6 +189,11 @@ async function main(): Promise<void> {
       name: 'M save from a phone: its first read, through the link',
       expect: 'starts',
       run: () => reads.readMobileFile('w', 'link/note.txt', { forSave: true })
+    },
+    {
+      name: 'N older client: a file outside every workspace, as on main',
+      expect: 'starts',
+      run: () => artifacts.readTerminalArtifactFile('w', grantId, granted.absolutePath ?? file)
     }
   ]
 
@@ -224,7 +230,7 @@ async function main(): Promise<void> {
   }
   // The same reads must work while the distro runs, soon after it starts outside Orca.
   const keepAlive = win ? spawn('wsl.exe', ['-d', distro, '--', 'sleep', '300'], { env, stdio: 'ignore' }) : null
-  for (const probe of cases.filter(({ name }) => /^[A-IK-M] /.test(name))) {
+  for (const probe of cases.filter(({ name }) => /^[A-IK-N] /.test(name))) {
     const startedAt = Date.now()
     let outcome = ''
     do {
