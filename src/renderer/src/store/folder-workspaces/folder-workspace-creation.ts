@@ -21,7 +21,7 @@ import { holdCreatedSidebarWorkspace } from '@/store/workspaces/sidebar-feed/sid
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { mergeCreatedFolderWorkspace } from './folder-workspace-catalog'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
-import { selectFolderWorkspaceOnHost } from './folder-workspace-record-index'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 
 function recoverCreatedFolderRefusal(error: unknown): FolderWorkspaceStartupRefusal {
   if (
