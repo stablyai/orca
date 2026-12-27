@@ -10,6 +10,7 @@ import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallbac
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
+import { hasSavedHostClaudeAccount } from '../../claude-accounts/selection/runtime-selection'
 import { claudeProfileHomeAccountId } from '../../claude-accounts/profiles/claude-profile-paths'
 import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import { reconcileClaudeAgentViewConfig } from './agent-view-config'
@@ -26,6 +27,7 @@ type NavigationSettings = Partial<
     | 'disabledTuiAgents'
     | 'agentDefaultEnv'
     | 'agentCmdOverrides'
+    | 'claudeManagedAccounts'
   >
 >
 
@@ -116,9 +118,12 @@ export class ClaudeAgentViewService {
         }
       }
       for (const dir of writesConfig ? this.configs : []) {
+        const id = claudeProfileHomeAccountId(this.userDataPath, dir)
         if (
-          claudeProfileHomeAccountId(this.userDataPath, dir) &&
-          (await stat(dir).then(() => false, isDefinitiveAbsence))
+          id &&
+          ((settings.claudeManagedAccounts &&
+            !hasSavedHostClaudeAccount(settings.claudeManagedAccounts, id)) ||
+            (await stat(dir).then(() => false, isDefinitiveAbsence)))
         ) {
           this.configs.delete(dir)
           continue

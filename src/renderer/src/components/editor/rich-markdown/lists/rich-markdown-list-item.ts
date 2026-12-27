@@ -54,7 +54,8 @@ export const RichMarkdownListItem = ListItem.extend({
     return baseRenderMarkdown(
       node,
       { ...helpers, renderChildren, renderChild: renderItemChild },
-      context
+      // Tiptap numbers a list that starts at 0 from 1.
+      context?.meta?.parentAttrs?.start === 0 ? { ...context, index: context.index - 1 } : context
     )
   }
 })
