@@ -112,7 +112,7 @@ export class PaneRestartsPart implements PaneRestarts {
 }
 
 function createRestartAdmission(deps: PaneRestartsDeps): PaneRestartAdmission {
-  const { host, records, ptyHost, sessions, views, launches, resume } = deps
+  const { host, records, ptyHost, sessions, views, launches, resume, agents } = deps
   return new PaneRestartAdmission({
     terminals: {
       get: (ptyId) => records.ptysById.get(ptyId),
@@ -124,7 +124,8 @@ function createRestartAdmission(deps: PaneRestartsDeps): PaneRestartAdmission {
     commands: launches.paneRestartCommands,
     getStore: () => host.store,
     getPtyController: () => ptyHost.ptyController,
-    getWorkspaceSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId)
+    getWorkspaceSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
+    getAgentStatusRowsForPane: (paneKey) => agents.getAgentStatusRowsForPane(paneKey)
   })
 }
 
@@ -154,6 +155,7 @@ function createRunningAgentPanes(deps: PaneRestartsDeps): RunningAgentPanes {
       return handle !== undefined && orchestration.claudeAgentTeams.holdsHandle(handle)
     },
     foregroundName: (ptyId) => ptyHost.ptyController?.getForegroundProcess(ptyId).catch(() => null),
-    readForeground: (ptyId, agent) => readAgentPaneForeground(ptyHost.ptyController, ptyId, agent)
+    readForeground: (ptyId, agent, move) =>
+      readAgentPaneForeground(ptyHost.ptyController, ptyId, agent, move)
   }
 }

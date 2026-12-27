@@ -68,6 +68,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
       {segments ? <MobileSyntaxSegments segments={segments} /> : code}
     </MarkdownText>
   )
+  const languageSize = Math.max(styles.codeLanguage.fontSize, codeText.fontSize) * textScale
   const wrapLabel = wrapped
     ? t('components.markdownBlocks.disableLineWrap', 'Disable line wrap')
     : t('components.markdownBlocks.wrapLines', 'Wrap lines')
@@ -75,7 +76,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   return (
     <View style={styles.codeBlock}>
       <View style={styles.codeHeader}>
-        <Text numberOfLines={1} style={styles.codeLanguage}>
+        <Text numberOfLines={1} style={[styles.codeLanguage, { fontSize: languageSize }]}>
           {language || t('components.markdownBlocks.codeLabel', 'Code')}
         </Text>
         {/* An open fence keeps its buttons from its first line, so the header never grows. */}

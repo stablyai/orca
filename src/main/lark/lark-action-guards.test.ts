@@ -147,6 +147,55 @@ describe('lark action review guards', () => {
     expect(client.replyMessage).toHaveBeenCalledTimes(1)
   })
 
+  it('refuses a second answer into the topic that a paused answer opened, and allows another topic', async () => {
+    const SECOND_APP = 'cli_second_app'
+    const { client, host, context, stateStore } = makeRig({
+      wakingTarget: {
+        key: { source: 'lark' as const, externalId: `${APP_ID}:om_asked` },
+        place: 'Ops',
+        turnId: null,
+        worktreeId: 'ws-1'
+      }
+    })
+    const [larkApp] = TEST_BOT.larkApps!
+    const twoApps: LocalActionContext = {
+      ...context,
+      bot: { ...TEST_BOT, larkApps: [larkApp!, { ...larkApp!, appId: SECOND_APP }] },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub exposing only larkHost.
+      runtime: {
+        larkHost: { ...host, getRestClient: () => client }
+      } as unknown as LocalActionContext['runtime']
+    }
+    stateStore.upsertThread({
+      appId: APP_ID,
+      threadId: 'om_asked',
+      rootMessageId: 'om_asked',
+      chatId: CHAT_ID,
+      botId: 'bot-guard',
+      unopened: true
+    })
+    const post = (messageId: string, appId = APP_ID) => {
+      client.listMessages.mockResolvedValue({
+        items: [{ messageId, chatId: CHAT_ID, msgType: 'text' }],
+        hasMore: false
+      })
+      const ref = `lark:${appId}:${CHAT_ID}:omt_of_${messageId}`
+      return larkChatActions.act({ verb: 'post', ref, args: { text: 'answer' } }, twoApps)
+    }
+    expect(await post('om_asked')).toMatchObject({ ok: false, refusal: 'use_reply' })
+    // The assistant's second app has followed that topic since the answer opened it.
+    stateStore.upsertThread({
+      appId: SECOND_APP,
+      threadId: 'omt_of_om_asked',
+      rootMessageId: 'om_asked',
+      chatId: CHAT_ID,
+      botId: 'bot-guard'
+    })
+    expect(await post('om_asked', SECOND_APP)).toMatchObject({ ok: false, refusal: 'use_reply' })
+    expect(client.replyMessage).not.toHaveBeenCalled()
+    expect(await post('om_else')).toMatchObject({ ok: true })
+  })
+
   it('refuses thread refs into a waking non-thread chat or DM, even with a spoofed chatId', async () => {
     const dmWaking = {
       key: { source: 'lark' as const, externalId: `${APP_ID}:oc_waking_dm` },

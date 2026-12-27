@@ -26,6 +26,7 @@ import {
   MobileNativeChatEventRow
 } from './MobileNativeChatEventRow'
 import {
+  chatMetaType,
   MONO_SIZE,
   scaledType,
   stylesSheet as rowStylesSheet
@@ -147,7 +148,7 @@ function WorkerApprovalReceipt({
   const command = detail
     ? (readShellApprovalDetail(detail, tool, undefined)?.command ?? detail)
     : null
-  const text = scaledType(typography.metaSize, fontScale)
+  const text = chatMetaType(fontScale)
   const details =
     command || record.reason || openWorker ? (
       <>
@@ -169,7 +170,7 @@ function WorkerApprovalReceipt({
         ) : null}
         {openWorker ? (
           <Pressable accessibilityRole="link" onPress={openWorker} style={runStyles.linkRow}>
-            <Text style={[runStyles.link, scaledType(typography.metaSize, fontScale, 4)]}>
+            <Text style={[runStyles.link, text]}>
               {t('chat.workerApproval.openWorker', 'Open worker')}
             </Text>
           </Pressable>

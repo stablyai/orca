@@ -4,6 +4,8 @@ import type {
   ConversationWatchListener
 } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
+import { conversationId, type ConversationKey } from './external-conversation-types'
+import { isLocalChatAppSource } from '#shared/connectors/chat-app-registry'
 
 /** A local bridge's (Telegram, Feishu, iMessage) host for `seam.watch`: the bridge routes or masks
  *  each prompt by who raised it, as a cloud whose hello lists prompts.audience does. */
@@ -51,11 +53,22 @@ function withoutAudienceOnly(entry: ConversationSnapshot['conversations'][number
  */
 export class WatchAudiences {
   private local = 0
-  private generation = 0
+  // Each cloud watch's release, and whether it hears of a conversation.
+  private readonly clouds = new Map<() => void, (key: ConversationKey) => boolean>()
 
-  constructor(private readonly cloud: () => boolean) {}
+  constructor(
+    private readonly cloud: () => boolean,
+    /** The account a conversation belongs to; undefined when it has none. */
+    private readonly accountOf: (key: ConversationKey) => string | undefined = () => undefined
+  ) {}
 
   readonly any = (): boolean => this.local > 0 || this.cloud()
+
+  /** Whether a watch that hears of `key` is on: a local bridge takes none of the cloud's. */
+  readonly takes = (key: ConversationKey): boolean =>
+    isLocalChatAppSource(key.source)
+      ? this.local > 0
+      : [...this.clouds.values()].some((hears) => hears(key))
 
   /** A watch begun through `start`; `watched` runs once it has begun. */
   watch(
@@ -75,7 +88,24 @@ export class WatchAudiences {
     start: (listener: ConversationWatchListener) => () => void
   ): () => void {
     if (!host.localBridge) {
-      return start((event) => {
+      // Its own chats deleted while it listens: an end still being read is told, as before.
+      const gone = new Set<string>()
+      const hears = (key: ConversationKey) => {
+        const account =
+          this.accountOf(key) ?? (gone.has(conversationId(key)) ? host.account : undefined)
+        return !host.account || account === host.account
+      }
+      const stop = start((told) => {
+        if (told.kind === 'unlinked' && told.account === host.account) {
+          gone.add(conversationId(told.conversation))
+        }
+        if (told.kind !== 'snapshot' && !hears(told.conversation)) {
+          return
+        }
+        const event =
+          told.kind === 'snapshot'
+            ? { ...told, conversations: told.conversations.filter((c) => hears(c.conversation)) }
+            : told
         if (this.cloud()) {
           listener(event)
         } else if (event.kind === 'snapshot') {
@@ -84,9 +114,14 @@ export class WatchAudiences {
           listener(event)
         }
       })
+      const release = () => {
+        this.clouds.delete(release)
+        stop()
+      }
+      this.clouds.set(release, hears)
+      return release
     }
     // Counted before the watch's snapshot, which reads it.
-    const generation = this.generation
     this.local += 1
     let release: (() => void) | null = null
     try {
@@ -97,7 +132,7 @@ export class WatchAudiences {
       }
     }
     return () => {
-      if (release && generation === this.generation) {
+      if (release) {
         this.local -= 1
       }
       release?.()
@@ -105,11 +140,9 @@ export class WatchAudiences {
     }
   }
 
-  /** Signed out or another account: resets the seam's events, which drops every watch. */
-  reset(events: { reset: () => void } | null): void {
-    events?.reset()
-    this.generation += 1
-    this.local = 0
+  /** Signed out or another account: a local bridge belongs to no account, so its watch goes on. */
+  dropCloud(): void {
+    ;[...this.clouds.keys()].forEach((release) => release())
   }
 }
 

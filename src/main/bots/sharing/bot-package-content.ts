@@ -121,7 +121,10 @@ export function skillMdFor(text: string, name: string): { text: string; dropped:
 
 /** A tool address that carries a credential (`?token=`, `?key=`…) is never kept. */
 function toolUrlCarriesSecret(url: string): boolean {
-  return scanBotText(url).some((flag) => flag.kind === 'secret')
+  const { pathname, search } = new URL(url)
+  return [url, `https://tool${pathname}${search}`].some((address) =>
+    scanBotText(address).some((flag) => flag.kind === 'secret')
+  )
 }
 
 /** bot.json's strings, each with its dotted path. */

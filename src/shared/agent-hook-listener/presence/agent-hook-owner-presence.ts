@@ -9,6 +9,10 @@ import {
   type AgentProcessIdentity,
   type AgentProcessPresence
 } from '../../agent-status/process/agent-process-presence'
+import {
+  pendingHostPidNamespaceRead,
+  readHostVisibleProcess
+} from '../../agent-status/process/linux-pid-namespace'
 import { sameAgentStatusTerminalOwner } from '../../agent-status/identity/agent-status-terminal-owner'
 import {
   hookProcessKey,
@@ -238,6 +242,12 @@ export function checkHookOwnerPresence(
   check: (paneKey: string) => Promise<unknown>,
   acquisition?: HookRootAcquisition
 ): Promise<unknown> | undefined {
+  const namespaceRead = pendingHostPidNamespaceRead()
+  if (namespaceRead) {
+    return namespaceRead.then(() =>
+      checkHookOwnerPresence(state, source, body, env, check, acquisition)
+    )
+  }
   const hook = readHookPaneOwner(state, source, body, env)
   if (!hook) {
     return undefined
@@ -263,7 +273,7 @@ function checkHookOwner(
 ): Promise<unknown> | undefined {
   const { envelope, sender } = hook
   const acquire = (): Promise<unknown> | undefined => {
-    const process = sender.process
+    const process = readHostVisibleProcess(sender.process)
     // The challenge may have retired the owner; read the row it left.
     const previous = readLocalHookOwnerRow(
       state.lastStatusByPaneKey,

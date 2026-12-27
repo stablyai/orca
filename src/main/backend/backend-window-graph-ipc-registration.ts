@@ -79,7 +79,7 @@ export function registerBackendWindowGraphIpcHandlers({
         return
       }
       if (ev.isMain) {
-        runtime.agentList.withhold()
+        runtime.parts.events.agentList.withhold()
       }
       const fence = runtime.graphAuthority.isHeadless
         ? null
@@ -97,7 +97,7 @@ export function registerBackendWindowGraphIpcHandlers({
         graphPart.graphLifecycle.markRendererReloadCancelled(ev.windowId, active.fence)
       }
       if (ev.isMain) {
-        runtime.agentList.restore()
+        runtime.parts.events.agentList.restore()
       }
       return
     }
@@ -105,7 +105,7 @@ export function registerBackendWindowGraphIpcHandlers({
       activeReloadFences.delete(ev.windowId)
       graphPart.graphLifecycle.markGraphReloadFailed(ev.windowId, ev.reason)
       if (ev.isMain) {
-        runtime.agentList.set(null)
+        runtime.parts.events.agentList.set(null)
       }
       return
     }
@@ -113,7 +113,7 @@ export function registerBackendWindowGraphIpcHandlers({
     windows.set(ev.windowId, 'closed')
     senderDeltaEncoder.deleteWindow(ev.windowId)
     if (ev.isMain) {
-      runtime.agentList.set(null)
+      runtime.parts.events.agentList.set(null)
     }
     graphPart.graphLifecycle.markGraphUnavailable(ev.windowId)
   }
@@ -154,7 +154,7 @@ export function registerBackendWindowGraphIpcHandlers({
         graph.projectSectionCatalog &&
         publishMobileProjectSections(graph.projectSectionCatalog, windowId)
       ) {
-        runtime.notifyReposChangedForRemoteClients()
+        runtime.parts.events.notifyReposChangedForRemoteClients()
       }
       return senderDeltaEncoder.encodeReply(
         windowId,

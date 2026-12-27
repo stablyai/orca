@@ -177,7 +177,7 @@ export const SESSION_TAB_METHODS = [
       // Verdicts move on every agent step; project and re-send only when this workspace's unread tabs change.
       const stopObservingVerdicts =
         unreadClient === 'mobile'
-          ? runtime.agentList.subscribe((paneKeys) => {
+          ? runtime.parts.events.agentList.subscribe((paneKeys) => {
               if (
                 released ||
                 !currentSnapshot ||
