@@ -139,7 +139,7 @@ export async function launchAutomationTerminalAgent(
           throw new Error('The target workspace is no longer available.')
         }
         let promptRodeLaunchCommand = false
-        const launched = await runtime.launchAgentTerminal(
+        const launched = await runtime.parts.launches.launchAgentTerminal(
           `id:${worktreeId}`,
           {
             agent,

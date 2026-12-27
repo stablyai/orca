@@ -268,7 +268,7 @@ export function createRuntimeAutomationService(input: {
       }
     },
     isHostQuitting: input.isHostQuitting,
-    onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
+    onAutomationsChanged: (payload) => runtime.parts.events.notifyAutomationsChanged(payload),
     allowRemoteHostScheduling: input.allowRemoteHostScheduling,
     ...botAutomationServiceOptions(runtime),
     chatDispatcher,

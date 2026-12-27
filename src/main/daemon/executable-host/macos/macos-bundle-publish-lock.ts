@@ -17,6 +17,10 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
+/** Whether `name` belongs to a publisher that exited without releasing the lock. */
+export const isDeadOwner = (name: string): boolean =>
+  /^\d+\./.test(name) && !isProcessAlive(Number.parseInt(name, 10))
+
 /** Moves a path away for deletion; rejects, leaving it alone, once another process took the lock. */
 type DiscardPath = (path: string) => Promise<void>
 
@@ -31,7 +35,7 @@ export async function withMacBundlePublishLock<T>(
   timeoutMs = 15_000
 ): Promise<T> {
   const owner = `${process.pid}.${randomUUID()}`
-  // The .lock ending keeps the unused-copy cleanup of another app instance away from it.
+  // With a .lock ending, the unused-copy cleanup leaves it alone while the pid in `owner` is alive.
   const candidate = `${lockDir}.${owner}.lock`
   const removeOwner = async (name: string): Promise<void> => {
     const removed = `${lockDir}.${name}`
@@ -62,9 +66,7 @@ export async function withMacBundlePublishLock<T>(
       deadline = Date.now() + timeoutMs
     }
     const expired = Date.now() >= deadline
-    const abandoned = owners.filter(
-      (name) => expired || (/^\d+\./.test(name) && !isProcessAlive(Number.parseInt(name, 10)))
-    )
+    const abandoned = owners.filter((name) => expired || isDeadOwner(name))
     await Promise.all(abandoned.map(removeOwner))
     await new Promise((r) => setTimeout(r, 40))
   }
