@@ -4,7 +4,7 @@ import { persistOrcadDaemonRetirementRecord } from './orcad-completed-stop-recei
 import type { OrcadDaemonRetirement } from '../../daemon/orcad-daemon-retirement'
 import { stopOrcadAutomationScheduler } from '../../host-runtime/orcad-automations'
 import { holdOrcadTerminalAdmissionUntilExit } from './orcad-stop-terminal-admission'
-import { markHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { markHostShuttingDown } from '../../../host/host-shutdown-state'
 
 // Keep daemon imports lazy so entry loading cannot initialize native code.
 async function retireLazily(signal?: AbortSignal): Promise<OrcadDaemonRetirement> {

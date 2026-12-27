@@ -1,3 +1,4 @@
+import type { RuntimeDownload } from '../../node-runtime/pinned-runtime-materializer'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type {
   WslHostAddStage,
@@ -58,6 +59,8 @@ export type WslOrcadDeployOptions = {
   holder?: WslDistroHolder
   createTransport?: (target: WslOrcadHostTarget) => OrcadHostTransport & { dispose?(): void }
   readRegistryId?: (distro: string) => Promise<string | null>
+  /** The registry id the host was paired under; null when the user's Connect accepts another. */
+  recordedDistroId?: string | null
   readIncumbent?: typeof readWslOrcadIncumbent
   /** This desktop's enrolled pairing, which the incumbent's terminal count authenticates with. */
   pairedOffer?: PairingOffer | null
@@ -68,6 +71,7 @@ export type WslOrcadDeployOptions = {
   /** A no-boot connect's running check, re-read before any further wake. */
   requireRunning?: () => Promise<boolean>
   onInstallLockWait?: (wait: InstallLockWait | null) => void
+  onNodeDownload?: (download: RuntimeDownload | null) => void
   /** Each step of the launch as it starts, for an Add's progress. */
   onStage?: (stage: WslHostAddStage) => void
 }

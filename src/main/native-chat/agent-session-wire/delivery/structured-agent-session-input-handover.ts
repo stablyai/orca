@@ -57,7 +57,7 @@ export async function beginStructuredAgentSessionInputHandover(
   const toolsRefresh = () => launchRefreshDue(deps, sessionId, next.clientMessageId)
   const toolsDue = async () => (await toolsRefresh()) === 'due'
   const accountDue = (signal?: AbortSignal) =>
-    accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
+    accountSwitchRefreshDue(deps, sessionId, next, signal)
   const validate = (signal?: AbortSignal) =>
     assertStructuredAgentSessionInputReady({
       deps,
@@ -188,10 +188,14 @@ export async function beginStructuredAgentSessionInputHandover(
               if (!acquire) {
                 return null
               }
-              await (deps.stopPermissionTransitionChild
-                ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`)
-                : deps.retireOutgrownChild(sessionId, next.clientMessageId))
+              await (deps.stopPermissionTransitionChild && reason !== 'tools'
+                ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`, next)
+                : deps.retireOutgrownChild(sessionId, next.clientMessageId, next))
               signal?.throwIfAborted()
+              // Work that began since the refresh fell due keeps its agent; admission decides again.
+              if (reason === 'tools' && isCurrent()) {
+                return null
+              }
               const ended = session.lastEndedChild
               if (
                 !ownsInput() ||
@@ -252,10 +256,7 @@ export async function beginStructuredAgentSessionInputHandover(
             }),
             signal
           )
-          if (rebound) {
-            return rebound
-          }
-          return { kind: 'ready', isCurrent }
+          return rebound ?? { kind: 'ready', isCurrent }
         } catch (error) {
           if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {
             return { kind: 'failed', fence: binding.fence, outcome: error.outcome }

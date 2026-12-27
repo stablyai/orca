@@ -8,7 +8,7 @@ import {
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { FleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import type { PtyRegistryPart } from '../../terminal/lifecycle/pty-registry-part'
 import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
@@ -33,7 +33,7 @@ import type { ReferenceAgentCandidate, ReferenceAgentIndex } from './runtime-ref
 export type ReferenceAgentSource = {
   getOrchestrationFleetAgentStatusSnapshot: () => readonly FleetAgentStatusEvidence[]
   getAgentProviderSessionRows: () => AgentStatusIpcPayload[]
-  getTerminalLivenessVerdict: (handle: string) => PtyLivenessVerdict | null
+  parts: { registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'> }
 }
 
 export function referenceConnectionHosts(
@@ -191,7 +191,7 @@ export function createReferenceAgentIndex(
       ...(terminal ? { paneKey: activity.paneKey } : {}),
       ...(sessionId && terminal ? { sessionIds: [sessionId] } : {}),
       liveness: terminal
-        ? (runtime.getTerminalLivenessVerdict(terminal)?.status ?? 'unverifiable')
+        ? (runtime.parts.registry.getTerminalLivenessVerdict(terminal)?.status ?? 'unverifiable')
         : 'unverifiable',
       ...(terminal ? { terminal } : {}),
       ...(binding.kind === 'worker' ? { mailbox: `dispatch:${binding.dispatchId}` } : {})

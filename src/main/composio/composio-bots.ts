@@ -254,8 +254,7 @@ export class ComposioBots extends ComposioKeyAccess {
   /** Before a delete: lists the bot for cleanup in the saved key's project, so a crash
    *  mid-delete still cleans it up. Nothing is removed while the bot is still here. */
   async willDelete(botId: string): Promise<void> {
-    const key = await this.deps.keys.read()
-    await this.cleanup.add({ botId, project: key ? composioProjectOf(key) : null })
+    await this.cleanup.add({ botId, project: await this.project() })
   }
 
   /** After a delete: the bot's waits, and its sign-ins and triggers at Composio, now or once its
@@ -267,8 +266,7 @@ export class ComposioBots extends ComposioKeyAccess {
 
   /** Cleans up deleted bots still listed; at startup, after a key is saved, and on each sweep. */
   async drainCleanup(): Promise<void> {
-    const key = await this.deps.keys.read()
-    if (key && (await this.keyState()) === 'ok' && (await this.cleanup.pending()).length > 0) {
+    if ((await this.keyState()) === 'ok' && (await this.cleanup.pending()).length > 0) {
       const live = this.deps.botExists ?? ((botId) => this.deps.botIds().includes(botId))
       await this.withKey((api, credential) => this.cleanup.drain(api, credential.key, live)).catch(
         (error: unknown) => console.warn('[composio] cleaning up deleted bots failed', error)

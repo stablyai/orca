@@ -1,7 +1,7 @@
 import type { Socket } from 'node:net'
 import type { ConnectedDaemonClient } from '../server/daemon-client-connections'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
-import { jsonProperty } from '../../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import {
   TOOL_RELAY_FRONT_EVENT,
   TOOL_RELAY_FRONT_REQUEST_TYPES,

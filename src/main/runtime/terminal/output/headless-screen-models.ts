@@ -1,3 +1,4 @@
+import { resolveTerminalInlineImagesEnabled } from '#shared/terminal/images/terminal-inline-images-settings'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 import type { HeadlessScreensDeps } from './headless-screens-contract'
 import { HeadlessTerminalLiveOutput } from './headless-terminal-live-output'
@@ -64,6 +65,8 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
       getWslDistro: (ptyId) => ptyHost.wslDistroOf(ptyId),
       getController,
       getScrollbackRows: () => host.inputs.headlessTerminalScrollbackRows,
+      rendersInlineImages: () =>
+        resolveTerminalInlineImagesEnabled(host.store?.getSettings().terminalInlineImages),
       getSize,
       getLifecycleGeneration,
       forwardsQueryReply: (ptyId, reply) => views().shouldForwardTerminalQueryReply(ptyId, reply),

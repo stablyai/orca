@@ -95,7 +95,7 @@ export class SessionTabProjection {
       ...this.providerRowReaders(),
       ...this.terminalReaders(ptyLookup),
       getRendererStatus: (paneKey) => agents.paneAgentStatuses.windowStatus(paneKey),
-      tabs: records.tabs,
+      tabs: records.windowTabs,
       leaves: records.leaves,
       ptysById: records.ptysById,
       getLeafKey: (tabId, leafId) => records.getLeafKey(tabId, leafId),

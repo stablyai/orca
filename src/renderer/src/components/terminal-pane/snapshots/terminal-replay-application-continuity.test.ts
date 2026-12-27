@@ -111,6 +111,29 @@ describe('real TUI shapes survive a replay', () => {
     }
   })
 
+  // ?1049h banks the cursor the shell resumes at; homing it first puts the next prompt over old output.
+  it('returns the shell to its own row when the app exits after a replay', async () => {
+    const model = createRendererParityTerminal({ cols: 20, rows: 6 })
+    const { terminal: pane } = createRendererParityTerminal({ cols: 20, rows: 6 })
+    try {
+      const live = 'old output\r\n$ less log\r\n\x1b[?1049h\x1b[2J\x1b[Hpage'
+      await writeToTerminal(model.terminal, live)
+      await writeToTerminal(pane, live)
+
+      await replayInto(pane, model, true)
+      await writeToTerminal(pane, '\x1b[?1049l\x1b[J$ next')
+
+      expect([0, 1, 2].map((index) => row(pane, index))).toEqual([
+        'old output',
+        '$ less log',
+        '$ next'
+      ])
+    } finally {
+      model.terminal.dispose()
+      pane.dispose()
+    }
+  })
+
   // The payload's own ?1049h on an alt pane banks the app's Kitty flags for the shell (#25852).
   it.each([
     ['full frame', false],

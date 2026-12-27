@@ -12,6 +12,7 @@ import {
   WorktreeCardDetailSection,
   WorktreeCardDetailSectionContent
 } from '../../sidebar/workspace-card/details/WorktreeCardDetailSection'
+import { useWslHostOffForRepo } from '../../sidebar/workspace-card/review/use-wsl-host-off-review'
 import { WorktreeCardTaskDetailSection } from '../../sidebar/workspace-card/review/WorktreeCardTaskDetailSection'
 import { getWorktreeCardTaskActions } from '../../sidebar/workspace-card/review/worktree-card-task-actions'
 import { WorktreeCardReviewDetailSection } from '../../sidebar/workspace-card/review/WorktreeCardReviewDetailSection'
@@ -149,6 +150,7 @@ function ActivityThreadHoverCardContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const { worktree, repo } = thread
+  const hostOff = useWslHostOffForRepo(repo ?? undefined)
   const foundation = useWorktreeCardFoundation({ worktree, repo: repo ?? undefined })
   const review = useWorktreeCardReviewDetails({
     worktree,
@@ -227,7 +229,7 @@ function ActivityThreadHoverCardContent({
       onDoubleClick={(event) => event.stopPropagation()}
       onAuxClickCapture={onAuxClickCapture}
     >
-      <SelectedTextCopyMenu className="space-y-3">
+      <SelectedTextCopyMenu className="space-y-2">
         <ActivityThreadHoverCardSummary
           thread={thread}
           settings={foundation.settings}
@@ -239,6 +241,7 @@ function ActivityThreadHoverCardContent({
         {/* Pull Request / Review */}
         <WorktreeCardReviewDetailSection
           review={secondary.hoverReview}
+          stale={hostOff}
           onManageLinks={dismissAndRun(foundation.handleManageLinks)}
           reviewMenuOpen={detailsHoverControl.reviewMenuOpen}
           onReviewMenuOpenChange={detailsHoverControl.handleReviewMenuOpenChange}
@@ -252,6 +255,7 @@ function ActivityThreadHoverCardContent({
           issue={secondary.hoverIssue}
           linearIssue={secondary.hoverLinearIssue}
           jiraIssue={secondary.hoverJiraIssue}
+          stale={hostOff}
           actions={taskActions}
           onMenuOpenChange={detailsHoverControl.handleIssueMenuOpenChange}
           onOpenLink={onOpenLink}
