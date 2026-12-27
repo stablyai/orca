@@ -1,7 +1,12 @@
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, type Locator, type Page } from '@stablyai/playwright-test'
+import {
+  expect,
+  type ElectronApplication,
+  type Locator,
+  type Page
+} from '@stablyai/playwright-test'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import {
   ensureTerminalVisible,
@@ -20,6 +25,8 @@ const VIDEO = 'short-video.webm'
 
 const stubRoot = mkdtempSync(path.join(os.tmpdir(), 'orca-image-notes-e2e-'))
 const stub = installClaudeStubForGolden(stubRoot)
+/** The last marked picture put in a message, kept by `watchImageSaves`. */
+const markedPicture = path.join(stubRoot, 'marked.png')
 
 test.use({
   orcaAppExtraEnv: { PATH: `${stub.binDir}${path.delimiter}${process.env.PATH ?? ''}` }
@@ -61,6 +68,41 @@ async function pastePicture(page: Page, size = { width: 1200, height: 760 }): Pr
   }, size)
 }
 
+/** Keeps a copy of each marked picture as it is saved, and lets `refuseImageSaves` fail a save. */
+async function watchImageSaves(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ ipcMain }, copy) => {
+    const channel = 'clipboard:saveImageAsTempFile'
+    type InvokeHandler = (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron stores ipcMain.handle callbacks in _invokeHandlers on ipcMain.
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, InvokeHandler> })
+      ._invokeHandlers
+    const save = handlers.get(channel)!
+    const { writeFileSync } = process.getBuiltinModule('node:fs')
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, (event, ...args: unknown[]) => {
+      if (process.env.ORCA_E2E_REFUSE_IMAGE_SAVES) {
+        throw new Error('Refused by the notes test')
+      }
+      const [given] = args
+      if (given && typeof given === 'object' && 'png' in given && given.png instanceof Uint8Array) {
+        writeFileSync(copy, given.png)
+      }
+      return save(event, ...args)
+    })
+  }, markedPicture)
+}
+
+/** Fails every image save until allowed again, as a full disk would. */
+async function refuseImageSaves(app: ElectronApplication, refuse: boolean): Promise<void> {
+  await app.evaluate((_electron, on) => {
+    if (on) {
+      process.env.ORCA_E2E_REFUSE_IMAGE_SAVES = '1'
+    } else {
+      delete process.env.ORCA_E2E_REFUSE_IMAGE_SAVES
+    }
+  }, refuse)
+}
+
 /** The open notes viewer: its parts, and a click that starts a new, empty note. */
 function notesViewer(page: Page) {
   const viewer = page.getByRole('dialog')
@@ -98,19 +140,22 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await pastePicture(page)
   await chat.getByRole('button', { name: /View image/ }).click(SLOW)
 
-  const { viewer, picture, newNote, button, row, pin } = notesViewer(page)
+  const { viewer, picture, newNote, button, row: listed, pin } = notesViewer(page)
+  // A saved note's number on the picture, which says its words.
+  const row = (number: number, text: string): Locator =>
+    picture.getByRole('button', { name: `Note ${number}: ${text}`, exact: true })
   await button('Annotate').click(SLOW)
   await pin(0.2, 0.2)
   await page.keyboard.type('First')
   await expect(button('Close and add notes to message')).toBeVisible()
 
   // A new spot.
-  await pin(0.4, 0.2)
-  await expect(row(1, 'First')).toBeVisible()
+  await pin(0.2, 0.6)
   await page.keyboard.type('Second')
+  await expect(row(1, 'First')).toBeVisible()
 
   // Another note's pin.
-  await picture.getByRole('button', { name: 'Note 1: First', exact: true }).click()
+  await row(1, 'First').click()
   await expect(row(2, 'Second')).toBeVisible()
   await expect(viewer.getByRole('textbox', { name: 'Note 1' })).toHaveValue('First')
   await page.keyboard.type(' changed')
@@ -128,18 +173,22 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(reading).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(reading).toBeHidden()
+  // Focus is on its number, without its words opening over the picture.
+  await expect(row(1, 'First changed')).toBeFocused()
+  await expect(viewer.getByText('First changed', { exact: true })).toBeHidden()
   await expect(row(1, 'First changed')).toBeVisible()
 
   // A saved note's trash, and Undo brings it back with the words just typed.
   await row(2, 'Second').click()
   await page.keyboard.type(' edited')
-  await button('Remove note 2').click()
+  const second = viewer.getByRole('group', { name: 'Note 2', exact: true })
+  await second.getByRole('button', { name: 'Remove note 2', exact: true }).click()
   await expect(row(2, 'Second')).toBeHidden()
   await button('Undo').click()
   await expect(row(2, 'Second edited')).toBeVisible()
 
   // Esc closes only the note.
-  await pin(0.6, 0.2)
+  await pin(0.665, 0.5)
   await page.keyboard.type('Third')
   await page.keyboard.press('Escape')
   await expect(row(3, 'Third')).toBeVisible()
@@ -151,28 +200,65 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await button('Discard note 4').click()
   await expect(newNote).toBeHidden()
   await expect(row(4, 'Fourth')).toBeHidden()
-  await button('Hide notes').click()
   await button('Undo').click()
-  await button('Show notes (4)').click()
   await expect(row(4, 'Fourth')).toBeVisible()
 
-  // Clear asks about unsaved words; Esc closes only the question.
+  // Pointed at, a number shows its words beside it, until the pointer leaves.
+  await row(1, 'First changed').hover()
+  await expect(viewer.getByText('First changed', { exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(row(1, 'First changed')).toHaveClass(/ring-media-note-selected/)
+  const words = (await viewer.getByText('First changed', { exact: true }).boundingBox())!
+  const number = (await row(1, 'First changed').boundingBox())!
+  const done = (await button('Done').boundingBox())!
+  expect(words.x).toBeGreaterThan(number.x + number.width)
+  expect(words.x - number.x - number.width).toBeLessThan(30)
+  expect(words.y + words.height).toBeLessThan(done.y)
+  await button('Done').hover()
+  await expect(viewer.getByText('First changed', { exact: true })).toBeHidden()
+  await expect(row(1, 'First changed')).not.toHaveClass(/ring-media-note-selected/)
+
+  // The list opens from the toolbar, and gives way to the note picked in it.
+  await button('Show notes (4)').click()
+  await listed(4, 'Fourth').click()
+  await expect(listed(4, 'Fourth')).toBeHidden()
+  await expect(viewer.getByRole('textbox', { name: 'Note 4' })).toBeFocused()
+  await page.keyboard.press('Enter')
+
+  // Zoomed in, a note picked in the list comes into view, wide and narrow.
+  // The third sits where it is in view beside the list, but not once the list has closed.
+  const stage = viewer.locator('[data-native-chat-media-viewport]')
+  for (const width of [1280, 480]) {
+    await page.setViewportSize({ width, height: 800 })
+    for (const [number, text] of [
+      [1, 'First changed'],
+      [3, 'Third']
+    ] as const) {
+      await stage.focus()
+      await page.keyboard.press('0')
+      for (let step = 0; step < 6; step += 1) {
+        await page.keyboard.press('+')
+      }
+      await button('Show notes (4)').click()
+      await listed(number, text).click()
+      await expect(listed(number, text)).toBeHidden()
+      await expect(row(number, text)).toBeInViewport({ ratio: 1 })
+      await page.keyboard.press('Enter')
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await stage.focus()
+  await page.keyboard.press('0')
+
+  // Opening the list keeps the words being typed, and Undo brings back what Clear removes.
   await pin(0.4, 0.4)
   await page.keyboard.type('Fifth')
+  await button('Show notes (4)').click()
+  await expect(listed(5, 'Fifth')).toBeVisible()
   await button('Clear').click()
-  const question = viewer.getByRole('alertdialog')
-  await expect(question).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(question).toBeHidden()
-  await expect(newNote).toHaveValue('Fifth')
-
-  // Answered with Add note, Undo brings back every note.
-  await button('Clear').click()
-  await question.getByRole('button', { name: 'Add note', exact: true }).click()
   await expect(row(1, 'First changed')).toBeHidden()
   await button('Undo').click()
-  await expect(row(1, 'First changed')).toBeVisible()
-  await expect(row(5, 'Fifth')).toBeVisible()
+  await expect(listed(1, 'First changed')).toBeVisible()
+  await expect(listed(5, 'Fifth')).toBeVisible()
 
   // Done puts every note in the message, the open one too.
   await pin(0.6, 0.4)
@@ -197,24 +283,19 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(images).toHaveCount(attached + 1, SLOW)
 
   // Close can't save the marked image: Discard asks once, and Esc and Keep leave the note.
-  await electronApp.evaluate(({ ipcMain }) => {
-    ipcMain.removeHandler('clipboard:saveImageAsTempFile')
-    ipcMain.handle('clipboard:saveImageAsTempFile', () => {
-      throw new Error('Refused by the notes test')
-    })
-  })
+  await watchImageSaves(electronApp)
+  await refuseImageSaves(electronApp, true)
   await images.last().click(SLOW)
   await button('Annotate').click(SLOW)
-  // Narrow, with a tall picture and the list hidden, the message's buttons are fully in view.
+  // Narrow, with a tall picture, the message's buttons are fully in view.
   await page.setViewportSize({ width: 480, height: 800 })
+  await expect(viewer.getByText('Done', { exact: true })).toBeVisible()
   await pin(0.2, 0.2)
   await page.keyboard.type('Seventh')
-  await button('Hide notes').click()
   await button('Done').click()
   const discard = button('Discard')
   await expect(button('Copy notes')).toBeInViewport({ ratio: 1, ...SLOW })
   await expect(discard).toBeInViewport({ ratio: 1 })
-  await button('Show notes (0)').click()
   const keep = button('Keep')
   await discard.click(SLOW)
   await expect(viewer.getByText('Discard your notes?')).toBeVisible()
@@ -231,6 +312,147 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await discard.click()
   await expect(viewer).toBeHidden()
   await expect(messageBox).not.toContainText('Seventh')
+
+  // Closed again once saving works, the notes reach the message.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await images.last().click(SLOW)
+  await button('Annotate').click(SLOW)
+  await pin(0.2, 0.2)
+  await page.keyboard.type('Eighth')
+  await page.keyboard.press('Enter')
+
+  // Beside a tall picture, the box never lies over the list: the list gives way to it.
+  await button('Show notes (1)').click()
+  await listed(7, 'Eighth').click()
+  await expect(listed(7, 'Eighth')).toBeHidden()
+  const seventh = viewer.getByRole('group', { name: 'Note 7', exact: true })
+  await expect(seventh).toBeInViewport({ ratio: 1 })
+
+  // Two notes on nearly one spot: neither number covers the other, and both can be clicked.
+  await pin(0.2, 0.21)
+  await page.keyboard.type('Ninth')
+  await page.keyboard.press('Enter')
+  const upper = (await row(7, 'Eighth').boundingBox())!
+  const lower = (await row(8, 'Ninth').boundingBox())!
+  expect(Math.hypot(upper.x - lower.x, upper.y - lower.y)).toBeGreaterThanOrEqual(upper.height)
+  await row(7, 'Eighth').click()
+  await expect(seventh).toBeVisible()
+  await page.keyboard.press('Enter')
+
+  // A note can be made inside another one's box.
+  const area = (await picture.boundingBox())!
+  await page.mouse.move(area.x + area.width * 0.3, area.y + area.height * 0.4)
+  await page.mouse.down()
+  await page.mouse.move(area.x + area.width * 0.8, area.y + area.height * 0.8, { steps: 5 })
+  await page.mouse.up()
+  await expect(newNote).toBeFocused()
+  await page.keyboard.type('Around')
+  await page.keyboard.press('Enter')
+  await pin(0.55, 0.6)
+  await page.keyboard.type('Inside')
+  await button('Done').click()
+  await expect(discard).toBeVisible(SLOW)
+  await refuseImageSaves(electronApp, false)
+  await button('Done').click()
+  await expect(viewer).toBeHidden(SLOW)
+  for (const text of ['Eighth', 'Ninth', 'Around', 'Inside']) {
+    await expect(messageBox).toContainText(text)
+  }
+})
+
+test('@golden notes fit tiny, very long and crowded pictures', async ({
+  electronApp,
+  orcaPage: page
+}, testInfo) => {
+  // Three pictures are pasted, marked and handed to the message in one launch.
+  test.setTimeout(180_000)
+  await waitForSessionReady(page)
+  await waitForActiveWorktree(page)
+  await ensureTerminalVisible(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const chat = await openClaudeChat(page)
+  const messageBox = chat.getByRole('textbox')
+  const images = chat.getByRole('button', { name: /View image/ })
+  await watchImageSaves(electronApp)
+  const { viewer, picture, button, pin } = notesViewer(page)
+  const number = (text: string): Locator => picture.getByRole('button', { name: `: ${text}` })
+  const boxOf = async (locator: Locator) => (await locator.boundingBox())!
+  const annotate = async (size: { width: number; height: number }): Promise<void> => {
+    const attached = await images.count()
+    await messageBox.click()
+    await pastePicture(page, size)
+    await expect(images).toHaveCount(attached + 1, SLOW)
+    await images.last().click(SLOW)
+    await button('Annotate').click(SLOW)
+    await expect(picture).toBeVisible(SLOW)
+  }
+  const note = async (x: number, y: number, text: string): Promise<void> => {
+    await pin(x, y)
+    await page.keyboard.type(text)
+    await page.keyboard.press('Enter')
+    await expect(number(text)).toBeFocused()
+  }
+
+  // Tiny: it starts enlarged, its number leaves most of it free, and the agent gets it large too.
+  await annotate({ width: 24, height: 24 })
+  await expect.poll(async () => (await boxOf(picture)).width).toBeGreaterThan(150)
+  await note(0.5, 0.5, 'Tiny')
+  const icon = await boxOf(picture)
+  const badge = await boxOf(number('Tiny'))
+  expect(badge.width * badge.height).toBeLessThan((icon.width * icon.height) / 10)
+  await button('Done').click()
+  await expect(viewer).toBeHidden(SLOW)
+  // A PNG says its width in the bytes from 16.
+  expect(readFileSync(markedPicture).readUInt32BE(16)).toBeGreaterThanOrEqual(240)
+
+  // Very long: it starts readable, from its top, and Fit shows all of it.
+  await annotate({ width: 300, height: 6000 })
+  await expect.poll(async () => (await boxOf(picture)).width).toBeGreaterThan(250)
+  expect((await boxOf(picture)).y).toBeGreaterThan(20)
+  await viewer.getByRole('button', { name: /Fit$/ }).click()
+  await expect(picture).toBeInViewport({ ratio: 1 })
+  await button('Done').click()
+  await expect(viewer).toBeHidden(SLOW)
+
+  // Crowded: one pushed aside is dragged away, the others stay, and all of them open.
+  await annotate({ width: 1200, height: 760 })
+  await note(0.4, 0.4, 'One')
+  await note(0.4, 0.42, 'Two')
+  await note(0.4, 0.44, 'Three')
+  const from = await boxOf(number('Two'))
+  await page.mouse.move(from.x + 10, from.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 210, from.y + 110, { steps: 8 })
+  await page.mouse.up()
+  const dropped = await boxOf(number('Two'))
+  expect(dropped.x - from.x).toBeGreaterThan(150)
+  expect(dropped.y - from.y).toBeGreaterThan(60)
+  for (const text of ['Two', 'One', 'Three']) {
+    await number(text).click()
+    await expect(viewer.getByRole('textbox')).toHaveValue(text)
+    await page.keyboard.press('Enter')
+    await expect(number(text)).toBeFocused()
+  }
+
+  // From the number just closed, plus zooms and an arrow pans; the note stays on its spot.
+  const spot = async () => {
+    const [mark, all] = [await boxOf(number('Three')), await boxOf(picture)]
+    return { left: all.x, width: all.width, x: mark.x - all.x, y: mark.y - all.y }
+  }
+  const fitted = await spot()
+  await page.keyboard.press('+')
+  await page.keyboard.press('+')
+  await page.keyboard.press('+')
+  await expect.poll(async () => (await spot()).width).toBeGreaterThan(fitted.width * 1.5)
+  const zoomed = await spot()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await spot()).left).toBeLessThan(zoomed.left - 20)
+  const panned = await spot()
+  expect(Math.abs(panned.x - zoomed.x)).toBeLessThan(2)
+  expect(Math.abs(panned.y - zoomed.y)).toBeLessThan(2)
+  await button('Done').click()
+  await expect(viewer).toBeHidden(SLOW)
+  await testInfo.attach('crowded-notes.png', { path: markedPicture, contentType: 'image/png' })
 })
 
 test('@golden half-typed video notes survive seek and play', async ({
@@ -268,6 +490,7 @@ test('@golden half-typed video notes survive seek and play', async ({
   const before = await position.inputValue()
   await position.press('ArrowRight')
   await expect(position).not.toHaveValue(before)
+  await button('Show notes (1)').click()
   await expect(row(1, 'Before seek')).toBeVisible()
   await expect(newNote).toBeHidden()
 
@@ -275,6 +498,11 @@ test('@golden half-typed video notes survive seek and play', async ({
   await page.keyboard.type('Before play')
   await button('Play').click()
   await expect(button('Pause')).toBeVisible()
+  // Pinned while it plays, a note starts on the frame it stopped at.
+  await pin(0.8, 0.6)
+  await page.keyboard.type('While playing')
+  await button('Show notes (2)').click()
+  await expect(row(3, 'While playing')).toBeVisible()
   await expect(row(2, 'Before play')).toBeVisible()
   await expect(newNote).toBeHidden()
 })

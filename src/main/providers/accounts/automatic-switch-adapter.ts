@@ -17,7 +17,10 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import type {
+  HostUsageLimitCut,
+  HostUsageLimitOnwardCause
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import {
   createProviderRecoveryCheck,
   DEFAULT_ACCOUNT_COOLDOWN_MS
@@ -133,7 +136,7 @@ export function provenManagedSwitchCooldown(
 
 export type AutomaticSwitchProvider = AgentSessionRecord['provider']
 
-export type AutomaticSwitchOnwardCause = 'signed-out' | 'quota' | 'prediction-denied'
+export type AutomaticSwitchOnwardCause = HostUsageLimitOnwardCause
 
 export type AutomaticAccountSwitchTerminalSubject = {
   kind: 'terminal'
@@ -260,7 +263,10 @@ export type AutomaticSwitchTerminalAdapter = {
     pane: AutomaticSwitchTerminalPane,
     ptyId: string
   ): Promise<string | undefined>
-  paneStillMoves?(pane: AutomaticSwitchTerminalPane): boolean | Promise<boolean>
+  paneStillMoves?(
+    pane: AutomaticSwitchTerminalPane,
+    move?: 'initial' | 'retry'
+  ): boolean | Promise<boolean | 'foreground_unknown' | 'foreground_other'>
   noteRestarted?(
     ptyId: string,
     accountId: string | null | undefined,
@@ -270,6 +276,11 @@ export type AutomaticSwitchTerminalAdapter = {
 
 export type AutomaticSwitchAdapter = {
   provider: AutomaticSwitchProvider
+  liveAccount?(
+    id: string | null | undefined,
+    model: string | undefined,
+    now: number
+  ): 'spent' | 'healthy' | 'unknown' | undefined
   /** Undefined when available, null when spent with no known reset. */
   targetHold?(
     account: string | null | undefined,

@@ -12,7 +12,6 @@ import { registerDocumentPreview } from '@/lib/browser/navigation/reopen-file-pr
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { isBrowserPageRendererRecoveryPending } from '@/lib/browser/guest/webview-registry'
 import {
-  docPreviewReloadRemints,
   ensureDocPreviewGrant,
   releaseStaleDocPreviewGrant,
   type DocPreviewGrantHandle
@@ -131,7 +130,7 @@ export function HtmlDocPreview({
     currentUrl: history.currentUrl,
     reload: handleReload,
     ready: state === 'ready' && !needsFreshGrant,
-    remint: needsFreshGrant ? isActive : state === 'ready' && docPreviewReloadRemints(previewId)
+    failed: needsFreshGrant && isActive
   }))
   useLayoutEffect(() => registerDocumentPreview(previewId, readPreview), [previewId, readPreview])
 

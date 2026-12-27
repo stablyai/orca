@@ -65,8 +65,7 @@ export function listChangedFiles(root, comparisonBase) {
 
 /**
  * Changed files with their text now (`source`) and at the base (`baseSource`), so a check can count something before and after.
- * `includePath` applies to each side. For a whole-tree count at the base, take the current sources,
- * drop every `file` and add every `basePath` with its `baseSource`.
+ * `includePath` applies to each side. For a whole-tree count at the base, use `sourcesAtBase`.
  */
 export function readChangedSources(root, comparisonBase, includePath) {
   const included = (file) => (file && includePath(file) ? file : null)
@@ -89,6 +88,21 @@ export function readChangedSources(root, comparisonBase, includePath) {
       baseSource: sources.get(basePath) ?? null
     }
   })
+}
+
+/** `sources` (path to text, all accepted by `includePath`) as they were at the change's base. */
+export function sourcesAtBase(root, sources, includePath) {
+  const base = new Map(sources)
+  const changes = readChangedSources(root, resolveComparisonBase(root), includePath)
+  for (const { file } of changes) {
+    base.delete(file)
+  }
+  for (const { basePath, baseSource } of changes) {
+    if (basePath) {
+      base.set(basePath, baseSource)
+    }
+  }
+  return base
 }
 
 function readBaseSourceBatch(root, comparisonBase, files) {

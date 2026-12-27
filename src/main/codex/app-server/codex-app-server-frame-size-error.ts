@@ -1,8 +1,8 @@
-import type { NdjsonRejectedRecord } from '../../../shared/json-stream/main-process-ndjson-framer'
+import type { NdjsonRejectedRecord } from '#shared/json-stream/main-process-ndjson-framer'
 import {
   providerDiagnostic,
   type ProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 
 const MB = 2 ** 20
 

@@ -1,8 +1,8 @@
 // Pure gating, legacy choice postId parsing, and exact Slack origin-thread matching for item asks.
 import { createHash } from 'node:crypto'
-import type { ConnectorChoiceRef } from '../../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
-import type { SlackPlace } from '../../../shared/connectors/slack-mirror-state'
+import type { ConnectorChoiceRef } from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import type { SlackPlace } from '#shared/connectors/slack-mirror-state'
 
 // Default off until the host opts in via Settings -> Experimental (`experimentalSlackQuestionCards`).
 export const BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED = false
