@@ -455,26 +455,6 @@ describe('commitExchangedCloudSession', () => {
     expect(warn).toHaveBeenCalledWith('[orca-account] Could not revoke an unused sign-in')
   })
 
-  it('lets the ownership guard refuse a different account before anything is saved', async () => {
-    const mayCommit = vi.fn(({ nextUserId }: { nextUserId: string }) =>
-      nextUserId === 'user-a' ? null : 'Links belong to A.'
-    )
-
-    await expect(commit(exchangeFor('user-b', 'b-token'), { mayCommit })).resolves.toEqual({
-      status: 'refused',
-      error: 'Links belong to A.'
-    })
-    expect(storedRefreshToken()).toBe('a-token')
-    expect(mayCommit).toHaveBeenCalledWith({
-      profileId,
-      nextUserId: 'user-b',
-      currentUserId: 'user-a'
-    })
-    await expect(commit(exchangeFor('user-a', 'a2-token'), { mayCommit })).resolves.toMatchObject({
-      status: 'committed'
-    })
-  })
-
   it('keeps a replacement sign-in when the previous refresh is rejected mid-rotation', async () => {
     const auth = { ...config, refreshEndpoint: 'https://auth.example.test/refresh' }
     const old = Promise.withResolvers<Response>()
@@ -676,6 +656,26 @@ describe('commitExchangedCloudSession', () => {
       )
     ).resolves.toEqual({ status: 'reconnect-required' })
     expect(fetchRefresh).not.toHaveBeenCalled()
+  })
+
+  it('lets the ownership guard refuse a different account before anything is saved', async () => {
+    const mayCommit = vi.fn(({ nextUserId }: { nextUserId: string }) =>
+      nextUserId === 'user-a' ? null : 'Links belong to A.'
+    )
+
+    await expect(commit(exchangeFor('user-b', 'b-token'), { mayCommit })).resolves.toEqual({
+      status: 'refused',
+      error: 'Links belong to A.'
+    })
+    expect(storedRefreshToken()).toBe('a-token')
+    expect(mayCommit).toHaveBeenCalledWith({
+      profileId,
+      nextUserId: 'user-b',
+      currentUserId: 'user-a'
+    })
+    await expect(commit(exchangeFor('user-a', 'a2-token'), { mayCommit })).resolves.toMatchObject({
+      status: 'committed'
+    })
   })
 
   it('persists one unexpectedSignoutEventId per revocation, clears it on sign-in, and skips it on explicit sign-out', async () => {
