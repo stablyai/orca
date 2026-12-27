@@ -46,11 +46,14 @@ import {
 import { readAllWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { classifyWorktreeScanFailure } from '../../../../shared/worktree/catalog/worktree-scan-failure'
 import { scanUntilNotOvertaken } from '../../../workspaces/catalog/overtaken-scan-rerun'
+import { keptUnlistedWorktreeIds } from '../../../workspaces/removal/kept-unlisted-worktrees'
 import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
 import { releaseWslStoppedWorktreeRescan } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
 import { isUnavailableWorktreeCatalogRoot } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
 import { WorktreeRecordsUnreadableError } from '../../../git/worktrees/catalog/worktree-list-from-records'
 import { listUnavailableLocalWorktrees } from './unavailable-local-worktree-listing'
+import { broadcastWhenRefusedWslDistroRuns } from '../../preflight/preflight-wsl-refusal-retry'
+import { wslDistrosInUseBy } from '../../filesystem/wsl-distro-still-used'
 import {
   captureWslRescanLifetime,
   overtakenWorktreeRelist,
@@ -168,6 +171,7 @@ export async function listDetectedWorktreesForCapturedRepo(
           activeRepo.id,
           withoutInFlightWorktreeCreates(activeRepo.id, gitWorktrees)
         )
+        const keptWorktreeIds = await keptUnlistedWorktreeIds(store, activeRepo, localRows)
         const aborted = abortedResult()
         if (aborted || !isCurrent()) {
           return { superseded: false, result: aborted ?? null }
@@ -251,7 +255,8 @@ export async function listDetectedWorktreesForCapturedRepo(
               (worktree) => worktree.id,
               true,
               pendingAtScan
-            )
+            ),
+            ...(keptWorktreeIds.length > 0 ? { keptWorktreeIds } : {})
           }
         }
       },
@@ -283,6 +288,13 @@ export async function listDetectedWorktreesForCapturedRepo(
     if (wslDistroStopped || wslBridgeOfflineRefusalDistro(err) !== null) {
       if (wslDistroStopped && rescanLive()) {
         rescanWorktreesWhenWslDistroRuns(repo.id, wslDistroStopped.distro)
+        if (wslDistroStopped.state === 'unverifiable') {
+          // Its list failed and nothing else may ask again; this lists on a slow poll, which drains the re-scan.
+          void broadcastWhenRefusedWslDistroRuns(err, {
+            key: 'worktree-scan',
+            inUse: wslDistrosInUseBy(store)
+          })
+        }
       }
       return metaFallback(listUnavailableLocalWorktrees(store, repo, readRepoAllMeta()), {
         unavailableReason,
