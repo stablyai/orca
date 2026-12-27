@@ -1,7 +1,12 @@
 import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, type Locator, type Page } from '@stablyai/playwright-test'
+import {
+  expect,
+  type ElectronApplication,
+  type Locator,
+  type Page
+} from '@stablyai/playwright-test'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import {
   ensureTerminalVisible,
@@ -46,18 +51,44 @@ async function openClaudeChat(page: Page): Promise<Locator> {
 }
 
 /** Pastes a drawn picture through a real paste event, without touching the system clipboard. */
-async function pastePicture(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    const canvas = new OffscreenCanvas(1200, 760)
+async function pastePicture(page: Page, size = { width: 1200, height: 760 }): Promise<void> {
+  await page.evaluate(async ({ width, height }) => {
+    const canvas = new OffscreenCanvas(width, height)
     const context = canvas.getContext('2d')!
     context.fillStyle = '#dbeafe'
-    context.fillRect(0, 0, 1200, 760)
+    context.fillRect(0, 0, width, height)
     const blob = await canvas.convertToBlob({ type: 'image/png' })
     const clipboardData = new DataTransfer()
     clipboardData.items.add(new File([blob], 'image.png', { type: 'image/png' }))
     document.activeElement!.dispatchEvent(
       new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })
     )
+  }, size)
+}
+
+/** Fails every image save until `allowImageSaves`, as a full disk would. */
+async function refuseImageSaves(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ ipcMain }) => {
+    const channel = 'clipboard:saveImageAsTempFile'
+    type InvokeHandler = (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron stores ipcMain.handle callbacks in _invokeHandlers on ipcMain.
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, InvokeHandler> })
+      ._invokeHandlers
+    const save = handlers.get(channel)!
+    process.env.ORCA_E2E_REFUSE_IMAGE_SAVES = '1'
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, (event, ...args: unknown[]) => {
+      if (process.env.ORCA_E2E_REFUSE_IMAGE_SAVES) {
+        throw new Error('Refused by the notes test')
+      }
+      return save(event, ...args)
+    })
+  })
+}
+
+async function allowImageSaves(app: ElectronApplication): Promise<void> {
+  await app.evaluate(() => {
+    delete process.env.ORCA_E2E_REFUSE_IMAGE_SAVES
   })
 }
 
@@ -87,6 +118,8 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   electronApp,
   orcaPage: page
 }) => {
+  // One launch walks every way out of a note, which took 96 of the default 120 seconds in CI.
+  test.setTimeout(240_000)
   await waitForSessionReady(page)
   await waitForActiveWorktree(page)
   await ensureTerminalVisible(page)
@@ -100,11 +133,13 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await button('Annotate').click(SLOW)
   await pin(0.2, 0.2)
   await page.keyboard.type('First')
+  await expect(button('Close and add notes to message')).toBeVisible()
 
   // A new spot.
-  await pin(0.4, 0.2)
-  await expect(row(1, 'First')).toBeVisible()
+  await pin(0.2, 0.6)
   await page.keyboard.type('Second')
+  await button('Show notes (1)').click()
+  await expect(row(1, 'First')).toBeVisible()
 
   // Another note's pin.
   await picture.getByRole('button', { name: 'Note 1: First', exact: true }).click()
@@ -129,8 +164,11 @@ test('@golden half-typed image notes survive every way out of a note and reach t
 
   // A saved note's trash, and Undo brings it back with the words just typed.
   await row(2, 'Second').click()
+  // Clicked again while open, its row goes back to the words.
+  await row(2, 'Second').click()
   await page.keyboard.type(' edited')
-  await button('Remove note 2').click()
+  const second = viewer.getByRole('group', { name: 'Note 2', exact: true })
+  await second.getByRole('button', { name: 'Remove note 2', exact: true }).click()
   await expect(row(2, 'Second')).toBeHidden()
   await button('Undo').click()
   await expect(row(2, 'Second edited')).toBeVisible()
@@ -148,7 +186,9 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await button('Discard note 4').click()
   await expect(newNote).toBeHidden()
   await expect(row(4, 'Fourth')).toBeHidden()
+  await button('Hide notes').click()
   await button('Undo').click()
+  await button('Show notes (4)').click()
   await expect(row(4, 'Fourth')).toBeVisible()
 
   // Clear asks about unsaved words; Esc closes only the question.
@@ -185,20 +225,24 @@ test('@golden half-typed image notes survive every way out of a note and reach t
     await expect(messageBox).toContainText(`${index + 1}. ${text}`)
   }
 
+  const images = chat.getByRole('button', { name: /View image/ })
+  const attached = await images.count()
+  await messageBox.click()
+  await pastePicture(page, { width: 700, height: 1600 })
+  await expect(images).toHaveCount(attached + 1, SLOW)
+
   // Close can't save the marked image: Discard asks once, and Esc and Keep leave the note.
-  await electronApp.evaluate(({ ipcMain }) => {
-    ipcMain.removeHandler('clipboard:saveImageAsTempFile')
-    ipcMain.handle('clipboard:saveImageAsTempFile', () => {
-      throw new Error('Refused by the notes test')
-    })
-  })
-  const original = chat.getByRole('button', { name: /View image/ }).first()
-  await original.click(SLOW)
+  await refuseImageSaves(electronApp)
+  await images.last().click(SLOW)
   await button('Annotate').click(SLOW)
+  // Narrow, with a tall picture, the message's buttons are fully in view.
+  await page.setViewportSize({ width: 480, height: 800 })
   await pin(0.2, 0.2)
   await page.keyboard.type('Seventh')
   await button('Done').click()
   const discard = button('Discard')
+  await expect(button('Copy notes')).toBeInViewport({ ratio: 1, ...SLOW })
+  await expect(discard).toBeInViewport({ ratio: 1 })
   const keep = button('Keep')
   await discard.click(SLOW)
   await expect(viewer.getByText('Discard your notes?')).toBeVisible()
@@ -215,6 +259,19 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await discard.click()
   await expect(viewer).toBeHidden()
   await expect(messageBox).not.toContainText('Seventh')
+
+  // Closed again once saving works, the notes reach the message.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await images.last().click(SLOW)
+  await button('Annotate').click(SLOW)
+  await pin(0.2, 0.2)
+  await page.keyboard.type('Eighth')
+  await button('Done').click()
+  await expect(discard).toBeVisible(SLOW)
+  await allowImageSaves(electronApp)
+  await button('Done').click()
+  await expect(viewer).toBeHidden(SLOW)
+  await expect(messageBox).toContainText('Eighth')
 })
 
 test('@golden half-typed video notes survive seek and play', async ({
@@ -252,6 +309,7 @@ test('@golden half-typed video notes survive seek and play', async ({
   const before = await position.inputValue()
   await position.press('ArrowRight')
   await expect(position).not.toHaveValue(before)
+  await button('Show notes (1)').click()
   await expect(row(1, 'Before seek')).toBeVisible()
   await expect(newNote).toBeHidden()
 
