@@ -2,8 +2,8 @@
 // hears a post as that person, and a read by the owner's turn reads as the owner. Only the owner's own
 // turn says owner. A request Orca didn't verify as the chat itself (another session, or none it could
 // verify) says none, so its post counts as no one, not even the person its turn started for.
-import type { ConnectorTurnFor } from '../../../shared/connectors/connector-cloud-contract'
-import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import type { ConnectorTurnFor } from '#shared/connectors/connector-cloud-contract'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readBotTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-recipient'

@@ -1,14 +1,10 @@
 import { join } from 'node:path'
 import { HELD_BOT_RULES } from '../turns/bot-turn-rules.test-fixture'
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { botMemoryFactLine } from '../../../shared/bot-memory-fact-line'
-import {
-  addBotMemoryFact,
-  botMemoryChange,
-  parseBotMemoryFacts
-} from '../../../shared/bot-memory-lines'
-import { quickAddBotMemoryChange } from '../../../shared/bot-memory-quick-add'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { botMemoryFactLine } from '#shared/bot-memory-fact-line'
+import { addBotMemoryFact, botMemoryChange, parseBotMemoryFacts } from '#shared/bot-memory-lines'
+import { quickAddBotMemoryChange } from '#shared/bot-memory-quick-add'
 import { createBotMemoryHistory } from './bot-memory-history'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { createBotTurnContext } from '../turns/bot-turn-context'
