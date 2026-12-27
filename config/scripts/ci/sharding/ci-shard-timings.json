@@ -1678,7 +1678,6 @@
       "src/main/rate-limits/providers/claude/claude-active-usage-fetch.test.ts": 644,
       "src/main/rate-limits/providers/claude/claude-copied-system-default.performance.test.ts": 333,
       "src/main/rate-limits/providers/claude/claude-oauth-credentials.test.ts": 33,
-      "src/main/rate-limits/providers/claude/claude-reset-grants.test.ts": 1048,
       "src/main/rate-limits/providers/codex/codex-app-server-usage.test.ts": 427,
       "src/main/rate-limits/providers/codex/codex-usage-proxy-lock.performance.test.ts": 324,
       "src/main/rate-limits/providers/codex/codex-usage-retry-guard.test.ts": 38,
