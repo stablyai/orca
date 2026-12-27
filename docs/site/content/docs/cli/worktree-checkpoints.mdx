@@ -50,3 +50,39 @@ orca worktree current --json
 ```
 
 Preserve what's still valid, drop what's stale, and weave in your update.
+
+## Versioned handoffs
+
+Use `orca worktree checkpoint` when another agent needs a structured record. A handoff has its own status. Saving one leaves the comment, workspace card status and checkout files alone.
+
+Start with `orca worktree checkpoint get --worktree active --json`. The first read returns `result.headVersion: 0`, `result.checkpoint: null` and a `result.headRevision` to use for your first write. Keep the input file outside your checkout. For example, save this as `handoff.json` in your home directory.
+
+```json
+{
+  "schemaVersion": 1,
+  "goal": "Keep exported rows in order",
+  "status": "awaiting_acceptance",
+  "nextSteps": [
+    { "owner": "reviewer", "action": "Compare the exports", "doneWhen": "Row order matches" }
+  ]
+}
+```
+
+Supply the revision you read in place of `$revision`. Every write appends a complete version. If someone else wrote first or the workspace changed, read again and reconcile the changes. If the result of a write is uncertain, check history before retrying.
+
+```bash
+orca worktree checkpoint set --worktree active --file "$HOME/handoff.json" --if-revision "$revision" --json
+orca worktree checkpoint history --worktree active --limit 10 --json
+orca worktree checkpoint get --worktree active --version 1 --json
+# Restore version 1 as a new version using the latest headRevision.
+orca worktree checkpoint set --worktree active --from-version 1 --if-revision "$latest" --json
+```
+
+- Required fields are `schemaVersion: 1`, `goal` (up to 512 characters), and `status` (`in_progress`, `blocked`, `awaiting_acceptance` or `done`).
+- Optional lists are `keyFiles` (path, purpose), `decisions` (decision, evidence), `rejected` (option, reason), `nextSteps` (owner, action, doneWhen) and `acceptance` (strings). Optional `lastVerification` takes an ISO timestamp `at` with timezone, `method`, `result` and optional string lists `evidencePaths` and `hashes`.
+- Use nonblank strings up to 4096 characters and at most 64 entries per list. Both the UTF-8 JSON file and the encoded card with defaults must fit in 64 KiB. References are plain text. The runtime supplies revision metadata. `updatedBy` is a descriptive source label.
+- Use a managed worktree or folder selector. For a paired runtime, pass `--environment` and an explicit selector on that runtime. Run `--file` where the file lives. An SSH-forwarded shell cannot upload a card by path.
+
+**Retention.** History stays in the owning runtime profile after workspace or project removal, without automatic expiry. Find saved series with `orca worktree checkpoint history --all --json` and read one with `orca worktree checkpoint get --series "$series" --json`. Use `history --series "$series"` to list its versions. Lists default to 20 entries (maximum 100). Pass `nextBefore` as `--before` for the next page. The all-series list uses a stable series order and includes live workspaces. Per-workspace history is newest first. The profile filesystem must support hard links for writes.
+
+Renaming a checkout preserves history if its host and instance stay the same. A new instance, even at the same path, starts fresh. Moving a project to another profile leaves this history in the original profile. Keep the source profile to read it. Do not rely on profile deletion recovery or automatic backup.
