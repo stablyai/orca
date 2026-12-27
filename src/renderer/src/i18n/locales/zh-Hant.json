@@ -36942,7 +36942,8 @@
       "newFolderGone": "{{path}} 已沒有留存的新資料夾。",
       "switchBack": "若要在舊資料夾中繼續使用 {{branch}}，請在沒有其他資料夾使用它時，於該處執行「git switch {{branch}}」。",
       "branchOnWindowsGit": "Orca 已撤銷移動，但因為有資料夾在此期間被變更，無法將 {{branch}} 還原到 {{path}}。",
-      "noBranchOnWindowsGit": "因為有資料夾在此期間被變更，Orca 無法完整撤銷 {{path}} 的移動。"
+      "noBranchOnWindowsGit": "因為有資料夾在此期間被變更，Orca 無法完整撤銷 {{path}} 的移動。",
+      "keptNewFolder": "Orca 已撤回 {{path}} 的移動，但保留了新資料夾，因為其中的檔案已被新增、修改或正在使用。"
     },
     "first": {
       "distroMissing": "Orca 找不到 {{distro}}，因此無法移動這些工作區：{{paths}}。請讓 {{distro}} 再次可用。如果它已永久移除，請在上方將「專案執行環境」設為 Windows。",
