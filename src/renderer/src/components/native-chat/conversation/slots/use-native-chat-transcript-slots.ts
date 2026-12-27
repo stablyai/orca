@@ -26,6 +26,8 @@ import { nativeChatUsageLimitNoticeDraws } from './native-chat-usage-limit-notic
 import { useNativeChatOrcaStopView } from '../../messages/notices/native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import { useUsageLimitContinueClock } from '../../usage/use-usage-limit-continue-clock'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { nativeChatShowsBotItemCards } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import {
   NO_LEAVING_TURNS,
   useNativeChatQuietTurnLeave
@@ -129,6 +131,8 @@ export function useNativeChatTranscriptSlots(
   )
   const workers = useNativeChatWorkers()
   const botChat = useNativeChatInBotChat()
+  const itemCards =
+    useAppStoreKey('settings', nativeChatShowsBotItemCards) && botChat && !inSubagentSheet
   const chatBot = useBotForChat(botChat ? visualOwner : null)
   const botAnswers = useContext(NativeChatBotAnswerContext) || botChat
   const { findActive } = useContext(NativeChatToolRunWindowContext)
@@ -243,9 +247,11 @@ export function useNativeChatTranscriptSlots(
       inSubagentSheet,
       foldedRequestMail,
       resolvedAskMessageIds,
-      timedRows: botChat ? timedRows : undefined
+      timedRows: botChat ? timedRows : undefined,
+      itemCards
     }),
     [
+      itemCards,
       botAnswers,
       botChat,
       unfoldedForFind,
@@ -286,7 +292,7 @@ export function useNativeChatTranscriptSlots(
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  return { slots, foldedTurnOf, forkPoint, liveLine, botChat, unfoldedForFind }
+  return { slots, foldedTurnOf, forkPoint, liveLine, botChat, unfoldedForFind, itemCards }
 }
 
 function liveTurnRowsForReasoning(

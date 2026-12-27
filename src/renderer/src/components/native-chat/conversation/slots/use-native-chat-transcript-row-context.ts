@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useBotChatSpeaker } from '@/components/bots/chats/use-bot-chat-identity'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { agentHostName } from '../../../../../../shared/agent-launch/catalog/agent-host-name'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
@@ -21,6 +22,7 @@ type NativeChatTranscriptRowContextInput = Omit<
 export function useNativeChatTranscriptRowContext({
   session: { agent, sessionId },
   turnBot,
+  namesSpeakers,
   hostWork,
   expandSignal,
   revealedDiff,
@@ -35,10 +37,12 @@ export function useNativeChatTranscriptRowContext({
   onScrollMessageToTop,
   onRevealDiff
 }: NativeChatTranscriptRowContextInput): NativeChatTranscriptRowContext {
+  const speaker = useBotChatSpeaker(turnBot, namesSpeakers === true)
   const actionablePromptIds = hostWork?.actionablePromptIds
   return useMemo<NativeChatTranscriptRowContext>(
     () => ({
-      turnBot,
+      turnBot: speaker,
+      namesSpeakers,
       agentName: structuredAgentLabel(agent),
       hostAgentName: agentHostName(agent),
       heldTextSession: sessionId ?? undefined,
@@ -60,7 +64,8 @@ export function useNativeChatTranscriptRowContext({
     [
       agent,
       sessionId,
-      turnBot,
+      speaker,
+      namesSpeakers,
       actionablePromptIds,
       expandSignal,
       expandedTurnIds,

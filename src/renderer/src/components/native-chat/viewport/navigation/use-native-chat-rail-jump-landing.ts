@@ -29,7 +29,8 @@ function highlightRailMessage(root: HTMLElement, selector: string): () => void {
       }
       return
     }
-    const target = row.querySelector<HTMLElement>('[data-native-chat-user-bubble]') ?? row
+    const target =
+      row.querySelector<HTMLElement>('[data-native-chat-user-bubble], [data-bot-item-card]') ?? row
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     const ring = { outline: '2px solid var(--color-theme-accent)', outlineOffset: '-2px' }
     animation = target.animate?.(
