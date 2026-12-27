@@ -150,6 +150,7 @@ export function WorkspaceChatSplitLayout({
         ? 1
         : Math.ceil(Math.sqrt(entries.length))
   const rows = Math.ceil(entries.length / columns)
+  const emptyCells = columns * rows - entries.length
   return (
     <div
       className="absolute inset-0 flex min-h-0 flex-col"
@@ -191,7 +192,7 @@ export function WorkspaceChatSplitLayout({
         </Tooltip>
       </div>
       <div
-        className="grid min-h-0 flex-1 gap-px bg-[var(--split-divider)]"
+        className="grid min-h-0 flex-1 gap-px bg-[var(--split-divider-setting,var(--split-divider))]"
         style={{
           gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
           gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`
@@ -200,6 +201,13 @@ export function WorkspaceChatSplitLayout({
         {entries.map((entry) => (
           <WorkspaceChatSplitPane key={entry.anchorGroupId} entry={entry} />
         ))}
+        {emptyCells > 0 && (
+          <div
+            aria-hidden="true"
+            className="bg-background"
+            style={{ gridColumn: `span ${emptyCells}` }}
+          />
+        )}
       </div>
     </div>
   )
