@@ -16,8 +16,7 @@ import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-adm
 import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
 import { NewWorkspaceComposerAdvancedSection } from './NewWorkspaceComposerAdvancedSection'
 import { NewWorkspaceComposerAgentSection } from './NewWorkspaceComposerAgentSection'
-import { StartPageComposer } from '@/components/start-page/StartPageComposer'
-import { focusStartPageField } from '@/components/start-page/start-page-focus'
+import { focusStartPageField } from '@/lib/workspace/creation/start-page-field-focus'
 import { NewWorkspaceComposerFooter } from './NewWorkspaceComposerFooter'
 import { NewWorkspaceComposerNameSection } from './NewWorkspaceComposerNameSection'
 import { ComposerMemberBaseBranchesSection } from '../branch-selection/ComposerMemberBaseBranchesSection'
@@ -333,7 +332,7 @@ export default function NewWorkspaceComposerCard(
       )}
     >
       {startPage ? (
-        <StartPageComposer
+        <startPage.Composer
           {...props}
           {...startPage}
           nameRow={nameRowRef}

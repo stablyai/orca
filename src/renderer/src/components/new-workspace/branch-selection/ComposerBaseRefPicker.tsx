@@ -1,4 +1,4 @@
-import { focusOpenStartPage } from '@/components/start-page/start-page-focus'
+import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
 import React from 'react'
 import { CreateFromPicker } from '@/components/repo/CreateFromPicker'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'

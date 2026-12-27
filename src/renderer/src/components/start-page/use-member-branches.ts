@@ -3,10 +3,8 @@ import {
   getComposerMemberDraft,
   restoreComposerMemberDraft,
   subscribeComposerMemberBaseBranches,
-  type MemberDraft
+  type SavedMemberBranches
 } from '@/lib/workspace/creation/composer-member-base-branches-draft'
-
-export type SavedMemberBranches = { projectId: string; draft: MemberDraft }
 
 /** The repos and base branches picked for a project of several repos, which the form keeps outside itself. */
 export function useMemberBranches(

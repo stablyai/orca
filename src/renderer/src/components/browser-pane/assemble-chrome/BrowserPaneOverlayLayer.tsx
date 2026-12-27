@@ -18,7 +18,7 @@ import {
 } from './DeferredBrowserContent'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import { tabGroupBodyAnchorName } from '../../tab-group/retained-pane/tab-group-body-anchor'
-import { useCoveredByStartPage } from '../../start-page/use-start-page-group'
+import { useCoveredByStartPage } from '@/lib/workspace/creation/use-start-page-group'
 import { useTabGroupOverlayFrame } from '../../tab-group/retained-pane/use-tab-group-overlay-frame'
 import { PaneCard } from '../../tab-group/panel/PaneCard'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'

@@ -3,10 +3,11 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { ComposerForkPushWarning } from '../new-workspace/branch-selection/ComposerForkPushWarning'
 import { ComposerSubmitNotice } from '../new-workspace/composer/ComposerSubmitNotice'
-import type { NewWorkspaceComposerCardProps } from '../new-workspace/composer/new-workspace-composer-card-props'
-import type { StartPageComposerProps } from './start-page-composer-props'
-
-export type StartPageHost = { name: string; status: string; connect: string }
+import type {
+  ComposerPageSections,
+  NewWorkspaceComposerCardProps
+} from '../new-workspace/composer/new-workspace-composer-card-props'
+import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 
 /** The lines under the chips: what the choices above need, and why Create cannot go ahead. */
 export function StartPageNotices({
@@ -37,7 +38,7 @@ export function StartPageNotices({
   | 'createError'
 > &
   Pick<StartPageComposerProps, 'startsThread' | 'noProject' | 'contact'> & {
-    host: StartPageHost
+    host: ComposerPageSections['host']
     projectErrorId: string
     disabledReason: string | undefined
     disabledReasonId: string

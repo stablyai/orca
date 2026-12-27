@@ -5,6 +5,8 @@ export type MemberDraft = {
   selectedGitMemberIds?: string[]
 }
 
+export type SavedMemberBranches = { projectId: string; draft: MemberDraft }
+
 const drafts = new Map<string, MemberDraft>()
 const listeners = createListenerSet()
 const EMPTY_DRAFT: MemberDraft = Object.freeze({})

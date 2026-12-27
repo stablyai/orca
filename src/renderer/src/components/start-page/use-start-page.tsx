@@ -14,7 +14,7 @@ import {
   type ComposerModalData
 } from '../new-workspace/composer/composer-modal-data'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import type { StartPageComposerProps } from './start-page-composer-props'
+import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import { reopenStartPage } from './start-page-drafts'
 import { startPageResume } from './start-page-resume'
 import { startPageTaskTitle } from './start-page-title'

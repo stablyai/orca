@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../store/index'
 import type { AppState } from '../../store/types'
-import { StartPageTabSlot } from '../start-page/StartPageTabSlot'
-import { useCoveredByStartPage } from '../start-page/use-start-page-group'
+import { StartPageTabSlot } from './panel/StartPageTabSlot'
+import { useCoveredByStartPage } from '@/lib/workspace/creation/use-start-page-group'
 import { TabGroupHeaderStrip } from './panel/TabGroupHeaderStrip'
 import {
   ALL_OUTER_EDGES,

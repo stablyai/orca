@@ -14,7 +14,7 @@ import {
 } from '@/store/slices/ui/start-page-state'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'
-import { NewWorkspaceComposerBody } from '../new-workspace/composer/NewWorkspaceComposerBody'
+import { NewWorkspaceComposerBody } from './NewWorkspaceComposerBody'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
   useNativeChatAppearanceStyle
@@ -24,17 +24,21 @@ import { RetainedPaneHost } from '../tab-group/retained-pane/RetainedPaneHost'
 import {
   closeStartPageTab,
   escapeStartPage,
-  focusStartPageField,
   returnFocusToFrontPane,
   routeStartPageKey
 } from './start-page-focus'
+import { focusStartPageField } from '@/lib/workspace/creation/start-page-field-focus'
 import { settleStartPage } from './start-page-drafts'
 import { withoutRemovedProject } from './start-page-resume'
 import { START_PAGE_FRAME_ID, StartPageFrame } from './StartPageFrame'
 import { StartPageTab } from './StartPageTab'
-import { StartPageTaskBox, type StartPageTaskBoxProps } from './StartPageTaskBox'
-import { useStartPageTabSlot } from './StartPageTabSlot'
-import { useGroupIdBehindStartPage, useStartPageGroupId } from './use-start-page-group'
+import type { StartPageTaskBoxProps } from '@/lib/workspace/creation/start-page-composer-props'
+import { StartPageTaskBox } from './StartPageTaskBox'
+import { useStartPageTabSlot } from '../tab-group/panel/StartPageTabSlot'
+import {
+  useGroupIdBehindStartPage,
+  useStartPageGroupId
+} from '@/lib/workspace/creation/use-start-page-group'
 
 /** One draft: the create form over the whole main area, or as the selected tab of one group. */
 export default function StartPage({

@@ -27,7 +27,7 @@ import { useUnifiedThreads } from '@/components/sidebar/threads/unified/unified-
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { focusStartPageField, nameInputOf } from './start-page-focus'
+import { focusStartPageField, nameInputOf } from '@/lib/workspace/creation/start-page-field-focus'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '#shared/worktree/types'
 import {

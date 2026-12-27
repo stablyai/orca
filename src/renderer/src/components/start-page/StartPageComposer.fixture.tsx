@@ -1,28 +1,20 @@
 import { useId, useState } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
 import NewWorkspaceComposerCard from '../new-workspace/composer/NewWorkspaceComposerCard'
 import type { NewWorkspaceComposerCardProps } from '../new-workspace/composer/new-workspace-composer-card-props'
-import type { StartPageComposerProps } from './start-page-composer-props'
+import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import { START_PAGE_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/draft-namespace'
 import { imageReferenceToken } from '#shared/native-chat/attachments/native-chat-image-reference'
 import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { StartPageComposer } from './StartPageComposer'
 import { StartPageTaskBox } from './StartPageTaskBox'
 import { useStartPageTask } from './use-start-page-task'
-import { CONTACTS, ITEMS, SHOT } from './start-page-fixture-data'
-import type { StartPageContact } from './use-start-page-contacts'
+import { CONTACTS, ITEMS, REPO, SHOT } from './start-page-fixture-data'
+import type { StartPageContact } from '@/lib/workspace/creation/start-page-contact-pick'
 import { StartPagePlacementChip } from './StartPagePlacementChip'
-
-const REPO: Repo = {
-  id: 'fixture-shop',
-  path: '/src/shop',
-  displayName: 'shop',
-  badgeColor: '#7c3aed',
-  addedAt: 0
-}
 
 function workspace(name: string, isMainWorktree: boolean): Worktree {
   return {
@@ -108,6 +100,7 @@ function StartPage({
     <div className="bg-background p-4">
       <NewWorkspaceComposerCard
         startPage={{
+          Composer: StartPageComposer,
           startsThread: on !== null,
           fullPage: false,
           starting: false,

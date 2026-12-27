@@ -9,7 +9,7 @@ import {
   updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import NewWorkspaceComposerCard from '../new-workspace/composer/NewWorkspaceComposerCard'
-import { NewWorkspaceComposerBody } from '../new-workspace/composer/NewWorkspaceComposerBody'
+import { NewWorkspaceComposerBody } from './NewWorkspaceComposerBody'
 import { keepStartPages } from './saved-start-pages'
 import { settleStartPage } from './start-page-drafts'
 

@@ -1,14 +1,15 @@
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
-import { useNoProjectChoice } from '@/components/start-page/use-no-project-choice'
-import { useStartPage, type StartPageTaskSource } from '@/components/start-page/use-start-page'
+import { StartPageComposer } from './StartPageComposer'
+import { useNoProjectChoice } from './use-no-project-choice'
+import { useStartPage, type StartPageTaskSource } from './use-start-page'
 import {
   asksForNewWorkspace,
   hasComposerModalUnsavedDraft,
   type ComposerModalData
-} from './composer-modal-data'
-import { composerSnapshot } from './composer-snapshot'
-import { useComposerSubmitShortcut } from './use-composer-submit-shortcut'
-import { useCreateAfterEmojiShortcodes } from './use-create-after-emoji-shortcodes'
+} from '../new-workspace/composer/composer-modal-data'
+import { composerSnapshot } from '../new-workspace/composer/composer-snapshot'
+import { useComposerSubmitShortcut } from '../new-workspace/composer/use-composer-submit-shortcut'
+import { useCreateAfterEmojiShortcodes } from '../new-workspace/composer/use-create-after-emoji-shortcodes'
 import { toast } from 'sonner'
 import {
   formatWorkspaceCreateError,
@@ -20,12 +21,15 @@ import {
   useManageProjectsSettingsAction
 } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { useAppStore } from '@/store/index'
-import { AgentSettingsDialog, HostedAddRepoDialog } from './composer-lazy-dialogs'
+import {
+  AgentSettingsDialog,
+  HostedAddRepoDialog
+} from '../new-workspace/composer/composer-lazy-dialogs'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
 import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import { useComposerHostedAddProject } from '../project-selection/use-composer-hosted-add-project'
+import { useComposerHostedAddProject } from '../new-workspace/project-selection/use-composer-hosted-add-project'
 import { useComposerState } from '@/hooks/useComposerState'
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import {
@@ -37,7 +41,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { getFolderWorkspacePrimaryActionLabel } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
-import { useComposerQuickAgent } from './use-composer-quick-agent'
+import { useComposerQuickAgent } from '../new-workspace/composer/use-composer-quick-agent'
 
 type ComposerBodyProps = {
   modalData: ComposerModalData
@@ -306,7 +310,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
-        startPage={page.composerProps}
+        startPage={page.composerProps && { ...page.composerProps, Composer: StartPageComposer }}
         onProjectChange={renderPage ? page.onProjectChange : cardProps.onProjectChange}
         pendingEmojiShortcodes={pendingEmojiShortcodes}
         projectLocked={modalData.lockProject === true}

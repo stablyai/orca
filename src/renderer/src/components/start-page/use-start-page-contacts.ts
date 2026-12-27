@@ -8,13 +8,15 @@ import {
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useLiveBotHostIds } from '@/lib/bot-host-views'
-import { botRefKey, botTarget, type BotRef } from '@/lib/bot-hosts'
+import type {
+  StartPageContact,
+  StartPageContactPick
+} from '@/lib/workspace/creation/start-page-contact-pick'
+import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
-import type { Bot } from '#shared/bot-types'
-import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
 import { sortBotsBySidebarOrder } from '#shared/bots/workspaces/bot-homes'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -22,20 +24,6 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
-
-/** A picked contact as a draft keeps it: named, so it still shows before it is listed, or once gone. */
-export type StartPageContactPick = BotRef & { kind: 'bot' | 'group'; name: string }
-
-/** A bot or a group: someone to talk to who brings their own agent and folder. */
-export type StartPageContact = StartPageContactPick & {
-  key: string
-  /** Its host answers and it isn't paused. */
-  ready: boolean
-  paused: boolean
-  /** The bot itself, or the group's bots. */
-  members: readonly Bot[]
-  source: { bot: Bot } | { group: BotGroup }
-}
 
 const contactKey = ({ kind, ...ref }: StartPageContactPick): string => `${kind}:${botRefKey(ref)}`
 

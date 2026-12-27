@@ -1,8 +1,17 @@
+import type { Repo } from '#shared/repository/repo-types'
 import { mascotAvatar, type BotMascotId } from '#shared/bot-avatar'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
-import type { StartPageContact } from './use-start-page-contacts'
+import type { StartPageContact } from '@/lib/workspace/creation/start-page-contact-pick'
+
+export const REPO: Repo = {
+  id: 'fixture-shop',
+  path: '/src/shop',
+  displayName: 'shop',
+  badgeColor: '#7c3aed',
+  addedAt: 0
+}
 
 const botNamed = (id: string, name: string, mascot: BotMascotId, paused = false): Bot => ({
   id,

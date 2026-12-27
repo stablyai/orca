@@ -2,7 +2,7 @@ import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSideba
 import { cn } from '@/lib/class-names'
 import { tabGroupBodyAnchorName } from '../tab-group/retained-pane/tab-group-body-anchor'
 import { registerTabGroupBody } from '../tab-group/retained-pane/tab-group-body-geometry'
-import { StartPageTabSlot } from './StartPageTabSlot'
+import { StartPageTabSlot } from '../tab-group/panel/StartPageTabSlot'
 
 export const START_PAGE_FRAME_ID = 'start-page'
 

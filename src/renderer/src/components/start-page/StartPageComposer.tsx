@@ -1,4 +1,4 @@
-import { useId, useMemo, type ReactNode, type RefObject } from 'react'
+import { useId, useMemo, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowUp, FolderCog, LoaderCircle, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,11 +21,14 @@ import { ComposerAgentPicker } from '../new-workspace/composer/ComposerAgentPick
 import { NativeChatComposerPrimaryButton } from '../native-chat/composer/controls/NativeChatComposerPrimaryButton'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import type { NewWorkspaceComposerCardProps } from '../new-workspace/composer/new-workspace-composer-card-props'
-import type { StartPageComposerProps } from './start-page-composer-props'
-import { focusOpenStartPage, nameInputOf } from './start-page-focus'
+import type {
+  ComposerPageSections,
+  NewWorkspaceComposerCardProps
+} from '../new-workspace/composer/new-workspace-composer-card-props'
+import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
+import { focusOpenStartPage, nameInputOf } from '@/lib/workspace/creation/start-page-field-focus'
 import { ContactPicture, useStartPageContactChoices } from './start-page-contact-choices'
-import { StartPageNotices, type StartPageHost } from './StartPageNotices'
+import { StartPageNotices } from './StartPageNotices'
 import { StartPageSourceButton } from './StartPageSourceButton'
 import { cancelledSourceText, isSourceTrigger } from './start-page-source-keys'
 import './start-page.css'
@@ -107,17 +110,8 @@ export function StartPageComposer({
   disabledReason,
   ...props
 }: NewWorkspaceComposerCardProps &
-  StartPageComposerProps & {
-    nameRow: RefObject<HTMLDivElement | null>
-    box: RefObject<HTMLDivElement | null>
-    projectSection: ReactNode
-    nameSection: ReactNode
-    memberBranchesSection: ReactNode
-    advancedSection: ReactNode
-    host: StartPageHost
-    projectErrorId: string
-    disabledReason: string | undefined
-  }): React.JSX.Element {
+  StartPageComposerProps &
+  ComposerPageSections): React.JSX.Element {
   const t = useTranslate()
   const disabledReasonId = useId()
   const { quickAgent, createDisabled, creating, onCreate, smartNameSelection } = props

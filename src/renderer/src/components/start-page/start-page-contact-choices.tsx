@@ -1,3 +1,4 @@
+import type { StartPageContactsProps } from '@/lib/workspace/creation/start-page-composer-props'
 import { useMemo } from 'react'
 import { Plus } from 'lucide-react'
 import type { AgentPickerChoice } from '@/components/agent/agent-picker-search-rows'
@@ -8,17 +9,9 @@ import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey } from '@/lib/bot-hosts'
 import { botGroupFaces } from '#shared/bots/groups/bot-group-face-layout'
-import type { StartPageContact } from './use-start-page-contacts'
+import type { StartPageContact } from '@/lib/workspace/creation/start-page-contact-pick'
 
 const LISTED = 3
-
-export type StartPageContactsProps = {
-  /** Bots can be chatted with from here at all. */
-  offered: boolean
-  list: readonly StartPageContact[]
-  pickedKey: string | null
-  onPick: (contact: StartPageContact | null) => void
-}
 
 export function ContactPicture({
   contact

@@ -1,10 +1,10 @@
-import type { ComposerModalData } from './composer-modal-data'
+import type { ComposerModalData } from '@/components/new-workspace/composer/composer-modal-data'
 import React, { Suspense, useCallback, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { DirectWorkItemSetupDialog } from './composer-lazy-dialogs'
-import { NewWorkspaceComposerDialog } from './NewWorkspaceComposerDialog'
+import { DirectWorkItemSetupDialog } from '@/components/new-workspace/composer/composer-lazy-dialogs'
+import { NewWorkspaceComposerDialog } from '@/components/new-workspace/composer/NewWorkspaceComposerDialog'
 import { appStoreActions } from '@/store/actions'
-import { NewWorkspaceComposerBody } from './NewWorkspaceComposerBody'
+import { NewWorkspaceComposerBody } from '@/components/start-page/NewWorkspaceComposerBody'
 
 export default function NewWorkspaceComposerModal({
   opener

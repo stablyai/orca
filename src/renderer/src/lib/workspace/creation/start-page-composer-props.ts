@@ -1,9 +1,35 @@
-import type { ReactNode, RefObject } from 'react'
+import type { ReactNode, Ref, RefObject } from 'react'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import type { StartPageContactsProps } from './start-page-contact-choices'
-import type { StartPageTaskBoxProps } from './StartPageTaskBox'
+import type { StartPageContact } from './start-page-contact-pick'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+
+export type StartPageTaskBoxProps = {
+  agent: TuiAgent
+  /** The bot or group being written to, in place of an agent. */
+  contactName?: string
+  /** Whose files and skills the task can name; a new workspace starts as a copy of the project's own. */
+  worktreeId: string | undefined
+  hostId?: ExecutionHostId | null
+  /** No workspace says yet where files go, but it will be on this machine. */
+  holdsFiles: boolean
+  handle: Ref<NativeChatComposerHandle>
+  agentPicker: ReactNode
+  /** Finds an issue, PR or branch to start from; null where there is none to find. */
+  source: ReactNode
+  primary: ReactNode
+  /** Creates with the finished text and images; false keeps the draft in the box. */
+  onSend: (task: string, images: readonly NativeChatComposerDraftImage[]) => boolean
+}
+
+export type StartPageContactsProps = {
+  /** Bots can be chatted with from here at all. */
+  offered: boolean
+  list: readonly StartPageContact[]
+  pickedKey: string | null
+  onPick: (contact: StartPageContact | null) => void
+}
 
 /** What the start page adds to the create form. */
 export type StartPageComposerProps = {

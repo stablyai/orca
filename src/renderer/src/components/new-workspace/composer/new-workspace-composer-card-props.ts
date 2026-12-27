@@ -1,4 +1,4 @@
-import type { StartPageComposerProps } from '@/components/start-page/start-page-composer-props'
+import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type {
   AgentPickerDraft,
@@ -40,6 +40,24 @@ export const EMPTY_EPHEMERAL_VM_RECIPES: EphemeralVmRecipeOption[] = []
 export type ComposerSetupFailure = {
   exitCode?: number | null
   errorOutput?: string | null
+}
+
+export type ComposerPageSections = {
+  nameRow: React.RefObject<HTMLDivElement | null>
+  box: React.RefObject<HTMLDivElement | null>
+  projectSection: React.ReactNode
+  nameSection: React.ReactNode
+  memberBranchesSection: React.ReactNode
+  advancedSection: React.ReactNode
+  host: { name: string; status: string; connect: string }
+  projectErrorId: string
+  disabledReason: string | undefined
+}
+
+export type ComposerPageLayout = StartPageComposerProps & {
+  Composer: React.ComponentType<
+    NewWorkspaceComposerCardProps & StartPageComposerProps & ComposerPageSections
+  >
 }
 
 export type NewWorkspaceComposerCardProps = {
@@ -85,7 +103,7 @@ export type NewWorkspaceComposerCardProps = {
   smartNameRepoSwitchTarget?: 'project' | 'task-source'
   primaryActionLabel: string
   /** Unified sidebar: draws the same sections as the start page instead of the dialog's form. */
-  startPage?: StartPageComposerProps
+  startPage?: ComposerPageLayout
   projectLabel?: string
   projectPlaceholder?: string
   emptyProjectMessage?: string
