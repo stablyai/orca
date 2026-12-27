@@ -2527,6 +2527,7 @@
         "permissionFullAccess": "Vollzugriff",
         "permissionAskDescription": "Fragt vor Änderungen und Befehlen, die in den Einstellungen nicht erlaubt sind",
         "permissionAskSharedDescription": "Fragt vor Änderungen oder Befehlen, die nicht bereits erlaubt sind",
+        "permissionAskMiniMaxDescription": "Ändert Projektdateien ohne Rückfrage; fragt vor anderen Änderungen und riskanteren Befehlen",
         "permissionAcceptEditsAntigravityDescription": "Genehmigt Dateiänderungen; fragt bei allem anderen nach",
         "permissionAcceptEditsDescription": "Genehmigt Dateiänderungen und Dateibefehle; fragt bei allem anderen nach",
         "permissionAutoDescription": "Prüft Genehmigungsanfragen stellvertretend",
@@ -9188,6 +9189,9 @@
       "anyFallback": "Bei einem Ereignis",
       "lark": {
         "message": "Bei einer Feishu / Lark-Nachricht"
+      },
+      "telegram": {
+        "message": "Bei einer Telegram-Nachricht"
       }
     },
     "chatStartFailed": "Chat konnte nicht gestartet werden",

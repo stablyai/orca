@@ -4,6 +4,7 @@ import type {
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { formatRepoList, formatRepoRefs, formatRepoShow } from './repo-format'
+import { withoutEmbeddedIconData } from './project-list-icon'
 import { printResult } from '../output/command-result-output'
 import type { BrowserProfileListResult } from '../../shared/browser/runtime/runtime-browser-contracts'
 import {
@@ -53,8 +54,11 @@ async function setRepoHidden(
 
 export const REPO_HANDLERS: Record<string, CommandHandler> = {
   'repo list': async ({ client, json }) => {
-    const result = await client.call<RuntimeRepoList>('repo.list')
-    printResult(result, json, formatRepoList)
+    const response = await client.call<RuntimeRepoList>('repo.list')
+    const result = json
+      ? { ...response.result, repos: response.result.repos.map(withoutEmbeddedIconData) }
+      : response.result
+    printResult({ ...response, result }, json, formatRepoList)
   },
   'repo add': async ({ flags, client, cwd, json }) => {
     const repoPath = getRequiredStringFlag(flags, 'path')

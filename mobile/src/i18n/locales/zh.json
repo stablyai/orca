@@ -2470,6 +2470,7 @@
         "permissionFullAccess": "完全访问",
         "permissionAskDescription": "在设置未允许的编辑和命令前询问",
         "permissionAskSharedDescription": "在执行尚未获准的编辑或命令前询问",
+        "permissionAskMiniMaxDescription": "直接编辑项目文件而不询问；在进行其他编辑和执行风险较高的命令前会询问",
         "permissionAcceptEditsAntigravityDescription": "批准文件编辑，其余操作会询问",
         "permissionAcceptEditsDescription": "批准文件编辑和文件命令，其余操作会询问",
         "permissionAutoDescription": "代你审核批准请求",
@@ -10003,6 +10004,9 @@
       "anyFallback": "发生事件时",
       "lark": {
         "message": "收到飞书 / Lark 消息时"
+      },
+      "telegram": {
+        "message": "收到 Telegram 消息时"
       }
     },
     "chatStartFailed": "无法开始聊天",
