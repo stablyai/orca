@@ -141,8 +141,8 @@ export function buildOwnedEditorFileId(
 export function diffIdentitySource<Source extends DiffSource | undefined>(
   diffSource: Source,
   stagedInSubmodule: boolean | undefined
-): Source | 'staged-in-submodule' {
-  return diffSource === 'staged' && stagedInSubmodule ? 'staged-in-submodule' : diffSource
+): Source | 'submodule-index' {
+  return diffSource === 'staged' && stagedInSubmodule ? 'submodule-index' : diffSource
 }
 
 export function buildDiffEditorFileId(

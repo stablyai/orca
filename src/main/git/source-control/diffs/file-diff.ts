@@ -35,6 +35,7 @@ import {
   readGitlinkOidFromIndex,
   readGitlinkOidFromTree,
   readWorkingSubmoduleHead,
+  readWorkingSubmoduleHeadAtRoot,
   subprojectCommitText
 } from '../submodules/submodule-gitlink-oid'
 import { buildSubmoduleInnerDiff, buildSubmodulePointerDiff } from '../submodules/submodule-diff'
@@ -232,6 +233,10 @@ async function submoduleCommitRange(
 ): Promise<{ fromOid: string; toOid: string } | null> {
   // A staged child row compares its own HEAD and index, even if the parent also staged a pointer.
   if (staged && options.stagedInSubmodule) {
+    // A deinitialized directory lets Git silently discover the enclosing repository.
+    if (!(await readWorkingSubmoduleHeadAtRoot(submoduleWorktreePath, options))) {
+      throw new Error('The submodule is no longer checked out.')
+    }
     return null
   }
   const fromOid = staged
@@ -311,6 +316,10 @@ async function loadDiff(
         )
       )
     }
+  }
+
+  if (staged && options.stagedInSubmodule) {
+    throw new Error('The file is no longer inside a submodule.')
   }
 
   let blobs: [GitBlobReadResult, GitBlobReadResult]

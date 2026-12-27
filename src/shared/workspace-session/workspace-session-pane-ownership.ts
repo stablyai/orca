@@ -82,8 +82,8 @@ export function diffEditorFileId(
 
 const SINGLE_FILE_DIFF_SOURCES: ReadonlySet<string> = new Set([
   'staged',
-  'staged-in-submodule',
-  'unstaged'
+  'unstaged',
+  'submodule-index'
 ])
 
 /** A staged or unstaged single-file diff id's parts, from either form `diffEditorFileId` mints; null
