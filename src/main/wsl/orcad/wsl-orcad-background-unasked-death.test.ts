@@ -69,8 +69,11 @@ import {
   WslDistroConfirmedStoppedError,
   WslDistroNotRunningError,
   WslDistroStoppedInSetUpError,
-  WslDistroUnverifiableConnectError
+  WslDistroUnverifiableConnectError,
+  WslOrcadConnectionSupersededError
 } from './wsl-orcad-connection-errors'
+import { WslOrcadConnectionManager } from './wsl-orcad-connection'
+import { serverLaunch } from '../host-lifecycle/wsl-host-replaced-distro.test-support'
 
 function reset(states: ('running' | 'stopped' | 'unverifiable')[]): void {
   _resetWslBackgroundStopFencesForTests()
@@ -331,15 +334,13 @@ describe("a terminate-killed dial through the listener's teardown", () => {
   })
 })
 
-// Any wsl.exe after a terminate would start the distro the user just stopped.
-it('ends a clicked set-up at the first stop after its distro ran, clean-up included', async () => {
-  reset([])
-  const distro = 'SetUpDistro'
-  let started = 0
+/** A real transport whose wsl.exe is a no-op, and a holder that can first join a background ensure. */
+function setUpHost(distro: string, joinedRefusals: Error[] = []) {
+  const spawned = { count: 0 }
   const transport = createWslOrcadHostTransport({
     target: { kind: 'wsl', id: `wsl:${distro}`, distro, label: distro },
     spawn: () => {
-      started += 1
+      spawned.count += 1
       return spawnChild(process.execPath, ['-e', ''], { stdio: 'pipe' })
     },
     user: null,
@@ -347,6 +348,10 @@ it('ends a clicked set-up at the first stop after its distro ran, clean-up inclu
   })
   const holder: WslDistroHolder = {
     ensureHeld: async (_distro, options) => {
+      const refusal = joinedRefusals.shift()
+      if (refusal) {
+        throw refusal
+      }
       await options?.requireRunning?.()
       return {
         outcome: 'unverifiable',
@@ -358,8 +363,19 @@ it('ends a clicked set-up at the first stop after its distro ran, clean-up inclu
     releaseAll: async () => [],
     holderState: async () => 'unverifiable'
   }
+  return { transport, holder, spawned, run: () => execCommand(transport, 'true') }
+}
+
+// Any wsl.exe after a terminate would start the distro the user just stopped.
+it('ends a clicked set-up at the first stop after its distro ran, clean-up included', async () => {
+  reset([])
+  const distro = 'SetUpDistro'
+  // The user's click must not end on what a background ensure was refused for.
+  const { transport, holder, spawned, run } = setUpHost(distro, [
+    new WslDistroUnverifiableConnectError(distro),
+    new WslDistroNotRunningError(distro)
+  ])
   const spawns = wslConnectDeploySpawns(distro, transport, { holder }, { endOnStop: true })
-  const run = () => execCommand(transport, 'true')
   try {
     // A cold start: no list names it yet.
     reads.fresh = 'stopped'
@@ -370,21 +386,74 @@ it('ends a clicked set-up at the first stop after its distro ran, clean-up inclu
     await run()
     reads.fresh = 'unverifiable'
     await run()
-    expect(started).toBe(3)
+    expect(spawned.count).toBe(3)
+
+    // A list begun before the set-up started the distro lands only now.
+    reads.fresh = 'running'
+    reads.states = ['running', 'running']
+    noteWslDistroMayHaveStopped(distro, { seen: true })
+    await run()
+    expect(spawned.count).toBe(4)
 
     // Terminated: its holder exits first, while WSL still lists the distro.
-    reads.fresh = 'running'
     reads.states = ['running', 'stopped']
     noteWslDistroMayHaveStopped(distro)
     await expect(run()).rejects.toBeInstanceOf(WslDistroStoppedInSetUpError)
     // Started again elsewhere: the set-up has still ended.
     await expect(run()).rejects.toBeInstanceOf(WslDistroStoppedInSetUpError)
-    expect(started).toBe(3)
+    expect(spawned.count).toBe(4)
     expect(await spawns.explain!(new Error('download failed'))).toBeInstanceOf(
       WslDistroStoppedInSetUpError
     )
   } finally {
     spawns.dispose()
+    transport.dispose()
+  }
+})
+
+it.each([
+  ['during the pairing check never reads as ready', false, 'distro-stopped'],
+  ['after a Disconnect reads as closed', true, 'closed']
+])('a stop of a clicked set-up %s', async (_name, disconnect, last) => {
+  reset([])
+  const { transport, holder, run } = setUpHost('Ubuntu')
+  const states: string[] = []
+  const manager: WslOrcadConnectionManager = new WslOrcadConnectionManager({
+    holder,
+    createTransport: () => transport,
+    deployAndLaunch: async (distro, options) => {
+      await run()
+      await options.holder!.ensureHeld(distro)
+      if (disconnect) {
+        await manager.close(distro)
+        reads.fresh = 'stopped'
+        await run()
+      }
+      return serverLaunch('fresh')
+    },
+    listen: async (_transport, { localPort }) => ({
+      entry: {
+        id: 'f',
+        connectionId: 'wsl:ubuntu',
+        localPort: localPort ?? 1,
+        remoteHost: '',
+        remotePort: 1
+      },
+      close: async () => {},
+      dispose: () => {}
+    }),
+    verifyIdentity: async () => {
+      reads.fresh = 'stopped'
+      return { verdict: 'unreachable', detail: 'closed' }
+    },
+    onChange: (_distro, _connection, status) => states.push(status.state)
+  })
+  try {
+    await expect(manager.ensure('Ubuntu', { endOnStop: true })).rejects.toBeInstanceOf(
+      disconnect ? WslOrcadConnectionSupersededError : WslDistroStoppedInSetUpError
+    )
+    expect(states).toEqual(['connecting', last])
+  } finally {
     transport.dispose()
   }
 })

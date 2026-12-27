@@ -193,6 +193,8 @@ export function wslConnectDeploySpawns(
   >
   /** Held until the whole connect ends (`dispose`), not just its deploy; null for a user connect. */
   fence: WslConnectStopFence | null
+  /** For a set-up the user clicked: throws once its distro is proven stopped. */
+  assertSetUpRunning?: () => Promise<void>
   /** A failure of the connect, or the stop that caused it. */
   explain?: (error: unknown) => Promise<unknown>
   dispose: () => void
@@ -205,7 +207,7 @@ export function wslConnectDeploySpawns(
     return {
       options: { holder: setUp?.holder ?? holder, createTransport: () => transport, ...installed },
       fence: null,
-      ...(setUp ? { explain: setUp.explain } : {}),
+      ...(setUp ? { assertSetUpRunning: setUp.assertRunning, explain: setUp.explain } : {}),
       // A user connect may boot the distro: a background sequence's held fence must not refuse the
       // dials it shares with it (the listener) meanwhile.
       dispose: () => {

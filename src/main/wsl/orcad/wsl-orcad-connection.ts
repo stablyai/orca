@@ -47,6 +47,8 @@ export type WslOrcadConnectOptions = pairing.WslConnectPairingOptions & {
   status?: WslOrcadConnectStatus
   /** No-boot reconnect: refuse unless this confirms the distro runs, right before any spawn. */
   requireRunning?: (distro: string) => Promise<boolean>
+  /** See WslOrcadConnectIntent. */
+  endOnStop?: boolean
 }
 
 type WslOrcadConnectStatus = { pending: WslOrcadConnectionStatus; ready: WslOrcadConnectionStatus }
@@ -102,7 +104,9 @@ export class WslOrcadConnectionManager {
     const startedAt = this.generation(key)
     const operation = this.connect(name, key, options, status).catch((failure: unknown) => {
       // Closing it can make any step throw: that is the user's (or quit's) end, not a failure.
-      if (this.generation(key) !== startedAt && !isQuietConnectFailure(failure)) {
+      const quiet =
+        isQuietConnectFailure(failure) && !(failure instanceof WslDistroStoppedInSetUpError)
+      if (this.generation(key) !== startedAt && !quiet) {
         if (!options.status) {
           this.dependencies.onChange?.(name, this.get(name), { state: 'closed' })
         }
@@ -216,6 +220,9 @@ export class WslOrcadConnectionManager {
     const spawns = wslConnectDeploySpawns(distro, transport, this.dependencies, options)
     // Past a dial killed unasked (a terminate's first sign), a background connect proves it runs.
     const assertLive = async (): Promise<void> => {
+      if (stillCurrent()) {
+        await spawns.assertSetUpRunning?.()
+      }
       if (!stillCurrent()) {
         throw new WslOrcadConnectionSupersededError(distro)
       }
@@ -333,7 +340,7 @@ export class WslOrcadConnectionManager {
         throw error
       }
     } catch (error) {
-      throw spawns.explain ? await spawns.explain(error) : error
+      throw spawns.explain && stillCurrent() ? await spawns.explain(error) : error
     } finally {
       spawns.dispose()
     }

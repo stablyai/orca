@@ -13,11 +13,13 @@ import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { isWslDistroWitnessedRunning, settleQueuedWslExits } from '../execution/wsl-running-witness'
 import { confirmWslDistroRunsPastDeath } from './wsl-orcad-background-death-check'
-import { WslDistroStoppedInSetUpError } from './wsl-orcad-connection-errors'
+import { isNoBootRefusal, WslDistroStoppedInSetUpError } from './wsl-orcad-connection-errors'
 
 export type WslSetUpStopFence = {
   /** The deploy's holder. It is first held after a command ran, so the fence closes there. */
   holder: WslDistroHolder | undefined
+  /** Throws once the distro is proven stopped. */
+  assertRunning: () => Promise<void>
   /** `error`, or the stop that caused it. */
   explain: (error: unknown) => Promise<unknown>
   dispose: () => void
@@ -30,7 +32,7 @@ export function openWslSetUpStopFence(
 ): WslSetUpStopFence {
   const key = wslDistroHolderKey(distro)
   const releases: (() => void)[] = []
-  let closed = false
+  let closedAt: number | null = null
   let stopped = false
   // The last sign that it may be stopping; WSL still lists it for a while then.
   let diedAt: number | null = null
@@ -50,6 +52,10 @@ export function openWslSetUpStopFence(
   }
   /** An unreadable list proves no stop, so the user's set-up goes on. */
   const proveRunning = async (requestedAt: number): Promise<void> => {
+    const since = closedAt
+    if (since === null) {
+      return
+    }
     assertNotStopped()
     const witnessed = await isWitnessed()
     // An adopted holder reports no exit; only the process table shows it.
@@ -63,7 +69,10 @@ export function openWslSetUpStopFence(
     }
     const state =
       checked === null
-        ? await readWslDistroRunningState(distro, { startedAfter: requestedAt })
+        ? await readWslDistroRunningState(distro, {
+            // An older list may be from before the first command started the distro.
+            startedAfter: Math.max(requestedAt, since)
+          })
         : await confirmWslDistroRunsPastDeath(distro, checked, { retryUnverifiable: true })
     if (state === 'stopped') {
       stopped = true
@@ -78,16 +87,16 @@ export function openWslSetUpStopFence(
     }
   }
   const close = (): void => {
-    if (closed) {
+    if (closedAt !== null) {
       return
     }
-    closed = true
+    closedAt = performance.now()
     releases.push(
       onWslDistroGateNote((note) => {
         if (note.kind !== 'stopped' || note.shellExit || wslDistroHolderKey(note.distro) !== key) {
           return
         }
-        stopped ||= note.seen === true
+        // Not even a `seen` one is proof: its list may be from before the set-up started the distro.
         diedAt = performance.now()
       })
     )
@@ -100,21 +109,34 @@ export function openWslSetUpStopFence(
       ...holder,
       ensureHeld: async (name, options) => {
         close()
-        const held = await holder.ensureHeld(name, {
-          requireRunning: async () => {
-            await proveRunning(performance.now())
-            return (await options?.requireRunning?.()) ?? true
+        for (;;) {
+          let asked = false
+          try {
+            const held = await holder.ensureHeld(name, {
+              requireRunning: async () => {
+                asked = true
+                await proveRunning(performance.now())
+                return (await options?.requireRunning?.()) ?? true
+              }
+            })
+            holds = 'held'
+            return held
+          } catch (error) {
+            // It joined a background ensure; that one's refusal isn't the user's.
+            if (asked || !isNoBootRefusal(error)) {
+              throw error
+            }
           }
-        })
-        holds = 'held'
-        return held
+        }
       }
     },
+    assertRunning: () => proveRunning(performance.now()),
     explain: async (error) => {
-      if (!closed || error instanceof WslDistroStoppedInSetUpError) {
+      if (closedAt === null || error instanceof WslDistroStoppedInSetUpError) {
         return error
       }
-      if (!(await isWitnessed())) {
+      const held = holds === 'held' && (await holder?.holderState(distro)) === 'live'
+      if (!held && !(await isWitnessed())) {
         // What failed may have been killed by a stop WSL doesn't show yet.
         diedAt ??= performance.now()
       }
