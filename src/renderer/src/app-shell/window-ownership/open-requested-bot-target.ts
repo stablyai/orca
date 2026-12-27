@@ -45,13 +45,13 @@ export async function openRequestedBotTarget(
   if (host !== LOCAL_EXECUTION_HOST_ID && !state.getKnownWorktreeById(home, host)) {
     await fetchBotHomeFolders(bot).catch(() => {})
   }
-  const reveal =
-    target.kind === 'item'
-      ? () => openBotItem(bot, target.uid)
-      : (await import('@/components/bots/needs-you/BotHoverNeedsYou')).revealBotHome
+  const needsYou =
+    target.kind === 'needsYou' ? await import('@/components/bots/needs-you/BotHoverNeedsYou') : null
   if (signal?.aborted || !runFromOwnerRouting(() => openBotHome(bot))) {
     return false
   }
-  runFromOwnerRouting(reveal)
+  runFromOwnerRouting(() =>
+    target.kind === 'item' ? openBotItem(bot, target.uid) : needsYou?.revealBotHome(bot)
+  )
   return true
 }
