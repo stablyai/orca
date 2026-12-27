@@ -5,6 +5,9 @@ const BARE_CREDENTIAL_NAME = /^(?:api[-_]?key|token|secret|password|bearer|autho
 const AUTH_SCHEME = /(?:Basic|Bearer|Token)[^\S\r\n\u2028\u2029]+/iy
 const LINE_END = /[\r\n\u2028\u2029]/
 
+export const isCredentialName = (name: string): boolean =>
+  CREDENTIAL_NAME.test(name.replace(/[-_]/g, ''))
+
 function credentialValueSpan(
   input: string,
   start: number
@@ -46,7 +49,7 @@ export function redactCredentialAssignments(input: string): string {
     match;
     match = CREDENTIAL_ASSIGNMENT.exec(input)
   ) {
-    if (!CREDENTIAL_NAME.test(match[1]!.replace(/[-_]/g, ''))) {
+    if (!isCredentialName(match[1]!)) {
       continue
     }
     const start = CREDENTIAL_ASSIGNMENT.lastIndex

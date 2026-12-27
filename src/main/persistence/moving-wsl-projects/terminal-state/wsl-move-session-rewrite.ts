@@ -1,8 +1,8 @@
 /**
  * The saved session after a WSL move commits: the desktop's focus follows a moved workspace to the
  * host, and the host's partition starts from the session the move carried, so the first paint
- * shows the moved tabs before the host publishes. Native chats stay on this computer (owner
- * decision, option C), and terminals restart on the host, so neither is seeded.
+ * shows the moved tabs before the host publishes. Native chats stay on this computer with their
+ * records, and terminals restart on the host, so neither is seeded.
  */
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
