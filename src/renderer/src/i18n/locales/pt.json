@@ -37560,6 +37560,7 @@
       "copied": "Caminho copiado",
       "copyFailed": "Não foi possível copiar o caminho",
       "moved": "{{count}} espaços de trabalho agora estão na sua unidade do Windows, e este projeto usa o Git para Windows.",
+      "lineEndingsNotSet": "O Orca não conseguiu definir core.autocrlf no repositório deste projeto, então o Git nos terminais WSL pode mostrar todos os arquivos como alterados. Para corrigir, execute git config core.autocrlf true nele.",
       "oldFolders": "As pastas antigas continuam em {{distro}}. As branches agora ficam apenas nas pastas novas.",
       "ignoredFilesEnv": "Alguns arquivos ignorados existem apenas nas pastas antigas. Copie os que você precisa, como .env.",
       "ignoredFiles": "Alguns arquivos ignorados existem apenas nas pastas antigas. Copie os que você precisa.",
