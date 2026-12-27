@@ -97,8 +97,7 @@ export function useItemChatReturn(
   /** Called as `chat` is about to show; one still opening, or refused, leaves no step. `item` is
    *  null for a chat opened from another chat, or a link's tab. */
   const rememberItemChat = useCallback(
-    (chat: ItemChat, item: ItemReturn | null) => {
-      const fromTabId = activeSessionTabIdRef.current
+    (chat: ItemChat, item: ItemReturn | null, fromTabId = activeSessionTabIdRef.current) => {
       if (!item && chat.id === fromTabId) {
         return
       }
@@ -109,8 +108,10 @@ export function useItemChatReturn(
   )
   const fileChatId = fileChat?.id
   useLayoutEffect(() => {
-    linkTabRef.current.onShow = (id) => rememberItemChat({ id, fileChatId }, null)
-  }, [fileChatId, linkTabRef, rememberItemChat])
+    // The tab drawn, as the list that brings the link's tab may already have replaced it.
+    linkTabRef.current.onShow = (id) =>
+      rememberItemChat({ id, fileChatId }, null, activeSessionTabId)
+  }, [activeSessionTabId, fileChatId, linkTabRef, rememberItemChat])
   return {
     canReturnToItem,
     /** Only a chat on screen may hold native Back: a blank one that froze would have no way out. */

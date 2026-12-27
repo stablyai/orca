@@ -204,6 +204,11 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
         void selection.handleCreateBrowserRef.current?.(url, undefined, tappedLink),
       receiveTabs: (next) => {
         setTabs(next)
+        // As the session screen does at once when the tab showing is gone.
+        if (!next.some((tab) => tab.id === activeRef.current)) {
+          activeRef.current = next[0]?.id ?? null
+          setActive(activeRef.current)
+        }
         runAcceptedMobileSessionTabsEffects<MobileSessionTab>({
           effectiveTabs: next,
           source: 'stream',
@@ -306,6 +311,51 @@ it('returns from a tapped link to the tab it was in, whichever way its tab arriv
   expect(screen.active).toBe('first')
   await answer(other, 'browser.tabCreate', { browserPageId: 'named-by-computer' })
   expect([screen.active, screen.holdsBack]).toEqual(['link', true])
+})
+
+it('goes back through a link, an item and a chat, skipping a tab closed before the link', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  reopened.length = 0
+  await tapChat('second')
+  await answer(client, 'session.tabs.activate')
+  openChat('item', 'third')
+  const link = await openUrl(client)
+  act(() => screen.receiveTabs([...TABS, link]))
+  back()
+  expect([reopened, screen.active, screen.canReturnToItem]).toEqual([[], 'third', true])
+  back()
+  expect([reopened, screen.active, screen.canReturnToItem]).toEqual([['item'], 'second', true])
+  back()
+  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+
+  // Tapped in the second chat, which then closes.
+  act(() => renderer?.unmount())
+  const other = createFakeRpcClient()
+  mount(other)
+  await tapChat('second')
+  await answer(other, 'session.tabs.activate')
+  const later = await openUrl(other)
+  act(() => screen.receiveTabs([...TABS, later]))
+  act(() => screen.setTabs([TABS[0]!, TABS[2]!, later]))
+  expect([screen.active, screen.holdsBack]).toEqual(['link', true])
+  back()
+  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+})
+
+it('never returns to the tab that replaced the one a link was tapped in', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  act(() => screen.show('second'))
+  const link = await openUrl(client)
+  // One list both drops that tab and brings the link's.
+  act(() => screen.receiveTabs([TABS[0]!, TABS[2]!, link]))
+  expect([screen.active, screen.canReturnToItem]).toEqual(['link', false])
+  // Listed again, it is still the way back.
+  act(() => screen.setTabs([...TABS, link]))
+  expect(screen.holdsBack).toBe(true)
+  back()
+  expect(screen.active).toBe('second')
 })
 
 it('returns from a link in a file with the way back to its chat, and to the item behind that', async () => {
