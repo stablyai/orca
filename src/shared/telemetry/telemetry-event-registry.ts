@@ -130,7 +130,6 @@ import {
   meaningfulActivityDaySchema
 } from './schemas/telemetry-protected-milestone-schemas'
 import { sshRemoteRuntimeResolvedSchema } from './schemas/telemetry-ssh-runtime-event-schemas'
-import { guestHelperRuntimeSchema } from './schemas/telemetry-guest-helper-schema'
 import { wslHookInstallSchema } from './schemas/telemetry-wsl-hook-install-schema'
 import { wslUsageSnapshotSchema } from './schemas/telemetry-wsl-usage-event-schemas'
 import {
@@ -283,7 +282,6 @@ export const eventSchemas = {
   wsl_move_host_health: wslMoveHostHealthSchema,
 
   wsl_hook_install: wslHookInstallSchema,
-  guest_helper_runtime: guestHelperRuntimeSchema,
   wsl_usage_snapshot: wslUsageSnapshotSchema,
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
