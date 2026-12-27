@@ -25,7 +25,7 @@ export class UpdateCheckMonitors {
 
   constructor(
     private readonly updater: {
-      settings: Pick<UpdaterSettings, 'areBackgroundChecksEnabled' | 'lastCheckAt'>
+      settings: UpdaterSettings
       check: UpdateCheckRun
       status: UpdateStatusPublisher
       schedule: UpdateCheckSchedule

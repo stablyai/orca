@@ -7,10 +7,13 @@ import {
   TEAM_POLICY_CHECK_RETRY_MS
 } from '../lifecycle/updater-state'
 
+/** How long until the daily check is due; a last check in the future counts from when it is first seen. */
 export class DailyUpdateCheckSchedule {
   private rollback: { lastCheckAt: number; wall: number; elapsed: number } | undefined
 
-  remainingMs(lastCheckAt: number | null, now = Date.now(), elapsedNow = monotonicNow()): number {
+  remainingMs(lastCheckAt: number | null): number {
+    const now = Date.now()
+    const elapsedNow = monotonicNow()
     if (lastCheckAt !== this.rollback?.lastCheckAt) {
       this.rollback =
         lastCheckAt !== null && lastCheckAt > now
@@ -37,7 +40,7 @@ export class UpdateCheckSchedule {
 
   constructor(
     private readonly updater: {
-      settings: Pick<UpdaterSettings, 'areBackgroundChecksEnabled' | 'saveLastCheckAt'>
+      settings: UpdaterSettings
       runBackgroundCheck: () => boolean
     }
   ) {}
