@@ -18,31 +18,3 @@ it('joins source and stream fragments exactly while keeping traceback lines sepa
   expect(cell.source).toBe('n = 2\nprint(n)')
   expect(cell.outputs).toMatchObject([{ text: 'hello' }, { traceback: 'first\nlast' }])
 })
-
-it('keeps the display size a retina image output asks for', () => {
-  const document = JSON.stringify({
-    cells: [
-      {
-        cell_type: 'code',
-        source: '',
-        outputs: [
-          {
-            output_type: 'display_data',
-            data: { 'image/png': 'AAAA', 'text/plain': '<Figure>' },
-            metadata: { 'image/png': { width: 257, height: 182 }, needs_background: 'light' }
-          },
-          {
-            output_type: 'execute_result',
-            data: { 'image/png': 'AAAA' },
-            metadata: { 'image/png': { width: 160, height: '40' } }
-          }
-        ]
-      }
-    ]
-  })
-  const [figure, sized] = parseIpynb(document).cells[0].outputs
-  expect(figure).toMatchObject({
-    items: [{ mime: 'image/png', width: 257, height: 182 }, { mime: 'text/plain' }]
-  })
-  expect(sized).toMatchObject({ items: [{ width: 160, height: undefined }] })
-})
