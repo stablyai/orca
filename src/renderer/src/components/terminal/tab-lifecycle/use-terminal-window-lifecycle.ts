@@ -4,7 +4,7 @@ import { isIntentionalAppRestartInProgress } from '@/app-shell/updates/updater-b
 import { preventUnloadAndScheduleShutdownCheckpointReset } from '@/app-shell/shutdown/shutdown-checkpoint-guard'
 import { setWindowCloseRequestHandler } from '../../../app-shell/shutdown/window-close-request-coordinator'
 import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
-import { filesToAskAboutOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import { filesToAskAboutOnClose } from '@/store/slices/editor/closing/files-to-ask-about-on-close'
 import type { PendingWindowClose } from '../workspace-files/use-terminal-editor-close-foundation'
 import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {

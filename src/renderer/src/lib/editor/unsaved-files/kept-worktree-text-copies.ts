@@ -16,29 +16,30 @@ import { showTextsOpenedOutOfView } from './text-opened-out-of-view-notice'
 const STORAGE_KEY = 'orca:kept-worktree-text-copies'
 const MAX_COPIES = 500
 
-/** File key and fingerprint of each copied text; outlives restarts, or every start would copy again. */
-const copied = new Map<string, string>(readCopied())
-let copying = false
-let copyAgain = false
-
 /** A kept worktree's files can't be saved, and without a row nobody can go back to them: each unsaved text also opens in its project. */
-export async function copyUnsavedTextsOfKeptWorktrees(): Promise<void> {
-  if (copying) {
-    copyAgain = true
-    return
-  }
-  copying = true
-  try {
-    do {
-      copyAgain = false
-      await copyTexts()
-    } while (copyAgain)
-  } finally {
-    copying = false
+export function createKeptWorktreeTextCopier(): () => Promise<void> {
+  // File key and fingerprint of each copied text; outlives restarts, or every start would copy again.
+  const copied = new Map<string, string>(readCopied())
+  let copying = false
+  let copyAgain = false
+  return async () => {
+    if (copying) {
+      copyAgain = true
+      return
+    }
+    copying = true
+    try {
+      do {
+        copyAgain = false
+        await copyTexts(copied)
+      } while (copyAgain)
+    } finally {
+      copying = false
+    }
   }
 }
 
-async function copyTexts(): Promise<void> {
+async function copyTexts(copied: Map<string, string>): Promise<void> {
   const keptIds = Object.values(selectDetectedWorktreesByRepo(useAppStore.getState())).flatMap(
     (listing) => listing.keptWorktreeIds ?? []
   )
@@ -85,7 +86,7 @@ async function copyTexts(): Promise<void> {
     openedIn
   )
   if (openedIn.size > 0) {
-    await rememberCopies()
+    await rememberCopies(copied)
   }
 }
 
@@ -94,7 +95,7 @@ const textKey = (draft: PersistedOpenFile): string =>
   fingerprintString(draft.dirtyDraftContent ?? '')
 
 /** Only once the copies' text is saved: after a crash, one copy too many beats an empty one. */
-async function rememberCopies(): Promise<void> {
+async function rememberCopies(copied: ReadonlyMap<string, string>): Promise<void> {
   try {
     await saveOpenDraftsNow()
     if (shouldPersistWorkspaceSession(useAppStore.getState())) {
@@ -118,3 +119,5 @@ function readCopied(): [string, string][] {
     return []
   }
 }
+
+export const copyUnsavedTextsOfKeptWorktrees = createKeptWorktreeTextCopier()

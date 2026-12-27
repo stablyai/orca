@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 // A kept worktree has no row and refuses saves: without the copy its unsaved text is out of reach for good.
 import { expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store/index'
 import type * as ClosedFiles from './closed-unsaved-files-toast'
+import { createKeptWorktreeTextCopier } from './kept-worktree-text-copies'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 
@@ -39,10 +41,7 @@ const kept = `${repoId}::/away`
 const file = '/away/a.txt'
 
 /** A new start of the window, with the session as saved. */
-async function start(text: string) {
-  vi.resetModules()
-  const { useAppStore } = await import('@/store/index')
-  const { copyUnsavedTextsOfKeptWorktrees } = await import('./kept-worktree-text-copies')
+function start(text: string): () => Promise<void> {
   useAppStore.setState({
     workspaceSessionReady: true,
     hydrationSucceeded: true,
@@ -71,12 +70,12 @@ async function start(text: string) {
     ],
     editorDrafts: { [file]: text }
   })
-  return { useAppStore, copy: copyUnsavedTextsOfKeptWorktrees }
+  return createKeptWorktreeTextCopier()
 }
 
 it('copies each unsaved text once, also across a restart, and leaves the original', async () => {
   localStorage.clear()
-  const { useAppStore, copy } = await start('typed')
+  const copy = start('typed')
   await copy()
   await copy()
   expect(opened).toEqual([`${main.id} from away: typed`])
@@ -86,8 +85,7 @@ it('copies each unsaved text once, also across a restart, and leaves the origina
   expect(opened[1]).toBe(`${main.id} from away: typed more`)
   expect(useAppStore.getState().editorDrafts[file]).toBe('typed more')
 
-  const restarted = await start('typed more')
-  await restarted.copy()
+  await start('typed more')()
   expect(opened).toHaveLength(2)
 })
 
@@ -95,9 +93,9 @@ it('copies again after a crash before the copy was saved', async () => {
   localStorage.clear()
   opened.length = 0
   session.saves = false
-  await (await start('typed')).copy()
+  await start('typed')()
   session.saves = true
-  await (await start('typed')).copy()
-  await (await start('typed')).copy()
+  await start('typed')()
+  await start('typed')()
   expect(opened).toHaveLength(2)
 })
