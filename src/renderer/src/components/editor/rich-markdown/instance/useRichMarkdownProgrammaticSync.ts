@@ -19,6 +19,7 @@ import {
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { notifyStaleViewEditRejected } from '../../save/flush/editor-stale-view-edit'
+import { useAppStore } from '@/store/index'
 
 type RichMarkdownProgrammaticSyncOptions = {
   codec: RichMarkdownEditorCodec
@@ -28,6 +29,8 @@ type RichMarkdownProgrammaticSyncOptions = {
   fileId: string
   filePath: string
   externalSshTargetId?: string
+  /** Commits this view's delayed typing to the store now. */
+  flushPendingSerialization: () => boolean
   isApplyingProgrammaticUpdateRef: MutableRefObject<boolean>
   lastCommittedMarkdownRef: MutableRefObject<string>
   onContentChangeRef: MutableRefObject<(content: string) => void>
@@ -67,6 +70,7 @@ export function useRichMarkdownProgrammaticSync({
   fileId,
   filePath,
   externalSshTargetId,
+  flushPendingSerialization,
   isApplyingProgrammaticUpdateRef,
   lastCommittedMarkdownRef,
   onContentChangeRef,
@@ -128,8 +132,20 @@ export function useRichMarkdownProgrammaticSync({
     if (content === lastCommittedMarkdownRef.current && !(pendingTimer !== null && discarded)) {
       return
     }
-    const matchesSharedText = editor.getMarkdown() === content
+    const viewMarkdown = editor.getMarkdown()
+    const matchesSharedText = viewMarkdown === content
     if (pendingTimer !== null) {
+      if (
+        !discarded &&
+        !matchesSharedText &&
+        viewMarkdown !== baseCanonicalRef.current &&
+        diskTextLandedUnderTyping(fileId)
+      ) {
+        // Why: committed now, the typing is the draft the changed-on-disk banner keeps; applying the
+        // disk text would drop it.
+        flushPendingSerialization()
+        return
+      }
       window.clearTimeout(pendingTimer)
       serializeTimerRef.current = null
       if (!discarded && !matchesSharedText) {
@@ -168,6 +184,7 @@ export function useRichMarkdownProgrammaticSync({
     docLinkMenuSetter,
     editor,
     fileId,
+    flushPendingSerialization,
     isApplyingProgrammaticUpdateRef,
     lastCommittedMarkdownRef,
     onContentChangeRef,
@@ -178,6 +195,18 @@ export function useRichMarkdownProgrammaticSync({
     serializeTimerRef,
     slashMenuSetter
   ])
+}
+
+/** A clean tab's reload landed while this view still held its typing: the tab is dirty, the loader
+ *  has marked it changed on disk and no view has handed the store a draft yet. */
+function diskTextLandedUnderTyping(fileId: string): boolean {
+  const state = useAppStore.getState()
+  const file = state.openFiles.find((candidate) => candidate.id === fileId)
+  return (
+    state.editorDrafts[fileId] === undefined &&
+    file?.isDirty === true &&
+    file.externalMutation === 'changed'
+  )
 }
 
 function applyExternalRichMarkdownContent(
