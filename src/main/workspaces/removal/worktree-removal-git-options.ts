@@ -6,7 +6,7 @@ import {
 } from '../execution-host/project-runtime-git-options'
 import type { ProjectRuntimeResolutionStore } from '../execution-host/local-project-runtime-resolution'
 
-/** Git options for deleting `worktreePath`: a delete may only start the distro that folder is in. */
+/** Deleting a worktree outside WSL must not start a distro that holds another one. */
 export function getWorktreeRemovalGitOptions(
   store: ProjectRuntimeResolutionStore,
   repo: Repo,
