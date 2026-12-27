@@ -1,0 +1,42 @@
+# SCRATCH, never merged: the 4 measured macOS jobs of lab/fixcheck/RULE.md.
+name: scratch host fix mac measure
+on:
+  push:
+    branches: [nwparker/scratch-host-fix-mac-go]
+permissions:
+  contents: read
+  actions: read
+env:
+  {
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ORCA_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1',
+    ARMS: 'A,B',
+    ROWS: 'typingFlood,ctrlC,typingQuiet'
+  }
+jobs:
+  rounds:
+    runs-on: macos-15
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4] } }
+    env: { JOB_N: '${{ matrix.n }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab, path: src }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with:
+          { name: lab-mac, path: ~/dl, run-id: 52139153468, github-token: '${{ github.token }}' }
+      - run: |
+          mkdir ~/try; tar -C ~/try -xzf ~/dl/lab.tar.gz; cd ~/try/lab; cp "$GITHUB_WORKSPACE/src/lab/fixcheck/fixperf.mjs" .
+          node fixperf.mjs 15 "result-mac-$JOB_N.jsonl" && code=0 || code=$?
+          python3 -I "$GITHUB_WORKSPACE/src/lab/fixcheck/fixjudge.py" "$ARMS" "$ROWS" 15 1 --shape "result-mac-$JOB_N.jsonl" && [ $code = 0 ]
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'result-mac-${{ matrix.n }}-try${{ github.run_attempt }}',
+            path: '~/try/lab/result-*.jsonl',
+            retention-days: 30
+          }
