@@ -103,7 +103,8 @@ export async function runCliMain(
         ? [...parsed.flags.entries()].some(
             ([flag, value]) =>
               !CLI_GLOBAL_FLAGS.includes(flag) ||
-              (CLI_GLOBAL_VALUE_FLAGS.includes(flag) && value === true)
+              (CLI_GLOBAL_VALUE_FLAGS.includes(flag) &&
+                (typeof value !== 'string' || value.length === 0))
           )
         : !findCommandSpec(COMMAND_SPECS, helpPath) && !isCommandGroup(COMMAND_SPECS, helpPath)
     if (invalid) {
