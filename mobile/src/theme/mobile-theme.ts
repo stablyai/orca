@@ -112,7 +112,7 @@ const darkColors = {
   gitDecorationAdded: '#81b88b',
   gitDecorationDeleted: '#c74e39',
   gitDecorationModified: '#e2c08d',
-  // GitHub's (Primer) diff colours, Kelvin's choice for every phone diff: row ground, line-number cell over it,
+  // GitHub's (Primer) diff colours, used by every phone diff: row ground, line-number cell over it,
   // the +/− sign, unchanged line numbers, and the blue "unchanged lines" fold band.
   diffAddedBg: 'rgba(46, 160, 67, 0.15)',
   diffDeletedBg: 'rgba(248, 81, 73, 0.13)',

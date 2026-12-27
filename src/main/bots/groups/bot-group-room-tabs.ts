@@ -34,7 +34,7 @@ export function openGroupRoomTabs(
     }
     for (const botGroupId of rooms) {
       try {
-        const reply = await groups.runtime.applyLayoutCommand({
+        const reply = await groups.runtime.parts.layout.applyLayoutCommand({
           type: 'openRoomTab',
           workspace,
           tabId: randomUUID(),
