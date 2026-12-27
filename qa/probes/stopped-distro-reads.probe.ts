@@ -1,8 +1,8 @@
 // Does a paired client's runtime read start a stopped WSL distro with the bridge offline?
 // Usage on a hosted Windows runner: node stopped-distro-reads.probe.cjs <distro>. Synthetic data only.
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setAppEnvironment, type AppEnvironment } from '../../orca/src/shared/app-lifecycle/app-environment'
@@ -11,7 +11,7 @@ import { canonicalTrustedFloatingTerminalCwd } from '../../orca/src/main/persist
 import { resolveLocalFileRequestPath } from '../../orca/src/main/filesystem/access/local-file-access-resolution'
 import { RuntimeTerminalArtifacts } from '../../orca/src/main/runtime/terminal/artifacts/terminal-artifacts'
 import type { RuntimeStore } from '../../orca/src/main/runtime/construction/runtime-store-contract'
-import { resolveFloatingTerminalCwd } from '../../orca/src/main/workspaces/paths/floating-workspace-directory'
+import { checkedFloatingTerminalStartCwd, resolveFloatingTerminalCwd } from '../../orca/src/main/workspaces/paths/floating-workspace-directory'
 import { guardWslUncPathAccess } from '../../orca/src/main/wsl/filesystem/wsl-unc-access-gate'
 import {
   noteWslBridgeOffline,
@@ -147,6 +147,17 @@ async function main(): Promise<void> {
         const linked = join(project, 'link', 'note.txt')
         return guardWslUncPathAccess(linked, () => resolveLocalFileRequestPath(linked, undefined, store))
       }
+    },
+    {
+      name: 'I new floating terminal after a stopped answer: the folder is checked at its start',
+      expect: 'starts',
+      run: async () => {
+        const answer = await resolveFloatingTerminalCwd(store, { path: share })
+        const cwd = await checkedFloatingTerminalStartCwd(settings, answer, true)
+        if (cwd !== share) {
+          throw new Error('checked folder differs')
+        }
+      }
     }
   ]
 
@@ -183,7 +194,7 @@ async function main(): Promise<void> {
   }
   // The same reads must work while the distro runs, soon after it starts outside Orca.
   const keepAlive = win ? spawn('wsl.exe', ['-d', distro, '--', 'sleep', '300'], { env, stdio: 'ignore' }) : null
-  for (const probe of cases.filter(({ name }) => /^[A-H] /.test(name))) {
+  for (const probe of cases.filter(({ name }) => /^[A-I] /.test(name))) {
     const startedAt = Date.now()
     let outcome = ''
     do {
@@ -198,6 +209,47 @@ async function main(): Promise<void> {
     }
     console.log(JSON.stringify({ case: `running: ${probe.name}`, outcome, afterMs: Date.now() - startedAt }))
   }
+  const check = (name: string, ok: boolean, detail: object): void => {
+    if (win && !ok) {
+      invalid++
+    }
+    console.log(JSON.stringify({ check: name, ok, ...detail }))
+  }
+  const gone = join(share, 'gone')
+  const replaced = await checkedFloatingTerminalStartCwd({ ...settings, floatingTerminalCwd: gone }, gone, true)
+  check('missing floating folder falls back to the default folder at terminal start', replaced === join(scratch, 'floating-workspace'), {})
+
+  // A link loop must fail like a plain realpath does.
+  symlinkSync(join(project, 'loop-b'), join(project, 'loop-a'), 'dir')
+  symlinkSync(join(project, 'loop-a'), join(project, 'loop-b'), 'dir')
+  const loop = join(project, 'loop-a')
+  const codeOf = (error: unknown) => (error && typeof error === 'object' && 'code' in error ? error.code : 'none')
+  const plain = await realpath(loop).then(() => 'ok', codeOf)
+  const guarded = await guardWslUncPathAccess(loop, () => resolveLocalFileRequestPath(loop, undefined, store)).then(() => 'ok', codeOf)
+  check('link loop: same error as realpath', plain === guarded, { plain, guarded })
+
+  // Cost on a plain C: folder: the same read with and without the link walk.
+  let deep = project
+  for (let level = 0; level < 8; level++) {
+    deep = join(deep, `d${level}`)
+  }
+  mkdirSync(deep, { recursive: true })
+  const files = Array.from({ length: 500 }, (_, index) => join(deep, `f${index}.txt`))
+  files.forEach((path) => writeFileSync(path, 'x'))
+  const time = async (read: (path: string) => Promise<unknown>) => {
+    const startedAt = performance.now()
+    for (const path of files) {
+      await read(path)
+    }
+    return Number(((performance.now() - startedAt) / files.length).toFixed(3))
+  }
+  const resolvePath = (path: string) => resolveLocalFileRequestPath(path, undefined, store)
+  const guardedRead = (path: string) => guardWslUncPathAccess(path, () => resolvePath(path))
+  await time(resolvePath)
+  const withoutWalk = await time(resolvePath)
+  const firstRead = await time(guardedRead)
+  const repeated = await time(guardedRead)
+  check('cost per file in ms', true, { withoutWalk, firstRead, repeated })
   keepAlive?.kill()
   console.log(JSON.stringify({ bridgeOffline: wslBridgeOffline(), controlsHold: win ? invalid === 0 : 'not Windows' }))
   process.exitCode = invalid ? 1 : 0
@@ -210,7 +262,9 @@ main()
   })
   .finally(() => {
     // The link first: a recursive delete must never follow it into the distro.
-    rmSync(join(project, 'link'), { force: true })
+    for (const name of ['link', 'loop-a', 'loop-b']) {
+      rmSync(join(project, name), { force: true })
+    }
     rmSync(scratch, { recursive: true, force: true })
     if (win) {
       wsl('-d', distro, '-u', 'root', '--', 'rm', '-rf', linuxDir)

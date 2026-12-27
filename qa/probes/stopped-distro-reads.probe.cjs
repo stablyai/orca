@@ -55915,19 +55915,43 @@ init_wsl_unc_access_gate();
 var import_promises78 = require("node:fs/promises");
 var import_node_path70 = require("node:path");
 init_wsl_paths();
+init_filesystem_path_containment();
 init_wsl_unc_access_gate();
 init_wsl_mapped_drive_last_known_read();
-var MAX_LINKS = 40;
+var MAX_LINKS = 64;
+var NOT_A_LINK_MS = 1e4;
+var NOT_A_LINK_MAX = 2e3;
+var notALinkUntil = /* @__PURE__ */ new Map();
+async function linkAt(path36) {
+  if ((notALinkUntil.get(path36) ?? 0) > performance.now()) {
+    return "none";
+  }
+  try {
+    return { target: await (0, import_promises78.readlink)(path36) };
+  } catch (error62) {
+    if (isENOENT(error62)) {
+      return "missing";
+    }
+    if (notALinkUntil.size >= NOT_A_LINK_MAX) {
+      notALinkUntil.clear();
+    }
+    notALinkUntil.set(path36, performance.now() + NOT_A_LINK_MS);
+    return "none";
+  }
+}
 async function followFirstLink(path36) {
   const { root } = (0, import_node_path70.parse)(path36);
   const parts = path36.slice(root.length).split(import_node_path70.sep).filter(Boolean);
   let prefix = root;
   for (const [index2, part] of parts.entries()) {
     prefix = (0, import_node_path70.join)(prefix, part);
-    const target = await (0, import_promises78.readlink)(prefix).catch(() => null);
-    if (target !== null) {
+    const link3 = await linkAt(prefix);
+    if (link3 === "missing") {
+      return null;
+    }
+    if (link3 !== "none") {
       const rest = parts.slice(index2 + 1);
-      return parseWslUncPath(target) ? [target, ...rest].join("\\") : (0, import_node_path70.resolve)((0, import_node_path70.dirname)(prefix), target, ...rest);
+      return parseWslUncPath(link3.target) ? [link3.target, ...rest].join("\\") : (0, import_node_path70.resolve)((0, import_node_path70.dirname)(prefix), link3.target, ...rest);
     }
   }
   return null;
@@ -91616,7 +91640,7 @@ var import_node_fs23 = require("node:fs");
 var import_promises80 = require("node:fs/promises");
 var import_node_path80 = __toESM(require("node:path"));
 init_app_environment();
-init_wsl_path_blocked_distro();
+init_wsl_unc_access_gate();
 
 // ../../orca/src/main/persistence/restoring-sessions/floating-workspace-normalization.ts
 var import_node_fs22 = require("node:fs");
@@ -91742,6 +91766,15 @@ async function resolveFloatingTerminalCwd(store, args) {
     return canonicalCwd;
   }
   return args?.requireTrusted === true ? ensureDefaultFloatingWorkspacePath() : cwd;
+}
+async function checkedFloatingTerminalStartCwd(settings, cwd, userAct) {
+  const configuredPath = settings.floatingTerminalCwd?.trim();
+  const distro2 = wslDistroForPath(cwd);
+  if (!distro2 || !configuredPath || resolveFloatingWorkspaceInput(configuredPath) !== cwd) {
+    return cwd;
+  }
+  const check2 = () => resolveFloatingTerminalCwd({ getSettings: () => settings }, { path: configuredPath });
+  return userAct ? runAsWslUserAct2(distro2, check2) : check2();
 }
 
 // ../../orca/src/main/runtime/files/chat-scratch-file-root.ts
@@ -92885,6 +92918,17 @@ async function main() {
         const linked = (0, import_node_path86.join)(project, "link", "note.txt");
         return guardWslUncPathAccess(linked, () => resolveLocalFileRequestPath(linked, void 0, store));
       }
+    },
+    {
+      name: "I new floating terminal after a stopped answer: the folder is checked at its start",
+      expect: "starts",
+      run: async () => {
+        const answer = await resolveFloatingTerminalCwd(store, { path: share });
+        const cwd = await checkedFloatingTerminalStartCwd(settings, answer, true);
+        if (cwd !== share) {
+          throw new Error("checked folder differs");
+        }
+      }
     }
   ];
   const granted = await artifacts.resolveAbsoluteFileGrant({ worktreeId: "w", absolutePath: file2 });
@@ -92919,7 +92963,7 @@ async function main() {
     console.log(JSON.stringify({ case: probe.name, expect: probe.expect, result: win ? result : "not Windows", outcome }));
   }
   const keepAlive = win ? (0, import_node_child_process7.spawn)("wsl.exe", ["-d", distro, "--", "sleep", "300"], { env, stdio: "ignore" }) : null;
-  for (const probe of cases.filter(({ name }) => /^[A-H] /.test(name))) {
+  for (const probe of cases.filter(({ name }) => /^[A-I] /.test(name))) {
     const startedAt = Date.now();
     let outcome = "";
     do {
@@ -92934,6 +92978,43 @@ async function main() {
     }
     console.log(JSON.stringify({ case: `running: ${probe.name}`, outcome, afterMs: Date.now() - startedAt }));
   }
+  const check2 = (name, ok, detail) => {
+    if (win && !ok) {
+      invalid++;
+    }
+    console.log(JSON.stringify({ check: name, ok, ...detail }));
+  };
+  const gone = (0, import_node_path86.join)(share, "gone");
+  const replaced = await checkedFloatingTerminalStartCwd({ ...settings, floatingTerminalCwd: gone }, gone, true);
+  check2("missing floating folder falls back to the default folder at terminal start", replaced === (0, import_node_path86.join)(scratch, "floating-workspace"), {});
+  (0, import_node_fs24.symlinkSync)((0, import_node_path86.join)(project, "loop-b"), (0, import_node_path86.join)(project, "loop-a"), "dir");
+  (0, import_node_fs24.symlinkSync)((0, import_node_path86.join)(project, "loop-a"), (0, import_node_path86.join)(project, "loop-b"), "dir");
+  const loop = (0, import_node_path86.join)(project, "loop-a");
+  const codeOf = (error62) => error62 && typeof error62 === "object" && "code" in error62 ? error62.code : "none";
+  const plain = await (0, import_promises89.realpath)(loop).then(() => "ok", codeOf);
+  const guarded = await guardWslUncPathAccess(loop, () => resolveLocalFileRequestPath(loop, void 0, store)).then(() => "ok", codeOf);
+  check2("link loop: same error as realpath", plain === guarded, { plain, guarded });
+  let deep = project;
+  for (let level = 0; level < 8; level++) {
+    deep = (0, import_node_path86.join)(deep, `d${level}`);
+  }
+  (0, import_node_fs24.mkdirSync)(deep, { recursive: true });
+  const files = Array.from({ length: 500 }, (_, index2) => (0, import_node_path86.join)(deep, `f${index2}.txt`));
+  files.forEach((path36) => (0, import_node_fs24.writeFileSync)(path36, "x"));
+  const time3 = async (read2) => {
+    const startedAt = performance.now();
+    for (const path36 of files) {
+      await read2(path36);
+    }
+    return Number(((performance.now() - startedAt) / files.length).toFixed(3));
+  };
+  const resolvePath = (path36) => resolveLocalFileRequestPath(path36, void 0, store);
+  const guardedRead = (path36) => guardWslUncPathAccess(path36, () => resolvePath(path36));
+  await time3(resolvePath);
+  const withoutWalk = await time3(resolvePath);
+  const firstRead = await time3(guardedRead);
+  const repeated = await time3(guardedRead);
+  check2("cost per file in ms", true, { withoutWalk, firstRead, repeated });
   keepAlive?.kill();
   console.log(JSON.stringify({ bridgeOffline: wslBridgeOffline(), controlsHold: win ? invalid === 0 : "not Windows" }));
   process.exitCode = invalid ? 1 : 0;
@@ -92942,7 +93023,9 @@ main().catch((error62) => {
   console.error(error62 instanceof Error ? error62.message : "probe failed");
   process.exitCode = 2;
 }).finally(() => {
-  (0, import_node_fs24.rmSync)((0, import_node_path86.join)(project, "link"), { force: true });
+  for (const name of ["link", "loop-a", "loop-b"]) {
+    (0, import_node_fs24.rmSync)((0, import_node_path86.join)(project, name), { force: true });
+  }
   (0, import_node_fs24.rmSync)(scratch, { recursive: true, force: true });
   if (win) {
     wsl("-d", distro, "-u", "root", "--", "rm", "-rf", linuxDir);
