@@ -146,12 +146,7 @@ describe('blocks inside ordered list items', () => {
     [
       'lazy text after tasks separated by a blank line',
       '1. a\n   - [ ] b\n\n   - [ ] c\n   lazy',
-      [
-        `${item}paragraph: a`,
-        `${task}paragraph: b`,
-        `${task}paragraph: c`,
-        `${task}paragraph: lazy`
-      ]
+      [`${item}paragraph: a`, `${task}paragraph: b`, `${task}paragraph: c\nlazy`]
     ],
     [
       'text after a task and a blank line',

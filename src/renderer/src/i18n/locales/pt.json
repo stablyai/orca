@@ -3098,6 +3098,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Destacar caracteres ambíguos",
+      "ambiguousCharactersDescription": "Exibe uma caixa em volta de letras parecidas com caracteres ASCII comuns, como o i sem ponto do turco. O Markdown nunca é marcado.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambíguo",
+      "ambiguousCharactersKeywordConfusable": "confundível",
+      "ambiguousCharactersKeywordHighlight": "destacar",
       "settingsFile": {
         "footer": "As preferências portáteis são salvas em <path />.",
         "edit": "Editar arquivo",

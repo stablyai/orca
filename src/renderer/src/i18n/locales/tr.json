@@ -2191,6 +2191,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Belirsiz karakterleri vurgula",
+      "ambiguousCharactersDescription": "Yaygın ASCII karakterlerine benzeyen harfleri, örneğin Türkçedeki noktasız ı harfini, kutu içine alır. Markdown hiçbir zaman kutu içine alınmaz.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "belirsiz",
+      "ambiguousCharactersKeywordConfusable": "karıştırılabilir",
+      "ambiguousCharactersKeywordHighlight": "vurgula",
       "settingsFile": {
         "edit": "Dosyayı düzenle",
         "unreadable": "Orca bu dosyayı okuyamadığı için önceki ayarlarınızı kullanmaya devam ediyor.",
