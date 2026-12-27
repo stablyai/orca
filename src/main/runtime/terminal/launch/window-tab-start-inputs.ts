@@ -243,7 +243,7 @@ async function startPaneAgentLaunch(
     if (began.worktree !== pane.worktreeId) {
       throw new Error('agent_launch_request_invalid')
     }
-    const plan = await host.runtime.planAgentPaneLaunch(
+    const plan = await host.runtime.parts.launches.planAgentPaneLaunch(
       pane.worktreeId,
       { ...paneOpts, ...began.options, cwd: began.options.cwd ?? paneOpts.cwd },
       began.sessionOptions

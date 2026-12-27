@@ -6,6 +6,7 @@ import { botMemoryDate } from '../../../shared/bot-memory-lines'
 import {
   actsForOwner,
   type BotRequestAsker,
+  type BotRequestPerson,
   distinctAskers
 } from '../../../shared/bots/access/bot-acts-for'
 import type { BotItem } from '../../../shared/bots/items/bot-items'
@@ -20,7 +21,10 @@ export type JournalItem = Pick<BotItem, 'number' | 'title' | 'status' | 'links'>
   closedFor?: string
 }
 
-type PersonSource = Extract<BotRequestAsker, { kind: 'person' }>['source']
+const ASKER_SOURCE_NAMES: Record<BotRequestPerson['source'], string> = {
+  ...CONNECTOR_SOURCE_NAMES,
+  orca: 'Orca'
+}
 
 /** The label a close for someone other than the owner carries, so the journal never reads as the
  *  owner's work; null for the owner. `askers` is null when Orca can't tell whom it was for. */
@@ -30,13 +34,12 @@ function journalCloserLabel(askers: readonly BotRequestAsker[] | null): string |
   }
   // A name can't add a ` | ` field to the line.
   const clean = (text: string) => cleanBotWorkText(text.replaceAll('|', '/'))
-  const sourceNames: Partial<Record<PersonSource, string>> = CONNECTOR_SOURCE_NAMES
   const people = new Set(
     distinctAskers(askers ?? []).flatMap((asker) => {
       if (asker.kind !== 'person' || asker.role === 'owner') {
         return []
       }
-      const source = sourceNames[asker.source]
+      const source = ASKER_SOURCE_NAMES[asker.source]
       const name = clean(asker.name ?? '') || `${source} user ${clean(asker.userId)}`
       return [`${name} via ${source}`]
     })

@@ -16,6 +16,9 @@ import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinato
 export type QuestionPartyFacts = {
   /** Its lead turn runs, or owes a queued send, with no person asked. Unreadable → false. */
   running(party: string): boolean
+  /** Its turn waits on a person while it still reads this Run or Dispatch mailbox, so it may still
+   *  answer what was asked there. Unreadable → false. */
+  awaitsPerson(party: string, mailbox: string): boolean
   /** The mailboxes a delivery pass would hand this party mail from now; none when it can't attach. */
   mailboxes(party: string): readonly string[]
   /** A delivery pass is handing this mailbox's mail to the party right now (in memory, ended in a
@@ -314,6 +317,9 @@ export function reconcileQuestions(
       if (
         busy(db, facts, taker) ||
         linkedWorking(db, facts, messageId) ||
+        // A bot's asker is told its question is held; a worker just stays waiting.
+        (kind !== 'bot' &&
+          facts.awaitsPerson(taker, db.inbox.getMessageById(messageId)?.to_handle ?? '')) ||
         (kind === 'bot' && passedOnWorking(db, facts, messageId))
       ) {
         return null

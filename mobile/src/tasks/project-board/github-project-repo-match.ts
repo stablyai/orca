@@ -18,6 +18,7 @@ export type GitHubRepoSlugCacheEntry = {
   path: string
   repository: { owner: string; repo: string; host?: string } | null
   failed?: boolean
+  retryWhenLive?: boolean
 }
 
 // Drop cached slug failures on refresh so transient errors cannot hide Project rows forever.

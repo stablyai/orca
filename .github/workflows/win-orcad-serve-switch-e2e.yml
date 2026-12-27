@@ -14,6 +14,7 @@ on:
       # D7 packages production entries; the unit jobs own these test roots.
       - 'src/main/orcad/**'
       - '!src/main/orcad/**/*.test.ts'
+      - 'src/main/pty/node-pty-spawn-helper.ts'
       - 'src/cli/runtime/**'
       - '!src/cli/runtime/**/*.test.ts'
       - 'src/shared/remote-runtime/serve-supervisor/orcad-local-serve-selection.ts'

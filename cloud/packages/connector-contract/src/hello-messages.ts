@@ -43,6 +43,13 @@ const CapabilityList = z.array(z.string().min(1))
 // Display strings are capped so a hello's size is predictable; the machine shortens longer ones.
 const DisplayText = z.string().min(1).max(CONNECTOR_LIMITS.maxDisplayTextLength)
 
+// Sources where each bot has an app of its own, and the most rows each takes: one per workspace the
+// app is in, counted apart from the shared-app rows and together holding at most maxBotMembers people.
+const OWN_APP_ROWS = {
+  slack: CONNECTOR_LIMITS.maxBotSlackWorkspaces,
+  teams: CONNECTOR_LIMITS.maxBotTeamsCompanies
+}
+
 // A workspace of a source with one shared app for every bot (Linear, GitHub) where the owner turned
 // the bot on, and the people there (that source's user ids) the owner lets ask it.
 export const ConnectorBotWorkspaceSchema = z
@@ -53,14 +60,12 @@ export const ConnectorBotWorkspaceSchema = z
       .array(z.string().min(1).max(CONNECTOR_LIMITS.maxBotWorkspaceMemberIdLength))
       .max(CONNECTOR_LIMITS.maxBotMembers)
   })
-  // A Slack row splits the bot's Slack list by workspace, so it takes as many as that list.
+  // An own-app row holds part of the bot's one list for that source, so it takes as many as the list.
   .refine(
     (workspace) =>
-      workspace.source === 'slack' ||
+      workspace.source in OWN_APP_ROWS ||
       workspace.members.length <= CONNECTOR_LIMITS.maxBotWorkspaceMembers
   )
-
-const isSlackRow = (workspace: { source: string }) => workspace.source === 'slack'
 
 // A string source with no workspaces this cloud knows (a newer machine's, or a hook or Orca).
 const isNotPlaceSource = (entry: unknown) =>
@@ -77,16 +82,19 @@ const BotWorkspacesSchema = z.preprocess(
     Array.isArray(entries) ? entries.filter((entry: unknown) => !isNotPlaceSource(entry)) : entries,
   z
     .array(ConnectorBotWorkspaceSchema)
-    .max(CONNECTOR_LIMITS.maxBotWorkspaces + CONNECTOR_LIMITS.maxBotSlackWorkspaces)
-    .refine((workspaces) => {
-      const slack = workspaces.filter(isSlackRow)
-      return (
-        slack.length <= CONNECTOR_LIMITS.maxBotSlackWorkspaces &&
-        workspaces.length - slack.length <= CONNECTOR_LIMITS.maxBotWorkspaces &&
-        slack.reduce((count, workspace) => count + workspace.members.length, 0) <=
-          CONNECTOR_LIMITS.maxBotMembers
-      )
-    })
+    .refine(
+      (workspaces) =>
+        workspaces.filter((workspace) => !(workspace.source in OWN_APP_ROWS)).length <=
+          CONNECTOR_LIMITS.maxBotWorkspaces &&
+        Object.entries(OWN_APP_ROWS).every(([source, maxRows]) => {
+          const rows = workspaces.filter((workspace) => workspace.source === source)
+          return (
+            rows.length <= maxRows &&
+            rows.reduce((count, row) => count + row.members.length, 0) <=
+              CONNECTOR_LIMITS.maxBotMembers
+          )
+        })
+    )
     .optional()
 )
 
