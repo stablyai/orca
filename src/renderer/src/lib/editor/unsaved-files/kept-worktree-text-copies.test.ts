@@ -3,6 +3,7 @@
 import { expect, it, vi } from 'vitest'
 import { windowAcknowledgedSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import { useAppStore } from '@/store/index'
+import { fingerprintString } from '#shared/text/string-fingerprint'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type * as ClosedFiles from './closed-unsaved-files-toast'
 import { createKeptWorktreeTextCopier } from './kept-worktree-text-copies'
@@ -43,7 +44,7 @@ const kept = `${repoId}::/away`
 const file = '/away/a.txt'
 
 /** A new start of the window, with the session as saved. */
-function start(text: string): () => Promise<void> {
+function start(text: string, keptId = kept): () => Promise<void> {
   useAppStore.setState({
     workspaceSessionReady: true,
     hydrationSucceeded: true,
@@ -55,8 +56,8 @@ function start(text: string): () => Promise<void> {
         authoritative: true,
         source: 'git',
         worktrees: [],
-        keptWorktreeIds: [kept],
-        keptWorktreeIdsByHost: { local: [kept] }
+        keptWorktreeIds: [keptId],
+        keptWorktreeIdsByHost: { local: [keptId] }
       }
     },
     activeWorktreeId: main.id,
@@ -65,7 +66,7 @@ function start(text: string): () => Promise<void> {
         id: file,
         filePath: file,
         relativePath: 'a.txt',
-        worktreeId: kept,
+        worktreeId: keptId,
         language: 'plaintext',
         mode: 'edit',
         isDirty: true
@@ -90,6 +91,18 @@ it('copies each unsaved text once, also across a restart, and leaves the origina
 
   await start('typed more')()
   expect(opened).toHaveLength(2)
+})
+
+it('does not copy again when a start respells the Windows path of the workspace', async () => {
+  const saved = [[`${repoId}::C:\\w\\away\0${file}`, fingerprintString('typed')]]
+  localStorage.setItem('orca:kept-worktree-text-copies', JSON.stringify(saved))
+  opened.length = 0
+  await start('typed', `${repoId}::C:/w/away`)()
+  expect(opened).toEqual([])
+  await start('typed more', `${repoId}::C:/w/away`)()
+  expect(opened).toHaveLength(1)
+  await start('typed more', `${repoId}::C:\\w\\away`)()
+  expect(opened).toHaveLength(1)
 })
 
 it('copies again after a crash before the copy was saved', async () => {

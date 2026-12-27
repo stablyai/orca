@@ -1,4 +1,5 @@
 import { fingerprintString } from '#shared/text/string-fingerprint'
+import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { isRecoveredFileName } from '@/lib/editor/file-operations/create-untitled-markdown'
 import { basename } from '@/lib/path'
@@ -154,7 +155,7 @@ function noteListedAgain(copied: ReadonlyMap<string, Copy>, listedAgain: Set<str
   for (const key of copied.keys()) {
     const worktreeId = worktreeIdOfKey(key)
     const rows = selectWorktreesByRepo(state)[getRepoIdFromWorktreeId(worktreeId)]
-    if (rows?.some(({ id }) => id === worktreeId)) {
+    if (rows?.some(({ id }) => windowsDriveSeparatorKey(id) === worktreeId)) {
       listedAgain.add(worktreeId)
     }
   }
@@ -166,7 +167,10 @@ async function forgetDiscardedCopies(
   listedAgain: Set<string>,
   keptIds: readonly string[]
 ): Promise<void> {
-  for (const worktreeId of keptIds.filter((id) => listedAgain.delete(id))) {
+  for (const worktreeId of keptIds.map(windowsDriveSeparatorKey)) {
+    if (!listedAgain.delete(worktreeId)) {
+      continue
+    }
     for (const [key, { path }] of copied) {
       if (worktreeIdOfKey(key) === worktreeId && path && (await isGone(path))) {
         copied.delete(key)
@@ -189,7 +193,10 @@ async function isGone(filePath: string): Promise<boolean> {
 /** The copied text's fingerprint and the file its copy opened as. */
 type Copy = { text: string; path?: string }
 const worktreeIdOfKey = (key: string): string => key.slice(0, key.indexOf('\0'))
-const fileKey = (draft: PersistedOpenFile): string => `${draft.worktreeId}\0${draft.filePath}`
+// A start can respell a workspace id from `C:\…` to `C:/…`, which must not copy its texts again.
+const copyKey = (worktreeId: string, filePath: string): string =>
+  `${windowsDriveSeparatorKey(worktreeId)}\0${filePath}`
+const fileKey = (draft: PersistedOpenFile): string => copyKey(draft.worktreeId, draft.filePath)
 const textKey = (draft: PersistedOpenFile): string =>
   fingerprintString(draft.dirtyDraftContent ?? '')
 
@@ -224,9 +231,16 @@ function readCopied(): [string, Copy][] {
     return Array.isArray(stored)
       ? stored.flatMap((entry: unknown): [string, Copy][] => {
           const [key, text, path]: unknown[] = Array.isArray(entry) ? entry : []
-          return typeof key === 'string' && typeof text === 'string'
-            ? [[key, { text, path: typeof path === 'string' ? path : undefined }]]
-            : []
+          if (typeof key !== 'string' || typeof text !== 'string') {
+            return []
+          }
+          const [worktreeId, filePath = ''] = key.split('\0')
+          return [
+            [
+              copyKey(worktreeId, filePath),
+              { text, path: typeof path === 'string' ? path : undefined }
+            ]
+          ]
         })
       : []
   } catch {

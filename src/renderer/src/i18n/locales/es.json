@@ -32599,6 +32599,15 @@
       "handOver": "Traspasar",
       "menu": "Traspasar a un bot…"
     },
+    "sendTask": {
+      "menu": "Enviar a un bot…",
+      "title": "Enviar a un bot en un chat nuevo",
+      "note": "¿Qué debe hacer?",
+      "send": "Enviar",
+      "moreWorkspaceActions": "Más acciones del espacio de trabajo",
+      "notSent": "No se pudo enviar esto a {{bot}}. Inténtalo de nuevo.",
+      "unavailable": "{{bot}} no puede aceptar esto ahora. Elige otro bot."
+    },
     "palette": {
       "description": "Busca bots, chats, terminales, espacios de trabajo, tareas, ajustes y acciones",
       "scopedPlaceholder": "Buscar bots...",
