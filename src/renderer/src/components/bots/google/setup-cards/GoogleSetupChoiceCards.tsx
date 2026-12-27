@@ -241,12 +241,13 @@ export function GoogleSetupServicesCard({
   const { reopened, reopen, busy, answer } = useAnswer(bot, 'services', run)
   const answered = googleSetupAnsweredServices(run)
   const locked = googleSetupChoiceLocked(run, answered !== null, reopened)
-  const [kept, setPicked] = useNativeChatViewState<GoogleServiceChoice[] | null>(
-    `google-setup:${run.id}:services:picked`,
-    null,
-    KEPT_SETUP_CHOICES
-  )
-  const picked = kept ?? answered ?? ['gmail']
+  const [draft, setDraft] = useNativeChatViewState<{
+    answerAt: number | undefined
+    choices: GoogleServiceChoice[]
+  } | null>(`google-setup:${run.id}:services:picked`, null, KEPT_SETUP_CHOICES)
+  // A newer answer from another device supersedes this tab's draft.
+  const answerAt = run.answers.services?.at
+  const picked = draft && draft.answerAt === answerAt ? draft.choices : (answered ?? ['gmail'])
   const shown = locked && answered ? answered : picked
   return (
     <div>
@@ -255,7 +256,11 @@ export function GoogleSetupServicesCard({
           {t('bots.googleSetup.services.title', 'Which Google services should I use?')}
         </div>
         <fieldset disabled={locked || busy} className="mt-2 disabled:opacity-60">
-          <GoogleServicePicker target={botTarget(bot)} value={shown} onChange={setPicked} />
+          <GoogleServicePicker
+            target={botTarget(bot)}
+            value={shown}
+            onChange={(choices) => setDraft({ answerAt, choices })}
+          />
         </fieldset>
         <p className="mt-2 text-2xs text-muted-foreground">
           {t(
