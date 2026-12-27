@@ -160,7 +160,7 @@ export function useMobileNativeChatAskAttachments(
   const markNoticeSeen = (step: number): void => {
     const stepKey = draftKey(attachTo, step)
     const { notice } = readMobileNativeChatDraftInputs(stepKey)
-    if (notice?.seen === false) {
+    if (notice?.seen === false && notice.text === held[step]?.notice?.text) {
       setNotice(stepKey, { ...notice, seen: true })
     }
   }

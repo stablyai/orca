@@ -265,13 +265,18 @@ export function MobileNativeChatAsk({
   const stepLabel = (at: number): string =>
     prompt.questions[at]?.header || t('chat.ask.step', 'Step {{step}}', { step: at + 1 })
   // A photo that failed out of sight says so on every step, or the answer goes without it unnoticed.
-  const filesNotices = (askFiles?.notices ?? []).filter(({ step, seen }) => step === index || !seen)
+  const failures = askFiles?.notices ?? []
+  const currentFailure = failures.find(({ step }) => step === index)
+  const otherFailures = failures.filter(({ step, seen }) => step !== index && !seen)
+  // Only the current failure counts as seen, so keep it at the top of the scroll view.
   const notices = [
-    ...(notice ? [notice] : []),
-    ...filesNotices.map(({ text, step }) =>
-      step === index && filesNotices.length === 1 ? text : `${stepLabel(step)}: ${text}`
-    )
-  ].join('\n')
+    currentFailure &&
+      (otherFailures.length ? `${stepLabel(index)}: ${currentFailure.text}` : currentFailure.text),
+    notice,
+    ...otherFailures.map(({ step, text }) => `${stepLabel(step)}: ${text}`)
+  ]
+    .filter(Boolean)
+    .join('\n')
   const q = prompt.questions[index]!
   const otherAllowed = allowOther?.[index] !== false
   const otherSelected = (selections[index] ?? []).includes(OTHER)
@@ -410,7 +415,11 @@ export function MobileNativeChatAsk({
           disabled={hold.sending}
         />
         {notices || hidden.removal ? (
-          <ScrollView style={styles.noticeArea} keyboardShouldPersistTaps="always">
+          <ScrollView
+            key={`${questionKey}:${currentFailure?.text ?? ''}`}
+            style={styles.noticeArea}
+            keyboardShouldPersistTaps="always"
+          >
             <Text style={styles.notice} accessibilityRole="alert">
               {notices || hiddenCharacterRemovalNotice(hidden.removal!, t)}
             </Text>
