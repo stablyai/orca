@@ -125,7 +125,7 @@ export function MobileNativeChatConnectorOfferRow({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const bot = useHostBotById(offer.botId)
-  const answer = useMobileBotOfferAnswer(offer.botId, cardId)
+  const answer = useMobileBotOfferAnswer(offer.botId, cardId, offer.source)
   const clipboard = useClipboardWriter()
   const [copied, setCopied] = useState(false)
   const name = CONNECTOR_OFFER_NAMES[offer.source]

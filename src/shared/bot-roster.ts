@@ -7,6 +7,7 @@ import {
   botLarkServiceName,
   botLinearWorkspaces,
   botSlackApps,
+  botTeamsCompanies,
   botTelegramBots,
   botTelegramHandle,
   type Bot,
@@ -104,6 +105,7 @@ export function botRosterFields(
     | 'linearWorkspaces'
     | 'github'
     | 'discordServers'
+    | 'teamsCompanies'
     | 'telegramBots'
     | 'larkApps'
   >
@@ -127,6 +129,7 @@ export function botLinkedPlaces(
     | 'linearWorkspaces'
     | 'github'
     | 'discordServers'
+    | 'teamsCompanies'
     | 'telegramBots'
     | 'larkApps'
   >
@@ -138,6 +141,7 @@ export function botLinkedPlaces(
     ),
     ...(bot.github ? ['GitHub'] : []),
     ...botDiscordServers(bot).map((server) => `Discord ${server.guildName || server.guildId}`),
+    ...(botTeamsCompanies(bot).length > 0 ? ['Microsoft Teams'] : []),
     ...botTelegramBots(bot).map((tg) => `Telegram ${botTelegramHandle(tg)}`),
     ...botLarkApps(bot).map(
       (app) => `${botLarkServiceName(app)} ${app.tenantName || app.botName || app.appId}`
@@ -163,7 +167,9 @@ function chatsLine(entry: BotRosterEntry): string | null {
       ? `you're in ${current.home ? 'Home' : current.title ? JSON.stringify(current.title) : 'an untitled chat'}`
       : null
     : chats.home
-      ? `Home plus ${others} ${others === 1 ? 'other' : 'others'}`
+      ? others === 0
+        ? 'Home'
+        : `Home plus ${others} ${others === 1 ? 'other' : 'others'}`
       : null
   return `  Chats: ${chats.count} (${where ? `${where}; ` : ''}list them with: ${list})`
 }

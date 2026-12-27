@@ -4,7 +4,7 @@ import {
   messagesTypeCheckAllowsHeartbeat,
   messagesTypeCheckAllowsQuestion
 } from './schema-column-probes'
-import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 
 export function applySchemaMigrationsV2ToV12(db: Database.Database, current: number): void {
   // SQLite cannot alter CHECK; rebuild once for v2 heartbeat and v3 delivered_at.

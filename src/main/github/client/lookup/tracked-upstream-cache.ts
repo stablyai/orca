@@ -1,10 +1,10 @@
-import type { GitReviewBranchSourceResolver } from '../../../../shared/git/remotes/git-review-branch-source'
-import { splitRemoteBranchName } from '../../../../shared/git/remotes/git-remote-branch-name'
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitReviewBranchSourceResolver } from '#shared/git/remotes/git-review-branch-source'
+import { splitRemoteBranchName } from '#shared/git/remotes/git-remote-branch-name'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
 import { readLocalGitConfigSignature } from '../../repositories/local-git-config-signature'
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { predictLocalGitRunsIn } from '../../../git/command-runner/host-routing/git-runs-in'
-import { stripWin32LongPathPrefix } from '../../../../shared/file-access/windows-path-access'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
 export type TrackedUpstreamBranch = {
   remoteName: string
   branchName: string

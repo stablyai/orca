@@ -32,6 +32,8 @@ export type MainWindowAutomationBotFilter = {
 export type OpenInMainWindowRequest = {
   readonly view: MainWindowAppView
   readonly settingsTarget?: unknown
+  /** What Tasks opens on: a source, or one issue or review. */
+  readonly taskTarget?: unknown
   readonly automationRunNavigation?: MainWindowAutomationRunNavigation
   readonly automationBotFilter?: MainWindowAutomationBotFilter
   /** With `plugins`: the plugin page to open, by tab key, instead of the catalog. */
@@ -79,6 +81,7 @@ export function parseOpenInMainWindowRequest(raw: unknown): OpenInMainWindowRequ
     return null
   }
   const settingsTarget: unknown = 'settingsTarget' in raw ? raw.settingsTarget : undefined
+  const taskTarget: unknown = 'taskTarget' in raw ? raw.taskTarget : undefined
   const automationRunNavigation =
     raw.automationRunNavigation !== undefined
       ? parseAutomationRunNavigation(raw.automationRunNavigation)
@@ -96,6 +99,7 @@ export function parseOpenInMainWindowRequest(raw: unknown): OpenInMainWindowRequ
   return {
     view,
     ...(settingsTarget !== undefined ? { settingsTarget } : {}),
+    ...(isPlainRecord(taskTarget) ? { taskTarget } : {}),
     ...(automationRunNavigation ? { automationRunNavigation } : {}),
     ...(automationBotFilter ? { automationBotFilter } : {}),
     ...(isNonEmptyString(raw.pluginPage) && isPluginPanelTabKey(raw.pluginPage)

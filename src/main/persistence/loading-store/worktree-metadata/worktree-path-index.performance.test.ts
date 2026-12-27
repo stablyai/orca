@@ -1,8 +1,8 @@
 import { resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import * as worktreeIds from '../../../../shared/worktree/id'
+import * as worktreeIds from '#shared/worktree/id'
 import { getLocalRepoForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
-import { getLocalTaskFolderRoots } from '../../../ipc/filesystem/access/local-task-folder-roots'
+import { getLocalTaskFolderRoots } from '../../../filesystem/access/local-task-folder-roots'
 import { isRecordedLocalRoot } from '../../../workspaces/authorized-roots/registered-worktree-root-match'
 import { getRepoForSourceControlAi } from '../../../ipc/filesystem/source-control/filesystem-source-control-ai-targets'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
@@ -44,7 +44,7 @@ it('does not enumerate 1,900 metadata rows again between activity writes and pat
         })
       )?.id
     ).toBe('remote')
-    await runtime.listTerminals(`id:${target.id}`)
+    await runtime.parts.queries.listTerminals(`id:${target.id}`)
   }
   const metadata = store.getAllWorktreeMeta()
   const keys = vi.spyOn(Object, 'keys')

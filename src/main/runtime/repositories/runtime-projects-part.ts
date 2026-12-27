@@ -51,7 +51,7 @@ export class RuntimeProjectsPart implements RuntimeProjects {
     emitWorktreeLifecycle: (event) => this.deps.events.worktreeLifecycleEvents.emit(event),
     isBotGroupHome: async (id) =>
       (await import('../../bots/groups/bot-group-runtime')).isBotGroupHomeFolderWorkspace(
-        this.deps.host.service,
+        this.deps.orchestration,
         id
       )
   })
@@ -59,6 +59,8 @@ export class RuntimeProjectsPart implements RuntimeProjects {
   readonly repositories = new RuntimeRepositoryCommands({
     getStore: () => this.deps.host.store,
     resolveRepo: (selector) => this.deps.catalog.resolveRepoSelector(selector),
+    findRegisteredRepo: (selector) =>
+      this.deps.catalog.workspaceSelectors.findRegisteredRepo(selector),
     invalidateResolvedWorktrees: () => this.deps.catalog.invalidateResolvedWorktreeCache(),
     invalidateWorktreeScan: (repoId) =>
       this.deps.catalog.invalidateWorktreeScanCacheForRepo(repoId),
@@ -78,7 +80,7 @@ export class RuntimeProjectsPart implements RuntimeProjects {
   constructor(private readonly deps: RuntimeProjectsDeps) {
     this.worktreeLineage = BotWorktreeLineageController.forRuntime(deps.host.service, {
       getStore: () => deps.host.store,
-      getDb: () => deps.orchestration.getOrchestrationDbIfAvailable(),
+      getDb: () => deps.orchestration.openedDb,
       resolveWorkspace: (selector, options) =>
         deps.catalog.workspaceSelectors.resolveWorkspace(selector, options),
       showTerminal: (handle) => deps.queries.showTerminal(handle)
@@ -178,7 +180,7 @@ function createProjectTerminalStop({
       getLeaves: () => records.leaves,
       stopTerminalsForWorktree: (selector, options) =>
         stops.stopTerminalsForWorktree(selector, options),
-      getBrowserPages: () => getRuntimeBrowserPageRegistry(host.service),
+      getBrowserPages: () => getRuntimeBrowserPageRegistry(host.key),
       listEdgeSessionWorktreeIds: () => [
         ...browser.edgeCommands.emulatorWorktreeIds(),
         ...(browser.agentBrowserBridge?.tabWorktreeIds?.() ?? []).map((id) => id ?? '')

@@ -1,16 +1,16 @@
 // A setup's browser page must be one of its own agent's tabs: a stale or copied page id would let one
 // agent's key download finish another agent's setup.
 import { z } from 'zod'
-import { sameBotHome, type BotHomeOf } from '../../shared/bots/chats/bot-home-of'
-import type { Bot } from '../../shared/bot-types'
-import { DESKTOP_BROWSER_BRIDGE_SCOPE_CODE } from '../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import type { GoogleSetupWrite } from '../../shared/rpc-contract/google-setup-params'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { sameBotHome, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import type { Bot } from '#shared/bot-types'
+import { DESKTOP_BROWSER_BRIDGE_SCOPE_CODE } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { GoogleSetupWrite } from '#shared/rpc-contract/google-setup-params'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   isPersonWorkspaceKey,
   parsePersonWorkspaceKey
-} from '../../shared/workspace/identity/person-workspace-key'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/person-workspace-key'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { BrowserError } from '../browser/browser-error'
 import { getRuntimeBrowserPageRegistry } from '../runtime/browser/client-pages/runtime-browser-page-registry'
 import { getActiveRpcDesktopBridgeRequester } from '../runtime/rpc/callers/active-call'

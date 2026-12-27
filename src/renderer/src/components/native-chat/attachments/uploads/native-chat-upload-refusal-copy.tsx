@@ -5,10 +5,12 @@ import { nativeChatTextAttachmentParts } from '../../../../../../shared/native-c
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { basename } from '@/lib/path'
 import { useAppStore } from '@/store'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { NativeChatComposerHostOfflineContext } from '../../files/NativeChatFileCard'
+import { nativeChatAttachFailedNotice } from '../intake/native-chat-attachment-notices'
 import * as Drafts from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import * as ComposerInput from '../../composer/editor/native-chat-composer-input'
 import { isNativeChatStagedUploadPath } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
@@ -19,8 +21,9 @@ import type { StructuredAgentSessionUploadFailureReason } from '@/lib/agent-sess
 export { NativeChatComposerHostOfflineContext }
 type Failed = Extract<Staged.NativeChatStagedUploadState, { status: 'failed' }>
 export type IntakeRefusalInput =
-  | { kind: 'over-limit' | 'missing' | 'permission-denied'; name: string }
+  | { kind: 'over-limit' | 'missing' | 'permission-denied' | 'timed-out'; name: string }
   | { kind: 'old-host'; environmentId: string }
+  | { kind: 'not-attached'; name: string; reason?: string }
 export type IntakeRefusal = IntakeRefusalInput & { id: number }
 const LIMIT = `${Math.max(1, Math.ceil(Att.AGENT_SESSION_ATTACHMENT_MAX_BYTES / (1024 * 1024)))} MB`
 const EMPTY_REFUSALS: readonly IntakeRefusal[] = []
@@ -162,9 +165,11 @@ function intakeRefusalNotice(
         ? t('components.native-chat.composer.uploadMissing', "{{name}} can't be found", {
             name: r.name
           })
-        : t('components.native-chat.composer.uploadUnreadable', "Can't read {{name}}", {
-            name: r.name
-          })
+        : r.kind === 'not-attached'
+          ? nativeChatAttachFailedNotice([r.name], describeDropSkipReason(r.reason ?? ''))
+          : t('components.native-chat.composer.uploadUnreadable', "Can't read {{name}}", {
+              name: r.name
+            })
   return {
     key: `upload-intake:${r.id}`,
     kind: 'error',
@@ -372,6 +377,8 @@ export function useUploadNotices(
         items.push({ kind: 'old-host', environmentId: state.owner.environmentId })
       } else if (state.refusalKind === 'missing' || state.refusalKind === 'permission-denied') {
         items.push({ kind: state.refusalKind, name: basename(path) })
+      } else {
+        items.push({ kind: 'not-attached', name: basename(path), reason: state.refusalKind })
       }
     }
     addIntakeRefusals(scopeKey, items)
