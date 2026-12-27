@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { ConnectorActionArgs } from '#shared/connector-action-contract'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import { clipIMessage } from '../imessage/imessage-prompt'
@@ -11,6 +11,7 @@ import { registerLocalChatActions } from '../local-connectors/chat-actions'
 import { prepareLocalOutboundFile } from '../local-connectors/outbound-files'
 import { dispatchLocalConnectorAction } from '../runtime/rpc/methods/connectors/connector-act-scope'
 import { chunkTelegramHtml, markdownToTelegramHtml } from '../telegram/telegram-format'
+import { AnsweredPrompts } from './external-conversation-answered-prompts'
 import type { ConversationChat } from './external-conversation-chat'
 import { pendingChatPrompt } from './external-conversation-chat-prompts'
 import type { ConversationEvent, ConversationSnapshot } from './external-conversation-events'
@@ -81,6 +82,58 @@ it('takes a token out before an answer or an approval is cut to what a connector
   })
   expect(JSON.stringify(prompt)).not.toContain('FAKE')
   expect(item.body.detail).toContain(TOKEN)
+})
+
+it('takes a token out of the picked label before it is cut to a card', async () => {
+  const link = {
+    source: 'telegram' as const,
+    externalId: 'telegram:1:2:dm',
+    sessionId: 's-1',
+    agent: 'claude',
+    paneKey: 'chat:s-1',
+    createdAt: 1
+  }
+  const folder = { id: 'f-1', externalConversations: [link] }
+  const heard: ConversationEvent[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling reads only these.
+  const answered = new AnsweredPrompts({
+    store: {
+      getRepos: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getFolderWorkspaces: () => [folder],
+      getFolderWorkspace: () => folder
+    },
+    now: () => 1,
+    readHookRow: () => null,
+    pendingPrompt: () => null,
+    pendingPrompts: () => [{ itemId: 'p-2', observedAt: 2 }],
+    resolvedPrompt: async () => ({
+      body: {
+        kind: 'approval',
+        options: [{ id: 'o-1', label: `Use ${TOKEN}` }],
+        resolution: { state: 'resolved', selectedOptionId: 'o-1' }
+      }
+    }),
+    news: () => {},
+    emit: (event: ConversationEvent) => heard.push(event)
+  } as unknown as ConstructorParameters<typeof AnsweredPrompts>[0])
+  answered.saw({
+    kind: 'prompt',
+    conversation: { source: 'telegram', externalId: link.externalId },
+    worktreeId: 'w-1',
+    paneKey: 'chat:s-1',
+    prompt: {
+      kind: 'approval',
+      promptId: 'p-1',
+      tool: 'Write',
+      summary: 'Write',
+      options: [{ id: 'o-1', label: 'Use' }],
+      open: { sessionId: 's-1' }
+    }
+  } as ConversationEvent)
+  answered.settle('chat:s-1')
+  await vi.waitFor(() => expect(heard).toHaveLength(1))
+  expect(heard[0]).toMatchObject({ answered: true, answeredWith: `Use ${GONE}` })
 })
 
 it('takes a token out of questions, buttons and status lines, and keeps what answers them', () => {
