@@ -106,6 +106,7 @@ export function noticeLineText(
         'providerResponseFailed',
         'permissionCheckUnavailable',
         'hostDiskFull',
+        'contextFull',
         'compactionFailed',
         'compactionUnconfirmed',
         'sessionRestoredWithHistory',

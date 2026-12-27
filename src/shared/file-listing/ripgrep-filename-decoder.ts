@@ -1,5 +1,5 @@
 import { isUtf8 } from 'node:buffer'
-import { FILE_INVENTORY_MAX_PATH_BYTES } from '../file-listing/file-inventory-budget'
+import { FILE_INVENTORY_MAX_PATH_BYTES } from './file-inventory-budget'
 
 export class RipgrepFilenameError extends Error {}
 
