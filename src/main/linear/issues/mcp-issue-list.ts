@@ -196,15 +196,24 @@ async function readIssueListWorkspace(
       })
       return raw.data?.issues
     })
-    for (const issue of connection?.nodes ?? []) {
+    const nodes = connection?.nodes ?? []
+    hasMore = linearConnectionHasNextPage(connection)
+    nextCursor = connection?.pageInfo?.endCursor ?? undefined
+    if (after !== undefined && nextCursor === after) {
+      hasMore = true
+      nextCursor = undefined
+      break
+    }
+    for (const issue of nodes) {
       issues.push({
         ...mapIssue(issue),
         workspace: { id: entry.workspace.id, name: entry.workspace.organizationName }
       })
     }
-    hasMore = linearConnectionHasNextPage(connection)
-    nextCursor = connection?.pageInfo?.endCursor ?? undefined
-    if (!hasMore || !nextCursor) {
+    if (!hasMore || !nextCursor || nodes.length === 0) {
+      if (hasMore && nodes.length === 0) {
+        nextCursor = undefined
+      }
       break
     }
     if (limit !== null && issues.length >= limit) {
