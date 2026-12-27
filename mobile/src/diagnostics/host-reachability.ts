@@ -5,11 +5,14 @@ import { directSocketUrl } from '../tailscale/tailscale'
 const HOST_REACHABILITY_TIMEOUT_MS = 4000
 
 // Probe reachability without completing the encrypted runtime handshake.
-export async function testHostReachability(endpoint: string): Promise<boolean> {
+export async function testHostReachability(
+  endpoint: string,
+  publicKeyB64?: string
+): Promise<boolean> {
   return new Promise((resolve) => {
     let ws: WebSocket
     try {
-      ws = new WebSocket(directSocketUrl(endpoint))
+      ws = new WebSocket(directSocketUrl(endpoint, publicKeyB64))
     } catch {
       resolve(false)
       return

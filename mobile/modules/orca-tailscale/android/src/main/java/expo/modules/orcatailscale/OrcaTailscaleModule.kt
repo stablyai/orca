@@ -28,6 +28,17 @@ class OrcaTailscaleModule : Module() {
       // Stop commits the pause on the async worker before reporting success.
       if (mode != "paused") preferences.edit().putString("mode", mode).apply()
     }
+    Function("systemRoutes") {
+      preferences.getStringSet("systemRoutes", emptySet()).orEmpty().toList()
+    }
+    AsyncFunction("setSystemRoutes") { peers: List<String> ->
+      val previous = preferences.getStringSet("systemRoutes", null)
+      if (!preferences.edit().putStringSet("systemRoutes", peers.toSet()).commit()) {
+        // A failed commit still changes the in-memory preferences seen by later writes.
+        preferences.edit().putStringSet("systemRoutes", previous).apply()
+        error("Could not save the Tailscale route preference")
+      }
+    }
     Function("route") { endpoint: String ->
       Tailnet.invoke("route", endpoint)
     }

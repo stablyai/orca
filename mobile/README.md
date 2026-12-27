@@ -89,6 +89,8 @@ If the phone has a stale host entry, remove it from the app and pair again.
 
 Orca reconnects when opened. **Disconnect** pauses automatic connection and keeps the node identity. Skip setup or disconnect to keep using the system Tailscale client.
 
+For a paired computer that uses another VPN, go to **Settings → Tailscale → Use system network** and turn on its switch. Both direct connections and diagnostics for that computer will follow the phone’s routes. The choice follows the paired computer’s key across address changes. A failed connection never switches networks on its own.
+
 **Forget this device** removes that identity from the phone and keeps Orca pairings. If removal is interrupted, Orca retries when you reopen the app and blocks sign-in until cleanup finishes. If removal fails, tap **Forget this device** again. Remove the device in the Tailscale admin console too if it is still listed.
 
 The [tsnet](https://tailscale.com/docs/features/tsnet) node lives in the app process. Its state is stored under iOS Application Support with Data Protection and backup exclusion, or Android's private no-backup directory. Only direct Orca WebSockets to a peer's Tailscale IPv4, IPv6 or full MagicDNS name use it. A single-use loopback URL lets the existing WebSocket client keep its framing, TLS verification for `wss` and paired encryption. LAN, Relay and other apps keep their existing routes. There is no system VPN profile or background VPN service. Expo Go and older native clients retain the system path.

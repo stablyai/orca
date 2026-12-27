@@ -152,7 +152,7 @@ export function useTroubleshootDiagnostics() {
         if (!isCurrentRun()) {
           return
         }
-        const reachable = await testHostReachability(host.endpoint)
+        const reachable = await testHostReachability(host.endpoint, host.publicKeyB64)
         if (!isCurrentRun()) {
           return
         }

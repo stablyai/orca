@@ -5,7 +5,13 @@ import { ListRow } from '../components/list/ListGroup'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote, SettingsScreen, SettingsSection } from '../settings/settings-screen-frame'
-import { connectTailscale, disconnectTailscale, hasTailscale } from './tailscale'
+import {
+  canChooseSystemRoutes,
+  connectTailscale,
+  disconnectTailscale,
+  hasTailscale
+} from './tailscale'
+import { TailscaleComputerRoutes } from './TailscaleComputerRoutes'
 import { tailscaleLabel, useTailscale } from './use-tailscale'
 
 export default function TailscaleScreen() {
@@ -136,6 +142,7 @@ export default function TailscaleScreen() {
           )}
         </SettingsNote>
       )}
+      {mode === 'on' && canChooseSystemRoutes() ? <TailscaleComputerRoutes /> : null}
       {enabled || mode === 'paused' ? (
         <SettingsSection>
           <ListRow title={remove} destructive disabled={busy} onPress={() => setForget(true)} />

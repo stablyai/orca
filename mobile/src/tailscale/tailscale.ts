@@ -1,5 +1,6 @@
 import { createListenerSet } from '../../../src/shared/collections/listener-set'
 import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
+import { pairedPeerFingerprint } from '../transport/encryption/paired-peer-fingerprint'
 
 type Mode = 'ask' | 'off' | 'on' | 'paused' | 'pending' | 'forgetting'
 type Action = 'resume' | 'status' | 'login' | 'stop' | 'forget'
@@ -10,6 +11,8 @@ type NativeTailscale = {
   setMode(mode: Mode): void
   update(action: Action): Promise<string>
   route(endpoint: string): string
+  systemRoutes?(): string[]
+  setSystemRoutes?(peers: string[]): Promise<void>
 }
 
 const changes = createListenerSet()
@@ -20,22 +23,56 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let revision = 0
 let foreground = false
 let fastPollUntil = 0
+let systemRoutes: ReadonlySet<string> = new Set()
+let routeWrite: Promise<void> = Promise.resolve()
 
 export const readTailscale = (): Snapshot => snapshot
 export const hasTailscale = (): boolean => native !== null
+export const canChooseSystemRoutes = (): boolean =>
+  !!native?.systemRoutes && !!native.setSystemRoutes
+export const readSystemRoutes = (): ReadonlySet<string> => systemRoutes
 
 // Only index.js loads Expo. The transport is also imported by Node and desktop.
 export function provideTailscale(module: NativeTailscale | null): void {
   native = module
   const mode = native?.mode() ?? 'off'
+  systemRoutes = new Set(native?.systemRoutes?.() ?? [])
   snapshot = { mode, state: mode === 'on' || mode === 'pending' ? 'connecting' : 'off' }
+}
+
+export function setSystemRoute(peer: string, enabled: boolean): Promise<void> {
+  const module = native
+  const save = async () => {
+    if (module !== native || !module?.setSystemRoutes) {
+      throw new Error('Tailscale unavailable')
+    }
+    const next = new Set(systemRoutes)
+    if (enabled) {
+      next.add(peer)
+    } else {
+      next.delete(peer)
+    }
+    await module.setSystemRoutes([...next])
+    if (module === native) {
+      systemRoutes = next
+      changes.notify()
+    }
+  }
+  routeWrite = routeWrite.then(save, save)
+  return routeWrite
 }
 
 export class TailscaleRouteError extends Error {}
 
-export function directSocketUrl(endpoint: string): string {
+export function directSocketUrl(endpoint: string, publicKeyB64?: string): string {
   if (!native || snapshot.mode !== 'on' || !isTailscaleEndpoint(endpoint)) {
     return endpoint
+  }
+  if (publicKeyB64 && systemRoutes.size) {
+    const peer = pairedPeerFingerprint(publicKeyB64)
+    if (peer && systemRoutes.has(peer)) {
+      return endpoint
+    }
   }
   try {
     const route = native.route(endpoint)
@@ -62,7 +99,11 @@ function publish(next: Snapshot): void {
 
 export function skipTailscaleSetup(): void {
   if (snapshot.mode === 'ask') {
-    publish({ mode: 'off', state: 'off' })
+    try {
+      publish({ mode: 'off', state: 'off' })
+    } catch {
+      setSnapshot({ mode: 'off', state: 'off' })
+    }
   }
 }
 
@@ -82,14 +123,8 @@ function cancelPending(): number {
 }
 
 function publishStatus(mode: 'on' | 'pending', state: Status, ip?: string): void {
+  const current = revision
   const nextMode = state === 'connected' ? 'on' : mode
-  if (foreground) {
-    let delay = 30_000
-    if (state === 'connecting' || state === 'approval' || state === 'login') {
-      delay = Date.now() < fastPollUntil ? 1500 : 10_000
-    }
-    timer = setTimeout(() => void refresh('status'), delay)
-  }
   if (
     snapshot.busy ||
     snapshot.mode !== nextMode ||
@@ -97,6 +132,13 @@ function publishStatus(mode: 'on' | 'pending', state: Status, ip?: string): void
     snapshot.ip !== ip
   ) {
     publish({ mode: nextMode, state, ip })
+  }
+  if (foreground && current === revision) {
+    let delay = 30_000
+    if (state === 'connecting' || state === 'approval' || state === 'login') {
+      delay = Date.now() < fastPollUntil ? 1500 : 10_000
+    }
+    timer = setTimeout(() => void refresh('status'), delay)
   }
 }
 
@@ -141,8 +183,8 @@ export async function connectTailscale(
   const current = cancelPending()
   // Keep existing system routes until this node has joined for the first time.
   const mode = snapshot.mode === 'on' ? 'on' : 'pending'
-  publish({ mode, state: 'connecting', busy: true })
   try {
+    publish({ mode, state: 'connecting', busy: true })
     const deadline = Date.now() + 30_000
     while (current === revision) {
       const { state, ip, login } = await update('login')
@@ -179,7 +221,7 @@ export async function connectTailscale(
     }
   } catch {
     if (current === revision) {
-      publish({ mode, state: 'error' })
+      setSnapshot({ mode: snapshot.mode, state: 'error' })
     }
   }
 }

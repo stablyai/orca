@@ -58,7 +58,8 @@ export class RpcClientSocketSession {
   private readonly deadlines: RpcSocketDeadlineTimers
 
   constructor(private readonly options: SocketSessionOptions) {
-    this.socket = receiveBinaryAsBase64(new WebSocket(directSocketUrl(options.endpoint)))
+    const url = directSocketUrl(options.endpoint, options.serverPublicKeyB64)
+    this.socket = receiveBinaryAsBase64(new WebSocket(url))
     this.deadlines = new RpcSocketDeadlineTimers({
       isPending: (kind) =>
         this.options.getCurrentSocket() === this.socket &&
