@@ -12,7 +12,7 @@ import { decodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import {
   resolveBootstrapPairing,
   type BootstrapFetch
-} from '../../../../ipc/runtime-environments/pairing/bootstrap-pairing-resolve'
+} from '../../../environments/pairing/bootstrap-pairing-resolve'
 import {
   answerBootstrapPairing,
   bootstrapAdoption,

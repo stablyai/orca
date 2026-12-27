@@ -16,7 +16,7 @@ import {
   noteWslMoveStayedWorkspace,
   registerWslMoveStayedWorkspacesHandler
 } from './wsl-move-stayed-workspaces-handler'
-import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 
 const HOST_CALL_TIMEOUT_MS = 15_000
 

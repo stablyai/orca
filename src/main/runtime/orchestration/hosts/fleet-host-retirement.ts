@@ -8,7 +8,7 @@ import type { HostRemovedReason } from '#shared/orchestration/fleet-dashboard/fl
 import {
   notifyRuntimeEnvironmentRemoved,
   runAfterRuntimeEnvironmentRemoval
-} from '../../../ipc/runtime-environments/catalog/runtime-environment-removal-hooks'
+} from '../../environments/catalog/runtime-environment-removal-hooks'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { readServerLease } from '../db/federation/federation-lease-store'

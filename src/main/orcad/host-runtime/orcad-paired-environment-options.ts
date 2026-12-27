@@ -1,5 +1,5 @@
-import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-environments/requests/orchestration-environment-transport'
-import { lazyHostPoolRecipes } from '../../ipc/runtime-environments/pools/lazy-host-pool-recipes'
+import { createOrchestrationEnvironmentTransport } from '../../runtime/environments/requests/orchestration-environment-transport'
+import { lazyHostPoolRecipes } from '../../runtime/environments/pools/lazy-host-pool-recipes'
 import { installHostPoolRecipes } from '../../runtime/orchestration/hosts/pools/host-pool-recipe-port'
 import type { RuntimeConstructionDependencies } from '../../runtime/construction/runtime-construction-dependencies'
 import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
@@ -21,8 +21,8 @@ async function retireOrcadTransport(environmentId: string): Promise<void> {
     { advanceRuntimeEnvironmentTransportGeneration },
     { closeRemoteRuntimeRequestConnection }
   ] = await Promise.all([
-    import('../../ipc/runtime-environments/connections/runtime-environment-transport-generation'),
-    import('../../ipc/runtime-environments/connections/runtime-environment-request-connections')
+    import('../../runtime/environments/connections/runtime-environment-transport-generation'),
+    import('../../runtime/environments/connections/runtime-environment-request-connections')
   ])
   advanceRuntimeEnvironmentTransportGeneration(environmentId)
   closeRemoteRuntimeRequestConnection(environmentId)

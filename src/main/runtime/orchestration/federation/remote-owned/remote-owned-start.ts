@@ -40,6 +40,7 @@ import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { withRemoteWorktreeDefault } from './remote-owned-start-defaults'
+import { resendLostStart } from './resend-lost-start'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
 import { serverSupports } from './remote-owned-server-capability'
 import { grantRemoteOwnedWorkerAccount } from '../../worker-accounts/worker-account-grant-send'
@@ -221,13 +222,15 @@ export async function startRemoteOwnedWorker(
       model: options.model,
       effort: options.effort,
       send: ({ model, effort }) =>
-        callRemoteOwnedServer(runtime, link, {
-          method: 'orchestration.workerStart',
-          params: { ...baseParams, ...account, model, effort },
-          timeoutMs: budgets.attachDeadlineMs,
-          requestId: forward.key,
-          whileLink: ['open']
-        })
+        resendLostStart(budgets.attachDeadlineMs, (timeoutMs) =>
+          callRemoteOwnedServer(runtime, link, {
+            method: 'orchestration.workerStart',
+            params: { ...baseParams, ...account, model, effort },
+            timeoutMs,
+            requestId: forward.key,
+            whileLink: ['open']
+          })
+        )
     })
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning
