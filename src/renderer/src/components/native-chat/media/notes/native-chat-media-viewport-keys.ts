@@ -165,7 +165,6 @@ export function handleNativeChatMediaEscape(
     focusMedia()
   } else if (hideList) {
     hideList()
-    focusMedia()
   } else if (annotating) {
     finishAnnotating()
   } else {
