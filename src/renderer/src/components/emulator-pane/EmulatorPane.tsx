@@ -34,8 +34,6 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     selectedUdid,
     setSelectedUdid,
     loading,
-    refreshDevices,
-    refreshingDevices,
     error,
     selectionRequired,
     asksForDevice,
@@ -116,8 +114,6 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         displayName={displayName}
         isLive={isLive}
         loading={loading || repairing}
-        refreshingDevices={refreshingDevices}
-        onRefreshDevices={() => void refreshDevices()}
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
