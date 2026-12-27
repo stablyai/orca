@@ -13,8 +13,8 @@ export type QuestionEdge =
   /** A pointer typed into this terminal settled. */
   | { kind: 'pane'; ptyId: string }
   /** A Dispatch, its worker's start or its question changed, or its resumed worker rests;
-   *  `relinked` when it left another question, whose taker nothing links to it any more. */
-  | { kind: 'dispatch'; id: string; relinked?: boolean }
+   *  `leftQuestion` is the one it was tied to before, whose taker nothing links to it any more. */
+  | { kind: 'dispatch'; id: string; leftQuestion?: string }
   /** A worker's Dispatch moved to the terminal its agent resumed in. */
   | { kind: 'rebound'; from: string; to: string }
   /** An awaiting bot question ended, or its sender heard it waits on its owner: a question it was

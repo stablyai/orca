@@ -71,7 +71,8 @@ function keepsNamedQuestion(db: OrchestrationDb, dispatchId: string): boolean {
   }
   return db.botRequests.getBotRequest(question)
     ? db.botRequestOutcomes.getBotRequestOutcome(question) === null
-    : (db.questions.getQuestionRaw(question)?.status ?? 'pending') === 'pending'
+    : db.questions.getQuestionRaw(question)?.status === 'pending' ||
+        getRemoteOwnedQuestion(db, question)?.ended === null
 }
 
 function followUpReminderDispatchId(
@@ -244,7 +245,7 @@ export function linkActiveDispatchToQuestion(
   if (changes !== 1) {
     return { question, linked: false, why: `Dispatch ${dispatchId} is no longer active` }
   }
-  noteQuestionEdge({ kind: 'dispatch', id: dispatchId, relinked: replaced !== null })
+  noteQuestionEdge({ kind: 'dispatch', id: dispatchId, leftQuestion: replaced ?? undefined })
   return outcome
 }
 
