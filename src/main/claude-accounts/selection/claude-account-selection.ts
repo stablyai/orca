@@ -4,7 +4,7 @@ import type {
   ClaudeRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { defaultProviderAccountOrder } from '../../../shared/agent-accounts/provider-account-order'
+import { defaultProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
 import {
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName

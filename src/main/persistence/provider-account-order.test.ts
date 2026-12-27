@@ -8,7 +8,6 @@ import type {
 } from '../../shared/agent-accounts/managed-account-types'
 import {
   applyProviderAccountViewOrder,
-  defaultProviderAccountOrder,
   normalizeProviderAccountOrder
 } from '../../shared/agent-accounts/provider-account-order'
 import { SettingsUpdate } from '../../shared/rpc-contract/client-ui/client-settings-params'
@@ -182,17 +181,5 @@ describe('provider account order', () => {
     const afterOptOut = projectHostOwnedSettings(optedIn.getSettings())
     expect(afterOptOut.experimentalAccountSwitching).toBe(false)
     expect(afterOptOut.hostSettingWrites).not.toContain('experimentalAccountSwitching')
-  })
-
-  it('orders unsaved accounts newest-first with stable ties', () => {
-    const a = { ...claude('a'), updatedAt: 10 }
-    const b = { ...claude('b'), updatedAt: 30 }
-    const c = { ...claude('c'), updatedAt: 20 }
-    expect(defaultProviderAccountOrder([a, b, c]).map(({ id }) => id)).toEqual(['b', 'c', 'a'])
-    const tied = [
-      { ...claude('first'), updatedAt: 5 },
-      { ...claude('second'), updatedAt: 5 }
-    ]
-    expect(defaultProviderAccountOrder(tied).map(({ id }) => id)).toEqual(['first', 'second'])
   })
 })

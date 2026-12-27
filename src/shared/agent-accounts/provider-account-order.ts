@@ -3,13 +3,10 @@ export type OrderedAccountProvider = (typeof ORDERED_ACCOUNT_PROVIDERS)[number]
 export type ProviderAccountOrder = Partial<Record<OrderedAccountProvider, string[]>>
 
 /** The visible order before the person saves one: newest-updated accounts first, stable on ties. */
-export function defaultProviderAccountOrder<T extends { updatedAt?: number }>(
+export function defaultProviderAccountOrder<T extends { updatedAt: number }>(
   accounts: readonly T[]
 ): T[] {
-  return accounts
-    .map((account, index) => ({ account, index }))
-    .sort((a, b) => (b.account.updatedAt ?? 0) - (a.account.updatedAt ?? 0) || a.index - b.index)
-    .map(({ account }) => account)
+  return accounts.toSorted((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export function normalizeProviderAccountOrder<T extends { id: string }>(
