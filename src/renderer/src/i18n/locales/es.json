@@ -31434,7 +31434,7 @@
       "cannotMoveWhy": "Orca ya no abre proyectos de WSL desde Windows, y este no puede moverse al host {{distro}} tal como está. Mira por qué y qué puedes hacer, o quítalo de Orca. Tus archivos se quedan donde están.",
       "triesFailed": "Los últimos intentos de mover proyectos al host {{distro}} no funcionaron.",
       "moveToDrive": "Mover a tu unidad de Windows…",
-      "workspaceMoveInSettings": "Orca ya no abre carpetas dentro de WSL desde Windows. Para seguir usando este espacio de trabajo, muévelo a tu unidad de Windows en la configuración del proyecto, en «Entorno de ejecución del proyecto». También puedes abrir la carpeta en un terminal WSL o quitar el espacio de trabajo de Orca (sus archivos permanecen en WSL)."
+      "workspaceMoveInSettings": "Orca ya no abre carpetas dentro de WSL desde Windows. Para seguir usando este espacio de trabajo, muévelo a tu unidad de Windows en la configuración del proyecto, en «Runtime del proyecto». También puedes abrir la carpeta en un terminal WSL o quitar el espacio de trabajo de Orca (sus archivos permanecen en WSL)."
     },
     "typingLock": {
       "title": "Finalizando el traslado del proyecto…",
