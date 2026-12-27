@@ -8792,9 +8792,9 @@
         "overlap": "舊金鑰繼續有效 24 小時",
         "overlapNote": "在你更新傳送方期間，它們仍可正常工作。",
         "stop": "立即停用舊金鑰",
-        "stopCancels_one": "用於已外洩的金鑰。它放行的 {{count}} 個等待中的呼叫會被取消。",
-        "stopCancels_other": "用於已外洩的金鑰。它放行的 {{count}} 個等待中的呼叫會被取消。",
-        "stopNote": "用於已外洩的金鑰。",
+        "stopCancels_one": "用於已洩露的金鑰。它放行的 {{count}} 個等待中的呼叫會被取消。",
+        "stopCancels_other": "用於已洩露的金鑰。它放行的 {{count}} 個等待中的呼叫會被取消。",
+        "stopNote": "用於已洩露的金鑰。",
         "done": "金鑰已輪換。請複製新的 URL。",
         "action": "輪換"
       },

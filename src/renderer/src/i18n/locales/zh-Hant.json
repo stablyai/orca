@@ -10019,7 +10019,7 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "使用主機路徑從遠端主機新增專案。",
           "skippedBatchFolders": "已跳過部分資料夾",
-          "skippedBatchFoldersDescription": "請逐一新增已跳過的資料夾，以便檢視或確認。",
+          "skippedBatchFoldersDescription": "請單獨新增已跳過的資料夾，以便逐個檢視或確認。",
           "stoppedByHostChange": "由於您選擇了其他主機，未新增「{{folder}}」。"
         },
         "useAddRepoNestedImportFlow": {
@@ -11311,7 +11311,7 @@
         },
         "AdvancedNetworkSettingsSection": {
           "3e431564b5": "localhost, 127.0.0.1, *.internal",
-          "33ee3ca3af": "選填。用逗號、分號或換行分隔主機。",
+          "33ee3ca3af": "選填。用逗號、分號或換行符分隔主機。",
           "0adfce9fa7": "支援 http、https、socks、socks4 和 socks5 URL。",
           "476f302aca": "http://proxy.example.com:8080",
           "1e214e265a": "留空以使用系統設定與繼承的代理伺服器變數。",
@@ -14985,7 +14985,7 @@
         },
         "ephemeralVms": {
           "search": {
-            "description": "瞭解存放庫內附的環境範本如何為每個工作區提供隨需建立、用完即棄的獨立環境。",
+            "description": "瞭解存放庫自帶的環境範本如何為每個工作區提供隨需建立、可丟棄的獨立環境。",
             "cloudVmTitle": "雲端虛擬機器",
             "keywordVm": "vm",
             "keywordSandbox": "沙箱",
@@ -24824,7 +24824,7 @@
         "unconfirmed": "{{agent}} 無法確認是否已建立分支",
         "unconfirmedDetail": "它可能已經開啟。請先檢查工作階段歷史記錄，再建立分支。",
         "sourceRuns": "工作者仍會回報到原始聊天",
-        "sourceRunsDetail": "{{runs}} 的工作者提問與回報會留在原始聊天。若要改由分支協調，請要求它執行 {{command}}。分支接著會停止協調其他原本由它負責的 Run。",
+        "sourceRunsDetail": "{{runs}} 的工作者提問與回報會留在原始聊天。若要改由分支協調，請要求它執行 {{command}}。分支接著會放開它正在協調的其他 Run。",
         "failed": "{{agent}} 無法從此聊天建立分支",
         "hostUnsupported": "此主機執行的是舊版 Orca。請更新主機上的 Orca 後再試一次。",
         "failedDetail": "聊天未變更。請再試一次。",
@@ -35577,7 +35577,7 @@
       "body": "主聊天、新聊天和自動化將使用 {{agent}}。群組也會切換。其他聊天和 Slack 討論串不會變更。"
     },
     "followUpsChangeNotice": {
-      "title": "更新：bots 現在會更早讀取後續訊息",
+      "title": "新變化：bots 會更早讀取後續訊息",
       "details": "詳情"
     },
     "followUpsChangeDialog": {
@@ -35713,7 +35713,7 @@
       "tfc425a57": "Multipass 虛擬機器環境範本",
       "t0f9f5503": "GitHub 自家的 VS Code 主題：Light Default、Dark Default、Dark Dimmed 以及高對比變體。",
       "t0b4f7e19": "VS Code 預設色彩主題的非官方移植版：Dark Modern、Light Modern、Dark+ 和 Light+。",
-      "tc86eed7d": "經過審查的入門生命週期，適用於用完即棄的 Multipass 工作區。"
+      "tc86eed7d": "經過審查的入門生命週期，適用於可丟棄的 Multipass 工作區。"
     }
   },
   "checks": {
