@@ -6,13 +6,14 @@
  * - `prepared`: Git may be anywhere between the folders; all go on or all go back.
  * - `checked-out`: every new folder holds its branch and files; from here only forward.
  * - `profile-rewritten`: the profile names the new folders and Git for Windows; other stores follow.
+ * - `left`: taken back, but not in the worktrees listed: kept only to tell the user.
  * - `finished`: kept, because the old folders' records stay in the repo and no longer count.
  */
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type { MovedFolder } from '#shared/wsl-move/moved-folder-path'
 import { createMigrationJournalDirectory } from '../../../persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory'
 
-const PHASES = ['prepared', 'checked-out', 'profile-rewritten', 'finished'] as const
+const PHASES = ['prepared', 'checked-out', 'profile-rewritten', 'finished', 'left'] as const
 
 export type MovingDistroWorktree = {
   /** Every repo of the project on this Git folder; saved state may name the worktree by any. */
@@ -34,6 +35,8 @@ export type MovingDistroWorktree = {
   commit: string
   /** Orca had saved data for both folders, so each keeps its own. */
   keepsSavedState?: true
+  /** In phase `left`: the new folder is still there. */
+  hasNewFolder?: true
 }
 
 export type DistroWorktreeMove = {
@@ -53,6 +56,8 @@ export type DistroWorktreeMove = {
   /** Stores outside the profile that already follow. */
   rewrittenStores: string[]
   createdAt: string
+  /** The user has read what the move left in the old folders. */
+  noticeDismissed?: true
 }
 
 const changeListeners = new Set<(userDataPath: string) => void>()
@@ -77,9 +82,7 @@ export const listDistroWorktreeMoves = journals.list
 /** True when the journal can't be read: the startup pass then says so. */
 export function mayHaveDistroWorktreeMoves(userDataPath: string, profileId: string): boolean {
   try {
-    return journals
-      .list(userDataPath)
-      .some((move) => move.profileId === profileId && move.phase !== 'finished')
+    return journals.list(userDataPath).some((move) => move.profileId === profileId && !isOver(move))
   } catch {
     return true
   }
@@ -87,9 +90,12 @@ export function mayHaveDistroWorktreeMoves(userDataPath: string, profileId: stri
 export const writeDistroWorktreeMove = journals.write
 export const removeDistroWorktreeMove = journals.remove
 
-/** Git and the profile are done with it: nothing may count its old folders any more. */
-export const isDistroWorktreeMoveSettled = ({ phase }: DistroWorktreeMove): boolean =>
-  phase === 'profile-rewritten' || phase === 'finished'
+/** No start has anything to do for it. */
+const isOver = ({ phase }: DistroWorktreeMove): boolean => phase === 'finished' || phase === 'left'
+
+/** Git and the profile are done with it: it holds no folder and no project any more. */
+export const isDistroWorktreeMoveSettled = (move: DistroWorktreeMove): boolean =>
+  move.phase === 'profile-rewritten' || isOver(move)
 
 function parseMove(value: unknown): DistroWorktreeMove {
   const phase = isPlainRecord(value) && PHASES.find((entry) => entry === value.phase)
@@ -122,7 +128,8 @@ function parseMove(value: unknown): DistroWorktreeMove {
     phase,
     worktreeIds: value.worktreeIds,
     rewrittenStores: value.rewrittenStores,
-    createdAt: value.createdAt
+    createdAt: value.createdAt,
+    ...(value.noticeDismissed === true ? { noticeDismissed: true } : {})
   }
 }
 
@@ -154,7 +161,8 @@ function parseWorktree(value: unknown): MovingDistroWorktree {
     onlyInOldFolder: { names: value.onlyInOldFolder.names, total: value.onlyInOldFolder.total },
     branch: value.branch,
     commit: value.commit,
-    ...(value.keepsSavedState === true ? { keepsSavedState: true } : {})
+    ...(value.keepsSavedState === true ? { keepsSavedState: true } : {}),
+    ...(value.hasNewFolder === true ? { hasNewFolder: true } : {})
   }
 }
 

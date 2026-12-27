@@ -15,6 +15,7 @@ const strip = ({
   worktreePath = path,
   settingOn = true,
   statuses = {},
+  runsWslGit = false,
   distro = DISTRO,
   open = false
 }: {
@@ -24,6 +25,7 @@ const strip = ({
   worktreePath?: string
   settingOn?: boolean
   statuses?: Record<string, WslHostStatus>
+  runsWslGit?: boolean
   distro?: string
   open?: boolean
 } = {}) => {
@@ -32,7 +34,11 @@ const strip = ({
     wslBridgeOffline: true,
     wslHostsAcceptNewWork: true,
     wslHostStatuses: statuses,
-    settings: { ...getDefaultSettings('/home/me'), experimentalWslHosts: settingOn }
+    settings: {
+      ...getDefaultSettings('/home/me'),
+      experimentalWslHosts: settingOn,
+      ...(runsWslGit ? { localWindowsRuntimeDefault: { kind: 'wsl', distro } } : {})
+    }
   }
   return defineFixture({
     width,
@@ -84,4 +90,15 @@ export const removalUnfinished = strip({
 })
 export const windowsDrive = strip({ path: `\\\\wsl.localhost\\${DISTRO}\\mnt\\c\\src\\app` })
 export const driveProjectWorkspace = strip({ path: 'C:\\src\\app', worktreePath: PATH })
+export const driveProjectWorkspaceMove = strip({
+  path: 'C:\\src\\app',
+  worktreePath: PATH,
+  runsWslGit: true
+})
+export const driveProjectWorkspaceMoveNarrow = strip({
+  path: 'C:\\src\\app',
+  worktreePath: PATH,
+  runsWslGit: true,
+  width: 320
+})
 export const menuOpen = strip({ open: true })
