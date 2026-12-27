@@ -71,20 +71,25 @@ export function useWaitingUsageRows(
     'expectedUsageProviders' | 'pendingUsageProviders' | 'usageLoading'
   >
 ): readonly UsageRowShape[] {
-  // The rows drawn since a machine last answered in full, so a pick made mid-load keeps them too.
+  // The rows on screen, so a pick made mid-load keeps them and never revives one that left.
   const [drawn, setDrawn] = useState<readonly UsageRowShape[]>([])
   const next = answered.flatMap((p, index) => {
     const chip = chips[index]
     return chip ? [usageRowShape(p, chip)] : []
   })
   const unread = next.length > 0 ? view.expectedUsageProviders.map(unreadRowShape) : []
+  const waiting: UsageRowShape[] = []
   for (const row of view.usageLoading ? [...drawn, ...unread] : []) {
-    if (!next.some((shown) => shown.provider === row.provider)) {
+    if (
+      view.pendingUsageProviders.includes(row.provider) &&
+      !next.some((shown) => shown.provider === row.provider)
+    ) {
+      waiting.push(row)
       next.push(row)
     }
   }
   if (next.length !== drawn.length || !next.every((row, index) => isSameRow(row, drawn[index]))) {
     setDrawn(next)
   }
-  return next.filter((row) => view.pendingUsageProviders.includes(row.provider))
+  return waiting
 }
