@@ -34,6 +34,7 @@ import type {
   WorkspaceLookups as Lookups,
   WorkspaceLookupsDeps
 } from './workspace-lookups-contract'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from './workspace-selector-candidates'
 
 const DEFAULT_WORKTREE_LIST_LIMIT = 200
 
@@ -226,7 +227,7 @@ export class WorkspaceLookupsPart implements Lookups {
   }
 
   listCrossStoreLineage() {
-    return this.deps.host.store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
+    return this.deps.host.store?.getAllCrossStoreWorkspaceLineage() ?? {}
   }
 
   isWorkspaceNotificationMuted(workspaceId: string): boolean {
@@ -309,7 +310,7 @@ export class WorkspaceLookupsPart implements Lookups {
       reads
     )
     if (!managedWorktree) {
-      throw new Error('selector_not_found')
+      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
     }
     return managedWorktree
   }

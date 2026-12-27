@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../clipboard/clipboard-image'
 import { CLIPBOARD_TEXT_READ_MAX_BYTES } from '../clipboard/clipboard-text'
 import { PATH_EXISTENCE_BATCH_MAX } from '../file-access/path-existence-batch'
+import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import type { SshTarget } from '../remote-runtime/ssh/ssh-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
@@ -10,9 +11,50 @@ export const MAX_BACKEND_DESKTOP_CORE_ATTACHMENT_BYTES = Math.max(
   CLIPBOARD_TEXT_READ_MAX_BYTES
 )
 
+export const MAIN_OWNED_UI_KEYS = [
+  'lastUpdateCheckAt',
+  'pendingUpdateNudgeId',
+  'dismissedUpdateNudgeId',
+  'dismissedUpdateVersion',
+  'trayMinimizeNoticeShown',
+  'windowMaximized',
+  'windowFullScreen',
+  'windowBounds',
+  'dashboardPopoutBounds',
+  'petWindowAnchor'
+] as const satisfies readonly (keyof PersistedUIState)[]
+
+export type MainOwnedUiKey = (typeof MAIN_OWNED_UI_KEYS)[number]
+export type MainOwnedUiUpdates = Partial<Pick<PersistedUIState, MainOwnedUiKey>>
+
 const isBoundedAttachmentBytes = (value: unknown): value is Uint8Array =>
   value instanceof Uint8Array && value.byteLength <= MAX_BACKEND_DESKTOP_CORE_ATTACHMENT_BYTES
 
+export const MainOwnedUiUpdatesSchema = lazyZodSchema(() => {
+  const bounds = z
+    .object({
+      x: z.number().finite(),
+      y: z.number().finite(),
+      width: z.number().finite(),
+      height: z.number().finite()
+    })
+    .strict()
+  const anchor = z.object({ x: z.number().finite(), y: z.number().finite() }).strict()
+  return z
+    .object({
+      lastUpdateCheckAt: z.number().finite().nullable().optional(),
+      pendingUpdateNudgeId: z.string().nullable().optional(),
+      dismissedUpdateNudgeId: z.string().nullable().optional(),
+      dismissedUpdateVersion: z.string().nullable().optional(),
+      trayMinimizeNoticeShown: z.boolean().optional(),
+      windowMaximized: z.boolean().optional(),
+      windowFullScreen: z.boolean().optional(),
+      windowBounds: bounds.nullable().optional(),
+      dashboardPopoutBounds: bounds.nullable().optional(),
+      petWindowAnchor: anchor.nullable().optional()
+    })
+    .strict()
+})
 const isSshTargetRecord = (value: unknown): value is SshTarget =>
   typeof value === 'object' &&
   value !== null &&
@@ -34,6 +76,11 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
         bytes: z.custom<Uint8Array>(isBoundedAttachmentBytes)
       })
     }),
+    z.object({
+      call: z.literal('saveNativeUiState'),
+      args: z.object({ updates: MainOwnedUiUpdatesSchema })
+    }),
+    z.object({ call: z.literal('prepareRestart') }),
     z.object({
       call: z.literal('permitShellNetworkPaths'),
       args: z.object({ paths: z.array(z.string()).max(PATH_EXISTENCE_BATCH_MAX) })

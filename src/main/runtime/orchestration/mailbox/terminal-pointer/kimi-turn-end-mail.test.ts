@@ -96,8 +96,8 @@ async function kimiWorker(statusReport = '\x1b]7501;state=working:app=kimi\x1b\\
   })
   releases.push(runtime.attachAgentStatusStore(store), () => db.close())
   const print = async (data: string): Promise<void> => {
-    runtime.onPtyData(PTY_ID, data, Date.now())
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    runtime.parts.ingestion.onPtyData(PTY_ID, data, Date.now())
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
   }
   const hook = (eventName: string): void => {
     const before = row

@@ -1,3 +1,4 @@
+import { isOrcaDevProfile } from '#shared/cli/orca-dev-profile'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TaskRow } from '../../db/orchestration-records'
 import { buildDispatchPreamble } from '../../workers/launch/worker-dispatch-preamble'
@@ -102,7 +103,7 @@ export async function dispatchTaskToWorker(params: {
   })
 
   // Dev workers need orca-dev to reach the dev socket.
-  const devMode = process.env.ORCA_USER_DATA_PATH?.includes('orca-dev')
+  const devMode = isOrcaDevProfile(process.env)
   const cliTarget = runtime.getTerminalOrchestrationCliTarget?.(targetHandle)
   const preamble = buildDispatchPreamble({
     taskId: task.id,

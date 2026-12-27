@@ -14,6 +14,7 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
   requires: terminalCreateFeatureRequirement,
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: CreateTerminalTab,
   handler: async (params, context) => {
     const { runtime, signal, clientKind, clientCapabilities } = context
@@ -22,11 +23,16 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
       const workspace = await runtime
         .resolveTerminalWorkspaceLaunchScope?.(params.worktree, undefined, { readOnly: true })
         .catch(() => null)
-      await (workspace && runtime.checkFreshTerminalStart
-        ? runtime.checkFreshTerminalStart(workspace, params.cwd || workspace.path, undefined, {
-            command: params.command,
-            shellOverride: params.shell
-          })
+      await (workspace
+        ? runtime.parts.launches.checkFreshTerminalStart(
+            workspace,
+            params.cwd || workspace.path,
+            undefined,
+            {
+              command: params.command,
+              shellOverride: params.shell
+            }
+          )
         : assertLegacyAiVaultResumeCommandAllowed(params.command, () =>
             runtime.ensureStructuredAgentSessionHost()
           ))

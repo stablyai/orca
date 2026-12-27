@@ -4,7 +4,10 @@ import {
   restoreEol,
   toLf
 } from '../../../../../../shared/editor/saving/editor-line-endings'
-import { matchInsertedListMarkers } from './rich-markdown-list-marker-style'
+import {
+  matchInsertedListMarkers,
+  onlyDropsTrailingListItemSpaces
+} from './rich-markdown-list-marker-style'
 import { createTablePaddingMatcher } from './rich-markdown-table-source-style'
 import { mergeEdits, mergeWords3Way, type BaseEdit } from './rich-markdown-three-way-merge'
 
@@ -81,15 +84,34 @@ export function reconcileSerializedMarkdown({
   if (mergedLf === null) {
     return restoreEol(editedLf, eol)
   }
+  let reopenedEdit: string | null | undefined
+  const tried = new Set<string>()
   const provedSource = (sourceLf: string): string | null => {
+    if (tried.has(sourceLf)) {
+      return null
+    }
+    tried.add(sourceLf)
     const reconciledLf = preserveSingleTrailingNewline ? `${sourceLf}\n` : sourceLf
-    // Reject placements whose reparsed document differs from the canonical edit.
+    // Reject placements that open unlike the canonical edit, which may itself reopen changed.
     const reparsed = roundTrip(reconciledLf)
-    return reparsed !== null && toLf(reparsed) === toLf(editedLf) ? reconciledLf : null
+    if (reparsed === null) {
+      return null
+    }
+    const reparsedLf = toLf(reparsed)
+    // Prefer matching the live list boundaries before comparing with the potentially joined canonical reparse.
+    if (reparsedLf !== editedLf && !onlyDropsTrailingListItemSpaces(editedLf, reparsedLf)) {
+      reopenedEdit ??= roundTrip(editedLf)
+      if (reparsed !== reopenedEdit) {
+        return null
+      }
+    }
+    return reconciledLf
   }
-  const matchedLf = matchInsertedListMarkers(mergedLf, mergeOurs)
+  // An edited item's own marker can still fail the proof where its list's passes.
   const provedLf =
-    provedSource(matchedLf) ?? (matchedLf === mergedLf ? null : provedSource(mergedLf))
+    provedSource(matchInsertedListMarkers(mergedLf, mergeOurs)) ??
+    provedSource(matchInsertedListMarkers(mergedLf, mergeOurs, false)) ??
+    provedSource(mergedLf)
   return restoreEol(provedLf ?? editedLf, eol)
 }
 
@@ -126,6 +148,7 @@ function normalizeLineForAlignment(line: string): string {
     .replace(/\[([^\]]+)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
     .replace(/[*_~`]/g, '')
     .replace(/\s+/g, ' ')
+    .replace(/^\| ?| ?\|$/g, '')
     .trim()
   return stripped.length > 0 ? stripped : trimmed
 }
@@ -272,6 +295,10 @@ function mergeLines3Way(
     applyCluster: applyLineEdits,
     toText: (lines) => lines.join(''),
     seqToText: (lines) => lines.join(''),
-    resolveConflict: (b, o, t) => mergeWords3Way(b, o, t, timeLeft)
+    // A deleted line takes its source-only indent along instead of leaving it on the next line.
+    resolveConflict: (b, o, t) =>
+      t === '' && normalizeLineForAlignment(b) === normalizeLineForAlignment(o)
+        ? ''
+        : mergeWords3Way(b, o, t, timeLeft)
   })
 }
