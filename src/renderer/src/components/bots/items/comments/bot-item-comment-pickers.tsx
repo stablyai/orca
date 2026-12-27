@@ -18,6 +18,7 @@ import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/
 import type { SlashCommandSuggestion } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import type { NativeChatComposerNotice } from '../../../native-chat/composer/controls/native-chat-composer-notice'
 import type { NativeChatComposerInput } from '../../../native-chat/composer/editor/native-chat-composer-input'
+import type { HostSessionSelf } from '../../../native-chat/composer/pickers/native-chat-host-session-mentions'
 import { useNativeChatPickerState } from '../../../native-chat/composer/pickers/use-native-chat-picker-state'
 import {
   useNativeChatComposerMentions,
@@ -27,6 +28,8 @@ import { BotWorkspaceChatRoom } from '../../chats/use-bot-chat-composer-room'
 
 // A comment reaches the chat as mail, so commands that act on a chat's own session are not offered.
 const NO_COMMANDS: readonly SlashCommandSuggestion[] = []
+// An item is in no pane, so `@` leaves out none of the host's chats and terminals.
+const ON_AN_ITEM: HostSessionSelf = { paneKey: 'bot-item', ptyId: null }
 
 /** The `@` room of the item's bot's chats: its bots, and its own bot's other chats, as in that chat. */
 export function BotItemCommentRoom({
@@ -43,7 +46,7 @@ export function BotItemCommentRoom({
   )
 }
 
-/** `@` lists the bots and the bot folder's files, `/` the folder's skills. */
+/** `@` lists the bots, the host's chats and terminals, and the bot folder's files, `/` the folder's skills. */
 export function useBotItemCommentPickers(args: {
   bot: Bot
   scopeKey: string
@@ -77,6 +80,7 @@ export function useBotItemCommentPickers(args: {
     terminalTabId: scopeKey,
     structuredWorktreeId: worktreeId,
     caret,
+    self: ON_AN_ITEM,
     notices
   })
   // A scanned skill names no file chat would send; the comment's mail names the one it was found at.

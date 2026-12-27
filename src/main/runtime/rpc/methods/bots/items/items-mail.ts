@@ -32,6 +32,7 @@ import {
   botItemMailImages,
   botItemMailWithoutExpiredImages
 } from '../../../../../bots/items/bot-items-mail-text'
+import { botItemMailMentionNote } from '../../../../../bots/items/bot-item-mail-mentions'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import type { BotItemMail } from '../../../../../bots/items/bot-items-schema'
 import {
@@ -142,6 +143,26 @@ function answeredChatQuestions(changes: BotItemMail['changes']): BotItemChatQues
   })
 }
 
+/** The note for the bots the owner mentions, as chat words it; the mail goes without one that fails. */
+async function ownerMentionNote(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  owed: BotItemMail,
+  items: BotItemsRemote | null
+): Promise<string | null> {
+  try {
+    return await botItemMailMentionNote(items, owed.changes, async (message) => {
+      await runtime.ensureStructuredAgentSessionHost()
+      const { sessionId } = await mailRecipient(runtime, bot, owed)
+      const context = getStructuredAgentSessionHost()?.deps.turnContext
+      return (await context?.mentions?.(sessionId, message)) ?? null
+    })
+  } catch (error) {
+    console.warn('[bots] could not describe the bots an item comment mentions', error)
+    return null
+  }
+}
+
 const notedSelfEchoes = new WeakMap<object, Set<number>>()
 
 function isSameBotSelfEcho(botId: string, changes: BotItemMail['changes']): boolean {
@@ -195,6 +216,7 @@ export async function sendBotItemMail(
   }
   // Never opens a store: a drain only runs on one already open.
   const items = selfEcho ? null : runtime.botItems.openedStore()
+  const mentionNote = await ownerMentionNote(runtime, bot, owed, items)
   let { chatId, sessionId, takenOver } = await recipientTakingOver(runtime, bot, owed, items)
   if (!selfEcho) {
     const expired = new Set<string>()
@@ -270,9 +292,13 @@ export async function sendBotItemMail(
       to,
       type: 'status',
       subject: mail.subject,
-      body: expired.size
-        ? `${delivered.body}\n\n[Orca: Some of the owner's attachments expired before delivery.]`
-        : delivered.body,
+      body: [
+        delivered.body,
+        ...(expired.size
+          ? ["[Orca: Some of the owner's attachments expired before delivery.]"]
+          : []),
+        ...(mentionNote ? [mentionNote] : [])
+      ].join('\n\n'),
       payload,
       orcaAuthored: 'item-mail'
     })

@@ -36,12 +36,20 @@ import {
 import { useNativeChatMentionChatDrill } from './composer/pickers/use-native-chat-mention-chat-drill'
 import { nativeChatMentionChatOptions } from './composer/pickers/NativeChatMentionChatList'
 import type { NativeChatMentionToken } from './composer/editor/native-chat-composer-input'
+import {
+  useNativeChatHostSessions,
+  withHostSessions
+} from './composer/pickers/use-native-chat-host-sessions'
+import type { HostSessionSelf } from './composer/pickers/native-chat-host-session-mentions'
+import { useNativeChatKeptMentionHighlight } from './composer/pickers/use-native-chat-kept-mention-highlight'
 
 const memberOf = (room: NativeChatComposerRoom | undefined, value: string) =>
   room?.mentions.find((mention) => nativeChatMentionValue(mention) === value)
 
 const NO_MATCHES: NativeChatMentionFiles = { files: [], loading: false, failed: false }
 const NO_NOTICES: readonly NativeChatComposerNotice[] = []
+const NO_VALUES: readonly string[] = []
+const keepHighlight = () => {}
 
 /** While a pickable member's name matches, an `@` query may hold spaces (`@eng n`). */
 export function useNativeChatMentionNameMatches(
@@ -66,18 +74,28 @@ export function useNativeChatComposerMentions(
   },
   {
     caret: caretAt,
+    caretState,
     notices = NO_NOTICES,
+    self,
     ...files
   }: {
     terminalTabId: string
     structuredWorktreeId: string | undefined
     caret?: number
+    /** The composer's caret and highlighted `@` row; with it, rows that arrive late keep the highlight. */
+    caretState?: {
+      caret: number
+      activeSuggestion: number
+      setActiveSuggestion: (next: number | ((previous: number) => number)) => void
+    }
+    /** The composer's own chat or terminal; with it, `@` also lists the host's other ones. */
+    self?: HostSessionSelf
     /** The composer's own notices; a picked chat that can't go adds its own. */
     notices?: readonly NativeChatComposerNotice[]
   }
 ) {
   const t = useTranslate()
-  const caret = caretAt ?? draft.length
+  const caret = caretState?.caret ?? caretAt ?? draft.length
   const { completeMention } = picker
   const typedQuery =
     picker.autocomplete.mode === 'mention' ? (picker.autocomplete.query ?? null) : null
@@ -112,6 +130,8 @@ export function useNativeChatComposerMentions(
     ...files,
     query: room && !room.withFiles ? null : fileQuery
   })
+  // A group room's `@` names its members only.
+  const host = useNativeChatHostSessions(ownRoom ? null : query, self, files)
   const ranked = useMemo(
     () => (room && query !== null ? rankNativeChatRoomMembers(room.mentions, query, recent) : null),
     [room, query, recent]
@@ -120,20 +140,30 @@ export function useNativeChatComposerMentions(
     () => ranked?.matches.filter((match) => !match.unavailable).map((match) => match.value) ?? [],
     [ranked]
   )
+  // Enter waits for the host's chats and terminals as it waits for files.
+  const listing = useMemo(() => withHostSessions(workspaceFiles, host), [workspaceFiles, host])
   const mentionFiles = useMemo<NativeChatMentionFiles>(() => {
+    // The room's bots lead the list, then the host's chats and terminals, then files.
     if (!room) {
-      return workspaceFiles
+      return listing
     }
     if (room.withFiles) {
       return fileQuery === null
-        ? { files: pickable, loading: false, failed: false }
-        : { ...workspaceFiles, files: [...pickable, ...workspaceFiles.files] }
+        ? { files: [...pickable, ...host.values], loading: host.loading, failed: false }
+        : { ...listing, files: [...pickable, ...listing.files] }
     }
-    return query === null ? NO_MATCHES : { files: pickable, loading: false, failed: false }
-  }, [room, query, fileQuery, pickable, workspaceFiles])
+    return query === null
+      ? NO_MATCHES
+      : { files: [...pickable, ...host.values], loading: false, failed: false }
+  }, [room, query, fileQuery, host, pickable, listing])
   const botIdOf = useCallback((value: string) => memberOf(room, value)?.id ?? null, [room])
   const chooseMention = useCallback(
     (value: string) => {
+      const reference = host.references.get(value)
+      if (reference) {
+        completeMention(value, reference, drill.parent?.from)
+        return
+      }
       const id = botIdOf(value)
       // The chat's own bot alone is this chat's bot: its row opens its other chats instead.
       if (id !== null && drillPicker && id === drillPicker.selfId) {
@@ -148,13 +178,9 @@ export function useNativeChatComposerMentions(
       }
       // Back from a bot's chats, the pick replaces the `@` and the filter typed after it.
       const picked = member ? (token ?? `@${member.name}`) : undefined
-      if (drill.parent) {
-        completeMention(value, picked, drill.parent.from)
-      } else {
-        completeMention(value, picked)
-      }
+      completeMention(value, picked, drill.parent?.from)
     },
-    [botIdOf, drillPicker, drill, completeMention, room, ownRoom, botChatRoom]
+    [botIdOf, drillPicker, drill, completeMention, room, ownRoom, botChatRoom, host]
   )
 
   const chosen = useBotChatPillChecks(draft, chatPicker)
@@ -183,10 +209,13 @@ export function useNativeChatComposerMentions(
             matches: ranked?.matches,
             recentCount: ranked?.recentCount ?? 0,
             query: query ?? '',
+            host,
             ...(chats ? { chats } : {})
           }
-        : null,
-    [room, replyControl, ranked, query, chats]
+        : host.values.length > 0
+          ? { replies: null, mentions: [], withFiles: true, unavailable: NO_VALUES, host }
+          : null,
+    [room, replyControl, ranked, query, chats, host]
   )
 
   const handleKey = useCallback(
@@ -275,6 +304,12 @@ export function useNativeChatComposerMentions(
     }
     return t('components.native-chat.composer.mentionChecking', "Checking the bot's chat…")
   }, [chosen.held, t])
+
+  useNativeChatKeptMentionHighlight(
+    { mentionFiles, autocomplete },
+    caretState?.activeSuggestion ?? 0,
+    caretState?.setActiveSuggestion ?? keepHighlight
+  )
 
   return {
     autocomplete,
