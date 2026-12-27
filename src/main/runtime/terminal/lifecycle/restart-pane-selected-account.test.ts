@@ -27,6 +27,7 @@ import { createCodexSessionResumeLaunchPreparation } from '../../../codex/histor
 import * as writerLocks from '../../../codex/history/shared-store/codex-thread-writer-locks'
 import {
   CODEX_WINDOWS_RESTART_KEPT_RUNNING,
+  CODEX_WINDOWS_RESTART_UNAVAILABLE,
   noCodexResumeLaunch,
   prepareCodexResumeHome,
   reconcileSharedRuntimeResumeHome,
@@ -504,33 +505,85 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     )
   })
 
-  it.each(['linux', 'darwin'])('falls back only before the stop on %s', async (platform) => {
-    const env = await switchingPane(true)
-    Object.defineProperty(process, 'platform', { configurable: true, value: platform })
-    const controller = env.runtime.parts.ptyHost.ptyController!
-    controller.stopAndWait = async () => false
-    expect(await env.applyRestart()).toMatchObject({ ok: false })
-    expect(env.launches()).toBe(0)
-    controller.stopAndWait = undefined
-    const replies = await Promise.all([env.applyRestart(), env.applyRestart()])
-    expect(replies).toMatchObject([{ ok: true }, { ok: true }])
-    expect(env.killed).toEqual([OLD_PTY])
-    expect(env.launches()).toBe(1)
-    expect(env.spawned.codexHome).toBe(env.homeB)
-    expect(env.spawned.command).toContain(THREAD_ID)
-  })
-
   const posix = it.skipIf(realPlatform === 'win32')
-  posix('uses ordinary restart when reading screen history fails', async () => {
-    const env = await switchingPane(false)
-    vi.spyOn(env.runtime.parts.screens, 'captureAgentRestartHistorySeed').mockRejectedValue(
-      new Error('read failed')
-    )
-    expect(await env.applyRestart()).toMatchObject({ ok: true })
-    expect(env.killed).toEqual([OLD_PTY])
-    expect(env.spawned.codexHome).toBe(env.homeA)
-    expect(env.spawned.command).toContain(THREAD_ID)
-  })
+  const startOn = async (p: NodeJS.Platform, automatic: boolean) => {
+    const env = await switchingPane(automatic)
+    Object.defineProperty(process, 'platform', { configurable: true, value: p })
+    return env
+  }
+  const expectMoved = async (env: Awaited<ReturnType<typeof switchingPane>>, resumed: boolean) => {
+    expect(await env.applyRestart()).toMatchObject({ ok: true, result: { ptyId: 'pty-new' } })
+    expect([env.stoppedAndWaited, env.killed, env.launches()]).toEqual([[OLD_PTY], [], 1])
+    expect(env.spawned).toMatchObject({ codexHome: env.homeB, afterOldExit: true })
+    expect(env.spawned.command).toBeTruthy()
+    expect(env.spawned.command!.includes(THREAD_ID)).toBe(resumed)
+  }
+
+  it.each(['linux', 'darwin'] as const)(
+    'keeps the old terminal on refusal and unconfirmed stop on %s',
+    async (p) => {
+      const env = await startOn(p, true)
+      const controller = env.runtime.parts.ptyHost.ptyController!
+      const keptReply = { ok: false, code: CODEX_WINDOWS_RESTART_KEPT_RUNNING }
+      controller.stopAndWait = async () => false
+      expect(await env.applyRestart()).toMatchObject(keptReply)
+      expect(env.launches()).toBe(0)
+      controller.stopAndWait = undefined
+      expect(await Promise.all([env.applyRestart(), env.applyRestart()])).toMatchObject([
+        keptReply,
+        keptReply
+      ])
+      expect(env.boundPtyId()).toBe(OLD_PTY)
+      expect([env.killed, env.stoppedAndWaited, env.launches()]).toEqual([[], [], 0])
+    }
+  )
+
+  for (const p of ['linux', 'darwin'] as const) {
+    posix.each([
+      ['slow', false],
+      ['thrown', false],
+      ['slow', true],
+      ['thrown', true]
+    ] as const)(`moves to B on %s screen (${p}, auto %s)`, async (mode, automatic) => {
+      const env = await startOn(p, automatic)
+      const telemetry = vi.spyOn(telemetryClient, 'track').mockReturnValue(true)
+      const spy = vi.spyOn(env.runtime.parts.screens, 'captureAgentRestartHistorySeed')
+      if (mode === 'slow') {
+        spy.mockResolvedValue({ busy: true })
+      } else {
+        spy.mockRejectedValue(new Error('read failed'))
+      }
+      await expectMoved(env, true)
+      expect(telemetry).toHaveBeenCalledWith('codex_restart_result', {
+        result: 'moved_without_screen'
+      })
+    })
+    posix(`resumes on B without a saved file path on ${p}`, async () => {
+      const env = await startOn(p, false)
+      delete env.saved().providerSession.transcriptPath
+      await expectMoved(env, true)
+    })
+    posix.each([false, true])(`starts fresh on B when missing (${p}, auto %s)`, async (auto) => {
+      const env = await startOn(p, auto)
+      await rm(env.saved().providerSession.transcriptPath!)
+      await expectMoved(env, false)
+    })
+    posix(`returns readable code and starts no second Codex on failed start (${p})`, async () => {
+      const env = await startOn(p, false)
+      const telemetry = vi.spyOn(telemetryClient, 'track').mockReturnValue(true)
+      let spawnAttempts = 0
+      env.runtime.parts.ptyHost.ptyController!.spawn = async () => {
+        spawnAttempts++
+        throw new Error('spawn failed')
+      }
+      expect(await env.applyRestart()).toMatchObject({
+        ok: false,
+        code: CODEX_WINDOWS_RESTART_UNAVAILABLE
+      })
+      expect([env.stoppedAndWaited, spawnAttempts, env.launches()]).toEqual([[OLD_PTY], 1, 0])
+      expect(telemetry).toHaveBeenCalledWith('codex_restart_result', { result: 'create_failed' })
+    })
+  }
 
   posix('advances an exhausted account on ordinary restart with automatic switching', async () => {
     const env = await switchingPane(true)

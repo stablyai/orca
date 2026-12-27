@@ -29228,7 +29228,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Orca ne peut pas redémarrer Codex en toute sécurité sous Windows lorsque l’historique est partagé. Réessayez l’action « Redémarrer » ou ouvrez un nouveau volet Codex avec le compte sélectionné.",
+      "sharedWindowsHistory": "Orca ne peut pas redémarrer Codex en toute sécurité avec le compte sélectionné. Réessayez l’action « Redémarrer » ou ouvrez un nouveau volet Codex.",
       "title": "Compte Codex changé",
       "keepOld": "Garder l’ancien",
       "cancel": "Annuler",

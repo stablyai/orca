@@ -85,8 +85,10 @@ export class InPlacePaneRestarts {
       if (manual && !retainManualResume(resumeRecord, pty, attempt.paneKey, session)) {
         return attempt.refuse('resume_conflict')
       }
-      const history = await this.restartHistory(ptyId, !!manual)
-      if (history.busy) {
+      const allowMissingScreen = Boolean(session.pinDestination && process.platform !== 'win32')
+      const history = await this.restartHistory(ptyId, Boolean(manual || allowMissingScreen))
+      const withoutScreen = allowMissingScreen && history.busy
+      if (history.busy && !withoutScreen) {
         return attempt.refuse(manual ? 'history_unavailable' : 'busy')
       }
       const isCurrent = await Promise.resolve()
@@ -142,7 +144,7 @@ export class InPlacePaneRestarts {
           pty.worktreeId,
           wasActive,
           undefined,
-          attempt.createOptions(command, history.historySeed, followup)
+          attempt.createOptions(command, history.busy ? undefined : history.historySeed, followup)
         )
         const { status, ptyId: newPtyId } = created.tab
         if (newPtyId && attempt.isRunning(newPtyId) && status === 'ready') {
@@ -155,6 +157,7 @@ export class InPlacePaneRestarts {
             ok: true,
             ptyId: newPtyId,
             ...(stop.keptOldAccount && { keptOldAccount: true }),
+            ...(withoutScreen && { withoutScreen: true }),
             ...(followup && { followupAccepted: followup.accepted.promise })
           }
         }
@@ -191,13 +194,13 @@ export class InPlacePaneRestarts {
     }
   }
 
-  /** A manual move hears of an unreadable history as a refusal; other restarts fail on it. */
+  /** Manual moves and non-Windows pressed restarts turn a thrown history read into busy. */
   private restartHistory(
     ptyId: string,
-    manual: boolean
+    catchErrors: boolean
   ): ReturnType<PaneRestartsDeps['screens']['captureAgentRestartHistorySeed']> {
     const { screens } = this.deps
-    if (!manual) {
+    if (!catchErrors) {
       return screens.captureAgentRestartHistorySeed(ptyId)
     }
     return Promise.resolve()

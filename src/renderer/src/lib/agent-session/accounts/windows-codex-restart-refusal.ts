@@ -1,7 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isForeignMachineCodexPtyId } from './codex-pane-selection-lane'
 import { resolveCodexRestartPromptAccountLabel } from './codex/codex-session-restart'
 import { toast } from 'sonner'
@@ -92,7 +91,6 @@ export async function notifyWindowsCodexRestartKeptOldAccount(
   if (
     !replacedPtyId ||
     agent !== 'codex' ||
-    getRendererAppPlatform() !== 'win32' ||
     isForeignMachineCodexPtyId(ptyId) ||
     useAppStore.getState().settings?.codexShareHistoryAcrossAccounts === false ||
     !(await restoreStaleCodexRestartNotice(ptyId))
@@ -130,7 +128,7 @@ export function showWindowsCodexRestartRefusal(ptyId: string): true {
 export function windowsCodexRestartRefusalText(t = translate): string {
   return t(
     'terminal.codexRestart.sharedWindowsHistory',
-    'Orca can’t safely restart Codex with shared history on Windows. Try Restart again, or open a new Codex pane on the selected account.'
+    'Orca can’t safely restart Codex on the selected account. Try Restart again, or open a new Codex pane.'
   )
 }
 
