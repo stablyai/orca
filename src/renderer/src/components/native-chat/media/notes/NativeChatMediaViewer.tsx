@@ -20,6 +20,7 @@ import { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type * as Viewer from './native-chat-media-viewer-props'
 import { useNativeChatNotesDelivery } from './use-native-chat-notes-delivery'
 import { nativeChatAnnotateReason, notePlacement } from './native-chat-notes-reasons'
+import { useShowOpenNativeChatNote } from './native-chat-media-note-bubble-place'
 import { useNativeChatMediaViewerLayout } from './use-native-chat-media-viewer-narrow'
 import {
   useNativeChatVideoAnnotatingStill,
@@ -38,7 +39,8 @@ import {
   handleNativeChatMediaDialogKey,
   handleNativeChatMediaEscape,
   handleNativeChatMediaViewportKey,
-  MEDIA_VIEWER_CURSOR_CLASS
+  MEDIA_VIEWER_CURSOR_CLASS,
+  nativeChatEscapeFinishes
 } from './native-chat-media-viewport-keys'
 
 const NOOP = (): void => {}
@@ -217,6 +219,7 @@ function ViewerBody({
     metaWheelZooms: true,
     onClickOutsideContent: !loaded ? undefined : annotating ? NOOP : handleScrimClick
   })
+  useShowOpenNativeChatNote(editor.pending ?? editor.editing, fullPanZoom)
   // While a video is annotated it holds still and fitted.
   const still = useNativeChatVideoAnnotatingStill(isVideo && annotating, fullPanZoom, video.player)
   const { panZoom } = still
@@ -244,7 +247,23 @@ function ViewerBody({
     setAnnotating(false)
   }
   const finishAnnotating = isVideo ? leaveAnnotationMode : close
-  const { place } = editor
+  const place: typeof editor.place = (mark, time) => {
+    setPanelHidden(true)
+    return editor.place(mark, time)
+  }
+  // The list and an open note are never both there: opening one closes the other, words kept.
+  const openNote = (id: string): void => {
+    setAnnotating((wanted) => wanted || canAnnotate)
+    setPanelHidden(true)
+    editor.open(id)
+  }
+  const showList = (): void => {
+    // While notes are being added the open one can't close, so the list waits.
+    if (!editor.locked) {
+      editor.keepDraft()
+      setPanelHidden(false)
+    }
+  }
 
   const startAnnotatingNow = (): void => {
     setAnnotating(true)
@@ -272,7 +291,7 @@ function ViewerBody({
           step,
           startAnnotating: startAnnotatingNow,
           finishAnnotating: leaveAnnotationMode,
-          togglePanel: () => setPanelHidden((hidden) => !hidden),
+          togglePanel: () => (panelHidden ? showList() : setPanelHidden(true)),
           togglePlay: video.togglePlay
         })
     }
@@ -342,10 +361,7 @@ function ViewerBody({
             editor={editor}
             annotating={placing}
             onPlace={onPlace}
-            onOpenNote={(id) => {
-              setAnnotating((wanted) => wanted || canAnnotate)
-              editor.open(id)
-            }}
+            onOpenNote={openNote}
             imageLoadedSrc={imageLoaded?.src ?? null}
             onImageLoaded={onImageLoaded}
             onImageError={() => setBrokenSrc(src)}
@@ -354,9 +370,9 @@ function ViewerBody({
         </div>
         <NativeChatMediaOpenNote
           editor={editor}
+          stuck={placementReason !== undefined}
           view={view}
           viewport={panZoom.viewport}
-          pictureBottom={pictureBottom}
           video={isVideo ? video : null}
           onClosed={focusMedia}
         />
@@ -366,6 +382,7 @@ function ViewerBody({
           panZoom={panZoom}
           inVideoTab={!!videoTab}
           annotating={annotating}
+          escFinishes={nativeChatEscapeFinishes(editor, panelShown !== null)}
           canAnnotate={canAnnotate}
           panelHidden={annotating && panelHidden && editor.notes.length > 0}
           noteCount={editor.notes.length}
@@ -377,7 +394,7 @@ function ViewerBody({
           frozenTop={frozenDockTop}
           onFreezeTop={onFreezeDockTop}
           onAnnotate={() => (annotating ? finishAnnotating() : startAnnotatingNow())}
-          onShowNotes={() => setPanelHidden(false)}
+          onShowNotes={showList}
           onOpenInEditor={onOpenInEditor ? () => void close(onOpenInEditor) : undefined}
           zoomLockedReason={still.zoomLockedReason}
           transport={isVideo && loaded ? <NativeChatVideoTransport video={video} /> : null}
@@ -400,6 +417,7 @@ function ViewerBody({
           stage={{ panZoom, contentSize: loaded?.size ?? null, dockWidth, hasTransport: isVideo }}
           placementReason={placementReason}
           onHide={() => setPanelHidden(true)}
+          onOpenNote={openNote}
           onEditorClosed={focusMedia}
         />
       ) : null}
