@@ -25,7 +25,7 @@ import {
 } from '../../skills/runtime-transfer/skill-runtime-capability'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { registerSkillInstallManagementIpcHandlers } from './skill-install-management-ipc-handlers'
-import { reconnectForSkillInstall } from './skill-install-host-reconnect'
+import { wakeHostForSkillInstall } from './skill-install-host-wake'
 import { handleMainWindowSkillIpc } from './skill-ipc-main-window'
 import { sendBundleInstallProgress, sendSkillInstallProgress } from './skill-install-progress-ipc'
 import {
@@ -151,7 +151,7 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
     const parsed = skillCloudShareInstallSchema.parse(value)
     const input = { ...parsed, operationId: parsed.operationId ?? randomUUID() }
     sendSkillInstallProgress(event, { operationId: input.operationId, phase: 'authorizing' })
-    await reconnectForSkillInstall(input.environmentId)
+    await wakeHostForSkillInstall(input.environmentId)
     if (
       input.environmentId &&
       !(await supportsSkillRuntimeInstall(getRuntimeEnvironmentRegistryRoot(), input.environmentId))
@@ -173,7 +173,7 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
     const parsed = skillCloudBundleShareInstallSchema.parse(value)
     const input = { ...parsed, operationId: parsed.operationId ?? randomUUID() }
     sendSkillInstallProgress(event, { operationId: input.operationId, phase: 'authorizing' })
-    await reconnectForSkillInstall(input.environmentId)
+    await wakeHostForSkillInstall(input.environmentId)
     if (
       input.environmentId &&
       !input.environmentId.startsWith('ssh:') &&
@@ -203,7 +203,7 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
     const parsed = skillCloudPackageVersionInstallSchema.parse(value)
     const input = { ...parsed, operationId: parsed.operationId ?? randomUUID() }
     sendSkillInstallProgress(event, { operationId: input.operationId, phase: 'authorizing' })
-    await reconnectForSkillInstall(input.environmentId)
+    await wakeHostForSkillInstall(input.environmentId)
     if (
       input.environmentId &&
       !(await supportsSkillRuntimeInstall(getRuntimeEnvironmentRegistryRoot(), input.environmentId))
@@ -226,7 +226,7 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
     const parsed = skillCloudBundlePackageVersionInstallSchema.parse(value)
     const input = { ...parsed, operationId: parsed.operationId ?? randomUUID() }
     sendSkillInstallProgress(event, { operationId: input.operationId, phase: 'authorizing' })
-    await reconnectForSkillInstall(input.environmentId)
+    await wakeHostForSkillInstall(input.environmentId)
     if (
       input.environmentId &&
       !input.environmentId.startsWith('ssh:') &&

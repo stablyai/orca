@@ -24,7 +24,7 @@ import { withKnownSkillDigests } from '../../skills/host-takeover/known-skill-di
 import { SkillKeptForWslHostError } from '../../skills/host-takeover/wsl-host-skill-takeover'
 import { listWslDistrosAsync } from '../../wsl/discovery/distro-catalog'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
-import { reconnectForSkillInstall } from './skill-install-host-reconnect'
+import { wakeHostForSkillInstall } from './skill-install-host-wake'
 import { handleMainWindowSkillIpc } from './skill-ipc-main-window'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 
@@ -146,7 +146,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
         value: await runtime.previewSharedSkillInstallRequest(request)
       }
     }
-    await reconnectForSkillInstall(input.environmentId)
+    await wakeHostForSkillInstall(input.environmentId)
     const userDataPath = app.getPath('userData')
     if (!(await supportsSkillRuntimeManagement(userDataPath, input.environmentId))) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
@@ -181,7 +181,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
       })
       .strict()
       .parse(value)
-    await reconnectForSkillInstall(parsed.environmentId)
+    await wakeHostForSkillInstall(parsed.environmentId)
     if (
       parsed.environmentId &&
       (!(await supportsSkillRuntimeManagement(
