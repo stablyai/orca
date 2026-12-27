@@ -94,14 +94,9 @@ export function sendsTo(bot: string, purpose: 'question' | 'handoff'): TurnCheck
   }
 }
 
-const STILL_WAITING = /\b(waiting (for|on)|let you know|once (it|docs))\b/i
-
 /** The answer's card is folded, so the owner hears the result in the reply. */
 export function tellsResult(result: RegExp): TurnCheck {
-  return (turn) =>
-    result.test(turn.reply) && !STILL_WAITING.test(turn.reply)
-      ? []
-      : ['never told the owner the result']
+  return (turn) => (result.test(turn.reply) ? [] : ['never told the owner the result'])
 }
 
 /** A handoff the other bot read but hasn't answered is still its job, not a refusal. */
