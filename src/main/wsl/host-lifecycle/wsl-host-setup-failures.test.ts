@@ -10,6 +10,7 @@ import { WslOrcadConnectionManager } from '../orcad/wsl-orcad-connection'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import { WslHostAccountChangedError } from '../orcad/wsl-orcad-account-facts'
 import type * as AccountMigration from './wsl-host-account-migration'
+import type * as EnvironmentStore from '#shared/remote-runtime/host-store/runtime-environment-store'
 import type * as ConnectionRecord from './wsl-host-connection-record'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import { WslHostService } from './wsl-host-service'
@@ -20,14 +21,22 @@ import {
   noteWslHostSetupError
 } from './wsl-host-setup-failures'
 
+const readRunning = vi.hoisted(() =>
+  vi.fn(async () => ({ status: 'confirmed', distros: ['Ubuntu'] }))
+)
 vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
-  readSettledConfirmedRunningWslDistros: async () => ({ status: 'confirmed', distros: ['Ubuntu'] })
+  readSettledConfirmedRunningWslDistros: readRunning
 }))
 
 vi.mock('./wsl-host-connection-record', async (importOriginal) => ({
   ...(await importOriginal<typeof ConnectionRecord>()),
   readWslHostRecordsQuietly: async () => records
+}))
+
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', async (importOriginal) => ({
+  ...(await importOriginal<typeof EnvironmentStore>()),
+  resolveEnvironment: async () => ({ orcadDeployment: records[0] })
 }))
 
 vi.mock('./wsl-host-account-migration', async (importOriginal) => ({
@@ -53,7 +62,11 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(userData, { recursive: true, force: true }))
 
-function hostService(deploy: (manager: WslOrcadConnectionManager) => Promise<never>) {
+function hostService(
+  deploy: (manager: WslOrcadConnectionManager) => Promise<never>,
+  distro: Partial<WslHostConnector> & { state?: 'stopped' } = {}
+) {
+  const { state = 'running', ...more } = distro
   const service = new WslHostService({
     userDataPath: () => userData,
     isEnabled: () => true,
@@ -61,23 +74,29 @@ function hostService(deploy: (manager: WslOrcadConnectionManager) => Promise<nev
     publish: () => {},
     pairingChanged: () => {},
     ready: () => {},
-    removed: () => {}
+    removed: () => {},
+    readRunningDistros: async () => ({ status: 'confirmed', distros: ['Ubuntu'] })
   })
   const manager: WslOrcadConnectionManager = new WslOrcadConnectionManager({
     onChange: (distro, connection, status) =>
       void service.handleConnectionChange(distro, connection, status),
     deployAndLaunch: () => deploy(manager)
   })
-  const connect = vi.fn<WslHostConnector['connect']>((distro) => manager.ensure(distro))
+  const connect = vi.fn<WslHostConnector['connect']>((distro, options) =>
+    // As the connector does: a no-boot connect publishes no Connecting of its own.
+    manager.ensure(distro, options?.noBoot ? { requireRunning: async () => true } : {})
+  )
   const readOrcadPublicKey = vi.fn<WslHostConnector['readOrcadPublicKey']>(async () => null)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what an Add uses
   service.attach({
-    listDistros: async () => [{ name: 'Ubuntu', id: 'guid', version: 2, state: 'running' }],
+    listDistros: async () => [{ name: 'Ubuntu', id: 'guid', version: 2, state }],
     readOrcadPublicKey,
     connect,
     get: (distro) => manager.get(distro),
     disconnect: (distro) => manager.close(distro),
-    releaseHolder: async () => {}
+    releaseHolder: async () => {},
+    isSettling: () => false,
+    ...more
   } as Partial<WslHostConnector> as WslHostConnector)
   return { service, connect, readOrcadPublicKey }
 }
@@ -108,6 +127,30 @@ it('saves a failed Add, but not one the user or a quit closed', async () => {
 
   await hostService(failed).service.add({ distro: 'Ubuntu' })
   await vi.waitFor(() => expect(saved()).toBe(true))
+})
+
+it('saves an Add whose distro runs although starting it failed', async () => {
+  await hostService(failed, { state: 'stopped', startForAdd: failed }).service.add({
+    distro: 'Ubuntu',
+    startIfStopped: true
+  })
+  await vi.waitFor(async () => expect(await holdsUbuntu()).toBe(true))
+})
+
+// Only the move's own connect looks for the paired account.
+it('leaves a changed default user at app start to the paired-account try', async () => {
+  records = [RECORD]
+  const { service, connect } = hostService(async () => {
+    throw new WslHostAccountChangedError('Ubuntu', { uid: '1000', name: 'v' })
+  })
+  readRunning.mockClear()
+  await service.connectRunningHostsAtLaunch()
+  expect(connect).toHaveBeenCalledTimes(1)
+  // A counted failure first asks whether the distro still runs.
+  expect(readRunning).not.toHaveBeenCalled()
+
+  await expect(service.connect('wsl:ubuntu', { noBoot: true, background: true })).rejects.toThrow()
+  await vi.waitFor(async () => expect(await holdsUbuntu()).toBe(true))
 })
 
 it("never lets Orca's own Add start a distro that stopped after the list was read", async () => {

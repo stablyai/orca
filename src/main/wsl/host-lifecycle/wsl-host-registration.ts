@@ -147,6 +147,7 @@ async function startColdDistroForAdd(
     await connector.startForAdd(distro.name)
     return null
   } catch (error) {
+    void noteWslHostSetupError(distro.name, error, { adding: true })
     await abandonWslHostAdd(connector, distro.name)
     return { ok: false, kind: 'failed', message: errorMessage(error) }
   }
