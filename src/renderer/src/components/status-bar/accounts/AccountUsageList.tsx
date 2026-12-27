@@ -22,13 +22,13 @@ import { useResetCountdownClock, useResetExpiryClock } from '../usage/useResetCo
 import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 
-// Check, name, then "5h", bar and time. Too narrow for all side by side: the limits move under the name.
+// Check, name, then "5h", bar and time. Under 440px the longest translated times do not fit: limits go below the name.
 const LIST_COLUMNS =
-  'grid-cols-[26px_minmax(80px,1fr)_fit-content(110px)_48px_minmax(52px,max-content)] @max-[320px]:grid-cols-[26px_fit-content(110px)_minmax(12px,1fr)_minmax(48px,max-content)]'
+  'grid-cols-[26px_minmax(80px,1fr)_fit-content(110px)_48px_minmax(52px,max-content)] @max-[440px]:grid-cols-[26px_fit-content(110px)_minmax(12px,1fr)_minmax(48px,max-content)]'
 
 // The same with another bar and time for Fable.
 const FABLE_LIST_COLUMNS =
-  'grid-cols-[26px_minmax(80px,1fr)_fit-content(110px)_48px_minmax(42px,max-content)_54px_minmax(52px,max-content)] @max-[320px]:grid-cols-[26px_fit-content(110px)_minmax(12px,1fr)_minmax(38px,max-content)_minmax(12px,1fr)_minmax(48px,max-content)]'
+  'grid-cols-[26px_minmax(80px,1fr)_fit-content(110px)_48px_minmax(42px,max-content)_54px_minmax(52px,max-content)] @max-[440px]:grid-cols-[26px_fit-content(110px)_minmax(12px,1fr)_minmax(38px,max-content)_minmax(12px,1fr)_minmax(48px,max-content)]'
 
 // In the menu's own padding, so times stay in line with Used/Left and overflow stays visible.
 const LIST_SCROLLBAR_CLASS =
@@ -51,8 +51,8 @@ function UsageModelHeader(): React.JSX.Element {
       // Hidden while no account's row has limits: a reading without an account has no columns.
       className="sticky top-0 z-[2] hidden grid-cols-subgrid bg-popover pt-0.5 pr-2.5 pb-1 text-2xs text-muted-foreground group-has-[[role=menuitem]_[data-usage-limits]]/usage-list:grid"
     >
-      <span className="col-[-5/-3]">{t('statusBar.usage.allModels', 'All models')}</span>
-      <span className="col-[-3/-1] pl-1.5 @max-[320px]:pl-0">
+      <span className="col-[-5/-3] truncate">{t('statusBar.usage.allModels', 'All models')}</span>
+      <span className="col-[-3/-1] truncate pl-1.5 @max-[440px]:pl-0">
         {t('auto.components.status.bar.tooltip.a79c64f87e', 'Fable')}
       </span>
     </div>
@@ -104,7 +104,7 @@ export function AccountUsageList({
               ref={listRef}
               className={cn(
                 '@container relative max-h-[min(380px,50vh)] min-h-0 scroll-py-[26px] overflow-y-auto scrollbar-sleek scrollbar-sleek-persistent',
-                hasFable && 'scroll-pt-12',
+                hasFable && 'has-[[role=menuitem]_[data-usage-limits]]:scroll-pt-12',
                 LIST_SCROLLBAR_CLASS
               )}
             >

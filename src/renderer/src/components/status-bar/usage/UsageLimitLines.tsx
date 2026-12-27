@@ -119,8 +119,8 @@ export function UsageLimitLines({
       data-usage-limits
       className={cn(
         'grid grid-cols-subgrid text-muted-foreground',
-        summary ? 'col-span-full text-xs' : 'col-[3/-1] text-2xs @max-[320px]:col-[2/-1]',
-        inRow && '@max-[320px]:pt-0.5',
+        summary ? 'col-span-full text-xs' : 'col-[3/-1] text-2xs @max-[440px]:col-[2/-1]',
+        inRow && '@max-[440px]:pt-0.5',
         className
       )}
     >
@@ -139,7 +139,7 @@ export function UsageLimitLines({
         return (
           <Fragment key={section.label}>
             {isFable && !limits.weekly ? (
-              <span aria-hidden className="col-start-1 justify-self-end">
+              <span aria-hidden className="col-start-1 self-center justify-self-end">
                 {week}
               </span>
             ) : null}
@@ -203,7 +203,7 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
         summary && 'w-[72px] *:bg-muted-foreground',
         !summary && 'w-12',
         inRow
-          ? cn('@max-[320px]:w-full', dimmed && 'opacity-50')
+          ? cn('@max-[440px]:w-full', dimmed && 'opacity-50')
           : '@max-[240px]:col-span-full @max-[240px]:row-start-2 @max-[240px]:w-full!',
         getDisplayedUsagePercentage(usedPercent, display) > 0 && '[&>span]:min-w-1'
       )}
@@ -217,7 +217,8 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
       data-widest={widest}
       className={cn(
         'min-w-0 wrap-anywhere after:invisible after:block after:h-0 after:overflow-hidden after:whitespace-pre after:content-[attr(data-widest)]',
-        inRow ? 'justify-self-end' : 'text-right @max-[240px]:text-left'
+        'text-right',
+        inRow ? 'justify-self-end' : '@max-[240px]:text-left'
       )}
     >
       {label}
@@ -235,7 +236,7 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
           'grid grid-cols-subgrid items-center',
           place === 'line' && 'col-span-full',
           place === 'main' && 'col-span-3',
-          place === 'fable' && 'col-[-3/-1] pl-1.5 @max-[320px]:pl-0',
+          place === 'fable' && 'col-[-3/-1] pl-1.5 @max-[440px]:pl-0',
           summary ? 'min-h-5 py-0.5' : 'min-h-4',
           !summary && !inRow && '@max-[240px]:pb-[3px]',
           dimmed && !inRow && 'opacity-50'

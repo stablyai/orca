@@ -8,7 +8,7 @@ import { AccountStateMark } from '../../provider-accounts/AccountStateMark'
 
 // Check, name, then usage. Limits take the list's columns; a note keeps its own width; the rest goes below.
 const USAGE_LIST_CELLS_CLASS =
-  'col-span-full grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 has-data-usage-limits:grid-cols-subgrid [&>*:nth-child(n+3)]:pointer-events-auto @max-[320px]:[&>*:nth-child(n+2)]:col-[2/-1] @max-[320px]:[&>span:nth-child(n+3)]:justify-start @max-[240px]:gap-x-1'
+  'col-span-full grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 has-data-usage-limits:grid-cols-subgrid [&>*:nth-child(n+3)]:pointer-events-auto @max-[440px]:[&>*:nth-child(n+2)]:col-[2/-1] @max-[440px]:[&>span:nth-child(n+3)]:justify-start @max-[240px]:gap-x-1'
 
 const ADDRESS = /^(\S+)(@\S+)$/
 
@@ -116,11 +116,11 @@ export function AccountSwitchRowItem({
                 'min-w-0',
                 inSurface && 'pointer-events-auto',
                 inUsageList
-                  ? 'line-clamp-2 text-ellipsis wrap-anywhere @max-[320px]:line-clamp-none'
+                  ? 'line-clamp-2 text-ellipsis wrap-anywhere @max-[440px]:line-clamp-none'
                   : 'truncate',
                 inUsageList &&
                   ADDRESS.test(label) &&
-                  'whitespace-nowrap @max-[320px]:whitespace-normal'
+                  'whitespace-nowrap @max-[440px]:whitespace-normal'
               )}
             >
               {inUsageList ? wrappingName(label) : label}

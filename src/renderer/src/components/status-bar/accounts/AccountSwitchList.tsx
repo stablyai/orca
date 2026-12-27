@@ -52,7 +52,12 @@ export function AccountListHeading({ children }: { children: React.ReactNode }):
     <div
       className={
         inUsageList
-          ? cn('sticky z-[2] bg-popover', belowColumnNames ? 'top-[22px]' : 'top-0')
+          ? cn(
+              'sticky top-0 z-[2] bg-popover',
+              // Same condition as the column names, which are one 22px line.
+              belowColumnNames &&
+                'group-has-[[role=menuitem]_[data-usage-limits]]/usage-list:top-[22px]'
+            )
           : undefined
       }
     >
