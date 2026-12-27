@@ -1,4 +1,5 @@
 // One skill folder in a WSL distro must have one owner: Windows' receipt goes once the distro's host has its own.
+import { posix } from 'node:path'
 import { z } from 'zod'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { WslHostsSetting } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
@@ -25,8 +26,8 @@ const PERSON_ANSWER_TIMEOUT_MS = 20_000
 const handoversUnderWay = new Set<string>()
 
 const cancelReplySchema = lazyZodSchema(() => z.object({ cancelled: z.boolean() }))
-const skillFoldersSchema = lazyZodSchema(() =>
-  z.object({ skills: z.array(z.object({ directoryPath: z.string() })) })
+const skillRootsSchema = lazyZodSchema(() =>
+  z.object({ sources: z.array(z.object({ path: z.string(), sourceKind: z.string() })) })
 )
 
 export type WslHostSkillCall = (method: string, params: unknown) => Promise<unknown>
@@ -87,9 +88,15 @@ async function askHost(held: HeldSkillReceipt, call: WslHostSkillCall): Promise<
     return 'host-lacks'
   }
   // Another Linux user's home, or the same one spelled through a link: keep both and delete nothing.
-  const { skills } = skillFoldersSchema.parse(await call('skills.discover', { refresh: true }))
+  // By root, since a skill also linked from another agent's folder is listed under that one.
+  const { sources } = skillRootsSchema.parse(
+    await call('skills.discover', { refresh: true, sourceKinds: ['home'] })
+  )
   const linuxPath = parseWslUncPath(held.receipt.canonicalPath)?.linuxPath
-  return skills.some((skill) => skill.directoryPath === linuxPath) ? 'host-owns' : 'unknown'
+  const root = linuxPath ? posix.dirname(linuxPath) : null
+  return sources.some(({ path, sourceKind }) => sourceKind === 'home' && path === root)
+    ? 'host-owns'
+    : 'unknown'
 }
 
 export async function settleSkillReceipt(
@@ -236,11 +243,13 @@ export async function installHandingOverSkillReceipts<T>(
     const marked = (await readHeldSkillReceipts(stateDirectory)).filter(
       (entry) => entry.operationId === operationId
     )
-    for (const entry of marked) {
-      await settleSkillReceipt(stateDirectory, entry, callWslHost(environmentId, true)).catch(
-        (error: unknown) =>
-          console.warn('[skills] a WSL host takeover waits for the next look:', errorMessage(error))
-      )
+    try {
+      // The first failure ends it: a host that hangs would hold up the install for each skill.
+      for (const entry of marked) {
+        await settleSkillReceipt(stateDirectory, entry, callWslHost(environmentId, true))
+      }
+    } catch (error) {
+      console.warn('[skills] a WSL host takeover waits for the next look:', errorMessage(error))
     }
   }
 }
