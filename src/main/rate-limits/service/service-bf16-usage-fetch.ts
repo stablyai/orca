@@ -49,6 +49,13 @@ export function fetchBf16FromConfig(
   )
 }
 
+export function bf16ReadingAfterAbort(
+  previous: ProviderRateLimits | null,
+  configChanged: boolean
+): ProviderRateLimits | null {
+  return configChanged || previous?.status === 'fetching' ? null : previous
+}
+
 export function startBf16UsageFetch(options: {
   signal: AbortSignal
   enabled: boolean
@@ -78,8 +85,7 @@ export function startBf16UsageFetch(options: {
       publishedGen === options.getGeneration() &&
       options.getCurrent()?.status === 'fetching'
     ) {
-      // Never republish a prior credential's balance after an externally detected key change.
-      options.onBeforeFetch(publishedConfigChanged ? null : options.previous)
+      options.onBeforeFetch(bf16ReadingAfterAbort(options.previous, publishedConfigChanged))
     }
   }
   // Disabled at cycle start: preserve an explicit manual reading rather than overwriting it.

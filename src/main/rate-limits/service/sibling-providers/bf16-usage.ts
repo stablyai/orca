@@ -1,6 +1,7 @@
 import { errorMessage } from '#shared/errors/error-message'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
+  bf16ReadingAfterAbort,
   fetchBf16FromConfig,
   hashBf16Config,
   resolveBf16CycleState,
@@ -116,7 +117,7 @@ export class Bf16Usage {
       ) {
         this.host.updateState({
           ...this.host.currentState(),
-          bf16: configChanged ? null : previous
+          bf16: bf16ReadingAfterAbort(previous, configChanged)
         })
       }
       return

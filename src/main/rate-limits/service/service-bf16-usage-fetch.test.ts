@@ -87,47 +87,54 @@ describe('startBf16UsageFetch', () => {
     expect(current).toBeNull()
   })
 
-  it('clears fetching state when a standalone Bf16Usage.runCycle refresh is cancelled', async () => {
-    let releaseFetch!: () => void
-    const fetchStarted = new Promise<void>((resolve) => {
+  it.each(['standalone', 'full'])(
+    'clears the pending same-key save when a %s refresh is cancelled',
+    async (cycle) => {
+      const controller = new AbortController()
       vi.spyOn(httpClient, 'getMainHttpClient').mockReturnValue({
-        fetch: vi.fn(
-          () =>
-            new Promise<Response>((_res, rej) => {
-              resolve()
-              releaseFetch = () => rej(new DOMException('aborted', 'AbortError'))
-            })
-        ),
+        fetch: vi
+          .fn<typeof fetch>()
+          .mockResolvedValueOnce(
+            Response.json({ object: 'account', balance: { available_usd: 42 } })
+          )
+          .mockImplementationOnce(async () => {
+            controller.abort()
+            throw new DOMException('aborted', 'AbortError')
+          }),
         proxySession: () => null
       })
-    })
 
-    const gate = new ProviderUsageGate()
-    let state: InternalRateLimitState = createEmptyRateLimitState()
-    const bf16Usage = new Bf16Usage({
-      applyStalePolicy: (fresh) => fresh,
-      currentState: () => state,
-      isProviderUsageEnabled: (provider) => gate.isEnabled(provider),
-      providerUsageAbortSignal: (provider) => gate.signal(provider),
-      providerUsageGate: gate,
-      trackActiveFailureStreak: () => {},
-      updateState: (next) => {
-        state = next
-      },
-      withFetchingStatus: (prev, provider) => withFetchingStatus(prev, provider)
-    })
-    bf16Usage.configResolver = async () => ({ apiKey: 'bf16-key-a', source: 'saved' })
+      const gate = new ProviderUsageGate()
+      let state: InternalRateLimitState = createEmptyRateLimitState()
+      const bf16Usage = new Bf16Usage({
+        applyStalePolicy: (fresh) => fresh,
+        currentState: () => state,
+        isProviderUsageEnabled: (provider) => gate.isEnabled(provider),
+        providerUsageAbortSignal: (provider) => gate.signal(provider),
+        providerUsageGate: gate,
+        trackActiveFailureStreak: () => {},
+        updateState: (next) => {
+          state = next
+        },
+        withFetchingStatus: (prev, provider) => withFetchingStatus(prev, provider)
+      })
+      bf16Usage.configResolver = async () => ({ apiKey: 'bf16-key-a', source: 'saved' })
 
-    const controller = new AbortController()
-    const runPromise = bf16Usage.runCycle(controller.signal, { force: true })
+      await bf16Usage.runCycle(controller.signal)
+      expect(state.bf16?.status).toBe('ok')
+      bf16Usage.invalidateCredentialState()
+      expect(state.bf16?.status).toBe('fetching')
 
-    await fetchStarted
-    expect(state.bf16).toMatchObject({ provider: 'bf16', status: 'fetching' })
+      if (cycle === 'standalone') {
+        await bf16Usage.runCycle(controller.signal, { force: true })
+      } else {
+        const task = bf16Usage.startFullCycle(controller.signal)
+        await task.promise
+        task.restoreIfAborted()
+      }
 
-    controller.abort()
-    releaseFetch()
-    await runPromise
-
-    expect(state.bf16).toBeNull()
-  })
+      expect(controller.signal.aborted).toBe(true)
+      expect(state.bf16).toBeNull()
+    }
+  )
 })
