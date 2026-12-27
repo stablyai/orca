@@ -762,10 +762,13 @@ it('avoids kept-tool timing double-counting and separates MCP capture budget fro
 
   // Control: 1 byte over the base capture cap still rejects capture admission.
   const overCapRequests: string[] = []
+  const overCapId = { provider: 'orca' as const, clientMessageId: 'codex-helper:mcp-over-cap' }
+  const overCapBaseBytes =
+    Buffer.byteLength(JSON.stringify({ identity: overCapId, body: mcpBody }), 'utf8') + 512
   appendCodexTranslatedItem(
     mcpSink,
     { threadId: 'child-mcp-over', method: 'item/completed', helperSnapshot: 'recover', params: {} },
-    { provider: 'orca', clientMessageId: 'codex-helper:mcp-over-cap' },
+    overCapId,
     { ...mcpBody },
     helperAttr,
     'turn-mcp',
@@ -779,7 +782,7 @@ it('avoids kept-tool timing double-counting and separates MCP capture budget fro
       mcpAppResourceUri: 'ui://demo/chart-over-cap'
     },
     {
-      mcpApps: makeCapture(overCapRequests, captureCapBytes - baseBytes + 1),
+      mcpApps: makeCapture(overCapRequests, captureCapBytes - overCapBaseBytes + 1),
       attributionFor: () => ({ turnScope: { kind: 'thread' } })
     }
   )
