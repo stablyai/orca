@@ -6,7 +6,10 @@ import type { AutomationListItem } from '../../shared/automations/ownership/auto
 import type { AutomationOwnerPrecondition } from '../../shared/automations/ownership/automation-owner-precondition'
 import { getAutomationLegacyRepoId } from '../../shared/automations/history/automation-run-identity'
 import { formatAutomationPrecheckTimeout } from '../../shared/automations/launch/automation-precheck'
-import { formatAutomationSchedule } from '../../shared/automations/scheduling/automation-schedules'
+import {
+  formatAutomationSchedule,
+  getAutomationScheduleMinuteInterval
+} from '../../shared/automations/scheduling/automation-schedules'
 import { hasAutomationSchedule } from '../../shared/automation-event-triggers'
 import {
   describeAutomationEventTrigger,
@@ -81,6 +84,15 @@ function formatBotAgent(target: NonNullable<Automation['bot']>): string {
   return `agent: ${[setup.agent, ...choices].join(' · ')} (own)`
 }
 
+// Why: English only, so the words live here; desktop and mobile still show this cron as written (#86974).
+function formatSchedule(rrule: string): string {
+  const minutes = getAutomationScheduleMinuteInterval(rrule)
+  if (minutes === null) {
+    return formatAutomationSchedule(rrule)
+  }
+  return minutes === 1 ? 'Every minute' : `Every ${minutes} minutes`
+}
+
 // An event-only automation keeps a schedule no Orca reaches; show what starts it instead.
 function formatWhen(automation: Automation): string {
   const events = (automation.on ?? []).map(describeAutomationEventTrigger)
@@ -90,7 +102,7 @@ function formatWhen(automation: Automation): string {
   if (!hasAutomationSchedule(automation)) {
     return events.length > 0 ? `runs on events: ${events.join('; ')}` : 'never runs'
   }
-  const schedule = `${formatAutomationSchedule(automation.rrule)}  next: ${new Date(automation.nextRunAt).toISOString()}`
+  const schedule = `${formatSchedule(automation.rrule)}  next: ${new Date(automation.nextRunAt).toISOString()}`
   return events.length > 0 ? `${schedule}  also on ${events.length} event(s)` : schedule
 }
 
@@ -184,7 +196,7 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
       : []),
     ...(automation.once ? [`once: ${formatOnce(automation)}`] : []),
     ...(hasAutomationSchedule(automation)
-      ? [`schedule: ${formatAutomationSchedule(automation.rrule)}`, `rrule: ${automation.rrule}`]
+      ? [`schedule: ${formatSchedule(automation.rrule)}`, `rrule: ${automation.rrule}`]
       : [`schedule: none${automation.on?.length ? ' (runs on events)' : ''}`]),
     // The --on value to keep it, then what it means.
     ...(automation.on ?? []).map(

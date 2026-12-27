@@ -11,6 +11,8 @@ export type AutomationCronScheduleClassification =
   | { kind: 'daily'; hour: number; minute: number; label: string }
   | { kind: 'weekdays'; hour: number; minute: number; label: string }
   | { kind: 'weekly'; hour: number; minute: number; dayOfWeek: number; label: string }
+  // Why: desktop and mobile have no wording for this yet, so its label and descriptor stay the cron (#86974).
+  | { kind: 'everyMinutes'; minutes: number; expression: string; label: string }
   | { kind: 'custom'; expression: string; label: string }
   | { kind: 'invalid'; label: string }
 
@@ -78,6 +80,20 @@ function setContainsRange(values: Set<number>, min: number, max: number): boolea
   return true
 }
 
+// Why: only a divisor of 60 keeps an even gap across the hour; */7 runs at :56 and again at :00.
+function getEvenMinuteStep(minutes: Set<number>): number | null {
+  const step = 60 / minutes.size
+  if (minutes.size < 2 || !Number.isInteger(step)) {
+    return null
+  }
+  for (const minute of minutes) {
+    if (minute % step !== 0) {
+      return null
+    }
+  }
+  return step
+}
+
 function formatParsedRruleSchedule(
   schedule: NonNullable<ReturnType<typeof tryParseAutomationRrule>>
 ): string {
@@ -140,7 +156,26 @@ function classifyParsedCronSchedule(
     }
   }
   const expression = escapeTerminalControlCharacters(source, true)
+  const minutes = getEvenMinuteStep(rule.minutes)
+  if (minutes !== null && setContainsRange(rule.hours, 0, 23) && unrestrictedMonth && everyDay) {
+    return { kind: 'everyMinutes', minutes, expression, label: expression }
+  }
   return { kind: 'custom', expression, label: expression }
+}
+
+/** Minutes between runs of a cron that fires every N minutes all day, every day; null for any other schedule. */
+export function getAutomationScheduleMinuteInterval(scheduleExpression: string): number | null {
+  try {
+    const trimmed = scheduleExpression.trim()
+    const schedule = parseSchedule(trimmed)
+    if (schedule.kind !== 'cron') {
+      return null
+    }
+    const classification = classifyParsedCronSchedule(schedule, trimmed)
+    return classification.kind === 'everyMinutes' ? classification.minutes : null
+  } catch {
+    return null
+  }
 }
 
 export function formatAutomationSchedule(scheduleExpression: string): string {
@@ -163,6 +198,9 @@ export function formatAutomationSchedule(scheduleExpression: string): string {
 function toScheduleDescriptor(
   classification: AutomationCronScheduleClassification
 ): AutomationScheduleDescriptor {
+  if (classification.kind === 'everyMinutes') {
+    return { kind: 'custom', expression: classification.expression }
+  }
   const { label: _label, ...descriptor } = classification
   return descriptor
 }
