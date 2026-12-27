@@ -37,18 +37,20 @@ export function takeTerminalOnward(
   paneKey: string,
   row: AgentStatusIpcPayload | null,
   adapter: { provider: AutomaticSwitchProvider; terminal?: unknown } | undefined,
-  limit?: AutomaticSwitchTerminalLimit | null
+  limit?: AutomaticSwitchTerminalLimit | null,
+  matched?: { key: string; pending: PendingTerminalOnward }
 ) {
   // Authority transfer removes the working row before the replacement row arrives.
   if (!row || !map.size) {
     return null
   }
-  const key = paneIdentityKey(paneKey)
-  const pending = map.get(key)
-  if (!pending || claudeOnward.isPendingClaudeResume(pending, row)) {
+  const key = matched?.key ?? paneIdentityKey(paneKey)
+  const pending = matched?.pending ?? map.get(key)
+  if (!pending || (!matched && claudeOnward.isPendingClaudeResume(pending, row))) {
     return null
   }
   if (
+    !matched &&
     pending.provider === 'claude' &&
     pending.opening &&
     !claudeOnward.matchesClaudeOpening(pending, row)

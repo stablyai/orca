@@ -1,14 +1,9 @@
 import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
-import {
-  agentPaneWorkspace,
-  type AgentPaneChange
-} from '../../../agent-hooks/observations/agent-transition-detector'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import type { TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { classifyClaudeTerminalAuthFailure } from '../../../claude/structured/journal/claude-auth-error-classification'
-import type { PendingTerminalOnward } from './terminal-outcome-tracking'
+import type { PendingDeliveries, PendingTerminalOnward } from './terminal-outcome-tracking'
 
 const isLiveClaude = (r: AgentStatusIpcPayload | null): r is AgentStatusIpcPayload =>
   r?.agentType === 'claude' &&
@@ -17,20 +12,15 @@ const isLiveClaude = (r: AgentStatusIpcPayload | null): r is AgentStatusIpcPaylo
   !r.isReplay &&
   !r.restoredUnconfirmed
 
-export function liveClaudeOpening(row: AgentStatusIpcPayload | null) {
-  if (
+export function liveClaudeOpening(
+  row: AgentStatusIpcPayload
+): row is AgentStatusIpcPayload & { turnStartedAt: number } {
+  return (
     isLiveClaude(row) &&
     row.observation?.origin === 'hook' &&
     row.mainAgent?.state === 'working' &&
     row.turnStartedAt !== undefined
-  ) {
-    return {
-      turnStartedAt: row.turnStartedAt,
-      launchToken: row.launchToken,
-      sessionId: row.providerSession?.id
-    }
-  }
-  return undefined
+  )
 }
 
 export function isPendingClaudeResume(pending: PendingTerminalOnward, row: AgentStatusIpcPayload) {
@@ -79,27 +69,26 @@ export function takeClaudeTerminalOnward(
       : null
 }
 
-// A token-only stop after a foreign stop has no semantic row mutation.
 export function pendingClaudeStop(
-  pending: ReadonlyMap<string, PendingTerminalOnward>,
-  event: EnrichedAgentHookEventPayload,
+  map: PendingDeliveries,
+  paneKey: string,
+  row: AgentStatusIpcPayload | null | undefined,
   deps: Pick<TerminalUsageLimitDeps, 'phaseOf'>
-): AgentPaneChange | undefined {
+) {
   if (
-    !pending.size ||
-    event.payload.agentType !== 'claude' ||
-    !event.launchToken ||
-    (event.hookEventName !== 'Stop' && event.hookEventName !== 'StopFailure')
+    !row ||
+    !isLiveClaude(row) ||
+    !row.launchToken ||
+    row.observation?.origin !== 'hook' ||
+    row.observation.kind !== 'transition' ||
+    row.turnEndedAt === undefined
   ) {
     return
   }
-  const { paneKey, launchToken } = event
-  if (
-    pending.get(paneIdentityKey(paneKey))?.opening?.launchToken !== launchToken ||
-    deps.phaseOf(paneKey) !== 'done'
-  ) {
-    return
+  const key = paneIdentityKey(paneKey)
+  const pending = map.getClaude(key)
+  if (pending?.opening && matchesClaudeOpening(pending, row) && deps.phaseOf(paneKey) === 'done') {
+    return { key, pending }
   }
-  const workspace = agentPaneWorkspace(event.worktreeId ?? '', event.connectionId)
-  return { kind: 'observed', phase: 'done', paneKey, workspace, at: event.receivedAt }
+  return undefined
 }
