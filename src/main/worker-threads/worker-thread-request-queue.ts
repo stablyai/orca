@@ -136,6 +136,11 @@ export class WorkerThreadRequestQueue<
     return this.host.isRetiring
   }
 
+  /** True when a request is currently running or queued on this worker. */
+  get isBusy(): boolean {
+    return this.active !== null || this.queue.length > 0
+  }
+
   private pump(): void {
     if (this.disposed || this.active || this.queue.length === 0) {
       return

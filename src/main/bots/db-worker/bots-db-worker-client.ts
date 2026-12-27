@@ -13,12 +13,19 @@ import type {
 import { BOT_ITEM_ERROR_CODES, type BotItemErrorCode } from '../../../shared/bots/items/bot-items'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { BotItemError } from '../items/bot-item-error'
-import { BOT_ITEMS_OPS, type BotItemsCallWrap, type BotItemsRemote } from '../items/bot-items-ops'
+import {
+  BOT_ITEMS_OPS,
+  isBotItemsReadOnlyOp,
+  type BotItemsCallWrap,
+  type BotItemsRemote
+} from '../items/bot-items-ops'
+import type { PendingWaitingAsk } from '../items/bot-item-waiting-ask-keep'
 import { BOT_WORK_OPS, type BotWorkRemote } from '../work/bot-work-ops'
-import type {
-  BotsDbStoreName,
-  BotsDbWorkerRequest,
-  BotsDbWorkerResponse
+import {
+  BOTS_DB_KEEP_WAITING_ASKS_OP,
+  type BotsDbStoreName,
+  type BotsDbWorkerRequest,
+  type BotsDbWorkerResponse
 } from './bots-db-worker-protocol'
 
 const WORKER_ENTRY_FILENAME = 'bots-db-worker-entry.js'
@@ -34,6 +41,36 @@ function spawnBotsDbWorker(): WorkerRequestTransport {
   )
 }
 
+function spawnBotsDbReadOnlyWorker(): WorkerRequestTransport {
+  return spawnWorkerThread(
+    resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), WORKER_ENTRY_FILENAME),
+    { name: 'orca-bots-db', workerData: { readOnly: true } }
+  )
+}
+
+function createBotsDbQueue(
+  factory: WorkerThreadFactory
+): WorkerThreadRequestQueue<BotsDbWorkerRequest, BotsDbWorkerResponse> {
+  return new WorkerThreadRequestQueue({
+    name: 'orca-bots-db',
+    factory,
+    idleTeardownMs: IDLE_TEARDOWN_MS,
+    maxConsecutiveDeaths: 2,
+    queueCap: {
+      maxQueuedCalls: MAX_QUEUED_CALLS,
+      describeFull: (request) => `too many waiting calls, ${request.store}.${request.op} refused`
+    },
+    // A timed-out transaction can still be inside SQLite; never start a second worker beside it.
+    awaitRetirement: true,
+    // Plain here: call() gives items' failures their retry advice, and no other store's.
+    createUnavailableError: (message) => new Error(message),
+    describeTimeout: (ms) => `the bots DB worker timed out after ${ms}ms`,
+    describeExit: (code) => `the bots DB worker exited with code ${code}`,
+    describeCrashLoop: (lastError) => `the bots DB worker crashed repeatedly: ${lastError}`,
+    onUnavailable: (error) => console.warn('[bots] bots DB worker unavailable:', error)
+  })
+}
+
 function unavailable(message: string): BotItemError {
   return new BotItemError(
     'items_unavailable',
@@ -47,32 +84,25 @@ function isItemErrorCode(code: string | undefined): code is BotItemErrorCode {
 
 export class BotsDbWorkerClient {
   private readonly queue: WorkerThreadRequestQueue<BotsDbWorkerRequest, BotsDbWorkerResponse>
+  private readonly readQueue: WorkerThreadRequestQueue<
+    BotsDbWorkerRequest,
+    BotsDbWorkerResponse
+  > | null
+  private readonly writerOpenedPaths = new Set<string>()
+  private readonly writerOnlyPaths = new Set<string>()
   private readSlackIntentsEnabled?: () => boolean
 
   constructor(
     factory: WorkerThreadFactory = spawnBotsDbWorker,
     private readonly timeoutMs = OPERATION_TIMEOUT_MS,
-    readSlackIntentsEnabled?: () => boolean
+    readSlackIntentsEnabled?: () => boolean,
+    readFactory: WorkerThreadFactory | null | undefined = factory === spawnBotsDbWorker
+      ? spawnBotsDbReadOnlyWorker
+      : null
   ) {
     this.readSlackIntentsEnabled = readSlackIntentsEnabled
-    this.queue = new WorkerThreadRequestQueue({
-      name: 'orca-bots-db',
-      factory,
-      idleTeardownMs: IDLE_TEARDOWN_MS,
-      maxConsecutiveDeaths: 2,
-      queueCap: {
-        maxQueuedCalls: MAX_QUEUED_CALLS,
-        describeFull: (request) => `too many waiting calls, ${request.store}.${request.op} refused`
-      },
-      // A timed-out transaction can still be inside SQLite; never start a second worker beside it.
-      awaitRetirement: true,
-      // Plain here: call() gives items' failures their retry advice, and no other store's.
-      createUnavailableError: (message) => new Error(message),
-      describeTimeout: (ms) => `the bots DB worker timed out after ${ms}ms`,
-      describeExit: (code) => `the bots DB worker exited with code ${code}`,
-      describeCrashLoop: (lastError) => `the bots DB worker crashed repeatedly: ${lastError}`,
-      onUnavailable: (error) => console.warn('[bots] bots DB worker unavailable:', error)
-    })
+    this.queue = createBotsDbQueue(factory)
+    this.readQueue = readFactory ? createBotsDbQueue(readFactory) : null
   }
 
   /** Binds the live host toggle reader carried on every items request (survives worker restarts). */
@@ -81,22 +111,57 @@ export class BotsDbWorkerClient {
   }
 
   /** One store call in the worker; a store's refusal comes back as the same error. */
-  async call(store: BotsDbStoreName, path: string, op: string, args: unknown[]): Promise<unknown> {
+  async call(
+    store: BotsDbStoreName,
+    path: string,
+    op: string,
+    args: unknown[],
+    signal?: AbortSignal
+  ): Promise<unknown> {
     const slackIntentsEnabled = store === 'items' ? this.readSlackIntentsEnabled?.() : undefined
-    let response: BotsDbWorkerResponse
+    const buildRequest = (id: number): BotsDbWorkerRequest => ({
+      id,
+      store,
+      path,
+      op,
+      args,
+      ...(typeof slackIntentsEnabled === 'boolean' ? { slackIntentsEnabled } : {})
+    })
+    const useReadQueue =
+      this.readQueue !== null &&
+      store === 'items' &&
+      path !== ':memory:' &&
+      !this.writerOnlyPaths.has(path) &&
+      isBotItemsReadOnlyOp(op)
+    let response: BotsDbWorkerResponse | undefined
     try {
-      response = await this.queue.dispatch(
-        (id) => ({
-          id,
-          store,
-          path,
-          op,
-          args,
-          ...(typeof slackIntentsEnabled === 'boolean' ? { slackIntentsEnabled } : {})
-        }),
-        this.timeoutMs
-      )
+      if (useReadQueue) {
+        const writerHadOpened = this.writerOpenedPaths.has(path)
+        const readResponse = await this.readQueue.dispatch(
+          buildRequest,
+          this.timeoutMs,
+          signal,
+          undefined,
+          true
+        )
+        if (!readResponse.ok && readResponse.fallbackToWriter) {
+          if (writerHadOpened) {
+            this.writerOnlyPaths.add(path)
+          }
+        } else {
+          response = readResponse
+        }
+      }
+      if (!response) {
+        response = await this.queue.dispatch(buildRequest, this.timeoutMs, signal, undefined, true)
+        if (response.ok && store === 'items' && path !== ':memory:') {
+          this.writerOpenedPaths.add(path)
+        }
+      }
     } catch (error) {
+      if (signal?.aborted) {
+        throw error
+      }
       const message = errorMessage(error)
       if (store !== 'items') {
         // Items' retry advice names an items write; any other store's failure says only what failed.
@@ -105,12 +170,36 @@ export class BotsDbWorkerClient {
       throw error instanceof BotItemError ? error : unavailable(message)
     }
     if (response.ok) {
+      if (response.pendingWaitingAsks?.length && !this.queue.isBusy) {
+        this.scheduleKeepWaitingAsks(path, response.pendingWaitingAsks)
+      }
       return response.value
+    }
+    if (response.fallbackToWriter) {
+      throw unavailable('items read fallback exhausted')
     }
     if (store === 'items' && isItemErrorCode(response.code)) {
       throw new BotItemError(response.code, response.error, response.data)
     }
     throw new Error(response.error)
+  }
+
+  private scheduleKeepWaitingAsks(path: string, pending: readonly PendingWaitingAsk[]): void {
+    if (this.queue.isBusy || pending.length === 0) {
+      return
+    }
+    void this.queue
+      .dispatch(
+        (id) => ({
+          id,
+          store: 'items',
+          path,
+          op: BOTS_DB_KEEP_WAITING_ASKS_OP,
+          args: [pending]
+        }),
+        this.timeoutMs
+      )
+      .catch(() => {})
   }
 
   /** The items store in `path`, every call answered by the worker. */
@@ -135,6 +224,7 @@ export class BotsDbWorkerClient {
   }
 
   dispose(): void {
+    this.readQueue?.dispose()
     this.queue.dispose()
   }
 }

@@ -71,6 +71,79 @@ export const BOT_ITEMS_OPS = [
 
 export type BotItemsOp = (typeof BOT_ITEMS_OPS)[number]
 
+/** Exhaustive read/write classification so every new BotItemsOp decides WAL reader routing at typecheck time. */
+const BOT_ITEMS_OP_READ_ONLY: Record<BotItemsOp, boolean> = {
+  get: true,
+  getStatus: true,
+  byNumber: true,
+  newestNumber: true,
+  links: true,
+  events: true,
+  eventsBefore: true,
+  linksTo: true,
+  itemsLinking: true,
+  activeCleanupHolds: true,
+  reportFact: true,
+  itemSlackOrigin: true,
+  madeActsFor: true,
+  slackIntentsDirty: true,
+  slackIntentsDirtyPage: true,
+  slackIntentsOpen: true,
+  slackIntentsForItem: true,
+  ackSlackIntent: false,
+  retireSlackIntents: false,
+  reconcileSlackIntents: false,
+  linkedDispatchRefs: true,
+  workingDispatchItemUids: true,
+  list: true,
+  chatsHoldingItems: true,
+  openInChats: true,
+  needsYou: true,
+  markFacts: true,
+  ownerStatusTargets: true,
+  viewRows: true,
+  showRows: true,
+  ownerShowRows: true,
+  closes: true,
+  add: false,
+  set: false,
+  comment: false,
+  close: false,
+  link: false,
+  reassign: false,
+  linkStartedWorker: false,
+  usageLimitWait: false,
+  waitEnded: false,
+  nextWaitingCheckBackAt: true,
+  waitingCheckBacks: false,
+  usageLimitWaitUids: true,
+  orcaComment: false,
+  ownerComment: false,
+  ownerCommentByRequest: true,
+  ownerStatus: false,
+  ownerSnooze: false,
+  latestEventId: true,
+  owedMail: true,
+  owedCommentAttachmentUploads: true,
+  commentAttachmentUploads: true,
+  markMailSent: false,
+  prWatchByPr: true,
+  prWatchArm: false,
+  prWatchUpdate: false,
+  prWatchMarkTerminal: false,
+  prWatchSync: false,
+  prWatchForgetBot: false,
+  forgetBot: false
+}
+
+export const BOT_ITEMS_READ_ONLY_OPS: ReadonlySet<BotItemsOp> = new Set(
+  BOT_ITEMS_OPS.filter((op) => BOT_ITEMS_OP_READ_ONLY[op])
+)
+
+export function isBotItemsReadOnlyOp(op: string): op is BotItemsOp {
+  return isBotItemsOp(op) && BOT_ITEMS_READ_ONLY_OPS.has(op)
+}
+
 /** The store as the main side reaches it: every call answered by the worker. */
 export type BotItemsRemote = {
   [K in BotItemsOp]: BotItemsStore[K] extends (...args: infer A) => infer R

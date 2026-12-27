@@ -10,24 +10,63 @@ import {
 import { parseBotItemMailOwner, parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { listenForQuestionEdges } from '../../runtime/orchestration/db/messages/question-edges'
+import {
+  orchestrationReader,
+  type OrchestrationReaderClient
+} from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { OWNER_DETAIL_DEADLINE_MS } from './bot-items-link-join-deadline'
 
 const CHAT = 'orca_session_id:'
 
-/** `recent`: the item's newest events, oldest first. */
-export function botItemCommentMail(
-  recent: readonly BotItemEvent[],
-  db: OrchestrationDb | null
+function commentMailFromRow(
+  eventId: string,
+  row: { to_handle: string; read: number } | null | undefined
 ): BotItemCommentMail | undefined {
-  const comment = botItemUnansweredComment(recent)
-  const eventId = comment?.id
-  const mail = eventId
-    ? db?.inbox.getMessageById(`${BOT_ITEM_MAIL_ID_PREFIX}${eventId}`)
-    : undefined
-  if (!comment || !eventId || !mail?.to_handle.startsWith(CHAT)) {
+  if (!row?.to_handle.startsWith(CHAT)) {
     return undefined
   }
-  const sessionId = mail.to_handle.slice(CHAT.length)
-  return { eventId, sessionId, ...(mail.read ? { read: true as const } : {}) }
+  const sessionId = row.to_handle.slice(CHAT.length)
+  return { eventId, sessionId, ...(row.read ? { read: true as const } : {}) }
+}
+
+/** `recent`: the item's newest events, oldest first. Runs off-thread and fails open past `deadlineMs`. */
+export async function readBotItemCommentMail(
+  recent: readonly BotItemEvent[],
+  db: OrchestrationDb | null,
+  deadlineMs = OWNER_DETAIL_DEADLINE_MS,
+  reader: Pick<OrchestrationReaderClient, 'read'> = orchestrationReader()
+): Promise<BotItemCommentMail | undefined> {
+  const comment = botItemUnansweredComment(recent)
+  const eventId = comment?.id
+  if (!comment || !eventId || !db || deadlineMs <= 0) {
+    return undefined
+  }
+  const messageId = `${BOT_ITEM_MAIL_ID_PREFIX}${eventId}`
+  const abort = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const lookup = reader.read(db, 'botItemCommentMail', { messageId }, abort.signal)
+    const settled = await new Promise<
+      { ok: true; row: { to_handle: string; read: number } | null } | { ok: false }
+    >((resolve) => {
+      timer = setTimeout(() => {
+        abort.abort()
+        resolve({ ok: false })
+      }, deadlineMs)
+      timer.unref?.()
+      lookup.then(
+        (row) => resolve({ ok: true, row }),
+        () => resolve({ ok: false })
+      )
+    })
+    return settled.ok ? commentMailFromRow(eventId, settled.row) : undefined
+  } catch {
+    return undefined
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+    }
+  }
 }
 
 /** Tells the items' open views when a chat got their mail, and when it took it in. */

@@ -20,7 +20,7 @@ import {
 import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
-import { openQuestionsOf, waitingAskOf } from './bot-item-waiting-ask-keep'
+import { hasKeptWaitingAsks, openQuestionsOf, waitingAskOf } from './bot-item-waiting-ask-keep'
 import type { BotItemTransactions } from './bot-item-transactions'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import {
@@ -56,7 +56,11 @@ export class BotItemsReads {
     private readonly readOnly: boolean,
     private readonly canMutateSchema: boolean,
     private readonly tables: BotItemsTables,
-    private readonly transactions: Pick<BotItemTransactions, 'waitingAsk'>
+    private readonly transactions: Pick<
+      BotItemTransactions,
+      'waitingAsk' | 'recordPendingWaitingAsks'
+    >,
+    private readonly schemaReadOnly = readOnly
   ) {}
 
   /** Links of a kind to any of these refs, across items. */
@@ -78,7 +82,7 @@ export class BotItemsReads {
 
   /** Earliest timestamp when any eligible unchecked Waiting item will be due, or null. */
   nextWaitingCheckBackAt = (activeBotIds: readonly string[], skipUids: readonly string[] = []) =>
-    readNextWaitingCheckBackAt(this.db, this.readOnly, activeBotIds, skipUids)
+    readNextWaitingCheckBackAt(this.db, this.schemaReadOnly, activeBotIds, skipUids)
 
   /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */
   itemsLinking(kind: BotItemLinkKind, refs: readonly string[], limit?: number): string[] {
@@ -350,8 +354,8 @@ export class BotItemsReads {
     try {
       const rows = this.viewRows([uid])
       const item = rows.items.find(({ status }) => isOpenBotItemStatus(status))
-      // Inside a read, so a waiting ask worked out here is used, not kept.
-      const id = item ? waitingAskOf(this.db, uid, true, []) : null
+      // Inside a read, so a waiting ask worked out here is used, not kept directly.
+      const id = item ? waitingAskOf(this.db, uid, hasKeptWaitingAsks(this.db), [], false) : null
       const openAsk =
         id === null || id === item?.questionEvent
           ? null
@@ -370,6 +374,7 @@ export class BotItemsReads {
       this.readOnly,
       this.tables,
       (...args) => this.viewRows(...args),
-      query
+      query,
+      (entries) => this.transactions.recordPendingWaitingAsks(entries)
     )
 }

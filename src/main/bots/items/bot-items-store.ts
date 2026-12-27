@@ -7,7 +7,11 @@ import {
   type BotPrWatchSyncScope
 } from '../automations/bot-pr-watch-tables'
 import type { BotPrWatchPatch } from '../automations/bot-pr-watch-triggers'
-import { hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
+import {
+  hasKeptWaitingAsks,
+  keepWaitingAsksQuietly,
+  type PendingWaitingAsk
+} from './bot-item-waiting-ask-keep'
 import { BotItemsReads, type BotItemListQuery } from './bot-items-reads'
 import { BotItemMailOutbox } from './bot-item-mail-outbox'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
@@ -17,7 +21,7 @@ import { BotItemSlackIntentQueue } from './bot-item-slack-intent-queue'
 import { BotItemSteps } from './bot-item-steps'
 import { BotItemTransactions } from './bot-item-transactions'
 import { BotItemsEdits } from './bot-items-edits'
-import { openBotItemsFile } from './bot-items-file'
+import { openBotItemsFile, openBotItemsFileReadOnly } from './bot-items-file'
 import { BotItemsOwner } from './bot-items-owner'
 import { siblingChatOfAsk } from './bot-item-chat-questions'
 import type { BotItemRecord } from './bot-items-schema'
@@ -43,25 +47,36 @@ export class BotItemsStore {
 
   constructor(
     private readonly db: SyncDatabase,
-    /** A newer Orca changed this file in a way this one can't follow: reads only. */
+    /** A newer Orca changed this file in a way this one can't follow, or a WAL reader handle: reads only. */
     readonly readOnly: boolean,
     private readonly canMutateSchema = !readOnly,
-    slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+    slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED,
+    schemaReadOnly = readOnly
   ) {
     const tables = new BotItemsTables(db, canMutateSchema)
-    const transactions = new BotItemTransactions(db, readOnly, (actionId) =>
-      this.slackIntents.planForAction(actionId)
+    const transactions = new BotItemTransactions(
+      db,
+      readOnly,
+      (actionId) => this.slackIntents.planForAction(actionId),
+      schemaReadOnly
     )
     const steps = new BotItemSteps(db, tables, transactions)
     this.tables = tables
     this.transactions = transactions
-    this.reads = new BotItemsReads(db, readOnly, canMutateSchema, tables, transactions)
+    this.reads = new BotItemsReads(
+      db,
+      readOnly,
+      canMutateSchema,
+      tables,
+      transactions,
+      schemaReadOnly
+    )
     this.edits = new BotItemsEdits(db, tables, transactions, steps)
     this.writes = new BotItemsWrites(db, tables, transactions, steps)
     this.orcaWrites = new BotItemOrcaWrites(db, readOnly, tables, this.reads, transactions, steps)
     this.ownerWrites = new BotItemsOwner(db, tables, transactions, steps)
     this.mail = new BotItemMailOutbox(db, canMutateSchema, tables, transactions)
-    this.needsYouCounts = new BotItemNeedsYouCounts(db)
+    this.needsYouCounts = new BotItemNeedsYouCounts(db, readOnly)
     this.prWatches = new BotPrWatchTables(db, readOnly, (write) => transactions.run(write))
     this.slackIntents = new BotItemSlackIntentQueue(db, readOnly, slackIntentsEnabled, transactions)
   }
@@ -72,8 +87,31 @@ export class BotItemsStore {
       db,
       access === 'read-only',
       access === 'current',
-      options?.slackIntentsEnabled
+      options?.slackIntentsEnabled,
+      access === 'read-only'
     )
+  }
+
+  /** Opens a read-only WAL handle on an already-migrated file; null tells the caller to use the writer. */
+  static openReadOnly(
+    path: string,
+    options?: { slackIntentsEnabled?: boolean }
+  ): BotItemsStore | null {
+    const opened = openBotItemsFileReadOnly(path)
+    if (opened.fallbackToWriter) {
+      return null
+    }
+    return new BotItemsStore(opened.db, true, false, options?.slackIntentsEnabled, false)
+  }
+
+  takePendingWaitingAsks(): PendingWaitingAsk[] {
+    return this.transactions.takePendingWaitingAsks()
+  }
+
+  keepWaitingAsks(entries: readonly PendingWaitingAsk[]): void {
+    if (!this.readOnly && entries.length > 0 && hasKeptWaitingAsks(this.db)) {
+      keepWaitingAsksQuietly(this.db, entries)
+    }
   }
 
   dispose(): void {

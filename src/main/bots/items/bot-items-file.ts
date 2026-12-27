@@ -3,7 +3,7 @@ import SyncDatabase from '../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
 import { ensureKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { OWED_ATTACHMENT_COMMENTS } from './bot-item-mail-outbox'
-import { migrateBotItems } from './bot-items-schema'
+import { BOT_ITEMS_MIGRATIONS, migrateBotItems } from './bot-items-schema'
 
 /** The file lives in the profile folder, which exists before any runtime reads it. */
 export function openBotItemsFile(path: string): {
@@ -36,4 +36,33 @@ export function openBotItemsFile(path: string): {
     hardenSqliteDatabaseFiles(path)
   }
   return { db, access }
+}
+
+export type OpenBotItemsFileReadOnlyResult =
+  | { fallbackToWriter: true }
+  | { fallbackToWriter: false; db: SyncDatabase }
+
+/** Read-only WAL probe: refuses missing, non-WAL, or non-current-version files without migrating so the writer initializes them once. */
+export function openBotItemsFileReadOnly(path: string): OpenBotItemsFileReadOnlyResult {
+  if (path === ':memory:') {
+    return { fallbackToWriter: true }
+  }
+  let db: SyncDatabase | undefined
+  try {
+    db = new SyncDatabase(path, { readonly: true, fileMustExist: true, timeout: 5000 })
+    const mode = String(db.pragma('journal_mode', { simple: true }) ?? '').toLowerCase()
+    const version = Number(db.pragma('user_version', { simple: true }) ?? 0)
+    if (mode !== 'wal' || version !== BOT_ITEMS_MIGRATIONS.length) {
+      db.close()
+      return { fallbackToWriter: true }
+    }
+    return { fallbackToWriter: false, db }
+  } catch {
+    try {
+      db?.close()
+    } catch {
+      // Ignore close errors after a failed read-only probe.
+    }
+    return { fallbackToWriter: true }
+  }
 }

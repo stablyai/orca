@@ -264,10 +264,12 @@ export function readOwnerShowRows(
     includeLinks: boolean,
     waitingAsk: (item: BotItemRecord) => number | null
   ) => BotItemViewRows,
-  query: BotItemOwnerShowQuery
+  query: BotItemOwnerShowQuery,
+  onPendingWaitingAsks?: (entries: readonly PendingWaitingAsk[]) => void
 ): BotItemOwnerShowRows {
   const pending: PendingWaitingAsk[] = []
-  const keeps = !readOnly && hasKeptWaitingAsks(db)
+  const canReadKept = hasKeptWaitingAsks(db)
+  const canWriteKept = !readOnly && canReadKept
   let result: BotItemOwnerShowRows
   db.exec('BEGIN')
   try {
@@ -291,7 +293,7 @@ export function readOwnerShowRows(
     const rows = query.eventsOnly
       ? null
       : viewRows([record.uid], true, query.viewer, true, (item) =>
-          waitingAskOf(db, item.uid, keeps, pending)
+          waitingAskOf(db, item.uid, canReadKept, pending, canWriteKept)
         )
     const recent = query.eventsOnly
       ? []
@@ -304,6 +306,10 @@ export function readOwnerShowRows(
       db.exec('ROLLBACK')
     }
   }
-  keepWaitingAsksQuietly(db, pending)
+  if (canWriteKept) {
+    keepWaitingAsksQuietly(db, pending)
+  } else if (pending.length > 0) {
+    onPendingWaitingAsks?.(pending)
+  }
   return result
 }

@@ -25,6 +25,7 @@ import type {
   readPeerWorkerReportPage,
   readConsumedWorkerReports
 } from '../peer-runs/peer-worker-report-queries'
+import type { BotItemCommentMailRow } from '../messages/bot-item-comment-mail-read'
 import type { InboxReplyArgs, InboxReplyPage } from '../messages/inbox-reply-read'
 import type { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import type {
@@ -99,6 +100,10 @@ export type OrchestrationReads = {
       reports: Map<string, LinkedWorkerState['report']>
       reasons: Map<string, string>
     }
+  }
+  botItemCommentMail: {
+    args: { messageId: string }
+    value: BotItemCommentMailRow | null
   }
   inboxReply: {
     args: InboxReplyArgs

@@ -207,24 +207,26 @@ function keptRow(db: SyncDatabase, uid: string): SqliteRow | undefined {
 }
 
 /** The kept ask while no event since it can change it, else paired from all the item's events and kept for
- *  the next open (immediately when `deferTo` is null, or queued onto `deferTo` for a post-commit keep). */
+ *  the next open (immediately when `deferTo` is null and `canWriteKept`, or queued onto `deferTo` for a post-commit/writer keep). */
 export function waitingAskOf(
   db: SyncDatabase,
   uid: string,
-  keeps: boolean,
-  deferTo: PendingWaitingAsk[] | null
+  canReadKept: boolean,
+  deferTo: PendingWaitingAsk[] | null,
+  canWriteKept = canReadKept
 ): number | null {
   const save = (paired: PairedWaitingAsk): void => {
-    if (!keeps) {
+    if (deferTo !== null) {
+      if (canReadKept) {
+        deferTo.push({ uid, paired })
+      }
       return
     }
-    if (deferTo === null) {
+    if (canWriteKept) {
       quietly(db, () => keepWaitingAsk(db, uid, paired))
-    } else {
-      deferTo.push({ uid, paired })
     }
   }
-  const kept = keeps ? keptRow(db, uid) : undefined
+  const kept = canReadKept ? keptRow(db, uid) : undefined
   if (kept) {
     const ask = optionalInteger(kept, 'ask') ?? 0
     const since = db

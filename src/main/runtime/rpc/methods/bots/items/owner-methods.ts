@@ -14,7 +14,6 @@ import {
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus
 } from '../../../../../../shared/rpc-contract/bots-items-params'
-import { botItemCommentMail } from '../../../../../bots/items/bot-item-comment-mail'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import { readOwnerStatusCloseInputs } from '../../../../../bots/items/bot-item-passive-wake'
 import { closeFinishedBotChat } from '../../../../../bots/chats/bot-finished-chat-close'
@@ -79,19 +78,22 @@ const SHOW = defineMethod({
       record,
       item: view,
       events,
-      recent,
+      commentMail,
       workersTimedOut
-    } = await botItems.ownerShow({
-      ref: params.item,
-      botId: params.botId,
-      newest,
-      before,
-      after,
-      limit,
-      recentLimit: RECENT_EVENTS,
-      viewer: itemsViewerOf(context),
-      eventsOnly
-    })
+    } = await botItems.ownerShow(
+      {
+        ref: params.item,
+        botId: params.botId,
+        newest,
+        before,
+        after,
+        limit,
+        recentLimit: RECENT_EVENTS,
+        viewer: itemsViewerOf(context),
+        eventsOnly
+      },
+      { orchestrationDb: context.runtime.getOrchestrationDb() }
+    )
     assertItemsOfBot(params.botId, [record])
     const page = newest ? events.slice(-limit) : events.slice(0, limit)
     const cursor = newest
@@ -105,7 +107,6 @@ const SHOW = defineMethod({
     if (eventsOnly) {
       return { events: clientEvents, ...cursor }
     }
-    const commentMail = botItemCommentMail(recent, context.runtime.getOrchestrationDb())
     const [item] = botItemsForClient([view!], context)
     if (commentMail && item) {
       item.commentMail = commentMail
