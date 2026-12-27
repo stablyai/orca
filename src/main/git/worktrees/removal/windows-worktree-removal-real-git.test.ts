@@ -40,7 +40,8 @@ let checkout = ''
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })
 
 beforeEach(() => {
-  scratch = realpathSync(mkdtempSync(join(tmpdir(), 'orca-half-deleted-')))
+  // Git records the long form of a short Windows temp path such as RUNNER~1.
+  scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-half-deleted-')))
   repo = join(scratch, 'repo')
   checkout = join(scratch, 'feature')
   mkdirSync(join(repo, 'src'), { recursive: true })
