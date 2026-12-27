@@ -265,9 +265,9 @@ export function MobileBotGroupRoom({
           roomId={roomId}
           data={data}
           members={faces}
-          onLoadEarlier={() => void loadEarlier()}
+          onLoadEarlier={loadEarlier}
         >
-          {(fontScale) =>
+          {(fontScale, jump) =>
             timeline.map((message) => (
               <MobileBotGroupPost
                 key={message.id}
@@ -278,6 +278,8 @@ export function MobileBotGroupRoom({
                 botFolderById={botFolderById}
                 updates={updates}
                 fontScale={fontScale}
+                faces={faces}
+                jump={jump}
                 onStop={stopBot}
                 onReply={replyToBot}
                 onOpenFile={openFile}

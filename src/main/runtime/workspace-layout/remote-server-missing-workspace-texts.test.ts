@@ -191,7 +191,7 @@ it('deletes the texts of a project removed here while its server is away, and on
   Reflect.apply(registerRepoCatalogHandlers, undefined, [
     null,
     store,
-    { remoteServerLayouts },
+    { parts: { layout: { remoteServerLayouts } } },
     {
       handle: (name: string, handler: Parameters<IpcHandleRegistrar['handle']>[1]) =>
         handlers.set(name, handler)
