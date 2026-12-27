@@ -29,14 +29,14 @@ type BotViewRuntime = Pick<
 export function publishBotViewChanges(
   store:
     | (NonNullable<Parameters<typeof publishBotSidebarViewChanges>[0]> & {
-        getBots?: () => Bot[]
+        getBots: () => Bot[]
       })
     | null,
   runtime: BotViewRuntime
 ): void {
   publishBotSidebarViewChanges(store, () => runtime.notifyBotsChanged({ kinds: ['bot'] }))
   runtime.bots.shareNames.listen((change) => retitleTeammateHomes(runtime, change))
-  installTeammateResourceReader(runtime, () => store?.getBots?.() ?? [])
+  installTeammateResourceReader(runtime, () => store?.getBots() ?? [])
 }
 
 /** A changed title reaches what holds it in memory: an open chat host's naming feed and open tabs

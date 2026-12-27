@@ -2595,6 +2595,7 @@
         "permissionFullAccess": "Acceso total",
         "permissionAskDescription": "Pregunta antes de ediciones y comandos que tu configuración no permite",
         "permissionAskSharedDescription": "Pregunta antes de ediciones o comandos que aún no tiene permitidos",
+        "permissionAskMiniMaxDescription": "Edita archivos del proyecto sin preguntar; pregunta antes de otras ediciones y de comandos más arriesgados",
         "permissionAcceptEditsAntigravityDescription": "Aprueba ediciones de archivos; pregunta por lo demás",
         "permissionAcceptEditsDescription": "Aprueba ediciones y comandos de archivos; pregunta por lo demás",
         "permissionAutoDescription": "Revisa las solicitudes de aprobación por ti",
@@ -9384,6 +9385,9 @@
       "anyFallback": "En un evento",
       "lark": {
         "message": "En un mensaje de Feishu / Lark"
+      },
+      "telegram": {
+        "message": "En un mensaje de Telegram"
       }
     },
     "chatStartFailed": "No se pudo iniciar el chat",

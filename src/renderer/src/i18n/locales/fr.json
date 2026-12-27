@@ -3457,6 +3457,20 @@
           "localBaseRefNotUpdatedDirty": "Modifications non commitées dans {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Commits uniquement locaux sur {{value0}}.",
           "localBaseRefNotUpdatedError": "Erreur Git.",
+          "staleBaseTitle": "Impossible de récupérer {{value0}}",
+          "staleBaseTimedOutTitle": "Délai dépassé lors de la récupération de {{value0}}",
+          "staleBaseMissingTitle": "{{value0}} n’existe plus",
+          "staleBaseImpact": "Cet espace de travail n’est peut-être pas à jour.",
+          "staleBaseCheckNetwork": "Vérifiez votre connexion réseau.",
+          "staleBaseCheckCredentials": "Vérifiez vos identifiants Git pour {{value0}}.",
+          "staleBaseCheckNetworkAndCredentials": "Vérifiez votre réseau et vos identifiants Git.",
+          "staleBaseChooseAnother": "Choisissez une autre branche de base la prochaine fois.",
+          "staleBaseTryAgain": "Réessayer",
+          "staleBaseFetching": "Récupération…",
+          "staleBaseUpdated": "Mis à jour avec la dernière version de {{value0}}",
+          "staleBaseFetched": "{{value0}} récupérée",
+          "staleBaseNotMoved": "Cet espace de travail n’a pas été modifié.",
+          "staleBaseRebase": "Pour le mettre à jour, effectuez un rebase depuis {{value0}} dans Contrôle de code source.",
           "c6cf133786": "Cet espace de travail n'est plus disponible.",
           "5366d13eec": "Espace de travail supprimé, branche conservée",
           "2e17f825d4": "Worktree supprimé, branche conservée",
@@ -3972,7 +3986,7 @@
         "wslDefault": "WSL par défaut"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Échec du réveil de l'espace de travail VM éphémère"
+        "wakeEphemeralVmFailed": "Impossible de réveiller la VM"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Échec de l'enregistrement sur le runtime de la racine de projet créée par la recette.",
@@ -17099,7 +17113,6 @@
             "476b77745b": "Modifier la ref de base",
             "ed34038d0d": "Actualiser la comparaison de branches",
             "a9bf7c171a": "Échec du commit",
-            "011f9713fc": "Commit bloqué",
             "cc199ccc5f": "Autres actions de commit et de remote",
             "4d6e1fd7f3": "Plus d'actions",
             "37a81f29ad": "Génération du message de commit. Cliquez pour arrêter.",
@@ -17249,7 +17262,6 @@
               "9e5ccd00aa": "Contexte de l'échec de push indisponible",
               "054ead86b1": "Corriger l'échec de push avec l'IA",
               "15b7f210d7": "Choisissez l'agent et modifiez la commande complète avant le lancement.",
-              "011f9713fc": "Push bloqué",
               "60bd988f0b": "Correction IA",
               "03d238218c": "Détails",
               "a9bf7c171a": "Échec du push",
@@ -23358,6 +23370,7 @@
         "permissionAsk": "Demander l’approbation",
         "permissionAskDescription": "Demande avant les modifications et commandes que vos réglages n'autorisent pas",
         "permissionAskSharedDescription": "Demande avant les modifications ou commandes qui ne sont pas déjà autorisées",
+        "permissionAskMiniMaxDescription": "Modifie les fichiers du projet sans demander ; demande avant les autres modifications et les commandes plus risquées",
         "permissionAcceptEdits": "Accepter les modifications",
         "permissionAcceptEditsDescription": "Approuve les modifications et commandes de fichiers ; demande pour le reste",
         "permissionAcceptEditsAntigravityDescription": "Approuve les modifications de fichiers ; demande pour le reste",
@@ -23659,6 +23672,7 @@
         "copied": "Copié",
         "copy": "Copier le message"
       },
+      "scrollMessageToTop": "Revenir au début du message",
       "loadingEarlier": "Chargement…",
       "loadEarlier": "Charger les messages précédents",
       "loadEarlierFailed": "Impossible de charger les messages précédents.",
@@ -24911,6 +24925,9 @@
           "other": "Événement",
           "lark": {
             "message": "Message"
+          },
+          "telegram": {
+            "message": "Message"
           }
         },
         "afterThirtyDays": "Après 30 jours",
@@ -24934,7 +24951,8 @@
         "updatedAutomation": "Automatisation modifiée",
         "waiting": "En attente",
         "waitsFor": "Attend",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "Publie aussi dans votre DM avec {{bot}}",
@@ -25310,7 +25328,9 @@
         "replyingToYouName": "Réponse à <name>votre message</name>"
       },
       "notes": {
-        "add": "Ajouter",
+        "saveNote": "Enregistrer la note",
+        "keep": "Conserver",
+        "discardAll": "Supprimer vos notes ?",
         "addNote": "Ajouter la note",
         "annotate": "Annoter",
         "annotateUnavailable": "Impossible de dessiner des notes sur cette image.",
@@ -25319,7 +25339,6 @@
         "captureFailed": "Impossible de capturer cette image. Marquez de nouveau pour réessayer.",
         "clear": "Effacer",
         "close": "Fermer",
-        "closeEditor": "Fermer l’éditeur",
         "copied": "Copiée en PNG",
         "copy": "Copier l’image",
         "discard": "Supprimer",
@@ -31573,12 +31592,19 @@
         "larkGroup_other": "{{count}} groupes Feishu / Lark",
         "larkApp_other": "{{count}} apps Feishu / Lark",
         "larkGroup_many": "{{count}} groupes Feishu / Lark",
-        "larkApp_many": "{{count}} apps Feishu / Lark"
+        "larkApp_many": "{{count}} apps Feishu / Lark",
+        "telegramGroup_one": "un groupe Telegram",
+        "telegramBot_one": "un bot Telegram",
+        "telegramGroup_other": "{{count}} groupes Telegram",
+        "telegramBot_other": "{{count}} bots Telegram",
+        "telegramGroup_many": "{{count}} groupes Telegram",
+        "telegramBot_many": "{{count}} bots Telegram"
       },
       "newDraft": "Configure une automatisation qui s’exécute quand ",
       "addDraft": "Modifie l’automatisation « {{name}} » pour qu’elle s’exécute aussi quand ",
       "editDraft": "Modifie l’automatisation « {{name}} » : ",
       "nextRun": "S’exécute sur événements",
+      "telegramTopic": "dans un sujet de {{group}}",
       "except": "sauf par {{people}}",
       "project": "dans le projet {{projects}}"
     },
@@ -33821,7 +33847,8 @@
         "webhookCall": "Quand son webhook est appelé",
         "gmailNewEmail": "À chaque nouvel e-mail",
         "calendarStartingSoon": "Avant le début d’une réunion",
-        "larkMessage": "À chaque message Feishu / Lark"
+        "larkMessage": "À chaque message Feishu / Lark",
+        "telegramMessage": "À chaque message Telegram"
       },
       "google": {
         "minutesBefore": "{{count}} min avant",
@@ -36070,7 +36097,10 @@
         "appNotEnabledDetail": "Un administrateur d’organisation dans {{org}} doit activer {{name}} avant que les messages privés ou les mentions <code>@{{name}}</code> ne fonctionnent.",
         "cantSendReplies": "Impossible d’envoyer des réponses",
         "cantSendRepliesDetail": "{{name}} ne pourra pas répondre dans {{service}} tant que vous n’aurez pas activé l’autorisation « Send messages as an app » et publié la modification.",
-        "openPermissions": "Ouvrir les autorisations de {{service}}"
+        "openPermissions": "Ouvrir les autorisations de {{service}}",
+        "planLimitReached": "Limite du forfait {{service}} atteinte",
+        "planLimitDetail": "Le forfait {{service}} de votre entreprise n’a plus d’utilisation d’applications disponible ce mois-ci.",
+        "openAdmin": "Ouvrir l’administration de {{service}}"
       }
     },
     "toolOauth": {
