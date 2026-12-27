@@ -11,12 +11,16 @@ import type {
 } from '../journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionHistoryJournal } from '../journal-ingress/structured-agent-session-journal-views'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
-import type { HistoryCatchUpPlan } from './structured-agent-session-history-catch-up-batch'
+import {
+  StaleHistoryError,
+  type HistoryCatchUpPlan
+} from './structured-agent-session-history-catch-up-batch'
 
 export {
   HISTORY_CATCH_UP_MAX_BYTES,
   HISTORY_CATCH_UP_MAX_OPERATIONS,
   createHistoryCatchUpBatch,
+  StaleHistoryError,
   type HistoryCatchUpBatchEntry,
   type HistoryCatchUpPlan
 } from './structured-agent-session-history-catch-up-batch'
@@ -46,7 +50,7 @@ export async function captureHistoryCatchUpView<View>(
     signal?.throwIfAborted()
     const after = await history.reads.physicalCursor(signal)
     if (physicalCursor.epoch !== after.epoch || physicalCursor.sequence !== after.sequence) {
-      throw new Error('stale-history')
+      throw new StaleHistoryError()
     }
     return { ...view, physicalCursor }
   })
@@ -67,6 +71,8 @@ export type HistoryCatchUpContext<View> = {
 /** `checked`: an explicit empty plan validated; `nothing`: no plan or coverage proof. */
 type HistoryCatchUpOutcome = 'committed' | 'checked' | 'nothing' | 'skipped'
 
+const STALE_HISTORY_MAX_RETRIES = 2
+
 /** Optional reconciliation never gates provider open; an abandoned invocation cannot later write. */
 export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(input: {
   agentName: string
@@ -81,7 +87,8 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
   readView: (history: StructuredAgentSessionHistoryJournal, signal: AbortSignal) => Promise<View>
   /** Recheck provider-specific admission against the cursor used for each later commit. */
   canContinue?: (initial: View, next: View) => boolean
-  /** Several plans commit in order, each on its own (an import past one commit's bound). */
+  /** Runs again when the journal moved before anything landed, so it resets what it captured.
+   *  Several plans commit in order, each on its own (an import past one commit's bound). */
   prepare: (
     context: HistoryCatchUpContext<View>
   ) => Promise<HistoryCatchUpPlan | readonly HistoryCatchUpPlan[] | null>
@@ -113,6 +120,7 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
       ...(error === undefined ? {} : { error })
     })
   const { sink } = input
+  let landed = false
   let committedCursor: AgentJournalCursor | undefined
   // One commit: re-checked against the journal right before it writes.
   async function commitHistoryCatchUpPlan(
@@ -139,6 +147,7 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
         resolved = outcome?.kind === 'committed'
         // The public cursor masks the physical epoch after a context cut.
         if (outcome?.kind === 'committed') {
+          landed = true
           committedCursor = outcome.wrote
             ? result?.cursor && { epoch: expectedCursor.epoch, sequence: result.cursor.sequence }
             : expectedCursor
@@ -181,12 +190,11 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
       return 'skipped'
     }
     if (!resolved) {
-      warn('stale-history')
-      return 'skipped'
+      throw new StaleHistoryError()
     }
     return 'committed'
   }
-  try {
+  async function attemptCatchUp(): Promise<HistoryCatchUpOutcome> {
     check()
     const written = await waitForPromiseWithSignal(
       sink.written?.() ?? Promise.resolve({ ok: true }),
@@ -255,11 +263,32 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
       wrote ||= plan.serializedMutations.length > 0
     }
     return wrote ? 'committed' : 'checked'
+  }
+  try {
+    for (let retries = 0; ; retries++) {
+      try {
+        return await attemptCatchUp()
+      } catch (error) {
+        // Once a commit landed, a new read would plan over this import's own writes.
+        if (
+          !(error instanceof StaleHistoryError) ||
+          landed ||
+          retries === STALE_HISTORY_MAX_RETRIES
+        ) {
+          throw error
+        }
+      }
+      await setImmediate()
+    }
   } catch (error) {
     if (input.rethrowError?.(error)) {
       throw error
     }
-    warn('import-skipped', error)
+    if (error instanceof StaleHistoryError) {
+      warn('stale-history')
+    } else {
+      warn('import-skipped', error)
+    }
     return 'skipped'
   } finally {
     controller.abort()

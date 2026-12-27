@@ -102,7 +102,11 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       terminalTabId,
       targetPtyId,
       onOptimisticSendCanceled,
-      { inputOwnedByCard, onPendingSendRetired: optimisticSendOutcome?.reject }
+      {
+        inputOwnedByCard,
+        onPendingSendRetired: optimisticSendOutcome?.reject,
+        onPendingSendAbandoned: optimisticSendOutcome?.returnToComposer
+      }
     )
 
     // Why inputOwnedByCard: the hidden field can still hold keyboard focus for a frame.
@@ -111,7 +115,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       : [targetPtyId !== null, targetPtyId === null || !canSend || inputOwnedByCard]
     const attachDisabled =
       disabled ||
-      (structuredTransport?.runtime === 'remote' && structuredTransport.sessionPending === true)
+      (structuredTransport?.runtime === 'remote' &&
+        structuredTransport.sessionPending === true &&
+        !structuredTransport.attachmentStagingScope)
 
     const { picker, orcaCommands, sideChat, sideChatOpening, sideChatSent } =
       useNativeChatComposerCommandPicker({

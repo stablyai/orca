@@ -10,7 +10,7 @@ import {
 } from '../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { writeAiVaultSessionHandoffSnapshot } from '../../ai-vault/session-handoff-snapshot'
-import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 
 /** The snapshot is written on the session's own host, where the hand-off agent starts. */
 export async function prepareAiVaultSessionHandoff(

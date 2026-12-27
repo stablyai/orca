@@ -5,6 +5,7 @@ import {
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
+import { withoutVanishedPaths } from './vanished-stage-paths'
 import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
 import {
   getConflictResolutions,
@@ -190,8 +191,22 @@ export async function bulkStageFiles(
       options
     )
     await addPathspecsFromStdin(worktreePath, ['--update'], trackedPaths, options)
-    await addPathspecsFromStdin(worktreePath, [], untrackedPaths, options)
-    await redoWriteForDriveCheckoutSuspects(worktreePath, filePaths, STAGE_WRITE, options)
+    let remaining = untrackedPaths
+    while (remaining.length > 0) {
+      try {
+        await addPathspecsFromStdin(worktreePath, [], remaining, options)
+        break
+      } catch (error) {
+        // One path deleted since the listing makes Git stage nothing; each retry has fewer paths.
+        remaining = await withoutVanishedPaths(worktreePath, remaining, error, options)
+      }
+    }
+    await redoWriteForDriveCheckoutSuspects(
+      worktreePath,
+      [...trackedPaths, ...remaining],
+      STAGE_WRITE,
+      options
+    )
   } finally {
     invalidateGitReadCaches()
   }

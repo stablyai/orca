@@ -1,3 +1,19 @@
+/** Trims whitespace but keeps an escaped trailing space, since a dangling `\` makes rg reject the glob. */
+function trimSearchGlobPattern(pattern: string): string {
+  let end = pattern.length
+  while (end > 0 && /\s/.test(pattern[end - 1])) {
+    let backslashes = 0
+    while (pattern[end - 2 - backslashes] === '\\') {
+      backslashes += 1
+    }
+    if (pattern[end - 1] === ' ' && backslashes % 2 === 1) {
+      break
+    }
+    end -= 1
+  }
+  return pattern.slice(0, end).trimStart()
+}
+
 /** Keeps grouped and escaped commas inside globs so search engines receive complete patterns. */
 export function splitSearchGlobPatterns(patterns: string, engine: 'rg' | 'git' = 'rg'): string[] {
   const out: string[] = []
@@ -42,7 +58,7 @@ export function splitSearchGlobPatterns(patterns: string, engine: 'rg' | 'git' =
       braceDepth = Math.max(0, braceDepth - 1)
     }
     if (ch === ',' && braceDepth === 0 && characterClassContentStart === -1) {
-      const trimmed = current.trim()
+      const trimmed = trimSearchGlobPattern(current)
       if (trimmed) {
         out.push(trimmed)
       }
@@ -54,7 +70,7 @@ export function splitSearchGlobPatterns(patterns: string, engine: 'rg' | 'git' =
   if (escaping) {
     current += '\\'
   }
-  const trimmed = current.trim()
+  const trimmed = trimSearchGlobPattern(current)
   if (trimmed) {
     out.push(trimmed)
   }
@@ -105,13 +121,42 @@ export function toRgIncludeGlobs(includePattern: string): string[] {
   return withUnicodeSpellings(globs.map((glob) => (glob.startsWith('#') ? `\\${glob}` : glob)))
 }
 
-/** Path segments when the include is one root-relative folder (`packages/app/**`, as Find in Folder writes it), else null. */
+/** True for a glob that selects files by extension (`*.ts`, `*.{ts,tsx}`). */
+export function isFileExtensionGlob(glob: string): boolean {
+  return /^(?:\*\*\/)?\*\.[\w.{},-]+$/.test(glob)
+}
+
+/** Splits an include made only of file extensions from its trailing `!` globs, else null. */
+export function fileExtensionIncludes(
+  includePattern: string
+): { nameGlobs: string[]; negations: string } | null {
+  const patterns = splitSearchGlobPatterns(includePattern, 'rg')
+  const firstNegation = patterns.findIndex((glob) => glob.startsWith('!'))
+  const end = firstNegation === -1 ? patterns.length : firstNegation
+  const extensions = patterns.slice(0, end)
+  const negations = patterns.slice(end)
+  // A later rg glob wins, so an include after a negation re-includes files.
+  return extensions.length > 0 &&
+    extensions.every(isFileExtensionGlob) &&
+    negations.every((glob) => glob.startsWith('!'))
+    ? {
+        nameGlobs: extensions.map((glob) => glob.replace(/^\*\*\//, '')),
+        negations: negations.join(',')
+      }
+    : null
+}
+
+/** Path segments when the include is one root-relative path (`packages/app`, or `src/**` as Find in Folder writes it), else null. */
 export function singleIncludeFolderSegments(
   includePattern: string,
   platform: NodeJS.Platform = process.platform
 ): string[] | null {
-  const patterns = splitSearchGlobPatterns(includePattern, 'rg')
-  const folder = patterns.length === 1 ? patterns[0].match(/^(.+)\/\*\*$/)?.[1] : undefined
+  const patterns = splitSearchGlobPatterns(includePattern, 'rg').map(rootDotSlashGlob)
+  // Without a slash before its end, a name matches at any depth, so it is not one path.
+  const folder =
+    patterns.length === 1 && /\/[^/]/.test(patterns[0])
+      ? patterns[0].replace(/^\//, '').replace(/\/(?:\*\*|\/*)$/, '')
+      : undefined
   // An unescaped glob character, or an escaped slash, makes it more than one plain folder path.
   if (!folder || !/^(?:\\[^/]|[^\\*?[\]{}!])+$/.test(folder)) {
     return null
