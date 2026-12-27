@@ -148,6 +148,7 @@ async function close(model: WorkspaceLayoutModel, name: Sample) {
           return applied
         },
         stop: async () => ({ stopped: false }),
+        whileClosing: (_ptyIds, close) => close(),
         remoteSessionIdOf: () => undefined
       },
       {
@@ -172,13 +173,17 @@ async function create(model: WorkspaceLayoutModel, name: Sample) {
   let session = saveWorkspaceLayout(asLoaded(model))
   let written = false
   const store = {
-    admitTerminalPane: async (admission: TerminalPaneAdmission) => {
-      const change = admitPaneToSession(LOCAL_EXECUTION_HOST_ID, session, admission)
-      written = change.session !== null
-      session = change.session ?? session
-      return change.value
-    },
-    withdrawTerminalPane: async () => null
+    parts: {
+      ptyBindings: {
+        admitTerminalPane: async (admission: TerminalPaneAdmission) => {
+          const change = admitPaneToSession(LOCAL_EXECUTION_HOST_ID, session, admission)
+          written = change.session !== null
+          session = change.session ?? session
+          return change.value
+        },
+        withdrawTerminalPane: async () => null
+      }
+    }
   }
   let reply: string
   try {

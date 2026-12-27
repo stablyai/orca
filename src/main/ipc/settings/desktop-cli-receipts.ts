@@ -13,14 +13,15 @@ import {
 } from '../../agent-cli-update/desktop-receipt-inbox'
 import { onAgentCliUpdateFinished } from '../../agent-cli-update/agent-cli-update-events'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { agentCliAutoUpdate } from '../../runtime/construction/runtime-agent-cli-auto-update'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getPublishedHostDescriptor } from '../../runtime/hosts/platform-probe/host-descriptor'
-import { onRuntimeEnvironmentRemoved } from '../runtime-environments/catalog/runtime-environment-removal-hooks'
-import { sharedControlConnections } from '../runtime-environments/connections/runtime-environment-connection-caches'
-import { getRuntimeEnvironmentTransportGeneration as generation } from '../runtime-environments/connections/runtime-environment-transport-generation'
+import { onRuntimeEnvironmentRemoved } from '../../runtime/environments/catalog/runtime-environment-removal-hooks'
+import { sharedControlConnections } from '../../runtime/environments/connections/runtime-environment-connection-caches'
+import { getRuntimeEnvironmentTransportGeneration as generation } from '../../runtime/environments/connections/runtime-environment-transport-generation'
 import { isFullTrustUIRendererMainFrame } from '../ui'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
-import { receiptFeed } from './receipt-feed'
+import { receiptFeed } from '../../runtime/environments/status/receipt-feed'
 
 export function registerDesktopReceipts(runtime: OrcaRuntimeService) {
   const root = getProfileUserDataPath()
@@ -33,7 +34,7 @@ export function registerDesktopReceipts(runtime: OrcaRuntimeService) {
       getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId ??
       (await runtime.readStoreInstallationId())
     if (id && runtime.getStatus().capabilities?.includes('agent-cli-receipts.v1')) {
-      const runner = await runtime.agentCliAutoUpdate().get()
+      const runner = await agentCliAutoUpdate(runtime).get()
       const call: ReceiptTarget['call'] = (r, check) =>
         !r ? runner.receipts() : check ? runner.autoResult(r.requestId) : runner.autoRun(r)
       await inbox.connect('', { env: '', id, current: active, call }, runner.token())

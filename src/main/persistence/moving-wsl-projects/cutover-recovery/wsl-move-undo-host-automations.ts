@@ -135,10 +135,15 @@ export type WslMoveHostAutomationRetryHost = {
 /** Turns back on what refused undos left off; true while any is still left off. */
 export async function retryWslMoveHostAutomationsLeftOff(
   userDataPath: string,
-  host: WslMoveHostAutomationRetryHost
+  host: WslMoveHostAutomationRetryHost,
+  /** Only this host's moves; every host's when absent. */
+  environmentId?: string
 ): Promise<boolean> {
   let remaining = false
-  for (const { migrationId } of listWslMoveCutovers(userDataPath)) {
+  for (const { migrationId, destinationEnvironmentId } of listWslMoveCutovers(userDataPath)) {
+    if (environmentId !== undefined && destinationEnvironmentId !== environmentId) {
+      continue
+    }
     const left = await runWslMoveHostAutomationsTurn(async (signal) => {
       // Fresh inside the turn: an undo may have released the move, or a pass advanced it.
       const cutover = readMove(userDataPath, migrationId)

@@ -17,6 +17,7 @@ import {
 } from './wsl-bridge-move-prompt-eligibility'
 import { useWslBridgeOpenedDistros } from './wsl-bridge-opened-distros'
 import { useWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
+import { useWslMoveGitDistros } from './use-wsl-move-git-distros'
 import { useWslMoveProjectDrives } from './use-wsl-move-project-drives'
 import { useHoldWslSidebarAsk } from './wsl-sidebar-ask-order'
 import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
@@ -147,6 +148,7 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
     asksDrives ? repos : NO_REPOS,
     asksDrives ? folders : null
   )
+  const gitDistros = useWslMoveGitDistros(asksDrives ? repos : NO_REPOS)
   return useMemo(
     () =>
       wslBridgeMovePrompts({
@@ -159,7 +161,8 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
         hostStatuses: Object.values(statuses),
         openedDistros: opened,
         now: Math.max(mountedAt, openedAt),
-        mappedDrives
+        mappedDrives,
+        gitDistros
       }),
     [
       enabled,
@@ -172,7 +175,8 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
       opened,
       mountedAt,
       openedAt,
-      mappedDrives
+      mappedDrives,
+      gitDistros
     ]
   )
 }

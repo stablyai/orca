@@ -8,7 +8,10 @@ import { createRuntimePath } from '@/runtime/files/mutations/runtime-file-mutati
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { executeOpenEditorPathMove } from '@/lib/editor/file-operations/execute-open-editor-path-move'
 import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
-import { requestEditorFileSave, requestEditorSaveQuiesce } from '../../autosave/editor-autosave'
+import {
+  requestEditorFileSave,
+  requestEditorSaveQuiesce
+} from '@/lib/editor/autosave/editor-autosave'
 import { getUntitledFileRoot } from './untitled-file-rename-path'
 
 type UseUntitledFileRenameParams = {

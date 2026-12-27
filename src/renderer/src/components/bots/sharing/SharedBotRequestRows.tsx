@@ -10,7 +10,7 @@ import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bo
 import type { SharedBotRequestView } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { aroundOwner } from '../../../../../shared/bots/shared-with-me/shared-bot-owner-name'
 import { BotOwnerAvatar } from '../connectors/bot-connector-people'
-import { BOT_SIDEBAR_ROW_CLASS_NAME, BotSidebarRowPicture } from '../BotSidebarRow'
+import { BOT_SIDEBAR_ROW_CLASS_NAME, BotSidebarRowPicture } from '../sidebar/rows/BotSidebarRow'
 import { BotShareMark } from './BotShareMark'
 import { SharedBotInviteDialog, SharedBotRequestAvatar } from './SharedBotInviteDialog'
 

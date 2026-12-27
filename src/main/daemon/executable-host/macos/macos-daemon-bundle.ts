@@ -212,19 +212,22 @@ export async function publishMacDaemonCopy(
   await withMacBundlePublishLock(
     join(root, `${basename(copy.directory)}.lock`),
     signal,
-    async () => {
+    async (discard) => {
       if (await isCopyComplete(copy)) {
         return
       }
-      await rename(staging, copy.directory).catch(async (error: unknown) => {
-        if (await isCopyComplete(copy)) {
-          return
-        }
+      const moveIntoPlace = (): Promise<void> =>
+        rename(staging, copy.directory).catch(async (error: unknown) => {
+          if (!(await isCopyComplete(copy))) {
+            throw error
+          }
+        })
+      await moveIntoPlace().catch(async (error: unknown) => {
         if (signal.aborted) {
           throw error
         }
-        await rm(copy.directory, { recursive: true, force: true }).catch(() => {})
-        await rename(staging, copy.directory)
+        await discard(copy.directory).catch(() => {})
+        await moveIntoPlace()
       })
     }
   )

@@ -18,16 +18,19 @@ function pendingActivation() {
       getRepo: (repoId) => (repoId === REPO.id ? REPO : undefined)
     })
   )
-  Object.assign(runtime, {
+  const { catalog, orchestration, workspaces } = runtime.parts
+  Object.assign(catalog, {
     resolveGitWorktreeSelector: () => {
       resolving.resolve()
       return resolved.promise
-    },
-    wakeWorkspaceVm: async (worktreeId: string) => wakes.push(worktreeId),
-    getExistingOrchestrationDb: () => null
+    }
   })
-  runtime.attachWindow(7)
-  runtime.graphLifecycle.markGraphReady(7)
+  Object.assign(workspaces, {
+    wakeWorkspaceVm: async (worktreeId: string) => wakes.push(worktreeId)
+  })
+  orchestration.getExistingOrchestrationDb = () => null
+  runtime.parts.graph.attachWindow(7)
+  runtime.parts.graph.graphLifecycle.markGraphReady(7)
   return { runtime, resolving: resolving.promise, resolve: () => resolved.resolve(WORKTREE), wakes }
 }
 

@@ -2,6 +2,7 @@ import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, LoaderCircle, TextCursorInput } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { conversationRoleLabel } from './ai-vault-session-row-display'
 import { translate } from '@/i18n/i18n'
 import { beginAsyncClipboardCopy, currentClipboardCopy } from '@/lib/clipboard/clipboard-copy-order'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -179,7 +180,7 @@ export function FirstPromptCard({
       <div className="rounded-md border border-border/70 bg-foreground/[0.04] px-2.5 py-2">
         <div className="mb-1 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-            <span>{t('auto.components.right.sidebar.AiVaultSessionDetails.userRole', 'You')}</span>
+            <span>{conversationRoleLabel('user', t, session)}</span>
             {loading || copying ? (
               <LoaderCircle className="size-3 shrink-0 animate-spin text-muted-foreground/70" />
             ) : null}
@@ -216,7 +217,10 @@ export function FirstPromptCard({
             )}
           </p>
         ) : (
-          <p className="scrollbar-sleek max-h-48 select-text overflow-y-auto whitespace-pre-wrap text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]">
+          <p
+            dir="auto"
+            className="scrollbar-sleek max-h-48 select-text overflow-y-auto whitespace-pre-wrap text-start text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere] [unicode-bidi:plaintext]"
+          >
             {displayText ||
               t(
                 'auto.components.right.sidebar.AiVaultSessionDetails.loadingFirstPrompt',

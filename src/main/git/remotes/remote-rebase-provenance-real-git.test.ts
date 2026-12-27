@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -25,7 +25,7 @@ vi.mock('./orca-rebase-reflog', async (importOriginal) => {
   }
 })
 
-describe('Orca rebase provenance for hiding Pull afterwards', () => {
+describe('gitPullRebaseFromBase against a real remote', () => {
   const tempPaths: string[] = []
 
   afterEach(() => {
@@ -73,6 +73,18 @@ describe('Orca rebase provenance for hiding Pull afterwards', () => {
     return { repoPath, git, write }
   }
 
+  // A separate clone, because a push from the feature repo would also move its origin/main.
+  function cloneUpstreamMain(repoPath: string, git: (...args: string[]) => string) {
+    const upstreamPath = join(repoPath, '..', 'upstream')
+    git('clone', '--quiet', git('remote', 'get-url', 'origin').trim(), upstreamPath)
+    const upstreamGit = (...args: string[]) => git('-C', upstreamPath, ...args)
+    upstreamGit('config', 'user.name', 'Orca Test')
+    upstreamGit('config', 'user.email', 'orca@example.test')
+    upstreamGit('config', 'commit.gpgSign', 'false')
+    upstreamGit('config', 'core.hooksPath', '.git/no-hooks')
+    return { upstreamPath, upstreamGit }
+  }
+
   it('reports the integrated upstream tip and resulting HEAD when the rebase lands in one go', async () => {
     const { repoPath, git } = createPublishedFeatureBehindOrigin(false)
     const upstreamTip = git('rev-parse', 'origin/feature').trim()
@@ -98,5 +110,35 @@ describe('Orca rebase provenance for hiding Pull afterwards', () => {
     const result = await gitPullRebaseFromBase(repoPath, 'origin/main')
     expect(result.integratedUpstreamOid).toBeUndefined()
     expect(result.headOid).toBeUndefined()
+  })
+
+  it('replays only new commits when the base merged and later reverted the earlier ones', async () => {
+    const { repoPath, git, write } = createPublishedFeatureBehindOrigin(false)
+    write('next.txt', 'next\n')
+    git('add', 'next.txt')
+    git('commit', '--quiet', '-m', 'feature next')
+    const { upstreamGit } = cloneUpstreamMain(repoPath, git)
+    upstreamGit('merge', '--quiet', '--no-ff', '-m', 'merge feature', 'origin/feature')
+    upstreamGit('revert', '--no-edit', '-m', '1', 'HEAD')
+    upstreamGit('push', '--quiet', 'origin', 'main')
+
+    await gitPullRebaseFromBase(repoPath, 'origin/main')
+    expect(git('log', '--format=%s', 'origin/main..HEAD')).toBe('feature next\n')
+    expect(git('show', 'HEAD:app.txt')).toBe('base\n')
+  })
+
+  it('stops in a conflict when a commit differs from an upstream one only in whitespace', async () => {
+    const { repoPath, git } = createPublishedFeatureBehindOrigin(false)
+    const localHead = git('rev-parse', 'HEAD')
+    const { upstreamPath, upstreamGit } = cloneUpstreamMain(repoPath, git)
+    writeFileSync(join(upstreamPath, 'app.txt'), 'fea ture\n')
+    upstreamGit('commit', '--quiet', '-am', 'upstream fea ture')
+    upstreamGit('push', '--quiet', 'origin', 'main')
+
+    await expect(gitPullRebaseFromBase(repoPath, 'origin/main')).rejects.toThrow()
+    expect(git('rev-parse', 'REBASE_HEAD')).toBe(localHead)
+    const conflicted = readFileSync(join(repoPath, 'app.txt'), 'utf8')
+    expect(conflicted).toContain('feature\n')
+    expect(conflicted).toContain('fea ture\n')
   })
 })

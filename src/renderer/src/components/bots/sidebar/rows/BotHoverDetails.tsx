@@ -24,7 +24,7 @@ import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotHoverNeedsYou } from '../../needs-you/BotHoverNeedsYou'
-import { BotHoverLatestLine, botHostDownText, useBotRowLine } from '../../BotRowActivityLine'
+import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
 import { useBotSoulDescription } from '../../settings-view/bot-soul-description'
 import { useBotHostLabel } from '../../hosts/use-bot-host-label'
 import { BotHoverShareLine, useBotShareLine } from '../../sharing/BotShareMark'
@@ -41,9 +41,7 @@ export function useBotRowDetails(
   const hostLabel = useBotHostLabel(bot.hostId)
   const down = useBotHostDown(bot.hostId)
   const offline = down !== null
-  const description = useBotSoulDescription(
-    skipHostReads ? null : { bot, folderPath: home.folderPath }
-  )
+  const description = useBotSoulDescription({ bot, folderPath: home.folderPath }, skipHostReads)
   const activity = useBotRowLine(bot, home, undefined, {
     ...options,
     skipIdleTicks: true

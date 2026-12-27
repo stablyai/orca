@@ -6,12 +6,12 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useStat
 import {
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   ephemeralDrafts,
   isNativeChatEditDraft
-} from '../../drafts/native-chat-composer-draft-memory'
-import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   buildDelegatedComposerEditorProps,
   syncComposerEditorPropsInLayout

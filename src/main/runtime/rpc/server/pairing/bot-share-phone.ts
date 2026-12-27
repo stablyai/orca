@@ -4,7 +4,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   sealBotTeamShareOffer,
   type BotTeamShareOffer
-} from '../../../../../shared/bots/bot-team-share-seal'
+} from '../../../../../shared/bots/sharing/bot-team-share-seal'
 import type {
   BotShareProvisionedPhone,
   BotShareProvisionPhoneParams
