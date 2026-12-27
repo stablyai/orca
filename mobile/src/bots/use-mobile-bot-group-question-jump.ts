@@ -32,8 +32,8 @@ export function useMobileBotGroupQuestionJump(
     const view = views.current.get(target)
     const content = scrollRef.current?.getInnerViewRef()
     if (!view && data?.hasEarlier) {
-      // A page can be read and refused, which changes nothing, so the next one is asked for here.
-      const goOnOrEnd = (read?: boolean) => wanted.current === target && (read ? ask() : cancel())
+      // A page the room had moved past changes nothing, so the next one is asked for here.
+      const goOnOrEnd = (taken?: boolean) => wanted.current === target && (taken ? ask() : cancel())
       void Promise.resolve(loadEarlier?.()).then(goOnOrEnd)
       return
     }

@@ -86,15 +86,8 @@ export function useBotGroupTranscript(
       callBotGroupRpc(ref, 'bots.groups.read', { groupId, threadId, ...query })
     earlier.current = earlierBotGroupPage(
       readRoom,
-      (action) => {
-        apply(action)
-        // A page the room had moved past changes nothing, so the next one is asked for here.
-        ask()
-      },
-      (error) => {
-        awaited.current = null
-        setError(botErrorText(error))
-      },
+      apply,
+      (error) => setError(botErrorText(error)),
       () => !closed
     )
     let request = 0
@@ -130,12 +123,19 @@ export function useBotGroupTranscript(
       stopListening()
     }
   }, [apply, groupId, hostId, threadId, isVisible, setError])
+  const stopLoading = useCallback(() => {
+    awaited.current = null
+  }, [])
   const loadEarlier = () => earlier.current?.(active)
   const loadOn = useEffectEvent(() => {
     if (awaited.current?.() || !active?.hasEarlier) {
       awaited.current = null
     } else if (awaited.current) {
-      void loadEarlier()
+      const target = awaited.current
+      // A page the room had moved past changes nothing, so the next one is asked for here.
+      void loadEarlier()?.then(
+        (taken) => awaited.current === target && (taken ? ask() : stopLoading())
+      )
     }
   })
   useEffect(() => loadOn(), [active, asked])
@@ -143,9 +143,6 @@ export function useBotGroupTranscript(
   const loadEarlierUntil = useCallback((reached: () => boolean) => {
     awaited.current = reached
     ask()
-  }, [])
-  const stopLoading = useCallback(() => {
-    awaited.current = null
   }, [])
   return { data, apply, loadEarlier, loadEarlierUntil, stopLoading }
 }

@@ -68,13 +68,12 @@ export async function groupPeerScope(
     : null
   const rootOperation = submission && botGroupSendOperation(submission)
   const person = botGroupRoomTakesOver(groups, { groupId: group.id, threadId })
-  // Mail keeps its request root. A person steering another person post supplies the new instruction.
+  // Mail keeps its request root. A person steering another person post supplies the new instruction;
+  // a turn that woke itself serves the request its work came from.
   const joined =
     rootOperation &&
     sent &&
-    sent.operationId !== rootOperation &&
-    person(rootOperation) &&
-    person(sent.operationId)
+    (sent.wokenOperationId || (person(rootOperation) && person(sent.operationId)))
   const operationId =
     (submission && botGroupOrcaContinue(submission)) || joined ? sent?.operationId : rootOperation
   const message = operationId ? groups.store.operationMessage(operationId) : null

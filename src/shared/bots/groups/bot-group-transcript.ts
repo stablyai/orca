@@ -75,9 +75,10 @@ export function earlierBotGroupPage(
     if (page && isCurrent()) {
       apply({ kind: 'earlier', page })
     }
-    return Boolean(page)
+    return Boolean(page && acceptsEarlierBotGroupPage(data, page))
   }
-  /** Whether the page was read; a call while one is read waits for that one. */
+  /** Whether the page joins `data`; one refused for its group ends a search. A call while one is read
+   *  waits for that one. */
   return (data: BotGroupTranscript | null): Promise<boolean> =>
     isCurrent() && data?.hasEarlier ? (loading ??= load(data)) : Promise.resolve(false)
 }

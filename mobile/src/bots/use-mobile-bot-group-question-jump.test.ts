@@ -2,7 +2,10 @@ import { createElement, type ComponentProps } from 'react'
 import type { HostInstance, ScrollViewInstance } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
-import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
+import {
+  earlierBotGroupPage,
+  type BotGroupTranscript
+} from '../../../src/shared/bots/groups/bot-group-transcript'
 import {
   useMobileBotGroupQuestionJump,
   type LoadEarlier
@@ -71,5 +74,13 @@ it('loads earlier pages until the question is drawn, goes there once, and stops 
   act(() => view.update(at({ data: page(true), id: 'other' })))
   act(() => view.update(at({ data: page(true), id: 'other' })))
   expect(load).toHaveBeenCalledTimes(6)
+  // A page read since a member joined is refused every time, so it is not asked for again.
+  const { group, ...rest } = page(true)
+  const members = [{ botId: 'juno', sessionId: 'bot-group-member-juno' }]
+  const read = vi.fn(async () => ({ ...rest, group: { ...group, members, revision: 2 } }))
+  const earlier = earlierBotGroupPage(read, vi.fn(), vi.fn(), () => read.mock.calls.length < 9)
+  load.mockImplementation(() => earlier(page(true)))
+  await act(async () => room.jump.open('older'))
+  expect(read).toHaveBeenCalledTimes(1)
   act(() => view.unmount())
 })

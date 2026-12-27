@@ -330,9 +330,14 @@ it('reads further back than its first window for the request', async () => {
   expect(groups.store.message(`woken:${SCOUT}:turn-3`)?.rootRequestId).toBe('original')
 })
 
-it.each(['mail', 'answer'] as const)(
-  'wakes a member once when the woken turn’s own %s already did, across a restart',
-  async (kind) => {
+it.each([
+  ['mail', 'turn-0'],
+  ['answer', 'turn-0'],
+  // Its record can lose that name once it answered a second job too.
+  ['mail', undefined]
+] as const)(
+  'wakes a member once when the woken turn’s own %s already did, across a restart (%s)',
+  async (kind, originAtEnd) => {
     const { groups, post, restart } = room()
     post('B')
     const read = wokenChat(['original', 'B'], 'I asked @Bob to review', 'turn-0')
@@ -349,8 +354,33 @@ it.each(['mail', 'answer'] as const)(
     }
     const line = `woken:${SCOUT}:turn-2`
     const restored = restart()
-    await wake(restored, read, '2')
+    await wake(restored, wokenChat(['original', 'B'], 'I asked @Bob to review', originAtEnd), '2')
     expect(shown(restored)).toEqual([['original'], ['B'], [line, 'I asked @Bob to review']])
+  }
+)
+
+it.each(['original', 'handed on'])(
+  'sends the request its work came from when other work ran since (%s)',
+  async (from) => {
+    const { groups, post } = room()
+    const { turns, ...line } = post('B')
+    const served = { rootRequestId: 'B', rootSequence: line.sequence }
+    const handed = turns.map((turn) => ({ ...turn, operationId: 'handed on' }))
+    const author = { kind: 'bot', id: 'bot-1', name: 'Bob' } as const
+    groups.store.append({ ...line, ...served, id: 'handed on', author, turns: handed })
+    const openers = from === 'original' ? ['original', 'handed on'] : ['handed on', 'original']
+    journal.mockReset()
+    journal.mockResolvedValue(wokenChat(openers, 'Done', 'turn-0'))
+    const scope = await groups.peerScope(SCOUT, 'bot-1', {
+      rootItemId: agentJournalSubmissionKey(openers[1]!),
+      turnItemId: 'turn-2'
+    })
+    const request = from === 'original' ? 'original' : 'B'
+    expect(scope).toMatchObject({
+      operationId: from,
+      rootRequestId: request,
+      originalHumanInstruction: expect.stringContaining(request)
+    })
   }
 )
 

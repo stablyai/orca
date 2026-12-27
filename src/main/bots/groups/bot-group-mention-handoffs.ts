@@ -146,11 +146,15 @@ export function noteGroupTurnMailed(
   sent: GroupTurnOperation | null | undefined,
   botId: string
 ): void {
-  const message = sent ? groups.store.operationMessage(sent.operationId) : null
+  const operationId = sent && mailNotedOn(groups, sent)
+  const message = operationId ? groups.store.operationMessage(operationId) : null
   if (!sent || !message) {
     return
   }
-  const { operationId, wokenOperationId } = sent
+  const { wokenOperationId } = sent
+  if (wokenOperationId) {
+    groups.store.bindPeerMail(wokenOperationId, sent.operationId)
+  }
   const adding = (botIds: string[] = []) => (botIds.includes(botId) ? botIds : [...botIds, botId])
   groups.store.update({
     ...message,
@@ -168,11 +172,19 @@ export function noteGroupTurnMailed(
   })
 }
 
+/** Bound by the woken turn's own id at its first mail: the question its record names can change. */
+const mailNotedOn = (
+  { store }: BotGroupRuntime,
+  { operationId, wokenOperationId }: GroupTurnOperation
+) => (wokenOperationId && store.peerMailOperation(wokenOperationId)) || operationId
+
 /** Whom a turn that no send opened mailed. */
 export function wokenGroupTurnMailed(
   groups: BotGroupRuntime,
-  { operationId, wokenOperationId }: GroupTurnOperation
+  sent: GroupTurnOperation
 ): string[] | undefined {
+  const { wokenOperationId } = sent
+  const operationId = mailNotedOn(groups, sent)
   const turns = groups.store.operationMessage(operationId)?.turns
   const turn = turns?.find((candidate) => candidate.operationId === operationId)
   return wokenOperationId ? turn?.wokenMailed?.[wokenOperationId] : undefined
