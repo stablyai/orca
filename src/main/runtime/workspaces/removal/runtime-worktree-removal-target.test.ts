@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, open, readFile, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -54,6 +54,28 @@ async function initReplacementFixture() {
   const repo = { id: 'owner', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 1 }
   return { scratch, repoPath, path, canonicalPath, repo, git }
 }
+
+it('refuses to remove a checkout or project named by a symlink path', async () => {
+  const { scratch, repoPath, path, repo } = await initReplacementFixture()
+  try {
+    const checkoutLink = join(scratch, 'checkout-link')
+    const projectLink = join(scratch, 'project-link')
+    await symlink(path, checkoutLink)
+    await symlink(repoPath, projectLink)
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({ getProjects: () => [], getRepos: () => [repo] })
+    )
+    for (const selector of [`path:${checkoutLink}`, checkoutLink]) {
+      await expect(runtime.removeManagedWorktree(selector, { force: true })).rejects.toThrow(
+        'selector_not_found'
+      )
+    }
+    await expect(runtime.removeProject(`path:${projectLink}`)).rejects.toThrow('repo_not_found')
+    await expect(readFile(join(path, '.git'), 'utf8')).resolves.toContain('gitdir:')
+  } finally {
+    await removeTree(scratch)
+  }
+})
 
 it('refuses a replacement at the same path, branch and Git admin directory', async () => {
   const { scratch, path, canonicalPath, repo, git } = await initReplacementFixture()
