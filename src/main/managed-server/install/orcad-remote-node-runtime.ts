@@ -2,10 +2,10 @@
 import { randomBytes } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import { basename } from 'node:path'
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { orcadNodeRuntimeExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
+import { orcadNodeRuntimeExecutable } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { isLocalOrcadHostTarget, type OrcadHostTransport } from './orcad-host-transport'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   execCommand,
   isUnconfirmedSshCommandTermination

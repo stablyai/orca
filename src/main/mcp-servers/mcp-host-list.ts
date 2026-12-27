@@ -3,7 +3,7 @@
 // workspaces and shared-process choice ride on the entry's extra keys, which bot tools keep as they are.
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { BotOwnTool, BotToolInput, BotToolServer } from '../../shared/bot-tools'
+import type { BotToolInput, BotToolServer, ListedBotOwnTool } from '#shared/bot-tools'
 import {
   McpServerWorkspacesSchema,
   mcpAgentFilesFrom,
@@ -40,14 +40,20 @@ export const nameTaken = (name: string): McpServersError =>
   new McpServersError('mcp_server_name_taken', `This host already has a server named ${name}.`)
 
 // An entry that doesn't open here stays a lost sign-in, so Sign out and re-entry don't wait on a probe.
-const listedHostTools = (entries: readonly HostEntry[], folder: string): Promise<BotOwnTool[]> =>
+const listedHostTools = (
+  entries: readonly HostEntry[],
+  folder: string
+): Promise<ListedBotOwnTool[]> =>
   listedBotOwnTools(
     entries.map((entry) => entry.server),
     folder,
     { unreadable: true }
   )
 
-function viewOf(entry: HostEntry, { signIn, keyMissing, ...tool }: BotOwnTool): McpServer {
+function viewOf(
+  entry: HostEntry,
+  { signIn, keyMissing, revision, ...tool }: ListedBotOwnTool
+): McpServer {
   return {
     ...settingsOf(entry.extras),
     id: entry.id,
@@ -57,6 +63,7 @@ function viewOf(entry: HostEntry, { signIn, keyMissing, ...tool }: BotOwnTool): 
     remote: tool.remote,
     ...(signIn ? { signIn } : {}),
     ...(keyMissing ? { keyMissing } : {}),
+    ...(revision ? { revision } : {}),
     ...pluginViewOf(entry.extras)
   }
 }
