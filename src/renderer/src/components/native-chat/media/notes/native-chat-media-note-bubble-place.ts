@@ -1,5 +1,7 @@
+import { useEffect, useRef } from 'react'
+import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { MEDIA_VIEWER_PAN_INSETS } from './native-chat-media-viewer-insets'
-import type { NativeChatNoteMark } from './native-chat-media-notes'
+import type { NativeChatMediaNote, NativeChatNoteMark } from './native-chat-media-notes'
 
 /** The viewer's parts as laid out, all from the viewport's top left corner. */
 type Stage = {
@@ -91,8 +93,8 @@ export function placeNativeChatNoteBox(box: HTMLElement, mark: NativeChatNoteMar
   box.style.top = `${place.top - (origin?.top ?? 0)}px`
 }
 
-/** Pans a zoomed picture until the mark is in view, through the viewport's own wheel handling,
- *  which keeps the picture in bounds. */
+/** Pans a picture larger than the window until the mark is in view, moving only the way it is out,
+ *  through the viewport's own wheel handling, which keeps the picture in bounds. */
 export function showNativeChatNoteMark(inside: HTMLElement, mark: NativeChatNoteMark): void {
   const viewport = viewportOf(inside)
   if (!viewport) {
@@ -100,19 +102,40 @@ export function showNativeChatNoteMark(inside: HTMLElement, mark: NativeChatNote
   }
   // Focus on a number out of view scrolls the clipped viewport itself, which would shift it all.
   viewport.scrollTo(0, 0)
-  const { width, toolbar, picture } = readStage(viewport)
-  if (!picture) {
+  const { width, height, toolbar, picture } = readStage(viewport)
+  if (!picture || (picture.width <= width && picture.height <= height)) {
     return
   }
   const x = picture.left + mark.x * picture.width
   const y = picture.top + mark.y * picture.height
-  if (x < EDGE || x > width - EDGE || y < MIN_TOP + 20 || y > toolbar) {
-    viewport.dispatchEvent(
-      new WheelEvent('wheel', {
-        deltaX: x - width / 2,
-        deltaY: y - (MIN_TOP + toolbar) / 2,
-        cancelable: true
-      })
-    )
+  // A pin's number is up to 24px above and right of its spot, a box's 8px above and left.
+  const deltaX = x < EDGE || x > width - EDGE - 24 ? x - width / 2 : 0
+  const deltaY = y < MIN_TOP + 24 || y > toolbar ? y - (MIN_TOP + toolbar) / 2 : 0
+  if (deltaX || deltaY) {
+    viewport.dispatchEvent(new WheelEvent('wheel', { deltaX, deltaY, cancelable: true }))
   }
+}
+
+/** Brings a note into view once when it opens. Closing the list resizes the viewport at once, but the
+ *  picture is laid out for the new size, and its wheel handling with it, on a later render. So this
+ *  waits until both sizes agree, and is called after `usePanZoomViewport`, whose effects must have
+ *  run. */
+export function useShowOpenNativeChatNote(
+  note: NativeChatMediaNote | null,
+  { canvas, viewport }: Pick<PanZoomViewport, 'canvas' | 'viewport'>
+): void {
+  const shown = useRef<string | null>(null)
+  useEffect(() => {
+    if (!note) {
+      shown.current = null
+    } else if (
+      shown.current !== note.id &&
+      canvas &&
+      canvas.clientWidth === viewport?.width &&
+      canvas.clientHeight === viewport.height
+    ) {
+      shown.current = note.id
+      showNativeChatNoteMark(canvas, note.mark)
+    }
+  }, [canvas, note, viewport])
 }

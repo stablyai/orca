@@ -193,6 +193,12 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await row(1, 'First changed').hover()
   await expect(viewer.getByText('First changed', { exact: true })).toBeInViewport({ ratio: 1 })
   await expect(row(1, 'First changed')).toHaveClass(/ring-media-note-selected/)
+  const words = (await viewer.getByText('First changed', { exact: true }).boundingBox())!
+  const number = (await row(1, 'First changed').boundingBox())!
+  const done = (await button('Done').boundingBox())!
+  expect(words.x).toBeGreaterThan(number.x + number.width)
+  expect(words.x - number.x - number.width).toBeLessThan(30)
+  expect(words.y + words.height).toBeLessThan(done.y)
   await button('Done').hover()
   await expect(viewer.getByText('First changed', { exact: true })).toBeHidden()
   await expect(row(1, 'First changed')).not.toHaveClass(/ring-media-note-selected/)
@@ -203,6 +209,26 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(listed(4, 'Fourth')).toBeHidden()
   await expect(viewer.getByRole('textbox', { name: 'Note 4' })).toBeFocused()
   await page.keyboard.press('Enter')
+
+  // Zoomed in, a note picked in the list comes into view, wide and narrow.
+  const stage = viewer.locator('[data-native-chat-media-viewport]')
+  for (const width of [1280, 480]) {
+    await page.setViewportSize({ width, height: 800 })
+    await stage.focus()
+    await page.keyboard.press('0')
+    for (let step = 0; step < 6; step += 1) {
+      await page.keyboard.press('+')
+    }
+    await expect(row(1, 'First changed')).not.toBeInViewport()
+    await button('Show notes (4)').click()
+    await listed(1, 'First changed').click()
+    await expect(listed(1, 'First changed')).toBeHidden()
+    await expect(row(1, 'First changed')).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Enter')
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await stage.focus()
+  await page.keyboard.press('0')
 
   // Opening the list keeps the words being typed, and Undo brings back what Clear removes.
   await pin(0.4, 0.4)

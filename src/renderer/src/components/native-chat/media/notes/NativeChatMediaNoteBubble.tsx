@@ -3,10 +3,7 @@ import { Check, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import {
-  placeNativeChatNoteBox,
-  showNativeChatNoteMark
-} from './native-chat-media-note-bubble-place'
+import { placeNativeChatNoteBox } from './native-chat-media-note-bubble-place'
 import { NATIVE_CHAT_NOTE_TEXT_MAX, type NativeChatMediaNote } from './native-chat-media-notes'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type { useNativeChatVideoNotes } from './video/use-native-chat-video-notes'
@@ -60,14 +57,6 @@ function NoteBubble({
       placeNativeChatNoteBox(bubble.current, mark)
     }
   }, [editor, mark, view, viewport])
-  // Opened from the list or by key, its spot may be out of view.
-  const opened = useRef(false)
-  useEffect(() => {
-    if (bubble.current && !opened.current) {
-      opened.current = true
-      showNativeChatNoteMark(bubble.current, mark)
-    }
-  }, [mark])
   useEffect(() => {
     const text = field.current
     if (text) {

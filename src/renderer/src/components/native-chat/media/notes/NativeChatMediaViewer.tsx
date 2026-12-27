@@ -20,6 +20,7 @@ import { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type * as Viewer from './native-chat-media-viewer-props'
 import { useNativeChatNotesDelivery } from './use-native-chat-notes-delivery'
 import { nativeChatAnnotateReason, notePlacement } from './native-chat-notes-reasons'
+import { useShowOpenNativeChatNote } from './native-chat-media-note-bubble-place'
 import { useNativeChatMediaViewerLayout } from './use-native-chat-media-viewer-narrow'
 import {
   useNativeChatVideoAnnotatingStill,
@@ -38,7 +39,8 @@ import {
   handleNativeChatMediaDialogKey,
   handleNativeChatMediaEscape,
   handleNativeChatMediaViewportKey,
-  MEDIA_VIEWER_CURSOR_CLASS
+  MEDIA_VIEWER_CURSOR_CLASS,
+  nativeChatEscapeFinishes
 } from './native-chat-media-viewport-keys'
 
 const NOOP = (): void => {}
@@ -217,6 +219,7 @@ function ViewerBody({
     metaWheelZooms: true,
     onClickOutsideContent: !loaded ? undefined : annotating ? NOOP : handleScrimClick
   })
+  useShowOpenNativeChatNote(editor.pending ?? editor.editing, fullPanZoom)
   // While a video is annotated it holds still and fitted.
   const still = useNativeChatVideoAnnotatingStill(isVideo && annotating, fullPanZoom, video.player)
   const { panZoom } = still
@@ -255,8 +258,11 @@ function ViewerBody({
     editor.open(id)
   }
   const showList = (): void => {
-    editor.keepDraft()
-    setPanelHidden(false)
+    // While notes are being added the open one can't close, so the list waits.
+    if (!editor.locked) {
+      editor.keepDraft()
+      setPanelHidden(false)
+    }
   }
 
   const startAnnotatingNow = (): void => {
@@ -376,7 +382,7 @@ function ViewerBody({
           panZoom={panZoom}
           inVideoTab={!!videoTab}
           annotating={annotating}
-          escFinishes={!editor.pending && !editor.editing && !panelShown}
+          escFinishes={nativeChatEscapeFinishes(editor, panelShown !== null)}
           canAnnotate={canAnnotate}
           panelHidden={annotating && panelHidden && editor.notes.length > 0}
           noteCount={editor.notes.length}
