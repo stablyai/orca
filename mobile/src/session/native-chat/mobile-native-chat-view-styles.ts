@@ -73,15 +73,19 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     minHeight: LOAD_EARLIER_HEIGHT
   },
+  // Large text puts Try Again under the sentence.
   loadEarlierFailed: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md
   },
   retryPill: {
     justifyContent: 'center',
     minHeight: RETRY_PILL_HEIGHT,
+    paddingVertical: spacing.xxs,
     paddingHorizontal: spacing.md,
     borderRadius: radii.control,
     backgroundColor: colors.bgRaised,

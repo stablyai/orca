@@ -72,7 +72,7 @@ export function mobileNativeChatListHeader(
       <View style={styles.loadEarlier}>
         <FadeIn delay={0}>
           <View style={styles.loadEarlierFailed}>
-            <HeaderText style={styles.loadEarlierFailedText} numberOfLines={1}>
+            <HeaderText style={styles.loadEarlierFailedText}>
               {t('chat.listHeader.loadEarlierFailed', "Couldn't load earlier messages")}
             </HeaderText>
             <Pressable
