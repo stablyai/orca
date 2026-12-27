@@ -188,6 +188,8 @@ export async function sendLocalFiles(input: {
   target: { key: { source: ConnectorSource; externalId: string }; place?: string; turnId: number }
   text?: string
   files: readonly { path: string; name: string }[]
+  /** How many of `files`, in order, the app took; also before a later one's refusal is thrown. */
+  onSent?: (count: number) => Promise<void>
 }): Promise<{ status: 'posted'; place?: string; local: true; files: number; posts: number }> {
   const { paneKey, replyId, journal, runtime } = input
   const { key, place, turnId } = input.target
@@ -225,6 +227,7 @@ export async function sendLocalFiles(input: {
   if (sent > 0 || failed === 'unknown_outcome') {
     connectorPostAttempts.attempted(paneKey, replyId, externalId)
   }
+  await input.onSent?.(sent)
   if (failed) {
     const postedFiles = prepared.slice(0, sent).map((f) => f.name)
     const textState = !text ? 'none' : sent === 0 && failed === 'unreachable' ? 'queued' : 'posted'
