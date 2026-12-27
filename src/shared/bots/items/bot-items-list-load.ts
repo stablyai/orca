@@ -10,7 +10,7 @@ import {
   botItemsClosedDepth,
   botItemsClosedLoaded,
   mergeNamedBotItems,
-  preserveTimedOutBotItemDispatchLinks
+  reconcileBotItemPages
 } from './bot-item-merge'
 import { reuseEqualJson } from '../../reuse-equal-json'
 import { BOT_ITEMS_WORKER_LINKED } from './bot-items-notice-parts'
@@ -45,8 +45,8 @@ export async function loadBotItemsList(
   ask: BotItemsListAsk,
   options: BotItemsListLoadOptions = {}
 ): Promise<BotItemsListRead> {
-  const reconciledCall: BotItemsListCall = async (params) =>
-    preserveTimedOutBotItemDispatchLinks(await call(params), previous)
+  const reconcile = reconcileBotItemPages(previous)
+  const reconciledCall: BotItemsListCall = async (params) => reconcile(await call(params))
   const from = previous && !ask.whole ? unread.get(previous) : undefined
   // Named reads beyond a whole read's calls (one per loaded page) read every loaded page instead:
   // each call costs the host a read of its workers, however few rows it answers.

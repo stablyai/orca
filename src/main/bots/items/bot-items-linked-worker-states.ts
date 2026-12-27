@@ -40,6 +40,14 @@ const KEPT_REPORT_MAX_CHARS = 1_000_000
 /** Workers kept per turn after a read, so keeping a cold profile's thousands never stalls a frame. */
 const KEEP_SLICE = 256
 
+function emptySnapshot() {
+  return {
+    states: new Map<string, LinkedWorkerState | null>(),
+    keep: () => {},
+    stale: async () => false
+  }
+}
+
 export class LinkedWorkerStates {
   private readonly kept = new Map<string, Kept>()
   /** Kept refs by the Dispatches in their `notedBy`, so a notice naming one drops them at once. */
@@ -98,7 +106,9 @@ export class LinkedWorkerStates {
   async readStates(
     unique: readonly string[],
     includeReports = true,
-    includeReportBody = true
+    includeReportBody = true,
+    signal?: AbortSignal,
+    expired = () => signal?.aborted ?? false
   ): Promise<{
     states: Map<string, LinkedWorkerState | null>
     keep: () => void
@@ -119,8 +129,12 @@ export class LinkedWorkerStates {
     const candidateRefs = new Set(candidates.map(([ref]) => ref))
     const prints = await readLinkedWorkerPrintsOffThread(
       db,
-      candidates.flatMap(([, kept]) => (kept.checkedAt === stamp ? [] : [kept]))
+      candidates.flatMap(([, kept]) => (kept.checkedAt === stamp ? [] : [kept])),
+      signal
     )
+    if (expired()) {
+      return emptySnapshot()
+    }
     const missing = unique.filter((ref) => !candidateRefs.has(ref))
     const hits: [string, Kept][] = []
     for (const [ref, kept] of candidates) {
@@ -145,19 +159,32 @@ export class LinkedWorkerStates {
     }
     const lineageOf = new Map<string, WorkerLineage>()
     const workers =
-      missing.length > 0 ? await readWorkers(this.workRuntime, missing, lineageOf) : new Map()
+      missing.length > 0
+        ? await readWorkers(this.workRuntime, missing, lineageOf, signal, expired)
+        : new Map()
+    if (expired()) {
+      return emptySnapshot()
+    }
     let used = hits
-    const [changedRefs, checked] = await this.changedSince(db, stamp, hits)
+    const [changedRefs, checked] = await this.changedSince(db, stamp, hits, signal)
+    if (expired()) {
+      return emptySnapshot()
+    }
     if (changedRefs.size > 0) {
       const partitioned = partitionChangedHits(hits, changedRefs, workers, lineageOf)
       used = partitioned.used
       for (const [ref, worker] of await readWorkers(
         this.workRuntime,
         partitioned.rereadRefs,
-        lineageOf
+        lineageOf,
+        signal,
+        expired
       )) {
         workers.set(ref, worker)
       }
+    }
+    if (expired()) {
+      return emptySnapshot()
     }
     const vals = includeReports ? [...workers.values()] : []
     const needsReport = (kept: Kept) =>
@@ -173,8 +200,12 @@ export class LinkedWorkerStates {
       db,
       reportDispatchIds,
       ids,
-      includeReportBody
+      includeReportBody,
+      signal
     )
+    if (expired()) {
+      return emptySnapshot()
+    }
     if (reports.size > 0) {
       for (const [ref, kept] of used) {
         if (!needsReport(kept) || this.kept.get(ref) !== kept) {
@@ -233,7 +264,8 @@ export class LinkedWorkerStates {
   private async changedSince(
     db: OrchestrationDb,
     stamp: string | null,
-    hits: readonly (readonly [string, Kept])[]
+    hits: readonly (readonly [string, Kept])[],
+    signal?: AbortSignal
   ): Promise<[Set<string>, string | null]> {
     const now = this.syncStamp(db)
     if (now === stamp || hits.length === 0) {
@@ -241,8 +273,12 @@ export class LinkedWorkerStates {
     }
     const prints = await readLinkedWorkerPrintsOffThread(
       db,
-      hits.map(([, kept]) => kept)
+      hits.map(([, kept]) => kept),
+      signal
     )
+    if (signal?.aborted) {
+      return [new Set(), now]
+    }
     const changed = new Set<string>()
     for (const [ref, kept] of hits) {
       const print = prints.get(printKey(kept))

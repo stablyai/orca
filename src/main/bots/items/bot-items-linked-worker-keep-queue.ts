@@ -15,15 +15,21 @@ import type { LinkedWorkerState } from './bot-items-linked-worker-states'
 
 export async function readLinkedWorkerPrintsOffThread(
   db: OrchestrationDb,
-  kept: readonly PrintedRows[]
+  kept: readonly PrintedRows[],
+  signal?: AbortSignal
 ): Promise<Map<string, LinkedWorkerPrintEntry>> {
-  if (kept.length === 0) {
+  if (signal?.aborted || kept.length === 0) {
     return new Map()
   }
   return orchestrationReader()
-    .read(db, 'linkedWorkerPrints', {
-      kept: kept.map(({ dispatchId, resourceId }) => ({ dispatchId, resourceId }))
-    })
+    .read(
+      db,
+      'linkedWorkerPrints',
+      {
+        kept: kept.map(({ dispatchId, resourceId }) => ({ dispatchId, resourceId }))
+      },
+      signal
+    )
     .catch(() => new Map())
 }
 
@@ -31,22 +37,28 @@ export async function readLinkedWorkerReportsAndReasonsOffThread(
   db: OrchestrationDb,
   reportDispatchIds: string[],
   reasonDispatchIds: string[],
-  includeReportBody = true
+  includeReportBody = true,
+  signal?: AbortSignal
 ): Promise<{
   reports: Map<string, LinkedWorkerState['report']>
   reasons: Map<string, string>
 }> {
-  if (reportDispatchIds.length === 0 && reasonDispatchIds.length === 0) {
+  if (signal?.aborted || (reportDispatchIds.length === 0 && reasonDispatchIds.length === 0)) {
     return {
       reports: new Map<string, LinkedWorkerState['report']>(),
       reasons: new Map<string, string>()
     }
   }
-  return orchestrationReader().read(db, 'linkedWorkerReportsAndReasons', {
-    reportDispatchIds,
-    reasonDispatchIds,
-    includeReportBody
-  })
+  return orchestrationReader().read(
+    db,
+    'linkedWorkerReportsAndReasons',
+    {
+      reportDispatchIds,
+      reasonDispatchIds,
+      includeReportBody
+    },
+    signal
+  )
 }
 
 export class LinkedWorkerKeepQueue {
@@ -84,6 +96,19 @@ export class LinkedWorkerKeepQueue {
       this.pending = { db, barrier, items: new Map() }
     }
     for (const item of finished) {
+      const previous = this.pending.items.get(item.ref)
+      if (
+        item.bodyOmitted &&
+        previous?.readStartSeq === readStartSeq &&
+        !previous.item.bodyOmitted &&
+        previous.item.report &&
+        previous.item.latestId === item.latestId &&
+        previous.item.resource?.id === item.resource?.id &&
+        previous.item.worker.state === item.worker.state &&
+        previous.item.report.subject === item.report?.subject
+      ) {
+        continue
+      }
       this.pending.items.set(item.ref, { item, readStartSeq })
     }
     if (!this.draining) {

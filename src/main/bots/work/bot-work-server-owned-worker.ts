@@ -89,21 +89,26 @@ export function projectServerOwnedWorker(
 /** Batch-reads server-owned workers in one state-only query without selecting task or report payloads. */
 export async function readServerOwnedWorkers(
   runtime: ServerOwnedRuntime,
-  dispatchIds: readonly string[]
+  dispatchIds: readonly string[],
+  signal?: AbortSignal
 ): Promise<Map<string, BotWorkWorker | null>> {
   const unique = [...new Set(dispatchIds)]
   const out = new Map<string, BotWorkWorker | null>()
-  if (unique.length === 0) {
+  if (signal?.aborted || unique.length === 0) {
     return out
   }
   const rows = await orchestrationReader().read(
     runtime.getOrchestrationDb(),
     'serverOwnedWorkerRows',
-    { dispatchIds: unique }
+    { dispatchIds: unique },
+    signal
   )
   const byId = new Map(rows.map((row) => [row.dispatch_id, row]))
   const hostNames = new Map<string, Promise<string | null>>()
   for (const id of unique) {
+    if (signal?.aborted) {
+      break
+    }
     const row = byId.get(id)
     if (!row) {
       out.set(id, null)

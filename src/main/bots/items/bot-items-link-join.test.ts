@@ -245,40 +245,6 @@ describe('item worker links', () => {
     }
   )
 
-  it('shares a stalled cold read and warms finished workers after the caller expires', async () => {
-    const refs = Array.from({ length: 20 }, () => failedWorker('exit'))
-    const join = newJoin()
-    const held = Promise.withResolvers<void>()
-    const reader = orchestrationReader()
-    const read = reader.read.bind(reader)
-    const calls = vi.spyOn(reader, 'read').mockImplementation(async (connection, name, args) => {
-      if (name === 'workerLineageRows') {
-        await held.promise
-      }
-      return read(connection, name, args)
-    })
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-    const expired = vi.fn()
-    const options = { ownerDetail: true, deadlineMs: 200, onDeadlineExpired: expired }
-    const first = join.readLinkedWorkers(refs, options)
-    await vi.advanceTimersByTimeAsync(200)
-    const fallback = await first
-    expect(expired).toHaveBeenCalledOnce()
-    expect(fallback.size).toBe(0)
-    for (let i = 1; i < 20; i++) {
-      const pending = join.readLinkedWorkers(refs, options)
-      await vi.advanceTimersByTimeAsync(200)
-      expect((await pending).size).toBe(0)
-    }
-    held.resolve()
-    for (let turn = 0; turn < 3; turn++) {
-      await new Promise((resolve) => setImmediate(resolve))
-    }
-    expect(fallback.size).toBe(0)
-    expect((await join.readLinkedWorkers(refs, options)).size).toBe(20)
-    expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
-  })
-
   function localWorker(dispatchId: string): BotWorkWorker {
     return {
       dispatchId,
@@ -440,7 +406,7 @@ describe('item worker links', () => {
     expect(stalled).toBe(1)
   })
 
-  it('keeps finished workers when the PR phase exceeds the deadline', async () => {
+  it('skips deferred keep when the PR phase exceeds the deadline', async () => {
     const refs = Array.from({ length: 8 }, () => failedWorker('exit'))
     db.db.prepare("UPDATE worker_dispatches SET worktree_id = 'repo::/' || dispatch_id").run()
     const join = newJoin()
@@ -468,7 +434,7 @@ describe('item worker links', () => {
     held.resolve(null)
     const second = await join.readLinkedWorkers(refs, options)
     expect(refs.map((ref) => second.get(ref)?.worker?.dispatchId)).toEqual(refs)
-    expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
+    expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(2)
   })
 
   it('caps ownerDetail PR probes to 8 concurrent lanes at N=100 and N=1,000 and stops admitting after expiry', async () => {
@@ -629,81 +595,34 @@ describe('item worker links', () => {
         return dispatch.id
       }
 
-      const cases: readonly { name: string; id: string; raw: string | null }[] = [
+      const structured = (subject: unknown) => JSON.stringify({ subject, body: largeBody })
+      const cases = [
+        structured('Shipped PR'),
+        '  Plain text report  ',
+        '  \n\t ',
+        null,
+        '{"subject": "broken',
+        '{"body":"only-body"}',
+        ...[null, true, false, 0, 3.14, [1, 'a'], { k: 1 }].map(structured)
+      ].map((raw) => ({ id: makeWorker(raw), raw }))
+      const override = structured('Explicit task result')
+      const failure = encodeTurnFailureResult({ subject: 'Dispatch turn failure', body: largeBody })
+      cases.push(
+        { id: makeWorker(override, failure), raw: override },
         {
-          name: 'large-structured',
-          id: makeWorker(JSON.stringify({ subject: 'Shipped PR', body: largeBody })),
-          raw: JSON.stringify({ subject: 'Shipped PR', body: largeBody })
-        },
-        {
-          name: 'task-override-over-turn-failure',
-          id: makeWorker(
-            JSON.stringify({ subject: 'Explicit task result', body: largeBody }),
-            encodeTurnFailureResult({ subject: 'Ignored failure', body: largeBody })
-          ),
-          raw: JSON.stringify({ subject: 'Explicit task result', body: largeBody })
-        },
-        {
-          name: 'turn-failure-fallback',
           id: makeWorker(
             encodeTurnFailureResult({ subject: 'Stale task failure', body: largeBody }),
-            encodeTurnFailureResult({ subject: 'Dispatch turn failure', body: largeBody })
+            failure
           ),
-          raw: encodeTurnFailureResult({ subject: 'Dispatch turn failure', body: largeBody })
-        },
-        {
-          name: 'plain-text',
-          id: makeWorker('  Plain text report  '),
-          raw: '  Plain text report  '
-        },
-        { name: 'whitespace-only', id: makeWorker('  \n\t '), raw: '  \n\t ' },
-        { name: 'absent', id: makeWorker(null), raw: null },
-        {
-          name: 'malformed-json',
-          id: makeWorker('{"subject": "broken'),
-          raw: '{"subject": "broken'
-        },
-        {
-          name: 'missing-subject-key',
-          id: makeWorker(JSON.stringify({ body: 'only-body' })),
-          raw: JSON.stringify({ body: 'only-body' })
-        },
-        {
-          name: 'null-subject',
-          id: makeWorker(JSON.stringify({ subject: null, body: largeBody })),
-          raw: JSON.stringify({ subject: null, body: largeBody })
-        },
-        {
-          name: 'bool-true-subject',
-          id: makeWorker(JSON.stringify({ subject: true, body: largeBody })),
-          raw: JSON.stringify({ subject: true, body: largeBody })
-        },
-        {
-          name: 'bool-false-subject',
-          id: makeWorker(JSON.stringify({ subject: false, body: largeBody })),
-          raw: JSON.stringify({ subject: false, body: largeBody })
-        },
-        {
-          name: 'number-zero-subject',
-          id: makeWorker(JSON.stringify({ subject: 0, body: largeBody })),
-          raw: JSON.stringify({ subject: 0, body: largeBody })
-        },
-        {
-          name: 'number-real-subject',
-          id: makeWorker(JSON.stringify({ subject: 3.14, body: largeBody })),
-          raw: JSON.stringify({ subject: 3.14, body: largeBody })
-        },
-        {
-          name: 'array-subject',
-          id: makeWorker(JSON.stringify({ subject: [1, 'a'], body: largeBody })),
-          raw: JSON.stringify({ subject: [1, 'a'], body: largeBody })
-        },
-        {
-          name: 'object-subject',
-          id: makeWorker(JSON.stringify({ subject: { k: 1 }, body: largeBody })),
-          raw: JSON.stringify({ subject: { k: 1 }, body: largeBody })
+          raw: failure
         }
-      ]
+      )
+      const big = makeWorker('{"subject":1234567890123456789}')
+      expect(
+        [...batchDispatchReports(fileDb, [cases[0]!.id, big], false).values()].map(
+          (report) => report?.subject
+        )
+      ).toEqual(['Shipped PR', '1234567890123456789'])
 
       const ids = cases.map((c) => c.id)
       const compactSqlRows = batchReadCompactDispatchResults(fileDb, ids)
@@ -713,39 +632,22 @@ describe('item worker links', () => {
       expect(compactSqlBytes).toBeLessThan(4_096)
       expect(fullSqlBytes).toBeGreaterThan(5 * 1_048_576)
 
-      const workerCompact = handleOrchestrationRead({
-        id: 1,
-        path: filePath,
-        read: 'linkedWorkerReportsAndReasons',
-        args: { reportDispatchIds: ids, reasonDispatchIds: [], includeReportBody: false }
-      })
-      expect(workerCompact.ok).toBe(true)
-      if (!workerCompact.ok) {
-        throw new Error(workerCompact.error)
+      function readReports(reportDispatchIds: string[], includeReportBody: boolean) {
+        const result = handleOrchestrationRead({
+          id: 1,
+          path: filePath,
+          read: 'linkedWorkerReportsAndReasons',
+          args: { reportDispatchIds, reasonDispatchIds: [], includeReportBody }
+        })
+        if (!result.ok) {
+          throw new Error(result.error)
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this operation returns reports and reasons.
+        return (result.value as { reports: ReturnType<typeof batchDispatchReports> }).reports
       }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: linkedWorkerReportsAndReasons returns `{ reports, reasons }`.
-      const workerCompactValue = workerCompact.value as {
-        reports: Map<string, { subject: string; body: string | null } | null>
-      }
-      const workerCompactReports = workerCompactValue.reports
-      expect(JSON.stringify([...workerCompactReports.values()]).length).toBeLessThan(4_096)
-
-      const workerFull = handleOrchestrationRead({
-        id: 2,
-        path: filePath,
-        read: 'linkedWorkerReportsAndReasons',
-        args: { reportDispatchIds: [cases[0]!.id], reasonDispatchIds: [], includeReportBody: true }
-      })
-      expect(workerFull.ok).toBe(true)
-      if (!workerFull.ok) {
-        throw new Error(workerFull.error)
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: linkedWorkerReportsAndReasons returns `{ reports, reasons }`.
-      const workerFullValue = workerFull.value as {
-        reports: Map<string, { subject: string; body: string | null } | null>
-      }
-      const workerFullReports = workerFullValue.reports
-      expect(workerFullReports.get(cases[0]!.id)).toEqual({
+      const workerCompactReports = readReports(ids, false)
+      expect(JSON.stringify([...workerCompactReports.values()]).length).toBeLessThan(4096)
+      expect(readReports([ids[0]!], true).get(ids[0]!)).toEqual({
         subject: 'Shipped PR',
         body: largeBody
       })
@@ -753,27 +655,12 @@ describe('item worker links', () => {
       for (const entry of cases) {
         const expectedFull = taskReport(entry.raw)
         const expectedCompact = expectedFull ? { subject: expectedFull.subject, body: null } : null
-        expect(workerCompactReports.get(entry.id), entry.name).toEqual(expectedCompact)
+        expect(workerCompactReports.get(entry.id), entry.id).toEqual(expectedCompact)
       }
 
-      // Unreadable DB returns empty map (distinct from absent null entries).
-      const unreadable = batchDispatchReports(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulating unreadable SQLite handle.
-        {
-          db: {
-            prepare: () => {
-              throw new Error('db locked')
-            }
-          }
-        } as never,
-        [cases[0]!.id],
-        false
-      )
-      expect(unreadable.has(cases[0]!.id)).toBe(false)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulate an unreadable connection.
+      expect(batchDispatchReports({} as never, ids, false).size).toBe(0)
 
-      // Cold & warm compact -> full -> compact cache transitions on BotItemLinkJoin:
-      // compact caches bodyOmitted=true (even with projected body: null), full still fetches body,
-      // and warm compact never downgrades a complete cached report.
       const largeId = failedWorker('exit')
       const absentId = failedWorker('exit')
       const smallId = failedWorker('exit')
@@ -792,54 +679,33 @@ describe('item worker links', () => {
       const reportCalls = () =>
         readerSpy.mock.calls.filter(([, name]) => name === 'linkedWorkerReportsAndReasons')
 
-      // Cold compact (ownerList: true)
-      const coldCompact = await join.readLinkedWorkers([largeId, absentId, smallId], {
-        ownerList: true,
-        includeReportBody: false
-      })
-      expect(coldCompact.get(largeId)?.report).toEqual({ subject: 'Big', body: null })
-      expect(coldCompact.get(absentId)?.report).toBeNull()
-      expect(coldCompact.get(smallId)?.report).toEqual({ subject: 'Small', body: null })
-      expect(reportCalls()).toHaveLength(1)
-      expect(reportCalls()[0]?.[2]).toMatchObject({ includeReportBody: false })
-      for (let i = 0; i < 2; i++) {
-        await new Promise((resolve) => setImmediate(resolve))
+      const refs = [largeId, absentId, smallId]
+      const compact = () => join.readLinkedWorkers(refs, { ownerList: true })
+      for (const cold of [true, false]) {
+        const reports = await compact()
+        expect(reports.get(largeId)?.report).toEqual({ subject: 'Big', body: null })
+        expect(reports.get(absentId)?.report).toBeNull()
+        expect(reports.get(smallId)?.report).toEqual({ subject: 'Small', body: null })
+        expect(reportCalls()).toHaveLength(cold ? 1 : 0)
+        if (cold) {
+          expect(reportCalls()[0]?.[2]).toMatchObject({ includeReportBody: false })
+          await new Promise((resolve) => setImmediate(resolve))
+          await new Promise((resolve) => setImmediate(resolve))
+          readerSpy.mockClear()
+        }
       }
-
-      // Warm compact -> 0 report reads
-      readerSpy.mockClear()
-      const warmCompact = await join.readLinkedWorkers([largeId, absentId, smallId], {
-        ownerList: true,
-        includeReportBody: false
-      })
-      expect(warmCompact.get(largeId)?.report).toEqual({ subject: 'Big', body: null })
-      expect(warmCompact.get(smallId)?.report).toEqual({ subject: 'Small', body: null })
-      expect(reportCalls()).toHaveLength(0)
-
-      // Full after compact -> fetches omitted bodies for largeId and smallId, skips absentId
-      readerSpy.mockClear()
-      const fullAfterCompact = await join.readLinkedWorkers([largeId, absentId, smallId])
-      expect(fullAfterCompact.get(largeId)?.report).toEqual({ subject: 'Big', body: largeBody })
-      expect(fullAfterCompact.get(absentId)?.report).toBeNull()
-      expect(fullAfterCompact.get(smallId)?.report).toEqual({ subject: 'Small', body: 'full-body' })
+      const full = await join.readLinkedWorkers(refs)
+      expect(full.get(largeId)?.report?.body).toBe(largeBody)
+      expect(full.get(absentId)?.report).toBeNull()
+      expect(full.get(smallId)?.report?.body).toBe('full-body')
       expect(reportCalls()).toHaveLength(1)
       expect(reportCalls()[0]?.[2]).toMatchObject({
         includeReportBody: true,
         reportDispatchIds: [largeId, smallId]
       })
-
-      // Compact after full -> 0 reads, and never downgrades complete cached smallId
       readerSpy.mockClear()
-      const compactAfterFull = await join.readLinkedWorkers([smallId], {
-        ownerList: true,
-        includeReportBody: false
-      })
-      expect(compactAfterFull.get(smallId)?.report).toEqual({ subject: 'Small', body: null })
-      expect(reportCalls()).toHaveLength(0)
-
-      // Full again for smallId -> 0 reads (complete cached report preserved)
-      const fullSmallAgain = await join.readLinkedWorkers([smallId])
-      expect(fullSmallAgain.get(smallId)?.report).toEqual({ subject: 'Small', body: 'full-body' })
+      expect((await compact()).get(smallId)?.report?.body).toBeNull()
+      expect((await join.readLinkedWorkers([smallId])).get(smallId)?.report?.body).toBe('full-body')
       expect(reportCalls()).toHaveLength(0)
     } finally {
       closeReaderEntry()

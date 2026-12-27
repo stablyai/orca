@@ -218,6 +218,8 @@ export type BotItemsListRead = {
   seenEventId: string
   nextClosedCursor?: string
   workersTimedOut?: true
+  unresolvedWorkerRefs?: string[]
+  unresolvedPrRefs?: string[]
 }
 
 export const BotItemsListReadSchema: z.ZodType<BotItemsListRead, unknown> = lazyZodSchema(() =>
@@ -226,7 +228,9 @@ export const BotItemsListReadSchema: z.ZodType<BotItemsListRead, unknown> = lazy
     counts: z.partialRecord(statusSchema, z.number()).catch({}),
     seenEventId: z.string(),
     nextClosedCursor: salvagedOptional('nextClosedCursor', z.string()),
-    workersTimedOut: salvagedOptional('workersTimedOut', z.literal(true))
+    workersTimedOut: salvagedOptional('workersTimedOut', z.literal(true)),
+    unresolvedWorkerRefs: salvagedOptional('unresolvedWorkerRefs', z.array(z.string())),
+    unresolvedPrRefs: salvagedOptional('unresolvedPrRefs', z.array(z.string()))
   })
 )
 

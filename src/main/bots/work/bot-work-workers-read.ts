@@ -12,17 +12,27 @@ export async function readWorkers(
   runtime: BotWorkRuntime,
   dispatchIds: readonly string[],
   /** Filled with each read Dispatch's lineage (its newest Dispatch and resource). */
-  lineageOf?: Map<string, WorkerLineage>
+  lineageOf?: Map<string, WorkerLineage>,
+  signal?: AbortSignal,
+  expired = () => signal?.aborted ?? false
 ): Promise<Map<string, BotWorkWorker | null>> {
-  if (dispatchIds.length === 0) {
+  if (expired() || dispatchIds.length === 0) {
     return new Map()
   }
   const db = runtime.getOrchestrationDb()
   // Every lineage and its Tasks/WorkerDispatches/FederatedDispatches in one batch on the reader thread:
   // no per-dispatch N+1 queries, and none of them on the runtime's thread.
-  const { lineages, rows: prefetched } = await orchestrationReader().read(db, 'workerLineageRows', {
-    dispatchIds
-  })
+  const { lineages, rows: prefetched } = await orchestrationReader().read(
+    db,
+    'workerLineageRows',
+    {
+      dispatchIds
+    },
+    signal
+  )
+  if (expired()) {
+    return new Map()
+  }
   for (const [id, lineage] of lineages) {
     lineageOf?.set(id, lineage)
   }
@@ -35,10 +45,17 @@ export async function readWorkers(
   const readable = [...new Set([...latestOf.values()].flatMap((latest) => latest?.id ?? []))]
   const { readDispatchWorkers } =
     await import('../../runtime/rpc/methods/orchestration/worker/session-workers-method')
+  if (expired()) {
+    return new Map()
+  }
   const workerReads = await readDispatchWorkers(runtime, readable, {
     lostTerminalsEnded: true,
-    prefetched
+    prefetched,
+    signal
   })
+  if (expired()) {
+    return new Map()
+  }
   const reads = new Map(workerReads.map((entry) => [entry.dispatchId, entry]))
   const workers = new Map<string, BotWorkWorker | null>()
   const remoteCandidateIds: string[] = []
@@ -82,7 +99,7 @@ export async function readWorkers(
     })
   }
   if (remoteCandidateIds.length > 0) {
-    const remoteWorkers = await readServerOwnedWorkers(runtime, remoteCandidateIds).catch(
+    const remoteWorkers = await readServerOwnedWorkers(runtime, remoteCandidateIds, signal).catch(
       () => undefined
     )
     if (remoteWorkers) {

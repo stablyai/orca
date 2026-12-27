@@ -108,7 +108,9 @@ SELECT id,
   CASE
     WHEN raw IS NOT NULL AND json_valid(raw) AND json_type(raw) = 'object'
       AND json_type(raw, '$.subject') IN ('text', 'integer', 'real', 'array', 'object')
-      THEN json_extract(raw, '$.subject')
+      THEN CASE WHEN json_type(raw, '$.subject') = 'integer'
+        THEN CAST(json_extract(raw, '$.subject') AS TEXT)
+        ELSE json_extract(raw, '$.subject') END
     ELSE NULL
   END AS subject_value,
   CASE

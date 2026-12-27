@@ -79,6 +79,7 @@ export type SessionWorkersRuntime = Pick<
 /** For surfaces that only show workers: an open terminal worker whose terminal its host can't find at all reads as
  *  `stopped`, as one that exited without reporting does. Its Dispatch stays open, so a coordinator's read leaves this off. */
 export type DispatchWorkersReadOptions = {
+  signal?: AbortSignal
   lostTerminalsEnded?: boolean
   prefetched?: BatchedDispatchWorkerRows
 }
@@ -121,9 +122,10 @@ async function readSelectedWorkers(
   const { rows, attentionFacts, federatedDispatches, chatParties } = await reader.read(
     db,
     'dispatchWorkerListing',
-    { ...selector, now }
+    { ...selector, now },
+    options.signal
   )
-  if (rows.length === 0) {
+  if (options.signal?.aborted || rows.length === 0) {
     return []
   }
   const rowIds = rows.map((row) => row.dispatchId)
@@ -134,10 +136,14 @@ async function readSelectedWorkers(
       : federatedDispatches,
     ...(parties ? { parties } : {})
   })
+  if (options.signal?.aborted) {
+    return []
+  }
   // Read dispatch metadata after async fleet observation when not prefetched so writes that landed
   // while waiting on a host (e.g. note/state transitions) are reflected in the projection.
   const batch =
-    options.prefetched ?? (await reader.read(db, 'dispatchWorkerRows', { dispatchIds: rowIds }))
+    options.prefetched ??
+    (await reader.read(db, 'dispatchWorkerRows', { dispatchIds: rowIds }, options.signal))
   const resourcesFromListing = new Map<string, NonNullable<(typeof rows)[number]['resource']>>()
   for (const row of rows) {
     if (row.resource && isStructuredWorkerHandle(row.resource.terminal_handle)) {
@@ -159,10 +165,15 @@ async function readSelectedWorkers(
   const fetchedResourcesByHandle =
     uncachedHandles.length > 0
       ? (
-          await reader.read(db, 'dispatchWorkerRows', {
-            dispatchIds: [],
-            structuredHandles: uncachedHandles
-          })
+          await reader.read(
+            db,
+            'dispatchWorkerRows',
+            {
+              dispatchIds: [],
+              structuredHandles: uncachedHandles
+            },
+            options.signal
+          )
         ).resourcesByHandle
       : batch.resourcesByHandle
   const resourcesByHandle =
@@ -171,6 +182,9 @@ async function readSelectedWorkers(
       : fetchedResourcesByHandle
   const reads: { read: OrchestrationSessionWorker; candidate: TerminalPresenceCandidate }[] = []
   for (const worker of fleet.workers) {
+    if (options.signal?.aborted) {
+      return []
+    }
     const durable = fleet.durable.get(worker.dispatchId)
     if (durable) {
       const observed = await withStructuredLiveness(runtime, db, worker, durable)

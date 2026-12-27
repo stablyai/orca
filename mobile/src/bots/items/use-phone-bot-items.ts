@@ -8,6 +8,7 @@ import {
   BotItemsListReadSchema,
   type BotItemsListRead
 } from '../../../../src/shared/bots/items/bot-item-schema'
+import { reconcileBotItemPages } from '../../../../src/shared/bots/items/bot-item-merge'
 import { parseBotItemEventId, type BotItem } from '../../../../src/shared/bots/items/bot-items'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -161,7 +162,10 @@ export function usePhoneBotItems({
         return
       }
       if (answer.kind === 'read') {
-        queryClient.setQueryData(queryKey, answer.value)
+        const reconcile = reconcileBotItemPages(
+          queryClient.getQueryData<BotItemsListRead>(queryKey)
+        )
+        queryClient.setQueryData(queryKey, reconcile(answer.value))
         setStatus({ key, error: null, reads, attempt, client })
         setFailedFirst(null)
         setLandedKey(key)

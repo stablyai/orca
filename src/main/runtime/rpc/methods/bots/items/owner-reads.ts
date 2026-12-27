@@ -28,7 +28,7 @@ export async function ownerViews(
   records: readonly BotItemRecord[],
   summary: boolean | undefined,
   includeLinks = true,
-  onWorkersDeadlineExpired?: () => void
+  onWorkersDeadlineExpired?: ReadLinkedWorkersOptions['onDeadlineExpired']
 ): Promise<BotItem[]> {
   context.signal?.throwIfAborted()
   const includeDescriptionSnippet =
@@ -116,6 +116,13 @@ export async function listOwnerItems(
         context.runtime.bots.list().find((bot) => bot.id === params.botId)
       )
     )
+  let timeout: Pick<
+    BotItemsListRead,
+    'workersTimedOut' | 'unresolvedWorkerRefs' | 'unresolvedPrRefs'
+  > = {}
+  const expired: NonNullable<ReadLinkedWorkersOptions['onDeadlineExpired']> = (refs) => {
+    timeout = { workersTimedOut: true, ...refs }
+  }
   if (params.uids) {
     // What a notice named: those items (an absent one is deleted or out of scope), with the counts.
     const named = await store.list({
@@ -126,16 +133,13 @@ export async function listOwnerItems(
       uids: params.uids,
       limit: params.uids.length
     })
-    let workersTimedOut = false
     const views = await ownerViews(
       context,
       params.botId,
       named.items,
       params.summary,
       !params.needsYouOnly,
-      () => {
-        workersTimedOut = true
-      }
+      expired
     )
     return {
       items: botItemsForClient(
@@ -144,7 +148,7 @@ export async function listOwnerItems(
       ),
       counts: params.needsYouOnly ? {} : botItemCountsForClient(named.counts, context),
       seenEventId: seenEventId(),
-      ...(workersTimedOut ? { workersTimedOut: true as const } : {})
+      ...timeout
     }
   }
   if (params.needsYouOnly) {
@@ -179,16 +183,13 @@ export async function listOwnerItems(
   // An item closed between the two reads is in both: once, as Closed.
   const closedUids = new Set(closedRows.map((item) => item.uid))
   const stillOpen = open.filter((item) => !closedUids.has(item.uid))
-  let workersTimedOut = false
   const views = await ownerViews(
     context,
     params.botId,
     [...stillOpen, ...closedRows],
     params.summary,
     true,
-    () => {
-      workersTimedOut = true
-    }
+    expired
   )
   return {
     items: botItemsForClient(views, context),
@@ -197,6 +198,6 @@ export async function listOwnerItems(
     ...(closed.items.length > pageSize && lastClosed
       ? { nextClosedCursor: `${lastClosed.lastActivityAt}:${lastClosed.number}` }
       : {}),
-    ...(workersTimedOut ? { workersTimedOut: true as const } : {})
+    ...timeout
   }
 }

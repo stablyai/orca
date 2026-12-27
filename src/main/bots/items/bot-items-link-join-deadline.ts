@@ -7,6 +7,7 @@ import type { LinkedWorkerStates, LinkedWorkerState } from './bot-items-linked-w
 const OWNER_DETAIL_DEADLINE_MS = 4_000
 const OWNER_LIST_DEADLINE_MS = 6_000
 const OWNER_DETAIL_PR_CONCURRENCY = 8
+const OWNER_LIST_PR_CONCURRENCY = 6
 const MAX_STALE_RETRIES = 2
 const STALE_RETRY_BUDGET_MS = 2_000
 
@@ -21,7 +22,10 @@ export type ReadLinkedWorkersOptions = {
   ownerList?: boolean
   deadlineMs?: number
   signal?: AbortSignal
-  onDeadlineExpired?: () => void
+  onDeadlineExpired?: (refs?: {
+    unresolvedWorkerRefs?: string[]
+    unresolvedPrRefs?: string[]
+  }) => void
 }
 
 type Dependencies = {
@@ -37,9 +41,15 @@ type Dependencies = {
 type Snapshot = Awaited<ReturnType<LinkedWorkerStates['readStates']>>
 type Subscribers<T> = Map<PromiseWithResolvers<T | undefined>, Budget>
 type Pr = BotItemPullRequest | null
-type Budget = { cancel: Set<() => void>; isExpired: () => boolean }
+type PartialList = { reads: Map<string, WorkerRead>; pending?: Set<string> }
+type Budget = { list?: boolean; cancel: Set<() => void>; isExpired: () => boolean }
 type Probe = { start: () => Promise<Pr>; subscribers: Subscribers<Pr> }
-type Flight = { subscribers: Subscribers<Snapshot>; generation: number; source: unknown }
+type Flight = {
+  controller: AbortController
+  subscribers: Subscribers<Snapshot>
+  generation: number
+  source: unknown
+}
 
 // Detach expired callers even if the underlying read never settles.
 async function subscribe<T>(subscribers: Subscribers<T>, budget: Budget, onEmpty?: () => void) {
@@ -74,6 +84,7 @@ function scheduleKeep({ keep }: Snapshot): void {
 export class OwnerDetailWork {
   private readonly probes = new Map<string, Subscribers<Pr>>()
   private readonly queued = new Map<string, Probe>()
+  private listProbes = 0
   private generation = 0
   private readonly pending = new Map<string, Flight>()
 
@@ -90,14 +101,27 @@ export class OwnerDetailWork {
   ): Promise<Snapshot | undefined> {
     const key = JSON.stringify([reports, includeReportBody, refs])
     const source = deps.workRuntime.getOrchestrationDb()
-    let flight = this.pending.get(key)
-    if (!flight || flight.source !== source) {
-      flight = { subscribers: new Map(), generation: this.generation, source }
+    const existing = this.pending.get(key)
+    const flight: Flight =
+      existing && existing.source === source
+        ? existing
+        : {
+            controller: new AbortController(),
+            subscribers: new Map(),
+            generation: this.generation,
+            source
+          }
+    const result = subscribe(flight.subscribers, budget, () => {
+      flight.controller.abort()
+      if (this.pending.get(key) === flight) {
+        this.pending.delete(key)
+      }
+    })
+    if (flight !== existing) {
       this.pending.set(key, flight)
-      void this.load(deps.states, refs, reports, includeReportBody, key, flight.subscribers)
+      void this.load(deps.states, refs, reports, includeReportBody, key, flight)
     }
     // A refresh after a write waits out the obsolete read without consuming its result.
-    const result = subscribe(flight.subscribers, budget)
     if (flight.generation === this.generation) {
       return result
     }
@@ -113,13 +137,20 @@ export class OwnerDetailWork {
     reports: boolean,
     includeReportBody: boolean,
     key: string,
-    subscribers: Subscribers<Snapshot>
+    flight: Flight
   ) {
+    const { subscribers, controller } = flight
+    // A busy event loop may deliver the deadline timer after the next reader stage.
+    const expired = () =>
+      controller.signal.aborted || !subscribers.values().some((budget) => !budget.isExpired())
     try {
-      const snapshot = await states.readStates(refs, reports, includeReportBody)
-      if (!subscribers.size) {
-        scheduleKeep(snapshot)
-      }
+      const snapshot = await states.readStates(
+        refs,
+        reports,
+        includeReportBody,
+        controller.signal,
+        expired
+      )
       subscribers.forEach((_, subscriber) => subscriber.resolve(snapshot))
     } catch (error) {
       subscribers.forEach((_, subscriber) => subscriber.reject(error))
@@ -138,14 +169,20 @@ export class OwnerDetailWork {
     if (running) {
       return subscribe(running, budget)
     }
-    let entry = this.queued.get(key)
-    if (!entry) {
-      entry = { start: async () => start(), subscribers: new Map() }
-      if (this.probes.size < OWNER_DETAIL_PR_CONCURRENCY) {
-        const result = subscribe(entry.subscribers, budget)
-        void this.track(key, entry)
-        return result
+    const queued = this.queued.get(key)
+    const entry: Probe = queued ?? { start: async () => start(), subscribers: new Map() }
+    if (
+      this.probes.size < OWNER_DETAIL_PR_CONCURRENCY &&
+      (!budget.list || this.listProbes < OWNER_LIST_PR_CONCURRENCY)
+    ) {
+      if (queued) {
+        this.queued.delete(key)
       }
+      const result = subscribe(entry.subscribers, budget)
+      void this.track(key, entry, !!budget.list)
+      return result
+    }
+    if (!queued) {
       this.queued.set(key, entry)
     }
     return subscribe(entry.subscribers, budget, () => {
@@ -155,7 +192,10 @@ export class OwnerDetailWork {
     })
   }
 
-  private async track(key: string, { start, subscribers }: Probe) {
+  private async track(key: string, { start, subscribers }: Probe, list: boolean) {
+    if (list) {
+      this.listProbes++
+    }
     this.probes.set(key, subscribers)
     try {
       const pr = await start()
@@ -164,16 +204,23 @@ export class OwnerDetailWork {
       subscribers.forEach((_, subscriber) => subscriber.reject(error))
     } finally {
       this.probes.delete(key)
+      if (list) {
+        this.listProbes--
+      }
       for (const [nextKey, entry] of this.queued) {
-        this.queued.delete(nextKey)
         for (const [caller, budget] of entry.subscribers) {
           if (budget.isExpired()) {
             entry.subscribers.delete(caller)
             caller.resolve(undefined)
           }
         }
+        const listOnly = entry.subscribers.values().every((budget) => budget.list)
+        if (entry.subscribers.size && listOnly && this.listProbes >= OWNER_LIST_PR_CONCURRENCY) {
+          continue
+        }
+        this.queued.delete(nextKey)
         if (entry.subscribers.size) {
-          void this.track(nextKey, entry)
+          void this.track(nextKey, entry, listOnly)
           break
         }
       }
@@ -202,10 +249,11 @@ export async function readLinkedWorkersBounded(
   const deadline = startedAt + (options.deadlineMs ?? defaultDeadlineMs)
   let finished = false
   const budget = {
+    list: options.ownerList,
     cancel: new Set<() => void>(),
-    isExpired: () => finished || performance.now() >= deadline
+    isExpired: () => finished || !!signal?.aborted || performance.now() >= deadline
   }
-  const partial: { reads: Map<string, WorkerRead> } = { reads: new Map() }
+  const partial: PartialList = { reads: new Map() }
   let abortListener: (() => void) | undefined
   try {
     const attempt = runAttempt(deps, unique, options, 0, startedAt, budget, partial).then(
@@ -237,7 +285,14 @@ export async function readLinkedWorkersBounded(
     if (settled.ok && settled.value.ok && !budget.isExpired()) {
       return settled.value.reads
     }
-    options.onDeadlineExpired?.()
+    const pending = partial.pending
+    if (options.ownerList && !pending) {
+      options.onDeadlineExpired?.({ unresolvedWorkerRefs: unique })
+    } else if (pending?.size) {
+      options.onDeadlineExpired?.({ unresolvedPrRefs: [...pending] })
+    } else {
+      options.onDeadlineExpired?.()
+    }
     return options.ownerList ? new Map(partial.reads) : new Map()
   } finally {
     finished = true
@@ -257,12 +312,12 @@ async function runAttempt(
   attempt: number,
   startedAt: number,
   budget?: Budget,
-  partial?: { reads: Map<string, WorkerRead> }
+  partial?: PartialList
 ): Promise<Map<string, WorkerRead>> {
   const { pullRequests = true, openPrOnly = false, includeReports = true } = options
   const includeReportBody = options.includeReportBody ?? !(options.ownerDetail || options.ownerList)
   const reads = new Map<string, WorkerRead>()
-  const isExpired = () => budget?.isExpired() ?? false
+  const isExpired = () => budget?.isExpired() ?? options.signal?.aborted ?? false
   if (isExpired()) {
     return reads
   }
@@ -270,33 +325,37 @@ async function runAttempt(
   try {
     snapshot = budget
       ? await deps.detail.snapshot(deps, unique, includeReports, includeReportBody, budget)
-      : await deps.states.readStates(unique, includeReports, includeReportBody)
+      : await deps.states.readStates(unique, includeReports, includeReportBody, options.signal)
   } catch (error) {
+    options.signal?.throwIfAborted()
     console.warn('[bots] items: could not read linked workers', error)
     return reads
   }
-  if (!snapshot) {
-    return reads
-  }
-  if (isExpired()) {
-    scheduleKeep(snapshot)
+  if (!snapshot || isExpired()) {
     return reads
   }
   const { states, stale } = snapshot
-  if (options.ownerList) {
+  if (options.ownerList && partial) {
+    const pending = new Set<string>()
     for (const ref of unique) {
       const state = states.get(ref)
       if (state === undefined) {
         continue
       }
+      const prior = partial.reads.get(ref)
+      const same = state?.worker && prior?.worker?.dispatchId === state.worker.dispatchId
+      if (state?.worker && pullRequests && !same) {
+        pending.add(ref)
+      }
       reads.set(
         ref,
-        state?.worker ? { ...state, pr: null } : { worker: null, pr: null, report: null }
+        state?.worker
+          ? { ...state, pr: same ? prior.pr : null }
+          : { worker: null, pr: null, report: null }
       )
     }
-    if (partial) {
-      partial.reads = reads
-    }
+    partial.reads = reads
+    partial.pending = pending
   }
   const readWorkspace = workspaceReader(deps.workRuntime)
   const prs = new Map<string, Promise<Pr | undefined>>()
@@ -321,6 +380,7 @@ async function runAttempt(
     }
     const resolved = await pr
     if (!isExpired()) {
+      partial?.pending?.delete(ref)
       reads.set(ref, { ...state, pr: resolved ?? null })
     }
   }
@@ -331,11 +391,13 @@ async function runAttempt(
         await resolveRef(unique[next++])
       }
     }
-    await Promise.all(
-      Array.from({ length: Math.min(unique.length, OWNER_DETAIL_PR_CONCURRENCY) }, lane)
-    )
+    const lanes = options.ownerList ? OWNER_LIST_PR_CONCURRENCY : OWNER_DETAIL_PR_CONCURRENCY
+    await Promise.all(Array.from({ length: Math.min(unique.length, lanes) }, lane))
   } else {
     await Promise.all(unique.map(resolveRef))
+  }
+  if (isExpired()) {
+    return reads
   }
   const withinBudget = () =>
     attempt < 1 && performance.now() - startedAt < STALE_RETRY_BUDGET_MS && !isExpired()
@@ -345,6 +407,8 @@ async function runAttempt(
   if (retry) {
     return runAttempt(deps, unique, options, attempt + 1, startedAt, budget, partial)
   }
-  scheduleKeep(snapshot)
+  if (!isExpired()) {
+    scheduleKeep(snapshot)
+  }
   return reads
 }

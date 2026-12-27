@@ -144,69 +144,58 @@ function isClosedItem(item: BotItem): boolean {
 
 type DispatchLinkView = Extract<BotItemLinkView, { kind: 'dispatch' }>
 
-function isBetterPriorDispatchLink(
-  candidate: DispatchLinkView,
-  existing: DispatchLinkView | undefined
-): boolean {
-  if (!existing) {
-    return candidate.state !== 'unknown' || candidate.pr !== null
-  }
-  if (existing.state === 'unknown' && candidate.state !== 'unknown') {
-    return true
-  }
-  return existing.pr === null && candidate.pr !== null && candidate.state !== 'unknown'
-}
-
-/** When a summary list refresh hits the host worker/PR enrichment deadline, preserve previously
- *  known dispatch link fields (or PR state) so rows and Needs-you asks never flicker to unknown. */
-export function preserveTimedOutBotItemDispatchLinks(
-  reply: BotItemsListRead,
-  previous: BotItemsListRead | null
-): BotItemsListRead {
-  if (reply.workersTimedOut !== true) {
-    return reply
-  }
-  const { workersTimedOut: _timedOut, ...rest } = reply
-  if (!previous) {
-    return rest
-  }
-  const priorByRef = new Map<string, DispatchLinkView>()
-  for (const item of previous.items) {
-    for (const link of item.links) {
-      if (link.kind === 'dispatch' && isBetterPriorDispatchLink(link, priorByRef.get(link.ref))) {
-        priorByRef.set(link.ref, link)
+// A refresh may fetch many Closed pages. Index the previous list once, on the first timeout.
+export function reconcileBotItemPages(previous: BotItemsListRead | null | undefined) {
+  let prior: Map<string, DispatchLinkView> | undefined
+  return (reply: BotItemsListRead): BotItemsListRead => {
+    if (!reply.workersTimedOut && !reply.unresolvedWorkerRefs && !reply.unresolvedPrRefs) {
+      return reply
+    }
+    const { workersTimedOut, unresolvedWorkerRefs, unresolvedPrRefs, ...page } = reply
+    if (!workersTimedOut || !previous || (!unresolvedWorkerRefs && !unresolvedPrRefs)) {
+      return page
+    }
+    if (!prior) {
+      prior = new Map()
+      for (const item of previous.items) {
+        for (const link of item.links) {
+          if (link.kind === 'dispatch' && !prior.has(link.ref)) {
+            prior.set(link.ref, link)
+          }
+        }
       }
     }
-  }
-  if (priorByRef.size === 0) {
-    return rest
-  }
-  let anyChanged = false
-  const items = rest.items.map((item) => {
-    let linksChanged = false
-    const links = item.links.map((link) => {
-      if (link.kind !== 'dispatch') {
+    const workers = new Set(unresolvedWorkerRefs)
+    const prs = new Set(unresolvedPrRefs)
+    const index = prior
+    page.items = page.items.map((item) => {
+      let changed = false
+      const links = item.links.map((link) => {
+        if (link.kind !== 'dispatch') {
+          return link
+        }
+        const old = index.get(link.ref)
+        if (!old) {
+          return link
+        }
+        if (workers.has(link.ref)) {
+          changed = true
+          return old
+        }
+        if (
+          prs.has(link.ref) &&
+          link.state !== 'missing' &&
+          link.latest === old.latest &&
+          !link.pr &&
+          old.pr
+        ) {
+          changed = true
+          return { ...link, pr: old.pr }
+        }
         return link
-      }
-      const prior = priorByRef.get(link.ref)
-      if (!prior) {
-        return link
-      }
-      if (link.state === 'unknown' && prior.state !== 'unknown') {
-        linksChanged = true
-        return prior
-      }
-      if (link.pr === null && prior.pr !== null) {
-        linksChanged = true
-        return { ...link, pr: prior.pr }
-      }
-      return link
+      })
+      return changed ? { ...item, links } : item
     })
-    if (!linksChanged) {
-      return item
-    }
-    anyChanged = true
-    return { ...item, links }
-  })
-  return anyChanged ? { ...rest, items } : rest
+    return page
+  }
 }

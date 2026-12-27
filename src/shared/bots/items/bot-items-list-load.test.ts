@@ -38,100 +38,46 @@ function dispatchLink(
 }
 
 describe('loadBotItemsList workersTimedOut no-flicker merge', () => {
-  it('parses optional workersTimedOut on BotItemsListReadSchema and omits when absent', () => {
-    const base = {
-      items: [makeTestBotItem(1)],
-      counts: { working: 1 },
-      seenEventId: 'e10'
-    }
-    const normal = BotItemsListReadSchema.parse(base)
-    expect('workersTimedOut' in normal).toBe(false)
+  const ask = { whole: true, parts: [], more: false }
+  const known = dispatchLink()
+  const list = (link: typeof known): BotItemsListRead => ({
+    items: [makeTestBotItem(1, { links: [link] })],
+    counts: { working: 1 },
+    seenEventId: 'e10'
+  })
+  const previous = list(known)
 
-    const timedOut = BotItemsListReadSchema.parse({ ...base, workersTimedOut: true })
-    expect(timedOut.workersTimedOut).toBe(true)
+  it('keeps only the unresolved fields and strips timeout metadata before caching', async () => {
+    const refresh = (link: typeof known, fields: Partial<BotItemsListRead>) =>
+      loadBotItemsList(
+        async () =>
+          BotItemsListReadSchema.parse({ ...list(link), workersTimedOut: true, ...fields }),
+        previous,
+        ask
+      )
+    const unknown = dispatchLink({ state: 'unknown', latest: null, title: null, pr: null })
+    expect(await refresh(unknown, { unresolvedWorkerRefs: [known.ref] })).toEqual(previous)
+    const fresh = dispatchLink({ title: 'Fresh title', pr: null })
+    expect(await refresh(fresh, { unresolvedPrRefs: [known.ref] })).toEqual(
+      list({ ...fresh, pr: OPEN_PR })
+    )
+    expect(await loadBotItemsList(async () => list(fresh), previous, ask)).toEqual(list(fresh))
   })
 
-  it('preserves prior known dispatch link fields when a refresh returns workersTimedOut: true', async () => {
-    const knownLink = dispatchLink()
-    const previous: BotItemsListRead = {
-      items: [makeTestBotItem(1, { links: [knownLink] })],
-      counts: { working: 1 },
-      seenEventId: 'e10'
-    }
-
-    // 1. Snapshot timed out -> host sent state: 'unknown', pr: null.
-    const unknownReply: BotItemsListRead = {
-      items: [
-        makeTestBotItem(1, {
-          title: 'Updated title',
-          links: [
-            dispatchLink({
-              latest: null,
-              title: null,
-              state: 'unknown',
-              startedAt: null,
-              settledAt: null,
-              report: null,
-              pr: null
-            })
-          ]
-        })
-      ],
-      counts: { working: 1 },
-      seenEventId: 'e11',
-      workersTimedOut: true
-    }
-    const afterUnknown = await loadBotItemsList(async () => unknownReply, previous, {
-      whole: true,
-      parts: [],
-      more: false
-    })
-    expect('workersTimedOut' in afterUnknown).toBe(false)
-    expect(afterUnknown.items[0]?.title).toBe('Updated title')
-    expect(afterUnknown.items[0]?.links[0]).toEqual(knownLink)
-
-    // 2. Only PR probe timed out -> host sent fresh worker state + subject with pr: null.
-    const partialPrReply: BotItemsListRead = {
-      items: [
-        makeTestBotItem(1, {
-          links: [
-            dispatchLink({
-              title: 'Fresh worker title',
-              report: { subject: 'Fresh subject', body: null },
-              pr: null
-            })
-          ]
-        })
-      ],
-      counts: { working: 1 },
-      seenEventId: 'e12',
-      workersTimedOut: true
-    }
-    const afterPartialPr = await loadBotItemsList(async () => partialPrReply, previous, {
-      whole: true,
-      parts: [],
-      more: false
-    })
-    expect('workersTimedOut' in afterPartialPr).toBe(false)
-    expect(afterPartialPr.items[0]?.links[0]).toEqual(
-      dispatchLink({
-        title: 'Fresh worker title',
-        report: { subject: 'Fresh subject', body: null },
-        pr: OPEN_PR
-      })
+  it.each([
+    dispatchLink({ state: 'missing', pr: null }),
+    dispatchLink({ latest: 'c2', pr: null }),
+    dispatchLink({ state: 'unknown', title: 'Unverifiable', pr: null }),
+    dispatchLink({ pr: null })
+  ])('accepts resolved $state / $latest when a probe expires', async (link) => {
+    const unresolvedPrRefs = [
+      link.latest === 'c2' || link.state === 'missing' ? known.ref : 'other'
+    ]
+    const result = await loadBotItemsList(
+      async () => ({ ...list(link), workersTimedOut: true, unresolvedPrRefs }),
+      previous,
+      ask
     )
-
-    // 3. Healthy reply (no workersTimedOut) with pr: null replaces prior PR normally.
-    const healthyNoPr: BotItemsListRead = {
-      items: [makeTestBotItem(1, { links: [dispatchLink({ pr: null })] })],
-      counts: { working: 1 },
-      seenEventId: 'e13'
-    }
-    const afterHealthy = await loadBotItemsList(async () => healthyNoPr, previous, {
-      whole: true,
-      parts: [],
-      more: false
-    })
-    expect(afterHealthy.items[0]?.links[0]).toEqual(dispatchLink({ pr: null }))
+    expect(result.items[0]?.links[0]).toEqual(link)
   })
 })

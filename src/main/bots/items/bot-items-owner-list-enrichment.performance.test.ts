@@ -1,4 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { BotItemLinkJoin } from './bot-items-link-join'
+import { LinkedWorkerKeepQueue } from './bot-items-linked-worker-keep-queue'
 import type { Bot } from '#shared/bot-types'
 import { BotItemsListReadSchema, type BotItemsListRead } from '#shared/bots/items/bot-item-schema'
 import { loadBotItemsList } from '#shared/bots/items/bot-items-list-load'
@@ -116,102 +121,74 @@ function prForRef(ref: string, number: number): BotItemPullRequest {
   }
 }
 
+function snapshot(ids: readonly string[], body: string | null = null) {
+  const report = { subject: 'Done', body }
+  return {
+    states: new Map(ids.map((id) => [id, { worker: workerForRef(id), report }])),
+    keep: () => {},
+    stale: async () => false
+  }
+}
+
+function spyProbes(join: BotItemLinkJoin) {
+  return vi.spyOn(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: intercept only workspace PR reads.
+    join as unknown as { workerPr: (worker: BotWorkWorker) => Promise<BotItemPullRequest | null> },
+    'workerPr'
+  )
+}
+
 describe('bots.items.owner.list bounded worker enrichment contract', () => {
   it.each([10, 100])(
-    'caps PR probes at <=8, coalesces concurrent reads, stops all work past 6s, and preserves partial worker states for %i open items',
+    'caps PR probes at <=6, coalesces concurrent reads, stops all work past 6s, and preserves partial worker states for %i open items',
     async (count) => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-      const { store, refs } = seedOpenItemsWithLinks(count)
+      const { store } = seedOpenItemsWithLinks(count)
       const host = makeHost(store)
 
-      const stateCalls: {
-        refs: readonly string[]
-        includeReports?: boolean
-        includeReportBody?: boolean
-      }[] = []
-      vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockImplementation(
-        async (ids, includeReports, includeReportBody) => {
-          stateCalls.push({ refs: ids, includeReports, includeReportBody })
-          return {
-            states: new Map(
-              ids.map((id) => [
-                id,
-                {
-                  worker: workerForRef(id),
-                  report: {
-                    subject: `Subject ${id}`,
-                    body: includeReportBody === false ? null : 'FULL_BODY'
-                  },
-                  reason: null
-                }
-              ])
-            ),
-            keep: () => {},
-            stale: async () => false
-          }
-        }
-      )
+      const snapshots = vi
+        .spyOn(LinkedWorkerStates.prototype, 'readStates')
+        .mockImplementation(async (ids) => snapshot(ids))
 
       let activePr = 0
       let peakPr = 0
       let startedPr = 0
-      let stalledResolvers: (() => void)[] = []
+      const stalled = Promise.withResolvers<void>()
       let stallMode = false
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spying on private workerPr for concurrency and expiry contract.
-      const joinTarget = host.join as unknown as {
-        workerPr: (worker: BotWorkWorker) => Promise<BotItemPullRequest | null>
-      }
-      vi.spyOn(joinTarget, 'workerPr').mockImplementation(async (worker) => {
+      spyProbes(host.join).mockImplementation(async (worker) => {
         startedPr += 1
         activePr += 1
         peakPr = Math.max(peakPr, activePr)
-        const ref = worker.dispatchId.replace('_latest', '')
-        const index = Number(ref.replace('ctx_', ''))
-        try {
-          if (stallMode && startedPr > 2) {
-            await new Promise<void>((resolve) => {
-              stalledResolvers.push(resolve)
-            })
-            return prForRef(ref, index + 1)
-          }
-          await Promise.resolve()
-          return prForRef(ref, index + 1)
-        } finally {
-          activePr -= 1
-        }
+        const number = startedPr
+        await (stallMode && number > 2 ? stalled.promise : Promise.resolve())
+        activePr--
+        return prForRef(worker.dispatchId, number)
       })
 
-      // 1. Healthy concurrent summary owner.list reads coalesce snapshot and PR probes, capped at 8.
-      const [firstHealthy, secondHealthy] = await Promise.all([
-        callOwnerList(host, { botId: 'bot-1', summary: true }),
-        callOwnerList(host, { botId: 'bot-1', summary: true })
-      ])
+      const list = () => callOwnerList(host, { botId: 'bot-1', summary: true })
+      const [firstHealthy, secondHealthy] = await Promise.all([list(), list()])
       expect(firstHealthy.items).toHaveLength(count)
       expect(secondHealthy.items).toHaveLength(count)
       expect('workersTimedOut' in firstHealthy).toBe(false)
-      expect(stateCalls).toHaveLength(1)
-      expect(stateCalls[0]?.includeReportBody).toBe(false)
-      expect(peakPr).toBe(8)
+      expect(snapshots).toHaveBeenCalledOnce()
+      expect(snapshots.mock.calls[0]?.[2]).toBe(false)
+      expect(peakPr).toBe(6)
       expect(startedPr).toBe(count)
 
-      // 2. 6s deadline expiry on PR probes: preserve resolved worker metadata + already-finished PRs,
-      //    and launch 0 new PR lookups and 0 new report reads after expiry.
-      stateCalls.length = 0
+      snapshots.mockClear()
       peakPr = 0
       startedPr = 0
-      stalledResolvers = []
       stallMode = true
 
-      const timedOutCall = callOwnerList(host, { botId: 'bot-1', summary: true })
+      const timedOutCall = list()
       await vi.advanceTimersByTimeAsync(6_000)
       const timedOut = BotItemsListReadSchema.parse(await timedOutCall)
 
       expect(timedOut.workersTimedOut).toBe(true)
       expect(timedOut.items).toHaveLength(count)
       expect(timedOut.counts.working).toBe(count)
-      expect(peakPr).toBe(8)
+      expect(peakPr).toBe(6)
 
-      // Every item preserves resolved worker metadata (latest, state, title, report.subject).
       let preservedPrs = 0
       for (const item of timedOut.items) {
         const link = item.links[0]
@@ -220,30 +197,20 @@ describe('bots.items.owner.list bounded worker enrichment contract', () => {
           expect(link.state).toBe('completed')
           expect(link.latest).toBe(`${link.ref}_latest`)
           expect(link.title).toBe(`Title ${link.ref}`)
-          expect(link.report).toEqual({ subject: `Subject ${link.ref}`, body: null })
+          expect(link.report).toEqual({ subject: 'Done', body: null })
           if (link.pr !== null) {
             preservedPrs += 1
           }
         }
       }
       expect(preservedPrs).toBe(2)
+      expect(timedOut.unresolvedPrRefs).toHaveLength(count - 2)
 
-      const prProbesAtExpiry = startedPr
-      const reportReadsAtExpiry = stateCalls.length
-      expect(prProbesAtExpiry).toBe(10)
-      expect(reportReadsAtExpiry).toBe(1)
+      stalled.resolve()
+      await drain()
+      expect(startedPr).toBe(8)
+      expect(snapshots).toHaveBeenCalledOnce()
 
-      // Release all stalled probes after expiry: 0 new PR probes and 0 new report reads may start.
-      for (const release of stalledResolvers) {
-        release()
-      }
-      stalledResolvers = []
-      await Promise.resolve()
-      await new Promise((resolve) => setImmediate(resolve))
-      expect(startedPr - prProbesAtExpiry).toBe(0)
-      expect(stateCalls.length - reportReadsAtExpiry).toBe(0)
-
-      // 3. Client merge with previous healthy list retains all PRs without flickering.
       const merged = await loadBotItemsList(async () => timedOut, firstHealthy, {
         whole: true,
         parts: [],
@@ -256,16 +223,14 @@ describe('bots.items.owner.list bounded worker enrichment contract', () => {
         expect(link?.kind === 'dispatch' && link.pr !== null).toBe(true)
       }
 
-      // 4. Subsequent healthy read still succeeds for all N items (timeout was never cached as missing).
       stallMode = false
-      const recovered = await callOwnerList(host, { botId: 'bot-1', summary: true })
+      const recovered = await list()
       expect('workersTimedOut' in recovered).toBe(false)
       expect(
         recovered.items.every(
           (item) => item.links[0]?.kind === 'dispatch' && item.links[0].pr !== null
         )
       ).toBe(true)
-      expect(refs).toHaveLength(count)
     }
   )
 
@@ -276,73 +241,240 @@ describe('bots.items.owner.list bounded worker enrichment contract', () => {
 
     const heldSnapshot =
       Promise.withResolvers<Awaited<ReturnType<LinkedWorkerStates['readStates']>>>()
-    let readStatesCalls = 0
-    let lastIncludeReportBody: boolean | undefined
-    vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockImplementation(
-      async (ids, _includeReports, includeReportBody) => {
-        readStatesCalls += 1
-        lastIncludeReportBody = includeReportBody
-        if (includeReportBody === false) {
-          return heldSnapshot.promise
-        }
-        return {
-          states: new Map(
-            ids.map((id) => [
-              id,
-              { worker: workerForRef(id), report: { subject: 'Full', body: 'COMPLETE_BODY' } }
-            ])
-          ),
-          keep: () => {},
-          stale: async () => false
-        }
-      }
-    )
-    let prCalls = 0
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spying on private workerPr.
-    const joinTarget = host.join as unknown as { workerPr: () => Promise<null> }
-    vi.spyOn(joinTarget, 'workerPr').mockImplementation(async () => {
-      prCalls += 1
-      return null
-    })
+    const snapshots = vi
+      .spyOn(LinkedWorkerStates.prototype, 'readStates')
+      .mockReturnValueOnce(heldSnapshot.promise)
+    const probes = spyProbes(host.join).mockResolvedValue(null)
 
-    // Snapshot timeout returns authoritative rows + workersTimedOut: true with state: 'unknown'.
     const pending = callOwnerList(host, { botId: 'bot-1', summary: true })
     await vi.advanceTimersByTimeAsync(6_000)
     const timedOut = await pending
     expect(timedOut.workersTimedOut).toBe(true)
-    expect(timedOut.items).toHaveLength(10)
+    expect(timedOut.unresolvedWorkerRefs).toHaveLength(10)
     expect(timedOut.items[0]?.links[0]).toMatchObject({ kind: 'dispatch', state: 'unknown' })
-    expect(prCalls).toBe(0)
 
-    // Resolving the stalled snapshot after expiry starts 0 PR probes and 0 new report reads.
-    heldSnapshot.resolve({
-      states: new Map(),
-      keep: () => {},
-      stale: async () => false
-    })
+    heldSnapshot.resolve(snapshot([]))
     await new Promise((resolve) => setImmediate(resolve))
-    expect(prCalls).toBe(0)
-    expect(readStatesCalls).toBe(1)
-
-    // needsYouOnly skips readLinkedWorkers completely.
-    readStatesCalls = 0
+    expect(snapshots).toHaveBeenCalledOnce()
+    expect(probes).not.toHaveBeenCalled()
     await callOwnerList(host, { botId: 'bot-1', summary: true, needsYouOnly: true })
-    expect(readStatesCalls).toBe(0)
-
-    // Non-summary caller still gets full report body.
+    expect(snapshots).toHaveBeenCalledOnce()
+    snapshots.mockImplementationOnce(async (ids) => snapshot(ids, 'COMPLETE_BODY'))
     const full = await callOwnerList(host, { botId: 'bot-1', summary: false })
-    expect(lastIncludeReportBody).toBe(true)
+    expect(snapshots.mock.calls[1]?.[2]).toBe(true)
     expect('workersTimedOut' in full).toBe(false)
     expect(full.items[0]?.links[0]).toMatchObject({
       kind: 'dispatch',
-      report: { subject: 'Full', body: 'COMPLETE_BODY' }
+      report: { subject: 'Done', body: 'COMPLETE_BODY' }
     })
 
-    // Aborted context.signal stops the list request before reading workers.
     const abortController = new AbortController()
     abortController.abort(new Error('navigation_aborted'))
     await expect(
       callOwnerList(host, { botId: 'bot-1', summary: true }, abortController.signal)
     ).rejects.toThrow('navigation_aborted')
   })
+})
+
+// #87559: expired lists used to start more reader batches and displace complete reports.
+async function drain() {
+  for (let i = 0; i < 3; i++) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
+function workers(count: number) {
+  const db = new OrchestrationDb(':memory:')
+  const ids = Array.from({ length: count }, () => {
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Work' })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: task.id,
+      startOptions: { agent: 'codex' }
+    })
+    db.dispatchCompletion.failDispatch(dispatch.id, 'exit', { workerProcessExited: true })
+    db.taskStatus.updateTaskStatus(task.id, 'failed', '{"subject":"done","body":"full"}')
+    return dispatch.id
+  })
+  const join = new BotItemLinkJoin(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these workers have no live terminals.
+    { getOrchestrationDb: () => db, getOrchestrationFleetAgentStatusSnapshot: () => [] } as never,
+    () => ({ pr: {}, issue: {} })
+  )
+  db.workerStatusListener = (id) => join.workersWritten(id ? [id] : [])
+  return { db, ids, join }
+}
+
+it.each([10, 100])(
+  'stops after held lineage unless another subscriber needs the %i workers',
+  async (count) => {
+    const { db, ids, join } = workers(count)
+    try {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+      const reader = orchestrationReader()
+      const read = reader.read.bind(reader)
+      let gate = Promise.withResolvers<void>()
+      const calls = vi
+        .spyOn(reader, 'read')
+        .mockImplementation(async (connection, name, args, signal) => {
+          if (name === 'workerLineageRows') {
+            await gate.promise
+          }
+          return read(connection, name, args, signal)
+        })
+      const keep = vi.spyOn(LinkedWorkerKeepQueue.prototype, 'enqueue')
+      const list = () => join.readLinkedWorkers(ids, { ownerList: true })
+      const expired = list()
+      await vi.advanceTimersByTimeAsync(6000)
+      expect((await expired).size).toBe(0)
+      gate.resolve()
+      await drain()
+      expect.soft(calls.mock.calls.map(([, name]) => name)).toEqual(['workerLineageRows'])
+      expect.soft(keep).not.toHaveBeenCalled()
+      gate = Promise.withResolvers<void>()
+      const detail = join.readLinkedWorkers(ids, { ownerDetail: true })
+      const live = list()
+      await vi.advanceTimersByTimeAsync(4000)
+      expect((await detail).size).toBe(0)
+      gate.resolve()
+      expect((await live).size).toBe(count)
+      await drain()
+      expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(2)
+    } finally {
+      db.close()
+    }
+  }
+)
+
+it.each([10, 100])(
+  'keeps complete reports across overlapping compact reads of %i workers',
+  async (count) => {
+    const calls = vi.spyOn(orchestrationReader(), 'read')
+    for (const concurrent of [false, true]) {
+      const { db, ids, join } = workers(count)
+      try {
+        const compact = () => join.readLinkedWorkers(ids, { ownerList: true })
+        const full = () => join.readLinkedWorkers(ids)
+        if (concurrent) {
+          await Promise.all([full(), compact()])
+        } else {
+          await compact()
+          await full()
+          await compact()
+        }
+        await drain()
+        calls.mockClear()
+        expect((await full()).get(ids[0]!)?.report?.body).toBe('full')
+        const fetched = calls.mock.calls.flatMap(([, , args]) =>
+          'reportDispatchIds' in args ? args.reportDispatchIds : []
+        )
+        expect.soft(fetched.length).toBe(0)
+        db.taskStatus.updateTaskStatus(
+          db.dispatches.getDispatchContextById(ids[0]!)!.task_id,
+          'failed',
+          '{"subject":"done","body":"edit"}'
+        )
+        await compact()
+        await drain()
+        expect((await full()).get(ids[0]!)?.report?.body).toBe('edit')
+        await drain()
+      } finally {
+        db.close()
+      }
+    }
+  }
+)
+
+it.each([100, 1000])('indexes %i prior Closed links at most once per refresh', async (count) => {
+  let visits = 0
+  const items = Array.from({ length: count }, (_, i) => {
+    const ref = String(i)
+    const { title, startedAt, settledAt, host } = workerForRef(ref)
+    const links = [
+      {
+        title,
+        startedAt,
+        settledAt,
+        host,
+        kind: 'dispatch' as const,
+        state: 'completed' as const,
+        ref,
+        latest: ref,
+        report: null,
+        reason: null,
+        pr: null
+      }
+    ]
+    const iterate = links[Symbol.iterator].bind(links)
+    links[Symbol.iterator] = () => {
+      visits++
+      return iterate()
+    }
+    return makeTestBotItem(i, { status: 'done', links })
+  })
+  for (const timeout of [false, true]) {
+    visits = 0
+    let offset = 0
+    const result = await loadBotItemsList(
+      async () => {
+        const page = items.slice(offset, offset + 50)
+        offset += 50
+        return {
+          items: page,
+          counts: {},
+          seenEventId: 'e10',
+          nextClosedCursor: offset < count ? `1:${offset}` : undefined,
+          ...(timeout
+            ? {
+                workersTimedOut: true as const,
+                unresolvedPrRefs: page.map((item) => String(item.number))
+              }
+            : {})
+        }
+      },
+      { items, counts: {}, seenEventId: 'e10' },
+      { whole: true, more: false, parts: [] },
+      { pageUnmoved: true }
+    )
+    expect(result.items).toHaveLength(count)
+    expect(visits).toBe(timeout ? count : 0)
+  }
+})
+
+it('retains finished PRs on stale retry and leaves two slots for detail', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  const { store, refs } = seedOpenItemsWithLinks(10)
+  const { join } = makeHost(store)
+  let attempt = 0
+  const keep = vi.fn()
+  vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockImplementation(async (ids) => {
+    attempt++
+    return {
+      ...snapshot(ids),
+      keep,
+      stale: async () => attempt === 1
+    }
+  })
+  const gate = Promise.withResolvers<void>()
+  let stalled = 0
+  spyProbes(join).mockImplementation(async (worker) => {
+    if (attempt === 2) {
+      stalled++
+      await gate.promise
+    }
+    return prForRef(worker.dispatchId, 1)
+  })
+  const pending = join.readLinkedWorkers(refs, { ownerList: true })
+  await vi.advanceTimersByTimeAsync(6000)
+  const reads = await pending
+  await drain()
+  expect.soft([...reads.values()].filter((read) => read.pr)).toHaveLength(10)
+  expect.soft(keep).not.toHaveBeenCalled()
+  expect.soft(stalled).toBe(6)
+  const detail = join.readLinkedWorkers(['a', 'b'], { ownerDetail: true })
+  await vi.advanceTimersByTimeAsync(4000)
+  expect((await detail).size).toBe(2)
+  gate.resolve()
+  await drain()
 })
