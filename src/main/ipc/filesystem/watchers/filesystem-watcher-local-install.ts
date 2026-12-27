@@ -48,6 +48,8 @@ import { crashFuseCooldownMs } from '../../../filesystem/watcher-process/parcel-
 import { setBoundedMapEntry } from '../../../runtime/repositories/remote-fetch-cache'
 import { deferUntilWslDistroRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { reverifyWslMappedDriveFromGate } from '../../../wsl/filesystem/wsl-mapped-drive-gate-checks'
+import { noteLocalWatchErrored } from './filesystem-watcher-pause-state'
 
 function countConsecutiveFailure(attemptsByRoot: Map<string, number>, rootKey: string): number {
   const attempts = (attemptsByRoot.get(rootKey) ?? 0) + 1
@@ -78,6 +80,15 @@ async function canRewatchReturnedRoot(rootPath: string, formerTarget?: string): 
   // Why the former target when missing: the retry then waits for the path again.
   const target = await realpath(rootPath).catch(() => formerTarget)
   return target === formerTarget || canWatchLinkedFolder(rootPath, rootPath)
+}
+
+/** The saved answer can be old, so it is read again before it refuses; never opens the drive. */
+async function isDriveMappedToBridge(path: string): Promise<boolean> {
+  if (!wslBridgeDistroOfPath(path)) {
+    return false
+  }
+  await reverifyWslMappedDriveFromGate(path)
+  return wslBridgeDistroOfPath(path) !== null
 }
 
 export async function installLocalWatcher(
@@ -119,12 +130,16 @@ export async function installLocalWatcher(
   let root: WatchedRoot
   try {
     // Inside the try: the finally clears the in-flight install, so the renderer hears the result.
-    if (
-      process.platform === 'win32' &&
-      (wslBridgeDistroOfPath(worktreePath) || parseWslPath(watchPath))
-    ) {
-      rememberUnwatchableRoot(rootKey)
-      return 'unavailable'
+    if (process.platform === 'win32') {
+      if (parseWslPath(watchPath)) {
+        rememberUnwatchableRoot(rootKey)
+        return 'unavailable'
+      }
+      if (await isDriveMappedToBridge(worktreePath)) {
+        // Not remembered: the letter can be mapped elsewhere before the next subscribe.
+        noteLocalWatchErrored(rootKey, rootPath, cancelToken.listeners)
+        return 'unavailable'
+      }
     }
     // An offline drive-mount project can come back online; a bridge project has no watcher any more.
     if (wslBridgeOfflineDistroOfPath(worktreePath)) {

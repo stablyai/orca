@@ -44,6 +44,8 @@ const { watcherLifecycleState } =
   await import('../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state')
 const { noteWslBridgeOffline, resetWslBridgeOfflineForTests, setWslBridgeOfflineProjectRoots } =
   await import('../../../wsl/host-lifecycle/wsl-bridge-offline')
+const { installWslMappedDriveChecks } =
+  await import('../../../wsl/filesystem/wsl-mapped-drive-gate-checks')
 const { lastKnownWslMappedDrives } =
   await import('../../../wsl/filesystem/wsl-mapped-drive-last-known-read')
 
@@ -112,6 +114,53 @@ describe('watching a bridge project', () => {
       await installLocalWatcher(key(MAPPED_ROOT), MAPPED_ROOT, MAPPED_ROOT, token(), scheduleRetry)
     ).toBe('unavailable')
     expectNothingTouched(scheduleRetry)
+  })
+})
+
+describe('a drive letter saved as mapped into a distro, then mapped elsewhere', () => {
+  const renderer = { ...sender, id: 3, send: vi.fn() }
+  const watch = (root: string): Promise<unknown> => {
+    registerFilesystemWatcherHandlers()
+    const handler = fake.handle.mock.calls.find(([channel]) => channel === 'fs:watchWorktree')![1]
+    return handler({ sender: renderer }, { worktreePath: root })
+  }
+  const noCheck = async (): Promise<void> => {}
+  const installChecks = (reverify: () => Promise<void>): void =>
+    installWslMappedDriveChecks({
+      recheckInBackground: () => {},
+      confirmWslLetter: noCheck,
+      recheckWslLetterInBackground: () => {},
+      reverify,
+      refreshForUserAct: noCheck
+    })
+
+  beforeEach(() => {
+    lastKnownWslMappedDrives.set('V', { share: '\\\\wsl.localhost\\Ubuntu\\home\\me', at: 1 })
+  })
+  afterEach(() => installChecks(noCheck))
+
+  it('is watched once the mapping is read again', async () => {
+    installChecks(async () => void lastKnownWslMappedDrives.delete('V'))
+    await watch('V:\\old-answer')
+    expect(fake.subscribe.mock.calls[0]?.[0]).toBe('V:\\old-answer')
+  })
+
+  it('recovers on the next subscribe after a refusal, and resumes in the window', async () => {
+    installChecks(noCheck)
+    expect(await watch('V:\\remapped')).toBe('unavailable')
+    expectNothingTouched()
+    expect(renderer.send).toHaveBeenLastCalledWith('fs:watchPaused', {
+      worktreePath: 'V:\\remapped',
+      paused: true
+    })
+
+    lastKnownWslMappedDrives.delete('V')
+    await watch('V:\\remapped')
+    expect(fake.subscribe.mock.calls[0]?.[0]).toBe('V:\\remapped')
+    expect(renderer.send).toHaveBeenLastCalledWith('fs:watchPaused', {
+      worktreePath: 'V:\\remapped',
+      paused: false
+    })
   })
 })
 
