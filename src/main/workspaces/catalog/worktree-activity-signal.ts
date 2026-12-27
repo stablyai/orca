@@ -1,4 +1,4 @@
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../shared/worktree/id'
 import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 
 // An agent turn or shell command just finished in a worktree; that repo's git-common owners re-check it (throttled).
@@ -11,10 +11,12 @@ export type RepoActivitySubscription = {
 }
 
 const listenersByRepoId = new Map<string, Set<RepoActivityListener>>()
-const anyRepoListeners = new Set<(repoId: string) => void>()
+type AnyRepoActivityListener = (repoId: string, checkoutPath: string | undefined) => void
+
+const anyRepoListeners = new Set<AnyRepoActivityListener>()
 
 /** Hears every repo, for a host that keeps no per-repo watch. */
-export function onAnyRepoActivity(listener: (repoId: string) => void): () => void {
+export function onAnyRepoActivity(listener: AnyRepoActivityListener): () => void {
   anyRepoListeners.add(listener)
   return () => {
     anyRepoListeners.delete(listener)
@@ -25,9 +27,13 @@ export function notifyWorktreeActivity(worktreeId: string | undefined): void {
   if (!worktreeId || (listenersByRepoId.size === 0 && anyRepoListeners.size === 0)) {
     return
   }
-  const repoId = getRepoIdFromWorktreeId(physicalWorkspaceOf(worktreeId))
-  for (const listener of anyRepoListeners) {
-    listener(repoId)
+  const physicalId = physicalWorkspaceOf(worktreeId)
+  const repoId = getRepoIdFromWorktreeId(physicalId)
+  if (anyRepoListeners.size > 0) {
+    const checkoutPath = splitWorktreeId(physicalId)?.worktreePath
+    for (const listener of anyRepoListeners) {
+      listener(repoId, checkoutPath)
+    }
   }
   const listeners = listenersByRepoId.get(repoId)
   if (!listeners) {

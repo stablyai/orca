@@ -1,3 +1,4 @@
+import { createListenerSet } from '#shared/collections/listener-set'
 import { ptyWorkspaceOf } from '../../terminal/records/pty-audience'
 import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
@@ -27,11 +28,25 @@ export class RuntimeClientEventBus {
     Map<string, string>
   >()
 
+  /** The listeners that are a connected client's stream, not this process's own. */
+  private readonly clientStreams = new Set<(event: RuntimeClientEvent) => void>()
+  private readonly clientJoined = createListenerSet()
+  /** Runs after each client's stream starts listening. */
+  readonly onClientJoined = this.clientJoined.subscribe
+
   constructor(private readonly deps: RuntimeClientEventBusDeps) {}
+
+  hasClients(): boolean {
+    return this.clientStreams.size > 0
+  }
 
   on(
     listener: (event: RuntimeClientEvent) => void,
-    options?: { consumesTerminalSideEffects?: boolean; tabLists?: ClientEventTabLists }
+    options?: {
+      consumesTerminalSideEffects?: boolean
+      tabLists?: ClientEventTabLists
+      clientStream?: boolean
+    }
   ): () => void {
     this.listeners.add(listener)
     this.tabListsByListener.set(listener, options?.tabLists ?? 'host')
@@ -41,8 +56,13 @@ export class RuntimeClientEventBus {
       this.titleGateKeysByListener.set(listener, new Map())
     }
     this.deps.onConsumerAvailabilityChanged()
+    if (options?.clientStream) {
+      this.clientStreams.add(listener)
+      this.clientJoined.notify()
+    }
     return () => {
       this.listeners.delete(listener)
+      this.clientStreams.delete(listener)
       this.tabListsByListener.delete(listener)
       this.excludedTerminalSideEffectListeners.delete(listener)
       this.titleGateKeysByListener.delete(listener)

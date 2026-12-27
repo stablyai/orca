@@ -56,11 +56,14 @@ it('lists a worktree an agent step made, without a window and before the scan ca
   cleanup.push(bindSharedRuntimeAgentHooks(runtime, hooks, new AgentStatusObservedPaneIdentities()))
   const announced: string[] = []
   cleanup.push(
-    runtime.onClientEvent((event) => {
-      if (event.type === 'worktreesChanged') {
-        announced.push(event.repoId)
-      }
-    })
+    runtime.onClientEvent(
+      (event) => {
+        if (event.type === 'worktreesChanged') {
+          announced.push(event.repoId)
+        }
+      },
+      { clientStream: true }
+    )
   )
   const listed = async () => (await runtime.repoScans.list(repo)).worktrees.map((row) => row.path)
   expect(await listed()).toEqual([repoPath])

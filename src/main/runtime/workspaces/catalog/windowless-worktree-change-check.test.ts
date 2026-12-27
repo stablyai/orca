@@ -1,6 +1,7 @@
 import type { Repo } from '#shared/repository/repo-types'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { notifyWorktreeActivity } from '../../../workspaces/catalog/worktree-activity-signal'
+import { RuntimeClientEventBus } from '../../client/events/runtime-client-event-bus'
 import { installWindowlessWorktreeChangeCheck } from './windowless-worktree-change-check'
 
 // The reads themselves: any path that reaches this one would start its distro.
@@ -22,7 +23,28 @@ afterEach(() => {
   read.mockClear()
 })
 
-function installFor(worktreesByRepoPath: Record<string, string[]>, announce = (_id: string) => {}) {
+function clientBus() {
+  return new RuntimeClientEventBus({
+    makeTitleGateKey: (title) => title,
+    onConsumerAvailabilityChanged: () => {}
+  })
+}
+
+function connect(clients: RuntimeClientEventBus) {
+  return clients.on(() => {}, { clientStream: true })
+}
+
+function connectedBus() {
+  const clients = clientBus()
+  connect(clients)
+  return clients
+}
+
+function installFor(
+  worktreesByRepoPath: Record<string, string[]>,
+  announce = (_id: string) => {},
+  clients = connectedBus()
+) {
   const repos = Object.keys(worktreesByRepoPath).map((path): Repo => ({
     id: path,
     path,
@@ -58,6 +80,7 @@ function installFor(worktreesByRepoPath: Record<string, string[]>, announce = (_
         }
       })
     },
+    clients,
     announce
   })
 }
@@ -93,4 +116,37 @@ it('announces a change whose only signal came right after a check', async () => 
   stop()
 
   expect(announced).toEqual(['C:\\plain'])
+})
+
+it('reads nothing while no client is connected, and tells the next one what it missed', async () => {
+  const repoPath = 'C:\\plain'
+  const announced: string[] = []
+  const clients = clientBus()
+  // The process's own listeners are not a client.
+  clients.on(() => {})
+  const stop = installFor({ [repoPath]: [repoPath] }, (repoId) => announced.push(repoId), clients)
+
+  for (let step = 0; step < 5; step += 1) {
+    notifyWorktreeActivity(`${repoPath}::${repoPath}`)
+    await vi.advanceTimersByTimeAsync(10_000)
+  }
+  expect(read).not.toHaveBeenCalled()
+
+  // This client drops while its catch-up read runs, so nobody hears that answer.
+  let finishRead = () => {}
+  read.mockImplementationOnce(
+    () => new Promise((resolve) => (finishRead = () => resolve({ fingerprint: 'changed' })))
+  )
+  const disconnect = connect(clients)
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(read).toHaveBeenCalledTimes(1)
+  disconnect()
+  finishRead()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(announced).toEqual([])
+
+  connect(clients)
+  await vi.advanceTimersByTimeAsync(10_000)
+  stop()
+  expect(announced).toEqual([repoPath])
 })

@@ -123,7 +123,7 @@ export const CLIENT_EVENT_METHODS = [
             }
             deliver(event)
           },
-          { consumesTerminalSideEffects: clientKind !== 'mobile', tabLists }
+          { consumesTerminalSideEffects: clientKind !== 'mobile', tabLists, clientStream: true }
         )
         // In-process callers have no connection.
         const releasePRRefresh = connectionId ? holdPRRefreshForRemoteClient() : undefined

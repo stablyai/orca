@@ -24,6 +24,7 @@ import {
   joinLeafPath
 } from '../../../git/refs/resolution/packed-refs-parser'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { distroKeptStopped } from '../../../git/worktrees/catalog/worktree-stopped-distro'
 
 // NUL can appear in neither a path nor a Git ref, so field boundaries stay unambiguous.
@@ -36,6 +37,12 @@ const LINKED_WORKTREE_PROBE_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 // Above this threshold, per-worktree stat/readFile probing (5+ ops/worktree) costs more than Git itself and
 // risks timing out into `null` anyway; rely on native watchers + adaptive TTL instead.
 const MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES = 512
+
+/** Lets a probe re-read only new entries and `changedCheckouts`; an empty `byEntryName` reads them all. */
+export type KnownLinkedWorktreeStamps = {
+  readonly byEntryName: Map<string, string>
+  changedCheckouts: Iterable<string>
+}
 
 const inFlightAdminFingerprintProbes = new Map<string, Promise<WorktreeAdminProbeResult>>()
 const lastFingerprintUnknownWarnAt = new Map<string, number>()
@@ -52,7 +59,8 @@ export function skipsOversizedAdminProbe(previous?: WorktreeCatalogObservation):
 /** Local-admin verifier shared by desktop and runtime catalog readers of one repo. */
 export function createLocalAdminFingerprintVerifier(
   repo: Pick<Repo, 'id' | 'path'>,
-  previous?: WorktreeCatalogObservation
+  previous?: WorktreeCatalogObservation,
+  known?: KnownLinkedWorktreeStamps
 ): WorktreeCatalogVerifier {
   const skipProbe = skipsOversizedAdminProbe(previous)
   return {
@@ -64,8 +72,8 @@ export function createLocalAdminFingerprintVerifier(
         return Promise.resolve({ fingerprint: null })
       }
       return options?.fresh
-        ? startFreshRepoWorktreeAdminFingerprintProbe(repo.id, repo.path)
-        : startSharedRepoWorktreeAdminFingerprintProbe(repo.id, repo.path)
+        ? startFreshRepoWorktreeAdminFingerprintProbe(repo.id, repo.path, known)
+        : startSharedRepoWorktreeAdminFingerprintProbe(repo.id, repo.path, known)
     },
     onUnknown: (reason) => warnWorktreeAdminFingerprintUnknownOnce(repo.id, reason)
   }
@@ -75,40 +83,49 @@ export function createLocalAdminFingerprintVerifier(
  * One still wedged past its budget answers unknown instead of stacking a second probe on the mount. */
 async function startFreshRepoWorktreeAdminFingerprintProbe(
   repoId: string,
-  repoPath: string
+  repoPath: string,
+  known?: KnownLinkedWorktreeStamps
 ): Promise<WorktreeAdminProbeResult> {
-  const stale = inFlightAdminFingerprintProbes.get(repoId)
+  const probeKey = adminProbeKey(repoId, known)
+  const stale = inFlightAdminFingerprintProbes.get(probeKey)
   if (stale) {
     await stale
     // Any other probe now in the map started after `stale` settled, hence after this call.
-    if (inFlightAdminFingerprintProbes.get(repoId) === stale) {
+    if (inFlightAdminFingerprintProbes.get(probeKey) === stale) {
       return { fingerprint: null }
     }
   }
-  return startSharedRepoWorktreeAdminFingerprintProbe(repoId, repoPath)
+  return startSharedRepoWorktreeAdminFingerprintProbe(repoId, repoPath, known)
+}
+
+/** Kept apart, so a listing never joins a probe that reuses older stamps. */
+function adminProbeKey(repoId: string, known?: KnownLinkedWorktreeStamps): string {
+  return known ? `${repoId}${FIELD_SEPARATOR}known` : repoId
 }
 
 /** One outstanding probe per repo, joined by every reader: timeouts do not cancel readdir/stat, so
  * repeated probes could exhaust libuv on wedged mounts. Joiners share its budget instead of restarting it. */
 function startSharedRepoWorktreeAdminFingerprintProbe(
   repoId: string,
-  repoPath: string
+  repoPath: string,
+  known?: KnownLinkedWorktreeStamps
 ): Promise<WorktreeAdminProbeResult> {
-  const pending = inFlightAdminFingerprintProbes.get(repoId)
+  const probeKey = adminProbeKey(repoId, known)
+  const pending = inFlightAdminFingerprintProbes.get(probeKey)
   if (pending) {
     return pending
   }
-  const probe = readRepoWorktreeAdminFingerprint(repoPath)
+  const probe = readRepoWorktreeAdminFingerprint(repoPath, known)
     .then((fingerprint) => ({ fingerprint }))
     .finally(() => {
-      inFlightAdminFingerprintProbes.delete(repoId)
+      inFlightAdminFingerprintProbes.delete(probeKey)
     })
   const bounded = withTimeout<WorktreeAdminProbeResult>(
     probe,
     WORKTREE_SCAN_ADMIN_FINGERPRINT_TIMEOUT_MS,
     'timeout'
   )
-  inFlightAdminFingerprintProbes.set(repoId, bounded)
+  inFlightAdminFingerprintProbes.set(probeKey, bounded)
   return bounded
 }
 
@@ -131,7 +148,10 @@ function warnWorktreeAdminFingerprintUnknownOnce(repoId: string, reason: string)
 
 /** Fingerprint local Git admin state without a subprocess; null requires a real scan.
  * Sparse patterns and opaque packed/reftable tips need periodic unconditional rescans beyond coarse file stamps. */
-export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promise<string | null> {
+export async function readRepoWorktreeAdminFingerprint(
+  repoPath: string,
+  known?: KnownLinkedWorktreeStamps
+): Promise<string | null> {
   try {
     const commonDir = await resolveGitCommonDirectory(repoPath)
     if (!commonDir) {
@@ -149,15 +169,21 @@ export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promis
       readFileStamp(path.join(commonDir, 'packed-refs')),
       readFileStamp(path.join(commonDir, 'reftable'))
     ])
+    const reusable = known ? unchangedLinkedStamps(known, adminDir) : undefined
     const linked = await mapWithConcurrency(
       names,
       LINKED_WORKTREE_PROBE_CONCURRENCY,
       async (name) =>
-        await withBackgroundWorktreeFsSlot(
+        reusable?.get(name) ??
+        (await withBackgroundWorktreeFsSlot(
           () => readLinkedWorktreeStamp(commonDir, adminDir, name, reftable !== MISSING),
           { scopeKey: commonDir }
-        )
+        ))
     )
+    if (known) {
+      known.byEntryName.clear()
+      names.forEach((name, index) => known.byEntryName.set(name, linked[index]!))
+    }
     const hash = createHash('sha256')
     hash.update(mainHead).update(FIELD_SEPARATOR)
     hash.update(mainExists).update(FIELD_SEPARATOR)
@@ -171,6 +197,23 @@ export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promis
   } catch {
     return null
   }
+}
+
+function unchangedLinkedStamps(
+  known: KnownLinkedWorktreeStamps,
+  adminDir: string
+): Map<string, string> {
+  const changed = new Set(Array.from(known.changedCheckouts, normalizeRuntimePathForComparison))
+  const unchanged = new Map<string, string>()
+  for (const [name, stamp] of known.byEntryName) {
+    const gitdir = stamp.split(FIELD_SEPARATOR, 2)[1]!
+    // Git may store `gitdir` relative to its own entry.
+    const checkout = path.dirname(path.resolve(adminDir, name, gitdir))
+    if (!changed.has(normalizeRuntimePathForComparison(checkout))) {
+      unchanged.set(name, stamp)
+    }
+  }
+  return unchanged
 }
 
 async function readLinkedWorktreeStamp(
