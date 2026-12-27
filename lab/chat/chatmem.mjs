@@ -1,4 +1,4 @@
-// LAB ONLY, outside the frozen study. node chatmem.mjs <idle seconds>
+// LAB ONLY, outside the frozen study. node chatmem.mjs <idle seconds> <0,1,5 | repeat>
 // Four servers together (Node twice, Bun twice), with 0, 1 and 5 chats that were made before a restart.
 import { execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -56,7 +56,7 @@ async function start(s) {
     detached: true
   })
   let err = ''
-  s.c.stderr.on('data', (d) => (err = (err + String(d)).slice(-3000)))
+  s.c.stderr.on('data', (d) => (s.err = err = (err + String(d)).slice(-6000)))
   const ready = await new Promise((ok, no) => {
     let o = ''
     s.c.stdout.on('data', (d) => {
@@ -117,6 +117,19 @@ const waitTurns = async (s, n) => {
     }
     await sleep(500)
   }
+  console.log('STUCK', s.v, turns(s), 'of', n, 'turns')
+  console.log(readFileSync(join(s.h, 'kiro.log'), 'utf8'))
+  for (const sessionId of s.ids) {
+    const h = JSON.stringify(await s.rpc('agentSession.history', { sessionId, direction: 'tail' }))
+    console.log('CHAT', sessionId, h.length, h.slice(0, 700), '...', h.slice(-700))
+  }
+  console.log('SERVER', s.err)
+  console.log(
+    execFileSync('/bin/ps', ['-axo', 'pid=,ppid=,etime=,pcpu=,comm='], { encoding: 'utf8' })
+      .split('\n')
+      .filter((l) => /node|orcad|kiro/.test(l))
+      .join('\n')
+  )
   throw new Error(`${s.v}: ${turns(s)} of ${n} turns`)
 }
 const text = (t) => ({ kind: 'message', role: 'user', blocks: [{ type: 'text', text: t }] })
@@ -142,7 +155,9 @@ const read = (chats, when, S) => {
     appendFileSync(join(W, 'chatmem.jsonl'), `${JSON.stringify(row)}\n`)
   }
 }
-for (const chats of [0, 1, 5]) {
+const REPEAT = process.argv[3] === 'repeat',
+  tally = {}
+for (const chats of REPEAT ? Array(8).fill(5) : process.argv[3].split(',').map(Number)) {
   rmSync(root, { recursive: true, force: true, maxRetries: 5 })
   const S = ['node1', 'bun1', 'node2', 'bun2'].map((v) => {
     const h = join(root, v, 'h'),
@@ -205,10 +220,26 @@ for (const chats of [0, 1, 5]) {
       }
       s.ids.push(sessionId)
     }
+    if (REPEAT) {
+      const t = Date.now(),
+        ok = await waitTurns(s, chats).then(
+          () => true,
+          () => false
+        )
+      tally[s.v] = [...(tally[s.v] ?? []), ok ? Math.round((Date.now() - t) / 1000) : 'STUCK']
+      console.log('TALLY', JSON.stringify(tally))
+      continue
+    }
     await waitTurns(s, chats)
     await sleep(3000)
     await stop(s)
     await start(s)
+  }
+  if (REPEAT) {
+    for (const s of S) {
+      await stop(s)
+    }
+    continue
   }
   await sleep(15000)
   read(chats, '1 restarted', S)
