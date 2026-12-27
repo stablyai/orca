@@ -2,6 +2,9 @@ import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-r
 import { visibleAccountHostId } from '@/lib/workspace/ownership/visible-account-surface'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
+import type { AutomaticSwitchPreferences } from '#shared/settings/automatic-account-switching'
+import type { PausedAccounts } from '#shared/settings/paused-accounts'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -149,6 +152,20 @@ export function useOwnerUsageRateLimits(
   return useAccountOwnerUsage(owner, local, visibleHostLabel)
 }
 
+/** Accounts of a provider that doesn't switch automatically carry no pause sign. */
+function switchingPausedAccounts(
+  paused: PausedAccounts,
+  choices: AutomaticSwitchPreferences['automaticAccountSwitchingByProvider']
+): PausedAccounts {
+  const shown = { ...paused }
+  for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+    if (choices?.[provider] === false) {
+      delete shown[provider]
+    }
+  }
+  return shown
+}
+
 export type AccountOwnerUsageOptions = {
   includeAntigravity?: boolean
 }
@@ -186,9 +203,18 @@ export function useAccountOwnerUsage(
       settings?.automaticAccountSwitching === true ? settings.pausedAccounts : undefined,
     undefined
   )
+  const localChoices = useAppStoreKeyWhen(
+    localPausedAccounts !== undefined,
+    'settings',
+    (settings) => settings?.automaticAccountSwitchingByProvider,
+    undefined
+  )
   const localPausedLookup = useMemo(
-    () => (localPausedAccounts ? indexPausedAccounts(localPausedAccounts) : undefined),
-    [localPausedAccounts]
+    () =>
+      localPausedAccounts
+        ? indexPausedAccounts(switchingPausedAccounts(localPausedAccounts, localChoices))
+        : undefined,
+    [localPausedAccounts, localChoices]
   )
 
   const refreshRemote = useCallback(
