@@ -18,6 +18,7 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 
 export type ShellCorePort = {
   getOpenInApplications(): readonly OpenInApplication[] | undefined
+  getExternalTerminalCommand?(): string | undefined
   permitNetworkPaths(paths: readonly string[]): Promise<readonly boolean[]>
   getSshTarget(connectionId: string): Promise<SshTarget | undefined> | SshTarget | undefined
   approveUncHost(hostKey: string, persist: boolean): Promise<boolean> | boolean
@@ -30,6 +31,7 @@ type ShellHandlerStore = Pick<Store, 'getSshTarget' | 'getSettings'> &
 export function createStoreShellCorePort(store: ShellHandlerStore): ShellCorePort {
   return {
     getOpenInApplications: () => store.getSettings().openInApplications,
+    getExternalTerminalCommand: () => store.getSettings().externalTerminalCommand,
     permitNetworkPaths: async (paths) => {
       const allowedUncHosts = store.getSettings().allowedUncHosts
       let roots: readonly string[] | undefined

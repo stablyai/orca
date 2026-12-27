@@ -13,6 +13,12 @@ export type ShellOpenExternalEditorRequest = {
   ownerHostId: ExecutionHostId
 }
 
+export type ShellOpenExternalTerminalRequest = {
+  path: string
+  /** Host that owns `path`; main refuses unless it is `local` or a local WSL host. */
+  ownerHostId: ExecutionHostId
+}
+
 export type ShellOpenPathFailureReason =
   | 'not-absolute'
   | 'not-found'

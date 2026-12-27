@@ -29,6 +29,7 @@ import {
   getTerminalWindowsAdministratorSearchEntry
 } from './platform/terminal-windows-search'
 import { getManageSessionsSearchEntries } from './session-management/manage-sessions-search'
+import { getTerminalExternalAppSearchEntry } from './terminal-external-app-search'
 import { getTerminalWindowSearchEntries } from './appearance/terminal-window-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
@@ -84,6 +85,7 @@ export function getTerminalPaneSearchEntries(
   const showWindowsShellSettings = isLocalWindowsHost || platform.isWindowsTerminalHost === true
   // Mirror visible platform controls so search cannot link to hidden options.
   return [
+    getTerminalExternalAppSearchEntry(t),
     ...getTerminalRenderingSearchEntries(),
     ...getTerminalPaneInteractionSearchEntries(),
     ...(platform.isWindows ? getTerminalWindowsAdministratorSearchEntry() : []),

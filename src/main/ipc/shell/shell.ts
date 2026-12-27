@@ -7,6 +7,7 @@ import { basename, extname, posix, win32 } from 'node:path'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenExternalTerminalRequest,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../../shared/shell/opening/shell-open-types'
@@ -21,6 +22,7 @@ import {
   launchExternalEditor,
   resolveExternalEditorLaunchSpec
 } from '../../external-editors/external-editor-launch'
+import { resolveExternalTerminalLaunchSpec } from '../../external-editors/external-terminal-launch'
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
 import {
@@ -97,6 +99,32 @@ async function openInExternalEditor(
   }
 }
 
+async function openInExternalTerminal(
+  core: ShellCorePort,
+  request: ShellOpenExternalTerminalRequest
+): Promise<ShellOpenLocalPathResult> {
+  const command = core.getExternalTerminalCommand?.()?.trim() ?? ''
+  if (!command) {
+    return { ok: false, reason: 'launch-failed' }
+  }
+  const target = await resolveOwnedPathTarget(request.path, request.ownerHostId, core)
+  if (!target.ok) {
+    return target
+  }
+  const launchSpec = resolveExternalTerminalLaunchSpec(command, target.path, {
+    wslSharePath: target.sharePath
+  })
+  if (!launchSpec) {
+    return { ok: false, reason: 'launch-failed' }
+  }
+  try {
+    await launchExternalEditor(launchSpec)
+    return { ok: true }
+  } catch {
+    return { ok: false, reason: 'launch-failed' }
+  }
+}
+
 /**
  * Open a linked file with the OS default app unless that would run it. Launchable binaries and
  * bundles are revealed; launchable text (scripts) opens only in a known editor and is
@@ -158,6 +186,12 @@ export function registerShellHandlers(
     'shell:openInExternalEditor',
     (_event, request: ShellOpenExternalEditorRequest): Promise<ShellOpenExternalEditorResult> =>
       openInExternalEditor(core, request, listRuntimeEnvironments)
+  )
+
+  ipc.handle(
+    'shell:openInExternalTerminal',
+    (_event, request: ShellOpenExternalTerminalRequest): Promise<ShellOpenLocalPathResult> =>
+      openInExternalTerminal(core, request)
   )
 
   registerForwardedUrlOpenHandler(ipc)

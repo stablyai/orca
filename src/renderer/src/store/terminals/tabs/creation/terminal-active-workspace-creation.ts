@@ -6,6 +6,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { workspaceEditorFiles } from '../../../slices/editor/tabs/workspace-editor-files'
+import { tryOpenExternalTerminalForWorkspace } from './external-terminal-open'
 import type { TerminalSlice } from '../../terminal-state'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -78,6 +79,9 @@ export async function openNewTerminalTabInWorkspace(
     return
   }
   if (isWebClientLocation() && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
+    return
+  }
+  if (!split && !shell && (await tryOpenExternalTerminalForWorkspace(state, worktreeId))) {
     return
   }
   const terminal = get().createTab(worktreeId, groupId, shell, split ? { split } : undefined)

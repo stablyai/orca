@@ -120,6 +120,8 @@ export function buildDefaultSettings(args: {
     terminalRightClickToPasteDefaultedForPlatform: true,
     terminalWindowsShell: 'powershell.exe',
     terminalDefaultShell: '',
+    externalTerminalMode: 'builtin',
+    externalTerminalCommand: '',
     terminalWindowsWslDistro: null,
     localAccountRuntime: 'auto',
     localAccountRuntimeDefaultedToAutoForAllUsers: true,

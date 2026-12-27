@@ -33,6 +33,7 @@ import type { TerminalBoldBrightSettings } from '../terminal/appearance/terminal
 import type { TerminalScrollSettings } from '../terminal/appearance/terminal-scroll-settings'
 import type { TerminalDividerSettings } from '../terminal/appearance/terminal-divider-settings'
 import type { TerminalPredictiveEchoGlobalSettings } from '../terminal/predictive-echo/settings'
+import type { ExternalTerminalSettings } from '../terminal/external-terminal-settings'
 import type { WorktreeDeletionPreferences } from '../worktree/removal/worktree-deletion-preferences'
 import type { AgentPermissionGlobalSettings } from '../agent-launch/permissions/tui-agent-permission-choice'
 import type { TerminalColorOverrideGlobalSettings } from '../terminal-themes/terminal-color-overrides'
@@ -84,6 +85,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   UncHostGlobalSettings &
   TerminalDividerSettings &
   TerminalPredictiveEchoGlobalSettings &
+  ExternalTerminalSettings &
   GeminiUsageSettings &
   UpdateGlobalSettings &
   WorkspaceChatHistorySettings &

@@ -9,8 +9,10 @@ import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getManageSessionsSearchEntries } from './session-management/manage-sessions-search'
 import { getTerminalDefaultShellSearchEntry } from './terminal-default-shell-search'
+import { getTerminalExternalAppSearchEntry } from './terminal-external-app-search'
 import {
   getTerminalAdvancedSearchEntries,
   getTerminalMacOptionSearchEntries,
@@ -31,6 +33,7 @@ import { TerminalRenderingSection } from './appearance/TerminalRenderingSection'
 import { TerminalWindowsShellSection } from './platform/TerminalWindowsShellSection'
 import { TerminalWindowsAdministratorSection } from './platform/TerminalWindowsAdministratorSection'
 import { TerminalCustomShellInput } from './platform/TerminalCustomShellInput'
+import { ExternalTerminalSection } from './ExternalTerminalSection'
 import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -285,6 +288,14 @@ export function TerminalPane({
     ) : null
 
   const visibleSections = [
+    !isWebClientLocation() &&
+    matchesSettingsSearch(searchQuery, getTerminalExternalAppSearchEntry(t)) ? (
+      <ExternalTerminalSection
+        key="external-terminal"
+        settings={settings}
+        updateSettings={updateSettings}
+      />
+    ) : null,
     defaultShellSection,
     isWindows &&
     matchesSettingsSearch(searchQuery, getTerminalWindowsAdministratorSearchEntry()) ? (

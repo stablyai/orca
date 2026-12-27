@@ -59,7 +59,7 @@ function escapeWindowsPathForShell(pathValue: string): string {
   return /^[a-zA-Z0-9_./@:\\-]+$/.test(pathValue) ? pathValue : quoteWindowsCmdArgument(pathValue)
 }
 
-function escapePathForShell(pathValue: string, platform: NodeJS.Platform): string {
+export function escapePathForShell(pathValue: string, platform: NodeJS.Platform): string {
   return platform === 'win32'
     ? escapeWindowsPathForShell(pathValue)
     : quotePosixShellUnlessPlain(pathValue)
@@ -191,17 +191,18 @@ function buildExecutableLaunchSpec(
   return spec
 }
 
-function buildShellLaunchSpec(
-  command: string,
-  pathValue: string,
-  platform: NodeJS.Platform
-): ExternalEditorLaunchSpec {
-  const shellCommand = `${command} ${escapePathForShell(pathValue, platform)}`
+export function buildShellCommandLaunchSpec(
+  shellCommand: string,
+  platform: NodeJS.Platform,
+  options: { hideWindowsConsole?: boolean } = {}
+): ExternalEditorShellLaunchSpec {
   if (platform === 'win32') {
     // Do not wrap shell commands in start: it consumes quoted titles and can leave cmd /K running.
     return {
       kind: 'shell',
-      hideWindowsConsole: !shouldShowWindowsConsole(command, platform, { shellCommand: true }),
+      hideWindowsConsole:
+        options.hideWindowsConsole ??
+        !shouldShowWindowsConsole(shellCommand, platform, { shellCommand: true }),
       spawnCmd: getCmdExePath(),
       // cmd does not understand Node's backslash quote escaping; /v:off disables delayed !VAR! expansion and /s strips only these outer quotes.
       spawnArgs: ['/d', '/v:off', '/s', '/c', `"${shellCommand}"`],
@@ -214,6 +215,17 @@ function buildShellLaunchSpec(
     spawnCmd: '/bin/sh',
     spawnArgs: ['-c', shellCommand]
   }
+}
+
+function buildShellLaunchSpec(
+  command: string,
+  pathValue: string,
+  platform: NodeJS.Platform
+): ExternalEditorLaunchSpec {
+  return buildShellCommandLaunchSpec(
+    `${command} ${escapePathForShell(pathValue, platform)}`,
+    platform
+  )
 }
 
 export function resolveExternalEditorLaunchSpec(

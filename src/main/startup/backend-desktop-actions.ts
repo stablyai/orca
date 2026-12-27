@@ -25,6 +25,7 @@ export function registerBackendDesktopActions(
   )
   const disposeShell = registerLazyShellHandlers({
     getOpenInApplications: () => nativeSettings?.getSettings().openInApplications,
+    getExternalTerminalCommand: () => nativeSettings?.getSettings().externalTerminalCommand,
     permitNetworkPaths: async (paths) => {
       try {
         const { allowed } = await coreCalls.permitShellNetworkPaths(paths)
