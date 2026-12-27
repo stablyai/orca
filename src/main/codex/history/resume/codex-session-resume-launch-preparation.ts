@@ -272,17 +272,6 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     })
     if (
       preparation.outcome === 'fresh' &&
-      args.accountRestart?.pinDestination &&
-      process.platform !== 'win32'
-    ) {
-      if (automaticSwitching && isHomeBlocked(targetHome)) {
-        throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
-      }
-      await args.accountRestart.stop()
-      return preparation
-    }
-    if (
-      preparation.outcome === 'fresh' &&
       automaticSwitching &&
       args.useSelectedAccount === true &&
       (preparation.claimedCodexProvenance || !args.providerSession.transcriptPath)

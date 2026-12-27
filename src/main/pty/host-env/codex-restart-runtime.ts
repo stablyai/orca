@@ -140,19 +140,13 @@ export async function prepareWindowsCodexAccountRestart(args: {
   }
   try {
     const resolved = prepared ? await prepared.preparation : null
-    const freshRestart =
-      process.platform !== 'win32' && args.pinDestination && resolved?.outcome === 'fresh'
-    if (!prepared || (!freshRestart && resolved?.outcome !== 'resume') || !args.hasStopResult()) {
+    if (!prepared || resolved?.outcome !== 'resume' || !args.hasStopResult()) {
       if (stopStarted && args.hasStopResult()) {
         return await fallbackOldSession()
       }
       throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
     }
-    return {
-      prepared,
-      ...(resolved?.outcome === 'resume' &&
-        resolved.windowsRestartKeptOldAccount && { keptOldAccount: true })
-    }
+    return { prepared, ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true }) }
   } catch (error) {
     if (stopStarted && args.hasStopResult()) {
       return await fallbackOldSession()
