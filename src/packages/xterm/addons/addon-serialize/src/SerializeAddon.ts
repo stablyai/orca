@@ -811,7 +811,7 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
     if (!options?.excludeAltBuffer) {
       if (this._terminal.buffer.active.type === 'alternate') {
         const alternativeScreenContent = this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.alternate, undefined);
-        // PATCH(orca): ?1049h saves the shell pen and fills alt with its background.
+        // Orca: ?1049h saves the shell pen and fills alt with its background.
         const core = (this._terminal as TerminalWithCursorState)._core;
         const saved = core?.buffers?.normal?.savedCurAttrData;
         const live = core?._inputHandler?._curAttrData;

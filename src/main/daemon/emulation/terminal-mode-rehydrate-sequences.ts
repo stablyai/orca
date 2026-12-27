@@ -8,9 +8,11 @@ import {
 export function buildRehydrateSequences(modes: TerminalModes, normalBuffer: string): string {
   const seqs: string[] = []
   if (modes.alternateScreen) {
-    // ?1049h must save the shell style before the alternate frame resets the pen.
+    // ?1049h saves the shell style and fills the alternate screen with its background, so clear that after.
     seqs.push(
-      hasSavedNormalCursor(normalBuffer) ? '\x1b[?1049h' : `${RESET_GRAPHIC_RENDITION}\x1b[?1049h`
+      hasSavedNormalCursor(normalBuffer)
+        ? `\x1b[?1049h${RESET_GRAPHIC_RENDITION}\x1b[2J`
+        : `${RESET_GRAPHIC_RENDITION}\x1b[?1049h`
     )
   }
   if (modes.bracketedPaste) {
