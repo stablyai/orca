@@ -33,6 +33,7 @@ function createModelCatalogFolder({
       folderConnectionId: (folder) => workspaceSelection.folderConnectionId(folder),
       explicitWorktreeId: (selector) => catalog.getValidatedExplicitWorktreeIdSelector(selector),
       selectRepos: (selector) => catalog.workspaceSelectors.selectRepos(selector),
+      resolveScopedId: (id) => catalog.worktreeCatalog.resolveScopedId(id),
       buildWorktree: (worktreeId) => catalog.worktreeCatalog.fromId(worktreeId)
     },
     chatHost.structuredSessionLocations
