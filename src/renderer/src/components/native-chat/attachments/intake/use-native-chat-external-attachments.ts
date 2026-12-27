@@ -1,5 +1,19 @@
+import { hasNativeChatPendingAttachment } from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
+import { getConnectionIdForWorktreeCopy } from '@/lib/workspace/ownership/connection-owner-resolution'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { isDrvfsLinuxPath } from '#shared/file-access/wsl-paths'
+import {
+  wslDistroWindowsPathAccess,
+  type WindowsPathAccess
+} from '#shared/file-access/windows-path-access'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { captureNativeChatEditDraftDestination } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
-import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import {
+  BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
+  nativeChatDraftScopeSupportsStagedRemoteUploads
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
@@ -57,7 +71,59 @@ export type UseNativeChatExternalAttachmentsArgs = {
   ) => void
   /** Chips shown while a file uploads, so Send waits for it. */
   pendingChips: NativeChatPendingAttachmentChips
-  setNotice: (notice: string | null) => void
+  setNotice: (notice: string | null, errorText?: string, mode?: 'if-empty') => void
+}
+
+function wslChatAccess(owner: NativeChatAttachmentOwner, worktreeId: string | null) {
+  if (owner.kind !== 'runtime-session' || !worktreeId || !isWindowsDesktopClient()) {
+    return null
+  }
+  const hostId = toRuntimeExecutionHostId(owner.environmentId)
+  // File checks and IME insertion can outlive the original workspace or distro.
+  const currentDistro = () => {
+    const state = useAppStore.getState()
+    const deployment = runtimeEnvironmentById(
+      state.runtimeEnvironments,
+      owner.environmentId
+    )?.orcadDeployment
+    return deployment?.kind === 'wsl' &&
+      getConnectionIdForWorktreeCopy(state, worktreeId, hostId) === null
+      ? deployment.distro.trim()
+      : null
+  }
+  const distro = currentDistro()
+  return distro
+    ? { access: wslDistroWindowsPathAccess(distro), isCurrent: () => currentDistro() === distro }
+    : null
+}
+
+function resolveDriveAttachments(
+  picked: NativeChatReservedAttachment[],
+  access: WindowsPathAccess,
+  chips: NativeChatPendingAttachmentChips
+): NativeChatReservedAttachment[] {
+  const candidates = new Map<string, string>()
+  for (const { path } of picked) {
+    const linux = access.fromWindows(path)
+    if (linux && isDrvfsLinuxPath(linux)) {
+      candidates.set(path, linux)
+    }
+  }
+  if (!candidates.size) {
+    return picked
+  }
+  const drives = withTimeout<Record<string, string>>(
+    window.api.wsl.resolveDriveMountPaths(access.wslDistro, [...candidates.values()]),
+    10_000,
+    {}
+  )
+  const has = chips.has ?? hasNativeChatPendingAttachment
+  return picked.map((entry) => {
+    const linux = candidates.get(entry.path)
+    return linux
+      ? { ...entry, drive: drives.then((paths) => (has(entry.chipId) ? paths[linux] : undefined)) }
+      : entry
+  })
 }
 
 /** Upload client-local files to the owning agent’s store or its worktree's .orca/drops before referencing them. */
@@ -146,6 +212,11 @@ export function useNativeChatExternalAttachments({
           workspaceRef.current.terminalTabId
         )
       const capturedWorktreeId = currentWorktreeId()
+      // Question answers (no draft) and item comments take stored attachments.
+      const distro =
+        draftScopeKey && !draftScopeKey.startsWith(BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX)
+          ? wslChatAccess(owner, capturedWorktreeId)
+          : null
       const ownerStillCurrent = (): boolean =>
         (destination ? destination.active : destinationIsCurrent()) &&
         isSameComposerWorkspace(capturedWorkspace, workspaceRef.current) &&
@@ -176,18 +247,30 @@ export function useNativeChatExternalAttachments({
       const run = (
         picked: NativeChatReservedAttachment[],
         alreadyStoredChatImagePaths?: ReadonlySet<string>
-      ): Promise<void> =>
-        attachConvertingImages(picked, {
+      ): Promise<void> => {
+        const wsl =
+          distro && picked.some(({ path }) => distro.access.fromWindows(path)) ? distro : null
+        const current = wsl ? () => ownerStillCurrent() && wsl.isCurrent() : ownerStillCurrent
+        const sources = wsl ? resolveDriveAttachments(picked, wsl.access, chips) : picked
+        return attachConvertingImages(sources, {
+          claimedPaths,
+          wsl: wsl?.access,
           destination:
             owner.kind === 'remote' || (owner.kind === 'runtime-session' && !stagedRemote)
               ? 'temp'
               : localChat
                 ? 'chat-store'
                 : 'paste-folder',
-          isAbandoned: abandoned,
-          attach: (reserved, setNotice) => {
-            const common = { chips, options, isAbandoned: abandoned, ownerStillCurrent, setNotice }
-            if (owner.kind === 'runtime-session' && !stagedRemote) {
+          isAbandoned: sources === picked ? abandoned : () => abandoned() || !current(),
+          attach: (reserved, report) => {
+            const common = {
+              chips,
+              options,
+              isAbandoned: abandoned,
+              setNotice: report,
+              ownerStillCurrent: current
+            }
+            if (owner.kind === 'runtime-session' && !stagedRemote && !wsl) {
               return attachNativeChatSessionAttachmentPaths({ pending: reserved, owner, ...common })
             }
             if (owner.kind === 'remote' && owner.staging) {
@@ -201,14 +284,17 @@ export function useNativeChatExternalAttachments({
               reserved,
               owner,
               draftScopeKey,
+              wsl: wsl?.access,
               claimedPaths,
               alreadyStoredChatImagePaths,
               attachResolvedPaths,
+              restoreUploadNotice: (notice) => setNotice(notice, undefined, 'if-empty'),
               ...common
             })
           },
           setNotice
         })
+      }
       return {
         chips,
         abandoned,

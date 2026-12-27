@@ -15,7 +15,7 @@ it('keeps only the drive mounts, and mounts inside them, that a path can still r
       disk(90, 80, '/mnt/c/before-remount'),
       drive(100, 80, '/mnt/c'),
       disk(110, 100, '/mnt/c/nested'),
-      disk(120, 110, '/mnt/c/nested/inner'),
+      disk(120, 110, '/mnt/c/nested/inner\u00a0folder'),
       disk(130, 100, '/mnt/c/nested-sibling'),
       drive(140, 60, '/srv/data/c'),
       disk(150, 140, '/srv/data/c/inner'),
@@ -26,7 +26,7 @@ it('keeps only the drive mounts, and mounts inside them, that a path can still r
   expect(mounts).toEqual([
     { mountPoint: '/mnt/c', windowsRoot: 'C:\\' },
     { mountPoint: '/mnt/c/nested', windowsRoot: null },
-    { mountPoint: '/mnt/c/nested/inner', windowsRoot: null },
+    { mountPoint: '/mnt/c/nested/inner\u00a0folder', windowsRoot: null },
     { mountPoint: '/mnt/c/nested-sibling', windowsRoot: null }
   ])
 })
