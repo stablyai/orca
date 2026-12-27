@@ -52,10 +52,12 @@ vi.mock('./wsl-host-account-migration', async (importOriginal) => ({
 
 let userData: string
 let records: WslHostDeploymentRecord[] = []
+let enabled = true
 let holdsUbuntu: () => Promise<boolean>
 const saved = () => existsSync(join(userData, 'wsl-host-setup-failures.json'))
 
 beforeEach(() => {
+  enabled = true
   records = []
   userData = mkdtempSync(join(tmpdir(), 'orca-setup-failures-'))
   holdsUbuntu = loadWslHostSetupFailures(userData, () => ['\\\\wsl$\\Ubuntu\\home\\u\\repo'])
@@ -69,7 +71,7 @@ function hostService(
   const { state = 'running', ...more } = distro
   const service = new WslHostService({
     userDataPath: () => userData,
-    isEnabled: () => true,
+    isEnabled: () => enabled,
     hasServerFiles: () => true,
     publish: () => {},
     pairingChanged: () => {},
@@ -135,6 +137,21 @@ it('saves an Add whose distro runs although starting it failed', async () => {
     startIfStopped: true
   })
   await vi.waitFor(async () => expect(await holdsUbuntu()).toBe(true))
+})
+
+it('saves no failed start once the user turned WSL hosts off', async () => {
+  const { service } = hostService(failed, {
+    state: 'stopped',
+    startForAdd: async () => {
+      enabled = false
+      return failed()
+    }
+  })
+  await service.add({ distro: 'Ubuntu', startIfStopped: true })
+  // Another distro's save comes after anything that start could have noted.
+  noteWslHostAddResult('Debian', { ok: false, kind: 'ssh-managed', message: '' })
+  await vi.waitFor(() => expect(saved()).toBe(true))
+  expect(await holdsUbuntu()).toBe(false)
 })
 
 // Only the move's own connect looks for the paired account.

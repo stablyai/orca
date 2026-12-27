@@ -6,13 +6,13 @@ import { installFakeAppEnvironment } from '../../../../../../config/scripts/test
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import { MOBILE_WEB_BUNDLE_METHODS } from './mobile-web-bundle'
-import { MOBILE_WEB_BUNDLE_CHUNK_BYTES } from '../../../../../shared/mobile-web-bundle/bundle-rpc-contract'
+import { MOBILE_WEB_BUNDLE_CHUNK_BYTES } from '#shared/mobile-web-bundle/bundle-rpc-contract'
 import {
   computeMobileWebBundleId,
   mobileWebBundleBrotliPath,
   type MobileWebBundleAsset,
   type MobileWebBundleCatalog
-} from '../../../../../shared/mobile-web-bundle/manifest-contract'
+} from '#shared/mobile-web-bundle/manifest-contract'
 
 export const sha256Hex = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 

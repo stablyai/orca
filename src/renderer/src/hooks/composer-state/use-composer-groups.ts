@@ -20,6 +20,7 @@ import { useQuickSubmitPreparation } from './submission/quick-submit-preparation
 import { useQuickSubmitSourcePreparation } from './submission/quick-submit-source-preparation'
 import { useWorkspaceIdentityState } from './workspace-identity/workspace-identity-state'
 import { useComposerProviderRuntimeSync } from './workspace-setup/provider-runtime-sync'
+import { useSetupAgentStartupPolicy } from './workspace-setup/use-setup-agent-startup-policy'
 import { useBranchStartPointActions } from './workspace-start-point/branch-start-point-actions'
 import { useWorkItemSourceActions } from './workspace-start-point/work-item-source-actions'
 import {
@@ -68,8 +69,11 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     runtimeTargetSelection,
     sourceContextState
   })
+  const setupAgentStartupPolicy = useSetupAgentStartupPolicy({
+    repoId: runtimeTargetSelection.repoId,
+    selectedRepo: runtimeTargetSelection.selectedRepo
+  })
   const providerRuntimeSync = useComposerProviderRuntimeSync({
-    composerTargetStore,
     runtimeTargetSelection,
     asyncComposerState
   })
@@ -224,7 +228,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
-    providerRuntimeSync,
+    setupAgentStartupPolicy,
     derivedComposerState,
     multipleCreateReset,
     quickSubmitPreparation
@@ -248,6 +252,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
+    setupAgentStartupPolicy,
     providerRuntimeSync,
     derivedComposerState,
     hostRuntimeEffects,

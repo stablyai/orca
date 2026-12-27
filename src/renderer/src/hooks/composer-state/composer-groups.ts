@@ -16,6 +16,7 @@ import type { useQuickSubmitPreparation } from './submission/quick-submit-prepar
 import type { useQuickSubmitSourcePreparation } from './submission/quick-submit-source-preparation'
 import type { useWorkspaceIdentityState } from './workspace-identity/workspace-identity-state'
 import type { useComposerProviderRuntimeSync } from './workspace-setup/provider-runtime-sync'
+import type { useSetupAgentStartupPolicy } from './workspace-setup/use-setup-agent-startup-policy'
 import type { useBranchStartPointActions } from './workspace-start-point/branch-start-point-actions'
 import type { useWorkItemSourceActions } from './workspace-start-point/work-item-source-actions'
 import type { useComposerTargetStore } from './workspace-target/composer-target-store'
@@ -33,6 +34,7 @@ export type ComposerGroups = {
   sourceContextState: ReturnType<typeof useComposerSourceContextState>
   workspaceIdentityState: ReturnType<typeof useWorkspaceIdentityState>
   asyncComposerState: ReturnType<typeof useComposerAsyncState>
+  setupAgentStartupPolicy: ReturnType<typeof useSetupAgentStartupPolicy>
   providerRuntimeSync: ReturnType<typeof useComposerProviderRuntimeSync>
   derivedComposerState: ReturnType<typeof useDerivedComposerState>
   hostRuntimeEffects: ReturnType<typeof useHostRuntimeEffects>
