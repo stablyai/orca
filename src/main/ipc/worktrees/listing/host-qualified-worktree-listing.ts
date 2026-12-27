@@ -19,7 +19,7 @@ import {
   findExactRepoOwner,
   isCapturedRepoCurrent,
   resolveRepoOwnershipEvidence
-} from './worktree-host-ownership'
+} from '../../../workspaces/catalog/worktree-host-ownership'
 import { withAbsenceReasons } from '../../../workspaces/removal/listing-absence-reasons'
 import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restoring-sessions/invalid-workspace-layout-purge'
 

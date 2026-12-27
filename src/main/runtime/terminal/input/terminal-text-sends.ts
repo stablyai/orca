@@ -67,7 +67,10 @@ export class TerminalTextSends {
       ptyId,
       action,
       payload,
-      this.withInputGuards(options, payload)
+      this.withInputGuards(
+        options.finishOnceTyping ? { ...options, signal: undefined } : options,
+        payload
+      )
     )
     const accepted = !writeSettlement || writeSettlement.outcome === 'accepted'
     return {

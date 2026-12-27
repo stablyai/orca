@@ -25,7 +25,7 @@ import { queuePauseHoldingInContext } from '../queued-messages/queued-message-pa
 import { assertQueuedCardConsumable } from '../queued-messages/journal-queue-mail-eligibility'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QueuedMessageNotOwedError } from '../queued-messages/queued-message-consume-error'
-import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
+import { queuedForSavedAgent, type QueuedMessageRow } from '../queued-messages/queued-message-table'
 
 type Submission = Extract<JournalWriterOperation, { kind: 'submission' }>
 
@@ -47,13 +47,20 @@ type JournalDomainQueueSelection = {
    *  a person's queued non-command follow-ups and turn-sharing automation runs in order;
    *  `'hold'` keeps later mail behind them. */
   queueBoundary?: 'drain' | 'hold'
+  /** Whether the running turn takes this card on its settings; one it can't take holds no mail. */
+  cardJoinsTurn?: (card: QueuedMessageRow) => boolean
   /** Switching is released: the chat's agent, and whether it owes work, asked only once a card
    *  picked for another agent comes up. While it owes work that card waits unclaimed, and only
    *  other agents' cards, which that work may need, go past it. */
   picks?: JournalQueuePicks
 }
 
-export type JournalQueuePicks = { owner: string; owes?: boolean }
+export type JournalQueuePicks = {
+  owner: string
+  /** A room seat's saved agent while it differs: its cards without a pick go there. */
+  saved?: string
+  owes?: boolean
+}
 
 // Read only while picks wait. Guarded like the journal's other payload filters, and the same terms
 // as the journal_queue_agent_cards index, so later pages visit only agent cards: a malformed
@@ -154,10 +161,9 @@ export function nextJournalDomainQueueCard(
         continue
       }
       const picks = selection.picks
-      const pick =
-        picks && card.targetSelection && card.targetSelection.agent !== picks.owner
-          ? picks
-          : undefined
+      const picked =
+        card.targetSelection?.agent ?? (queuedForSavedAgent(card) ? picks?.saved : undefined)
+      const pick = picked !== undefined && picked !== picks?.owner ? picks : undefined
       // A failed turn holds only its own agent's work, and a held card keeps every pick behind it.
       if (queuePauseHoldingInContext(context, card, pick !== undefined && !pastHeldCard)) {
         pastHeldCard = true
@@ -192,7 +198,8 @@ export function nextJournalDomainQueueCard(
         !pastQueueBarrier &&
         !pastHeldCard &&
         !pastUnavailableMail &&
-        !pick
+        !pick &&
+        selection.cardJoinsTurn?.(card) !== false
       const joinsByBoundary = boundaryEligible && selection.queueBoundary === 'drain'
       const joins =
         card.deliveryMode === 'steer' ||

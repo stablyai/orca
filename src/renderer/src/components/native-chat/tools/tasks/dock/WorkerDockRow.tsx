@@ -223,6 +223,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           run: treeOpen ? undefined : workflow
         }
       : null
+  // Open, the tree says which phase the run is in, so the title keeps the room.
+  const workflowPlace = treeOpen ? workflowSummary?.status : workflowSummary?.visible
   return (
     <div
       data-worker-dock-row={rowId}
@@ -294,16 +296,18 @@ export const WorkerDockRow = memo(function WorkerDockRow({
                 }
                 detail={
                   workflowSummary ? (
-                    // The failure count comes first, so it is never what is cut.
-                    <>
-                      {workflowSummary.failed ? (
-                        <span className="text-destructive">{workflowSummary.failed}</span>
-                      ) : null}
-                      <span className="@max-[24rem]/dock-row:hidden">
-                        {workflowSummary.failed && workflowSummary.visible ? ' · ' : null}
-                        {workflowSummary.visible}
-                      </span>
-                    </>
+                    workflowSummary.failed || workflowPlace ? (
+                      // The failure count comes first, so it is never what is cut.
+                      <>
+                        {workflowSummary.failed ? (
+                          <span className="text-destructive">{workflowSummary.failed}</span>
+                        ) : null}
+                        <span className="@max-[24rem]/dock-row:hidden">
+                          {workflowSummary.failed && workflowPlace ? ' · ' : null}
+                          {workflowPlace}
+                        </span>
+                      </>
+                    ) : null
                   ) : failure && lead ? (
                     // Only the state is red; the reason reads as text.
                     <>

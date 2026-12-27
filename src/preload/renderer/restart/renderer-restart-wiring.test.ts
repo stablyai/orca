@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { QuitAndInstallAdmission } from '../../../shared/updater/update-status-types'
-import { ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT } from '../../../shared/updater/updater-renderer-events'
+import type { QuitAndInstallAdmission } from '#shared/updater/update-status-types'
+import { ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT } from '#shared/updater/updater-renderer-events'
 import { prepareAndInvokeUpdaterInstall } from './renderer-restart-wiring'
 
 const accepted: QuitAndInstallAdmission = { accepted: true }

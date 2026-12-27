@@ -16,7 +16,7 @@ const K_GRPS = [
   ['bot_storage_unverified', 'bot-storage-unverified'],
   ['bot_work_active', 'bot-work-active'],
   ['bot_workspace_shared', 'bot-workspace-shared'],
-  ['git_unknown', 'git-unknown'],
+  ['git_unknown', 'git-unknown,wsl-stopped'],
   ['git_dirty', 'uncommitted-changes,unsaved-editor-changes,ignored-files,locked-by-git'],
   ['active_session', 'active-workspace,agent-running,terminal-running,terminal-unknown'],
   ['git_unpushed', 'unpushed-commits,open-pr'],

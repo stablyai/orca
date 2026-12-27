@@ -49,7 +49,7 @@ async function setUp() {
   })
   await runtime.listTerminals()
   const title = async (raw: string) => {
-    runtime.onPtyData(PTY_ID, `\x1b]0;${raw}\x07`, 1)
+    runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b]0;${raw}\x07`, 1)
     await runtime.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(1_000)
   }
@@ -106,7 +106,7 @@ async function setUp() {
       .map((pointer) => pointer.match(/\d+/)?.[0])
   const restartAgent = async () => {
     foreground = 'zsh'
-    runtime.onPtyData(PTY_ID, '\x1b]133;D;0\x07', 1)
+    runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]133;D;0\x07', 1)
     await vi.advanceTimersByTimeAsync(1_000)
     foreground = 'codex'
     await title('zsh')
@@ -114,7 +114,7 @@ async function setUp() {
   }
   /** Output that repeats no title, until Orca gives up on the working one. */
   const titleGoesStale = async () => {
-    runtime.onPtyData(PTY_ID, 'thinking', 1)
+    runtime.parts.ingestion.onPtyData(PTY_ID, 'thinking', 1)
     await vi.advanceTimersByTimeAsync(3_100)
   }
   const press = async (key: string) => {

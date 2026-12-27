@@ -1,19 +1,15 @@
-import { isAbsolute, normalize, posix, resolve, win32 } from 'node:path'
+import { isAbsolute, normalize, posix, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
-import { extractUncShareHost } from '../../../shared/file-access/unc-host'
 import { statWithoutArchiveLock } from '../../filesystem/asar-transparent-fs'
 import type { ShellOpenLocalPathFailureReason } from '../../../shared/shell/opening/shell-open-types'
 import { resolveWindowsPathAccess } from '../../windows/windows-path-access-host'
 import { wslMountedDrivePath } from '../../wsl/filesystem/wsl-mounted-drive-path'
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
   isDeviceNamespacePath,
   isNetworkSharePath
-} from '../filesystem/access/automatic-load-path-text'
-import { getAllowedRoots } from '../filesystem/access/filesystem-allowed-roots'
-import { isApprovedUncHost } from '../filesystem/access/unc-host-approval'
+} from '../../filesystem/access/automatic-load-path-text'
+import { isPermittedShellNetworkPath, type ShellCorePort } from './shell-core-port'
 
 export async function pathExists(pathValue: string): Promise<boolean> {
   try {
@@ -24,42 +20,17 @@ export async function pathExists(pathValue: string): Promise<boolean> {
   }
 }
 
-async function isPermittedLocalUncTarget(
-  targetPath: string,
-  store?: RuntimeStore
-): Promise<boolean> {
-  if (isDeviceNamespacePath(targetPath)) {
-    return false
-  }
-  if (!isNetworkSharePath(targetPath)) {
-    return true
-  }
-  const host = extractUncShareHost(targetPath)
-  if (host && isApprovedUncHost(host, store?.getSettings().allowedUncHosts)) {
-    return true
-  }
-  if (!store) {
-    return false
-  }
-  const resolvedTarget = resolve(targetPath)
-  const roots = await getAllowedRoots(store)
-  return roots.some((root) => isPathInsideOrEqual(root, resolvedTarget))
-}
-
 export async function validateLocalPathTarget(
   pathValue: string,
   // Injectable path rules allow checking Windows-only WSL UNC paths.
-  pathApi: { normalize: (path: string) => string; isAbsolute: (path: string) => boolean } = {
-    normalize,
-    isAbsolute
-  },
-  store?: RuntimeStore
+  pathApi: { normalize: (path: string) => string; isAbsolute: (path: string) => boolean },
+  core: Pick<ShellCorePort, 'permitNetworkPaths'>
 ): Promise<{ ok: true; path: string } | { ok: false; reason: 'not-absolute' | 'not-found' }> {
   const normalizedPath = pathApi.normalize(pathValue)
   if (!pathApi.isAbsolute(normalizedPath)) {
     return { ok: false, reason: 'not-absolute' }
   }
-  if (!(await isPermittedLocalUncTarget(normalizedPath, store))) {
+  if (!(await isPermittedShellNetworkPath(normalizedPath, core))) {
     return { ok: false, reason: 'not-found' }
   }
   if (!(await pathExists(normalizedPath))) {
@@ -82,14 +53,14 @@ export function isLocallyOwned(ownerHostId: unknown): boolean {
 export async function resolveOwnedPathTarget(
   pathValue: string,
   ownerHostId: unknown,
-  store?: RuntimeStore,
+  core: Pick<ShellCorePort, 'permitNetworkPaths'>,
   drivePathOf = wslMountedDrivePath
 ): Promise<
   | { ok: true; path: string; sharePath?: string }
   | { ok: false; reason: ShellOpenLocalPathFailureReason }
 > {
   if (isLocallyOwned(ownerHostId)) {
-    return validateLocalPathTarget(pathValue, { normalize, isAbsolute }, store)
+    return validateLocalPathTarget(pathValue, { normalize, isAbsolute }, core)
   }
   const access = await resolveWindowsPathAccess(ownerHostId)
   if (!access) {
@@ -100,8 +71,8 @@ export async function resolveOwnedPathTarget(
     return { ok: false, reason: 'not-absolute' }
   }
   const drivePath = await drivePathOf(posix.normalize(pathValue), access.wslDistro)
-  const drive = drivePath ? await validateLocalPathTarget(drivePath, win32, store) : null
-  return drive?.ok ? { ...drive, sharePath } : validateLocalPathTarget(sharePath, win32, store)
+  const drive = drivePath ? await validateLocalPathTarget(drivePath, win32, core) : null
+  return drive?.ok ? { ...drive, sharePath } : validateLocalPathTarget(sharePath, win32, core)
 }
 
 /** The path of a `file:` URI on this computer; null for other schemes and remote hosts. */

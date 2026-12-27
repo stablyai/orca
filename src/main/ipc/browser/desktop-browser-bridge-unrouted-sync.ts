@@ -8,10 +8,10 @@ import { isRemoteCliControlAllowed } from '../../../shared/remote-runtime/ssh/ss
 import { isTeamBrowserUseBlocked } from '../../browser/browser-team-policy'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
-import { sharedControlConnections } from '../runtime-environments/connections/runtime-environment-connection-caches'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
-import { persistedStore } from '../ssh/ssh-ipc-context'
-import { isDesktopBrowserBridgeHostStopped } from './desktop-browser-bridge-reconcile'
+import { sharedControlConnections } from '../../runtime/environments/connections/runtime-environment-connection-caches'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
+import { persistedStore } from '../../ssh/application/ssh-application-context'
+import { isDesktopBrowserBridgeHostStopped } from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
 
 const UNROUTED_STATUS_TIMEOUT_MS = 10_000
 

@@ -1,13 +1,14 @@
 import { ClientWriteAnswer } from '#shared/rpc-contract/client-writes/client-write-params'
 import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
 import { defineMethod } from '../../core'
-import { readClientWriteAnswer } from './client-write-answers'
+import { readClientWriteAnswer, toldClientWriteRefusals } from './client-write-answers'
 
 export const CLIENT_WRITE_METHODS = [
   defineMethod({
     name: 'clientWrite.answer',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ClientWriteAnswer,
     handler: async (params, context) => {
       const answer = readClientWriteAnswer(params.method, params.clientWriteId, context)
@@ -16,7 +17,14 @@ export const CLIENT_WRITE_METHODS = [
           code: RETRY_NOT_REPLAYABLE_CODE
         })
       }
-      return answer
+      try {
+        return await answer
+      } catch (refusal) {
+        if (refusal instanceof Error) {
+          toldClientWriteRefusals.add(refusal)
+        }
+        throw refusal
+      }
     }
   })
 ]

@@ -79,7 +79,15 @@ describe('orchestration.check audience isolation on bound external conversations
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal in-memory link store stub for unit test.
       store: store as never,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: passthrough receipts stub for unit test.
-      receipts: { run: async (_k, _id, _op, _a, fn) => fn() } as never,
+      receipts: {
+        run: async (
+          _k: unknown,
+          _id: unknown,
+          _op: unknown,
+          _a: unknown,
+          fn: () => Promise<unknown>
+        ) => fn()
+      } as never,
       readHookRow: () => null,
       onAgentPaneChange: () => () => {},
       onWorkspaceRemoved: () => () => {}
@@ -102,12 +110,14 @@ describe('orchestration.check audience isolation on bound external conversations
       conversation: async () => ({
         journal: { queuedMessages: { get: async () => ({ state: 'waiting' as const }) } }
       }),
-      queuedMessageDelete: async (
-        _caller: unknown,
-        input: { envelope: { sessionId: string }; messageId: string }
-      ) => {
-        withdrawn.push({ sessionId: input.envelope.sessionId, operationId: input.messageId })
-        return { ok: true, value: { deleted: true } }
+      queued: {
+        queuedMessageDelete: async (
+          _caller: unknown,
+          input: { envelope: { sessionId: string }; messageId: string }
+        ) => {
+          withdrawn.push({ sessionId: input.envelope.sessionId, operationId: input.messageId })
+          return { ok: true, value: { deleted: true } }
+        }
       },
       observeMail: async () => ({
         epoch: 'e1',
@@ -115,11 +125,13 @@ describe('orchestration.check audience isolation on bound external conversations
         body: null,
         withdrawal: 'absent' as const
       }),
-      holdMailSources: async () => ({
-        current: () => true,
-        observations: [],
-        release: () => {}
-      })
+      reads: {
+        holdMailSources: async () => ({
+          current: () => true,
+          observations: [],
+          release: () => {}
+        })
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal structured host stub supplying publishedWork, conversation and queuedMessageDelete.
     setStructuredAgentSessionHost(fakeHost as unknown as StructuredAgentSessionHost)

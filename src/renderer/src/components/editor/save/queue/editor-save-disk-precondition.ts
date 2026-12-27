@@ -26,7 +26,13 @@ export const EDITOR_NOT_UTF8_SAVE_MESSAGE = "This file isn't UTF-8 text, so it w
 
 /** Require a known baseline or explicit overwrite; older hosts fall back to client compare-before-write. */
 export type EditorSavePrecondition =
-  | { kind: 'guarded'; signature: string; allowMissing: boolean; requireLosslessUtf8?: boolean }
+  | {
+      kind: 'guarded'
+      signature: string
+      decodeUtf16Bom?: boolean
+      allowMissing: boolean
+      requireLosslessUtf8?: boolean
+    }
   | { kind: 'explicit-overwrite' }
   | { kind: 'blocked'; reason: 'no-baseline' }
 
@@ -75,6 +81,7 @@ export function editorSavePrecondition(
   return {
     kind: 'guarded',
     signature: baseline,
+    decodeUtf16Bom: true,
     allowMissing: trigger !== 'autosave',
     // Only confirmed conversion may replace bytes that failed UTF-8 decoding.
     requireLosslessUtf8: trigger !== 'convert'
@@ -142,6 +149,7 @@ export function writeEditorSave(
     write.kind === 'guarded'
       ? {
           expectedSignature: write.signature,
+          ...(write.decodeUtf16Bom ? { decodeUtf16Bom: true } : {}),
           allowMissing: write.allowMissing,
           ...(write.requireLosslessUtf8 ? { requireLosslessUtf8: true } : {})
         }

@@ -275,7 +275,7 @@ describe('unsaved texts of one file under two spellings of its folder', () => {
     ['listed spelling saved first', [listed, saved]],
     ['listed spelling saved last', [saved, listed]]
   ])('shows the listed one on the host and keeps the other, %s', (_order, owners) => {
-    const files = {
+    const files: Record<string, ReturnType<typeof file>[]> = {
       [listed]: [file(listed, 'on screen')],
       [saved]: [file(saved, 'older')]
     }

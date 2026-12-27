@@ -1,6 +1,7 @@
 import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
+import { revalidateGitHubRestJson } from '../../api/github-rest-revalidation'
 import { classifyGhError } from '../../api/gh-error-classification'
 import {
   ghRepoExecOptions,
@@ -66,8 +67,9 @@ export async function fetchIssueWorkItem(
     ...(environment ? { env: environment } : {})
   }
   if (ownerRepo) {
-    const { stdout } = await ghExecFileAsync(
-      ['api', `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${number}`],
+    const stdout = await revalidateGitHubRestJson(
+      ownerRepo,
+      `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${number}`,
       ghOptions
     )
     const item = JSON.parse(stdout) as Record<string, unknown>
@@ -215,8 +217,9 @@ export async function fetchPullRequestWorkItem(
         return mapped
       }
     } catch {
-      const { stdout } = await ghExecFileAsync(
-        ['api', `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${number}`],
+      const stdout = await revalidateGitHubRestJson(
+        ownerRepo,
+        `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${number}`,
         ghOptions
       )
       const mapped = await withCompletePRChecks(

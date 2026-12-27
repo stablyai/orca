@@ -10,6 +10,7 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
   name: 'orchestration.brief',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BriefParams,
   access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
   handler: (params, ctx) => {

@@ -207,7 +207,7 @@ async function completeRemoteAttachmentRelease(
       ? releaseCommitFieldsForStoredArchive(storedArchive)
       : releaseCommitFieldsForCapturedArchive(
           captureWorkerOutputReference({
-            runtime,
+            workers: runtime.parts.workers,
             terminalHandle: observation.terminal.handle,
             attachedAtMs: orchestrationTimestampToMs(attachment.created_at)
           })
@@ -254,7 +254,7 @@ async function completeRemoteAttachmentRelease(
   }
   // Close the exited worker's remaining record/tab before reporting closed_exited_terminal, as local release does.
   try {
-    const close = await runtime.closeTerminal(observation.terminal.handle)
+    const close = await runtime.parts.tabClose.closeTerminal(observation.terminal.handle)
     // A host-certified exit survives a no-op kill; other state surviving close remains uncertain.
     if (!close.ptyKilled && observation.status !== 'exited') {
       const reason = describeUnconfirmedAgentStop(close)
