@@ -222,13 +222,17 @@ async function person(
   source: AutomationCloudEventTrigger['source'],
   written: string
 ): Promise<{ id: string; name?: string }> {
+  const trimmed = written.trim()
+  const prefixed = trimmed.startsWith('@')
+  const query = (prefixed ? trimmed.slice(1) : trimmed).trim()
+  const looksLikeId = PERSON_ID[source].test(query)
+  const acceptsPrefixedId = prefixed && source !== 'github' && /\d/.test(query)
+  if (looksLikeId && (!prefixed || acceptsPrefixedId)) {
+    return { id: query }
+  }
   if (!search) {
     throw new Error(TRIGGER_PEOPLE_UNSUPPORTED)
   }
-  if (PERSON_ID[source].test(written)) {
-    return { id: written }
-  }
-  const query = written.replace(/^@/, '').trim()
   const found = await search(source, query)
   if (found === null) {
     throw new Error(`Orca Cloud couldn't look up "${written}" right now. Try again in a moment.`)
