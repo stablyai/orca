@@ -150,7 +150,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   state.activeOrcaProfile = profile
   await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
   // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.
-  initializeBrowserClientHostId(profile.profileDirectory)
+  await initializeBrowserClientHostId(profile.profileDirectory)
   // Recover journaled conversions before the profile opens, on every platform.
   const userDataPath = getAppEnvironment().getPath('userData')
   if (wslHostsGateOpen() && mayHaveWslDriveUncConversions(userDataPath, profile.profile.id)) {

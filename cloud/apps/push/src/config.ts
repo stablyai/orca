@@ -14,7 +14,8 @@ const EnvSchema = z.object({
   ORCA_PUSH_PUBLIC_URL: z.string().url(),
   ORCA_PUSH_DATABASE_URL: OptionalTextSchema,
   ORCA_PUSH_DATA_DIR: z.string().min(1).default('./data/push'),
-  ORCA_PUSH_DATABASE_POOL_MAX: z.coerce.number().int().positive().max(100).optional(),
+  // One connection stays free for session checks and one more for requests; background work needs a third.
+  ORCA_PUSH_DATABASE_POOL_MAX: z.coerce.number().int().min(3).max(100).optional(),
   ORCA_PUSH_APNS_KEY: OptionalTextSchema,
   ORCA_PUSH_APNS_KEY_ID: z.preprocess(
     (value) => (value === '' ? undefined : value),
