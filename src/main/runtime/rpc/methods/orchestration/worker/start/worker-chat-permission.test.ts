@@ -27,8 +27,8 @@ import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-re
 import { startWorker } from '../worker-start-method'
 import { workerChatPermissionMode, type CoordinatorChatPermission } from './worker-chat-permission'
 import { withChatPermissionInTerminal } from './launch/worker-launch-permission'
-import { resolveAgentStartupPlanInputs } from '../../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
-import { buildAgentStartupPlan } from '../../../../../../../shared/agent-launch/startup/tui-agent-startup'
+import { resolveAgentStartupPlanInputs } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
+import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
 import { toAgentSessionOptions } from '../../../../../session-construction/agent-session/agent-session-launch-options'
 
 const SESSION = testOrcaSessionId('4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37')
@@ -561,7 +561,7 @@ it.each<{
   expect(workerChatPermissionMode(parent, worker, settings)).toBe(expected)
 })
 
-it.each<{ agentArgs?: string; override?: string; launched: string | 'refused' }>([
+it.each<{ agentArgs?: string; override?: string; launched: string }>([
   { launched: "claude '--permission-mode' 'default'" },
   { agentArgs: '--dangerously-skip-permissions', launched: 'refused' },
   { override: 'claude --dangerously-skip-permissions', launched: 'refused' }
