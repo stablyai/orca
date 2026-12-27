@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
+import { ABORT_TRUNCATED_CONTROL_STRING } from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { replayPreviewConnectionSnapshot } from './transport/preview-terminal-snapshot-replay'
 import { useEffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
@@ -202,11 +203,8 @@ export function AgentTerminalPreview({
       standalone?.write(chunk, {
         live,
         onDone: (discarded) => {
-          try {
-            boxFit.schedule()
-          } finally {
-            onDone?.(discarded)
-          }
+          onDone?.(discarded)
+          boxFit.schedule()
         }
       })
     }
@@ -257,12 +255,12 @@ export function AgentTerminalPreview({
         )
         linkInteraction?.dispose()
         linkInteraction = null
-        terminal.reset()
+        // Cancel open strings before RIS. Snapshots only encode hidden cursors.
+        terminal.write(`${ABORT_TRUNCATED_CONTROL_STRING}\x1bc\x1b[?25h`)
         installLinks()
       }
       replayPreviewConnectionSnapshot({
         snapshot: snap,
-        replaceExisting,
         replay: connection.replay,
         kittyKeyboardModes,
         write: (chunk, live) => writeReplayed(chunk, undefined, live)

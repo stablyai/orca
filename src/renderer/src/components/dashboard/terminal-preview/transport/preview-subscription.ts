@@ -136,7 +136,7 @@ export function subscribeToPreview(
     cancelRetry()
     view.resetGrid()
     if (available && !disposed) {
-      refreshAfterDrain()
+      void refresh()
     }
   })
   const offData = api.onData((payload) => {
