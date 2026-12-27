@@ -238,9 +238,6 @@ export async function probeWorkspacePortPageForTarget(
   target: RuntimeClientTarget,
   request: WorkspacePortPageProbeRequest
 ): Promise<WorkspacePortPageProbeResult | null> {
-  if (target.kind === 'local') {
-    return window.api.workspacePorts.probePage(request)
-  }
   try {
     return await callRuntimeRpc<WorkspacePortPageProbeResult>(
       target,

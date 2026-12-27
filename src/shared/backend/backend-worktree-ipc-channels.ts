@@ -106,7 +106,7 @@ export const REPO_CATALOG_IPC_INVOKE_CHANNELS = (
     ['projectGroups:list', 'projectGroups:create', 'projectGroups:delete'],
     ['projectGroups:update', 'projectGroups:updateMany', 'projectGroups:moveProject'],
     ['projectGroups:scanNested', 'projectGroups:cancelNestedScan', 'projectGroups:importNested'],
-    ['projectGroups:checkHooks', 'projectGroups:upgradeToMultiRepoProject'],
+    ['projectGroups:upgradeToMultiRepoProject'],
     ['folderWorkspaces:list', 'folderWorkspaces:get', 'folderWorkspaces:getPathStatus'],
     ['folderWorkspaces:create', 'folderWorkspaces:update', 'folderWorkspaces:delete'],
     ['sparsePresets:list', 'sparsePresets:save', 'sparsePresets:remove']

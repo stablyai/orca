@@ -119,13 +119,10 @@ export async function checkRuntimeGroupHooks(
   groupId: string,
   options: { background?: boolean } = {}
 ): Promise<GroupHookCheckResult> {
-  const target = getHookInspectionTarget(hostId)
-  return target.kind === 'environment'
-    ? callRuntimeRpc(
-        target,
-        'projectGroup.checkHooks',
-        { groupId, ...options },
-        { timeoutMs: 15_000 }
-      )
-    : window.api.projectGroups.checkHooks({ groupId, ...options })
+  return callRuntimeRpc(
+    getHookInspectionTarget(hostId),
+    'projectGroup.checkHooks',
+    { groupId, ...options },
+    { timeoutMs: 15_000 }
+  )
 }

@@ -1,5 +1,4 @@
 import type { GitPushLease, GitPushTarget } from '../../../shared/worktree/types'
-import type { GroupHookCheckResult } from '../../../shared/project/groups/project-group-hooks'
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
 import type {
   CloneTargetArgs,
@@ -216,7 +215,6 @@ export type ProjectsApi = {
 }
 
 export type ProjectGroupsApi = {
-  checkHooks: (args: { groupId: string; background?: boolean }) => Promise<GroupHookCheckResult>
   list: () => Promise<ProjectGroup[]>
   create: (args: {
     name: string
