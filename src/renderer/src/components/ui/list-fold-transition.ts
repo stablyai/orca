@@ -10,6 +10,7 @@ type ActiveTransitionState = {
   tagged: HTMLElement[]
 }
 
+const NAME_PREFIX = 'lf-'
 const activeListFolds = new WeakMap<HTMLElement, ActiveTransitionState>()
 
 function clearTaggedNames(tagged: HTMLElement[]): void {
@@ -64,7 +65,7 @@ export function animateListFold(
       used.add(key)
       let name = keyToName.get(key)
       if (!name) {
-        name = `lf-${seq++}`
+        name = `${NAME_PREFIX}${seq++}`
         keyToName.set(key, name)
       }
       el.style.viewTransitionName = name
@@ -80,20 +81,22 @@ export function animateListFold(
       types: variant ? ['list-fold', variant] : ['list-fold'],
       update: () => {
         flushSync(toggle)
-        // A node may show another item now, so names go by key again, remounted nodes included.
-        clearTaggedNames(tagged)
+        // Names go by key: a remounted node takes its item's, and a node reused for another item
+        // drops the old one. Unchanged rows are left alone.
         const items = viewport.querySelectorAll<HTMLElement>(itemSelector)
         const used = new Set<string>()
         for (const el of items) {
           const key = el.getAttribute(itemKeyAttr)
-          if (!key || used.has(key)) {
-            continue
-          }
-          const name = keyToName.get(key)
-          if (name) {
+          const name = key && !used.has(key) ? keyToName.get(key) : undefined
+          const current = el.style.viewTransitionName
+          if (key && name) {
             used.add(key)
-            el.style.viewTransitionName = name
-            tagged.push(el)
+            if (current !== name) {
+              el.style.viewTransitionName = name
+              tagged.push(el)
+            }
+          } else if (current?.startsWith(NAME_PREFIX)) {
+            el.style.viewTransitionName = ''
           }
         }
       }
