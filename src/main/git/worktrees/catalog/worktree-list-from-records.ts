@@ -14,7 +14,11 @@ import {
   isSparseCheckoutGitDir,
   readGitDirConfigFlag
 } from '../sparse-checkout/worktree-sparse-state'
-import { distroKeptStopped, mayStartStoppedDistro } from './worktree-stopped-distro'
+import {
+  confirmedStoppedDistro,
+  distroKeptStopped,
+  mayStartStoppedDistro
+} from './worktree-stopped-distro'
 import {
   WORKTREE_LIST_TIMEOUT_MS,
   getErrorCode,
@@ -93,6 +97,46 @@ export async function listWorktreesFromRecordsWhileDistroStopped(
   )
   options.signal?.throwIfAborted()
   return [await readMainRow(repoPath, main, heads[0], linked, listOptions), ...rows]
+}
+
+/** Whether Git work that looks into every linked folder could start a distro; unreadable records count. */
+export async function mayWorktreeWorkStartDistro(
+  repoPath: string,
+  wslDistro?: string
+): Promise<false | 'stopped' | 'unconfirmed'> {
+  const held = await readHeldRecords(repoPath, wslDistro)
+  for (const { path } of held ?? []) {
+    if (await confirmedStoppedDistro(path)) {
+      return 'stopped'
+    }
+  }
+  return held?.length === 0 ? false : 'unconfirmed'
+}
+
+/** The distro such work would start; true for one that can't be named. */
+export async function distroWorktreeWorkMayStart(
+  repoPath: string,
+  wslDistro?: string
+): Promise<string | true | null> {
+  const held = await readHeldRecords(repoPath, wslDistro)
+  const distros = held?.flatMap(({ blockedIn }) => blockedIn ?? []) ?? [true]
+  return distros.find((distro) => distro !== true) ?? distros[0] ?? null
+}
+
+/** The linked worktrees whose folder must not be looked at; null when the records can't be read. */
+async function readHeldRecords(
+  repoPath: string,
+  wslDistro?: string
+): Promise<LinkedRecord[] | null> {
+  if (process.platform !== 'win32' || wslDistro || wslGitDistroForPath(repoPath)) {
+    return []
+  }
+  try {
+    const directories = await readRecordDirectories(repoPath, {})
+    return (await readLinkedRecords(directories ?? [])).filter((record) => record.blockedIn)
+  } catch {
+    return null
+  }
 }
 
 /** Null when the records can't be read but no distro could be started by asking Git. */

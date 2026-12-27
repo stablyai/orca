@@ -1,25 +1,25 @@
 // A relayed request names a saved server by id. If that server is removed while the request is
 // being prepared, nothing nested in it (tunnels, status probes) may prepare another saved server
 // that is merely named like the removed one's id.
-import '../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
+import '#shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   addEnvironmentFromPairingCode,
   removeEnvironment
-} from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import {
   closeRemoteRuntimeRequestConnection,
   getRuntimeEnvironmentStatusSnapshot
-} from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
+} from '../../runtime/environments/connections/runtime-environment-request-connections'
 import { activateRelayStatusOwner } from './orcad-relay-hosts'
-import { createPairedServerRelayHosts } from '../../ipc/runtime-environments/mobile-relay/paired-server-relay-hosts'
-import { prepareRecipeVm } from '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'
-import type * as RecipeVmWake from '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'
+import { createPairedServerRelayHosts } from '../../runtime/environments/mobile-relay/paired-server-relay-hosts'
+import { prepareRecipeVm } from '../../runtime/environments/managed-orcad/runtime-environment-recipe-vm-wake'
+import type * as RecipeVmWake from '../../runtime/environments/managed-orcad/runtime-environment-recipe-vm-wake'
 import type * as ManagedTunnel from '../../managed-server/lifecycle/orcad-managed-tunnel'
 import { isRecipeVmEnvironmentAsleep } from '../../ephemeral-vm/recipe-vm-asleep'
 import type * as RecipeVmAsleep from '../../ephemeral-vm/recipe-vm-asleep'
@@ -29,7 +29,7 @@ const real = vi.hoisted((): { prepareRecipeVm?: typeof RecipeVmWake.prepareRecip
 
 // Real implementations, observed: what each preparation step reached.
 vi.mock(
-  '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake',
+  '../../runtime/environments/managed-orcad/runtime-environment-recipe-vm-wake',
   async (importOriginal) => {
     const actual = await importOriginal<typeof RecipeVmWake>()
     real.prepareRecipeVm = actual.prepareRecipeVm

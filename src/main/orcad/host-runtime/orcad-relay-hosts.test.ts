@@ -1,7 +1,7 @@
 // A headless hub's saved-server watch: the only thing that ends relay links and connections to a
 // server the hub removed or paired again, so a missed read must not leave one usable.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { activateStatusOwner, watchSavedServers } from './orcad-relay-hosts'
 
 const saved = (id: string, pairingRevision: number) =>

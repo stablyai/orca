@@ -1,22 +1,19 @@
 // Two real servers: a phone paired only with a headless hub reaches a server the hub saved, through
 // the hub, until the hub removes it; the hub's own WSL-host entries are never offered or reached.
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
-import '../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
+import '#shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   addEnvironmentFromPairingCode,
   removeEnvironment,
   updateEnvironmentFromPairingCode
-} from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import {
-  encodePairingOffer,
-  parsePairingCode
-} from '../../../shared/remote-runtime/pairing/pairing'
-import { addWslHostEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { encodePairingOffer, parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import { addWslHostEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { STATUS_METHODS } from '../../runtime/rpc/methods/host-management/status'
 import { PAIRING_METHODS } from '../../runtime/rpc/methods/pairing/pairing'
@@ -25,12 +22,12 @@ import { connectPhone } from '../../runtime/mobile-desktop-relay/mobile-desktop-
 import {
   closeRemoteRuntimeRequestConnection,
   getRuntimeEnvironmentStatusSnapshot
-} from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
-import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { createPairedServerRelayHosts } from '../../ipc/runtime-environments/mobile-relay/paired-server-relay-hosts'
+} from '../../runtime/environments/connections/runtime-environment-request-connections'
+import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { createPairedServerRelayHosts } from '../../runtime/environments/mobile-relay/paired-server-relay-hosts'
 import { createOrcadRelayHosts } from './orcad-relay-hosts'
 import { syncDelegatedPhoneGrants } from '../../runtime/mobile-desktop-relay/delegated-phone-grants'
-import { DELEGATED_MOBILE_DEVICE_SYNC_METHOD } from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { DELEGATED_MOBILE_DEVICE_SYNC_METHOD } from '#shared/remote-runtime/pairing/delegated-mobile-device-contract'
 
 const hubData = mkdtempSync(join(tmpdir(), 'orcad-relay-hub-'))
 setAppEnvironment({

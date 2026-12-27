@@ -1,5 +1,5 @@
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-environments/requests/orchestration-environment-transport'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { createOrchestrationEnvironmentTransport } from '../../runtime/environments/requests/orchestration-environment-transport'
 import type { RuntimeConstructionDependencies } from '../../runtime/construction/runtime-construction-dependencies'
 import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import {

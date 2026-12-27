@@ -22,8 +22,7 @@ type PaneSerializerRegisterSession = PaneSessionBase &
   PaneSerializerRegister &
   Pick<
     ConnectPanePtySession,
-    | 'rendererOrderedPtyId'
-    | 'rendererOrderedSeq'
+    | 'rendererSequence'
     | 'kittyKeyboardModes'
     | 'clearHiddenOutputRestoreState'
     | 'streamPosition'
@@ -60,8 +59,7 @@ export function bindRegisterPaneSerializer(session: PaneSerializerRegisterSessio
           const data = serialized
             ? serialized + terminalMouseEncodingRestoreAnsi(session.pane.terminal)
             : serialized
-          const orderedSeq =
-            session.rendererOrderedPtyId === ptyId ? session.rendererOrderedSeq : null
+          const orderedSeq = session.rendererSequence.seqFor(ptyId)
           // Publish only snapshotFlags evidence; older-host unknowns must not become proven-zero Kitty state downstream.
           const provenKittyFlags = session.kittyKeyboardModes.hasProvenBaseline
             ? session.kittyKeyboardModes.snapshotFlags

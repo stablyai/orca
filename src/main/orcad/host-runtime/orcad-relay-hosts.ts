@@ -1,21 +1,21 @@
-import { classifyRuntimeEnvironmentHost } from '../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
-import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import type { MobileDesktopRelayHosts } from '../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
 import {
   createPairedServerRelayHosts,
   pairingRevision,
   type PairedServerRelayHosts
-} from '../../ipc/runtime-environments/mobile-relay/paired-server-relay-hosts'
+} from '../../runtime/environments/mobile-relay/paired-server-relay-hosts'
 import {
   closeRemoteRuntimeRequestConnection,
   getRuntimeEnvironmentStatusOwner
-} from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
-import { readSavedRuntimeEnvironmentIds } from '../../ipc/runtime-environments/catalog/runtime-environment-saved-ids'
-import type { RuntimeHostStatusOwner } from '../../../shared/remote-runtime/host-status/runtime-host-status-owner'
-import { findRelayableEnvironment } from '../../ipc/runtime-environments/mobile-relay/relayable-runtime-environments'
-import { withExactEnvironmentLookups } from '../../../shared/remote-runtime/host-store/runtime-environment-exact-lookups'
+} from '../../runtime/environments/connections/runtime-environment-request-connections'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
+import { readSavedRuntimeEnvironmentIds } from '../../runtime/environments/catalog/runtime-environment-saved-ids'
+import type { RuntimeHostStatusOwner } from '#shared/remote-runtime/host-status/runtime-host-status-owner'
+import { findRelayableEnvironment } from '../../runtime/environments/mobile-relay/relayable-runtime-environments'
+import { withExactEnvironmentLookups } from '#shared/remote-runtime/host-store/runtime-environment-exact-lookups'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 
 const FIRST_RETRY_MS = 1_000

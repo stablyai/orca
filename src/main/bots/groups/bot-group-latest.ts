@@ -10,7 +10,7 @@ import { isQuietBotResult } from '../../../shared/bot-quiet-result'
 import { botWorkAllowed, botWorkAttempt } from '../../runtime/construction/bot-work-allowed'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotGroupReplyIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import {
   botGroupAnsweredOperation,
   botGroupTurnOpenedBy
@@ -217,7 +217,7 @@ async function settleReply(
           itemId: row.itemId,
           completed: row.body.state === 'completed',
           turnId: row.body.turnId,
-          ...botGroupTurnEndFields(row.body)
+          ...botGroupTurnEndFields(row)
         }
       : null
   // A person post that joined a turn a person's post opened takes its reply from there on.
@@ -282,7 +282,8 @@ async function settleReply(
       ...currentTurn,
       reply: nextReply,
       ...(ended.outcome !== undefined ? { outcome: ended.outcome } : {}),
-      ...(ended.durationMs !== undefined ? { durationMs: ended.durationMs } : {})
+      ...(ended.durationMs !== undefined ? { durationMs: ended.durationMs } : {}),
+      ...(ended.endedAt !== undefined ? { endedAt: ended.endedAt } : {})
     }
     const updated = {
       ...source,
@@ -296,7 +297,8 @@ async function settleReply(
     if (
       currentTurn.reply !== nextTurn.reply ||
       currentTurn.outcome !== nextTurn.outcome ||
-      currentTurn.durationMs !== nextTurn.durationMs
+      currentTurn.durationMs !== nextTurn.durationMs ||
+      currentTurn.endedAt !== nextTurn.endedAt
     ) {
       groups.store.update(updated)
       changed = true

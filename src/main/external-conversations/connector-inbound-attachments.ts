@@ -24,7 +24,12 @@ export type InboundAttachmentItem = {
   sizeBytes?: number
   kind: InboundAttachmentKind
 }
-export type InboundAttachmentErrorKind = 'too_large' | 'permission' | 'failed'
+export type InboundAttachmentErrorKind =
+  | 'too_large'
+  | 'permission'
+  | 'external_group'
+  | 'restricted'
+  | 'failed'
 
 export class InboundAttachmentError extends Error {
   constructor(
@@ -60,6 +65,15 @@ const FAILURE_COPY: Record<FailureReason, { reason: string; notice: (name: strin
   permission: {
     reason: 'missing file permissions',
     notice: () => 'Could not read an attachment — check bot file permissions and retry.'
+  },
+  external_group: {
+    reason: 'Feishu/Lark did not allow the download in this external group',
+    notice: (name) =>
+      `Could not read ${name}: Feishu/Lark didn't allow the download in this external group. Paste its text instead.`
+  },
+  restricted: {
+    reason: 'downloads are restricted for this message or group',
+    notice: (name) => `Could not read ${name}: downloads are restricted for this message or group.`
   },
   failed: { reason: 'could not be downloaded', notice: downloadFailedNotice },
   storage: { reason: 'could not be saved', notice: downloadFailedNotice }

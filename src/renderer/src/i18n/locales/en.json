@@ -431,16 +431,6 @@
     "threadsSplit": {
       "resize": "Resize threads"
     },
-    "hoverCard": {
-      "pullRequest": "Pull request {{reference}}",
-      "mergeRequest": "Merge request {{reference}}",
-      "issue": "Issue {{reference}}",
-      "startedByAutomation": "Started by an automation",
-      "startedBy": "Started by {{name}}",
-      "madeWithCli": "Made with the Orca CLI",
-      "stopPort": "Stop",
-      "stopNamedPort": "Stop {{name}}"
-    },
     "workspaceDelete": {
       "startFailed": "Couldn't start the delete",
       "startFailedDetail": "Nothing was deleted. Try again."
@@ -2209,7 +2199,7 @@
       "fileChangedOnDisk": "{{file}} changed on disk.",
       "pictureCurrent": "Current picture",
       "agent": "Agent",
-      "agentModelDescription": "Applies to bot chats and automations. Existing Home Chats update on the next message.",
+      "agentModelDescription": "Applies to bot chats and automations. Existing Home Chats and groups update on the next message.",
       "permissions": "Permissions",
       "permissionsDescription": "Applies to new chats and existing Home Chats.",
       "active": "Active",
@@ -3945,6 +3935,20 @@
           "localBaseRefNotUpdatedDirty": "Uncommitted changes in {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Local-only commits on {{value0}}.",
           "localBaseRefNotUpdatedError": "Git error.",
+          "staleBaseTitle": "Couldn't fetch {{value0}}",
+          "staleBaseTimedOutTitle": "Fetching {{value0}} timed out",
+          "staleBaseMissingTitle": "{{value0}} no longer exists",
+          "staleBaseImpact": "This workspace may be out of date.",
+          "staleBaseCheckNetwork": "Check your network connection.",
+          "staleBaseCheckCredentials": "Check your Git credentials for {{value0}}.",
+          "staleBaseCheckNetworkAndCredentials": "Check your network and Git credentials.",
+          "staleBaseChooseAnother": "Choose another base branch next time.",
+          "staleBaseTryAgain": "Try again",
+          "staleBaseFetching": "Fetching…",
+          "staleBaseUpdated": "Updated to latest {{value0}}",
+          "staleBaseFetched": "Fetched {{value0}}",
+          "staleBaseNotMoved": "This workspace wasn't changed.",
+          "staleBaseRebase": "To update it, rebase from {{value0}} in Source Control.",
           "localBaseRefLocalOnlyCommits_one": "{{count}} commit only on local {{value0}}.",
           "localBaseRefLocalOnlyCommits_other": "{{count}} commits only on local {{value0}}.",
           "localBaseRefSync": "Sync",
@@ -4909,7 +4913,6 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "Failed to resolve PR base.",
-        "3db83fc58a": "No project path is available on this host for attachments.",
         "ba6cb77082": "Failed to connect to project.",
         "chooseOrAddProjectBeforeWorkspace": "Choose or add a project before creating a workspace.",
         "folderWorkspaceCreateFailedTitle": "Folder workspace creation failed",
@@ -4918,11 +4921,7 @@
         "githubLinkUnresolvedForProject": "Could not load {{repository}}#{{number}}. Check that it exists, that you can access it, and that it belongs to the origin or upstream repository of the selected project.",
         "githubItemUnresolved": "Could not resolve the GitHub item before creating the workspace.",
         "5f3d2c8a1b": "Failed to resolve MR base.",
-        "dropPartiallyAttached_one": "{{failureCount}} of {{count}} item could not be attached.",
-        "dropPartiallyAttached_other": "{{failureCount}} of {{count}} items could not be attached.",
-        "dropPartiallyAttached": "{{failureCount}} of {{count}} items could not be attached.",
         "folderSetupSupportCheckFailed": "Couldn't confirm whether this host runs folder setup scripts. Try again.",
-        "addAttachmentFailed": "Failed to add attachment.",
         "sparseError": {
           "emptyDirectories": "Enter at least one repo-relative directory.",
           "invalidDirectories": "Use repo-relative directories, not root or parent paths.",
@@ -4945,6 +4944,7 @@
         "ownerChanged": "Couldn't verify which host owns this workspace. Try again after it reconnects.",
         "hostMismatch": "This editor is on a different host. Open the file from its source workspace.",
         "workspaceOpenFailed": "Could not open {{fileName}}. Open it from its source workspace and try again.",
+        "osDropOpenFailed": "Could not open {{fileName}}. Check that the file still exists and that its host is connected, then drop it again.",
         "nativeDropUnresolvedPathsDescription": "Save them to disk first, then drop the saved files.",
         "nativeDropUnresolvedPaths": "Orca couldn't read a path for the dropped files.",
         "nativeDropTempCopyFailed_one": "Orca couldn't copy {{count}} dropped file.",
@@ -6962,6 +6962,7 @@
             "retry": "Retry",
             "retrying": "Retrying…",
             "connectHost": "Connect",
+            "wslStartRetryHint": "WSL took too long to answer. When WSL is ready, Retry starts this terminal again and runs any command still waiting for it.",
             "retryUnavailable": "Retry could not reconnect yet. Try again shortly.",
             "openNewTerminal": "Open new terminal",
             "a7e2fd2699": "file an issue",
@@ -6994,7 +6995,8 @@
             "inputClosedDetail": "Its program may still be running, but typing no longer reaches it. Restarting ends that program and opens a new terminal here.",
             "dismiss": "Dismiss",
             "close": "Close",
-            "restart": "Restart"
+            "restart": "Restart",
+            "inputClosedRestart": "Restart"
           },
           "TerminalPane": {
             "ac112e9036": "Remove title",
@@ -10126,7 +10128,9 @@
           "hostKeepsWorkspaces_one": "Removes {{host}} and its credentials from this computer. Its {{count}} workspace stays in Orca — remote files are not touched.",
           "hostKeepsWorkspaces_other": "Removes {{host}} and its credentials from this computer. Its {{count}} workspaces stay in Orca — remote files are not touched.",
           "alsoRemoveWorkspaces_one": "Also remove this workspace from Orca",
-          "alsoRemoveWorkspaces_other": "Also remove these {{count}} workspaces from Orca"
+          "alsoRemoveWorkspaces_other": "Also remove these {{count}} workspaces from Orca",
+          "automationsStop_one": "{{count}} automation will stop running.",
+          "automationsStop_other": "{{count}} automations will stop running."
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "Rename host",
@@ -10499,6 +10503,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "That folder is in {{value0}}, not {{value1}}.",
           "outsideDistro": "Pick a folder inside {{value0}}.",
+          "typedPath": "Enter a Linux path, or one under \\\\wsl.localhost\\{{value0}}.",
           "underDistro": "This host can only add folders under \\\\wsl.localhost\\{{value0}}."
         },
         "RemoteFileBrowserEntryList": {
@@ -17358,7 +17363,6 @@
             "476b77745b": "Change Base Ref",
             "ed34038d0d": "Refresh branch compare",
             "a9bf7c171a": "Commit Failed",
-            "011f9713fc": "Commit blocked",
             "cc199ccc5f": "More commit and remote actions",
             "4d6e1fd7f3": "More actions",
             "37a81f29ad": "Generating commit message. Click to stop.",
@@ -17512,7 +17516,6 @@
               "9e5ccd00aa": "Push failure context unavailable",
               "054ead86b1": "Fix Push Failure With AI",
               "15b7f210d7": "Choose the agent and edit the full command input before launch.",
-              "011f9713fc": "Push blocked",
               "60bd988f0b": "AI Fix",
               "03d238218c": "Details",
               "a9bf7c171a": "Push Failed",
@@ -18353,7 +18356,6 @@
             "agentSessionQueued": "{{value0}} session queued",
             "sessionHistory": "Agent Session History",
             "agents": "Agents",
-            "resumePastSessions": "Resume past sessions",
             "refreshSessionHistory": "Refresh Session History",
             "searchSessions": "Search sessions",
             "clearSearch": "Clear search",
@@ -18421,11 +18423,6 @@
             "daysAgo": "{{value0}}d ago",
             "monthsAgo": "{{value0}}mo ago",
             "yearsAgo": "{{value0}}y ago",
-            "userRole": "You",
-            "agentRole": "Agent",
-            "toolRole": "Tool",
-            "systemRole": "System",
-            "sessionRole": "Session",
             "worktree": "Worktree",
             "prompt": "Prompt",
             "firstPrompt": "First prompt",
@@ -18450,7 +18447,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "No conversation preview available",
-            "recoverableBadge": "Not saved",
             "dragToResume": "Drag to resume in a new tab",
             "resumeInNewTab": "Resume in New Tab",
             "toggleSessionDetails": "{{value0}} session details",
@@ -18461,7 +18457,6 @@
             "revealArtifactsFolder": "Reveal Artifacts Folder",
             "copySessionId": "Copy Session ID",
             "copyLogPath": "Copy Log Path",
-            "messageCount": "{{value0}} msgs",
             "hideDetails": "Hide Details",
             "showDetails": "Show Details",
             "moreSessionActions": "More Session Actions",
@@ -18473,8 +18468,6 @@
             "sessionRole": "Session",
             "jumpToOriginalPane": "Jump to Original Pane",
             "jumpToWorktree": "Jump to Worktree",
-            "subagentCountSingular": "1 subagent",
-            "subagentCountPlural": "{{value0}} subagents",
             "delete": "Delete",
             "deleteReasonNonLocalHost": "Only sessions on this device can be deleted.",
             "deleteReasonHostUpdateRequired": "Update {{value0}} to delete its sessions from here.",
@@ -18535,7 +18528,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Subagents ({{value0}})",
-            "messageCount": "{{value0}} msgs",
             "viewLog": "View Log"
           },
           "aiVaultSessionLogOpen": {
@@ -20643,7 +20635,11 @@
           "directoryAccessRequestOverflow": "{{folders}}, and {{count}} more",
           "directoryAccessRequestMultiple": "This preview wants to read files in {{folders}}.",
           "allowDirectories": "Allow {{count}} folders",
-          "editAddressControl": "Edit address"
+          "editAddressControl": "Edit address",
+          "networkBlockedHostsOverflow": "{{hosts}}, and {{count}} more",
+          "networkBlockedNotice_one": "Blocked {{count}} request to {{hosts}}. Previews load only workspace files, so parts of this page may not work.",
+          "networkBlockedNotice_other": "Blocked {{count}} requests to {{hosts}}. Previews load only workspace files, so parts of this page may not work.",
+          "openInSystemBrowser": "Open in system browser"
         },
         "LargeDiffLoadPrompt": {
           "a0af0198aa": "Large diffs are not rendered by default.",
@@ -23383,8 +23379,13 @@
         "notDeliveredSendAgain": "This message was not delivered. Send it again to continue.",
         "commandRefused": "This command didn't run.",
         "commandRefusedTryAgain": "This command didn't run. Try it again.",
+        "contextFull": "Context is full.",
+        "contextFullNotFreed": "Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.",
         "compactionFailed": "Compaction failed.",
         "compactionFailedQuoted": "Compaction failed: {{detail}}.",
+        "compactionTooFewMessages": "Compaction failed: there are too few earlier messages to compact.",
+        "compactionNotEnoughFreed": "Compaction failed: it could not free enough space.",
+        "compactionMediaTooLarge": "Compaction failed: the attached images or files are too large.",
         "compactionUnconfirmed": "Compaction completion is unconfirmed.",
         "cancelUnconfirmed": "Cancellation was not confirmed.",
         "backgroundTaskNotStopped": "The background task wasn't stopped.",
@@ -23753,6 +23754,7 @@
         "permissionAsk": "Ask for approval",
         "permissionAskDescription": "Asks before edits and commands your settings don't allow",
         "permissionAskSharedDescription": "Asks before edits or commands it isn't already allowed to make",
+        "permissionAskMiniMaxDescription": "Edits project files without asking; asks before other edits and riskier commands",
         "permissionAcceptEdits": "Accept edits",
         "permissionAcceptEditsDescription": "Approves file edits and file commands; asks for the rest",
         "permissionAcceptEditsAntigravityDescription": "Approves file edits; asks for the rest",
@@ -24057,7 +24059,6 @@
         "copied": "Copied",
         "copy": "Copy message"
       },
-      "scrollMessageToTop": "Scroll this message to top",
       "loadingEarlier": "Loading…",
       "loadEarlier": "Load earlier messages",
       "loadEarlierFailed": "Couldn't load earlier messages.",
@@ -24521,6 +24522,7 @@
         "startFailedNext": "Check it in Settings → Remote Orca Servers.",
         "unverifiable": "Orca couldn't check whether {{distro}} is running",
         "startToSend": "Start {{distro}} to send.",
+        "startToLoad": "Start {{distro}} to load",
         "startDistro": "Start {{distro}}"
       },
       "interruptedContinue": {
@@ -25295,7 +25297,13 @@
           "calendar": {
             "starting_soon": "Meeting starting soon"
           },
-          "other": "Event"
+          "other": "Event",
+          "lark": {
+            "message": "Message"
+          },
+          "telegram": {
+            "message": "Message"
+          }
         },
         "afterThirtyDays": "After 30 days",
         "cancel": "Cancel",
@@ -25317,7 +25325,9 @@
         "until": "Until {{time}}",
         "updatedAutomation": "Updated automation",
         "waiting": "Waiting",
-        "waitsFor": "Waits for"
+        "waitsFor": "Waits for",
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "Also posts to your DM with {{bot}}",
@@ -25749,6 +25759,10 @@
         "phaseTitle": "Phase {{index}}",
         "phasePosition": "Phase {{position}}/{{phases}}",
         "notListed": "{{count}} more not listed"
+      },
+      "movedProjectChat": {
+        "text": "This project moved to the {{distro}} host, so new chats start there.",
+        "open": "New chat there"
       }
     },
     "tab": {
@@ -25889,6 +25903,7 @@
           "uncommittedFiles_one": "{{count}} uncommitted file",
           "uncommittedFiles_other": "{{count}} uncommitted files",
           "couldntCheck": "Couldn't check for changes",
+          "wslNotRunning": "{{distro}} isn't running, so its Git state wasn't checked.",
           "wslStopped": "Can't check its Git state while its WSL distro is unavailable."
         },
         "group": {
@@ -25986,6 +26001,14 @@
           "morePaths_other": "and {{count}} more local-only paths",
           "incompleteNotice": "Check stopped early; more local-only files in this worktree may also be deleted.",
           "listLabel": "Local-only files that will be deleted"
+        },
+        "lostTexts": {
+          "chatDrafts_one": "{{count}} unsent chat message will be deleted.",
+          "chatDrafts_other": "{{count}} unsent chat messages will be deleted.",
+          "savedTerminals_one": "The saved text of {{count}} terminal will be deleted.",
+          "savedTerminals_other": "The saved text of {{count}} terminals will be deleted.",
+          "keptFiles_one": "Unsaved edits in {{count}} file, kept from a missing workspace, will be deleted: {{files}}",
+          "keptFiles_other": "Unsaved edits in {{count}} files, kept from a missing workspace, will be deleted: {{files}}"
         }
       },
       "atRiskLocalFiles": {
@@ -26597,6 +26620,7 @@
           "unpushedCommits": "Unpushed commits",
           "ignoredFiles": "Ignored files",
           "gitUnknown": "Couldn't read Git status",
+          "wslStopped": "WSL distro isn't running",
           "archiveUnavailable": "Archive not available",
           "archiveScript": "Has an archive script",
           "removing": "Already being removed",
@@ -28063,7 +28087,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "Load more matches",
-      "indexedHistory": "Indexed history",
       "hostsSkipped": "Not searched: {{value0}}",
       "sortRelevance": "Most relevant",
       "sortNewest": "Newest",
@@ -28159,6 +28182,23 @@
     }
   },
   "aiVault": {
+    "sessionType": "Session type",
+    "allSessions": "All sessions",
+    "mainSessions": "Main sessions",
+    "subagentSessions": "Sub-agents",
+    "messageCount_one": "{{count}} message",
+    "messageCount_other": "{{count}} messages",
+    "childSessions_one": "{{count}} child session",
+    "childSessions_other": "{{count}} child sessions",
+    "currentWorkspaceHint": "(current)",
+    "taskAssigned": "Task assigned",
+    "prompt": "Prompt",
+    "noMainSessions": "No main sessions in this list",
+    "noSubagents": "No sub-agents in this list",
+    "showAllSessions": "Show all sessions",
+    "includesOrcaWorkers": "Includes Orca workers",
+    "orcaWorker": "Orca worker",
+    "codexSubagent": "Sub-agent",
     "sessionAccount": "Account",
     "sessionAccountUnknown": "Unknown",
     "antigravityReferenceDescription": "Continues in a new Antigravity CLI conversation using this transcript as a reference.",
@@ -28535,6 +28575,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
+      "noOtherCodexAccount": "{{agent}} is out of usage, and there's no other saved {{agent}} account to switch to. Automatic switching only moves to accounts saved in Orca, not System default.",
       "allCoolingDown": "All saved {{agent}} accounts are out of usage. This chat will continue once one resets.",
       "allCoolingDownModel": "All saved {{agent}} accounts are out of {{model}} usage. This chat will continue once one resets.",
       "allCoolingDownUnnamedModel": "All saved {{agent}} accounts are out of this model's usage. This chat will continue once one resets.",
@@ -28867,7 +28908,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
-      "title": "Switch accounts automatically"
+      "title": "Switch accounts automatically",
+      "codexSystemDefaultNote": "Automatic switching only moves to accounts saved in Orca."
     },
     "pause": {
       "pause": "Pause account from auto switching",
@@ -29817,7 +29859,8 @@
       "sharedAutomationBlocked": "It shares an automation with another project, and Orca can’t move some of their saved data yet, so they stay on this computer.",
       "savedStateClash": "Its saved data clashes with another project in this move, so it stays on this computer.",
       "outsideWorkspaceTabsMore": "It has open tabs in folders this distro can’t reach ({{paths}} and {{more}} more). Mount their drives in WSL, or close the terminals, files and browser tabs in those workspaces, then Check again. Chats can stay open.",
-      "outsideWorkspaceTabs": "It has open tabs in places this distro can’t reach ({{paths}}). For each folder, mount its drive in WSL, or close the terminals, files and browser tabs there. Then choose Check again. Chats can stay open."
+      "outsideWorkspaceTabs": "It has open tabs in places this distro can’t reach ({{paths}}). For each folder, mount its drive in WSL, or close the terminals, files and browser tabs there. Then choose Check again. Chats can stay open.",
+      "folderNotInDistro": "Its folder isn’t in this distro, so it stays on this computer."
     },
     "reloadToast": {
       "title": "Reload to finish the move"
@@ -29932,7 +29975,9 @@
       "move": "Move to {{distro}} host…",
       "openOnDrive": "Open at {{drivePath}}…",
       "remove": "Remove from Orca…",
-      "refusal": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
+      "noLongerOpens": "Orca no longer opens WSL projects from Windows. Your files stay where they are.",
+      "finishRemoval": "Orca couldn’t finish removing the {{distro}} host. Remove it again in WSL hosts settings, then move this project.",
+      "refusal": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it first: {{command}}",
       "driveRefusal": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
       "driveProjectRefusal": "This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.",
       "hostRefusal": "Orca on the host computer can't open this workspace while {{distro}} is offline there. Remove it from Orca on that computer.",
@@ -30915,7 +30960,7 @@
       "agentInterrupted": "The agent was interrupted before it finished this run.",
       "watchTimedOut": "Orca stopped watching this run after 6h without a completion signal.",
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
-      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
+      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it first: {{command}}",
       "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
       "projectSetupState": {
         "notSetUp": "The project is not set up on the selected automation host.",
@@ -31065,12 +31110,21 @@
         "githubAccount_one": "a GitHub account",
         "githubAccount_other": "{{count}} GitHub accounts",
         "linearWorkspace_one": "a Linear workspace",
-        "linearWorkspace_other": "{{count}} Linear workspaces"
+        "linearWorkspace_other": "{{count}} Linear workspaces",
+        "larkGroup_one": "a Feishu / Lark group",
+        "larkGroup_other": "{{count}} Feishu / Lark groups",
+        "larkApp_one": "a Feishu / Lark app",
+        "larkApp_other": "{{count}} Feishu / Lark apps",
+        "telegramGroup_one": "a Telegram group",
+        "telegramBot_one": "a Telegram bot",
+        "telegramGroup_other": "{{count}} Telegram groups",
+        "telegramBot_other": "{{count}} Telegram bots"
       },
       "newDraft": "Set up an automation that runs when ",
       "addDraft": "Change the automation “{{name}}” so it also runs when ",
       "editDraft": "Change the automation “{{name}}”: ",
       "nextRun": "Runs on events",
+      "telegramTopic": "in a topic in {{group}}",
       "except": "except {{people}}",
       "project": "in project {{projects}}"
     },
@@ -31439,6 +31493,7 @@
       "repoNotFound": "Repo not found: {{repoId}}",
       "remoteRepoUnsupported": "Ephemeral VM recipes run on the local desktop host in v1.",
       "recipeNotFound": "Recipe not found: {{recipeId}}",
+      "recipeTrustMismatch": "Recipe {{recipeId}} changed in orca.yaml and needs approval before running.",
       "runtimeNotFound": "Unknown ephemeral VM runtime: {{runtimeId}}",
       "runtimeRepoMissing": "Ephemeral VM runtime has no repo id: {{runtimeId}}",
       "provisionCancelled": "Provisioning cancelled.",
@@ -32013,6 +32068,7 @@
       "hideBotWorkspaces": "Hide bot workspaces",
       "hideBotWorkspacesAria": "List a bot's workspaces, made or taken over, only under the bot, not in their project",
       "madeBy": "Made by {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Move to Project",
       "heading": "Workspaces · {{total}}"
     },
@@ -32360,7 +32416,9 @@
         "linearIssueMoved": "When a Linear issue moves",
         "webhookCall": "When its webhook is called",
         "gmailNewEmail": "On a new email",
-        "calendarStartingSoon": "Before a meeting starts"
+        "calendarStartingSoon": "Before a meeting starts",
+        "larkMessage": "On a Feishu / Lark message",
+        "telegramMessage": "On a Telegram message"
       },
       "google": {
         "minutesBefore": "{{count}} min before",
@@ -34272,6 +34330,15 @@
       "handOver": "Hand over",
       "menu": "Hand to bot…"
     },
+    "sendTask": {
+      "menu": "Send to bot…",
+      "title": "Send to bot in a new chat",
+      "note": "What should it do?",
+      "send": "Send",
+      "moreWorkspaceActions": "More workspace actions",
+      "notSent": "Couldn't send this to {{bot}}. Try again.",
+      "unavailable": "{{bot}} can't take this now. Pick another bot."
+    },
     "palette": {
       "section": "Bots",
       "upNext_one": "{{count}} new suggestion",
@@ -34717,6 +34784,9 @@
         "showLess": "Show less",
         "showMore": "Show more",
         "showEarlier": "Show earlier",
+        "earlierFailed": "Couldn't show earlier.",
+        "readFailed": "Couldn't read this item.",
+        "activityFailed": "Couldn't read.",
         "next": "Next item",
         "previous": "Previous item",
         "place": "{{index}} / {{total}}",
@@ -35471,7 +35541,10 @@
         "appNotEnabledDetail": "An org admin in {{org}} must enable {{name}} before direct messages or <code>@{{name}}</code> mentions work.",
         "cantSendReplies": "Can’t send replies",
         "cantSendRepliesDetail": "{{name}} can’t reply in {{service}} until “Send messages as an app” is turned on and published.",
-        "openPermissions": "Open {{service}} permissions"
+        "openPermissions": "Open {{service}} permissions",
+        "planLimitReached": "{{service}} plan limit reached",
+        "planLimitDetail": "Your company’s {{service}} plan has no app usage left this month.",
+        "openAdmin": "Open {{service}} admin"
       }
     },
     "toolOauth": {
@@ -35560,7 +35633,7 @@
       "title": "Switch {{name}} to {{agent}}?",
       "titleWithModel": "Switch {{name}} to {{agent}} · {{model}}?",
       "action": "Switch to {{agent}}",
-      "body": "Home Chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change."
+      "body": "Home Chat, new chats, and automations will use {{agent}}. Groups switch too. Other chats and Slack threads won't change."
     },
     "chatAgentSwitch": {
       "thisChatOnly": "This chat only",
@@ -35839,6 +35912,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Restart Orca to open a window. If you choose Later, Orca will keep running without a window.",
     "detailWithVersions": "Version {{installedVersion}} is now installed, but this window is still running {{runningVersion}}. Until Orca restarts, some panels and files may fail to open.",
     "detail": "The installed files no longer match the build this window is running. Until Orca restarts, some panels and files may fail to open.",
     "restart": "Restart Orca",
@@ -35964,6 +36038,7 @@
     "loading": "Loading…",
     "choose": "Choose…",
     "automaticHelp": "Update supported CLIs between sessions",
+    "automaticOnceChosen": "Select {{mode}} again in Settings to update automatically: {{clis}}",
     "veto": "Auto-update unavailable on {{host}}",
     "saved": "Saved",
     "unchanged": "Unchanged",

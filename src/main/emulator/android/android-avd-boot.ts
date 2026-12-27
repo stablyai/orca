@@ -4,6 +4,7 @@ import { EmulatorError } from '../emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
+import { processExitDetail } from './process-exit-detail'
 import { adbConnectionKey, bootCompletedArgs, isBootCompleted } from './adb-devices'
 import { bootAvdArgs } from './avd-manager'
 import { androidGpuLaunches } from './android-gpu-launch'
@@ -12,6 +13,7 @@ import {
   findRunningAvdSerial,
   listAvdNames,
   listConfirmedAdbDevices,
+  listConfirmedAdbSerials,
   listRunningAdbDevices
 } from './android-device-inventory'
 import type {
@@ -38,7 +40,6 @@ type AvdLaunch = {
 }
 
 const OUTPUT_TAIL_BYTES = 4096
-const EXIT_DETAIL_LINES = 3
 // adb lists a new emulator ~1.5 s after launch; an empty listing proves no other instance of the
 // AVD is booting only after this many polls (~4 s).
 const ADB_REGISTRATION_POLLS = 2
@@ -50,11 +51,13 @@ export async function bootAndroidDevice(
   options: AndroidBootOptions
 ): Promise<string> {
   const running = await listRunningAdbDevices(runner, sdk)
-  if (running.some((device) => device.serial === deviceOrName)) {
+  const named = running.find((device) => device.serial === deviceOrName)
+  if (named && !named.isEmulator) {
     return deviceOrName
   }
-  const existing = await findRunningAvdSerial(runner, sdk, deviceOrName, running)
+  const existing = named?.serial ?? (await findRunningAvdSerial(runner, sdk, deviceOrName, running))
   if (existing) {
+    await waitForRunningEmulatorBoot(runner, sdk, deviceOrName, existing, options)
     return existing
   }
   // Reject stale serials before launching an invalid AVD and waiting out the boot timeout.
@@ -73,6 +76,41 @@ export async function bootAndroidDevice(
     return { ...launch, ...options.ownership.record(deviceOrName, launch.state) }
   })
   return waitForNewBootedSerial(runner, sdk, deviceOrName, known, launches, options)
+}
+
+// adb lists an emulator as ready before Android can start the scrcpy server.
+async function waitForRunningEmulatorBoot(
+  runner: AndroidCommandRunner,
+  sdk: AndroidSdkPaths,
+  device: string,
+  serial: string,
+  options: AndroidBootOptions
+): Promise<void> {
+  const deadline = performance.now() + options.bootTimeoutMs
+  do {
+    const booted = await runner(sdk.adb, bootCompletedArgs(serial))
+    if (isBootCompleted(booted.stdout)) {
+      return
+    }
+    if (booted.code !== 0) {
+      const serials = await listConfirmedAdbSerials(runner, sdk)
+      if (serials && !serials.includes(serial)) {
+        throw new EmulatorError(
+          'emulator_device_not_found',
+          emulatorFailureText('androidDeviceNotRunning', { device })
+        )
+      }
+    }
+    await options.sleep(options.pollIntervalMs)
+  } while (performance.now() < deadline)
+  throw bootTimeoutError(device)
+}
+
+function bootTimeoutError(avdName: string): EmulatorError {
+  return new EmulatorError(
+    'emulator_helper_failed',
+    emulatorFailureText('avdBootTimeout', { avdName })
+  )
 }
 
 // Unrefed hidden spawn: detached Windows emulators open consoles. Output is piped only for the
@@ -102,7 +140,7 @@ function launchAvd(emulatorPath: string, avdName: string, gpu?: string): AvdLaun
   child.unref()
   return {
     failureDetail: () =>
-      endReason === null ? null : emulatorExitDetail(output.text()) || endReason,
+      endReason === null ? null : processExitDetail(output.text()) || endReason,
     state: () => (endReason !== null ? 'failed' : exited ? 'exited' : 'running'),
     closeOutput: () => {
       child.stdout?.destroy()
@@ -168,18 +206,5 @@ async function waitForNewBootedSerial(
   } finally {
     launch.closeOutput()
   }
-  throw new EmulatorError(
-    'emulator_helper_failed',
-    emulatorFailureText('avdBootTimeout', { avdName })
-  )
-}
-
-// The emulator prints its reason last, e.g. a missing system image then "FATAL | Cannot find AVD system path".
-function emulatorExitDetail(output: string): string {
-  return output
-    .split(/\r?\n/)
-    .map((line) => line.replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
-    .slice(-EXIT_DETAIL_LINES)
-    .join('\n')
+  throw bootTimeoutError(avdName)
 }

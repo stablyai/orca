@@ -21,7 +21,7 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 - Use the **Agents** tab to see agents across connected desktops, mark them read, or clear them from the list. Activity status comes from each desktop.
 - See every worktree, its agent, and its current status (working / done / waiting on input). Mobile lists worktrees from every host you're connected to (local desktops and remote Orca servers) in a single view, so switching between them doesn't need a device change. A workspace on an SSH host shows that host's health on its row badge — the same wording the desktop uses — so a machine that dropped is visible at a glance.
 - See desktop project groups in the workspace list.
-- Browse the workspace's full file tree from mobile — including deeply nested paths — so you can jump into any file without waiting for the desktop. Video and music files play in previews on the phone.
+- Browse the workspace's full file tree from mobile — including deeply nested paths — so you can jump into any file without waiting for the desktop. Video and music files play in previews on the phone. On Android 10 or later, choose **Save video** from a workspace video's preview menu to copy it to the phone's gallery.
 - Open supported agent sessions in **Chat UI** (a chat-style transcript) or the raw terminal. Set the device default under Settings → Chat UI, or long-press a session tab to switch that tab only.
 - Hydrate recent terminal scrollback so you can read what an agent did or asked. After a terminal stream ends, the view accepts a fresh snapshot instead of staying stale. Markdown in chat-style views can render **Mermaid** diagrams when the message includes them, and native chat shows the same inline visuals and subagent rows as the desktop.
 - Select, copy, and paste text from the mobile terminal view — long-press to select, share-sheet to paste back into a reply.
@@ -96,6 +96,12 @@ On an agent's Home, **Needs you** collects tool approvals and access requests. O
 When the desktop is unreachable, chat sends queue on the phone and send in order when it reconnects. Recent chat messages appear after a relaunch while the phone reconnects. Chat drafts, attachments, unsent messages, automation drafts, tasks, new-workspace drafts, and commit, PR, and review text survive an app restart. Orca also offers to restore unsaved file and Markdown edits after the app is killed.
 
 Phone dictation can run on the device on Android and on iPhone with iOS 26 or later, with the computer as fallback. The phone, desktop, and paired web client can dictate at the same time. A floating dictation pill lets you continue speaking as you move to another screen in the app. Update the mobile app as well as the desktop for these features.
+
+## Bots
+
+[Bots](/docs/bots) work in both the iOS and Android apps. On Home, open the **Bots** tab to see the bots on your paired computers, then tap one to open its chat. To create one, tap **New bot** and choose the computer it runs on. A bot keeps running on that computer, not on your phone.
+
+If you see **Update Orca on** followed by a computer's name, update Orca on that computer. If you see **Update Orca Mobile**, update the app on your phone.
 
 ## Quick Commands
 

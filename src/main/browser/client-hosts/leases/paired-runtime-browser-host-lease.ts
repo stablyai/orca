@@ -25,6 +25,7 @@ import {
   attachBrowserHostWithInitialAdmissionRetry,
   isRecoverableBrowserHostLeaseError
 } from './browser-host-admission-recovery'
+import { toError } from '#shared/errors/to-error'
 
 export class PairedRuntimeBrowserHostLease {
   private connection: PairedRuntimeBrowserHostLeaseConnection | null = null
@@ -117,7 +118,7 @@ export class PairedRuntimeBrowserHostLease {
         timeoutMs: this.options.timeoutMs ?? 15_000
       })
     } catch (error) {
-      const leaseError = asError(error)
+      const leaseError = toError(error)
       this.failTerminal(leaseError)
       await this.closePromise?.catch(() => undefined)
       throw leaseError
@@ -171,13 +172,13 @@ export class PairedRuntimeBrowserHostLease {
     try {
       this.options.onTransportLost?.(error)
     } catch (callbackError) {
-      this.failTerminal(asError(callbackError))
+      this.failTerminal(toError(callbackError))
       return
     }
     const reconnecting = this.reconnectUntil(Date.now() + this.reconnectGraceMs)
     this.reconnectPromise = reconnecting
     void reconnecting
-      .catch((reconnectError) => this.failTerminal(asError(reconnectError)))
+      .catch((reconnectError) => this.failTerminal(toError(reconnectError)))
       .finally(() => {
         if (this.reconnectPromise === reconnecting) {
           this.reconnectPromise = null
@@ -211,7 +212,7 @@ export class PairedRuntimeBrowserHostLease {
     }
     const closing = this.close(error)
     this.reportError(error)
-    void closing.catch((closeError) => this.reportError(asError(closeError)))
+    void closing.catch((closeError) => this.reportError(toError(closeError)))
   }
 
   private handlePageCommand(
@@ -250,18 +251,18 @@ export class PairedRuntimeBrowserHostLease {
       if (!duplicate) {
         this.commandResultSettler.release(admission)
       }
-      this.failTerminal(asError(error))
+      this.failTerminal(toError(error))
       return
     }
     if (duplicate) {
-      void handled.catch((error) => this.failTerminal(asError(error)))
+      void handled.catch((error) => this.failTerminal(toError(error)))
       return
     }
     void handled
       .then((result) => this.enqueuePageCommandResult(admission, command, result, rejectReady))
       .catch((error) => {
         this.commandResultSettler.release(admission)
-        this.failTerminal(asError(error))
+        this.failTerminal(toError(error))
       })
   }
 
@@ -318,8 +319,4 @@ export class PairedRuntimeBrowserHostLease {
       this.options.onError?.(error)
     } catch {}
   }
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

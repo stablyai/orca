@@ -43,7 +43,8 @@ import {
   servePagesHeadless,
   servePagesWithEngine
 } from './teammate-browser-pages.test-support'
-import { createPtyIpcSession, type PtyRendererDelivery } from '../../ipc/pty/session'
+import { createPtyIpcSession } from '../../ipc/pty/session'
+import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { wirePtyIpcSession } from '../../ipc/pty/delivery/wire-session'
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
@@ -667,7 +668,7 @@ describe('teammate window boundary', () => {
       TEAM
     )
     const probe = ownerWindowProbe(r.runtime, r.profile, r.home)
-    r.runtime.attachWindow(1)
+    r.runtime.parts.graph.attachWindow(1)
     r.runtime.parts.window.graphAuthority.status = 'ready'
     const saved = () => r.profile.getWorkspaceSession(TEAM).tabsByWorktree[K] ?? []
     return { r, K, probe, saved, before: await probe.ownerState() }
@@ -712,7 +713,11 @@ describe('teammate window boundary', () => {
       const live = r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)
       expect(live?.tabs.some((tab) => tab.type !== 'terminal')).toBe(true)
 
-      await r.runtime.syncWindowGraph(1, { tabs: [], leaves: [], mobileSessionTabs: [] })
+      await r.runtime.parts.graph.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        mobileSessionTabs: []
+      })
       // Read before anything hydrates it again from the saved partition.
       expect(r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)?.tabs).toEqual(live?.tabs)
     } finally {

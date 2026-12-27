@@ -1,6 +1,15 @@
+import { mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
 import { REPLY_ONLY_REFUSAL, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import { ensureAgentSessionAttachmentClaimTables } from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
+import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { readJournalSqlAttachmentClaims } from '../../../native-chat/agent-session-journal/chat-reads/journal-sql-attachment-claim-reads'
+import Database from '../../../sqlite/sync-database'
+import { grantClaudeAttachmentFolders } from './claude-attachment-folder-grant'
 import { ClaudePromptRegistry } from './claude-prompt-registry'
 import { claudeLaunchPermissions } from './claude-structured-inbound-control'
 
@@ -55,5 +64,134 @@ describe('Claude permission requests in a read-only session (#56822)', () => {
 
   it('still asks the person in a normal chat', () => {
     expect(ask(undefined, 'Bash', ORCA_READ).prompted).toBe(true)
+  })
+})
+
+describe('Claude reads of the shared attachment store (#53896)', () => {
+  it("gives Claude every upload folder the chat claims, never the store or another chat's", async () => {
+    const root = join(tmpdir(), 'agent-session-attachments')
+    const own = '11111111-1111-4111-8111-111111111111'
+    const later = '22222222-2222-4222-8222-222222222222'
+    const other = '33333333-3333-4333-8333-333333333333'
+    const db = new Database(':memory:')
+    ensureAgentSessionAttachmentClaimTables(db)
+    const claim = (uploadId: string, sessionId: string) =>
+      db
+        .prepare('INSERT INTO agent_session_attachment_claims VALUES (?, ?, 0)')
+        .run(uploadId, sessionId)
+    setAgentSessionAttachmentStore(
+      new AgentSessionAttachmentStore(root, {
+        hasSession: () => true,
+        claimedUploads: async (sessionId) => {
+          const read = readJournalSqlAttachmentClaims(db, {
+            kind: 'session-attachments',
+            sessionId
+          })
+          return read.kind === 'session-attachments' ? read.uploadIds : []
+        }
+      })
+    )
+    try {
+      claim(own, 's1')
+      claim(other, 's2')
+      claim('.', 's1')
+      const given: unknown[] = []
+      const session: Parameters<typeof grantClaudeAttachmentFolders>[0] = {
+        flagSettingsControl: 'supported',
+        connection: {
+          closed: false,
+          applyFlagSettings: async (settings) => {
+            given.push(settings.permissions?.additionalDirectories)
+          }
+        }
+      }
+      const send = () => grantClaudeAttachmentFolders(session, { sessionId: 's1' })
+
+      await send()
+      expect(given).toEqual([[join(root, own)]])
+
+      claim(later, 's1')
+      await send()
+      expect(given.at(-1)).toEqual([join(root, own), join(root, later)])
+
+      await send()
+      expect(given).toHaveLength(2)
+    } finally {
+      setAgentSessionAttachmentStore(null)
+      db.close()
+    }
+  })
+
+  it("allows only the real file of the chat's own claimed attachment", async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-claude-attachments-'))
+    try {
+      const claims = new Map<string, readonly string[]>()
+      const store = new AgentSessionAttachmentStore(join(dir, 'agent-session-attachments'), {
+        hasSession: () => true,
+        claimingSessions: async (uploadId) => claims.get(uploadId) ?? []
+      })
+      const own = await store.storeFile('own.txt', Buffer.from('own'))
+      const other = await store.storeFile('other.txt', Buffer.from('secret'))
+      claims.set(basename(dirname(own)), ['s1'])
+      claims.set(basename(dirname(other)), ['s2'])
+
+      const upload = { callerKey: 'phone', name: 'unsent.txt', byteLength: 0 }
+      const { uploadId } = await store.startUpload({ ...upload, sessionId: 's1' })
+      const unsent = (await store.commitUpload({ callerKey: 'phone', uploadId })).path
+
+      const linkTo = async (file: string, linkId: string): Promise<string> => {
+        const folder = join(store.rootDir, linkId)
+        await symlink(dirname(file), folder, 'junction')
+        claims.set(linkId, ['s1'])
+        return join(folder, basename(file))
+      }
+      const linkToOwn = await linkTo(own, '11111111-1111-4111-8111-111111111111')
+      const linkToOther = await linkTo(other, '22222222-2222-4222-8222-222222222222')
+      const elsewhere = await mkdtemp(join(dir, 'elsewhere-'))
+      const outsideRoot = join(elsewhere, 'agent-session-attachments')
+      await symlink(store.rootDir, outsideRoot, 'junction')
+      const outside = join(outsideRoot, basename(dirname(own)), basename(own))
+
+      const outcome = async (filePath: string, reason: object, readOnly?: ReadOnlySessionMode) => {
+        const abort = new AbortController()
+        const { canUseTool } = claudeLaunchPermissions(
+          {
+            sessionId: 's1',
+            prompts: new ClaudePromptRegistry(),
+            // Withdrawing a shown prompt settles the request with null.
+            emit: (event) => event.type === 'prompt' && abort.abort(),
+            attachmentStore: () => store
+          },
+          { options: {}, providerSessionId: 'p1', ...(readOnly ? { readOnly } : {}) }
+        ).handlers
+        const options = { signal: abort.signal, requestId: 'r1', toolUseID: 't1', ...reason }
+        const result = await canUseTool?.('Read', { file_path: filePath, limit: 5 }, options)
+        return result ?? 'asked'
+      }
+      const folder = { decisionReasonType: 'workingDir' }
+      const allowed = {
+        behavior: 'allow',
+        updatedInput: { file_path: await realpath(own), limit: 5 },
+        toolUseID: 't1'
+      }
+
+      expect(await outcome(own, folder)).toEqual(allowed)
+      expect(await outcome(linkToOwn, folder)).toEqual(allowed)
+
+      expect(await outcome(other, folder)).toBe('asked')
+      expect(await outcome(linkToOther, folder)).toBe('asked')
+      // Refused by its text: resolving it could contact a network share the path names.
+      expect(await outcome(outside, folder)).toBe('asked')
+      expect(await outcome(unsent, folder)).toBe('asked')
+
+      const matchedAskRule = { source: 'policySettings', toolName: 'Read' }
+      expect(await outcome(own, { ...folder, matchedAskRule })).toBe('asked')
+      expect(await outcome(own, { ...folder, requiresUserInteraction: true })).toBe('asked')
+      expect(await outcome(own, { decisionReasonType: 'hook' })).toBe('asked')
+      expect(await outcome(own, {})).toBe('asked')
+      expect(await outcome(own, folder, 'look-around')).toMatchObject({ behavior: 'deny' })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })

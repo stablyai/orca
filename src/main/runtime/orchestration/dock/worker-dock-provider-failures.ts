@@ -36,7 +36,8 @@ export function retainProviderFailures(
         resultId: null,
         stoppable: false
       })
-      changed ||= insert.run(id, source, id, at, JSON.stringify(entry)).changes > 0
+      const result = insert.run(id, source, id, at, JSON.stringify(entry))
+      changed ||= result.changes > 0
     }
   })
   // A failure already kept (a replayed batch) changes nothing anyone reads.

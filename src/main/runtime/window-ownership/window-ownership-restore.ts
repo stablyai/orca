@@ -13,18 +13,18 @@ import { normalizeMembershipInput } from './window-ownership-validation'
 
 const INITIAL_ROWS_RESTORE_TIMEOUT_MS = 5_000
 
-function awaitBounded(promise: Promise<void>, timeoutMs: number): Promise<void> {
+function awaitBounded(promise: Promise<void>, timeoutMs: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, timeoutMs)
+    const timer = setTimeout(() => resolve(false), timeoutMs)
     timer.unref?.()
     void promise.then(
       () => {
         clearTimeout(timer)
-        resolve()
+        resolve(true)
       },
       () => {
         clearTimeout(timer)
-        resolve()
+        resolve(false)
       }
     )
   })
@@ -83,7 +83,8 @@ export async function runBeginRestore(
   ports: WindowOwnershipPorts,
   loadRecordsPromise: Promise<readonly PersistedOwnershipWindowRecord[]>,
   onClaimsLoaded?: () => void,
-  enqueueMutation?: (task: () => Promise<void>) => Promise<void>
+  enqueueMutation?: (task: () => Promise<void>) => Promise<void>,
+  onRowsSettled?: (arrived: boolean) => void
 ): Promise<PrunedRestoreClaimsResult> {
   const records = await loadRecordsPromise.catch(
     (): readonly PersistedOwnershipWindowRecord[] => []
@@ -100,7 +101,12 @@ export async function runBeginRestore(
   // Folder workspaces (such as a bot's home) are present synchronously before git worktrees scan, so always
   // let waitForInitialRows() check whether the initial worktree scan is still pending.
   if (hasMembershipClaim(pruned.windowClaims) && ports.catalog.waitForInitialRows) {
-    await awaitBounded(ports.catalog.waitForInitialRows(), INITIAL_ROWS_RESTORE_TIMEOUT_MS)
+    onRowsSettled?.(false)
+    const arrived = await awaitBounded(
+      ports.catalog.waitForInitialRows(),
+      INITIAL_ROWS_RESTORE_TIMEOUT_MS
+    )
+    onRowsSettled?.(arrived)
     const refresh = (): Promise<void> => refreshRestoreMembershipToState(state, ports)
     await (enqueueMutation ? enqueueMutation(refresh) : refresh())
   }

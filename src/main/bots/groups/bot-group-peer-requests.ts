@@ -22,7 +22,6 @@ import {
   mailRoot,
   mailTurnRan,
   ownRequestMail,
-  peerAskTurn,
   rootOf
 } from './bot-group-mail-root'
 import { botGroupPeerInstruction } from './bot-group-post-label'
@@ -188,12 +187,9 @@ export function reserveGroupMailTurn(
   const ownRequest = ownRequestMail(first, member)
   const fromItems = ownRequest === 'items'
   const asker = first.sourceSessionId === member.sessionId
-  // Mail settling what the member's turn started: a worker's report, or a paired computer's answer.
-  const mailFollowUp =
-    fromItems ||
-    (asker &&
-      first.targetSessionId === member.sessionId &&
-      mails.every((mail) => mail.type === 'worker_done' || peerAskTurn(groups, mail) !== null))
+  // A reply about what the member asked for or started posts where it ends, below newer posts.
+  const mailFollowUp = roots.some((root) => root.sourceSessionId === member.sessionId)
+  const parentOperationIds = [...new Set(roots.flatMap((root) => root.operationId ?? []))]
   const replay = groups.store.operationMessage(input.operationId)
   if (replay?.turns.some((turn) => turn.operationId === input.operationId)) {
     if (mailFollowUp && !replay.mailFollowUp) {
@@ -256,6 +252,7 @@ export function reserveGroupMailTurn(
     ...(ownRequest === 'reports' ? { fromReports: true as const } : {}),
     ...(ownRequest === 'chat' ? { fromChat: true as const } : {}),
     ...(ownRequest ? {} : { rootRequestId: first.rootRequestId, rootSequence: first.rootSequence }),
+    ...(parentOperationIds.length ? { parentOperationIds } : {}),
     ...(requester
       ? { requester: { id: requester.id, name: requester.name, ...(told ? { told: true } : {}) } }
       : {}),

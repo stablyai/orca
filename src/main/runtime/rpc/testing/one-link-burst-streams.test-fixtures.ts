@@ -17,6 +17,7 @@ export const burst = defineStreamingMethod({
   name: 'test.burst',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: lazyZodSchema(() => z.object({ tag: z.number().int() })),
   handler: ({ tag }, { sendBinary, registerBinaryMessageHandler, signal }, emit) =>
     new Promise<void>((resolve) => {
@@ -55,6 +56,7 @@ export const ticks = defineStreamingMethod({
   name: 'test.ticks',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: (_params, { signal }, emit) =>
     new Promise<void>((resolve) => {
