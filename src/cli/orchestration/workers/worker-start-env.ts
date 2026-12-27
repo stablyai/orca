@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { workerLaunchEnvRefusal } from '../../../shared/agent-launch/startup/worker-launch-env'
+import { workerLaunchEnvRefusal } from '#shared/agent-launch/startup/worker-launch-env'
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { getPresentNonBlankRepeatedStringFlag, getPresentStringFlag } from '../../arguments/flags'
 import { decodeInputText } from '../../arguments/flag-or-stdin-payload'
