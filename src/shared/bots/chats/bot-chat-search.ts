@@ -50,12 +50,15 @@ export function matchBotChats(
     contentChatIds?: ReadonlySet<string>
   } = {}
 ): { matches: BotChatSearchMatch[]; more: number } {
-  const parsed = parseBotSearchQuery(query)
-  if (!parsed) {
+  const needle = query.trim().toLocaleLowerCase()
+  if (!needle) {
     return { matches: [], more: 0 }
   }
+  const words = parseBotSearchQuery(query)
   const hit = (text: string | undefined): boolean =>
-    text !== undefined && matchIndexed(indexText(text), parsed) !== null
+    text !== undefined &&
+    (text.toLocaleLowerCase().includes(needle) ||
+      (words !== null && matchIndexed(indexText(text), words) !== null))
   const chatHit = (chat: BotChatSearchChat): boolean =>
     !isBotGroupMemberSession(chat.chatId) &&
     (hit(chat.title) ||
