@@ -70,7 +70,12 @@ export const telegramPeopleRead = connectorRead(
   'bots.telegram.people',
   z.looseObject({
     people: z.array(
-      z.looseObject({ userId: z.string(), name: z.string(), username: z.string().optional() })
+      z.looseObject({
+        userId: z.string(),
+        name: z.string(),
+        username: z.string().optional(),
+        app: z.literal(true).optional().catch(undefined)
+      })
     )
   })
 )
@@ -84,7 +89,15 @@ export const larkPeopleRead = connectorRead(
         app: z.literal(true).optional().catch(undefined)
       })
     ),
-    groups: z.array(z.looseObject({ chatId: z.string(), name: z.string() })).optional(),
+    groups: z
+      .array(
+        z.looseObject({
+          chatId: z.string(),
+          name: z.string(),
+          nameShared: z.literal(true).optional().catch(undefined)
+        })
+      )
+      .optional(),
     complete: z.boolean().optional()
   })
 )

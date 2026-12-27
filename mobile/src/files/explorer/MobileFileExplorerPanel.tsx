@@ -63,8 +63,6 @@ import { useThemedStyles } from '../../theme/themed-styles'
 const ROOT = { relativePath: '' }
 // The most the host's search returns, best first.
 const SEARCH_RESULT_LIMIT = 32
-// As long as the host keeps its own file list, so files an agent just made turn up.
-const SEARCH_MAX_AGE_MS = 30_000
 const NO_FOLDERS: ReadonlySet<string> = new Set()
 
 export function MobileFileExplorerPanel(props: {
@@ -199,8 +197,7 @@ export function MobileFileExplorerPanel(props: {
     // An older host's root read already holds its whole file list, which the listed matches search.
     client: rootRead?.kind === 'legacy' ? null : client,
     worktreeId,
-    limit: SEARCH_RESULT_LIMIT,
-    maxAgeMs: SEARCH_MAX_AGE_MS
+    limit: SEARCH_RESULT_LIMIT
   })
   const searchesContents = useRouteCapability(MOBILE_FILE_CONTENT_SEARCH_RUNTIME_CAPABILITY)
   const explorerRows = useMobileFileExplorerRows({

@@ -27,8 +27,8 @@ export type ConversationPane = {
   conversation: ConversationKey
   worktreeId: string
   paneKey: string
-  /** The requests the event's turn answers, as its journal names them (Feishu/Lark only, never sent);
-   *  [] for a turn opened elsewhere, absent when the journal can't be read. */
+  /** The requests the event's turn answers, as its journal names them (Feishu/Lark, and Telegram at a
+   *  turn's end; never sent); [] for a turn opened elsewhere, absent when the journal can't be read. */
   answers?: readonly string[]
 }
 

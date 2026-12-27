@@ -2,10 +2,10 @@
 // switched itself off, with a link to the setting.
 import { Text } from 'react-native'
 import { Brain, EyeOff } from 'lucide-react-native'
-import { botCodedText } from '../../../../../../src/shared/bots/bot-failure-copy'
+import { botCodedText } from '../../../../../../src/shared/bots/core/bot-failure-copy'
 import type { NativeChatTextBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { useBotPanelOpener } from '../../../../bots/bot-item-open'
-import type { SettingsRootPage } from '../../../../bots/MobileBotSettingsRoot'
+import { useBotPanelOpener } from '../../../../bots/items/bot-item-open'
+import type { SettingsRootPage } from '../../../../bots/settings/MobileBotSettingsRoot'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   MobileNativeChatDetailsSheet,

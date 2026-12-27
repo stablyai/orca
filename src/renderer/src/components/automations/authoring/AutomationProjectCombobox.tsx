@@ -24,7 +24,7 @@ import {
   getAutomationProjectSelectedSource
 } from './automation-project-groups'
 import { AutomationProjectOptionRow } from './AutomationProjectOptionRow'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { AutomationBotTargetOptions } from './AutomationBotTargetOptions'
 import { botTargetLabel } from './automation-bot-target-label'
 import type { BotRef } from '@/lib/bot-hosts'

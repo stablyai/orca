@@ -1,17 +1,17 @@
-import type { ForceDeleteWorktreeBranchResult } from '../../../shared/worktree/create-types'
-import type { GitPushTarget } from '../../../shared/worktree/types'
-import { preservedBranchCleanupScopeKey } from '../../../shared/git/branches/preserved-branch-cleanup'
+import type { ForceDeleteWorktreeBranchResult } from '#shared/worktree/create-types'
+import type { GitPushTarget } from '#shared/worktree/types'
+import { preservedBranchCleanupScopeKey } from '#shared/git/branches/preserved-branch-cleanup'
 import {
   FOLDER_WORKSPACE_MESSAGE,
   notPendingMessage
-} from '../../../shared/git/branches/preserved-branch-force-delete-refusal'
+} from '#shared/git/branches/preserved-branch-force-delete-refusal'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
@@ -93,7 +93,7 @@ export async function forceDeletePreservedBranch(
   const [{ forceDeleteLocalBranch }, { cleanupUnusedWorktreePushTargetRemote }] = await Promise.all(
     [
       import('../../git/worktrees/removal/worktree-branch-removal'),
-      import('../../ipc/worktrees/worktree-remote')
+      import('../../git/remotes/worktree-push-target-reconciliation')
     ]
   )
   const isPending = () =>

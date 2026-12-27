@@ -9,7 +9,7 @@ import {
   lookAroundOffNoteBody,
   tidyUpOffNoteBody,
   type LookAroundOffNote
-} from '../../../../../../shared/bots/bot-look-around-off-note'
+} from '../../../../../../shared/bots/look-around/bot-look-around-off-note'
 import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
 import { AGENT_SESSION_HOST_STATUS_COPY } from '../../../../../../shared/agent-session/view/agent-session-host-status-rows'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../../../shared/agent-session/journal/agent-session-turn-notice'

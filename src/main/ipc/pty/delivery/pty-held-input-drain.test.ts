@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { TERMINAL_INPUT_CHUNK_MAX_BYTES } from '../../../../shared/terminal/input/terminal-input'
-import { setPtyHostBindings } from '../pty-host-bindings'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { TERMINAL_INPUT_CHUNK_MAX_BYTES } from '#shared/terminal/input/terminal-input'
+import { setPtyHostBindings } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { disposePtyIpc } from '../register-handlers'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
-import { ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
+import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
 import { disposeActivePtyWindowHolders, movePtyToWindow } from './pty-window-holder'
 import { FakeWindow, setupHarness } from './pty-window-holder-test-harness'
 
@@ -39,7 +39,8 @@ describe('pty-held-input-drain', () => {
         }
       },
       noteRemoteDesktopHostInput: () => {},
-      claimStartupDialogChoice: () => true
+      claimStartupDialogChoice: () => true,
+      parts: { output: { observeClaudeTerminalEvidence: () => {} } }
     } as unknown as OrcaRuntimeService
     const { fakeProvider } = setupHarness([windowB], { runtime })
     ptyOwnership.set('pty-1', LOCAL_EXECUTION_HOST_ID)

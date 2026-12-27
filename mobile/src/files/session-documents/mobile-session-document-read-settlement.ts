@@ -61,12 +61,18 @@ export function commitDocumentRead<Doc extends { status: string }>(
 
 export function dropClosedDocuments<Doc extends FileDocState | MarkdownDocState>(
   prev: Map<string, Doc>,
-  openTabIds: ReadonlySet<string>
+  tabs: ReadonlyMap<string, { type: string }>,
+  type: 'file' | 'markdown'
 ): Map<string, Doc> {
-  const kept = [...prev].filter(
-    ([tabId, doc]) => openTabIds.has(tabId) || ('isDirty' in doc && doc.isDirty)
-  )
-  return kept.length === prev.size ? prev : new Map(kept)
+  let next: Map<string, Doc> | undefined
+  for (const [id, doc] of prev) {
+    if (tabs.get(id)?.type === type || ('isDirty' in doc && (doc.isDirty || doc.saving))) {
+      continue
+    }
+    next ??= new Map(prev)
+    next.delete(id)
+  }
+  return next ?? prev
 }
 
 /** Edits and saves made during a reread win; unchanged content and metadata keep the view. */

@@ -13,6 +13,7 @@ import { createRichMarkdownHtmlSuperscriptLinkContext } from '../../rich-markdow
 function createRoundTripExtensions(codec: RichMarkdownEditorCodec) {
   return createRichMarkdownExtensions({
     codec,
+    hidesIndentation: true,
     htmlSuperscriptLinks: true,
     htmlSuperscriptLinkContext: createRichMarkdownHtmlSuperscriptLinkContext({
       sourceFilePath: '',

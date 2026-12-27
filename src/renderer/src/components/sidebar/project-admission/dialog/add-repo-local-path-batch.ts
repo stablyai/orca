@@ -5,7 +5,12 @@ import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/te
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WslMoveRowRef } from '../../../../../../shared/wsl-move/wsl-move-driver-types'
-import { showSkippedBatchFoldersToast } from '../completion/add-repo-skipped-folders-toast'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
+import {
+  showSkippedBatchFoldersToast,
+  showWslFoldersNotAddedToast
+} from '../completion/add-repo-skipped-folders-toast'
+import { foldersAddableHere } from '../host-selection/offline-wsl-folders'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 
 /** What a paused add added; `imported` lists every repo a nested import added, `repo` included. */
@@ -25,7 +30,7 @@ export type LocalPathAddMode = 'single' | 'batch'
 export type LocalPathBatchOutcome = 'completed' | 'paused' | 'cancelled' | 'unsettled'
 
 export async function addLocalPathsForGeneration({
-  paths,
+  paths: pickedPaths,
   source,
   gen,
   isCurrentGen,
@@ -52,6 +57,16 @@ export async function addLocalPathsForGeneration({
     executionHostId?: ExecutionHostId
   ) => Promise<void>
 }): Promise<LocalPathBatchOutcome> {
+  const paths = pickedPaths.length > 1 ? await foldersAddableHere(pickedPaths) : pickedPaths
+  if (!isCurrentGen()) {
+    return 'cancelled'
+  }
+  if (paths.length < pickedPaths.length) {
+    showWslFoldersNotAddedToast(pickedPaths.length - paths.length)
+  }
+  if (paths.length === 0) {
+    return 'unsettled'
+  }
   let firstProject: Repo | undefined
   const shouldDeferGitRepoReady = paths.length > 1
   let skippedCount = 0
@@ -127,7 +142,7 @@ async function runPickedLocalPathsBatch({
       onUnsettled?.()
     }
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : String(err))
+    toast.error(errorMessage(err))
     if (isCurrentGen()) {
       onUnsettled?.()
     }
@@ -171,7 +186,11 @@ export function useDroppedLocalPathAutoAdd({
   addPath: (path: string, source: AddRepoExistingWorkspaceSource) => Promise<unknown>
 }): void {
   useEffect(() => {
-    if (!isOpen || !droppedLocalPath || droppedLocalPathHandledRef.current === droppedLocalPath) {
+    if (!isOpen) {
+      droppedLocalPathHandledRef.current = null
+      return
+    }
+    if (!droppedLocalPath || droppedLocalPathHandledRef.current === droppedLocalPath) {
       return
     }
     droppedLocalPathHandledRef.current = droppedLocalPath
@@ -211,7 +230,11 @@ export function usePickedLocalPathsAutoAdd({
   onFinishAttempt: () => void
 }): void {
   useEffect(() => {
-    if (!isOpen || !pickedLocalPaths || pickedLocalPaths.length === 0) {
+    if (!isOpen) {
+      pickedLocalPathsHandledRef.current = null
+      return
+    }
+    if (!pickedLocalPaths || pickedLocalPaths.length === 0) {
       return
     }
     if (pickedLocalPathsHandledRef.current === pickedLocalPaths) {

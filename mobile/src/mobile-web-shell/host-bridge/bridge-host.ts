@@ -89,7 +89,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const snapshot = (state?: ConnectionState) => verdict.snapshot(client, state)
 
   /**
-   * Posts `init`, and answers nothing (ruling 34).
+   * Posts `init`, and answers nothing.
    *
    * Sent every time it is asked for, with the keys read every time it is sent. A page that saw a
    * `state` older than the one it holds recovers by asking again rather than by living with a
@@ -228,7 +228,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       options.onChatDismissZone?.(null)
       // Every time it is asked, not once: the page re-asks on a backoff, and each ask is answered
       // with the route the shell holds now. That is the whole repair path for a frame that never
-      // arrived (ruling 34) — nothing here waits on one, and nothing retries one.
+      // arrived — nothing here waits on one, and nothing retries one.
       sendInit()
       options.onPageReady()
       return

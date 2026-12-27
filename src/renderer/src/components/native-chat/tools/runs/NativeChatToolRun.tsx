@@ -222,7 +222,7 @@ export function NativeChatToolRun({
                 commandWords && found === null ? 'truncate' : 'whitespace-normal break-words',
                 !commandWords && 'line-clamp-2',
                 live
-                  ? 'max-w-[72%] shrink-0 agent-working-pulse text-chat-foreground'
+                  ? 'max-w-[72%] agent-working-pulse agent-working-pulse-label text-chat-foreground'
                   : 'min-w-0 text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
               )}
             >
@@ -241,7 +241,8 @@ export function NativeChatToolRun({
             {latestCallLabel ? (
               <span
                 className={cn(
-                  'min-w-0 font-sans text-xs text-chat-foreground-faint',
+                  'min-w-0 font-sans text-sm text-chat-foreground-faint',
+                  live && found === null && 'flex-1',
                   found === null ? 'truncate' : 'break-words'
                 )}
               >

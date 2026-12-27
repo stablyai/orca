@@ -11,7 +11,7 @@ import {
   ORCAD_PID_FILENAME,
   ORCAD_PID_MACHINE_FILENAME,
   ORCAD_READINESS_MAX_BYTES,
-  POSIX_NO_SUCH_PROCESS_CASE,
+  posixPidStateShellFunction,
   posixProcessAliveShellFunction,
   posixProcessArgsShellFunction
 } from './orcad-remote-host-support'
@@ -19,6 +19,7 @@ import { posixCurrentBootIdentityAssignment } from './remote-install-lock-boot-i
 import { posixEndedPidNamespaceShellFunction } from './orcad-ended-pid-namespace-shell'
 import { openPosixLockDescriptor } from './posix-lock-descriptor'
 import { posixLaunchMutexOwnerGoneFunction } from './orcad-launch-mutex-owner'
+import { runOwnerProbeCommand } from './orcad-loopback-owner-gone-script'
 import { ORCAD_PROBE_ANSWERS, posixRelaunchProbeVerdictCases } from './orcad-relaunch-probe-verdict'
 
 // A slot's PID marker can be empty or garbled after a crash; these shell pieces write it safely and judge it fail-closed (#51014).
@@ -153,6 +154,8 @@ export function posixSlotLaunchGuardCommands(args: {
   server: string
   standalone: string
   legacyNodePath?: string
+  /** The user asked to set the last server's files aside: only proof passes, and it is fingerprinted. */
+  setAside?: boolean
 }): string[] {
   const machineIdAssignment = posixMachineIdAssignment(args.host)
   const dataRootOwnedCheck =
@@ -198,7 +201,7 @@ export function posixSlotLaunchGuardCommands(args: {
     'if [ "$orcad_is_local_fs" = 1 ]; then ' +
     'case "$orcad_pm_mt:$orcad_bt" in [0-9]*:[0-9]*) [ "$orcad_pm_mt" -lt "$orcad_bt" ] && orcad_local_reboot=1 ;; esac; fi; ' +
     'if [ "$orcad_local_reboot" = 0 ]; then ' +
-    `${dataRootOwnedCheck} orcad_ns_probe=$(orcad_ns_probe_fn); ` +
+    `${dataRootOwnedCheck} ${runOwnerProbeCommand('orcad_ns_probe', args.setAside)} ` +
     `case "$orcad_ns_probe" in ${posixRelaunchProbeVerdictCases(args.host, fileMtimeExpr)} esac; fi;`
   const inData = (name: string): string => `"$orcad_ud/${name}"`
   return [
@@ -206,7 +209,7 @@ export function posixSlotLaunchGuardCommands(args: {
     `orcad_host_inst_file=${inData(HOST_INSTALLATION_FILENAME)}; orcad_keypair_file=${inData(E2EE_KEYPAIR_FILENAME)}; orcad_meta_file=${inData(PRIMARY_RUNTIME_METADATA_FILE)}; orcad_inst_lock=${inData(ORCAD_LOCK_FILE_NAME)};`,
     // Define once so WSL direct-exec commands stay well under MAX_COMMAND_LINE_CHARS.
     // The answer is the probe's last non-empty line (a runtime may warn on stdout first); only a known answer is echoed.
-    `orcad_ns_probe_fn() { orcad_npo=$( { ${args.crossNsProbe}; } | LC_ALL=C tr -d '\\r' | LC_ALL=C sed -n '/[^[:space:]]/h; \${x;p;}'); case "$orcad_npo" in ${ORCAD_PROBE_ANSWERS}) echo "$orcad_npo" ;; *) echo OTHER ;; esac; }; orcad_login_umask=$(umask); umask 077; ` +
+    `orcad_ns_probe_fn() { orcad_npo=$( { ${args.crossNsProbe}; } | LC_ALL=C tr -d '\\r' | LC_ALL=C sed -n '/[^[:space:]]/h; \${x;p;}'); case "$orcad_npo" in ${ORCAD_PROBE_ANSWERS} | CLEAN@???? | REFUSED@???? | MISSING_SOCK@????${args.setAside ? ' | HELD:[DPSX]:*' : ''}) echo "$orcad_npo" ;; *) echo OTHER ;; esac; }; orcad_login_umask=$(umask); umask 077; ` +
       `orcad_rfile_ready() { [ -s "$orcad_rfile" ] || return 1; [ "$(head -c ${ORCAD_READINESS_MAX_BYTES + 1} "$orcad_rfile" 2>/dev/null | wc -c)" -le ${ORCAD_READINESS_MAX_BYTES} ] || return 2; head -c ${ORCAD_READINESS_MAX_BYTES} "$orcad_rfile" 2>/dev/null | grep -q '"orca_server_ready"'; };`,
     'orcad_jstr() { sed -n \'s/.*"\'"$1"\'"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p\' ${2:+"$2"} 2>/dev/null | head -n 1; }; ' +
       'orcad_legacy_data_owned() { ' +
@@ -239,10 +242,7 @@ export function posixSlotLaunchGuardCommands(args: {
             'orcad_lk_st=$(orcad_jstr linuxStartTicks "$orcad_inst_lock"); case "$orcad_lk_st" in *[!0-9]*) orcad_lk_st= ;; esac; orcad_pid_state "$orcad_lk_pid"; orcad_lks=$?; [ "$orcad_lks" -eq 1 ] && return 0; [ "$orcad_lks" -eq 0 ] && [ -n "$orcad_lk_st" ] && { orcad_lk_cs=$(orcad_pstart "$orcad_lk_pid" 2>/dev/null); [ -n "$orcad_lk_cs" ] && [ "$orcad_lk_cs" != "$orcad_lk_st" ]; }; };'
       }`,
     posixProcessAliveShellFunction(),
-    // 0 live same-UID, 1 proven absent/zombie, 2 EPERM/unverifiable (foreign UID).
-    `orcad_pid_state() { orcad_pe=$(LC_ALL=C kill -0 "$1" 2>&1) || { case "$orcad_pe" in ${POSIX_NO_SUCH_PROCESS_CASE}) return 1;; *) return 2;; esac; }; ` +
-      'orcad_st=$(ps -o stat= -p "$1" 2>/dev/null) && [ -n "$orcad_st" ] || orcad_st=$(cat "/proc/$1/stat" 2>/dev/null) && orcad_st=${orcad_st##*") "}; ' +
-      'case "$orcad_st" in Z*) return 1;; esac; return 0; };',
+    posixPidStateShellFunction(),
     posixProcessArgsShellFunction(),
     `orcad_launcher=${args.launcher}; orcad_server=${args.server}; orcad_standalone=${args.standalone};${args.legacyNodePath !== undefined ? ` orcad_legacy_rt=${quotePosixShell(args.legacyNodePath)};` : ''}`,
     posixSlotServerArgsMatchShellFunction(),
@@ -310,7 +310,7 @@ export function posixSlotLaunchGuardCommands(args: {
     'case "$orcad_scan_st" in 2) orcad_guard_abort S1 ;; 3) orcad_guard_abort S2 ;; esac;',
     // Unmarked slots, legacy .orcad-pid-machine, or Linux hosts without PID-ns ID lack namespace identity; probe the data root before replacing markers.
     'if { [ -z "$orcad_pb" ] || { [ -r /proc/self/cmdline ] && [ -z "$orcad_pns" ]; }; } && [ -z "$orcad_need_reboot_check" ]; then ' +
-      'orcad_leg_probe=$(orcad_ns_probe_fn); ' +
+      `${runOwnerProbeCommand('orcad_leg_probe', args.setAside)} ` +
       'case "$orcad_leg_probe" in CLEAN | REFUSED | MISSING_SOCK) ' +
       'orcad_rfile_ready; case $? in 0) orcad_legacy_data_owned || orcad_guard_abort U1 ;; 2) orcad_guard_abort U2 ;; esac; ' +
       'if [ "$orcad_leg_probe" = REFUSED ]; then { orcad_path_is_local "$orcad_meta_file" && { [ ! -e "$orcad_inst_lock" ] || { orcad_path_is_local "$orcad_inst_lock" && orcad_inst_lock_dead; }; }; } || orcad_guard_abort U:REFUSED; fi; ' +

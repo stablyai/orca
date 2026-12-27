@@ -17,8 +17,7 @@ export {
   registerAntigravityPrefetchController,
   retireAntigravityPaneTranscripts,
   settleRetiredAntigravityTranscriptReads,
-  withAntigravityTranscriptReadSlot,
-  type AntigravityReadSlotOptions
+  withAntigravityTranscriptReadSlot
 }
 
 type CoalescedRead<T> = {
