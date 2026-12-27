@@ -1,7 +1,7 @@
 // The message a Telegram reply points at, as quoted context for the agent.
-import type { Bot } from '../../shared/bot-types'
-import { formatConnectorFileLines } from '../../shared/connectors/connector-file-line'
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import type { Bot } from '#shared/bot-types'
+import { formatConnectorFileLines } from '#shared/connectors/connector-file-line'
+import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { displayNameOf, getRealReply, type TelegramBotRef } from './telegram-addressing'
 import type { TelegramMessage } from './telegram-api-types'

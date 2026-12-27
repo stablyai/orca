@@ -1,13 +1,13 @@
 import { lstat, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   nativeSkillPathSemantics,
   normalizedSkillPath,
   skillPathInside
-} from '../../../shared/skills/paths/skill-path-containment'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
-import type { SkillPlacementResult } from '../../../shared/skills/installation/skill-install-contract'
+} from '#shared/skills/paths/skill-path-containment'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import type { SkillPlacementResult } from '#shared/skills/installation/skill-install-contract'
 import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import { nativeSkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import { linkNamesPath } from '../provider-placement/skill-removable-placement'
