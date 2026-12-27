@@ -22,8 +22,10 @@ async function go() {
   let last = performance.now(), longest = 0
   setInterval(() => { const n = performance.now(); longest = Math.max(longest, n - last); last = n }, 5)
   await new Promise((r) => setTimeout(r, 1500)); longest = 0
-  if (hold) { const c = spawnProcessOnWorkerThread({ program: process.env.SystemRoot + '\\System32\\cmd.exe', args: ['/d', '/c', 'rem', 'QA-HOLD'] } as any); c.on('error', () => {}); await new Promise((r) => setTimeout(r, 100)) }
-  const t = Date.now(); say({ asked: what, at: t })
+  const block = () => { const c = spawnProcessOnWorkerThread({ program: process.env.SystemRoot + '\\System32\\cmd.exe', args: ['/d', '/c', 'rem', 'QA-HOLD'] } as any); c.on('error', () => {}) }
+  const after = process.env.QA_AFTER === '1'
+  if (hold && !after) { block(); await new Promise((r) => setTimeout(r, 100)) }
+  const t = Date.now(); say({ asked: what, at: t }); if (hold && after) setTimeout(block, 50)
   const answer = await asks[what]().then((a) => ({ answer: a ?? null }), (e) => ({ error: String(e?.message ?? e).slice(0, 300) }))
   const ms = Date.now() - t; await new Promise((r) => setTimeout(r, 50)); say({ done: what, ms, longestMainBlockMs: Math.round(longest), ...answer })
 }
