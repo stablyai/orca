@@ -296,7 +296,7 @@ export function MobileNativeChatView({
     scopeKey: sendSurfaceId,
     foldedPartialTurnKey: turns.foldedPartialTurnKey,
     oldestItemId: turnJournal?.items[0]?.itemId,
-    loadEarlier: loadEarlierNearTop
+    loadEarlier: loadEarlierNearTop && onLoadEarlier
   })
   const headerHasMore = hasMore && !(underfill.stopped && olderPages === 'idle')
   const header = mobileNativeChatListHeader(headerHasMore, olderPages, loadEarlier, styles, t)

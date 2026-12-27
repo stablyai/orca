@@ -18,7 +18,7 @@ export function useMobileNativeChatUnderfill({
   scopeKey: string
   foldedPartialTurnKey: string | undefined
   oldestItemId: string | undefined
-  loadEarlier: (() => void) | undefined
+  loadEarlier: ((maxPages?: number) => void) | undefined
 }): { fill: () => void; stopped: boolean } {
   const [budget, setBudget] = useState<FillBudget | null>(null)
   const spent = budget?.scopeKey === scopeKey && budget.turnKey === turnKey ? budget : null
@@ -40,7 +40,8 @@ export function useMobileNativeChatUnderfill({
           : { scopeKey, turnKey, pages: (same?.pages ?? 0) + 1, oldestItemId }
       })
     }
-    loadEarlier()
+    // One page per ask, so pages that draw nothing count against the cap too.
+    loadEarlier(turnKey === undefined ? undefined : 1)
   }, [loadEarlier, oldestItemId, scopeKey, stopped, turnKey])
 
   return { fill, stopped }
