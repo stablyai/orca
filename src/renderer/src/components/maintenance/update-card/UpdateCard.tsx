@@ -26,6 +26,7 @@ export function UpdateCard(): React.JSX.Element | null {
   const reassuranceSeen = useAppStoreKey('updateReassuranceSeen')
   const markReassuranceSeen = appStoreActions.markUpdateReassuranceSeen
   const hasStartedDownload = useRef(false)
+  const downloadAttempt = useRef(0)
   const dismissAnimationTimerRef = useRef<number | null>(null)
   const collapseAnimationTimerRef = useRef<number | null>(null)
   const [mediaFailed, setMediaFailed] = useState(false)
@@ -143,6 +144,7 @@ export function UpdateCard(): React.JSX.Element | null {
   }
 
   const handleUpdate = (): void => {
+    downloadAttempt.current++
     hasStartedDownload.current = true
     if (!reassuranceSeen) {
       markReassuranceSeen()
@@ -257,10 +259,11 @@ export function UpdateCard(): React.JSX.Element | null {
       onMediaLoad={() => setMediaLoaded(true)}
       onUpdate={handleUpdate}
       onCancelDownload={(downloadId) => {
+        const attempt = downloadAttempt.current
         void window.api.updater
           .cancelDownload(downloadId)
           .then((accepted) => {
-            if (accepted) {
+            if (accepted && downloadAttempt.current === attempt) {
               hasStartedDownload.current = false
             }
           })

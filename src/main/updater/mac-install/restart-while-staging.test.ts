@@ -23,7 +23,10 @@ vi.mock('./macos-update-running-instances', () => ({
   getMacUpdateRunningInstances: async () => []
 }))
 vi.mock('../lifecycle/electron-updater-proxy-session')
-vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => jsUpdater }))
+vi.mock('../electron-updater-loader', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  loadElectronAutoUpdater: () => jsUpdater
+}))
 vi.mock('../releases/updater-prerelease-feed', () => ({
   fetchNewerReleaseTagsWithReadiness: async () => ({ state: 'ready', tags: ['v1.1.0'] })
 }))
