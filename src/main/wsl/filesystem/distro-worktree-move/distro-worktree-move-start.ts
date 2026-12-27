@@ -37,7 +37,7 @@ export type DistroWorktreeMoveStartDeps = {
   /** Gives WSL Git the line endings Git for Windows uses; only when the user asked for it. */
   alignLineEndings: (projectId: string) => Promise<unknown>
   /** A drive path as the distro names it. */
-  inDistro: (distro: string, windowsPath: string) => string
+  inDistro: (distro: string, windowsPath: string) => string | Promise<string>
   /** The saved profile, flushed first. */
   readProfileState: () => Promise<PersistedState>
   /** Whether an agent, working or not, runs in one of the terminals. */
@@ -97,7 +97,7 @@ async function checkSleepAndMove(
       entry,
       oldPath: check.path,
       targetPath: asked.targetPath,
-      targetInDistro: deps.inDistro(distro, asked.targetPath),
+      targetInDistro: await deps.inDistro(distro, asked.targetPath),
       onlyInOldFolder: check.onlyInOldFolder,
       branch: check.branch,
       commit: check.commit
