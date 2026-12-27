@@ -1,4 +1,5 @@
 import React, { useCallback, useRef, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import Editor from '@monaco-editor/react'
 import type { editor, IRange } from 'monaco-editor'
 import type { MarkdownDocument } from '../../../../../shared/file-listing/file-document'
@@ -25,13 +26,16 @@ import { monacoFindOptions } from './monaco-find-options'
 import { MONACO_CARD_INSET_CLASS, MONACO_TOP_PADDING } from './monaco-surface-insets'
 import { useEditorUnicodeHighlightOptions } from './editor-unicode-highlight-options'
 import { useMonacoRevealScheduler } from './use-monaco-reveal-scheduler'
-import { modelRevealPosition } from './monaco-reveal-range'
+import { useMonacoPendingReveal } from './use-monaco-pending-reveal'
 import type { MonacoContentSyncMode } from '../model-lifetime/buffer-text/monaco-content-sync'
 import { useMonacoContentSyncBridge } from '../model-lifetime/buffer-text/use-monaco-content-sync-bridge'
 import { useMonacoMarkdownAnnotations } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
 import { useMonacoEditorDecorations } from './use-monaco-editor-decorations'
 import { useMonacoGitBlame } from '../blame/use-monaco-git-blame'
 import { useMonacoEditorMount } from './use-monaco-editor-mount'
+import { useMonacoGitChangeGutter } from '../git-change-gutter/use-monaco-git-change-gutter'
+import { useMonacoGitChangePeek } from '../git-change-gutter/use-monaco-git-change-peek'
+import { GitChangePeek } from '../git-change-gutter/GitChangePeek'
 import { snapshotMonacoViewState } from './monaco-view-state-persistence'
 import { useEditorAutoFocusOwnerRef } from '../commands/editor-command-owner-context'
 import { useMountedEditorPendingFocus } from '../commands/pending-editor-focus-request'
@@ -71,6 +75,7 @@ type MonacoEditorProps = {
   noteSource?: WorkspaceResource
   markdownAnnotationsEnabled?: boolean
   conflictDecorationsEnabled?: boolean
+  gitChangeGutterEligible?: boolean
   readOnly?: boolean
   // Why: shows another tab's record read-only; never moves its cursor line or takes its reveals.
   passiveMirror?: boolean
@@ -96,6 +101,7 @@ export default function MonacoEditor({
   noteSource = NO_RESOURCE_EVIDENCE,
   markdownAnnotationsEnabled = false,
   conflictDecorationsEnabled = false,
+  gitChangeGutterEligible = false,
   readOnly = false,
   passiveMirror = false,
   liveTail = false,
@@ -130,7 +136,7 @@ export default function MonacoEditor({
     'settings',
     (settings) => settings?.primarySelectionMiddleClickPaste ?? isLinuxUserAgent()
   )
-  const { setPendingEditorReveal, setEditorCursorLine } = appStoreActions
+  const { setEditorCursorLine } = appStoreActions
   const typography = useEditorTypography()
   const typographyOptions = useMemo(() => monacoTypographyOptions(typography), [typography])
   // Mirrors Monaco's automatic spacing closely enough to size before mount.
@@ -252,6 +258,14 @@ export default function MonacoEditor({
     markdownDocuments,
     conflictDecorationsEnabled
   })
+  const gitChangeGutter = useMonacoGitChangeGutter({
+    mountedEditor,
+    fileId,
+    worktreeId,
+    relativePath,
+    eligible: gitChangeGutterEligible
+  })
+  const gitChangePeek = useMonacoGitChangePeek({ mountedEditor, ...gitChangeGutter })
 
   const handleMount = useMonacoEditorMount({
     fileId,
@@ -286,45 +300,16 @@ export default function MonacoEditor({
     }
   })
 
-  useEffect(() => {
-    if (!revealLine || !editorRef.current) {
-      return
-    }
-    const reveal = useAppStore.getState().pendingEditorReveal
-    if (reveal?.viewStateId && (reveal.fileId !== fileId || reveal.viewStateId !== viewStateId)) {
-      return
-    }
-    const target = modelRevealPosition(contentRef.current, {
-      line: revealLine,
-      column: revealColumn ?? 1,
-      lfPosition: reveal?.lfPosition
-    })
-    queueReveal(
-      editorRef.current,
-      target.line,
-      target.column,
-      revealMatchLength ?? 0,
-      () => {
-        reveal?.onApplied?.()
-        // Why: a newer request may arrive during the editor-owned reveal frames.
-        if (useAppStore.getState().pendingEditorReveal === reveal) {
-          setPendingEditorReveal(null)
-        }
-      },
-      reveal?.canApply
-        ? () =>
-            useAppStore.getState().pendingEditorReveal === reveal && reveal.canApply?.() !== false
-        : undefined
-    )
-  }, [
-    queueReveal,
+  useMonacoPendingReveal({
+    editorRef,
+    contentRef,
+    fileId,
+    viewStateId,
     revealLine,
     revealColumn,
     revealMatchLength,
-    setPendingEditorReveal,
-    fileId,
-    viewStateId
-  ])
+    queueReveal
+  })
 
   // Memoize options so @monaco-editor/react does not call editor.updateOptions() on every keystroke.
   const editorOptions = useMemo(
@@ -409,6 +394,9 @@ export default function MonacoEditor({
         <VimStatusBar editor={mountedEditor} onSave={onSave} />
       )}
 
+      {gitChangePeek
+        ? createPortal(<GitChangePeek {...gitChangePeek} />, gitChangePeek.domNode)
+        : null}
       {toastNode}
       {language === 'json' && !autoHeight && <JsonSchemaProblems editor={mountedEditor} />}
       <MonacoGutterContextMenu

@@ -2,10 +2,12 @@ import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
+import { matchesPendingEditorReveal } from '@/store/slices/editor/focus/pending-editor-reveal-match'
 import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
 import { UnreadFileSurface } from './UnreadFileSurface'
 import { ChangesModeView } from './ChangesModeView'
+import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
 import { ConflictBanner, ConflictPlaceholderView } from '../conflict-review/ConflictComponents'
 import {
   CsvViewer,
@@ -298,6 +300,12 @@ export function EditorEditFileSurface({
         worktreeId={activeFile.worktreeId}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled && isMarkdown}
         conflictDecorationsEnabled={activeFile.conflict?.conflictStatus === 'unresolved'}
+        gitChangeGutterEligible={
+          canUseChangesModeForFile(activeFile) &&
+          activeFile.readOnly !== true &&
+          activeFile.liveTail !== true &&
+          activeFile.conflict?.conflictStatus !== 'unresolved'
+        }
         revealLine={matchedReveal?.line}
         revealColumn={matchedReveal?.column}
         revealMatchLength={matchedReveal?.matchLength}
