@@ -13147,7 +13147,7 @@
             "sidebar": "barra lateral",
             "fork": "fork",
             "upstream": "upstream",
-            "syncFork": "sincronizar fork, sincronización, bifurcación",
+            "syncFork": "sincronizar fork",
             "fastForward": "avance rápido",
             "behindUpstream": "por detrás de upstream, aguas arriba",
             "origin": "origen",
