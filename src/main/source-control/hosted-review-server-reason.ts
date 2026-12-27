@@ -1,7 +1,7 @@
-import { stripCredentialsFromMessage } from '../../shared/git/remotes/git-remote-error'
-import type { CreateHostedReviewResult } from '../../shared/source-control/hosted-review/hosted-review-contracts'
-import { stripAnsiEscapeSequences } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { clipAtWord } from '../../shared/text/surrogate-safe-text-slice'
+import { stripCredentialsFromMessage } from '#shared/git/remotes/git-remote-error'
+import type { CreateHostedReviewResult } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { clipAtWord } from '#shared/text/surrogate-safe-text-slice'
 import { HostedReviewApiRequestError } from './hosted-review-api-request'
 
 const SERVER_REASON_MAX_LENGTH = 200
