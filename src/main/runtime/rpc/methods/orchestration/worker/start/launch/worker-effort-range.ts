@@ -72,13 +72,13 @@ export async function withWorkerEffortInRange(args: {
   launch: WorkerLaunch
 }): Promise<{ launch: WorkerLaunch; warning?: string }> {
   const { agent, surface, range, launch } = args
-  const { listedEfforts: _listed, ...asked } = launch.preferences ?? {}
+  const { listedEfforts: admitted, ...asked } = launch.preferences ?? {}
   const settings = args.runtime.requireStore().getSettings()
   // What this worker would run without a range: the start's own choice over Settings > Agents.
   const seed = asked.model
     ? structuredLaunchModelSeedOptions(settings, agent, { ...asked, model: asked.model })
     : { ...explicitStructuredLaunchSeedOptions(settings, agent), ...asked }
-  const offered = await offeredEfforts(args.runtime, agent, surface, seed.model)
+  const offered = await offeredEfforts(args.runtime, agent, surface, seed.model, admitted)
   const effort =
     offered && effortWithinRange(offered.levels, startingEffort(seed.effort, offered), range)
   const model = seed.model ?? `${agent}'s default model`
@@ -105,7 +105,7 @@ export async function withWorkerEffortInRange(args: {
       preferences: {
         ...asked,
         effort,
-        ...(agent === 'antigravity' ? { listedEfforts: offered.levels } : {})
+        ...(agent === 'antigravity' ? { listedEfforts: admitted ?? offered.levels } : {})
       },
       receipt: { ...receipt, effective: { ...(receipt.effective ?? receipt.requested), effort } }
     },
@@ -175,7 +175,8 @@ async function offeredEfforts(
   runtime: Pick<OrcaRuntimeService, 'structuredAgentModelCatalog'>,
   agent: TuiAgent,
   surface: Surface,
-  model: string | undefined
+  model: string | undefined,
+  admitted?: readonly string[]
 ): Promise<OfferedEfforts | undefined> {
   // These can refuse a level their model turns out to lack, and a range must never fail a start.
   if (
@@ -188,7 +189,15 @@ async function offeredEfforts(
   const row = await savedModelRow(runtime, agent, model)
   if (row && row.effortsKnown !== false) {
     const choices = surface === 'structured' ? structuredModelEfforts(row) : row.efforts
-    return { levels: choices.map(({ value }) => value), standard: row.defaultEffort }
+    const levels = choices.map(({ value }) => value)
+    return {
+      // The saved listing can change after the one that admitted this start (Antigravity only).
+      levels: admitted ? levels.filter((level) => admitted.includes(level)) : levels,
+      standard: row.defaultEffort
+    }
+  }
+  if (admitted) {
+    return { levels: admitted }
   }
   return usesModelSpecificAcpEfforts(agent) ? undefined : builtInEfforts(agent, model)
 }
