@@ -8,8 +8,8 @@ import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
-import { BotItemsStore } from '../items/bot-items-store'
 import { botIdleItemsNote } from '../items/bot-idle-items-note'
+import { BotItemsStore } from '../items/bot-items-store'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botRecentChatsSection } from '../chats/bot-recent-chats'
 import { botShareAsker } from '../team-share/bot-share-chats'
@@ -160,34 +160,31 @@ async function turnText(
   return plan?.text ?? ''
 }
 
-it('retains temporarily absent items across a restart until their next working period', () => {
-  const scan = (first: number, event: number) =>
-    Array.from({ length: 12 }, (_, i) => ({
-      chatId: OWNER_CHAT,
-      number: first + i,
-      key: `e${event + i}`,
-      statusEvent: `e${event - 100 + i}`
-    }))
-  const memo = new Map<string, Map<number, string>>()
-  const route = (chat: string) => chat
-  const working = scan(101, 4000)
-  botIdleItemsNote(memo, OWNER_CHAT, working, route)?.given()
-  const next = botIdleItemsNote(memo, OWNER_CHAT, scan(201, 5000), route)
-  next?.given()
-  const restarted = (statusEvent: number) =>
-    botIdleItemsNote(
-      new Map(),
-      OWNER_CHAT,
-      working.map((item, i) => ({
-        ...item,
-        key: `e${6000 + i}`,
-        statusEvent: `e${statusEvent + i}`
-      })),
-      route,
-      next?.idleKey
-    )
-  expect(restarted(3900)).toBeNull()
-  expect(restarted(5900)).not.toBeNull()
+it('keeps a saved idle reminder through later comments, until the item goes In progress again', async () => {
+  const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
+  const scope = { items: { kind: 'people' as const, accounts: null }, workers: false }
+  const [item] = items.list({
+    botId: BOT,
+    statuses: ['working'],
+    chatIds: [OWNER_CHAT],
+    limit: 1
+  }).items
+  const reminded = async (saved: string) => {
+    const { idle } = await readBotActiveWork(runtime(), BOT, scope)
+    return botIdleItemsNote(new Map(), OWNER_CHAT, idle ?? [], (chat) => chat, saved) !== null
+  }
+  // As saved by hosts that remembered only the item's newest event.
+  const savedNow = () => JSON.stringify([[item.number, `e${items.get(item.uid)?.lastEventId}`]])
+  const added = savedNow()
+  items.comment(item.uid, 'Still on it', actor)
+  expect(await reminded(added)).toBe(false)
+
+  items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor)
+  items.set(item.uid, { status: 'working' }, actor)
+  expect(await reminded(added)).toBe(true)
+  const again = savedNow()
+  items.comment(item.uid, 'Deployed', actor)
+  expect(await reminded(again)).toBe(false)
 })
 
 it("tells a teammate's turn who asks, and lists each person only their own items", async () => {

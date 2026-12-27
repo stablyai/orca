@@ -1,7 +1,9 @@
 // The notes a bot chat's turn carries beside its files, and the one on items nothing runs for.
-import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
-import type { IdleCandidate } from '../chats/bot-active-work'
-import { prepareIdleMemo } from './bot-idle-item-memo'
+import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { parseBotItemEventId } from '#shared/bots/items/bot-items'
+import type { BotIdleItemInChat } from '../chats/bot-active-work'
+
+const IDLE_MEMO_MAX = 500
 
 /** A note for a turn, and what to record once the turn has it. */
 export type BotTurnNote = {
@@ -33,26 +35,65 @@ export function withNoteGiven<A extends unknown[]>(
   }
 }
 
-/** The note on idle items this chat hasn't heard of in their current state; null when none. `memo`
- *  holds, per chat, each idle item's state last said, recorded only once the note is delivered. */
+function parseIdleMemo(raw?: string | null): Map<number, string> {
+  try {
+    const entries: unknown = raw ? JSON.parse(raw) : []
+    const valid = (e: unknown): e is [number, string] =>
+      Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'string'
+    return Array.isArray(entries) ? new Map(entries.filter(valid)) : new Map()
+  } catch {
+    return new Map()
+  }
+}
+
+/** The note on idle items this chat hasn't heard of since they went In progress; null when none. `memo`
+ *  holds, per chat, each idle item's newest event when last said, recorded only once the note is delivered. */
 export function botIdleItemsNote(
   memo: Map<string, Map<number, string>>,
   sessionId: string,
-  idle: readonly IdleCandidate[],
+  idle: readonly BotIdleItemInChat[],
   sessionForChat: (chatId: string) => string | null,
   recordedIdle?: string | null
 ): BotTurnNote | null {
   const own = idle.filter((item) => sessionForChat(item.chatId) === sessionId)
-  const receipt = prepareIdleMemo(memo, sessionId, own, recordedIdle)
-  if (!receipt) {
+  const said = memo.get(sessionId) ?? parseIdleMemo(recordedIdle)
+  const fresh = own
+    .filter(({ number, since }) => (parseBotItemEventId(said.get(number) ?? '') ?? -1) < since)
+    .map((item) => item.number)
+  if (fresh.length === 0) {
     return null
   }
-  const { fresh, ...delivery } = receipt
   const itemArg = fresh.length === 1 ? String(fresh[0]) : '<n>'
   const fix = `Otherwise start the work, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, link that agent with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\`.`
   const text =
     fresh.length === 1
       ? `[Orca: Item ${fresh[0]} is In progress with no live worker or wake-up linked. If you are doing it in this chat, carry on. ${fix}]`
       : `[Orca: Items ${fresh.join(', ')} are In progress with no live worker or wake-up linked. If you are doing them in this chat, carry on. ${fix}]`
-  return { text, ...delivery }
+  const next = new Map([...said, ...own.map((item) => [item.number, item.key] as const)])
+  // Keep the longest suffix that fits the persisted context key.
+  let suffix = ''
+  for (let entries = [...next], i = entries.length - 1; i >= 0; i--) {
+    const candidate = JSON.stringify(entries[i]) + (suffix ? `,${suffix}` : '')
+    if (candidate.length + 2 > 128) {
+      break
+    }
+    suffix = candidate
+  }
+  const given = (): void => {
+    memo.delete(sessionId)
+    memo.set(sessionId, next)
+    if (memo.size > IDLE_MEMO_MAX) {
+      memo.delete(memo.keys().next().value ?? '')
+    }
+  }
+  const unsay = (): void => {
+    const now = memo.get(sessionId)
+    if (now) {
+      memo.set(
+        sessionId,
+        new Map([...now].filter(([n, key]) => !fresh.includes(n) || next.get(n) !== key))
+      )
+    }
+  }
+  return { text, ...(suffix ? { idleKey: `[${suffix}]` } : {}), given, unsay }
 }

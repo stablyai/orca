@@ -5,6 +5,7 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { captureFolderWorkspaceReads } from '../../persistence/restoring-sessions/folder-workspace-write-options'
 import { retryBotGroupWrite, type ReplyOwnerVerified } from '../groups/bot-group-write-retry'
 import type { BotGroupRoomOfSession } from '../../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
+import { mailSubjects } from '../items/bot-item-report-fact'
 import type { BotTurnNoteRead } from '../items/bot-idle-items-note'
 import { isRegisteredLookOpening } from '../look-around/bot-look-around-runtime'
 import { createBotTurnAudience } from './bot-turn-audience'
@@ -162,21 +163,13 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       ),
     bot: (botId) => runtime.bots.list().find((bot) => bot.id === botId) ?? null,
     routeIdleItems: (botId, sessionId, candidates) => {
-      if (candidates.length > 0) {
-        const host = getStructuredAgentSessionHost()
-        const work = host?.publishedWork(sessionId)
-        if (
-          work ? work.activeTurn !== null : host?.readStatusSummary(sessionId)?.status === 'working'
-        ) {
-          return undefined
-        }
-      }
       const bot = bots.byId(botId)
       const records = bot ? readAgentSessionRecordStore() : null
       return bot && records
         ? routeIdleItem(bot, records, sessionId, candidates, runtime.bots.list())
         : undefined
     },
+    mailSubjects: (from) => mailSubjects(runtime.getOrchestrationDb(), from),
     isLookOpening: (botId, sessionId, clientMessageId) =>
       isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
   })

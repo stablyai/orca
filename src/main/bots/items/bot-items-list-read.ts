@@ -1,12 +1,6 @@
 // Bot item list filters and shared account scoping.
-import {
-  botItemEventId,
-  botItemPrRefOfUrl,
-  type BotItemStatus
-} from '#shared/bots/items/bot-items'
-import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type SyncDatabase from '../../sqlite/sync-database'
-import { itemRecordOf, optionalInteger } from './bot-items-rows'
+import { botItemPrRefOfUrl, type BotItemStatus } from '../../../shared/bots/items/bot-items'
 import type { BotItemLinkInput } from './bot-items-input'
 
 export type BotItemListQuery = {
@@ -29,29 +23,11 @@ export type BotItemListQuery = {
   activeAtMost?: number
   /** Skip the per-status count scan when the caller already has counts for the same scope. */
   skipCounts?: boolean
-  /** Include the latest status event per item for idle reminders. */
+  /** Also when each item's status began; first page only. */
   withStatusEvents?: boolean
   limit: number
   /** The last row of the previous page. */
   cursor?: { at: number; number: number }
-}
-
-export function botItemListProjection(columns: string, withStatusEvents = false) {
-  if (!withStatusEvents) {
-    return { columns, readItem: itemRecordOf, extra: {} }
-  }
-  const statusEvents: Record<number, string> = {}
-  return {
-    columns: `${columns}, (SELECT id FROM item_events WHERE item_uid = items.uid AND kind = 'status'
-           ORDER BY id DESC LIMIT 1) AS status_event_id`,
-    readItem(row: SqliteRow) {
-      const item = itemRecordOf(row)
-      // Items created In progress have no status event until they leave it.
-      statusEvents[item.number] = botItemEventId(optionalInteger(row, 'status_event_id') ?? 0)
-      return item
-    },
-    extra: { statusEvents }
-  }
 }
 
 /** The list's people part: the owner's own (null), any of these teammates', or everyone's (absent). */
@@ -69,6 +45,23 @@ export function peopleScope(query: Pick<BotItemListQuery, 'actsForAccounts'>): {
         sql: ' AND EXISTS (SELECT 1 FROM json_each(items.acts_for_accounts) WHERE value IN (SELECT value FROM json_each(?)))',
         args: [JSON.stringify(accounts)]
       }
+}
+
+/** Each item's newest status event, by uid; none for an item still in the status it was added with. */
+export function readStatusEvents(
+  db: SyncDatabase,
+  uids: readonly string[]
+): Record<string, number> {
+  return Object.fromEntries(
+    db
+      .prepare(
+        `SELECT named.value AS uid, (SELECT id FROM item_events
+           WHERE item_uid = named.value AND kind = 'status' ORDER BY id DESC LIMIT 1) AS id
+         FROM json_each(?) AS named`
+      )
+      .all(JSON.stringify(uids))
+      .flatMap((row) => (row.id === null ? [] : [[String(row.uid), Number(row.id)]]))
+  )
 }
 
 /** Links kept as plain URLs that display as this PR; the display's own parser decides, so both agree. */
