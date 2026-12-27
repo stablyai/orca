@@ -40,7 +40,134 @@ async function cycleReconnect(ctx, waitForAfterReconnect) {
   await ctx.settle()
 }
 
+// Temporary: presses the real queue of a chat at its usage limit. Removed before merge.
+const MINUTE_MS = 60_000
+const REFUSED = 'Your message was not sent. Claude hit its usage limit.'
+const UNUSED_CHAT_METHODS =
+  'accountUsage agents commands createSupport currentRequests history item liveTextShown mcp modelCatalog options release reveal sendRecorded'
+    .split(' ')
+    .map((name) => `agentSession.${name}`)
+
+const limitedQueueScenario = (width) => {
+  const resetsAt = Date.now() + 5 * MINUTE_MS
+  const mine = ['one', 'two', 'three'].map((id) => ({ id, text: `Test ${id}` }))
+  const mail = { id: 'mail', text: 'Two snapshots changed.', mail: true }
+  const many = Array.from({ length: 20 }, (_, n) => ({ id: `m${n}`, text: `Queued ${n + 1}` }))
+  const limited = {
+    resetsAt,
+    continueAt: resetsAt + 5 * MINUTE_MS,
+    queued: [mine[0], mail, mine[1], mine[2]],
+    seen: []
+  }
+  const log = (step, detail) => console.log(`[queue-at-limit ${width}] ${step}: ${detail}`)
+  const expect = (step, actual, wanted) => {
+    log(step, JSON.stringify(actual))
+    if (JSON.stringify(actual) !== JSON.stringify(wanted)) {
+      throw new Error(`${step}: got ${JSON.stringify(actual)}, wanted ${JSON.stringify(wanted)}`)
+    }
+  }
+  return {
+    id: `queue-at-limit-${width}`,
+    routes: ['/h/[hostId]/session/[worktreeId]'],
+    initialRoute: {
+      pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
+      params: { name: 'manta-1' }
+    },
+    mockOptions: { limitedQueue: limited },
+    allowedUnknownMethods: [...UNUSED_CHAT_METHODS, 'orchestration.workerDockRead'],
+    async run({ page, settle }) {
+      const button = (name) =>
+        page.getByRole('button', { name, exact: true }).locator('visible=true')
+      const inRows = (name) =>
+        page.getByTestId('queued-card-row').getByRole('button', { name, exact: true })
+      const text = (words) => page.getByText(words, { exact: true }).first()
+      const show = async (queued) => {
+        limited.queued = queued
+        limited.publish()
+        await text(queued.at(-1).text).waitFor()
+        await settle()
+      }
+      const sendNow = async (row, id) => {
+        limited.seen.length = 0
+        await inRows('More actions').nth(row).click()
+        await text('Send now').click()
+        await text(REFUSED).waitFor()
+        await settle()
+        expect(`Send now in the menu of ${id}`, limited.seen, [{ method: 'Send now', ids: [id] }])
+        log('Refusal', REFUSED)
+      }
+      const measure = async (name, target = button(name)) => {
+        const { x, y, width: w, height } = await target.first().boundingBox()
+        log(`Position of ${name}`, JSON.stringify([x, y, w, height].map(Math.round)))
+        if (x < 0 || x + w > width) {
+          throw new Error(`${name} is outside the ${width} wide screen`)
+        }
+        return { w, height }
+      }
+
+      await page.setViewportSize({ width, height: 874 })
+      await text('Test one').waitFor()
+      await settle()
+      await page.clock.install()
+      await page.goto(new URL('/', page.url()).href)
+      await text('Test one').waitFor()
+      await settle()
+      expect('Send icons at the limit', await inRows('Send now').count(), 0)
+      expect('Delete all buttons at the limit', await button('Delete all').count(), 1)
+      expect('Send all works with agent mail queued', await button('Send all').isEnabled(), false)
+      await text('A queued message must be delivered separately.').waitFor()
+      const time = new Date(limited.continueAt).toLocaleTimeString('en', { timeStyle: 'short' })
+      const card = await page
+        .getByText(/^Resets /)
+        .first()
+        .innerText()
+      expect('Limit card', card.replace(/\s/g, ' '), `Resets ${time}`.replace(/\s/g, ' '))
+      await measure('Send all')
+      await measure('More actions', inRows('More actions'))
+      const trash = await measure('Delete all')
+      expect('Delete all is at least 44 px', trash.w >= 44 && trash.height >= 44, true)
+      await sendNow(0, 'one')
+      await sendNow(1, 'mail')
+
+      limited.seen.length = 0
+      await button('Delete all').click()
+      await button('Delete all').waitFor({ state: 'detached' })
+      await settle()
+      const deleted = limited.seen.flatMap(({ ids }) => ids).toSorted()
+      expect('Delete all deleted', deleted, ['one', 'three', 'two'])
+      expect(
+        'Left in the queue',
+        limited.queued.map(({ id }) => id),
+        ['mail']
+      )
+
+      await show(mine)
+      limited.seen.length = 0
+      await button('Send all').click()
+      await settle()
+      expect('Send all sent', limited.seen, [{ method: 'Send all', ids: ['one', 'two', 'three'] }])
+      await text(REFUSED).waitFor()
+
+      await show(many)
+      await text('Queued 20').scrollIntoViewIfNeeded()
+      expect('Messages after scrolling 20', await inRows('More actions').count(), 20)
+      const last = await inRows('More actions').last().boundingBox()
+      expect('Last message is on screen', last.y > 0 && last.y + last.height < 874, true)
+
+      await show(mine)
+      await page.clock.fastForward(6 * MINUTE_MS)
+      await settle()
+      expect('Send icons after the first reset', await inRows('Send now').count(), 0)
+      await page.clock.fastForward(5 * MINUTE_MS)
+      await inRows('Send now').nth(2).waitFor()
+      expect('Send icons after the wait ends', await inRows('Send now').count(), 3)
+    }
+  }
+}
+
 export const MOBILE_WEB_SESSION_SCENARIOS = [
+  limitedQueueScenario(402),
+  limitedQueueScenario(320),
   {
     id: 'home-session-terminal',
     routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]'],
