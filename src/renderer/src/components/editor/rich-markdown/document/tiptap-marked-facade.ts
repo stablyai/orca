@@ -71,9 +71,13 @@ const LIST_INTERRUPTER = String.raw`(?:[*+-]|1[.)])[ \t]`
 const requireListText = (rule: RegExp): RegExp =>
   new RegExp(rule.source.replace(LIST_INTERRUPTER, String.raw`${LIST_INTERRUPTER}+[^ \t\n]`))
 
-// CommonMark: a bullet with only spaces after it starts a list, but cannot interrupt a paragraph.
 const RICH_MARKDOWN_BLOCK_RULES = {
   ...gfmBlockRules,
+  // Marked 17 accepts only spaces after a closing fence. Keep it in sync with the shared scanner.
+  fences: new RegExp(
+    gfmBlockRules.fences.source.replace(String.raw` *(?=\n|$)`, String.raw`[ \t]*(?=\n|$)`)
+  ),
+  // CommonMark: a bullet with only spaces after it starts a list, but cannot interrupt a paragraph.
   list: new RegExp(gfmBlockRules.list.source.replace(String.raw`[^\n]+?`, String.raw`[^\n]*?`)),
   paragraph: requireListText(gfmBlockRules.paragraph),
   blockquote: requireListText(gfmBlockRules.blockquote)

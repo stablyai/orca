@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
+import { getMarkdownFenceRanges } from '#shared/markdown/markdown-fence-scanner'
 import { encodeRawMarkdownHtmlForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../../rich-markdown/schema/rich-markdown-extensions'
 import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich-markdown-source-transport'
@@ -312,6 +313,15 @@ describe('rich markdown code fence length', () => {
     expect(reopenedBlocks(once)).toEqual([
       { type: 'codeBlock', text: expect.stringContaining(code) },
       { type: 'paragraph', text: 'After' }
+    ])
+  })
+
+  it('keeps prose outside a fence closed with a trailing tab in both the scanner and editor', () => {
+    const source = '```ts\nconst x = 1\n```\t\nAfter the code block\n'
+    expect(getMarkdownFenceRanges(source)).toEqual([[0, 23]])
+    expect(reopenedBlocks(source)).toEqual([
+      { type: 'codeBlock', text: 'const x = 1' },
+      { type: 'paragraph', text: 'After the code block' }
     ])
   })
 
