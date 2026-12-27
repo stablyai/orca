@@ -1,8 +1,8 @@
 // Coordinates session-level own-skill linking (launch + watched Windows Antigravity mid-chat sync).
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import type { Bot, BotAgent } from '../../../shared/bot-types'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { Bot, BotAgent } from '#shared/bot-types'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { botHomeFolder } from '../workspaces/bot-home'
 import { linkBotOwnSkills } from './bot-own-skills'

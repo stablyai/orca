@@ -1,4 +1,4 @@
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { CoalescedProbes } from '../../git/remotes/coalesced-probe'
 import type { ProjectRefResolution } from './project-ref-parser'
 

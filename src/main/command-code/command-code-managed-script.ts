@@ -6,8 +6,7 @@ import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsCmdPaneEarlyExitLine,
-  buildWindowsHookCoordinateGuardLines
+  buildWindowsCmdPaneEarlyExitLine
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 
 export type CommandCodeManagedScriptTarget = 'local' | 'posix'
@@ -24,8 +23,7 @@ export function buildCommandCodeManagedScript(
       // The pane may still carry a port and token from before Orca restarted.
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       'if "%ORCA_AGENT_HOOK_TOKEN%"=="" if not "%ORCA_AGENT_HOOK_PORT%"=="" call :sourceEndpointByPort',
-      ...buildWindowsHookCoordinateGuardLines(),
-      buildWindowsAgentHookPostCommand('command-code'),
+      buildWindowsAgentHookPostCommand('command-code', { skipEndpointLoad: true }),
       'exit /b 0',
       ':sourceEndpointByPort',
       'if not defined APPDATA exit /b 0',

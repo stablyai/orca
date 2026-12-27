@@ -43,7 +43,8 @@ import {
   servePagesHeadless,
   servePagesWithEngine
 } from './teammate-browser-pages.test-support'
-import { createPtyIpcSession, type PtyRendererDelivery } from '../../ipc/pty/session'
+import { createPtyIpcSession } from '../../ipc/pty/session'
+import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { wirePtyIpcSession } from '../../ipc/pty/delivery/wire-session'
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
@@ -81,7 +82,7 @@ describe('teammate own workspace', () => {
     const probe = ownerWindowProbe(r.runtime, r.profile, r.home)
     try {
       const before = await probe.ownerState()
-      const applied = await r.runtime.applyLayoutCommand({
+      const applied = await r.runtime.parts.layout.applyLayoutCommand({
         type: 'openBrowserTab',
         workspace: K,
         browserTabId: 'browser-1'

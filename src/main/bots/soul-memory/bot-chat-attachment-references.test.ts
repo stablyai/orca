@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { formatNativeChatFileReference } from '../../../shared/native-chat/input/composer/agent-image-paste'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 import SyncDatabase from '../../sqlite/sync-database'
 import type * as AttachmentClaims from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import {

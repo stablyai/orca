@@ -34,6 +34,8 @@ import {
   type LinkedConversation
 } from './external-conversation-links'
 import {
+  claimLinks,
+  labelLink,
   noteOpaqueSlackPlace,
   readSlackPlace,
   writeChatLink
@@ -68,7 +70,10 @@ export class ExternalConversationSeam {
   )
   /** Built by the first watcher, so an unwatched seam subscribes to nothing. */
   private events: ConversationEvents | null = null
-  private readonly audiences = new WatchAudiences(() => this.deps.promptsAudience?.() === true)
+  private readonly audiences = new WatchAudiences(
+    () => this.deps.promptsAudience?.() === true,
+    (key) => findLink(this.deps.store, key)?.link.account
+  )
   private readonly releaseRemovals: () => void
   /** Links whose chat was deleted: dropped, and the cloud told the thread is free. */
   readonly goneChats: GoneChats
@@ -92,15 +97,16 @@ export class ExternalConversationSeam {
 
   dispose(reason: 'connectors_disabled'): void {
     this.releaseRemovals()
-    this.resetAccount()
+    this.events?.reset()
+    this.chatDeliveries.clear()
     this.chatDeliveries.stopFollowing()
     this.abort.abort(reason)
   }
 
-  /** Signed out or switched account: drop what the last account's cloud was shown; keep working. */
+  /** Signed out or switched account: the last account's cloud hears nothing more. Its chats keep it on
+   *  their link, so the next account's cloud never hears of them; Telegram, Feishu/Lark and iMessage go on. */
   resetAccount(): void {
-    this.audiences.reset(this.events)
-    this.chatDeliveries.clear()
+    this.audiences.dropCloud()
   }
 
   answer(
@@ -187,12 +193,15 @@ export class ExternalConversationSeam {
       this.audiences.any
     ))
     this.chatDeliveries.stopFollowing()
+    if (host.account) {
+      claimLinks(this.deps.store, host.account)
+    }
     return this.audiences.watch(host, listener, (heard) => events.watch(heard), this.deps.watched)
   }
 
-  /** A turn end held for the owner's Slack posts, told now; false while nothing watches. */
+  /** A turn end held for the owner's Slack posts, told now; false while no watch takes it. */
   tellTurnEnd = (event: Parameters<ConversationEvents['tell']>[0]): boolean =>
-    this.events?.tell(event) ?? false
+    this.audiences.takes(event.conversation) && (this.events?.tell(event) ?? false)
 
   /** A bot's conversation is a native chat, which starts whether or not status hooks are on.
    *  `prepare` runs in the conversation's queue, just before the message goes to the chat. */
@@ -323,7 +332,17 @@ export class ExternalConversationSeam {
     const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
     const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
     const payload = { ...message, signal, ...(images.length > 0 ? { images } : {}) }
-    const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, payload)
+    const linked = findLink(this.deps.store, key)
+    // Before the send: the turn it starts may begin, and is told, before it returns.
+    if (host.account && linked && linked.link.account !== host.account) {
+      labelLink(this.deps.store, linked, host.account)
+    }
+    const delivered = await this.chatDeliveries.deliver(
+      host.chat,
+      key,
+      { ...chat, account: host.account },
+      payload
+    )
     if (message.reply) {
       this.deps.replyAdmitted?.(chat.sessionId)
     }
