@@ -181,7 +181,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
     (hostId: string) => {
       // Re-pairing or editing the computer is a Connect.
       setHostUserDisconnected(hostId, false)
-      notifyHostAction('replace', hostId)
+      notifyHostAction('connect', hostId)
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: true })
       if ((pendingAcquisitionsRef.current.get(hostId) ?? 0) > 0) {
         void openEntry(hostId)

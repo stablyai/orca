@@ -18,6 +18,10 @@ export function isHostCatalogObserver() {
   return observer
 }
 
+export function publishesHostActions() {
+  return listener !== undefined
+}
+
 export function setHostActionListener(next: HostActionListener, onSignIn: SignInListener) {
   listener = next
   signInListener = onSignIn

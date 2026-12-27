@@ -49,7 +49,7 @@ vi.mock('../transport/relay/mobile-relay-orphan-cleanup', () => ({
 
 import { dropSharedHostListLoad } from './host-list-load-sharing'
 import * as hostActions from './host-action'
-import { loadHostCatalog, updateHostNameAndEndpoint } from './host-store'
+import { loadHostCatalog, savePairedHost, updateHostNameAndEndpoint } from './host-store'
 import { STORED_HOST_PROFILES_STORAGE_KEY, writeStoredHostProfiles } from './host-metadata-store'
 import { hostListMutationsSettled } from './host-list-mutation-queue'
 import { isHostUserDisconnected, setHostUserDisconnected } from './host-user-disconnect'
@@ -75,6 +75,29 @@ describe('host-store cold-start catalog loading', () => {
 
   afterEach(() => {
     forgetHostInstallation('host-1')
+  })
+
+  it('commits a new generation when a re-pair keeps the id, desktop and address', async () => {
+    const publisher = vi.spyOn(hostActions, 'publishesHostActions').mockReturnValue(true)
+    const host = {
+      id: 'same-id',
+      name: 'Desk',
+      endpoint: 'ws://desk:6768',
+      publicKeyB64: 'desktop',
+      deviceToken: 'first',
+      lastConnected: 20
+    }
+    try {
+      await savePairedHost(host)
+      const original = (await loadHostCatalog())[0]?.pairingGeneration
+      expect(original).toBeTruthy()
+      await savePairedHost({ ...host, deviceToken: 'second' })
+      const replacement = (await loadHostCatalog())[0]?.pairingGeneration
+      expect(replacement).toBeTruthy()
+      expect(replacement).not.toBe(original)
+    } finally {
+      publisher.mockRestore()
+    }
   })
 
   it('keeps the front app’s persisted pairing intact when an observer sees a revocation', async () => {

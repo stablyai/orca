@@ -16,7 +16,8 @@ it('prevents a late cleanup from erasing the replacement pairing or an edited en
   const moved = rearSource({ ...host, endpoint: 'ws://after:6768' }, 'first')
   const repaired = rearSource(host, 'second')
   const signedIn = rearSource({ ...host, openedBy: 'other' }, 'first')
-  for (const source of [moved, repaired, signedIn]) {
+  const detached = rearSource({ ...host, pairingGeneration: 'fresh' }, 'first')
+  for (const source of [moved, repaired, signedIn, detached]) {
     const data = rearReading(old.session, 10, {
       kind: 'tasks',
       running: 1,

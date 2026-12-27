@@ -11,6 +11,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('./host-store', () => ({ peekHosts: () => undefined }))
 
 import { directEndpointCandidates } from './host-direct-endpoint-refresh'
+import * as hostActions from './host-action'
 import { createHostDirectEndpointFollower } from '../transport/connection/host-direct-endpoint-follower'
 import type { StableLogicalRpcClient } from '../transport/connection/stable-logical-rpc-client'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
@@ -91,6 +92,7 @@ describe('switching between LAN and Tailscale without re-pairing', () => {
 
   function follow(args: {
     saved: string
+    unlisted?: boolean
     answering: ReadonlySet<string>
     onRelay: () => boolean
     now?: () => number
@@ -102,7 +104,7 @@ describe('switching between LAN and Tailscale without re-pairing', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the follower only reads state and sends requests.
       client: host as unknown as StableLogicalRpcClient,
       hostId: 'h1',
-      saved: { endpoint: args.saved, directEndpointOrigin: 'host' },
+      saved: { endpoint: args.saved, directEndpointOrigin: args.unlisted ? undefined : 'host' },
       openDirect: (endpoint) => {
         dialed.push(endpoint)
         const direct = createFakeRpcClient({ getState: () => 'connecting' })
@@ -130,6 +132,28 @@ describe('switching between LAN and Tailscale without re-pairing', () => {
     }
     return { follower, dialed, answer, settleDial, reads: () => host.requests.length }
   }
+
+  it('lets an observer follow a verified move without overwriting the front app’s address', async () => {
+    await savedRow(LAN)
+    const observer = vi.spyOn(hostActions, 'isHostCatalogObserver').mockReturnValue(true)
+    const { follower, answer, settleDial } = follow({
+      saved: LAN,
+      unlisted: true,
+      answering: new Set([TAILNET]),
+      onRelay: () => true
+    })
+    try {
+      follower.onConnected()
+      await answer(1, [LAN, TAILNET])
+      await settleDial(1)
+      await settleDial(2)
+      await vi.waitFor(() => expect(follower.directEndpoint()).toBe(TAILNET))
+      expect((await loadStoredHostProfiles())?.[0]?.endpoint).toBe(LAN)
+    } finally {
+      follower.stop()
+      observer.mockRestore()
+    }
+  })
 
   it('moves a LAN row onto Tailscale when LAN stops answering away from home', async () => {
     await savedRow(LAN)

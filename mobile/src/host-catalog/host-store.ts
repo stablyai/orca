@@ -1,6 +1,7 @@
 import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { HostProfileSchema } from './host-profile'
-import { isHostCatalogObserver } from './host-action'
+import { isHostCatalogObserver, notifyHostAction, publishesHostActions } from './host-action'
+import { randomV4Uuid } from '../platform/random-v4-uuid'
 import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-profile'
 
 import { getNextHostNameFromHosts } from './host-names'
@@ -165,6 +166,10 @@ export async function savePairedHost(
 ): Promise<void> {
   const validated = HostProfileSchema.parse(host)
   const stored = toStoredHostProfile(validated)
+  // Re-pairing can reuse every identity field and finish after the pairing screen unmounts.
+  if (publishesHostActions()) {
+    stored.pairingGeneration = randomV4Uuid()
+  }
   const duplicateHostIds = new Set<string>()
   let updatedExistingHost = false
   let isPairedByCode = false
@@ -253,6 +258,7 @@ export async function savePairedHost(
     await removeMobileRelayHostRoutings(overlayRemovalIds)
     hostListLoads.dropSharedHostListLoad()
   }
+  notifyHostAction('replace', stored.id)
   for (const duplicateHostId of duplicateHostIds) {
     try {
       await scheduleUnpairedHostCredentialCleanup(duplicateHostId)
@@ -339,6 +345,7 @@ export async function updateHostNameAndEndpoint(
   })
   if (endpointChanged) {
     noteHostEndpointReplaced(hostId)
+    notifyHostAction('replace', hostId)
   }
 }
 

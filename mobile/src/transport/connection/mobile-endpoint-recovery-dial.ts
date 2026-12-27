@@ -37,7 +37,8 @@ export function createSupervisorSessionEstablisher(args: {
     controller: args.controller,
     openRelay: args.dependencies.openRelay,
     randomBytes: args.dependencies.randomBytes,
-    writeBundle: args.dependencies.writeBundle,
+    // Observers adopt the lease in memory only. The front process owns durable transitions.
+    writeBundle: args.dependencies.writeBundle ?? (async () => {}),
     isActive: args.isActive,
     isForeground: args.isForeground,
     isStopped: args.isStopped,

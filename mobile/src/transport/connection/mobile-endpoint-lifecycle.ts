@@ -196,7 +196,7 @@ function createSupervisor(
       }),
     resolveRelay: resolveRelayEndpoint,
     readBundle: readMobileRelayCredentialBundle,
-    writeBundle: writeMobileRelayCredentialBundle,
+    writeBundle: isHostCatalogObserver() ? undefined : writeMobileRelayCredentialBundle,
     setRelayRouting,
     lastGoodPathWasDirectHere,
     recordGoodPath: recordHostGoodPath,

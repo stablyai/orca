@@ -12,6 +12,7 @@ import {
   markHostDirectEndpointListed
 } from '../../host-catalog/host-direct-endpoint-persistence'
 import { peekHosts } from '../../host-catalog/host-store'
+import { isHostCatalogObserver } from '../../host-catalog/host-action'
 import { isPairingRelayRpcUnavailable } from '../../pairing/pairing-relay-rpc-unavailable'
 import { openAuthenticatedDirectEndpoint } from '../relay/mobile-direct-endpoint-probe'
 import { directProbeTimeoutMsForEndpoint } from '../relay/mobile-direct-return-probe'
@@ -65,6 +66,7 @@ export function createHostDirectEndpointFollower(args: {
   now: () => number
 }): HostDirectEndpointFollower {
   const { client, hostId } = args
+  const observer = isHostCatalogObserver()
   // The last settled host list is storage as of its read, until a write clears it; the opener's copy may be older.
   const settledRow = peekHosts()?.find((host) => host.id === hostId)
   const { endpoint, directEndpointOrigin } = settledRow ?? args.saved
@@ -124,7 +126,11 @@ export function createHostDirectEndpointFollower(args: {
       // Direct came back while this dial ran; the saved endpoint answered there, so keep it.
       return 'abandoned'
     }
-    adoptSaved(await adoptHostDirectEndpoint(hostId, saved.endpoint, replacement))
+    if (observer) {
+      saved = { ...saved, endpoint: replacement }
+    } else {
+      adoptSaved(await adoptHostDirectEndpoint(hostId, saved.endpoint, replacement))
+    }
     return 'reached'
   }
   const tryReplacements = async (candidates: readonly string[]): Promise<void> => {
@@ -150,7 +156,11 @@ export function createHostDirectEndpointFollower(args: {
       return
     }
     const { endpoints } = pairingDirectEndpointsRead.interpret(reply)
-    if (!syncedWithStorage || directEndpointListedByHost(saved, endpoints)) {
+    if (observer) {
+      if (directEndpointListedByHost(saved, endpoints)) {
+        saved = { ...saved, directEndpointOrigin: 'host' }
+      }
+    } else if (!syncedWithStorage || directEndpointListedByHost(saved, endpoints)) {
       adoptSaved(await markHostDirectEndpointListed(hostId, endpoints))
       syncedWithStorage = true
     }

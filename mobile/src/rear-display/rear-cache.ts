@@ -14,12 +14,15 @@ export function rearSource(
     id,
     endpoint,
     publicKeyB64,
-    openedBy
-  }: Pick<HostCatalogEntry, 'id' | 'endpoint' | 'publicKeyB64' | 'openedBy'>,
+    openedBy,
+    pairingGeneration
+  }: Pick<HostCatalogEntry, 'id' | 'endpoint' | 'publicKeyB64' | 'openedBy' | 'pairingGeneration'>,
   marker: string
 ): RearSource {
   // An endpoint edit can commit before the front process publishes a new marker.
-  const session = deriveHostCacheKey(JSON.stringify([id, marker, endpoint, publicKeyB64, openedBy]))
+  const session = deriveHostCacheKey(
+    JSON.stringify([id, marker, endpoint, publicKeyB64, openedBy, pairingGeneration])
+  )
   return { hostId: id, marker, session }
 }
 

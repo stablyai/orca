@@ -23,7 +23,8 @@ export type MobileEndpointSupervisorDependencies = {
   ) => MobileRelayRpcSession
   resolveRelay: typeof resolveRelayEndpoint
   readBundle: (hostId: string) => Promise<MobileRelayCredentialBundle | null>
-  writeBundle: (bundle: MobileRelayCredentialBundle) => Promise<void>
+  // A secondary process can reconnect with the owner's bundle but cannot rotate it.
+  writeBundle: ((bundle: MobileRelayCredentialBundle) => Promise<void>) | undefined
   setRelayRouting: (hostId: string, relay: MobileRelayEndpoint) => Promise<void>
   lastGoodPathWasDirectHere: (hostId: string) => Promise<boolean>
   recordGoodPath: (hostId: string, path: HostGoodPath) => Promise<void>

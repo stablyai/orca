@@ -45,7 +45,10 @@ async function readCatalog(current: () => boolean): Promise<RearCatalog | null> 
     paired: catalog.length > 0,
     key: JSON.stringify(
       catalog
-        .map(({ id, relay }) => [id, sessions.get(id)?.session, Boolean(relay)] as const)
+        .map(
+          ({ id, relay, directEndpointOrigin }) =>
+            [id, sessions.get(id)?.session, Boolean(relay), directEndpointOrigin] as const
+        )
         .sort(([a], [b]) => a.localeCompare(b))
     ),
     sessions
