@@ -141,7 +141,8 @@ export function renderClaudeAccountRow(
       paused={isPaused}
       editing={isEditing}
       renaming={isRenaming}
-      detail={copy.subtitle}
+      facts={copy.facts}
+      detail={copy.status}
       info={
         <>
           {copy.lastSignedIn && <div className="text-muted-foreground">{copy.lastSignedIn}</div>}

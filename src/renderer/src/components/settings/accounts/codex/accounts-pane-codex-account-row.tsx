@@ -170,7 +170,8 @@ export function renderCodexAccountRow(
         needsReauthentication &&
         t('auto.components.settings.AccountsPane.589eba1eee', 'Needs re-auth')
       }
-      detail={copy.subtitle}
+      facts={copy.facts}
+      detail={copy.status}
       info={
         <>
           {copy.lastSignedIn && <div className="text-muted-foreground">{copy.lastSignedIn}</div>}

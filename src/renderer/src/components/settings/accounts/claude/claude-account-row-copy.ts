@@ -7,6 +7,7 @@ import {
 } from '@/lib/provider-accounts/claude-account-label'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import {
+  accountFacts,
   formatLastSignedIn,
   getClaudeAccountRuntimeLabel,
   joinAccountDetails
@@ -44,7 +45,7 @@ export function claudeAccountRowCopy({
       )
     : account.needsSignIn
       ? t('accounts.claude.signInRequired', 'Sign in again to use this account')
-      : plan
+      : null
   const identity = joinAccountDetails([
     'Claude',
     name,
@@ -55,7 +56,8 @@ export function claudeAccountRowCopy({
   ])
   return {
     name,
-    subtitle: joinAccountDetails([namedEmail, organization, status]),
+    facts: accountFacts([namedEmail, organization, status ? null : plan]),
+    status,
     identity,
     menuLabel: account.displayName || isWsl || organization ? identity : name,
     runtimeLabel,

@@ -7,6 +7,7 @@ import { LoadingSpinner } from '../../ui/LoadingSpinner'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import { returnFocusToCard } from './account-card-focus'
 import { AccountTextTooltip } from './account-cut-text'
+import { AccountFactsLine, useCutLine } from './account-facts-line'
 import { PausedAccountMark } from './paused-account-mark'
 import { joinAccountDetails } from './scope/accounts-pane-runtime'
 
@@ -58,6 +59,7 @@ export function AccountCard({
   editing = false,
   renaming = false,
   attention,
+  facts,
   detail,
   info,
   usage,
@@ -79,6 +81,8 @@ export function AccountCard({
   editing?: boolean
   renaming?: boolean
   attention?: boolean | string
+  /** Who the account belongs to and its plan, on one line under its name. */
+  facts?: readonly string[]
   detail?: React.ReactNode
   info?: React.ReactNode
   usage?: React.ReactNode
@@ -89,6 +93,7 @@ export function AccountCard({
   selectDisabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const [factsCut, measureFacts] = useCutLine()
   const identity = label ?? (typeof title === 'string' ? title : '')
   const currentText = t('accounts.directory.active', 'Active')
   const pausedInUse =
@@ -121,7 +126,7 @@ export function AccountCard({
       data-settings-row=""
       data-current={active || undefined}
       data-paused={paused || undefined}
-      data-detail={detail ? '' : undefined}
+      data-detail={detail || facts?.length ? '' : undefined}
       className="group/account-card @container relative min-w-0 py-2 pl-6"
     >
       {orderHandle ?? (paused && !active ? <PausedAccountMark /> : null)}
@@ -180,6 +185,13 @@ export function AccountCard({
               {name}
             </div>
           )}
+          {facts?.length ? (
+            <AccountFactsLine
+              facts={facts}
+              hover={factsCut ? facts.join(' | ') : null}
+              measure={measureFacts}
+            />
+          ) : null}
           {detail ? (
             <div
               className={cn(

@@ -4,6 +4,7 @@ import { getManagedAccountPrimaryLabel } from '../../../../../../shared/agent-ac
 import type { Translate } from '@/i18n/use-translate'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import {
+  accountFacts,
   formatLastSignedIn,
   getCodexAccountRuntimeLabel,
   joinAccountDetails
@@ -33,17 +34,6 @@ export function codexAccountRowCopy({
   const namedEmail = account.displayName ? account.email : null
   const detail = getCodexAccountDisplayDetail(account, accounts)
   const runtimeLabel = getCodexAccountRuntimeLabel(account, scopeRuntimeLabel)
-  const subtitle = joinAccountDetails([
-    namedEmail,
-    detail,
-    plan,
-    needsReauthentication
-      ? t(
-          'auto.components.settings.AccountsPane.3d245ef7d9',
-          'Codex reported this sign-in is out of date'
-        )
-      : null
-  ])
   const identity = joinAccountDetails([
     'Codex',
     name,
@@ -54,7 +44,13 @@ export function codexAccountRowCopy({
   ])
   return {
     name,
-    subtitle,
+    facts: accountFacts([namedEmail, detail, plan]),
+    status: needsReauthentication
+      ? t(
+          'auto.components.settings.AccountsPane.3d245ef7d9',
+          'Codex reported this sign-in is out of date'
+        )
+      : null,
     identity,
     menuLabel: account.displayName || isWsl || detail ? identity : name,
     runtimeLabel,
