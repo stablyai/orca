@@ -1153,6 +1153,8 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "usageMeterPosition": "Kullanım göstergelerini ve yenile düğmesini durum çubuğunun sağ tarafına taşır.",
+    "rightAlignUsageMeters": "Kullanım göstergelerini sağda göster",
     "pages": {
       "groups": {
         "agents": "Ajanlar",

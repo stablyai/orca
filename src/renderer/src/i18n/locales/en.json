@@ -1174,6 +1174,8 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "usageMeterPosition": "Move the usage meters and refresh button to the right side of the status bar.",
+    "rightAlignUsageMeters": "Show usage meters on the right",
     "sidebarSections": {
       "title": "Sidebar sections",
       "hide": "Hide this section",

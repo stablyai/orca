@@ -2177,6 +2177,8 @@
     }
   },
   "settings": {
+    "usageMeterPosition": "Move os medidores de uso e o botão de atualização para a direita da barra de status.",
+    "rightAlignUsageMeters": "Mostrar os medidores de uso à direita",
     "pages": {
       "groups": {
         "agents": "Agentes",

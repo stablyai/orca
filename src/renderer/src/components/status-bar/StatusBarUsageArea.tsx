@@ -118,7 +118,13 @@ export function StatusBarUsageArea({
         hasVisibleUsageMeters ? 'min-w-16' : 'min-w-0'
       )}
     >
-      <div data-usage-row="" className="flex shrink-0 items-center gap-3">
+      <div
+        data-usage-row=""
+        className={cn(
+          'flex shrink-0 items-center gap-3',
+          hasVisibleUsageMeters && controller.rightAlignUsageMeters && 'ml-auto'
+        )}
+      >
         {isEmptyUsageState ? (
           showEmptyUsageCta ? (
             <StatusBarUsageEmptyCta remoteOwner={remoteOwner} />

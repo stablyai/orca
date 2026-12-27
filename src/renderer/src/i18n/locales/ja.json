@@ -40,6 +40,8 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "usageMeterPosition": "使用量メーターと更新ボタンをステータスバーの右側に移動します。",
+    "rightAlignUsageMeters": "使用量メーターを右側に表示",
     "sidebarSections": {
       "title": "サイドバーのセクション",
       "hide": "このセクションを非表示",

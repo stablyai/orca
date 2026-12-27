@@ -40,6 +40,8 @@
     "refreshingDetails": "체크 세부 정보 새로고침 중…"
   },
   "settings": {
+    "usageMeterPosition": "사용량 표시기와 새로 고침 버튼을 상태 표시줄 오른쪽으로 옮깁니다.",
+    "rightAlignUsageMeters": "사용량 표시기를 오른쪽에 표시",
     "pages": {
       "groups": {
         "agents": "에이전트",
