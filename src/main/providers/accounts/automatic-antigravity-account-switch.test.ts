@@ -480,12 +480,7 @@ it('continues once on A when a day-old reading after A refusal shows 0/64 with t
     onSwitched: () => AGY_HOST_SELECTION.note(h.vault())
   })
   AGY_HOST_SELECTION.note(h.vault())
-  const cutA = await h.makeCut('chat-a', 'a', MODEL, end)
-  expect(await h.runSwitch([cutA], now)).toMatchObject({ movedTo: 'b@example.invalid' })
-  expect(h.vault().selectedAccountId).toBe('b')
-  await saveAgyReading(h, 'a', agyReading(NOW + 12 * HOUR, 0, 64, NOW + 17 * HOUR, end))
-
-  const { home } = cutA
+  const { home } = await h.makeCut(THREAD, 'a', MODEL, end)
   const baseAgents = claudeAndCodexDeclared()
   const agents = new StructuredAgentRegistry([
     ...baseAgents.registrations(),
@@ -552,49 +547,56 @@ it('continues once on A when a day-old reading after A refusal shows 0/64 with t
     )
     await host.tabs.setSessionTabVisibility(SESSION, true)
     const { journal } = await host.conversation(SESSION)
-    const fence = store.getRecord(SESSION)!.lease.runtimeFence
-    now = NOW + 36 * HOUR
-    const turn = {
-      provider: 'legacy' as const,
-      agent: 'antigravity',
-      sessionId: SESSION,
-      recordId: 'turn-b'
+    const refuse = async (turnId: string, resetsAt: number, target: string) => {
+      const fence = store.getRecord(SESSION)!.lease.runtimeFence
+      const turn = {
+        provider: 'legacy' as const,
+        agent: 'antigravity',
+        sessionId: SESSION,
+        recordId: turnId
+      }
+      const turnItemId = agentJournalItemKey(turn)
+      now += 10
+      await journal.appendItem(
+        turn,
+        {
+          kind: 'turn',
+          turnId,
+          providerTurnId: turnId,
+          state: 'completed',
+          outcome: 'failure',
+          startedAt: now - 10,
+          completedAt: now - 5
+        },
+        { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: `${turnId}-limit` },
+        {
+          kind: 'status',
+          ...agentSessionFailureWords(
+            agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } }),
+            { surface: 'row' }
+          )
+        },
+        { fence, turnScope: { kind: 'turn', turnItemId } }
+      )
+      await host.usageLimitContinue.tick()
+      expect(h.vault().selectedAccountId).toBe(target)
+      now += 100
+      await host.usageLimitContinue.tick()
+      await eventually(() => expect(delivered.at(-1)?.account).toBe(target))
+      const { id } = delivered.at(-1)!
+      await rig.settleAccepted(id, id)
+      now += 100
+      await host.usageLimitContinue.tick()
     }
-    const turnItemId = agentJournalItemKey(turn)
-    now += 10
-    await journal.appendItem(
-      turn,
-      {
-        kind: 'turn',
-        turnId: 'turn-b',
-        providerTurnId: 'turn-b',
-        state: 'completed',
-        outcome: 'failure',
-        startedAt: now - 10,
-        completedAt: now - 5
-      },
-      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-    await journal.appendItem(
-      { provider: 'orca', clientMessageId: 'turn-b-limit' },
-      {
-        kind: 'status',
-        ...agentSessionFailureWords(
-          agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: end + DAY } }),
-          { surface: 'row' }
-        )
-      },
-      { fence, turnScope: { kind: 'turn', turnItemId } }
-    )
-    await host.usageLimitContinue.tick()
-    expect(h.vault().selectedAccountId).toBe('a')
-    now += 100
-    await host.usageLimitContinue.tick()
-    await eventually(() => expect(delivered).toHaveLength(1))
-    await rig.settleAccepted(delivered[0]!.id, delivered[0]!.id)
-    now += 100
-    await host.usageLimitContinue.tick()
-    expect(delivered.map((d) => d.account)).toEqual(['a'])
+    await refuse('turn-a', end, 'b')
+    await h.settleRateLimits()
+    await saveAgyReading(h, 'a', agyReading(NOW + 12 * HOUR, 0, 64, NOW + 17 * HOUR, end))
+    now = NOW + 36 * HOUR
+    await refuse('turn-b', end + DAY, 'a')
+    expect(delivered.map((d) => d.account)).toEqual(['b', 'a'])
   } finally {
     await rig.dispose()
   }

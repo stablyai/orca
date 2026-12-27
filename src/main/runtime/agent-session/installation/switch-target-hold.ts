@@ -139,7 +139,21 @@ export function switchTargetHold(
     }
     return 'unknown' as const
   }
-  return Object.assign(hold, { liveAccount })
+  const releasedReset = (account: string, group: string, until: number, now: number) => {
+    const payer = codec.hostCooldownPayer(provider, account)
+    const key = payer && codec.encodeAccountCooldownKey(provider, payer, `a.${group}`)
+    const s = settings()
+    // A missing or shorter saved block cannot speak for this local refusal.
+    return (
+      !!key &&
+      (s.accountCooldowns?.[provider]?.[key] ?? 0) >= until &&
+      effectiveProviderCooldowns(s, provider, rateLimits(), now)?.[key] === undefined
+    )
+  }
+  return Object.assign(hold, {
+    liveAccount,
+    releasedReset: provider === 'antigravity' ? releasedReset : undefined
+  })
 }
 
 export async function selectedAccountRoom(

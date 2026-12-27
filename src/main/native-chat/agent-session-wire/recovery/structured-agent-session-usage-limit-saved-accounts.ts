@@ -66,7 +66,8 @@ export class UsageLimitSavedAccountResets {
     hit: string | undefined,
     selected: string | undefined,
     now: number,
-    group = ''
+    group = '',
+    releasedReset?: (account: string, group: string, until: number, now: number) => boolean
   ): UsageLimitSavedAccountMove | null {
     if (hit === undefined || selected === undefined || hit === selected) {
       return null
@@ -75,13 +76,11 @@ export class UsageLimitSavedAccountResets {
     let until: number | undefined
     for (const candidate of keys) {
       const value = this.resets.get(JSON.stringify([provider, selected, candidate]))
-      if (value !== undefined) {
+      if (value !== undefined && value > now && !releasedReset?.(selected, candidate, value, now)) {
         until = until === undefined ? value : Math.max(until, value)
       }
     }
-    return until !== undefined && until > now
-      ? { account: selected, limitedUntil: until }
-      : { account: selected }
+    return until !== undefined ? { account: selected, limitedUntil: until } : { account: selected }
   }
 
   clear(): void {

@@ -138,7 +138,14 @@ export class UsageLimitAccountHolds {
         selected = auto?.launchAccountId?.(record)
         savedMove = movedTo
           ? null
-          : this.savedAccounts.move(record.provider, hitAccount, selected, now, group)
+          : this.savedAccounts.move(
+              record.provider,
+              hitAccount,
+              selected,
+              now,
+              group,
+              adapter?.targetHold?.releasedReset
+            )
         const payer = hit.route === 'system' ? null : hitAccountId
         const renewed = !movedTo && !limited.signedOut && adapter?.isRenewed?.(payer, limited, now)
         savedMove ??= renewed ? { account: payer ?? '', renewed } : null

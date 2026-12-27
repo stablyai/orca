@@ -285,11 +285,14 @@ export type AutomaticSwitchAdapter = {
     now: number
   ): 'spent' | 'healthy' | 'unknown' | undefined
   /** Undefined when available, null when spent with no known reset. */
-  targetHold?(
-    account: string | null | undefined,
-    group: string | AccountQuotaDemand | undefined,
-    now: number
-  ): number | null | undefined
+  targetHold?: {
+    (
+      account: string | null | undefined,
+      group: string | AccountQuotaDemand | undefined,
+      now: number
+    ): number | null | undefined
+    releasedReset?(account: string, group: string, until: number, now: number): boolean
+  }
   standing?(refused: HostUsageLimitCut['refused'], now: number): Set<string | null>
   label: string
   after(): number
