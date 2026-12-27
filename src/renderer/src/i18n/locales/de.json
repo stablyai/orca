@@ -1191,6 +1191,12 @@
       "description": "Lass mindestens einen Bereich sichtbar.",
       "botsUnavailable": "Bots sind ausgeschaltet."
     },
+    "sidebarProjectDividers": {
+      "title": "Linien zwischen Projekten anzeigen",
+      "description": "Projekte in der Seitenleiste durch eine dünne Linie trennen.",
+      "divider": "Trennlinie",
+      "separator": "Trenner"
+    },
     "pages": {
       "groups": {
         "agents": "Agenten",

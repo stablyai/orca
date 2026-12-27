@@ -102,6 +102,20 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getSidebarProjectDividersEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.sidebarProjectDividers.title', 'Show lines between projects'),
+  description: translate(
+    'settings.sidebarProjectDividers.description',
+    'Separate projects in the sidebar with a thin line.'
+  ),
+  keywords: searchKeywords([
+    ['dashboard.sidebar.projects', 'Projects'],
+    ['auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'],
+    ['settings.sidebarProjectDividers.divider', 'divider'],
+    ['settings.sidebarProjectDividers.separator', 'separator']
+  ])
+}))
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show Tasks button'),
@@ -158,5 +172,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ])
   },
   getSidebarSectionsEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  getSidebarProjectDividersEntry()
 ])

@@ -61,6 +61,12 @@
       "description": "Mantén visible al menos una sección.",
       "botsUnavailable": "Los Bots están desactivados."
     },
+    "sidebarProjectDividers": {
+      "title": "Mostrar líneas entre proyectos",
+      "description": "Separa los proyectos de la barra lateral con una línea fina.",
+      "divider": "divisor",
+      "separator": "separador"
+    },
     "pages": {
       "groups": {
         "agents": "Agentes",

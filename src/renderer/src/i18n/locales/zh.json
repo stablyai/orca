@@ -89,6 +89,12 @@
       "description": "至少保留一个分区可见",
       "botsUnavailable": "Bots 已关闭"
     },
+    "sidebarProjectDividers": {
+      "title": "在项目之间显示分隔线",
+      "description": "用细线分隔侧边栏中的项目",
+      "divider": "分隔线",
+      "separator": "分隔符"
+    },
     "chat": {
       "permissionsAgentsLink": "设置 → 智能体",
       "permissionsTitle": "新聊天的权限",

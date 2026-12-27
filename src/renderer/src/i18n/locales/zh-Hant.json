@@ -1191,6 +1191,12 @@
       "description": "至少要顯示一個區塊。",
       "botsUnavailable": "Bots 已關閉。"
     },
+    "sidebarProjectDividers": {
+      "title": "在專案之間顯示分隔線",
+      "description": "以細線分隔側邊欄中的專案。",
+      "divider": "分隔線",
+      "separator": "分隔符號"
+    },
     "pages": {
       "groups": {
         "agents": "代理程式",

@@ -3532,6 +3532,12 @@
     "openIn": {
       "labelRequired": "Bu uygulamayı kaydetmek için bir menü etiketi girin.",
       "commandRequired": "Bu uygulamayı kaydetmek için bir terminal komutu girin."
+    },
+    "sidebarProjectDividers": {
+      "title": "Projeler Arasında Çizgi Göster",
+      "description": "Kenar çubuğundaki projeleri ince bir çizgiyle ayırır.",
+      "divider": "ayırıcı çizgi",
+      "separator": "ayırıcı"
     }
   },
   "menu": {

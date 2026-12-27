@@ -8,6 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useWorktreeListScrollToTop } from './use-scroll-to-top'
 import { WorktreeListScrollToTopButton } from './WorktreeListScrollToTopButton'
+import { ProjectDividers } from './ProjectDividers'
 import { renderWorktreeSidebarDropIndicators } from './drop-indicators'
 import { getActiveDescendantOptionId } from '../navigation/active-descendant-option'
 import { useDraggedSubtreeRanges, useLineageRowProjection } from '../listing/lineage-row-projection'
@@ -346,6 +347,12 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
           headerDrag,
           worktreeDragState
         })}
+        <ProjectDividers
+          rows={renderRows}
+          virtualItems={virtualItems}
+          groupBy={groupBy}
+          settings={settings}
+        />
         {renderWorktreeVirtualRows(rowContext, virtualItems, t)}
       </div>
       {showScrollToTop && scrollElement.parentElement
