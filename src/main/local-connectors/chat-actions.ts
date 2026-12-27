@@ -32,7 +32,7 @@ export type LocalChatActions = {
   places(bot: Bot, runtime: LocalChatActionRuntime): Promise<BotConnectorWorkspace[]>
   /** Live capability summary intersecting implemented handlers and this bot's live grants. */
   capabilities(bot: Bot, runtime: LocalChatActionRuntime): Promise<LocalChatConnectorState | null>
-  /** What a message rule's in=, subject= or from= names, as the value it is matched by. */
+  /** What a message rule's in= or from= names, as the value it is matched by. */
   triggerRef?(
     runtime: LocalChatActionRuntime,
     bot: Bot,

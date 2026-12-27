@@ -30985,8 +30985,7 @@
       "nextRun": "イベント発生時に実行",
       "except": "{{people}} を除く",
       "project": "プロジェクト {{projects}} 内",
-      "orMore_one": "{{names}}、または他 {{count}} 件",
-      "larkThreadUnnamed": "Feishu / Lark グループのスレッド内"
+      "orMore_one": "{{names}}、または他 {{count}} 件"
     },
     "wontFire": "実行されません: {{connectors}} コネクターが必要です",
     "eventsWontFire": "スケジュールでのみ実行されます: {{connectors}} コネクターが必要です",

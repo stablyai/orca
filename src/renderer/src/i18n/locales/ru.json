@@ -32177,8 +32177,7 @@
       "editDraft": "Измени автоматизацию «{{name}}»: ",
       "nextRun": "Запускается по событиям",
       "except": "кроме {{people}}",
-      "project": "в проекте {{projects}}",
-      "larkThreadUnnamed": "в обсуждении в группе Feishu / Lark"
+      "project": "в проекте {{projects}}"
     },
     "wontFire": "Не будет запускаться: нужен коннектор {{connectors}}",
     "eventsWontFire": "Запускается только по расписанию: нужен коннектор {{connectors}}",

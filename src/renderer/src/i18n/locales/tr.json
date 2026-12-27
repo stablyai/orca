@@ -30609,8 +30609,7 @@
       "editDraft": "“{{name}}” otomasyonunu şöyle değiştir: ",
       "nextRun": "Olay gerçekleştiğinde çalışır",
       "except": "{{people}} hariç",
-      "project": "{{projects}} projesinde",
-      "larkThreadUnnamed": "bir Feishu / Lark grubundaki yazışmada"
+      "project": "{{projects}} projesinde"
     },
     "wontFire": "Çalışmayacak: {{connectors}} bağlantısı gerekiyor",
     "eventsWontFire": "Yalnızca zamanlamaya göre çalışır: Olaylar için {{connectors}} bağlantısı gerekiyor",

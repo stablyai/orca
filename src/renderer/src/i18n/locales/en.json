@@ -31105,8 +31105,7 @@
       "editDraft": "Change the automation “{{name}}”: ",
       "nextRun": "Runs on events",
       "except": "except {{people}}",
-      "project": "in project {{projects}}",
-      "larkThreadUnnamed": "in a thread in a Feishu / Lark group"
+      "project": "in project {{projects}}"
     },
     "wontFire": "Won’t run: needs the {{connectors}} connector",
     "eventsWontFire": "Runs on its schedule only: needs the {{connectors}} connector",

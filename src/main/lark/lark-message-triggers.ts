@@ -21,31 +21,18 @@ import { resolveLarkTarget } from './lark-action-target'
 import { larkChatHasMember } from './lark-chat-members'
 import type { LarkAppCredential } from './lark-credential-store'
 import { larkNamesAt } from './lark-mentions'
-import { findLarkGroupThread, larkConversationExternalId } from './lark-message-text'
+import { larkConversationExternalId } from './lark-message-text'
 import { isLateLarkMessageGone } from './lark-recalled-message'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
-/** A person's group message that asked the bot nothing. */
+/** A person's new group message that asked the bot nothing. */
 export type LarkUnaskedMessage = {
   app: LarkAppCredential
   bot: Bot
   event: LarkInboundMessageEvent
   text: string
-}
-
-/** The thread it is in, or the one a run's answer to it starts. */
-export function larkUnaskedThreadId(
-  stateStore: LarkStateStore,
-  event: LarkInboundMessageEvent
-): string {
-  return (
-    findLarkGroupThread(stateStore, event)?.threadId ??
-    event.threadId ??
-    event.rootId ??
-    event.messageId
-  )
 }
 
 export async function startLarkMessageRuns(
@@ -61,26 +48,20 @@ export async function startLarkMessageRuns(
 ): Promise<void> {
   const { client, stateStore } = deps
   const { appId, ownerOpenId } = app
-  const { chatId, messageId, senderOpenId, rootId } = event
-  const threadId = larkUnaskedThreadId(stateStore, event)
+  const { chatId, messageId, senderOpenId } = event
+  // Its topic, or the thread a run's answer to it starts.
+  const threadId = event.threadId ?? messageId
   const externalId = larkConversationExternalId(appId, threadId)
-  const threadRef = formatLarkThreadRef(appId, chatId, threadId)
-  const threadIds = new Set([threadId, event.threadId, rootId ?? messageId])
   await startHeardMessageRuns(
     deps.triggers,
     bot,
     {
       source: 'lark',
       placeRefs: [formatLarkChatRef(appId, chatId), formatLarkWorkspaceRef(appId)],
-      threadRefs: [...threadIds].flatMap((id) =>
-        id ? [formatLarkThreadRef(appId, chatId, id)] : []
-      ),
-      isReply: Boolean(rootId || event.parentId),
       authorId: senderOpenId,
       authorRef: formatLarkUserRef(appId, senderOpenId),
-      peopleRefs: formatLarkUserRef(appId, ''),
       key: `${chatId}:${messageId}`,
-      threadRef,
+      threadRef: formatLarkThreadRef(appId, chatId, threadId),
       messageRef: formatLarkMessageRef(appId, chatId, messageId, event.threadId),
       externalId,
       occurredAt: Number(event.createTime) || deps.now(),
@@ -104,11 +85,11 @@ export async function startLarkMessageRuns(
         stateStore.upsertThread({
           appId,
           threadId,
-          rootMessageId: rootId ?? messageId,
+          rootMessageId: messageId,
           latestMessageId: messageId,
           chatId,
           botId: bot.id,
-          ...(stateStore.findThread(appId, { threadId }) ? {} : { openedByRun: true as const }),
+          openedByRun: true,
           now: deps.now()
         })
     }
@@ -117,7 +98,7 @@ export async function startLarkMessageRuns(
 
 const OPEN_ID = /^ou_\w+$/
 
-/** A group, thread or person of a rule, by name or ref, as its ref. */
+/** A group or person of a rule, by name or ref, as its ref. */
 export async function larkTriggerRef(
   runtime: LocalChatActionRuntime,
   bot: Bot,
@@ -145,39 +126,27 @@ export async function larkTriggerRef(
   if (role === 'person' && dest.kind === 'user') {
     return {
       value: formatLarkUserRef(dest.appId, dest.openId),
-      name: parseLarkRef(written) ? undefined : written.replace(/^@/, '').trim()
+      name:
+        parseLarkRef(written) || OPEN_ID.test(written)
+          ? undefined
+          : written.replace(/^@/, '').trim()
     }
   }
   if (role === 'place' && dest.kind === 'workspace') {
     return { value: formatLarkWorkspaceRef(dest.appId) }
   }
-  const threadId =
-    dest.kind === 'thread'
-      ? dest.threadId
-      : dest.kind === 'message'
-        ? (dest.threadId ?? dest.messageId)
-        : undefined
-  if (
-    'chatId' in dest &&
-    (role === 'place' ? dest.kind === 'chat' : role === 'subject' && threadId)
-  ) {
+  if (role === 'place' && dest.kind === 'chat') {
     const chat = await client.getChat(dest.chatId).catch((error: unknown) => {
       const refused = mapLarkActionError(error, { verb: 'read', label: `"${written}"` })
       throw new Error(stripNothingSent(refused.message))
     })
     return {
-      value: threadId
-        ? formatLarkThreadRef(dest.appId, dest.chatId, threadId)
-        : formatLarkChatRef(dest.appId, dest.chatId),
+      value: formatLarkChatRef(dest.appId, dest.chatId),
       ...(chat ? { name: chat.name } : {})
     }
   }
-  const wanted = {
-    place: 'in= takes a group',
-    subject: 'subject= takes one thread',
-    person: 'from= and except= take people'
-  }
+  const wanted = role === 'place' ? 'in= takes a group' : 'from= and except= take people'
   throw new Error(
-    `${wanted[role]} by its name or a ref from \`orca lark find\` or \`read\`, not "${written}".`
+    `${wanted} by name or by a ref from \`orca lark find\` or \`read\`, not "${written}".`
   )
 }

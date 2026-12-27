@@ -31010,8 +31010,7 @@
       "nextRun": "이벤트 발생 시 실행",
       "except": "{{people}} 제외",
       "project": "{{projects}} 프로젝트에서",
-      "orMore_one": "{{names}} 외 {{count}}개",
-      "larkThreadUnnamed": "Feishu / Lark 그룹의 스레드에서"
+      "orMore_one": "{{names}} 외 {{count}}개"
     },
     "wontFire": "실행되지 않음: {{connectors}} 커넥터가 필요합니다",
     "eventsWontFire": "일정에 따라서만 실행됨: {{connectors}} 커넥터가 필요합니다",

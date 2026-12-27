@@ -31593,8 +31593,7 @@
       "editDraft": "Cambia la automatización «{{name}}»: ",
       "nextRun": "Se ejecuta con eventos",
       "except": "excepto de {{people}}",
-      "project": "en el proyecto {{projects}}",
-      "larkThreadUnnamed": "en un hilo de un grupo de Feishu / Lark"
+      "project": "en el proyecto {{projects}}"
     },
     "wontFire": "No se ejecutará: necesita el conector {{connectors}}",
     "eventsWontFire": "Solo se ejecuta según su programación: necesita el conector {{connectors}}",

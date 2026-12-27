@@ -1,5 +1,5 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
-import type { Bot } from '#shared/bot-types'
+import { botLarkApps, type Bot } from '#shared/bot-types'
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { localSenderRole, refusedText } from '../local-connectors/sender-role'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
@@ -116,17 +116,15 @@ export class LarkRouter {
         await this.routeAdmitted(app, asked, author, text, true, onQueued)
       }
     }
-    if (event.rootId || mentionsApp(app, event)) {
-      // A reply waits for the run its message may be starting, so it reaches that run's chat.
+    if (event.rootId || event.threadId || mentionsApp(app, event)) {
+      // A reply waits for the run its message may be starting; in a topic, its queue does that.
       await this.inTopicOrder(event, async (onQueued) => {
         await this.starting.get(`${app.appId}:${event.rootId}`)
         await run(onQueued)
       })
       return
     }
-    await runSerializedByKey(this.starting, `${app.appId}:${event.messageId}`, () =>
-      this.inTopicOrder(event, run)
-    )
+    await runSerializedByKey(this.starting, `${app.appId}:${event.messageId}`, () => run())
   }
 
   private inTopicOrder(
@@ -156,7 +154,7 @@ export class LarkRouter {
 
   roleNow = (routed: LarkRoutedMessage) => larkRoleNow(this.deps, routed)
 
-  /** Only people's messages come here: handleMessage drops another bot's untagged one. */
+  /** A person's new message, unless it's a reply or asks the bot through another of its apps. */
   private async passOnUnasked(
     app: LarkAppCredential,
     bot: Bot,
@@ -165,7 +163,15 @@ export class LarkRouter {
     hasAttachments: boolean
   ): Promise<void> {
     const { onUnaskedMessage } = this.deps
-    if (!onUnaskedMessage || (!text && !hasAttachments)) {
+    // Each app sees other open_ids, so a mention of the bot's other app is told by its name.
+    const names = botLarkApps(bot).map((each) => each.botName)
+    if (
+      !onUnaskedMessage ||
+      (!text && !hasAttachments) ||
+      event.rootId ||
+      event.parentId ||
+      event.mentions.some(({ name }) => name && names.includes(name))
+    ) {
       return
     }
     await onUnaskedMessage({ app, bot, event, text: text ?? '' })

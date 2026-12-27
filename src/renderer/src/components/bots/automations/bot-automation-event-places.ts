@@ -165,13 +165,6 @@ export function subjectPhrase(rule: Rule): string | null {
         })
       : translate('automations.botEvents.slackThreadUnnamed', 'in a thread in a Slack channel')
   }
-  if (rule.source === 'lark') {
-    return name
-      ? translate('automations.botEvents.slackThread', 'in a thread in {{channel}}', {
-          channel: name
-        })
-      : translate('automations.botEvents.larkThreadUnnamed', 'in a thread in a Feishu / Lark group')
-  }
   return translate('automations.botEvents.subject', 'on {{subject}}', {
     subject:
       name ??

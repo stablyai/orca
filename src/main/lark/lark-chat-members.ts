@@ -10,6 +10,7 @@ import {
 import type { LarkRestClient } from './lark-rest-client'
 
 const MAX_MEMBER_PAGES = 5
+const MAX_MEMBER_SEARCH_PAGES = 100
 const MAX_CACHED_CHATS = 100
 const RETRY_AFTER_MS = 60_000
 const NO_RETRY = { maxRateLimitRetries: 0 }
@@ -118,7 +119,7 @@ function loadLarkChatMembers(
 type Membership = { at: number; there: Promise<boolean> }
 const memberships = new BoundedMap<string, Membership>({ maxEntries: MAX_CACHED_CHATS })
 
-/** Whether the person is in the chat, however long its member list; rejects when Lark can't say. */
+/** Whether the person is among the chat's first 10,000 members; rejects when Lark can't say. */
 export function larkChatHasMember(
   client: LarkChatClient,
   chatId: string,
@@ -131,14 +132,15 @@ export function larkChatHasMember(
   }
   const look = async (): Promise<boolean> => {
     let page: Page | undefined
-    let last: string | undefined
-    do {
-      last = page?.pageToken
+    for (let count = 0; count < MAX_MEMBER_SEARCH_PAGES; count += 1) {
       page = await listLarkChatMemberPage(client, chatId, page?.pageToken)
       if (page.items.some((member) => member.openId === openId)) {
         return true
       }
-    } while (page.hasMore && page.pageToken && page.pageToken !== last)
+      if (!page.hasMore || !page.pageToken) {
+        break
+      }
+    }
     return false
   }
   const entry: Membership = { at: Date.now(), there: look() }

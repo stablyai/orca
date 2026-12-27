@@ -31593,8 +31593,7 @@
       "editDraft": "Modifie l’automatisation « {{name}} » : ",
       "nextRun": "S’exécute sur événements",
       "except": "sauf par {{people}}",
-      "project": "dans le projet {{projects}}",
-      "larkThreadUnnamed": "dans un fil d’un groupe Feishu / Lark"
+      "project": "dans le projet {{projects}}"
     },
     "wontFire": "Exécution impossible. Accès requis : {{connectors}}",
     "eventsWontFire": "Exécution planifiée uniquement. Accès requis : {{connectors}}",

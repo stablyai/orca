@@ -30968,8 +30968,7 @@
       "editDraft": "修改自动化“{{name}}”： ",
       "nextRun": "由事件触发运行",
       "except": "{{people}} 除外",
-      "project": "在项目 {{projects}} 中",
-      "larkThreadUnnamed": "在某个飞书 / Lark 群组的话题中"
+      "project": "在项目 {{projects}} 中"
     },
     "wontFire": "无法运行：需要 {{connectors}} 连接器",
     "eventsWontFire": "仅按计划运行：需要 {{connectors}} 连接器",

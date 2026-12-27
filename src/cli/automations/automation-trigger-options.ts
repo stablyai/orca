@@ -80,7 +80,7 @@ export function formatAutomationTriggerOptions(
       `${source}:`,
       ...offeredEvents(source, bot).map((event) => `  ${source}.${event}  when ${words[event]}`),
       `  in=<places>  only in these ${PLACE_WORDS[source]}, comma-separated`,
-      `  subject=<one>  only ${SUBJECT_WORDS[source]}`,
+      ...(source === 'lark' ? [] : [`  subject=<one>  only ${SUBJECT_WORDS[source]}`]),
       '  contains="<text>"  only when the text contains this (any case)',
       source === 'slack'
         ? "  from=<people>  only these people, bots or apps: @name or their id, comma-separated; any person by default (another bot's or app's posts start a rule only when from= names it)"

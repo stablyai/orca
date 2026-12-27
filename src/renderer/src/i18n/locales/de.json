@@ -30956,8 +30956,7 @@
       "editDraft": "Ändere die Automatisierung „{{name}}“: ",
       "nextRun": "Läuft bei Ereignissen",
       "except": "außer von {{people}}",
-      "project": "im Projekt {{projects}}",
-      "larkThreadUnnamed": "in einem Thread in einer Feishu / Lark-Gruppe"
+      "project": "im Projekt {{projects}}"
     },
     "wontFire": "Wird nicht ausgeführt: benötigt den Connector {{connectors}}",
     "eventsWontFire": "Läuft nur nach Zeitplan: benötigt den Connector {{connectors}}",

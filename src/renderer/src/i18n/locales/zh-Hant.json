@@ -31005,8 +31005,7 @@
       "nextRun": "由事件觸發執行",
       "except": "{{people}} 除外",
       "project": "在專案 {{projects}} 中",
-      "orMore_one": "{{names}} 或另外 {{count}} 人",
-      "larkThreadUnnamed": "在某個 Feishu / Lark 群組的討論串中"
+      "orMore_one": "{{names}} 或另外 {{count}} 人"
     },
     "wontFire": "不會執行：需要 {{connectors}} 連接器",
     "eventsWontFire": "僅依排程執行：需要 {{connectors}} 連接器",

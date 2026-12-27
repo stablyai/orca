@@ -1,5 +1,5 @@
 // Starts automations on group messages the chat apps connected to this host hear, by Slack's rules: a
-// person's new top-level message, or a reply in a thread the rule names, in a group the owner is in.
+// person's new message, never a reply in a thread, in a group the owner is in.
 import { randomUUID } from 'node:crypto'
 import type { Automation } from '#shared/automations/automation-definition'
 import type {
@@ -20,17 +20,14 @@ export type LocalMessageTriggers = {
   run: (automationId: string, event: AutomationRunEvent, gate?: EventStartGate) => Promise<unknown>
 }
 
-/** A person's group message that asked the bot nothing. */
+/** A person's new group message that asked the bot nothing. */
 export type HeardGroupMessage = {
   source: LocalChatEventSource
-  /** Every ref a rule may name its place, or its thread, by. */
+  /** Every ref a rule may name its place by. */
   placeRefs: readonly string[]
-  threadRefs: readonly string[]
-  isReply: boolean
   authorId: string
-  /** The author as rules name people, and how all it can name start: another app names them anew. */
+  /** The author as rules name people. */
   authorRef: string
-  peopleRefs: string
   /** The same whichever of the bot's apps heard it, so each automation runs once for it. */
   key: string
   threadRef: string
@@ -53,19 +50,12 @@ export type HeardMessageLookups = {
   openThread: () => void
 }
 
-export function matchesHeardMessage(
-  rule: AutomationLocalChatTrigger,
-  heard: HeardGroupMessage
-): boolean {
+function matchesHeardMessage(rule: AutomationLocalChatTrigger, heard: HeardGroupMessage): boolean {
   return (
     rule.source === heard.source &&
-    (rule.subject ? heard.threadRefs.includes(rule.subject) : !heard.isReply) &&
     (!rule.in?.length || rule.in.some((place) => heard.placeRefs.includes(place))) &&
     (!rule.from?.length || rule.from.includes(heard.authorRef)) &&
-    // Someone named in another of the bot's apps can't be told here, so that app hears for the rule.
-    !rule.exceptFrom?.some(
-      (person) => person === heard.authorRef || !person.startsWith(heard.peopleRefs)
-    ) &&
+    !rule.exceptFrom?.includes(heard.authorRef) &&
     (!rule.textContains || heard.text.toLowerCase().includes(rule.textContains.toLowerCase()))
   )
 }
