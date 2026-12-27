@@ -1,14 +1,24 @@
 import { A2uiSurface } from '@a2ui/react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { parseA2uiFenceSource } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-fence'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode
+} from 'react'
+import { parseA2uiFenceSource } from '#shared/native-chat/a2ui/native-chat-a2ui-fence'
 import type {
   A2uiCreateSurface,
   A2uiWireMessage
-} from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
+} from '#shared/native-chat/a2ui/native-chat-a2ui-schemas'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { sendStructuredAgentSessionMessage } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
-import { a2uiExtensionSurfaceIds } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-atoms'
+import { a2uiExtensionSurfaceIds } from '#shared/native-chat/a2ui/native-chat-a2ui-atoms'
 import { useNativeChatVisualTheme } from '../visuals/use-native-chat-visual-theme'
+import { NativeChatMessageOrderContext } from '../../messages/rows/native-chat-message-order'
 import { createA2uiActionSender } from './native-chat-a2ui-action'
 import { A2uiAtomSurfaceFrame } from './A2uiAtomSurfaceFrame'
 import {
@@ -17,7 +27,14 @@ import {
   getA2uiProcessor,
   setA2uiActionSender
 } from './native-chat-a2ui-processor-registry'
-import { recordA2uiAtomFence } from './native-chat-a2ui-atom-surfaces'
+import {
+  getA2uiAtomsSelection,
+  recordA2uiAtomFence,
+  subscribeA2uiAtomsSelection
+} from './native-chat-a2ui-atom-surfaces'
+
+const unsubscribed = (): void => {}
+const noAtoms: ReadonlySet<string> = new Set()
 
 // The wire envelopes' index signatures keep a bare property access at unknown; the guard re-types it.
 function namesCreateSurface(
@@ -25,6 +42,8 @@ function namesCreateSurface(
 ): message is A2uiWireMessage & { createSurface: A2uiCreateSurface } {
   return 'createSurface' in message
 }
+
+/** The fence body's surfaces behind the session's live processor; one per surfaceId it creates. */
 
 /** The fence body's surfaces: one per surfaceId its createSurface messages name, off the session's live processor. */
 export function A2uiSurfaceHost({
@@ -44,6 +63,21 @@ export function A2uiSurfaceHost({
   // getSurfaces(), so it would cache the element on keys the map's mutations never change.
   'use no memo'
   const owner = useNativeChatVisualOwner()
+  const order = useContext(NativeChatMessageOrderContext)
+  const sessionId = owner?.sessionId ?? null
+  // A later updateComponents can select atoms for a surface created with basics only; the
+  // selection is session state, swapped immutably so its identity is what re-renders this host.
+  const selectedAtoms = useSyncExternalStore(
+    useCallback(
+      (notify) =>
+        sessionId === null ? unsubscribed : subscribeA2uiAtomsSelection(sessionId, notify),
+      [sessionId]
+    ),
+    useCallback(
+      () => (sessionId === null ? noAtoms : getA2uiAtomsSelection(sessionId)),
+      [sessionId]
+    )
+  )
   const containerRef = useRef<HTMLDivElement | null>(null)
   const theme = useNativeChatVisualTheme(containerRef)
   const [, setSurfaceCount] = useState(0)
@@ -77,13 +111,17 @@ export function A2uiSurfaceHost({
     [parsed]
   )
 
-  // The surfaces the bundle's frame draws instead of the native path; every other surface of the
-  // fence stays here.
-  const extensionSurfaceIds = useMemo(
-    () =>
-      parsed?.status === 'parsed' ? a2uiExtensionSurfaceIds(parsed.messages) : new Set<string>(),
-    [parsed]
-  )
+  // The surfaces the bundle's frame draws instead of the native path: this fence's own atoms
+  // creates, plus anything a fence this session recorded as atoms. atomsVersion is the recompute
+  // trigger; the selection itself is read inside.
+  const extensionSurfaceIds = useMemo(() => {
+    const own =
+      parsed?.status === 'parsed' ? a2uiExtensionSurfaceIds(parsed.messages) : new Set<string>()
+    if (selectedAtoms.size === 0) {
+      return own
+    }
+    return new Set([...own, ...selectedAtoms])
+  }, [parsed, selectedAtoms])
 
   useEffect(() => {
     if (owner === null || processor === undefined || parsed?.status !== 'parsed') {
@@ -96,8 +134,8 @@ export function A2uiSurfaceHost({
     // between the bump that schedules the render and the surface landing in it. The registry
     // splits the batch: updates whose create fence is still out of view queue for its landing.
     if (claimFedSource(`${owner.sessionId}|${messageId}|${source}`)) {
-      feedA2uiMessages(owner.sessionId, parsed.messages)
-      recordA2uiAtomFence(owner.sessionId, parsed.messages, extensionSurfaceIds)
+      feedA2uiMessages(owner.sessionId, parsed.messages, order)
+      recordA2uiAtomFence(owner.sessionId, parsed.messages, order)
     }
     // The surface may predate this host — a later turn's update fence — so read the processor again.
     bump()
@@ -105,7 +143,7 @@ export function A2uiSurfaceHost({
       created.unsubscribe()
       deleted.unsubscribe()
     }
-  }, [messageId, owner, parsed, processor, source, extensionSurfaceIds, fenceTheme])
+  }, [messageId, owner, parsed, processor, source, fenceTheme, order])
 
   if (owner === null || parsed === undefined || parsed.status === 'malformed') {
     return <>{fallback}</>

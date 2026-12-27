@@ -217,7 +217,8 @@ export const ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS = [
 /** The a2ui skill twin; the resolver returns null for template installs without it. */
 export const ORCAD_NATIVE_CHAT_A2UI_ARTIFACTS = [
   'native-chat-a2ui/.claude-plugin/plugin.json',
-  'native-chat-a2ui/skills/orca-a2ui/SKILL.md'
+  'native-chat-a2ui/skills/orca-a2ui/SKILL.md',
+  'native-chat-a2ui/skills/orca-a2ui/atoms.md'
 ] as const
 
 /** Phones load this page via mobileWeb.bundle.*; its content-addressed assets are listed only in the manifest. */

@@ -74,6 +74,8 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   documentImages: boolean
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
   mermaidOccurrences: Map<string, number>
+  /** The same per-block occurrence count for a2ui fences: the feed key separates them. */
+  a2uiOccurrences: Map<string, number>
   /** Keeps a drawn heading's view, so an in-page link can scroll to it. */
   headingRef?: (node: Heading) => RefCallback<HostInstance>
 }
@@ -115,7 +117,16 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
   }
   // The host reads the a2ui context itself; a gate-off or malformed fence falls back to the code block.
   if (!ctx.growing && closed && isMobileA2uiLanguage(node.lang ?? undefined)) {
-    return <MobileA2uiSurfaceHost key={key} source={node.value} fallback={codeBlock} />
+    const occurrence = ctx.a2uiOccurrences.get(node.value) ?? 0
+    ctx.a2uiOccurrences.set(node.value, occurrence + 1)
+    return (
+      <MobileA2uiSurfaceHost
+        key={key}
+        source={node.value}
+        occurrence={occurrence}
+        fallback={codeBlock}
+      />
+    )
   }
   return (
     (!ctx.growing && closed

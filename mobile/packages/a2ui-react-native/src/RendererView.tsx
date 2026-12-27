@@ -71,7 +71,13 @@ export function A2UIRendererView({
     lastAppliedRef.current = { engine: activeEngine, hash: envelopeHash };
 
     if (surfaceId) {
-      activeEngine.applyEnvelopes(keepCreatesAfterDelete(activeEngine, surfaceId, envelopes));
+      // One surface selected: its own group, so a create of another surface in the batch cannot
+      // spend the shared exists flag and drop this surface's create.
+      var group = groupEnvelopesBySurface(envelopes).get(surfaceId) || [];
+      var nextGroup = keepCreatesAfterDelete(activeEngine, surfaceId, group);
+      if (nextGroup.length) {
+        activeEngine.applyEnvelopes(nextGroup);
+      }
       return;
     }
 

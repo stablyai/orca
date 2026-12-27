@@ -26,8 +26,7 @@ import { NATIVE_CHAT_A2UI_FENCE_LANG } from '../../../../../../shared/native-cha
 const FENCE_THEME = /(?:^|\s)theme=(light|dark)(?:\s|$)/
 
 function fenceThemeOf(code: Element | undefined): 'light' | 'dark' | undefined {
-  const data = (code as { data?: { meta?: unknown } } | undefined)?.data
-  const meta = code?.properties?.meta ?? data?.meta
+  const meta = code?.properties?.meta ?? code?.data?.meta
   if (typeof meta !== 'string') {
     return undefined
   }

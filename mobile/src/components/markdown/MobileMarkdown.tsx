@@ -200,6 +200,7 @@ function MobileMarkdownContent({
     renderImage: renderImage ?? (autoLoadRemoteImages ? renderRemoteImage : renderGatedRemoteImage),
     documentImages,
     mermaidOccurrences: new Map(),
+    a2uiOccurrences: new Map(),
     ...anchors
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.

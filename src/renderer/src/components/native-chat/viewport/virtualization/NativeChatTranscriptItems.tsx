@@ -1,6 +1,7 @@
 import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { NativeChatWaitingAgentMailRows } from '../../queue/NativeChatWaitingAgentMailRows'
 import { Fragment, useCallback, useMemo, useRef } from 'react'
+import { NativeChatMessageOrderContext } from '../../messages/rows/native-chat-message-order'
 import {
   NativeChatTranscriptRow,
   type NativeChatTranscriptRowContext
@@ -111,40 +112,42 @@ export function NativeChatTranscriptItems({
                           style={{ height: Math.max(0, item.start - previous.end) }}
                         />
                       )}
-                      {/* A leaving row's negative top margin passes through to close the gap before it. */}
-                      <div
-                        data-index={item.index}
-                        data-native-chat-row-key={rowKeys[item.index]}
-                        data-native-chat-message-id={
-                          slot.kind === 'message' ? slot.message.id : undefined
-                        }
-                        ref={measureRow}
-                        className={leavesWhole ? 'w-full' : 'flow-root w-full'}
-                      >
-                        <NativeChatTranscriptRow
-                          slot={slot}
-                          revealedMember={
-                            item.index === revealIndex && railJump?.offset === undefined
-                              ? railJump?.messageId
-                              : undefined
+                      <NativeChatMessageOrderContext.Provider value={item.index}>
+                        {/* A leaving row's negative top margin passes through to close the gap before it. */}
+                        <div
+                          data-index={item.index}
+                          data-native-chat-row-key={rowKeys[item.index]}
+                          data-native-chat-message-id={
+                            slot.kind === 'message' ? slot.message.id : undefined
                           }
-                          context={rowContext}
-                          newRowsMarker={
-                            rowKeys[item.index] === newRowsMarker?.key ? newRowsMarker : undefined
-                          }
-                          newRowsMarkerBelow={
-                            newRowsMarker?.place === 'above-row' &&
-                            rowKeys[item.index + 1] === newRowsMarker.key
-                          }
-                          joinsActivityAbove={nativeChatSlotJoinsActivityAbove({
-                            slot,
-                            previous: slots[item.index - 1],
-                            timedRowsAfter: placed?.afterMessage,
-                            markerKey: newRowsMarker?.key,
-                            leavesWhole
-                          })}
-                        />
-                      </div>
+                          ref={measureRow}
+                          className={leavesWhole ? 'w-full' : 'flow-root w-full'}
+                        >
+                          <NativeChatTranscriptRow
+                            slot={slot}
+                            revealedMember={
+                              item.index === revealIndex && railJump?.offset === undefined
+                                ? railJump?.messageId
+                                : undefined
+                            }
+                            context={rowContext}
+                            newRowsMarker={
+                              rowKeys[item.index] === newRowsMarker?.key ? newRowsMarker : undefined
+                            }
+                            newRowsMarkerBelow={
+                              newRowsMarker?.place === 'above-row' &&
+                              rowKeys[item.index + 1] === newRowsMarker.key
+                            }
+                            joinsActivityAbove={nativeChatSlotJoinsActivityAbove({
+                              slot,
+                              previous: slots[item.index - 1],
+                              timedRowsAfter: placed?.afterMessage,
+                              markerKey: newRowsMarker?.key,
+                              leavesWhole
+                            })}
+                          />
+                        </div>
+                      </NativeChatMessageOrderContext.Provider>
                     </Fragment>
                   )
                 })}

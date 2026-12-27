@@ -59,6 +59,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'native-chat-visuals/skills/orca-chat-visuals/SKILL.md',
   'native-chat-a2ui/.claude-plugin/plugin.json',
   'native-chat-a2ui/skills/orca-a2ui/SKILL.md',
+  'native-chat-a2ui/skills/orca-a2ui/atoms.md',
   'resources/plugins/declarative/orca-components-data.d.ts',
   'resources/plugins/declarative/orca-components-layout.d.ts',
   'resources/plugins/declarative/orca-components.d.ts',

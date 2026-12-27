@@ -6,6 +6,7 @@ import {
   type Envelope,
   type UserAction
 } from '@genui/a2ui-react-native'
+import { compareA2uiTranscriptOrder } from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-order'
 
 // One engine per session: a later turn's updateComponents fence lands on the surface an earlier
 // fence's host renders (the desktop's processor-registry mirror).
@@ -14,8 +15,16 @@ const engines = new Map<string, A2UIEngine>()
 const fedSources = new Set<string>()
 // A virtualized transcript can mount an update fence while its create fence stays out of view;
 // the engine rejects the update and the source is already claimed, so the envelope waits here
-// until the create lands and the host's snapshot replay feeds it.
-const pendingEnvelopes = new Map<string, Envelope[]>()
+// until the create lands and the host's snapshot replay feeds it. Entries carry the row's
+// transcript order: updates that mounted out of sequence replay in transcript order.
+const pendingEnvelopes = new Map<string, PendingEnvelope[]>()
+let pendingSeq = 0
+
+type PendingEnvelope = {
+  envelope: Envelope
+  order: number | undefined
+  seq: number
+}
 
 export function getMobileA2uiEngine(
   sessionId: string,
@@ -42,7 +51,11 @@ export function claimFedSource(key: string): boolean {
 /** Feed one source's envelopes: creates and live-surface operations now, updates whose surface is
  *  absent queued for the create that lands them. A delete of an absent surface is a no-op that
  *  also drops the queue's pending envelopes for it, so a later create starts fresh. */
-export function feedMobileA2uiEnvelopes(sessionId: string, envelopes: Envelope[]): void {
+export function feedMobileA2uiEnvelopes(
+  sessionId: string,
+  envelopes: Envelope[],
+  order: number | undefined
+): void {
   const engine = engines.get(sessionId)
   if (engine === undefined) {
     return
@@ -50,7 +63,7 @@ export function feedMobileA2uiEnvelopes(sessionId: string, envelopes: Envelope[]
   const ready: Envelope[] = []
   // Creates landing earlier in this batch make later operations on the surface live.
   const createdInBatch = new Set<string>()
-  let pending: Envelope[] = []
+  let pending: PendingEnvelope[] = []
   for (const envelope of envelopes) {
     const surfaceId = getEnvelopeSurfaceId(envelope)
     if (surfaceId === null) {
@@ -61,16 +74,15 @@ export function feedMobileA2uiEnvelopes(sessionId: string, envelopes: Envelope[]
     } else if (createdInBatch.has(surfaceId) || engine.getSurface(surfaceId) !== undefined) {
       ready.push(envelope)
     } else if ('deleteSurface' in envelope) {
-      pending = pending.filter((queued) => getEnvelopeSurfaceId(queued) !== surfaceId)
+      const dropped = (queued: PendingEnvelope): boolean =>
+        getEnvelopeSurfaceId(queued.envelope) !== surfaceId
+      pending = pending.filter(dropped)
       const queue = pendingEnvelopes.get(sessionId)
       if (queue !== undefined) {
-        pendingEnvelopes.set(
-          sessionId,
-          queue.filter((queued) => getEnvelopeSurfaceId(queued) !== surfaceId)
-        )
+        pendingEnvelopes.set(sessionId, queue.filter(dropped))
       }
     } else {
-      pending.push(envelope)
+      pending.push({ envelope, order, seq: pendingSeq++ })
     }
   }
   if (ready.length > 0) {
@@ -91,12 +103,14 @@ export function replayPendingMobileA2uiEnvelopes(sessionId: string): void {
     return
   }
   const live = new Set(engine.getSnapshot().surfaceIds)
-  const landed = (envelope: Envelope): boolean => live.has(getEnvelopeSurfaceId(envelope) ?? '')
-  const replay = queue.filter(landed)
+  const landed = (entry: PendingEnvelope): boolean =>
+    live.has(getEnvelopeSurfaceId(entry.envelope) ?? '')
+  const ordered = [...queue].sort(compareA2uiTranscriptOrder((entry) => entry.order))
+  const replay = ordered.filter(landed).map((entry) => entry.envelope)
   if (replay.length === 0) {
     return
   }
-  const remaining = queue.filter((envelope) => !landed(envelope))
+  const remaining = ordered.filter((entry) => !landed(entry))
   if (remaining.length === 0) {
     pendingEnvelopes.delete(sessionId)
   } else {

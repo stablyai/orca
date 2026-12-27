@@ -13,6 +13,7 @@ import {
   A2uiOperationKeys,
   type A2uiWireMessage
 } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
+import { compareA2uiTranscriptOrder } from '#shared/native-chat/a2ui/native-chat-a2ui-order'
 import { releaseA2uiAtomSession } from './native-chat-a2ui-atom-surfaces'
 
 // react types its catalog entries against zod 4 (the root's), web_core's catalog against zod 3; the
@@ -27,8 +28,16 @@ const fedSources = new Set<string>()
 const actionSenders = new Map<string, (payload: ActionPayload) => void>()
 // A virtualized transcript can mount an update fence while its create fence stays out of view;
 // the processor rejects the update and the source is already claimed, so the message waits here
-// until the create lands and the processor's creation event replays it.
-const pendingMessages = new Map<string, A2uiWireMessage[]>()
+// until the create lands and the processor's creation event replays it. Entries carry the row's
+// transcript order: updates that mounted out of sequence replay in transcript order.
+const pendingMessages = new Map<string, PendingUpdate[]>()
+let pendingSeq = 0
+
+type PendingUpdate = {
+  message: A2uiWireMessage
+  order: number | undefined
+  seq: number
+}
 let basicsInitialized = false
 
 /** The catalog's styles and its markdown renderer are page-wide; the first processor pays for them. */
@@ -59,13 +68,14 @@ export function getA2uiProcessor(sessionId: string): MessageProcessor<LooseCatal
       if (queue === undefined || queue.length === 0) {
         return
       }
+      const ordered = [...queue].sort(compareA2uiTranscriptOrder((entry) => entry.order))
       const replay: A2uiWireMessage[] = []
-      const remaining: A2uiWireMessage[] = []
-      for (const message of queue) {
-        if (targetSurfaceId(message) === surface.id) {
-          replay.push(message)
+      const remaining: PendingUpdate[] = []
+      for (const entry of ordered) {
+        if (targetSurfaceId(entry.message) === surface.id) {
+          replay.push(entry.message)
         } else {
-          remaining.push(message)
+          remaining.push(entry)
         }
       }
       if (remaining.length === 0) {
@@ -101,7 +111,11 @@ export function targetSurfaceId(message: A2uiWireMessage): string | undefined {
 /** Feed one source's messages: creates and live-surface operations now, updates whose surface is
  *  absent queued for the create that lands them. A delete of an absent surface is a no-op that
  *  also drops the queue's pending messages for it, so a later create starts fresh. */
-export function feedA2uiMessages(sessionId: string, messages: readonly A2uiWireMessage[]): void {
+export function feedA2uiMessages(
+  sessionId: string,
+  messages: readonly A2uiWireMessage[],
+  order: number | undefined
+): void {
   const processor = processors.get(sessionId)
   if (processor === undefined) {
     return
@@ -109,7 +123,14 @@ export function feedA2uiMessages(sessionId: string, messages: readonly A2uiWireM
   const ready: A2uiWireMessage[] = []
   // Creates landing earlier in this batch make later operations on the surface live.
   const createdInBatch = new Set<string>()
-  let pending: A2uiWireMessage[] = []
+  let pending: PendingUpdate[] = []
+  const queue = (): void => {
+    if (pending.length > 0) {
+      const current = pendingMessages.get(sessionId) ?? []
+      current.push(...pending)
+      pendingMessages.set(sessionId, current)
+    }
+  }
   for (const message of messages) {
     const surfaceId = targetSurfaceId(message)
     if (surfaceId === undefined) {
@@ -121,26 +142,21 @@ export function feedA2uiMessages(sessionId: string, messages: readonly A2uiWireM
       ready.push(message)
     } else if ('deleteSurface' in message) {
       // A delete of an absent surface is a no-op; the pending messages for it die with it.
-      pending = pending.filter((queued) => targetSurfaceId(queued) !== surfaceId)
-      const queue = pendingMessages.get(sessionId)
-      if (queue !== undefined) {
-        pendingMessages.set(
-          sessionId,
-          queue.filter((queued) => targetSurfaceId(queued) !== surfaceId)
-        )
+      const dropped = (entry: PendingUpdate): boolean =>
+        targetSurfaceId(entry.message) !== surfaceId
+      pending = pending.filter(dropped)
+      const current = pendingMessages.get(sessionId)
+      if (current !== undefined) {
+        pendingMessages.set(sessionId, current.filter(dropped))
       }
     } else {
-      pending.push(message)
+      pending.push({ message, order, seq: pendingSeq++ })
     }
   }
   if (ready.length > 0) {
     processor.processMessagesWithErrors(ready)
   }
-  if (pending.length > 0) {
-    const queue = pendingMessages.get(sessionId) ?? []
-    queue.push(...pending)
-    pendingMessages.set(sessionId, queue)
-  }
+  queue()
 }
 
 export function setA2uiActionSender(

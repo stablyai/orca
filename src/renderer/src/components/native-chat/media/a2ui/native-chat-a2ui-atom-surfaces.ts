@@ -2,8 +2,16 @@
 // it, and a virtualized transcript can mount an update fence while the create fence stays out of
 // view. The frame reads its log when it registers; every later append is forwarded to the live
 // frames as the tool-result notification the bundle's view protocol paints from.
-import type { A2uiWireMessage } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
-import { messageHasA2uiExtensionComponent } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-atoms'
+//
+// Two cross-fence corrections ride the same session state. A data-only update whose create fence
+// has not mounted yet waits here instead of vanishing — the native processor's pending queue
+// covers its own log, not this one — and every append carries the transcript order of its row, so
+// updates that mount out of sequence replay in transcript order. The session also records which
+// surfaces an atoms fence selected: a later updateComponents can add an atom to a surface created
+// with basics only, and the create fence's host switches carriers on it.
+import type { A2uiWireMessage } from '#shared/native-chat/a2ui/native-chat-a2ui-schemas'
+import { messageHasA2uiExtensionComponent } from '#shared/native-chat/a2ui/native-chat-a2ui-atoms'
+import { compareA2uiTranscriptOrder } from '#shared/native-chat/a2ui/native-chat-a2ui-order'
 import { targetSurfaceId } from './native-chat-a2ui-processor-registry'
 
 export type A2uiAtomFrameHandle = {
@@ -13,14 +21,31 @@ export type A2uiAtomFrameHandle = {
   post: (message: unknown) => void
 }
 
+type Entry = {
+  message: A2uiWireMessage
+  /** The row's transcript index, when its host knew one; mount order breaks ties. */
+  order: number | undefined
+  seq: number
+}
+
 type SurfaceLog = {
-  messages: A2uiWireMessage[]
+  entries: Entry[]
   frames: Set<A2uiAtomFrameHandle>
   /** Frames that registered against an empty log; the next append feeds them. */
   waiters: Set<A2uiAtomFrameHandle>
 }
 
 const sessions = new Map<string, Map<string, SurfaceLog>>()
+// Updates whose create fence has not mounted yet; the create releases them into the log.
+const heldData = new Map<string, Map<string, Entry[]>>()
+// Which surfaces an atoms fence selected, per session: a later updateComponents can add an atom
+// to a surface created with basics only, and the create fence's host switches carriers on it.
+// Swapped immutably so the set's identity is the change subscribers watch.
+const selections = new Map<string, ReadonlySet<string>>()
+const selectionListeners = new Map<string, Set<() => void>>()
+let appendSeq = 0
+
+const NO_ATOMS: ReadonlySet<string> = new Set()
 
 function toolResult(messages: readonly A2uiWireMessage[]): unknown {
   return {
@@ -30,15 +55,68 @@ function toolResult(messages: readonly A2uiWireMessage[]): unknown {
   }
 }
 
+/** Transcript order, then mount order: an update recorded out of sequence replays in sequence. */
+function ordered(entries: Entry[]): Entry[] {
+  return [...entries].sort(compareA2uiTranscriptOrder((entry) => entry.order))
+}
+
 /**
- * Creates lead: an update recorded before its create fence mounted must not head the feed —
- * the decoder ignores an update for a surface it has never seen, and drops it for good.
+ * Creates lead: the decoder ignores an update for a surface it has never seen, and drops it for
+ * good. Within each group, transcript order.
  */
-function sorted(messages: readonly A2uiWireMessage[]): A2uiWireMessage[] {
+function feedOrder(entries: Entry[]): A2uiWireMessage[] {
   return [
-    ...messages.filter((message) => 'createSurface' in message),
-    ...messages.filter((message) => !('createSurface' in message))
-  ]
+    ...ordered(entries.filter((entry) => 'createSurface' in entry.message)),
+    ...ordered(entries.filter((entry) => !('createSurface' in entry.message)))
+  ].map((entry) => entry.message)
+}
+
+function ensureLog(session: Map<string, SurfaceLog>, surfaceId: string): SurfaceLog {
+  let log = session.get(surfaceId)
+  if (log === undefined) {
+    log = { entries: [], frames: new Set(), waiters: new Set() }
+    session.set(surfaceId, log)
+  }
+  return log
+}
+
+function ensureSession(sessionId: string): Map<string, SurfaceLog> {
+  let session = sessions.get(sessionId)
+  if (session === undefined) {
+    session = new Map()
+    sessions.set(sessionId, session)
+  }
+  return session
+}
+
+function markA2uiAtomsSelection(sessionId: string, surfaceId: string): void {
+  const current = selections.get(sessionId)
+  if (current?.has(surfaceId)) {
+    return
+  }
+  const next = new Set(current ?? [])
+  next.add(surfaceId)
+  selections.set(sessionId, next)
+  for (const listener of selectionListeners.get(sessionId) ?? []) {
+    listener()
+  }
+}
+
+/** The surfaces an atoms fence selected this session, for the hosts that split carriers. */
+export function getA2uiAtomsSelection(sessionId: string): ReadonlySet<string> {
+  return selections.get(sessionId) ?? NO_ATOMS
+}
+
+export function subscribeA2uiAtomsSelection(sessionId: string, listener: () => void): () => void {
+  let listeners = selectionListeners.get(sessionId)
+  if (listeners === undefined) {
+    listeners = new Set()
+    selectionListeners.set(sessionId, listeners)
+  }
+  listeners.add(listener)
+  return () => {
+    listeners?.delete(listener)
+  }
 }
 
 /**
@@ -50,20 +128,10 @@ export function registerA2uiAtomFrame(
   surfaceId: string,
   handle: A2uiAtomFrameHandle
 ): () => void {
-  let session = sessions.get(sessionId)
-  if (session === undefined) {
-    session = new Map()
-    sessions.set(sessionId, session)
-  }
-  let log = session.get(surfaceId)
-  if (log === undefined) {
-    log = { messages: [], frames: new Set(), waiters: new Set() }
-    session.set(surfaceId, log)
-  }
-  const entry = log
+  const entry = ensureLog(ensureSession(sessionId), surfaceId)
   entry.frames.add(handle)
-  if (entry.messages.length > 0) {
-    handle.feed(sorted(entry.messages))
+  if (entry.entries.length > 0) {
+    handle.feed(feedOrder(entry.entries))
     return () => entry.frames.delete(handle)
   }
   entry.waiters.add(handle)
@@ -74,45 +142,67 @@ export function registerA2uiAtomFrame(
 }
 
 /**
- * Record one fence's messages for the atoms surfaces they belong to: a create whose fence names
- * it as extension, an update for a surface already logged, or an update carrying atoms components
- * for a surface this session never saw created. Each append goes to the surface's live frames and
- * feeds its waiting ones.
+ * Record one fence's messages: every message of a surface this session logged, every message of
+ * a surface its own create names, and every message carrying atoms components. A data-only
+ * message for a surface never seen created waits in `heldData` until that create lands.
  */
 export function recordA2uiAtomFence(
   sessionId: string,
   messages: readonly A2uiWireMessage[],
-  extensionSurfaceIds: ReadonlySet<string>
+  order: number | undefined
 ): void {
-  let session = sessions.get(sessionId)
-  if (session === undefined) {
-    session = new Map()
-    sessions.set(sessionId, session)
-  }
-  const appended = new Map<string, A2uiWireMessage[]>()
+  const session = ensureSession(sessionId)
+  const appended = new Map<string, Entry[]>()
   for (const message of messages) {
     const surfaceId = targetSurfaceId(message)
     if (surfaceId === undefined) {
       continue
     }
-    const relevant =
-      'createSurface' in message
-        ? extensionSurfaceIds.has(surfaceId)
-        : session.has(surfaceId) || messageHasA2uiExtensionComponent(message)
-    if (!relevant) {
+    const extension = messageHasA2uiExtensionComponent(message)
+    const entry: Entry = { message, order, seq: appendSeq++ }
+    const push = (pushed: Entry): void => {
+      const queue = appended.get(surfaceId)
+      if (queue === undefined) {
+        appended.set(surfaceId, [pushed])
+      } else {
+        queue.push(pushed)
+      }
+    }
+    if ('createSurface' in message) {
+      const log = ensureLog(session, surfaceId)
+      log.entries.push(entry)
+      if (extension) {
+        markA2uiAtomsSelection(sessionId, surfaceId)
+      }
+      const held = heldData.get(sessionId)?.get(surfaceId)
+      if (held !== undefined) {
+        heldData.get(sessionId)?.delete(surfaceId)
+        log.entries.push(...ordered(held))
+        for (const heldEntry of held) {
+          push(heldEntry)
+        }
+      }
+      push(entry)
       continue
     }
-    let log = session.get(surfaceId)
-    if (log === undefined) {
-      log = { messages: [], frames: new Set(), waiters: new Set() }
-      session.set(surfaceId, log)
+    if (extension) {
+      markA2uiAtomsSelection(sessionId, surfaceId)
     }
-    log.messages.push(message)
-    const queue = appended.get(surfaceId)
-    if (queue === undefined) {
-      appended.set(surfaceId, [message])
+    if (session.has(surfaceId) || extension) {
+      ensureLog(session, surfaceId).entries.push(entry)
+      push(entry)
     } else {
-      queue.push(message)
+      let held = heldData.get(sessionId)
+      if (held === undefined) {
+        held = new Map()
+        heldData.set(sessionId, held)
+      }
+      const heldEntries = held.get(surfaceId)
+      if (heldEntries === undefined) {
+        held.set(surfaceId, [entry])
+      } else {
+        heldEntries.push(entry)
+      }
     }
   }
   for (const [surfaceId, added] of appended) {
@@ -120,16 +210,19 @@ export function recordA2uiAtomFence(
     if (log === undefined) {
       continue
     }
+    const forwarded = added.map((held) => held.message)
     for (const frame of log.frames) {
-      frame.post(toolResult(added))
+      frame.post(toolResult(forwarded))
     }
     for (const waiter of log.waiters) {
       log.waiters.delete(waiter)
-      waiter.feed(sorted(log.messages))
+      waiter.feed(feedOrder(log.entries))
     }
   }
 }
 
 export function releaseA2uiAtomSession(sessionId: string): void {
   sessions.delete(sessionId)
+  heldData.delete(sessionId)
+  selections.delete(sessionId)
 }

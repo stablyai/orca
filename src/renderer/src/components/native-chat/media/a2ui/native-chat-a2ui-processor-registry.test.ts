@@ -46,6 +46,11 @@ const UPDATE_DATA_MODEL: A2uiWireMessage = {
   updateDataModel: { surfaceId: 'order_summary', path: '/', value: { orderId: 'ORD-9' } }
 }
 
+const updateDataModelWith = (orderId: string): A2uiWireMessage => ({
+  version: '1.0',
+  updateDataModel: { surfaceId: 'order_summary', path: '/', value: { orderId } }
+})
+
 const DELETE_SURFACE: A2uiWireMessage = {
   version: '1.0',
   deleteSurface: { surfaceId: 'order_summary' }
@@ -75,10 +80,10 @@ describe('a2ui processor registry release', () => {
   it('replays an update queued before its create fence lands', async () => {
     // A virtualized transcript mounts the update fence while the create stays out of view.
     const processor = getA2uiProcessor('pending-replay-session')
-    feedA2uiMessages('pending-replay-session', [UPDATE_DATA_MODEL])
+    feedA2uiMessages('pending-replay-session', [UPDATE_DATA_MODEL], undefined)
     expect(processor.getSurfaces().has('order_summary')).toBe(false)
 
-    feedA2uiMessages('pending-replay-session', [CREATE])
+    feedA2uiMessages('pending-replay-session', [CREATE], undefined)
     // The replay rides a microtask: the create op finishes its own payload first.
     await Promise.resolve()
     expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/')).toEqual({
@@ -86,15 +91,31 @@ describe('a2ui processor registry release', () => {
     })
   })
 
-  it('drops the queued update when a delete of the absent surface passes through', () => {
+  it('drops the queued update when a delete of the absent surface passes through', async () => {
     const processor = getA2uiProcessor('pending-delete-session')
-    feedA2uiMessages('pending-delete-session', [UPDATE_DATA_MODEL, DELETE_SURFACE])
+    feedA2uiMessages('pending-delete-session', [UPDATE_DATA_MODEL, DELETE_SURFACE], undefined)
     expect(processor.getSurfaces().has('order_summary')).toBe(false)
 
-    feedA2uiMessages('pending-delete-session', [CREATE])
+    feedA2uiMessages('pending-delete-session', [CREATE], undefined)
+    // The replay rides a microtask: without the delete-drop the stale update applies after it.
+    await Promise.resolve()
     expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/')).toEqual({
       orderId: 'ORD-4821',
       summaryText: '2 items ready'
+    })
+  })
+
+  it('replays updates in transcript order when the rows mount out of sequence', async () => {
+    const processor = getA2uiProcessor('pending-order-session')
+    // Row B mounts first; in the transcript A precedes B, so B is the update that must win.
+    feedA2uiMessages('pending-order-session', [updateDataModelWith('ORD-B')], 2)
+    feedA2uiMessages('pending-order-session', [updateDataModelWith('ORD-A')], 1)
+    expect(processor.getSurfaces().has('order_summary')).toBe(false)
+
+    feedA2uiMessages('pending-order-session', [CREATE], 0)
+    await Promise.resolve()
+    expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/')).toEqual({
+      orderId: 'ORD-B'
     })
   })
 })

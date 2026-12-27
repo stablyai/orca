@@ -7,10 +7,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
-import type { McpAppCsp } from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
-import { buildMcpAppDocument } from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app-document'
+import type { McpAppCsp } from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { buildMcpAppDocument } from '#shared/native-chat/mcp-apps/native-chat-mcp-app-document'
 import type { ActionPayload } from '@a2ui/web_core/v1_0'
-import type { A2uiWireMessage } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
+import type { A2uiWireMessage } from '#shared/native-chat/a2ui/native-chat-a2ui-schemas'
 import { useNativeChatVisualTheme } from '../visuals/use-native-chat-visual-theme'
 import { attachMcpAppDocumentLink } from '../../mcp-apps/mcp-app-document-link'
 import {
@@ -68,8 +68,9 @@ export function A2uiAtomSurfaceFrame({
   useLayoutEffect(() => {
     current.current = { theme, size, sendAction, fenceTheme }
   })
-  // Built once per mount: the first theme paints, later ones arrive as context changes.
-  const [built] = useState(() => ({ proof: newProof() }))
+  // Built once per mount: the document's first theme paints it, later ones arrive as context
+  // changes — and a rebuilt srcDoc would reload the frame and strand its document link.
+  const [built] = useState(() => ({ proof: newProof(), scheme: theme.colorScheme }))
 
   useEffect(() => {
     let live = true
@@ -124,6 +125,19 @@ export function A2uiAtomSurfaceFrame({
         }
       })
       let host: McpAppHost
+      // The document's listeners exist only once it has posted initialized; a delta posted
+      // earlier — the record's forward, before the handshake even lands — would vanish into the
+      // unconnected port. Hold them until the document is ready, then deliver in order behind
+      // the snapshot the host stores for initialize.
+      let documentReady = false
+      const held: unknown[] = []
+      const post = (message: unknown): void => {
+        if (documentReady && link.connected()) {
+          link.post(message)
+          return
+        }
+        held.push(message)
+      }
       let link = attachMcpAppDocumentLink(
         frame,
         built.proof,
@@ -137,6 +151,12 @@ export function A2uiAtomSurfaceFrame({
             return
           }
           host.receive(data)
+          if (isRecord(data) && data.method === 'ui/notifications/initialized' && !documentReady) {
+            documentReady = true
+            for (const message of held.splice(0)) {
+              link.post(message)
+            }
+          }
         },
         () => {
           hostRef.current = null
@@ -167,7 +187,7 @@ export function A2uiAtomSurfaceFrame({
             input: {},
             result: { content: [], structuredContent: { messages } }
           }),
-        post: link.post
+        post
       }
       const unregister = registerA2uiAtomFrame(sessionId, surfaceId, handle)
       return () => {
@@ -186,7 +206,7 @@ export function A2uiAtomSurfaceFrame({
       : buildMcpAppDocument({
           html,
           csp: ATOMS_FRAME_CSP,
-          colorScheme: theme.colorScheme,
+          colorScheme: built.scheme,
           proof: built.proof
         })
 

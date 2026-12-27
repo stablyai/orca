@@ -10,6 +10,7 @@ import { getRuntimeEnvironmentRevision } from '../environment-revisions/runtime-
 import { subscribeRuntimeEnvironment } from '../environment-revisions/runtime-environment-pairing-refresh'
 import { answerBrowserClientHostRequest } from '../../browser/client-hosting/browser-client-host-request-answer'
 import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence-sync'
+import { readHostA2uiSurfaces } from '@/store/native-chat/remote-host-a2ui-surfaces'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { hostWindowEvent } from '@/lib/host-window-event'
@@ -131,6 +132,9 @@ function handleRuntimeClientEventResponse(
   if (message.type === 'settingsChanged') {
     if (Array.isArray(message.keys) && message.keys.includes('prAutoRefresh')) {
       void readHostPRAutoRefreshCadence(environmentId)
+    }
+    if (Array.isArray(message.keys) && message.keys.includes('nativeChatA2uiSurfaces')) {
+      void readHostA2uiSurfaces(environmentId)
     }
     if (
       Array.isArray(message.keys) &&
