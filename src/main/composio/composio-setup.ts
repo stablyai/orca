@@ -64,6 +64,8 @@ export function composioSetupAnswerLine(card: string, answer: string): string {
   return `Card composio-setup/${card} answered: ${answer}`
 }
 
+type SetupTrigger = NonNullable<ComposioSetupCardRef['trigger']>
+
 const ALREADY_SHOWN = 'That card is already in the chat. '
 
 // By reason too: a Connect the bot asks for while an expiry's card is up is its own card, and reports.
@@ -177,8 +179,8 @@ export class ComposioSetup {
   }
 
   /** Asking for the app again may show a new card, as once someone pressed its last one. */
-  forgetCard(botId: string, app: string): void {
-    this.lastCards.get(this.chat.chatOf(botId) ?? botId)?.delete(app)
+  forgetCard(botId: string, topic: string): void {
+    this.lastCards.get(this.chat.chatOf(botId) ?? botId)?.delete(topic)
   }
 
   /** A Connect a card started ended: the connected line and Ready card, and the bot hears unless the
@@ -194,14 +196,16 @@ export class ComposioSetup {
     if (!connection) {
       if (!quiet) {
         // Signing in again leaves the working sign-in as it was.
-        const kept = await this.connectedApp(botId, slug).catch(() => null)
+        const kept = await this.connectedApp(botId, slug).catch(() => undefined)
         await this.chat.tellBot(
           botId,
           composioSetupAnswerLine(
             'connect',
             kept
               ? `${slug} still connected; the new sign-in didn't finish, so nothing changed`
-              : `${slug} not connected; the sign-in didn't finish`
+              : kept === null
+                ? `${slug} not connected; the sign-in didn't finish`
+                : `${slug} sign-in didn't finish; Orca couldn't check whether an earlier one still works`
           )
         )
       }
@@ -210,6 +214,7 @@ export class ComposioSetup {
     const sessionId = this.chat.chatOf(botId)
     const as = connection.label ? ` as ${connection.label}` : ''
     this.chat.write(sessionId, `${app.name} connected${as}`)
+    this.forgetCard(botId, slug)
     // Not remembered: when the app later refuses its sign-in, the bot's ask shows the card once more.
     this.chat.write(sessionId, { botId, card: 'ready', app })
     if (!quiet) {
@@ -221,7 +226,7 @@ export class ComposioSetup {
   eventsCard(
     botId: string,
     hookId: string,
-    trigger: NonNullable<ComposioSetupCardRef['trigger']>,
+    trigger: SetupTrigger,
     /** The where= Orca just added to the hook's automation, so it takes only this bot's events. */
     addedFilter?: string
   ): { message: string } {
@@ -240,13 +245,14 @@ export class ComposioSetup {
   }
 
   /** Owner: the events card set everything up. */
-  async eventsSetUp(botId: string, hookId: string, triggerName: string): Promise<void> {
-    this.chat.write(this.chat.chatOf(botId), `Composio events set up · ${triggerName} is on`)
+  async eventsSetUp(botId: string, hookId: string, trigger: SetupTrigger): Promise<void> {
+    this.forgetCard(botId, cardTopic({ botId, card: 'events', hookId, trigger }))
+    this.chat.write(this.chat.chatOf(botId), `Composio events set up · ${trigger.name} is on`)
     await this.chat.tellBot(
       botId,
       composioSetupAnswerLine(
         'events',
-        `set up; ${triggerName} is on and its calls go to hook ${hookId}`
+        `set up; ${trigger.name} is on and its calls go to hook ${hookId}`
       )
     )
   }
