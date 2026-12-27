@@ -32,7 +32,7 @@ import {
   nativeChatTranscriptOuterClass
 } from '@/components/native-chat/appearance/native-chat-appearance-style'
 import { useNativeChatStoreAppearanceStyle } from '@/components/native-chat/appearance/use-native-chat-store-appearance-style'
-import { agentSessionInteractionCommand } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { agentSessionInteractionCommand } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { deriveNativeChatRowContent } from '../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { PendingCreationQueuedMessages } from './PendingCreationQueuedMessages'
