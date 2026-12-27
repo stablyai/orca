@@ -139,6 +139,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'workspace-mode': '--workspace-mode <mode> existing or new-per-run',
   'missed-run-grace-minutes': '--missed-run-grace-minutes <n> Missed-run grace window',
   'value-stdin': '--value-stdin          Read value payload from stdin',
+  window: '--window <key>         Desktop window key from orca window list',
   'window-id': '--window-id <id>      Target a window id from list-windows',
   'window-index': '--window-index <n>   Target a window index from list-windows',
   element:

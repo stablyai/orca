@@ -150,7 +150,7 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
   )
   useAppStore.setState({ collapsedGroups, botChatFolds })
   void window.api.ui
-    .set({ collapsedGroups: [...collapsedGroups], botChatFolds })
+    .set({ collapsedGroups: [...collapsedGroups], botChatFolds }, [...arrived.keys()])
     .catch(console.error)
   if (isMainWindow()) {
     void saveFolders((layout) => {

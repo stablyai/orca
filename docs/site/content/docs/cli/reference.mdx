@@ -108,11 +108,18 @@ orca repo add --path /abs/path/to/folder --kind folder --json
 orca repo show --repo id:<repoId> --json
 orca repo set-base-ref --repo id:<repoId> --ref origin/main --json
 orca repo search-refs --repo id:<repoId> --query main --limit 10 --json
+orca repo collapse --repo id:<repoId> --window main --json
+orca repo show --repo id:<repoId> --window main --json
+orca repo expand --repo id:<repoId> --window main --json
 orca repo hide --repo id:<repoId> --json
 orca repo unhide --repo id:<repoId> --json
 ```
 
 Set the repo base ref before creating lots of worktrees so new tasks branch from the right place by default.
+
+Use `repo collapse` to leave the project heading in the sidebar and fold its contents. `repo expand` opens it again. Repeating either command keeps the requested state. Repos grouped under one heading share its fold. Use `--host` to choose a local or SSH registration when a selector matches more than one host. Neither command changes project visibility, filters or running workspaces.
+
+Choose a local desktop window grouped by Project with the built-in runtime. A standalone backend cannot access the sidebar. With multiple windows, pass the exact `--window <key>` from `orca window list`. The CLI never opens or focuses a window for this. The same option with `repo list --json` or `repo show --json` reads each repo’s saved `collapsed` boolean in that window. An absent field means the fold could not be read, for example on a paired server, an older desktop, a hidden project or an ambiguous window. If the catalog or window ownership is changing, wait for the sidebar to catch up before retrying. Temporary reveals can still show a folded project.
 
 `repo hide` takes a project out of the sidebar, project pickers and the workspace switcher without stopping anything: its terminals, agents and automations keep running, `repo list` still lists it with `hiddenAt` set, and commands that name it keep working. Hiding applies to one host's copy of a project; add `--host <host>` to pick which copy when it is set up on several. On a paired Orca server the setting lives on that server, so hiding a project there hides it for everyone connected to it. `repo unhide`, or the Hidden projects list at the bottom of the sidebar, shows it again.
 

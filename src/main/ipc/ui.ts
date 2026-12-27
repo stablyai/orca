@@ -5,9 +5,11 @@ import {
   isAppMenuSelectionAction
 } from '../../shared/ui-chrome/app-menu-selection-action'
 import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
+import type { FoldChange } from '../../shared/window-ownership/project-folds'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import {
   hasSharedPersistedUIChange,
+  mergeFoldChanges,
   overlayWindowChromeUIState,
   partitionSecondaryUIUpdates,
   snapshotWindowChromeUIState,
@@ -21,6 +23,11 @@ import {
 } from '../window/app-window-registry'
 import { resolveSenderWindow, sendToMainWindow } from '../window/app-window-routing'
 import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
+import { takeProjectFoldRequest } from '../runtime/window-ownership/project-folds'
+import {
+  invalidateRendererPayloads,
+  pendingRendererPayload
+} from '../window/renderer-relays/renderer-reply-request'
 import { appWindowList } from '../window/window-list/app-window-list-coordinator'
 import type { WindowListUIStore } from '../window/window-list/window-list-metadata'
 import { scheduleRebuildAppMenu } from '../menu/app-menu-rebuild-scheduler'
@@ -68,6 +75,65 @@ function resolveSecondaryBaseChrome(
     }
   }
   return base
+}
+
+function registerProjectFolds(store: Store, windowUIStore: SecondaryWindowUIStore): void {
+  // A read must not seed a secondary window's other preferences as ui:get does.
+  let foldRevision = 0
+  ipcMain.handle('ui:projectFolds', (event, requestId: string, observed: (string | null)[]) => {
+    const sender = windowOfSender(event.sender)
+    if (
+      !sender ||
+      sender.kind === 'tab' ||
+      !isFullTrustUIRendererMainFrame(event) ||
+      isWslMoveWindowWriteHeld() ||
+      !Array.isArray(observed)
+    ) {
+      return
+    }
+    const payload = pendingRendererPayload('ui:projectFoldsReply', requestId, event.sender)
+    const request = payload && takeProjectFoldRequest(payload)
+    if (!request) {
+      return
+    }
+    const { windowKey, collapsed } = request.payload
+    const keys = request.confirm(sender.windowKey, observed)
+    const main = windowKey === MAIN_WINDOW_KEY
+    const read = () => (main ? store.getUI() : windowUIStore.get(windowKey))
+    const current = read()
+    if (current?.groupBy !== 'repo' || !current.collapsedGroups) {
+      return
+    }
+    const key = keys[0]
+    if (collapsed !== undefined) {
+      if (!key || keys.length !== 1) {
+        return
+      }
+      if (current.collapsedGroups.includes(key) !== collapsed) {
+        const patch = mergeFoldChanges(
+          { collapsedGroups: collapsed ? [key] : [] },
+          [key],
+          current.collapsedGroups
+        )
+        if (main) {
+          store.updateUI(patch)
+        } else {
+          windowUIStore.update(windowKey, patch)
+        }
+      }
+    }
+    const groups = read()?.collapsedGroups
+    if (!groups) {
+      return
+    }
+    const saved = new Set(groups)
+    request.states = keys.map((key) => (key === null ? null : saved.has(key)))
+    if (collapsed !== undefined && request.states[0] === collapsed) {
+      foldRevision += 1
+      return foldRevision
+    }
+    return undefined
+  })
 }
 
 /** Registers shared UI state and native actions scoped to the requesting trusted renderer. */
@@ -131,20 +197,31 @@ export function registerUIHandlers(
     return sharedUI
   })
 
-  ipcMain.handle('ui:set', async (event, args: Partial<PersistedUIState>) => {
+  registerProjectFolds(store, windowUIStore)
+
+  type UIUpdate = Partial<PersistedUIState>
+  ipcMain.handle('ui:set', async (event, args: UIUpdate, foldChange?: FoldChange) => {
     if (!isWslMoveWindowWriteHeld()) {
       const senderWindow = windowOfSender(event.sender)
+      if (foldChange === 'groupBy') {
+        invalidateRendererPayloads('ui:projectFoldsReply', event.sender)
+      }
       if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
         const { perWindow, shared } = partitionSecondaryUIUpdates(args)
         // Update this window's own chrome before shared updates so any resulting broadcast preserves it.
         if (Object.keys(perWindow).length > 0) {
-          if (!windowUIStore.get(senderWindow.windowKey)) {
+          const current =
+            windowUIStore.get(senderWindow.windowKey) ??
             windowUIStore.seed(
               senderWindow.windowKey,
               resolveSecondaryBaseChrome(store, store.getUI(), senderWindow.kind)
             )
-          }
-          windowUIStore.update(senderWindow.windowKey, perWindow)
+          windowUIStore.update(
+            senderWindow.windowKey,
+            foldChange
+              ? mergeFoldChanges(perWindow, foldChange, current.collapsedGroups)
+              : perWindow
+          )
           if ('statusBarVisible' in perWindow) {
             scheduleRebuildAppMenu()
           }
@@ -165,7 +242,10 @@ export function registerUIHandlers(
         return
       }
     }
-    await applyMainWindowUIUpdate(store, args)
+    await applyMainWindowUIUpdate(
+      store,
+      foldChange ? mergeFoldChanges(args, foldChange, store.getUI().collapsedGroups) : args
+    )
   })
 
   registerSharedUiHandlers(store, ipcMain)

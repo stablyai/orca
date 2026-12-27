@@ -1240,7 +1240,9 @@ import {
   WindowDestinationsParams,
   WindowFocusParams,
   WindowMoveTabsParams,
-  WindowReleaseParams
+  WindowProjectFoldsParams,
+  WindowReleaseParams,
+  WindowSetProjectCollapsedParams
 } from './window-ownership/window-ownership-params'
 import {
   WorkspaceCleanupApplyRulesParams,
@@ -2669,7 +2671,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'window.focus': WindowFocusParams,
   'window.list': null,
   'window.moveTabs': WindowMoveTabsParams,
+  'window.projectFolds': WindowProjectFoldsParams,
   'window.release': WindowReleaseParams,
+  'window.setProjectCollapsed': WindowSetProjectCollapsedParams,
   'workspaceCleanup.applyRules': WorkspaceCleanupApplyRulesParams,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
   'workspaceCleanup.deleteOldOrcaChats': WorkspaceCleanupDeleteOldOrcaChatsParams,

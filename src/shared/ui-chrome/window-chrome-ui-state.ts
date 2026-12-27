@@ -1,6 +1,8 @@
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../bots/sidebar/bot-sidebar-view'
 import { persistedUIValuesEqual } from '../collections/persisted-ui-equality'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
+import { isGroupByCollapseKey } from '../sidebar-list/hosts/host-section-collapse'
+import type { FoldChange } from '../window-ownership/project-folds'
 import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../workspace-view/sleeping-workspace-visibility'
 import { parseWindowChromeUIState } from './window-chrome-ui-state-parse'
 
@@ -167,6 +169,32 @@ export function mergeWindowChromeUIState(
     ...(base ? cloneWindowChromeUIState(base) : {}),
     ...sanitizedPatch
   }
+}
+
+/** A window may still be drawing an earlier broadcast when a different heading is clicked. */
+export function mergeFoldChanges(
+  updates: Partial<PersistedUIState>,
+  keys: FoldChange,
+  current: readonly string[] | undefined
+): Partial<PersistedUIState> {
+  if (keys === 'groupBy') {
+    // The owner may have committed project folds the window hasn't seen yet.
+    const collapsedGroups = (current ?? []).filter((key) => !isGroupByCollapseKey(key))
+    return { ...updates, collapsedGroups }
+  }
+  if (!updates.collapsedGroups) {
+    return updates
+  }
+  const next = new Set(current)
+  const requested = new Set(updates.collapsedGroups)
+  for (const key of keys) {
+    if (requested.has(key)) {
+      next.add(key)
+    } else {
+      next.delete(key)
+    }
+  }
+  return { ...updates, collapsedGroups: [...next] }
 }
 
 export function cloneWindowChromeUIState(state: WindowChromeUIState): WindowChromeUIState {

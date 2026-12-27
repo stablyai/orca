@@ -1,13 +1,34 @@
+import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+
+const FOLD_READ_NOTE =
+  'JSON includes collapsed for confirmed projects on a desktop with its built-in runtime. With multiple windows, pass --window <key> from orca window list.'
+
+function foldCommand(verb: 'collapse' | 'expand', summary: string): CommandSpec {
+  return {
+    path: ['repo', verb],
+    summary,
+    rootHelp: { section: 'Repos' },
+    usage: `orca repo ${verb} --repo <selector> [--host <host>] [--window <key>] [--json]`,
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'repo', 'host', 'window'],
+    notes: [
+      'Keeps the heading and changes only this project section. Repos sharing a heading fold together. Repeating the command keeps the requested state.',
+      'Use a local desktop window grouped by Project with the built-in runtime. With multiple windows, pass the exact key from orca window list. Use --host to select a local or SSH registration.',
+      'Check collapsed with repo list --json or repo show --json in the same window.'
+    ],
+    examples: [`orca repo ${verb} --repo id:<repoId> --window main --json`]
+  }
+}
 
 export const REPO_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['repo', 'list'],
     summary: 'List repos registered in Orca',
     rootHelp: { section: 'Repos' },
-    usage: 'orca repo list [--json]',
-    allowedFlags: [...GLOBAL_FLAGS]
+    usage: 'orca repo list [--window <key>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'window'],
+    notes: [FOLD_READ_NOTE]
   },
   {
     path: ['repo', 'add'],
@@ -25,9 +46,12 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
     path: ['repo', 'show'],
     summary: 'Show one registered repo',
     rootHelp: { section: 'Repos' },
-    usage: 'orca repo show --repo <selector> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'repo']
+    usage: 'orca repo show --repo <selector> [--host <host>] [--window <key>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'repo', 'host', 'window'],
+    notes: [FOLD_READ_NOTE]
   },
+  foldCommand('collapse', 'Collapse a project in the sidebar and keep its heading'),
+  foldCommand('expand', 'Expand a project in the sidebar'),
   {
     path: ['repo', 'set'],
     summary:

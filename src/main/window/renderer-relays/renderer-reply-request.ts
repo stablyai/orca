@@ -6,14 +6,38 @@ import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
 
 type ReplyHandler = (event: Electron.IpcMainEvent, reply: unknown) => void
-const pendingRepliesByChannel = new Map<string, Map<string, ReplyHandler>>()
+type PendingReply = {
+  handler: ReplyHandler
+  sender: Electron.WebContents
+  payload: object | undefined
+}
+const pendingRepliesByChannel = new Map<string, Map<string, PendingReply>>()
 const releaseReplyChannel = new Map<string, () => void>()
 
+/** The original request is available only to its own renderer and only until settlement. */
+export function pendingRendererPayload(
+  channel: string,
+  requestId: string,
+  sender: Electron.WebContents
+): object | undefined {
+  const reply = pendingRepliesByChannel.get(channel)?.get(requestId)
+  return reply?.sender === sender ? reply.payload : undefined
+}
+
+/** Retire uncommitted requests without dropping the replies that settle their callers. */
+export function invalidateRendererPayloads(channel: string, sender: Electron.WebContents): void {
+  for (const reply of pendingRepliesByChannel.get(channel)?.values() ?? []) {
+    if (reply.sender === sender) {
+      reply.payload = undefined
+    }
+  }
+}
+
 /** One native listener per reply channel, routing each reply to its request by id. */
-function routeReply(channel: string, requestId: string, handler: ReplyHandler): () => void {
+function routeReply(channel: string, requestId: string, route: PendingReply): () => void {
   let pending = pendingRepliesByChannel.get(channel)
   if (!pending) {
-    const routes = new Map<string, ReplyHandler>()
+    const routes = new Map<string, PendingReply>()
     pending = routes
     pendingRepliesByChannel.set(channel, routes)
     releaseReplyChannel.set(
@@ -22,12 +46,12 @@ function routeReply(channel: string, requestId: string, handler: ReplyHandler): 
         const id =
           reply && typeof reply === 'object' && 'requestId' in reply ? reply.requestId : undefined
         if (typeof id === 'string') {
-          routes.get(id)?.(event, reply)
+          routes.get(id)?.handler(event, reply)
         }
       })
     )
   }
-  pending.set(requestId, handler)
+  pending.set(requestId, route)
   const routes = pending
   return () => {
     routes.delete(requestId)
@@ -96,7 +120,11 @@ export function requestRendererReply<TReply extends { requestId: string }>(
       lifetime.dispose,
       () => lifetime.signal.removeEventListener('abort', onRendererUnavailable),
       addFanoutListener(mainWindow, 'closed', onRendererUnavailable),
-      routeReply(options.replyChannel, requestId, onReply)
+      routeReply(options.replyChannel, requestId, {
+        handler: onReply,
+        sender: webContents,
+        payload: options.payload
+      })
     )
     if (options.signal) {
       const signal = options.signal

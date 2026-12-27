@@ -64,6 +64,14 @@ export function toggleFloatingTerminalFromShortcut(): void {
 }
 
 export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): void {
+  if (window.api.ui.onProjectFolds) {
+    unsubs.push(
+      window.api.ui.onProjectFolds(async (request) => {
+        const { projectFolds } = await import('../window-ownership/project-folds')
+        return projectFolds(request)
+      })
+    )
+  }
   unsubs.push(window.api.ui.onOpenSettings(openSettingsFromShortcut))
   registerMobilePairingIpcBridge(unsubs)
 

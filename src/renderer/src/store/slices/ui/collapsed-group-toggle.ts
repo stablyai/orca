@@ -55,7 +55,7 @@ export function createGroupPreferenceActions(set: AppStoreSet, get: AppStoreGet)
       const kept = [...collapsedGroups].filter((key) => !isGroupByCollapseKey(key))
       const changed = kept.length !== collapsedGroups.size
       window.api.ui
-        .set(changed ? { groupBy, collapsedGroups: kept } : { groupBy })
+        .set(changed ? { groupBy, collapsedGroups: kept } : { groupBy }, 'groupBy')
         .catch(console.error)
       set({
         groupBy,
@@ -69,12 +69,16 @@ export function createGroupPreferenceActions(set: AppStoreSet, get: AppStoreGet)
     toggleCollapsedGroup: (key) =>
       set((s) => {
         const next = toggleCollapsedGroupSet(s.collapsedGroups, key)
-        window.api.ui.set({ collapsedGroups: [...next] }).catch(console.error)
+        window.api.ui.set({ collapsedGroups: [...next] }, [key]).catch(console.error)
         return { collapsedGroups: next }
       }),
     setCollapsedGroups: (keys) => {
+      const previous = get().collapsedGroups
+      const changed =
+        changedCollapsedGroupKeys(previous, keys) ??
+        [...new Set([...previous, ...keys])].filter((key) => previous.has(key) !== keys.has(key))
       set({ collapsedGroups: keys })
-      window.api.ui.set({ collapsedGroups: [...keys] }).catch(console.error)
+      window.api.ui.set({ collapsedGroups: [...keys] }, changed).catch(console.error)
     }
   }
 }

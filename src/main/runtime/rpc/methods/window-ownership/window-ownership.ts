@@ -1,9 +1,12 @@
+import { projectFoldsForWindow } from './project-folds'
 import {
   WindowClaimParams,
   WindowDestinationsParams,
   WindowFocusParams,
   WindowMoveTabsParams,
-  WindowReleaseParams
+  WindowProjectFoldsParams,
+  WindowReleaseParams,
+  WindowSetProjectCollapsedParams
 } from '../../../../../shared/rpc-contract/window-ownership/window-ownership-params'
 import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWindowClaim } from '../../../../../shared/window-ownership/window-claims'
@@ -22,6 +25,25 @@ function causeOf(ctx: Pick<RpcContext, 'windowKey'>): ClaimCause {
 }
 
 export const WINDOW_OWNERSHIP_METHODS = [
+  defineMethod({
+    name: 'window.projectFolds',
+    permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: WindowProjectFoldsParams,
+    handler: (params, ctx) => projectFoldsForWindow(ctx, params.windowKey)
+  }),
+  defineMethod({
+    name: 'window.setProjectCollapsed',
+    permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: WindowSetProjectCollapsedParams,
+    handler: async (params, ctx) => {
+      const { windowKey, folds } = await projectFoldsForWindow(ctx, params.windowKey, params)
+      return { windowKey, ...folds[0] }
+    }
+  }),
   defineMethod({
     name: 'window.list',
     permission: 'desktop-control',

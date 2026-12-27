@@ -1,3 +1,4 @@
+import type { ProjectFoldsRequest } from '#shared/window-ownership/project-folds'
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
 import type { BotDeepLinkOutcome } from '../../../shared/bot-deep-link'
 import type { BrowserTabCreateRequest } from '../../../shared/browser/workspaces/browser-tab-create-request'
@@ -12,13 +13,60 @@ import type {
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import type { OpenInMainWindowRequest } from '../../../shared/window-ownership/main-window-view-request'
 
+// Keep commit order only while replies overlap. A click retires earlier writes to its own key.
+const pendingFolds = new Map<string, { key: string | null; revision: number }>()
+
 export const uiStateAndMenuCommandsApi = {
   getJiraQuickFilters: () => ipcRenderer.invoke('ui:getJiraQuickFilters'),
   setJiraQuickFilters: (state) => ipcRenderer.invoke('ui:setJiraQuickFilters', state),
   getJiraSavedFilters: () => ipcRenderer.invoke('ui:getJiraSavedFilters'),
   mutateJiraSavedFilters: (mutation) => ipcRenderer.invoke('ui:mutateJiraSavedFilters', mutation),
   get: () => ipcRenderer.invoke('ui:get'),
-  set: (args) => ipcRenderer.invoke('ui:set', args),
+  projectFolds: async (requestId, keys) => {
+    const pending = { key: keys[0] ?? null, revision: 0 }
+    pendingFolds.set(requestId, pending)
+    try {
+      const revision: number | undefined = await ipcRenderer.invoke(
+        'ui:projectFolds',
+        requestId,
+        keys
+      )
+      if (!revision || !pendingFolds.has(requestId) || revision <= pending.revision) {
+        return false
+      }
+      for (const other of pendingFolds.values()) {
+        if (other.key === pending.key) {
+          other.revision = revision
+        }
+      }
+      return true
+    } finally {
+      pendingFolds.delete(requestId)
+    }
+  },
+  set: (args, foldChange) => {
+    if (foldChange === 'groupBy') {
+      pendingFolds.clear()
+    } else if (args.collapsedGroups) {
+      for (const [id, { key }] of pendingFolds) {
+        if (!foldChange || (key && foldChange.includes(key))) {
+          pendingFolds.delete(id)
+        }
+      }
+    }
+    return foldChange
+      ? ipcRenderer.invoke('ui:set', args, foldChange)
+      : ipcRenderer.invoke('ui:set', args)
+  },
+  onProjectFolds: (read) =>
+    subscribeToIpc(
+      'ui:requestProjectFolds',
+      (_event: Electron.IpcRendererEvent, request: ProjectFoldsRequest) => {
+        const reply = () =>
+          ipcRenderer.send('ui:projectFoldsReply', { requestId: request.requestId })
+        void read(request).then(reply, reply)
+      }
+    ),
   setWithAck: (args) => ipcRenderer.invoke('ui:set', args),
   patchActivityMarks: (patch, live) => ipcRenderer.invoke('ui:patchActivityMarks', patch, live),
   recordFeatureInteraction: (id) => ipcRenderer.invoke('ui:recordFeatureInteraction', id),
