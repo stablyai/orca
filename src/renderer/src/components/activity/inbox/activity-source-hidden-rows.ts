@@ -4,6 +4,7 @@ import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-addre
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
+import { activityRowWorkspace } from './activity-inbox-bot-workspace'
 import { activityBotSourceKey, activitySourceKeys } from './activity-source-keys'
 import { activitySessionKey, requestActivitySessionRoots } from './activity-session-roots'
 
@@ -20,8 +21,17 @@ export function hiddenActivityRows(
   return (worktreeId, paneKey) =>
     activitySourceKeys(state, bots, {
       worktreeId,
+      hostId: rowHostId(state, worktreeId, paneKey),
       session: activitySessionKey(paneKey)
     }).path.some((key) => keys.has(key))
+}
+
+/** The host the list shows the row on; a pane with no status row has only its workspace to name one. */
+function rowHostId(state: AppState, worktreeId: string, paneKey: string) {
+  const entry = state.agentStatusByPaneKey.get(paneKey)
+  return entry
+    ? activityRowWorkspace(state, worktreeId, entry).hostId
+    : state.getKnownWorktreeById(worktreeId)?.hostId
 }
 
 /** Asks for the roots of the open chats, so a session hidden before a /clear stays quiet. */
@@ -38,7 +48,7 @@ export function requestHiddenChatRoots(state: AppState, hidden: readonly string[
         ? [
             {
               sessionId,
-              hostId: state.getKnownWorktreeById(worktreeId)?.hostId ?? LOCAL_EXECUTION_HOST_ID
+              hostId: rowHostId(state, worktreeId, paneKey) ?? LOCAL_EXECUTION_HOST_ID
             }
           ]
         : []

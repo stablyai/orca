@@ -70,27 +70,36 @@ export function isBotWorkspace(
   return unproven !== null && !homeHasTwin(state, unproven)
 }
 
-/** The same for an agent's row, on the workspace copy the list shows it in. */
+/** The workspace copy the list shows an agent's row in, so its host and bot are the list's. */
+export function activityRowWorkspace(
+  state: AppState,
+  worktreeId: string,
+  entry: AgentStatusEntry
+): WorkspaceRef {
+  const tab = state.agentStatusByPaneKey.projection.row(entry.paneKey)?.tab
+  const tabs = state.unifiedTabsByWorktree[worktreeId]
+  const hostId =
+    tab &&
+    resolveActivityExecutionHostId(tab.id, entry, tab.ptyId, tabs && activityTabHostsOf(tabs))
+  return (
+    state.getKnownWorktreeById(worktreeId, hostId) ??
+    getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId) ?? {
+      id: worktreeId,
+      hostId
+    }
+  )
+}
+
+/** The same for an agent's row. */
 export function isBotAgentRow(
   state: AppState,
   bots: readonly Bot[],
   worktreeId: string,
   entry: AgentStatusEntry
 ): boolean {
-  if (bots.length === 0) {
-    return false
-  }
-  const tab = state.agentStatusByPaneKey.projection.row(entry.paneKey)?.tab
-  const tabs = state.unifiedTabsByWorktree[worktreeId]
-  const hostId =
-    tab &&
-    resolveActivityExecutionHostId(tab.id, entry, tab.ptyId, tabs && activityTabHostsOf(tabs))
-  const workspace = state.getKnownWorktreeById(worktreeId, hostId) ??
-    getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId) ?? {
-      id: worktreeId,
-      hostId
-    }
-  return isBotWorkspace(state, bots, workspace)
+  return (
+    bots.length > 0 && isBotWorkspace(state, bots, activityRowWorkspace(state, worktreeId, entry))
+  )
 }
 
 let lastBotWorkspaceIds: {

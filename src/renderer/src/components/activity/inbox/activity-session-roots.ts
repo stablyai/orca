@@ -35,23 +35,51 @@ export function activitySessionKey(paneKey: string): string {
   return sessionId ? activityChatSessionKey(sessionId) : `session:${paneKey}`
 }
 
-/** Asks each chat's host for its root once; a failed read is asked again at the next request. */
+// A host also answers a session's own address when it does not know it yet, so that answer is not final.
+const RETRY_DELAYS_MS = [1_000, 5_000]
+const ASK_AGAIN_AFTER_MS = 60_000
+const unrooted = new Map<string, { tries: number; at: number }>()
+
+function askRoot({ sessionId, hostId }: ActivityChatSession, ask: string): void {
+  pending.add(ask)
+  void resolveStructuredSessionOrcaSessionId(botHostTarget(hostId), sessionId)
+    .catch((error: unknown) => {
+      console.warn('[activity] chat root read failed', error)
+      return null
+    })
+    .then((root) => {
+      if (root && root !== ownAddress(sessionId)) {
+        pending.delete(ask)
+        unrooted.delete(ask)
+        roots.set(sessionId, root)
+        version += 1
+        listeners.forEach((listener) => listener())
+        return
+      }
+      const tries = (unrooted.get(ask)?.tries ?? 0) + 1
+      unrooted.set(ask, { tries, at: Date.now() })
+      const delay = RETRY_DELAYS_MS[tries - 1]
+      if (delay === undefined) {
+        pending.delete(ask)
+      } else {
+        setTimeout(() => askRoot({ sessionId, hostId }, ask), delay)
+      }
+    })
+}
+
+/** Asks each chat's host for its root; only an answer naming another session is kept for good. */
 export function requestActivitySessionRoots(chats: readonly ActivityChatSession[]): void {
-  for (const { sessionId, hostId } of chats) {
-    if (roots.has(sessionId) || pending.has(sessionId) || !isOrcaSessionId(sessionId)) {
+  for (const chat of chats) {
+    const ask = `${chat.hostId}\0${chat.sessionId}`
+    const last = unrooted.get(ask)
+    if (
+      roots.has(chat.sessionId) ||
+      pending.has(ask) ||
+      !isOrcaSessionId(chat.sessionId) ||
+      (last && Date.now() - last.at < ASK_AGAIN_AFTER_MS)
+    ) {
       continue
     }
-    pending.add(sessionId)
-    void resolveStructuredSessionOrcaSessionId(botHostTarget(hostId), sessionId)
-      .then((root) => {
-        const address = root ?? ownAddress(sessionId)
-        roots.set(sessionId, address)
-        if (address !== ownAddress(sessionId)) {
-          version += 1
-          listeners.forEach((listener) => listener())
-        }
-      })
-      .catch((error: unknown) => console.warn('[activity] chat root read failed', error))
-      .finally(() => pending.delete(sessionId))
+    askRoot(chat, ask)
   }
 }

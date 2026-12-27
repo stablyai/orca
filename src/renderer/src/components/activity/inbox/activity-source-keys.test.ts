@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AppState } from '@/store/types'
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
-import { activitySessionKey } from './activity-session-roots'
+import { activitySessionKey, requestActivitySessionRoots } from './activity-session-roots'
 import { activitySourceKeys } from './activity-source-keys'
+
+const askRoot = vi.hoisted(() => vi.fn())
+vi.mock('@/runtime/native-chat/orchestration/structured-session-orca-session-id', () => ({
+  resolveStructuredSessionOrcaSessionId: askRoot
+}))
 
 // Hidden sources are saved by these keys, so their text must not change between releases.
 describe('activity source keys', () => {
@@ -24,5 +29,16 @@ describe('activity source keys', () => {
     const chat = '11111111-1111-4111-8111-111111111111'
     expect(activitySessionKey('tab-1:leaf-1')).toBe('session:tab-1:leaf-1')
     expect(activitySessionKey(chatPaneKey(chat))).toBe(`session:orca_session_id:${chat}`)
+  })
+
+  it('asks again after an answer naming the chat itself, so a later root still applies', async () => {
+    vi.useFakeTimers()
+    const chat = '22222222-2222-4222-8222-222222222222'
+    const root = 'orca_session_id:33333333-3333-4333-8333-333333333333'
+    askRoot.mockResolvedValueOnce(`orca_session_id:${chat}`).mockResolvedValue(root)
+    requestActivitySessionRoots([{ sessionId: chat, hostId: 'local' }])
+    await vi.runAllTimersAsync()
+    expect(activitySessionKey(chatPaneKey(chat))).toBe(`session:${root}`)
+    vi.useRealTimers()
   })
 })
