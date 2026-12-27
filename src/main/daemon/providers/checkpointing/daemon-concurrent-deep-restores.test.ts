@@ -40,6 +40,7 @@ it('hands freed slots to waiting sessions in order, never past four, and skips o
     admission.admitWithin(id, 1_000).then((admitted) => order.push(`${id} ${admitted}`))
   )
 
+  await expect(admission.admitWithin('first', 1_000)).resolves.toBe(false)
   admission.stopWaiting('closed')
   admission.release('a')
   expect(admission.tryAdmit('latecomer')).toBe(false)

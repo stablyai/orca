@@ -34,7 +34,9 @@ export class CheckpointAdmission {
 
   /** Waits its turn when every slot is busy; false once the time is up or the wait is stopped. */
   async admitWithin(sessionId: string, waitMs: number): Promise<boolean> {
-    if (!this.isFull || this.stalled || this.admitted.has(sessionId)) {
+    // A claimed spawn can reach a session whose own restore already waits; the second is answered at once.
+    const alreadyHeld = this.admitted.has(sessionId) || this.waiting.has(sessionId)
+    if (!this.isFull || this.stalled || alreadyHeld) {
       return this.tryAdmit(sessionId)
     }
     const { promise, resolve } = Promise.withResolvers<boolean>()
