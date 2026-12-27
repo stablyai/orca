@@ -35,7 +35,7 @@ export function restoredSessionContexts(
     [...facts.rows()].map((row) => row.assignee_orca_session_id)
   )
   const revisions = [records.senderIdentityRevision?.(), records.lineageRevision?.()]
-  const inputs = [facts.historyChanges, ...revisions, ...presented]
+  const inputs = [facts.historyChanges, ...revisions, ...[...presented].sort()]
   let snapshot = snapshots.get(facts)
   if (!snapshot || revisions.includes(undefined) || !sameInputs(snapshot.inputs, inputs)) {
     const ids = visibleLineage(records.listVisibleSessionIds(), records, records.listClearedFrom)
