@@ -11,7 +11,7 @@ import {
   findHtmlCommentEnd,
   indexCodeSpans
 } from './markdown-plain-delimiters'
-import { stripInlineMarkdown } from './markdown-plain-inline'
+import { indexInlineLinks, stripInlineMarkdown } from './markdown-plain-inline'
 
 const THEMATIC_BREAK = /^(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
 const SETEXT_UNDERLINE = /^(?:=+|-+)$/
@@ -188,11 +188,12 @@ function appendProse(blocks: BlockLine[], text: string): void {
 function appendFoldedFences(blocks: BlockLine[], text: string): void {
   const matchFence = createTildeFenceMatcher(text)
   const spans = indexCodeSpans(text)
+  const links = indexInlineLinks(text, spans)
   const lastCommentClose = text.lastIndexOf('-->')
   let start = 0
   let inlineEnd = 0
   let skipUntil = 0
-  for (const { index, 0: marker } of text.matchAll(/<!--|`|~{3,}/g)) {
+  for (const { index, 0: marker } of text.matchAll(/<!--|\[|`|~{3,}/g)) {
     if (index < start || index < skipUntil) {
       continue
     }
@@ -207,9 +208,12 @@ function appendFoldedFences(blocks: BlockLine[], text: string): void {
       }
       continue
     }
-    if (marker === '<!--') {
+    if (marker === '<!--' || marker === '[') {
       if (index >= inlineEnd) {
-        skipUntil = findHtmlCommentEnd(text, index, lastCommentClose)
+        skipUntil =
+          marker === '['
+            ? (links.get(index) ?? 0)
+            : findHtmlCommentEnd(text, index, lastCommentClose)
       }
       continue
     }

@@ -102,6 +102,22 @@ function linkEndOf(
   return refDefs.has(refText.trim().toLowerCase()) ? refClose + 1 : -1
 }
 
+/** Closed inline links can contain fence-like text in their destinations or titles. */
+export function indexInlineLinks(
+  text: string,
+  spans: ReadonlyMap<number, number>
+): Map<number, number> {
+  const links = precomputeLinks(text, text, spans, false)
+  const ends = new Map<number, number>()
+  for (const [open, close] of links.closeBracket) {
+    const end = linkEndOf(text, open, close, links, text.length, undefined)
+    if (end !== -1) {
+      ends.set(open, end)
+    }
+  }
+  return ends
+}
+
 /** Skips a mid-line ATX heading mark (`##`..`######`); -1 when the hashes are text. */
 function headingMarkEnd(text: string, index: number): number {
   const hashEnd = scanRunEnd(text, index, '#')

@@ -42,6 +42,11 @@ describe('botChatPreviewText', () => {
   })
 
   it.each([
+    ['<!-- ~~~ts note -->\n| H | V |\n| --- | --- |\n| x | y |', 'H V x y'],
+    [
+      '[Docs](https://example.com "foo ~~~ts note")\n| H | V |\n| --- | --- |\n| x | y |',
+      'Docs H V x y'
+    ],
     ['| Check | Status |\n|---|---|\n| Build | Passed |', 'Check Status Build Passed'],
     [
       '| **Check** | [Logs](https://example.com) |\n|---|---|\n| `lint` | Passed |\n\nAll good.',
