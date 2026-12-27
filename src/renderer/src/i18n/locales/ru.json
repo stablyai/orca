@@ -29625,7 +29625,6 @@
       "adcTitle": "Учётные данные gcloud",
       "environment": "Окружение",
       "googleLogin": "Вход Google",
-      "expired": "Истёк",
       "expiredUnused": "Истёк {{date}} · не сохранён",
       "expiredOn": "Истёк {{date}}",
       "signInAgain": "Войти снова",

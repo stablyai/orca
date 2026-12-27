@@ -28656,7 +28656,6 @@
       "adcTitle": "gcloud credentials",
       "environment": "Environment",
       "googleLogin": "Google login",
-      "expired": "Expired",
       "expiredUnused": "Expired {{date}} · not saved",
       "expiredOn": "Expired {{date}}",
       "signInAgain": "Sign in again",

@@ -28847,7 +28847,6 @@
       "adcTitle": "Identifiants gcloud",
       "environment": "Environnement",
       "googleLogin": "Connexion Google",
-      "expired": "Expirée",
       "expiredUnused": "Expirée le {{date}} · non enregistrée",
       "expiredOn": "Expirée le {{date}}",
       "signInAgain": "Se reconnecter",

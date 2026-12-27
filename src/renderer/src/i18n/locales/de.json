@@ -28577,7 +28577,6 @@
       "adcTitle": "gcloud-Anmeldedaten",
       "environment": "Umgebung",
       "googleLogin": "Google-Anmeldung",
-      "expired": "Abgelaufen",
       "expiredUnused": "Abgelaufen am {{date}} · nicht gespeichert",
       "expiredOn": "Abgelaufen am {{date}}",
       "signInAgain": "Erneut anmelden",

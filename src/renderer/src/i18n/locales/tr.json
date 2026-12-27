@@ -28573,7 +28573,6 @@
       "adcTitle": "gcloud kimlik bilgileri",
       "environment": "Ortam",
       "googleLogin": "Google oturumu",
-      "expired": "Süresi doldu",
       "expiredUnused": "{{date}} tarihinde süresi doldu · kaydedilmedi",
       "expiredOn": "{{date}} tarihinde süresi doldu",
       "signInAgain": "Yeniden oturum aç",

@@ -83,9 +83,6 @@ export function agyCurrentLabel(
   if (state.agyAdcAuth) {
     return t('accounts.antigravity.adcTitle', 'gcloud credentials')
   }
-  if (!view.launchesUse && view.currentExpiredAt !== undefined) {
-    return t('accounts.antigravity.expired', 'Expired')
-  }
   return view.launchAccount
     ? getOptionalEmailAccountPrimaryLabel(
         view.launchAccount,

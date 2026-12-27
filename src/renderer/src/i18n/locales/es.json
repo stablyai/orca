@@ -27882,7 +27882,6 @@
       "adcTitle": "Credenciales de gcloud",
       "environment": "Entorno",
       "googleLogin": "Inicio de sesión de Google",
-      "expired": "Caducado",
       "expiredUnused": "Caducó el {{date}} · no guardado",
       "expiredOn": "Caducó el {{date}}",
       "signInAgain": "Volver a iniciar sesión",

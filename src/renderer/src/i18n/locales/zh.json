@@ -28327,7 +28327,6 @@
       "adcTitle": "gcloud 凭据",
       "environment": "环境变量",
       "googleLogin": "Google 登录",
-      "expired": "已过期",
       "expiredUnused": "已于 {{date}} 过期 · 未保存",
       "expiredOn": "已于 {{date}} 过期",
       "signInAgain": "重新登录",

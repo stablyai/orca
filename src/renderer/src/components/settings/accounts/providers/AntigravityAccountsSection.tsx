@@ -2,7 +2,7 @@ import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import {
   callAntigravityAccounts,
@@ -40,7 +40,9 @@ import {
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
+import { SignInAgainButton } from '../account-problem'
 import { AccountRowActionButton } from '../provider-account-list'
+import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
 import { agyAccountSearchText, agyAccountView, agyCurrentLabel } from './antigravity-account-view'
 import {
@@ -76,6 +78,7 @@ export function AntigravityAccountsSection({
   ownerPlatform?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const name = t('accounts.antigravity.title', 'Antigravity')
   const { query, match } = useAccountFilter(name)
   const [actionError, setActionError] = useState<AntigravityAccountError | null>(null)
@@ -309,6 +312,22 @@ export function AntigravityAccountsSection({
             chatAuth.retry()
           }}
         />
+      }
+      signInAgain={
+        expired && launch && signInControls && !state?.agyAdcAuth ? (
+          <SignInAgainButton
+            identity={joinAccountDetails([name, current])}
+            problem={{
+              lines: [
+                t('accounts.antigravity.expiredOn', 'Expired {{date}}', {
+                  date: new Date(view.currentExpiredAt ?? 0).toLocaleDateString(locale)
+                })
+              ]
+            }}
+            disabled={busy || signIn.signInDisabled}
+            onSignIn={signIn.addAccount}
+          />
+        ) : null
       }
       signIn={google && <AntigravityAccountSignIn signIn={signIn} busy={busy} />}
       finishingSignIn={finishingSignIn}
