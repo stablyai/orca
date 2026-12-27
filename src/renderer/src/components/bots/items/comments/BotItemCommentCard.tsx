@@ -5,7 +5,7 @@
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -37,6 +37,8 @@ import {
   botItemQuestionShape
 } from '../../../../../../shared/bots/items/bot-item-ask'
 import { botItemPlainWords } from '#shared/bots/items/bot-item-answer-mentions'
+import { splitAgentReferenceNotes } from '#shared/orchestration/mailbox/orchestration-agent-reference'
+import { plainNativeChatAgentMentions } from '../../../native-chat/markdown/native-chat-agent-mentions'
 import { botItemAnswerWords } from '../../../../../../shared/bots/items/bot-item-answer-lines'
 import { BotItemQuestionLines } from '../questions/BotItemQuestionLines'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
@@ -146,6 +148,11 @@ export function BotItemCommentCard({
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
+  // The owner's mentions show as the box's chips; their routing notes are for the agent.
+  const ownerSent = useMemo(
+    () => (event.actor.kind === 'owner' ? splitAgentReferenceNotes(words) : null),
+    [event.actor.kind, words]
+  )
   const viewerAccountId = useAppStoreKey(
     'orcaProfileAuthStatus',
     (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
@@ -240,11 +247,14 @@ export function BotItemCommentCard({
       ) : null}
       <div ref={body} className={folded ? 'hidden' : undefined}>
         {words.trim() ? (
-          total === 0 && !waiting && !latest ? (
+          total === 0 && !waiting && !latest && !ownerSent ? (
             <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
           ) : (
             <BotItemMarkdown
-              text={words}
+              text={
+                ownerSent ? plainNativeChatAgentMentions(ownerSent.body, ownerSent.mentions) : words
+              }
+              agentMentions={ownerSent?.mentions}
               // On the card's edge: list markers stay inside it. Margin, not padding: long ordered
               // lists widen their own start padding.
               className={

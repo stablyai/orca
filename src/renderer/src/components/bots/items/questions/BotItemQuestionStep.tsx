@@ -25,6 +25,8 @@ import {
 } from '../../../../../../shared/bots/items/bot-item-held-answers'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { botItemOtherSeed } from './bot-item-other-drafts'
+import type { SentAgentMention } from '#shared/orchestration/mailbox/orchestration-agent-reference'
+import { plainNativeChatAgentMentions } from '../../../native-chat/markdown/native-chat-agent-mentions'
 import { BotItemMarkdown } from '../BotItemMarkdown'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
@@ -41,11 +43,14 @@ export function BotItemAnswerLine({
   question,
   words,
   markdown,
+  mentions,
   onClick
 }: {
   question: string
   words: string
   markdown?: boolean
+  /** The chats and terminals `words` mentions, drawn as chat's chips. */
+  mentions?: readonly SentAgentMention[]
   onClick?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -71,7 +76,11 @@ export function BotItemAnswerLine({
     <div className={line}>
       {lead}
       {markdown ? (
-        <BotItemMarkdown text={words} className={ANSWER_MARKDOWN} />
+        <BotItemMarkdown
+          text={mentions ? plainNativeChatAgentMentions(words, mentions) : words}
+          agentMentions={mentions}
+          className={ANSWER_MARKDOWN}
+        />
       ) : (
         <span className={cn(answerClass, 'whitespace-pre-line')}>{words}</span>
       )}

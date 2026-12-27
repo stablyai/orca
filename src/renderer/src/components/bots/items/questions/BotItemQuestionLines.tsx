@@ -102,7 +102,7 @@ export function BotItemQuestionLines({
       steps?.lines.includes(index) || (several && byOrder?.[index]) ? null : answers[index]
     if (answer) {
       const read = botItemAnswer(shape, index, answer.data)
-      return read && { words: read.words, markdown: !read.picked }
+      return read && { words: read.words, markdown: !read.picked, mentions: read.mentions }
     }
     const words = sent?.[index]
     return words ? { words: botItemPlainWords(words), markdown: false } : null
@@ -186,6 +186,7 @@ export function BotItemQuestionLines({
                 question={decision.question}
                 words={words}
                 markdown={lines[index]?.markdown}
+                mentions={lines[index]?.mentions}
               />
             )
           }
