@@ -98,8 +98,14 @@ export function useNativeChatNavigation({
   const { issue, cancelRailJump, nextRequestId } = request
   const { sessionId, returnToLive, readPhase } = session
   const requestRailJump = useCallback(
-    (item: Pick<NativeChatRailItem, 'id'>) => {
-      issue({ kind: 'rail', messageId: item.id, requestId: nextRequestId(), highlight: true })
+    (item: Pick<NativeChatRailItem, 'id'> & { askIndex?: number }) => {
+      issue({
+        kind: 'rail',
+        messageId: item.id,
+        askIndex: item.askIndex,
+        requestId: nextRequestId(),
+        highlight: true
+      })
     },
     [issue, nextRequestId]
   )
@@ -189,7 +195,7 @@ export function useNativeChatNavigation({
   }, [abortHistoryJump, cancelRailJump])
   // Abort paging navigation before any new jump so late history cannot pull the reader back.
   const selectRailItem = useCallback(
-    (item: Pick<NativeChatRailItem, 'id' | 'slotIndex'>) => {
+    (item: Pick<NativeChatRailItem, 'id' | 'slotIndex'> & { askIndex?: number }) => {
       beginNavigation()
       readerLeavesEnd()
       if (item.slotIndex === null) {

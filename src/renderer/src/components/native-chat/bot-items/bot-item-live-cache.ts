@@ -107,6 +107,7 @@ function sameForRows(shown: BotItem | null, read: BotItem): boolean {
     shown !== null &&
     shown.lastEventId === read.lastEventId &&
     shown.status === read.status &&
+    shown.snoozedUntil === read.snoozedUntil &&
     shown.waitingAsk === read.waitingAsk
   )
 }

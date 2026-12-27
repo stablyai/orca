@@ -25609,7 +25609,9 @@
       },
       "needsYou": {
         "tag": "Needs you",
-        "answered": "Answered"
+        "answered": "Answered",
+        "waiting_one": "{{count}} needs you",
+        "waiting_other": "{{count}} need you"
       },
       "botFold": {
         "count": "{{count}} updates",

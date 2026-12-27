@@ -2836,6 +2836,10 @@
         "summaryRemoved_one": "{{count}} removed",
         "summaryRemoved_other": "{{count}} removed"
       },
+      "needsYou": {
+        "waiting_one": "{{count}} needs you",
+        "waiting_other": "{{count}} need you"
+      },
       "notes": {
         "removed_one": "{{count}} removed",
         "removed_other": "{{count}} removed",
