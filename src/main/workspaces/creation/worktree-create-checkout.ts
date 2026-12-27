@@ -41,6 +41,7 @@ export type LocalWorktreeCheckoutArgs = {
   branchName: string
   branchIntent: CreateWorktreeArgs['branchIntent']
   checkoutExistingBranch: boolean
+  requireLocalBranch?: boolean
   baseBranch: string
   remoteTrackingBase: RemoteTrackingBase | null
   verifiedBase: VerifiedWorktreeBase | undefined
@@ -125,6 +126,18 @@ async function runWorktreeAdd(args: LocalWorktreeCheckoutArgs): Promise<AddWorkt
     sparseDirectories,
     timing
   } = args
+  if (args.requireLocalBranch) {
+    if (!checkoutExistingBranch || sparseDirectories.length) {
+      throw new Error(
+        `Cannot open the existing local branch "${branchName}" in "${repo.displayName}".`
+      )
+    }
+    return addWorktree(repo.path, worktreePath, branchName, undefined, false, false, {
+      ...args.gitOptions,
+      pathProvenAbsent: true,
+      checkoutExistingBranch: 'local-only'
+    })
+  }
   const refreshLocalBaseRef = args.settings.refreshLocalBaseRefOnWorktreeCreate
   const suggestLocalBaseRefUpdate =
     !refreshLocalBaseRef &&

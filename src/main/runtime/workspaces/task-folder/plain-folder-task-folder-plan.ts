@@ -36,6 +36,7 @@ import {
   type ProjectMultiMemberWorktreePlan,
   type ResolvedWorktreeMember
 } from './project-worktree-companion-members'
+import { planExistingMemberBranches } from './task-folder-existing-branches'
 import { assertTaskFolderInitialCommits } from './task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from './task-folder-wsl-member-placement'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
@@ -206,6 +207,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
   selectedGitMemberIds?: string[]
+  memberBranches?: Record<string, string>
   fallbackId: string
 }): Promise<{
   taskFolderId: string
@@ -213,19 +215,26 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
 } | null> {
-  if (getRepoExecutionHostId(args.repo) !== LOCAL_EXECUTION_HOST_ID) {
-    return null
-  }
-  const plan = resolveProjectPrimaryMembersForWorktree(args.store, args.repo, args)
+  const plan =
+    getRepoExecutionHostId(args.repo) === LOCAL_EXECUTION_HOST_ID
+      ? resolveProjectPrimaryMembersForWorktree(args.store, args.repo, args)
+      : null
   if (!plan) {
+    if (args.memberBranches) {
+      throw new Error('Existing member branches require a local Multi-Repo Project.')
+    }
     return null
   }
   assertTaskFolderGitMembersShareRootFilesystem(plan, () =>
     computeWorkspaceRoot(args.repo.path, getWorktreePathSettings(args.repo, args.settings))
   )
-  await assertTaskFolderInitialCommits(plan, args)
+  await (args.memberBranches
+    ? planExistingMemberBranches(plan, args.memberBranches)
+    : assertTaskFolderInitialCommits(plan, args))
   const gitUsername =
-    !args.branchNameOverride && args.settings.branchPrefix === 'git-username'
+    !args.memberBranches &&
+    !args.branchNameOverride &&
+    args.settings.branchPrefix === 'git-username'
       ? await resolveMemberGitUsername(args.store, plan)
       : ''
   const { taskRootPath, branchName, memberBranchNames } = await resolvePlainFolderTaskRootPath({
@@ -234,7 +243,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     requestedName: args.requestedName,
     branchNameOverride: args.branchNameOverride,
     gitUsername,
-    companions: plan.companions,
+    companions: args.memberBranches ? [] : plan.companions,
     baseBranch: args.baseBranch,
     memberBaseBranches: args.memberBaseBranches,
     fallbackId: args.fallbackId

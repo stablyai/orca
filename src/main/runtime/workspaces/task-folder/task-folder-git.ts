@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { errorMessage } from '#shared/errors/error-message'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { resolveHeadUpstreamSource } from '../../repositories/head-upstream-source'
@@ -240,9 +241,21 @@ export async function addTaskFolderGitMember(
   args: MemberBase & {
     branchName: string
     checkoutPath: string
+    reuseBranch?: boolean
   }
 ): Promise<string | undefined> {
   const branch = assertSafeGitArg(args.branchName, 'branch')
+  if (args.reuseBranch) {
+    try {
+      await addMemberWorktreeOrUndo({ ...args, branch, startPoint: undefined })
+    } catch (error) {
+      throw new Error(
+        `Cannot open branch "${branch}" in "${args.memberDisplayName}": ${errorMessage(error)}`,
+        { cause: error }
+      )
+    }
+    return undefined
+  }
   if (await taskFolderBranchExists(args.repoPath, branch)) {
     throw new Error(
       `Branch "${branch}" already exists in "${args.memberDisplayName}". Choose a different branch name.`

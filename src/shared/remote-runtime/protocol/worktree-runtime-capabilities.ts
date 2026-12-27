@@ -136,6 +136,9 @@ export const PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY =
 // Older hosts discard selectedGitMemberIds and create worktrees in every repository.
 export const WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY =
   'worktree.create.member-selection.v1' as const
+// Older hosts ignore memberBranches and can create new branches for a resumed workspace.
+export const WORKTREE_CREATE_MEMBER_BRANCHES_RUNTIME_CAPABILITY =
+  'worktree.create.member-branches.v1' as const
 // Hosts that honor branchIntent 'create-exact': the unsuffixed new branch, or a coded refusal.
 export const WORKTREE_CREATE_EXACT_NAME_RUNTIME_CAPABILITY =
   'worktree.create.exact-name.v1' as const
@@ -180,5 +183,6 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_EXACT_NAME_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_MEMBER_BRANCHES_RUNTIME_CAPABILITY,
   ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? [] : [WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY])
 ] as const

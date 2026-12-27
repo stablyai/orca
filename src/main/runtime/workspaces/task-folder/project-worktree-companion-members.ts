@@ -34,6 +34,7 @@ export type ResolvedWorktreeMember = {
   defaultRemote?: string
   defaultBaseBranch?: string
   segment: string
+  existingBranch?: string
 }
 
 export type ProjectMultiMemberWorktreePlan = {
@@ -205,7 +206,9 @@ export async function materializeCompanionMembersForWorktree(args: {
         continue
       }
 
+      const memberBranch = companion.existingBranch ?? branchName
       const baseRef = await addTaskFolderGitMember({
+        reuseBranch: !!companion.existingBranch,
         repoPath: companion.sourcePath,
         memberDisplayName: companion.displayName,
         memberOverrideBase: memberBaseBranches?.[companion.memberId],
@@ -214,13 +217,13 @@ export async function materializeCompanionMembersForWorktree(args: {
         refreshRemoteBase: args.refreshRemoteBase,
         onWarning: (warning) => warnings.push(warning),
         checkoutPath,
-        branchName
+        branchName: memberBranch
       })
       rollbacks.push({
         kind: 'git',
         sourcePath: companion.sourcePath,
         checkoutPath,
-        createdBranch: branchName
+        createdBranch: companion.existingBranch ? undefined : memberBranch
       })
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
@@ -246,11 +249,11 @@ export async function materializeCompanionMembersForWorktree(args: {
         checkoutPath,
         relativePath: companion.segment,
         ...(companion.repoId ? { repoId: companion.repoId } : {}),
-        branch: branchName,
+        branch: memberBranch,
         ...(baseRef ? { baseRef } : {}),
         ...(gitdirPath ? { gitdirPath } : {}),
         ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
-        branchCreatedByOrca: true
+        branchCreatedByOrca: !companion.existingBranch
       })
     }
 

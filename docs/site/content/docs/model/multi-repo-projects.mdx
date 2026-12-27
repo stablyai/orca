@@ -39,6 +39,16 @@ In the CLI, repeat `--member` to choose repositories for one workspace. For exam
 
 Choose a member by name, path, or ID. If a selector matches several members, use `--member id:<member-id>`. The execution host must support member selection and manage the project locally.
 
+To open branches you already have locally, pass `--member-branch` once for each selected repository. For example, to resume work on two branches in the same workspace, run
+
+```sh
+orca worktree create --project example-app --name resume-search \
+  --member api --member web \
+  --member-branch api=feature/search --member-branch web=ui/results
+```
+
+Use the same names, paths or IDs as for `--member`. The assignments do not change which repositories are included. Omit `--branch` and `--base-branch`. Orca leaves the original checkouts alone. If a branch is missing locally or already in use, the error names the repository and branch.
+
 The member remote determines where to look for the base. Git push settings determine where to publish. Check each repository’s push configuration if you use forks.
 
 ## Source Control in task folders

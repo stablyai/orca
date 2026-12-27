@@ -11,7 +11,7 @@ import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getPresentNonBlankRepeatedStringFlag, getPresentStringFlag } from '../arguments/flags'
 import { getFolderWorkspaceMissingRepoError } from '../workspace-selection/caller-folder-workspace'
-import { resolveSelectedProjectGitMemberIds } from './worktree-project-members'
+import { resolveProjectGitMembers, type ProjectGitMembers } from './worktree-project-members'
 
 export type ProjectCreateTarget = {
   repoSelector: string
@@ -38,12 +38,21 @@ export function assertWorkspaceTargetFlagsCompatible(flags: Map<string, string |
       '--host requires --project unless --project-host-setup is provided.'
     )
   }
-  if (flags.has('member')) {
-    getPresentNonBlankRepeatedStringFlag(flags, 'member')
+  if (flags.has('member-branch') && (flags.has('branch') || flags.has('base-branch'))) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Use --member-branch without --branch or --base-branch.'
+    )
+  }
+  for (const flag of ['member', 'member-branch']) {
+    if (!flags.has(flag)) {
+      continue
+    }
+    getPresentNonBlankRepeatedStringFlag(flags, flag)
     if (!flags.has('project') && !flags.has('project-host-setup')) {
       throw new RuntimeClientError(
         'invalid_argument',
-        '--member requires --project or --project-host-setup.'
+        `--${flag} requires --project or --project-host-setup.`
       )
     }
   }
@@ -179,18 +188,13 @@ export async function getCreateRepoTarget(
   cwdParentWorktree: { worktreeId: string } | undefined,
   client: RuntimeClient,
   resolvedParentWorkspace?: string
-): Promise<CliRepoTarget & { selectedGitMemberIds?: string[] }> {
+): Promise<CliRepoTarget & ProjectGitMembers> {
   const projectTarget = await resolveProjectCreateTarget(flags, client)
   if (projectTarget) {
-    const selectedGitMemberIds = await resolveSelectedProjectGitMemberIds(
-      flags,
-      client,
-      projectTarget.setup
-    )
     return {
       repo: projectTarget.repoSelector,
       repoHostId: projectTarget.repoHostId,
-      ...(selectedGitMemberIds ? { selectedGitMemberIds } : {})
+      ...(await resolveProjectGitMembers(flags, client, projectTarget.setup))
     }
   }
   const explicitRepo = getPresentStringFlag(flags, 'repo')

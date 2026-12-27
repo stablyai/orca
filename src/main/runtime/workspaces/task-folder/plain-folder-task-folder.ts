@@ -155,8 +155,10 @@ export async function materializePlainFolderTaskFolder(args: {
         continue
       }
 
-      const memberBranchName = args.memberBranchNames?.get(companion.memberId) ?? branchName
+      const memberBranchName =
+        companion.existingBranch ?? args.memberBranchNames?.get(companion.memberId) ?? branchName
       const baseRef = await addTaskFolderGitMember({
+        reuseBranch: !!companion.existingBranch,
         repoPath: companion.sourcePath,
         memberDisplayName: companion.displayName,
         memberOverrideBase: memberBaseBranches?.[companion.memberId],
@@ -172,7 +174,7 @@ export async function materializePlainFolderTaskFolder(args: {
         kind: 'git',
         sourcePath: companion.sourcePath,
         checkoutPath,
-        createdBranch: memberBranchName
+        createdBranch: companion.existingBranch ? undefined : memberBranchName
       })
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
@@ -196,7 +198,7 @@ export async function materializePlainFolderTaskFolder(args: {
         ...(baseRef ? { baseRef } : {}),
         ...(gitdirPath ? { gitdirPath } : {}),
         ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
-        branchCreatedByOrca: true
+        branchCreatedByOrca: !companion.existingBranch
       })
     }
 

@@ -37,6 +37,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   navigation?: RuntimeNavigationTarget
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
+  memberBranches?: Record<string, string>
   selectedGitMemberIds?: string[]
   compareBaseRef?: string
   branchNameOverride?: string

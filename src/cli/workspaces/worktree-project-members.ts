@@ -83,13 +83,14 @@ function resolveSingleMemberSelector(
   project: Project,
   setup: ProjectHostSetup,
   members: readonly ProjectMember[],
-  gitMembers: readonly ProjectMember[]
+  gitMembers: readonly ProjectMember[],
+  flag: '--member' | '--member-branch' = '--member'
 ): string {
   const selector = stripWrappingQuotes(rawSelector.trim()).trim()
   const explicitId = selector.startsWith('id:')
   const key = explicitId ? selector.slice(3).trim() : selector
   if (!key) {
-    throw new RuntimeClientError('invalid_argument', 'Missing value for --member')
+    throw new RuntimeClientError('invalid_argument', `Missing value for ${flag}`)
   }
 
   // An explicit member ID is the escape hatch when another repository has the same name.
@@ -105,12 +106,15 @@ function resolveSingleMemberSelector(
   if (matches.length > 1) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `Ambiguous --member "${selector}" in project "${project.displayName}". Use an explicit member ID.`,
+      `Ambiguous ${flag} "${selector}" in project "${project.displayName}". Use an explicit member ID.`,
       {
         knownMembers: matches.map((member) => summarizeMember(member, setup.path)),
         nextSteps: matches
           .filter((member) => member.kind === 'git')
-          .map((member) => `Use --member id:${member.id} for ${member.displayName}.`)
+          .map(
+            (member) =>
+              `Use ${flag} id:${member.id}${flag === '--member' ? '' : '=<branch>'} for ${member.displayName}.`
+          )
       }
     )
   }
@@ -118,14 +122,14 @@ function resolveSingleMemberSelector(
   if (!match) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `Unknown --member "${selector}" in project "${project.displayName}". Available Git repositories: ${gitMembers.map((member) => formatMemberHint(member, setup.path)).join(', ')}.`,
+      `Unknown ${flag} "${selector}" in project "${project.displayName}". Available Git repositories: ${gitMembers.map((member) => formatMemberHint(member, setup.path)).join(', ')}.`,
       { knownMembers: gitMembers.map((member) => summarizeMember(member, setup.path)) }
     )
   }
   if (match.kind !== 'git') {
     throw new RuntimeClientError(
       'invalid_argument',
-      `Member "${match.displayName}" is a shared folder. --member only selects Git repositories.`
+      `Member "${match.displayName}" is a shared folder. ${flag} only applies to Git repositories.`
     )
   }
   return match.id
@@ -145,20 +149,27 @@ async function listProjectsForMemberSelection(client: RuntimeClient): Promise<Pr
   }
 }
 
-export async function resolveSelectedProjectGitMemberIds(
+export type ProjectGitMembers = {
+  selectedGitMemberIds?: string[]
+  memberBranches?: Record<string, string>
+  setupBranch?: string
+}
+
+export async function resolveProjectGitMembers(
   flags: Map<string, string | boolean>,
   client: RuntimeClient,
   setup: ProjectHostSetup
-): Promise<string[] | undefined> {
+): Promise<ProjectGitMembers> {
   const selectors = getPresentNonBlankRepeatedStringFlag(flags, 'member')
-  if (selectors.length === 0) {
-    return undefined
+  const branches = getPresentNonBlankRepeatedStringFlag(flags, 'member-branch')
+  if (!selectors.length && !branches.length) {
+    return {}
   }
   const resolvedHostId = setupHostId(setup)
   if (resolvedHostId !== LOCAL_EXECUTION_HOST_ID) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `--member is only supported for local Multi-Repo Project setups (resolved host: ${resolvedHostId}).`
+      `${branches.length ? '--member-branch' : '--member'} is only supported for local Multi-Repo Project setups (resolved host: ${resolvedHostId}).`
     )
   }
   const projects = await listProjectsForMemberSelection(client)
@@ -173,7 +184,7 @@ export async function resolveSelectedProjectGitMemberIds(
     ? (await client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list'))
         .result.repos
     : []
-  return selectProjectGitMemberIds(selectors, project, setup, repos)
+  return selectProjectGitMembers(selectors, branches, project, setup, repos)
 }
 
 type MemberRepo = Pick<
@@ -181,12 +192,13 @@ type MemberRepo = Pick<
   'id' | 'path' | 'executionHostId' | 'connectionId'
 >
 
-export function selectProjectGitMemberIds(
+function selectProjectGitMembers(
   selectors: readonly string[],
+  branches: readonly string[],
   project: Project,
   setup: ProjectHostSetup,
   repos: readonly MemberRepo[]
-): string[] {
+): ProjectGitMembers {
   const paths = new Map(
     repos
       .filter((repo) => getRepoExecutionHostId(repo) === setupHostId(setup))
@@ -217,10 +229,10 @@ export function selectProjectGitMemberIds(
   const orderedGitMembers = anchor
     ? [anchor, ...gitMembers.filter((member) => member !== anchor)]
     : gitMembers
+  const resolve = (selector: string) =>
+    resolveSingleMemberSelector(selector, project, setup, allMembers, orderedGitMembers)
   const selectedIds = new Set(
-    selectors.map((selector) =>
-      resolveSingleMemberSelector(selector, project, setup, allMembers, orderedGitMembers)
-    )
+    selectors.length ? selectors.map(resolve) : orderedGitMembers.map((member) => member.id)
   )
   if (anchor && !selectedIds.has(anchor.id)) {
     throw new RuntimeClientError(
@@ -228,5 +240,56 @@ export function selectProjectGitMemberIds(
       `Repository "${anchor.displayName}" (${anchor.id}) is the required Git root of project "${project.displayName}" and must be included when passing --member.`
     )
   }
-  return orderedGitMembers.filter((member) => selectedIds.has(member.id)).map((member) => member.id)
+  const selection: ProjectGitMembers = {}
+  const selected = orderedGitMembers.filter((member) => selectedIds.has(member.id))
+  if (selectors.length) {
+    selection.selectedGitMemberIds = selected.map((member) => member.id)
+  }
+  if (branches.length) {
+    const assigned = new Map<string, string>()
+    for (const pair of branches) {
+      const separator = pair.indexOf('=')
+      const branch = pair.slice(separator + 1)
+      if (separator < 1 || !branch || branch.startsWith('-') || branch.trim() !== branch) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          'Expected --member-branch <member>=<local-branch>.'
+        )
+      }
+      const selector = pair.slice(0, separator)
+      const id = resolveSingleMemberSelector(
+        selector,
+        project,
+        setup,
+        allMembers,
+        orderedGitMembers,
+        '--member-branch'
+      )
+      if (!selectedIds.has(id)) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          `Repository "${selector}" was not selected with --member.`
+        )
+      }
+      if (assigned.has(id)) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          `More than one --member-branch for "${selector}".`
+        )
+      }
+      assigned.set(id, branch)
+    }
+    const missing = selected.find((member) => !assigned.has(member.id))
+    if (missing) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Missing --member-branch for ${formatMemberHint(missing, setup.path)}.`
+      )
+    }
+    selection.memberBranches = Object.fromEntries(assigned)
+    if (anchor) {
+      selection.setupBranch = assigned.get(anchor.id)
+    }
+  }
+  return selection
 }

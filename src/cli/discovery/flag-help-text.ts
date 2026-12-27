@@ -61,6 +61,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'max-elements': '--max-elements <n>    Show at most n elements of the accessibility tree',
   member:
     '--member <id-or-name>  Git repository member to include in a Multi-Repo Project workspace; repeat for several',
+  'member-branch':
+    '--member-branch <member>=<branch>  Open an existing local branch for this repository',
   mode: '--mode <mode>          Mode such as edit, diff, or both',
   model: '--model <id>          Provider model id for a new agent launch',
   effort: '--effort <level>      Reasoning effort for the selected model',

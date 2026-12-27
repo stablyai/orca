@@ -7,6 +7,7 @@ import {
   resolveProjectPrimaryMembersForWorktree,
   type ProjectMultiMemberWorktreePlan
 } from '../task-folder/project-worktree-companion-members'
+import { planExistingMemberBranches } from '../task-folder/task-folder-existing-branches'
 import { resolveTaskFolderForCheckout } from '../task-folder/task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../task-folder/task-folder-wsl-member-placement'
 import { taskFolderAnchorBases } from '../task-folder/task-folder-remote-base'
@@ -107,22 +108,42 @@ async function createEffectMayRemain(args: {
   return false
 }
 
+async function prepareProjectRootBranch(
+  request: RuntimeManagedWorktreeCreateArgs,
+  plan: ProjectMultiMemberWorktreePlan | null,
+  gitOptions: LocalGitExecOptions
+): Promise<RuntimeManagedWorktreeCreateArgs> {
+  if (!request.memberBranches) {
+    return request
+  }
+  await planExistingMemberBranches(plan, request.memberBranches, gitOptions)
+  const branch = plan?.anchor.existingBranch
+  if (!branch) {
+    throw new Error('Specify an existing branch for the project root.')
+  }
+  return {
+    ...request,
+    branchNameOverride: branch,
+    branchIntent: 'open-existing-v2',
+    baseBranch: `refs/heads/${branch}`
+  }
+}
+
 async function performRuntimeLocalWorktreeCreate<T>(
   args: RuntimeLocalWorktreeCreateArgs<T>,
   pathClaim: WorktreeCreatePathClaim
 ) {
-  const { request, repo, store } = args
+  const { repo, store, request: input } = args
   const hostSettings = store.getSettings()
   // Carry layout choice through name retirement and metadata, not just path creation.
   const settings = {
     ...hostSettings,
-    nestWorkspaces: request.nestWorkspaces ?? hostSettings.nestWorkspaces,
+    nestWorkspaces: input.nestWorkspaces ?? hostSettings.nestWorkspaces,
     // Paired desktops own this toggle in their profiles, not the host's.
     refreshLocalBaseRefOnWorktreeCreate:
-      request.refreshLocalBaseRefOnWorktreeCreate ??
-      hostSettings.refreshLocalBaseRefOnWorktreeCreate,
+      input.refreshLocalBaseRefOnWorktreeCreate ?? hostSettings.refreshLocalBaseRefOnWorktreeCreate,
     localBaseRefSuggestionDismissed:
-      request.localBaseRefSuggestionDismissed ?? hostSettings.localBaseRefSuggestionDismissed
+      input.localBaseRefSuggestionDismissed ?? hostSettings.localBaseRefSuggestionDismissed
   }
   const mirrorDistro = getWorktreeCreationMirrorDistro(store, repo)
   const pathSettings = getWorktreePathSettings(repo, settings, mirrorDistro)
@@ -132,7 +153,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
   // Resolve ask setup before Git work; checking after add formerly orphaned refused worktrees.
   if ((await getEffectiveHooksAsync(repo))?.scripts.setup) {
     try {
-      shouldRunSetupForCreate(repo, resolveRuntimeSetupDecision(request))
+      shouldRunSetupForCreate(repo, resolveRuntimeSetupDecision(input))
     } catch (error) {
       if (
         error instanceof Error &&
@@ -143,17 +164,18 @@ async function performRuntimeLocalWorktreeCreate<T>(
       throw error
     }
   }
-  // Overlap independent username/base reads to remove one serial Git/config round trip.
-  const usernamePromise =
-    !request.branchNameOverride && settings.branchPrefix === 'git-username'
-      ? resolveLocalGitUsername(repo, store)
-      : Promise.resolve('')
-  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
+  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, input)
   assertTaskFolderGitMembersShareRootFilesystem(
     anchorMemberPlan,
     () => computeWorkspaceRoot(repo.path, pathSettings),
     gitExecOptions.wslDistro
   )
+  const request = await prepareProjectRootBranch(input, anchorMemberPlan, worktreeGitOptions)
+  // Overlap independent username/base reads to remove one serial Git/config round trip.
+  const usernamePromise =
+    !request.branchNameOverride && settings.branchPrefix === 'git-username'
+      ? resolveLocalGitUsername(repo, store)
+      : Promise.resolve('')
   const chosenBasePromise = taskFolderAnchorBases(
     repo.path,
     anchorMemberPlan?.anchor,
@@ -240,7 +262,11 @@ async function performRuntimeLocalWorktreeCreate<T>(
     pathClaim.release()
     candidate = await resolveCandidate()
   }
-  const multiMemberPlan = await resolveTaskFolderForCheckout(store, repo, request)
+  const multiMemberPlan = request.memberBranches
+    ? anchorMemberPlan?.companions.length
+      ? anchorMemberPlan
+      : null
+    : await resolveTaskFolderForCheckout(store, repo, request)
   const taskFolderRootPath = multiMemberPlan ? candidate.worktreePath : undefined
   const effectiveWorktreePath =
     multiMemberPlan && taskFolderRootPath
@@ -256,6 +282,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
   try {
     const git = await createRuntimeLocalGitWorktree({
       request,
+      taskFolderRootPath,
       repo,
       store,
       settings,
@@ -330,7 +357,8 @@ async function performRuntimeLocalWorktreeCreate<T>(
         branchName: candidate.branchName,
         checkoutExistingBranch: candidate.checkoutExistingBranch,
         gitOptions: worktreeGitOptions,
-        companions: checkoutAdded ? multiMemberPlan?.companions : undefined
+        companions:
+          checkoutAdded && !request.memberBranches ? multiMemberPlan?.companions : undefined
       }))
     ) {
       request.onUnregisteredBranchLeft()

@@ -1,3 +1,4 @@
+import { mkdir, rmdir } from 'node:fs/promises'
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import { normalizeSparseDirectories } from '../../../workspaces/creation/sparse-checkout-directories'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -131,13 +132,22 @@ export async function createRuntimeLocalGitWorktree(
     | 'timing'
   > & {
     request: RuntimeManagedWorktreeCreateArgs
+    taskFolderRootPath?: string
     store: RuntimeStore
     base: RuntimeLocalWorktreeCreateBase
     effectiveSanitizedName?: string
     baseRefRefresh: RuntimeLocalBaseRefRefresh
   }
 ): Promise<LocalWorktreeCheckout & { sparseDirectories: string[]; staleBase?: StaleWorktreeBase }> {
-  const { request, base, effectiveSanitizedName, baseRefRefresh, store, ...checkout } = args
+  const {
+    request,
+    taskFolderRootPath,
+    base,
+    effectiveSanitizedName,
+    baseRefRefresh,
+    store,
+    ...checkout
+  } = args
   const staleBase = await baseRefRefresh.finish(args.checkoutExistingBranch, {
     skipRequiredBaseSettlement:
       request.branchIntent === 'open-existing-v2' && args.checkoutExistingBranch
@@ -148,10 +158,11 @@ export async function createRuntimeLocalGitWorktree(
   if (request.sparseCheckout && sparseDirectories.length === 0) {
     throw new Error('Sparse checkout requires at least one repo-relative directory.')
   }
-  const added = await addLocalWorktreeCheckout({
+  const checkoutArgs: LocalWorktreeCheckoutArgs = {
     ...checkout,
     store,
     branchIntent: request.branchIntent,
+    requireLocalBranch: request.memberBranches !== undefined,
     baseBranch: base.baseBranch,
     remoteTrackingBase: base.remoteTrackingBase,
     verifiedBase: base.verifiedBase,
@@ -166,6 +177,26 @@ export async function createRuntimeLocalGitWorktree(
     onCheckoutProgress: undefined,
     allowPreparedCheckout: true,
     pathExists: runtimePathExists
-  })
+  }
+  const added = await addProjectCheckout(checkoutArgs, taskFolderRootPath)
   return { ...added, sparseDirectories, ...(staleBase ? { staleBase } : {}) }
+}
+
+async function addProjectCheckout(
+  checkout: LocalWorktreeCheckoutArgs,
+  taskRoot?: string
+): Promise<LocalWorktreeCheckout> {
+  if (!checkout.requireLocalBranch || !taskRoot) {
+    return addLocalWorktreeCheckout(checkout)
+  }
+  if (!(await mkdir(taskRoot, { recursive: true }))) {
+    throw new Error(`Workspace folder already exists at "${taskRoot}".`)
+  }
+  try {
+    return await addLocalWorktreeCheckout(checkout)
+  } catch (error) {
+    // Only release our own empty directory. A hook may have left files behind.
+    await rmdir(taskRoot).catch(() => undefined)
+    throw error
+  }
 }

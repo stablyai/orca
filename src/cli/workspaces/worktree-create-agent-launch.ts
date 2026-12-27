@@ -52,10 +52,11 @@ export async function createWorktreeWithAgent(args: {
   const { client, flags, create, launch, json, rawArgs } = args
   const capabilities = await getAgentLaunchCapabilities(client)
   // Report unsupported selection before launch recovery would mark the outcome unknown.
-  if (create.selectedGitMemberIds !== undefined) {
+  if (create.selectedGitMemberIds !== undefined || create.memberBranches !== undefined) {
     assertMemberSelectionSupported(
       capabilities,
-      launch.operationId ? { operationId: launch.operationId } : undefined
+      launch.operationId ? { operationId: launch.operationId } : undefined,
+      create.memberBranches !== undefined
     )
   }
   if (

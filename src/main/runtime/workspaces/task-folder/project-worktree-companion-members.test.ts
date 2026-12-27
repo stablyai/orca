@@ -180,6 +180,51 @@ describe('materializeCompanionMembersForWorktree', () => {
     await expect(materialize()).resolves.toMatchObject({ members: { length: 3 } })
   }, 30_000)
 
+  // Three real repositories, a committing hook and Git rollback can exceed 5 s on Windows.
+  it('rolls back reused checkouts without deleting either branch or the commit from a failing hook', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
+    tempDirs.push(root)
+    const [web, api, docs] = ['web', 'api', 'docs'].map((name) => path.join(root, name))
+    await initRepo(web, {})
+    await initRepo(api, {})
+    await initRepo(docs, {})
+    git(api, 'branch', 'service')
+    git(docs, 'branch', 'manual')
+    const hooks = path.join(docs, '.git', 'hooks')
+    await fs.mkdir(hooks, { recursive: true })
+    await fs.writeFile(
+      path.join(hooks, 'post-checkout'),
+      '#!/bin/sh\ngit commit -q --allow-empty -m progress\nexit 1\n',
+      { mode: 0o755 }
+    )
+    const task = path.join(root, 'task')
+    const anchor = path.join(task, 'web')
+    git(web, 'worktree', 'add', '-b', 'ui', anchor)
+
+    await expect(
+      materializeCompanionMembersForWorktree({
+        plan: {
+          projectId: 'project',
+          anchor: member('web', web),
+          companions: [
+            { ...member('api', api), existingBranch: 'service' },
+            { ...member('docs', docs), existingBranch: 'manual' }
+          ]
+        },
+        taskRootPath: task,
+        anchorCheckoutPath: anchor,
+        branchName: 'ui'
+      })
+    ).rejects.toThrow()
+
+    expect(await fs.readdir(task)).toEqual(['web'])
+    expect(git(api, 'log', '-1', '--format=%s', 'service')).toBe('init')
+    expect(git(docs, 'log', '-1', '--format=%s', 'manual')).toBe('progress')
+    for (const repo of [api, docs]) {
+      expect(git(repo, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1)
+    }
+  }, 30_000)
+
   // Runs dozens of real Git processes, which take over 5 s on a busy Windows machine.
   it('keeps a branch that another process creates between the check and the add', async () => {
     const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))

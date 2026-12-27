@@ -23,6 +23,7 @@ import {
 import { runWorktreeAddWithMissingRegistrationRecovery } from './worktree-add-missing-registration'
 import { formatWorktreeStartPoint } from './worktree-base-ref-probe'
 import { createWorktreeCheckoutProgressReader } from './worktree-checkout-progress'
+import { addLocalBranchWorktree } from './worktree-add-local-branch'
 import { addWorktreeWithCowTemplate } from './worktree-cow-add'
 import { getReadyCowTemplate } from './worktree-cow-template'
 
@@ -68,6 +69,14 @@ async function performAddWorktree(
 ): Promise<AddWorktreeOutcome> {
   // Wait for background removal ownership to end before reusing its path or branch.
   assertNoPendingWorktreeRemovalConflict(repoPath, { worktreePath, branch })
+  if (options.checkoutExistingBranch === 'local-only') {
+    try {
+      await addLocalBranchWorktree(repoPath, worktreePath, branch, options)
+      return { result: {} }
+    } finally {
+      invalidateWslLinkedWorktreeGitRouting(worktreePath)
+    }
+  }
   let baseContext: WorktreeAddBaseContext | undefined
   let startPoint: string | undefined
   const args = ['worktree', 'add']

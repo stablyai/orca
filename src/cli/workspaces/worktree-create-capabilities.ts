@@ -1,4 +1,7 @@
-import { WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import {
+  WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_MEMBER_BRANCHES_RUNTIME_CAPABILITY
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { RuntimeClientError, type RuntimeCallOptions } from '../runtime/connection/types'
 
 export function readStatusCapabilities(raw: unknown): readonly string[] | null {
@@ -23,7 +26,7 @@ export function memberResolutionError(
   requestId?: string,
   operationId?: string
 ): unknown {
-  if (!flags.has('member') || (!requestId && !operationId)) {
+  if ((!flags.has('member') && !flags.has('member-branch')) || (!requestId && !operationId)) {
     return error
   }
   const cause = error instanceof RuntimeClientError ? error.message : 'Could not resolve --member.'
@@ -43,28 +46,30 @@ export function memberResolutionError(
 
 export function assertMemberSelectionSupported(
   capabilities: readonly string[] | null,
-  retry?: { operationId: string } | { requestId: string }
+  retry?: { operationId: string } | { requestId: string },
+  withBranches = false
 ): void {
-  if (capabilities?.includes(WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY)) {
+  const requires = withBranches
+    ? WORKTREE_CREATE_MEMBER_BRANCHES_RUNTIME_CAPABILITY
+    : WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY
+  if (capabilities?.includes(requires)) {
     return
   }
-  const refusal = {
-    requestSent: false,
-    requires: WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY
-  }
+  const refusal = { requestSent: false, requires }
+  const flag = withBranches ? '--member-branch' : '--member'
   // Refusing this retry says nothing about what happened on the original host.
   if (retry && 'operationId' in retry) {
     throw new RuntimeClientError(
       'agent_session_operation_unknown',
-      'This host cannot replay a launch with --member. Check the original execution host and keep the same --retry-launch ID.',
+      `This host cannot replay a launch with ${flag}. Check the original execution host and keep the same --retry-launch ID.`,
       { ...refusal, ...retry, launchOutcome: 'unknown' }
     )
   }
   throw new RuntimeClientError(
     'incompatible_runtime',
     retry
-      ? 'This host cannot replay a create with --member. The earlier create may have succeeded. Check worktree ps on the original host and keep the same --retry-request ID.'
-      : 'Update Orca on the execution host before using --member. This host cannot confirm repository selection.',
+      ? `This host cannot replay a create with ${flag}. The earlier create may have succeeded. Check worktree ps on the original host and keep the same --retry-request ID.`
+      : `Update Orca on the execution host before using ${flag}. This host cannot confirm ${withBranches ? 'branch reuse' : 'repository selection'}.`,
     {
       ...refusal,
       ...(retry ? { ...retry, worktreeCreateOutcome: 'unknown' } : { effectsApplied: false })
@@ -79,7 +84,7 @@ export function withMemberSelectionCheck(
   options?: RuntimeCallOptions,
   retryRequestId?: string
 ): RuntimeCallOptions | undefined {
-  if (create.selectedGitMemberIds === undefined) {
+  if (create.selectedGitMemberIds === undefined && create.memberBranches === undefined) {
     return options
   }
   const selection = options?.requestSelection
@@ -90,7 +95,8 @@ export function withMemberSelectionCheck(
       paramsForStatus(raw) {
         assertMemberSelectionSupported(
           readStatusCapabilities(raw),
-          retryRequestId ? { requestId: retryRequestId } : undefined
+          retryRequestId ? { requestId: retryRequestId } : undefined,
+          create.memberBranches !== undefined
         )
         return selection ? selection.paramsForStatus(raw) : params
       }

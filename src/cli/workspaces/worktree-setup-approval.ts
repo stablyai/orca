@@ -7,7 +7,8 @@ export async function resolveCliSetupCreateFields(
   client: Pick<RuntimeClient, 'call'>,
   repoTarget: { repo: string; repoHostId?: string },
   flags: Map<string, string | boolean>,
-  baseBranch?: string
+  baseBranch?: string,
+  setupBranch?: string
 ): Promise<{
   runHooks: boolean
   setupDecision?: SetupDecision
@@ -23,7 +24,9 @@ export async function resolveCliSetupCreateFields(
     const response = await client.call<RpcResultByMethod['repo.hooks']>('repo.hooks', {
       repo: repoTarget.repo,
       ...(repoTarget.repoHostId ? { repoHostId: repoTarget.repoHostId } : {}),
-      createSource: { kind: 'base', ...(baseBranch ? { baseBranch } : {}) }
+      createSource: setupBranch
+        ? { kind: 'branch', ref: setupBranch }
+        : { kind: 'base', ...(baseBranch ? { baseBranch } : {}) }
     })
     const contentHash = response.result?.setupTrust?.contentHash
     return contentHash ? { ...base, approvedSetupHash: contentHash } : base

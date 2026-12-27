@@ -25,6 +25,25 @@ import {
   assertLinkedWorkItemSourceContextMatch
 } from './worktree-params'
 
+function existingMemberBranches() {
+  return z
+    .record(
+      z.string().min(1).max(256),
+      z
+        .string()
+        .min(1)
+        .max(256)
+        .refine(
+          (name) => !name.startsWith('-') && name.trim() === name && !name.includes('\0'),
+          'Invalid local branch'
+        )
+    )
+    .refine(
+      (record) => Object.keys(record).length > 0 && Object.keys(record).length <= 128,
+      'Expected 1 to 128 member branches'
+    )
+}
+
 export const WorktreeCreate = lazyZodSchema(() =>
   z
     .object({
@@ -39,6 +58,7 @@ export const WorktreeCreate = lazyZodSchema(() =>
       nameWasGenerated: z.boolean().optional(),
       baseBranch: OptionalString,
       selectedGitMemberIds: z.array(z.string().min(1).max(256)).min(1).max(128).optional(),
+      memberBranches: existingMemberBranches().optional(),
       memberBaseBranches: z
         .record(
           z.string().trim().min(1).max(256),
@@ -189,6 +209,21 @@ export const WorktreeCreate = lazyZodSchema(() =>
     })
     .superRefine((params, ctx) => {
       assertLinkedWorkItemSourceContextMatch(params, ctx)
+      if (
+        params.memberBranches &&
+        (params.branchNameOverride ||
+          params.baseBranch ||
+          params.branchIntent ||
+          params.memberBaseBranches ||
+          params.pushTarget ||
+          params.sparseCheckout)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'Choose existing member branches without a separate branch, base, push target or sparse checkout.'
+        })
+      }
       if (
         (params.parentWorkspace || params.parentWorktree || params.crossStoreParent) &&
         params.noParent === true
