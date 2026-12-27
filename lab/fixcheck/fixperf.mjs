@@ -192,8 +192,9 @@ async function boot(v) {
     processes()
       .find(([p]) => p === daemon)?.[1]
       .split(' ')[0] ?? ''
-  if (!exe.endsWith('/bin/node')) {
-    throw new Error(`${v} daemon is not on Node: ${exe}`)
+  // On macOS the Bun server runs its terminal daemon on Bun too.
+  if (!exe.endsWith('/bin/node') && !(MAC && !A.node && exe.endsWith('/orcad'))) {
+    throw new Error(`${v} daemon is on another runtime: ${exe}`)
   }
   const stat = (p) => {
     if (MAC) {

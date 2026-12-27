@@ -18,6 +18,16 @@ A failed round makes that platform **no answer**. A one-round trial per platform
 Written before any of its measured jobs. Host P is built from #87170 (`fbdbfcb0735`, gathers on macOS), B is main (does not gather). The server is that of main `7ed1b2694ea`.
 
 - **Intel:** the Node server with B and P on `macos-15-intel`, 4 jobs of 15 rounds.
-- **Bun on Apple silicon:** the Bun server with B and P on `macos-15`, 4 jobs of 15 rounds.
+- **Bun on Apple silicon:** the Bun server with B and P on `macos-15`, 4 jobs of 15 rounds. Its terminal daemon runs on Bun too, unlike on Linux.
 
 Rows, numbers, limits and the trial round are as above, with B in the place of A and P in the place of B: "P is worse than B" means gathering hurts there and is reported at once; "P helps" means typing p50 beside a flood is wholly below 0 and no row is worse.
+
+### Order and merge condition for #87170
+
+Added before any measured job of the second part, at the reviewer's request.
+
+1. Intel, as above.
+2. **Apple silicon, Node, a short confirmation:** #87170 is not byte for byte host A, so P is measured against B there too, 4 jobs of 8 rounds, same rows.
+3. Bun on Apple silicon, as above. It does not decide about the merge.
+
+#87170 may be merged as it is when Apple silicon says "P helps" and Intel does not say "P is worse than B". When Intel says "P is worse than B", the condition becomes Apple silicon only. "No answer" or "not shown" on Apple silicon means no merge.
