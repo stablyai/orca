@@ -31,6 +31,7 @@ export type MobileBotCardContext = {
   /** The host's line, for a card the phone can't draw. */
   fallback: string
   fontScale: number
+  onLongPress?: () => void
 }
 
 const MOBILE_BOT_CARDS: NativeChatPhoneBotCardRenderers<
@@ -54,9 +55,7 @@ const MOBILE_BOT_CARDS: NativeChatPhoneBotCardRenderers<
   botRequest: (card, { cardId, timestamp, fontScale }) => (
     <MobileBotRequestCard card={card} cardId={cardId} timestamp={timestamp} fontScale={fontScale} />
   ),
-  sentFiles: (sent, { cardId, fontScale }) => (
-    <MobileBotSentFilesCard sent={sent} cardId={cardId} fontScale={fontScale} />
-  ),
+  sentFiles: (sent, context) => <MobileBotSentFilesCard sent={sent} context={context} />,
   sentSessionRequest: (card, { timestamp, fontScale }) => (
     <MobileSentSessionRequest card={card} timestamp={timestamp} fontScale={fontScale} />
   ),

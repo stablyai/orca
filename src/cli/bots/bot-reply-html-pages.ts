@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { splitSlackHtmlReply } from '../../shared/connectors/slack-html-reply'
@@ -31,7 +31,7 @@ function htmlFileName(document: string, taken: Set<string>): string {
 export async function replyWithHtmlPages<T>(
   text: string,
   stage: (files: LocalFile[]) => Promise<string[]>,
-  post: (staged: string[], rest: string | undefined, files: LocalFile[]) => Promise<T>
+  post: (staged: string[], rest: string | undefined) => Promise<T>
 ): Promise<{ files: number; sent: T } | null> {
   const split = splitSlackHtmlReply(text)
   if (!split) {
@@ -42,25 +42,31 @@ export async function replyWithHtmlPages<T>(
     return null
   }
   try {
-    const files = await writePages(dir, split.documents).catch(() => null)
-    const staged = files && (await stage(files).catch(() => null))
+    const staged = await stagePages(dir, split.documents, stage).catch(() => null)
     return staged
-      ? { files: files.length, sent: await post(staged, split.text || undefined, files) }
+      ? { files: split.documents.length, sent: await post(staged, split.text || undefined) }
       : null
   } finally {
+    // Kept until posted: the host copies the pages into the chat then.
     await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
 }
 
-async function writePages(dir: string, documents: string[]): Promise<LocalFile[]> {
+async function stagePages(
+  dir: string,
+  documents: string[],
+  stage: (files: LocalFile[]) => Promise<string[]>
+): Promise<string[]> {
   const files: LocalFile[] = []
   const taken = new Set<string>()
   for (const document of documents) {
     const name = htmlFileName(document, taken)
-    // Indexed: a case-insensitive disk can fold two distinct page names into one file.
-    const path = join(dir, `${files.length}.html`)
+    // A folder each: a case-insensitive disk can fold two distinct page names into one file.
+    const folder = join(dir, `${files.length}`)
+    await mkdir(folder)
+    const path = join(folder, name)
     await writeFile(path, document)
     files.push({ path, name, size: Buffer.byteLength(document) })
   }
-  return files
+  return stage(files)
 }

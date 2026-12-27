@@ -272,7 +272,6 @@ function MobileNativeChatMessageImpl({
         <TextAttachmentActions
           text={text}
           pastedText={t('chat.textAttachmentPreview.pastedText', 'Pasted text')}
-          fontScale={fontScale}
         />
       </View>
     ) : (

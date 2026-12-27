@@ -219,7 +219,7 @@ export function NativeChatAttachmentButton({
         meta={
           uploadProgress !== undefined
             ? `${t('components.native-chat.composer.uploadingLabel', 'Uploading')} ${uploadProgress}%`
-            : nativeChatFileType(path)
+            : nativeChatFileType(sentName ?? path)
         }
         uploadState={uploadState}
         action={

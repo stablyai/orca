@@ -62,17 +62,6 @@ export const ConnectorReply = lazyZodSchema(() =>
     })
 )
 
-/** Files a reply already sent, for the chat that sent them to show. */
-export const ConnectorNoteSentFiles = lazyZodSchema(() =>
-  z.object({
-    sessionId: z.string().min(1, 'Missing session id'),
-    replyId: z.string().min(1, 'Missing reply id'),
-    text: z.string().optional(),
-    // A reply's HTML pages are files too, and can outnumber its attachments.
-    files: z.array(z.object({ path: z.string().min(1), name: z.string().min(1) })).min(1)
-  })
-)
-
 /** A bot's shared verb in a source, from one of its chats; `source` scopes routing and resolution strictly to one app. */
 export const ConnectorAct = lazyZodSchema(() =>
   z.object({
@@ -80,6 +69,8 @@ export const ConnectorAct = lazyZodSchema(() =>
     source: z.enum(CONNECTOR_SOURCES).optional(),
     verb: z.enum([...CONNECTOR_ACTION_VERBS, 'capabilities', 'places', 'reply']),
     ref: z.string().min(1).max(2048).optional(),
+    // reply, with upload: the file behind the slot, for this host alone.
+    localPath: z.string().min(1).max(4096).optional(),
     args: ConnectorActionArgs.default({})
   })
 )

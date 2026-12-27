@@ -6,44 +6,38 @@ import { isAgentInlineImagePath } from '../../native-chat/input/composer/agent-i
 
 export const BOT_SENT_FILES_FRAME_KIND = 'bot-sent-files.v1'
 
-/** `path` is the chat's own copy; a file too big to keep has only its name. */
+/** `path` is the chat's own copy; a file it couldn't keep has only its name. */
 const SentFilesSchema = lazyZodSchema(() =>
-  z.array(z.object({ name: z.string(), path: z.string().optional() })).min(1)
+  z.array(z.object({ name: z.string(), path: z.string().optional() }))
 )
 type SentFiles = z.infer<typeof SentFilesSchema>
-export type BotSentFiles = { words?: string; files: SentFiles }
+export type BotSentFiles = { words: string; files: SentFiles }
 
-const sentLine = (files: SentFiles) => `Sent ${files.map(({ name }) => name).join(', ')}`
-
-export function botSentFilesText({ words, files }: BotSentFiles): string {
-  return words ? `${words}\n\n${sentLine(files)}` : sentLine(files)
-}
+export const botSentFilesText = (files: SentFiles, words = ''): string =>
+  `${words}\n\nSent ${files.map(({ name }) => name).join(', ')}`.trimStart()
 
 /** The files a status row or its block carries in its frame, and the words before them in its text. */
 export function botSentFilesOf(
   row: Partial<Pick<AgentJournalStatusItem, 'text' | 'providerFrame'>>
 ): BotSentFiles | null {
-  if (row.providerFrame?.kind !== BOT_SENT_FILES_FRAME_KIND) {
+  const { text = '', providerFrame: frame } = row
+  if (frame?.provider !== 'orca' || frame.kind !== BOT_SENT_FILES_FRAME_KIND) {
     return null
   }
   try {
-    const files = SentFilesSchema.parse(JSON.parse(row.providerFrame.payload.head))
-    const words = row.text?.slice(0, -sentLine(files).length).trimEnd()
-    return { ...(words ? { words } : {}), files }
+    const files = SentFilesSchema.parse(JSON.parse(frame.payload.head))
+    const line = botSentFilesText(files)
+    // A client's copy of a very long text ends early, without the line.
+    return { words: text.endsWith(line) ? text.slice(0, -line.length).trimEnd() : text, files }
   } catch {
     return null
   }
 }
 
 export function botSentFileKinds(sent: BotSentFiles) {
-  const images: { type: 'image-ref'; path: string }[] = []
-  const files: (BotSentFiles['files'][number] & { key: string })[] = []
-  for (const [index, file] of sent.files.entries()) {
-    if (file.path && isAgentInlineImagePath(file.path)) {
-      images.push({ type: 'image-ref', path: file.path })
-    } else {
-      files.push({ ...file, key: file.path ?? `${index}:${file.name}` })
-    }
-  }
-  return { images, files }
+  const keyed = sent.files.map((file, index) => ({ ...file, key: `${index}` }))
+  const images = keyed.flatMap(({ path, key }) =>
+    path && isAgentInlineImagePath(path) ? [{ type: 'image-ref' as const, path, key }] : []
+  )
+  return { images, files: keyed.filter(({ key }) => !images.some((image) => image.key === key)) }
 }

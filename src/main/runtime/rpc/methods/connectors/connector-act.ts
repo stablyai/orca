@@ -7,6 +7,11 @@ import {
   scopeCloudResponse
 } from './connector-act-scope'
 import { ConnectorAct } from '../../../../../shared/rpc-contract/connectors/connector-params'
+import {
+  noteSentFiles,
+  stageSentFile,
+  takeStagedFiles
+} from '../../../../bots/connectors/bot-note-sent-files'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import {
   LOOK_AROUND_REFUSAL,
@@ -207,6 +212,14 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
     await noteBotRequestPost(runtime, sessionId, ref).catch((error: unknown) =>
       console.warn('[bots] could not note a post for a bot request', error)
     )
+  }
+  if (verb === 'reply' && scoped.ok && args.postId && verifiedSessionId === sessionId) {
+    if (args.upload && request.localPath) {
+      await stageSentFile(args.postId, request.localPath)
+    } else if (args.files && !scoped.result.queued) {
+      const files = takeStagedFiles(args.files)
+      await noteSentFiles(sessionId, { id: args.postId, text: args.text, files })
+    }
   }
   // A reply lands in the conversation that woke the run, which the bot names as Orca does.
   return verb === 'reply' && scoped.ok && target

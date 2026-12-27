@@ -1,58 +1,96 @@
-import { copyFile, stat } from 'node:fs/promises'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
-import {
-  BOT_SENT_FILES_FRAME_KIND,
-  botSentFilesText,
-  type BotSentFiles
-} from '#shared/bots/connectors/bot-sent-files'
-import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { lstat, realpath } from 'node:fs/promises'
+import { basename, dirname, isAbsolute } from 'node:path'
+import { BOT_SENT_FILES_FRAME_KIND, botSentFilesText } from '#shared/bots/connectors/bot-sent-files'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
-import { boundPayload } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { isChatAttachmentStorePath } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import * as attachments from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import type { BotAttachmentStore } from '../chats/bot-attachment-images'
-import { writeInChatThrough, type ChatStatusLineHost } from '../chats/bot-chat-status-line'
+import * as bounds from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { copyLocalAttachmentToStore } from '../chats/bot-attachment-images'
+import { writeInChatThrough } from '../chats/bot-chat-status-line'
 
-// Cut short, the list can't be read back; long names of a reply's most files stay well inside this.
-const SENT_FILES_FRAME_LIMITS = { inlineHeadBytes: 128 * 1024 }
+/** `version` is the file's as its send began; null for a link or anything but a file. */
+export type SendingFile = { path: string; version: string | null }
 
-type SentFile = { path: string; name: string }
-
-/** Always a new copy, even of a stored file: sharing another chat's would open it to this chat's readers. */
-async function ownCopy(
-  store: BotAttachmentStore,
-  path: string,
-  name: string
-): Promise<string | null> {
-  const info = await stat(path)
-  return info.isFile() && info.size <= AGENT_SESSION_ATTACHMENT_MAX_BYTES
-    ? store.storeWith(name, (part) => copyFile(path, part))
-    : null
+async function versionOf(path: string): Promise<string | null> {
+  const info = isAbsolute(path) ? await lstat(path).catch(() => null) : null
+  return info?.isFile() ? [info.dev, info.ino, info.size, info.mtimeMs].join(':') : null
 }
 
-/** Shows files already sent to the chat app in the assistant's own chat, from copies the chat owns. */
-export async function noteSentFiles(
-  host: ChatStatusLineHost,
+export async function sendingFile(path: string): Promise<SendingFile> {
+  return { path, version: await versionOf(path) }
+}
+
+/** A copy of what was sent, or the chat's own stored file; null when the file is no longer that. */
+async function keptCopy(
+  store: attachments.AgentSessionAttachmentStore,
   sessionId: string,
-  sent: { replyId: string; text?: string; files: readonly SentFile[] }
-): Promise<boolean> {
+  { path, version }: SendingFile
+): Promise<string | null> {
+  if (!version || (await versionOf(path)) !== version) {
+    return null
+  }
+  if (isChatAttachmentStorePath(await realpath(path))) {
+    return (await store.claimingSessions(path)).includes(sessionId) ? path : null
+  }
+  const copy = await copyLocalAttachmentToStore(store, path, () => new Error('not kept'), true)
+  if ((await versionOf(path)) === version) {
+    return copy
+  }
+  await attachments.removeQuietly(dirname(copy))
+  return null
+}
+
+/** Shows files a chat app took in the assistant's own chat. They went either way, so it never throws. */
+export async function noteSentFiles(
+  sessionId: string,
+  { id, text, files }: { id: string; text?: string; files: readonly SendingFile[] }
+): Promise<void> {
+  const host = getStructuredAgentSessionHost()
   const store = getAgentSessionAttachmentStore()
-  const files: BotSentFiles['files'] = []
+  // A room draws only its members' turns.
+  if (!host || !store || files.length === 0 || isBotGroupMemberSession(sessionId)) {
+    return
+  }
+  const shown: { name: string; path?: string }[] = []
   // One at a time: ten 50 MB copies at once would crowd out the chat's own writes.
-  for (const { path, name } of sent.files) {
-    const copy = store ? await ownCopy(store, path, name).catch(() => null) : null
-    files.push({ name, ...(copy ? { path: copy } : {}) })
+  for (const file of files) {
+    const path = await keptCopy(store, sessionId, file).catch(() => null)
+    shown.push({ name: basename(file.path), ...(path ? { path } : {}) })
   }
-  const words = sent.text ? { words: sent.text } : {}
   // Older builds refuse a chat with a field they don't know, so the files ride in a frame they keep.
-  const body: AgentJournalPlainStatusItem = {
-    kind: 'status',
-    text: botSentFilesText({ ...words, files }),
+  const payload = bounds.boundPayload(JSON.stringify(shown), bounds.PROVIDER_FRAME_PAYLOAD_LIMITS)
+  const body = {
+    kind: 'status' as const,
+    text: botSentFilesText(shown, text),
     presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
-    providerFrame: {
-      provider: 'orca',
-      kind: BOT_SENT_FILES_FRAME_KIND,
-      payload: boundPayload(JSON.stringify(files), SENT_FILES_FRAME_LIMITS)
-    }
+    providerFrame: { provider: 'orca' as const, kind: BOT_SENT_FILES_FRAME_KIND, payload }
   }
-  return writeInChatThrough(host, sessionId, body, 'sent-files:', sent.replyId)
+  await writeInChatThrough(host, sessionId, body, 'sent-files:', id)
+  // A send already noted, or a row that didn't land, leaves these copies to no one.
+  const claimed = await store.claimedUploads(sessionId).catch(() => null)
+  const copies = shown.flatMap(({ path }) => (path ? [dirname(path)] : []))
+  const unclaimed = copies.filter((dir) => claimed && !claimed.includes(basename(dir)))
+  await Promise.all(unclaimed.map(attachments.removeQuietly))
+}
+
+const STAGED_MAX = 200
+const staged = new Map<string, SendingFile>()
+
+/** Remembers the file an upload slot was cut for, until a post takes it. */
+export async function stageSentFile(postId: string, path: string): Promise<void> {
+  staged.set(postId, await sendingFile(path))
+  const [oldest = postId] = staged.keys()
+  if (staged.size > STAGED_MAX) {
+    staged.delete(oldest)
+  }
+}
+
+/** The files behind a post's slots, once: asked again, the post is already noted. */
+export function takeStagedFiles(postIds: readonly string[]): SendingFile[] {
+  const files = postIds.flatMap((id) => staged.get(id) ?? [])
+  postIds.forEach((id) => staged.delete(id))
+  return files
 }

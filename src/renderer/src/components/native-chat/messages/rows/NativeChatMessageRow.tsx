@@ -354,7 +354,6 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
             timestamp={message.timestamp}
             agentName={agentName}
             hostAgentName={hostAgentName}
-            runtimeContext={runtimeContext}
             suppressUsageLimitRow={blocks.length === 1}
           />
         )}

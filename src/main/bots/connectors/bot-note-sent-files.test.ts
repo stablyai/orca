@@ -1,72 +1,154 @@
-import { mkdir, readFile, rm, truncate, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import {
+  appendFile,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  truncate,
+  writeFile
+} from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { botSentFilesOf } from '#shared/bots/connectors/bot-sent-files'
 import { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { agentSessionAttachmentStoreRoot } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { setAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { measureHistoryItem } from '../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
+import { boundedFrameItem } from '../../native-chat/agent-session-wire/publication/history/agent-session-bounded-frame-item'
 import { HOST_TEST_SESSION as CHAT } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { botSentFilesOf } from '#shared/bots/connectors/bot-sent-files'
 import Database from '../../sqlite/sync-database'
-import { noteSentFiles } from './bot-note-sent-files'
+import { noteSentFiles, sendingFile } from './bot-note-sent-files'
 
-let rig: QueuedMessageTestRig | undefined
-afterEach(async () => {
-  setAgentSessionAttachmentStore(null)
-  await rig?.dispose()
-  rig = undefined
-})
+let rig: QueuedMessageTestRig
+let storeRoot: string
+let work: string
 
-// Unclaimed, the copies are swept after a week while the chat still shows their cards.
-it('keeps the files an assistant sent once, as the chat’s own copies, across a restart', async () => {
+function claims(): { upload_id: string; session_id: string }[] {
+  const db = new Database(join(rig.root, 'agent-session-domain.db'), { readonly: true })
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the two columns this query names
+    return db
+      .prepare('SELECT upload_id, session_id FROM agent_session_attachment_claims')
+      .all() as never
+  } finally {
+    db.close()
+  }
+}
+
+const claimedBy = (chat: string) =>
+  claims().flatMap((claim) => (claim.session_id === chat ? [claim.upload_id] : []))
+
+beforeEach(async () => {
   rig = await createQueuedMessageTestRig()
   await rig.workingSend()
-  const storeRoot = agentSessionAttachmentStoreRoot(rig.root)
+  setStructuredAgentSessionHost(rig.host)
+  storeRoot = agentSessionAttachmentStoreRoot(rig.root)
   setAgentSessionAttachmentStore(
-    new AgentSessionAttachmentStore(storeRoot, { hasSession: () => true })
+    new AgentSessionAttachmentStore(storeRoot, {
+      hasSession: () => true,
+      claimedUploads: async (chat) => claimedBy(chat),
+      claimingSessions: async (id) =>
+        claims().flatMap((claim) => (claim.upload_id === id ? [claim.session_id] : []))
+    })
   )
-  const work = join(rig.root, 'work')
+  work = join(rig.root, 'work')
   await mkdir(work)
-  await writeFile(join(work, '0.html'), '<p>Harbor map</p>')
-  await writeFile(join(work, 'tides.mov'), '')
-  await truncate(join(work, 'tides.mov'), 50 * 1024 * 1024 + 1)
-  const sent = {
-    replyId: 'reply-1',
-    text: 'Both versions.',
-    files: [
-      { path: join(work, '0.html'), name: 'harbor.html' },
-      { path: join(work, 'tides.mov'), name: 'tides.mov' }
-    ]
-  }
+})
 
-  expect(await noteSentFiles(rig.host, CHAT, sent)).toBe(true)
-  await noteSentFiles(rig.host, CHAT, sent)
+afterEach(async () => {
+  setAgentSessionAttachmentStore(null)
+  setStructuredAgentSessionHost(null)
+  await rig.dispose()
+})
+
+async function written(name: string, text: string) {
+  await writeFile(join(work, name), text)
+  return sendingFile(join(work, name))
+}
+
+async function rows() {
+  const history = await rig.host.history({ sessionId: CHAT, direction: 'tail' })
+  return (history.ok ? history.page.items : []).filter(
+    ({ body }) => body.kind === 'status' && botSentFilesOf(body)
+  )
+}
+
+const sentOf = (row: Awaited<ReturnType<typeof rows>>[number]) =>
+  row.body.kind === 'status' ? botSentFilesOf(row.body)! : null
+
+// Unclaimed, the copies are swept after a week while the chat still shows their cards.
+it('keeps one claimed copy of a sent file across a repeated note and a restart', async () => {
+  const sent = { id: 'reply-1', text: 'Both.', files: [await written('harbor.html', 'Harbor map')] }
+  await noteSentFiles(CHAT, sent)
+  await noteSentFiles(CHAT, sent)
   await rm(work, { recursive: true })
   await rig.crashRestartHostFromDisk()
+  setStructuredAgentSessionHost(rig.host)
 
-  const history = await rig.host.history({ sessionId: CHAT, direction: 'tail' })
-  const rows = (history.ok ? history.page.items : []).flatMap(({ body }) =>
-    body.kind === 'status' && botSentFilesOf(body) ? [body] : []
-  )
-  expect(rows).toHaveLength(1)
-  expect(rows[0]!).toMatchObject({ text: 'Both versions.\n\nSent harbor.html, tides.mov' })
-  expect(botSentFilesOf(rows[0]!)!.words).toBe('Both versions.')
-  const [kept, tooBig] = botSentFilesOf(rows[0]!)!.files
-  expect(tooBig).toEqual({ name: 'tides.mov' })
-  expect(await readFile(kept!.path!, 'utf8')).toBe('<p>Harbor map</p>')
-  const db = new Database(join(rig.root, 'agent-session-domain.db'), { readonly: true })
-  const claims = db.prepare('SELECT upload_id, session_id FROM agent_session_attachment_claims')
-  expect(claims.all()).toEqual([{ upload_id: kept!.path!.split(/[\\/]/).at(-2), session_id: CHAT }])
-  db.close()
+  const [row, ...more] = await rows()
+  expect(more).toEqual([])
+  expect(row!.body).toMatchObject({ text: 'Both.\n\nSent harbor.html' })
+  const { words, files } = sentOf(row!)!
+  expect(words).toBe('Both.')
+  expect(await readFile(files[0]!.path!, 'utf8')).toBe('Harbor map')
+  const upload = basename(dirname(files[0]!.path!))
+  expect(claims()).toEqual([{ upload_id: upload, session_id: CHAT }])
+  expect(await readdir(storeRoot)).toEqual([upload])
 
-  const again = { replyId: 'reply-2', files: [{ path: kept!.path!, name: 'harbor.html' }] }
-  await noteSentFiles(rig.host, CHAT, again)
-  const later = await rig.host.history({ sessionId: CHAT, direction: 'tail' })
-  const last = later.ok ? later.page.items.at(-1)!.body : null
-  const resent = last?.kind === 'status' ? botSentFilesOf(last)!.files[0]!.path! : ''
-  expect(resent).not.toBe(kept!.path)
-  expect(await readFile(resent, 'utf8')).toBe('<p>Harbor map</p>')
+  await noteSentFiles(CHAT, { id: 'reply-1b', files: [await sendingFile(files[0]!.path!)] })
+  expect(sentOf((await rows()).at(-1)!)!.files).toEqual(files)
+  expect(await readdir(storeRoot)).toEqual([upload])
+})
+
+it('keeps no content that was not sent, or that another chat holds', async () => {
+  const grown = await written('tides.log', 'low')
+  await appendFile(grown.path, ' high')
+  await writeFile(join(rig.root, 'private.txt'), 'elsewhere')
+  await symlink(join(rig.root, 'private.txt'), join(work, 'link.txt'))
+  const other = join(storeRoot, '0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01')
+  await mkdir(other, { recursive: true })
+  await writeFile(join(other, 'other.txt'), 'another chat')
+  const big = await written('big.mov', '')
+  await truncate(big.path, 50 * 1024 * 1024 + 1)
+
+  await noteSentFiles(CHAT, {
+    id: 'reply-2',
+    files: [
+      grown,
+      await sendingFile(join(work, 'link.txt')),
+      await sendingFile(join(other, 'other.txt')),
+      await sendingFile(big.path)
+    ]
+  })
+
+  expect(sentOf((await rows())[0]!)!.files).toEqual([
+    { name: 'tides.log' },
+    { name: 'link.txt' },
+    { name: 'other.txt' },
+    { name: 'big.mov' }
+  ])
+  expect(await readdir(storeRoot)).toEqual([basename(other)])
+})
+
+it('leaves no copy when the chat is not there to show it', async () => {
+  await noteSentFiles('gone', {
+    id: 'reply-3',
+    files: [await written('harbor.html', 'Harbor map')]
+  })
+  expect(await readdir(storeRoot)).toEqual([])
+})
+
+it('keeps the files and the visible words of a very long reply cut for a phone', async () => {
+  const text = 'Tide table. '.repeat(8000)
+  await noteSentFiles(CHAT, { id: 'reply-4', text, files: [await written('tides.md', 'tides')] })
+  const { item } = boundedFrameItem(measureHistoryItem((await rows())[0]!))
+  const sent = sentOf(item)!
+  expect(sent.files[0]!.name).toBe('tides.md')
+  expect(sent.words!.endsWith('…')).toBe(true)
 })
