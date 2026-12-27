@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { discoverSkills } from '../discovery/skill-native-discovery'
 import { installLocalSkillPackage } from '../install/skill-install-transaction'
 import { removeLocalSharedSkill } from '../managed-remove/skill-remove-transaction'
 import { createSkillPackageArchive } from '../package-archive/skill-package-creation'
@@ -50,7 +51,7 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-skill-takeover-'))
   windows = join(root, 'windows')
   linux = join(root, 'linux')
-  folder = join(root, 'skills', 'test-skill')
+  folder = join(root, '.agents', 'skills', 'test-skill')
   archivePath = join(root, 'skill.tar.gz')
   const source = join(root, 'source')
   await mkdir(source)
@@ -73,7 +74,7 @@ const install = (stateDirectory: string, wslDistro?: string) =>
   installLocalSkillPackage({
     operationId: `install-${wslDistro ?? 'host'}`,
     archivePath,
-    destinationRoot: join(root, 'skills'),
+    destinationRoot: join(root, '.agents', 'skills'),
     stateDirectory,
     scope: 'global',
     destinationIdentity: 'global',
@@ -87,7 +88,7 @@ function hostAnswers(installRunning: boolean): void {
       return { cancelled: installRunning }
     }
     if (method === 'skills.discover') {
-      return { skills: existsSync(folder) ? [{ directoryPath: folder }] : [] }
+      return discoverSkills({ homeDir: root, includeCwd: false, refresh: true })
     }
     const installs = await listManagedSkillInstalls(linux)
     return installs.map((entry) => ({ ...entry, destination: { scope: 'global' } }))
@@ -127,40 +128,46 @@ async function removeOnWindows(): Promise<string> {
   return result.status
 }
 
-describe('a WSL host takes over a skill installed from Windows', () => {
-  it('keeps the folder on a Windows Remove when Orca stopped before dropping its receipt', async () => {
-    await install(windows, 'Ubuntu')
-    await handOver(async () => {
-      await install(linux)
-      hostGone()
+// The folder's own path stands for its Linux spelling.
+describe.skipIf(process.platform === 'win32')(
+  'a WSL host takes over a skill installed from Windows',
+  () => {
+    it('keeps the folder on a Windows Remove when Orca stopped before dropping its receipt', async () => {
+      await install(windows, 'Ubuntu')
+      await handOver(async () => {
+        await install(linux)
+        hostGone()
+      })
+
+      expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-unknown')
+      hostAnswers(false)
+      expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-host-owns')
+      expect(existsSync(folder)).toBe(true)
+      expect(await readHeldSkillReceipts(windows)).toEqual([])
     })
 
-    expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-unknown')
-    hostAnswers(false)
-    expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-host-owns')
-    expect(existsSync(folder)).toBe(true)
-    expect(await readHeldSkillReceipts(windows)).toEqual([])
-  })
+    it('keeps the folder while the host may still be installing, and gives it back if it did not', async () => {
+      await install(windows, 'Ubuntu')
+      hostAnswers(true)
+      await expect(handOver(() => Promise.reject(new Error('link lost')))).rejects.toThrow(
+        'link lost'
+      )
 
-  it('keeps the folder while the host may still be installing, and gives it back if it did not', async () => {
-    await install(windows, 'Ubuntu')
-    hostAnswers(true)
-    await expect(handOver(() => Promise.reject(new Error('link lost')))).rejects.toThrow(
-      'link lost'
-    )
+      expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-unknown')
+      expect(existsSync(folder)).toBe(true)
+      hostAnswers(false)
+      expect(await removeOnWindows()).toBe('removed')
+      expect(existsSync(folder)).toBe(false)
+    })
 
-    expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-unknown')
-    expect(existsSync(folder)).toBe(true)
-    hostAnswers(false)
-    expect(await removeOnWindows()).toBe('removed')
-    expect(existsSync(folder)).toBe(false)
-  })
+    it("keeps the folder when both already had a receipt, also with a link in an agent's folder", async () => {
+      await install(windows, 'Ubuntu')
+      await mkdir(join(root, '.codex', 'skills'), { recursive: true })
+      await symlink(folder, join(root, '.codex', 'skills', 'test-skill'))
+      await install(linux)
 
-  it('keeps the folder when both already had a receipt', async () => {
-    await install(windows, 'Ubuntu')
-    await install(linux)
-
-    expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-host-owns')
-    expect(existsSync(folder)).toBe(true)
-  })
-})
+      expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-host-owns')
+      expect(existsSync(folder)).toBe(true)
+    })
+  }
+)
