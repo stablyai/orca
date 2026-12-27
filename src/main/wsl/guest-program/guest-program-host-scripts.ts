@@ -1,13 +1,13 @@
 /** Plain POSIX sh, run by whatever `sh` the host has (dash, bash, BusyBox). */
 import {
+  GUEST_CLAIMED_TASK_NAMES,
   GUEST_HELPERS_PROGRAM,
-  GUEST_HISTORY_TASK_NAMES,
   GUEST_RUN_BEGAN_SUFFIX,
   GUEST_RUN_CLAIM_ENV,
   GUEST_RUN_REFUSED_EXIT_CODE,
   guestHelpersIdentity,
+  type GuestClaimedTaskName,
   type GuestHelperName,
-  type GuestHistoryTaskName,
   type GuestTaskName
 } from '../../../shared/runtime/guest-program'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
@@ -104,15 +104,15 @@ const REMOVE_OLD_CLAIMS = [
   `find "$d" -maxdepth 1 -name '.run.*' -mtime +0 2>/dev/null | while IFS= read -r old; do old="\${old%${GUEST_RUN_BEGAN_SUFFIX}}"`,
   'p=$(readlink "$old")',
   // Grep exits with 1 only for a command line that it could read; a reused pid has another one.
-  `[ ! -d "/proc/\${p:-none}" ] || { grep -qs ${['"${old##*/.run.}"', ...GUEST_HISTORY_TASK_NAMES].map((text) => `-e ${text}`).join(' ')} "/proc/$p/cmdline"; [ $? -eq 1 ]; } || continue`,
+  `[ ! -d "/proc/\${p:-none}" ] || { grep -qs ${['"${old##*/.run.}"', ...GUEST_CLAIMED_TASK_NAMES].map((text) => `-e ${text}`).join(' ')} "/proc/$p/cmdline"; [ $? -eq 1 ]; } || continue`,
   `rm -f "$old" "$old${GUEST_RUN_BEGAN_SUFFIX}"; done`
 ].join('; ')
 
 /** Like `guestTaskScript`, but only while nobody else took this run's claim: a symlink to its pid. */
-export function guestHistoryTaskScript(options: {
+export function guestClaimedTaskScript(options: {
   homeDir: string
   file: GuestHelpersFile
-  task: GuestHistoryTaskName
+  task: GuestClaimedTaskName
   token: string
 }): string {
   return [
@@ -133,10 +133,10 @@ export const GUEST_RUN_NEVER_BEGAN = 0
 export const GUEST_RUN_ENDED = 3
 
 /** Ends the run of `token`, or keeps one that has not started yet from starting. Any other exit code proves nothing. */
-export function endGuestHistoryTaskScript(options: {
+export function endGuestClaimedTaskScript(options: {
   homeDir: string
   file: GuestHelpersFile
-  task: GuestHistoryTaskName
+  task: GuestClaimedTaskName
   token: string
 }): string {
   const { token, task } = options

@@ -9,6 +9,7 @@ import { relayBundleCandidates } from '../../../wsl/execution/relay-bundle-paths
 import { ensureWslPinnedRuntime } from '../../../wsl/execution/wsl-pinned-runtime'
 import { startGuestTask, type GuestTaskLaunch } from '../../../wsl/guest-program/guest-program-task'
 import { wslGuestHelpersHost } from '../../../wsl/guest-program/wsl-guest-program-host'
+import { outsideWslUserAct } from '../../../wsl/discovery/wsl-user-act-scope'
 import { runWslProcess, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { describeWslProcessFailure } from '../../../wsl/execution/wsl-process-failure'
 import { resolveWslGuestPaths } from '../../../wsl/filesystem/wsl-guest-drive-path'
@@ -181,8 +182,12 @@ export async function runOpenCodeWslTextTask(
   return taskText(run, signal)
 }
 
-const startTextTask = (distro: string): Promise<GuestTaskLaunch> | null =>
-  startGuestTask(wslGuestHelpersHost(distro), 'opencode-text-task')
+function startTextTask(distro: string): Promise<GuestTaskLaunch> | null {
+  const host = wslGuestHelpersHost(distro)
+  // The click may start the distro for the text, not for a later check after the user stopped it.
+  const mayRun = (): Promise<boolean> => outsideWslUserAct(host.mayRun)
+  return startGuestTask({ ...host, mayRun }, 'opencode-text-task')
+}
 
 type GuestTextTaskRun = { result: OpenCodeWslTextTaskResult | undefined; code: number | null }
 

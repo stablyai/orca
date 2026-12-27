@@ -9,6 +9,8 @@ import {
   type OpenCodeWslTextTaskResult
 } from './opencode-wsl-text-task-protocol'
 import { OpenCodeTextTaskError, runOwnedOpenCodeTextTask } from '../opencode-owned-text-task'
+import { markGuestRunBegan } from '#shared/runtime/guest-run-claim'
+import { GUEST_RUN_REFUSED_EXIT_CODE } from '#shared/runtime/guest-program'
 import { guestLoginShellLaunch } from './opencode-wsl-guest-launch'
 
 const request = lazyZodSchema(() =>
@@ -64,6 +66,7 @@ async function start(line: string): Promise<void> {
   // Backstop for a wedged cleanup: exiting lets the provider supervisor see its owner gone.
   setTimeout(() => process.exit(124), task.timeoutMs + OPENCODE_WSL_TEXT_TASK_CLEANUP_MS).unref()
   let readVersionStdout: ((stdout: string) => string | null) | undefined
+  let refused = false
   let result: OpenCodeWslTextTaskResult
   try {
     const text = await runOwnedOpenCodeTextTask({
@@ -76,6 +79,12 @@ async function start(line: string): Promise<void> {
       runArgs: task.runArgs,
       legacyVariantFlag: task.legacyVariantFlag,
       operation: task.operation,
+      beforePrompt: async () => {
+        refused = !(await markGuestRunBegan())
+        if (refused) {
+          throw new Error('The host could not be told about the prompt')
+        }
+      },
       signal: AbortSignal.any([launcher.signal, AbortSignal.timeout(task.timeoutMs)]),
       readVersionStdout: (stdout) => readVersionStdout?.(stdout) ?? null,
       spawn: (input, context) => {
@@ -100,6 +109,9 @@ async function start(line: string): Promise<void> {
       ok: false,
       stage: error instanceof OpenCodeTextTaskError ? error.stage : 'aborted'
     }
+  }
+  if (refused) {
+    process.exit(GUEST_RUN_REFUSED_EXIT_CODE)
   }
   process.stdout.write(`${task.nonce}${JSON.stringify(result)}\n`, () => process.exit(0))
 }

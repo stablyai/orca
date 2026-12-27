@@ -14,13 +14,21 @@ const GUEST_PLAIN_TASK_NAMES = [
   'opencode-reader-check'
 ] as const
 /** Tasks that move conversations: two may never overlap, so each run holds a claim file on its host. */
-export const GUEST_HISTORY_TASK_NAMES = ['codex-history', 'claude-profile'] as const
+const GUEST_HISTORY_TASK_NAMES = ['codex-history', 'claude-profile'] as const
 export type GuestHistoryTaskName = (typeof GUEST_HISTORY_TASK_NAMES)[number]
 export const GUEST_TASK_NAMES = [...GUEST_PLAIN_TASK_NAMES, ...GUEST_HISTORY_TASK_NAMES] as const
 export type GuestTaskName = (typeof GUEST_TASK_NAMES)[number]
 
 export function isGuestHistoryTask(task: GuestTaskName): task is GuestHistoryTaskName {
   return GUEST_HISTORY_TASK_NAMES.some((name) => name === task)
+}
+
+/** Tasks whose repeat costs something, such as a second model request; their claim says whether one began. */
+export const GUEST_CLAIMED_TASK_NAMES = [...GUEST_HISTORY_TASK_NAMES, 'opencode-text-task'] as const
+export type GuestClaimedTaskName = (typeof GUEST_CLAIMED_TASK_NAMES)[number]
+
+export function isGuestClaimedTask(task: GuestTaskName): task is GuestClaimedTaskName {
+  return GUEST_CLAIMED_TASK_NAMES.some((name) => name === task)
 }
 
 /** Answers database requests on stdin; `opencode-reader-check` proves first that it works on a host. */
@@ -50,7 +58,7 @@ export type GuestHelpersSwitch = (typeof GUEST_HELPER_SWITCHES)[GuestHelperName]
 /** Printed by the program right before a task's own code: from here on it may have changed something. */
 export const GUEST_TASK_RUNNING = 'ORCA-GUEST-TASK-RUNNING'
 
-/** Names a history run's claim file; the program adds this suffix right before the task's own code. */
+/** Names a claimed run's file; the program adds this suffix right before the task's own code, a text right before its prompt. */
 export const GUEST_RUN_CLAIM_ENV = 'ORCA_GUEST_RUN_CLAIM'
 export const GUEST_RUN_BEGAN_SUFFIX = '.began'
 /** The run could not take or mark its claim, so its own code never ran. */

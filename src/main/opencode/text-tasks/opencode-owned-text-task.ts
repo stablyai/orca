@@ -43,6 +43,8 @@ export type OwnedOpenCodeTextTask = {
   probeVersion?: (probe: OpenCodeCliVersionProbe) => Promise<OpenCodeCliCapabilities>
   /** False before semantic input means the request is stale; nothing is prompted. */
   shouldExecute?: () => boolean
+  /** Right before the prompt goes out: nothing reached the model until now. */
+  beforePrompt?: () => Promise<void>
 }
 
 /** `startup`: no session was prompted. `session`: the model ran and failed. `superseded`: shouldExecute refused. */
@@ -235,6 +237,7 @@ export async function runOwnedOpenCodeTextTask(input: OwnedOpenCodeTextTask): Pr
         exclusiveServer: false,
         operation: input.operation,
         shouldExecute: input.shouldExecute,
+        beforePrompt: input.beforePrompt,
         signal
       })
     }
@@ -272,6 +275,7 @@ export async function runOwnedOpenCodeTextTask(input: OwnedOpenCodeTextTask): Pr
       v1SessionPolicyFiltersTools: capabilities.v1SessionPolicyFiltersTools,
       operation: input.operation,
       shouldExecute: input.shouldExecute,
+      beforePrompt: input.beforePrompt,
       url,
       password,
       directory,
