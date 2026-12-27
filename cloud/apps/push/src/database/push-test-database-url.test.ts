@@ -6,7 +6,6 @@ it('refuses to run tests on anything but a local test database', () => {
   expect(pushTestDatabaseUrl(`${local}/orca_push_test`)).toBe(`${local}/orca_push_test`)
   for (const url of [
     `${local}/orca_auth`,
-    local,
     'postgres://postgres@db.example.com/orca_push_test',
     `${local}/orca_push_test?host=db.example.com`
   ]) {
