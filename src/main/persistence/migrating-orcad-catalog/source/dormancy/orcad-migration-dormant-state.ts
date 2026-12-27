@@ -1,4 +1,4 @@
-import type { OrcadMigrationDormantStatePayload } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
+import type { OrcadMigrationDormantStatePayload } from '#shared/orcad-migration/orcad-migration-manifest'
 
 export function hasDormantState(state: OrcadMigrationDormantStatePayload): boolean {
   return (

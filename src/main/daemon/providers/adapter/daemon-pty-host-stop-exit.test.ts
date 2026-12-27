@@ -88,7 +88,7 @@ describe('terminals ending as their host goes down', () => {
       await adapter.spawn({ sessionId: `pty-${index}`, cols: 80, rows: 24 })
     }
     for (const { handle } of terminals) {
-      await runtime.sendTerminal(
+      await runtime.parts.input.sendTerminal(
         handle,
         { text: 'ls', enter: true },
         { inputKind: 'driving', bypassPluginHooks: true }

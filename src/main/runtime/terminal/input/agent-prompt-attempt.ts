@@ -5,6 +5,7 @@ import {
   getAgentPromptHeldSubmitBudgetMs
 } from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { readAgentSubmitInput } from './agent-submit-input'
 import type { DueEdge } from './agent-prompt-due-edges'
 import type { AgentPromptControls } from './agent-prompt-controls'
 import type { AgentPromptPermissionGuards } from './agent-prompt-permission-guards'
@@ -51,6 +52,7 @@ export class AgentPromptAttempt {
   private preparedWrite: ResolvedTerminalAgentPromptWrite | null = null
   private renderGate: AgentPromptRenderGate | null = null
   private pastedAt = 0
+  private submitInput = AGENT_PROMPT_SUBMIT
 
   constructor(
     private readonly deps: TerminalInputDeps,
@@ -158,6 +160,10 @@ export class AgentPromptAttempt {
     }
   }
 
+  get submitByteLength(): number {
+    return Buffer.byteLength(this.submitInput, 'utf8')
+  }
+
   submit(): Promise<AgentPromptSubmission> {
     const { controls, options, permission, write } = this
     const { handle, ptyId } = this.target
@@ -182,7 +188,10 @@ export class AgentPromptAttempt {
             permissionBaseline: permission.baseline,
             pastedAt,
             signal: deliverySignal,
-            beforeWrite: () => this.checkProcessBeforeEnter()
+            beforeWrite: async () => {
+              this.submitInput = await readAgentSubmitInput(this.deps, ptyId)
+              await this.checkProcessBeforeEnter()
+            }
           }
         ),
       assertWritable: () => this.guard.assertWritable(deliverySignal),
@@ -203,7 +212,7 @@ export class AgentPromptAttempt {
         this.assertInputAdmitted()
         return this.input.write(write.pastePayload)
       },
-      writeSubmit: this.input.write,
+      writeSubmit: () => this.input.write(this.submitInput),
       onSubmitWritten: options.onSubmitWritten
     })
   }

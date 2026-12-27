@@ -75,6 +75,7 @@ export type HeldAgentPromptRetriesHost = {
   getLifecycleSignal(ptyId: string): AbortSignal
   assertForegroundBeforeEnter(ptyId: string): Promise<void>
   screens: TerminalScreens
+  readSubmitInput(ptyId: string): Promise<string>
   getController(): RuntimePtyController | null
 }
 
@@ -279,6 +280,7 @@ export class HeldAgentPromptRetries {
           continue
         }
         consecutiveGoneReads = 0
+        const submitInput = await this.host.readSubmitInput(ptyId)
         await options.beforeWrite?.(ptyId)
         // Recheck after yielding: read the screen before the synchronous deadline/turn checks to avoid stale writes.
         if (!blind) {
@@ -300,7 +302,7 @@ export class HeldAgentPromptRetries {
           return resubmits
         }
         held.assertWritable?.()
-        if (!this.host.getController()?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
+        if (!this.host.getController()?.write(ptyId, submitInput, options.inputKind)) {
           return resubmits
         }
         resubmits += 1
