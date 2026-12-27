@@ -283,7 +283,9 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     displayName: 'Reasonix',
     globalSegments: null,
     workspaceSegments: null
-  }
+  },
+  { id: 'doubao', displayName: 'Doubao CLI', globalSegments: null, workspaceSegments: null },
+  { id: 'atomcode', displayName: 'AtomCode', globalSegments: null, workspaceSegments: null }
 ] satisfies SkillInstallProviderEntry[])
 
 export type SkillInstallProviderDefinition = (typeof SKILL_INSTALL_PROVIDERS)[number]

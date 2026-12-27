@@ -266,6 +266,14 @@ export const deliverCodeBuddyInstructions = givenEachStart(async ({ text, cwd })
   return {}
 })
 
+// Agents that read the folder's AGENTS.md at every start (Doubao CLI, AtomCode).
+export function deliverAgentsMdInstructions(agentName: string): AcpInstructionsDelivery {
+  return givenEachStart(async ({ text, cwd }) => {
+    await writeFolderContextFile(cwd, 'AGENTS.md', agentName, text)
+    return {}
+  })
+}
+
 // Copilot rebuilds them at every start from its instruction sources, so each launch passes the folder.
 // Only an instructions file applies at once: an AGENTS.md there counts as nested and loads on demand.
 export const deliverCopilotInstructions = givenEachStart(async ({ text, folder, env }) => {
