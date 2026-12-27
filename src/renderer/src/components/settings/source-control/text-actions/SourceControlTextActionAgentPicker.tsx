@@ -384,12 +384,12 @@ const TextActionPicker = memo(
               entry,
               draft,
               edits: props.draft.modelEdits,
-              // The preview covers today's hosts; Save covers the hosts registered when it writes.
+              // Save covers these hosts plus any registered when it writes.
               hostKeys: props.repoId
                 ? [hostKey]
-                : props.remoteEnvironmentId
+                : discoveryCatalog === 'host'
                   ? []
-                  : registeredRepoTextModelHostKeys()
+                  : [hostKey, ...registeredRepoTextModelHostKeys()]
             })
             props.onChange?.(saved.choice, saved.agentArgs, saved.edits)
           },

@@ -200,14 +200,7 @@ export function useTextActionModelDiscovery(
         }
       })
     },
-    [
-      hostKey,
-      repoId,
-      writeSourceControlAiSettings,
-      remoteEnvironmentId,
-      catalog,
-      usesOwnOmpScope
-    ]
+    [hostKey, repoId, writeSourceControlAiSettings, remoteEnvironmentId, catalog, usesOwnOmpScope]
   )
   return {
     listing,
