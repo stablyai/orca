@@ -130,13 +130,18 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
 }
 
 const BLOCK_LINE = /^\s*(?:$|>|#{1,6}\s|[-*+]\s|\d+[.)]\s)/
+const DIVIDER_LINE = /^\s*([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 
 /** Past the last line of the paragraph at `start`: bold text, links and code can wrap across its lines. */
 function paragraphEnd(lines: readonly string[], start: number): number {
   let end = start + 1
+  if (DIVIDER_LINE.test(lines[start] ?? '')) {
+    return end
+  }
   while (
     end < lines.length &&
     !BLOCK_LINE.test(lines[end] ?? '') &&
+    !DIVIDER_LINE.test(lines[end] ?? '') &&
     !readFencedCodeBlock(lines, end) &&
     !isTableDelimiterRow(lines[end] ?? '', lines[end + 1] ?? '')
   ) {
