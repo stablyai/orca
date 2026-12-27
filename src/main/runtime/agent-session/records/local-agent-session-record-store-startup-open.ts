@@ -20,14 +20,16 @@ export type AgentSessionRecordStoreStartupOpen = {
 
 export function localAgentSessionRecordStoreLocation(
   legacySessionTabIds: readonly string[],
-  teammateHomeBots: TeammateHomeBots
+  teammateHomeBots: TeammateHomeBots,
+  retentionIdleBeforeMs?: () => number | null
 ): AgentSessionRecordStoreLocation {
   return withPRWatchRecovery({
     stateDirectory: getProfileUserDataPath(),
     legacySessionTabIds,
     teammateHomeBots,
     hostId: LOCAL_EXECUTION_HOST_ID,
-    logger: neverThrowingStructuredAgentSessionLogger(createStructuredAgentSessionLogger())
+    logger: neverThrowingStructuredAgentSessionLogger(createStructuredAgentSessionLogger()),
+    ...(retentionIdleBeforeMs ? { retentionIdleBeforeMs } : {})
   })
 }
 

@@ -21,6 +21,8 @@ export function createJournalSqlMaintenance(
   options: {
     onMaintenanceError: (error: unknown, sessionId?: string) => void
     onMaintenanceTick?: () => void
+    /** Reads the idle-retention window each periodic tick; null or absent never clears. */
+    retentionIdleBeforeMs?: () => number | null
   },
   legacySource: string | null
 ): JournalSqlBackgroundMaintenance {
@@ -33,7 +35,8 @@ export function createJournalSqlMaintenance(
     () => {
       getLegacyJournalRetirementRelay()?.refreshClaimLease()
       options.onMaintenanceTick?.()
-    }
+    },
+    options.retentionIdleBeforeMs
   )
   // Writes turned back on: the saved-output pass resumes from its cursor.
   writer.onStoredOutputWrites = (enabled) => enabled && maintenance.storedOutput.resume()

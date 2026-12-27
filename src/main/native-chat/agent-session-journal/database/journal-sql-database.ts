@@ -28,6 +28,8 @@ type JournalSqlDatabaseOptions = {
   onMaintenanceError: (error: unknown, sessionId?: string) => void
   /** Each periodic maintenance pass, for owners that recover their own work on it. */
   onMaintenanceTick?: () => void
+  /** Reads the idle-retention window each periodic tick; null or absent never clears. */
+  retentionIdleBeforeMs?: () => number | null
 }
 
 export class JournalSqlDatabase {

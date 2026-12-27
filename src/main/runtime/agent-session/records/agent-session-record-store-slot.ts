@@ -26,6 +26,8 @@ export type AgentSessionRecordStoreLocation = {
   maintenanceAfter?: Promise<void>
   /** Required: whichever opener wins the once-slot owns the store's maintenance pass for every later caller. */
   onMaintenanceTick: () => void
+  /** Idle-retention window the winning opener's maintenance pass reads; absent never clears. */
+  retentionIdleBeforeMs?: () => number | null
 } & Pick<
   Parameters<typeof openStructuredAgentSessionSqlJournalDatabase>[0],
   'writerPath' | 'readerPath'

@@ -32,7 +32,7 @@ export async function openStructuredAgentSessionSqlJournalDatabase(
     closeFailedOpen?: (database: JournalSqlDatabase) => Promise<void>
   } & Pick<
     Parameters<typeof JournalSqlDatabase.open>[1],
-    'writerPath' | 'readerPath' | 'onMaintenanceTick'
+    'writerPath' | 'readerPath' | 'onMaintenanceTick' | 'retentionIdleBeforeMs'
   >
 ) {
   let journalDatabase: JournalSqlDatabase | undefined
@@ -42,6 +42,7 @@ export async function openStructuredAgentSessionSqlJournalDatabase(
       writerPath: args.writerPath,
       readerPath: args.readerPath,
       onMaintenanceTick: args.onMaintenanceTick,
+      retentionIdleBeforeMs: args.retentionIdleBeforeMs,
       onMaintenanceError: (error, sessionId) =>
         args.logger.error('maintaining the chat journal database failed', {
           scope: 'journal-database-maintenance',

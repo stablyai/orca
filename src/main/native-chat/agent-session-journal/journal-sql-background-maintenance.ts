@@ -13,6 +13,7 @@ import { JournalMaintenanceIdleGate } from './journal-sql-maintenance-idle-gate'
 
 const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE
+const RETENTION_PAGES_PER_TICK = 256
 
 /** Idle conversion and periodic pruning share one owner; activity never blocks retired cleanup. */
 export class JournalSqlBackgroundMaintenance {
@@ -39,7 +40,9 @@ export class JournalSqlBackgroundMaintenance {
     private readonly conversions: JournalBackgroundConversions,
     private readonly activity: JournalSqlActivity,
     private readonly onError: (error: unknown, sessionId?: string) => void,
-    private readonly onTick?: () => void
+    private readonly onTick?: () => void,
+    /** Reads the idle-retention window each periodic tick; null or absent never clears. */
+    private readonly retentionIdleBeforeMs?: () => number | null
   ) {
     this.savedChats = new JournalSavedChatConversion(
       readers,
@@ -167,6 +170,7 @@ export class JournalSqlBackgroundMaintenance {
         )
         await this.storedOutput.tick(this)
         await this.derivedJsonCleanup.tick((page, limit) => this.pages(page, limit))
+        await this.retentionClearPages()
         // Reuse the writer's empty snapshot only for this tick, with no intervening writes.
         const unchanged = generation !== undefined && generation === this.writer.mutationGeneration
         if (empty && unchanged && this.retiredThrough === null) {
@@ -187,6 +191,21 @@ export class JournalSqlBackgroundMaintenance {
       await this.forgottenChats().catch(onError)
       this.idleGate.recordSweep(failed)
     }
+  }
+
+  /**
+   * One bounded slice of the idle-retention clear; the op itself throttles to a full pass per day
+   * and resumes from its persisted cursor, so each periodic tick only continues what is due.
+   */
+  private async retentionClearPages(): Promise<void> {
+    const idleBefore = this.retentionIdleBeforeMs?.()
+    if (idleBefore === null || idleBefore === undefined) {
+      return
+    }
+    await this.pages(
+      { kind: 'retention-clear', now: Date.now(), idleBefore },
+      RETENTION_PAGES_PER_TICK
+    )
   }
 
   /** Rows of chats the record store deleted, page by page like retired epochs. */

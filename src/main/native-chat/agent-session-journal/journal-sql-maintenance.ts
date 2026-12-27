@@ -35,6 +35,7 @@ import { reclaimJournalDomainPage } from './journal-domain-page-reclaim'
 import { compactJournalStoredOutputPage } from './journal-stored-output-compaction'
 import { commitPreparedStoredOutputRow } from './journal-stored-output-oversized'
 import { cleanupJournalDerivedJsonPage } from './journal-derived-json-cleanup'
+import { clearJournalRetentionFieldsPage, type JournalRetentionClear } from './journal-retention-clear'
 import { backfillJournalPromptEligibility } from './database/journal-prompt-eligibility'
 import { pruneJournalSqlEventTail, type JournalSqlEventTailResult } from './journal-sql-event-tail'
 import {
@@ -80,6 +81,7 @@ export type JournalPagedMaintenanceKind =
   | 'chat-discard'
   | 'stored-output-compaction'
   | 'derived-json-cleanup'
+  | 'retention-clear'
 
 export type JournalSqlMaintenance =
   | { kind: 'legacy-retirement-state' }
@@ -101,6 +103,7 @@ export type JournalSqlMaintenance =
   | JournalForkStageOperation
   | { kind: 'outline-cache'; cache: JournalOutlineCache }
   | { kind: 'projection-state'; sessionId: string }
+  | { kind: 'retention-clear'; now: number; idleBefore: number }
   | { kind: 'import-discard'; sessionId: string }
   | { kind: 'chat-discard'; sessionId: string }
   | {
@@ -139,6 +142,7 @@ export type JournalSqlMaintenanceResult =
   | JournalSqlProjectionState
   | JournalSqlEventTailResult
   | JournalDomainMaintenanceResult
+  | JournalRetentionClear
   | JournalDomainImportDiscard
   | { kind: 'connector-reply-acknowledgements'; keys: JournalConnectorReplyKey[] }
   | ReturnType<typeof discardForgottenJournalChatPage>
@@ -292,5 +296,7 @@ export function applyJournalSqlMaintenance(
       return commitPreparedStoredOutputRow(db, operation.prepared)
     case 'derived-json-cleanup':
       return cleanupJournalDerivedJsonPage(db)
+    case 'retention-clear':
+      return clearJournalRetentionFieldsPage(db, operation)
   }
 }

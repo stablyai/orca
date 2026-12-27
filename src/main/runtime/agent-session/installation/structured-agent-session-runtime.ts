@@ -277,7 +277,10 @@ async function install(
       legacySessionTabIds: deps.legacySessionTabIds ?? [],
       teammateHomeBots: deps.teammateHomeBots,
       hostId: deps.hostId,
-      logger
+      logger,
+      ...(deps.journalRetentionIdleBeforeMs
+        ? { retentionIdleBeforeMs: deps.journalRetentionIdleBeforeMs }
+        : {})
     })
   )
   // Overlap independent I/O and module loading with cold record-store/worker startup.
