@@ -216,9 +216,6 @@ function readOpeningUserPromptFromOpenCodeDb(
   sessionId: string,
   agent: 'opencode' | 'zcode'
 ): string | null {
-  if (!canReadOpenCodeMessageParts(db)) {
-    return null
-  }
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The query projects one bounded JSON-quoted text column.
     const row = db

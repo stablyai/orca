@@ -158,9 +158,6 @@ function mapPreviewRole(type: string | null): AiVaultSessionPreviewMessage['role
 }
 
 function readOpeningUserPromptFromDb(db: SyncDatabase, sessionId: string): string | null {
-  if (!canReadOpenCode2Messages(db)) {
-    return null
-  }
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The query projects the guarded data column capped by row byte limit.
     const rows = db
