@@ -6845,7 +6845,8 @@
       "noFilterMatches": "Filtrelerle eşleşen çalışma alanı yok",
       "reopen": "Güncellemek için yeniden açın",
       "reopenDetail": "Bu sunucu, çalışma alanlarını bu sayfanın henüz tanımadığı bir biçimde listeliyor.",
-      "loading": "Çalışma alanları bulunuyor…"
+      "loading": "Çalışma alanları bulunuyor…",
+      "computerOffline": "Bu bilgisayar çevrimdışı"
     },
     "workspaceListSections": {
       "all": "Tümü",

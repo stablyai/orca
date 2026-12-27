@@ -6893,7 +6893,8 @@
       "noFilterMatches": "フィルターに一致するワークスペースがありません",
       "reopen": "開き直して更新",
       "reopenDetail": "このページは、このホストのワークスペース一覧の形式にまだ対応していません。",
-      "loading": "ワークスペースを読み込み中…"
+      "loading": "ワークスペースを読み込み中…",
+      "computerOffline": "このコンピュータはオフラインです"
     },
     "workspaceListSections": {
       "all": "全て",

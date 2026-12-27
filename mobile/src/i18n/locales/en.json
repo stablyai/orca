@@ -1513,7 +1513,8 @@
       "tapPlusToStart": "Tap + to start one",
       "reopen": "Reopen to update",
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
-      "loading": "Loading workspaces…"
+      "loading": "Loading workspaces…",
+      "computerOffline": "This computer is offline"
     },
     "serverHostHealth": {
       "startOnComputer": "Start on computer",

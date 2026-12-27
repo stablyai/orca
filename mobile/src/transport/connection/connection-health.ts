@@ -249,6 +249,18 @@ export function isConnectionDialing(verdict: ConnectionVerdict): boolean {
   return verdict.kind === 'normal' && verdict.dialing === true
 }
 
+/** The computer is only off, which is no problem to colour or explain in passing. */
+export function isComputerOff(verdict: ConnectionVerdict | undefined): boolean {
+  return verdict?.kind === 'unreachable' && verdict.relay === 'host-offline'
+}
+
+/** The label where the computer's name is already beside it. */
+export function verdictLabelBesideName(verdict: ConnectionVerdict, t: Translate): string {
+  return isComputerOff(verdict)
+    ? t('agents.sections.offline', 'Offline')
+    : verdictDisplayLabel(verdict, t)
+}
+
 export function verdictDisplayLabel(verdict: ConnectionVerdict, t: Translate): string {
   if (isConnectionOutage(verdict) && verdict.hint) {
     return t('connection.connectionHealth.labelWithHint', '{{label}} — {{hint}}', {

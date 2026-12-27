@@ -30,7 +30,7 @@ import { useMobileColors } from '../src/theme/use-mobile-color-scheme'
 import { useRpcClientContext } from '../src/transport/connection/client-context'
 import {
   classifyConnection,
-  verdictDisplayLabel,
+  verdictLabelBesideName,
   type ConnectionVerdict
 } from '../src/transport/connection/connection-health'
 import { mobileConnectionPathLabel } from '../src/transport/connection/mobile-connection-path-label'
@@ -77,7 +77,7 @@ function useHostStatus(host: HostCatalogEntry) {
             )
           }
         : classifyConnection({ ...connection, endpoint: host.endpoint, hostName: display.title }, t)
-  const label = verdictDisplayLabel(verdict, t)
+  const label = verdictLabelBesideName(verdict, t)
   return {
     display,
     state: connection.state,

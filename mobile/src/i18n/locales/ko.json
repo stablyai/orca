@@ -6899,7 +6899,8 @@
       "noFilterMatches": "필터에 맞는 워크스페이스가 없습니다.",
       "reopen": "업데이트하려면 다시 여세요",
       "reopenDetail": "이 페이지는 아직 이 호스트의 워크스페이스 목록 형식을 지원하지 않습니다.",
-      "loading": "워크스페이스를 불러오는 중…"
+      "loading": "워크스페이스를 불러오는 중…",
+      "computerOffline": "이 컴퓨터가 오프라인입니다"
     },
     "workspaceListSections": {
       "all": "모두",

@@ -6839,7 +6839,8 @@
       "noFilterMatches": "没有符合筛选条件的工作区",
       "reopen": "重新打开以更新",
       "reopenDetail": "此页面尚无法识别此主机的工作区列表格式",
-      "loading": "正在加载工作区…"
+      "loading": "正在加载工作区…",
+      "computerOffline": "此电脑已离线"
     },
     "workspaceListSections": {
       "all": "全部",

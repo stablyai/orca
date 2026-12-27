@@ -7067,7 +7067,8 @@
       "noFilterMatches": "Ningún espacio de trabajo coincide con los filtros",
       "reopen": "Vuelve a abrir para actualizar",
       "reopenDetail": "Este host muestra los espacios de trabajo en un formato que esta página aún no reconoce.",
-      "loading": "Cargando espacios de trabajo…"
+      "loading": "Cargando espacios de trabajo…",
+      "computerOffline": "Este equipo está sin conexión"
     },
     "workspaceListSections": {
       "all": "Todos",
