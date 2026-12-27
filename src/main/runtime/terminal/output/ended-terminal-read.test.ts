@@ -36,10 +36,18 @@ const ZSH_PROMPT = `\x1b[1m\x1b[7m%\x1b[27m\x1b[1m\x1b[0m${' '.repeat(79)}\r \r\
 
 it('keeps output without a final newline when zsh draws its next prompt', async () => {
   const { runtime, handle } = await terminalThatPrinted(`{"id":7}${ZSH_PROMPT}`)
-  runtime.parts.ingestion.onPtyData('pty-1', `echo done\r\r\ndone\r\n${ZSH_PROMPT}`, 2)
+  runtime.parts.ingestion.onPtyData(
+    'pty-1',
+    `svc\r\r\n[ .... ] Starting foo\r[  OK  ]\r\nlast${ZSH_PROMPT}`,
+    2
+  )
+  runtime.parts.ingestion.onPtyData('pty-1', `echo done\r\r\ndone\r\n${ZSH_PROMPT}`, 3)
 
   expect((await runtime.parts.queries.readTerminal(handle)).tail).toEqual([
     '{"id":7}',
+    '% svc',
+    '[  OK  ] Starting foo',
+    'last',
     '% echo done',
     'done',
     '%'

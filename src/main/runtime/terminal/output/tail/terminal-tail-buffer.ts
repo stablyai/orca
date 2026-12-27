@@ -75,11 +75,12 @@ export function appendNormalizedToTailBuffer(
   if (cursorIsAtEnd) {
     const brokenChunk = breakZshUnfinishedLines(combinedChunk)
     if (brokenChunk !== combinedChunk) {
+      const keepsPartial = brokenChunk.startsWith(boundedPreviousPartialLine)
       return appendNormalizedToTailBuffer(
         targetLines,
-        '',
-        brokenChunk,
-        null,
+        keepsPartial ? boundedPreviousPartialLine : '',
+        keepsPartial ? brokenChunk.slice(boundedPreviousPartialLine.length) : brokenChunk,
+        keepsPartial ? previousRedrawCursor : null,
         normalizedHasVerticalControl,
         owner
       )
