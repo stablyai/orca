@@ -11,6 +11,8 @@ import { BOT_WORK_METHODS } from '../../runtime/rpc/methods/bots/work/bots-work'
 import { BotWorkRecord, type BotWorkWorker } from './bot-work-record'
 import { botWorkStoreFile } from './bot-work-ops'
 import { prepareBotWorkerStart } from './bot-work-start'
+import { makeRepo } from '../../persistence/persistence-test-harness'
+import { readLocalWorkspaceMeta, type BotWorkLinkStore } from './bot-work-local-workspace'
 import { workerBotWork } from './bot-work-worker.test-fixture'
 
 const THREAD = { source: 'slack', externalId: 'T1:C1:1.0' } as const
@@ -170,3 +172,20 @@ describe('the work record through the bots DB worker', () => {
 function start(dispatchId: string) {
   return { taskId: `task-${dispatchId}`, dispatchId, host: 'local' as const }
 }
+
+it('keeps the folder in a work row after a pull request was checked out there', async () => {
+  const read = (displayName: string, branch: string) =>
+    readLocalWorkspaceMeta(
+      async () => ({ displayName, branch, head: 'abc', linkedPR: null, suppressedGitHubPR: null }),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read touches only the PR cache.
+      { getGitHubCache: () => ({ pr: {}, issue: {} }) } as unknown as BotWorkLinkStore,
+      makeRepo({ id: 'repo-1', path: '/work/sample-app' }),
+      'repo-1::/work/maple-harbor',
+      new Map()
+    )
+  expect((await read('maple-harbor', 'maple-harbor')).name).toBe('maple-harbor')
+  // A detached HEAD is labelled with the project's name.
+  expect((await read('sample-app', '')).name).toBe('maple-harbor (sample-app)')
+  expect((await read('', '')).name).toBe('maple-harbor')
+  expect((await read('fix/login', 'fix/login')).name).toBe('maple-harbor (fix/login)')
+})

@@ -9106,6 +9106,7 @@
       "changesHeading": "Изменится",
       "homeChatContinuesOn": "Главный чат продолжится в {{agent}}",
       "newChatsUse": "Новые чаты и автоматизации будут использовать {{agent}}",
+      "groupsSwitchToo": "Группы тоже переключатся",
       "staysSameHeading": "Останется без изменений",
       "keptItems": "История главного чата, память, навыки и инструменты",
       "otherChatsKeep": "Другие чаты сохранят своего агента"
@@ -9803,7 +9804,10 @@
       "githubFallback": "При событии GitHub",
       "linearFallback": "При событии Linear",
       "webhookFallback": "Когда вызван его вебхук",
-      "anyFallback": "При событии"
+      "anyFallback": "При событии",
+      "lark": {
+        "message": "При сообщении в Feishu / Lark"
+      }
     },
     "chatStartFailed": "Не удалось начать чат",
     "upNext": {

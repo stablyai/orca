@@ -115,9 +115,12 @@ export class ClaudeHookService {
   }
 
   // Claude version-gates hook events; compatible CLIs use their own fixed plans.
-  private managedHookPlan(options: ClaudeHookInstallOptions): ClaudeManagedHookPlan {
+  private managedHookPlan(
+    options: ClaudeHookInstallOptions,
+    posixScript = process.platform !== 'win32'
+  ): ClaudeManagedHookPlan {
     return this.options.agent === 'claude'
-      ? getClaudeManagedHookPlan(options.claudeVersion)
+      ? getClaudeManagedHookPlan(options.claudeVersion, posixScript)
       : (this.options.hookPlan ?? OPENCLAUDE_MANAGED_HOOK_PLAN)
   }
 
@@ -263,7 +266,7 @@ export class ClaudeHookService {
         config,
         (eventName) => getPosixManagedEventHook(eventName, remoteScriptPath, posixOnly),
         remoteScriptFileName,
-        this.managedHookPlan(options),
+        this.managedHookPlan(options, true),
         true
       )
 

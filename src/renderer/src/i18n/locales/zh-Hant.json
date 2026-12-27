@@ -417,16 +417,6 @@
     "threadsSplit": {
       "resize": "調整討論串區域的高度"
     },
-    "hoverCard": {
-      "pullRequest": "PR {{reference}}",
-      "mergeRequest": "合併請求 {{reference}}",
-      "issue": "議題 {{reference}}",
-      "startedByAutomation": "由自動化啟動",
-      "startedBy": "由 {{name}} 啟動",
-      "madeWithCli": "使用 Orca CLI 建立",
-      "stopPort": "停止",
-      "stopNamedPort": "停止 {{name}}"
-    },
     "workspaceDelete": {
       "startFailed": "無法開始刪除",
       "startFailedDetail": "未刪除任何內容。請再試一次。"
@@ -2083,7 +2073,7 @@
       "fileChangedOnDisk": "{{file}} 已在磁碟上變更。",
       "pictureCurrent": "目前的圖片",
       "agent": "代理程式",
-      "agentModelDescription": "適用於 bot 聊天與自動化。現有主聊天會在下一則訊息時更新。",
+      "agentModelDescription": "適用於 bot 聊天與自動化。現有主聊天和群組會在下一則訊息時更新。",
       "permissions": "權限",
       "permissionsDescription": "適用於新聊天與現有的主聊天。",
       "active": "使用中",
@@ -18350,7 +18340,6 @@
             "agentSessionQueued": "{{value0}} 工作階段已排隊",
             "sessionHistory": "代理程式工作階段歷史",
             "agents": "代理程式",
-            "resumePastSessions": "恢復過往工作階段",
             "refreshSessionHistory": "重新整理工作階段歷史",
             "searchSessions": "搜尋工作階段",
             "clearSearch": "清除搜尋",
@@ -18418,11 +18407,6 @@
             "daysAgo": "{{value0}} 天前",
             "monthsAgo": "{{value0}} 個月前",
             "yearsAgo": "{{value0}} 年前",
-            "userRole": "你",
-            "agentRole": "代理程式",
-            "toolRole": "工具",
-            "systemRole": "系統",
-            "sessionRole": "工作階段",
             "worktree": "工作樹",
             "prompt": "提示詞",
             "firstPrompt": "首次提示詞",
@@ -18447,7 +18431,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "沒有可用的對話預覽",
-            "recoverableBadge": "未儲存",
             "dragToResume": "拖曳以在新分頁中恢復",
             "resumeInNewTab": "在新分頁中恢復",
             "toggleSessionDetails": "{{value0}} 工作階段詳情",
@@ -18458,7 +18441,6 @@
             "revealArtifactsFolder": "顯示成品資料夾",
             "copySessionId": "複製工作階段 ID",
             "copyLogPath": "複製日誌路徑",
-            "messageCount": "{{value0}} 則訊息",
             "hideDetails": "隱藏詳情",
             "showDetails": "顯示詳情",
             "moreSessionActions": "更多工作階段操作",
@@ -18470,8 +18452,6 @@
             "sessionRole": "工作階段",
             "jumpToOriginalPane": "跳至原始窗格",
             "jumpToWorktree": "跳至工作樹",
-            "subagentCountSingular": "1 個子代理程式",
-            "subagentCountPlural": "{{value0}} 個子代理程式",
             "delete": "刪除",
             "deleteReasonNonLocalHost": "只能刪除此裝置上的工作階段。",
             "deleteReasonHostUpdateRequired": "更新 {{value0}} 後，即可從這裡刪除其工作階段。",
@@ -18532,7 +18512,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "子代理程式（{{value0}}）",
-            "messageCount": "{{value0}} 則訊息",
             "viewLog": "檢視日誌"
           },
           "aiVaultSessionLogOpen": {
@@ -25131,7 +25110,10 @@
           "calendar": {
             "starting_soon": "會議即將開始"
           },
-          "other": "事件"
+          "other": "事件",
+          "lark": {
+            "message": "訊息"
+          }
         },
         "afterThirtyDays": "30 天後",
         "cancel": "取消",
@@ -25153,7 +25135,8 @@
         "until": "至 {{time}}",
         "updatedAutomation": "已更新自動化",
         "waiting": "等待中",
-        "waitsFor": "等待"
+        "waitsFor": "等待",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "同時張貼到你與 {{bot}} 的私訊",
@@ -25771,6 +25754,10 @@
         "phasePosition": "階段 {{position}}/{{phases}}",
         "notListed": "另有 {{count}} 個未列出"
       },
+      "movedProjectChat": {
+        "text": "此專案已移至 {{distro}} 主機，因此新聊天會在那裡開始。",
+        "open": "在那裡開啟新聊天"
+      },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"
       }
@@ -26011,6 +25998,14 @@
           "morePaths_other": "以及另外 {{count}} 個僅本機路徑",
           "incompleteNotice": "檢查提前終止；此工作樹中可能還有更多僅本機檔案會被刪除。",
           "listLabel": "將被刪除的僅本機檔案"
+        },
+        "lostTexts": {
+          "chatDrafts_one": "{{count}} 則未傳送的聊天訊息將被刪除。",
+          "chatDrafts_other": "{{count}} 則未傳送的聊天訊息將被刪除。",
+          "savedTerminals_one": "{{count}} 個終端機中已儲存的文字將被刪除。",
+          "savedTerminals_other": "{{count}} 個終端機中已儲存的文字將被刪除。",
+          "keptFiles_one": "{{count}} 個檔案的未儲存編輯內容（來自已找不到的工作區）將被刪除：{{files}}",
+          "keptFiles_other": "{{count}} 個檔案的未儲存編輯內容（來自已找不到的工作區）將被刪除：{{files}}"
         }
       },
       "atRiskLocalFiles": {
@@ -28073,7 +28068,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "載入更多符合項目",
-      "indexedHistory": "已建立索引的歷史記錄",
       "hostsSkipped": "未搜尋：{{value0}}",
       "sortRelevance": "最相關",
       "sortNewest": "最新",
@@ -28169,6 +28163,23 @@
     }
   },
   "aiVault": {
+    "sessionType": "工作階段類型",
+    "allSessions": "所有工作階段",
+    "mainSessions": "主要工作階段",
+    "subagentSessions": "子代理程式",
+    "messageCount_one": "{{count}} 則訊息",
+    "messageCount_other": "{{count}} 則訊息",
+    "childSessions_one": "{{count}} 個子工作階段",
+    "childSessions_other": "{{count}} 個子工作階段",
+    "currentWorkspaceHint": "（目前）",
+    "taskAssigned": "已指派任務",
+    "prompt": "提示詞",
+    "noMainSessions": "此清單中沒有主要工作階段",
+    "noSubagents": "此清單中沒有子代理程式",
+    "showAllSessions": "顯示所有工作階段",
+    "includesOrcaWorkers": "包含 Orca 工作者",
+    "orcaWorker": "Orca 工作者",
+    "codexSubagent": "子代理程式",
     "antigravityReferenceDescription": "使用此記錄作為參考繼續新的 Antigravity CLI 對話。",
     "searchHitSourceHost": "在 {{value0}} 上找到",
     "antigravityIdeToCli": "IDE → CLI",
@@ -31019,7 +31030,11 @@
         "people_one": "{{count}} 個人",
         "slackWorkspace_one": "一個 Slack 工作區",
         "githubAccount_one": "一個 GitHub 帳戶",
-        "linearWorkspace_one": "一個 Linear 工作區"
+        "linearWorkspace_one": "一個 Linear 工作區",
+        "larkGroup_other": "{{count}} 個 Feishu / Lark 群組",
+        "larkApp_other": "{{count}} 個 Feishu / Lark 應用程式",
+        "larkGroup_one": "一個 Feishu / Lark 群組",
+        "larkApp_one": "一個 Feishu / Lark 應用程式"
       },
       "newDraft": "請設定自動化，觸發條件是 ",
       "addDraft": "請修改自動化「{{name}}」，新增的觸發條件是 ",
@@ -31395,6 +31410,7 @@
       "repoNotFound": "找不到存放庫：{{repoId}}",
       "remoteRepoUnsupported": "在 v1 中，臨時虛擬機器環境範本會在本機桌面主機上執行。",
       "recipeNotFound": "找不到環境範本：{{recipeId}}",
+      "recipeTrustMismatch": "環境範本 {{recipeId}} 在 orca.yaml 中已變更，需要核准後才能執行。",
       "runtimeNotFound": "未知的臨時虛擬機器執行環境：{{runtimeId}}",
       "runtimeRepoMissing": "臨時虛擬機器執行環境沒有存放庫 ID：{{runtimeId}}",
       "provisionCancelled": "已取消佈建。",
@@ -31571,6 +31587,7 @@
       "hideBotWorkspaces": "隱藏 bot 的工作區",
       "hideBotWorkspacesAria": "bot 建立或接手的工作區只列在該 bot 底下，不列在其專案中",
       "madeBy": "由 {{name}} 建立",
+      "botHeader": "Bot",
       "moveToProject": "移至專案",
       "heading": "工作區 · {{total}}"
     },
@@ -31953,6 +31970,15 @@
       "moveTo": "移到 {{bot}}",
       "handOver": "移交",
       "menu": "移交給 bot…"
+    },
+    "sendTask": {
+      "menu": "傳送給 bot…",
+      "title": "在新聊天中傳送給 bot",
+      "note": "它要做什麼？",
+      "send": "傳送",
+      "moreWorkspaceActions": "更多工作區操作",
+      "notSent": "無法傳送給 {{bot}}。請再試一次。",
+      "unavailable": "{{bot}} 目前無法接手。請選擇其他 bot。"
     },
     "palette": {
       "description": "搜尋 bots、聊天、終端機、工作區、任務、設定和操作",
@@ -33510,7 +33536,8 @@
         "linearIssueMoved": "當 Linear 議題的狀態變更時",
         "webhookCall": "當其 Webhook 被呼叫時",
         "gmailNewEmail": "收到新郵件時",
-        "calendarStartingSoon": "會議開始前"
+        "calendarStartingSoon": "會議開始前",
+        "larkMessage": "收到 Feishu / Lark 訊息時"
       },
       "google": {
         "minutesBefore": "{{count}} 分鐘前",
@@ -35519,7 +35546,7 @@
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
       "titleWithModel": "要將 {{name}} 切換到 {{agent}} · {{model}} 嗎？",
       "action": "切換到 {{agent}}",
-      "body": "主聊天、新聊天和自動化將使用 {{agent}}。其他聊天和 Slack 討論串不會變更。"
+      "body": "主聊天、新聊天和自動化將使用 {{agent}}。群組也會切換。其他聊天和 Slack 討論串不會變更。"
     },
     "followUpsChangeNotice": {
       "title": "新變化：bots 會更早讀取訊息",

@@ -8,7 +8,7 @@ import { leaveLineReplyId } from './external-conversation-leave-line-rows'
 import { localLeaveLineJournalDeps } from './local-connector-replies'
 import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import type { AgentTransitionDetector } from '../agent-hooks/observations/agent-transition-detector'
-import type { RuntimeWorktreeLifecycleEvent } from '../runtime/workspaces/lifecycle/worktree-lifecycle-event'
+import type { RuntimeEvents } from '../runtime/events/runtime-events-contract'
 import { createRuntimePlaceNamer, type LarkPlaceNameResolver } from './external-conversation-place'
 import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
 import type { Bot } from '../../shared/bot-types'
@@ -58,7 +58,7 @@ export function installExternalConversations(
   store:
     | (ExternalConversationLinkStore & {
         getBots?: () => readonly Bot[]
-        flushPendingOrThrowAsync?: RuntimeStore['flushPendingOrThrowAsync']
+        flushPendingOrThrowAsync: RuntimeStore['flushPendingOrThrowAsync']
       })
     | null,
   runtime: {
@@ -66,7 +66,7 @@ export function installExternalConversations(
     getExistingOrchestrationDb: BotConversationActsForSources['getExistingOrchestrationDb']
     listAutomationRuns: BotConversationActsForSources['listAutomationRuns']
     showAutomation: BotConversationActsForSources['showAutomation']
-    onWorktreeLifecycle: (listener: (event: RuntimeWorktreeLifecycleEvent) => void) => () => void
+    parts: { events: Pick<RuntimeEvents, 'onWorktreeLifecycle'> }
     agentTransitions: Pick<AgentTransitionDetector, 'latestRow' | 'subscribe'>
     onConversationLinked?: () => void
     onConversationUnlinked?: (dropped: UnlinkedConversation) => void
@@ -129,15 +129,8 @@ export function installExternalConversations(
         () => wakeReplyDrainers(runtime),
         leaveLineReplyId
       ),
-      ...(store.flushPendingOrThrowAsync
-        ? {
-            flush: () =>
-              store.flushPendingOrThrowAsync!({
-                drainToStableGeneration: false,
-                trackedOnly: true
-              })
-          }
-        : {})
+      flush: () =>
+        store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     })
     installLeaveLines(lines)
     const restartCuts = heldTurnEnds(() => seam)
@@ -165,7 +158,7 @@ export function installExternalConversations(
         orchestrationDbClassLoading
       ),
       onWorkspaceRemoved: (listener) =>
-        runtime.onWorktreeLifecycle((event) => {
+        runtime.parts.events.onWorktreeLifecycle((event) => {
           if (event.kind === 'removed') {
             listener(event.worktreeId)
           }

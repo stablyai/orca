@@ -48,7 +48,7 @@ export function storeBackedBranchSwitchSources(
     },
     folderWorkspacePaths: () =>
       new Map(
-        (getStore()?.getFolderWorkspaces?.() ?? []).map((folder) => [folder.id, folder.folderPath])
+        (getStore()?.getFolderWorkspaces() ?? []).map((folder) => [folder.id, folder.folderPath])
       )
   }
 }
@@ -142,8 +142,7 @@ export function createBranchSwitchHost<P extends ConnectedPty>(
         }
         // Read the row this write targets; the unqualified getter may return a same-id twin's.
         const meta =
-          store.getWorktreeMetaForHost?.(target.id, target.hostId) ??
-          store.getWorktreeMeta(target.id)
+          store.getWorktreeMetaForHost(target.id, target.hostId) ?? store.getWorktreeMeta(target.id)
         const hasBranchScopedLinks =
           meta !== undefined &&
           (HOSTED_REVIEW_LINK_KEYS.some((key) => meta[key] != null) ||

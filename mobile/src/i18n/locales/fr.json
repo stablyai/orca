@@ -9172,6 +9172,7 @@
       "changesHeading": "Changements",
       "homeChatContinuesOn": "Le chat principal continue sur {{agent}}",
       "newChatsUse": "Les nouveaux chats et automatisations utilisent {{agent}}",
+      "groupsSwitchToo": "Les groupes changent aussi",
       "staysSameHeading": "Inchangé",
       "keptItems": "Historique du chat principal, mémoire, compétences et outils",
       "otherChatsKeep": "Les autres chats conservent leur agent"
@@ -9393,7 +9394,10 @@
       "githubFallback": "À chaque événement GitHub",
       "linearFallback": "À chaque événement Linear",
       "webhookFallback": "Quand son webhook est appelé",
-      "anyFallback": "À chaque événement"
+      "anyFallback": "À chaque événement",
+      "lark": {
+        "message": "À chaque message Feishu / Lark"
+      }
     },
     "chatStartFailed": "Impossible de démarrer le chat",
     "chats": {

@@ -8,6 +8,11 @@ const ALLOW = 'allow'
 const BASH: readonly (readonly [string, string])[] = [
   ['gh pr view 12 --repo o/r', ALLOW],
   ['orca bot list', ALLOW],
+  ['orca discord read discord:710000000000000001:710000000000000002', ALLOW],
+  [
+    'orca discord read discord:710000000000000001:710000000000000002 --download 710000000000000501',
+    '"--download" makes "orca discord read" more than a read'
+  ],
   ['orca bot item show 3', ALLOW],
   ['orca bot chats --bot ranger', ALLOW],
   ['orca bot chats close chat:1 --bot ranger', 'changes which tabs are open'],
@@ -132,6 +137,11 @@ const BASH: readonly (readonly [string, string])[] = [
 
 const POWERSHELL: readonly (readonly [string, string])[] = [
   ['orca bot list', ALLOW],
+  ['orca discord read discord:710000000000000001:710000000000000002', ALLOW],
+  [
+    'orca discord read discord:710000000000000001:710000000000000002 --download 710000000000000501',
+    '"--download" makes "orca discord read" more than a read'
+  ],
   ['gh pr view 12 --repo o/r', ALLOW],
   ['git log -3; git status', ALLOW],
   ['git status && git log -3', ALLOW],

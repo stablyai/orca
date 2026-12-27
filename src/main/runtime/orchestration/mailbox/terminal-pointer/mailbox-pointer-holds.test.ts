@@ -50,7 +50,7 @@ async function setUp() {
   await runtime.listTerminals()
   const title = async (raw: string) => {
     runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b]0;${raw}\x07`, 1)
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(1_000)
   }
   const hookTurn = async (state: 'working' | 'done', startedAt: number) => {
