@@ -9,6 +9,7 @@ import {
   resolveAutomaticUpdateMode,
   type AutomaticUpdateMode
 } from '../../../../../shared/updater/automatic-update-mode'
+import { UPDATER_IN_BUILD } from '#shared/updater/updater-build-switch'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import {
@@ -53,7 +54,7 @@ export function AutomaticUpdatesSetting({
   }
 
   const modeDescription = getAutomaticUpdateModeDescription(effectiveMode, t)
-  const locked = teamDisabled || teamForced
+  const locked = !UPDATER_IN_BUILD || teamDisabled || teamForced
 
   return (
     <SearchableSetting
@@ -62,13 +63,17 @@ export function AutomaticUpdatesSetting({
       keywords={getAutomaticUpdatesSearchEntry().keywords}
       forceVisible={forceVisible}
     >
-      {/* A team-locked row's control already says why, so it drops the mode description. */}
+      {/* A locked row's control already says why, so it drops the mode description. */}
       <SettingsRow
         label={<span id={labelId}>{title}</span>}
         description={locked ? undefined : modeDescription}
         descriptionId={descriptionId}
         control={
-          teamDisabled ? (
+          !UPDATER_IN_BUILD ? (
+            <span className="text-settings-detail font-medium text-muted-foreground">
+              {t('settings.automaticUpdates.notInBuild', 'No updates in this build')}
+            </span>
+          ) : teamDisabled ? (
             <span className="text-settings-detail font-medium text-muted-foreground">
               {t('settings.automaticUpdates.teamDisabled', 'Disabled by your team')}
             </span>

@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import type { ReleaseChannel } from '../../../shared/updater/release-channel'
+import { UPDATER_IN_BUILD } from '#shared/updater/updater-build-switch'
 import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import {
   isTeamUpdatesDisabled,
@@ -98,7 +99,7 @@ export class UpdaterSettings {
   private effectiveMode(): AutomaticUpdateMode {
     const team = this.teamPolicy()
     const currentVersion = app.getVersion()
-    if (isTeamUpdatesDisabled(team, currentVersion)) {
+    if (!UPDATER_IN_BUILD || isTeamUpdatesDisabled(team, currentVersion)) {
       return 'off'
     }
     const localMode =

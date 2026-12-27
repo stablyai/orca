@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
 import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
+import { UPDATER_IN_BUILD } from '#shared/updater/updater-build-switch'
 import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import {
   assertExpectedRemoteUpdateVersion,
@@ -41,6 +42,15 @@ export class RemoteServerUpdates {
   support(): RemoteServerUpdateSupport {
     const { settings, installs, isUpdaterReady } = this.updater
     const distribution = { kind: 'app' as const, arch: process.arch }
+    if (!UPDATER_IN_BUILD) {
+      // Clients already released have words for this reason: updates are turned off on this server.
+      return {
+        installMode: settings.installMode,
+        automatic: false,
+        reason: 'disabled-by-host-policy',
+        distribution
+      }
+    }
     if (!app.isPackaged) {
       return {
         installMode: settings.installMode,

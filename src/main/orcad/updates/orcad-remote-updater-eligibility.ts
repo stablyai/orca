@@ -15,6 +15,7 @@ import type {
   RemoteServerUpdaterSnapshot
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
+import { UPDATER_IN_BUILD } from '#shared/updater/updater-build-switch'
 import type { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import {
   durableWriteTempPath,
@@ -192,14 +193,16 @@ export async function configureOrcadRemoteUpdaterForLaunch(
 ): Promise<boolean> {
   const markManualStandalone = (): void => {
     if (!launch.managed) {
-      if (launch.supervisorOwned || launch.supervised) {
+      if (!UPDATER_IN_BUILD) {
+        setRemoteServerUpdaterUnavailable('disabled-by-host-policy')
+      } else if (launch.supervisorOwned || launch.supervised) {
         setRemoteServerUpdaterUnavailable('updater-unavailable', { manualOnly: true })
       } else {
         setRemoteServerUpdaterUnavailable('manual-service-update-required')
       }
     }
   }
-  const arch = orcadRemoteUpdaterLaunchArch(launch)
+  const arch = UPDATER_IN_BUILD ? orcadRemoteUpdaterLaunchArch(launch) : null
   if (!arch) {
     markManualStandalone()
     return false

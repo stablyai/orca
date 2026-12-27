@@ -2,6 +2,7 @@ import { BrowserWindow, Menu, app } from 'electron'
 import { getEffectiveKeybindingsForAction } from '../../shared/keybindings/effective'
 import type { KeybindingActionId, KeybindingOverrides } from '../../shared/keybindings/types'
 import type { UpdateCheckOptions } from '../../shared/updater/update-status-types'
+import { UPDATER_IN_BUILD } from '#shared/updater/updater-build-switch'
 import { translateMain } from '../i18n/main-i18n'
 import { pendingUpdaterSetupRegistration } from '../updater/lifecycle/updater-setup-registration'
 import {
@@ -97,6 +98,8 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     }
   }
 
+  const updateItems = UPDATER_IN_BUILD ? [checkForUpdatesItem] : []
+
   const settingsItem: Electron.MenuItemConstructorOptions = {
     ...shortcutHint(translateMain('menu.settings', 'Settings'), 'app.settings'),
     click: () => onOpenSettings()
@@ -121,7 +124,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     label: options.appMenuLabel ?? app.name,
     submenu: [
       labeledAppMenuRole('about', 'menu.about', 'About Orca'),
-      checkForUpdatesItem,
+      ...updateItems,
       settingsItem,
       { type: 'separator' },
       labeledAppMenuRole('services', 'menu.services', 'Services'),
@@ -288,7 +291,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
         : ([
             { type: 'separator' },
             labeledAppMenuRole('about', 'menu.about', 'About Orca'),
-            checkForUpdatesItem
+            ...updateItems
           ] satisfies Electron.MenuItemConstructorOptions[]))
     ]
   }
