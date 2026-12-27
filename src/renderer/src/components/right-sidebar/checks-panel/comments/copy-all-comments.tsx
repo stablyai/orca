@@ -1,4 +1,4 @@
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { CopyButton, formatLineRange } from './comment-controls'
 
