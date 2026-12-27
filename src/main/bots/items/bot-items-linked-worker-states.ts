@@ -61,6 +61,7 @@ export class LinkedWorkerStates {
   private writes = 0
   /** Counts deletions or unscoped notices; attributed writes to unrelated dispatches never abort caching. */
   private unscopedWrites = 0
+  private readonly noticeWrites = new DispatchWriteSequenceTracker()
   private dispatchWrites = new DispatchWriteSequenceTracker()
   /** Finished workers reads found, kept a slice per turn once their callers replied. */
   private readonly keepQueue: LinkedWorkerKeepQueue
@@ -118,6 +119,7 @@ export class LinkedWorkerStates {
       for (const ref of this.refsOf.get(dispatchId) ?? []) {
         this.forget(ref)
       }
+      this.noticeWrites.record(dispatchId)
       this.dispatchWrites.record(dispatchId)
     }
   }
@@ -143,6 +145,7 @@ export class LinkedWorkerStates {
     }
     const stamp = this.syncStamp(db)
     const barrier = this.barrierOf(db)
+    const noticeStartSeq = this.noticeWrites.current()
     const readStartSeq = this.dispatchWrites.current()
     const candidates = unique.flatMap((ref) => {
       const kept = this.kept.get(ref)
@@ -277,8 +280,8 @@ export class LinkedWorkerStates {
       },
       stale: async (signal) =>
         (await this.changedSince(db, checked, used, signal))[0].size > 0 ||
-        this.dispatchWrites.hasWriteSince(missing, readStartSeq) ||
-        this.dispatchWrites.hasWriteSince(ids, readStartSeq)
+        this.noticeWrites.hasWriteSince(missing, noticeStartSeq) ||
+        this.noticeWrites.hasWriteSince(ids, noticeStartSeq)
     }
   }
 

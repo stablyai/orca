@@ -20,10 +20,7 @@ import { BotItemsStore } from './bot-items-store'
 
 const wholeList = { whole: true, more: false, parts: [] }
 const BOT = makeTestBot({ id: 'bot-1' })
-
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-})
+beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }))
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -71,14 +68,9 @@ async function callOwnerList(
 ): Promise<BotItemsListRead> {
   const method = BOT_ITEMS_OWNER_METHODS.find((m) => m.name === 'bots.items.owner.list')!
   const params = method.params.parse({ botId: 'bot-1', summary: true, ...rawParams })
-  const context = {
-    signal,
-    runtime: {
-      bots: { assertEnabled: () => {}, list: () => [BOT] },
-      botItems: host,
-      getOrchestrationDb: () => null
-    }
-  }
+  const bots = { assertEnabled: () => {}, list: () => [BOT] }
+  const runtime = { bots, botItems: host, getOrchestrationDb: () => null }
+  const context = { signal, runtime }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these context fields.
   return (await method.handler(params, context as unknown as RpcContext)) as BotItemsListRead
 }
@@ -234,15 +226,14 @@ async function drain() {
 function workers(count: number) {
   const db = new OrchestrationDb(':memory:')
   onTestFinished(() => db.close())
+  const options = {
+    creator: { kind: 'system' },
+    maxDepth: 10,
+    startOptions: { agent: 'codex' }
+  } as const
   const start = () => {
-    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Work' })
-    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
-      creator: { kind: 'system' },
-      maxDepth: 10,
-      taskId: task.id,
-      startOptions: { agent: 'codex' }
-    })
-    return dispatch
+    const taskId = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Work' }).id
+    return db.workerStarts.createStartingWorkerDispatch({ ...options, taskId }).dispatch
   }
   const settle = (id: string) =>
     db.dispatchCompletion.failDispatch(id, 'exit', { workerProcessExited: true })
@@ -263,13 +254,13 @@ function workers(count: number) {
     const task = db.dispatches.getDispatchContextById(id)!.task_id
     db.taskStatus.updateTaskStatus(task, 'failed', JSON.stringify({ subject, body: 'edit' }))
   }
-  return { ids, join, edit, start, settle }
+  return { ids, join, edit, start, settle, db }
 }
 
 it.each([10, 100])(
   'warms %i workers once through ten refreshes during a 20s snapshot',
   async (count) => {
-    const { ids, join, edit, start, settle } = workers(count + 1)
+    const { ids, join, edit, start, settle, db } = workers(count + 1)
     const other = ids.pop()!
     const reader = orchestrationReader()
     const read = reader.read.bind(reader)
@@ -328,6 +319,16 @@ it.each([10, 100])(
     expect([...(await list()).values()].filter((row) => row.worker)).toHaveLength(count)
     expect.soft(reports, 'split stall').toEqual(ids)
     expect.soft(lineage).toEqual(ids)
+    const live = start().id
+    db.db.prepare("UPDATE dispatch_contexts SET status = 'dispatched' WHERE id = ?").run(live)
+    gate = Promise.withResolvers<void>()
+    lineage.length = 0
+    const pending = join.readLinkedWorkers([live], { ownerList: true })
+    await drain()
+    db.dispatchCompletion.recordHeartbeat(live, new Date().toISOString())
+    gate.resolve()
+    await pending
+    expect(lineage).toEqual([live])
     let running = ''
     for (const id of [other, ids[0]!]) {
       for (let i = 0; i < 4; i++) {
@@ -374,11 +375,8 @@ it('reuses finished snapshots through five list timeouts on one checkout', async
 it.each(['expiry', 'abort'])('withdraws a queued fingerprint check on %s', async (reason) => {
   const { ids, join } = workers(1)
   const postMessage = vi.fn()
-  const worker = Object.assign(new EventEmitter(), {
-    postMessage,
-    unref() {},
-    terminate: async () => 0
-  })
+  const terminate = async () => 0
+  const worker = Object.assign(new EventEmitter(), { postMessage, unref() {}, terminate })
   const reader = new OrchestrationReaderClient(() => worker)
   onTestFinished(() => reader.dispose())
   await join.readLinkedWorkers(ids, { pullRequests: false })
