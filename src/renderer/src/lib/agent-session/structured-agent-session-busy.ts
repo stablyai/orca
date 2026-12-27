@@ -110,20 +110,34 @@ function structuredAgentSessionBusyCheck(workspaceId: string, tab: Tab) {
   return { target, valid, localBusy, read }
 }
 
+/** Answers without waiting: true once the chat has work this app can see, or had a send since the watch began. */
+export function watchStructuredAgentSessionWork(workspaceId: string, tab: Tab): () => boolean {
+  const { target, valid, localBusy } = structuredAgentSessionBusyCheck(workspaceId, tab)
+  const findOwner = () =>
+    findStructuredAgentSessionReadOwner(tab.entityId, target, tab.executionHostId ?? '')
+  const owner = findOwner()
+  const sentSinceStart = owner?.watchSends()
+  return () =>
+    !valid() ||
+    // Another owner may have settled sends this watch never saw.
+    findOwner() !== owner ||
+    sentSinceStart?.() === true ||
+    localBusy() === true
+}
+
 /** Reads whether the chat has work. Unlike an admission, it never cancels one already in progress there. */
 export async function structuredAgentSessionHasWork(
   workspaceId: string,
   tab: Tab,
   timeoutMs: number
 ): Promise<boolean> {
-  const { target, valid, localBusy, read } = structuredAgentSessionBusyCheck(workspaceId, tab)
-  const findOwner = () =>
-    findStructuredAgentSessionReadOwner(tab.entityId, target, tab.executionHostId ?? '')
-  const owner = findOwner()
-  const sentSinceStart = owner?.watchSends()
-  const local = sentSinceStart?.() ? true : localBusy()
-  if (local !== undefined) {
-    return local
+  const { localBusy, read } = structuredAgentSessionBusyCheck(workspaceId, tab)
+  const startedWork = watchStructuredAgentSessionWork(workspaceId, tab)
+  if (startedWork()) {
+    return true
+  }
+  if (localBusy() === false) {
+    return false
   }
   const waitMs = Math.min(timeoutMs, BUSY_CHECK_TIMEOUT_MS)
   const deadline = Date.now() + waitMs
@@ -132,15 +146,7 @@ export async function structuredAgentSessionHasWork(
     .wait({ timeoutMs: waitMs })
     .catch(() => true)
     .finally(() => query.abort())
-  return (
-    busy ||
-    Date.now() >= deadline ||
-    !valid() ||
-    // Another owner may have settled sends this check never saw.
-    findOwner() !== owner ||
-    sentSinceStart?.() === true ||
-    localBusy() === true
-  )
+  return busy || Date.now() >= deadline || startedWork()
 }
 
 export function admitStructuredAgentSession(

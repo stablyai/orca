@@ -1,5 +1,8 @@
 import { useAppStore } from '@/store'
-import { structuredAgentSessionHasWork } from '@/lib/agent-session/structured-agent-session-busy'
+import {
+  structuredAgentSessionHasWork,
+  watchStructuredAgentSessionWork
+} from '@/lib/agent-session/structured-agent-session-busy'
 import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import {
   chatKeepsRunningOnClose,
@@ -11,31 +14,31 @@ import { collectTabPtyIds, RUNNING_CLOSE_PROBE_TIMEOUT_MS } from './terminal-clo
 
 const STALE_ANSWER_MS = 250
 
-async function tabHasRunningWork(
-  worktreeId: string,
-  id: string,
-  timeoutMs: number
-): Promise<boolean> {
+type TabCheck = { running: boolean; startedWork?: () => boolean }
+
+async function checkTab(worktreeId: string, id: string, timeoutMs: number): Promise<TabCheck> {
   const state = useAppStore.getState()
   const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   const tab =
     tabs.find((candidate) => candidate.id === id) ??
     tabs.find((candidate) => candidate.entityId === id)
   if (tab?.contentType === 'agent-session') {
-    return (
-      !isBotChatTab(tab, state) &&
-      !chatKeepsRunningOnClose(state, tab) &&
-      (await structuredAgentSessionHasWork(worktreeId, tab, timeoutMs)) &&
-      !threadsListsChat(useAppStore.getState(), tab)
-    )
+    if (isBotChatTab(tab, state) || chatKeepsRunningOnClose(state, tab)) {
+      return { running: false }
+    }
+    const startedWork = watchStructuredAgentSessionWork(worktreeId, tab)
+    const running = await structuredAgentSessionHasWork(worktreeId, tab, timeoutMs)
+    return threadsListsChat(useAppStore.getState(), tab)
+      ? { running: false }
+      : { running, startedWork }
   }
   // A terminal can be in the strip before its unified row lands.
   if (tab && tab.contentType !== 'terminal') {
-    return false
+    return { running: false }
   }
   const terminalTabId = tab?.entityId ?? id
   const probes = await probePtyRunningWork(collectTabPtyIds(state, terminalTabId), { timeoutMs })
-  return busyPtyIdsForClose(terminalTabId, probes).length > 0
+  return { running: busyPtyIdsForClose(terminalTabId, probes).length > 0 }
 }
 
 /**
@@ -47,7 +50,7 @@ export async function selectedTabsHaveRunningWork(
   selectTabIds: () => string[]
 ): Promise<boolean> {
   const deadline = Date.now() + RUNNING_CLOSE_PROBE_TIMEOUT_MS
-  const idleAnswers = new Map<string, { at: number; tookMs: number }>()
+  const idleAnswers = new Map<string, { at: number; tookMs: number; startedWork?: () => boolean }>()
   const tookMs = (id: string): number => idleAnswers.get(id)?.tookMs ?? 0
   for (;;) {
     const tabIds = selectTabIds()
@@ -55,7 +58,8 @@ export async function selectedTabsHaveRunningWork(
     const staleBefore = Date.now() - STALE_ANSWER_MS
     const stale = tabIds.filter((id) => (idleAnswers.get(id)?.at ?? 0) < staleBefore)
     if (stale.length === 0) {
-      return false
+      // A chat can start a send after its answer, while that answer is still fresh.
+      return tabIds.some((id) => idleAnswers.get(id)?.startedWork?.() === true)
     }
     if (Date.now() >= deadline) {
       return true
@@ -66,18 +70,23 @@ export async function selectedTabsHaveRunningWork(
     const runningIds = new Set<string>()
     await Promise.all(
       checking.map(async (id) => {
-        const headStartMs = slowestMs - tookMs(id)
+        const headStartMs = Math.min(slowestMs - tookMs(id), deadline - Date.now())
         if (headStartMs > 0) {
           await new Promise((resolve) => setTimeout(resolve, headStartMs))
         }
         const startedAt = Date.now()
         const timeoutMs = deadline - startedAt
-        if (timeoutMs <= 0 || (await tabHasRunningWork(worktreeId, id, timeoutMs))) {
+        const answer = timeoutMs > 0 ? await checkTab(worktreeId, id, timeoutMs) : { running: true }
+        if (answer.running) {
           idleAnswers.delete(id)
           runningIds.add(id)
           return
         }
-        idleAnswers.set(id, { at: Date.now(), tookMs: Date.now() - startedAt })
+        idleAnswers.set(id, {
+          at: Date.now(),
+          tookMs: Date.now() - startedAt,
+          startedWork: answer.startedWork
+        })
       })
     )
     if (selectTabIds().some((id) => runningIds.has(id))) {
