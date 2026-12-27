@@ -13,6 +13,7 @@ import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { hostWindowEvent } from '@/lib/host-window-event'
+import { rereadOrchestrationSessionWorkersOnStreamReady } from '@/lib/orchestration-session-workers'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   beginSleptRemoteMirroredPtyDropBatch,
@@ -109,6 +110,7 @@ function handleRuntimeClientEventResponse(
     const hostId = toRuntimeExecutionHostId(environmentId)
     automaticAccountSwitchChanged.emit(hostId)
     emitMcpServersChangedWindowEvent(hostId)
+    rereadOrchestrationSessionWorkersOnStreamReady(environmentId)
     for (const sshState of message.snapshot?.sshStates ?? []) {
       const state = admitSshConnectionState(sshState.state, sshState.targetId)
       if (state) {

@@ -211,6 +211,19 @@ export function noteOrchestrationSessionWorkersChanged(
   }
 }
 
+/** A paired host's event stream opened: worker notices from before it are lost, so shown chats re-read. */
+export function rereadOrchestrationSessionWorkersOnStreamReady(environmentId: string): void {
+  for (const feed of feeds.values()) {
+    if (
+      feed.visibleViewers > 0 &&
+      feed.target.kind === 'environment' &&
+      feed.target.environmentId === environmentId
+    ) {
+      void readFeed(feed)
+    }
+  }
+}
+
 /** Several chats' workers at once (a bot's sessions), each from its own shared feed. */
 export function useOrchestrationSessionsWorkers(
   target: RuntimeClientTarget,
