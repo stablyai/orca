@@ -32,6 +32,15 @@ export type PtyLaunchFacts = {
 
 type HeldLaunch = { agent: TuiAgent; token: string; config: SleepingAgentLaunchConfig }
 
+/** The launch token of the Orca launch running in this PTY's process, if main holds one. */
+export function heldLaunchToken(pty: PtyLaunchFacts | null | undefined): string | undefined {
+  const evidence = pty?.launchEvidence
+  return evidence?.kind === 'held' &&
+    (evidence.incarnationId === null || evidence.incarnationId === pty?.incarnationId)
+    ? evidence.token
+    : undefined
+}
+
 /** The recipe of the Orca launch running in this PTY's process as `agent`; a typed agent gets none.
  *  A wrapper launch (Claude agent teams) reports its wrapped agent, which is still that launch. */
 export function heldLaunchConfig(

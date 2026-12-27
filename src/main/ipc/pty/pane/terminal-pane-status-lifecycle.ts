@@ -22,6 +22,7 @@ import {
   paneAgentProcess
 } from '../../../runtime/terminal/lifecycle/run-terminal-shell-alone'
 import { readLocalPtyForegroundCommandLine } from '../../../runtime/terminal/lifecycle/local-pty-foreground-command-line'
+import { heldLaunchToken } from '../../../runtime/terminal/launch/launch-evidence'
 
 // Startup asks once per saved row; a session is replaced on every change, never edited in place.
 const tabLookupBySession = new WeakMap<WorkspaceSessionState, TerminalTabLookup>()
@@ -147,6 +148,20 @@ export function bindTerminalPaneStatusLifecycle(
     },
     isReversibleStop: (ptyId, incarnationId) =>
       runtime?.intentionalPtyStops.claimExit(ptyId, incarnationId).includes('reversible') ?? false,
+    heldLaunchToken: (paneKey) => {
+      const ptyId = paneKeyPtyId.get(paneKey)
+      let pty = ptyId ? runtime?.parts.records.ptysById.get(ptyId) : undefined
+      if (!pty?.connected && runtime) {
+        const parsed = parsePaneKey(paneKey)
+        const leafPtyId = parsed
+          ? runtime.parts.records.leaves.get(
+              runtime.parts.records.getLeafKey(parsed.tabId, parsed.leafId)
+            )?.ptyId
+          : null
+        pty = leafPtyId ? runtime.parts.records.ptysById.get(leafPtyId) : undefined
+      }
+      return pty?.connected ? heldLaunchToken(pty) : undefined
+    },
     isPlaced: (row) => isTerminalPanePlaced(store, row)
   })
   agentHookServer.pruneUnplacedPanes()

@@ -21,6 +21,8 @@ export type TerminalPaneLifecycle = {
   ownsProcess(paneKey: string, ptyId: string, incarnationId?: string): boolean
   isStopping(paneKey: string): boolean
   isReversibleStop(ptyId: string, incarnationId?: string): boolean
+  /** The launch token of the Orca launch currently held in this pane, if any. */
+  heldLaunchToken?(paneKey: string): string | undefined
   isPlaced(row: EnrichedAgentHookEventPayload): boolean | undefined
 }
 
@@ -38,6 +40,10 @@ export class TerminalPaneHost {
 
   isStopping(paneKey: string): boolean {
     return this.attached?.isStopping(paneKey) === true
+  }
+
+  heldLaunchToken(paneKey: string): string | undefined {
+    return this.attached?.heldLaunchToken?.(paneKey)
   }
 
   /** An idle agent's row outlives the TTL while its pane is placed; until placement is readable,

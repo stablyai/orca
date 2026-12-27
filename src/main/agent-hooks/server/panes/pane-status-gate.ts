@@ -16,6 +16,7 @@ import type {
 import { movePaneEntry } from '../persistence/revisioned-map'
 import type { PaneKeyAliases } from './pane-key-aliases'
 import type { PaneRetirementFences } from './pane-retirement-fences'
+import type { TerminalPaneHost } from './terminal-pane-host'
 
 export type AgentStatusDispositionEvent = {
   source?: AgentHookSource
@@ -96,7 +97,8 @@ export class PaneStatusGate {
   constructor(
     private readonly state: HookListenerState,
     private readonly aliases: PaneKeyAliases,
-    private readonly fences: PaneRetirementFences
+    private readonly fences: PaneRetirementFences,
+    private readonly terminals?: Pick<TerminalPaneHost, 'heldLaunchToken'>
   ) {}
 
   private liftTokenlessRestartFence(ownerPaneKey: string, tokenFence: RestartToken): void {
@@ -165,6 +167,18 @@ export class PaneStatusGate {
     const paneRetired = this.fences.isPaneClosed(paneKey) || this.fences.isPaneClosed(ownerPaneKey)
     if (this.fences.isShut(ownerPaneKey)) {
       return 'suppress'
+    }
+    const reportToken = event?.launchToken?.trim()
+    const heldToken = reportToken ? this.terminals?.heldLaunchToken(ownerPaneKey) : undefined
+    if (heldToken) {
+      if (reportToken !== heldToken) {
+        // OpenCode 1 and MiMo Code shared servers keep the token they started with.
+        if (event?.source !== 'opencode' && event?.source !== 'mimo-code') {
+          return 'suppress'
+        }
+      } else if (!paneRetired) {
+        return 'accept'
+      }
     }
     if (!paneRetired) {
       return this.decideOpenPane(ownerPaneKey, event)

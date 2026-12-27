@@ -52,7 +52,7 @@ export function createPaneStatusParts(
     agentIdentities
   } = rowParts
   const paneFences = new PaneRetirementFences(rows.state.lastStatusByPaneKey, aliases)
-  const paneGate = new PaneStatusGate(rows.state, aliases, paneFences)
+  const paneGate = new PaneStatusGate(rows.state, aliases, paneFences, terminals)
   const tmuxStatus = new TmuxPaneStatus({
     canonical: canonicalStatus,
     agentIdentities,
