@@ -46,6 +46,17 @@ describe('projectServerOwnedWorker', () => {
     expect(worker.stopped).toBe(false)
   })
 
+  it.each([
+    ['the linked start', 'dispatch-1', true],
+    ['a follow-up of it', 'dispatch-2', false]
+  ])('says whether the start failed when %s never ran', (_name, dispatchId, startFailed) => {
+    const worker = projectServerOwnedWorker(
+      row({ dispatch_id: dispatchId, status: 'failed' }),
+      'server-1'
+    )
+    expect(worker).toMatchObject({ state: 'failed', startFailed })
+  })
+
   it('keeps a worker with an unanswered stop as working', () => {
     const worker = projectServerOwnedWorker(row({ task_settled_here: 1 }), 'server-1')
     expect(worker.state).toBe('working')

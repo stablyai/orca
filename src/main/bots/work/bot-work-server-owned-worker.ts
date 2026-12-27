@@ -75,8 +75,11 @@ export function projectServerOwnedWorker(
         }
       : {}),
     stopped: state === 'stopped',
-    // Its Dispatch failed there before any worker ran.
-    startFailed: record.worker_state === null && record.status === 'failed',
+    // The linked Dispatch failed there before any worker ran; a follow-up that failed so is no failed start.
+    startFailed:
+      record.root_id === record.dispatch_id &&
+      record.worker_state === null &&
+      record.status === 'failed',
     host: record.environment_id,
     hostName,
     // The workspace is the server's; this Orca's record doesn't name it.
