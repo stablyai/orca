@@ -19,8 +19,12 @@ export function isDescendantOrEqualExact(resolvedTarget: string, resolvedBase: s
     return true
   }
   const rel = relative(resolvedBase, resolvedTarget)
+  // Windows relative() folds case and returns '' for the same root (`c:\repo` vs `C:\Repo`).
+  if (rel === '') {
+    return sep === '\\'
+  }
   // Reject parent/cross-drive escapes with isAbsolute; rejoin comparison would wrongly reject Windows drive/root case differences.
-  return rel !== '' && !(rel === '..' || rel.startsWith(`..${sep}`)) && !isAbsolute(rel)
+  return !(rel === '..' || rel.startsWith(`..${sep}`)) && !isAbsolute(rel)
 }
 
 /** Avoid ICU scans and control-character regex linting on this per-root hot path. */
