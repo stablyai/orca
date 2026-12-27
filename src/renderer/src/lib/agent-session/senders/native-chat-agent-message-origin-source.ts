@@ -67,7 +67,7 @@ export function useSenderOriginSource(
   findTab: FindTab
 ): ((state: AppState) => LabelSource) | null {
   const origin = sender?.bot ? undefined : sender?.origin
-  const hostId = origin?.verifiedHostId
+  const hostId = origin?.hostId
   const sessionId = origin ? parseOrcaSessionAddress(origin.address) : null
   const statuses = useOriginHostStatuses(Boolean(hostId && sessionId))
   return useMemo(

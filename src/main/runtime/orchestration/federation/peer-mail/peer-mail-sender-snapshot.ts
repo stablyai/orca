@@ -39,8 +39,8 @@ function boundedId(value: string | null | undefined): string | undefined {
 }
 
 /** The card's sender for mail from a paired Orca, kept on the message: its label is the party, named by
- *  what that Orca sent. The sender's fields grant nothing: a click opens only on the Orca this one
- *  verified the mail came from, through a host this window already has. */
+ *  what that Orca sent. The owner's paired computers are trusted to name their own Orca, though a
+ *  verified id wins; a click opens only through a host this window already has. */
 export function peerMailSenderSnapshot(
   label: string,
   sender: PeerMailSenderSnapshotInput | undefined,
@@ -61,14 +61,9 @@ export function peerMailSenderSnapshot(
   const botHostId =
     !teammate && !selfClaimed && sender.bot && ownId && resolvedHostId ? resolvedHostId : undefined
   const { address } = sender
-  const verifiedHostId = boundedId(options?.verifiedHostId)
-  // Only a verified id names where the link opens; the wire's own claim could name another Orca.
   const origin =
-    !teammate && address && opensOnItsOrca(address)
-      ? {
-          address,
-          ...(ownId && verifiedHostId && verifiedHostId !== ownId ? { verifiedHostId } : {})
-        }
+    !selfClaimed && ownId && resolvedHostId && address && opensOnItsOrca(address)
+      ? { hostId: resolvedHostId, address }
       : undefined
   return JSON.stringify({
     version: 1,
