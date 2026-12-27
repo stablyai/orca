@@ -10,8 +10,19 @@ import {
   ipcOrRuntimeTargetForHostId
 } from '../../../runtime/rpc/targets/runtime-client-target'
 
+type FolderCatalogAbsenceState = Pick<
+  AppState,
+  | 'folderWorkspaces'
+  | 'folderWorkspaceCatalogByHost'
+  | 'projectGroups'
+  | 'removedRuntimeEnvironmentIds'
+>
+
+export type WorkspaceCatalogAbsenceState = FolderCatalogAbsenceState &
+  Parameters<typeof worktreeCatalogConfirmsAbsence>[0]
+
 export function workspaceCatalogConfirmsAbsence(
-  state: AppState,
+  state: WorkspaceCatalogAbsenceState,
   workspaceId: string,
   hostId: ExecutionHostId
 ): boolean {
@@ -23,13 +34,7 @@ export function workspaceCatalogConfirmsAbsence(
 }
 
 export function folderWorkspaceCatalogConfirmsAbsence(
-  state: Pick<
-    AppState,
-    | 'folderWorkspaces'
-    | 'folderWorkspaceCatalogByHost'
-    | 'projectGroups'
-    | 'removedRuntimeEnvironmentIds'
-  >,
+  state: FolderCatalogAbsenceState,
   folderWorkspaceId: string,
   hostId: ExecutionHostId
 ): boolean {

@@ -127,7 +127,8 @@ type AgentAttentionSource = Pick<
 export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
-  isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null
+  isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null,
+  isAbandonedRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
   const runtimeOrchestration =
@@ -158,9 +159,10 @@ export function hasActivityInboxAgentAttention(
     const kind = paneAttention(entry, mutedAt, now)
     // The bot check runs only for a pane that would otherwise light the dot, so it costs nothing per heartbeat.
     if (
-      kind === 'ask' ||
-      kind === 'failed' ||
-      (kind === 'outcome' && !isBotRow?.(worktreeId, entry))
+      (kind === 'ask' ||
+        kind === 'failed' ||
+        (kind === 'outcome' && !isBotRow?.(worktreeId, entry))) &&
+      !isAbandonedRow?.(worktreeId, entry)
     ) {
       return true
     }

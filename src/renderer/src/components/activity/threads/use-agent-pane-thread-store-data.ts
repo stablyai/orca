@@ -17,7 +17,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-environment-ssh'
-import { worktreeCatalogConfirmsAbsence } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
+import { activityCatalogConfirmsAbsence } from '../events/activity-gone-workspace'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import type { AppState } from '@/store/types'
 import {
@@ -44,6 +44,8 @@ export type AllAgentPaneThreadsStoreData = Pick<
   | 'projectGroups'
   | 'worktreesByRepo'
   | 'folderWorkspaces'
+  | 'folderWorkspaceCatalogByHost'
+  | 'removedRuntimeEnvironmentIds'
   | 'floatingWorkspacePath'
   | 'detectedWorktreesByRepo'
   | 'runtimeEnvironments'
@@ -107,6 +109,8 @@ const activityProjectionKeys: readonly (keyof AppState)[] = [
   'floatingWorkspacePath',
   'sshConnectionStates',
   'worktreeCatalogAuthorityByRepoHost',
+  'folderWorkspaceCatalogByHost',
+  'removedRuntimeEnvironmentIds',
   'getKnownWorktreeById',
   'acknowledgedAgentsByPaneKey',
   'activityClearedAtByPaneKey',
@@ -203,6 +207,8 @@ export function selectAllAgentPaneThreadStoreData(s: AppState): AllAgentPaneThre
     projectGroups: s.projectGroups,
     worktreesByRepo: selectWorktreesByRepo(s),
     folderWorkspaces: selectFolderWorkspaces(s),
+    folderWorkspaceCatalogByHost: s.folderWorkspaceCatalogByHost,
+    removedRuntimeEnvironmentIds: s.removedRuntimeEnvironmentIds,
     floatingWorkspacePath: s.floatingWorkspacePath,
     detectedWorktreesByRepo: selectDetectedWorktreesByRepo(s),
     runtimeEnvironments: s.runtimeEnvironments,
@@ -239,7 +245,7 @@ export function activityEventsArgsFromStoreData(
     repoMap: storeData.repoMap,
     repos: storeData.repos,
     resolveWorktree: storeData.getKnownWorktreeById,
-    confirmsWorktreeAbsence: (id, hostId) => worktreeCatalogConfirmsAbsence(storeData, id, hostId),
+    confirmsWorktreeAbsence: (id, hostId) => activityCatalogConfirmsAbsence(storeData, id, hostId),
     resolveWorktreeInputs: [
       storeData.runtimeEnvironments,
       storeData.catalogConnections,
@@ -247,6 +253,8 @@ export function activityEventsArgsFromStoreData(
       storeData.worktreeCatalogAuthorityByRepoHost,
       selectWorktreesByRepo(storeData),
       selectFolderWorkspaces(storeData),
+      storeData.folderWorkspaceCatalogByHost,
+      storeData.removedRuntimeEnvironmentIds,
       storeData.projectGroups,
       storeData.repos,
       selectDetectedWorktreesByRepo(storeData),

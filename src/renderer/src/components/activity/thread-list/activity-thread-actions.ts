@@ -10,7 +10,9 @@ import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structure
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { jumpToWorktreeFromSidebar } from '@/lib/workspace/activation/worktree-jump-navigation'
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
@@ -113,17 +115,25 @@ export function createActivityThreadActions({
     )
     const chatSessionId = chatPaneKeySessionId(thread.paneKey)
     // Activate before probing residency: cold SSH tabs are revived/seeded here; probing first made remote row clicks no-ops (#16731).
-    if (
-      !isFloatingTerminal &&
-      activateAndRevealWorkspace(thread.worktree.id, {
+    if (!isFloatingTerminal) {
+      const outcome = activateAndRevealWorkspaceWithOutcome(thread.worktree.id, {
         executionHostId,
         revealInSidebar: false,
         clearSidebarFilters: false,
         // A chat row's surface is its chat: a terminal seeded into an empty workspace would supersede its open.
         ...(chatSessionId ? { providesInitialSurface: true } : {})
-      }) === false
-    ) {
-      return
+      })
+      if ('refused' in outcome) {
+        if (!outcome.refused.failureNotified) {
+          toast.error(
+            translate(
+              'activity.thread.workspaceMissing',
+              'Can’t open this: its workspace no longer exists.'
+            )
+          )
+        }
+        return
+      }
     }
     if (
       activateStructuredAgentSessionTab({

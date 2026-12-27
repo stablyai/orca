@@ -9,6 +9,7 @@ import type { AgentStatusEntry } from '../../../../../shared/agent-status/contra
 import { freshActivityLiveAgentState, isHistoricalActivityState } from './activity-event-state'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import { useAllBotOthersWorkPaneKeys } from '@/lib/bot-own-work'
+import { isAbandonedActivityRow } from './activity-gone-workspace'
 
 type ActivityUnreadCountSource = Pick<
   AppState,
@@ -18,6 +19,8 @@ type ActivityUnreadCountSource = Pick<
   activityClearedAtByPaneKey?: Record<string, number>
   /** Shared-agent panes belonging to other people, excluded from the viewer's unread badge. */
   othersPaneKeys?: ReadonlySet<string>
+  /** Panes of a deleted workspace, which Activity does not list. */
+  isAbandonedRow?: (worktreeId: string, entry: AgentStatusEntry) => boolean
 }
 
 /** Counts unread historical activity and fresh current turns. */
@@ -54,7 +57,8 @@ export function countActivityUnread(source: ActivityUnreadCountSource, now = Dat
       continue
     }
     // Panes with no workspace row have no Activity row to clear.
-    if (!projection.rowWorktree(paneKey)) {
+    const worktreeId = projection.rowWorktree(paneKey)
+    if (!worktreeId || source.isAbandonedRow?.(worktreeId, entry)) {
       continue
     }
     countEntry(entry, source.acknowledgedAgentsByPaneKey[paneKey] ?? 0, true)
@@ -80,14 +84,19 @@ const createActivityUnreadCountSelector = () =>
       activityClearedAtByPaneKey: AppState['activityClearedAtByPaneKey'],
       // Closing a tab can drop a pane's row without a status write.
       _rowOwnersRevision: number,
-      othersPaneKeys: ReadonlySet<string>
+      othersPaneKeys: ReadonlySet<string>,
+      // A loaded or changed catalog can prove a workspace gone without a status write.
+      _folderCatalog: AppState['folderWorkspaceCatalogByHost'],
+      _folders: AppState['folderWorkspaces'],
+      _worktreeCatalog: AppState['worktreeCatalogAuthorityByRepoHost']
     ) =>
       countActivityUnread({
         agentStatusByPaneKey: state.agentStatusByPaneKey,
         migrationUnsupportedByPtyId,
         acknowledgedAgentsByPaneKey,
         activityClearedAtByPaneKey,
-        othersPaneKeys
+        othersPaneKeys,
+        isAbandonedRow: (worktreeId, entry) => isAbandonedActivityRow(state, worktreeId, entry)
       })
   )
 
@@ -101,7 +110,10 @@ export function useActivityUnreadCount(): number {
       state.acknowledgedAgentsByPaneKey,
       state.activityClearedAtByPaneKey,
       state.agentStatusByPaneKey.projection.rowOwnersRevision(),
-      othersPaneKeys
+      othersPaneKeys,
+      state.folderWorkspaceCatalogByHost,
+      state.folderWorkspaces,
+      state.worktreeCatalogAuthorityByRepoHost
     )
   )
 }
