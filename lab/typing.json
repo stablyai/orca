@@ -1,1 +1,1 @@
-{ "modes": ["bun-ab"], "parts": [1], "dry": true }
+{ "modes": ["bun-ab"], "parts": [1], "dry": true, "try": 2 }
