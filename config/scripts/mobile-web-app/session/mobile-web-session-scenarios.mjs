@@ -66,8 +66,9 @@ const limitedQueueScenario = (width) => {
       throw new Error(`${step}: got ${JSON.stringify(actual)}, wanted ${JSON.stringify(wanted)}`)
     }
   }
-  return {
+  const scenario = {
     id: `queue-at-limit-${width}`,
+    colorScheme: 'dark',
     routes: ['/h/[hostId]/session/[worktreeId]'],
     initialRoute: {
       pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
@@ -81,6 +82,12 @@ const limitedQueueScenario = (width) => {
       const inRows = (name) =>
         page.getByTestId('queued-card-row').getByRole('button', { name, exact: true })
       const text = (words) => page.getByText(words, { exact: true }).first()
+      const picture = async (name) => {
+        const dir = process.argv[process.argv.indexOf('--artifacts-dir') + 1]
+        // Sheets and notices slide in.
+        await page.waitForTimeout(600)
+        await page.screenshot({ path: `${dir}/${width}-${name}.png` })
+      }
       const show = async (queued) => {
         limited.queued = queued
         limited.publish()
@@ -94,9 +101,14 @@ const limitedQueueScenario = (width) => {
         await press()
         log('Refusal', await text(REFUSED).innerText())
         await settle()
+        if (limited.seen[0]?.ids[0] === 'one' && limited.seen[0].method === 'Send now') {
+          await picture('refusal-after-send-now')
+        }
       }
       const sendNow = async (row, id) => {
         await inRows('More actions').nth(row).click()
+        await text('Send now').waitFor()
+        await picture(`menu-open-on-${id}`)
         await refusal(() => text('Send now').click())
         expect(`Send now in the menu of ${id}`, limited.seen, [{ method: 'Send now', ids: [id] }])
       }
@@ -112,6 +124,10 @@ const limitedQueueScenario = (width) => {
       await page.setViewportSize({ width, height: 874 })
       await text('Test one').waitFor()
       await settle()
+      if (width === 402) {
+        await picture('limit-with-agent-mail-dark')
+      }
+      scenario.colorScheme = 'light'
       await page.clock.install()
       await page.goto(new URL('/', page.url()).href)
       await text('Test one').waitFor()
@@ -133,6 +149,7 @@ const limitedQueueScenario = (width) => {
       await measure('More actions', inRows('More actions'))
       const trash = await measure('Delete all')
       expect('Delete all is at least 44 px', trash.w >= 44 && trash.height >= 44, true)
+      await picture('limit-with-agent-mail')
       await sendNow(0, 'one')
       await sendNow(1, 'mail')
 
@@ -149,6 +166,7 @@ const limitedQueueScenario = (width) => {
       )
 
       await show(mine)
+      await picture('limit-only-your-messages')
       await refusal(() => button('Send all').click())
       expect('Send all sent', limited.seen, [{ method: 'Send all', ids: ['one', 'two', 'three'] }])
 
@@ -157,6 +175,11 @@ const limitedQueueScenario = (width) => {
       expect('Messages after scrolling 20', await inRows('More actions').count(), 20)
       const last = await inRows('More actions').last().boundingBox()
       expect('Last message is on screen', last.y > 0 && last.y + last.height < 874, true)
+      await picture('20-messages-scrolled-to-end')
+
+      await show([mine[0], { id: 'codex', text: 'For the other agent', target: 'codex' }, mine[1]])
+      expect('Send icons with one for another agent', await inRows('Send now').count(), 1)
+      await picture('one-message-for-another-agent')
 
       await show(mine)
       await page.clock.fastForward(6 * MINUTE_MS)
@@ -165,8 +188,11 @@ const limitedQueueScenario = (width) => {
       await page.clock.fastForward(5 * MINUTE_MS)
       await inRows('Send now').nth(2).waitFor()
       expect('Send icons after the wait ends', await inRows('Send now').count(), 3)
+      await picture('send-icons-back-after-reset')
+      throw new Error('pictures saved, failing on purpose')
     }
   }
+  return scenario
 }
 
 export const MOBILE_WEB_SESSION_SCENARIOS = [
