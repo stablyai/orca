@@ -39,6 +39,8 @@ export class OrchestrationProjectionFacts {
   private previousNow = -Infinity
   /** Counts refreshes that consumed a change, so a reader sees one another reader drained. */
   changes = 0
+  /** Counts refreshes that moved a fact the restored lineage was read from. */
+  historyChanges = 0
 
   constructor(
     private readonly orchestration: OrchestrationDb,
@@ -80,6 +82,7 @@ export class OrchestrationProjectionFacts {
             }
           }
         }
+        this.historyChanges += cold || affected.has(historicalOwner) ? 1 : 0
         for (const owner of affected) {
           this.release(owner)
         }
@@ -118,10 +121,6 @@ export class OrchestrationProjectionFacts {
 
   withHistoricalReads<T>(read: () => T): T {
     return this.withOwner(historicalOwner, read)
-  }
-
-  releaseHistoricalReads(): void {
-    this.release(historicalOwner)
   }
 
   private withOwner<T>(id: FactOwner, read: () => T): T {

@@ -54,6 +54,13 @@ export type AgentStatusOrchestrationContext = {
   attention?: OrchestrationFleetAttention
 }
 
+/** A past assignment kept only to nest its row; the chat no longer reports to a coordinator. */
+export function isRestoredLineage(
+  orchestration: Pick<AgentStatusOrchestrationContext, 'restoredParentPaneKey'>
+): boolean {
+  return orchestration.restoredParentPaneKey !== undefined
+}
+
 /** True while a worker's Dispatch has not been runtime-confirmed settled (omitted status fails closed). */
 export function hasUnsettledOrchestrationDispatch(
   orchestration: Pick<AgentStatusOrchestrationContext, 'dispatchStatus'> | null | undefined

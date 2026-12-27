@@ -1,9 +1,9 @@
-import type { OrchestrationDb } from '../orchestration-db'
+import type { OrchestrationDbConnection } from '../orchestration-db'
 import type { DispatchContextRow } from '../orchestration-records'
 import { DISPATCH_CONTEXT_COLUMNS, selectColumns } from '../row-column-lists'
 
 /** Fetch the latest settled assignment only if it has not been superseded by live work. */
-export function latestSettledAssignments(db: OrchestrationDb, ids: readonly string[]) {
+export function latestSettledAssignments(db: OrchestrationDbConnection, ids: readonly string[]) {
   if (!ids.length) {
     return []
   }

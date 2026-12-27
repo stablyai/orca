@@ -1,4 +1,7 @@
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  isRestoredLineage,
+  type AgentStatusOrchestrationContext
+} from '../../../../shared/agent-status/contracts/agent-status-types'
 import { parseAgentStatusPaneIdentity } from '../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { toWebTerminalSurfaceTabId } from '../../../../shared/workspace-layout/terminal-surface-id'
@@ -134,6 +137,9 @@ export function remoteRowContexts(
       // Keep live and historical links separate, and drop parents absent on this host.
       const live = translateParent(context, 'parentPaneKey', host, rows, terminals)
       const next = translateParent(live, 'restoredParentPaneKey', host, rows, terminals)
+      if (isRestoredLineage(context) && !isRestoredLineage(next)) {
+        continue
+      }
       const kept = previous?.[row]
       if (!Object.hasOwn(contexts, row)) {
         contextCount += 1

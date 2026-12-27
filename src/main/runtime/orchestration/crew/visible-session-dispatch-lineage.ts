@@ -1,54 +1,94 @@
-import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { OrchestrationDb } from '../db/orchestration-db'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import type { DispatchContextRow } from '../db/orchestration-records'
 import type { AgentSessionRecordReader } from '../addressing/session-lineage/structured-session-lineage'
 import { latestSettledAssignments } from '../db/dispatch-context/visible-session-lineage'
+import type { OrchestrationProjectionFacts } from './orchestration-projection-facts'
 
 type Contexts = Record<string, AgentStatusOrchestrationContext>
+type Project = (row: DispatchContextRow, pane: string) => AgentStatusOrchestrationContext
 type Snapshot = {
-  generation: number
-  visibility: number
-  lineage: object
+  inputs: readonly unknown[]
   contexts: Contexts | undefined
-  terminals: Map<string, DispatchContextRow>
+  /** Workers under a terminal, which can rebind without a dispatch or conversation write. */
+  terminals: ReadonlyMap<string, DispatchContextRow>
+  terminalRevisions: readonly unknown[]
+  presented: Contexts | undefined
 }
 
-// The projection view belongs to one connection and its memoized presentation index.
-const snapshots = new WeakMap<OrchestrationDb, Snapshot>()
+const snapshots = new WeakMap<OrchestrationProjectionFacts, Snapshot>()
+
+const sameInputs = (left: readonly unknown[], right: readonly unknown[]): boolean =>
+  left.length === right.length && left.every((value, index) => value === right[index])
 
 export function restoredSessionContexts(
-  db: OrchestrationDb,
-  generation: number,
+  facts: OrchestrationProjectionFacts,
+  terminalRevisions: readonly unknown[],
   records: AgentSessionRecordReader | null,
   resolve: (id: string) => string,
-  project: (row: DispatchContextRow, pane: string) => AgentStatusOrchestrationContext,
-  onRebuild?: () => void
+  project: Project
 ): Contexts | undefined {
   if (!records?.listVisibleSessionIds || !records.listClearedFrom) {
     return undefined
   }
-  const visibility = records.senderIdentityRevision?.()
-  const lineage = records.lineageRevision?.()
-  const previous = snapshots.get(db)
-  if (
-    previous &&
-    previous.generation === generation &&
-    previous.visibility === visibility &&
-    previous.lineage === lineage
-  ) {
-    return withTerminalParents(previous.contexts, previous.terminals, project)
+  // Presented assignments win anyway; following their sessions would reread history on each heartbeat.
+  const presented = new Set<string | null>(
+    [...facts.rows()].map((row) => row.assignee_orca_session_id)
+  )
+  const revisions = [records.senderIdentityRevision?.(), records.lineageRevision?.()]
+  const inputs = [facts.historyChanges, ...revisions, ...presented]
+  let snapshot = snapshots.get(facts)
+  if (!snapshot || revisions.includes(undefined) || !sameInputs(snapshot.inputs, inputs)) {
+    const ids = visibleLineage(records.listVisibleSessionIds(), records, records.listClearedFrom)
+    snapshot = readHistory(
+      facts,
+      inputs,
+      ids.filter((id) => !presented.has(id)),
+      resolve,
+      project
+    )
+    snapshots.set(facts, snapshot)
   }
+  if (
+    snapshot.terminals.size > 0 &&
+    (terminalRevisions[0] === undefined ||
+      !sameInputs(snapshot.terminalRevisions, terminalRevisions))
+  ) {
+    snapshot.presented = withTerminalParents(snapshot, project)
+    snapshot.terminalRevisions = terminalRevisions
+  }
+  return snapshot.presented
+}
 
-  onRebuild?.()
-  const ids = new Set(records.listVisibleSessionIds().filter((id) => records.getRecord(id)))
+/** The open chats, and the chats a /clear continued into each. */
+function visibleLineage(
+  visible: readonly string[],
+  records: Pick<AgentSessionRecordReader, 'getRecord'>,
+  clearedFrom: (sessionId: string) => readonly string[]
+): string[] {
+  const ids = new Set(visible.filter((id) => records.getRecord(id)))
   for (const id of ids) {
-    for (const predecessor of records.listClearedFrom(id)) {
+    for (const predecessor of clearedFrom(id)) {
       ids.add(predecessor)
     }
   }
-  const latest = new Map<string, DispatchContextRow & { presentation_order: number }>()
-  for (const row of latestSettledAssignments(db, [...ids])) {
+  return [...ids]
+}
+
+function readHistory(
+  facts: OrchestrationProjectionFacts,
+  inputs: readonly unknown[],
+  ids: readonly string[],
+  resolve: (id: string) => string,
+  project: Project
+): Snapshot {
+  const rows = latestSettledAssignments(facts.view, ids)
+  // Hears of each chat's next assignment; kept facts make rereading after a tab change cheap.
+  for (const id of ids) {
+    facts.memo(`restored-session:${id}`, [`session:${id}`], () => id)
+  }
+  const latest = new Map<string, (typeof rows)[number]>()
+  for (const row of rows) {
     if (!row.assignee_orca_session_id) {
       continue
     }
@@ -63,50 +103,38 @@ export function restoredSessionContexts(
     const display = project(row, pane)
     if (!display.parentPaneKey || !chatPaneKeySessionId(display.parentPaneKey)) {
       terminals.set(pane, row)
-      continue
+    } else if (display.parentPaneKey !== pane) {
+      contexts ??= {}
+      contexts[pane] = nestingOnly(display, display.parentPaneKey)
     }
-    if (display.parentPaneKey === pane) {
-      continue
-    }
-    contexts ??= {}
-    contexts[pane] = nestingOnly(display, row, display.parentPaneKey)
   }
-  if (visibility !== undefined && lineage) {
-    snapshots.set(db, { generation, visibility, lineage, contexts, terminals })
-  }
-  return withTerminalParents(contexts, terminals, project)
+  return { inputs, contexts, terminals, terminalRevisions: [], presented: contexts }
 }
 
-// A terminal may rebind independently of the dispatch or conversation store revisions.
 function withTerminalParents(
-  contexts: Contexts | undefined,
-  terminals: ReadonlyMap<string, DispatchContextRow>,
-  project: (row: DispatchContextRow, pane: string) => AgentStatusOrchestrationContext
+  { contexts, terminals }: Snapshot,
+  project: Project
 ): Contexts | undefined {
-  if (!terminals.size) {
-    return contexts
-  }
   const result = { ...contexts }
   for (const [pane, row] of terminals) {
     const display = project(row, pane)
     if (display.parentPaneKey && display.parentPaneKey !== pane) {
-      result[pane] = nestingOnly(display, row, display.parentPaneKey)
+      result[pane] = nestingOnly(display, display.parentPaneKey)
     }
   }
   return Object.keys(result).length ? result : undefined
 }
 
 function nestingOnly(
-  display: AgentStatusOrchestrationContext,
-  row: DispatchContextRow,
-  parent: string
+  { taskId, dispatchId, dispatchStatus, taskTitle, displayName }: AgentStatusOrchestrationContext,
+  restoredParentPaneKey: string
 ): AgentStatusOrchestrationContext {
   return {
-    taskId: display.taskId,
-    dispatchId: display.dispatchId,
-    dispatchStatus: row.status,
-    restoredParentPaneKey: parent,
-    ...(display.taskTitle ? { taskTitle: display.taskTitle } : {}),
-    ...(display.displayName ? { displayName: display.displayName } : {})
+    taskId,
+    dispatchId,
+    dispatchStatus,
+    restoredParentPaneKey,
+    ...(taskTitle ? { taskTitle } : {}),
+    ...(displayName ? { displayName } : {})
   }
 }

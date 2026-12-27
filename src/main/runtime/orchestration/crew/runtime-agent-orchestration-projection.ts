@@ -48,6 +48,8 @@ export type RuntimeAgentOrchestrationDependencies = {
     contextForPane?: (paneKey: string) => AgentStatusOrchestrationContext | undefined
   ): readonly FleetAgentStatusEvidence[]
   getSessionRecords(): AgentSessionRecordReader | null
+  terminalBindingRevision?(): number
+  mainSurfacesRevision?(): unknown
 }
 
 export type DispatchProjectionOptions = {
@@ -255,16 +257,15 @@ export class RuntimeAgentOrchestrationProjection {
       }
     }
     const candidate = scope.sessionDispatches([...ids]).get(paneKey)
-    if (candidate) {
-      return this.projectDispatch(
-        candidate.dispatch,
-        candidate.dispatch.assignee_handle ?? '',
-        db,
-        options,
-        scope
-      )
-    }
-    return source && this.restored(source, scope, this.deps)?.[paneKey]
+    return candidate
+      ? this.projectDispatch(
+          candidate.dispatch,
+          candidate.dispatch.assignee_handle ?? '',
+          db,
+          options,
+          scope
+        )
+      : undefined
   }
 
   private restored(
@@ -277,8 +278,8 @@ export class RuntimeAgentOrchestrationProjection {
     const history = createOrchestrationProjectionScope(db, deps, scope.now)
     return source.withHistoricalReads(() =>
       restoredSessionContexts(
-        db,
-        source.changes,
+        source,
+        [this.deps.terminalBindingRevision?.(), this.deps.mainSurfacesRevision?.()],
         scope.records,
         scope.resolve,
         (row, paneKey) =>
@@ -289,8 +290,7 @@ export class RuntimeAgentOrchestrationProjection {
             db,
             { paneKey, deferAttention: true },
             history
-          ),
-        () => source.releaseHistoricalReads()
+          )
       )
     )
   }

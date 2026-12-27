@@ -24,10 +24,7 @@ const RUNNING_STATUSES = new Set(['working', 'monitoring', 'waiting', 'blocked',
 
 type WindowlessContext = {
   rowSources: ReadonlyMap<string, RuntimeWorktreeAgentSource>
-  orchestrationByPaneKey:
-    | Record<string, { parentPaneKey?: string | null; restoredParentPaneKey?: string }>
-    | null
-    | undefined
+  orchestrationByPaneKey: Record<string, { parentPaneKey?: string | null }> | null | undefined
   getSummary: RuntimeWorktreePsSummaryLookup
   marks: ActivityMarks
   now: number
@@ -65,11 +62,11 @@ function hasListedWindowlessParent(
     return false
   }
   const seen = new Set([paneKey, parentPaneKey])
-  const parentOf = (key: string) => {
-    const context = args.orchestrationByPaneKey?.[key]
-    return context?.parentPaneKey ?? context?.restoredParentPaneKey
-  }
-  for (let cursor = parentOf(parentPaneKey); cursor; cursor = parentOf(cursor)) {
+  for (
+    let cursor = args.orchestrationByPaneKey?.[parentPaneKey]?.parentPaneKey ?? null;
+    cursor;
+    cursor = args.orchestrationByPaneKey?.[cursor]?.parentPaneKey ?? null
+  ) {
     if (cursor === paneKey) {
       return false
     }
@@ -112,7 +109,9 @@ export function windowlessAgentListVerdict(
   const sortAt =
     source.attentionTurnAt && source.attentionTurnAt > 0 ? source.attentionTurnAt : baseTimeAt
   const childOf =
-    row.parentPaneKey && hasListedWindowlessParent(row.paneKey, row.parentPaneKey, args)
+    row.parentPaneKey &&
+    !row.restoredParent &&
+    hasListedWindowlessParent(row.paneKey, row.parentPaneKey, args)
       ? row.parentPaneKey
       : undefined
   return {
