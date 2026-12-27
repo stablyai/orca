@@ -171,7 +171,7 @@ async function settleInDoubtMove(
   const waitedForThis =
     state.kind === 'parked' && (state.reason === 'stuck' || state.reason === 'host-update-required')
   if (!refused) {
-    const met = withoutWslMoveFailedTries(record)
+    const met = withoutWslMoveFailedTries(record, ports.now())
     if (waitedForThis || state.kind === 'waiting-for-host') {
       return commit(withWslMoveOrchestratorState(met, { kind: 'pending' }, ports.now()))
     }

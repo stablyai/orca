@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import { WSL_MOVE_TEXT_NOT_KEPT_DETAIL } from '#shared/wsl-move/wsl-move-driver-types'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
+import type { WslMovePresence } from './wsl-move-orchestrator-ports'
 import { wslMoveKeepsFailing } from './wsl-move-orchestrator-failing'
 import { blocker, fakePorts, ready, type Fake } from './wsl-move-orchestrator.test-support'
 
@@ -94,6 +96,30 @@ describe('a move whose preview keeps failing', () => {
     await ports.advance(120 * MIN)
     await orchestrator.trigger('Ubuntu', 'project-opened')
     expect(keepsFailing()).toBe(failsForGood)
+  })
+
+  it('never does for unsaved text, also when the user is back as it could move', async () => {
+    vi.mocked(ports.preview).mockResolvedValue({
+      outcome: 'refused',
+      code: 'wsl_move_scope_changed',
+      detail: WSL_MOVE_TEXT_NOT_KEPT_DETAIL
+    })
+    await orchestrator.trigger('Ubuntu', 'connect')
+    for (let hour = 0; hour < 9; hour++) {
+      await ports.advance(60 * MIN)
+    }
+    const waiting = orchestrator.list()[0]?.state
+    expect(waiting?.kind === 'backoff' && waiting.retries).toBeGreaterThanOrEqual(4)
+    let presence: WslMovePresence = 'away'
+    ports.presence = () => presence
+    vi.mocked(ports.preview).mockImplementation(async () => {
+      presence = 'active'
+      return ready('Ubuntu')
+    })
+    await ports.advance(6 * 60 * MIN)
+    expect(presence).toBe('active')
+    expect(orchestrator.list()[0]?.state.kind).toBe('backoff')
+    expect(orchestrator.list().some(wslMoveKeepsFailing)).toBe(false)
   })
 
   it('starts counting again once the host answered', async () => {

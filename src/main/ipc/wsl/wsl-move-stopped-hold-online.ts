@@ -10,6 +10,7 @@ import { wslMoveKeepsFailing } from '../../persistence/moving-wsl-projects/orche
 import { HOST_NOT_WSL_LAUNCHED } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome'
 import type { WslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import {
+  noteWslMoveOpenWork,
   noteWslMovesRead,
   noteWslMoveStateLost,
   noteWslMoveStopped
@@ -35,15 +36,23 @@ const LASTING_BLOCKERS: Partial<Record<WslMoveBlockerKind, WslMoveStoppedReason>
   'scrollback-too-large': 'blocked_scrollback_too_large'
 }
 
+function lastingOpenWork(state: WslMoveOrchestratorState): WslMoveStoppedReason | null {
+  const blockers = state.kind === 'deferred' ? state.blockers : []
+  return (
+    blockers
+      // Only Wait is offered for a terminal that is still starting.
+      .filter(({ actions }) => actions.some((action) => action !== 'wait'))
+      .flatMap(({ kind }) => LASTING_BLOCKERS[kind] ?? [])
+      .at(0) ?? null
+  )
+}
+
 function stoppedStateReason(state: WslMoveOrchestratorState): WslMoveStoppedReason | null {
   if (state.kind === 'backoff') {
     // Never parks: tried again for good, though only a restart of the server as a WSL host helps.
     return state.reason === HOST_NOT_WSL_LAUNCHED && (state.retries ?? 0) > 1
       ? 'host_update_required'
       : null
-  }
-  if (state.kind === 'deferred') {
-    return state.blockers.flatMap(({ kind }) => LASTING_BLOCKERS[kind] ?? []).at(0) ?? null
   }
   if (state.kind === 'distro-replaced') {
     // Without one of these the user's Move is still untried, or can simply be clicked again.
@@ -82,6 +91,10 @@ function noteStoppedMoves(records: ReadonlyMap<string, WslMoveOrchestratorRecord
       void noteWslMoveStopped(record.distro, reason)
     }
     const { distro, state } = record
+    // A newer check of the same work: other states say nothing of it.
+    if (state.kind === 'deferred' || state.kind === 'moving') {
+      void noteWslMoveOpenWork(distro, lastingOpenWork(state))
+    }
     if (state.kind === 'parked' && (state.stateLost || state.cause === 'not-asked')) {
       void noteWslMoveStateLost(distro, state.stateLost === true)
     }

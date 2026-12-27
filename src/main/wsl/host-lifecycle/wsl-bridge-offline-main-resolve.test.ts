@@ -19,10 +19,17 @@ import {
   type WslHostSetupAttempt
 } from './wsl-host-setup-failures'
 import type { WslMoveOrchestratorState } from '#shared/wsl-move/wsl-move-orchestrator-types'
-import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
+import type {
+  WslMoveBlockerAction,
+  WslMoveBlockerKind,
+  WslMoveRefusal
+} from '#shared/wsl-move/wsl-move-driver-types'
 import { notingLeftBehind } from '../../ipc/wsl/wsl-move-left-behind-hold'
 import { holdOnlineForStoppedMoves } from '../../ipc/wsl/wsl-move-stopped-hold-online'
-import { fakePorts } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support'
+import {
+  fakePorts,
+  ready
+} from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support'
 import { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
 import { createWslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
@@ -340,6 +347,42 @@ it.each<WslMoveOrchestratorState>([
   // Saved after anything that move could have noted.
   await noteWslMoveStopped('Debian', 'attempts_exhausted')
   expect(wslBridgeOfflineState()).toBe('on')
+})
+
+// A lasting hold for a passing state would keep an install on the bridge for good.
+it('holds for open work and for unreadable Git only until a newer check finds neither', async () => {
+  projects = [REPO]
+  await launch()
+  const moves = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
+  const work = (kind: WslMoveBlockerKind, ...actions: WslMoveBlockerAction[]) =>
+    moves.save(moveIn({ kind: 'deferred', rechecks: 0, blockers: [{ kind, ids: ['a'], actions }] }))
+  const reasons = (...expected: string[]) =>
+    vi.waitFor(() => expect(wslBridgeHoldReasons()).toEqual(expected))
+  // A terminal that is still starting.
+  work('unverifiable', 'wait')
+  await noteWslMoveStopped('Debian', 'stuck')
+  expect(wslBridgeOfflineState()).toBe('on')
+
+  work('unverifiable', 'wait', 'skip-project')
+  await reasons('blocked_unverifiable')
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  work('agent-working', 'wait', 'end', 'skip-project')
+  await reasons()
+
+  const refused = ['git-unreadable', 'mixed-locations'].map((reason) => ({
+    kind: 'repo' as const,
+    id: 'r',
+    reason
+  }))
+  notingLeftBehind('Ubuntu', { ...NOTHING_NEW, refused })
+  await reasons('left_mixed_locations', 'left_git_unreadable')
+  notingLeftBehind('Ubuntu', ready('Ubuntu'), false)
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  await reasons('left_mixed_locations')
+  notingLeftBehind('Ubuntu', { ...NOTHING_NEW, refused: refused.slice(0, 1) })
+  await reasons('left_git_unreadable')
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  await reasons()
 })
 
 it('stays offline for a stopped move of a distro that is not installed', async () => {

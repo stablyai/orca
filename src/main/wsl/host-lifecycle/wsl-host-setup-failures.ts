@@ -26,6 +26,7 @@ import {
   leftKey,
   lostKey,
   moveKey,
+  openWorkKey,
   reasonsOf,
   UNREADABLE
 } from './wsl-host-setup-hold-entries'
@@ -176,6 +177,18 @@ class WslHostSetupFailures {
     await this.save()
   }
 
+  async dropReason(key: string, passed: WslBridgeHoldReason): Promise<void> {
+    await this.loaded
+    const reasons = reasonsOf(this.failed.get(key))
+    const left = reasons.filter((reason) => reason !== passed)
+    if (left.length === 0) {
+      await this.drop([key])
+    } else if (left.length < reasons.length) {
+      this.failed.set(key, { at: Date.now(), reasons: left })
+      await this.save()
+    }
+  }
+
   async noteSetUp(distro: string): Promise<void> {
     const key = wslDistroHolderKey(distro)
     this.cameUp.add(key)
@@ -249,8 +262,22 @@ export async function noteWslMoveLeftBehind(
 
 /** Nothing of the distro is left for a move to take. */
 export async function noteWslMoveFinished(distro: string): Promise<void> {
-  await failures?.drop([moveKey(distro), leftKey(distro), lostKey(distro)])
+  await failures?.drop([moveKey(distro), leftKey(distro), lostKey(distro), openWorkKey(distro)])
   await failures?.noteKnown(distro)
+}
+
+/** Null once a newer check finds none that only the user could end. */
+export async function noteWslMoveOpenWork(
+  distro: string,
+  reason: WslMoveStoppedReason | null
+): Promise<void> {
+  const key = openWorkKey(distro)
+  await (reason ? failures?.keep(key, { reason }) : failures?.drop([key]))
+}
+
+/** Git answers again: the project that stayed for it moves now. */
+export async function noteWslMoveGitReadable(distro: string): Promise<void> {
+  await failures?.dropReason(leftKey(distro), 'left_git_unreadable')
 }
 
 /** Apart from the others, as only this one ends once the user declines the move themselves. */

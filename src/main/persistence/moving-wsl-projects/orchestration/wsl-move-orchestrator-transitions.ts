@@ -144,7 +144,7 @@ function withTriesCounted(
   // The host answered. Not on `start`: a start that fails before it pauses anything never parks.
   const answered = outcome.next === 'done' || outcome.next === 'deferred'
   if (answered || (outcome.next === 'idle' && outcome.settled)) {
-    return withoutWslMoveFailedTries(next)
+    return withoutWslMoveFailedTries(next, now)
   }
   // Failures after a pause and uncounted waits have their own limits, which park.
   const counts =

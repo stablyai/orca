@@ -7,6 +7,7 @@ import { bridgeDistroOf, type WslBridgeOfflineRoot } from './wsl-bridge-offline'
 export const moveKey = (distro: string): string => `move:${wslDistroHolderKey(distro)}`
 export const lostKey = (distro: string): string => `lost:${wslDistroHolderKey(distro)}`
 export const leftKey = (distro: string): string => `left:${wslDistroHolderKey(distro)}`
+export const openWorkKey = (distro: string): string => `open:${wslDistroHolderKey(distro)}`
 /** The saved moves as a whole, so every distro's. */
 export const ALL_MOVES = 'moves'
 /** These entries themselves couldn't be read: every distro not in its `known` may have failed. */
@@ -24,7 +25,7 @@ export function heldProjectDistros(
   keys: readonly string[],
   projectRoots: () => readonly WslBridgeOfflineRoot[]
 ): ReadonlySet<string> {
-  const about = new Set(keys.map((key) => key.replace(/^(move|left|lost):/, '')))
+  const about = new Set(keys.map((key) => key.replace(/^(move|left|lost|open):/, '')))
   if (about.size === 0) {
     return about
   }

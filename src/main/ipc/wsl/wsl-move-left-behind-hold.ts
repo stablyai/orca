@@ -7,6 +7,7 @@ import type { WslMovePreview, WslMoveResult } from '#shared/wsl-move/wsl-move-dr
 import type { WslMoveScopeRefusal } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
 import {
   noteWslMoveFinished,
+  noteWslMoveGitReadable,
   noteWslMoveLeftBehind
 } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
 
@@ -43,6 +44,8 @@ export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
     void noteWslMoveLeftBehind(distro, [...left])
   } else if (ended && whole) {
     void noteWslMoveFinished(distro)
+  } else if (result.outcome === 'ready' && whole) {
+    void noteWslMoveGitReadable(distro)
   }
   return result
 }

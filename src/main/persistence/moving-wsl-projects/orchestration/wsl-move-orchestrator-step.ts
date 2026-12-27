@@ -322,7 +322,7 @@ export async function runWslMoveOrchestratorStep(
   // The user came back during the preview: it changed nothing, so it is simply dropped.
   const back = own && preview.outcome === 'ready' ? userPresent(ports) : undefined
   if (back) {
-    commit(withoutWslMoveFailedTries(record))
+    commit(withoutWslMoveFailedTries(record, now()))
     return back
   }
   const applied = apply(record, preview)
