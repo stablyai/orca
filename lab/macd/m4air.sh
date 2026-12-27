@@ -19,7 +19,8 @@ setup) mkdir -p "$W/r.noindex/app" "$W/assets/good" "$W/home"; cd "$W" || exit 9
 labels) for n in "$REAL/Library/Application Support/orca" "$W/r.noindex/orca-proof-privacy-node-000000"; do echo "com.stablyai.orca.terminal.$(key "$n").v75  <- $n"; done ;;
 run) cd "$W" || exit 9; H=${2:-}
   cat > extra.sh <<X
-for d in Desktop Documents Downloads; do ls "$REAL/\$d" > /dev/null 2>"$W/e" && echo "\$d read" || echo "\$d refused: \$(tail -c 60 "$W/e")"; done
+granted() { "$W/probe" | tr ',{' '\n\n' | grep -q "\"\$1\":\"granted\""; }
+for d in Desktop Documents Downloads; do if granted SystemPolicyAllFiles || granted "SystemPolicy\${d}Folder"; then ls "$REAL/\$d" > /dev/null 2>"$W/e" && echo "\$d read" || echo "\$d refused: \$(tail -c 60 "$W/e")"; else echo "\$d not tried: not granted, so it could ask"; fi; done
 [ -n "$H" ] && for p in 22; do printf 'lan: '; /usr/bin/nc -G 5 -w 3 $H \$p < /dev/null 2>&1 | head -c 12; echo " exit \$?"; done
 X
   for p in ${PHASES:-privacy-node privacy-bun-jit}; do

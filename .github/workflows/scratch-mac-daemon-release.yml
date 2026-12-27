@@ -15,7 +15,7 @@ jobs:
       max-parallel: 9
       matrix:
         os: [macos-15, macos-15-intel, macos-26]
-        part: [release, privacy, performance]
+        part: [app, faults]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     steps:
@@ -36,7 +36,8 @@ jobs:
         run: |
           red=0; case ${{ matrix.part }} in
           release) for p in identity proof cold; do node lab/macd/run.mjs $p || red=1; done ;;
-          app) for p in fresh update updater downloads; do node lab/macd/app.mjs $p || red=1; done ;;
+          app) for p in fresh update updater updaterOld downloads; do node lab/macd/app.mjs $p || red=1; done ;;
+          faults) for p in kill9 bin; do node lab/macd/app.mjs $p || red=1; done ;;
           *) node lab/macd/run.mjs ${{ matrix.part }} || red=1 ;; esac; exit $red
       - if: always()
         run: rm -rf "$LAB/dl" "$LAB/apps" "$LAB/bun" "$LAB/assets" "$LAB/altered" "$LAB/privacy"
