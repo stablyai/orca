@@ -1,4 +1,3 @@
-import { monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
 import type { UpdaterSettings } from '../lifecycle/updater-settings'
 import {
   AUTO_UPDATE_CHECK_INTERVAL_MS,
@@ -7,29 +6,10 @@ import {
   TEAM_POLICY_CHECK_RETRY_MS
 } from '../lifecycle/updater-state'
 
-/** How long until the daily check is due; a last check in the future counts from when it is first seen. */
-export class DailyUpdateCheckSchedule {
-  private rollback: { lastCheckAt: number; wall: number; elapsed: number } | undefined
-
-  remainingMs(lastCheckAt: number | null): number {
-    const now = Date.now()
-    const elapsedNow = monotonicNow()
-    if (lastCheckAt !== this.rollback?.lastCheckAt) {
-      this.rollback =
-        lastCheckAt !== null && lastCheckAt > now
-          ? { lastCheckAt, wall: now, elapsed: elapsedNow }
-          : undefined
-    }
-    if (lastCheckAt === null) {
-      return 0
-    }
-    const rollback = this.rollback
-    // Wall time covers suspend when the monotonic clock pauses.
-    const ageMs = rollback
-      ? Math.max(now - rollback.wall, elapsedNow - rollback.elapsed)
-      : now - lastCheckAt
-    return Math.max(0, AUTO_UPDATE_CHECK_INTERVAL_MS - ageMs)
-  }
+/** A last check in the future means the clock moved back, so it is due now and the next result replaces it. */
+export function dailyCheckDelayMs(lastCheckAt: number | null): number {
+  const ageMs = lastCheckAt === null ? Number.POSITIVE_INFINITY : Date.now() - lastCheckAt
+  return ageMs < 0 ? 0 : Math.max(0, AUTO_UPDATE_CHECK_INTERVAL_MS - ageMs)
 }
 
 /** The timer for the next automatic check, and how far failures have pushed it back. */

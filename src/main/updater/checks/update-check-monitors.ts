@@ -13,12 +13,11 @@ import type { UpdateNudgeCampaign } from '../nudges/update-nudge-campaign'
 import { isTeamUpdatesDisabled, type TeamUpdatePolicy } from '../releases/updater-release-policy'
 import type { UpdateCheckResults } from './update-check-results'
 import type { UpdateCheckRun } from './update-check-run'
-import { DailyUpdateCheckSchedule, type UpdateCheckSchedule } from './update-check-schedule'
+import { dailyCheckDelayMs, type UpdateCheckSchedule } from './update-check-schedule'
 import type { UpdateChecks } from './update-checks'
 
 /** What makes Orca check by itself: the daily timer, wake and focus, nudges and policy changes. */
 export class UpdateCheckMonitors {
-  private readonly daily = new DailyUpdateCheckSchedule()
   private nudgeCheckTimer: ReturnType<typeof setTimeout> | null = null
   private nudgeCheckInFlight = false
   private lastNudgeCheckAt = 0
@@ -101,7 +100,7 @@ export class UpdateCheckMonitors {
       return
     }
     const lastCheck = options?.lastUpdateCheckAt ?? settings.lastCheckAt()
-    const delay = this.daily.remainingMs(lastCheck)
+    const delay = dailyCheckDelayMs(lastCheck)
     if (delay === 0 || options?.forceImmediate) {
       checks.runInBackground()
       schedule.scheduleIn(AUTO_UPDATE_CHECK_INTERVAL_MS)
@@ -125,7 +124,7 @@ export class UpdateCheckMonitors {
       ) {
         return
       }
-      if (this.daily.remainingMs(settings.lastCheckAt()) === 0) {
+      if (dailyCheckDelayMs(settings.lastCheckAt()) === 0) {
         checks.runInBackground()
         schedule.scheduleIn(AUTO_UPDATE_CHECK_INTERVAL_MS)
       }
