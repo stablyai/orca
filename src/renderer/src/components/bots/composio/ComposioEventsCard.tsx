@@ -1,9 +1,8 @@
 // The card that sends a Composio trigger's events to one of the bot's webhooks: one click when the
 // project sends its events nowhere yet, a question first when they go somewhere else, or by-hand steps.
-import React, { useContext, useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Webhook } from 'lucide-react'
 import { toast } from 'sonner'
-import { NativeChatBotKickoffContext } from '@/components/native-chat/native-chat-bot-kickoff-view'
 import { Button } from '@/components/ui/button'
 import {
   NativeChatCardActions,
@@ -129,7 +128,6 @@ export function ComposioEventsCard({
   bot: BotRef
   botName: string
 }): React.JSX.Element | null {
-  const sessionId = useContext(NativeChatBotKickoffContext)?.sessionId ?? undefined
   const [view, setView] = useState<ComposioEventsView>({ status: 'loading' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -166,7 +164,7 @@ export function ComposioEventsCard({
   const setUp = (how: 'new' | 'replace' | { byHand: string }) => {
     setBusy(true)
     setError(null)
-    void setUpComposioEvents(bot, hookId, trigger, how, sessionId)
+    void setUpComposioEvents(bot, hookId, trigger, how)
       .then((status) => setView({ status: 'ready', ...status }))
       .catch((caught: unknown) => setError(botToolErrorMessage(caught)))
       .finally(() => setBusy(false))
@@ -194,7 +192,7 @@ export function ComposioEventsCard({
       onByHand={() => {
         setBusy(true)
         setError(null)
-        void composioEventsByHand(bot, hookId, sessionId)
+        void composioEventsByHand(bot, hookId)
           .then(() => readComposioEvents(bot, hookId, trigger.slug))
           .then((status) => {
             setView({ status: 'ready', ...status })

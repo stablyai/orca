@@ -2,11 +2,10 @@
 // sign-ins) rather than from the item, so every client shows it the same and it locks as things change.
 import type { Bot } from '../../../../../shared/bot-types'
 import { type BotRef, useStableBotRef } from '@/lib/bot-hosts'
-import React, { useCallback, useContext, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { Check, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { NativeChatBotKickoffContext } from '@/components/native-chat/native-chat-bot-kickoff-view'
 import { Button } from '@/components/ui/button'
 import {
   NativeChatCardAvatar,
@@ -50,7 +49,6 @@ function stepLabel(step: ComposioSetupCardRef['step']): string | null {
 }
 
 function KeyCard({ card, bot }: { card: ComposioSetupCardRef; bot: Bot }): React.JSX.Element {
-  const sessionId = useContext(NativeChatBotKickoffContext)?.sessionId ?? undefined
   const t = useTranslate()
   const view = useComposioBot(bot)
   const [changing, setChanging] = useState(false)
@@ -86,7 +84,9 @@ function KeyCard({ card, bot }: { card: ComposioSetupCardRef; bot: Bot }): React
           <div className="mt-1.5">
             <ComposioKeyForm
               hostId={bot.hostId}
-              from={added ? undefined : { botId: card.botId, app: card.app, sessionId }}
+              from={
+                added ? undefined : { botId: card.botId, ...(card.app ? { app: card.app } : {}) }
+              }
               replacing={added || rejected}
               onSaved={() => setChanging(false)}
               onCancel={changing ? () => setChanging(false) : undefined}
@@ -98,7 +98,7 @@ function KeyCard({ card, bot }: { card: ComposioSetupCardRef; bot: Bot }): React
                 className="mt-1"
                 onClick={() => {
                   setDeclined(true)
-                  void declineComposioKey(bot, sessionId).catch((error: unknown) => {
+                  void declineComposioKey(bot).catch((error: unknown) => {
                     setDeclined(false)
                     toast.error(botToolErrorMessage(error))
                   })
@@ -164,7 +164,6 @@ function ConnectCard({
   card: ComposioSetupCardRef
   bot: Bot
 }): React.JSX.Element | null {
-  const sessionId = useContext(NativeChatBotKickoffContext)?.sessionId ?? undefined
   const view = useComposioBot(bot)
   // Kept with the chat tab: a card released mid-connect returns still connecting, or with why it failed.
   const keptAs = `${bot.id}:${card.app?.slug ?? ''}`
@@ -189,7 +188,6 @@ function ConnectCard({
     setError(null)
     return prepareComposioAppConnect(bot, app.slug, {
       name: app.name,
-      sessionId,
       ...(card.reason ? { reason: card.reason } : {})
     })
       .catch((caught: unknown) => {
@@ -247,7 +245,6 @@ function ReadyCard({
   botName: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const sessionId = useContext(NativeChatBotKickoffContext)?.sessionId ?? undefined
   const view = useComposioBot(bot)
   const app = card.app
   if (!app) {
@@ -310,7 +307,7 @@ function ReadyCard({
             bot={bot}
             app={app.slug}
             url={pending?.url}
-            getUrl={() => prepareComposioAppConnect(bot, app.slug, { name: app.name, sessionId })}
+            getUrl={() => prepareComposioAppConnect(bot, app.slug, { name: app.name })}
             size="xs"
             variant="ghost"
             className="w-auto"

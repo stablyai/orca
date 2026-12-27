@@ -49,7 +49,7 @@ export function MobileComposioEventsCard({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
-  const { client, card, sessionId, botName, fontScale } = scope
+  const { client, card, botName, fontScale } = scope
   const { busy, error, setError, run } = useComposioCall()
   const sheet = useMobileNativeChatDetailsSheet()
   const [view, setView] = useState<EventsView>({ status: 'loading' })
@@ -118,17 +118,14 @@ export function MobileComposioEventsCard({
           trigger: trigger.slug,
           ...(trigger.config ? { config: trigger.config } : {}),
           ...(how === 'replace' ? { replace: true } : {}),
-          ...(typeof how === 'object' ? { byHand: how.byHand } : {}),
-          sessionId
+          ...(typeof how === 'object' ? { byHand: how.byHand } : {})
         })
       )
       await reread()
     })
   const byHand = () =>
     void run(async () => {
-      composioEventsByHand.interpret(
-        await composioEventsByHand.request(client, { botId, hookId, sessionId })
-      )
+      composioEventsByHand.interpret(await composioEventsByHand.request(client, { botId, hookId }))
       await reread()
       setPicked('by-hand')
     })

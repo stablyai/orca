@@ -22,7 +22,7 @@ export function ComposioKeyForm({
   /** The computer whose key this is. */
   hostId: ExecutionHostId
   /** A setup card's form: its bot's chat moves on once the key is saved. */
-  from?: { botId: string; app?: ComposioSetupApp; sessionId?: string }
+  from?: { botId: string; app?: ComposioSetupApp }
   /** Change key or Replace key, rather than the first one. */
   replacing?: boolean
   onSaved?: () => void
