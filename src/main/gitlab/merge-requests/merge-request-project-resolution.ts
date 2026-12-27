@@ -1,5 +1,9 @@
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
-import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
+import {
+  getGlabKnownHosts,
+  glabRunKey,
+  type LocalGitExecOptions
+} from '../projects/gitlab-known-host-probe'
 import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
 import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
 import { glabRepoFlag } from '../projects/ssh-aliased-glab-hosts'
@@ -15,7 +19,12 @@ export async function withProjectRef<T>(
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<T> {
   const projectRef = explicitProjectRef
-    ? await resolveAuthorizedGlabProjectRef(explicitProjectRef, connectionId, localGitOptions)
+    ? await resolveAuthorizedGlabProjectRef(
+        repoPath,
+        explicitProjectRef,
+        connectionId,
+        localGitOptions
+      )
     : (
         await resolveIssueSource(
           repoPath,
@@ -28,5 +37,8 @@ export async function withProjectRef<T>(
   if (!projectRef) {
     return fallback
   }
-  return fn(projectRef, glabRepoFlag(projectRef))
+  return fn(
+    projectRef,
+    glabRepoFlag(projectRef, glabRunKey(repoPath, connectionId, localGitOptions))
+  )
 }
