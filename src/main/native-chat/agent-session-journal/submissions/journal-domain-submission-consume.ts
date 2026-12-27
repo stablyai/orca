@@ -106,14 +106,15 @@ function cardPauseDisposition(
   }
   const savedSwitch = picks?.saved !== undefined && picks.saved !== picks.owner ? picks : undefined
   // Orchestration mail without a pick also moves to the room's saved agent once the old agent
-  // owes no work, so the old agent's usage-limit pause cannot keep it held.
+  // owes no work. Not under a personal Stop: the switch then leaves the usage-limit pause standing.
   const canPassFailure =
     isMail &&
     savedSwitch !== undefined &&
     !card.targetSelection &&
     !card.body.command &&
     card.recovers === undefined &&
-    !queuePauseHoldingInContext(context, card, true)
+    !queuePauseHoldingInContext(context, card, true) &&
+    !context.pauses.some((pause) => pause.reason === 'stopped')
   if (!canPassFailure) {
     return 'held'
   }
