@@ -4,7 +4,7 @@ import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { wslMoveKeepsFailing } from './wsl-move-orchestrator-failing'
-import { fakePorts, type Fake } from './wsl-move-orchestrator.test-support'
+import { blocker, fakePorts, ready, type Fake } from './wsl-move-orchestrator.test-support'
 
 const MIN = 60_000
 
@@ -94,5 +94,19 @@ describe('a move whose preview keeps failing', () => {
     await ports.advance(120 * MIN)
     await orchestrator.trigger('Ubuntu', 'project-opened')
     expect(keepsFailing()).toBe(failsForGood)
+  })
+
+  it('starts counting again once the host answered', async () => {
+    const lost = { failed: 'node_download' as const, setupError: 'broken' }
+    vi.mocked(ports.isHostReady).mockReturnValue(false)
+    vi.mocked(ports.preview).mockResolvedValue(ready('Ubuntu', [blocker]))
+    for (let week = 0; week < 5; week++) {
+      vi.mocked(ports.prepareHost).mockResolvedValueOnce(lost)
+      await orchestrator.trigger('Ubuntu', 'project-opened')
+      expect(orchestrator.list()[0]?.state.kind).toBe('backoff')
+      expect(orchestrator.list().some(wslMoveKeepsFailing)).toBe(false)
+      await ports.advance(7 * 24 * 60 * MIN)
+      expect(orchestrator.list()[0]?.state.kind).toBe('deferred')
+    }
   })
 })

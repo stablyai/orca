@@ -1,4 +1,7 @@
 /** A WSL host that is up but can't take its distro's move keeps the bridge online, as a failed setup does. */
+import type { WslMoveStoppedReason } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
+import type { WslMoveBlockerKind } from '#shared/wsl-move/wsl-move-driver-types'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
@@ -7,9 +10,8 @@ import { wslMoveKeepsFailing } from '../../persistence/moving-wsl-projects/orche
 import { HOST_NOT_WSL_LAUNCHED } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome'
 import type { WslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import {
-  noteWslMoveFinished,
-  noteWslMoveStopped,
-  type WslMoveStoppedReason
+  noteWslMovesRead,
+  noteWslMoveStopped
 } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
 
 /** Null for what the user chose, and for what still goes on by itself. */
@@ -21,9 +23,15 @@ export function wslMoveStoppedReason(
     return stopped
   }
   const { kind } = record.state
-  return (kind === 'backoff' || kind === 'waiting-for-host') && wslMoveKeepsFailing(record)
-    ? 'keeps_failing'
-    : null
+  const tries = kind === 'backoff' || kind === 'waiting-for-host' || kind === 'pending'
+  return tries && wslMoveKeepsFailing(record) ? 'keeps_failing' : null
+}
+
+/** Open work the user can't end with a click. */
+const LASTING_BLOCKERS: Partial<Record<WslMoveBlockerKind, WslMoveStoppedReason>> = {
+  'agent-not-resumable': 'blocked_agent_not_resumable',
+  unverifiable: 'blocked_unverifiable',
+  'scrollback-too-large': 'blocked_scrollback_too_large'
 }
 
 function stoppedStateReason(state: WslMoveOrchestratorState): WslMoveStoppedReason | null {
@@ -32,6 +40,15 @@ function stoppedStateReason(state: WslMoveOrchestratorState): WslMoveStoppedReas
     return state.reason === HOST_NOT_WSL_LAUNCHED && (state.retries ?? 0) > 1
       ? 'host_update_required'
       : null
+  }
+  if (state.kind === 'deferred') {
+    return state.blockers.flatMap(({ kind }) => LASTING_BLOCKERS[kind] ?? []).at(0) ?? null
+  }
+  if (state.kind === 'distro-replaced') {
+    // Without one of these the user's Move is still untried, or can simply be clicked again.
+    const failed =
+      state.error || state.failed === 'folders-unreadable' || state.failed === 'registry-unreadable'
+    return failed ? 'replaced_distro_failed' : null
   }
   if (state.kind !== 'parked') {
     return null
@@ -59,12 +76,9 @@ function stoppedStateReason(state: WslMoveOrchestratorState): WslMoveStoppedReas
 
 function noteStoppedMoves(records: ReadonlyMap<string, WslMoveOrchestratorRecord>): void {
   for (const record of records.values()) {
-    const { distro, state } = record
     const reason = wslMoveStoppedReason(record)
     if (reason) {
-      void noteWslMoveStopped(distro, reason)
-    } else if (state.kind === 'done') {
-      void noteWslMoveFinished(distro)
+      void noteWslMoveStopped(record.distro, reason)
     }
   }
 }
@@ -76,6 +90,9 @@ export function holdOnlineForStoppedMoves(
   return {
     load: () => {
       const loaded = store.load()
+      const unread = loaded.kind === 'readable' ? [...loaded.unknownKeys] : []
+      const distros = unread.map((key) => key.slice(wslMoveJournalKey('').length))
+      void noteWslMovesRead(loaded.kind === 'unreadable' ? 'all' : new Set(distros))
       if (loaded.kind === 'readable') {
         noteStoppedMoves(loaded.records)
       }

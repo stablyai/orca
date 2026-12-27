@@ -141,7 +141,9 @@ function withTriesCounted(
   outcome: Parameters<typeof outcomeRecord>[1],
   { now, paused }: Parameters<typeof outcomeRecord>[2]
 ): WslMoveOrchestratorRecord {
-  if (outcome.next === 'done' || (outcome.next === 'idle' && outcome.settled)) {
+  // The host answered. Not on `start`: a start that fails before it pauses anything never parks.
+  const answered = outcome.next === 'done' || outcome.next === 'deferred'
+  if (answered || (outcome.next === 'idle' && outcome.settled)) {
     return withoutWslMoveFailedTries(next)
   }
   // Failures after a pause and uncounted waits have their own limits, which park.

@@ -24,7 +24,11 @@ import {
   turnOnDroppedWslMoveRetake,
   withWslMoveOwnWaitDropped
 } from './wsl-move-orchestrator-retake'
-import { withWslMoveFailedTry, wslHostNotAtFault } from './wsl-move-orchestrator-failing'
+import {
+  withoutWslMoveFailedTries,
+  withWslMoveFailedTry,
+  wslHostNotAtFault
+} from './wsl-move-orchestrator-failing'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { withWslMoveOrchestratorState, wslMoveIsWaiting } from './wsl-move-orchestrator-transitions'
 import {
@@ -167,7 +171,11 @@ async function settleInDoubtMove(
   const waitedForThis =
     state.kind === 'parked' && (state.reason === 'stuck' || state.reason === 'host-update-required')
   if (!refused) {
-    return waitedForThis || state.kind === 'waiting-for-host' ? moveTo({ kind: 'pending' }) : record
+    const met = withoutWslMoveFailedTries(record)
+    if (waitedForThis || state.kind === 'waiting-for-host') {
+      return commit(withWslMoveOrchestratorState(met, { kind: 'pending' }, ports.now()))
+    }
+    return met === record ? record : commit(met)
   }
   const outcome = classifyWslMoveOutcome(refused)
   if (state.kind !== 'parked' || (waitedForThis && outcome.next === 'parked')) {
