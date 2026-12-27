@@ -99,7 +99,11 @@ export function MobileWebhookSetupCard({
       void webhookCardRead
         .request(client, { hookId })
         .then((reply) => {
-          gone = !reply.ok && webhookReplyErrorCode(reply.error.code) === 'webhook_not_found'
+          // The host sends this error as the message of a runtime_error.
+          gone =
+            !reply.ok &&
+            (reply.error.code === 'webhook_not_found' ||
+              reply.error.message === 'webhook_not_found')
           return webhookCardRead.interpret(reply)
         })
         .then(

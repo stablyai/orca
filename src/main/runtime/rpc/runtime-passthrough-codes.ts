@@ -43,7 +43,6 @@ export const RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'remote_update_version_mismatch',
   'remote_update_server_policy_blocked',
   'connectors_disabled',
-  'webhook_not_found',
   BOT_TELEGRAM_OFF,
   'external_conversation_not_found',
   ...CONNECTOR_REPLY_ERROR_CODES,
