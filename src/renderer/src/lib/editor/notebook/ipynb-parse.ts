@@ -92,8 +92,8 @@ function overwriteBackspacedText(line: string): string {
     } else if (token === '\u001b[K' || token === '\u001b[0K') {
       columns.length = cursor
     } else if (token.startsWith('\u001b')) {
-      if (token.endsWith('m')) {
-        // Why: the cap keeps a line that never resets its colors from costing quadratic time.
+      if (token.endsWith('m') && token.length <= 64) {
+        // Why: colors are written again at each change, so uncapped ones cost quadratic time and space.
         color = COLOR_RESET_PATTERN.test(token) || color.length > 64 ? token : color + token
       }
     } else {
