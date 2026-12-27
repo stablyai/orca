@@ -217,6 +217,23 @@ const cases = {
     const r = await notCounted(o)
     return { ...r, version: now.version, same: now.pid === d.pid, kept: ts.length, host: after }
   },
+  /** The switch case's failing restart: the daemon was just restarted, has no terminal, and the app was reopened. */
+  async restartempty(o) {
+    await live(o, true, o.kind)
+    const said = []
+    const at = []
+    for (const wait of [0, 0, 20000]) {
+      await o.quit()
+      await o.open()
+      await sleep(wait)
+      const old = fs.readdirSync(dir(o)).filter((f) => f.endsWith('.pid')).length && o.daemon()
+      at.push(old && { ...old, alive: alive(old.pid) })
+      need((await endInOrder(o, said)).success, 'no restart')
+      await sleep(1500)
+    }
+    await o.create()
+    return { kind: o.kind, said, at }
+  },
   /** Is the first restart refused right after a start on the published build too? */
   async restart324(o) {
     await live(o, true, o.kind)
@@ -302,7 +319,9 @@ for (const name of names) {
     published = PUBLISHED.includes(name)
   const run = name.startsWith('host')
     ? 'hostlife'
-    : name.replace(/^(restart324)(bun|node)$|^(update)\d+$/, '$1$3')
+    : name.startsWith('empty')
+      ? 'restartempty'
+      : name.replace(/^(restart324)(bun|node)$|^(update)\d+$/, '$1$3')
   const kind = name.endsWith('node') ? 'node' : 'bun'
   for (let round = 1; round <= (control ? 1 : 3); round++) {
     if (published) {
@@ -328,7 +347,13 @@ for (const name of names) {
       return counted(o, d.pid, true)
     })
     say('log', j(daemonLines(o), 900))
-    if (name.startsWith('update')) {
+    const why = o.log.split('\n')
+    why.forEach((l, i) => {
+      if (/restart failed/i.test(l)) {
+        say('restart error', j(why.slice(i, i + 9), 2500))
+      }
+    })
+    if (/^(update|switch|restart|empty)/.test(name)) {
       const out = join('C:\\wd3\\out', `${name}-${round}`)
       fs.mkdirSync(out, { recursive: true })
       fs.writeFileSync(join(out, 'app.log'), o.log)

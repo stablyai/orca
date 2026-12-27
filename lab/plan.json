@@ -2,5 +2,5 @@
   "builds": false,
   "reuse": 52105205684,
   "linux": [],
-  "win": ["update1 update4 update20", "restart324node restart324bun"]
+  "win": ["empty324node empty324bun empty325node switch"]
 }
