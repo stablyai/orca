@@ -150,3 +150,18 @@ export async function recover() {
   } catch (e) { log('RECOVER THREW ' + e.stack); await q.shot('rec-threw').catch(() => '') }
   log('ALL'); await q.killApp().catch(() => ''); process.exit(0) }
 export async function only(...names) { for (const n of names) try { log(`##### ${n}`); await cases[n]() } catch (e) { log(`VERDICT NO RESULT ${n}: ${e.stack}`); await q.shot(`threw-${n}`).catch(() => '') } log('ALL\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); process.exit(0) }
+/** #86284: a copy made while the workspace id has backslashes, then starts that respell the id. `first` makes the copy, `then` runs the later starts. Ends by kill, so the first copy's tab is never answered with Don't Save */
+export async function rekey(first, then) {
+  app(); const N = 'three', isCopy = ([p]) => /recovered from/.test(p), c = [], use = (r) => { q.setRoot(r); log(`== build ${q.sh('git', ['-C', r, 'rev-parse', 'HEAD'])}`) }
+  const look = async (t) => { const k = await known(N), f = k?.files ?? [], key = await js(`return localStorage.getItem('orca:kept-worktree-text-copies')`); const r = { copies: f.filter(isCopy).map(([p, dirty, text]) => [p, dirty, text]), ids: [...new Set(f.map((x) => x[3]))], key: JSON.parse(key ?? '[]').map(([x]) => x) }; c.push(r); log(`COPIES ${t}: ${r.copies.length}; ${J(r, 3000)}; waiting ${J(k?.waiting)}; worktrees ${J(k?.worktrees)}`); await q.shot(`rekey-${c.length}`).catch(() => ''); return r }
+  const again = async (t) => { await sleep(20000); log(`saved text: ${J(onDisk(N))}`); await q.killApp().catch(() => ''); mine(); await sleep(3000); use(then); await boot(t); await look(`${t}, at once`); await sleep(20000); return look(`${t}, 20 s later`) }
+  try {
+    mkdirSync(ROOT, { recursive: true }); importDistro(B, '/win/'); project(B, N, '/win'); copyOnDrive(N); q.hold(B); use(first); await boot('start app'); await step('settings', q.basics)
+    await js(`await g().updateSettings({experimentalWslHosts:true,editorAutoSave:false,worktreeVisibilityDefaults:{external:'show'}});await zz(2500);return 1`); await add(B, N); await toWindowsGit(N, B); await q.leaveSettings().catch(() => '')
+    const a = await look('after the switch'); if (a.copies.length !== 1 || !a.ids.some((x) => x.includes('\\'))) throw new Error('SETUP: not one copy from an id with backslashes')
+    const b = await again('first later start'), d = await again('second later start'), slashed = b.ids.some((x) => /three-wt/.test(x) && !x.includes('\\'))
+    if (!slashed) log('NO RE-KEY SEEN, the count proves nothing')
+    verdict(`copies after the re-key`, { 'id was respelled': slashed, 'still one after the re-key start': b.copies.length === 1, 'still one after one more start': d.copies.length === 1, 'the copy still has the text': d.copies.some(([, , t]) => /UNSAVED-three/.test(String(t))) })
+    log('RESULT copies ' + J(c.map((x) => x.copies.length)))
+  } catch (e) { log('REKEY THREW ' + e.stack); await q.shot('rekey-threw').catch(() => '') }
+  await q.killApp().catch(() => ''); process.exit(0) }
