@@ -1,5 +1,5 @@
-import { WORKSPACE_PORT_ADVERTISED_URL_CHANGED_CHANNEL } from '../../shared/backend/backend-terminal-ipc-channels'
-import type { BackendCoreIpcHostSendChannel } from '../../shared/backend/backend-runtime-contract'
+import { WORKSPACE_PORT_ADVERTISED_URL_CHANGED_CHANNEL } from '#shared/backend/backend-terminal-ipc-channels'
+import type { BackendCoreIpcHostSendChannel } from '#shared/backend/backend-runtime-contract'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { registerLazyWorkspacePortHandlers } from '../ipc/ports/lazy-workspace-ports-handlers'
 import { registerLazyDaemonManagementHandlers } from '../ipc/pty/ipc/lazy-pty-management-ipc'

@@ -23,7 +23,10 @@ import { UsageLimitProviderTracker } from './structured-agent-session-usage-limi
 import { followMove, timedQuota } from './structured-agent-session-usage-limit-account-cache'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
-import { isSignedOutContinueAllowed } from '../../../providers/accounts/automatic-switch-onward'
+import {
+  isSignedOutContinueAllowed,
+  modelFallbackBlocked
+} from '../../../providers/accounts/automatic-switch-onward'
 import type * as send from './structured-agent-session-usage-limit-send'
 import {
   activeUsageLimitCut,
@@ -162,8 +165,15 @@ export class StructuredAgentSessionUsageLimitContinue {
   private enabled = (): boolean => this.deps.host.usageLimitAutoContinue?.isEnabled() === true
   private switchingOn = (): boolean =>
     this.deps.host.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true
-  private activeCut = (id: string, read: HostUsageLimitCut | null) =>
-    activeUsageLimitCut(this.deps.host.store.getRecord(id), read && timedQuota(this.deps, id, read))
+  private activeCut = (id: string, read: HostUsageLimitCut | null) => {
+    if (read && modelFallbackBlocked(read, this.deps.host.usageLimitAutoContinue, this.deps.now)) {
+      return null
+    }
+    return activeUsageLimitCut(
+      this.deps.host.store.getRecord(id),
+      read && timedQuota(this.deps, id, read)
+    )
+  }
 
   private publishScheduled = (): Promise<void> =>
     publishScheduledUsageLimits(this.deps, this.cold, this.activeCut)

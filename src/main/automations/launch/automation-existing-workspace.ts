@@ -1,10 +1,7 @@
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { AutomationDispatchRefusedError } from '../dispatch/automation-launch-runner'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
