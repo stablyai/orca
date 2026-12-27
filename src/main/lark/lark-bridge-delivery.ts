@@ -160,7 +160,7 @@ export async function deliverLarkMessage(
   msgType: 'interactive' | 'file' | 'image' | 'text',
   content: Record<string, unknown>,
   options: LarkSendOptions = {}
-): Promise<{ messageId: string }> {
+): Promise<{ messageId: string; createTime?: string }> {
   const { replyToMessageId, latestMessageId } = target
   if (!replyToMessageId) {
     return client.sendMessage({
