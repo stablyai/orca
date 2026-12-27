@@ -26,7 +26,12 @@ export type LinearIssueListReadArgs = {
 }
 
 export type LinearIssueReadArgs =
-  | { kind: 'search'; query: string; limit?: number }
+  | {
+      kind: 'search'
+      query: string
+      limit?: number
+      attributeFilter?: LinearIssueAttributeFilter | null
+    }
   | LinearIssueListReadArgs
 
 export type LinearFetchOptions = {
@@ -91,7 +96,7 @@ export type LinearSlice = {
   searchLinearIssues: (
     query: string,
     limit?: number,
-    options?: LinearFetchOptions
+    options?: LinearFetchOptions & Pick<LinearIssueListReadArgs, 'attributeFilter'>
   ) => LinearIssueRead<LinearIssue[]>
   listLinearIssues: (
     args: LinearIssueListReadArgs,

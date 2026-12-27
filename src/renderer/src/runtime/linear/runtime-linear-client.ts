@@ -18,7 +18,10 @@ import {
   canonicalizeLinearIssueAttributeFilter,
   isEmptyLinearIssueAttributeFilter
 } from '../../../../shared/linear/issue-attribute-filter'
-import { LINEAR_ISSUE_ATTRIBUTE_FILTER_RUNTIME_CAPABILITY } from '../../../../shared/work-items/task-source-runtime-capabilities'
+import {
+  LINEAR_ISSUE_ATTRIBUTE_FILTER_RUNTIME_CAPABILITY,
+  LINEAR_SEARCH_ATTRIBUTE_FILTER_RUNTIME_CAPABILITY
+} from '../../../../shared/work-items/task-source-runtime-capabilities'
 import { translate } from '@/i18n/i18n'
 
 // Stores swallow ordinary read failures; rethrow typed mixed-version refusal so UI offers upgrade instead of falsely empty filtered results.
@@ -141,28 +144,52 @@ export async function linearSearchIssues(
   settings: RuntimeLinearSettings,
   query: string,
   limit?: number,
-  workspaceId?: LinearWorkspaceSelection | null
+  workspaceId?: LinearWorkspaceSelection | null,
+  attributeFilter?: LinearIssueAttributeFilter | null
 ): Promise<LinearIssue[]> {
-  return linearSearchIssuesForTarget(getLinearRuntimeTarget(settings), query, limit, workspaceId)
+  return linearSearchIssuesForTarget(
+    getLinearRuntimeTarget(settings),
+    query,
+    limit,
+    workspaceId,
+    attributeFilter
+  )
 }
 
 export async function linearSearchIssuesForTarget(
   target: RuntimeClientTarget,
   query: string,
   limit?: number,
-  workspaceId?: LinearWorkspaceSelection | null
+  workspaceId?: LinearWorkspaceSelection | null,
+  attributeFilter?: LinearIssueAttributeFilter | null
 ): Promise<LinearIssue[]> {
   if (!isRuntimeProviderSearchQueryWithinLimit(query)) {
     return []
   }
-  return target.kind === 'environment'
-    ? callRuntimeRpc(
-        target,
-        'linear.searchIssues',
-        { query, limit, workspaceId: workspaceId ?? undefined },
-        { timeoutMs: 30_000 }
-      )
-    : window.api.linear.searchIssues({ query, limit, workspaceId: workspaceId ?? undefined })
+  const filter =
+    attributeFilter && !isEmptyLinearIssueAttributeFilter(attributeFilter)
+      ? canonicalizeLinearIssueAttributeFilter(attributeFilter)
+      : undefined
+  const payload = {
+    query,
+    limit,
+    workspaceId: workspaceId ?? undefined,
+    ...(filter ? { attributeFilter: filter } : {})
+  }
+  if (target.kind !== 'environment') {
+    return window.api.linear.searchIssues(payload)
+  }
+  if (
+    filter &&
+    !(await runtimeEnvironmentSupportsCapability(
+      target.environmentId,
+      LINEAR_SEARCH_ATTRIBUTE_FILTER_RUNTIME_CAPABILITY,
+      30_000
+    ))
+  ) {
+    throw new LinearIssueAttributeFilterUnsupportedError()
+  }
+  return callRuntimeRpc(target, 'linear.searchIssues', payload, { timeoutMs: 30_000 })
 }
 
 export async function linearListIssues(

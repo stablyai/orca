@@ -105,8 +105,7 @@ export function useTaskPageLinearFilterSelection(
     linearPrimaryTeamRef
   ])
   const linearSearchActive = isLinearIssueSearchActive(linearSearchInput, appliedLinearSearch)
-  const showLinearAttributeFilters =
-    linearMode === 'issues' && !activeLinearIssueContextLabel && !linearSearchActive
+  const showLinearAttributeFilters = linearMode === 'issues' && !activeLinearIssueContextLabel
 
   return {
     linearAttributePrimaryTeam,

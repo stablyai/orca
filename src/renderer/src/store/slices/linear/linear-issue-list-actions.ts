@@ -54,10 +54,14 @@ export function createLinearIssueListActions(
   get: AppStoreGet
 ): Pick<LinearSlice, 'searchLinearIssues' | 'listLinearIssues'> {
   return {
-    searchLinearIssues: (query, limit = 20, options?: LinearFetchOptions) => {
+    searchLinearIssues: (query, limit = 20, options) => {
+      const attributeFilter = normalizeListAttributeFilter(options?.attributeFilter)
       const scope = getLinearReadScope(get().settings, options?.sourceContext)
       const workspaceId = getSelectedWorkspaceId(get().linearStatus, options)
-      const key = scopedLinearCacheKey(scope, linearSearchCacheKey(workspaceId, query, limit))
+      const key = scopedLinearCacheKey(
+        scope,
+        linearSearchCacheKey(workspaceId, query, limit, attributeFilter)
+      )
       return openStoreLinearIssueRead({
         set,
         scope,
@@ -68,7 +72,9 @@ export function createLinearIssueListActions(
         requests: inflightSearchRequests,
         cached: get().linearSearchCache[key],
         dispatch: () =>
-          linearSearchIssues(scope.settings, query, limit, workspaceId).catch(throwReadError),
+          linearSearchIssues(scope.settings, query, limit, workspaceId, attributeFilter).catch(
+            throwReadError
+          ),
         publish: (data) =>
           set((state) => ({
             linearSearchCache: evictStaleEntries({

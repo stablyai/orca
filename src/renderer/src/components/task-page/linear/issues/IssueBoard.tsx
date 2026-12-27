@@ -31,6 +31,38 @@ export type TaskPageLinearIssueBoardGroups = Pick<
 > &
   TaskPageLinearIssueBoardColumnsGroups
 
+function LinearSearchLimitNotice({
+  groups
+}: {
+  groups: TaskPageLinearIssueBoardGroups
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const {
+    activeLinearIssueContextLabel,
+    activeLinearIssueLoading,
+    activeLinearIssueError,
+    activeLinearIssues
+  } = groups.activeLinearList
+  if (
+    groups.linearView.linearMode !== 'issues' ||
+    activeLinearIssueContextLabel ||
+    !groups.linearIssueList.appliedLinearSearch.trim() ||
+    activeLinearIssueLoading ||
+    activeLinearIssueError ||
+    activeLinearIssues.length < LINEAR_ITEM_LIMIT
+  ) {
+    return null
+  }
+  return (
+    <p role="status" className="px-4 py-2 text-xs text-muted-foreground">
+      {t(
+        'auto.components.TaskPage.linearSearchLimit',
+        'Search reached its result limit. Refine the search to see other matches.'
+      )}
+    </p>
+  )
+}
+
 export function TaskPageLinearIssueBoard({
   groups
 }: {
@@ -96,6 +128,7 @@ export function TaskPageLinearIssueBoard({
           <span>{t('auto.components.TaskPage.linearWorktreesColumn', 'Workspaces')}</span>
         </div>
       ) : null}
+      <LinearSearchLimitNotice groups={groups} />
       {linearLoginUnreadable ? (
         <div className="m-4 flex flex-col items-center justify-center rounded-md border border-border/50 bg-muted/50 px-6 py-14 text-center shadow-sm">
           <LinearIcon className="mb-4 size-8 text-muted-foreground/60" />

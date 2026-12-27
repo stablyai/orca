@@ -20,7 +20,7 @@ export function createLinearIssueCacheActions(
       if (args.kind === 'search') {
         const cacheKey = scopedLinearCacheKey(
           scope,
-          linearSearchCacheKey(workspaceId, args.query, args.limit ?? 20)
+          linearSearchCacheKey(workspaceId, args.query, args.limit ?? 20, args.attributeFilter)
         )
         return get().linearSearchCache[cacheKey]?.data ?? null
       }
@@ -36,7 +36,12 @@ export function createLinearIssueCacheActions(
     prefetchLinearIssues: (args: LinearIssueReadArgs, options?: LinearFetchOptions) => {
       const complete =
         args.kind === 'search'
-          ? consumeLinearIssueRead(get().searchLinearIssues(args.query, args.limit, options))
+          ? consumeLinearIssueRead(
+              get().searchLinearIssues(args.query, args.limit, {
+                ...options,
+                attributeFilter: args.attributeFilter
+              })
+            )
           : consumeLinearIssueRead(get().listLinearIssues(args, options))
       void complete.catch(() => {})
     }

@@ -87,7 +87,12 @@ export const LINEAR_METHODS = [
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: SearchIssues,
     handler: async (params, { runtime }) =>
-      runtime.linearSearchIssues(params.query, params.limit, params.workspaceId)
+      runtime.linearSearchIssues(
+        params.query,
+        params.limit,
+        params.workspaceId,
+        params.attributeFilter
+      )
   }),
   LINEAR_ISSUE_LIST_METHOD,
   LINEAR_MCP_ISSUE_LIST_METHOD,

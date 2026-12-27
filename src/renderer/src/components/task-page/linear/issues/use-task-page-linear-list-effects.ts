@@ -116,13 +116,13 @@ export function useTaskPageLinearListEffects(
       filter: 'all',
       limit: effectiveLinearIssueLimit,
       attributeFilter: linearAttributeFilter,
-      searchActive,
       allowAttributeFilter: selectedLinearWorkspaceId !== 'all'
     })
     const readArgs = searchActive
       ? ({
           kind: 'search',
           query: trimmed,
+          attributeFilter: listReadArgs.attributeFilter,
           limit: LINEAR_ITEM_LIMIT
         } as const)
       : listReadArgs
@@ -145,7 +145,7 @@ export function useTaskPageLinearListEffects(
       sourceContext: linearTaskSourceContext,
       workspaceId: selectedLinearWorkspaceId,
       filter: 'all',
-      limit: effectiveLinearIssueLimit,
+      limit: readArgs.limit ?? LINEAR_ITEM_LIMIT,
       attributeFilter: linearAttributeFilter,
       searchQuery: searchActive ? trimmed : undefined
     })
@@ -222,7 +222,8 @@ export function useTaskPageLinearListEffects(
     const release =
       readArgs.kind === 'search'
         ? observe(
-            searchLinearIssues(readArgs.query, LINEAR_ITEM_LIMIT, {
+            searchLinearIssues(readArgs.query, readArgs.limit, {
+              attributeFilter: readArgs.attributeFilter,
               force: forceRefresh || shouldProbeOnLanding,
               sourceContext: linearTaskSourceContext,
               workspaceId: selectedLinearWorkspaceId
