@@ -201,7 +201,8 @@ export default function BrowserAddressBar({
 
   // The panes skip the page's address updates while the bar has focus. An untouched bar catches up afterwards.
   useEffect(() => {
-    if (focused || open) {
+    // Leaving the window blurs the bar too, but the panes still count it as focused.
+    if (focused || open || document.activeElement === inputRef.current) {
       return
     }
     const addressAtFocus = addressAtFocusRef.current
@@ -209,7 +210,7 @@ export default function BrowserAddressBar({
     if (value === addressAtFocus && value !== committedAddress) {
       onChange(committedAddress)
     }
-  }, [committedAddress, focused, onChange, open, value])
+  }, [committedAddress, focused, inputRef, onChange, open, value])
 
   const handleFocus = useCallback(() => {
     setFocused(true)
