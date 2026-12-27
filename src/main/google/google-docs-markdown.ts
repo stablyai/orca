@@ -3,7 +3,7 @@
 
 import { createMarkdownFenceTracker } from '../../shared/markdown/markdown-fence-scanner'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
-import { codeSpanEnds, matchLinkDestination } from './google-docs-markdown-scan'
+import { codeSpanEnds, IMAGE_DESTINATION, matchLinkDestination } from './google-docs-markdown-scan'
 import { markdownHardBreaks } from './google-docs-hard-breaks'
 
 type Span = { start: number; end: number; bold?: true; italic?: true; code?: true; link?: string }
@@ -16,7 +16,9 @@ export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[
 const PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.source
 const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
 const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
-const LINK_LABEL = String.raw`\[((?:\\.|[^[\]\\])+)\]\(`
+const LABEL = String.raw`((?:\\.|[^[\]\\])+)`
+// An image goes in as a link on its alt text; a linked image keeps only its outer link.
+const LINK_LABEL = String.raw`\[!\[${LABEL}\]${IMAGE_DESTINATION}\]\(|!?\[${LABEL}\]\(`
 const emphasisPattern = ({
   opener = '',
   closer = '',
@@ -61,7 +63,8 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
   let failedLinkRunEnd = -1
   marks.lastIndex = 0
   for (let match = marks.exec(line); match; match = marks.exec(line)) {
-    const [whole, escaped, ticks, bold1, bold2, italic1, italic2, linkText] = match
+    const [whole, escaped, ticks, bold1, bold2, italic1, italic2, linkedImage, label] = match
+    const linkText = linkedImage ?? label
     const codeEnd = ticks === undefined ? undefined : codeEnds.get(match.index)
     if (ticks !== undefined && codeEnd === undefined) {
       continue
@@ -137,9 +140,17 @@ function indentation(line: string, limit = Infinity): { at: number; column: numb
   return { at, column }
 }
 
+/** The line that closes a leading `---` block, or -1. */
+function frontMatterEndLine(lines: string[]): number {
+  return lines[0]?.trim() === '---'
+    ? lines.findIndex((line, index) => index > 0 && line.trimEnd() === '---')
+    : -1
+}
+
 export async function markdownToDocText(markdown: string): Promise<MarkdownText> {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   const hardBreaks = await markdownHardBreaks(lines)
+  const frontMatterEnd = frontMatterEndLine(lines)
   const paragraphs: Paragraph[] = []
   const spans: Span[] = []
   const out: string[] = []
@@ -154,6 +165,8 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   let hardBreak: 'spaces' | 'backslash' | undefined
   // Held until its last line, so a style, link or code span can wrap onto the next line.
   let pending: { line: string; style: ParagraphStyle } | undefined
+  // Only a paragraph outside a quote or table takes a `===` or `---` line under it as its heading mark.
+  let underlinable = false
   const write = (line: string, style: ParagraphStyle, raw: boolean) => {
     const start = length + (out.length ? 1 : 0)
     const shown = raw ? { text: line, spans: [] } : inline(line, start)
@@ -196,7 +209,18 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
+    const underline = index > frontMatterEnd && /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
     if (
+      underline &&
+      open === 'paragraph' &&
+      pending &&
+      underlinable &&
+      // A line outside a list item can't underline a paragraph inside it.
+      listColumns.every((column) => column < indentation(line).column)
+    ) {
+      pending.style = { heading: underline[1] ? 1 : 2 }
+      open = false
+    } else if (
       !trimmed ||
       /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed) ||
       TABLE_DELIMITER.test(trimmed)
@@ -228,9 +252,17 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       // A vertical tab is Docs' line break inside the same paragraph.
       const above = hardBreak === 'backslash' ? pending.line.slice(0, -1) : pending.line
       pending.line = `${above}${hardBreak ? '\v' : ' '}${trimmed.replace(/^>\s?/, '')}`
+      underlinable &&= !trimmed.startsWith('>')
+      hardBreak = hardBreaks.get(index)
+      continue
     } else {
       push(trimmed.replace(/^>\s?/, ''))
       open = trimmed.startsWith('|') ? false : 'paragraph'
+      underlinable = !trimmed.startsWith('>') && !TABLE_DELIMITER.test(lines[index - 1] ?? '')
+    }
+    // An unindented block that is no list item ends the list.
+    if (!item && /^\S/.test(line)) {
+      listColumns.length = 0
     }
     hardBreak = hardBreaks.get(index)
   }

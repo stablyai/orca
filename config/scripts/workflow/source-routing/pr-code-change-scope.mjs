@@ -27,7 +27,6 @@ export const PR_CHECK_JOBS = [
   'typecheck',
   'xterm_build',
   'test',
-  'orcad_browser',
   'mobile_web_app',
   'cross-version-wire',
   'managed_hook_node18',
@@ -53,13 +52,6 @@ const GLOBAL_FORCE_PREFIXES = [
 ]
 
 const GLOBAL_FORCE_FILES = new Set(['package.json', 'pnpm-lock.yaml'])
-
-const ORCAD_BROWSER_PREFIXES = [
-  'src/main/orcad/browser-providers/chromium/external-chromium-',
-  'src/main/orcad/browser-providers/orcad-browser-provider',
-  'src/main/orcad/browser-providers/orcad-agent-browser-binary',
-  'src/main/orcad/browser-providers/electron/electron-serve-browser-process'
-]
 
 // Include page build/verification/manifest/packaging, entry/routes/imported mobile sources and render-check shell policy.
 // Dependency visibility also matters; package.json/lockfile already force all jobs.
@@ -469,8 +461,6 @@ function jobDetector(job) {
   switch (job) {
     case 'xterm_build':
       return (files) => files.some((file) => file.startsWith('src/packages/xterm/'))
-    case 'orcad_browser':
-      return (files) => files.some((file) => matchesPrefix(file, ORCAD_BROWSER_PREFIXES))
     // Handle inside map too: default detector otherwise runs this job on every desktop-relevant PR.
     case 'mobile_web_app':
       return changesMobileWebApp

@@ -121,7 +121,8 @@ export function MobileNativeChatNoticeRow({
     cardId: cardId ?? '',
     timestamp: timestamp ?? null,
     fallback: notice.text,
-    fontScale
+    fontScale,
+    onLongPress
   })
   if (botCard) {
     return botCard

@@ -3098,6 +3098,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Destacar caracteres ambíguos",
+      "ambiguousCharactersDescription": "Exibe uma caixa em volta de letras parecidas com caracteres ASCII comuns, como o i sem ponto do turco. O Markdown nunca é marcado.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambíguo",
+      "ambiguousCharactersKeywordConfusable": "confundível",
+      "ambiguousCharactersKeywordHighlight": "destacar",
       "settingsFile": {
         "footer": "As preferências portáteis são salvas em <path />.",
         "edit": "Editar arquivo",
@@ -3640,7 +3646,7 @@
       "fileChangedOnDisk": "{{file}} alterado no disco.",
       "pictureCurrent": "Imagem atual",
       "agent": "Agente",
-      "agentModelDescription": "Aplica-se a chats de bots e automações. Chats existentes da Página Inicial são atualizados na próxima mensagem.",
+      "agentModelDescription": "Aplica-se a chats de bots e automações. Chats da Página Inicial e grupos existentes são atualizados na próxima mensagem.",
       "permissions": "Permissões",
       "permissionsDescription": "Aplica-se a novos chats e aos Home Chats existentes.",
       "active": "Ativo",
@@ -35914,7 +35920,7 @@
       "title": "Trocar {{name}} para {{agent}}?",
       "titleWithModel": "Trocar {{name}} para {{agent}} · {{model}}?",
       "action": "Trocar para {{agent}}",
-      "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
+      "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os grupos também mudam. Os outros chats e threads do Slack não mudarão."
     },
     "followUpsChangeNotice": {
       "title": "Novo: bots leem mais cedo",

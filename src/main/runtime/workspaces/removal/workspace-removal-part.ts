@@ -169,7 +169,7 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
     }
     // Awaited last so the in-memory invalidations above stay synchronous.
     await pretrustDrop
-    const snapshotDirectory = store.getProfileStorageDirectory?.()
+    const snapshotDirectory = store.getProfileStorageDirectory()
     if (snapshotDirectory) {
       pruneRemovedWorktreeSnapshots(
         snapshotDirectory,
