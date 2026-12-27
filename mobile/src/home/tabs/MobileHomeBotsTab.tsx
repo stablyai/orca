@@ -273,6 +273,7 @@ export function MobileHomeBotsTab(props: {
           />
         </ScrollAnimated.ScrollView>
         {chrome}
+        {overlay}
       </>
     )
   }
