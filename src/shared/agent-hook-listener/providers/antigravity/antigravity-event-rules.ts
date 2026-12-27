@@ -105,7 +105,6 @@ export function isAntigravitySubagentTool(toolName: string | undefined): boolean
     toolName === 'swarm_wait' ||
     toolName === 'post_message' ||
     toolName === 'read_board' ||
-    toolName === 'schedule' ||
     toolName === 'run_workflow'
   )
 }

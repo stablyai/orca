@@ -121,6 +121,7 @@ export type AntigravityChildWork = {
   /** True when subagentParent came only from a child's parentConversationId without a known root. */
   subagentParentProvisional?: boolean
   commands?: Set<string>
+  scheduled?: true
   /** Subagent conversations whose latest hook was not a fully idle Stop. */
   openSubagents?: Set<string>
   /** When a subagent last sent a fully idle Stop after the parent's latest event; agy may then end with no parent Stop. */

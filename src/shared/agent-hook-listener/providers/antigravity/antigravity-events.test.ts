@@ -202,8 +202,10 @@ it('recovers subagentParent across restarts from a restored helper-held row or c
     stepIdx: 1,
     toolCall: { name: 'run_command', args: { CommandLine: 'sleep 60' } }
   })
-  const quota =
-    'generating and executing: RESOURCE_EXHAUSTED (code 429): Quota exhausted for this model. Your quota will reset after 4h.'
+  const lead = 'generating and executing: RESOURCE_EXHAUSTED (code 429): '
+  const individual =
+    'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h30m0s.'
+  const quota = lead + individual
   const stop = (error: string) =>
     normalizeAntigravityEvent(state, 'Stop', '', cmdPane, {
       conversationId: 'root-cmd',
@@ -213,6 +215,9 @@ it('recovers subagentParent across restarts from a restored helper-held row or c
     })
   for (const error of [
     '429 rate limited',
+    `${lead}Quota exceeded for requests per minute.`,
+    'Error 429, Message: Requests per minute exceeded, Status: RESOURCE_EXHAUSTED',
+    'invalid tool call: "Individual quota reached."',
     'MCP server gcp: tool failed: Quota exceeded for metric read_requests',
     `tool failed: ${quota}`
   ]) {
@@ -222,11 +227,25 @@ it('recovers subagentParent across restarts from a restored helper-held row or c
       mainAgent: undefined
     })
   }
-  expect(stop(quota)).toMatchObject({
-    state: 'working',
-    workingMode: 'monitoring',
-    mainAgent: { state: 'done', outcome: 'failure' }
-  })
+  for (const error of [
+    ...['4h', '2h30m0s', '45m'].map(
+      (wait) => `${lead}Quota exhausted for this model. Your quota will reset after ${wait}.`
+    ),
+    quota,
+    individual,
+    '5-hour third-party usage limit reached. Resets in 3h.',
+    'Weekly third-party usage limit reached. Resets in 2d.',
+    'You have exhausted your quota on this model.',
+    'Error 429, Message: You exceeded your current quota',
+    'agent executor error: generating and executing: Error 429, Message: You exceeded your current quota',
+    'RESOURCE_EXHAUSTED (code 429): Individual quota reached.'
+  ]) {
+    expect(stop(error), error).toMatchObject({
+      state: 'working',
+      workingMode: 'monitoring',
+      mainAgent: { state: 'done', outcome: 'failure' }
+    })
+  }
   for (const event of ['PreToolUse', 'PostToolUse']) {
     normalizeAntigravityEvent(state, event, '', cmdPane, {
       conversationId: 'root-cmd',
@@ -235,6 +254,13 @@ it('recovers subagentParent across restarts from a restored helper-held row or c
     })
   }
   expect(stop(quota)?.mainAgent).toBeUndefined()
+  expect(
+    normalizeAntigravityEvent(state, 'Stop', '', cmdPane, {
+      conversationId: 'root-cmd',
+      fullyIdle: false,
+      terminationReason: 'NO_TOOL_CALL'
+    })
+  ).toMatchObject({ state: 'working', workingMode: 'monitoring', mainAgent: { state: 'done' } })
 
   // A helper may report after a cancelled root turn, without a live subagentParent.
   normalizeAntigravityEvent(state, 'Stop', '', cmdPane, {

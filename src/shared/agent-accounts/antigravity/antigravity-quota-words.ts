@@ -5,3 +5,20 @@
 // in a failure's text. Disk quotas ("disc quota exceeded") are not usage limits.
 export const ANTIGRAVITY_QUOTA_WORDS =
   /(?:individual|third-party|weekly) quota reached|exhausted your (?:quota|capacity) on this model|RESOURCE_EXHAUSTED|exceeded your current quota|quota exceeded for|(?:(?:5-hour|weekly) (?:third-party )?|(?:usage|quota) )limit reached|your usage limit has been reached|prepaid balance is insufficient|AI credits balance is too low to continue/i
+
+// agy's own sentences can also arrive without the warning sign in a failed Stop.
+export const ANTIGRAVITY_QUOTA_SENTENCE =
+  /^(?:(?:Individual|Third-party|Weekly) quota reached|(?:5-hour|Weekly) (?:third-party )?(?:(?:usage|quota) )?limit reached|(?:Third-party (?:usage|quota)|Usage|Quota) limit reached|You have exhausted your (?:quota|capacity) on this model|Your organization's prepaid balance is insufficient|Your usage limit has been reached|Your AI credits balance is too low to continue)\b/
+
+const EXECUTOR_429 =
+  /^(?:(?:agent executor error: )?generating and executing: )?(?:RESOURCE_EXHAUSTED \(code 429\): |Error 429, Message: )/
+
+// A busy Stop can quote another tool's quota or report a transient request rate limit.
+export function isAntigravityModelQuotaStop(error: string): boolean {
+  const line = error.replace(/^\u26a0 /, '')
+  return (
+    (EXECUTOR_429.test(line) || ANTIGRAVITY_QUOTA_SENTENCE.test(line)) &&
+    ANTIGRAVITY_QUOTA_WORDS.test(line) &&
+    !/(?:per[ _-]?minute|\/min(?:ute)?\b|\brpm\b)/i.test(line)
+  )
+}

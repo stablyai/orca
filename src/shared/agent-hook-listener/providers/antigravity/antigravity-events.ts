@@ -127,6 +127,9 @@ function trackRootToolCall(
   ) {
     claimAntigravitySubagentParent(state, paneKey, conversationId)
   }
+  if (toolName === 'schedule' && (eventName === 'PreToolUse' || eventName === 'PostToolUse')) {
+    antigravityChildWork(state, paneKey).scheduled = true
+  }
   const swarmWait = isAntigravitySwarmWaitTool(toolName)
     ? readSwarmWaitOutcome(eventName, hookPayload)
     : undefined
