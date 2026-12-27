@@ -16,6 +16,7 @@ import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/sessio
 import { disposeStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { disposeOrchestrationSessionWorkers } from '@/lib/orchestration-session-workers'
 import { releaseRecordedStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+// upward-import-ok: the session's a2ui state lives with the surfaces' host; retirement releases it when the last view closes.
 import { releaseA2uiSession } from '@/components/native-chat/media/a2ui/native-chat-a2ui-processor-registry'
 import { chatTabsShowingConversation } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { releaseUnusedStructuredReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'

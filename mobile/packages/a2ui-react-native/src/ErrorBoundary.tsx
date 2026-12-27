@@ -4,6 +4,8 @@ import { Text, View } from "react-native";
 interface Props {
   children: ReactNode;
   surfaceId: string;
+  /** The engine's snapshot version: a change means new surface input, so a stale failure clears. */
+  resetKey?: number;
 }
 
 interface State {
@@ -19,6 +21,13 @@ export class A2UIErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error) {
     console.warn(`[a2ui] surface ${this.props.surfaceId} crashed:`, error);
+  }
+
+  componentDidUpdate(prevProps: Props) {
+    // New surface input arrives; don't keep showing a failure the replacement may have fixed.
+    if (prevProps.resetKey !== this.props.resetKey && this.state.error !== null) {
+      this.setState({ error: null });
+    }
   }
 
   render() {

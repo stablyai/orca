@@ -51,8 +51,10 @@ an array. Key order inside an object never matters.
 - Create vs update: first turn for a surfaceId → `createSurface`; a later turn touching
   it → `updateComponents` / `updateDataModel` on the same id.
 - Components: `id` + `component` + `child`/`children` (references by id). Every
-  referenced id must exist; the root must exist. Single-wrapper components (Card, Modal)
-  take `child`; containers (Column, Row, List, Tabs) take `children`.
+  referenced id must exist; the root must exist. Card takes `child`; Column, Row and
+  List take `children`.
+- Tabs takes a nonempty `tabs` array of `{"title": "…", "child": "component_id"}`
+  entries. Modal takes `trigger` and `content`, both component ids.
 - Component ids are Unicode identifiers (UAX #31): a letter or underscore first, then
   letters, digits and underscores — no hyphens. The hyphenated namespace belongs to the `surfaceId`.
 - A Button's label is its `child`: a Text component. Action event names are snake_case

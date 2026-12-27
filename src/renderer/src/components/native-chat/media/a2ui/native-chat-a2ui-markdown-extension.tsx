@@ -1,4 +1,12 @@
-import { Children, isValidElement, lazy, Suspense, useMemo, type ReactNode } from 'react'
+import {
+  Children,
+  isValidElement,
+  lazy,
+  Suspense,
+  useContext,
+  useMemo,
+  type ReactNode
+} from 'react'
 import type { Element } from 'hast'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import {
@@ -6,6 +14,10 @@ import {
   CommentMarkdownDocumentPre
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
 import type { DocumentCodeBlockRenderer } from '@/components/comment-markdown/comment-markdown-element-renderers'
+import {
+  CommentMarkdownClosingFenceContext,
+  MARKDOWN_CLOSING_FENCE
+} from '@/components/comment-markdown/comment-markdown-code-fence'
 import { NATIVE_CHAT_A2UI_FENCE_LANG } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-fence'
 
 // The host drags @a2ui/react and web_core's catalog stack; only a rendered fence loads it.
@@ -27,18 +39,32 @@ function isA2uiCodeElement(
   )
 }
 
+// The document renderer's closing-fence gate, same check: the remark plugin stamps the code
+// element only when a closer exists, and the position check confirms it in the authored text.
+// Valid JSON alone doesn't close a fence; an open stream's body must stay code.
+function useA2uiFenceClosed(node: Element | undefined): boolean {
+  const isConfirmed = useContext(CommentMarkdownClosingFenceContext)
+  return (
+    isConfirmed !== null &&
+    node?.children[0]?.type === 'element' &&
+    node.children[0].properties[MARKDOWN_CLOSING_FENCE] === 'true' &&
+    isConfirmed(node.position)
+  )
+}
+
 function createA2uiExtension(
   messageId: string,
   renderCodeBlock: DocumentCodeBlockRenderer | undefined
 ): CommentMarkdownExtension {
   function Pre({ node, children }: { node?: Element; children?: ReactNode }): React.JSX.Element {
+    const fenceClosed = useA2uiFenceClosed(node)
     const basePre = (
       <CommentMarkdownDocumentPre renderCodeBlock={renderCodeBlock} node={node}>
         {children}
       </CommentMarkdownDocumentPre>
     )
     const child = Children.toArray(children)[0]
-    if (isA2uiCodeElement(child)) {
+    if (isA2uiCodeElement(child) && fenceClosed) {
       // The pre unwraps: a surface brings its own card frame, no code-block chrome around it.
       return (
         <Suspense fallback={basePre}>
@@ -52,8 +78,23 @@ function createA2uiExtension(
     }
     return basePre
   }
-  function Code({ className, children }: { className?: string; children?: ReactNode }) {
-    if (codeLanguage(className) === NATIVE_CHAT_A2UI_FENCE_LANG) {
+  function Code({
+    className,
+    children,
+    node
+  }: {
+    className?: string
+    children?: ReactNode
+    node?: Element
+  }) {
+    // The code element is the node itself here, not the pre's first child.
+    const isConfirmed = useContext(CommentMarkdownClosingFenceContext)
+    const fenceClosed =
+      isConfirmed !== null &&
+      node?.type === 'element' &&
+      node.properties[MARKDOWN_CLOSING_FENCE] === 'true' &&
+      isConfirmed(node.position)
+    if (codeLanguage(className) === NATIVE_CHAT_A2UI_FENCE_LANG && fenceClosed) {
       const codeBlock = (
         <CommentMarkdownDocumentCode className={className}>{children}</CommentMarkdownDocumentCode>
       )

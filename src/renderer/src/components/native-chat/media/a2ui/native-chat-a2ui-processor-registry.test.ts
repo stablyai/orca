@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { A2uiWireMessage } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
 import {
+  feedA2uiMessages,
   getA2uiProcessor,
   releaseA2uiSession,
   setA2uiActionSender
@@ -40,6 +41,16 @@ const fire = (processor: ReturnType<typeof getA2uiProcessor>): Promise<void> =>
     .get('order_summary')!
     .dispatchAction({ name: 'confirm_order', context: { orderId: 'ORD-4821' } }, 'confirm_btn')
 
+const UPDATE_DATA_MODEL: A2uiWireMessage = {
+  version: '1.0',
+  updateDataModel: { surfaceId: 'order_summary', path: '/', value: { orderId: 'ORD-9' } }
+}
+
+const DELETE_SURFACE: A2uiWireMessage = {
+  version: '1.0',
+  deleteSurface: { surfaceId: 'order_summary' }
+}
+
 describe('a2ui processor registry release', () => {
   it('drops the processor, its surfaces and the session sender', async () => {
     const processor = getA2uiProcessor('release-session')
@@ -59,5 +70,31 @@ describe('a2ui processor registry release', () => {
     fresh.processMessagesWithErrors([CREATE])
     await fire(fresh)
     expect(sender).toHaveBeenCalledTimes(1)
+  })
+
+  it('replays an update queued before its create fence lands', async () => {
+    // A virtualized transcript mounts the update fence while the create stays out of view.
+    const processor = getA2uiProcessor('pending-replay-session')
+    feedA2uiMessages('pending-replay-session', [UPDATE_DATA_MODEL])
+    expect(processor.getSurfaces().has('order_summary')).toBe(false)
+
+    feedA2uiMessages('pending-replay-session', [CREATE])
+    // The replay rides a microtask: the create op finishes its own payload first.
+    await Promise.resolve()
+    expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/')).toEqual({
+      orderId: 'ORD-9'
+    })
+  })
+
+  it('drops the queued update when a delete of the absent surface passes through', () => {
+    const processor = getA2uiProcessor('pending-delete-session')
+    feedA2uiMessages('pending-delete-session', [UPDATE_DATA_MODEL, DELETE_SURFACE])
+    expect(processor.getSurfaces().has('order_summary')).toBe(false)
+
+    feedA2uiMessages('pending-delete-session', [CREATE])
+    expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/')).toEqual({
+      orderId: 'ORD-4821',
+      summaryText: '2 items ready'
+    })
   })
 })

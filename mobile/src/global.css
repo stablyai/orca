@@ -1,0 +1,39 @@
+@import 'tailwindcss';
+@import 'uniwind';
+
+@source '../packages/a2ui-react-native/src';
+
+/* The vendored A2UI catalog's styling vocabulary: its text-*, bg-*, border-* classes and
+   useCSSVariable reads resolve against these tokens, and m-/p-a2ui-* against the spacing. */
+@theme static {
+  --color-a2ui-bg: #fafafa;
+  --color-a2ui-surface: #ffffff;
+  --color-a2ui-surface-muted: #f4f4f5;
+  --color-a2ui-text: #09090b;
+  --color-a2ui-text-muted: #71717a;
+  --color-a2ui-border: #e4e4e7;
+  --color-a2ui-border-strong: #a1a1aa;
+  --color-a2ui-primary: #09090b;
+  --color-a2ui-primary-text: #ffffff;
+  --color-a2ui-control-accent: #09090b;
+  --color-a2ui-disabled: #e4e4e7;
+  --color-a2ui-disabled-text: #a1a1aa;
+  --color-a2ui-danger: #dc2626;
+
+  --color-a2ui-dark-bg: #000000;
+  --color-a2ui-dark-surface: #09090b;
+  --color-a2ui-dark-surface-muted: #18181b;
+  --color-a2ui-dark-text: #fafafa;
+  --color-a2ui-dark-text-muted: #a1a1aa;
+  --color-a2ui-dark-border: #27272a;
+  --color-a2ui-dark-border-strong: #52525b;
+  --color-a2ui-dark-primary: #fafafa;
+  --color-a2ui-dark-primary-text: #09090b;
+  --color-a2ui-dark-control-accent: #8e8e93;
+  --color-a2ui-dark-disabled: #27272a;
+  --color-a2ui-dark-disabled-text: #71717a;
+  --color-a2ui-dark-danger: #f87171;
+
+  --spacing-a2ui-leaf: 4px;
+  --spacing-a2ui-container: 16px;
+}

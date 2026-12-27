@@ -5,25 +5,14 @@ import React from "react";
 import { Text, useColorScheme, View } from "react-native";
 
 import { createReactComponent } from "../../adapter";
+import { parseCalendarValue } from "./calendarValue";
 
 function parseDate(value: unknown): Date {
-  if (typeof value === "string" && value.length > 0) {
-    const parsed = new Date(value);
-    if (!Number.isNaN(parsed.getTime())) {
-      return parsed;
-    }
-  }
-
-  return new Date();
+  return parseCalendarValue(value) ?? new Date();
 }
 
 function parseRangeDate(value: unknown): Date | undefined {
-  if (typeof value !== "string" || value.length === 0) {
-    return undefined;
-  }
-
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+  return parseCalendarValue(value);
 }
 
 export const DateTimeInput = createReactComponent(DateTimeInputApi, ({ props }) => {

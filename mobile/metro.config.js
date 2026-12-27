@@ -1,6 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { getDefaultConfig } = require('expo/metro-config')
+const { withUniwindConfig } = require('uniwind/metro')
 
 const projectRoot = __dirname
 const sharedRoot = path.resolve(projectRoot, '..', 'src', 'shared')
@@ -95,4 +96,9 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return context.resolveRequest(context, moduleName, platform)
 }
 
-module.exports = config
+// Outermost per uniwind: the vendored A2UI catalog's className styling and a2ui theme tokens
+// compile from src/global.css; the web shell never loads it (app/_layout.web.tsx replaces the root).
+module.exports = withUniwindConfig(config, {
+  cssEntryFile: './src/global.css',
+  dtsFile: './src/uniwind-types.d.ts'
+})

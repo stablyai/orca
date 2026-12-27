@@ -21,7 +21,10 @@ const ICON_MAP: Record<string, IconSymbol> = {
   checkmark: { ios: "checkmark", android: "check" },
   clock: { ios: "clock", android: "schedule" },
   close: { ios: "xmark", android: "close" },
+  // The v0.9 basic catalog names this icon "delete".
+  delete: { ios: "trash", android: "delete" },
   error: { ios: "exclamationmark.circle", android: "error" },
+  favorite: { ios: "heart", android: "favorite" },
   heart: { ios: "heart", android: "favorite" },
   home: { ios: "house", android: "home" },
   info: { ios: "info.circle", android: "info" },
@@ -32,7 +35,6 @@ const ICON_MAP: Record<string, IconSymbol> = {
   search: { ios: "magnifyingglass", android: "search" },
   settings: { ios: "gear", android: "settings" },
   star: { ios: "star", android: "star" },
-  trash: { ios: "trash", android: "delete" },
   warning: { ios: "exclamationmark.triangle", android: "warning" },
   weather: { ios: "sun.max", android: "wb_sunny" },
 };

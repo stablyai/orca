@@ -12,8 +12,12 @@ export interface ModelCatalogSchema {
 
 const toJsonSchema = zodToJsonSchema as unknown as (
   schema: unknown,
-  options: { target: "jsonSchema7" },
+  options: { target: "jsonSchema7"; $refStrategy: "none" },
 ) => unknown;
+
+// One default catalog identity: defineNativeCatalog registers it, the model-schema helper
+// advertises it, and an omitted id must not produce two different identities.
+const DEFAULT_NATIVE_CATALOG_ID = "genui://native-catalog";
 
 /**
  * Description contract for an A2UI component: its props schema and an optional AI description.
@@ -72,7 +76,7 @@ export function defineNativeCatalog<D extends CatalogSpecs>(
     includeBasicCatalog?: boolean;
   },
 ): Catalog<ReactComponentImplementation> {
-  const catalogId = options?.catalogId ?? "genui://custom-catalog";
+  const catalogId = options?.catalogId ?? DEFAULT_NATIVE_CATALOG_ID;
   const includeBasic = options?.includeBasicCatalog === true;
   const basicCatalog = options?.basicCatalog;
 
@@ -162,7 +166,7 @@ export function extractModelCatalogSchemaFromSpecs(
   }
 
   return {
-    catalogId: options?.catalogId ?? "genui://native-catalog",
+    catalogId: options?.catalogId ?? DEFAULT_NATIVE_CATALOG_ID,
     components,
   };
 }
@@ -172,8 +176,11 @@ function componentToInlineSchema(
   props: ZodObject<any>,
   description?: string,
 ): Record<string, unknown> {
+  // $refStrategy "none": a Zod instance reused across props (DynamicValueSchema in
+  // LeaderboardSpec) would otherwise emit a $ref the allOf move below leaves unresolved.
   const jsonSchema = toJsonSchema(props, {
     target: "jsonSchema7",
+    $refStrategy: "none",
   }) as {
     properties?: Record<string, unknown>;
     required?: string[];

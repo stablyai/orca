@@ -26,10 +26,12 @@ export const ChildList: React.FC<ChildListProps> = ({
 
   return (
     <>
-      {childList.map((nodeItem: unknown, index: number) => {
+      {childList.map((nodeItem: unknown) => {
         if (nodeItem && typeof nodeItem === "object" && "id" in nodeItem) {
           const spec = nodeItem as NodeSpec;
-          const key = `slot-${spec.id}-${index}`;
+          // Sibling identity, not array position: a moved child keeps its subtree (and focus).
+          // The base path disambiguates repeated templates rendering the same id.
+          const key = `slot-${spec.id}@${spec.basePath ?? ""}`;
           const child = buildChild(spec.id, spec.basePath);
           return wrapChild ? (
             wrapChild(child, key)
@@ -39,7 +41,7 @@ export const ChildList: React.FC<ChildListProps> = ({
         }
 
         if (typeof nodeItem === "string") {
-          const key = `ref-${nodeItem}-${index}`;
+          const key = `ref-${nodeItem}`;
           const child = buildChild(nodeItem);
           return wrapChild ? (
             wrapChild(child, key)

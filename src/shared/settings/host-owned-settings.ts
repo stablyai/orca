@@ -183,6 +183,8 @@ const HOST_OWNED_SETTINGS = {
   nativeChatInheritShellEnvironment: hostSwitch(true),
   // Names are filtered when a chat starts (normalizeNativeChatShellEnvironmentVariables).
   nativeChatShellEnvironmentVariables: hostSetting(() => z.array(z.string()), []),
+  // The host's launch gate delivers the a2ui skill, so the host stores the switch.
+  nativeChatA2uiSurfaces: hostSwitch(false),
   // Launches the host starts itself (CLI, orchestration workers); desktop launches send their own.
   agentDefaultSurface: hostSetting(() => z.enum(['chat', 'terminal']), 'terminal'),
   terminalScopeHistoryByWorktree: hostSwitch(true),

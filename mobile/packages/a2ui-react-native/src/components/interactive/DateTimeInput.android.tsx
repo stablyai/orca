@@ -5,23 +5,14 @@ import React from "react";
 import { useColorScheme } from "react-native";
 
 import { createReactComponent } from "../../adapter";
+import { parseCalendarValue } from "./calendarValue";
 
 function normalizeInitialDate(value: unknown): string | null {
-  if (typeof value !== "string" || value.length === 0) {
-    return null;
-  }
-
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  return parseCalendarValue(value)?.toISOString() ?? null;
 }
 
 function parseRangeDate(value: unknown): Date | undefined {
-  if (typeof value !== "string" || value.length === 0) {
-    return undefined;
-  }
-
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+  return parseCalendarValue(value);
 }
 
 function displayedComponents(enableDate: boolean, enableTime: boolean): "date" | "hourAndMinute" | "dateAndTime" {

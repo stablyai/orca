@@ -9,6 +9,7 @@ import { getMobileA2uiEngine, releaseMobileA2uiSession } from './mobile-a2ui-eng
 import { isMobileA2uiLanguage } from './mobile-a2ui-language'
 import { mobileA2uiEnvelopeShim } from './mobile-a2ui-envelope-shim'
 import { MobileNativeChatA2uiContext } from './mobile-native-chat-a2ui-context'
+import { MobileNativeChatMarkdownRowKeyContext } from '../transcript/viewport/mobile-native-chat-disclosure-store'
 
 const getImageSize = vi.hoisted(() => vi.fn())
 
@@ -160,19 +161,23 @@ type Gate = { sessionId: string; sendAction?: (line: string) => void }
 
 const mounted: ReactTestRenderer[] = []
 
-function chatTree(content: string, gate: Gate | null): ReactTestRenderer {
+function chatTree(content: string, gate: Gate | null, rowKey?: string): ReactTestRenderer {
   let renderer: ReactTestRenderer | null = null
   act(() => {
     renderer = create(
       createElement(
-        MobileNativeChatA2uiContext.Provider,
-        {
-          value:
-            gate === null
-              ? null
-              : { sessionId: gate.sessionId, sendAction: gate.sendAction ?? (() => {}) }
-        },
-        createElement(MobileMarkdown, { content })
+        MobileNativeChatMarkdownRowKeyContext.Provider,
+        { value: rowKey },
+        createElement(
+          MobileNativeChatA2uiContext.Provider,
+          {
+            value:
+              gate === null
+                ? null
+                : { sessionId: gate.sessionId, sendAction: gate.sendAction ?? (() => {}) }
+          },
+          createElement(MobileMarkdown, { content })
+        )
       )
     )
   })
@@ -236,6 +241,52 @@ describe('mobile a2ui surface host', () => {
     expect(rendersText(created, '2 items ready')).toBe(true)
     chatTree(UPDATE_SOURCE, gate)
     expect(rendersText(created, 'Order shipped — on its way')).toBe(true)
+  })
+
+  it('feeds a later turn whose fence body matches an earlier turn\u2019s', () => {
+    const gate: Gate = { sessionId: 'turn-repeat-session' }
+    const created = chatTree(CREATE_SOURCE, gate)
+    const statusUpdate = (text: string): string =>
+      fence(
+        JSON.stringify({
+          version: '1.0',
+          updateComponents: {
+            surfaceId: 'order_summary',
+            components: [{ id: 'headline', component: 'Text', text }]
+          }
+        })
+      )
+    chatTree(statusUpdate('ready'), gate, 'msg-1:text:0')
+    expect(rendersText(created, 'ready')).toBe(true)
+    chatTree(statusUpdate('pending'), gate, 'msg-2:text:0')
+    expect(rendersText(created, 'pending')).toBe(true)
+    // Identical body to turn 1: a source-only feed key would dedupe it and the surface
+    // would still read pending.
+    chatTree(statusUpdate('ready'), gate, 'msg-3:text:0')
+    expect(rendersText(created, 'ready')).toBe(true)
+    expect(rendersText(created, 'pending')).toBe(false)
+  })
+
+  it('renders only the surfaces the fence created', () => {
+    const gate: Gate = { sessionId: 'ownership-session' }
+    const textSurface = (surfaceId: string, text: string): string =>
+      fence(
+        JSON.stringify({
+          version: '1.0',
+          createSurface: {
+            surfaceId,
+            catalogId: V1_CATALOG_ID,
+            components: [{ id: 'root', component: 'Text', text }]
+          }
+        })
+      )
+    const first = chatTree(textSurface('alpha_surface', 'alpha text'), gate)
+    const second = chatTree(textSurface('beta_surface', 'beta text'), gate)
+    // Each fence draws its own surface, not the session's whole list.
+    expect(rendersText(first, 'alpha text')).toBe(true)
+    expect(rendersText(first, 'beta text')).toBe(false)
+    expect(rendersText(second, 'beta text')).toBe(true)
+    expect(rendersText(second, 'alpha text')).toBe(false)
   })
 
   it('does not re-feed a remounted source, and a double feed would error', () => {

@@ -62,6 +62,9 @@ import {
   NativeScreenErrorBoundary,
   NativeScreenRecovery
 } from '../src/components/feedback/NativeScreenRecovery'
+// The A2UI catalog's className styling and theme tokens; the native root only — the web
+// shell's _layout.web.tsx replaces this file and never loads the entry.
+import '../src/global.css'
 
 export function ErrorBoundary(props: ErrorBoundaryProps) {
   // Root layout is unmounted when this fallback renders, so retrying remounts the Stack at Home.

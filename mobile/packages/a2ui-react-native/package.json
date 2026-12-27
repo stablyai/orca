@@ -12,7 +12,7 @@
   "vendoredFrom": {
     "commit": "1638d5a53f5e86735effb68691e301d6348eecd4",
     "date": "2026-07-13",
-    "note": "Peers relaxed to the mobile workspace's resolutions (react, react-native, @a2ui/web_core). Three source edits: components/container/Tabs.tsx:8 a type annotation on the tabs prop; components/layout/utils.ts:44-48 the flex weight as an equivalent spread; functions/openUrl.ts:12,21 optional-chained surface dispatch."
+    "note": "Peers relaxed to the mobile workspace's resolutions (react, react-native, @a2ui/web_core). Source edits: components/container/Tabs.tsx:8 a type annotation on the tabs prop, plus an activeIndex clamp so a shrunk tab list cannot strand the selection; components/layout/utils.ts:44-48 the flex weight as an equivalent spread; functions/openUrl.ts:12,21 optional-chained surface dispatch; components/content/Icon.tsx the v0.9 catalog's icon names (delete, favorite) keyed alongside the legacy ones; components/content/Image.tsx a source change clears the failure placeholder; components/interactive/ChoicePicker.android.tsx and .ios.tsx multipleSelection toggles instead of replacing the list; components/interactive/DateTimeInput.ios.tsx and .android.tsx with the new calendarValue.ts parse date-only and time-only values explicitly; components/layout/ChildList.tsx stable sibling keys instead of array positions; createCatalog.tsx one default catalog identity and $refStrategy none so reused schemas inline; engine.ts capabilities advertise the configured catalogs; ErrorBoundary.tsx and Renderer.tsx a new engine input clears a stale render failure; RendererView.tsx engine-scoped dedup and creates kept after a delete."
   },
   "main": "./src/index.ts",
   "react-native": "./src/index.ts",

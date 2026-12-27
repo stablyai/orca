@@ -6,7 +6,9 @@ import { TabsApi } from "@a2ui/web_core/v0_9/basic_catalog";
 export const Tabs = createReactComponent(TabsApi, ({ props, buildChild }) => {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const tabs: { title?: unknown; child: string }[] = props.tabs || [];
-  const activeTab = tabs[selectedIndex];
+  // An agent update may shrink the list under the selection; an invalid index shows the first tab.
+  const activeIndex = selectedIndex < tabs.length ? selectedIndex : 0;
+  const activeTab = tabs[activeIndex];
 
   return (
     <View className="my-a2ui-leaf w-full">
@@ -17,7 +19,7 @@ export const Tabs = createReactComponent(TabsApi, ({ props, buildChild }) => {
           contentContainerClassName="flex-row"
         >
           {tabs.map((tab, idx) => {
-            const active = selectedIndex === idx;
+            const active = activeIndex === idx;
             const title = typeof tab.title === "string" ? tab.title : "";
             return (
               <Pressable

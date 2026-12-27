@@ -22,8 +22,10 @@ function normalizeOptions(options: unknown): ChoiceOption[] {
     : [];
 }
 
-function selectedValue(value: unknown): string | null {
-  return Array.isArray(value) && typeof value[0] === "string" ? value[0] : null;
+function selectedValues(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === "string")
+    : [];
 }
 
 export const ChoicePicker = createReactComponent(
@@ -31,11 +33,21 @@ export const ChoicePicker = createReactComponent(
   ({ props }) => {
     const colorScheme = useColorScheme();
     const options = normalizeOptions(props.options);
-    const selection = selectedValue(props.value);
+    const multiple = props.variant === "multipleSelection";
+    const selection = selectedValues(props.value);
     const validationMessage = props.validationErrors?.[0];
 
+    // Multiple selection toggles: a selected option leaves the list, an unselected one joins.
+    // The menu's selection prop stays a single display anchor; the data model holds the list.
     const handleSelectionChange = (nextSelection: string | null) => {
-      if (nextSelection) {
+      if (!nextSelection) return;
+      if (multiple) {
+        props.setValue(
+          selection.includes(nextSelection)
+            ? selection.filter((entry) => entry !== nextSelection)
+            : [...selection, nextSelection],
+        );
+      } else {
         props.setValue([nextSelection]);
       }
     };
@@ -48,7 +60,7 @@ export const ChoicePicker = createReactComponent(
         >
           <Picker
             label={props.label}
-            selection={selection}
+            selection={selection[0] ?? null}
             onSelectionChange={handleSelectionChange}
             modifiers={[pickerStyle("menu")]}
           >

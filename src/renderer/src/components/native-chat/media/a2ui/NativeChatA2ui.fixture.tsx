@@ -125,12 +125,15 @@ async function waitForSurface(frame: HTMLElement): Promise<void> {
 }
 
 // Default is off, so the on-state is explicit: stub the setting the extension reads.
+const enableA2uiSurfaces = (): void => {
+  useAppStore.setState((state) =>
+    state.settings ? { settings: { ...state.settings, nativeChatA2uiSurfaces: true } } : {}
+  )
+}
+
 export const basic = defineFixture({
   width: 640,
-  setup: () =>
-    useAppStore.setState((state) =>
-      state.settings ? { settings: { ...state.settings, nativeChatA2uiSurfaces: true } } : {}
-    ),
+  setup: enableA2uiSurfaces,
   interact: waitForSurface,
   render: () => <FixtureRow>{message(BASIC_SOURCE, 'msg-basic')}</FixtureRow>
 })
@@ -143,11 +146,13 @@ export const surfacesOff = defineFixture({
 
 export const streaming = defineFixture({
   width: 640,
+  setup: enableA2uiSurfaces,
   render: () => <FixtureRow>{message(STREAMING_SOURCE, 'msg-streaming')}</FixtureRow>
 })
 
 export const laterTurn = defineFixture({
   width: 640,
+  setup: enableA2uiSurfaces,
   interact: waitForSurface,
   render: () => (
     <FixtureRow>
@@ -159,5 +164,6 @@ export const laterTurn = defineFixture({
 
 export const malformed = defineFixture({
   width: 640,
+  setup: enableA2uiSurfaces,
   render: () => <FixtureRow>{message(MALFORMED_SOURCE, 'msg-malformed')}</FixtureRow>
 })

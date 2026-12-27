@@ -248,4 +248,34 @@ describe('a2ui fence parsing', () => {
     const result = parseA2uiFenceSource('{"version":"2.0","deleteSurface":{"surfaceId":"s"}}')
     expect(result.status).toBe('malformed')
   })
+
+  it("accepts a bare v0.9 create but keeps v1.0's component requirement", () => {
+    const bare = { version: '0.9', createSurface: { surfaceId: 'legacy', catalogId: 'cat' } }
+    expect(expectParsed(JSON.stringify(bare))).toEqual([bare])
+
+    const v10 = parseA2uiFenceSource(
+      '{"version":"1.0","createSurface":{"surfaceId":"s","catalogId":"cat"}}'
+    )
+    expect(v10.status).toBe('malformed')
+  })
+
+  it('rejects envelopes carrying more than one operation key', () => {
+    // The loose deleteSurface member would route this and leave the null create behind.
+    for (const source of [
+      '{"version":"1.0","createSurface":null,"deleteSurface":{"surfaceId":"s"}}',
+      '{"version":"1.0","createSurface":{"surfaceId":"s","catalogId":"c","components":[]},"deleteSurface":{"surfaceId":"s"}}',
+      '{"version":"1.0","updateComponents":{"surfaceId":"s","components":[]},"updateDataModel":{"surfaceId":"s","path":"/","value":1}}'
+    ]) {
+      expect(parseA2uiFenceSource(source).status, source).toBe('malformed')
+    }
+  })
+
+  it('keeps the length cap at the parse entry point the hosts call', () => {
+    const oversized = JSON.stringify({
+      version: '1.0',
+      deleteSurface: { surfaceId: 's'.repeat(NATIVE_CHAT_A2UI_MAX_FENCE_LENGTH) }
+    })
+    const result = parseA2uiFenceSource(oversized)
+    expect(result.status).toBe('malformed')
+  })
 })

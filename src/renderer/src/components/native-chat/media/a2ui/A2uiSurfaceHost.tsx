@@ -11,6 +11,7 @@ import { useNativeChatVisualTheme } from '../visuals/use-native-chat-visual-them
 import { createA2uiActionSender } from './native-chat-a2ui-action'
 import {
   claimFedSource,
+  feedA2uiMessages,
   getA2uiProcessor,
   setA2uiActionSender
 } from './native-chat-a2ui-processor-registry'
@@ -78,10 +79,10 @@ export function A2uiSurfaceHost({
     const created = processor.onSurfaceCreated(bump)
     const deleted = processor.onSurfaceDeleted(bump)
     // Synchronous on purpose: basic-catalog messages need no RPC, and an async feed yields
-    // between the bump that schedules the render and the surface landing in it. A createSurface
-    // re-emitted by another message comes back as one error envelope; its live surface renders.
+    // between the bump that schedules the render and the surface landing in it. The registry
+    // splits the batch: updates whose create fence is still out of view queue for its landing.
     if (claimFedSource(`${owner.sessionId}|${messageId}|${source}`)) {
-      processor.processMessagesWithErrors(parsed.messages)
+      feedA2uiMessages(owner.sessionId, parsed.messages)
     }
     // The surface may predate this host — a later turn's update fence — so read the processor again.
     bump()

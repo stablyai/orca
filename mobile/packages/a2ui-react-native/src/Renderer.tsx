@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { Text, View } from "react-native";
 
 import type { UserAction } from "./types";
-import { useA2UIEngine, useA2UISurface } from "./EngineContext";
+import { useA2UIEngine, useA2UISurface, useA2UIVersion } from "./EngineContext";
 import { A2UISurface } from "./A2UISurface";
 import { A2UIErrorBoundary } from "./ErrorBoundary";
 
@@ -17,6 +17,7 @@ export function A2UIRenderer({
 }) {
   const engine = useA2UIEngine();
   const surface = useA2UISurface(surfaceId);
+  const version = useA2UIVersion();
 
   useEffect(() => {
     if (onAction) {
@@ -36,7 +37,7 @@ export function A2UIRenderer({
   }
 
   return (
-    <A2UIErrorBoundary surfaceId={surfaceId}>
+    <A2UIErrorBoundary surfaceId={surfaceId} resetKey={version}>
       <View collapsable={false} style={{ width: "100%" }}>
         <A2UISurface surface={surface} />
       </View>

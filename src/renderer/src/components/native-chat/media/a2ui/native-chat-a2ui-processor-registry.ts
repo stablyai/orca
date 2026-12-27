@@ -9,6 +9,10 @@ import {
   type ActionPayload
 } from '@a2ui/web_core/v1_0'
 import type { ReactCatalogComponent } from '@a2ui/react'
+import {
+  A2uiOperationKeys,
+  type A2uiWireMessage
+} from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
 
 // react types its catalog entries against zod 4 (the root's), web_core's catalog against zod 3; the
 // any bridge is that seam, not a loosening of either.
@@ -20,6 +24,10 @@ const processors = new Map<string, MessageProcessor<LooseCatalogComponent>>()
 const fedSources = new Set<string>()
 // The processor's handler delegates here, so the sender a render installed last is the one an action reaches.
 const actionSenders = new Map<string, (payload: ActionPayload) => void>()
+// A virtualized transcript can mount an update fence while its create fence stays out of view;
+// the processor rejects the update and the source is already claimed, so the message waits here
+// until the create lands and the processor's creation event replays it.
+const pendingMessages = new Map<string, A2uiWireMessage[]>()
 let basicsInitialized = false
 
 /** The catalog's styles and its markdown renderer are page-wide; the first processor pays for them. */
@@ -42,7 +50,96 @@ export function getA2uiProcessor(sessionId: string): MessageProcessor<LooseCatal
     actionSenders.get(sessionId)?.(payload)
   )
   processors.set(sessionId, processor)
+  // Registered before any host's subscription, so a replayed update lands before the host's bump.
+  // The create op keeps applying its own payload after this event, so the replay waits a microtask.
+  processor.onSurfaceCreated((surface) => {
+    queueMicrotask(() => {
+      const queue = pendingMessages.get(sessionId)
+      if (queue === undefined || queue.length === 0) {
+        return
+      }
+      const replay: A2uiWireMessage[] = []
+      const remaining: A2uiWireMessage[] = []
+      for (const message of queue) {
+        if (targetSurfaceId(message) === surface.id) {
+          replay.push(message)
+        } else {
+          remaining.push(message)
+        }
+      }
+      if (remaining.length === 0) {
+        pendingMessages.delete(sessionId)
+      } else {
+        pendingMessages.set(sessionId, remaining)
+      }
+      // Errors drop: the surface exists now, so a second failure is a real validation error.
+      if (replay.length > 0) {
+        processor.processMessagesWithErrors(replay)
+      }
+    })
+  })
   return processor
+}
+
+function targetSurfaceId(message: A2uiWireMessage): string | undefined {
+  // The wire's index signatures keep a bare property access at unknown; the cast re-types the
+  // four operation payloads, each of which names a surfaceId.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every message member declares exactly one operation key with a surfaceId (the schema enforces it).
+  const operations = message as Partial<
+    Record<(typeof A2uiOperationKeys)[number], { surfaceId: string }>
+  >
+  for (const key of A2uiOperationKeys) {
+    const operation = operations[key]
+    if (operation !== undefined) {
+      return operation.surfaceId
+    }
+  }
+  return undefined
+}
+
+/** Feed one source's messages: creates and live-surface operations now, updates whose surface is
+ *  absent queued for the create that lands them. A delete of an absent surface is a no-op that
+ *  also drops the queue's pending messages for it, so a later create starts fresh. */
+export function feedA2uiMessages(sessionId: string, messages: readonly A2uiWireMessage[]): void {
+  const processor = processors.get(sessionId)
+  if (processor === undefined) {
+    return
+  }
+  const ready: A2uiWireMessage[] = []
+  // Creates landing earlier in this batch make later operations on the surface live.
+  const createdInBatch = new Set<string>()
+  let pending: A2uiWireMessage[] = []
+  for (const message of messages) {
+    const surfaceId = targetSurfaceId(message)
+    if (surfaceId === undefined) {
+      ready.push(message)
+    } else if ('createSurface' in message) {
+      createdInBatch.add(surfaceId)
+      ready.push(message)
+    } else if (createdInBatch.has(surfaceId) || processor.getSurface(surfaceId) !== undefined) {
+      ready.push(message)
+    } else if ('deleteSurface' in message) {
+      // A delete of an absent surface is a no-op; the pending messages for it die with it.
+      pending = pending.filter((queued) => targetSurfaceId(queued) !== surfaceId)
+      const queue = pendingMessages.get(sessionId)
+      if (queue !== undefined) {
+        pendingMessages.set(
+          sessionId,
+          queue.filter((queued) => targetSurfaceId(queued) !== surfaceId)
+        )
+      }
+    } else {
+      pending.push(message)
+    }
+  }
+  if (ready.length > 0) {
+    processor.processMessagesWithErrors(ready)
+  }
+  if (pending.length > 0) {
+    const queue = pendingMessages.get(sessionId) ?? []
+    queue.push(...pending)
+    pendingMessages.set(sessionId, queue)
+  }
 }
 
 export function setA2uiActionSender(
@@ -65,6 +162,7 @@ export function releaseA2uiSession(sessionId: string): void {
   processors.get(sessionId)?.dispose()
   processors.delete(sessionId)
   actionSenders.delete(sessionId)
+  pendingMessages.delete(sessionId)
   for (const key of fedSources) {
     if (key.startsWith(`${sessionId}|`)) {
       fedSources.delete(key)

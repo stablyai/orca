@@ -184,7 +184,12 @@ export function createA2UIEngine({
     },
 
     getCapabilities() {
-      return getGenUICatalogCapabilities();
+      // The catalogs this engine was configured with, not the GenUI defaults a bare
+      // getGenUICatalogCapabilities() would advertise.
+      return {
+        ...getGenUICatalogCapabilities(),
+        supportedCatalogIds: catalogs.map((catalog) => catalog.id),
+      };
     },
 
     getSurface(id) {

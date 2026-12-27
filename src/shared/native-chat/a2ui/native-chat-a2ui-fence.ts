@@ -93,6 +93,14 @@ export function extractA2uiFences(text: string): readonly A2uiFenceBlock[] {
 
 /** One fence body's JSON — one envelope object or an array of them — as parsed messages, or why not. */
 export function parseA2uiFenceSource(source: string): A2uiFenceParse {
+  // The hosts parse a mounted fence's body directly, so the cap extractA2uiFences enforces holds
+  // here too: an oversized valid envelope stays malformed and the render layer shows code.
+  if (source.length > NATIVE_CHAT_A2UI_MAX_FENCE_LENGTH) {
+    return {
+      status: 'malformed',
+      reason: `fence body exceeds ${NATIVE_CHAT_A2UI_MAX_FENCE_LENGTH} characters`
+    }
+  }
   let data: unknown
   try {
     data = JSON.parse(source)

@@ -106,7 +106,7 @@ export function ExperimentalPane({
         ) : null}
 
         {showA2uiSurfaces ? (
-          <NativeChatA2uiSurfacesSetting settings={settings} updateSettings={updateSettings} />
+          <NativeChatA2uiSurfacesSetting settings={settings} hostScope={hostScope} />
         ) : null}
 
         <HostExperimentalSetting

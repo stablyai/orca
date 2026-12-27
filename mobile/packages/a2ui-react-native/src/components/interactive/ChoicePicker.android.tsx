@@ -23,18 +23,30 @@ function normalizeOptions(options: unknown): ChoiceOption[] {
     : [];
 }
 
-function selectedValue(value: unknown): string | null {
-  return Array.isArray(value) && typeof value[0] === "string" ? value[0] : null;
+function selectedValues(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === "string")
+    : [];
 }
 
 export const ChoicePicker = createReactComponent(ChoicePickerApi, ({ props }) => {
   const colorScheme = useColorScheme();
   const options = normalizeOptions(props.options);
-  const selection = selectedValue(props.value);
+  const multiple = props.variant === "multipleSelection";
+  const selection = selectedValues(props.value);
   const validationMessage = props.validationErrors?.[0];
 
+  // Multiple selection toggles: a selected option leaves the list, an unselected one joins.
   const selectOption = (value: string) => {
-    props.setValue([value]);
+    if (multiple) {
+      props.setValue(
+        selection.includes(value)
+          ? selection.filter((entry) => entry !== value)
+          : [...selection, value],
+      );
+    } else {
+      props.setValue([value]);
+    }
   };
 
   return (
@@ -54,7 +66,7 @@ export const ChoicePicker = createReactComponent(ChoicePickerApi, ({ props }) =>
             verticalAlignment="center"
           >
             <RadioButton
-              selected={selection === option.value}
+              selected={selection.includes(option.value)}
               onClick={() => selectOption(option.value)}
             />
             <ComposeText modifiers={[padding(8, 0, 0, 0)]}>{option.label}</ComposeText>

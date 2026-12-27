@@ -86,7 +86,9 @@
     "react-native-worklets": "0.13.0",
     "remend": "1.5.2",
     "smol-toml": "1.9.1",
+    "tailwindcss": "^4.3.0",
     "tweetnacl": "^1.0.3",
+    "uniwind": "^1.7.0",
     "zod": "~4.6.7"
   },
   "devDependencies": {

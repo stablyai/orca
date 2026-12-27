@@ -10,8 +10,14 @@ import {
 import { parseA2uiFenceSource } from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-fence'
 import type { A2uiWireMessage } from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-schemas'
 import { mobileA2uiEnvelopeShim } from './mobile-a2ui-envelope-shim'
-import { claimFedSource, getMobileA2uiEngine } from './mobile-a2ui-engine-registry'
+import {
+  claimFedSource,
+  feedMobileA2uiEnvelopes,
+  getMobileA2uiEngine,
+  replayPendingMobileA2uiEnvelopes
+} from './mobile-a2ui-engine-registry'
 import { MobileNativeChatA2uiContext } from './mobile-native-chat-a2ui-context'
+import { MobileNativeChatMarkdownRowKeyContext } from '../transcript/viewport/mobile-native-chat-disclosure-store'
 
 /** The fence body's surfaces behind the session's live engine; no provider or a malformed body falls back to code. */
 export function MobileA2uiSurfaceHost({
@@ -57,21 +63,44 @@ function MobileA2uiSurfaceEngine({
     },
     [sendAction]
   )
+  // The transcript row the fence draws in: identical fences in different turns claim different
+  // keys, while a remount of the same row still deduplicates (the desktop's messageId mirror).
+  const rowKey = useContext(MobileNativeChatMarkdownRowKeyContext)
   const engine = getMobileA2uiEngine(sessionId, onAction)
   const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot)
+  const envelopes = useMemo(() => messages.flatMap(mobileA2uiEnvelopeShim), [messages])
+  // Ownership (the desktop host's rule): draw only the surfaces this fence's createSurface
+  // messages name — an update-only fence feeds without another copy of the session's cards.
+  const createdIds = useMemo(
+    () =>
+      envelopes.flatMap((envelope) =>
+        'createSurface' in envelope && envelope.createSurface !== undefined
+          ? [envelope.createSurface.surfaceId]
+          : []
+      ),
+    [envelopes]
+  )
 
   useEffect(() => {
-    // Synchronous: basic-catalog messages need no RPC, and the feed's emit is what lands the surface.
-    if (claimFedSource(`${sessionId}|${source}`)) {
-      engine.applyEnvelopes(messages.flatMap(mobileA2uiEnvelopeShim))
+    // Synchronous: basic-catalog messages need no RPC, and the feed's emit is what lands the
+    // surface. The registry queues updates whose create fence is still out of view.
+    if (claimFedSource(`${sessionId}|${rowKey ?? ''}|${source}`)) {
+      feedMobileA2uiEnvelopes(sessionId, envelopes)
     }
-  }, [engine, messages, sessionId, source])
+  }, [engine, envelopes, rowKey, sessionId, source])
+
+  // A queued update lands when its surface appears: the create's emit changes the snapshot.
+  useEffect(() => {
+    replayPendingMobileA2uiEnvelopes(sessionId)
+  }, [sessionId, snapshot])
 
   return (
     <A2UIEngineProvider engine={engine}>
-      {snapshot.surfaceIds.map((surfaceId) => (
-        <A2UIRenderer key={surfaceId} surfaceId={surfaceId} onAction={onAction} />
-      ))}
+      {createdIds
+        .filter((surfaceId) => snapshot.surfaces.has(surfaceId))
+        .map((surfaceId) => (
+          <A2UIRenderer key={surfaceId} surfaceId={surfaceId} onAction={onAction} />
+        ))}
     </A2UIEngineProvider>
   )
 }

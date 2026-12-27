@@ -1,7 +1,9 @@
 import {
   basicCatalog,
   createA2UIEngine,
+  getEnvelopeSurfaceId,
   type A2UIEngine,
+  type Envelope,
   type UserAction
 } from '@genui/a2ui-react-native'
 
@@ -10,6 +12,10 @@ import {
 const engines = new Map<string, A2UIEngine>()
 // A re-fed createSurface for a live surfaceId fails as one error envelope, so remounts and replays feed once.
 const fedSources = new Set<string>()
+// A virtualized transcript can mount an update fence while its create fence stays out of view;
+// the engine rejects the update and the source is already claimed, so the envelope waits here
+// until the create lands and the host's snapshot replay feeds it.
+const pendingEnvelopes = new Map<string, Envelope[]>()
 
 export function getMobileA2uiEngine(
   sessionId: string,
@@ -33,12 +39,80 @@ export function claimFedSource(key: string): boolean {
   return true
 }
 
+/** Feed one source's envelopes: creates and live-surface operations now, updates whose surface is
+ *  absent queued for the create that lands them. A delete of an absent surface is a no-op that
+ *  also drops the queue's pending envelopes for it, so a later create starts fresh. */
+export function feedMobileA2uiEnvelopes(sessionId: string, envelopes: Envelope[]): void {
+  const engine = engines.get(sessionId)
+  if (engine === undefined) {
+    return
+  }
+  const ready: Envelope[] = []
+  // Creates landing earlier in this batch make later operations on the surface live.
+  const createdInBatch = new Set<string>()
+  let pending: Envelope[] = []
+  for (const envelope of envelopes) {
+    const surfaceId = getEnvelopeSurfaceId(envelope)
+    if (surfaceId === null) {
+      ready.push(envelope)
+    } else if ('createSurface' in envelope) {
+      createdInBatch.add(surfaceId)
+      ready.push(envelope)
+    } else if (createdInBatch.has(surfaceId) || engine.getSurface(surfaceId) !== undefined) {
+      ready.push(envelope)
+    } else if ('deleteSurface' in envelope) {
+      pending = pending.filter((queued) => getEnvelopeSurfaceId(queued) !== surfaceId)
+      const queue = pendingEnvelopes.get(sessionId)
+      if (queue !== undefined) {
+        pendingEnvelopes.set(
+          sessionId,
+          queue.filter((queued) => getEnvelopeSurfaceId(queued) !== surfaceId)
+        )
+      }
+    } else {
+      pending.push(envelope)
+    }
+  }
+  if (ready.length > 0) {
+    engine.applyEnvelopes(ready)
+  }
+  if (pending.length > 0) {
+    const queue = pendingEnvelopes.get(sessionId) ?? []
+    queue.push(...pending)
+    pendingEnvelopes.set(sessionId, queue)
+  }
+}
+
+/** Feed the queued envelopes whose surface has landed; the host calls it when the snapshot changes. */
+export function replayPendingMobileA2uiEnvelopes(sessionId: string): void {
+  const engine = engines.get(sessionId)
+  const queue = pendingEnvelopes.get(sessionId)
+  if (engine === undefined || queue === undefined || queue.length === 0) {
+    return
+  }
+  const live = new Set(engine.getSnapshot().surfaceIds)
+  const landed = (envelope: Envelope): boolean => live.has(getEnvelopeSurfaceId(envelope) ?? '')
+  const replay = queue.filter(landed)
+  if (replay.length === 0) {
+    return
+  }
+  const remaining = queue.filter((envelope) => !landed(envelope))
+  if (remaining.length === 0) {
+    pendingEnvelopes.delete(sessionId)
+  } else {
+    pendingEnvelopes.set(sessionId, remaining)
+  }
+  // Errors drop: the surface exists now, so a second failure is a real validation error.
+  engine.applyEnvelopes(replay)
+}
+
 export function releaseMobileA2uiSession(sessionId: string | null): void {
   if (sessionId === null) {
     return
   }
   engines.get(sessionId)?.reset()
   engines.delete(sessionId)
+  pendingEnvelopes.delete(sessionId)
   for (const key of fedSources) {
     if (key.startsWith(`${sessionId}|`)) {
       fedSources.delete(key)

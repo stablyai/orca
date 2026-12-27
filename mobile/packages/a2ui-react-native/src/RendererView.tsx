@@ -6,7 +6,6 @@ import { A2UIRenderer, type ActionHandler } from "./Renderer";
 import { createA2UIEngine, type A2UIEngine } from "./engine";
 import {
   currentSurfaceIdsFromJournal,
-  getEnvelopeSurfaceId,
   groupEnvelopesBySurface,
 } from "./journal";
 import type { Envelope } from "./types";
@@ -27,6 +26,27 @@ function useStableEngine(engine?: A2UIEngine): A2UIEngine {
   return engineRef.current;
 }
 
+// Suppress an already-applied create without suppressing a create that follows a delete: the
+// walk tracks the surface's live status through the batch, in order.
+function keepCreatesAfterDelete(
+  engine: A2UIEngine,
+  groupSurfaceId: string,
+  envelopes: Envelope[]
+): Envelope[] {
+  let exists = engine.getSurface(groupSurfaceId) !== undefined;
+  return envelopes.filter((envelope) => {
+    if ("createSurface" in envelope) {
+      if (exists) return false;
+      exists = true;
+      return true;
+    }
+    if ("deleteSurface" in envelope) {
+      exists = false;
+    }
+    return true;
+  });
+}
+
 export function A2UIRendererView({
   engine,
   envelopes,
@@ -34,7 +54,9 @@ export function A2UIRendererView({
   onAction,
 }: A2UIRendererViewProps) {
   const activeEngine = useStableEngine(engine);
-  const lastEnvelopeHashRef = useRef<string>("");
+  // The engine identity travels with the hash: a replacement engine must re-ingest the same
+  // envelopes, an unchanged one must not re-ingest them.
+  const lastAppliedRef = useRef<{ engine: A2UIEngine; hash: string } | null>(null);
   const surfaces = useMemo(() => {
     if (surfaceId) return [surfaceId];
     if (!envelopes?.length) return [];
@@ -44,27 +66,18 @@ export function A2UIRendererView({
   useEffect(() => {
     if (!envelopes?.length) return;
     const envelopeHash = JSON.stringify(envelopes);
-    if (envelopeHash === lastEnvelopeHashRef.current) return;
-    lastEnvelopeHashRef.current = envelopeHash;
+    const last = lastAppliedRef.current;
+    if (last !== null && last.engine === activeEngine && last.hash === envelopeHash) return;
+    lastAppliedRef.current = { engine: activeEngine, hash: envelopeHash };
 
     if (surfaceId) {
-      const nextEnvelopes = activeEngine.getSurface(surfaceId)
-        ? envelopes.filter((envelope) => !("createSurface" in envelope))
-        : envelopes;
-      if (nextEnvelopes.length) {
-        activeEngine.applyEnvelopes(nextEnvelopes);
-      }
+      activeEngine.applyEnvelopes(keepCreatesAfterDelete(activeEngine, surfaceId, envelopes));
       return;
     }
 
     const grouped = groupEnvelopesBySurface(envelopes);
     for (const [groupSurfaceId, group] of grouped) {
-      const nextGroup = activeEngine.getSurface(groupSurfaceId)
-        ? group.filter((envelope) => {
-            if (!("createSurface" in envelope)) return true;
-            return getEnvelopeSurfaceId(envelope) !== groupSurfaceId;
-          })
-        : group;
+      const nextGroup = keepCreatesAfterDelete(activeEngine, groupSurfaceId, group);
       if (nextGroup.length) {
         activeEngine.applyEnvelopes(nextGroup);
       }

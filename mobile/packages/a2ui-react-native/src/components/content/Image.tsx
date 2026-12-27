@@ -9,6 +9,12 @@ type Fit = "cover" | "contain" | "fill" | "none" | "scaleDown";
 export const Image = createReactComponent(ImageApi, ({ props }) => {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const url = typeof props.url === "string" ? props.url : "";
+  // A source change clears the failure: returning to an earlier URL retries it.
+  const [trackedUrl, setTrackedUrl] = useState(url);
+  if (trackedUrl !== url) {
+    setTrackedUrl(url);
+    setFailedUrl(null);
+  }
   if (!url) return null;
 
   const fit = (props.fit ?? "fill") as Fit;

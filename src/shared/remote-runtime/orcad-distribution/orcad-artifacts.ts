@@ -214,6 +214,12 @@ export const ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS = [
   'native-chat-visuals/skills/orca-chat-visuals/SKILL.md'
 ] as const
 
+/** The a2ui skill twin; the resolver returns null for template installs without it. */
+export const ORCAD_NATIVE_CHAT_A2UI_ARTIFACTS = [
+  'native-chat-a2ui/.claude-plugin/plugin.json',
+  'native-chat-a2ui/skills/orca-a2ui/SKILL.md'
+] as const
+
 /** Phones load this page via mobileWeb.bundle.*; its content-addressed assets are listed only in the manifest. */
 export const ORCAD_MOBILE_WEB_DIR = 'out/mobile-web'
 export const ORCAD_MOBILE_WEB_MANIFEST = `${ORCAD_MOBILE_WEB_DIR}/manifest.json`
@@ -336,6 +342,7 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   ...ORCAD_NODE_PTY_JS_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_RIPGREP_LICENSE_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS.map((filename) => ({ filename })),
+  ...ORCAD_NATIVE_CHAT_A2UI_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_PLUGIN_AUTHORING_ARTIFACTS.map((filename) => ({ filename })),
   // Missing page suppresses mobileWeb.bundle.v1, leaving paired phones without a page.
   { filename: ORCAD_MOBILE_WEB_MANIFEST }
