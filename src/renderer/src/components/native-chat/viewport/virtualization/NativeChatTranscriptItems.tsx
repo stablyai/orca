@@ -11,10 +11,7 @@ import {
 } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatSlotLeavesWhole } from '../../conversation/slots/native-chat-quiet-turn-rows'
-import {
-  nativeChatNextStepAt,
-  nativeChatSlotJoinsActivityAbove
-} from '../../conversation/slots/native-chat-activity-row-joins'
+import { nativeChatSlotJoinsActivityAbove } from '../../conversation/slots/native-chat-activity-row-joins'
 import {
   useNativeChatTimedRows,
   type NativeChatTimedRow
@@ -139,7 +136,6 @@ export function NativeChatTranscriptItems({
                             newRowsMarker?.place === 'above-row' &&
                             rowKeys[item.index + 1] === newRowsMarker.key
                           }
-                          nextStepAt={nativeChatNextStepAt(slot, slots[item.index + 1])}
                           joinsActivityAbove={nativeChatSlotJoinsActivityAbove({
                             slot,
                             previous: slots[item.index - 1],

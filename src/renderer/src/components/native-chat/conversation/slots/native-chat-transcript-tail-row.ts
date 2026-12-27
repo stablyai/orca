@@ -9,7 +9,7 @@ import { agentJournalSubmissionKey } from '../../../../../../shared/agent-sessio
 import { useMemo, useState } from 'react'
 import type { NativeChatLiveTail } from '#shared/native-chat/tools/native-chat-live-step'
 import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
-import type { NativeChatLiveStep } from '../turns/NativeChatLiveClock'
+import type { NativeChatLiveStep, NativeChatShownPauses } from '../turns/NativeChatLiveClock'
 import {
   nativeChatLiveTurnAnswered,
   nativeChatUnansweredPrompt
@@ -207,5 +207,6 @@ export function useNativeChatLiveStep(
   }
   const call = tail.kind === 'running' ? tail.call : undefined
   const { startedAt } = step
-  return useMemo(() => ({ call, startedAt }), [call, startedAt])
+  const [shownPauses] = useState<NativeChatShownPauses>(() => new Map())
+  return useMemo(() => ({ call, startedAt, shownPauses }), [call, startedAt, shownPauses])
 }

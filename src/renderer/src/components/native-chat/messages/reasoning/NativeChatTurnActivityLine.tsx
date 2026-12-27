@@ -281,7 +281,7 @@ export function NativeChatTurnActivityLine({
           <span className="sr-only">{label}</span>
           <NativeChatThinkingLabel
             startedAt={line.startedAt ?? null}
-            pauseId={line.reasoning?.message.id}
+            thoughtId={line.reasoning?.rowIds?.at(-1)}
           />
         </>
       ) : (

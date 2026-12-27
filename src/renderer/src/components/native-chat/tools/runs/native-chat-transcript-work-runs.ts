@@ -1,5 +1,9 @@
 // Combine calls/thoughts after slot selection so every intervening visible row ends the run.
 
+import {
+  nativeChatSharesPause,
+  type NativeChatShownPauses
+} from '../../conversation/turns/NativeChatLiveClock'
 import { isNativeChatThought } from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import { agentJournalItemSubagentId } from '../../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import {
@@ -67,10 +71,17 @@ function workRunSlot(
 
 export function nativeChatTranscriptWorkRuns(
   slots: readonly NativeChatTranscriptSlot[],
-  typography?: NativeChatRowTypography
+  typography?: NativeChatRowTypography,
+  shownPauses: NativeChatShownPauses = new Map()
 ): NativeChatTranscriptSlot[] {
   const rows = slots.map(workRunRow)
-  const spans = nativeChatWorkRunSpans(rows, true)
+  const idAt = (index: number): string => {
+    const slot = slots[index]
+    return slot?.kind === 'message' ? slot.message.id : ''
+  }
+  const spans = nativeChatWorkRunSpans(rows, (above, below) =>
+    nativeChatSharesPause(shownPauses, idAt(above), idAt(below))
+  )
   if (spans.length === 0) {
     return [...slots]
   }

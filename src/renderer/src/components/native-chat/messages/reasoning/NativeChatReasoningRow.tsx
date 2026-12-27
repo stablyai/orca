@@ -33,40 +33,31 @@ function translatedHeadline(
     : t('components.native-chat.reasoning', 'Reasoning')
 }
 
-/** The whole pause's time for its headline. What the live line showed, where this chat saw it; else
- *  from its own start to the step right after it. Never less than the thoughts themselves took. */
+/** The pause's time for its headline: what the live line showed, where this chat saw it, and never
+ *  less than its newest thought took itself. */
 function pauseTimes(
-  thoughts: readonly NativeChatMessage[],
-  shownSeconds: number | undefined,
-  nextStepAt: number | null | undefined
+  { state, timestamp, completedAt }: NativeChatMessage,
+  shownSeconds: number | undefined
 ): Pick<NativeChatMessage, 'state' | 'completedAt' | 'timestamp'> {
-  const start = thoughts[0]!.timestamp
-  const { state, completedAt } = thoughts.at(-1)!
-  if (state !== 'completed' || start === null || completedAt === undefined) {
-    return { state, completedAt, timestamp: start }
-  }
-  const end = shownSeconds === undefined ? (nextStepAt ?? 0) : start + shownSeconds * 1000
-  return { state, timestamp: start, completedAt: Math.max(completedAt, end) }
+  return shownSeconds === undefined || timestamp === null || completedAt === undefined
+    ? { state, timestamp, completedAt }
+    : { state, timestamp, completedAt: Math.max(completedAt, timestamp + shownSeconds * 1000) }
 }
 
 export function NativeChatReasoningRow({
   thoughts,
-  nextStepAt,
   turnIsWorking = false
 }: {
   /** One pause's thoughts, oldest first. */
   thoughts: readonly NativeChatMessage[]
-  /** When the agent's step right after them began, if one directly follows. */
-  nextStepAt?: number | null
   /** The row's own turn (or subagent) is still running; an open row there has not ended. */
   turnIsWorking?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { id } = thoughts[0]!
   const newest = thoughts.at(-1)!
-  const shownSeconds = useContext(NativeChatShownPausesContext).get(id)
+  const shownSeconds = useContext(NativeChatShownPausesContext).get(newest.id)?.seconds
   // Keyed like the live line, so a block opened while it streamed lands open, and windowing keeps it.
-  const disclosureKey = nativeChatReasoningDisclosureKey(id)
+  const disclosureKey = nativeChatReasoningDisclosureKey(thoughts[0]!.id)
   const disclosure = useNativeChatDisclosure(disclosureKey, false)
   // Held outside the collapsible body, so collapsing and reopening a streaming thought resumes its reveal.
   const heldReveals = useNativeChatHeldReveals(disclosureKey)
@@ -77,11 +68,7 @@ export function NativeChatReasoningRow({
   }
   const label = t('components.native-chat.reasoning', 'Reasoning')
   const headline = translatedHeadline(
-    nativeChatReasoningHeadline(
-      pauseTimes(thoughts, shownSeconds, nextStepAt),
-      { live: turnIsWorking },
-      t
-    ),
+    nativeChatReasoningHeadline(pauseTimes(newest, shownSeconds), { live: turnIsWorking }, t),
     t
   )
 

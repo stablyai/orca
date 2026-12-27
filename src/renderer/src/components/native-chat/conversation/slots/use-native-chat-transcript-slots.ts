@@ -195,7 +195,7 @@ export function useNativeChatTranscriptSlots(
     hostClockOffsetMs: input.hostClockOffsetMs,
     heldUp: retry !== null || Boolean(activityText)
   })
-  const { startedAt } = liveStep
+  const { startedAt, shownPauses } = liveStep
   const pause = liveTail.kind === 'quiet' ? liveTail.thoughts : NO_THOUGHTS
   const thinking = pause.length > 0 && structureRows[pause.at(-1)!]!.state !== 'completed'
   const draws = tailRow === 'activity' && !nativeChatLiveLineYields({ ...line, thinking }, liveTail)
@@ -255,6 +255,7 @@ export function useNativeChatTranscriptSlots(
       lifecycleWorking,
       subagentHeads,
       liveThoughtIds,
+      shownPauses,
       forkOffer,
       workers,
       leavingTurns,
@@ -287,6 +288,7 @@ export function useNativeChatTranscriptSlots(
       queueSendsNext,
       lifecycleWorking,
       liveThoughtIds,
+      shownPauses,
       liveTurnKey,
       openedPullRequests,
       partialTurnKey,

@@ -61,18 +61,36 @@ export type NativeChatWorkRunRow = {
   scope: string | undefined
 }
 
-/** Derive ascending run-member indexes: at least two members and one call, or with `joinsThoughts` only thoughts. A lead can head but never join another run. */
+/** Splits thoughts that follow each other into their pauses. */
+export function nativeChatPauses<T>(
+  thoughts: readonly T[],
+  joins: (above: T, below: T) => boolean
+): T[][] {
+  const pauses: T[][] = []
+  for (const [index, thought] of thoughts.entries()) {
+    if (index > 0 && joins(thoughts[index - 1]!, thought)) {
+      pauses.at(-1)!.push(thought)
+    } else {
+      pauses.push([thought])
+    }
+  }
+  return pauses
+}
+
+/** Derive ascending run-member indexes: at least two members and one call, or only thoughts that `joins` puts in one pause. A lead can head but never join another run. */
 export function nativeChatWorkRunSpans(
   rows: readonly NativeChatWorkRunRow[],
-  joinsThoughts = false
+  joins?: (above: number, below: number) => boolean
 ): number[][] {
   const spans: number[][] = []
   let open: number[] = []
   let hasCall = false
   let scope: string | undefined
   const close = (): void => {
-    if (open.length > 1 && (hasCall || joinsThoughts)) {
+    if (open.length > 1 && hasCall) {
       spans.push(open)
+    } else if (joins) {
+      spans.push(...nativeChatPauses(open, joins).filter((pause) => pause.length > 1))
     }
     open = []
     hasCall = false
@@ -105,8 +123,6 @@ export type NativeChatWorkRunEntries = {
   blocks: NativeChatBlock[]
   /** Thoughts drawn just before a block, keyed by that block. */
   thoughtsBefore: Map<NativeChatBlock, NativeChatMessage[]>
-  /** When each of those blocks' rows began. */
-  stepAt: Map<NativeChatBlock, number | null>
   /** Thoughts after the run's last block. */
   thoughtsAfter: NativeChatMessage[]
 }
@@ -116,7 +132,6 @@ export function nativeChatWorkRunEntries(
 ): NativeChatWorkRunEntries {
   const blocks: NativeChatBlock[] = []
   const thoughtsBefore = new Map<NativeChatBlock, NativeChatMessage[]>()
-  const stepAt = new Map<NativeChatBlock, number | null>()
   let waiting: NativeChatMessage[] = []
   for (const message of members) {
     if (message.role === 'reasoning') {
@@ -129,12 +144,11 @@ export function nativeChatWorkRunEntries(
     }
     if (waiting.length > 0) {
       thoughtsBefore.set(tools[0]!, waiting)
-      stepAt.set(tools[0]!, message.timestamp)
       waiting = []
     }
     blocks.push(...tools)
   }
-  return { blocks, thoughtsBefore, stepAt, thoughtsAfter: waiting }
+  return { blocks, thoughtsBefore, thoughtsAfter: waiting }
 }
 
 /** Map message-local diff target indexes into the run’s combined edit numbering. */

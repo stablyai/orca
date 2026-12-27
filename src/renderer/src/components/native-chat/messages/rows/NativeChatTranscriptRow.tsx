@@ -96,8 +96,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   revealedMember,
   newRowsMarker,
   newRowsMarkerBelow = false,
-  joinsActivityAbove = false,
-  nextStepAt
+  joinsActivityAbove = false
 }: {
   slot: NativeChatTranscriptSlot
   context: NativeChatTranscriptRowContext
@@ -108,8 +107,6 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   newRowsMarkerBelow?: boolean
   /** Opens 4 px below the row above's activity row (`nativeChatSlotJoinsActivityAbove`). */
   joinsActivityAbove?: boolean
-  /** `nativeChatNextStepAt` */
-  nextStepAt?: number | null
 }): React.JSX.Element {
   // Offered only on the conversation's own turn-opening prompts (`nativeChatRowOffersRewind`).
   const rewind = useContext(NativeChatRewindContext)
@@ -290,7 +287,6 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
               : undefined
           }
           workRun={workRun}
-          nextStepAt={nextStepAt}
         />
       )}
       {slot.replacesRow ? (

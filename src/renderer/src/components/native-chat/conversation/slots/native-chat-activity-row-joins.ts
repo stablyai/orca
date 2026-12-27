@@ -3,7 +3,6 @@
 // opened pull request line counts as one too. Anything else (a bubble, the agent's words, a turn's
 // bar or diff) keeps the full row gap. A slot that meets the one-line row above is born pulled up
 // into the row gap, so its estimate is right from the first draw.
-import { isNativeChatThought } from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import {
   nativeChatActivityEdges,
   type NativeChatActivityEdges
@@ -165,20 +164,4 @@ export function nativeChatSlotJoinsActivityAbove({
   return !(previous.itemNotes ?? previous.updates ?? [previous.message]).some(
     (member) => (timedRowsAfter?.get(member.id)?.length ?? 0) > 0
   )
-}
-
-/** When the agent's step right below a slot that ends on a thought began; undefined when something
- *  else follows, as then nobody knows how long the pause lasted. */
-export function nativeChatNextStepAt(
-  slot: NativeChatTranscriptSlot,
-  next: NativeChatTranscriptSlot | undefined
-): number | null | undefined {
-  return slot.kind === 'message' &&
-    isNativeChatThought(slot.workRun?.at(-1) ?? slot.message) &&
-    next?.kind === 'message' &&
-    next.drawsMessage &&
-    next.turnKey === slot.turnKey &&
-    next.message.role === 'assistant'
-    ? next.message.timestamp
-    : undefined
 }
