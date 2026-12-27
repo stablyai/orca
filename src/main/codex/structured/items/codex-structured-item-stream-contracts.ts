@@ -69,6 +69,8 @@ export type CodexStructuredItemStreams = {
   /** Force-saves streamed text before a row; a thread limits that to its own streams, the only text its row follows. */
   flush: (threadId?: string) => boolean
   dispose: () => void
+  /** The row a stream writes to; a message id reused in a later turn has another. */
+  identity: (threadId: string, itemId: string) => AgentJournalItemIdentity | undefined
   snapshot: (
     threadId: string,
     itemId: string

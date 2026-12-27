@@ -22,29 +22,25 @@ function codexActiveItemBody(
   streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>
 ): AgentJournalItemBody | null {
   const streamed = streams.snapshot(active.threadId, active.item.id)
-  const { body } = streamed
-    ? codexStreamingJournalItem(active.item, streamed.text)
-    : codexJournalItem(active.item, active.helperName)
+  // A reply can carry its words on its start, with no pieces after it.
+  const { body } =
+    streamed && (active.item.type !== 'agentMessage' || streamed.text.trim())
+      ? codexStreamingJournalItem(active.item, streamed.text)
+      : codexJournalItem(active.item, active.helperName)
   const held = streams.heldOutput(active.threadId, active.item.id)
   return held && body?.kind === 'tool-call' ? { ...body, output: held } : body
 }
 
-/** An empty reasoning or reply completion still closes the row built from streamed text. */
+/** An empty reasoning or reply completion still closes the row its streamed or first text built. */
 export function codexCompletedItem(
   completed: CodexJournalItem,
-  active: CodexActiveJournalItem | undefined,
+  open: CodexActiveJournalItem | undefined,
   streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>
 ): CodexJournalItem {
-  if (completed.body || !active) {
+  if (completed.body || (open?.item.type !== 'reasoning' && open?.item.type !== 'agentMessage')) {
     return completed
   }
-  const streamedReply =
-    active.item.type === 'agentMessage' &&
-    streams.snapshot(active.threadId, active.item.id)?.text.trim()
-  if (active.item.type !== 'reasoning' && !streamedReply) {
-    return completed
-  }
-  return { body: codexActiveItemBody(active, streams), handled: true }
+  return { body: codexActiveItemBody(open, streams), handled: true }
 }
 
 export function withCodexItemLifecycle(
