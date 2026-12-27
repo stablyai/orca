@@ -17,6 +17,8 @@ type EmulatorPaneToolbarProps = EmulatorFrameSelection & {
   displayName: string
   isLive: boolean
   loading: boolean
+  refreshingDevices: boolean
+  onRefreshDevices: () => void
   devices: SimulatorDeviceRow[]
   selectedUdid: string | null
   serverLabel: string | null
@@ -34,6 +36,8 @@ export function EmulatorPaneToolbar({
   displayName,
   isLive,
   loading,
+  refreshingDevices,
+  onRefreshDevices,
   devices,
   selectedUdid,
   serverLabel,
@@ -55,6 +59,8 @@ export function EmulatorPaneToolbar({
     : loading
       ? t('auto.components.emulator.pane.emulator.pane.toolbar.868c0f2938', 'Working…')
       : t('auto.components.emulator.pane.emulator.pane.toolbar.statusNotConnected', 'Not connected')
+  const showDeviceRefresh = devices.length === 0
+  const connectBusy = loading || refreshingDevices
   const subtleStatus = isLive || loading
   const statusClassName = subtleStatus
     ? 'text-muted-foreground'
@@ -132,19 +138,22 @@ export function EmulatorPaneToolbar({
       ) : (
         <Button
           type="button"
-          size="sm"
-          variant={loading ? 'ghost' : 'default'}
-          className={cn('h-7 px-2 text-xs', loading && 'text-muted-foreground')}
-          onClick={onAttach}
+          size="toolbar"
+          variant={connectBusy ? 'ghost-muted' : 'default'}
+          className="shrink-0"
+          onClick={showDeviceRefresh ? onRefreshDevices : onAttach}
           disabled={
-            loading ||
-            devices.length === 0 ||
+            connectBusy ||
             devices.find((device) => device.udid === selectedUdid)?.isAvailable === false
           }
         >
-          {loading
-            ? t('auto.components.emulator.pane.emulator.pane.toolbar.868c0f2938', 'Working…')
-            : t('auto.components.emulator.pane.emulator.pane.toolbar.81b3571a07', 'Connect')}
+          {refreshingDevices && showDeviceRefresh
+            ? t('emulator.pane.refreshingDevices', 'Refreshing…')
+            : loading
+              ? t('auto.components.emulator.pane.emulator.pane.toolbar.868c0f2938', 'Working…')
+              : showDeviceRefresh
+                ? t('emulator.pane.refreshDevices', 'Refresh devices')
+                : t('auto.components.emulator.pane.emulator.pane.toolbar.81b3571a07', 'Connect')}
         </Button>
       )}
       {isLive && (

@@ -34,6 +34,8 @@ function toolbarFixture(width: number, isLive: boolean, platform: EmulatorPlatfo
           displayName={device.name}
           isLive={isLive}
           loading={false}
+          refreshingDevices={false}
+          onRefreshDevices={() => {}}
           devices={[device]}
           selectedUdid={device.udid}
           serverLabel={null}
