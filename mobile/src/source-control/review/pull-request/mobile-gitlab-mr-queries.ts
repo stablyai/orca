@@ -131,7 +131,7 @@ export const gitlabAssignableUsersQuery = defineHostQuery({
     read
   ): Promise<GitLabAssignableUser[]> => {
     const worktreeId = target.worktree ?? ''
-    // Only the read a reviewer search starts may wake WSL; a reconnect re-read stays passive (E9).
+    // Only the read a reviewer search starts may wake WSL; a reconnect re-read stays passive.
     const wake = takeUserOpen(gitlabReviewerSearchOpenKey(worktreeId)) || read.live
     const outcome = await fetchGitLabAssignableUsers(client, worktreeId, wake)
     if (!outcome.ok) {

@@ -36,6 +36,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
   linearIssueUrlIntent,
   linearLookupRef,
   openModal,
+  pendingShortcodes,
   prefetchCreateWorkspaceBaseForComposer,
   preserveCreateLookupOnCloseRef,
   recordFeatureInteraction,
@@ -268,6 +269,10 @@ export function createWorktreeJumpPaletteWorktreeHandler({
         })
       return
     }
-    openComposer(trimmed ? { prefilledName: trimmed } : {})
+    openComposer(
+      trimmed
+        ? { prefilledName: trimmed, prefilledNameShortcodes: pendingShortcodes.carryTo(trimmed) }
+        : {}
+    )
   }
 }

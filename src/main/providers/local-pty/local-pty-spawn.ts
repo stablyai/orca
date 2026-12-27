@@ -1,5 +1,5 @@
 import * as hooks from '../../agent-hooks/installation/managed-agent-hook-status-report'
-import { isHostStoppingOrShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../../host/host-shutdown-state'
 import {
   isDaemonRestartInFlight,
   LocalPtyProviderChangedError
@@ -54,8 +54,6 @@ export async function spawnLocalPty(
     throw new SessionNotFoundError(args.sessionId ?? '')
   }
   const id = allocatePtyId(reattachId ?? undefined, args.worktreeId)
-  let cleanupStaging: (() => void) | undefined
-  let handedOffStaging = false
   // Reserve before any await so daemon restart/uninstall cancellation sees and drains every in-flight local spawn.
   return runCancelableLocalPtySpawn(id, async (throwIfCanceled, cancellation) => {
     if (reattachId) {
@@ -93,9 +91,8 @@ export async function spawnLocalPty(
       throwIfCanceled()
       plan = plan.finish(resolved)
     }
-    cleanupStaging = () => plan.startupCommandStaging?.cleanup()
     throwIfCanceled()
-    // Daemon-off (the daemon failed to start) a restore spawns here: same E9 hold as the daemon's.
+    // Daemon-off (the daemon failed to start) a restore spawns here: same stopped-distro hold as the daemon's.
     await holdPassiveRestoreOfStoppedWslDistro(args, plan.launchWslDistro ?? undefined)
     throwIfCanceled()
     if (args.prevalidatedCwd !== plan.validationCwd) {
@@ -147,8 +144,6 @@ export async function spawnLocalPty(
       // Preflight can yield to a same-id winner; attach before creating another shell.
       const concurrentWinner = reattachId ? reattachLocalPty(id, args.cols, args.rows) : null
       if (concurrentWinner) {
-        plan.startupCommandStaging?.cleanup()
-        plan.startupCommandStaging = undefined
         return concurrentWinner
       }
       const pendingSpawn = spawn({
@@ -160,7 +155,6 @@ export async function spawnLocalPty(
         env: finalEnv,
         termName: finalEnv.TERM,
         signal: args.signal ? AbortSignal.any([args.signal, cancellation]) : cancellation,
-        startupCommandStaging: plan.startupCommandStaging,
         getShellReadyConfig: plan.getFallbackShellReadyConfig,
         preLaunchEnv: plan.primaryPreLaunchEnv,
         // Correct fallback HISTFILE before spawn; zsh_history cannot serve a bash fallback.
@@ -182,10 +176,6 @@ export async function spawnLocalPty(
       }
       args.onPtySpawnCommitted?.()
       plan.shellPath = spawnResult.shellPath
-      if (spawnResult.startupCommandStaging !== plan.startupCommandStaging) {
-        plan.startupCommandStaging?.cleanup()
-        plan.startupCommandStaging = spawnResult.startupCommandStaging
-      }
       // The winning Windows fallback may embed startup in argv; its flag prevents duplicate stdin delivery.
       if (spawnResult.startupCommandDeliveredInShellArgs !== undefined) {
         plan.startupCommandDeliveredInShellArgs = spawnResult.startupCommandDeliveredInShellArgs
@@ -219,13 +209,8 @@ export async function spawnLocalPty(
         reportsChildExitStatus: spawnResult.reportsChildExitStatus !== false,
         spawnedWslDistro
       })
-      handedOffStaging = true
       plugins.publish?.(id)
-      return { ...session, releaseUsersRecorded: true as const }
+      return { ...session, releaseUsersRecorded: true }
     })
-  }).finally(() => {
-    if (!handedOffStaging) {
-      cleanupStaging?.()
-    }
   })
 }

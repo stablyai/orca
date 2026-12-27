@@ -81,11 +81,6 @@ function getListedDomainParserStatus(): ListedDomainParserStatus {
   return parserStatus
 }
 
-/** Synchronous check for whether the ICANN public-suffix parser has loaded. */
-export function isListedDomainParserLoaded(): boolean {
-  return parseDomainFn !== null
-}
-
 /** Triggers a re-render once the lazily loaded ICANN public-suffix parser resolves or fails. */
 export function useListedDomainParserReady(): ListedDomainParserStatus {
   return useSyncExternalStore(

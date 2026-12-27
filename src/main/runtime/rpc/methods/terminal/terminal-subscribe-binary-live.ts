@@ -31,8 +31,8 @@ export function startRendererMountWait(
   } else {
     signal.addEventListener('abort', abortMountWait, { once: true })
   }
-  const rendererReadyPromise = runtime
-    .waitForRendererTerminalSerializer(
+  const rendererReadyPromise = runtime.parts.screens.rendererTerminalSerializer
+    .waitUntilReady(
       ptyId,
       serializerGenerationBeforeMobileFit,
       undefined,
@@ -82,7 +82,10 @@ export function activateTerminalSubscribeBinaryLive(
           return
         }
         if (state.canSeedHeadlessFromRenderer) {
-          runtime.replaceHeadlessTerminalFromRendererSnapshotForRecovery(ptyId, recovery)
+          runtime.parts.screens.headlessTerminalRecovery.replaceFromRendererSnapshot(
+            ptyId,
+            recovery
+          )
         }
         // Shipped clients apply resized snapshots in place, recovering blank xterm without resubscribe.
         const recoveryStats = sendSnapshotFrames(state.sendFrame, {

@@ -4,6 +4,8 @@ import type {
 } from '../journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { isAgentSessionReplyBoundaryFrame } from '../journal/agent-session-reply-boundary'
+import { plainReplyText } from '../../native-chat/transcript/folding/native-chat-repeated-bot-answer'
+import { isWordlessProviderFrame } from '../../native-chat/transcript/notices/native-chat-provider-frame-summary'
 import { parseAskFromToolInput } from '../../native-chat/input/native-chat-ask'
 import { rootAssistantProse } from './structured-agent-session-latest-request'
 import { journalItemHasSideEffects } from './tool-call-side-effects'
@@ -52,12 +54,49 @@ function joinReplyParts(parts: readonly ReplyPart[]): string {
     .join('\n\n')
 }
 
+function plainReply(item: AgentJournalRenderItem): string | undefined {
+  return item.body.kind === 'message' && !item.shortened && rootAssistantProse(item)
+    ? plainReplyText(item.body.blocks)
+    : undefined
+}
+
+/** A wakeup can repeat a reply word for word; only thinking and undrawn rows may stand beside the
+ *  boundary between the two, as in the transcript fold (`repeatedAfterBoundary`). */
+function repeatedAfterReplyBoundary(
+  items: readonly AgentJournalRenderItem[],
+  index: number,
+  turnItemId: string
+): boolean {
+  const text = plainReply(items[index]!)
+  if (text === undefined) {
+    return false
+  }
+  let crossed = false
+  for (let at = index + 1; at < items.length; at += 1) {
+    const item = items[at]!
+    const { body, turnScope } = item
+    if (body.kind === 'status' && isWordlessProviderFrame(body)) {
+      crossed ||=
+        isRootAgentJournalItem(item) && isAgentSessionReplyBoundaryFrame(body.providerFrame)
+    } else if (body.kind !== 'message' || body.role !== 'reasoning') {
+      return (
+        crossed &&
+        turnScope?.kind === 'turn' &&
+        turnScope.turnItemId === turnItemId &&
+        plainReply(item) === text
+      )
+    }
+  }
+  return false
+}
+
 /** What a turn's end tells the request it answered, in one pass back over its rows. prose: its newest
  *  root prose (or the recovered step's newest raw prose when a post-boundary wakeup ended quietly).
  *  botProse: a bot's answer, all its root prose after the root agent's last non-teardown
  *  tool call (text before a call was commentary; a child's calls run beside the answer; completed
  *  trailing background-task teardown calls are transparent) less quiet-only messages; the newest of
- *  those when nothing else was said, so the turn stays quiet. A question asked without waiting is
+ *  those when nothing else was said, so the turn stays quiet. An exact repeat across a reply
+ *  boundary counts once. A question asked without waiting is
  *  never commentary: it stays in, wherever it was asked.
  *  toolsRan: work inside the turn, a child's included, may have changed something
  *  (journalItemHasSideEffects); readers use it only for a turn with no answer, so once both answers
@@ -151,8 +190,11 @@ export function structuredAgentSessionTurnReply(
           answered = true
           addQuestion(item)
         } else {
+          // A later copy skipped as commentary was never sent, so this one still counts.
+          if (!hasAnswer || !repeatedAfterReplyBoundary(items, index, turnItemId)) {
+            addPart(said, questionAskedWithoutWaiting(body))
+          }
           hasAnswer = true
-          addPart(said, questionAskedWithoutWaiting(body))
         }
       }
     }

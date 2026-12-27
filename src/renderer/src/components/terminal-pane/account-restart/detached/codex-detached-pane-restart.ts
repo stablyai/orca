@@ -16,7 +16,6 @@ import {
   getCachedWindowsTerminalCapabilities,
   hasCachedWindowsTerminalCapabilities
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
-import '../../pty-transport/delivery/pty-dispatcher'
 import { ptyDataHandlers } from '../../pty-transport/shutdown/pty-shutdown-data-suspension'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { buildPaneIdentityEnv, getWorkspacePath } from './detached-pane-restart-spawn-context'
@@ -64,10 +63,8 @@ async function restartUnclaimedPane(ptyId: string, onSettled?: () => void): Prom
     located = locateCodexPane(state, ptyId)
     if (!located) {
       // Wake migrates sleeping unbound IDs; resolve missing ownership only when an extant notice still blocks input.
-      if (state.codexRestartNoticeByPtyId[ptyId]) {
-        if (state.consumePendingPaneAccountRestart(ptyId)) {
-          state.clearCodexRestartNotice(ptyId)
-        }
+      if (state.codexRestartNoticeByPtyId[ptyId] && state.consumePendingPaneAccountRestart(ptyId)) {
+        state.clearCodexRestartNotice(ptyId)
       }
       return
     }
@@ -191,7 +188,7 @@ async function executeDetachedCodexPaneRestart(
 
   const paneOwner = restartPaneOwner(state, worktreeId, tab.id, leafId)
   if (paneOwner === 'missing') {
-    // A pane main's layout lacks has no tab to start into; a graft would invent one (L197).
+    // A pane main's layout lacks has no tab to start into; a graft would invent one.
     reopenCurrentCodexRestartPrompt(located, ptyId)
     return
   }

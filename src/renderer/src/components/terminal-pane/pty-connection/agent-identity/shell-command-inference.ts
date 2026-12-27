@@ -16,8 +16,50 @@ import {
 } from '../reattach/cursor-agent-reattach-screen'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
-export function installShellCommandInference(session: ConnectPanePtySession): void {
+export type ShellCommandInference = {
+  reattachReplayPayloadHasCursorAgentSignal: boolean
+  observeAcceptedShellCommandInput: (data: string) => void
+  shellCommandInferenceSuspendedUntilCommandEnd: boolean
+  getAuthoritativePaneAgent: () => AgentType | undefined
+  getPaneScopedRendererOwner: () => AgentType | undefined
+  clearInferredInterruptWorkingTitle: () => void
+  titleOnlyInterruptTimer: ReturnType<typeof setTimeout> | null
+  clearTitleOnlyInterruptTimer: () => void
+  observeTitleOnlyInterrupt: () => void
+  clearReattachIdleAgentCursorResetTimer: () => void
+  getCurrentTerminalTitle: () => string | null
+  reattachReplayPayloadSignalGeneration: number
+  rememberReattachPayloadAgentSignal: (data: string, imageTitle?: string) => void
+  reattachReplayImageTitle?: string
+  isCursorAgentNativeTitle: (title: string) => boolean
+  hasLiveAgentReattachStatusOrTitleSignal: (imageTitle?: string) => boolean
+  hasLiveAgentReattachSignal: (imageTitle?: string) => boolean
+  shouldPreserveAgentReattachModes: (imageTitle?: string) => boolean
+}
+
+type ShellCommandInferenceSession = PaneSessionBase &
+  ShellCommandInference &
+  Pick<
+    ConnectPanePtySession,
+    | 'requestKnownWindowsShiftEnterReconfirmation'
+    | 'commandInferredPaneAgent'
+    | 'hasFreshPaneAgentSurface'
+    | 'resetPendingShellCommandLine'
+    | 'rememberCommandInferredPaneAgent'
+    | 'deletePendingShellCommandCharacter'
+    | 'deletePendingShellCommandWord'
+    | 'consumeShellCommandCsiSequence'
+    | 'appendPendingShellCommandInput'
+    | 'paneStartup'
+    | 'isFreshActivePaneAgentEntry'
+    | 'neutralTerminalTitle'
+    | 'manager'
+    | 'reattachIdleAgentCursorResetTimer'
+  >
+
+export function installShellCommandInference(session: ShellCommandInferenceSession): void {
   const detectAgentStatusFromTitle =
     session.deps.detectAgentStatusFromTitle ?? detectAgentStatusFromTitleDefault
   session.observeAcceptedShellCommandInput = (data: string): void => {

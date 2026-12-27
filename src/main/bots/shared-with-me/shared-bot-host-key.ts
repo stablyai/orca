@@ -4,13 +4,13 @@ import nacl from 'tweetnacl'
 import type {
   SharedHost,
   SharedHostRegistry
-} from '../../../shared/remote-runtime/pairing/shared-host-keys'
+} from '#shared/remote-runtime/pairing/shared-host-keys'
 import type { SharedBotHostEntry, SharedBotHostStore } from './shared-bot-host-store'
 import { nextPairingStep } from './shared-bot-pairing'
-import { teammateViewKeyOf } from '../../../shared/workspace/identity/teammate-view-owner-name'
-import { parsePersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
-import { parseSharedFolderWorkspaceId } from '../../../shared/workspace/identity/shared-folder-workspace-id'
-import { pairedTeammateViewHost } from '../../../shared/remote-runtime/pairing/paired-teammate-views'
+import { teammateViewKeyOf } from '#shared/workspace/identity/teammate-view-owner-name'
+import { parsePersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { parseSharedFolderWorkspaceId } from '#shared/workspace/identity/shared-folder-workspace-id'
+import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
 
 /** Null before the host's offer: until then there is nothing to dial or sign in to. */
 export function sharedHostOfEntry(
@@ -33,6 +33,7 @@ export function sharedHostOfEntry(
     },
     relay: {
       entry: () => store.get(shareId),
+      noteRenewed: (at) => store.noteRenewed(shareId, at),
       // Only the link's own fields change here; the rest of the entry is read fresh.
       save: (next) => {
         const current = store.get(shareId)

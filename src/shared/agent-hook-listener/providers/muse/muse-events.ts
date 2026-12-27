@@ -8,7 +8,7 @@ import {
   continueMainAgentStatus,
   foldAgentLeadStatus
 } from '../../../agent-status/lifecycle/agent-lead-status-fold'
-import { readMuseStartingEffort, settleMuseEffortChange } from './muse-live-effort'
+import { readMuseStartingEffort } from './muse-live-effort'
 import {
   applyMuseChildHook,
   hideMuseChildApprovals,
@@ -81,9 +81,6 @@ export function normalizeMuseEvent(
     // Muse emits no request_user_input hook; only the session log proves its wait.
     const turnId = isChildHook ? pane.lastMainHook?.turnId : readString(hookPayload, 'turn_id')
     const pendingInput = readMusePendingUserInput(pane.log, turnId)
-    if (!isChildHook) {
-      void settleMuseEffortChange(pane.log.effort, readString(hookPayload, 'model'))
-    }
     if (pendingInput) {
       stateName = 'waiting'
       toolEventName = 'PreToolUse'

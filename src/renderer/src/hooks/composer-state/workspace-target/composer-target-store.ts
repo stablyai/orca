@@ -7,7 +7,7 @@ import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-wo
 import { resolveComposerSeedRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
 import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'
 import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
-import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
+import { getHeaderCreateWorkspaceTarget } from '@/lib/workspace/creation/header-create-workspace-target'
 import {
   buildComposerHosts,
   resolveComposerHostScope
@@ -20,12 +20,13 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type { ComposerDecisions } from '../composer-decisions'
-import type { BaseBranchStartPoint } from './target-store-model'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { appStoreActions } from '@/store/actions'
+
+/** 'parent-branch' yields to the project default on the same branch; 'chosen' is kept as is. */
+export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
 
 export type ComposerStateInput = {
   initialRepoId?: string
@@ -67,7 +68,7 @@ const COMPOSER_TARGET_ACTIONS = {
   fetchSparsePresets: appStoreActions.fetchSparsePresets
 }
 
-export function useComposerTargetStore(options: ComposerStateInput, decisions: ComposerDecisions) {
+export function useComposerTargetStore(options: ComposerStateInput) {
   const {
     initialRepoId,
     initialEphemeralVmRecipeId,
@@ -91,22 +92,6 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     enableIssueAutomation = true,
     initialProjectGroupId
   } = options
-
-  const actions = COMPOSER_TARGET_ACTIONS
-
-  const {
-    setNewWorkspaceDraft,
-    clearNewWorkspaceDraft,
-    updateRepo,
-    createFolderWorkspace,
-    closeModal,
-    openSettingsPage,
-    openSettingsTarget,
-    setActiveRuntimeEnvironmentPreference,
-    prefetchWorktreeCreateBase,
-    prefetchWorkItems,
-    fetchSparsePresets
-  } = actions
 
   const repos = useAppStoreKey('repos')
 
@@ -225,19 +210,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     telemetrySource,
     enableIssueAutomation,
     initialProjectGroupId,
-    decisions,
-    actions,
-    setNewWorkspaceDraft,
-    clearNewWorkspaceDraft,
-    updateRepo,
-    createFolderWorkspace,
-    closeModal,
-    openSettingsPage,
-    openSettingsTarget,
-    setActiveRuntimeEnvironmentPreference,
-    prefetchWorktreeCreateBase,
-    prefetchWorkItems,
-    fetchSparsePresets,
+    ...COMPOSER_TARGET_ACTIONS,
     repos,
     projects,
     projectGroups,
@@ -251,10 +224,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     sparsePresetsByRepo,
     workspaceStatuses,
     sshConnectionStates,
-    sshTargetLabels,
     sshConnectedGeneration,
-    runtimeEnvironments,
-    runtimeStatusByEnvironmentId,
     workspaceHostScope,
     eligibleRepos,
     hostOptions,

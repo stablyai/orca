@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { DaemonRestartResult } from '../../../../shared/terminal/daemon/daemon-restart-result'
+import type { DaemonRestartResult } from '#shared/terminal/daemon/daemon-restart-result'
 import { DaemonEndpointOwnershipError } from '../../../daemon/launch/daemon-endpoint-adoption'
 import { getDaemonLifecycleEpoch } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import {

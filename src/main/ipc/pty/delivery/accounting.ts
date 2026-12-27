@@ -1,8 +1,8 @@
 import type {
   PtyDeliveryWriteOff,
   PtyRendererDeliveryStateReport
-} from '../../../../shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
-import { tryGetProviderForPty } from '../provider/registry'
+} from '#shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { mainDeliveryBreadcrumbs } from './debug'
 import {
   PTY_DELIVERY_RESYNC_TIMEOUT_MS,

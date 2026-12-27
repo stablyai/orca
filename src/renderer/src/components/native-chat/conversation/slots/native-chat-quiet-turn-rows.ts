@@ -1,6 +1,6 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatQuietTurns as quietTurns } from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
-import { foldBotItemNotes } from '../../../../../../shared/bots/bot-item-note-runs'
+import { foldBotItemNotes } from '../../../../../../shared/bots/items/bot-item-note-runs'
 import {
   nativeChatGeneratedImageAnswers,
   type NativeChatMarkdownImageSources
@@ -15,21 +15,35 @@ type QuietTurns = ReturnType<typeof quietTurns>
 
 const NO_QUIET: QuietTurns = { rows: new Set(), turns: new Set() }
 
-/** The rows and turn bars quiet turns hide (a turn with a diff or an opened PR stays), split into
- *  those gone and those still fading out (`leavingTurnKeys`). */
+/** The rows and turn bars quiet turns hide (a turn with a diff, an opened PR or unloaded rows
+ *  stays), split into those gone and those still fading out (`leavingTurnKeys`). */
 function nativeChatQuietTurns(
   input: Pick<
     NativeChatTranscriptSlotsInput,
-    'turnKeys' | 'turnDiffs' | 'openedPullRequests' | 'turnStatuses' | 'leavingTurnKeys' | 'botChat'
+    | 'turnKeys'
+    | 'partialTurnKey'
+    | 'turnDiffs'
+    | 'openedPullRequests'
+    | 'turnStatuses'
+    | 'leavingTurnKeys'
+    | 'botChat'
   >,
   rows: readonly NativeChatMessage[]
 ): { quiet: QuietTurns; leaving: QuietTurns } {
-  const { turnKeys, turnDiffs, openedPullRequests, turnStatuses, leavingTurnKeys, botChat } = input
+  const {
+    turnKeys,
+    partialTurnKey,
+    turnDiffs,
+    openedPullRequests,
+    turnStatuses,
+    leavingTurnKeys,
+    botChat
+  } = input
   const all = quietTurns(
     rows,
     turnKeys,
     turnStatuses.completedByTurn,
-    (key) => turnDiffs.has(key) || openedPullRequests?.has(key) === true,
+    (key) => key === partialTurnKey || turnDiffs.has(key) || openedPullRequests?.has(key) === true,
     { botChat }
   )
   if (!leavingTurnKeys?.size) {

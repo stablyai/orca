@@ -1,19 +1,14 @@
 import { basename, isAbsolute, join } from 'node:path'
 import { existsSync, accessSync, statSync, chmodSync, constants as fsConstants } from 'node:fs'
 import type * as pty from 'node-pty'
-import {
-  nodePtyNativeBuildEntryDir,
-  usesNodePtySpawnHelper
-} from '../../orcad/native-runtime/node-pty-spawn-helper'
+import { nodePtyNativeBuildEntryDir, usesNodePtySpawnHelper } from '../../pty/node-pty-spawn-helper'
 import { TERMINAL_SPAWN_ISSUE_REQUEST } from '../../../shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   hostReportsChildExitStatus,
   wrapShellSpawnForMacosTccAttribution
 } from '../shell-launch/macos/tcc-login-shell'
-import {
-  isWindowsPowerShellShellPath,
-  type WindowsPowerShellStartupCommandStaging
-} from '../shell-launch/windows/shell-args'
+import { windowsAttemptEnv } from '../shell-launch/windows/shell-fallback-chain'
 import { formatLocalPtyEnvironmentDiag } from '../working-directory/validation'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 
@@ -94,7 +89,7 @@ export function ensureNodePtySpawnHelperExecutable(): void {
     }
   } catch (error) {
     console.warn(
-      `[pty] Failed to ensure node-pty spawn-helper is executable: ${error instanceof Error ? error.message : String(error)}`
+      `[pty] Failed to ensure node-pty spawn-helper is executable: ${errorMessage(error)}`
     )
   }
 }
@@ -106,7 +101,8 @@ export type WindowsShellSpawnAttempt = {
   effectiveCwd: string
   validationCwd: string
   startupCommandDeliveredInShellArgs: boolean
-  startupCommandStaging?: WindowsPowerShellStartupCommandStaging
+  /** Extra variables shellArgs reads; add them to this shell's spawn only. */
+  spawnEnv?: Record<string, string>
 }
 
 export type ShellSpawnParams = {
@@ -118,7 +114,6 @@ export type ShellSpawnParams = {
   cwd: string
   env: Record<string, string>
   ptySpawn: typeof pty.spawn
-  startupCommandStaging?: WindowsPowerShellStartupCommandStaging
   getShellReadyConfig?: (
     shell: string
   ) => { args: string[] | null; env: Record<string, string> } | null
@@ -137,8 +132,6 @@ export type ShellSpawnResult = {
   reportsChildExitStatus?: boolean
   /** Windows fallback embedded startup in argv; prevent duplicate stdin delivery. */
   startupCommandDeliveredInShellArgs?: boolean
-  /** Keeps staged PowerShell startup files recoverable until the PTY exits. */
-  startupCommandStaging?: WindowsPowerShellStartupCommandStaging
 }
 
 // Bundled ConPTY matches daemon wrap markers; the system ConPTY is only a fallback when the bundled one cannot start (#47506).
@@ -165,24 +158,15 @@ function spawnWindowsFallbackChain(
 ): ShellSpawnResult | null {
   const { termName = 'xterm-256color', cols, rows, env, ptySpawn } = params
   const attempts = params.windowsFallbackAttempts ?? []
-  let activeStaging = params.startupCommandStaging
   // Skip the first entry: it is the primary that already failed above.
   for (const attempt of attempts.slice(1)) {
-    if (!isWindowsPowerShellShellPath(attempt.shellPath)) {
-      activeStaging?.cleanup()
-      attempt.startupCommandStaging?.cleanup()
-      activeStaging = undefined
-    } else if (attempt.startupCommandStaging && attempt.startupCommandStaging !== activeStaging) {
-      activeStaging?.cleanup()
-      activeStaging = attempt.startupCommandStaging
-    }
     try {
       const proc = spawnWithConpty(ptySpawn, attempt.shellPath, attempt.shellArgs, {
         name: termName,
         cols,
         rows,
         cwd: attempt.effectiveCwd,
-        env
+        env: windowsAttemptEnv(env, attempt)
       })
       console.warn(
         `[pty] Primary shell "${params.shellPath}" failed (${primaryError}), fell back to "${attempt.shellPath}"`
@@ -190,14 +174,12 @@ function spawnWindowsFallbackChain(
       return {
         process: proc,
         shellPath: attempt.shellPath,
-        startupCommandDeliveredInShellArgs: attempt.startupCommandDeliveredInShellArgs,
-        ...(activeStaging ? { startupCommandStaging: activeStaging } : {})
+        startupCommandDeliveredInShellArgs: attempt.startupCommandDeliveredInShellArgs
       }
     } catch {
       // This fallback shell also failed -- try the next link in the chain.
     }
   }
-  activeStaging?.cleanup()
   return null
 }
 
@@ -248,17 +230,14 @@ export function spawnShellWithFallback(params: ShellSpawnParams): ShellSpawnResu
           cols,
           rows,
           cwd,
-          env,
+          env: windowsAttemptEnv(env, params.windowsFallbackAttempts?.[0]),
           ptySpawn
         }),
         shellPath,
-        reportsChildExitStatus: hostReportsChildExitStatus(wrapped.file),
-        ...(params.startupCommandStaging
-          ? { startupCommandStaging: params.startupCommandStaging }
-          : {})
+        reportsChildExitStatus: hostReportsChildExitStatus(wrapped.file)
       }
     } catch (err) {
-      primaryError = err instanceof Error ? err.message : String(err)
+      primaryError = errorMessage(err)
     }
   }
 
@@ -318,9 +297,6 @@ export function spawnShellWithFallback(params: ShellSpawnParams): ShellSpawnResu
   }
 
   const diag = formatLocalPtyEnvironmentDiag({ shell: shellPath, cwd })
-  if (process.platform !== 'win32') {
-    params.startupCommandStaging?.cleanup()
-  }
   throw new Error(
     `Failed to spawn shell "${shellPath}": ${primaryError ?? 'unknown error'} (${diag}). ${TERMINAL_SPAWN_ISSUE_REQUEST}`
   )

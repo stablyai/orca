@@ -1,15 +1,11 @@
-import { CrewChanges } from '../crew/crew-changes'
-import Database from '../../../sqlite/sync-database'
 import { isSqliteCorruption } from '../../../sqlite/sqlite-read-failure'
 import { isUnusableDatabaseError } from '../../../sqlite/versioned-cache-database'
-import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shrink-timer'
-import { attachOrchestrationDbMethods } from './attach-orchestration-db-methods'
-import type { MailHandBack } from './messages/helper-mailbox-hand-back'
+import { notifyCrewAfter } from '../crew/crew-mutation-notifications'
+import type { CrewMutation } from '../crew/crew-mutation-scopes'
 import { hardenOrchestrationDatabaseFiles } from './database-file-permissions'
 import { setAsideUnusableOrchestrationDb } from './orchestration-db-file'
 import { backfillFederatedStubHomeRuns } from './federation/federated-stub-home-run-backfill'
 import { migratePairedServerAccessFromAllowances } from './federation/paired-server-access-migration'
-import type { OrchestrationDbMethods } from './orchestration-db-methods'
 import {
   installRemovedWorkCapture,
   isRemovedWorkCaptureIntact
@@ -17,7 +13,8 @@ import {
 import {
   createCoordinatorMailRoutingTrigger,
   createRunCoordinatorAddressTriggers,
-  rememberCurrentRunCoordinatorHandles
+  rememberCurrentRunCoordinatorHandles,
+  RunCoordinatorMailStore
 } from './runs/run-coordinator-mail-routing'
 import { createTables } from './schema/create-tables'
 import { createPeerRunQueueTriggers } from './peer-runs/peer-run-queue-sql'
@@ -26,9 +23,7 @@ import { backfillStructuredWorkerOrcaSessionIds } from './schema/structured-work
 import { reconcileSettledWorkerDispatches } from './worker-dispatch/worker-dispatch-settlement'
 import { installWorkerTerminalPriorOwnerIndex } from './worker-terminal/worker-terminal-prior-owner-index'
 import { installWorkerTerminalReleaseAttempts } from './worker-terminal/worker-terminal-release-attempt'
-import { installWorkerStatusNotice, type DispatchRowChange } from './worker-status-notice'
 import { refreshOutstandingDeliveryTrigger } from './schema/migrate-v41'
-import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
 import {
   ensurePostMigrationColumns,
   ensureRuntimeIndexesAndTriggers
@@ -37,59 +32,163 @@ import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { installOrchestrationCacheRevisions } from './cache-revisions/orchestration-cache-revisions'
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
 import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
+import { BotGroupDb } from './bot-groups/bot-group-store-db'
+import { BotConversationActsForStore } from './bot-requests/bot-conversation-acts-for-store'
+import { BotRequestOutcomeStore } from './bot-requests/bot-request-outcomes'
+import { BotRequestStore } from './bot-requests/bot-request-store'
+import { BotRunResendStore } from './bot-requests/bot-run-resend-store'
+import { PeerMailStore } from './federation/peer-mail-store'
+import { MailWakeAttemptStore } from './messages/mail-wake-attempt-store'
+import { StructuredMailSendStore } from './messages/structured-mail-send-store'
+import { MutationReceiptStore } from './mutation-receipts/mutation-receipt-store'
+import { PeerRunStore } from './peer-runs/peer-run-store'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 import { registerOrchestrationDbClass } from './orchestration-db-class'
+import { OrchestrationConnection } from './orchestration-connection'
+import { RunStore } from './runs/run-store'
+import { RunBindingStore } from './runs/run-binding'
+import { RunDeliveryStore } from './runs/run-delivery'
+import { LegacyCoordinatorMailStore } from './runs/legacy-coordinator-mail-takeover'
+import { CoordinatorRunStore } from './coordinator-runs/coordinator-run-store'
+import { MessageStore } from './messages/message-insert'
+import { MessageInboxStore } from './messages/message-inbox'
+import { MailboxDeliveryStore } from './messages/role-mailbox-delivery'
+import { MailboxPointerStore } from './messages/mailbox-pointer-enter-state'
+import { DirectMailStore } from './messages/direct-mailbox-routing'
+import { ForeignDirectMailStore } from './messages/foreign-direct-mailbox-routing'
+import { QuestionStore } from './questions/question-threads'
+import { DecisionGateStore } from './decision-gates/decision-gate-store'
+import { TaskStore } from './tasks/task-store'
+import { TaskStatusStore } from './tasks/task-status-transition'
+import { LifecycleStore } from './lifecycle-transition'
+import { AttemptObservationStore } from './attempt-observation-store'
+import { DispatchStore } from './dispatch-context/dispatch-context-store'
+import { DispatchLookupStore } from './dispatch-context/dispatch-lookup'
+import { DispatchLinkStore } from './dispatch-context/dispatch-links-by-id'
+import { DispatchBriefStore } from './dispatch-context/dispatch-brief'
+import { DispatchCompletionStore } from './dispatch-context/dispatch-completion'
+import { WorkerProgressStore } from './dispatch-context/dispatch-progress'
+import { WorkerReportStore } from './dispatch-context/worker-report-settlement'
+import { DispatchDepthStore } from './dispatch-depth'
+import { WorkerStartStore } from './worker-dispatch/worker-dispatch-start'
+import { WorkerStageStore } from './worker-dispatch/worker-dispatch-stage'
+import { WorkerAuthorityStore } from './worker-dispatch/worker-dispatch-authority'
+import { WorkerDispatchStore } from './worker-dispatch/worker-dispatch-outcome'
+import { WorkerStopStore } from './worker-dispatch/worker-dispatch-stop'
+import { WorkerAbandonmentStore } from './worker-dispatch/worker-dispatch-abandon'
+import { WorkerTerminalRecoveryStore } from './worker-dispatch/worker-terminal-recovery'
+import { WorkerTerminalStore } from './worker-terminal/worker-terminal-resource-store'
+import { WorkerTerminalListingStore } from './worker-terminal/worker-terminal-listing'
+import { WorkerTerminalTransferStore } from './worker-terminal/worker-terminal-transfer'
+import { WorkerTerminalReleaseStore } from './worker-terminal/worker-terminal-release'
+import { WorkerTerminalArchiveStore } from './worker-terminal/worker-terminal-archive'
+import { WorkerTerminalAutoReleaseStore } from './worker-terminal/worker-terminal-auto-release'
+import { SessionPartyStore } from './worker-terminal/session-party-rows'
+import { LegacyPrincipalStore } from './legacy/legacy-compatibility-principals'
+import { LegacyCandidateStore } from './legacy/legacy-compatibility-candidates'
+import { LegacyRecoveryStore } from './legacy/legacy-recovery-cohort'
+import { LegacyAskStore } from './legacy/legacy-ask-operation'
+import { LegacyReplyStore } from './legacy/legacy-reply-operation'
+import { LegacyLifecycleStore } from './legacy/legacy-lifecycle-operation'
+import { LegacyMailStore } from './legacy/legacy-mail-acknowledge'
+import { LegacyQuestionStore } from './legacy/legacy-question-lookup'
+import { LegacyQuestionAnswerStore } from './legacy/legacy-question-acknowledge'
+import { LegacyWorkerCompletionStore } from './legacy/legacy-worker-completion'
+import { RemoteAttachmentStore } from '../legacy-remote/remote-dispatch-attachment-create'
+import { RemoteAttachmentAuthorityStore } from '../legacy-remote/remote-dispatch-attachment-authority'
+import { RemoteAttachmentReleaseStore } from '../legacy-remote/remote-dispatch-attachment-release'
+import { RemoteAttachmentStopStore } from '../legacy-remote/remote-dispatch-attachment-stop'
+import { RemoteQuestionStore } from '../legacy-remote/remote-question-store'
+import { FederatedDispatchStore } from '../legacy-remote-home/federated-dispatch-store'
+import { FederatedWorkerStartStore } from '../legacy-remote-home/federated-worker-start-reconcile'
+import { FederatedAutoReleaseStore } from '../legacy-remote-home/federated-home-auto-release-store'
+import { FederatedObservationFenceStore } from '../legacy-remote/federated-dispatch-observation-fence'
+import { FederationRelayQueueStore } from '../legacy-remote/federation-relay-enqueue'
+import { FederationRelayItemStore } from '../legacy-remote/federation-relay-item'
+import { FederationRelayReportStore } from '../legacy-remote/federation-relay-report-acknowledgment'
+import { FederationRelayAckStore } from './federation/federation-relay-ack'
+import { FederationRelayImportStore } from '../legacy-remote-home/federation-relay-import'
+import { OrchestrationResetStore } from './reset/orchestration-reset'
 
-class OrchestrationDbCore {
-  readonly crewChanges = new CrewChanges()
-  workerStatusRevision = 0
-  db!: Database.Database
-  // Keep the 32 MiB page cache warm across active reads and writes; shrink after 60s of idleness.
-  private readonly idleShrink = new SqliteIdleShrinkTimer(60_000)
-  private readonly getShrinkableDb = (): Database.Database | null => (this.closed ? null : this.db)
-  workerDockSources!: WorkerDockSourcePresence
-
-  // Cache Dispatch emptiness to skip per-terminal queries on 16ms graph ticks for users without orchestration.
-  hasAnyDispatchContextsCache: boolean | undefined
-  // Invalidated on any worker_terminal_resources write via TEMP triggers.
-  armedAutoReleasePaneIdentities: Set<string> | null = null
-  localMutationCallerFingerprint: string | undefined
-  // Restart recovery reads durable re-armed rows; only the post-transaction notification queue is in memory.
-  pendingMailHandBacks: MailHandBack[] = []
-  /** The runtime's wake for mail a settlement handed to a Run, called once the transaction ends. */
-  mailHandBackListener: ((handBack: MailHandBack) => void) | undefined
-  /** Told after a Run binds or changes its coordinator so pending gone reports and escalations redrive. */
-  runCoordinatorBoundListener: ((runId: string) => void) | undefined
-  /** Told which mailboxes mail was read from, after the consuming write commits. */
-  mailReadListener: ((mailboxes: string[]) => void) | undefined
-  /** Whether that listener wants reads now; false skips reading which mailboxes they came from. */
-  mailReadWanted: () => boolean = () => true
-  /** The runtime's auto-release timer, re-armed whenever a deadline moves. */
-  workerTerminalAutoReleaseListener: (() => void) | undefined
-  /** Told, with its id, of every change to what places or shows a Dispatch (see worker-status-notice),
-   *  by any writer; bots' chats trees and Activity re-read on it. */
-  workerStatusListener: ((dispatchId: string | null, change: DispatchRowChange) => void) | undefined
-  /** Set by a crew-notified mutation while it runs, to learn which Dispatches it wrote. */
-  crewDispatchNotice: ((dispatchId: string | null, change: DispatchRowChange) => void) | undefined
-  /** Told of the creating chat session whenever one of its Dispatches or workers is written. */
-  sessionWorkersListener: ((sessionId: string) => void) | undefined
-  /** Told when a paired server's answer for these Dispatches' workers changed; no row was written. */
-  federatedWorkersListener: ((dispatchIds: readonly string[]) => void) | undefined
-  /** Told after a mutation receipt write commits so write-triggered WAL checkpointing can probe. */
-  receiptWriteListener: (() => void) | undefined
-  private closed = false
-  private readonly closeListeners = new Set<() => void>()
-  private changedDispatchIds: Set<string> | null = null
-  private workerStatusNoticeSuppressedDepth = 0
-  private workerProgressOnlyNoticeDepth = 0
-  /** The user's auto-close switch; this runtime's choice also governs the remote workers it coordinates. */
-  workerAutoReleaseEnabled: (() => boolean) | undefined
-  /** PTYs whose pointers were released this session; title edges skip the release write for them. */
-  readonly releasedPointerPtyIds = new Set<string>()
-  /** In-memory listeners woken when `orchestration.brief` stamps `brief_fetched_at`. */
-  readonly briefFetchedListeners = new Map<string, Set<(fetchedAt: string) => void>>()
+export class OrchestrationDb extends OrchestrationConnection {
+  readonly runs = new RunStore(this)
+  readonly runBindings = new RunBindingStore(this)
+  readonly runDeliveries = new RunDeliveryStore(this)
+  readonly runCoordinatorMail = new RunCoordinatorMailStore(this)
+  readonly legacyCoordinatorMail = new LegacyCoordinatorMailStore(this)
+  readonly coordinatorRuns = new CoordinatorRunStore(this)
+  readonly messages = new MessageStore(this)
+  readonly inbox = new MessageInboxStore(this)
+  readonly mailboxDeliveries = new MailboxDeliveryStore(this)
+  readonly mailboxPointers = new MailboxPointerStore(this)
+  readonly directMail = new DirectMailStore(this)
+  readonly foreignDirectMail = new ForeignDirectMailStore(this)
+  readonly questions = new QuestionStore(this)
+  readonly decisionGates = new DecisionGateStore(this)
+  readonly tasks = new TaskStore(this)
+  readonly taskStatus = new TaskStatusStore(this)
+  readonly lifecycle = new LifecycleStore(this)
+  readonly attemptObservations = new AttemptObservationStore(this)
+  readonly dispatches = new DispatchStore(this)
+  readonly dispatchLookup = new DispatchLookupStore(this)
+  readonly dispatchLinks = new DispatchLinkStore(this)
+  readonly dispatchBriefs = new DispatchBriefStore(this)
+  readonly dispatchCompletion = new DispatchCompletionStore(this)
+  readonly workerProgress = new WorkerProgressStore(this)
+  readonly workerReports = new WorkerReportStore(this)
+  readonly dispatchDepth = new DispatchDepthStore(this)
+  readonly workerStarts = new WorkerStartStore(this)
+  readonly workerStages = new WorkerStageStore(this)
+  readonly workerAuthority = new WorkerAuthorityStore(this)
+  readonly workerDispatches = new WorkerDispatchStore(this)
+  readonly workerStops = new WorkerStopStore(this)
+  readonly workerAbandonment = new WorkerAbandonmentStore(this)
+  readonly terminalRecovery = new WorkerTerminalRecoveryStore(this)
+  readonly workerTerminals = new WorkerTerminalStore(this)
+  readonly terminalListing = new WorkerTerminalListingStore(this)
+  readonly terminalTransfers = new WorkerTerminalTransferStore(this)
+  readonly terminalReleases = new WorkerTerminalReleaseStore(this)
+  readonly terminalArchives = new WorkerTerminalArchiveStore(this)
+  readonly terminalAutoRelease = new WorkerTerminalAutoReleaseStore(this)
+  readonly sessionParties = new SessionPartyStore(this)
+  readonly legacyPrincipals = new LegacyPrincipalStore(this)
+  readonly legacyCandidates = new LegacyCandidateStore(this)
+  readonly legacyRecovery = new LegacyRecoveryStore(this)
+  readonly legacyAsks = new LegacyAskStore(this)
+  readonly legacyReplies = new LegacyReplyStore(this)
+  readonly legacyLifecycle = new LegacyLifecycleStore(this)
+  readonly legacyMail = new LegacyMailStore(this)
+  readonly legacyQuestions = new LegacyQuestionStore(this)
+  readonly legacyQuestionAnswers = new LegacyQuestionAnswerStore(this)
+  readonly legacyWorkerCompletions = new LegacyWorkerCompletionStore(this)
+  readonly remoteAttachments = new RemoteAttachmentStore(this)
+  readonly remoteAuthority = new RemoteAttachmentAuthorityStore(this)
+  readonly remoteReleases = new RemoteAttachmentReleaseStore(this)
+  readonly remoteStops = new RemoteAttachmentStopStore(this)
+  readonly remoteQuestions = new RemoteQuestionStore(this)
+  readonly federatedDispatches = new FederatedDispatchStore(this)
+  readonly federatedWorkerStarts = new FederatedWorkerStartStore(this)
+  readonly federatedAutoReleases = new FederatedAutoReleaseStore(this)
+  readonly observationFences = new FederatedObservationFenceStore(this)
+  readonly relayQueue = new FederationRelayQueueStore(this)
+  readonly relayItems = new FederationRelayItemStore(this)
+  readonly relayReports = new FederationRelayReportStore(this)
+  readonly relayAcks = new FederationRelayAckStore(this)
+  readonly relayImports = new FederationRelayImportStore(this)
+  readonly resets = new OrchestrationResetStore(this)
+  readonly botGroups: BotGroupDb
+  readonly botRequests: BotRequestStore
+  readonly botRequestOutcomes: BotRequestOutcomeStore
+  readonly botConversationActsFor: BotConversationActsForStore
+  readonly botRunResends: BotRunResendStore
+  readonly mailWakeAttempts: MailWakeAttemptStore
+  readonly structuredMailSends: StructuredMailSendStore
+  readonly peerMail: PeerMailStore
+  readonly peerRuns: PeerRunStore
+  readonly mutationReceipts: MutationReceiptStore
 
   constructor(dbPath: (string & {}) | ':memory:') {
+    super()
     try {
       this.open(dbPath)
     } catch (error) {
@@ -114,33 +213,32 @@ class OrchestrationDbCore {
         throw retryError
       }
     }
+    // After the open, which may have replaced the connection.
+    const { db } = this
+    this.botGroups = new BotGroupDb(db)
+    this.botRequests = new BotRequestStore(db, this)
+    this.botRequestOutcomes = new BotRequestOutcomeStore(db, this)
+    this.botConversationActsFor = new BotConversationActsForStore(db)
+    this.botRunResends = new BotRunResendStore(db)
+    this.mailWakeAttempts = new MailWakeAttemptStore(db)
+    this.structuredMailSends = new StructuredMailSendStore(db, this)
+    this.peerMail = new PeerMailStore(db, this)
+    this.peerRuns = new PeerRunStore(db, this)
+    this.mutationReceipts = new MutationReceiptStore(
+      db,
+      () => this.receiptWriteListener?.(),
+      () => this.crewChanges.notify()
+    )
   }
 
   private open(dbPath: string): void {
-    this.db = new Database(dbPath, { timeout: 5000 })
-    // First, so opening beside another connection's checkpoint waits rather than failing.
-    // auto_vacuum before WAL and any table so a new file returns free pages in bounded steps.
-    // Truncate WAL back to 8 MiB after checkpoint; temp_store=MEMORY avoids temp-dir failures (#38123).
-    // Keep hot B-tree pages resident (32 MiB); avoid mmap_size which conflicts with Windows quit-time
-    // file truncation (ERROR_USER_MAPPED_FILE) and POSIX external-connection truncation (SIGBUS).
-    this.db.exec(`
-      PRAGMA busy_timeout = 5000;
-      PRAGMA auto_vacuum = INCREMENTAL;
-      PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = NORMAL;
-      PRAGMA journal_size_limit = 8388608;
-      PRAGMA temp_store = MEMORY;
-      PRAGMA cache_size = -32768;
-      PRAGMA analysis_limit = 400;
-      PRAGMA optimize = 0x10002;
-    `)
-    createTables.call(this as unknown as OrchestrationDb)
+    this.connect(dbPath)
+    createTables(this.db)
     // Read before migrate, which drops the capture triggers it may need to rebuild around.
     const removedWorkCaptureWasIntact = isRemovedWorkCaptureIntact(this.db)
-    migrate.call(this as unknown as OrchestrationDb)
+    migrate(this)
     migratePairedServerAccessFromAllowances(this.db)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attached schema methods are installed before any DB instance is constructed.
-    installWorkerDockSchema.call(this as unknown as OrchestrationDb)
+    installWorkerDockSchema(this.db)
     this.workerDockSources = new WorkerDockSourcePresence(this.db)
     refreshOutstandingDeliveryTrigger(this.db)
     installWorkerTerminalPriorOwnerIndex(this)
@@ -156,125 +254,25 @@ class OrchestrationDbCore {
     installUnreadWorkerReportDispatchesSchema(this.db)
     installOpenBotRequestsSchema(this.db)
     reconcileSettledWorkerDispatches(this.db)
-    createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
-    rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
+    createCoordinatorMailRoutingTrigger(this.db)
+    rememberCurrentRunCoordinatorHandles(this.db)
     installOrchestrationCacheRevisions(this.db)
-    installWorkerStatusNotice(
-      this.db,
-      (dispatchId, change) => {
-        this.idleShrink.schedule(this.getShrinkableDb)
-        if (this.workerStatusNoticeSuppressedDepth > 0) {
-          return
-        }
-        this.workerStatusRevision++
-        const effectiveChange: DispatchRowChange =
-          change === 'written' && this.workerProgressOnlyNoticeDepth > 0 ? 'progress' : change
-        if (dispatchId) {
-          revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
-        }
-        this.workerStatusListener?.(dispatchId, effectiveChange)
-        this.crewDispatchNotice?.(dispatchId, effectiveChange)
-        if (dispatchId) {
-          this.noteWorkerChanged(dispatchId)
-        }
-      },
-      () => {
-        this.armedAutoReleasePaneIdentities = null
-      }
-    )
+    this.installNotices()
     hardenOrchestrationDatabaseFiles(dbPath)
-    this.db.onActivity(() => this.idleShrink.noteActivity(this.getShrinkableDb))
-    this.idleShrink.schedule(this.getShrinkableDb)
+    this.watchIdleness()
   }
 
-  /** Runs a write without firing worker-status triggers (used for heartbeat-only timestamp updates). */
-  withoutWorkerStatusNotice<T>(operation: () => T): T {
-    this.workerStatusNoticeSuppressedDepth += 1
-    try {
-      return operation()
-    } finally {
-      this.workerStatusNoticeSuppressedDepth -= 1
-      if (!this.closed) {
-        this.idleShrink.schedule(this.getShrinkableDb)
-      }
-    }
+  /** Here, not in the stores' base: reader threads load store files and must not load crew schemas. */
+  notifyCrewAfter<T>(name: CrewMutation, input: unknown, mutate: () => T): T {
+    return notifyCrewAfter(this, name, input, mutate)
   }
 
-  /** Runs a progress-note-only update so listeners refresh progress displays without fleet-wide rebuilds. */
-  withProgressOnlyWorkerStatusNotice<T>(operation: () => T): T {
-    this.workerProgressOnlyNoticeDepth += 1
-    try {
-      return operation()
-    } finally {
-      this.workerProgressOnlyNoticeDepth -= 1
-    }
-  }
-
-  /** After the writes that fired it, so the read sees committed rows and never runs inside a trigger;
-   *  one read per Dispatch per tick, one notice per session. */
-  private noteWorkerChanged(dispatchId: string): void {
-    if (!this.sessionWorkersListener) {
-      return
-    }
-    if (this.changedDispatchIds) {
-      this.changedDispatchIds.add(dispatchId)
-      return
-    }
-    const changed = new Set([dispatchId])
-    this.changedDispatchIds = changed
-    queueMicrotask(() => {
-      this.changedDispatchIds = null
-      if (this.closed) {
-        return
-      }
-      const db = this as unknown as OrchestrationDb
-      const sessions = new Set<string>()
-      for (const id of changed) {
-        const sessionId = db.getDispatchContextById(id)?.creator_orca_session_id
-        if (sessionId) {
-          sessions.add(sessionId)
-        }
-      }
-      for (const sessionId of sessions) {
-        this.sessionWorkersListener?.(sessionId)
-      }
-    })
-  }
-
-  get isClosed(): boolean {
-    return this.closed
-  }
-
-  /** Runs once, just before the connection closes; returns its removal. */
-  onClose(listener: () => void): () => void {
-    this.closeListeners.add(listener)
-    return () => this.closeListeners.delete(listener)
-  }
-
-  close(): void {
-    this.closed = true
-    this.db.onActivity(null)
-    this.idleShrink.clear()
-    for (const listener of this.closeListeners) {
-      listener()
-    }
-    this.closeListeners.clear()
-    this.briefFetchedListeners.clear()
-    this.armedAutoReleasePaneIdentities = null
-    this.db.close()
+  protected creatorSessionOf(dispatchId: string): string | null | undefined {
+    return this.dispatches.getDispatchContextById(dispatchId)?.creator_orca_session_id
   }
 }
 
-export type OrchestrationDb = OrchestrationDbCore & OrchestrationDbMethods
-
 /** Only the connection: what read queries need, so a reader thread's read-only one runs them too. */
 export type OrchestrationDbConnection = Pick<OrchestrationDb, 'db'>
-
-attachOrchestrationDbMethods(OrchestrationDbCore)
-
-// Prototype installation supplies the methods modeled by this construct type.
-export const OrchestrationDb = OrchestrationDbCore as new (
-  dbPath: (string & {}) | ':memory:'
-) => OrchestrationDb
 
 registerOrchestrationDbClass(OrchestrationDb)

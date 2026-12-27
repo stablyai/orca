@@ -1,12 +1,12 @@
 // A bot automation's agent: the bot's, or its own agent and model for runs in a new conversation.
-import { BotAgentLaunchPicker } from '@/components/bots/BotAgentLaunchPicker'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
+import { BotAgentLaunchPicker } from '@/components/bots/chats/BotAgentLaunchPicker'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { useBotAgentMenu } from '@/components/bots/settings-view/use-bot-agent-choices'
 import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botAutomationSetup } from '../../../../../shared/bots/bot-agent-setup'
+import { botAutomationSetup } from '../../../../../shared/bots/settings/bot-agent-setup'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
 

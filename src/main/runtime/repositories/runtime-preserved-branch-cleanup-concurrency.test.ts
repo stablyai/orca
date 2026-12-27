@@ -15,7 +15,11 @@ it('keeps the replacement ref when an earlier confirmation is queued for update-
   const path = await realpath(await mkdtemp(join(tmpdir(), 'orca-retained-branch-')))
   const repo = { id: 'repo', path, displayName: 'repo', badgeColor: '', addedAt: 1 }
   const worktreeId = `${repo.id}::${join(path, 'checkout')}`
-  const store = partialRuntimeStore({ getRepos: () => [repo], getRepo: () => repo })
+  const store = partialRuntimeStore({
+    getProjects: () => [],
+    getRepos: () => [repo],
+    getRepo: () => repo
+  })
   const cleanup = new RuntimePreservedBranchCleanup(() => store)
   const execute = git.gitExecFileAsync
   const run = (args: string[]) => execute(args, { cwd: path })

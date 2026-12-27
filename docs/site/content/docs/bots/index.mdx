@@ -30,6 +30,10 @@ Each bot has a name, a purpose, a memory and automations, and lives in a folder 
 
 In the sidebar's **Bots** section, select **+**, then **New folder**. Use the folder's **…** menu to add bots or group chats, or right-click one and choose **Move to folder**. Drag rows between folders; with manual sorting, you can also drop them before or after other bots and folders in the same order. The folder menu lets you change its icon, rename it, move it, or delete it; deleting a folder keeps its bots and conversations. Folded folders show how many items need you, and sidebar search still finds their contents. Folders are saved on this computer.
 
+To create a bot directly in a folder, use the folder's **…** menu. Choose **Pin** from a bot, group chat or folder menu to keep it at the top of the sidebar, and drag pins to reorder them. Choose **Unpin** to remove one from the pinned section.
+
+Badges on sidebar rows count requests that need you. Select a folder's count to review a request without expanding the folder. See [Notifications & Inbox](/docs/notifications) for more ways to find requests.
+
 ## Change its launch settings
 
 Use the agent picker in a bot's **Home Chat** to change its agent. After you confirm, the conversation continues with the new agent and the choice becomes the bot's default for automations and new chats. Its conversation, memory, skills, tools and items stay available; other existing chats keep their agent. You can also switch the Home Chat agent from your phone. See [Mobile companion](/docs/mobile).
@@ -55,7 +59,7 @@ A template comes with a purpose and, for some, abilities and schedules. Its sche
 
 ## Talk to it
 
-Select the bot in the sidebar to open its chat and ask it anything. In any Orca chat, type `@` to mention a bot and bring it into the conversation.
+Select the bot in the sidebar to open its chat and ask it anything. In another agent's chat, type `@` to mention a bot. This tells that agent who the bot is and how to message it, but doesn't start the bot. Ask the agent to message the bot, or write in the bot's own chat.
 
 By default, your follow-ups to a busy bot in Orca join its current turn. To wait until it finishes instead, turn on **Queue follow-ups while a bot works** in **Settings → Bots**. This setting also applies to your posts answering a busy bot in a group room and is separate from the [Chat UI follow-up setting](/docs/agents/native-chat).
 
@@ -72,6 +76,10 @@ In the Items panel, hover a **Needs you** item to answer from its card, or hover
   alt="A bot's chat next to its Home panel. Home lists one item under Needs you, three in progress, two planned and two closed, and two automations: Triage new bugs on a new Linear bug, and Morning bug digest on weekdays at 9:00 AM."
   caption="A bot's Home, simplified: what needs you first, then what it's working on, then its automations. Demo data."
 />
+
+## Home Chat or a separate chat?
+
+Use **Home Chat** for quick asks, general check-ins, and setting up automations. Start a **separate chat** for each ongoing feature or multi-step project. Separate chats share the bot's memory, persona, and skills, while keeping each context window focused on one piece of work, which reduces unrelated context and the risk of mid-task compaction.
 
 ## Reassign an item
 
@@ -143,7 +151,8 @@ If you run a bot in another bot app, select **+** in the **Bots** section, then 
 
 ## Next steps
 
-- [Use cases](/docs/bots/use-cases): eight jobs to hand a bot, step by step.
+- [Use cases](/docs/bots/use-cases): nine jobs to hand a bot, step by step.
 - [Connectors](/docs/bots/connectors): reach your bot from Slack, GitHub and Linear, and let it work in Google.
 - [Import a bot](/docs/bots/import): bring over a bot you already have in another app.
 - [Security](/docs/bots/security): what a bot can reach, who can ask it, and where its data stays.
+- [Orchestration](/docs/cli/orchestration): coordinate supervised workers across repositories.

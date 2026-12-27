@@ -136,13 +136,6 @@ export async function writeUsageSourceCache(
   }
 }
 
-export async function writeUsageSourceCacheText(
-  ref: UsageSourceCacheRef,
-  text: string
-): Promise<void> {
-  await writeUsageSourceCacheData(ref, text)
-}
-
 export async function writeUsageSourceCacheData(
   ref: UsageSourceCacheRef,
   data: DurableFilePayload

@@ -45,7 +45,7 @@ export function inspectedRunAccess(
   input: OrchestrationAccessRuleInput<RunScopedParams>
 ): RunAccess {
   const { run: runId } = input.params
-  const explicit = runId ? input.ctx.runtime.getOrchestrationDb().getRun(runId) : undefined
+  const explicit = runId ? input.ctx.runtime.getOrchestrationDb().runs.getRun(runId) : undefined
   if (explicit?.legacy === 1) {
     return { run: explicit }
   }
@@ -70,7 +70,7 @@ export function taskUpdateAccess(
   const db = input.ctx.runtime.getOrchestrationDb()
   if (input.params.note === undefined) {
     const { run } = coordinatedRunAccess(input)
-    const existing = input.params.id ? db.getTask(input.params.id) : undefined
+    const existing = input.params.id ? db.tasks.getTask(input.params.id) : undefined
     if (!existing || existing.run_id !== run.id) {
       throw new OrchestrationError(
         'task_not_found',
@@ -101,7 +101,7 @@ export function taskUpdateAccess(
       evidence: input.ctx.orchestrationCompatibilityEvidence
     })
   }
-  const remote = paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
+  const remote = paneKey ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey) : undefined
   if (remote && paneKey) {
     if (input.params.id && input.params.id !== remote.task_id) {
       throw new OrchestrationError(
@@ -117,7 +117,7 @@ export function taskUpdateAccess(
     )
   }
 
-  const active = db.getActiveDispatchForIdentity(from, paneKey)
+  const active = db.dispatchLookup.getActiveDispatchForIdentity(from, paneKey)
   const workingDispatch = active && !isSelfCreatedDispatch(active) ? active : undefined
   if (!workingDispatch) {
     let coordinatesRun = false
@@ -143,10 +143,10 @@ export function taskUpdateAccess(
   assertWorkerCanReport({
     dispatchId: workingDispatch.id,
     from,
-    workerState: db.getWorkerDispatch(workingDispatch.id)?.state,
+    workerState: db.workerDispatches.getWorkerDispatch(workingDispatch.id)?.state,
     processCurrent:
       !workingDispatch.process_incarnation ||
-      db.isDispatchProcessCurrent({
+      db.workerStops.isDispatchProcessCurrent({
         dispatchId: workingDispatch.id,
         paneKey: paneKey ?? null,
         processIncarnation: reporter.processIncarnation()
@@ -172,7 +172,7 @@ export function taskUpdateAccess(
 export function dispatchAccess(
   input: OrchestrationAccessRuleInput<RunScopedParams & { task: string }>
 ): RunAccess & { task: TaskRow } {
-  const task = input.ctx.runtime.getOrchestrationDb().getTask(input.params.task)
+  const task = input.ctx.runtime.getOrchestrationDb().tasks.getTask(input.params.task)
   if (!task) {
     throw taskNotFoundError(`Task not found: ${input.params.task}`, { taskId: input.params.task })
   }
@@ -191,7 +191,7 @@ export function gateCreateAccess(
   input: OrchestrationAccessRuleInput<RunScopedParams & { task: string; options?: string }>
 ): RunAccess & { options: string[] | undefined } {
   const options = input.params.options ? parseGateOptions(input.params.options) : undefined
-  const task = input.ctx.runtime.getOrchestrationDb().getTask(input.params.task)
+  const task = input.ctx.runtime.getOrchestrationDb().tasks.getTask(input.params.task)
   if (!task) {
     throw new Error(`Task not found: ${input.params.task}`)
   }
@@ -220,7 +220,7 @@ function parseGateOptions(raw: string): string[] {
 export function gateResolveAccess(
   input: OrchestrationAccessRuleInput<RunScopedParams & { id: string }>
 ): RunAccess {
-  const existing = input.ctx.runtime.getOrchestrationDb().getGate(input.params.id)
+  const existing = input.ctx.runtime.getOrchestrationDb().decisionGates.getGate(input.params.id)
   if (!existing) {
     throw new Error(`Gate not found: ${input.params.id}`)
   }

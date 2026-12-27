@@ -45,10 +45,6 @@ export function isFailedCheck(check: PRCheckDetail): boolean {
   )
 }
 
-export function getFailedChecksForDetails(checks: PRCheckDetail[]): PRCheckDetail[] {
-  return checks.filter(isFailedCheck)
-}
-
 export type CheckDetailsStickySurface = 'sidebar' | 'card'
 
 export function getCheckDetailsStickySurfaceClass(surface: CheckDetailsStickySurface): string {

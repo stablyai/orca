@@ -5,7 +5,7 @@ import type {
   SharedBotHostsState,
   SharedBotHostView,
   SharedBotRequestView
-} from '../../../../../shared/bots/shared-bot-hosts'
+} from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getRepoExecutionHostId,
@@ -24,6 +24,7 @@ import {
   indexSharedBotHosts,
   withSharedBotSidebarOrder
 } from './shared-bot-host-index'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const NO_HOSTS = indexSharedBotHosts([])
 const NO_REQUESTS: readonly SharedBotRequestView[] = []
@@ -167,12 +168,6 @@ export function isSharedBotHost(hostId: ExecutionHostId): boolean {
   return sharedBotHostOf(hostId) !== null
 }
 
-/** The host running a shared agent, by its id; null for an agent not shared with this account. */
-export function sharedBotHostIdOf(botId: string): ExecutionHostId | null {
-  const shared = catalog.views.find((view) => view.botId === botId)
-  return shared ? toRuntimeExecutionHostId(shared.environmentId) : null
-}
-
 /** A folder row as the store or a session write holds it. */
 export type AgentHomeRow = {
   id: string
@@ -276,7 +271,6 @@ export function useTeamSharingOffered(): boolean {
 }
 
 const NO_SHARED_REQUESTS: readonly SharedBotRequestView[] = []
-const subscribeToNothing = (): (() => void) => () => {}
 const readNoSharedRequests = (): readonly SharedBotRequestView[] => NO_SHARED_REQUESTS
 
 /** The shares offered to this account that wait for its Accept or Decline. */

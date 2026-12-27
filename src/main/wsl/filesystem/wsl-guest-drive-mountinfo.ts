@@ -7,7 +7,7 @@ export type WindowsDriveMount = {
 }
 
 /** Decode mountinfo octal escapes, including whitespace and backslashes. */
-function decodeField(field: string): string {
+export function decodeMountInfoField(field: string): string {
   return field.replace(/\\([0-7]{3})/g, (_match, octal: string) =>
     String.fromCharCode(Number.parseInt(octal, 8))
   )
@@ -26,14 +26,15 @@ type MountEntry = WindowsDriveMount & { id: string; parentId: string; windowsDri
 function parseMountInfo(mountInfo: string): MountEntry[] {
   const mounts: MountEntry[] = []
   for (const line of mountInfo.split('\n')) {
-    const fields = line.trim().split(/\s+/)
+    // Only ASCII spaces delimit fields. A nonbreaking space can belong to a Linux mount name.
+    const fields = line.trim().split(/ +/)
     const separator = fields.indexOf('-')
     if (separator < 5 || fields.length < separator + 3) {
       continue
     }
-    const root = decodeField(fields[3])
-    const mountPoint = decodeField(fields[4]).replace(/\/+$/, '')
-    const [type, source, superOptions = ''] = fields.slice(separator + 1).map(decodeField)
+    const root = decodeMountInfoField(fields[3])
+    const mountPoint = decodeMountInfoField(fields[4]).replace(/\/+$/, '')
+    const [type, source, superOptions = ''] = fields.slice(separator + 1).map(decodeMountInfoField)
     if (!mountPoint) {
       continue
     }
@@ -62,29 +63,53 @@ export function parseWindowsDriveMountInfo(mountInfo: string): WindowsDriveMount
     .map(toDriveMount)
 }
 
+function isInside(mountPoint: string, folders: ReadonlySet<string>): boolean {
+  for (let end = mountPoint.indexOf('/', 1); end !== -1; end = mountPoint.indexOf('/', end + 1)) {
+    if (folders.has(mountPoint.slice(0, end))) {
+      return true
+    }
+  }
+  return false
+}
+
 /** The mounts a path can still reach: mountinfo also lists ones a later mount covers. */
 function visibleMounts(mounts: readonly MountEntry[]): MountEntry[] {
   const byId = new Map(mounts.map((mount) => [mount.id, mount]))
-  // A mount made inside another is its child, so a sibling inside one was there first and is hidden.
-  const buried = (mount: MountEntry, seen: ReadonlySet<string> = new Set()): boolean => {
-    if (
-      mounts.some(
-        (other) =>
-          other.parentId === mount.parentId && mount.mountPoint.startsWith(`${other.mountPoint}/`)
-      )
-    ) {
-      return true
+  const childMountPoints = new Map<string, Set<string>>()
+  for (const { parentId, mountPoint } of mounts) {
+    const siblings = childMountPoints.get(parentId)
+    if (siblings) {
+      siblings.add(mountPoint)
+    } else {
+      childMountPoints.set(parentId, new Set([mountPoint]))
     }
-    const parent = byId.get(mount.parentId)
-    return !!parent && !seen.has(parent.id) && buried(parent, new Set([...seen, mount.id]))
+  }
+  const buriedById = new Map<string, boolean>()
+  const isBuried = (mount: MountEntry): boolean => {
+    const chain: string[] = []
+    let buried = false
+    for (let next: MountEntry | undefined = mount; next; next = byId.get(next.parentId)) {
+      const known = buriedById.get(next.id)
+      if (known !== undefined) {
+        buried = known
+        break
+      }
+      chain.push(next.id)
+      // A mount made inside another is its child, so a sibling inside one was there first and is hidden.
+      buried = isInside(next.mountPoint, childMountPoints.get(next.parentId)!)
+      // Until the walk ends this also stops a malformed parent cycle.
+      buriedById.set(next.id, buried)
+      if (buried) {
+        break
+      }
+    }
+    for (const id of chain) {
+      buriedById.set(id, buried)
+    }
+    return buried
   }
   return mounts.filter(
-    (mount) =>
-      !buried(mount) &&
-      !mounts.some(
-        (other) =>
-          other !== mount && other.parentId === mount.id && other.mountPoint === mount.mountPoint
-      )
+    (mount) => !childMountPoints.get(mount.id)?.has(mount.mountPoint) && !isBuried(mount)
   )
 }
 
@@ -94,12 +119,12 @@ function visibleMounts(mounts: readonly MountEntry[]): MountEntry[] {
  */
 export function parseWindowsDriveMountInfoWithNested(mountInfo: string): WindowsDriveMount[] {
   const mounts = parseMountInfo(mountInfo)
-  const drives = mounts.filter((mount) => mount.windowsDrive)
+  const driveMountPoints = new Set(
+    mounts.filter((mount) => mount.windowsDrive).map((mount) => mount.mountPoint)
+  )
   return visibleMounts(mounts)
     .filter(
-      (mount) =>
-        mount.windowsDrive ||
-        drives.some(({ mountPoint }) => `${mount.mountPoint}/`.startsWith(`${mountPoint}/`))
+      ({ mountPoint }) => driveMountPoints.has(mountPoint) || isInside(mountPoint, driveMountPoints)
     )
     .map(toDriveMount)
 }

@@ -1,5 +1,6 @@
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { TerminalCreationWork } from '../terminal-host/terminal-creation-work'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
 import type { DaemonPtyPhysicalOwner } from './subprocess-handle'
@@ -10,11 +11,10 @@ import {
   hostReportsChildExitStatus,
   wrapShellSpawnForMacosTccAttribution
 } from '../../providers/shell-launch/macos/tcc-login-shell'
-import type { WindowsShellSpawnAttempt } from '../../providers/shell-launch/windows/shell-fallback-chain'
 import {
-  isWindowsPowerShellShellPath,
-  type WindowsPowerShellStartupCommandStaging
-} from '../../providers/shell-launch/windows/shell-args'
+  windowsAttemptEnv,
+  type WindowsShellSpawnAttempt
+} from '../../providers/shell-launch/windows/shell-fallback-chain'
 import { prepareUnifiedPtyHost, spawnUnifiedPty } from '../../pty/rust-pty-host/pty-backend'
 import { takePtySpawnRetirement } from '../../pty/rust-pty-host/rust-pty-spawn-retirement'
 import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
@@ -37,7 +37,6 @@ export type SpawnedDaemonPty = {
   shellPath: string
   spawnCwd: string
   startupCommandDeliveredInShellArgs?: boolean
-  startupCommandStaging?: WindowsPowerShellStartupCommandStaging
   /** False when a wrapper owns the reported status, so no exit code may be read from it. */
   reportsChildExitStatus: boolean
   /** Windows: output seen while confirming ConPTY reads input; claim before subscribing. */
@@ -59,7 +58,6 @@ export async function spawnNativeDaemonPty(args: {
   cols: number
   rows: number
   cell?: PtyCellSize
-  startupCommandStaging?: WindowsPowerShellStartupCommandStaging
   windowsFallbackAttempts: WindowsShellSpawnAttempt[]
   /** The primary shell's argv is Orca's interactive default, so a respawn cannot repeat a command. */
   primaryArgsRespawnSafe?: boolean
@@ -68,28 +66,24 @@ export async function spawnNativeDaemonPty(args: {
   onMacosTccSpawnStrategy?: (strategy: 'wrapped' | 'direct') => void
 }): Promise<SpawnedDaemonPty> {
   let reportsChildExitStatus = true
-  let activeStaging = args.startupCommandStaging
-  const discardStaging = (): void => {
-    activeStaging?.cleanup()
-    activeStaging = undefined
-  }
   let unpublishedOwner: DaemonPtyPhysicalOwner | undefined
   const spawnOnce = async (
     shellPath: string,
     shellArgs: string[],
-    cwd: string
+    cwd: string,
+    env: Record<string, string>
   ): Promise<{ proc: pty.IPty; physicalOwner: DaemonPtyPhysicalOwner }> => {
     args.signal?.throwIfAborted()
     args.assertCreateAllowed?.()
     assertWslDistroAllowed(shellPath, shellArgs)
-    const tcc = wrapShellSpawnForMacosTccAttribution(shellPath, shellArgs, args.env)
+    const tcc = wrapShellSpawnForMacosTccAttribution(shellPath, shellArgs, env)
     // Establish the host job before any host launch so Windows hosts inherit kill-on-close membership.
     if (process.platform === 'win32') {
       assignHostProcessToKillOnCloseJob()
     }
     // Connect/launch the terminal host before wrapping so Linux terminal scopes bind to its slice.
     const preparedRustHost = await prepareUnifiedPtyHost(args.signal)
-    const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env)
+    const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, env)
     args.signal?.throwIfAborted()
     args.assertCreateAllowed?.()
     const attempt = Promise.withResolvers<PtyCreationDisposition>()
@@ -97,7 +91,7 @@ export async function spawnNativeDaemonPty(args: {
     let proc: pty.IPty
     try {
       proc = await spawnUnifiedPty(wrapped.file, wrapped.args, {
-        name: args.env.TERM ?? 'xterm-256color',
+        name: env.TERM ?? 'xterm-256color',
         cols: args.cols,
         rows: args.rows,
         cell: args.cell,
@@ -140,12 +134,13 @@ export async function spawnNativeDaemonPty(args: {
     shellPath: string,
     shellArgs: string[],
     cwd: string,
+    env: Record<string, string>,
     respawnSafe: boolean
   ): Promise<SpawnedNativePty> => {
     if (process.platform !== 'win32') {
-      return await spawnOnce(shellPath, shellArgs, cwd)
+      return await spawnOnce(shellPath, shellArgs, cwd, env)
     }
-    return spawnConptyWithInputReader(() => spawnOnce(shellPath, shellArgs, cwd), {
+    return spawnConptyWithInputReader(() => spawnOnce(shellPath, shellArgs, cwd, env), {
       label: shellPath,
       respawnSafe,
       ...(args.signal ? { signal: args.signal } : {})
@@ -157,6 +152,7 @@ export async function spawnNativeDaemonPty(args: {
       args.shellPath,
       args.shellArgs,
       args.spawnCwd,
+      windowsAttemptEnv(args.env, args.windowsFallbackAttempts[0]),
       args.primaryArgsRespawnSafe === true
     )
     return {
@@ -165,38 +161,25 @@ export async function spawnNativeDaemonPty(args: {
       shellPath: args.shellPath,
       spawnCwd: args.spawnCwd,
       reportsChildExitStatus,
-      ...(activeStaging ? { startupCommandStaging: activeStaging } : {}),
       ...(spawned.claimStartupEvents ? { claimStartupEvents: spawned.claimStartupEvents } : {})
     }
   } catch (primaryErr) {
     // A returned predecessor stays owned until exit, including failed observer/startup setup.
     await unpublishedOwner?.recover()
-    try {
-      args.signal?.throwIfAborted()
-    } catch (error) {
-      discardStaging()
-      throw error
-    }
+    args.signal?.throwIfAborted()
     if (process.platform !== 'win32') {
-      discardStaging()
       throw primaryErr
     }
     for (const attempt of args.windowsFallbackAttempts.slice(1)) {
-      if (!isWindowsPowerShellShellPath(attempt.shellPath)) {
-        discardStaging()
-        attempt.startupCommandStaging?.cleanup()
-      } else if (attempt.startupCommandStaging && attempt.startupCommandStaging !== activeStaging) {
-        discardStaging()
-        activeStaging = attempt.startupCommandStaging
-      }
       try {
         const spawned = await spawnAt(
           attempt.shellPath,
           attempt.shellArgs,
           attempt.effectiveCwd,
+          windowsAttemptEnv(args.env, attempt),
           args.primaryArgsRespawnSafe === true && !attempt.startupCommandDeliveredInShellArgs
         )
-        const message = primaryErr instanceof Error ? primaryErr.message : String(primaryErr)
+        const message = errorMessage(primaryErr)
         console.warn(
           `[daemon/pty] Primary shell "${args.shellPath}" failed (${message}), fell back to "${attempt.shellPath}"`
         )
@@ -207,20 +190,13 @@ export async function spawnNativeDaemonPty(args: {
           spawnCwd: attempt.effectiveCwd,
           startupCommandDeliveredInShellArgs: attempt.startupCommandDeliveredInShellArgs,
           reportsChildExitStatus,
-          ...(activeStaging ? { startupCommandStaging: activeStaging } : {}),
           ...(spawned.claimStartupEvents ? { claimStartupEvents: spawned.claimStartupEvents } : {})
         }
       } catch {
         await unpublishedOwner?.recover()
-        try {
-          args.signal?.throwIfAborted()
-        } catch (abortError) {
-          discardStaging()
-          throw abortError
-        }
+        args.signal?.throwIfAborted()
       }
     }
-    discardStaging()
     throw primaryErr
   }
 }

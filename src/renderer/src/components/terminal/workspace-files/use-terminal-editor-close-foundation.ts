@@ -6,7 +6,10 @@ import {
   type WindowCloseRunningWork
 } from '../tab-lifecycle/window-close-running-work'
 import type { TerminalWorkspaceProjectionController } from '../workbench/use-terminal-workspace-projection'
-import { prepareWindowCloseCheckpoint } from '../../../app-shell/shutdown/window-close-request-coordinator'
+import {
+  cancelWindowClose,
+  prepareWindowCloseCheckpoint
+} from '../../../app-shell/shutdown/window-close-request-coordinator'
 import { showShutdownCheckpointFailureToast } from '@/app-shell/shutdown/shutdown-checkpoint-failure-toast'
 import {
   closeUntitledFilesDroppedOnClose,
@@ -42,7 +45,7 @@ export function useTerminalEditorCloseFoundation(
     closeDialogDebounceTimersRef.current.add(timer)
   }, [])
   const [windowCloseDialogOpen, setWindowCloseDialogOpen] = useState(false)
-  // Distinguish reported live work from unreachable hosts; loss of contact cannot prove running processes (ssh-execution-boundary.md).
+  // Distinguish reported live work from unreachable hosts; loss of contact cannot prove running processes (docs/agents-md-refs/ssh-execution-boundary.md).
   const [windowCloseDialogKind, setWindowCloseDialogKind] =
     useState<Exclude<WindowCloseRunningWork['kind'], 'none'>>('running')
   const windowCloseAfterDirtyRef = useRef<PendingWindowClose | null>(null)
@@ -62,7 +65,7 @@ export function useTerminalEditorCloseFoundation(
 
   const cancelNativeWindowClose = useCallback(() => {
     endWindowClose()
-    window.api.ui.cancelWindowClose()
+    cancelWindowClose()
   }, [endWindowClose])
 
   const confirmNativeWindowClose = useCallback(async () => {

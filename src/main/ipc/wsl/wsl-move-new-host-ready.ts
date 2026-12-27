@@ -1,7 +1,7 @@
 /**
- * R38 Move to host, just after the user started the distro: the running list and the host's
- * server can lag the start by seconds. Wait for them, bounded, but only while a fresh read says
- * the distro runs; nothing here starts it.
+ * Move to a replaced distro's host, just after the user started the distro: the running list and
+ * the host's server can lag the start by seconds. Wait for them, bounded, but only while a fresh
+ * read says the distro runs; nothing here starts it.
  */
 export const WSL_MOVE_NEW_HOST_READY_WAIT_MS = 60_000
 const RETRY_EVERY_MS = 2_000

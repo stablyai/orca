@@ -7,76 +7,106 @@ import { structuredStatusChildrenEqual } from './structured-agent-session-status
 import { agentSessionForkNamingEqual } from '../../../../shared/agent-session/conversation-naming/agent-session-fork-name'
 import { stagedTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 
+// Compared with ===; add a new plain field here so its changes are published.
+const PLAIN_FIELDS = [
+  'workspaceId',
+  'agent',
+  'status',
+  'commandOnly',
+  'hostExecutionOwned',
+  'hostExecutionPhase',
+  'rewindBlockedReason',
+  'statusStartedAt',
+  'latestPrompt',
+  'model',
+  'fallbackModel',
+  'steering',
+  'permissionMode',
+  'launchPermissionMode',
+  'runningPermissionMode',
+  'effort',
+  'fastMode',
+  'serviceTier',
+  'interactionMode',
+  'toolName',
+  'toolInput',
+  'lastAssistantMessage',
+  'launchDirectory',
+  'hostProgram',
+  'ownLogin',
+  'conversationName',
+  'conversationNameSource',
+  'sleptAt',
+  'turnOutcome',
+  'stopping',
+  'compacting',
+  'awaitsAnswer',
+  'asyncQuestionsSkippedThrough',
+  'attentionAsksOnlyQuestions'
+] as const satisfies readonly (keyof AgentSessionStatusSummary)[]
+
+const USAGE_LIMIT_CONTINUE_FIELDS = [
+  'turnItemId',
+  'resetsAt',
+  'state',
+  'continueAt',
+  'switchResetAt',
+  'limitedAccount',
+  'limitedAccountMethod'
+] as const
+
 export function structuredStatusSummariesEqual(
   a: AgentSessionStatusSummary,
   b: AgentSessionStatusSummary
 ): boolean {
   return (
-    a.workspaceId === b.workspaceId &&
-    a.usageLimitContinue?.turnItemId === b.usageLimitContinue?.turnItemId &&
-    a.usageLimitContinue?.resetsAt === b.usageLimitContinue?.resetsAt &&
-    a.usageLimitContinue?.state === b.usageLimitContinue?.state &&
-    a.usageLimitContinue?.continueAt === b.usageLimitContinue?.continueAt &&
-    a.usageLimitContinue?.switchResetAt === b.usageLimitContinue?.switchResetAt &&
-    a.usageLimitContinue?.limitedAccount === b.usageLimitContinue?.limitedAccount &&
-    a.usageLimitContinue?.limitedAccountMethod === b.usageLimitContinue?.limitedAccountMethod &&
-    a.agent === b.agent &&
-    a.status === b.status &&
-    a.commandOnly === b.commandOnly &&
-    a.hostExecutionOwned === b.hostExecutionOwned &&
-    a.hostExecutionPhase === b.hostExecutionPhase &&
-    a.restartResume?.phase === b.restartResume?.phase &&
-    a.usageLimitSwitch?.turnItemId === b.usageLimitSwitch?.turnItemId &&
-    a.rewindBlockedReason === b.rewindBlockedReason &&
-    // State clocks affect ranking; undated idle/live-child rows also use publication time as evidence.
-    a.statusStartedAt === b.statusStartedAt &&
-    (a.status !== 'idle' ||
-      a.updatedAt === b.updatedAt ||
-      (a.statusStartedAt !== undefined && !isIdleHeldOpenByChildWork(b))) &&
-    a.latestPrompt === b.latestPrompt &&
-    a.model === b.model &&
-    a.fallbackModel === b.fallbackModel &&
-    a.steering === b.steering &&
-    a.permissionMode === b.permissionMode &&
-    a.launchPermissionMode === b.launchPermissionMode &&
-    a.runningPermissionMode === b.runningPermissionMode &&
-    a.runtimePermission?.fence === b.runtimePermission?.fence &&
-    a.runtimePermission?.mode === b.runtimePermission?.mode &&
-    (a.runtimePermission === undefined) === (b.runtimePermission === undefined) &&
-    a.effort === b.effort &&
-    a.fastMode === b.fastMode &&
-    a.serviceTier === b.serviceTier &&
-    a.interactionMode === b.interactionMode &&
-    stagedTargetSelectionsEqual(a.stagedTargetSelection, b.stagedTargetSelection) &&
-    a.toolName === b.toolName &&
-    a.toolInput === b.toolInput &&
-    a.lastAssistantMessage === b.lastAssistantMessage &&
-    botLatestRequestsEqual(a.botLatestRequest, b.botLatestRequest) &&
-    a.launchDirectory === b.launchDirectory &&
-    a.hostProgram === b.hostProgram &&
-    a.ownLogin === b.ownLogin &&
-    a.conversationName === b.conversationName &&
-    a.conversationNameSource === b.conversationNameSource &&
-    agentSessionForkNamingEqual(a.forkedFrom, b.forkedFrom) &&
-    a.sleptAt === b.sleptAt &&
-    a.namingError?.message === b.namingError?.message &&
-    a.namingError?.failedAt === b.namingError?.failedAt &&
-    a.turnOutcome === b.turnOutcome &&
-    a.stopping === b.stopping &&
-    a.compacting === b.compacting &&
+    fieldsEqual(a, b, PLAIN_FIELDS) &&
+    publicationTimesEqual(a, b) &&
+    a.startingMcpServers?.join('\n') === b.startingMcpServers?.join('\n') &&
     a.replyItemEvents?.join() === b.replyItemEvents?.join() &&
-    a.awaitsAnswer === b.awaitsAnswer &&
-    a.awaitsQuestion?.itemId === b.awaitsQuestion?.itemId &&
-    a.awaitsQuestion?.text === b.awaitsQuestion?.text &&
-    a.asyncQuestionsSkippedThrough === b.asyncQuestionsSkippedThrough &&
-    a.awaitsApproval?.tool === b.awaitsApproval?.tool &&
-    a.awaitsApproval?.input === b.awaitsApproval?.input &&
-    a.awaitsBlockingQuestion?.text === b.awaitsBlockingQuestion?.text &&
-    a.attentionAsksOnlyQuestions === b.attentionAsksOnlyQuestions &&
+    fieldsEqual(a.usageLimitContinue, b.usageLimitContinue, USAGE_LIMIT_CONTINUE_FIELDS) &&
+    fieldsEqual(a.usageLimitSwitch, b.usageLimitSwitch, ['turnItemId']) &&
+    fieldsEqual(a.restartResume, b.restartResume, ['phase']) &&
+    runtimePermissionsEqual(a.runtimePermission, b.runtimePermission) &&
+    fieldsEqual(a.namingError, b.namingError, ['message', 'failedAt']) &&
+    fieldsEqual(a.awaitsQuestion, b.awaitsQuestion, ['itemId', 'text']) &&
+    fieldsEqual(a.awaitsApproval, b.awaitsApproval, ['tool', 'input']) &&
+    fieldsEqual(a.awaitsBlockingQuestion, b.awaitsBlockingQuestion, ['text']) &&
+    stagedTargetSelectionsEqual(a.stagedTargetSelection, b.stagedTargetSelection) &&
+    botLatestRequestsEqual(a.botLatestRequest, b.botLatestRequest) &&
+    agentSessionForkNamingEqual(a.forkedFrom, b.forkedFrom) &&
     agentSessionBackgroundTasksEqual(a.backgroundTasks, b.backgroundTasks) &&
     structuredStatusChildrenEqual(a.children, b.children) &&
     agentProviderSessionsEqual(undefined, a.providerSession, b.providerSession)
   )
+}
+
+/** A missing object equals one whose compared fields are all undefined. */
+function fieldsEqual<T extends object>(
+  a: T | null | undefined,
+  b: T | null | undefined,
+  fields: readonly (keyof T)[]
+): boolean {
+  return fields.every((field) => a?.[field] === b?.[field])
+}
+
+/** State clocks affect ranking; undated idle/live-child rows also use publication time as evidence. */
+function publicationTimesEqual(
+  a: AgentSessionStatusSummary,
+  b: AgentSessionStatusSummary
+): boolean {
+  return (
+    a.status !== 'idle' ||
+    a.updatedAt === b.updatedAt ||
+    (a.statusStartedAt !== undefined && !isIdleHeldOpenByChildWork(b))
+  )
+}
+
+function runtimePermissionsEqual(
+  a: AgentSessionStatusSummary['runtimePermission'],
+  b: AgentSessionStatusSummary['runtimePermission']
+): boolean {
+  return (a === undefined) === (b === undefined) && fieldsEqual(a, b, ['fence', 'mode'])
 }
 
 function isIdleHeldOpenByChildWork(summary: AgentSessionStatusSummary): boolean {

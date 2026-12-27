@@ -17,7 +17,7 @@ import {
 } from './removal/workspace-cleanup-deletion-phases'
 import { WorkspaceCleanupDialogBanners } from './dialog/workspace-cleanup-dialog-notices'
 import { formatWorkspaceCleanupScanNotice } from './scanning/workspace-cleanup-scan-notice'
-import { applyWorkspaceCleanupGitEvidence } from './candidate-evidence/workspace-cleanup-git-evidence'
+import { applyWorkspaceCleanupGitEvidence } from '@/store/slices/workspace-cleanup/workspace-cleanup-git-evidence'
 import {
   useWorkspaceCleanupDialogLifecycle,
   type WorkspaceCleanupDialogLifecycle

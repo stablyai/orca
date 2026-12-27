@@ -1,7 +1,7 @@
 import type { ParsedTaskQuery } from '../../../../../../shared/work-items/task-query'
 import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { StickyHideEntry } from './task-page-github-work-item-registry-types'
+import type { StickyHideEntry } from '@/store/github/task-records/task-page-github-work-item-registry-types'
 
 function includesLogin(users: readonly GitHubAssignableUser[] | undefined, login: string): boolean {
   const target = login.toLowerCase()
@@ -33,10 +33,8 @@ export function shouldSoftHideTaskPageGitHubWorkItem(args: {
     if (item.state === 'open' || item.state === 'merged' || item.state === 'draft') {
       return true
     }
-  } else if (query.state === 'merged') {
-    if (item.state !== 'merged') {
-      return true
-    }
+  } else if (query.state === 'merged' && item.state !== 'merged') {
+    return true
   }
 
   // is:draft forces open state, so a separate draft check must hide items that become non-draft.

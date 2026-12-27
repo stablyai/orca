@@ -1,3 +1,4 @@
+import type { GitHubPreviewRefused } from '../../../shared/github/work-items/work-item-preview-refusal'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import type {
   GetProjectViewTableResult,
@@ -44,7 +45,8 @@ import type {
 import type { GitHubLabelListItem } from '../../../shared/github/work-items/label-colors'
 import type {
   GitHubCreateIssueResult,
-  GitHubIssueUpdate
+  GitHubIssueUpdate,
+  GitHubIssueUpdateResult
 } from '../../../shared/work-items/issue-mutation-types'
 
 export type GitHubRepoSelectorArgs = {
@@ -68,7 +70,7 @@ export type GithubWorkItemApi = {
     sourceContext?: TaskSourceContext | null
     number: number
     type?: 'issue' | 'pr'
-    /** A submit, pasted link or Refresh may start a stopped WSL distro (E9). */
+    /** A submit, pasted link or Refresh may start a stopped WSL distro. */
     wakeWslDistro?: boolean
   }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
   workItemByOwnerRepo: (args: {
@@ -81,8 +83,10 @@ export type GithubWorkItemApi = {
     number: number
     type: 'issue' | 'pr'
     preview?: boolean
+    speculative?: boolean
+    omitMergeSettings?: boolean
     wakeWslDistro?: boolean
-  }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
+  }) => Promise<Omit<GitHubWorkItem, 'repoId'> | GitHubPreviewRefused | null>
   workItemDetails: (
     args: GitHubRepoSelectorArgs & {
       expectedGhAccount?: GhAccountBinding | null
@@ -90,7 +94,7 @@ export type GithubWorkItemApi = {
       type?: 'issue' | 'pr'
       ownerRepo?: GitHubOwnerRepo
       canonical?: boolean
-      /** A dialog opened by a click, Retry or Refresh may start a stopped WSL distro (E9). */
+      /** A dialog opened by a click, Retry or Refresh may start a stopped WSL distro. */
       wakeWslDistro?: boolean
     }
   ) => Promise<GitHubWorkItemDetails | null>
@@ -131,7 +135,7 @@ export type GithubWorkItemApi = {
       updates: GitHubIssueUpdate
       ownerRepo?: GitHubOwnerRepo
     }
-  ) => Promise<{ ok: true; bodyImageUrls?: Record<string, string> } | { ok: false; error: string }>
+  ) => Promise<GitHubIssueUpdateResult>
   addIssueComment: (
     args: GitHubRepoSelectorArgs & {
       number: number
@@ -148,7 +152,7 @@ export type GithubWorkItemApi = {
     sourceContext?: TaskSourceContext | null
     ownerRepo?: GitHubOwnerRepo
     includeColors?: boolean
-    /** A user act (a picker opened by a click, Retry) may start a stopped WSL distro (E9). */
+    /** A user act (a picker opened by a click, Retry) may start a stopped WSL distro. */
     wakeWslDistro?: boolean
   }) => Promise<GitHubLabelListItem[]>
   listAssignableUsers: (args: {

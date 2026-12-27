@@ -1,5 +1,4 @@
 /** Pin every removal step to confirmed host; same repoId::path on another machine may hold different uncommitted work (STA-4343). */
-import type { WorktreeSliceGet } from '../listing/worktree-slice-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   resolveWorktreeOperationRoute,
@@ -12,10 +11,11 @@ import { captureWorktreeOperationGenerationGuard } from '@/lib/workspace/ownersh
 import { getWorktreeRemovalHostChangedError } from '../listing/worktree-slice-constants'
 import { resolveSameIdSurvivingHostId } from './host-qualified-worktree-row-removal'
 import { ambiguousWorkspaceOwnerMessage } from '@/lib/workspace/ownership/duplicate-paired-servers'
+import type { AppStoreGet } from '../../../types'
 
 /** Resolve confirmed host when given, otherwise use focus-free owner routing. */
 function resolveHostQualifiedRemovalRoute(
-  get: WorktreeSliceGet,
+  get: AppStoreGet,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId | null
 ): WorktreeOperationRoute | null {
@@ -40,7 +40,7 @@ export type HostQualifiedRemovalStart =
  * row fails closed unless the route still lands on exactly that host.
  */
 export function beginHostQualifiedRemoval(
-  get: WorktreeSliceGet,
+  get: AppStoreGet,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId | null,
   forgetLocalOnly: boolean,

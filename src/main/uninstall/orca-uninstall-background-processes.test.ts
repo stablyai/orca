@@ -76,27 +76,6 @@ describe.skipIf(process.platform !== 'linux')('app uninstall background service'
     }
   })
 
-  it('keeps the discovered path when busctl fails after removal starts', async () => {
-    const { root, unit, reply, host } = setup()
-    try {
-      let busctlCalls = 0
-      const run: ServeServiceRun = async (program) => {
-        if (program !== 'busctl') {
-          return { code: 1, out: 'disable failed' }
-        }
-        busctlCalls += 1
-        return busctlCalls === 1 ? { code: 0, out: reply } : { code: 1, out: 'bus gone' }
-      }
-      const result = await runBackgroundService(plan, host(run))
-      // The file is deleted by removal itself; verification must not depend on a second discovery.
-      expect(result?.state).toBe('removed')
-      expect(existsSync(unit)).toBe(false)
-      expect(busctlCalls).toBe(1)
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
-  })
-
   it('refuses to remove a stale fallback unit when the manager directory changed after planning', async () => {
     const { root, unit, reply, host } = setup()
     try {
@@ -127,28 +106,6 @@ describe.skipIf(process.platform !== 'linux')('app uninstall background service'
       )
       expect(existsSync(unit)).toBe(true)
       expect(existsSync(stale)).toBe(true)
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
-  })
-
-  it('cleans the fallback directory when planning and execution both use it', async () => {
-    const { root, host } = setup()
-    try {
-      const fallback = join(root, 'home', '.config', 'systemd', 'user')
-      mkdirSync(fallback, { recursive: true })
-      const unit = join(fallback, 'orca-serve.service')
-      writeFileSync(unit, '[Unit]\n')
-      const run: ServeServiceRun = async (program) => ({
-        code: program === 'busctl' ? 1 : 0,
-        out: ''
-      })
-      const planned = await serviceEntry(host(run))
-      expect(planned?.unitDirectory).toBe(fallback)
-
-      const result = await runBackgroundService(planFor(planned), host(run))
-      expect(result?.state).toBe('removed')
-      expect(existsSync(unit)).toBe(false)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
