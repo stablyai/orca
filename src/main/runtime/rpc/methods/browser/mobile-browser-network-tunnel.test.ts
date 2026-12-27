@@ -9,8 +9,8 @@ import {
   encodeBrowserNetworkTunnelOpen,
   encodeBrowserNetworkTunnelWindowUpdate,
   type BrowserNetworkTunnelFrame
-} from '../../../../../shared/browser/network/tunnels/browser-network-tunnel-protocol'
-import { browserNetworkExecutionHostKey } from '../../../../../shared/browser/client-hosting/browser-network-execution-host'
+} from '#shared/browser/network/tunnels/browser-network-tunnel-protocol'
+import { browserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import {
