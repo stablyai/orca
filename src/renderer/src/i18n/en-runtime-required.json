@@ -88,6 +88,10 @@
     "searchModels": "Search models"
   },
   "aiVault": {
+    "childSessions_one": "{{count}} child session",
+    "childSessions_other": "{{count}} child sessions",
+    "messageCount_one": "{{count}} message",
+    "messageCount_other": "{{count}} messages",
     "scanIssues": {
       "invalidResultsSkipped_one": "Skipped {{count}} invalid Agent Session History result entry.",
       "invalidResultsSkipped_other": "Skipped {{count}} invalid Agent Session History result entries.",
@@ -1585,6 +1589,10 @@
         "githubRepo": "{{count}} repositories",
         "githubRepo_one": "a repository",
         "githubRepo_other": "{{count}} repositories",
+        "larkApp_one": "a Feishu / Lark app",
+        "larkApp_other": "{{count}} Feishu / Lark apps",
+        "larkGroup_one": "a Feishu / Lark group",
+        "larkGroup_other": "{{count}} Feishu / Lark groups",
         "linearProject_one": "a Linear project",
         "linearProject_other": "{{count}} Linear projects",
         "linearTeam": "{{count}} Linear teams",
@@ -2436,6 +2444,7 @@
         "gmail": "Gmail",
         "happened": "Happened",
         "instructions": "Instructions",
+        "lark": "Feishu / Lark",
         "linear": "Linear",
         "memberAccess": "{{name}} was on Who can ask when this ran.",
         "noDeadline": "No deadline",
@@ -2506,6 +2515,9 @@
           },
           "gmail": {
             "new_email": "New email"
+          },
+          "lark": {
+            "message": "Message"
           },
           "linear": {
             "assigned": "Assigned",
@@ -3414,6 +3426,7 @@
       "recipeResultPairingCodeInvalid": "Recipe result pairingCode is not a valid Orca pairing code.",
       "recipeResultProjectRootNotAbsolute": "Recipe result projectRoot must be an absolute runtime path.",
       "recipeTimedOut": "The recipe {{mode}} step did not finish within {{timeout}}, so Orca stopped it. Check the recipe output, or raise timeoutSeconds in orca.yaml if it needs longer.",
+      "recipeTrustMismatch": "Recipe {{recipeId}} changed in orca.yaml and needs approval before running.",
       "remoteRepoUnsupported": "Ephemeral VM recipes run on the local desktop host in v1.",
       "repoNotFound": "Repo not found: {{repoId}}",
       "resumeExited": "Resume exited with code {{exitCode}}.",

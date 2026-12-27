@@ -27,6 +27,7 @@ import type {
   WindowTabCreateReply
 } from '../../../../shared/rpc-contract/terminal/window-tab-start-params'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { toError } from '#shared/errors/to-error'
 
 export type WindowTabStartInputs = {
   /** The pane's own `agent.launch` request, as its pty:spawn carries it. */
@@ -242,7 +243,7 @@ async function startPaneAgentLaunch(
     if (began.worktree !== pane.worktreeId) {
       throw new Error('agent_launch_request_invalid')
     }
-    const plan = await host.runtime.planAgentPaneLaunch(
+    const plan = await host.runtime.parts.launches.planAgentPaneLaunch(
       pane.worktreeId,
       { ...paneOpts, ...began.options, cwd: began.options.cwd ?? paneOpts.cwd },
       began.sessionOptions
@@ -313,8 +314,4 @@ function refusedUntracked(
   })
   const thrown = new Error(AGENT_LAUNCH_PANE_REFUSED_CODE)
   return { thrown, shown: thrown }
-}
-
-function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

@@ -2,7 +2,7 @@ import { missingText } from './bot-group-pick-copy'
 import { botErrorText } from '../core/bot-presentation'
 import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
-import { callBotGroupRpc } from '@/lib/bot-group-rpc'
+import { callBotGroupRpc, createBotGroup } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   groupDialogLayout,
@@ -193,11 +193,15 @@ export function BotGroupMembersDialog({
         // Sent only where a room spans computers, so a same-computer room's call is as before.
         ...(spans && remoteBots ? { remoteBots } : {})
       }
-      const { group: saved } = await callBotGroupRpc<{ group: BotGroup }>(
-        host,
-        group ? 'bots.groups.update' : 'bots.groups.create',
-        group ? { groupId: group.id, revision: group.revision, ...roster } : roster
-      )
+      const saved = group
+        ? (
+            await callBotGroupRpc<{ group: BotGroup }>(host, 'bots.groups.update', {
+              groupId: group.id,
+              revision: group.revision,
+              ...roster
+            })
+          ).group
+        : await createBotGroup(host, roster)
       await refreshBotGroups()
       onClose()
       if (!group) {

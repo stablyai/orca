@@ -11,6 +11,7 @@ export type TerminalCursorCell = {
   isBold(): boolean | number
   isDim(): boolean | number
   isFgDefault(): boolean | number
+  isBgDefault(): boolean | number
   isInverse(): boolean | number
 }
 
@@ -132,6 +133,7 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
   const typedRowsBelow: string[] = []
   const rowsBelowWrapped: boolean[] = []
   const rowsBelowCustomForeground: boolean[] = []
+  const rowsBelowFilled: boolean[] = []
   const end = Math.min(buffer.baseY + terminal.rows - 1, cursorRow + rowRadius)
   for (let row = cursorRow + 1; row <= end; row += 1) {
     const line = buffer.getLine(row)
@@ -148,6 +150,7 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
     typedRowsBelow.push(scan?.text ?? '')
     rowsBelowWrapped.push(line?.isWrapped ?? false)
     rowsBelowCustomForeground.push(scan?.firstVisibleStyle ?? false)
+    rowsBelowFilled.push(line?.getCell(0, reusableCell)?.isBgDefault() === false)
   }
   const afterCursor = undimmedText(
     cursorLine,
@@ -164,6 +167,8 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
     typedRowsBelow,
     rowsBelowWrapped,
     rowsBelowCustomForeground,
+    rowsBelowFilled,
+    cursorRowFilled: cursorLine.getCell(0, reusableCell)?.isBgDefault() === false,
     beforeCursor: cursorLine.translateToString(true, 0, buffer.cursorX),
     afterCursor: afterCursor.text,
     afterCursorPlaceholderStyle: afterCursor.placeholderStyle,

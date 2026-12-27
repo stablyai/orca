@@ -54,9 +54,13 @@ export const AGENT_SESSION_METHODS = [
     requires: ensureAgentSessionFeatureRequirement,
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: EnsureAgentSessionParams,
     handler: async (params, context) =>
-      context.runtime.ensureAgentSession(
+      context.runtime.parts.launches.ensureAgentSession(
         withExecutionHostAgentPresentation(params, context.clientKind),
         await callerContext(context, 'worktree' in params ? params.worktree : undefined)
       )
@@ -66,10 +70,14 @@ export const AGENT_SESSION_METHODS = [
     requires: ['accounts'],
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: CreateAgentSessionParams,
     handler: async (params, context) => {
       assertOperationTimestampWithinFutureSkew(params.clientOperationId)
-      return context.runtime.createAgentSession(
+      return context.runtime.parts.launches.createAgentSession(
         withExecutionHostAgentPresentation(params, context.clientKind),
         await callerContext(context, params.worktree)
       )

@@ -2,6 +2,7 @@ import type { CliStatusResult } from '#shared/remote-runtime/session-graph/runti
 import { launchOrcaApp } from '../launch'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../connection/types'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { sleep } from '#shared/timers/sleep'
 
 type ReadStatus = () => Promise<RuntimeRpcSuccess<CliStatusResult>>
 type OpenWindowInBackground = (options: {
@@ -40,7 +41,7 @@ export async function openLocalOrca(
         return status
       }
     }
-    await delay(250)
+    await sleep(250)
   } while (Date.now() - startedAt < timeoutMs)
 
   throw new RuntimeClientError(
@@ -84,5 +85,3 @@ function throwDesktopActivationBlocked(): never {
     'Orca is running headlessly and cannot open a desktop window on this runtime (for example, because it runs on its own virtual display or the persistent terminal provider is unavailable). Quit Orca normally and start the app again; do not use open -n.'
   )
 }
-
-const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))

@@ -4,7 +4,7 @@ import {
   type TerminalStartFailure
 } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { terminalAttachResult } from '../../../../shared/terminal/pty/lifecycle/terminal-attach-result'
-import type { AdoptStablePaneResult } from '../ipc/spawn-types'
+import type { AdoptStablePaneResult } from './spawn-types'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { StablePaneOwner } from '../pane/stable-owner'

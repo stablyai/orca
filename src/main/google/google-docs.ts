@@ -14,7 +14,6 @@ import {
   documentTexts,
   DocumentSchema,
   findQuote,
-  quoteWithBreaks,
   renderDocument,
   VERTICAL_TAB,
   type GoogleDocument
@@ -225,8 +224,7 @@ export async function replaceInDoc(
     }
     const notInDoc = `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
     const { count, found } = await preview.find(pair.old)
-    const withBreaks = quoteWithBreaks(pair.old)
-    const breaks = withBreaks !== pair.old && (await preview.find(withBreaks)).count > 0
+    const breaks = await preview.spansBreak(pair.old)
     if (breaks && (count === 0 || !args.all)) {
       problems.push(spansBreak)
     } else if (count === 0) {
