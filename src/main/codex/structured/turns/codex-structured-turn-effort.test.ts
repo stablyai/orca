@@ -187,9 +187,11 @@ it.each<CarriedCase>([
     appliedTurnOptions: { model: from, ...(last ? { effort: last } : {}) }
   }
   const picked = last ?? opened
-  let chats: AgentSessionRecord[] = [{ model: MODEL }, { model: MODEL, effort: picked }].map(
-    (options) => ({ ...agentSessionRecordFixture(), options })
-  )
+  const unpicked: Record<string, string> = { model: MODEL }
+  let chats: AgentSessionRecord[] = [unpicked, { ...unpicked, effort: picked }].map((options) => ({
+    ...agentSessionRecordFixture(),
+    options
+  }))
   for (const effort of runs) {
     const executionOptions = { model: MODEL }
     const turnOptions = compileCodexMessageOptions(
