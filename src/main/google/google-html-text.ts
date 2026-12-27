@@ -93,11 +93,15 @@ function readTextRuns(html: string): TextRun[] {
   const unclosed = new Set<string>()
   // Whether text is shown since the last line break, cell edge or list marker.
   let midLine = false
+  // Whether an OWN_LINE break came last, so a line break or block end right after it adds no blank line.
+  let ownBreak = false
   let last = 0
   for (let match = markup.exec(html); match; match = markup.exec(html)) {
-    const between = html.slice(last, match.index)
+    const source = html.slice(last, match.index)
+    const between = ownBreak ? source.replace(/^[ \t\r]*\n/, '') : source
     text += between
     if (between) {
+      ownBreak &&= !/\S/.test(between)
       const shown = between.includes('&') ? decodeText(between) : between
       const lineStart = shown.lastIndexOf('\n') + 1
       midLine = (midLine && lineStart === 0) || /\S/.test(shown.slice(lineStart))
@@ -123,15 +127,21 @@ function readTextRuns(html: string): TextRun[] {
       }
       continue
     }
-    const breaksLine =
-      midLine && (OWN_LINE.test(tagName) || (!slash && tagName !== 'li' && BLOCK_END.test(tagName)))
+    const ownLine = midLine && OWN_LINE.test(tagName)
+    const breaksLine = ownLine || (midLine && !slash && tagName !== 'li' && BLOCK_END.test(tagName))
+    if (ownBreak && slash && BLOCK_END.test(tagName)) {
+      ownBreak = false
+      continue
+    }
     const tagText = breaksLine ? '\n' : tagToText(tagName, Boolean(slash))
     text += tagText
     if (tagText) {
       midLine = false
+      ownBreak = ownLine
     }
   }
-  runs.push({ text: text + html.slice(last), href })
+  const rest = html.slice(last)
+  runs.push({ text: text + (ownBreak ? rest.replace(/^[ \t\r]*\n/, '') : rest), href })
   return runs
 }
 
