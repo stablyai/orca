@@ -1,5 +1,6 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
@@ -21,6 +22,9 @@ export type LaunchedAgentWriteGuardRuntime = Pick<
     >
   >
 
+export type ReusedWorkerBriefWriteGuardRuntime = LaunchedAgentWriteGuardRuntime &
+  Partial<Pick<OrcaRuntimeService, 'inspectTerminalProcess'>>
+
 /** refuse: write only on agent proof. write-unless-shell: permit unknown. write-if-shell-provable: permit unknown only where a lone shell is provable. */
 export type UnprovableHostPolicy = 'refuse' | 'write-unless-shell' | 'write-if-shell-provable'
 
@@ -30,13 +34,14 @@ export type LaunchedAgentWriteGuard = {
 }
 
 /** Require fresh agent foreground before the first prompt write; ready signals can be shell prompts.
- * Reuse that proof for Enter until terminal output signals shell return, preserving paste timing. */
+ * Non-verified agents reuse that proof for Enter until terminal output signals shell return; verified-only agents re-prove each write. */
 export function createLaunchedAgentWriteGuard(
   runtime: LaunchedAgentWriteGuardRuntime,
   agent: TuiAgent,
   { unprovableHost = 'refuse' }: { unprovableHost?: UnprovableHostPolicy } = {}
 ): LaunchedAgentWriteGuard {
   let disposed = false
+  const requiresFreshProof = requiresVerifiedForegroundAgent(agent)
   let current: {
     ptyId: string
     identity: unknown
@@ -64,6 +69,7 @@ export function createLaunchedAgentWriteGuard(
         ? identity.incarnationId
         : undefined
     if (
+      !requiresFreshProof &&
       current?.ptyId === ptyId &&
       current.identity === identity &&
       current.incarnation === incarnation &&
@@ -108,12 +114,16 @@ export function createLaunchedAgentWriteGuard(
         throw new Error('request_aborted')
       }
       if (foreground === 'agent') {
+        if (requiresFreshProof && watch.shellMayHaveReturned) {
+          throw new Error('agent_not_in_foreground')
+        }
         watch.proven = true
         return
       }
       clearWatch()
       if (
         foreground === 'shell' ||
+        requiresFreshProof ||
         unprovableHost === 'refuse' ||
         runtime.launchedAgentHostProvesAgent?.(ptyId) !== false ||
         (unprovableHost === 'write-if-shell-provable' &&
@@ -131,15 +141,52 @@ export function createLaunchedAgentWriteGuard(
   return { beforeWrite, dispose }
 }
 
-/** Fresh worker launches and woken agents share prompt-write guards; an agent already running has no start to guard. */
+/** Fresh worker launches and woken agents share prompt-write guards; an agent already running has no start to guard, except verified-only agents that must stay proven. */
 export function createWorkerBriefWriteGuard(
   runtime: LaunchedAgentWriteGuardRuntime,
   agent: string | null | undefined,
   freshLaunch: boolean
 ): LaunchedAgentWriteGuard | null {
-  return freshLaunch && isTuiAgent(agent)
+  return isTuiAgent(agent) && (freshLaunch || requiresVerifiedForegroundAgent(agent))
     ? createLaunchedAgentWriteGuard(runtime, agent, { unprovableHost: 'write-unless-shell' })
     : null
+}
+
+/** A reused terminal's guard comes from the host's verified foreground identity, never the requested agent name. */
+export async function createReusedWorkerBriefWriteGuard(
+  runtime: ReusedWorkerBriefWriteGuardRuntime,
+  terminalHandle: string,
+  options: { requestedAgent?: string | null; expectedIncarnationId?: string } = {}
+): Promise<LaunchedAgentWriteGuard | null> {
+  const requestedAgent = isTuiAgent(options.requestedAgent) ? options.requestedAgent : null
+  const checked = await inspectReusedVerifiedForegroundAgent(
+    runtime,
+    terminalHandle,
+    options.expectedIncarnationId
+  )
+  if (requiresVerifiedForegroundAgent(requestedAgent) && checked !== requestedAgent) {
+    throw new Error('agent_not_in_foreground')
+  }
+  return checked ? createWorkerBriefWriteGuard(runtime, checked, false) : null
+}
+
+async function inspectReusedVerifiedForegroundAgent(
+  runtime: ReusedWorkerBriefWriteGuardRuntime,
+  terminalHandle: string,
+  expectedIncarnationId?: string
+): Promise<string | null> {
+  if (typeof runtime.inspectTerminalProcess !== 'function') {
+    return null
+  }
+  try {
+    const inspection = await runtime.inspectTerminalProcess(terminalHandle, {
+      ...(expectedIncarnationId ? { expectedIncarnationId } : {}),
+      scanChildProcesses: true
+    })
+    return inspection.verifiedForegroundAgent ?? null
+  } catch {
+    return null
+  }
 }
 
 type GuardedBriefWrite = {

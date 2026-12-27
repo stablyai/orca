@@ -10,8 +10,10 @@ import { waitForAgentReady } from './agent-ready-wait'
 import { sendAgentDraftPasteContentNow } from './agent-draft-paste-content'
 import { agentDeliversDraftViaNativePrefill } from './agent-native-draft-prefill'
 import type { RemotePtyOwner } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
+import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
 import { shellReplacedAgentInPty } from './agent-exited-shell-check'
 import { evaluateLaunchDraftBeforePaste } from './agent-launch-draft-hook'
+import { agentHoldsPty } from './agent-pty-ownership'
 import { remotePtyOwnerMachineForPtyId } from '@/runtime/hosted-terminals/identity/pty-owner-machine-platform'
 import {
   resolvePasteIngestHostPlatform,
@@ -145,10 +147,6 @@ export async function pasteDraftToAgentPtyWhenReady(args: {
     }
     onUnconfirmedDelivery?.()
   }
-  if (args.beforePaste && !(await args.beforePaste())) {
-    return false
-  }
-
   return await sendBracketedPasteToAgent({
     ptyId,
     owner: readiness.owner,
@@ -169,24 +167,40 @@ async function sendBracketedPasteToAgent(args: {
   inputKind: TerminalInputKind
   beforePaste?: () => boolean | Promise<boolean>
 }): Promise<boolean> {
-  const { ptyId, agent, inputKind, owner } = args
+  const { ptyId, agent, inputKind, owner, beforePaste } = args
   const write = (data: string) => sendRuntimePtyInputVerified(ptyId, data, inputKind, { owner })
   const submitRetryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
+  const agentOwnsPty = async (): Promise<boolean> =>
+    !agent || !requiresVerifiedForegroundAgent(agent) || (await agentHoldsPty(ptyId, agent, false))
   try {
     // Keep paste, Enter and retry under one PTY lock or another paste could submit a half-written prompt.
     return await runTerminalPtyInputTransaction(ptyId, async () => {
-      if ((await args.beforePaste?.()) === false || owner?.isCurrent() === false) {
+      if (owner?.isCurrent() === false || (await beforePaste?.()) === false) {
         return false
       }
-      const evaluated = await evaluateLaunchDraftBeforePaste(args)
+      const evaluated = await evaluateLaunchDraftBeforePaste({
+        ptyId,
+        content: args.content,
+        inputKind,
+        submit: args.submit,
+        beforePaste
+      })
       if (!evaluated.allowed) {
         return false
       }
+      const hookConfirmSubmit = evaluated.confirmSubmit
+      const confirmSubmit = hookConfirmSubmit
+        ? async (): Promise<boolean> =>
+            (await hookConfirmSubmit()) && (await beforePaste?.()) !== false
+        : undefined
       const pastedBytes = await sendAgentDraftPasteContentNow(
         ptyId,
         evaluated.text,
         inputKind,
-        owner ? write : undefined
+        owner ? write : undefined,
+        undefined,
+        // Why: Step's generic process name also belongs to Smallstep; prove ownership inside the lock right before writing.
+        async () => owner?.isCurrent() !== false && (await agentOwnsPty())
       )
       const pasted = pastedBytes !== null
       if (!pasted || !evaluated.submit) {
@@ -200,7 +214,11 @@ async function sendBracketedPasteToAgent(args: {
       )
       // Before the check below: an agent that exits during this wait must not leave Enter to its shell.
       const submitInput = await pendingSubmitInput
-      if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
+      if (confirmSubmit && !(await confirmSubmit())) {
+        return pasted
+      }
+      // Enter lands after the paste delay, so Step ownership must be fresh again before submitting.
+      if (!(await agentOwnsPty())) {
         return pasted
       }
       const submitted = await write(submitInput)
@@ -208,7 +226,10 @@ async function sendBracketedPasteToAgent(args: {
       if (submitRetryDelayMs !== undefined) {
         // Some composers render before accepting Enter; retry best-effort without downgrading the first submission verdict.
         await new Promise<void>((resolve) => window.setTimeout(resolve, submitRetryDelayMs))
-        if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
+        if (confirmSubmit && !(await confirmSubmit())) {
+          return submitted
+        }
+        if (!(await agentOwnsPty())) {
           return submitted
         }
         try {

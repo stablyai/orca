@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalForegroundObservation } from '../../../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import { runTerminalPtyInputTransaction } from '@/lib/terminal/input/terminal-pty-input-transaction'
 import { evaluateLaunchDraftBeforePaste } from './agent-launch-draft-hook'
 import { pasteDraftToAgentPtyWhenReady } from './agent-paste-draft'
 
@@ -155,5 +156,124 @@ describe('evaluateLaunchDraftBeforePaste hook-added Enter guard', () => {
     await expect(pending).resolves.toBe(true)
     const written = mocks.sendRuntimePtyInputVerified.mock.calls.map((call) => call[1])
     expect(written).toEqual(['\x1b[200~echo run-me\x1b[201~'])
+  })
+})
+
+describe('Step Code draft paste foreground verification', () => {
+  it('rejects scanned-ready Step paste for Smallstep or missing inspection, then accepts verified Step', async () => {
+    mocks.evaluateDraftHook.mockResolvedValue({
+      allowed: true,
+      text: 'echo run-me',
+      enter: false
+    })
+    mocks.inspectRuntimeTerminalProcess.mockResolvedValueOnce({
+      foregroundProcess: 'step',
+      verifiedForegroundAgent: null,
+      hasChildProcesses: true
+    })
+    await expect(
+      pasteDraftToAgentPtyWhenReady({
+        ptyId: 'pty-local-1',
+        content: 'do not paste into smallstep',
+        agent: 'step',
+        forcePaste: true
+      })
+    ).resolves.toBe(false)
+
+    mocks.inspectRuntimeTerminalProcess.mockRejectedValueOnce(new Error('inspection unavailable'))
+    await expect(
+      pasteDraftToAgentPtyWhenReady({
+        ptyId: 'pty-local-1',
+        content: 'do not paste without inspector',
+        agent: 'step',
+        forcePaste: true
+      })
+    ).resolves.toBe(false)
+    expect(mocks.sendRuntimePtyInputVerified).not.toHaveBeenCalled()
+
+    mocks.inspectRuntimeTerminalProcess.mockResolvedValueOnce({
+      foregroundProcess: 'step',
+      verifiedForegroundAgent: 'step',
+      hasChildProcesses: true
+    })
+    await expect(
+      pasteDraftToAgentPtyWhenReady({
+        ptyId: 'pty-local-1',
+        content: 'verified step draft',
+        agent: 'step',
+        forcePaste: true
+      })
+    ).resolves.toBe(true)
+    expect(mocks.sendRuntimePtyInputVerified.mock.calls.map((call) => call[1])).toEqual([
+      '\x1b[200~echo run-me\x1b[201~'
+    ])
+  })
+
+  it('withholds delayed Step Enter when Smallstep replaces Step after the draft paste', async () => {
+    vi.useFakeTimers()
+    mocks.inspectRuntimeTerminalProcess
+      .mockResolvedValueOnce({
+        foregroundProcess: 'step',
+        verifiedForegroundAgent: 'step',
+        hasChildProcesses: true
+      })
+      .mockResolvedValueOnce({
+        foregroundProcess: 'step',
+        verifiedForegroundAgent: null,
+        hasChildProcesses: true
+      })
+
+    const pending = pasteDraftToAgentPtyWhenReady({
+      ptyId: 'pty-local-1',
+      content: 'submit only into Step',
+      agent: 'step',
+      submit: true,
+      forcePaste: true
+    })
+
+    await vi.runAllTimersAsync()
+    await expect(pending).resolves.toBe(true)
+    expect(mocks.sendRuntimePtyInputVerified.mock.calls.map((call) => call[1])).toEqual([
+      '\x1b[200~echo run-me\x1b[201~'
+    ])
+  })
+
+  it('rechecks Step ownership after a deferred write acquires the PTY lock', async () => {
+    const ptyId = 'pty-deferred-1'
+    mocks.evaluateDraftHook.mockResolvedValue({
+      allowed: true,
+      text: 'echo run-me',
+      enter: false
+    })
+    let ownsStep = true
+    mocks.inspectRuntimeTerminalProcess.mockImplementation(async () => ({
+      foregroundProcess: 'step',
+      verifiedForegroundAgent: ownsStep ? 'step' : null,
+      hasChildProcesses: true
+    }))
+    let releaseBlocker!: () => void
+    const blocker = runTerminalPtyInputTransaction(
+      ptyId,
+      () =>
+        new Promise<void>((resolve) => {
+          releaseBlocker = resolve
+        })
+    )
+    const pending = pasteDraftToAgentPtyWhenReady({
+      ptyId,
+      content: 'do not paste into returned shell',
+      agent: 'step',
+      forcePaste: true
+    })
+    for (let i = 0; i < 10; i += 1) {
+      await Promise.resolve()
+    }
+    ownsStep = false
+    releaseBlocker()
+    await blocker
+
+    await expect(pending).resolves.toBe(false)
+    expect(mocks.inspectRuntimeTerminalProcess).toHaveBeenCalledTimes(1)
+    expect(mocks.sendRuntimePtyInputVerified).not.toHaveBeenCalled()
   })
 })

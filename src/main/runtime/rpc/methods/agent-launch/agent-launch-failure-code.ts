@@ -28,6 +28,7 @@ import { FolderWorkspaceCreateRefusedError } from '../../../../project-groups/fo
 import { WorktreeCreateSetupChoiceRefusedError } from '../../../workspaces/creation/worktree-create-setup-choice-refusal'
 import { WorktreeCreateAgentRefusedError } from '../../../workspaces/creation/worktree-create-agent-refusal'
 import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
+import { StepLaunchRefusalError } from '../../../../preflight/agent-launch-refusal'
 
 /** Long enough for every code this path raises, with room for one a later guard adds. */
 const LAUNCH_FAILURE_CODE_MAX_LENGTH = 128
@@ -86,6 +87,10 @@ export function launchFailureWithoutEffectsCode(
   }
   // Raised only before launch effects, including definitive existing-workspace refusals.
   if (error instanceof AgentLaunchSurfaceUnavailableError) {
+    return agentLaunchFailureCode(error)
+  }
+  // Step preflight always refuses before provider spawn; only an existing workspace proves no creation effects.
+  if (error instanceof StepLaunchRefusalError && targetKind === 'existing') {
     return agentLaunchFailureCode(error)
   }
   if (

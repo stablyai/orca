@@ -3,6 +3,11 @@ import {
   isTuiAgent,
   TUI_AGENT_CONFIG
 } from '../../agent-launch/catalog/tui-agent-config'
+import {
+  getAgentExecutableStaticIdentity,
+  isScriptWrapperRuntime
+} from '../../agent-launch/catalog/agent-executable-identity'
+import { isShellProcess } from './shell-process-detection'
 import { EXACT_NODE_ENTRYPOINT_IDENTITIES } from './agent-node-entrypoint-identities'
 import { NODE_PACKAGE_SCRIPT_ENTRYPOINTS } from './agent-node-package-entrypoints'
 import type { AgentType } from '../contracts/agent-status-types'
@@ -42,7 +47,6 @@ function normalizeProcessName(
   return withoutProcessExtension
 }
 
-const FOREGROUND_AGENT_WRAPPER_PROCESS_NAMES = new Set(['node', 'python', 'python3'])
 const PYTHON_SCRIPT_ENTRYPOINT_DIRECTORIES = ['/bin/', '/scripts/', '/site-packages/']
 
 const PROCESS_TO_AGENT = new Map<string, TerminalAgent>([
@@ -190,19 +194,34 @@ export function isExpectedAgentProcess(
   )
 }
 
-/** Agents whose process names (orca, acli, cn, vibe) also belong to ordinary tools. */
-export const GENERIC_PROCESS_NAME_AGENTS: ReadonlySet<TerminalAgent> = new Set([
-  'claude-agent-teams',
-  'rovo',
-  'continue',
-  'mistral-vibe'
-])
+/** Agents whose process names (orca, acli, cn, vibe, step) also belong to ordinary tools. */
+// prettier-ignore
+export const GENERIC_PROCESS_NAME_AGENTS: ReadonlySet<TerminalAgent> = new Set(['claude-agent-teams', 'rovo', 'continue', 'mistral-vibe', 'step'])
 
-/** Before writing to `agent`: its expectedProcess, or a name it is recognized by (dsh-TUI 0.19 runs as `dsh-tui`, not `dsh`); generic names such as Agent Teams' `orca` launcher prove nothing. */
+export type AgentForegroundMatchOptions = {
+  /** Host-verified identity bound to the current foreground process (PID, start time, executable/script). */
+  verifiedForegroundAgent?: TerminalAgent | null
+}
+
+/** Agents whose generic executable names require host-verified foreground process identity. */
+export function requiresVerifiedForegroundAgent(agent: TerminalAgent | null | undefined): boolean {
+  return Boolean(agent && isTuiAgent(agent) && getAgentExecutableStaticIdentity(agent) !== null)
+}
+
+/** Before writing to `agent`: its expectedProcess, or a name it is recognized by (dsh-TUI 0.19 runs as `dsh-tui`, not `dsh`); agents requiring executable verification (e.g. `step`) never pass on bare process name alone. */
 export function isAgentForegroundProcess(
   processName: string | null | undefined,
-  agent: TuiAgent
+  agent: TuiAgent,
+  options?: AgentForegroundMatchOptions
 ): boolean {
+  if (requiresVerifiedForegroundAgent(agent)) {
+    return (
+      typeof processName === 'string' &&
+      processName.trim().length > 0 &&
+      !isShellProcess(processName) &&
+      options?.verifiedForegroundAgent === agent
+    )
+  }
   return (
     isExpectedAgentProcess(processName, TUI_AGENT_CONFIG[agent].expectedProcess) ||
     (!GENERIC_PROCESS_NAME_AGENTS.has(agent) && recognizeAgentProcess(processName)?.agent === agent)
@@ -274,9 +293,7 @@ export function recognizeAgentProcessFromCommandLine(
 }
 export function isAgentForegroundWrapperProcess(processName: string | null | undefined): boolean {
   const normalized = normalizeProcessName(processName)
-  return (
-    FOREGROUND_AGENT_WRAPPER_PROCESS_NAMES.has(normalized) || PYTHON_PROCESS_RE.test(normalized)
-  )
+  return isScriptWrapperRuntime(normalized) || PYTHON_PROCESS_RE.test(normalized)
 }
 
 /** True when `processName` is the Node interpreter of an npm-installed agent (npm Codex's `node codex.js` wrapper). */

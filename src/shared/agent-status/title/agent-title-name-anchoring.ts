@@ -43,7 +43,8 @@ const EMITTED_DISPLAY_LABEL_AGENTS = [
   'minimax-code',
   'prime-agent',
   'command-code',
-  'copilot'
+  'copilot',
+  'step'
 ] as const satisfies readonly TerminalAgent[]
 
 const DISPLAY_LABELS = [

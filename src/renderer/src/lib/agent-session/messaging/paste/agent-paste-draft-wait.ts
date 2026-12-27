@@ -70,7 +70,7 @@ export function waitForAgentDraftInputReadyOnTab(args: {
       if (args.launchPty) {
         // Each pane's readiness attaches before its primary handler drains startup bytes.
         for (const ptyId of ptyIds) {
-          watchPty(ptyId)
+          void watchPty(ptyId)
         }
       } else if (ptyIds[0]) {
         deliverPty(ptyIds[0])
@@ -104,7 +104,7 @@ export async function waitForAgentOnPty(
         return false
       }
       const foreground = process.foregroundProcess?.toLowerCase() ?? ''
-      if (isAgentForegroundProcess(foreground, agent)) {
+      if (isAgentForegroundProcess(foreground, agent, process)) {
         return true
       }
     } catch {

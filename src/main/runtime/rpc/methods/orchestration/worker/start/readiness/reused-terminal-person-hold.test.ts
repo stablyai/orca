@@ -14,6 +14,7 @@ import { readReusedTerminalPersonHold } from './reused-terminal-person-hold'
 import type { AgentStatusIpcPayload } from '../../../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
+import { deliverWorkerDispatchPreamble } from './deliver-worker-dispatch-preamble'
 import { createWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
 import { settleRestartCutStart } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { observeUnconfirmedWorkerStart } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-worker-start'
@@ -216,6 +217,9 @@ async function followUp(
   }
   return {
     runtime,
+    db,
+    run,
+    task,
     reusedProcess,
     paint,
     postHook,
@@ -227,6 +231,7 @@ async function followUp(
     write,
     fail,
     dispatchId: dispatch.id,
+    dispatchDepth: dispatch.depth,
     earlierId,
     custody: (id: string) => db.workerTerminals.getWorkerTerminalResourceByOwner(id),
     state: () => db.workerDispatches.getWorkerDispatch(dispatch.id)?.state,
@@ -249,6 +254,31 @@ async function followUp(
 
 function briefsTyped({ write }: Pick<Awaited<ReturnType<typeof followUp>>, 'write'>): number {
   return write.mock.calls.filter(([, data]) => String(data).includes('next work')).length
+}
+
+function deliverReusedPreamble(
+  worker: Awaited<ReturnType<typeof followUp>>,
+  agent: string
+): Promise<unknown> {
+  return deliverWorkerDispatchPreamble({
+    runtime: worker.runtime,
+    db: worker.db,
+    structuredSession: null,
+    terminalHandle: TERMINAL_HANDLE,
+    dispatchId: worker.dispatchId,
+    dispatchDepth: worker.dispatchDepth,
+    runId: worker.run.id,
+    taskId: worker.task.id,
+    taskSpec: worker.task.spec,
+    coordinatorHandle: 'term_coordinator',
+    devMode: false,
+    requestId: worker.dispatchId,
+    agent,
+    launchedAgent: null,
+    reusedProcess: worker.reusedProcess,
+    bindReusedTerminal: () => {},
+    wokenAgent: null
+  })
 }
 
 it('holds a follow-up behind an open question past the deadline, says so once, then hands it over once', async () => {
@@ -579,4 +609,41 @@ it('fails a follow-up a restart cuts before its brief is typed, and says so once
   expect(worker.write).not.toHaveBeenCalled()
   expect(worker.state()).toBe('failed')
   expect(worker.mail()).toHaveLength(1)
+})
+
+it('guards a reused Step terminal from its host-verified foreground before writing the brief', async () => {
+  const worker = await followUp(WORKING)
+  const inspect = vi.spyOn(worker.runtime, 'inspectTerminalProcess').mockResolvedValue({
+    foregroundProcess: 'step',
+    verifiedForegroundAgent: 'step',
+    hasChildProcesses: true
+  })
+  const foreground = vi
+    .spyOn(worker.runtime, 'readLaunchedAgentForeground')
+    .mockResolvedValue('agent')
+  const send = vi
+    .spyOn(worker.runtime.parts.input, 'sendTerminalAgentPrompt')
+    .mockImplementation(async (_handle, _prompt, options) => {
+      await options.beforeWrite?.(PTY_ID)
+      return { handle: TERMINAL_HANDLE, accepted: true, bytesWritten: 0 }
+    })
+  await deliverReusedPreamble(worker, 'step')
+  expect(inspect).toHaveBeenCalledWith(TERMINAL_HANDLE, {
+    expectedIncarnationId: worker.reusedProcess?.processIncarnation,
+    scanChildProcesses: true
+  })
+  expect(foreground).toHaveBeenCalledWith(PTY_ID, 'step')
+  expect(send).toHaveBeenCalledOnce()
+})
+
+it('refuses a reused Step brief when the host cannot verify its foreground agent', async () => {
+  const worker = await followUp(WORKING)
+  vi.spyOn(worker.runtime, 'inspectTerminalProcess').mockResolvedValue({
+    foregroundProcess: 'step',
+    verifiedForegroundAgent: null,
+    hasChildProcesses: true
+  })
+  const send = vi.spyOn(worker.runtime.parts.input, 'sendTerminalAgentPrompt')
+  await expect(deliverReusedPreamble(worker, 'step')).rejects.toThrow('agent_not_in_foreground')
+  expect(send).not.toHaveBeenCalled()
 })
