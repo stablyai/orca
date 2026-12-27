@@ -14,11 +14,49 @@ import {
   setTerminalFontSizeOverride
 } from './terminal-font-size-overrides'
 
+const MIN_FONT_SIZE = 8
+const MAX_FONT_SIZE = 32
+const FONT_SIZE_STEP = 1
+
+type FontSizeSettingsRef = React.RefObject<{ terminalFontSize?: number } | null>
+
 type FontZoomDeps = {
   isActive: boolean
   containerRef: React.RefObject<HTMLElement | null>
   managerRef: React.RefObject<PaneManager | null>
-  settingsRef: React.RefObject<{ terminalFontSize?: number } | null>
+  settingsRef: FontSizeSettingsRef
+}
+
+function getGlobalFontSize(settingsRef: FontSizeSettingsRef): number {
+  return settingsRef.current?.terminalFontSize ?? 14
+}
+
+function getPaneFontSize(pane: ManagedPane, settingsRef: FontSizeSettingsRef): number {
+  return getTerminalFontSizeOverride(pane.leafId) ?? getGlobalFontSize(settingsRef)
+}
+
+function applyPaneFontSize(
+  pane: ManagedPane,
+  fontSize: number,
+  settingsRef: FontSizeSettingsRef
+): void {
+  pane.terminal.options.fontSize = fontSize
+  // Fold zoom into parked metrics before safeFit flushes them, or the captured font size overwrites it.
+  overridePendingPaneMetricOptions(pane, { fontSize })
+  safeFit(pane)
+  dispatchZoomLevelChanged(
+    'terminal',
+    Math.round((fontSize / getGlobalFontSize(settingsRef)) * 100)
+  )
+}
+
+function zoomPaneToFontSize(
+  pane: ManagedPane,
+  fontSize: number,
+  settingsRef: FontSizeSettingsRef
+): void {
+  setTerminalFontSizeOverride(pane.leafId, fontSize)
+  applyPaneFontSize(pane, fontSize, settingsRef)
 }
 
 export function useTerminalFontZoom({
@@ -27,66 +65,48 @@ export function useTerminalFontZoom({
   managerRef,
   settingsRef
 }: FontZoomDeps): void {
+  // Not gated on isActive: the pane under the pointer may be in a split group without focus.
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container || getShortcutPlatform() !== 'darwin') {
+      return
+    }
+    return installTerminalWheelZoom(container, {
+      getPanes: () => managerRef.current?.getPanes() ?? [],
+      getFontSize: (pane) => getPaneFontSize(pane, settingsRef),
+      setFontSize: (pane, size) => zoomPaneToFontSize(pane, size, settingsRef),
+      minFontSize: MIN_FONT_SIZE,
+      maxFontSize: MAX_FONT_SIZE
+    })
+  }, [containerRef, managerRef, settingsRef])
+
   useEffect(() => {
     if (!isActive) {
       return
     }
-    const MIN_FONT_SIZE = 8
-    const MAX_FONT_SIZE = 32
-    const FONT_SIZE_STEP = 1
-
-    const getGlobalSize = (): number => settingsRef.current?.terminalFontSize ?? 14
-    const getFontSize = (pane: ManagedPane): number =>
-      getTerminalFontSizeOverride(pane.leafId) ?? getGlobalSize()
-    const applyFontSize = (pane: ManagedPane, fontSize: number): void => {
-      pane.terminal.options.fontSize = fontSize
-      // Fold zoom into parked metrics before safeFit flushes them, or the captured font size overwrites it.
-      overridePendingPaneMetricOptions(pane, { fontSize })
-      safeFit(pane)
-      dispatchZoomLevelChanged('terminal', Math.round((fontSize / getGlobalSize()) * 100))
-    }
-    const clampFontSize = (size: number): number =>
-      Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, size))
-    const setFontSize = (pane: ManagedPane, size: number): void => {
-      setTerminalFontSizeOverride(pane.leafId, size)
-      applyFontSize(pane, size)
-    }
-
-    const uninstallWheelZoom =
-      containerRef.current && getShortcutPlatform() === 'darwin'
-        ? installTerminalWheelZoom(containerRef.current, {
-            getPanes: () => managerRef.current?.getPanes() ?? [],
-            getFontSize,
-            setFontSize,
-            clampFontSize
-          })
-        : undefined
-
-    const unsubscribe = subscribeTerminalZoom((direction) => {
+    return subscribeTerminalZoom((direction) => {
       const container = containerRef.current
       if (!container || !getPaneOwnedActiveHelperTextarea(container, document.activeElement)) {
         return
       }
-      const manager = managerRef.current
-      if (!manager) {
-        return
-      }
-      const pane = manager.getActivePane()
+      const pane = managerRef.current?.getActivePane()
       if (!pane) {
         return
       }
 
       if (direction === 'reset') {
         clearTerminalFontSizeOverride(pane.leafId)
-        applyFontSize(pane, getGlobalSize())
+        applyPaneFontSize(pane, getGlobalFontSize(settingsRef), settingsRef)
         return
       }
-      const step = direction === 'in' ? FONT_SIZE_STEP : -FONT_SIZE_STEP
-      setFontSize(pane, clampFontSize(getFontSize(pane) + step))
+      const currentSize = getPaneFontSize(pane, settingsRef)
+      zoomPaneToFontSize(
+        pane,
+        direction === 'in'
+          ? Math.min(MAX_FONT_SIZE, currentSize + FONT_SIZE_STEP)
+          : Math.max(MIN_FONT_SIZE, currentSize - FONT_SIZE_STEP),
+        settingsRef
+      )
     })
-    return () => {
-      uninstallWheelZoom?.()
-      unsubscribe()
-    }
   }, [containerRef, isActive, managerRef, settingsRef])
 }

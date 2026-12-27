@@ -9,7 +9,16 @@ type TerminalWheelZoomHost = {
   getPanes: () => ManagedPane[]
   getFontSize: (pane: ManagedPane) => number
   setFontSize: (pane: ManagedPane, size: number) => void
-  clampFontSize: (size: number) => number
+  minFontSize: number
+  maxFontSize: number
+}
+
+type ZoomGesture = {
+  leafId: string
+  startSize: number
+  /** The size the gesture asks for; the font follows in whole pixels from where it started. */
+  requestedSize: number
+  appliedSize: number
 }
 
 /** Trackpad pinch and Cmd+scroll zoom the pane under the pointer. macOS only: elsewhere Ctrl+wheel already reaches the zoom command. */
@@ -17,10 +26,7 @@ export function installTerminalWheelZoom(
   container: HTMLElement,
   host: TerminalWheelZoomHost
 ): () => void {
-  let zoomingLeafId: string | null = null
-  let startSize = 0
-  // The size the gesture asks for; the font follows in whole pixels from where it started.
-  let requestedSize = 0
+  let gesture: ZoomGesture | null = null
   let lastWheelAt = -Infinity
 
   const onWheel = (event: WheelEvent): void => {
@@ -28,7 +34,11 @@ export function installTerminalWheelZoom(
     lastWheelAt = event.timeStamp
     // Pinch arrives as Ctrl+wheel.
     if (!event.ctrlKey && !event.metaKey) {
-      zoomingLeafId = null
+      gesture = null
+      return
+    }
+    // Cmd pressed while a scroll still coasts is the start of a shortcut, not a zoom.
+    if (continues && !gesture && !event.ctrlKey) {
       return
     }
     const target = event.target
@@ -39,22 +49,32 @@ export function installTerminalWheelZoom(
     if (!pane) {
       return
     }
-    if (!continues || zoomingLeafId !== pane.leafId) {
-      // Cmd pressed while a scroll still coasts is the start of a shortcut, not a zoom.
-      if (continues && !event.ctrlKey) {
-        return
-      }
-      zoomingLeafId = pane.leafId
-      startSize = host.getFontSize(pane)
-      requestedSize = startSize
-    }
     event.preventDefault()
     event.stopPropagation()
+    const currentSize = host.getFontSize(pane)
+    // Start over in another pane, or when the keyboard changed the size meanwhile.
+    if (!continues || gesture?.leafId !== pane.leafId || gesture.appliedSize !== currentSize) {
+      gesture = {
+        leafId: pane.leafId,
+        startSize: currentSize,
+        requestedSize: currentSize,
+        appliedSize: currentSize
+      }
+    }
+    const { startSize } = gesture
     const deltaY = event.ctrlKey ? event.deltaY : event.deltaY / CMD_SCROLL_DAMPING
-    // Clamped as it grows, so reversing at a limit responds at once.
-    requestedSize = host.clampFontSize(requestedSize * getPinchZoomFactor(deltaY, event.deltaMode))
-    const size = host.clampFontSize(startSize + Math.round(requestedSize - startSize))
-    if (size !== host.getFontSize(pane)) {
+    // A configured size may lie outside the limits; zoom from there instead of snapping. Clamping as it
+    // grows makes reversing at a limit respond at once.
+    gesture.requestedSize = Math.max(
+      Math.min(host.minFontSize, startSize),
+      Math.min(
+        Math.max(host.maxFontSize, startSize),
+        gesture.requestedSize * getPinchZoomFactor(deltaY, event.deltaMode)
+      )
+    )
+    const size = startSize + Math.round(gesture.requestedSize - startSize)
+    if (size !== currentSize) {
+      gesture.appliedSize = size
       host.setFontSize(pane, size)
     }
   }
