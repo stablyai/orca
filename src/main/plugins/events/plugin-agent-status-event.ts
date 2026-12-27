@@ -1,4 +1,4 @@
-import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/server-types'
+import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/rows/status-row-types'
 import type { PluginAgentStatusChangedPayload } from '../../../shared/plugins/events/plugin-events'
 import type { WorktreeMetaIdentitySource } from '../../persistence/worktree-meta-host-identity'
 import { pluginAgentWorkspaceListId } from './plugin-event-workspace-id'

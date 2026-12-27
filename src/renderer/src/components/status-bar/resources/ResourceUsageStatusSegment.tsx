@@ -107,6 +107,7 @@ export const ResourceUsageStatusSegment = React.memo(
             onReset={() => setDialogsResetKey((key) => key + 1)}
           >
             <Panel.WithFallback
+              recoveryEnabled={open}
               fallback={
                 <div className="flex flex-1 flex-col">
                   <div className="flex items-center gap-1.5 border-b border-border/60 px-2.5 py-2">
@@ -133,6 +134,8 @@ export const ResourceUsageStatusSegment = React.memo(
             fallback={() => null}
           >
             <Dialogs.WithFallback
+              // Only an open panel can raise a confirmation, so a dismissed one must not reload the window.
+              recoveryEnabled={open}
               fallback={null}
               controller={controller}
               endAllConfirmation={endAllConfirmation}

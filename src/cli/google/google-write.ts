@@ -5,7 +5,8 @@ import type {
   CalendarWriteView,
   GmailDraftView,
   GmailModifyView,
-  GmailSendView
+  GmailSendView,
+  GmailTrashDraftView
 } from '../../shared/google/google-write-types'
 import { GMAIL_DRAFT_ATTACH_MAX_BYTES } from '../../shared/google/gmail-draft-request-budget'
 import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../shared/remote-runtime/paired-request-budget'
@@ -28,7 +29,8 @@ import {
   formatCalendarWrite,
   formatGmailDraft,
   formatGmailModify,
-  formatGmailSend
+  formatGmailSend,
+  formatGmailTrashDraft
 } from './google-write-format'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { calendarTarget, callGoogle, googleCallParams } from './google-call'
@@ -164,6 +166,13 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(result, json, formatGmailSend)
   },
+  'gmail trash-draft': async ({ flags, client, json }) => {
+    const result = await callGoogle<GmailTrashDraftView>(client, 'google.gmail.trashDraft', {
+      ...googleCallParams(flags),
+      ref: getRequiredStringFlag(flags, 'ref')
+    })
+    printResult(result, json, formatGmailTrashDraft)
+  },
   'gmail archive': (context) => modify(context, { add: [], remove: ['inbox'] }, 'archived'),
   'gmail mark-read': (context) => modify(context, { add: [], remove: ['unread'] }, 'marked read'),
   'gmail label': async (context) =>
@@ -216,6 +225,6 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       duration: getRequiredStringFlag(flags, 'duration'),
       ...optional(flags, ['hours', 'from', 'to'])
     })
-    printResult(result, json, formatCalendarSuggest)
+    printResult(result, json, (view) => formatCalendarSuggest(view, followUpServerFlag(flags)))
   }
 }

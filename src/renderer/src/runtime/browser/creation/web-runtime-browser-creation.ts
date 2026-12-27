@@ -44,7 +44,7 @@ import {
   finishCreatedBrowserNavigation,
   navigateCreatedWebRuntimeBrowserTab
 } from './web-runtime-browser-created-tab-goto'
-import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
+import * as pendingInitialOpen from '@/lib/browser/navigation/remote-browser-initial-open'
 
 export async function createWebRuntimeSessionBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs
@@ -86,7 +86,8 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         placement = await window.api.runtimeEnvironments.prepareBrowserClientHostPlacement({
           selector: environmentId,
           expectedPairingRevision: context.intentOwner.pairingRevision,
-          preference: placementPreference
+          preference: placementPreference,
+          openingTab: true
         })
       } catch (error) {
         console.warn(

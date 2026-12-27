@@ -5,11 +5,11 @@ import {
   isBotItemSnoozed,
   isOpenBotItemStatus,
   type BotItem
-} from '../../../../src/shared/bots/bot-items'
+} from '../../../../src/shared/bots/items/bot-items'
 import {
   botItemSnoozePresetName,
   botItemSnoozePresets
-} from '../../../../src/shared/bots/bot-item-snooze'
+} from '../../../../src/shared/bots/items/bot-item-snooze'
 import { ActionSheetModal, type ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { PickerListDrawer } from '../../components/sheets/PickerListDrawer'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'

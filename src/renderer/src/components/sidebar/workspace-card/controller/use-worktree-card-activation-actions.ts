@@ -4,6 +4,7 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import '@/diagnostics/crash-reporting/crash-diagnostics'
 import { recordRendererCrashBreadcrumb } from '../../../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
+import { hasTextSelectionInside } from '@/lib/dom/text-selection-containment'
 import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from './worktree-card-dom-events'
 import {
@@ -58,18 +59,9 @@ export function useWorktreeCardActivationActions({
       if (!isEventTargetInsideCurrentTarget(event.currentTarget, event.target)) {
         return
       }
-      const selection = window.getSelection()
       // Why: only suppress the click for a selection inside this card; a foreign selection must not block worktree switching.
-      if (selection && selection.toString().length > 0) {
-        const card = event.currentTarget
-        const anchor = selection.anchorNode
-        const focus = selection.focusNode
-        const selectionInsideCard =
-          (anchor instanceof Node && card.contains(anchor)) ||
-          (focus instanceof Node && card.contains(focus))
-        if (selectionInsideCard) {
-          return
-        }
+      if (hasTextSelectionInside(event.currentTarget)) {
+        return
       }
       const selectionOnly = affiliateListMode
         ? false

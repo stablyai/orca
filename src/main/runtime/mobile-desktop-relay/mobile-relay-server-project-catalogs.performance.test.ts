@@ -46,8 +46,12 @@ function makeHarness(serverIds: readonly string[] = ['remote-1', 'remote-2']) {
       peekStore: () => store,
       isAuthoritativeWindowLive: (windowId: number | null) =>
         liveWindowId !== null && (windowId === null || windowId === liveWindowId),
-      notifyReposChangedForRemoteClients: () => {
-        reposChangedCalls += 1
+      parts: {
+        events: {
+          notifyReposChangedForRemoteClients: () => {
+            reposChangedCalls += 1
+          }
+        }
       }
     },
     mobileRelayHosts: relayCatalog

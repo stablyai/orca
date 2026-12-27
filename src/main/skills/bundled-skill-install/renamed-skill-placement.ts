@@ -104,7 +104,8 @@ export async function planFormerSkillPlacements(
                     filesystem,
                     input.destination,
                     { name, releasedDigests: source.releasedDigests },
-                    observed
+                    observed,
+                    path
                   ))
                 ? 'other-build'
                 : 'edited')

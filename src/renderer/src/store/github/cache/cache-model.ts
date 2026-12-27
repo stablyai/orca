@@ -26,12 +26,14 @@ export type CacheEntry<T> = {
   sources?: WorkItemsCacheSources
   error?: WorkItemsCacheError
   issueSourceFellBack?: true
+  partialWorkItems?: true
 }
 
 export type FetchOptions = {
   force?: boolean
   noCache?: boolean
   requireComplete?: boolean
+  onPartial?: () => void
   allowStaleFallback?: boolean
   sourceContext?: TaskSourceContext | null
   /** A Tasks Refresh/Retry or a single-repo open: a user act that may start a stopped WSL distro. */

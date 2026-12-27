@@ -11,14 +11,12 @@ export type DevcontainerSetup = {
   before: string
   commands: string[]
   directory: 'ORCA_ROOT_PATH' | 'ORCA_WORKTREE_PATH'
-  after: string
 }
 
 // Only the imported local part has step boundaries. Shared and companion hooks keep their own text.
 export function devcontainerSetup(
   repo: WorkspaceHookOwner,
-  script: string,
-  anchor = script
+  script: string
 ): DevcontainerSetup | undefined {
   const settings = repo.hookSettings
   const commands = settings?.scripts.devcontainerCommands
@@ -28,8 +26,7 @@ export function devcontainerSetup(
     !Array.isArray(commands) ||
     commands.length === 0 ||
     !commands.every((command) => typeof command === 'string' && command.trim()) ||
-    commands.join('\n') !== local ||
-    !script.startsWith(anchor)
+    commands.join('\n') !== local
   ) {
     return
   }
@@ -38,26 +35,20 @@ export function devcontainerSetup(
   })
   if (
     policy === 'shared-only' ||
-    (anchor !== local && (policy !== 'run-both' || !anchor.endsWith(`\n${local}`)))
+    (script !== local && (policy !== 'run-both' || !script.endsWith(`\n${local}`)))
   ) {
     return
   }
-  const before = anchor.slice(0, -local.length)
-  const after = script.slice(anchor.length)
-  if (commands.length === 1 && !before && !after) {
+  const before = script.slice(0, -local.length)
+  if (commands.length === 1 && !before) {
     return
   }
   // Group hooks run in the parent, while ORCA_WORKTREE_PATH identifies the child workspace.
   const directory = isProjectGroupHookTrustKey(repo.id) ? 'ORCA_ROOT_PATH' : 'ORCA_WORKTREE_PATH'
-  return { before, commands, after, directory }
+  return { before, commands, directory }
 }
 
-export function posixDevcontainerSetup({
-  before,
-  commands,
-  after,
-  directory
-}: DevcontainerSetup): string {
+export function posixDevcontainerSetup({ before, commands, directory }: DevcontainerSetup): string {
   // A subshell parses the entire command before shopt can enable syntax on later lines.
   const blocks = commands.map((run) =>
     posixSetupStep(
@@ -65,14 +56,14 @@ export function posixDevcontainerSetup({
       true
     )
   )
-  return before + blocks.join('\n') + after
+  return before + blocks.join('\n')
 }
 
 // cmd's parentheses share the directory and environment. A subroutine also contains exit /b.
 export function windowsDevcontainerSetup(
-  { before, commands, after, directory }: DevcontainerSetup,
-  body: (script: string) => string,
-  check: string
+  { before, commands, directory }: DevcontainerSetup,
+  body: (script: string) => string = (script) => script,
+  check = ''
 ): string {
   const lines = [body(before)]
   for (const command of commands) {
@@ -91,6 +82,5 @@ export function windowsDevcontainerSetup(
       `${label}_done`
     )
   }
-  lines.push(body(after))
   return lines.join('\r\n')
 }

@@ -6,13 +6,18 @@ import { multiGetAsyncStorage } from '../storage/async-storage-batch'
 import { seedHostInstallations } from '../host-descriptors/direct-pairing-installations'
 import { joinHostCatalogCredentials } from './host-catalog-credential-join'
 import type { HostListSnapshot } from './host-list-load-sharing'
-import { parseStoredHostProfiles, STORED_HOST_PROFILES_STORAGE_KEY } from './host-metadata-store'
+import {
+  parseStoredHostProfiles,
+  STORED_HOST_PROFILES_STORAGE_KEY,
+  withoutOtherSignIns
+} from './host-metadata-store'
 import {
   MOBILE_RELAY_HOST_OVERLAY_STORAGE_KEY,
   parseMobileRelayHostOverlays,
   partitionMobileRelayHostRoutingState,
   waitForMobileRelayOverlayMutations
 } from './mobile-relay-host-overlay-store'
+import { seedUserDisconnectedHosts } from './host-user-disconnect'
 
 const orphanedRelayCleanupsInFlight = new Set<string>()
 
@@ -66,6 +71,7 @@ export async function loadHostListSnapshotData(args: {
   if (!storedHosts) {
     return { catalog: [], profiles: [] }
   }
+  seedUserDisconnectedHosts(storedHosts)
   const overlayState = partitionMobileRelayHostRoutingState(
     overlays,
     new Set(storedHosts.map(({ id }) => id))
@@ -78,15 +84,17 @@ export async function loadHostListSnapshotData(args: {
       removeOrphanOverlayIfUnpaired: args.removeOrphanOverlayIfUnpaired
     })
   }
-  if (storedHosts.length === 0) {
+  // Before anything is read or kept of them. The orphan check above still needs every stored one.
+  const hosts = await withoutOtherSignIns(storedHosts)
+  if (hosts.length === 0) {
     return { catalog: [], profiles: [] }
   }
   // Overlap device-key cache warm-up with token reads instead of running a second sequential keychain wave.
   const deviceKeyWarmups = new Map(
-    storedHosts.map(({ id }) => [id, readHostDeviceKey(id).catch(() => null)])
+    hosts.map(({ id }) => [id, readHostDeviceKey(id).catch(() => null)])
   )
   const joined = await joinHostCatalogCredentials({
-    storedHosts,
+    storedHosts: hosts,
     relays: overlayState.relays,
     tokenCache: args.tokenCache,
     readToken: readHostDeviceToken,
@@ -103,5 +111,7 @@ export async function loadHostListSnapshotData(args: {
   if (readRevision === args.getRevision()) {
     seedHostInstallations(joined.profiles)
   }
-  return joined
+  // Again, as the sign-in can end during those reads.
+  const catalog = await withoutOtherSignIns(joined.catalog)
+  return { catalog, profiles: catalog.flatMap(({ profile }) => profile ?? []) }
 }

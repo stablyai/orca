@@ -16,6 +16,7 @@ import {
 } from './antigravity-question-requests'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import { antigravityChildToolAgentId, antigravityChildUpdate } from './antigravity-child-sessions'
+import { antigravityContextWindow } from './antigravity-context-window'
 import { ANTIGRAVITY_AGENT_TASK_KILL } from './antigravity-task-kill'
 import {
   ANTIGRAVITY_LOST_MODELS_MESSAGE,
@@ -332,8 +333,11 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   gluesTextBlocks: true,
   // agy acp yields an active prompt on a concurrent session/prompt without cancelling background work.
   promptSteers: true,
+  // Custom agents can omit /compact and pass it to the model as ordinary text.
+  compactCommandIsOptional: true,
   // agy's compaction usage_update carries the summarization call's pre-compaction total.
   compactionUsageIsStale: true,
+  workingContextWindow: antigravityContextWindow,
   structuredPlanTasks: true,
   familyEfforts: antigravityFamilyEfforts,
   modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES,

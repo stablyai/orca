@@ -22,7 +22,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     return
   }
   if (entry === 'tasks' || entry.kind === 'task-detail') {
-    // Back/Forward is the user's entry into Tasks (E9).
+    // Back/Forward is the user's entry into Tasks, so its first list pass may start a stopped WSL distro.
     const state = useAppStore.getState()
     state.recordTaskOpenAct(entry === 'tasks' ? state.taskPageData.taskSource : entry.source)
   }

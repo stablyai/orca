@@ -177,10 +177,19 @@ async function readStore(storeFile: string): Promise<StoreSnapshot> {
   return { status: 'ok', records }
 }
 
-/** Missing/unreadable storage returns no trusted records. Writers must use readStore so withheld evidence never becomes an empty replacement. */
-export async function loadTrustedHostKeys(file?: string): Promise<TrustedHostKeyRecord[]> {
+export type TrustedHostKeyEvidence = {
+  records: TrustedHostKeyRecord[]
+  /** Existing records could not be seen; unlike an absent store, this may hide a changed key. */
+  unreadable: boolean
+}
+
+/** Writers must use readStore so withheld evidence never becomes an empty replacement. */
+export async function loadTrustedHostKeys(file?: string): Promise<TrustedHostKeyEvidence> {
   const snapshot = await readStore(requireStoreFile(file))
-  return snapshot.status === 'ok' ? snapshot.records : []
+  return {
+    records: snapshot.status === 'ok' ? snapshot.records : [],
+    unreadable: snapshot.status === 'withheld'
+  }
 }
 
 /** Match exact host/port/type without bare-host fallback. Reuse this pure matcher for synchronous preloaded verification so type-switch detection cannot drift. */
@@ -229,7 +238,7 @@ export async function isTrusted(
   query: KnownHostsQuery,
   file?: string
 ): Promise<HostKeyStoreOutcome> {
-  return matchTrustedHostKeys(await loadTrustedHostKeys(file), query)
+  return matchTrustedHostKeys((await loadTrustedHostKeys(file)).records, query)
 }
 
 /** Derive base64/fingerprint from the accepted blob and replace only its exact host/port/type record. */

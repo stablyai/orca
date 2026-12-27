@@ -26,7 +26,7 @@ import {
   agentSessionReplacedRuntimes,
   type AgentSessionReplacedRuntime
 } from '../ownership/agent-session-replaced-runtime'
-import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
+import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/writing/journal-writer-store-row-changes'
 import type { AgentSessionStoreMutation } from './agent-session-store-mutation'
 import type {
   AgentSessionRecordCommand,

@@ -4,6 +4,8 @@
 // changed since, so it says nothing once the host is back.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { createListenerSet } from '../../../shared/collections/listener-set'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** One bots.list read: its place in send order, and the host's coming-back it was sent in. */
 export type BotHostLinkReadTicket = { sent: number; generation: number }
@@ -11,17 +13,8 @@ export type BotHostLinkReadTicket = { sent: number; generation: number }
 let lastSent = 0
 const reads = new Map<ExecutionHostId, { sent: number; ok: boolean }>()
 const generations = new Map<ExecutionHostId, number>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 const cameBackListeners = new Set<(hostId: ExecutionHostId) => void>()
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-function notify(): void {
-  listeners.forEach((listener) => listener())
-}
 
 /** How many times the host has come back; a read sent before the latest says nothing of it now. */
 export function botHostGeneration(hostId: ExecutionHostId): number {
@@ -57,7 +50,7 @@ export function noteBotHostLinkRead(
     return
   }
   reads.set(hostId, { sent: ticket.sent, ok })
-  notify()
+  listeners.notify()
 }
 
 /**
@@ -78,13 +71,20 @@ export function noteBotHostCameBack(hostId: ExecutionHostId, advanced = false): 
   if (!advanced) {
     advanceBotHostGeneration(hostId)
   }
-  notify()
+  listeners.notify()
   cameBackListeners.forEach((listener) => listener(hostId))
 }
 
 export function onBotHostCameBack(listener: (hostId: ExecutionHostId) => void): () => void {
   cameBackListeners.add(listener)
   return () => cameBackListeners.delete(listener)
+}
+
+export function useBotHostLinkReadFailed(hostId: ExecutionHostId | null): boolean {
+  return useSyncExternalStore(
+    hostId === null ? subscribeToNothing : listeners.subscribe,
+    () => hostId !== null && reads.get(hostId)?.ok === false
+  )
 }
 
 /** Whether the host's last read was sent after `mark` (botHostLinkReadMark) and landed. */
@@ -112,7 +112,7 @@ export function useBotHostLinkReadSinceOpen(
     setOpened(current)
   }
   const read = (): boolean => botHostLinkReadSince(hostId, current.mark)
-  const fresh = useSyncExternalStore(subscribe, read, read)
+  const fresh = useSyncExternalStore(listeners.subscribe, read, read)
   useEffect(() => {
     void refresh(hostId)
   }, [hostId, refresh, since])

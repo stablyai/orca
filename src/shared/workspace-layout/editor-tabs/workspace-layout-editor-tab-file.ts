@@ -117,7 +117,7 @@ function tabEntityIds(tabs: readonly { entityId: string }[]): ReadonlySet<string
   return ids
 }
 
-/** The record an editor tab shows; in a layout-owner build a bare path skips owned-id tabs' records. */
+/** The record an editor tab shows; a bare path skips owned-id tabs' records. */
 export function editorTabFile<F extends FileOwner>(
   workspace: EditorWorkspace<F>,
   entityId: string
