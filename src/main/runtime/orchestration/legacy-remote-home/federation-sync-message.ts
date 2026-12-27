@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   MESSAGE_TYPES,
   type MessagePriority,
@@ -8,6 +9,10 @@ import {
 } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
 import { parseFederatedWorkerReportPayload } from './federation-worker-report-payload'
+import {
+  encodeTurnFailureResult,
+  PROVIDER_TURN_FAILURE_KINDS
+} from '../db/dispatch-context/dispatch-worker-result'
 
 export type RelayedMessage = {
   from: string
@@ -16,6 +21,8 @@ export type RelayedMessage = {
   type: MessageType
   priority: MessagePriority
   threadId: string | null
+  /** The message a reply answers; an older worker's Orca omits it. */
+  replyTo?: string
   payload: string | null
 }
 
@@ -49,6 +56,7 @@ export function parseRelayedMessage(payload: string): RelayedMessage {
     priority:
       message.priority === 'high' || message.priority === 'urgent' ? message.priority : 'normal',
     threadId: typeof message.threadId === 'string' ? message.threadId : null,
+    ...(typeof message.replyTo === 'string' ? { replyTo: message.replyTo } : {}),
     payload: typeof message.payload === 'string' ? message.payload : null
   }
 }
@@ -76,7 +84,7 @@ export function parseFederatedLifecycle(
     return {
       kind: 'rejected',
       code: 'invalid_payload',
-      reason: error instanceof Error ? error.message : String(error)
+      reason: errorMessage(error)
     }
   }
   if (payload.dispatchId !== dispatchId || payload.taskId !== taskId) {
@@ -86,22 +94,27 @@ export function parseFederatedLifecycle(
       reason: `Federated report does not match Dispatch ${dispatchId}.`
     }
   }
+  const report = {
+    outcome: payload.outcome,
+    messageId,
+    reportedBy: `dispatch:${dispatchId}`,
+    subject: message.subject,
+    body: message.body,
+    completedBy: `dispatch:${dispatchId}`,
+    filesModified: payload.filesModified,
+    reportPath: payload.reportPath,
+    completedAt: new Date().toISOString()
+  }
   return {
     kind: 'worker_report',
     taskId: payload.taskId,
     outcome: payload.outcome,
-    result: JSON.stringify({
-      provenance: 'worker_report',
-      outcome: payload.outcome,
-      messageId,
-      reportedBy: `dispatch:${dispatchId}`,
-      subject: message.subject,
-      body: message.body,
-      completedBy: `dispatch:${dispatchId}`,
-      filesModified: payload.filesModified,
-      reportPath: payload.reportPath,
-      completedAt: new Date().toISOString()
-    })
+    result:
+      payload.outcome === 'failed' &&
+      PROVIDER_TURN_FAILURE_KINDS.has(payload.failureKind) &&
+      messageId.startsWith('msg_stop_')
+        ? encodeTurnFailureResult({ ...report, failureKind: payload.failureKind })
+        : JSON.stringify({ provenance: 'worker_report', ...report })
   }
 }
 

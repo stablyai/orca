@@ -1,6 +1,7 @@
 import { normalizeCompatibleLifecycleEvent } from './providers/compatible-lifecycle-events'
 
 import type { AgentMainAgentStatus } from '../agent-status/lifecycle/main-agent-status'
+import type { AgentProcessIdentity } from '../agent-status/process/agent-process-presence'
 import type { ParsedAgentStatusPayload } from '../agent-status/contracts/agent-status-types'
 import type { AgentHookSource } from './transport/agent-hook-relay'
 import { readHostTurnSignals } from './state/agent-hook-turn-end-timing'
@@ -11,14 +12,15 @@ import { readFirstString } from './interactive-tool'
 import type { HookListenerState } from './listener-state'
 import type { ExtractedPromptText } from './prompt-fields'
 import { isNewTurnEvent } from './provider-event-routing'
-import { readLastUserPromptFromTranscript } from './transcript-lines'
 import { readJcodeTurnPrompt } from './providers/jcode/jcode-turn-prompt'
+import type { AntigravityTranscriptOrigin } from './pane-provider-session'
 import { normalizeAntigravityEvent } from './providers/antigravity/antigravity-events'
 import { normalizeAmpEvent } from './providers/amp/amp-events'
 import { normalizeClaudeEvent } from './providers/claude/claude-events'
 import { normalizeCodexEvent } from './providers/codex/codex-events'
 import { codexHookEventForEndedTurn } from './providers/codex/codex-ended-turn-event'
 import { codexHookEventForEphemeralThread } from './providers/codex/codex-ephemeral-threads'
+import { normalizeGeminiEvent } from './providers/gemini/gemini-events'
 import { normalizeOpenCodeFamilyEvent } from './providers/opencode-family/opencode-family-events'
 import { normalizeCursorEvent } from './providers/cursor/cursor-events'
 import { normalizePiCompatibleEvent } from './providers/pi-family/pi-family-events'
@@ -61,6 +63,12 @@ export function normalizeProviderEvent(input: {
   previousOpenCodeMainAgent?: AgentMainAgentStatus
   /** A new Claude prompt_id opened the turn on this event. */
   opensTurn?: boolean
+  /** First-record transcript classification from readPaneSessionContext for Antigravity hooks. */
+  antigravityTranscriptOrigin?: AntigravityTranscriptOrigin
+  /** Committed pane rows from the legacy WSL relay, used when the per-provider view lags canonical state. */
+  bindingStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
+  /** Host-visible process identity for the incoming hook, when reported. */
+  incomingProcess?: AgentProcessIdentity
 }): ProviderDispatchResult {
   const { state, source, promptText, paneKey, hookPayload, envelope, extractedPrompt } = input
   // Ephemeral side chats share the pane but must not replace its recorded main turn.
@@ -92,14 +100,10 @@ export function normalizeProviderEvent(input: {
       )
       break
     case 'claude':
-      payload = normalizeClaudeEvent(
-        state,
-        eventName,
-        promptText,
-        paneKey,
-        hookPayload,
-        input.opensTurn
-      )
+      payload = normalizeClaudeEvent(state, eventName, promptText, paneKey, hookPayload, {
+        opensTurn: input.opensTurn,
+        childToolsCarryAgentType: true
+      })
       break
     case 'codex':
       payload = normalizeCodexEvent(
@@ -111,16 +115,18 @@ export function normalizeProviderEvent(input: {
         input.eventName
       )
       break
+    case 'gemini':
+      payload = normalizeGeminiEvent(state, eventName, promptText, paneKey, hookPayload)
+      break
     case 'antigravity':
-      if (isNewTurnEvent('antigravity', eventName)) {
-        resolvedPromptText =
-          promptText ||
-          readLastUserPromptFromTranscript(
-            readFirstString(hookPayload, ['transcriptPath', 'transcript_path'])
-          ) ||
-          ''
+      payload = normalizeAntigravityEvent(state, eventName, promptText, paneKey, hookPayload, {
+        transcriptOrigin: input.antigravityTranscriptOrigin,
+        bindingStatusByPaneKey: input.bindingStatusByPaneKey,
+        incomingProcess: input.incomingProcess
+      })
+      if (payload && isNewTurnEvent('antigravity', eventName)) {
+        resolvedPromptText = promptText || payload.prompt
       }
-      payload = normalizeAntigravityEvent(state, eventName, promptText, paneKey, hookPayload)
       break
     case 'amp':
       payload = normalizeAmpEvent(state, eventName, promptText, paneKey, hookPayload)
@@ -212,7 +218,9 @@ export function normalizeProviderEvent(input: {
       )
       break
     case 'qwen-code': {
-      const normalized = normalizeClaudeEvent(state, eventName, promptText, paneKey, hookPayload)
+      const normalized = normalizeClaudeEvent(state, eventName, promptText, paneKey, hookPayload, {
+        childToolsCarryAgentType: false
+      })
       payload = normalized ? { ...normalized, agentType: 'qwen-code' } : null
       break
     }

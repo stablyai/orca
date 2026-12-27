@@ -109,13 +109,6 @@ function appendMiddleDiff(
   }
 }
 
-export function buildGitHubPrFileDiffLines(
-  originalContent: string,
-  modifiedContent: string
-): GitHubPrFileDiffLine[] {
-  return buildGitHubPrFileDiffPreview(originalContent, modifiedContent).lines
-}
-
 export function buildGitHubPrFileDiffPreview(
   originalContent: string | undefined,
   modifiedContent: string | undefined,

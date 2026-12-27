@@ -69,6 +69,11 @@ function readJpeg(bytes: Uint8Array): PluginImageInfo | string {
     if (bytes[offset] !== 0xff) {
       return 'JPEG markers are malformed'
     }
+    // Why: any number of 0xFF fill bytes may precede a marker code (ITU T.81 B.1.1.2).
+    if (bytes[offset + 1] === 0xff) {
+      offset += 1
+      continue
+    }
     const marker = bytes[offset + 1] ?? 0
     // SOF0–SOF15 except DHT (C4), JPG (C8) and DAC (CC) carry the frame size.
     if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {

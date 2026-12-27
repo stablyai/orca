@@ -59,12 +59,15 @@ export type RemoteRuntimeRecoveryInputHold = {
     bound: boolean,
     createdEndpoint?: RemoteRuntimeInputEndpoint | null
   ) => void
+  /** The user's wake gave the pane a successor for a slept terminal: keys held for it go to the successor. */
+  retarget: (from: string, to: RemoteRuntimeInputEndpoint) => void
   /** Delivers held input to the endpoint it was typed into, or drops it if the pane rebound elsewhere. */
   release: (
     bound: RemoteRuntimeInputEndpoint,
     writer: HeldInputWriter
   ) => { done: Promise<void> } | undefined
-  discard: () => void
+  /** `replaced`: the pane moved to another terminal, so the typing is reported as not sent. */
+  discard: (replaced?: 'replaced') => void
 }
 
 export function isSameRemoteRuntimeInputEndpoint(
@@ -86,6 +89,8 @@ export function createRemoteRuntimeRecoveryInputHold(
     holdBeforeFirstConnect?: boolean
     /** Keys typed before the pane bound a terminal were dropped for safety, unsent. */
     onTypingDiscardedBeforeBind?: () => void
+    /** Keys held for a bound terminal were dropped because the pane moved to another one. */
+    onTypingDiscardedAtReplacement?: () => void
   } = {}
 ): RemoteRuntimeRecoveryInputHold {
   const newHold = (endpoint: HeldEndpoint, beforeBind: boolean): HeldInput => ({
@@ -98,14 +103,15 @@ export function createRemoteRuntimeRecoveryInputHold(
   // Why: only the latest connect may settle pre-bind typing; a superseded one must not drop it.
   let latestExpectation: RestoredInputExpectation | null = null
 
-  const discard = (): void => {
+  const discard = (replaced?: 'replaced'): void => {
     const current = held
     held = null
-    const droppedTyping =
-      current?.beforeBind === true && current.typed && current.buffer.hasPendingInput()
+    const droppedTyping = current?.typed === true && current.buffer.hasPendingInput()
     current?.buffer.clear()
-    if (droppedTyping) {
+    if (droppedTyping && current.beforeBind) {
       options.onTypingDiscardedBeforeBind?.()
+    } else if (droppedTyping && replaced) {
+      options.onTypingDiscardedAtReplacement?.()
     }
   }
 
@@ -120,7 +126,7 @@ export function createRemoteRuntimeRecoveryInputHold(
   ): PtyPreconnectInputBuffer => {
     if (held && !matches(endpoint)) {
       // Why: input typed at one shell must never run in its replacement (#10065).
-      discard()
+      discard('replaced')
     }
     if (!held?.buffer.isBuffering()) {
       // Why: a drained buffer refuses input; its release bookkeeping may still be settling.
@@ -185,13 +191,18 @@ export function createRemoteRuntimeRecoveryInputHold(
       }
       held.beforeBind = false
     },
+    retarget(from, to) {
+      if (held?.endpoint?.handle === from) {
+        held.endpoint = to
+      }
+    },
     release(bound, writer) {
       const current = held
       if (!current) {
         return
       }
       if (!current.endpoint || !isSameRemoteRuntimeInputEndpoint(current.endpoint, bound)) {
-        discard()
+        discard('replaced')
         if (current.beforeBind) {
           // Why: the restored screen still shows the original terminal until its connect settles.
           held = newHold(current.endpoint, true)

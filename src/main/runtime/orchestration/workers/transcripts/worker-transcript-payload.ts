@@ -11,14 +11,14 @@ import { replaceDispatchCapabilities } from '../../terminal-authority/views/work
 export const DEFAULT_WORKER_TRANSCRIPT_MESSAGE_LIMIT = 40
 export const MAX_WORKER_TRANSCRIPT_MESSAGE_LIMIT = 50
 const MAX_WORKER_TRANSCRIPT_BLOCKS = 6
-const MAX_WORKER_TRANSCRIPT_BLOCK_CHARS = 1_200
+export const MAX_WORKER_TRANSCRIPT_BLOCK_CHARS = 1_200
 const MAX_WORKER_TRANSCRIPT_INPUT_ITEMS = 20
-const MAX_WORKER_TRANSCRIPT_INPUT_NODES = 100
+export const MAX_WORKER_TRANSCRIPT_INPUT_NODES = 100
 // Bound all metadata independently of roster limits so roster tuning cannot silently widen other fields.
 const MAX_WORKER_TRANSCRIPT_METADATA_CHARS = 512
-const MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES = 512 * 1024
+export const MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES = 512 * 1024
 const TRUNCATION_MARKER = '\n… (truncated)'
-const WIRE_SIZE_CLIPPED_WARNING = 'Transcript response was clipped to the wire-size limit.'
+export const WIRE_SIZE_CLIPPED_WARNING = 'Transcript response was clipped to the wire-size limit.'
 
 type TranscriptBoundState = {
   warnings: Set<string>
@@ -56,16 +56,31 @@ export function boundWorkerTranscriptMessages(
   return { messages: bounded, limited: state.clipped, warnings: [...state.warnings] }
 }
 
-/** Select the page, then bound it, so the byte budget trims only this page; resume at `end`. */
+/** Select the page, then bound it, so the byte budget trims only this page; resume at `end`.
+ *  Omit `start` for an initial tail read: return the newest messages bounded newest-first, with `end` at EOF. */
 export function pageWorkerTranscriptMessages(args: {
   messages: readonly NativeChatMessage[]
-  start: number
+  start: number | undefined
   limit: number | undefined
   /** Archives were bounded when saved; bounding again would re-clip their markers. */
   alreadyBounded?: boolean
 }): { messages: NativeChatMessage[]; end: number; limited: boolean; warnings: string[] } {
+  const limit = clampWorkerTranscriptLimit(args.limit)
+  if (args.start === undefined) {
+    const sliceStart = Math.max(0, args.messages.length - limit)
+    const selected = args.messages.slice(sliceStart)
+    const page = args.alreadyBounded
+      ? { messages: selected, limited: false, warnings: [] }
+      : boundWorkerTranscriptNewest(selected)
+    return {
+      messages: page.messages,
+      end: args.messages.length,
+      limited: page.limited || sliceStart > 0,
+      warnings: page.warnings
+    }
+  }
   const start = Math.min(args.start, args.messages.length)
-  const selected = args.messages.slice(start, start + clampWorkerTranscriptLimit(args.limit))
+  const selected = args.messages.slice(start, start + limit)
   const page = args.alreadyBounded
     ? { messages: selected, limited: false, warnings: [] }
     : boundWorkerTranscriptMessages(selected)
@@ -90,7 +105,7 @@ export function boundWorkerTranscriptTail(
 /** A first page is the transcript's newest messages, so the byte budget drops its oldest, never the latest work. */
 export function boundWorkerTranscriptNewest(
   messages: readonly NativeChatMessage[],
-  transcriptPath: string
+  transcriptPath?: string
 ): { messages: NativeChatMessage[]; limited: boolean; warnings: string[] } {
   const tail = boundNewestFirst(messages, MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES, transcriptPath)
   return {
@@ -146,9 +161,6 @@ function boundMessage(
 }
 
 function boundBlock(block: NativeChatBlock, state: TranscriptBoundState): NativeChatBlock {
-  if (block.type === 'text') {
-    return { ...block, text: clipText(block.text, state) }
-  }
   if (block.type === 'tool-result') {
     return { ...block, output: clipText(block.output, state) }
   }
@@ -164,6 +176,7 @@ function boundBlock(block: NativeChatBlock, state: TranscriptBoundState): Native
     }
   }
   if (
+    block.type === 'text' ||
     block.type === 'subagent-group' ||
     block.type === 'subagent' ||
     block.type === 'background-task'
@@ -238,7 +251,7 @@ function clipText(value: string, state: TranscriptBoundState): string {
   return `${sliceAtCodeUnitLimit(redacted, MAX_WORKER_TRANSCRIPT_BLOCK_CHARS)}${TRUNCATION_MARKER}`
 }
 
-function boundToolInput(
+export function boundToolInput(
   value: unknown,
   budget: { remaining: number; nodes: number },
   depth: number,

@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
-import { Search } from 'lucide-react-native'
-import { colors } from '../../../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { searchMobilePrBaseRefs } from '../../creation/mobile-pr-create-draft'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
-import { TextField } from '../../../../components/composer-input/TextField'
+import { MobileSearchField } from '../../../../components/controls/MobileSearchField'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
-import { prSheetStyles as sheetStyles } from '../pr-tab-styles'
+import { prSheetStylesSheet } from '../pr-tab-styles'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+import { hostedReviewBaseLabel } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
 
 // The Create PR sheet's base picker: desktop's ref search, as branch names.
 export function PrBasePicker({
@@ -23,7 +22,7 @@ export function PrBasePicker({
   onPick: (base: string) => void
   onBack: () => void
 }) {
-  useMobileColorScheme()
+  const sheetStyles = useThemedStyles(prSheetStylesSheet)
   const t = useMobileTranslation()
   const { client, worktreeId } = tab
   const [query, setQuery] = useState('')
@@ -60,6 +59,7 @@ export function PrBasePicker({
   }, [client, query, worktreeId])
 
   const options = results ?? [current]
+  const currentBranch = hostedReviewBaseLabel(current)
   return (
     <View>
       <SheetHeader
@@ -67,13 +67,10 @@ export function PrBasePicker({
         leading={{ label: t('common.back', 'Back'), onPress: onBack }}
       />
       <View style={sheetStyles.body}>
-        <TextField
-          leading={<Search size={16} color={colors.textMuted} />}
+        <MobileSearchField
           value={query}
           onChangeText={setQuery}
           placeholder={t('pullRequest.createSheet.searchBranches', 'Search branches')}
-          autoCapitalize="none"
-          autoCorrect={false}
           autoFocus
         />
         {failed ? (
@@ -86,14 +83,17 @@ export function PrBasePicker({
           </Text>
         ) : (
           <ListGroup>
-            {options.map((ref) => (
-              <ListRow
-                key={ref}
-                title={ref}
-                selected={ref === current}
-                onPress={() => onPick(ref)}
-              />
-            ))}
+            {options.map((ref) => {
+              const branch = hostedReviewBaseLabel(ref)
+              return (
+                <ListRow
+                  key={ref}
+                  title={branch}
+                  selected={branch === currentBranch}
+                  onPress={() => onPick(ref)}
+                />
+              )
+            })}
           </ListGroup>
         )}
       </View>

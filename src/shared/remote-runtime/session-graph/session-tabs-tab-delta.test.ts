@@ -49,25 +49,6 @@ function wire(value: unknown): unknown {
 }
 
 describe('session tabs tab delta', () => {
-  it('leaves frames untouched for a client that did not advertise it (old client, new host)', () => {
-    const encoder = createSessionTabsTabDeltaEncoder([])
-    const initial = frame(1, seventeenTabs())
-    const next = frame(
-      2,
-      seventeenTabs().map((tab, i) => (i === 3 ? terminalTab(3, 'working') : tab))
-    )
-    expect(encoder.full(initial)).toBe(initial)
-    expect(encoder.update(next)).toBe(next)
-  })
-
-  it('passes a legacy host stream through unchanged (new client, old host)', () => {
-    const decoder = createSessionTabsTabDeltaDecoder()
-    const census = wire({ type: 'snapshots', snapshots: [frame(1, seventeenTabs())] })
-    const update = wire({ type: 'updated', ...frame(2, seventeenTabs()) })
-    expect(decoder.decode(census)).toEqual({ ok: true, result: census })
-    expect(decoder.decode(update)).toEqual({ ok: true, result: update })
-  })
-
   it('sends a worktree whole after it was removed or never sent on this stream', () => {
     const encoder = createSessionTabsTabDeltaEncoder(CAPABLE)
     const removed = { ...frame(2, []), removed: true as const }

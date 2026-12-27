@@ -8,6 +8,7 @@ import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-contain
 
 import {
   buildBrowserDownloadCollisionCandidate,
+  downloadFilenameLimit,
   MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS,
   normalizeBrowserDownloadFilename,
   normalizeIncomingDownloadFilename
@@ -60,7 +61,11 @@ export class BrowserDownloadDestinationReservations {
     const downloadsPath = this.downloadsPath()
 
     for (let attempt = 0; attempt < MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS; attempt += 1) {
-      const candidateFilename = buildBrowserDownloadCollisionCandidate(safeFilename, attempt)
+      const candidateFilename = buildBrowserDownloadCollisionCandidate(
+        safeFilename,
+        attempt,
+        downloadFilenameLimit(this.platform)
+      )
       const savePath = path.join(downloadsPath, candidateFilename)
       const reservationKey = normalizeReservationKey(savePath, this.platform)
       if (this.reservedPathKeys.has(reservationKey) || this.pathExists(savePath)) {
@@ -82,7 +87,11 @@ export class BrowserDownloadDestinationReservations {
     const safeFilename = normalizeIncomingDownloadFilename(filename, this.platform)
     const downloadsPath = this.downloadsPath()
     for (let attempt = 0; attempt < MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS; attempt += 1) {
-      const candidateFilename = buildBrowserDownloadCollisionCandidate(safeFilename, attempt)
+      const candidateFilename = buildBrowserDownloadCollisionCandidate(
+        safeFilename,
+        attempt,
+        downloadFilenameLimit(this.platform)
+      )
       const savePath = path.join(downloadsPath, candidateFilename)
       const reservationKey = normalizeReservationKey(savePath, this.platform)
       if (this.reservedPathKeys.has(reservationKey) || (await pathExistsAsync(savePath))) {

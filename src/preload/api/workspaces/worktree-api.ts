@@ -3,6 +3,8 @@ import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
 } from '../../../shared/folder-workspaces/folder-workspace-create'
+import type { ConfirmedDraft } from '#shared/workspace-session/confirmed-drafts'
+import type { WorktreeUnreadChange } from '../../../shared/worktree/metadata/worktree-unread-change'
 import type { WorkspaceMetadataSet } from '../../../shared/worktree/metadata/workspace-metadata-set'
 import type { SparsePresetFailure } from '../../../shared/worktree/creation/sparse-preset-failure'
 import type {
@@ -16,6 +18,11 @@ import type {
   ProviderRequestId
 } from '../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type { NestedWorktreeRemovalApproval } from '../../../shared/worktree/removal/nested-removal'
+import type {
+  ArchiveHookOverride,
+  ArchiveHookSkipped
+} from '../../../shared/worktree/removal/archive-hook-removal-gate'
+import type { WorktreeRemovalRefusedReply } from '../../../shared/worktree/removal/structured-session-teardown-refusal'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
   BranchAutoRenameAttemptEvent,
@@ -53,7 +60,7 @@ import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type {
   DetectedWorktreeListResult,
   GitHubPrStartPoint,
-  GitPushTarget,
+  GitLabMrStartPoint,
   GitStatusMetadataChangedEvent,
   GitWorktreeInfo,
   Worktree,
@@ -69,6 +76,8 @@ export type WorktreeApi = {
     ): Promise<HostQualifiedDetectedWorktreeResult | DetectedWorktreeListResult>
     (args: LegacyDetectedWorktreeRequest): Promise<DetectedWorktreeListResult>
   }
+  /** These local projects as last listed, without a scan; absent where the window has no main. */
+  listKnownLocal?: (args: { repoIds: string[] }) => Promise<DetectedWorktreeListResult[]>
   listKnownForExecutionHost?: (
     args: ListKnownWorktreesForExecutionHostArgs
   ) => Promise<HostQualifiedKnownWorktreeResult>
@@ -104,9 +113,7 @@ export type WorktreeApi = {
     isCrossRepository?: boolean
     /** The user creating from the MR: it may start a stopped WSL distro. */
     wakeWslDistro?: boolean
-  }) => Promise<
-    { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget } | { error: string }
-  >
+  }) => Promise<GitLabMrStartPoint | { error: string }>
   previewNestedRemoval?: (args: {
     worktreeId: string
     hostId?: ExecutionHostId
@@ -115,11 +122,11 @@ export type WorktreeApi = {
   sleepReopened: (worktreeId: string) => Promise<void>
   /** True once running, so the renderer's subsequent spawn reattaches. */
   resumeSleptPane: (
-    pane: { worktreeId: string; tabId: string; leafId: string },
+    pane: { worktreeId: string; tabId: string; leafId: string; passive?: true },
     automatic?: boolean
-  ) => Promise<boolean>
-  /** Drops main's workspace-sleep record only while no tab holds its pane. */
-  retireStrandedSleepRecord: (args: { worktreeId: string; paneKey: string }) => Promise<void>
+  ) => Promise<boolean | 'removing'>
+  /** Drops main's sleeping records, keeping any whose tab still exists. */
+  retireStrandedSleepRecords: (args: { worktreeId: string; paneKeys: string[] }) => Promise<void>
   remove: (args: {
     worktreeId: string
     hostId?: ExecutionHostId
@@ -131,26 +138,33 @@ export type WorktreeApi = {
     // Waives a failed hook, unlike skipArchive; force does not imply this approval.
     allowFailedArchiveHook?: boolean
     snapshotPruneBatchId?: string
-  }) => Promise<RemoveWorktreeResult>
+    requireMissingCheckout?: boolean
+  }) => Promise<RemoveWorktreeResult | WorktreeRemovalRefusedReply>
   // Forget local metadata without remote Git/FS work, even when the SSH host is unavailable.
   forgetLocal: (args: {
     worktreeId: string
     hostId?: ExecutionHostId
     snapshotPruneBatchId?: string
   }) => Promise<RemoveWorktreeResult>
-  forceDeletePreservedBranch: (args: {
-    worktreeId: string
-    branchName: string
-    expectedHead: string
-    hostId?: ExecutionHostId
-  }) => Promise<ForceDeleteWorktreeBranchResult>
+  forceDeletePreservedBranch: (
+    args: {
+      worktreeId: string
+      branchName: string
+      expectedHead: string
+      hostId?: ExecutionHostId
+      runtimeOwner?: { runtimeId: string; cleanupId?: string }
+    },
+    beforeSend?: () => void
+  ) => Promise<ForceDeleteWorktreeBranchResult>
   updateMeta: (args: {
     worktreeId: string
     executionHostId?: ExecutionHostId
     updates: Partial<WorktreeMeta> & DiffCommentBaseMutation
   }) => Promise<Worktree | null>
-  listLineage: () => Promise<{
-    lineage: Record<string, WorktreeLineage>
+  listLineage: (args?: { sinceRevision?: string }) => Promise<{
+    unchanged?: boolean
+    revision?: string
+    lineage?: Record<string, WorktreeLineage>
     workspaceLineage?: Record<string, WorkspaceLineage>
     /** Read through validCrossStoreLineage; older hosts omit it. */
     crossStoreLineage?: Record<string, unknown>
@@ -196,6 +210,7 @@ export type WorktreeApi = {
     callback: (data: { repoId: string; identities: WorktreeHeadIdentity[] }) => void
   ) => () => void
   onMetadataSet?: (callback: (set: WorkspaceMetadataSet) => void) => () => void
+  onUnreadChanged?: (callback: (change: WorktreeUnreadChange) => void) => () => void
   onBaseStatus: (callback: (data: WorktreeBaseStatusEvent) => void) => () => void
   onRemoteBranchConflict: (
     callback: (data: WorktreeRemoteBranchConflictEvent) => void
@@ -204,6 +219,7 @@ export type WorktreeApi = {
 
 export type FolderWorkspacesApi = {
   list: () => Promise<FolderWorkspace[]>
+  get: (args: { folderWorkspaceId: string }) => Promise<FolderWorkspace | null>
   getPathStatus: (args: FolderWorkspacePathStatusRequest) => Promise<FolderWorkspacePathStatus>
   create: (args: FolderWorkspaceCreateInput) => Promise<FolderWorkspaceCreateResult>
   update: (args: {
@@ -234,7 +250,16 @@ export type FolderWorkspacesApi = {
     folderWorkspaceId: string
     runHooks?: boolean
     allowFailedArchiveHook?: boolean
-  }) => Promise<boolean>
+    /** Unsaved texts the user confirmed discarding; main refuses while it holds any other. */
+    confirmedDrafts?: readonly ConfirmedDraft[]
+  }) => Promise<
+    | boolean
+    | {
+        deleted: boolean
+        archiveHookOverride?: ArchiveHookOverride
+        archiveHookSkipped?: ArchiveHookSkipped
+      }
+  >
 }
 
 export type SparsePresetsApi = {

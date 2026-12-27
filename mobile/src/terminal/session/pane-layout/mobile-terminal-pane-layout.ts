@@ -39,6 +39,24 @@ export function resolveTerminalPaneHandles(
   return companion ? [active, companion] : [active]
 }
 
+const NO_TERMINALS: readonly string[] = []
+
+/** The panes on screen. Chat covers a split, so only its own terminal stays (it keeps its input lease under another screen);
+ *  other terminals park under another screen as a hidden tab's do and resume on return. */
+export function visibleSessionTerminals(
+  panes: readonly string[],
+  {
+    showNativeChat,
+    activeHandle,
+    routeShown
+  }: { showNativeChat: boolean; activeHandle: string | null; routeShown: boolean }
+): readonly string[] {
+  if (showNativeChat) {
+    return activeHandle ? [activeHandle] : []
+  }
+  return routeShown ? panes : NO_TERMINALS
+}
+
 /** Each terminal row's last terminal handle, kept while the row waits for a new one. */
 export type TerminalRowHandles = ReadonlyMap<string, string>
 
@@ -78,17 +96,26 @@ export function withReplacedTerminalHandles(
     : pair
 }
 
+const SPLIT_ROW_MIN_WIDTH = 600
+
+/** A window this narrow (a phone held upright) only splits into rows; columns of it are too narrow to read. */
+export function windowFitsSideBySide(windowWidth: number): boolean {
+  return windowWidth >= SPLIT_ROW_MIN_WIDTH
+}
+
 export function terminalPaneDirection(
   frame: TerminalFrame,
-  layout: TerminalSplitLayout = 'auto'
+  layout: TerminalSplitLayout = 'auto',
+  windowWidth = frame.width
 ): 'row' | 'column' {
+  // Side by side keeps columns beside an open sidebar, but not in a window too narrow to offer it.
   if (layout === 'side-by-side') {
-    return 'row'
+    return windowFitsSideBySide(windowWidth) ? 'row' : 'column'
   }
   if (layout === 'stacked') {
     return 'column'
   }
-  return frame.width >= 600 && frame.width > frame.height ? 'row' : 'column'
+  return frame.width >= SPLIT_ROW_MIN_WIDTH && frame.width > frame.height ? 'row' : 'column'
 }
 
 export function keepsTerminalPaneVisible(handle: string, visible: readonly string[] = []): boolean {

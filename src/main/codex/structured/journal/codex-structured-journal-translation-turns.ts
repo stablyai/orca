@@ -4,11 +4,11 @@ import {
   type AgentJournalTurnJoin,
   type AgentJournalTurnItem,
   type AgentJournalTurnLifecycleState
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnOutcome } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentJournalTurnBody as codexTurnLifecycleBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalTurnBody as codexTurnLifecycleBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { CODEX_USER_MESSAGE_ORDINAL } from './codex-turn-ordinals'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import { resolveAgentJournalTurnRowWrite } from '../../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
@@ -147,6 +147,8 @@ export function publishCodexTurnLifecycle(input: {
   requestedAt?: number
   completedAt?: number
   durationMs?: number
+  /** A kept agent's replay: a start never reopens a turn the journal already holds ended. */
+  neverReopen?: true
 }): StructuredAgentSessionSinkAdmission {
   if (input.primaryThreadId !== input.threadId) {
     return ADMITTED
@@ -174,7 +176,14 @@ export function publishCodexTurnLifecycle(input: {
   if (input.sink.tryReviseResolvedItem) {
     admission = input.sink.tryReviseResolvedItem(
       codexTurnRowReservedBytes(identity, body),
-      { kind: 'turn-row', target: { identity }, write: { lifecycle: body } },
+      {
+        kind: 'turn-row',
+        target: { identity },
+        write: {
+          lifecycle: body,
+          ...(input.neverReopen && input.state === 'running' ? { onlyWhileRunning: true } : {})
+        }
+      },
       appendOptions
     )
   } else if (input.sink.tryAppendItem) {

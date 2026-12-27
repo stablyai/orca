@@ -1,6 +1,7 @@
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
 import { composeQuickOpenText } from '../../../../../../shared/quick-open/quick-open-path-search'
+import { markMarkdownDocumentListUsed } from './markdown-document-list-use'
 
 export type MarkdownDocCompletionContext = {
   partial: string
@@ -16,7 +17,7 @@ export function isMarkdownDocCompletionQueryTooLarge(
 }
 
 function normalizeCompletionText(value: string): string {
-  return value.trim().replaceAll('\\', '/').toLowerCase()
+  return value.trim().toLowerCase()
 }
 
 export type MarkdownDocCompletionMatch = {
@@ -113,10 +114,27 @@ export function getMarkdownDocCompletionContext(
   return { partial }
 }
 
+function collectCompletionMatches(
+  entries: readonly CompletionEntry[],
+  normalizedPartial: string
+): CompletionEntry[] {
+  // Why: compare stored spelling first, then compose both sides so macOS NFD names still match.
+  const composedPartial = composeQuickOpenText(normalizedPartial)
+  const hasComposedPartial = composedPartial !== normalizedPartial
+  const matches: CompletionEntry[] = []
+  for (const entry of entries) {
+    if (matchesCompletionEntry(entry, normalizedPartial, composedPartial, hasComposedPartial)) {
+      matches.push(entry)
+    }
+  }
+  return matches
+}
+
 export function getMarkdownDocCompletionMatches(
   documents: readonly MarkdownDocument[],
   partial: string
 ): readonly MarkdownDocCompletionMatch[] {
+  markMarkdownDocumentListUsed(documents)
   if (isMarkdownDocCompletionQueryTooLarge(partial)) {
     return []
   }
@@ -127,17 +145,11 @@ export function getMarkdownDocCompletionMatches(
     return entries
   }
 
-  // Why: macOS lists names as stored, often decomposed (NFD), while typed text is usually composed
-  // (NFC). Compare as stored first so every earlier match stays, then compare both sides composed.
-  const composedPartial = composeQuickOpenText(normalizedPartial)
-  const hasComposedPartial = composedPartial !== normalizedPartial
-  const matches: CompletionEntry[] = []
-  for (const entry of entries) {
-    if (matchesCompletionEntry(entry, normalizedPartial, composedPartial, hasComposedPartial)) {
-      matches.push(entry)
-    }
+  const literal = collectCompletionMatches(entries, normalizedPartial)
+  if (literal.length > 0 || !normalizedPartial.includes('\\')) {
+    return literal
   }
-  return matches
+  return collectCompletionMatches(entries, normalizedPartial.replaceAll('\\', '/'))
 }
 
 export function getMarkdownDocCompletionDocuments(

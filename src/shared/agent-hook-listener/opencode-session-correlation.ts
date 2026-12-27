@@ -132,8 +132,15 @@ export function correlateOpenCodeSessionOwners(args: {
     results.push({ sessionId, paneKey, basis })
   }
 
+  const clientsByPaneKey = new Map<string, CorrelatedClient[]>()
   // Explicit session argv outranks directory/timing heuristics.
   for (const client of clients) {
+    const list = clientsByPaneKey.get(client.paneKey)
+    if (list) {
+      list.push(client)
+    } else {
+      clientsByPaneKey.set(client.paneKey, [client])
+    }
     const named = sessionIdFromArgv(client.argv)
     if (named && !owners.has(named)) {
       claim(named, client.paneKey, 'argv')
@@ -166,6 +173,13 @@ export function correlateOpenCodeSessionOwners(args: {
     return found
   }
 
+  const sessionsById = new Map<string, CorrelatedSession>()
+  for (const session of sessions) {
+    if (!sessionsById.has(session.id)) {
+      sessionsById.set(session.id, session)
+    }
+  }
+
   /** Walk the parent chain for an already-known root owner. */
   const rootOwner = (session: CorrelatedSession): string | undefined => {
     let current: CorrelatedSession | undefined = session
@@ -176,7 +190,7 @@ export function correlateOpenCodeSessionOwners(args: {
       if (owner) {
         return owner
       }
-      current = sessions.find((s) => s.id === current?.parentId)
+      current = sessionsById.get(current.parentId)
     }
     return current && current !== session ? owners.get(current.id) : undefined
   }
@@ -197,10 +211,9 @@ export function correlateOpenCodeSessionOwners(args: {
       continue
     }
     const evidencing = candidates.filter((pane) =>
-      clients.some(
-        (client) =>
-          client.paneKey === pane.paneKey && clientCouldCreate(client, session.createdAtMs)
-      )
+      clientsByPaneKey
+        .get(pane.paneKey)
+        ?.some((client) => clientCouldCreate(client, session.createdAtMs))
     )
     const [only] = evidencing
     if (evidencing.length !== 1 || !only) {

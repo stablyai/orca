@@ -57,6 +57,7 @@ export function useAutomationsPageRefresh({
   } = store
   const {
     setIsLoading,
+    setHasCompletedInitialLoad,
     setAutomations,
     setAutomationHostTargetKey,
     setFailedAuthorityKeys,
@@ -77,8 +78,12 @@ export function useAutomationsPageRefresh({
 
   const refresh = useCallback(
     async (options?: {
-      awaitExternalManagers?: boolean
       forPendingNavigation?: boolean
+      /**
+       * Also reloads external managers, probing these scopes afresh. Left out, the last result stays:
+       * each read starts CLI processes, so automatic refreshes must not ask for one.
+       */
+      refreshExternalScopeKeys?: Iterable<string>
     }): Promise<void> => {
       setIsLoading(true)
       const pendingNavigation = useAppStore.getState().pendingAutomationRunNavigation
@@ -91,7 +96,11 @@ export function useAutomationsPageRefresh({
           ? { kind: 'runtime', environmentId: target.environmentId }
           : { kind: 'desktop' }
       )
-      const managersSettled = reloadExternalManagers().catch(() => undefined)
+      if (options?.refreshExternalScopeKeys) {
+        void reloadExternalManagers({
+          refreshScopeKeys: options.refreshExternalScopeKeys
+        }).catch(() => undefined)
+      }
       try {
         const nextAutomations = await listAutomationsForTarget(target)
         // A bot's waits are listed in its sidebar, never with automations.
@@ -119,9 +128,7 @@ export function useAutomationsPageRefresh({
         }
       } finally {
         setIsLoading(false)
-      }
-      if (options?.awaitExternalManagers) {
-        await managersSettled
+        setHasCompletedInitialLoad(true)
       }
     },
     [
@@ -129,6 +136,7 @@ export function useAutomationsPageRefresh({
       setAutomations,
       setAutomationHostTargetKey,
       setFailedAuthorityKeys,
+      setHasCompletedInitialLoad,
       setIsLoading
     ]
   )
@@ -149,7 +157,7 @@ export function useAutomationsPageRefresh({
     void fetchAllWorktrees()
   }, [fetchAllWorktrees, startupWorktreeRefreshCompleted])
   useEffect(() => {
-    void refresh()
+    void refresh({ refreshExternalScopeKeys: [] })
   }, [refresh])
   useEffect(() => {
     return installWindowVisibilityInterval({

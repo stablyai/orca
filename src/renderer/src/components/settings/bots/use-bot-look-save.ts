@@ -5,7 +5,7 @@ import {
   ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT
 } from '../../../../../shared/updater/updater-renderer-events'
 import { registerWindowCloseGuard } from '../../../app-shell/shutdown/window-close-request-coordinator'
-import { beginBotPictureOp, noteBotPictureChoice } from '@/components/bots/bot-picture-ops'
+import { beginBotPictureOp, noteBotPictureChoice } from '@/components/bots/avatars/bot-picture-ops'
 
 export type BotLookUpdate = Pick<BotUpdateParams['updates'], 'avatarColor' | 'avatarOutfit'>
 

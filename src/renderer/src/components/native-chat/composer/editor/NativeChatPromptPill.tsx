@@ -33,6 +33,7 @@ export function NativeChatPromptPill({
   const hidden = spokenLabel ? true : undefined
   return (
     <Badge
+      dir="ltr"
       variant="promptPill"
       data-selected={selected}
       data-muted={muted || undefined}

@@ -16,11 +16,15 @@ export const hostStatusSchema = z.looseObject({
   protocolVersion: salvagedOptional('protocolVersion', z.number()),
   minCompatibleMobileVersion: salvagedOptional('minCompatibleMobileVersion', z.number()),
   appVersion: salvagedOptional('appVersion', z.string()),
+  runtimeId: salvagedOptional('runtimeId', z.string()),
   floatingWorkspaceEnabled: salvagedOptional('floatingWorkspaceEnabled', z.boolean()),
   capabilities: salvagedOptional('capabilities', z.array(z.string())),
   hostPlatform: salvagedOptional('hostPlatform', z.enum(NODE_PLATFORM_NAMES)),
+  terminalWindowsShell: salvagedOptional('terminalWindowsShell', z.string().nullable()),
   machineName: salvagedOptional('machineName', z.string()),
   hostMachine: salvagedOptional('hostMachine', HostMachineSchema),
+  // This phone's own pairing is a desktop link, so the host leaves every chat out of its tabs.
+  agentSessionsHidden: salvagedOptional('agentSessionsHidden', z.boolean()),
   // Strings, not enums: a future install mode or reason still shows the generic update steps.
   remoteUpdateSupport: salvagedOptional(
     'remoteUpdateSupport',

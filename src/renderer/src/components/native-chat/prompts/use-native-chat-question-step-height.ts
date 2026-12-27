@@ -8,7 +8,7 @@ import {
 
 const STEP_HEIGHT_MS = 180
 const STEP_SCROLLERS =
-  '.native-chat-question-card-body, .native-chat-question-card-question, .native-chat-question-card-options'
+  '.native-chat-question-card-scroll, .native-chat-question-card-body, .native-chat-question-card-question, .native-chat-question-card-options'
 
 /** Ease the card to each step's own height (off under reduced motion or while the dock is short
  *  of room), and start each step scrolled to its top. */
@@ -40,6 +40,7 @@ export function useNativeChatQuestionStepHeight(
     stepRef.current = step
     // The step's scrollers are reused, so a new step starts each of them back at the top.
     if (changed) {
+      surface?.scrollTo({ top: 0 })
       for (const scroller of surface?.querySelectorAll<HTMLElement>(STEP_SCROLLERS) ?? []) {
         scroller.scrollTop = 0
       }

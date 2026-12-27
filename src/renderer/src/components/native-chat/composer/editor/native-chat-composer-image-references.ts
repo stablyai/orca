@@ -4,21 +4,25 @@ import type { NativeChatComposerInput } from './native-chat-composer-input'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
-import { appendNativeChatDraftCache } from '../../drafts/native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import {
   nativeChatImageRow,
   nativeChatPendingAttachmentSnapshot,
   takeNativeChatPendingAttachment
-} from '../../attachments/chips/native-chat-pending-attachment-cache'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import {
+  nativeChatPendingAttachmentScope,
+  pendingClipboardImages
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import {
   imageReferenceInsertion,
   imageReferenceToken,
   withoutImageReference
 } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
-import { withoutImageReferenceNodes } from './native-chat-prompt-document-text'
+import { withoutImageReferenceNodes } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
-/** A chip for each image at the caret, or after the draft when the editor takes no input. */
+/** A chip for each image after the selection, or after the draft when the editor takes no input. */
 export function insertImageReferences(
   scopeKey: string,
   input: NativeChatComposerInput | null,
@@ -32,8 +36,13 @@ export function insertImageReferences(
     appendNativeChatDraftCache(scopeKey, tokens)
     return
   }
-  const before = input.value.slice(0, input.selectionStart)
-  const after = input.value.slice(input.selectionEnd)
+  const { selectionStart, selectionEnd: caret } = input
+  // insertText replaces the selection, so a chip goes after selected words.
+  if (selectionStart !== caret) {
+    input.setSelectionRange(caret, caret)
+  }
+  const before = input.value.slice(0, caret)
+  const after = input.value.slice(caret)
   input.insertText(imageReferenceInsertion(before, after, ids))
 }
 
@@ -88,9 +97,12 @@ export function takePendingImageWithReferences(
   input: NativeChatComposerInput | null,
   id: string
 ): ReturnType<typeof takeNativeChatPendingAttachment> {
-  return settlePendingImageReferences(scopeKey, input, () =>
-    takeNativeChatPendingAttachment(scopeKey, id)
-  )
+  const destination = nativeChatPendingAttachmentScope(scopeKey, id)
+  const taken = takeNativeChatPendingAttachment(destination, id)
+  if (taken) {
+    removeImageReferences(destination, destination === scopeKey ? input : null, id)
+  }
+  return taken
 }
 
 /** Removes an image and every chip of it, whether it is on its way or in the draft. */
@@ -100,6 +112,9 @@ export function removeImageWithReferences(
   id: string
 ): void {
   if (takePendingImageWithReferences(scopeKey, input, id)) {
+    if (pendingClipboardImages.has(id)) {
+      pendingClipboardImages.set(id, 'removed')
+    }
     return
   }
   removeImageReferences(scopeKey, input, id)

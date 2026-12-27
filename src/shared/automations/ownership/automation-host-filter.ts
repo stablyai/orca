@@ -37,10 +37,3 @@ export function parsePersistedAutomationHostFilter(value: unknown): AutomationHo
 export function automationHostFilterStableKey(filter: AutomationHostFilter): string | null {
   return filter.kind === 'all' ? null : hostStableKey(filter.host)
 }
-
-export function automationHostFiltersEqual(
-  a: AutomationHostFilter,
-  b: AutomationHostFilter
-): boolean {
-  return automationHostFilterStableKey(a) === automationHostFilterStableKey(b)
-}

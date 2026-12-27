@@ -7,7 +7,7 @@ import {
 import {
   NATIVE_CHAT_PENDING_SEND_LIMIT,
   prunePendingSends,
-  visibleNativeChatPendingSends,
+  matchNativeChatPendingSends,
   type NativeChatPendingSend
 } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
@@ -20,7 +20,10 @@ export type MobileNativeChatSendOrigin = {
   draftKey: string
   draftDestination: MobileNativeChatDraftDestination
   draftEditGeneration: number
+  /** The draft it was typed in, when that answers a question: the chat's own message otherwise. */
+  draftQuestion?: string | null
   pendingKey: string | null
+  earlierPendingIds?: readonly string[]
   normalizedText: string
   boundary: Pick<
     NativeChatPendingSend,
@@ -49,16 +52,25 @@ export function appendMobileNativeChatPending(
   id: string,
   origin: MobileNativeChatSendOrigin,
   text: string,
-  images?: string[]
+  images?: string[],
+  settled?: ReadonlyMap<string, string>
 ): PendingByKey {
   const current = previous[key] ?? []
+  const claimed = new Set(current.flatMap((candidate) => candidate.claimedGluedRowIds ?? []))
+  for (const earlier of origin.earlierPendingIds ?? []) {
+    const row = settled?.get(earlier)
+    if (row && !current.some((candidate) => candidate.id === earlier)) {
+      claimed.add(row)
+    }
+  }
   const entry = assignNativeChatPendingOccurrence<MobileNativeChatPendingMessage>(current, {
     id,
     text,
     sentAt: origin.sentAt,
     queuedDuringWorkingEpoch: origin.queuedDuringWorkingEpoch,
     ...origin.boundary,
-    ...(images?.length ? { images } : {})
+    ...(images?.length ? { images } : {}),
+    ...(claimed.size > 0 ? { claimedGluedRowIds: [...claimed] } : {})
   })
   return { ...previous, [key]: [...current, entry].slice(-NATIVE_CHAT_PENDING_SEND_LIMIT) }
 }
@@ -93,35 +105,68 @@ export function removeWaitingSessionPending(
 
 export function retireLandedMobileNativeChatPending(
   messages: readonly NativeChatMessage[],
-  current: MobileNativeChatPendingMessage[],
+  previous: PendingByKey,
+  key: string,
   landedImagePendingIds: ReadonlySet<string>
-): MobileNativeChatPendingMessage[] {
-  const kept = new Set(prunePendingSends(current, messages))
+): PendingByKey {
+  const current = previous[key] ?? []
+  const keptById = new Map(prunePendingSends(current, messages).map((item) => [item.id, item]))
   let changed = false
   const next = current.flatMap((item) => {
+    const kept = keptById.get(item.id)
     if (landedImagePendingIds.has(item.id)) {
       changed = true
       // The preview now lives on its row; a caption stays a plain send so it can retire with glued neighbours.
-      if (!kept.has(item) || nativeChatPendingContentKey(item) === 'empty') {
+      if (!kept || nativeChatPendingContentKey(kept) === 'empty') {
         return []
       }
-      const { images: _bound, ...caption } = item
+      const { images: _bound, ...caption } = kept
       return [caption]
     }
-    if (kept.has(item) || item.images?.length) {
+    if (kept) {
+      if (kept !== item) {
+        changed = true
+      }
+      return [kept]
+    }
+    if (item.images?.length) {
       return [item]
     }
     changed = true
     return []
   })
-  return changed ? next : current
+  if (!changed) {
+    return previous
+  }
+  if (next.length) {
+    return { ...previous, [key]: next }
+  }
+  const remaining = { ...previous }
+  delete remaining[key]
+  return remaining
 }
 
-export function visibleMobileNativeChatPending(
+export function matchMobileNativeChatPending(
   messages: readonly NativeChatMessage[],
   current: MobileNativeChatPendingMessage[]
-): MobileNativeChatPendingMessage[] {
-  const visible = new Set(visibleNativeChatPendingSends(current, messages))
-  const next = current.filter((item) => visible.has(item) || Boolean(item.images?.length))
-  return next.length === current.length ? current : next
+) {
+  const matches = current.length ? matchNativeChatPendingSends(current, messages) : []
+  const next = current.filter((item, index) => !matches[index]?.retired || item.images?.length)
+  return { visiblePending: next.length === current.length ? current : next, matches }
+}
+
+// A second send can start before an invocation arrives but be acknowledged after its owner retires.
+export function rememberMobileSkillEchoes(
+  settled: Map<string, string>,
+  current: MobileNativeChatPendingMessage[],
+  matches: ReturnType<typeof matchNativeChatPendingSends>
+): void {
+  for (const { index, foldedMatchId } of matches) {
+    if (foldedMatchId) {
+      settled.set(current[index]!.id, foldedMatchId)
+      if (settled.size > NATIVE_CHAT_PENDING_SEND_LIMIT) {
+        settled.delete(settled.keys().next().value!)
+      }
+    }
+  }
 }

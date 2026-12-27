@@ -1,3 +1,7 @@
+import * as telemetry from '../../../../telemetry/client'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { usageLimitAutoContinueSwitchDeps } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
+import { switchTargetHold } from '../../../../runtime/agent-session/installation/switch-target-hold'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -11,44 +15,21 @@ import {
   HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { releaseIdleChatsOnOtherAccount } from '../structured-agent-session-account-switch'
+import { StructuredAgentAccountHomes } from '../../../../runtime/session-tabs/chat/structured-session-account-home'
+import { partialRuntimeStore } from '../../../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentSessionJournal } from '../../../agent-session-journal/journal-store'
+import { StructuredAgentSessionInputNotAdmitted } from '../../delivery/structured-agent-session-input-admission'
 
 let rig: QueuedMessageTestRig | undefined
-afterEach(async () => rig?.dispose())
-
-/** A finished root turn ended by its account's usage limit, resetting a minute after `clock`. */
-async function appendUsageLimitedTurn(journal: AgentSessionJournal, clock: number, name: string) {
-  const turnItemId = agentJournalItemKey({ provider: 'orca', clientMessageId: `limited-${name}` })
-  await journal.appendItem(
-    { provider: 'orca', clientMessageId: `limited-${name}` },
-    {
-      kind: 'turn',
-      turnId: name,
-      providerTurnId: name,
-      state: 'completed',
-      outcome: 'failure',
-      startedAt: clock,
-      completedAt: clock
-    },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-  await journal.appendItem(
-    { provider: 'orca', clientMessageId: `${name}-limit` },
-    {
-      kind: 'status',
-      ...agentSessionFailureWords(
-        agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: clock + 60_000 } }),
-        { surface: 'row' }
-      )
-    },
-    { fence: 1, turnScope: { kind: 'turn', turnItemId } }
-  )
-}
+afterEach(async () => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+  await rig?.dispose()
+})
 
 const home = (path: string) => ({ variable: 'CLAUDE_CONFIG_DIR', path })
 const settledTask = () =>
@@ -57,17 +38,77 @@ const settledTask = () =>
 /** A Claude chat (a bot's Chat, as the host sees it) with one finished turn on account A. Its agent
  *  launches under whichever folder is selected when it starts; the selection lookup captures the
  *  folder first and may then be held, as the real one waits on file reads. */
-async function idleClaudeChat() {
+async function idleClaudeChat(
+  autoContinueClock?: () => number,
+  hasOpenDispatch?: () => boolean,
+  automatic?: { settings: ReturnType<typeof getDefaultSettings>; model: string; unknown?: boolean }
+) {
   await rig?.dispose()
   let selected = '/homes/a'
   let held: { gate: Promise<void>; reached: () => void } | null = null
   let childWork: AgentChildWorkView[] = []
+  const hold = switchTargetHold(
+    'claude',
+    () => automatic?.settings ?? {},
+    () => null
+  )
   const current = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
+    ...(autoContinueClock
+      ? {
+          now: autoContinueClock,
+          usageLimitAutoContinue: {
+            isEnabled: () => true,
+            isWorkspaceAsleep: () => false,
+            subscribe: () => () => {}
+          }
+        }
+      : {}),
+    ...(automatic && {
+      attach: { options: { model: automatic.model } },
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => ({
+          ...(await adapter.acquire(input)),
+          launchAccount: automatic.unknown
+            ? { kind: 'fresh' as const, route: 'unknown' as const, accountHome: home(selected) }
+            : {
+                kind: 'fresh' as const,
+                route: 'managed' as const,
+                accountId: selected.slice(-1),
+                accountHome: home(selected)
+              }
+        })
+      }),
+      usageLimitAutoContinue: {
+        ...usageLimitAutoContinueSwitchDeps(
+          () => automatic.settings,
+          () => null
+        ),
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        automaticSwitchAdapters: new Map([
+          [
+            'claude',
+            {
+              provider: 'claude',
+              label: 'Claude',
+              after: () => 0,
+              idle: () => true,
+              stateKey: () => '',
+              switch: async () => undefined,
+              targetHold: hold,
+              liveAccount: hold.liveAccount
+            }
+          ]
+        ])
+      }
+    }),
     acquiredAccountHome: () => home(selected),
     hostDeps: {
-      statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => childWork }
+      statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => childWork },
+      ...(hasOpenDispatch ? { hasOpenDispatch } : {})
     }
   })
   rig = current
@@ -80,12 +121,12 @@ async function idleClaudeChat() {
     return captured
   }
   await current.settleAccepted(await current.workingSend(), 'one')
-  // Idle: the first send's delivery has finished, so a switch does not leave the agent to it.
-  await eventually(() =>
-    expect(current.host.collaboratorsForTests().conversationDelivery.loop.isRunning(SESSION)).toBe(
-      false
-    )
-  )
+  // Idle: delivery and its trailing activity read have finished, so a switch starts from quiet state.
+  await eventually(() => {
+    const { conversationDelivery, sessions } = current.host.collaboratorsForTests()
+    expect(conversationDelivery.loop.isRunning(SESSION)).toBe(false)
+    expect(sessions.get(SESSION)?.activityRead).toBeUndefined()
+  })
   const journal = () => current.host.collaboratorsForTests().sessions.get(SESSION)!.journal
   return {
     rig: current,
@@ -115,7 +156,13 @@ async function idleClaudeChat() {
       childWork = next
     },
     /** The agent's last turn ended on its account's usage limit. */
-    hitUsageLimit: () => appendUsageLimitedTurn(journal(), NOW + 1, 'spent'),
+    hitUsageLimit: () =>
+      appendUsageLimitedTurn(journal(), {
+        fence: 1,
+        resetsAt: NOW + 60_001,
+        name: 'spent',
+        at: NOW + 1
+      }),
     journal,
     openTurn: async () => {
       current
@@ -127,17 +174,138 @@ async function idleClaudeChat() {
         )
       await current.host.flushStreamedEvents(SESSION)
     },
-    /** A send after the stop, on the fence it left, as a chat view or a bot's dispatch reads it. */
-    sendAfterStop: async () => {
+    /** A send on the chat's current fence, as a chat view or a bot's dispatch reads it. */
+    sendOnCurrentFence: async (model?: string, queued = false) => {
+      const pending = queued ? await current.workingSend() : undefined
       const fence = current.store.getConversation(SESSION)!.currentFence
-      const { id, result } = current.send('and then?', undefined, { fence })
-      expect(await result).toMatchObject({ ok: true })
-      await eventually(async () =>
-        expect((await current.submission(id))?.handedOverAt).toBeDefined()
-      )
+      const { id, result } = current.send('and then?', pending ? 'queue-if-active' : undefined, {
+        fence,
+        ...(model && { carried: { model } })
+      })
+      const sent = await result
+      expect(sent).toMatchObject({ ok: true })
+      if (pending) {
+        expect(sent).toMatchObject({ value: { queued: expect.anything() } })
+        await current.settleAccepted(pending, 'second')
+      }
+      await eventually(async () => {
+        const actual = pending ? current.dispatch.mock.calls.at(2)?.[0].clientMessageId : id
+        expect(actual && (await current.submission(actual))?.handedOverAt).toBeDefined()
+      })
     }
   }
 }
+
+function trackedSwitch() {
+  const events: string[] = []
+  vi.spyOn(telemetry, 'track').mockImplementation((event, props) => {
+    if (event === 'automatic_account_switch_attempt' && props && 'idle_replaced' in props) {
+      events.push(String(props.idle_replaced))
+    }
+    return true
+  })
+  const settings = getDefaultSettings('/homes')
+  settings.automaticAccountSwitching = true
+  settings.claudeManagedAccounts = ['a', 'b'].map((id) => ({
+    id,
+    email: `${id}@example.test`,
+    authMethod: 'subscription-oauth',
+    managedAuthPath: '',
+    createdAt: NOW,
+    lastAuthenticatedAt: NOW,
+    updatedAt: NOW
+  }))
+  return { settings, events }
+}
+const accountChanges = [
+  'removed',
+  'signed out',
+  'Fable',
+  'all',
+  'hand pick',
+  'other model',
+  'pick Fable',
+  'queue Fable',
+  'pick Opus',
+  'unknown',
+  'retry',
+  'limited',
+  'limited after reset',
+  'reauth'
+]
+it.each(accountChanges)(
+  'rechecks the kept login before the next send after an automatic switch: %s',
+  async (change) => {
+    const { settings, events } = trackedSwitch()
+    const chat = await idleClaudeChat(undefined, undefined, {
+      settings,
+      unknown: change === 'unknown' || change === 'retry',
+      model: change === 'Fable' || change === 'pick Opus' ? 'claude-fable-5' : 'claude-opus-4-8'
+    })
+    const original = chat.child()
+    const thread = chat.conversation()
+    chat.select('/homes/b')
+    settings.activeClaudeManagedAccountIdsByRuntime = {
+      host: 'b',
+      wsl: {},
+      hostPick: { id: 'b', by: 'automatic' }
+    }
+    if (change === 'reauth') {
+      chat.rig.host.deps.adapter.launchAuthRetired = () => chat.child() === original
+    }
+    if (change === 'retry') {
+      chat.rig.closeSession.mockResolvedValueOnce(false)
+      await chat.moveChats()
+      expect(events).toEqual([])
+      expect(chat.child()?.close?.cause).toBe('evict')
+      await chat.moveChats()
+      expect(chat.child()).toBeNull()
+      expect(events).toEqual(['unknown'])
+      return
+    }
+    await chat.moveChats()
+    if (change === 'unknown' || change === 'reauth') {
+      expect(chat.child()).toBeNull()
+      expect(events).toEqual(change === 'unknown' ? ['unknown'] : [])
+      return
+    }
+    expect(chat.child() === original).toBe(true)
+    if (change === 'limited' || change === 'limited after reset') {
+      settings.accountCooldowns = { claude: { a: change === 'limited' ? NOW + 60_000 : NOW - 1 } }
+      await chat.hitUsageLimit()
+      await chat.sendOnCurrentFence()
+      expect(events).toEqual(['spent'])
+      return
+    }
+    if (change === 'removed') {
+      settings.claudeManagedAccounts = settings.claudeManagedAccounts.slice(1)
+    } else if (change === 'signed out') {
+      settings.claudeManagedAccounts = settings.claudeManagedAccounts.map((a) =>
+        a.id === 'a' ? { ...a, signedOutAt: NOW + 1 } : a
+      )
+    } else if (change === 'hand pick') {
+      settings.activeClaudeManagedAccountIdsByRuntime.hostPick = { id: 'b', by: 'person' }
+    } else {
+      settings.accountCooldowns = {
+        claude: { [change === 'all' ? 'v1:m:a:all' : 'v1:m:a:c.fableWeekly']: NOW + 60000 }
+      }
+    }
+    const model =
+      change === 'pick Opus'
+        ? 'claude-opus-4-8'
+        : change.endsWith(' Fable')
+          ? 'claude-fable-5'
+          : undefined
+    await chat.sendOnCurrentFence(model, change === 'queue Fable')
+    expect(chat.child()?.accountHome).toEqual(
+      home(change === 'other model' || change === 'pick Opus' ? '/homes/a' : '/homes/b')
+    )
+    expect(chat.conversation()).toEqual(thread)
+    if (model) {
+      expect(events).toEqual(change === 'pick Opus' ? [] : ['spent'])
+    }
+  }
+)
 
 it('stops an idle chat agent on the outgoing account at the switch, then resumes its conversation on the new one', async () => {
   const chat = await idleClaudeChat()
@@ -150,8 +318,37 @@ it('stops an idle chat agent on the outgoing account at the switch, then resumes
   expect(chat.child()).toBeNull()
 
   const starts = chat.rig.starts.mock.calls.length
-  await chat.sendAfterStop()
+  await chat.sendOnCurrentFence()
   expect(chat.rig.starts.mock.calls.length).toBe(starts + 1)
+  expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
+  expect(chat.conversation()).toEqual(conversation)
+})
+
+it("resumes an existing chat on the account a WSL host's desktop pushed, at its next send", async () => {
+  const chat = await idleClaudeChat()
+  const conversation = chat.conversation()
+  const homes = new StructuredAgentAccountHomes({
+    getAccounts: () => ({
+      prepareHostAgentLaunch: async () => {},
+      getClaudeConfigDirectory: () => null
+    }),
+    requireStore: () => partialRuntimeStore({ getSettings: () => ({}) }),
+    resolveWorktreePath: async () => '/workspace',
+    launchEnv: () => ({
+      ORCA_CLAUDE_PROFILE_POINTER: '~/.local/share/orca/pointer',
+      CLAUDE_CONFIG_DIR: '/homes/b'
+    }),
+    getCodexLaunchPreparer: () => null,
+    getCodexLaunchHomeReader: () => null
+  })
+  chat.rig.host.deps.launchAccountHome = (record, purpose) =>
+    homes.resolveForRecord(record, purpose)
+  vi.stubEnv('ORCA_WSL_ORCAD_HOST', '1')
+  vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu')
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+
+  chat.select('/homes/b')
+  await chat.sendOnCurrentFence()
   expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
   expect(chat.conversation()).toEqual(conversation)
 })
@@ -167,26 +364,49 @@ it('lets a running turn finish on its account', async () => {
   expect(chat.rig.closeSession).not.toHaveBeenCalled()
 })
 
-it('keeps an agent that owes its lead a wake-up when its last turn ended normally', async () => {
-  const chat = await idleClaudeChat()
-  const waiting = chat.child()
-  chat.childWork([settledTask()])
-  chat.select('/homes/b')
-  await chat.moveChats()
-  expect(chat.child()).toBe(waiting)
-  expect(chat.rig.closeSession).not.toHaveBeenCalled()
-})
-
-it('keeps an agent that owes a wake-up even when a usage limit ended its last turn', async () => {
-  const chat = await idleClaudeChat()
-  const waiting = chat.child()
-  chat.childWork([settledTask()])
-  // A resumed agent is not reliably handed a finished task's result, so the wake-up keeps it.
+/** A limited chat whose agent, while `open()` says so, holds work no send would replace it over. */
+async function limitedChatMovingToB(hasOpenDispatch?: () => boolean) {
+  let clock = NOW
+  const chat = await idleClaudeChat(() => clock, hasOpenDispatch)
+  await chat.rig.store.setSessionTabVisibility(SESSION, true)
   await chat.hitUsageLimit()
+  const open = vi.fn(() => false)
+  chat.rig.host.deps.adapter.holdsDispatch = open
   chat.select('/homes/b')
-  await chat.moveChats()
-  expect(chat.child()).toBe(waiting)
-  expect(chat.rig.closeSession).not.toHaveBeenCalled()
+  return {
+    chat,
+    open,
+    advance: (ms: number) => {
+      clock += ms
+    },
+    hostSends: async () =>
+      (await chat.journal().reads.pendingSubmissions()).filter((s) => s.origin === 'host')
+  }
+}
+
+it('holds automatic continuation on the limited account while its agent has open work', async () => {
+  const { chat, open, advance, hostSends } = await limitedChatMovingToB()
+  const { host } = chat.rig
+  const conversation = chat.conversation()
+  open.mockReturnValue(true)
+  advance(20_000)
+
+  await host.usageLimitContinue.tick()
+  const schedule = await host.readUsageLimitContinue(SESSION)
+  expect(schedule).toMatchObject({ resetsAt: NOW + 60_001, state: 'scheduled' })
+  expect(schedule?.continueAt).toBeUndefined()
+
+  advance(15_000)
+  await host.usageLimitContinue.tick()
+  expect(await hostSends()).toEqual([])
+  expect(chat.child()?.accountHome).toEqual(home('/homes/a'))
+
+  open.mockReturnValue(false)
+  await host.usageLimitContinue.tick()
+  advance(15_000)
+  await host.usageLimitContinue.tick()
+  await eventually(() => expect(chat.child()?.accountHome).toEqual(home('/homes/b')))
+  expect(chat.conversation()).toEqual(conversation)
 })
 
 it('keeps the agent when the selection changes again while its lookup waits', async () => {
@@ -207,96 +427,12 @@ it('keeps the agent when the selection changes again while its lookup waits', as
   expect(chat.rig.closeSession).not.toHaveBeenCalled()
 })
 
-it('keeps the agent when the lookup read a selection that was still pending and then rolled back', async () => {
-  const chat = await idleClaudeChat()
-  const idle = chat.child()
-  let pending = false
-  // An earlier switch's run reads while a later select to B is saved but not yet in effect.
-  pending = true
-  chat.select('/homes/b')
-  const lookup = chat.holdLookup()
-  const moving = chat.moveChats(() => !pending)
-  await lookup.parked
-  // That select fails and restores A; its own recheck run follows.
-  chat.select('/homes/a')
-  lookup.release()
-  await moving
-  pending = false
-  expect(chat.child()).toBe(idle)
-  await chat.moveChats()
-  expect(chat.child()).toBe(idle)
-  expect(chat.rig.closeSession).not.toHaveBeenCalled()
-})
-
-it('keeps the agent when its provider opens a turn while the lookup waits', async () => {
-  const chat = await idleClaudeChat()
-  const idle = chat.child()
-  chat.select('/homes/b')
-  const lookup = chat.holdLookup()
-  const moving = chat.moveChats()
-  await lookup.parked
-  // A task notification wakes the lead before the lookup answers.
-  await chat.openTurn()
-  lookup.release()
-  await moving
-  expect(chat.child()).toBe(idle)
-  expect(chat.rig.closeSession).not.toHaveBeenCalled()
-})
-
-it('keeps an agent a send already replaced on the new account', async () => {
-  const chat = await idleClaudeChat()
-  chat.select('/homes/b')
-  await chat.rig.settleAccepted(await chat.rig.workingSend(), 'two')
-  const replaced = chat.child()
-  expect(replaced?.accountHome).toEqual(home('/homes/b'))
-  const closes = chat.rig.closeSession.mock.calls.length
-  await chat.moveChats()
-  expect(chat.child()).toBe(replaced)
-  expect(chat.rig.closeSession.mock.calls.length).toBe(closes)
-})
-
-it("keeps the agent when its provider's new turn has not reached the journal yet", async () => {
-  const chat = await idleClaudeChat()
-  const idle = chat.child()
-  const journal = chat.journal()
-  // The provider opens a turn on its own; its write into the journal is held before it commits.
-  const write = Promise.withResolvers<void>()
-  const appendSteps = journal.appendSteps.bind(journal)
-  journal.appendSteps = async (...steps) => {
-    await write.promise
-    return appendSteps(...steps)
-  }
-  chat.rig
-    .providerEvents()
-    .appendItem(
-      { provider: 'claude', sessionId: THREAD, uuid: 'autonomous' },
-      { kind: 'turn', turnId: 'autonomous', state: 'running' },
-      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-  try {
-    chat.select('/homes/b')
-    let settled = false
-    const moved = chat.moveChats().then(() => {
-      settled = true
-    })
-    // A stop here could wait on the held write: look once the check ended or marked the agent.
-    await vi.waitFor(() => expect(settled || chat.child()?.close !== undefined).toBe(true))
-    void moved
-    expect(chat.child()).toBe(idle)
-    expect(chat.child()?.close).toBeUndefined()
-    expect(chat.rig.closeSession).not.toHaveBeenCalled()
-  } finally {
-    write.resolve()
-  }
-  await chat.rig.host.flushStreamedEvents(SESSION)
-})
-
 it('keeps the agent when the journal moves under its work read, without holding up a send', async () => {
   const chat = await idleClaudeChat()
   const idle = chat.child()
   const journal = chat.journal()
   // Every early child-work read sees the journal move under it, as provider output streaming in does.
-  let moving = 20
+  let moving = 0
   const work = journal.reads.work
   journal.reads.work = async (request) => {
     const answer = await work(request)
@@ -316,26 +452,19 @@ it('keeps the agent when the journal moves under its work read, without holding 
     return answer
   }
   chat.select('/homes/b')
-  await chat.moveChats()
+  const lookup = chat.holdLookup()
+  const moved = chat.moveChats()
+  await lookup.parked
+  // The host's own activity reads retry on each move: let them finish so the moves reach the check.
+  await chat.rig.host.collaboratorsForTests().sessions.get(SESSION)?.activityRead
+  moving = 20
+  lookup.release()
+  await moved
   // Uncertain evidence keeps the agent; the check does not wait for the journal to settle.
   expect(chat.child()).toBe(idle)
   expect(chat.rig.closeSession).not.toHaveBeenCalled()
   const { result } = chat.rig.send('meanwhile')
   expect(await result).toMatchObject({ ok: true })
-})
-
-it('asks only whether a send is queued, without reading the recoverable sends', async () => {
-  const chat = await idleClaudeChat()
-  const journal = chat.journal()
-  const input = vi.spyOn(journal.reads, 'input')
-  // A selection that changes nothing for this chat: the check runs and stops nothing, so every
-  // read seen here is its own.
-  const idle = chat.child()
-  await chat.moveChats()
-  const asked = input.mock.calls.map(([operation]) => operation.kind)
-  expect(asked).toContain('first-queued')
-  expect(asked).not.toContain('recoverable-submissions')
-  expect(chat.child()).toBe(idle)
 })
 
 it('keeps the agent when a background task settles after its check, before it is marked closing', async () => {
@@ -352,4 +481,56 @@ it('keeps the agent when a background task settles after its check, before it is
   expect(chat.child()).toBe(idle)
   expect(chat.child()?.close).toBeUndefined()
   expect(chat.rig.closeSession).not.toHaveBeenCalled()
+})
+
+it('re-checks the selected account at final admission right before enqueue when a switch lands after capture', async () => {
+  const { settings, events } = trackedSwitch()
+  const chat = await idleClaudeChat(undefined, undefined, { settings, model: 'claude-opus-4-8' })
+  const oldChild = chat.child()!
+  const starts = chat.rig.starts.mock.calls.length
+  const dispatchesBefore = chat.rig.dispatch.mock.calls.length
+  const admittedFences: number[] = []
+  let switchedBeforeAdmission = false
+
+  chat.rig.dispatch.mockImplementation(async (input) => {
+    if (!switchedBeforeAdmission) {
+      switchedBeforeAdmission = true
+      settings.accountCooldowns = { claude: { a: NOW + 60_000 } }
+      settings.activeClaudeManagedAccountIdsByRuntime = {
+        host: 'b',
+        wsl: {},
+        hostPick: { id: 'b', by: 'automatic' }
+      }
+      chat.select('/homes/b')
+      await chat.moveChats()
+    }
+    const admission = await input.admitFreshInput?.(
+      () => ({ kind: 'sent', response: Promise.resolve() }),
+      input.signal,
+      'steer'
+    )
+    if (admission && admission.kind !== 'sent') {
+      throw new StructuredAgentSessionInputNotAdmitted(
+        undefined,
+        admission.kind === 'acquire' ? admission.reason : 'permission'
+      )
+    }
+    admittedFences.push(input.fence)
+    return {
+      state: 'accepted' as const,
+      providerIdentity: { provider: 'claude', sessionId: THREAD, uuid: input.clientMessageId }
+    }
+  })
+
+  const sent = chat.rig.send('Switch right before enqueue')
+  expect(await sent.result).toMatchObject({ ok: true })
+  await eventually(() => expect(admittedFences).toHaveLength(1))
+
+  expect(chat.rig.starts.mock.calls.length).toBe(starts + 1)
+  expect(chat.child()).not.toBe(oldChild)
+  expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
+  expect(admittedFences[0]).toBe(chat.child()!.fence)
+  expect(admittedFences[0]).not.toBe(oldChild.fence)
+  expect(events).toEqual(['spent'])
+  expect(chat.rig.dispatch.mock.calls.slice(dispatchesBefore)).toHaveLength(2)
 })

@@ -3436,7 +3436,8 @@
           "params": {
             "worktree": "id:workspace-1",
             "absolutePath": "/logs/run.txt",
-            "grantId": "grant-1"
+            "grantId": "grant-1",
+            "forSave": false
           },
           "reply": {
             "ok": false,
@@ -3452,7 +3453,8 @@
             "worktree": "id:workspace-1",
             "pathText": "run.txt",
             "cwd": "/logs",
-            "terminal": "terminal-1"
+            "terminal": "terminal-1",
+            "forSave": false
           },
           "reply": {
             "ok": true,
@@ -3472,7 +3474,8 @@
           "params": {
             "worktree": "id:workspace-1",
             "absolutePath": "/logs/run.txt",
-            "grantId": "grant-2"
+            "grantId": "grant-2",
+            "forSave": false
           },
           "reply": {
             "ok": true,
@@ -6246,7 +6249,6 @@
             "page": "page-1",
             "worktree": "id:worktree-1",
             "button": "left",
-            "modifiers": [],
             "radius": 14,
             "x": 40,
             "y": 80
@@ -6986,7 +6988,8 @@
             "cwd": "/repo",
             "pathText": "src/app.ts",
             "terminal": "terminal-1",
-            "worktree": "id:workspace-1"
+            "worktree": "id:workspace-1",
+            "forSave": false
           },
           "reply": {
             "ok": true,

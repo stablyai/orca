@@ -20,7 +20,8 @@ import { showTerminalDropWriteFailure } from './terminal-drop-write-failure'
 import type { TerminalDropWriteFailureReason } from './terminal-drop-write-failure'
 import { getTerminalInternalFileDropRejectionMessage } from './terminal-drop-internal-rejection-message'
 import { resolveAgentStagingWorktreePath } from '@/runtime/files/imports/agent-file-staging'
-import './terminal-native-file-drop-destination'
+import { useAppStore } from '@/store/index'
+import { getLocalWslDropTarget, toLocalWslDropPath } from './terminal-drop-local-wsl'
 import type { NativeTerminalFileDropArgs } from './terminal-native-file-drop-destination'
 
 type InternalArgs = Omit<NativeTerminalFileDropArgs, 'paths' | 'pane'> & {
@@ -37,7 +38,10 @@ export type InternalTerminalFileDropResult =
       pathCount: number
     }
   | { status: 'pasted'; pathCount: number }
-  | { status: 'rejected'; reason: 'paths-too-large' | 'too-many-paths' | 'source-host-mismatch' }
+  | {
+      status: 'rejected'
+      reason: 'paths-too-large' | 'too-many-paths' | 'source-host-mismatch' | 'control-characters'
+    }
 
 export async function handleInternalTerminalFileDrop({
   manager,
@@ -112,27 +116,42 @@ export async function handleInternalTerminalFileDrop({
     )
     return { status: 'ignored', reason: 'worktree-unavailable' }
   }
-  const targetShell = resolveTerminalDropTargetShell({
-    activeRuntimeEnvironmentId: runtimeEnvironmentId,
-    worktreePath,
-    connectionId
-  })
+  // A local WSL shell cannot open the Windows spelling of an explorer path.
+  const localWslDrop =
+    !runtimeEnvironmentId && connectionId === null
+      ? getLocalWslDropTarget(useAppStore.getState(), worktreeId, worktreePath)
+      : null
+  const targetShell = localWslDrop
+    ? 'posix'
+    : resolveTerminalDropTargetShell({
+        runtimeEnvironmentId,
+        worktreePath,
+        connectionId,
+        worktreeId,
+        tabId,
+        leafId: pane.leafId,
+        transport
+      })
 
   const writeResult = await writeTerminalDropPathsToCapturedTarget({
     dropTarget: dropTargetSnapshot,
     manager,
     paneTransports,
-    paths,
+    paths: localWslDrop ? paths.map((path) => toLocalWslDropPath(path, localWslDrop)) : paths,
     targetShell
   })
-  showTerminalDropWriteFailure(writeResult.failureReason)
-  if (writeResult.sentAnyPath) {
+  showTerminalDropWriteFailure(writeResult)
+  const pathCount = writeResult.writtenIndices.length
+  if (pathCount > 0) {
     recordTerminalUserInputForLeaf(tabId, pane.leafId)
     if (!runtimeEnvironmentId && connectionId === null && host?.kind === 'local') {
-      for (const path of paths.slice(0, writeResult.pathsWritten)) {
-        recordRecentTerminalImage(pane.terminal, path)
+      for (const index of writeResult.writtenIndices) {
+        recordRecentTerminalImage(pane.terminal, paths[index])
       }
     }
+  }
+  if (writeResult.skippedControlPaths && pathCount === 0 && !writeResult.failureReason) {
+    return { status: 'rejected', reason: 'control-characters' }
   }
   if (writeResult.targetCurrent) {
     pane.terminal.focus()
@@ -141,8 +160,8 @@ export async function handleInternalTerminalFileDrop({
     return {
       status: 'cancelled',
       reason: writeResult.failureReason,
-      pathCount: writeResult.pathsWritten
+      pathCount
     }
   }
-  return { status: 'pasted', pathCount: writeResult.pathsWritten }
+  return { status: 'pasted', pathCount }
 }

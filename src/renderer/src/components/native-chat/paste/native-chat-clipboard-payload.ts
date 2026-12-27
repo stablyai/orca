@@ -1,9 +1,48 @@
-import { isMacPlatform } from '../pane/routing/native-chat-shortcut'
+import {
+  isAgentConvertibleImagePath,
+  isAgentInlineImagePath
+} from '../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import {
   clipboardEventPromptText,
   textOnlyLabelsCopiedFiles
 } from '../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import { withPastedLinks } from './native-chat-pasted-links'
+import type { ClipboardPasteImageProbe } from '../../../../../shared/clipboard/clipboard-paste-content'
+
+/** Copied files whose text, if any, only names them: they attach as files, not prompt text. */
+function copiesOnlyFiles(text: string, filePaths: readonly string[]): boolean {
+  if (!filePaths.length || !text || textOnlyLabelsCopiedFiles(text, filePaths)) {
+    return filePaths.length > 0
+  }
+  if (!isMacPlatform()) {
+    return false
+  }
+  // Finder can compose accents and hide image extensions. Only trust labels beside native paths.
+  const labels = text.trim().split(/\r\n?|\n/, filePaths.length + 1)
+  if (labels.length !== filePaths.length) {
+    return false
+  }
+  const remaining = new Map<string, number>()
+  for (const label of labels) {
+    const key = label.normalize('NFC')
+    remaining.set(key, (remaining.get(key) ?? 0) + 1)
+  }
+  const names = filePaths.map((path) => path.slice(path.lastIndexOf('/') + 1).normalize('NFC'))
+  // A longer filename can use a shorter one's full name as its label.
+  return names
+    .sort((a, b) => b.length - a.length)
+    .every((name) => {
+      const image = isAgentInlineImagePath(name) || isAgentConvertibleImagePath(name)
+      const key = !remaining.get(name) && image ? name.slice(0, name.lastIndexOf('.')) : name
+      const count = remaining.get(key)
+      if (!count) {
+        return false
+      }
+      remaining.set(key, count - 1)
+      return true
+    })
+}
 
 /** Accept native pane clipboard events and React synthetic events. */
 export type ClipboardEventLike = {
@@ -52,26 +91,64 @@ export function clipboardEventPastedText(
   )
 }
 
-function copiesOnlyFiles(text: string, filePaths: readonly string[]): boolean {
-  return filePaths.length > 0 && (text === '' || textOnlyLabelsCopiedFiles(text, filePaths))
+/** Separate copied-file labels from prompt text; reuse eventFilePaths when the event already resolved them. */
+type ClipboardPasteRead = {
+  text: string
+  copiedFilePaths: string[]
+  /** Null when the read skipped the image check. */
+  hasImage: boolean | null
+  imageProbeError?: string
 }
 
-/** Separate copied-file labels from prompt text; reuse eventFilePaths when the event already resolved them. */
+/** Image presence after a menu paste: the read's own check when it ran, else one more check. */
+export async function clipboardPasteHasImage(
+  read: ClipboardPasteRead | null,
+  onError: (error: unknown) => void
+): Promise<boolean> {
+  if (read?.imageProbeError) {
+    onError(new Error(read.imageProbeError))
+    return false
+  }
+  if (read && read.hasImage !== null) {
+    return read.hasImage
+  }
+  // A failed read (e.g. text too large) or a skipped check (web, or files beside prompt text) can still carry a picture.
+  return window.api.ui.clipboardHasImage().then(
+    (hasImage) => hasImage === true,
+    (error) => {
+      // A failed read already showed its own notice.
+      if (read) {
+        onError(error)
+      }
+      return false
+    }
+  )
+}
+
 export async function readClipboardPasteText(
   maxBytes: number,
-  eventFilePaths?: string[]
-): Promise<{ text: string; copiedFilePaths: string[] }> {
-  const [text, filePaths, linkHtml] = await Promise.all([
-    window.api.ui.readClipboardText({ maxBytes }),
-    // Without the file list the text is typed as-is.
-    eventFilePaths ?? window.api.ui.readClipboardFilePaths().catch(() => []),
-    // Links are optional: a failed HTML read still pastes the text.
-    (async () => window.api.ui.readClipboardLinkHtml())().catch(() => '')
-  ])
+  {
+    eventFilePaths,
+    imageProbe = 'without-text'
+  }: { eventFilePaths?: string[]; imageProbe?: ClipboardPasteImageProbe } = {}
+): Promise<ClipboardPasteRead> {
+  const read = await window.api.ui.readClipboardPasteContent({
+    maxBytes,
+    linkHtml: true,
+    imageProbe,
+    skipFilePaths: eventFilePaths !== undefined
+  })
+  const { text, hasImage, imageProbeError } = read
+  const filePaths = eventFilePaths ?? read.filePaths
   if (!copiesOnlyFiles(text, filePaths)) {
-    return { text: withPastedLinks(text, linkHtml), copiedFilePaths: [] }
+    return {
+      text: withPastedLinks(text, read.linkHtml),
+      copiedFilePaths: [],
+      hasImage,
+      imageProbeError
+    }
   }
   // macOS lists a screenshot tool's saved file beside its picture; only Finder also names files.
-  const picture = text === '' && isMacPlatform() && (await window.api.ui.clipboardHasImage())
-  return { text, copiedFilePaths: picture ? [] : filePaths }
+  const picture = text === '' && isMacPlatform() && hasImage === true
+  return { text, copiedFilePaths: picture ? [] : filePaths, hasImage, imageProbeError }
 }

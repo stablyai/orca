@@ -1,40 +1,33 @@
+import { OrchestrationStore } from '../orchestration-store'
 import type { MessageDeliveryContract, MessageRow, QuestionRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import { exposeQuestionTimestamps } from '../utc-timestamp'
 import { legacyMessageMatchesQuestion } from '../legacy-question-identity'
 import type { OrchestrationDb } from '../orchestration-db'
 
-export function findPendingLegacyQuestions(
-  this: OrchestrationDb,
+function findLegacyQuestionsBySemanticIdentityInternal(
+  db: OrchestrationDb,
   params: {
     principalId: string
     question: string
     options?: string[]
     recipientHandle: string
-  }
-): { question: QuestionRow; message: MessageRow }[] {
-  return this.findLegacyQuestionsBySemanticIdentity(params)
-    .filter((row) => row.question.status === 'pending')
-    .map(({ question, message }) => ({ question, message }))
-}
-
-export function findLegacyQuestionsBySemanticIdentity(
-  this: OrchestrationDb,
-  params: {
-    principalId: string
-    question: string
-    options?: string[]
-    recipientHandle: string
-  }
+  },
+  status?: 'pending'
 ): {
   question: QuestionRow
   message: MessageRow
   answerAcknowledged: boolean
   claimedByOperation: boolean
 }[] {
-  const principal = this.requireCommittedLegacyPrincipal(params.principalId, 'worker')
+  const principal = db.legacyWorkerCompletions.requireCommittedLegacyPrincipal(
+    params.principalId,
+    'worker'
+  )
   const runAddress = `run:${principal.run_id}`
-  const rows = this.db
+  const statusClause = status === 'pending' ? ` AND q.status = 'pending'` : ''
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQLite SELECT returns QuestionRow columns plus source_message_id and claimed_by_operation.
+  const rows = db.db
     .prepare(
       `SELECT q.*, m.id AS source_message_id,
               EXISTS(
@@ -44,7 +37,7 @@ export function findLegacyQuestionsBySemanticIdentity(
               ) AS claimed_by_operation
        FROM question_threads q
        INNER JOIN messages m ON m.id = q.message_id
-       WHERE q.run_id = ? AND q.dispatch_id = ?
+       WHERE q.run_id = ? AND q.dispatch_id = ?${statusClause}
          AND (
            (m.delivery_contract = 'legacy_direct' AND m.to_handle = ?) OR
            (m.delivery_contract = 'current_delivery' AND m.to_handle = ?)
@@ -70,7 +63,7 @@ export function findLegacyQuestionsBySemanticIdentity(
   }
   return rows
     .filter((row) => {
-      const message = this.getMessageById(row.source_message_id)
+      const message = db.inbox.getMessageById(row.source_message_id)
       return Boolean(
         message &&
         legacyMessageMatchesQuestion(message, params.question, params.options ?? [], [
@@ -81,11 +74,11 @@ export function findLegacyQuestionsBySemanticIdentity(
     })
     .map((row) => ({
       question: exposeQuestionTimestamps(row),
-      message: this.getMessageById(row.message_id) as MessageRow,
+      message: db.inbox.getMessageById(row.message_id)!,
       claimedByOperation: row.claimed_by_operation === 1,
       answerAcknowledged: row.answer_message_id
         ? Boolean(
-            this.db
+            db.db
               .prepare(
                 `SELECT 1 FROM legacy_mail_receipts
                  WHERE principal_id = ? AND message_id = ?
@@ -97,30 +90,42 @@ export function findLegacyQuestionsBySemanticIdentity(
     }))
 }
 
-export function resolveLegacyWorkerCoordinatorDelivery(
-  this: OrchestrationDb,
-  runId: string,
-  retainedCoordinatorHandle: string
-): { to: string; contract: MessageDeliveryContract } {
-  const run = this.getRunRaw(runId)
-  const principal = this.getLegacyCoordinatorPrincipal(runId)
-  // Unknown Runs are undefined, not null; neither proves takeover.
-  const takenOver = run?.coordinator_handle != null && principal?.status !== 'committed'
-  return takenOver
-    ? { to: `run:${runId}`, contract: 'current_delivery' }
-    : { to: retainedCoordinatorHandle, contract: 'legacy_direct' }
-}
+export class LegacyQuestionStore extends OrchestrationStore {
+  findPendingLegacyQuestions(params: {
+    principalId: string
+    question: string
+    options?: string[]
+    recipientHandle: string
+  }): { question: QuestionRow; message: MessageRow }[] {
+    return findLegacyQuestionsBySemanticIdentityInternal(this.orchestration, params, 'pending').map(
+      ({ question, message }) => ({ question, message })
+    )
+  }
 
-export type LegacyQuestionLookupMethods = {
-  findPendingLegacyQuestions: typeof findPendingLegacyQuestions
-  findLegacyQuestionsBySemanticIdentity: typeof findLegacyQuestionsBySemanticIdentity
-  resolveLegacyWorkerCoordinatorDelivery: typeof resolveLegacyWorkerCoordinatorDelivery
-}
+  findLegacyQuestionsBySemanticIdentity(params: {
+    principalId: string
+    question: string
+    options?: string[]
+    recipientHandle: string
+  }): {
+    question: QuestionRow
+    message: MessageRow
+    answerAcknowledged: boolean
+    claimedByOperation: boolean
+  }[] {
+    return findLegacyQuestionsBySemanticIdentityInternal(this.orchestration, params)
+  }
 
-export function attachLegacyQuestionLookup(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    findPendingLegacyQuestions,
-    findLegacyQuestionsBySemanticIdentity,
-    resolveLegacyWorkerCoordinatorDelivery
-  })
+  resolveLegacyWorkerCoordinatorDelivery(
+    runId: string,
+    retainedCoordinatorHandle: string
+  ): { to: string; contract: MessageDeliveryContract } {
+    const run = this.orchestration.runs.getRunRaw(runId)
+    const principal = this.orchestration.legacyPrincipals.getLegacyCoordinatorPrincipal(runId)
+    // Unknown Runs are undefined, not null; neither proves takeover.
+    const takenOver = run?.coordinator_handle != null && principal?.status !== 'committed'
+    return takenOver
+      ? { to: `run:${runId}`, contract: 'current_delivery' }
+      : { to: retainedCoordinatorHandle, contract: 'legacy_direct' }
+  }
 }

@@ -9,6 +9,7 @@ import { getWorkspaceReferenceIdentity } from '../../../../../../shared/workspac
 import type { AppState } from '../../../types'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from './worktree-host-ownership'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 
 /** Where a record came from: this app's own main, or a paired host's runtime event stream. */
 export type MetadataSetSource = { kind: 'local' } | { kind: 'environment'; environmentId: string }
@@ -77,7 +78,9 @@ export function patchWorktreeMetadataSet(
   const next = rows.slice()
   next[index] = { ...rows[index], linkedItems }
   return {
-    patch: { worktreesByRepo: { ...selectWorktreesByRepo(state), [set.repoId]: next } },
+    patch: {
+      worktreesByRepo: replaceRecordEntries(selectWorktreesByRepo(state), [[set.repoId, next]])
+    },
     applied
   }
 }

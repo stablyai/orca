@@ -1,17 +1,16 @@
-import '@/components/status-bar/accounts/provider-icons'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
-import '../../components/agent/icons/agent-icon-glyphs'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import '../../components/agent/icons/agent-favicon-assets'
 import { buildAgentCatalogEntries } from './agent-catalog-entries'
 
 export type AgentCatalogEntry = {
   id: TuiAgent
   label: string
-  /** Default CLI binary name used for PATH detection. */
+  /** Default command shown in Settings; an override equal to it is not saved. */
   cmd: string
+  /** Text agent pickers match instead of `cmd`, so its flags never match a typed query. */
+  searchCmd?: string
   searchAliases?: readonly string[]
   /** Direct or bundled image URL for agents whose project identity is not represented by a favicon service. */
   iconUrl?: string

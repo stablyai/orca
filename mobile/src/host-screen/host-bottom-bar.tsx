@@ -1,4 +1,4 @@
-import { Plus, SlidersHorizontal } from 'lucide-react-native'
+import { Plus, ListFilter } from 'lucide-react-native'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -32,25 +32,30 @@ export function HostBottomBar({
   onCoveredHeightChange: (height: number) => void
 }) {
   const t = useMobileTranslation()
-  const { actions, activeFilterCount, connState, insets, state } = controller
+  const { actions, activeFilterCount, connState, hidden, insets, state } = controller
   return (
     <BottomSearchBar
       value={state.search}
       onChangeText={state.setSearch}
       placeholder={t('hostScreen.hostBottomBar.search', 'Search')}
       bottomInset={insets.bottom}
+      hidden={hidden}
       leading={{
-        icon: SlidersHorizontal,
+        icon: ListFilter,
         accessibilityLabel: workspaceOptionsAccessibilityLabel(t, activeFilterCount),
         onPress: () => state.setShowWorkspaceOptions(true),
         badge: activeFilterCount
       }}
-      primary={{
-        icon: Plus,
-        accessibilityLabel: t('hostScreen.hostBottomBar.newWorkspace', 'New workspace'),
-        onPress: actions.openNewWorktreeModal,
-        disabled: connState !== 'connected'
-      }}
+      // Hidden until it can work, rather than shown greyed.
+      primary={
+        connState === 'connected'
+          ? {
+              icon: Plus,
+              accessibilityLabel: t('hostScreen.hostBottomBar.newWorkspace', 'New workspace'),
+              onPress: actions.openNewWorktreeModal
+            }
+          : undefined
+      }
       onCoveredHeightChange={onCoveredHeightChange}
     />
   )

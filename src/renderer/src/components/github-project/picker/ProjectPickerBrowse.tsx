@@ -45,18 +45,20 @@ type Props = {
 
 export function ProjectPickerBrowse(props: Props): React.JSX.Element {
   const t = useTranslate()
+  const searchLabel = t(
+    'auto.components.github.project.ProjectPicker.f492e1b539',
+    'Search projects'
+  )
   return (
     <div className="flex flex-col">
       <div className="border-b border-border/50 p-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
+            aria-label={searchLabel}
             value={props.query}
             onChange={(event) => props.onQueryChange(event.target.value)}
-            placeholder={t(
-              'auto.components.github.project.ProjectPicker.f492e1b539',
-              'Search projects'
-            )}
+            placeholder={searchLabel}
             className="h-8 pl-7 text-xs"
           />
         </div>
@@ -210,10 +212,15 @@ function RecentProjects(props: Props): React.JSX.Element {
 
 function ProjectPasteInput(props: Props): React.JSX.Element {
   const t = useTranslate()
+  const addByReferenceLabel = t(
+    'auto.components.github.project.ProjectPicker.5113ecc298',
+    'Add by URL or owner/number'
+  )
   return (
     <div className="border-t border-border/50 p-2">
       <div className="flex gap-2">
         <Input
+          aria-label={addByReferenceLabel}
           value={props.pasteInput}
           onChange={(event) => {
             const input = event.target.value
@@ -232,10 +239,7 @@ function ProjectPasteInput(props: Props): React.JSX.Element {
               void props.onPaste()
             }
           }}
-          placeholder={t(
-            'auto.components.github.project.ProjectPicker.5113ecc298',
-            'Add by URL or owner/number'
-          )}
+          placeholder={addByReferenceLabel}
           className="h-8 text-xs"
         />
         <Button
@@ -248,7 +252,7 @@ function ProjectPasteInput(props: Props): React.JSX.Element {
         </Button>
       </div>
       {props.pasteError ? (
-        <div className="mt-1 text-[11px] text-destructive">{props.pasteError}</div>
+        <div className="mt-1 text-[11px] text-destructive wrap-anywhere">{props.pasteError}</div>
       ) : null}
     </div>
   )

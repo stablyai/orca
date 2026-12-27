@@ -53,29 +53,17 @@ async function runCleanup(
     loginPath: 'preferred',
     program: 'fish',
     args: ['--command', fishCleanupScript(session)],
-    timeoutMs: 5_000
+    timeoutMs: 5_000,
+    canStart: () => isWslDistroRunning(distro, { startedAfter: performance.now() })
   })
+  // Every WSL terminal gets a record, so most distros have no fish; only the login PATH can prove that.
+  if (result.code === 127 && result.environmentResolved && !result.timedOut) {
+    return 'skipped'
+  }
   if (result.code !== 0 || result.timedOut) {
     throw new Error(
       `wsl fish history cleanup failed for ${distro}: code=${result.code} timedOut=${result.timedOut}`
     )
   }
   return 'deleted'
-}
-
-export function __resetWslFishHistoryCleanups(): void {
-  cleanupsInFlight.clear()
-}
-
-/** Await each cleanup once so settled entries awaiting finally removal cannot starve the event loop. */
-export async function flushWslFishHistoryCleanups(): Promise<void> {
-  const awaited = new Set<Promise<WslFishHistoryCleanupOutcome>>()
-  let pending = [...cleanupsInFlight.values()]
-  while (pending.length > 0) {
-    for (const cleanup of pending) {
-      awaited.add(cleanup)
-    }
-    await Promise.allSettled(pending)
-    pending = [...cleanupsInFlight.values()].filter((cleanup) => !awaited.has(cleanup))
-  }
 }

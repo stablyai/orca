@@ -2,11 +2,11 @@ import type { TerminalCursorContext } from './terminal-composer-draft'
 
 // Why: OpenCode draws no prompt glyph. Its composer is a `┃` gutter block (closed by `╹▀…` only on
 // opaque themes) laid out as a padding row, the textarea, a spacer row and a metadata row (agent,
-// model or `Shell`). Its placeholder is undimmed, so only its full stock wording marks it: a placeholder
-// a narrow pane cuts short reads as a draft, which only delays a wake, never types over a draft.
+// model or `Shell`). Its placeholder is undimmed, so only its full stock wording marks it: a misread
+// placeholder counts as a draft, which delays a wake and refuses a dispatch.
 const OPENCODE_BOX_GUTTER = '┃'
-// A stock prompt, then a quoted example that a narrow box may cut short.
-const OPENCODE_PLACEHOLDER = /^(?:Ask anything\u2026|Run a command\u2026)(?: "[^"]*"?)?$/
+// A stock prompt (`...` before 1.18.28), then a quoted example that a narrow box may cut short.
+const OPENCODE_PLACEHOLDER = /^(?:Ask anything|Run a command)(?:\u2026|\.\.\.)(?: "[^"]*"?)?$/
 
 /** Whether OpenCode's composer shows a typed draft, so mail must wait. False when the cursor is not
  *  in a box laid out as OpenCode's. Callers check that OpenCode is the pane's agent. */

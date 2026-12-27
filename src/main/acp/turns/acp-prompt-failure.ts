@@ -1,8 +1,9 @@
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
   type SubmissionRejectionFact
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 
 import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 
@@ -62,14 +63,19 @@ export function acpSignInRequiredFailure(
 export function acpPromptRejection(
   refusal: string,
   signedOut: boolean,
-  noModel: SubmissionRejectionFact | undefined
+  noModel: SubmissionRejectionFact | undefined,
+  account: AgentSessionAccountKind | undefined,
+  predictionPermissionDenied = false
 ): SubmissionRejectionFact {
   if (noModel) {
     return noModel
   }
   const detail = providerDiagnostic(refusal, 'person')
-  return agentSessionFailureFact(
-    signedOut ? 'notSignedIn' : 'providerRejected',
-    detail ? { detail } : {}
-  )
+  return agentSessionFailureFact(signedOut ? 'notSignedIn' : 'providerRejected', {
+    ...(detail ? { detail } : {}),
+    ...(signedOut && account ? { account } : {}),
+    ...(!signedOut && predictionPermissionDenied
+      ? { predictionPermissionDenied: true as const }
+      : {})
+  })
 }

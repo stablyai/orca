@@ -1,4 +1,12 @@
-import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode
+} from 'react'
+import { submenuArrowLeftOwnedByTarget } from './agent-launch-submenu-keys'
 import { ChevronRight } from 'lucide-react'
 import { autoUpdate } from '@floating-ui/dom'
 import { Button } from '@/components/ui/button'
@@ -8,6 +16,12 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 
+// Long enough that a pointer crossing the rows builds no card, short enough to feel immediate.
+const HOVER_OPEN_MS = 100
+// A card that follows another within this time takes its place, so it skips the opening fade.
+const SWAP_MS = 120
+let lastClosedAt = -Infinity
+
 export function AgentLaunchSetupSubmenu({
   open,
   onOpenChange,
@@ -15,6 +29,7 @@ export function AgentLaunchSetupSubmenu({
   disabled,
   label,
   returnFocus,
+  onHoverIntent,
   children
 }: {
   open: boolean
@@ -22,13 +37,14 @@ export function AgentLaunchSetupSubmenu({
   renderAnchor: (trigger: ReactElement) => ReactElement
   disabled?: boolean
   label: string
-  /** Caller owns keyboard focus (a search input): hover-open leaves it there and closing returns it. */
+  /** Caller owns keyboard focus (a search input): closing returns it there. */
   returnFocus?: () => void
-  children: (focusPanel: boolean) => ReactNode
+  /** The pointer reached the arrow; the panel opens if it stays. */
+  onHoverIntent?: () => void
+  children: (autoFocus: boolean) => ReactNode
 }) {
   const trigger = useRef<HTMLDivElement>(null)
   const segment = useRef<HTMLButtonElement>(null)
-  const [focusPanel, setFocusPanel] = useState(true)
   const content = useRef<HTMLDivElement>(null)
   const [sideOffset, setSideOffset] = useState(4)
   useLayoutEffect(() => {
@@ -41,8 +57,10 @@ export function AgentLaunchSetupSubmenu({
     }
     const measure = () => {
       const rect = anchor.getBoundingClientRect()
-      const space = Math.max(rect.left - 8, document.documentElement.clientWidth - rect.right - 8)
-      setSideOffset(Math.min(4, space - 416))
+      const viewport = document.documentElement.clientWidth
+      const space = Math.max(rect.left - 8, viewport - rect.right - 8)
+      const width = Math.min(448, viewport - 16)
+      setSideOffset(Math.min(4, space - width))
     }
     const stop = autoUpdate(anchor, null, measure, { animationFrame: false })
     const observer = new ResizeObserver(measure)
@@ -52,6 +70,22 @@ export function AgentLaunchSetupSubmenu({
       observer.disconnect()
     }
   }, [open])
+  const [swapped, setSwapped] = useState(false)
+  useLayoutEffect(() => {
+    if (!open) {
+      return
+    }
+    setSwapped(performance.now() - lastClosedAt < SWAP_MS)
+    return () => {
+      lastClosedAt = performance.now()
+    }
+  }, [open])
+  const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const cancelHover = () => {
+    clearTimeout(hoverTimer.current)
+    hoverTimer.current = undefined
+  }
+  useEffect(() => cancelHover, [disabled, open])
   const wasOpen = useRef(open)
   useLayoutEffect(() => {
     const closed = wasOpen.current && !open
@@ -66,15 +100,17 @@ export function AgentLaunchSetupSubmenu({
       returnFocus()
     }
   }, [open, returnFocus])
+  const [focusPanel, setFocusPanel] = useState(true)
   const segmentRelease = useRef(false)
-  const focusSearch = () =>
-    content.current?.querySelector<HTMLInputElement>('[cmdk-input]:not(:disabled)')?.focus({
+  const focusPrompt = () =>
+    content.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus({
       preventScroll: true
     })
   const openExplicitly = () => {
+    cancelHover()
     setFocusPanel(true)
     onOpenChange(true)
-    focusSearch()
+    focusPrompt()
   }
   const close = (target: 'row' | 'segment') => {
     onOpenChange(false)
@@ -101,7 +137,8 @@ export function AgentLaunchSetupSubmenu({
         variant="launch-row"
         disabled={disabled}
         onPointerMove={(event) => {
-          if (event.target instanceof Node && segment.current?.contains(event.target)) {
+          // An open panel keeps the caret while the pointer rests on its own row.
+          if (open || (event.target instanceof Node && segment.current?.contains(event.target))) {
             event.preventDefault()
           }
         }}
@@ -132,7 +169,7 @@ export function AgentLaunchSetupSubmenu({
         {renderAnchor(
           <Button
             ref={segment}
-            variant="menu-segment"
+            variant="menu-segment-flush"
             size="icon"
             // Why: stretch to the row so compact omnibox rows keep their height.
             className="h-auto min-h-6 self-stretch"
@@ -143,11 +180,21 @@ export function AgentLaunchSetupSubmenu({
             disabled={disabled}
             // Why move, not enter: like Radix's sub-trigger, rows shifting under a resting pointer must not open setup.
             onPointerMove={(event) => {
-              if (!disabled && event.pointerType === 'mouse' && !open) {
-                setFocusPanel(!returnFocus)
-                onOpenChange(true)
+              if (
+                !disabled &&
+                event.pointerType === 'mouse' &&
+                !open &&
+                hoverTimer.current === undefined
+              ) {
+                onHoverIntent?.()
+                hoverTimer.current = setTimeout(() => {
+                  hoverTimer.current = undefined
+                  setFocusPanel(!returnFocus)
+                  onOpenChange(true)
+                }, HOVER_OPEN_MS)
               }
             }}
+            onPointerLeave={cancelHover}
             onPointerUp={(event) => event.preventDefault()}
             onClick={(event) => {
               event.stopPropagation()
@@ -181,21 +228,25 @@ export function AgentLaunchSetupSubmenu({
         sideOffset={sideOffset}
         collisionPadding={8}
         variant="picker"
-        className="flex w-104 min-w-0 max-w-[calc(100vw-1rem)] max-h-(--radix-dropdown-menu-content-available-height) flex-col"
+        skipOpenAnimation={swapped}
+        className="flex w-112 min-w-0 max-w-[calc(100vw-1rem)] max-h-(--radix-dropdown-menu-content-available-height) flex-col"
         onFocusCapture={(event) => {
           if (event.target !== event.currentTarget) {
             return
           }
-          // Why: after a keystroke Radix autofocuses even a hover-opened panel (rows can shift under a resting pointer).
           if (!focusPanel && returnFocus) {
             returnFocus()
           } else {
-            focusSearch()
+            focusPrompt()
           }
         }}
-        onPointerMove={() => {
-          if (!focusPanel) {
+        // Crossing the row on the way here hands focus to the menu; take it back for the prompt.
+        onPointerEnter={() => {
+          const active = document.activeElement
+          const menu = trigger.current?.closest('[data-slot="dropdown-menu-content"]')
+          if (!focusPanel || !active || active === document.body || menu?.contains(active)) {
             setFocusPanel(true)
+            focusPrompt()
           }
         }}
         onClick={(event) => event.stopPropagation()}
@@ -212,25 +263,17 @@ export function AgentLaunchSetupSubmenu({
             }
           }
           // Nested option menus and pointer grace may move focus outside this portal.
-          if (
-            !(
-              event.target instanceof Element &&
-              event.target.closest('[role="menuitem"]') &&
-              menu?.contains(event.target) &&
-              !row?.contains(event.target)
-            )
-          ) {
+          if (!(
+            event.target instanceof Element &&
+            event.target.closest('[role="menuitem"]') &&
+            menu?.contains(event.target) &&
+            !row?.contains(event.target)
+          )) {
             event.preventDefault()
           }
         }}
         onKeyDownCapture={(event) => {
           const target = event.target
-          const emptySearch =
-            target instanceof HTMLInputElement && target.matches('[cmdk-input]') && !target.value
-          const editing =
-            target instanceof HTMLInputElement ||
-            target instanceof HTMLTextAreaElement ||
-            (target instanceof HTMLElement && target.isContentEditable)
           if (
             event.key === 'ArrowLeft' &&
             !event.nativeEvent.isComposing &&
@@ -240,7 +283,7 @@ export function AgentLaunchSetupSubmenu({
             !event.shiftKey &&
             target instanceof Element &&
             target.closest('[role="menu"]') === event.currentTarget &&
-            (emptySearch || !editing)
+            !submenuArrowLeftOwnedByTarget(target)
           ) {
             event.preventDefault()
             event.stopPropagation()

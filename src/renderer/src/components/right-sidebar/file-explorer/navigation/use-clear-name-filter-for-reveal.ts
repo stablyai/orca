@@ -1,19 +1,23 @@
 import { useEffect, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
+import { appStoreActions } from '@/store/actions'
 
 /** Clears the search query once per reveal so the tree can show it; a later query cancels that reveal. */
 export function useClearNameFilterForReveal({
   activeWorktreeId,
   hasQuery,
-  clearQuery
+  clearQuery,
+  retireLatch
 }: {
   activeWorktreeId: string | null
   hasQuery: boolean
   clearQuery: () => void
+  /** Revealing leaves search, so an empty field drops the text intent an earlier Find set. */
+  retireLatch?: () => void
 }): void {
-  const pendingReveal = useAppStore((s) => s.pendingExplorerReveal)
-  const clearPendingExplorerReveal = useAppStore((s) => s.clearPendingExplorerReveal)
+  const pendingReveal = useAppStoreKey('pendingExplorerReveal')
+  const clearPendingExplorerReveal = appStoreActions.clearPendingExplorerReveal
   const handledRevealRef = useRef<AppState['pendingExplorerReveal']>(null)
   useEffect(() => {
     if (!pendingReveal || pendingReveal.worktreeId !== activeWorktreeId) {
@@ -29,6 +33,15 @@ export function useClearNameFilterForReveal({
     handledRevealRef.current = pendingReveal
     if (hasQuery) {
       clearQuery()
+    } else {
+      retireLatch?.()
     }
-  }, [pendingReveal, activeWorktreeId, hasQuery, clearQuery, clearPendingExplorerReveal])
+  }, [
+    pendingReveal,
+    activeWorktreeId,
+    hasQuery,
+    clearQuery,
+    retireLatch,
+    clearPendingExplorerReveal
+  ])
 }

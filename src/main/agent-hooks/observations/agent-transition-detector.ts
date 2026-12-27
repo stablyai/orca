@@ -1,3 +1,4 @@
+import { isHostListAgentPane } from '../../runtime/terminal/records/pty-audience'
 import { resolveAgentStatusWorktreeId } from '../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -53,6 +54,7 @@ export type AgentPaneChange =
       transition: AgentTransition | null
     }
 
+type Listener = (change: AgentPaneChange, row?: AgentStatusIpcPayload | null) => void
 type TrackedPane = { workspace: AgentPaneWorkspace; phase: AgentPhase }
 type TitlePane = { ptyId: string; releaseExit: () => void }
 
@@ -76,8 +78,10 @@ export class AgentTransitionDetector {
   private readonly panes = new Map<string, TrackedPane>()
   // The first title for each PTY seeds state rather than reporting a transition.
   private readonly titlePanes = new Map<string, TitlePane>()
-  private readonly listeners = new Set<(change: AgentPaneChange) => void>()
+  /** In subscription order; `true` for a host-lists-only listener. */
+  private readonly listeners = new Map<Listener, boolean>()
   private store: AgentTransitionStore | null = null
+  isOwnerWorkPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
 
   constructor(
     private readonly deps: {
@@ -87,9 +91,19 @@ export class AgentTransitionDetector {
     }
   ) {}
 
-  /** Subscribe before attach to receive its initial statuses. */
-  subscribe(listener: (change: AgentPaneChange) => void): () => void {
-    this.listeners.add(listener)
+  /** Every pane's changes. Subscribe before attach to receive its initial statuses. */
+  subscribe(listener: Listener): () => void {
+    return this.listen(listener, false)
+  }
+
+  /** The host lists' panes alone: the owner's sidebar and notifications, which a teammate's own
+   *  terminal never reaches. */
+  subscribeHostLists(listener: Listener): () => void {
+    return this.listen(listener, true)
+  }
+
+  private listen(listener: Listener, hostListsOnly: boolean): () => void {
+    this.listeners.set(listener, hostListsOnly)
     return () => {
       this.listeners.delete(listener)
     }
@@ -191,13 +205,21 @@ export class AgentTransitionDetector {
     const restored = !!row && (seed || !!row.restoredUnconfirmed || !!row.isReplay)
     if (row && workspace && restored) {
       this.leaveIfMoved(paneKey, workspace, now)
-      this.emit({ kind: 'seeded', paneKey, workspace, phase: observed, at: row.stateStartedAt })
+      this.emit(
+        { kind: 'seeded', paneKey, workspace, phase: observed, at: row.stateStartedAt },
+        row
+      )
       this.track(paneKey, workspace, observed)
       return
     }
-    this.emit({ kind: 'observed', paneKey, workspace, phase: observed, at: now })
-    this.advance(paneKey, row ? workspace : null, observed, now, (from, to) =>
-      row ? hookRowTransition(from, to, row) : null
+    this.emit({ kind: 'observed', paneKey, workspace, phase: observed, at: now }, row)
+    this.advance(
+      paneKey,
+      workspace,
+      observed,
+      now,
+      (from, to) => (row ? hookRowTransition(from, to, row) : null),
+      row
     )
   }
 
@@ -206,7 +228,8 @@ export class AgentTransitionDetector {
     workspace: AgentPaneWorkspace | null,
     observed: AgentPhase,
     now: number,
-    transitionOf: (from: AgentPhase, to: AgentPhase) => AgentTransition | null
+    transitionOf: (from: AgentPhase, to: AgentPhase) => AgentTransition | null,
+    row?: AgentStatusIpcPayload | null
   ): void {
     this.leaveIfMoved(paneKey, workspace, now)
     if (!workspace) {
@@ -218,15 +241,8 @@ export class AgentTransitionDetector {
       return
     }
     this.track(paneKey, workspace, to)
-    this.emit({
-      kind: 'moved',
-      paneKey,
-      workspace,
-      from,
-      to,
-      at: now,
-      transition: transitionOf(from, to)
-    })
+    const transition = transitionOf(from, to)
+    this.emit({ kind: 'moved', paneKey, workspace, from, to, at: now, transition }, row)
   }
 
   private leaveIfMoved(paneKey: string, workspace: AgentPaneWorkspace | null, now: number): void {
@@ -269,10 +285,24 @@ export class AgentTransitionDetector {
     return latest
   }
 
-  private emit(change: AgentPaneChange): void {
-    for (const listener of this.listeners) {
+  isHostListPane = (paneKey: string, worktreeId: string | null | undefined): boolean =>
+    isHostListAgentPane(paneKey, worktreeId) &&
+    (this.isOwnerWorkPane?.(paneKey, worktreeId) ?? true)
+
+  private emit(change: AgentPaneChange, row?: AgentStatusIpcPayload | null): void {
+    // Evaluate ownership only on phase changes that can notify, never on renewals or row removal.
+    const checkOwnership =
+      (change.kind === 'moved' && change.to !== 'rest') ||
+      (change.kind === 'seeded' && change.phase !== 'rest')
+    const hostList = checkOwnership
+      ? this.isHostListPane(change.paneKey, change.workspace?.worktreeId)
+      : isHostListAgentPane(change.paneKey, change.workspace?.worktreeId)
+    for (const [listener, hostListsOnly] of this.listeners) {
+      if (hostListsOnly && !hostList) {
+        continue
+      }
       try {
-        listener(change)
+        listener(change, row)
       } catch (error) {
         console.error('[agent-transitions] listener threw', error)
       }

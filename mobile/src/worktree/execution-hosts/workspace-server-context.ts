@@ -13,6 +13,8 @@ export type WorkspaceServer = {
   desktopGates?: HostStatusGates | null
   name?: string | null
   desktopReach?: ServerHostDesktopReach
+  /** The desktop deployed this server over SSH, and so updates it. */
+  managedOverSsh?: boolean
 }
 
 export const WorkspaceServerContext = createContext<WorkspaceServer | undefined>(undefined)

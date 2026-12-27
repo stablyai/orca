@@ -1,26 +1,15 @@
 /** Poll inside WSL so distro shutdown kills the watcher instead of Windows UNC polling repeatedly waking it. */
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
-import type { WebContents } from 'electron'
 import type { Event as WatcherEvent } from '@parcel/watcher'
-import { queueWatcherEvents } from './filesystem-watcher-event-batch'
+import { queueWatcherEvents } from '../../../filesystem/local-watchers/filesystem-watcher-event-batch'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { createWslWatcherProcessExit, createWslWatcherStartup } from './wsl-watcher-process-exit'
-import * as watcherChildRegistry from '../watcher-process/child-lifecycle/parcel-watcher-child-registry'
-import { createDebouncedBatch, type DebouncedBatch } from './filesystem-watcher-batch-control'
-import { spawnWslWatcherProcess } from './wsl-watcher-spawn'
-
-export type WatcherSubscription = {
-  unsubscribe(): Promise<void>
-}
-
-export type WatchedRoot = {
-  subscription: WatcherSubscription
-  listeners: Map<number, WebContents>
-  batch: DebouncedBatch
-  // Renderer paths must use real spelling, never folded comparison keys.
-  rootPath: string
-}
+import * as watcherChildRegistry from '../../../filesystem/watcher-process/child-lifecycle/parcel-watcher-child-registry'
+import { createDebouncedBatch } from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
+import { buildSnapshotScript, spawnWslWatcherProcess } from './wsl-watcher-spawn'
+import type { WatchedRoot } from '../../../filesystem/local-watchers/watched-root'
+import { trackWslDistroSeenRunning } from '../../../wsl/discovery/wsl-distro-seen-running'
 
 export type WslWatcherDeps = {
   ignoreDirs: string[]
@@ -30,7 +19,6 @@ export type WslWatcherDeps = {
   onUnexpectedStop?: (root: WatchedRoot, distro: string) => void
 }
 
-const POLL_INTERVAL_SECONDS = 2
 const STARTUP_TIMEOUT_MS = 10_000
 const [SNAPSHOT_START, SNAPSHOT_END] = ['\0\x1e\0', '\0\x1f\0']
 const MAX_STREAM_BUFFER_CHARS = 10 * 1024 * 1024
@@ -45,37 +33,6 @@ type WslSnapshot = Map<string, WslSnapshotEntry>
 
 function toWslUncPath(linuxPath: string, distro: string): string {
   return `\\\\wsl.localhost\\${distro}${linuxPath.replace(/\//g, '\\')}`
-}
-
-function quoteSafeFindName(name: string): string {
-  if (!/^[A-Za-z0-9_.-]+$/.test(name)) {
-    throw new Error(`Unsupported WSL watcher ignore name: ${name}`)
-  }
-  return `'${name}'`
-}
-
-function buildPruneExpression(ignoreDirs: readonly string[]): string {
-  if (ignoreDirs.length === 0) {
-    return ''
-  }
-  const names = ignoreDirs.map((name) => `-name ${quoteSafeFindName(name)}`).join(' -o ')
-  return `\\( -type d \\( ${names} \\) -prune \\) -o`
-}
-
-function buildSnapshotScript(ignoreDirs: readonly string[]): string {
-  const prune = buildPruneExpression(ignoreDirs)
-  return [
-    'set -efu',
-    'root=$1',
-    'while :; do',
-    "  printf '\\000\\036\\000'",
-    '  if [ -d "$root" ]; then',
-    `    find "$root" -mindepth 1 -maxdepth 2 ${prune} -printf '%y\\t%T@\\t%p\\0' 2>/dev/null || true`,
-    '  fi',
-    "  printf '\\000\\037\\000'",
-    `  sleep ${POLL_INTERVAL_SECONDS} || exit 0`,
-    'done'
-  ].join('\n')
 }
 
 function parseSnapshotFrame(frame: string, distro: string): WslSnapshot {
@@ -194,6 +151,8 @@ export async function createWslWatcher(
     if (root.batch.cancelled) {
       return
     }
+    // Each frame proves the distro runs: gated reads (Quick Open, search) skip the running list.
+    seenRunning.note()
     const nextSnapshot = parseSnapshotFrame(frame, distro)
     if (!prevSnapshot) {
       prevSnapshot = nextSnapshot
@@ -239,15 +198,21 @@ export async function createWslWatcher(
   if (!releaseChildReservation) {
     throw new watcherChildRegistry.WatcherChildCapacityError()
   }
+  // Released on dispose or exit: a disposed watcher no longer holds the distro, so WSL may idle-stop it.
+  const seenRunning = trackWslDistroSeenRunning(distro)
   try {
     child = spawnWslWatcherProcess(distro, linuxPath)
   } catch (error) {
     releaseChildReservation()
+    seenRunning.release()
     throw error instanceof Error ? error : new Error(String(error))
   }
 
   // Release process capacity only on the same physical-exit proof required for destructive cleanup.
-  const processExit = createWslWatcherProcessExit(child, worktreePath, releaseChildReservation)
+  const processExit = createWslWatcherProcessExit(child, worktreePath, () => {
+    releaseChildReservation()
+    seenRunning.release()
+  })
 
   const onAbort = (): void => {
     startup.settle(new DOMException('WSL watcher subscription aborted', 'AbortError'))
@@ -338,6 +303,7 @@ export async function createWslWatcher(
   root.subscription = {
     unsubscribe: async () => {
       disposed = true
+      seenRunning.release()
       await processExit.stopAndWait()
     }
   }
