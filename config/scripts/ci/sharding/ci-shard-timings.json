@@ -2991,7 +2991,7 @@
       "src/shared/git/maintenance/repo-ref-maintenance.test.ts": 29,
       "src/shared/git/metadata/git-metadata-path.test.ts": 26,
       "src/shared/git/objects/git-object-quarantine.test.ts": 83,
-      "src/shared/git/paths/git-cquoted-path.test.ts": 25,
+      "src/shared/text/git-cquoted-path.test.ts": 25,
       "src/shared/git/paths/git-discard-path-safety.test.ts": 28,
       "src/shared/git/paths/git-stage-worktree-scope.test.ts": 98,
       "src/shared/git/remotes/git-clone-failure-message.test.ts": 27,

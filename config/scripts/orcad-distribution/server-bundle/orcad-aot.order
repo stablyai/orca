@@ -2374,7 +2374,7 @@ M 1060 src/main/git/command-runner/host-routing/wsl-linked-worktree-git-routing.
 F 1060 0 b0 - 1:1
 M 1061 src/main/git/command-runner/host-routing/git-capability-state.ts
 F 1061 0 b0 - 1:1
-M 1062 src/shared/git/paths/git-cquoted-path.ts
+M 1062 src/shared/text/git-cquoted-path.ts
 F 1062 0 b0 - 1:1
 M 1063 src/shared/git/worktrees/git-worktree-porcelain-parser.ts
 F 1063 0 b0 - 1:1

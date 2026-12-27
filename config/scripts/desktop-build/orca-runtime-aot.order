@@ -4758,7 +4758,7 @@ M 1517 src/shared/native-chat/tools/native-chat-tool-preview-prefix.ts
 F 1517 0 b0 - 1:1
 M 1518 src/shared/native-chat/tools/native-chat-edit-model.ts
 F 1518 0 b0 - 1:1
-M 1519 src/shared/git/paths/git-cquoted-path.ts
+M 1519 src/shared/text/git-cquoted-path.ts
 F 1519 0 b0 - 1:1
 M 1520 src/shared/source-control/diff/large-diff-render-limit.ts
 F 1520 0 b0 - 1:1
