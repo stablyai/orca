@@ -23,12 +23,18 @@ import {
 import { publishSidecarSwitchedTab } from './electron-sidecar-session-tabs'
 
 export function buildSidecarRequestParams(
+  method: string,
   original: Record<string, unknown>
 ): Record<string, unknown> {
   const params: Record<string, unknown> = {
     ...original,
     worktree: undefined,
     clipboardViewerId: undefined
+  }
+  // The engine sees a local CLI request even for a viewer's scroll. Only agents need page reports.
+  if (method === 'browserMouseMove' || method === 'browserMouseWheel') {
+    const caller = getActiveRpcCaller()
+    params.skipPointerEffects = caller && !isAgentRpcCaller(caller) ? true : undefined
   }
   if (params.captureClipboard === true) {
     const caller = getActiveRpcCaller()
