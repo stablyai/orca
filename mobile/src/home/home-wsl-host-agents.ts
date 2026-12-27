@@ -1,5 +1,6 @@
 // Agents of the servers a desktop relays to on Home, listed under that desktop and labelled with the server.
 // Its own WSL hosts also add their workspace counts to its card.
+import { groupedBy } from '../../../src/shared/collections/grouped-by'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { liveHostAgents } from '../agents/agent-list-rows'
 import type { DirectPairing } from '../host-descriptors/direct-pairing-installations'
@@ -123,6 +124,25 @@ export type HomeDirectPairings = {
 
 type ListedDirectPairing = DirectPairing & { hostId: string }
 
+function directPairingLookup(pairings: ListedDirectPairing[]) {
+  const byStore = groupedBy(pairings, (pairing) => pairing.installationId)
+  let byRuntime: Map<string | undefined, ListedDirectPairing[]> | undefined
+  return (host: MobileRelayHost) => {
+    const store = host.installationId ? byStore.get(host.installationId) : undefined
+    if (!host.runtimeId || (host.installationId && !byStore.has(null))) {
+      return store
+    }
+    // When either route lacks a store id, require the exact process. Never join conflicting stores.
+    byRuntime ??= groupedBy(pairings, (pairing) => pairing.runtimeId)
+    const sameRuntime = byRuntime.get(host.runtimeId)
+    if (!host.installationId) {
+      return sameRuntime
+    }
+    const runtimeOnly = sameRuntime?.filter((pairing) => !pairing.installationId)
+    return runtimeOnly?.length ? [...(store ?? []), ...runtimeOnly] : store
+  }
+}
+
 /**
  * Direct pairings split into live (listed under the phone's own connection, so their relayed copies
  * stay out) and non-live (whose stale last-seen agents yield while a live relay lists that host).
@@ -130,24 +150,19 @@ type ListedDirectPairing = DirectPairing & { hostId: string }
 function indexDirectPairings(
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
   direct: HomeDirectPairings | undefined
-): {
-  live: ReadonlyMap<string, ListedDirectPairing[]>
-  nonLive: ReadonlyMap<string, ListedDirectPairing[]>
-} {
-  const live = new Map<string, ListedDirectPairing[]>()
-  const nonLive = new Map<string, ListedDirectPairing[]>()
-  if (!direct) {
-    return { live, nonLive }
+) {
+  const live: ListedDirectPairing[] = []
+  const nonLive: ListedDirectPairing[] = []
+  if (direct) {
+    for (const [hostId, pairing] of direct.pairings) {
+      const target =
+        liveHostAgents(worktreeInfo[hostId], direct.hostStates[hostId]) !== undefined
+          ? live
+          : nonLive
+      target.push({ ...pairing, hostId })
+    }
   }
-  for (const [hostId, pairing] of direct.pairings) {
-    const target =
-      liveHostAgents(worktreeInfo[hostId], direct.hostStates[hostId]) !== undefined ? live : nonLive
-    target.set(pairing.installationId, [
-      ...(target.get(pairing.installationId) ?? []),
-      { ...pairing, hostId }
-    ])
-  }
-  return { live, nonLive }
+  return { live: directPairingLookup(live), nonLive: directPairingLookup(nonLive) }
 }
 
 // Same running process, or a relay still naming a process id this direct connection replaced in place (#71906).
@@ -165,6 +180,9 @@ export function withWslHostAgents(
   rows: readonly (HomeWslHostRows | undefined)[],
   direct?: HomeDirectPairings
 ): Readonly<Record<string, HostWorktreeInfo>> {
+  if (picks.length === 0) {
+    return worktreeInfo
+  }
   const added = new Map<string, Added>()
   const supersededDirectHosts = new Set<string>()
   const directIndex = indexDirectPairings(worktreeInfo, direct)
@@ -179,15 +197,18 @@ export function withWslHostAgents(
     const desktopLive = direct
       ? liveHostAgents(info, direct.hostStates[desktopHostId]) !== undefined
       : true
-    const listedDirectly =
-      host.installationId !== undefined ? directIndex.live.get(host.installationId) : undefined
+    const listedDirectly = directIndex.live(host)
     if (listedDirectly?.some((pairing) => matchesDirectPairing(pairing, host))) {
       continue
     }
-    const staleDirect =
-      host.installationId !== undefined ? directIndex.nonLive.get(host.installationId) : undefined
+    const staleDirect = directIndex.nonLive(host)
+    // Exact runtime matches do not make a lone saved installation ambiguous.
+    const multipleCopies =
+      staleDirect &&
+      staleDirect.length > 1 &&
+      staleDirect.filter((pairing) => pairing.installationId === host.installationId).length > 1
     const matchesStale = (pairing: ListedDirectPairing): boolean =>
-      staleDirect !== undefined && staleDirect.length > 1
+      multipleCopies
         ? host.runtimeId !== undefined &&
           (pairing.runtimeId === host.runtimeId ||
             (pairing.staleRuntimeIds?.has(host.runtimeId) ?? false))
