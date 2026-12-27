@@ -75,9 +75,11 @@ export class WriteNotificationError {
   constructor(public readonly error: unknown) {}
 }
 
+type WriteCallback = (() => void) & { onWriteFailure?: (error: unknown) => void };
+
 export class WriteBuffer extends Disposable {
   private _writeBuffer: (string | Uint8Array)[] = [];
-  private _callbacks: ((() => void) | undefined)[] = [];
+  private _callbacks: (WriteCallback | undefined)[] = [];
   private _pendingData = 0;
   private _bufferOffset = 0;
   private _blockSyncDrain = false;
@@ -176,15 +178,18 @@ export class WriteBuffer extends Disposable {
       if (!parsed) {
         const callback = this._callbacks[this._bufferOffset++];
         this._pendingData -= data.length;
-        if (error instanceof WriteNotificationError) {
-          this._blockSyncDrain = sync;
-          try {
+        const notification = error instanceof WriteNotificationError ? error : undefined;
+        try {
+          if (notification) {
+            this._blockSyncDrain = sync;
             callback?.();
-          } catch {
-            // Preserve the first error if both the notification and the callback fail.
+          } else {
+            callback?.onWriteFailure?.(error);
           }
-          error = error.error;
+        } catch {
+          // The original failure takes precedence over cleanup.
         }
+        if (notification) error = notification.error;
       }
       if (!this._isAwaitingAsyncHandler) {
         if (this._bufferOffset < this._writeBuffer.length) {
@@ -235,7 +240,7 @@ export class WriteBuffer extends Disposable {
     }
   }
 
-  public write(data: string | Uint8Array, callback?: () => void): void {
+  public write(data: string | Uint8Array, callback?: WriteCallback): void {
     if (this._store.isDisposed) {
       return;
     }

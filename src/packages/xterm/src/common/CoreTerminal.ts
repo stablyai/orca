@@ -163,6 +163,13 @@ export abstract class CoreTerminal extends Disposable implements ICoreTerminal {
     this._writeBuffer.write(data, callback);
   }
 
+  public writeln(data: string | Uint8Array, callback?: () => void): void {
+    // A queued newline must not acknowledge a discarded payload.
+    let payloadParsed = false;
+    this.write(data, callback && (() => { payloadParsed = true; }));
+    this.write('\r\n', callback && (() => { if (payloadParsed) callback(); }));
+  }
+
   /**
    * Write data to terminal synchonously.
    *

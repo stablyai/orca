@@ -166,8 +166,6 @@ export class SessionEmulatorSlot {
     return emulator
   }
 
-  write = (data: string): Promise<void> => this.activateEmulator()?.write(data) ?? Promise.resolve()
-
   writeFireAndForget = (data: string): void => {
     this.activateEmulator()?.writeFireAndForget(data)
   }

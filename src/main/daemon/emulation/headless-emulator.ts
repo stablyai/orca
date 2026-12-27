@@ -189,7 +189,9 @@ export class HeadlessEmulator {
 
   writeFireAndForget(data: string): void {
     if (!this.disposed && !this.tryWriteSync(data)) {
-      void this.write(data)
+      void this.write(data).catch((error: unknown) => {
+        console.warn('[HeadlessEmulator] asynchronous write failed', error)
+      })
     }
   }
 
@@ -202,21 +204,46 @@ export class HeadlessEmulator {
     }
     const forward = opts?.forwardQueryReplies === true
     this.oscText.scanOrApplyPreScanned(data, opts?.preScannedOscTitle)
-    if (forward) {
-      writeHeadlessParseBarrier(this.terminal, () => (this.queryReplyForwardingDepth += 1))
-    }
-    this.pendingAsyncWrites += 1
-    return new Promise<void>((resolve) => {
-      this.terminal.write(data, () => {
+    return new Promise<void>((resolve, reject) => {
+      let settled = false
+      let forwarding = false
+      this.pendingAsyncWrites += 1
+      const release = (): void => {
+        settled = true
         this.pendingAsyncWrites -= 1
-        this.queryReplyForwardingDepth -= forward ? 1 : 0
+        this.queryReplyForwardingDepth -= forwarding ? 1 : 0
+      }
+      const parsed = (): void => {
+        release()
         this.partialEscapeTail = advancePreScannedPartialEscapeTail(
           this.partialEscapeTail,
           data,
           opts?.preScannedEscapeTail
         )
         resolve()
-      })
+      }
+      parsed.onWriteFailure = (error: unknown) => {
+        release()
+        this.partialEscapeTail = ''
+        reject(error)
+      }
+      try {
+        if (forward) {
+          writeHeadlessParseBarrier(this.terminal, () => {
+            // The write may have been rejected before its barrier drained.
+            if (!settled) {
+              forwarding = true
+              this.queryReplyForwardingDepth += 1
+            }
+          })
+        }
+        this.terminal.write(data, parsed)
+      } catch (error) {
+        if (!settled) {
+          release()
+        }
+        reject(error)
+      }
     })
   }
 

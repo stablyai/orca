@@ -274,6 +274,34 @@ describe('Headless API Tests', function (): void {
       lineEquals(0, 'ab');
     });
 
+    it('releases a discarded write once without acknowledging its partial output', async () => {
+      const handler = term.parser.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
+      const events: string[] = [];
+      const parsed = (): void => { events.push('parsed'); };
+      parsed.onWriteFailure = (error: unknown) => {
+        events.push(String(error));
+        throw new Error('cleanup');
+      };
+      term.write('a\x1b[mb', parsed);
+      term.write('c', () => events.push('next'));
+      throws(() => term.resize(21, 5), /handler/);
+      handler.dispose();
+      await writeSync('d');
+      lineEquals(0, 'acd');
+      deepStrictEqual(events, ['Error: handler', 'next']);
+    });
+
+    it('does not acknowledge a failed writeln when the newline still parses', async () => {
+      const handler = term.parser.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
+      let completed = false;
+      term.writeln('a\x1b[mb', () => { completed = true; });
+      throws(() => term.resize(21, 5), /handler/);
+      handler.dispose();
+      await writeSync('c');
+      strictEqual(completed, false);
+      strictEqual(term.buffer.active.getLine(1)!.translateToString(true), 'c');
+    });
+
     it('keeps the completion barrier when the cursor listener throws after parsing', async () => {
       const listener = term.onCursorMove(() => {
         listener.dispose();
