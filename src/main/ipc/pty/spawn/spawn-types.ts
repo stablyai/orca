@@ -1,5 +1,5 @@
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
-import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
+import type { PtySpawnOutcome } from './spawn-outcome'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -23,7 +23,7 @@ import type {
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { ResolvedPtyHost } from '../../../providers/pty/registry'
 import type { PtyStartAdmission } from '../../../pty/host-env/spawn-cwd'
-import type { PtySpawnCodexResumeDeps } from '../spawn/spawn-host-env-types'
+import type { PtySpawnCodexResumeDeps } from './spawn-host-env-types'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 
 export type PtySpawnIpcArgs = {

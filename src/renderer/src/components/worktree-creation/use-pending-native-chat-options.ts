@@ -31,6 +31,7 @@ import {
   pendingCreationChatOptions,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
+import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { usePendingNativeChatHarnessSwitch } from './use-pending-native-chat-harness-switch'
 import type { SessionOptionsSurface } from '../../../../shared/native-chat/input/native-chat-session-options'
 
@@ -251,13 +252,22 @@ export function usePendingNativeChatOptions(
               chatSessionOptions: { [id]: encoded }
             })
           }
+          if (agent && target && (id === 'model' || id === 'effort')) {
+            const model = picks?.model ?? launchSeed?.model
+            rememberChosenModel(
+              target,
+              agent,
+              { ...(model ? { model } : {}), [id]: encoded },
+              current.creationId
+            )
+          }
         }
         return { snapshot }
       },
       invokeAction: async () => ({ snapshot }),
       subscribe: () => () => {}
     }),
-    [agent, creationId, snapshot]
+    [agent, creationId, launchSeed, picks, snapshot, target]
   )
   const harnessSwitch = usePendingNativeChatHarnessSwitch(entry, target, worktreeId)
   return { surface, snapshot, harnessSwitch }

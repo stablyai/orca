@@ -24083,7 +24083,10 @@
           "calendar": {
             "starting_soon": "まもなく会議開始"
           },
-          "other": "イベント"
+          "other": "イベント",
+          "lark": {
+            "message": "メッセージ"
+          }
         },
         "afterThirtyDays": "30 日後",
         "cancel": "キャンセル",
@@ -24105,7 +24108,8 @@
         "until": "{{time}} まで",
         "updatedAutomation": "オートメーションを更新",
         "waiting": "待機中",
-        "waitsFor": "待機対象"
+        "waitsFor": "待機対象",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "{{bot}} とのあなたの DM にも投稿します",
@@ -30949,7 +30953,11 @@
         "people_one": "{{count}} 人",
         "slackWorkspace_one": "Slack ワークスペース",
         "githubAccount_one": "GitHub アカウント",
-        "linearWorkspace_one": "Linear ワークスペース"
+        "linearWorkspace_one": "Linear ワークスペース",
+        "larkGroup_other": "{{count}} 件の Feishu / Lark グループ",
+        "larkApp_other": "{{count}} 件の Feishu / Lark アプリ",
+        "larkGroup_one": "Feishu / Lark グループ",
+        "larkApp_one": "Feishu / Lark アプリ"
       },
       "newDraft": "次の場合に実行されるオートメーションを設定してください: ",
       "addDraft": "オートメーション「{{name}}」が次の場合にも実行されるよう変更してください: ",
@@ -33687,7 +33695,8 @@
         "linearIssueMoved": "Linear の Issue が移動したとき",
         "webhookCall": "Webhook が呼び出されたとき",
         "gmailNewEmail": "新着メール受信時",
-        "calendarStartingSoon": "会議の開始前"
+        "calendarStartingSoon": "会議の開始前",
+        "larkMessage": "Feishu / Lark のメッセージ受信時"
       },
       "google": {
         "minutesBefore": "{{count}} 分前",
