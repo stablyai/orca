@@ -8,7 +8,8 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AccountUsageList } from './AccountUsageList'
-import { UsageListContext } from '../usage/UsageLimitLines'
+import { cn } from '@/lib/class-names'
+import { UsageListContext, UsageListFableContext } from '../usage/UsageLimitLines'
 import {
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
@@ -46,8 +47,15 @@ export function AccountSwitchList({
 /** Groups accounts without usage below the others; in the account list it stays while they scroll. */
 export function AccountListHeading({ children }: { children: React.ReactNode }): React.JSX.Element {
   const inUsageList = useContext(UsageListContext) !== null
+  const belowColumnNames = useContext(UsageListFableContext)
   return (
-    <div className={inUsageList ? 'sticky top-0 z-[2] bg-popover' : undefined}>
+    <div
+      className={
+        inUsageList
+          ? cn('sticky z-[2] bg-popover', belowColumnNames ? 'top-[22px]' : 'top-0')
+          : undefined
+      }
+    >
       <DropdownMenuLabel className={inUsageList ? 'mt-0.5' : 'mt-1'}>{children}</DropdownMenuLabel>
     </div>
   )

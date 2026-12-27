@@ -5,16 +5,16 @@ import {
   getUsageWindowSections,
   hasUsageData
 } from '#shared/agent-usage/display/usage-provider-windows'
-import { isGroupedUsagePool } from '#shared/agent-usage/display/grouped-usage-pool'
 import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
 import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
 import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
 import { ProviderPanel } from '../usage/provider-usage-panel'
 import {
   UsageListContext,
-  UsageListGroupedContext,
   UsageListExpiryContext,
+  UsageListFableContext,
   UsageListTimeContext
 } from '../usage/UsageLimitLines'
 import { UsageProviderRefreshContext } from '../usage/UsageRefreshButton'
@@ -22,21 +22,40 @@ import { useResetCountdownClock, useResetExpiryClock } from '../usage/useResetCo
 import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 
-// Name, then limits as "5h ▬▬ 1h 12m". Too narrow for both side by side: the limits move under the name.
-const LIST_COLUMNS = 'grid-cols-[26px_minmax(80px,1fr)_minmax(0,max-content)_max-content]'
+// Check, name, then "5h", bar and time. Too narrow for all side by side: the limits move under the name.
+const LIST_COLUMNS =
+  'grid-cols-[26px_minmax(80px,1fr)_fit-content(110px)_48px_minmax(52px,max-content)] @max-[320px]:grid-cols-[26px_fit-content(110px)_minmax(12px,1fr)_minmax(48px,max-content)]'
 
-// The same with a column for the model name in front of each limit.
-const GROUPED_LIST_COLUMNS =
-  'grid-cols-[26px_minmax(80px,1fr)_fit-content(110px)_max-content_max-content_max-content] @max-[320px]:grid-cols-[26px_fit-content(110px)_1fr_max-content_max-content] @max-[215px]:grid-cols-[26px_fit-content(110px)_1fr_max-content]'
+// The same with another bar and time for Fable.
+const FABLE_LIST_COLUMNS =
+  'grid-cols-[26px_minmax(80px,1fr)_fit-content(110px)_48px_minmax(42px,max-content)_54px_minmax(52px,max-content)] @max-[320px]:grid-cols-[26px_fit-content(110px)_minmax(12px,1fr)_minmax(38px,max-content)_minmax(12px,1fr)_minmax(48px,max-content)]'
 
-const FULL_COLUMNS = 'grid-cols-[minmax(0,1fr)_max-content]'
-const GROUPED_FULL_COLUMNS = 'grid-cols-[minmax(0,max-content)_max-content_1fr_max-content]'
+// In the menu's own padding, so times stay in line with Used/Left and overflow stays visible.
+const LIST_SCROLLBAR_CLASS =
+  '-mr-1.5 scrollbar-sleek scrollbar-sleek-persistent [scrollbar-gutter:stable] [&::-webkit-scrollbar]:w-1.5! [&::-webkit-scrollbar-thumb]:[border-width:0_0_0_2px]!'
 
 // A blocked limit counts down to its blocker's reset instead of its own.
 function shownResets(p: ProviderRateLimits): (number | null | undefined)[] {
   const blocked = getBlockedUsageWindows(p)
   return getUsageWindowSections(p).map(
     ({ window }) => window && (blocked.get(window)?.resetsAt ?? window.resetsAt)
+  )
+}
+
+/** Names the two columns once for all accounts; the limits themselves say it to screen readers. */
+function UsageModelHeader(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div
+      aria-hidden
+      // Hidden while no account's row has limits: a reading without an account has no columns.
+      className="sticky top-0 z-[2] hidden grid-cols-subgrid bg-popover pt-0.5 pr-2.5 pb-1 text-2xs text-muted-foreground group-has-[[role=menuitem]_[data-usage-limits]]/usage-list:grid"
+    >
+      <span className="col-[-5/-3]">{t('statusBar.usage.allModels', 'All models')}</span>
+      <span className="col-[-3/-1] pl-1.5 @max-[320px]:pl-0">
+        {t('auto.components.status.bar.tooltip.a79c64f87e', 'Fable')}
+      </span>
+    </div>
   )
 }
 
@@ -62,7 +81,7 @@ export function AccountUsageList({
       // Why: dozens of countdowns share ticks on a 10 s grid instead of redrawing the list for each one.
       .map((resetsAt) => resetsAt && Math.ceil(resetsAt / 10_000) * 10_000)
   )
-  const grouped = readings.some((p) => p?.buckets?.some(isGroupedUsagePool))
+  const hasFable = readings.some((p) => p?.fableWeekly)
   const listRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     // Why a frame: the menu gets its height, and the keyboard its first row, right after this mounts.
@@ -78,25 +97,30 @@ export function AccountUsageList({
   }, [listed])
   return (
     <UsageListContext value={display}>
-      <UsageListGroupedContext value={grouped}>
+      <UsageListFableContext value={hasFable}>
         <UsageListExpiryContext value={resetNow}>
           <UsageListTimeContext value={Math.max(countdownNow, resetNow)}>
             <div
               ref={listRef}
-              className="@container relative max-h-[min(380px,50vh)] min-h-0 scroll-py-[26px] overflow-y-auto scrollbar-sleek"
+              className={cn(
+                '@container relative max-h-[min(380px,50vh)] min-h-0 scroll-py-[26px] overflow-y-auto',
+                hasFable && 'scroll-pt-12',
+                LIST_SCROLLBAR_CLASS
+              )}
             >
               <div
                 className={cn(
-                  'grid gap-x-2 pb-1 *:col-span-full @max-[240px]:gap-x-1',
-                  grouped ? GROUPED_LIST_COLUMNS : LIST_COLUMNS
+                  'group/usage-list grid gap-x-2 gap-y-0.5 pb-1 *:col-span-full @max-[240px]:gap-x-1',
+                  hasFable ? FABLE_LIST_COLUMNS : LIST_COLUMNS
                 )}
               >
+                {hasFable ? <UsageModelHeader /> : null}
                 {children}
               </div>
             </div>
           </UsageListTimeContext>
         </UsageListExpiryContext>
-      </UsageListGroupedContext>
+      </UsageListFableContext>
     </UsageListContext>
   )
 }
@@ -150,7 +174,6 @@ export function UnlistedAccountUsage({
   detail?: string | null
   footer?: React.ReactNode
 }): React.JSX.Element {
-  const grouped = useContext(UsageListGroupedContext)
   if (label) {
     return (
       <AccountSwitchRowItem
@@ -166,13 +189,10 @@ export function UnlistedAccountUsage({
   }
   return (
     <div className="space-y-2 px-2.5 py-1 text-xs" title={detail ?? undefined}>
-      <div
-        className={cn(
-          'grid gap-x-2 *:col-span-full! [&_[data-usage-limits]_[data-usage-bar]]:w-2/3 **:data-usage-label:mr-auto **:data-usage-label:text-left',
-          grouped ? GROUPED_FULL_COLUMNS : FULL_COLUMNS
-        )}
-      >
-        <LiveAccountUsage {...usage} />
+      <div className="grid grid-cols-[minmax(0,1fr)_max-content] gap-x-2 *:col-span-full! [&_[data-usage-limits]_[data-usage-bar]]:w-2/3 **:data-usage-label:mr-auto **:data-usage-label:text-left">
+        <UsageListFableContext value={null}>
+          <LiveAccountUsage {...usage} />
+        </UsageListFableContext>
       </div>
       {detail ? <span className="sr-only">{detail}</span> : null}
       {footer}
