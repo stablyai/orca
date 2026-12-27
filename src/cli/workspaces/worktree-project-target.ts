@@ -1,8 +1,9 @@
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   normalizeExecutionHostId,
   type ParsedExecutionHost
-} from '../../shared/execution-host/execution-host'
-import type { ProjectHostSetup } from '../../shared/project/project-types'
+} from '#shared/execution-host/execution-host'
+import type { ProjectHostSetup } from '#shared/project/project-types'
 import { hostFilterMatchesHostId, resolveHostFlagTarget } from '../hosts/execution-host-flag'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { findProjectSetups, setupHostId } from '../projects/project-selector'
@@ -98,7 +99,7 @@ export async function resolveProjectCreateTarget(
   if (!projectHostSetupId && !projectId && !host) {
     return undefined
   }
-  let result: Awaited<ReturnType<typeof client.call<{ setups: ProjectHostSetup[] }>>>
+  let result: RuntimeRpcSuccess<{ setups: ProjectHostSetup[] }>
   try {
     result = await client.call<{ setups: ProjectHostSetup[] }>('projectHostSetup.list')
   } catch (error) {

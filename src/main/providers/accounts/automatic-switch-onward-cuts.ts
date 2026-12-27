@@ -1,3 +1,4 @@
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -25,6 +26,7 @@ import {
 } from './automatic-switch-adapter'
 import {
   countAutomaticSwitchOutMarkers,
+  failedContinueFence,
   formatHandledSwitchWalkEntry,
   isOnwardSwitchCutEligible,
   onTimedOutSelect
@@ -41,7 +43,8 @@ export function buildOnwardSwitchCut(
     return undefined
   }
   const quota = (cut.signedOut.cause ?? 'signed-out') !== 'signed-out'
-  const { accountId: failed, home } = usageLimitCutLaunch(record, cut.signedOut.fence)
+  const fence = failedContinueFence(record, cut)
+  const { accountId: failed, home } = usageLimitCutLaunch(record, fence)
   if (quota && failed === undefined) {
     return undefined
   }
@@ -115,7 +118,8 @@ export function filterManagedSwitchCuts(
   handled: ReadonlySet<string>,
   cutIdOf: (cut: AutomaticAccountSwitchCut) => string,
   cutResetAt: (cut: AutomaticAccountSwitchCut['cut'], now: number) => number,
-  isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
+  isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
+  hasRoom?: (cut: AutomaticAccountSwitchCut) => boolean
 ): { onward: boolean; pending: AutomaticAccountSwitchCut[] } {
   const eligible = cuts.filter((c) => {
     if (
@@ -131,6 +135,7 @@ export function filterManagedSwitchCuts(
       ? c.onward.accountId === id && isOnwardSwitchCutEligible(handled, cutId, id, accountCount)
       : cutResetAt(c.cut, now) > now &&
           switchCutMatchesSelection(c, id) &&
+          !hasRoom?.(c) &&
           !readHandledSwitchRoot(handled, cutId).present
   })
   const onward = eligible.some((c) => c.onward !== undefined)
@@ -260,16 +265,16 @@ export type ManagedRollbackDeps = {
 
 export function createManagedRollbackRecorder(
   provider: OrderedAccountProvider,
-  resolveCooldown: () => {
-    explicit: Record<string, number>
-    guessed: Record<string, number>
-    resetAt: number
-  },
-  handledIds: readonly string[],
-  onward: boolean,
   deps: ManagedRollbackDeps,
   current: () => boolean,
-  superseded: Error
+  superseded: Error,
+  renewed: readonly string[] | undefined,
+  resolveCooldown: () => codec.CooldownUpdates & { resetAt: number } = () => ({
+    ...codec.emptyCooldownUpdates(),
+    resetAt: Infinity
+  }),
+  handledIds: readonly string[] = [],
+  onward = false
 ) {
   let undo: (() => void) | undefined
   return {
@@ -279,8 +284,11 @@ export function createManagedRollbackRecorder(
       if (!stillIdle() || !current() || (!onward && cd.resetAt <= at)) {
         throw superseded
       }
+      if (!handledIds.length && !renewed?.length) {
+        return
+      }
       const before = deps.settings()
-      const rec = nextManagedSwitchState(before, provider, cd, handledIds, at)
+      const rec = nextManagedSwitchState(before, provider, cd, handledIds, at, renewed)
       deps.saveState(rec)
       undo = () => {
         const patch = restoreAutomaticSwitchStatePatch(deps.settings(), before, rec, provider)

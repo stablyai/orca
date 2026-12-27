@@ -37,7 +37,7 @@ export function createListedTerminals(
   })
 
   const terminalSplitSources = new TerminalSplitSources({
-    getTab: (tabId) => records.tabs.get(tabId),
+    getTab: (tabId) => records.windowTabs.get(tabId),
     getLeaf: (tabId, leafId) => records.leaves.get(records.getLeafKey(tabId, leafId)),
     getPty: (ptyId) => records.ptysById.get(ptyId),
     getWorkspaceSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
@@ -104,7 +104,7 @@ export function createTabRestoration(
   tabs: SessionTabLists
 ) {
   const { window, host, records, ptyHost, sessions, browser } = deps
-  const pageRegistry = () => getRuntimeBrowserPageRegistry(host.service)
+  const pageRegistry = () => getRuntimeBrowserPageRegistry(host.key)
   const isTerminalCreatePending = (worktreeId: string, tabId: string) =>
     tabs.pendingTerminalCreates.has(`${worktreeId}::${tabId}`)
   const hasLiveRuntimeOwnedPty = (worktreeId: string, tab: RuntimeMobileSessionTerminalTab) =>
@@ -188,7 +188,7 @@ export function createSessionPtyRecordsRefresh({
     peekWorkspaces: () => catalog.resolvedWorktrees.peek(),
     listWorkspaces: () => catalog.listResolvedWorktrees(),
     getFolderWorkspace: (folderWorkspaceId) => {
-      const folder = host.store?.getFolderWorkspaces?.().find(({ id }) => id === folderWorkspaceId)
+      const folder = host.store?.getFolderWorkspaces().find(({ id }) => id === folderWorkspaceId)
       return folder ? catalog.folderWorkspaceToResolvedWorktree(folder) : null
     },
     buildWorkspace: (worktreeId) => catalog.worktreeCatalog.fromId(worktreeId),

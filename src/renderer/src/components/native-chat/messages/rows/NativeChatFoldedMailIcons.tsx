@@ -1,4 +1,4 @@
-import { senderBotMark } from '../../../../../../shared/agent-session/view/messages/agent-message-sender-bot'
+import { senderBotMark } from '#shared/bots/core/agent-message-sender-bot'
 import { Terminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { BotAvatar, CarriedBotAvatar } from '@/components/bots/avatars/BotAvatar'

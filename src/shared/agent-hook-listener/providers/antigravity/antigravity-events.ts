@@ -44,10 +44,17 @@ function normalizeTuiConversationChange(
 ): ParsedAgentStatusPayload | null {
   const lastStatus = state.lastStatusByPaneKey.get(paneKey)
   const agentState = readFirstString(hookPayload, ['agent_state', 'agentState'])
+  // A retained ended row holds no live owner: a resumed process must re-establish it, or the
+  // startup OSC report takes the row over and drops its session and presence.
+  const sameLiveConversation =
+    lastStatus?.source === 'antigravity' &&
+    lastStatus.providerSession?.id === conversationId &&
+    lastStatus.providerSessionOnly !== true &&
+    lastStatus.agentPresence?.ended !== true
   if (
     agentState !== 'idle' ||
     !isAntigravityConversationUuid(conversationId) ||
-    (lastStatus?.source === 'antigravity' && lastStatus.providerSession?.id === conversationId)
+    sameLiveConversation
   ) {
     return null
   }

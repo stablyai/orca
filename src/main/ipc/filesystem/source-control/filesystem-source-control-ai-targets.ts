@@ -2,7 +2,7 @@ import {
   getIndexedWorktreeRepoIdsByComparableLocalPath,
   getIndexedWorktreeMetaIdsForRepoPrefix
 } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   getLocalProjectWorktreeGitOptions,
@@ -14,10 +14,10 @@ import {
   isLocalPathInCurrentWorktreeCatalog,
   listRepoWorktreeGraph
 } from '../../../workspaces/catalog/repo-worktrees'
-import { resolveAuthorizedPath } from '../access/filesystem-auth'
+import { resolveAuthorizedPath } from '../../../filesystem/access/filesystem-auth'
 import { comparableLocalPath } from '../../../filesystem/comparable-local-path'
 import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
+import { splitWorktreeId } from '#shared/worktree/id'
 
 function getCandidateLocalWorktreePaths(
   worktreePath: string,

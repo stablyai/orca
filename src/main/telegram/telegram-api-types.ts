@@ -62,11 +62,15 @@ export type TelegramMessage = {
   message_id: number
   message_thread_id?: number
   from?: TelegramUser
+  /** Set when a channel or an anonymous admin speaks, not a person. */
+  sender_chat?: TelegramChat
   chat: TelegramChat
   date: number
   is_topic_message?: boolean
   reply_to_message?: TelegramMessage
   quote?: { text: string }
+  /** Set on a reply to another chat's message, which names none here. */
+  external_reply?: unknown
   /** Set on a forwarded message, whose words are someone else's. */
   forward_origin?: unknown
   /** Set on a message the sender posted through an inline bot, which wrote its words. */
@@ -129,6 +133,8 @@ export type TelegramInlineKeyboardMarkup = {
 export type TelegramChatMember = {
   status: string
   user: TelegramUser
+  /** On a `restricted` member only. */
+  is_member?: boolean
 }
 
 export type TelegramFile = {

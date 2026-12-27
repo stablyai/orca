@@ -1,4 +1,4 @@
-import { parseDocPreviewUrl } from '../../../shared/document-preview/doc-preview-scheme'
+import { parseDocPreviewUrl } from '#shared/document-preview/doc-preview-scheme'
 import {
   readBrowserGuestDiscardProtection,
   refreshBrowserGuestDiscardProtection

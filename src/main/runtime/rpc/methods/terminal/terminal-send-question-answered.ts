@@ -1,13 +1,13 @@
 import type { z } from 'zod'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { TerminalSend } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import type { TerminalSend } from '#shared/rpc-contract/terminal/terminal-unary-params'
 import {
   isAskUserQuestionTool,
   isPotentialQuestionAnsweredSubmitInput,
   isQuestionAnsweredSubmitInput,
   type AgentQuestionAnsweredInferenceRequest
-} from '../../../../../shared/agent-status/lifecycle/agent-question-answered-intent'
+} from '#shared/agent-status/lifecycle/agent-question-answered-intent'
 
 // The Claude wait (by its start) each pane has already sent a key into; only a dialog's first key is a Yes.
 const touchedClaudeWaitByPaneKey = new Map<string, number>()

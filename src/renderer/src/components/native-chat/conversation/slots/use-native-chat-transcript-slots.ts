@@ -12,7 +12,7 @@ import {
   NO_LIVE_TURN_ROWS,
   useNativeChatLiveStep,
   useNativeChatLiveTurnRows,
-  withEndedThought
+  lineForStep
 } from './native-chat-transcript-tail-row'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
@@ -35,6 +35,7 @@ import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-cha
 import { useUsageLimitContinueClock } from '../../usage/use-usage-limit-continue-clock'
 import {
   NO_LEAVING_TURNS,
+  createNativeChatTurnWatch,
   useNativeChatQuietTurnLeave
 } from '../turns/use-native-chat-quiet-turn-leave'
 
@@ -49,6 +50,8 @@ export function useNativeChatTranscriptSlots(
   > & {
     /** `messages` as of their last change other than a streaming reply's text, row for row. */
     structureMessages?: readonly NativeChatMessage[]
+    /** The live turn is over, and only drawn as working until it folds. */
+    turnEnded: boolean
     line: {
       /** The row drawn under the transcript, if any. */
       tailRow: 'awaiting-input' | 'activity' | null
@@ -147,6 +150,7 @@ export function useNativeChatTranscriptSlots(
     unresolvedRowIds,
     typography,
     turnKeys,
+    partialTurnKey,
     liveTurnKey,
     receipts,
     turnStatuses,
@@ -225,15 +229,23 @@ export function useNativeChatTranscriptSlots(
       working
     ]
   )
-  const liveLine = useMemo(() => withEndedThought(openLine, liveTail), [openLine, liveTail])
+  const [turnWatch] = useState(createNativeChatTurnWatch)
+  const stepLine = useMemo(
+    () => lineForStep(openLine, liveTail, liveStep.startedAt),
+    [openLine, liveTail, liveStep.startedAt]
+  )
+  // An ended turn held open until it folds keeps the line it last showed: its finished reply reads as quiet.
+  const held = input.turnEnded ? turnWatch.read() : null
+  const liveLine = !input.turnEnded ? stepLine : held && held.key === liveTurnKey ? held.line : null
   const liveReasoningId = liveLine?.reasoning?.message.id ?? null
-  const [leavingTurnKeys, setLeavingTurnKeys] = useState(NO_LEAVING_TURNS)
+  const [leavingTurns, setLeavingTurns] = useState(NO_LEAVING_TURNS)
   const buildInput = useMemo(
     () => ({
       imageSources,
       unresolvedRowIds,
       typography,
       turnKeys,
+      partialTurnKey,
       liveTurnKey,
       receipts,
       turnStatuses,
@@ -247,7 +259,8 @@ export function useNativeChatTranscriptSlots(
       liveReasoningId,
       forkOffer,
       workers,
-      leavingTurnKeys,
+      leavingTurns,
+      turnWatch,
       botAnswers,
       botChat,
       usageLimitNoticeDraws,
@@ -265,7 +278,8 @@ export function useNativeChatTranscriptSlots(
       foldedRequestMail,
       resolvedAskMessageIds,
       timedRows,
-      leavingTurnKeys,
+      leavingTurns,
+      turnWatch,
       usageLimitNoticeDraws,
       workers,
       expandedTurnKeys,
@@ -277,6 +291,7 @@ export function useNativeChatTranscriptSlots(
       liveReasoningId,
       liveTurnKey,
       openedPullRequests,
+      partialTurnKey,
       receipts,
       subagentHeads,
       turnDiffs,
@@ -294,9 +309,11 @@ export function useNativeChatTranscriptSlots(
   useNativeChatQuietTurnLeave({
     quietTurnKeys,
     liveTurnKey,
+    liveLine,
+    watch: turnWatch,
     working: isWorking || lifecycleWorking,
-    leaving: leavingTurnKeys,
-    setLeaving: setLeavingTurnKeys
+    leaving: leavingTurns,
+    setLeaving: setLeavingTurns
   })
   // Until the first output the line stands in the live turn's bar, wherever its opener is drawn.
   const barLine =
@@ -304,5 +321,15 @@ export function useNativeChatTranscriptSlots(
     slots.some((slot) => slot.kind === 'message' && slot.status?.workedSeconds === null)
       ? liveLine
       : null
-  return { slots, foldedTurnOf, forkPoint, liveLine, barLine, liveStep, botChat, unfoldedForFind }
+  return {
+    slots,
+    foldedTurnOf,
+    forkPoint,
+    liveLine,
+    barLine,
+    liveStep,
+    botChat,
+    unfoldedForFind,
+    quietTurnKeys
+  }
 }

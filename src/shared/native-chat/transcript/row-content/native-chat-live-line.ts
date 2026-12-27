@@ -21,6 +21,8 @@ export type NativeChatLiveLine = {
   delivering?: boolean
   /** The open block the line discloses; its row draws nothing meanwhile. */
   reasoning: NativeChatLiveReasoning | null
+  /** When its step began, where the line shows a clock. */
+  startedAt?: number | null
 }
 
 export function nativeChatLiveLine(input: {

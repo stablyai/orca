@@ -1,4 +1,4 @@
-import { splitComputerUseKeySpec } from '../../../shared/computer/computer-use-key-spec'
+import { splitComputerUseKeySpec } from '#shared/computer/computer-use-key-spec'
 import { RuntimeClientError } from '../runtime-client-error'
 
 // Design ported from vercel-labs/agent-desktop's per-platform blocked_combo lists (Apache-2.0).

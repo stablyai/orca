@@ -7,6 +7,7 @@ import type {
   NativeChatToolCallBlock
 } from '../native-chat-types'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../input/questions/codex-async-question-input'
+import { isNativeChatThought } from '../transcript/row-content/native-chat-narration'
 import { deriveNativeChatRowContent } from '../transcript/row-content/native-chat-row-content'
 import { NATIVE_CHAT_STREAMING_ID } from '../transcript/streaming/native-chat-streaming'
 import type { AgentSessionTurnActivity } from '../../agent-session/agent-session-wire'
@@ -68,7 +69,7 @@ export function nativeChatLiveTail(
     if (!inLiveTurn(index)) {
       break
     }
-    if (row.role === 'reasoning') {
+    if (isNativeChatThought(row)) {
       // An earlier thought ran until this one began.
       lastStep ??= thought && { id: thought.id, startedAt: thought.timestamp ?? undefined }
       thought ??= newest ? row : undefined

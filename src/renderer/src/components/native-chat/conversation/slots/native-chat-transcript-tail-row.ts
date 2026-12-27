@@ -188,49 +188,52 @@ export function useNativeChatLiveTurnRows(
   }, [structureRows, turnKeys, liveTurnKey, working, unresolvedRowIds])
 }
 
-/** One line stands for a thought until the next step, so "Thought for" never sits above "Thinking for". */
-export function withEndedThought(
+/** The line with its step's start, so it keeps counting while it outlives the step. It also stands for a
+ *  thought until the next step, so "Thought for" never sits above "Thinking for". */
+export function lineForStep(
   line: NativeChatLiveLine | null,
-  tail: NativeChatLiveTail
+  tail: NativeChatLiveTail,
+  startedAt: number | null
 ): NativeChatLiveLine | null {
+  if (!line) {
+    return null
+  }
   const thought = tail.kind === 'quiet' ? tail.endedThought : undefined
-  if (!line || !thought || line.stopping || line.retry || line.activityText) {
-    return line
+  if (!thought || line.stopping || line.retry || line.activityText) {
+    return { ...line, startedAt }
   }
   const { markdown } = deriveNativeChatRowContent(thought.blocks)
-  return { ...line, reasoning: markdown.trim() ? { message: thought, markdown } : null }
+  return { ...line, startedAt, reasoning: markdown.trim() ? { message: thought, markdown } : null }
 }
 
-type SeenStep = { key: string; startedAt: number | null; current: boolean }
+type SeenStep = { key: string; startedAt: number }
 
 type LiveStepSource = {
   transcriptKey: string
   liveTurnKey: string | undefined
-  session: Pick<NativeChatLiveSession, 'agent' | 'readCurrent' | 'readPhase'>
+  session: Pick<NativeChatLiveSession, 'agent'>
   journalItems?: readonly AgentJournalRenderItem[]
   hostClockOffsetMs?: number
   /** A retry, compaction or other named activity takes the quiet line, whose clock starts after it. */
   heldUp: boolean
 }
 
-/** The host's time for the step on the turn's latched clock, else when this chat saw it begin. A step
- *  that began while the chat was behind its host, before or after, has no known start. */
+/** The host's time for the step on the turn's latched clock, else when this chat first saw it. */
 function seeStep(
   seen: SeenStep | null,
   tail: NativeChatLiveTail,
   source: LiveStepSource,
   readClock: () => number
 ): SeenStep {
-  const { transcriptKey, session, journalItems, hostClockOffsetMs, heldUp } = source
+  const { transcriptKey, journalItems, hostClockOffsetMs, heldUp } = source
   const turnKey = `${transcriptKey}:${source.liveTurnKey ?? ''}`
-  const current = session.readCurrent ?? session.readPhase === 'ready'
   const holdKey = `${turnKey}:held`
   const key =
     tail.kind === 'quiet' && heldUp
       ? holdKey
       : `${turnKey}:${tail.kind}:${tail.kind === 'reply' ? '' : (tail.id ?? '')}`
   if (seen?.key === key) {
-    return seen.current === current ? seen : { ...seen, current }
+    return seen
   }
   const now = readClock()
   let hostStart: number | undefined
@@ -242,13 +245,13 @@ function seeStep(
   } else if (tail.kind === 'quiet' && seen?.key !== holdKey) {
     hostStart = tail.startedAt
   }
-  if (hostStart !== undefined && hostClockOffsetMs !== undefined) {
-    return { key, startedAt: Math.min(now, hostStart + hostClockOffsetMs), current }
+  return {
+    key,
+    startedAt:
+      hostStart !== undefined && hostClockOffsetMs !== undefined
+        ? Math.min(now, hostStart + hostClockOffsetMs)
+        : now
   }
-  const witnessed = current && seen?.current === true && seen.key.startsWith(`${transcriptKey}:`)
-  // As the turn's own clock does, a call from a host that sends no clock counts from first sight.
-  const counts = witnessed || (tail.kind === 'running' && hostStart !== undefined)
-  return { key, startedAt: counts ? now : null, current }
 }
 
 /** The live step and when it began. */

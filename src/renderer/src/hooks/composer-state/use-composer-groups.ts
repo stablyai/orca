@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
 import { preloadWorktreeCreationExecute } from '@/lib/workspace/creation/worktree-creation-flow'
 import { useComposerAsyncState } from './async-composer-state'
-import { useAttachmentDropState } from './attachments/attachment-drop-state'
 import { useComposerNavigationActions } from './card-projection/composer-navigation-actions'
 import { useDerivedComposerState } from './derived-composer-state'
 import { useGitHubProviderSelection } from './linked-work-items/github-provider-selection'
@@ -21,6 +20,7 @@ import { useQuickSubmitPreparation } from './submission/quick-submit-preparation
 import { useQuickSubmitSourcePreparation } from './submission/quick-submit-source-preparation'
 import { useWorkspaceIdentityState } from './workspace-identity/workspace-identity-state'
 import { useComposerProviderRuntimeSync } from './workspace-setup/provider-runtime-sync'
+import { useSetupAgentStartupPolicy } from './workspace-setup/use-setup-agent-startup-policy'
 import { useBranchStartPointActions } from './workspace-start-point/branch-start-point-actions'
 import { useWorkItemSourceActions } from './workspace-start-point/work-item-source-actions'
 import {
@@ -69,8 +69,11 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     runtimeTargetSelection,
     sourceContextState
   })
+  const setupAgentStartupPolicy = useSetupAgentStartupPolicy({
+    repoId: runtimeTargetSelection.repoId,
+    selectedRepo: runtimeTargetSelection.selectedRepo
+  })
   const providerRuntimeSync = useComposerProviderRuntimeSync({
-    composerTargetStore,
     runtimeTargetSelection,
     asyncComposerState
   })
@@ -118,14 +121,6 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState
-  })
-  const attachmentDropState = useAttachmentDropState({
-    initialTargetState,
-    runtimeTargetSelection,
-    sourceContextState,
-    workspaceIdentityState,
-    asyncComposerState,
-    providerRuntimeSync
   })
   const targetChangeActions = useTargetChangeActions({
     composerTargetStore,
@@ -233,7 +228,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
-    providerRuntimeSync,
+    setupAgentStartupPolicy,
     derivedComposerState,
     multipleCreateReset,
     quickSubmitPreparation
@@ -257,13 +252,13 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
+    setupAgentStartupPolicy,
     providerRuntimeSync,
     derivedComposerState,
     hostRuntimeEffects,
     githubSourceApplication,
     githubSubmitResolution,
     sourceIdentityActions,
-    attachmentDropState,
     targetChangeActions,
     projectTargetActions,
     branchStartPointActions,

@@ -295,3 +295,27 @@ describe('redactor — environment lines', () => {
     expect(redactString(expected)).toBe(expected)
   })
 })
+
+describe('redactor — quoted multiple-line environment values', () => {
+  it.each([
+    [
+      'DB_PASSWORD="first line\nsecond line"\nnext line',
+      'DB_PASSWORD=[redacted:env-value]\nnext line'
+    ],
+    ['CERT_JSON=\'{"a":\n1}\'\nnext line', 'CERT_JSON=[redacted:env-value]\nnext line'],
+    ['FOO_VALUE="abc"def-tail\nnext line', 'FOO_VALUE=[redacted:env-value]\nnext line'],
+    ['FOO_VALUE="abc" "second-value"\nnext line', 'FOO_VALUE=[redacted:env-value]\nnext line'],
+    [
+      'FOO_VALUE="open\nBAR_VALUE="secret2',
+      'FOO_VALUE=[redacted:env-value]\nBAR_VALUE=[redacted:env-value]'
+    ],
+    [
+      "NOTE='tis broken\nError: can't open file",
+      "NOTE=[redacted:env-value]\nError: can't open file"
+    ],
+    ['API_TOKEN="unfinished\nharness evidence', 'API_TOKEN=[redacted:env-value]\nharness evidence']
+  ])('removes the whole value and keeps the evidence after it %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+  })
+})

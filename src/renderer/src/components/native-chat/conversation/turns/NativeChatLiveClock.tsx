@@ -25,7 +25,7 @@ export function NativeChatLiveSweep({ words }: { words: string }): React.JSX.Ele
 /** The live turn's newest step: the call running now, or none while it is quiet. */
 export type NativeChatLiveStep = {
   call: NativeChatToolCallBlock | undefined
-  /** This client's time for the step's start; null when nothing proves it. */
+  /** This client's time for the step's start. */
   startedAt: number | null
 }
 
@@ -74,10 +74,13 @@ export function NativeChatLiveClock(): React.JSX.Element {
   )
 }
 
-/** Counts from when the turn went quiet or, where that is unknown, from first sight, as the turn's own clock does. */
-export function NativeChatThinkingLabel(): React.JSX.Element {
+/** Counts from when the turn went quiet. */
+export function NativeChatThinkingLabel({
+  startedAt
+}: {
+  startedAt: number | null
+}): React.JSX.Element {
   const t = useTranslate()
-  const { startedAt } = useContext(NativeChatLiveStepContext)
   const seconds = useNativeChatElapsedSeconds(startedAt, true)
   const words = t('components.native-chat.status.thinkingFor', 'Thinking for {{duration}}', {
     duration: formatNativeChatDuration(seconds, t)
