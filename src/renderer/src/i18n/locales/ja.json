@@ -7287,7 +7287,7 @@
               "c2d7b23d57": "入力",
               "9d166247ee": "キャッシュ書き込み",
               "cc28cb965e": "キャッシュ読み取り",
-              "throughDate": "{{date}} 時点"
+              "throughDate": "{{date}} まで"
             }
           }
         },
@@ -16625,7 +16625,7 @@
                 "sendComment": "送信",
                 "commentingRequiresGitHubPrTarget": "コメントするには、GitHub PR の対象リポジトリが必要です。",
                 "selectWorkspaceBeforeAiAction": "AI 操作を開始する前に、ワークスペースを選択してください。",
-                "commentLaunchStillFinishing": "前回のコメント起動はまだ完了していません。",
+                "commentLaunchStillFinishing": "前回のコメント対応の起動処理がまだ完了していません。",
                 "commentsStillLoading": "コメントはまだ読み込み中です。",
                 "openReviewBeforeAiAction": "AI 操作を開始する前に、PR または MR を開いてください。",
                 "openGitHubPrBeforeResolvingComments": "コメントを解決する前に、GitHub PR を開いてください。",
@@ -19487,7 +19487,7 @@
           "editAddressControl": "アドレスを編集",
           "networkBlockedHostsOverflow": "{{hosts}}、ほか {{count}} 件",
           "networkBlockedNotice_other": "{{hosts}} への {{count}} 件のリクエストをブロックしました。プレビューはワークスペースのファイルのみを読み込むため、このページの一部が動作しない場合があります。",
-          "openInSystemBrowser": "システムのブラウザーで開く"
+          "openInSystemBrowser": "システムブラウザで開く"
         },
         "LargeDiffLoadPrompt": {
           "a0af0198aa": "デフォルトでは、大きな差分はレンダリングされません。",
@@ -24613,7 +24613,7 @@
         "notListed": "他 {{count}} 件は一覧にありません"
       },
       "movedProjectChat": {
-        "text": "このプロジェクトは {{distro}} ホストに移動したため、新しいチャットはそこで開始されます。",
+        "text": "このプロジェクトは {{distro}} ホストに移動したため、新規チャットはそこで開始されます。",
         "open": "そこで新規チャット"
       }
     },
@@ -32100,7 +32100,7 @@
     },
     "sendTask": {
       "menu": "ボットに送信…",
-      "title": "新しいチャットでボットに送信",
+      "title": "新規チャットでボットに送信",
       "note": "ボットに何をさせますか？",
       "send": "送信",
       "moreWorkspaceActions": "その他のワークスペース操作",
@@ -35743,7 +35743,7 @@
       "saveFailed": "このデバイスにピン留めを保存できませんでした。",
       "removed": "{{name}} のピン留めを解除しました",
       "position": "{{name}}、{{count}} 件中 {{at}} 件目",
-      "also": "その他にピン留め:",
+      "also": "ほかのピン留め:",
       "last": "最後の保留中の決定です"
     },
     "folders": {
