@@ -2,7 +2,7 @@
 import { mkdtemp, rm, stat, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { checkWorktreeFolder } from '../../git/worktrees/removal/worktree-git-file-link'
 import type { Store } from '../../persistence/loading-store/store'
@@ -127,6 +127,15 @@ export function projectDistro(
   return runtime?.status === 'resolved' && runtime.runtime.kind === 'wsl'
     ? runtime.runtime.distro
     : null
+}
+
+export function isProjectOnWindows(
+  { getProjects, resolveRuntime }: Pick<WslDriveProjectDeps, 'getProjects' | 'resolveRuntime'>,
+  projectId: string
+): boolean {
+  const project = getProjects().find(({ id }) => id === projectId)
+  const runtime = project && resolveRuntime(project)
+  return runtime?.status === 'resolved' && runtime.runtime.kind !== 'wsl'
 }
 
 /** The user's click on Start. One that doesn't come up is then reported as stopped by the check. */

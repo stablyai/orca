@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
+import { rendererCrashBreadcrumbOrigin } from '#shared/crash-reporting/crash-breadcrumb-origin'
 import { recordCoalescedDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { RendererRecoveryCircuitBreaker } from '../../crash-reporting/recovery/renderer-recovery-circuit-breaker'
 import {

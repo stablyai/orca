@@ -3,20 +3,20 @@ import {
   createWsOutboundBackpressureQueue,
   type WsOutboundBackpressureQueue,
   type WsOutboundOverflowEvidence
-} from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
+} from '#shared/network/websocket/ws-outbound-backpressure-queue'
 import {
   REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_PAYLOAD_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
-} from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+} from '#shared/remote-runtime/remote-runtime-memory-limits'
 import type {
   MobileE2EEOutboundMemoryBudget,
   MobileE2EEOutboundSocketMemory
 } from './mobile-e2ee-outbound-memory-budget'
-import type { EventProps } from '../../../../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { track } from '../../../../telemetry/client'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../../server/runtime-rpc-mobile-method-allowlist'
-import { classifyJsonRpcPrefix } from '../../../../../shared/json-stream/json-rpc-record-prefix'
+import { classifyJsonRpcPrefix } from '#shared/json-stream/json-rpc-record-prefix'
 
 export type MobileE2EEOutboundBudgetClose = EventProps<'remote_outbound_budget_close'>
 export type MobileE2EEOutboundCap = NonNullable<MobileE2EEOutboundBudgetClose['cap']>

@@ -2,8 +2,8 @@ import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson,
   encodeTerminalStreamText
-} from '../../../../shared/terminal/stream/terminal-stream-protocol'
-import { TERMINAL_STREAM_CHUNK_BYTES } from '../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import { TERMINAL_STREAM_CHUNK_BYTES } from '#shared/terminal/stream/terminal-multiplex-flow-control'
 
 export type TerminalOutputMeta = {
   seq?: number

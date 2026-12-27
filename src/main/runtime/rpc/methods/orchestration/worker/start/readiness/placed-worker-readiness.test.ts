@@ -35,22 +35,28 @@ function terminalStart({ reload = false, inStartupTerminal = true } = {}) {
   }
   const runtime = {
     getTerminalPtyIdForHandle: () => 'pty-1',
-    subscribeToTerminalData: (_ptyId: string, listener: (data: string) => void) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    readRecentTerminalOutput: () => output,
     readLaunchedAgentForeground: async () => 'shell',
-    waitForTerminal: (
-      _handle: string,
-      options: { signal?: AbortSignal; outlivesRenderer?: boolean }
-    ) =>
-      new Promise((_resolve, reject) => {
-        if (reload && !options.outlivesRenderer) {
-          reject(new Error('terminal_handle_stale'))
-        }
-        options.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
-      }),
+    parts: {
+      output: {
+        subscribeToTerminalData: (_ptyId: string, listener: (data: string) => void) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+        readRecentTerminalOutput: () => output
+      },
+      input: {
+        waitForTerminal: (
+          _handle: string,
+          options: { signal?: AbortSignal; outlivesRenderer?: boolean }
+        ) =>
+          new Promise((_resolve, reject) => {
+            if (reload && !options.outlivesRenderer) {
+              reject(new Error('terminal_handle_stale'))
+            }
+            options.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
+          })
+      }
+    },
     readTerminal: () => Promise.reject(new Error('no screen'))
   }
   let stage = 'terminal_readying'
