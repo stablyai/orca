@@ -311,6 +311,12 @@ export function useMobileNativeChatTurnDisclosure({
     waitingRows: waiting.waitingRows,
     liveLine,
     footerGap,
-    onToggleReasoning: toggleReasoning
+    onToggleReasoning: toggleReasoning,
+    foldedPartialTurnKey:
+      partialTurnKey !== undefined &&
+      fold.foldableTurnKeys.has(partialTurnKey) &&
+      !expandedTurnIds.has(partialTurnKey)
+        ? partialTurnKey
+        : undefined
   }
 }
