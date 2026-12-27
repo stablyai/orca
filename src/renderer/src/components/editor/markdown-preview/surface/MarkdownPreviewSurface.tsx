@@ -21,6 +21,7 @@ import type { useMarkdownPreviewDocumentSearch } from '../search/use-markdown-pr
 import type { Components } from 'react-markdown'
 import { useTranslate } from '@/i18n/use-translate'
 import { MarkdownTableOfContentsPanel } from '../../markdown/navigation/MarkdownTableOfContentsPanel'
+import { useMarkdownPreviewCopy } from './use-markdown-preview-copy'
 import { MarkdownPreviewBody } from '../render-tree/MarkdownPreviewBody'
 import { MarkdownPreviewReviewToolbar } from '../review/MarkdownPreviewReviewToolbar'
 import { MarkdownPreviewSearchBar } from '../search/MarkdownPreviewSearchBar'
@@ -39,6 +40,7 @@ export function MarkdownPreviewSurface({
   reviewActions,
   components,
   filePath,
+  sourceRelativePath,
   showTableOfContents,
   onCloseTableOfContents
 }: {
@@ -52,6 +54,7 @@ export function MarkdownPreviewSurface({
   reviewActions: MarkdownPreviewReviewActions
   components: Components
   filePath: string
+  sourceRelativePath: string | null
   showTableOfContents: boolean
   onCloseTableOfContents?: () => void
 }): React.JSX.Element {
@@ -110,6 +113,7 @@ export function MarkdownPreviewSurface({
 
   const displayedContent =
     documentState.status === 'ready' ? documentState.content : renderedContent
+  const { onContextMenu, copyMenu } = useMarkdownPreviewCopy(sourceRelativePath, displayedContent)
   const frontMatter = useMemo(() => extractFrontMatter(displayedContent), [displayedContent])
   const frontMatterInner = useMemo(() => markdownFrontMatterInner(frontMatter), [frontMatter])
 
@@ -166,6 +170,7 @@ export function MarkdownPreviewSurface({
         {/* Why: OS page translation can replace react-owned text nodes and crash reconciliation. */}
         <div
           ref={setBodyContainerRef}
+          onContextMenu={onContextMenu}
           className="markdown-body"
           translate="no"
           data-markdown-preview-incomplete={largePreview || undefined}
@@ -242,6 +247,7 @@ export function MarkdownPreviewSurface({
           )}
         </div>
       </div>
+      {copyMenu}
       {linkBubble ? (
         <RichMarkdownLinkBubble
           anchorElement={foundation.rootRef.current ?? bodyElement}

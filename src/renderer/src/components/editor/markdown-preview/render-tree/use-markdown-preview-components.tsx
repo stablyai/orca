@@ -108,6 +108,7 @@ const annotatedBlockComponents = {
           {...props}
           wrapInPre={!hasMermaidCodeClass(classes.join(' '))}
           hasRenderedNewline={hasRenderedNewline}
+          data-code-offset={hasRenderedNewline ? codeStart : undefined}
         >
           {children}
         </CodeBlockCopyButton>
@@ -144,6 +145,9 @@ const annotatedBlockComponents = {
       <table {...props}>{children}</table>
     )
   },
+  // Table dividers and nested lists are absent from the visible text. Keep their own positions
+  // separate from review block anchors, which also drive scrolling and annotation navigation.
+  tr: ({ node, ...props }) => <tr {...props} data-copy-line={node?.position?.start.line} />,
   li: function MarkdownPreviewListItem({ node, children, ...props }) {
     const {
       activeAnnotationBlockKey,
@@ -156,7 +160,11 @@ const annotatedBlockComponents = {
       ? null
       : getMarkdownPreviewBlockRange(positionNode)
     if (!range) {
-      return <li {...props}>{children}</li>
+      return (
+        <li {...props} data-copy-line={node?.position?.start.line}>
+          {children}
+        </li>
+      )
     }
     const blockKey = `li:${range.startLine}-${range.endLine}`
     const controls = renderAnnotationControls(
