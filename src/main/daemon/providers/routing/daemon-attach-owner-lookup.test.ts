@@ -143,8 +143,7 @@ function pane(router: DaemonPtyRouter, persisted = savedRow) {
           session = next
         }
       }
-    },
-    flushOrThrow: () => undefined
+    }
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercise the real persisted owner reader with its store boundary.
   const store = storePort as unknown as Store

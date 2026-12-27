@@ -962,6 +962,15 @@ describe('InputHandler', () => {
         assert.equal(inputHandler2.curAttrData.fg & 0xFFFFFF, 50 << 16 | 100 << 8 | 150);
         assert.equal(inputHandler.curAttrData.fg, inputHandler2.curAttrData.fg);
       });
+      // Orca: the form in Vim's term.txt, without a color space field.
+      it('CSI 38:2:50:100:150 m', async () => {
+        inputHandler.curAttrData.fg = 0xFFFFFFFF;
+        inputHandler2.curAttrData.fg = 0xFFFFFFFF;
+        await inputHandler2.parseP('\x1b[38;2;50;100;150m');
+        await inputHandler.parseP('\x1b[38:2:50:100:150m');
+        assert.equal(inputHandler2.curAttrData.fg & 0xFFFFFF, 50 << 16 | 100 << 8 | 150);
+        assert.equal(inputHandler.curAttrData.fg, inputHandler2.curAttrData.fg);
+      });
       it('CSI 38:2::50:100: m', async () => {
         inputHandler.curAttrData.fg = 0xFFFFFFFF;
         inputHandler2.curAttrData.fg = 0xFFFFFFFF;
