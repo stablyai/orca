@@ -159,10 +159,11 @@ function PdfDocumentViewer({
       pageRequestRef.current = pending
       const { request, complete } = pending
       const session = sessionRef.current
+      setFindFocusRequest(null)
       if (!session) {
-        setFindFocusRequest(null)
         return
       }
+      session.stopFind()
       if (isPdfPageRequestReadyForLiveSession(request, sessionReloadNonceRef.current, isDirty)) {
         session.requestPage(request, complete)
       }

@@ -58,6 +58,7 @@ export function createPdfViewerSession({
   eventBus: InstanceType<typeof EventBus>
   findController: InstanceType<typeof PDFFindController>
   requestPage: (request: PdfPageRequest, onApplied: () => void) => void
+  stopFind: () => void
   dispose: () => void
 } {
   let cancelled = false
@@ -281,6 +282,20 @@ export function createPdfViewerSession({
     pageNavigation.request(request, onApplied)
   }
 
+  const handleFind = (evt: { query: string }): void => {
+    if (evt.query) {
+      markUserMoved()
+    }
+  }
+
+  // Why: a running search would scroll away later, and `findbarclose` alone misses one waiting for page 1's text.
+  const stopFind = (): void => {
+    if (findController.state) {
+      eventBus.dispatch('find', { source: null, type: 'again', query: '' })
+      eventBus.dispatch('findbarclose', { source: null })
+    }
+  }
+
   if (!formsEditable) {
     eventBus.on('annotationlayerrendered', handleAnnotationLayerRendered)
   }
@@ -288,7 +303,7 @@ export function createPdfViewerSession({
   eventBus.on('pagesloaded', handlePagesLoaded)
   eventBus.on('updateviewarea', handleUpdateViewArea)
   // Why: finding a match moves the reader without input on the scroll container.
-  eventBus.on('find', markUserMoved)
+  eventBus.on('find', handleFind)
 
   const dispose = (): void => {
     if (cancelled) {
@@ -305,7 +320,7 @@ export function createPdfViewerSession({
     eventBus.off('pagesinit', handlePagesInit)
     eventBus.off('pagesloaded', handlePagesLoaded)
     eventBus.off('updateviewarea', handleUpdateViewArea)
-    eventBus.off('find', markUserMoved)
+    eventBus.off('find', handleFind)
     eventBus.off('scalechanging', handleScaleChanging)
     // Why: detach cancels renders and clears the find controller before worker destruction.
     try {
@@ -327,5 +342,5 @@ export function createPdfViewerSession({
     dispose()
     throw error
   }
-  return { viewer, eventBus, findController, requestPage, dispose }
+  return { viewer, eventBus, findController, requestPage, stopFind, dispose }
 }
