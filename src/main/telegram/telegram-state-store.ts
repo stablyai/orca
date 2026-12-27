@@ -254,10 +254,10 @@ export class TelegramStateStore {
     this.schedulePersist()
   }
 
-  /** A post that rings reached the conversation, so its earlier silent ones need no notice. */
-  async clearSilentPosts(telegramBotId: string, conversationId: string): Promise<void> {
+  /** This post rang in the conversation, so the silent ones above it need no notice. */
+  async clearSilentPosts(botId: string, conversationId: string, messageId: number): Promise<void> {
     await this.load()
-    forgetSilentPosts(this.state.bots[telegramBotId], conversationId)
+    forgetSilentPosts(this.state.bots[botId], conversationId, messageId)
     this.schedulePersist()
   }
 

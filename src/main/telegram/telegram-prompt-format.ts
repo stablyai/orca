@@ -103,7 +103,9 @@ export async function postTelegramPrompt(
     messageThreadId: target.kind === 'topic' ? target.threadId : undefined,
     replyMarkup: masked || orcaOnly ? undefined : buildPromptKeyboard(token, options, isApproval)
   })
-  await stateStore.clearSilentPosts(target.telegramBotId, externalId).catch(() => undefined)
+  await stateStore
+    .clearSilentPosts(target.telegramBotId, externalId, msg.message_id)
+    .catch(() => undefined)
   if (masked) {
     return null
   }

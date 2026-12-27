@@ -4,9 +4,12 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { connectorPostAttempts } from '../external-conversations/connector-post-attempts'
+import { conversationReplyFill } from '../external-conversations/external-conversation-reply-fill'
 import { queueLocalReply } from '../external-conversations/local-connector-replies'
 import {
   enqueueFilledJournalConnectorReply,
+  fillJournalConnectorReplies,
+  recordJournalConnectorReplies,
   sentJournalConnectorReplies
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
 import {
@@ -42,6 +45,13 @@ const REFUSED = {
 }
 const SERVER_ERROR = { status: 500, errorCode: 500, description: 'Internal Server Error' }
 
+const requestOf = (message: number) => `tg:${BOT_ID}:500001:${message}`
+const stampOf = (message: number, conversation: typeof KEY) => ({
+  account: telegramReplyAccount(BOT_ID),
+  deliveryId: requestOf(message),
+  conversation
+})
+
 async function telegramChat() {
   const dir = mkdtempSync(join(tmpdir(), 'tg-silence-'))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
@@ -66,6 +76,10 @@ async function telegramChat() {
         prose?: string,
         request?: string
       ) => Promise<void>
+      /** A person's message, admitted and not yet answered. */
+      asks: (message: number, conversation?: typeof KEY) => void
+      /** The bot's turn for that message ends with `prose`, closing its request as Orca does. */
+      turnEnds: (message: number, prose?: string, conversation?: typeof KEY) => Promise<unknown>
       drain: () => Promise<boolean>
     }) => Promise<unknown>
   ) => {
@@ -75,7 +89,7 @@ async function telegramChat() {
       const journal: ConnectorReplyJournal = {
         read: async () => readJournalConnectorReplies(db),
         readOwed: async (...page) => readOwedJournalConnectorReplies(db, ...page),
-        fillOutcomes: async () => false,
+        fillOutcomes: async (fills) => fillJournalConnectorReplies(db, fills, NOW) > 0,
         enqueueFilled: async (row) => enqueueFilledJournalConnectorReply(db, row),
         sent: async (keys) => sentJournalConnectorReplies(db, keys, NOW)
       }
@@ -96,6 +110,32 @@ async function telegramChat() {
         journal,
         stateStore,
         drain,
+        asks: (message, conversation = KEY) =>
+          recordJournalConnectorReplies(
+            db,
+            { sessionId: 'silence', epoch: 'e' },
+            `m-${message}`,
+            true,
+            {
+              kind: 'message',
+              role: 'user',
+              blocks: [],
+              connectorDelivery: stampOf(message, conversation)
+            }
+          ),
+        turnEnds: (message, prose = '', conversation = KEY) =>
+          conversationReplyFill(
+            () => journal,
+            () => undefined
+          )({
+            sessionId: 'silence',
+            turnItemId: `turn-${message}`,
+            stamps: [stampOf(message, conversation)],
+            outcome: 'success',
+            prose,
+            bot: true,
+            links: []
+          }),
         interim: (text, more) =>
           queueLocalReply(journal, {
             ...INTERIM,
@@ -248,7 +288,7 @@ it('points at the silent answer when the turn ends empty, and says there was non
 
 it('stays quiet for a turn whose silent posts belong to another request, were followed by a ring, or whose answer is still to come', async () => {
   const { run, posts } = await telegramChat()
-  await run(async ({ interim, end, drain }) => {
+  await run(async ({ asks, interim, end, drain }) => {
     await end('quiet', '', `tg:${BOT_ID}:500001:5`)
     await interim('For request 7')
     await end('quiet', '', `tg:${BOT_ID}:500001:6`)
@@ -259,6 +299,7 @@ it('stays quiet for a turn whose silent posts belong to another request, were fo
     const taken = `tg:${BOT_ID}:500001:8`
     await interim('Still checking', { provenRequest: taken })
     await drain()
+    asks(9)
     await end('unattributed', '', taken)
   })
   expect(posts()).toEqual([
@@ -266,4 +307,90 @@ it('stays quiet for a turn whose silent posts belong to another request, were fo
     ['A post that rings', 'rings'],
     ['Still checking', 'silent']
   ])
+})
+
+it('hands a silent answer on when "thanks" takes over its turn, and rings once when no turn says more', async () => {
+  const { run, posts } = await telegramChat()
+  await run(async ({ asks, interim, turnEnds, drain }) => {
+    asks(9)
+    await interim('Here is the answer', { provenRequest: requestOf(9) })
+    await drain()
+    asks(10)
+    await turnEnds(9)
+  })
+  expect(posts()).toEqual([['Here is the answer', 'silent']])
+  await run(({ turnEnds }) => turnEnds(10, 'NO_REPLY'))
+  await run(async ({ asks, turnEnds }) => {
+    asks(11)
+    await turnEnds(11, 'NO_REPLY')
+  })
+  expect(posts().slice(1)).toEqual([[NOTICE, 'rings', quoting(expect.any(Number))]])
+})
+
+it('carries it through several takeovers until a reply rings', async () => {
+  const { run, posts } = await telegramChat()
+  await run(async ({ asks, interim, turnEnds, drain }) => {
+    asks(9)
+    await interim('Here is the answer', { provenRequest: requestOf(9) })
+    await drain()
+    for (const message of [9, 10, 11]) {
+      asks(message + 1)
+      await turnEnds(message)
+      await drain()
+    }
+    await turnEnds(12, 'You are welcome')
+    await drain()
+    asks(13)
+    await turnEnds(13, 'NO_REPLY')
+  })
+  expect(posts()).toEqual([
+    ['Here is the answer', 'silent'],
+    ['You are welcome', 'rings']
+  ])
+})
+
+it('rings at once when only another conversation has a request open, and never there', async () => {
+  const { run, posts } = await telegramChat()
+  const topic = { source: 'telegram', externalId: `telegram:${BOT_ID}:-1009:topic:3` }
+  await run(async ({ asks, interim, end, turnEnds, drain }) => {
+    asks(20, topic)
+    await interim('Here is the answer', { provenRequest: requestOf(9) })
+    await end('unattributed', '', requestOf(9))
+    await drain()
+    await turnEnds(20, 'NO_REPLY', topic)
+  })
+  expect(posts()).toEqual([
+    ['Here is the answer', 'silent'],
+    [NOTICE, 'rings', quoting(expect.any(Number))]
+  ])
+})
+
+it('waits to hand on a silent answer that is still being retried', async () => {
+  const { fake, run, posts } = await telegramChat()
+  await run(async ({ asks, interim, turnEnds }) => {
+    asks(9)
+    fake.injectNextError(TOKEN, 'sendMessage', SERVER_ERROR)
+    await interim('Here is the answer', { provenRequest: requestOf(9) })
+    asks(10)
+    await turnEnds(9)
+    await turnEnds(10, 'NO_REPLY')
+  })
+  await run(async () => {})
+  expect(posts()).toEqual([
+    ['Here is the answer', 'silent'],
+    ['Here is the answer', 'silent'],
+    [NOTICE, 'rings', quoting(expect.any(Number))]
+  ])
+})
+
+it('still rings for a silent answer posted below a card whose send settles later', async () => {
+  const { run, posts } = await telegramChat()
+  await run(async ({ interim, end, stateStore, drain }) => {
+    await interim('Here is the answer')
+    await drain()
+    const cardAbove = 1
+    await stateStore.clearSilentPosts(BOT_ID, KEY.externalId, cardAbove)
+    await end('quiet')
+  })
+  expect(posts().slice(1)).toEqual([[NOTICE, 'rings', quoting(expect.any(Number))]])
 })

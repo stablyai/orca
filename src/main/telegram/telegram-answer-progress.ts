@@ -42,10 +42,11 @@ export class TelegramAnswerProgress {
 
 export function forgetSilentPosts(
   bot: TelegramBotRuntimeState | undefined,
-  conversationId: string
+  conversationId: string,
+  before: number
 ): void {
   for (const [key, answer] of Object.entries(bot?.sentAnswers ?? {})) {
-    if (key.startsWith(`${conversationId}\0`)) {
+    if (key.startsWith(`${conversationId}\0`) && (answer.silentMessageId ?? before) < before) {
       delete answer.silentMessageId
     }
   }

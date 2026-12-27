@@ -1,8 +1,5 @@
 // Drains a Telegram bot's owed replies: every page, one post per answer, resumable after a failure.
-import type {
-  JournalConnectorReplyOutcome,
-  JournalConnectorReplyRow
-} from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
@@ -29,11 +26,11 @@ import type {
   TelegramAnswerProgress,
   TelegramFinishedSlot
 } from './telegram-answer-progress'
+import { answerKeyOf, endsWithoutWords, silentAnswerNotice } from './telegram-silent-answers'
 
 export { TelegramAnswerProgress, type TelegramFinishedSlot } from './telegram-answer-progress'
 
 const PAGE_ROWS = 50
-const SILENT_ANSWER_NOTICE = "I've replied above."
 
 function parseTelegramDeliveryMessageId(
   deliveryId: string,
@@ -176,12 +173,6 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
   }
 }
 
-const answerKeyOf = (row: JournalConnectorReplyRow, answerDeliveryId: string): string =>
-  `${row.conversation.externalId}\0${answerDeliveryId}`
-
-const endsWithoutWords = (outcome: JournalConnectorReplyOutcome): boolean =>
-  outcome === 'quiet' || outcome === 'no_answer'
-
 /** 'next': still owed a send, with its retry scheduled. */
 async function drainAnswer(
   p: DrainTelegramOutboxParams,
@@ -217,14 +208,11 @@ async function drainAnswer(
     p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
   try {
     const botName = p.getBot()?.name ?? 'Orca'
-    // A turn that ended with no words may have answered in its silent posts, so one line rings.
-    // Not 'unattributed': a later turn still owes that answer.
-    const silentMessageId = endsWithoutWords(fill.outcome) ? saved?.silentMessageId : undefined
-    const notice = silentMessageId === undefined ? null : SILENT_ANSWER_NOTICE
+    const notice = progress.posted ? null : await silentAnswerNotice(p, group)
     const sentence =
       progress.posted || leaveLineOutdated({ source: 'telegram', externalId }, first)
         ? null
-        : (notice ?? localReplyText(fill, botName, botName))
+        : (notice?.text ?? localReplyText(fill, botName, botName))
     if (sentence) {
       const durationSec =
         fill.tookMs !== undefined
@@ -233,7 +221,7 @@ async function drainAnswer(
             ? Math.max(1, Math.round((p.now() - progress.slot.startedAt) / 1000))
             : undefined
       const replyToMessageId =
-        silentMessageId ??
+        notice?.messageId ??
         parseTelegramDeliveryMessageId(fill.answerDeliveryId, target) ??
         parseTelegramDeliveryMessageId(first.deliveryId, target) ??
         progress.slot?.meta.replyToMessageId
@@ -253,16 +241,15 @@ async function drainAnswer(
         disableNotification: fill.silentFor ? true : undefined,
         fromChunk: progress.chunksSent,
         onSent: async (messageId) => {
-          if (fill.silentFor) {
-            await p.stateStore
-              .saveAnswerProgress(
+          const noted = fill.silentFor
+            ? p.stateStore.saveAnswerProgress(
                 p.telegramBotId,
                 answerKeyOf(first, fill.silentFor),
                 { chunksSent: 0, posted: false, silentMessageId: messageId },
                 p.now()
               )
-              .catch(() => undefined)
-          }
+            : p.stateStore.clearSilentPosts(p.telegramBotId, externalId, messageId)
+          await noted.catch(() => undefined)
         },
         onChunkSent: async () => {
           progress.chunksSent += 1
@@ -276,9 +263,6 @@ async function drainAnswer(
             .catch(() => undefined)
         }
       })
-      if (!fill.silentFor && isLocalDirectDeliveryId(first.deliveryId)) {
-        await p.stateStore.clearSilentPosts(p.telegramBotId, externalId).catch(() => undefined)
-      }
     }
     progress.posted = true
     if (sentence) {
