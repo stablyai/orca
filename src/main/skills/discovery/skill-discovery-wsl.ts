@@ -34,16 +34,27 @@ const FRONTMATTER_NAME_AWK = String.raw`NR == 1 {
 }
 { sub(/\r$/, "") }
 /^---[ \t\f\v]*$/ { if (known) print name; exit }
+in_name && /^[ \t]/ { known = 0; in_name = 0; next }
+{ in_name = 0 }
 /^name:/ {
   value = $0
   sub(/^name:[ \t\f\v]*/, "", value)
   sub(/[ \t\f\v]+$/, "", value)
   known = 0
-  if (value == "" || value == "|" || value == "|-" || value == ">" || value == ">-") next
+  in_name = 1
+  if (value == "" || value ~ /^[|>][0-9+-]*([ \t\f\v]+#.*)?$/) next
   quote = substr(value, 1, 1)
-  if (quote == "\"" || quote == "\047") {
-    if (length(value) == 1) next
-    if (substr(value, length(value), 1) == quote) value = substr(value, 2, length(value) - 2)
+  if (quote == "\"") {
+    if (value !~ /^"[^"\\]*"([ \t\f\v]+#.*)?$/) next
+    sub(/"([ \t\f\v]+#.*)?$/, "", value)
+    value = substr(value, 2)
+  } else if (quote == "\047") {
+    if (value !~ /^\047[^\047]*\047([ \t\f\v]+#.*)?$/) next
+    sub(/\047([ \t\f\v]+#.*)?$/, "", value)
+    value = substr(value, 2)
+  } else {
+    sub(/[ \t\f\v]+#.*$/, "", value)
+    if (value ~ /^#/) next
   }
   sub(/^[ \t\f\v]+/, "", value)
   sub(/[ \t\f\v]+$/, "", value)

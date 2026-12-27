@@ -111,4 +111,33 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
       expect(sent).toBe(2)
     }
   )
+
+  it('does not drop skills when frontmatter name has inline comments, block chomping, or multiline scalars', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'orca-wsl-frontmatter-'))
+    const presentRoot = join(base, 'skills')
+    await mkdir(join(presentRoot, 'dir-a'), { recursive: true })
+    await writeFile(
+      join(presentRoot, 'dir-a', 'SKILL.md'),
+      '---\nname: alpha-skill # inline comment\n---\n'
+    )
+    await mkdir(join(presentRoot, 'dir-b'), { recursive: true })
+    await writeFile(join(presentRoot, 'dir-b', 'SKILL.md'), '---\nname: |+\n  beta-skill\n---\n')
+    await mkdir(join(presentRoot, 'dir-c'), { recursive: true })
+    await writeFile(
+      join(presentRoot, 'dir-c', 'SKILL.md'),
+      '---\nname: "gamma-skill" # quoted with comment\n---\n'
+    )
+    const roots = [root('present', presentRoot)]
+    const { stdout } = await run(
+      posixSh,
+      ['-c', buildWslSkillDiscoveryCommand(roots, ['alpha-skill', 'beta-skill', 'gamma-skill'])],
+      { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+    )
+    const result = parseWslSkillDiscoveryOutput(stdout, roots, 42)
+    expect(result.skills.map((skill) => skill.name).sort()).toEqual([
+      'alpha-skill',
+      'beta-skill',
+      'gamma-skill'
+    ])
+  })
 })
