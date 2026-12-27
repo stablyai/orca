@@ -43,14 +43,35 @@ function useResultMark(note: AutomationResultNote): AutomationRowMark {
 let expansionWrite = Promise.resolve()
 
 function setAutomationExpansion(key: string, expanded: boolean): void {
-  const save = (): Promise<void> => {
-    const keys = new Set(useAppStore.getState().settings?.nativeChatExpandedAutomationResults)
+  const save = async (): Promise<void> => {
+    const before = useAppStore.getState().settings?.nativeChatExpandedAutomationResults
+    const keys = new Set(before)
     if (expanded) {
       keys.add(key)
     } else {
       keys.delete(key)
     }
-    return appStoreActions.updateSettings({ nativeChatExpandedAutomationResults: [...keys] })
+    let acknowledged: string[] | undefined
+    try {
+      await appStoreActions.updateSettingsOrThrow(
+        { nativeChatExpandedAutomationResults: [...keys] },
+        (settings) => {
+          acknowledged = settings.nativeChatExpandedAutomationResults
+        }
+      )
+    } catch (error) {
+      console.error('Failed to save the automation expansion preference:', error)
+      return
+    }
+    // An unrelated write may supersede publication of the full snapshot. Recover only
+    // this acknowledged list, and only while another update has not replaced it.
+    if (acknowledged) {
+      useAppStore.setState((state) =>
+        state.settings && state.settings.nativeChatExpandedAutomationResults === before
+          ? { settings: { ...state.settings, nativeChatExpandedAutomationResults: acknowledged } }
+          : state
+      )
+    }
   }
   expansionWrite = expansionWrite.then(save, save)
 }
