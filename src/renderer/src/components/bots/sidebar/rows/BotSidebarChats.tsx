@@ -59,7 +59,7 @@ const CHAT_ROW_CLASS_NAME = cn(
 )
 
 /** Only listed side chats get their own navigation rows. Home is the bot card. */
-export type SideChatRows = 'none' | 'listed' | 'current'
+export type SideChatRows = 'loading' | 'none' | 'listed' | 'current'
 
 /** The bot's listed chats in the panel's order, each with the workspaces its workers have, nested by
  *  indent; settled ones a day old fold under one "Show N older" link. */

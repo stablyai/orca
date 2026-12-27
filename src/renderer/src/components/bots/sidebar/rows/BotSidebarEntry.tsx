@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
@@ -103,15 +103,15 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
   useBotEntryShortcutWorkersLifecycle(onShortcutWorkersChange, entryKey, listsUnderRow)
   const [sideChats, setSideChats] = useState<SideChatRows>('none')
-  const hasSideChats = sideChats !== 'none'
-  const hasChildren = workspaces.length > 0 || hasSideChats
+  const canFoldChats = sideChats !== 'none'
+  const canFold = workspaces.length > 0 || canFoldChats
   useEffect(() => {
     setBotSidebarChildren(entryKey, {
       workspaces: workspaces.length > 0,
-      ...(listsUnderRow ? { chats: hasSideChats } : {}),
+      ...(listsUnderRow ? { chats: canFoldChats } : {}),
       available: !offline && !windowMarkerKey
     })
-  }, [entryKey, workspaces.length, listsUnderRow, hasSideChats, offline, windowMarkerKey])
+  }, [entryKey, workspaces.length, listsUnderRow, canFoldChats, offline, windowMarkerKey])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
   const liveCounts = countLiveBotWorkspaces(statuses.values())
   const lineLive = useBotLineLive(statuses)
@@ -158,7 +158,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
         }
         // A folded bot unmounts its chat reader, so it always keeps a way to unfold.
         fold={
-          alwaysExpanded || offline || windowMarkerKey || (!folded && !hasChildren)
+          alwaysExpanded || offline || windowMarkerKey || (!folded && !canFold)
             ? null
             : {
                 folded,
@@ -240,6 +240,14 @@ export function BotSidebarList({
   // Once the host answers (or can't), the rows a reveal waits for are as listed as they will get.
   useBotsRevealSettle(entryKey, chatTree.state !== 'loading')
   const loading = chatTree.state === 'loading'
+  // Keep the bot foldable until the first read can tell us whether it has side chats.
+  useLayoutEffect(() => {
+    if (!loading) {
+      return
+    }
+    onSideChatsChange('loading')
+    return () => onSideChatsChange('none')
+  }, [loading, onSideChatsChange])
   const hasChats = chatTree.chats.length > 0
   const capped = !loading && !hasChats ? capBotWorkspaceLines(workspaces, activeLine) : null
   const shown = capped ? (showAllWorkspaces ? workspaces : capped.visible) : null
