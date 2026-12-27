@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import { Fragment, Mark, type ResolvedPos, type Slice } from '@tiptap/pm/model'
 import { sourceContexts } from '../document/rich-markdown-source-blocks'
+import { getRichMarkdownLeafVisibleText } from '../review/rich-markdown-visible-text-map'
 import { rememberRichMarkdownCopy } from './rich-markdown-copied-text'
 
 const PROSE_CONTAINERS = new Set(['detailsContent', 'tableCell', 'tableHeader'])
@@ -47,7 +48,12 @@ export function getRichMarkdownSliceSource(
     source = closeOpenStart(source, sourceDepth, slice.openStart, $from)
   }
   const text = context.serialize(topNodeType.create(null, source)).replace(/^\n+/, '').trimEnd()
-  rememberRichMarkdownCopy(text, slice.content.textBetween(0, slice.content.size, '\n\n'))
+  rememberRichMarkdownCopy(
+    text,
+    slice.content.textBetween(0, slice.content.size, '\n\n', (node) =>
+      getRichMarkdownLeafVisibleText(node, 0, null, 0)
+    )
+  )
   return text
 }
 
