@@ -34,7 +34,7 @@ import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbo
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   warmBundledMobileWebBundle()
-  const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime)
+  const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
   const trackedSenderWindowIds = new Set<number>()
   const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
