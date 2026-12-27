@@ -3,6 +3,7 @@ import {
   refreshDefaultLinkedLinearIssue
 } from '@/lib/work-items/linear/linear-linked-issue-refresh'
 import { enqueueTerminalSideEffectBatch } from '@/components/terminal-pane/pty-transport/output/terminal-side-effect-facts-handler'
+import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
 import { emitPairedBotsChanged } from '@/lib/bot-host-listing'
 import { readBotChangeScopeWithItems } from '../../../../../shared/bots/core/bot-change-scope'
 import { emitRuntimeClientWindowEvent } from './runtime-client-window-events'
@@ -290,7 +291,10 @@ export function registerRuntimeClientIpcBridge(
   )
   // A relayed host is read only once its stream is admitted; an earlier read may wake it.
   const refreshOnceAdmitted = (id: string): void =>
-    followRelayedStream.afterAdmission(id, () => requestProjectRefresh(id))
+    followRelayedStream.afterAdmission(id, () => {
+      requestProjectRefresh(id)
+      emitAutomationsChangedWindowEvent({ environmentId: id })
+    })
   runtimeClientEventEnvironmentIds.forEach(refreshOnceAdmitted)
   const reachableRuntimeEnvironmentIds = getReachableRuntimeEnvironmentIds(
     initialRuntimeEnvironmentState
