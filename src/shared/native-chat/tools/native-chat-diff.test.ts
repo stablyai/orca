@@ -55,6 +55,13 @@ describe('diffFromToolCall', () => {
   })
 })
 
+it('does not truncate a trailing-newline deletion that fits the line cap exactly', () => {
+  expect(diffFromToolCall('Edit', { old_string: 'old1\nold2\n', new_string: '' }, 2)).toEqual([
+    { kind: 'del', text: 'old1' },
+    { kind: 'del', text: 'old2' }
+  ])
+})
+
 describe('diffFromText', () => {
   const rowsOf = (text: string, maxLines?: number): [string, string][] | undefined =>
     diffFromText(text, maxLines)?.map((line) => [line.kind, line.text])
