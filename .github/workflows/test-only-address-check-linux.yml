@@ -1,0 +1,51 @@
+name: test-only address check on Linux
+
+on:
+  push:
+    branches: [test-only/wsl-windows-qa]
+
+permissions:
+  contents: read
+
+jobs:
+  addresscheck:
+    if: contains(github.event.head_commit.message, '[address-linux]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: qa
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: dda5f49098b35de089cea023d7015d93329be068
+          path: orca
+          persist-credentials: false
+      - uses: ./orca/.github/actions/setup-pnpm
+        with:
+          package-json-file: orca/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: orca/package.json
+          package-manager-cache: false
+      - working-directory: orca
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild esbuild
+          pnpm run --if-present build:packages
+          sudo apt-get install -y -q zsh > /dev/null
+          build() { node_modules/.bin/esbuild src/main/claude-accounts/profiles/wsl/claude-profile-wsl-entry.ts --bundle --platform=node --target=node24 --format=cjs --main-fields=module,main --minify --external:electron --external:node-pty --outfile=../$1.js --log-level=error; }
+          build fix
+          git fetch -q --depth 1 origin 8d5cb51437395247e490f9f0c389472184f51b56
+          git checkout -q FETCH_HEAD -- src/main/shell-environment src/main/claude-accounts
+          build main
+          git fetch -q --depth 1 origin 243f06e3a9175dccd97c3ba09ea477b704b25102
+          git checkout -q FETCH_HEAD -- src/main/shell-environment
+          build before
+      - name: What happens to the jobs of a login profile
+        run: |
+          bash --version | head -1; zsh --version; node --version
+          for v in before main fix; do for s in /bin/bash /usr/bin/zsh; do
+            env -i PATH=/usr/bin:/bin HOME=/tmp TMPDIR=/tmp timeout -k 5 110 $(command -v node) qa/qa/address-check-linux/probe.mjs $v $PWD/$v.js $s < /dev/null
+          done; done
