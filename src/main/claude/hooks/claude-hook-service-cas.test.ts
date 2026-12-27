@@ -5,8 +5,8 @@ import { dirname, join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as HooksJsonWrite from '../../agent-hooks/installation/configuration/hooks-json-write'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 const hooksState: {
   homedir: string

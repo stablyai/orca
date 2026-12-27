@@ -13,16 +13,16 @@ import {
 } from './hook-settings'
 
 // The marker distinguishes a user-deleted statusline from a first install.
+// Callers record it only once settings are saved.
 export function installClaudeManagedStatusLine(
   config: HooksConfig,
-  settings: ClaudeCompatibleHookSettings,
-  options?: { onCommitMarker?: (commit: () => void) => void }
-): HooksConfig {
+  settings: ClaudeCompatibleHookSettings
+): { config: HooksConfig; recordInstall: () => void } {
   const scriptFileName = getStatusLineScriptFileName(settings)
   const markerPath = getStatusLineInstallMarkerPath(settings)
   const slot = getStatusLineSlotState(config, scriptFileName)
   if (slot === 'user' || (slot === 'empty' && existsSync(markerPath))) {
-    return config
+    return { config, recordInstall: () => {} }
   }
   const scriptPath = getStatusLineScriptPath(settings)
   writeManagedScript(scriptPath, getManagedStatusLineScript('local'))
@@ -31,43 +31,32 @@ export function installClaudeManagedStatusLine(
     getManagedStatusLineCommand(scriptPath),
     scriptFileName
   )
-  const writeMarker = (): void => {
-    try {
-      writeFileSync(markerPath, '')
-    } catch {
-      // Marker failure may cause a later user deletion to be reinstalled.
+  return {
+    config: next,
+    recordInstall: () => {
+      try {
+        writeFileSync(markerPath, '')
+      } catch {
+        // Marker failure may cause a later user deletion to be reinstalled.
+      }
     }
   }
-  if (options?.onCommitMarker) {
-    options.onCommitMarker(writeMarker)
-  } else {
-    writeMarker()
-  }
-  return next
 }
 
 // Older CLIs reject statusLine; clear the marker so an upgrade can reinstall it.
 export function retireClaudeManagedStatusLine(
   config: HooksConfig,
-  settings: ClaudeCompatibleHookSettings,
-  options?: { onCommitMarker?: (commit: () => void) => void }
+  settings: ClaudeCompatibleHookSettings
 ): HooksConfig {
   const { config: next, changed } = removeManagedStatusLine(
     config,
     getStatusLineScriptFileName(settings)
   )
   if (changed) {
-    const clearMarker = (): void => {
-      try {
-        rmSync(getStatusLineInstallMarkerPath(settings), { force: true })
-      } catch {
-        // A stale marker can suppress reinstall after an upgrade.
-      }
-    }
-    if (options?.onCommitMarker) {
-      options.onCommitMarker(clearMarker)
-    } else {
-      clearMarker()
+    try {
+      rmSync(getStatusLineInstallMarkerPath(settings), { force: true })
+    } catch {
+      // A stale marker can suppress reinstall after an upgrade.
     }
   }
   return next

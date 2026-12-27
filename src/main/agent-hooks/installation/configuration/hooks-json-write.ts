@@ -12,7 +12,7 @@ import { mkdirSync, statSync, writeFileSync, chmodSync, unlinkSync } from 'node:
 import { dirname, join } from 'node:path'
 
 import { randomUUID } from 'node:crypto'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
 import { resolveHooksJsonWritePath } from './hook-config-write-path'
 import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
@@ -42,6 +42,17 @@ export function withoutManagedHooks(
     : null
 }
 
+/** Creating without overwrite needs a hard link, which some filesystems and policies refuse. */
+function needsPlainRename(error: unknown): boolean {
+  const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+  return (
+    isHardLinkUnsupported(error) ||
+    isPermissionError(error) ||
+    (process.platform === 'win32' && code === 'EBUSY')
+  )
+}
+
+/** With `computedFrom` (the text the edit was made from, null for absent), false means the file changed and was kept. */
 export function writeHooksJson(
   configPath: string,
   // Fallback serialization accepts provider-specific JSON shapes, including nested hooks.events.
@@ -56,8 +67,8 @@ export function writeHooksJson(
     replaceLink?: boolean
   }
 ): boolean {
-  const hasComputedFrom =
-    options !== undefined && 'computedFrom' in options && options.computedFrom !== undefined
+  const computedFrom = options?.computedFrom
+  const hasComputedFrom = computedFrom !== undefined
   const readRaw = (target: string): string | null | undefined => {
     try {
       return readFileSync(target, 'utf-8')
@@ -72,7 +83,7 @@ export function writeHooksJson(
   if (existing === serialized) {
     return true
   }
-  if (hasComputedFrom && existing !== options.computedFrom) {
+  if (hasComputedFrom && existing !== computedFrom) {
     return false
   }
   // Preserve owner-only permissions: agent configs can contain API keys.
@@ -114,7 +125,7 @@ export function writeHooksJson(
       }
     }
     assertGuardedFileCurrent(writePath)
-    return !hasComputedFrom || readRaw(writePath) === options.computedFrom
+    return !hasComputedFrom || readRaw(writePath) === computedFrom
   }
 
   let renamed = false
@@ -147,7 +158,7 @@ export function writeHooksJson(
         return false
       }
     }
-    if (hasComputedFrom && options.computedFrom === null) {
+    if (computedFrom === null) {
       try {
         step = 'replace'
         const created = publishFileWithoutOverwrite(tmpPath, writePath, {
@@ -159,12 +170,7 @@ export function writeHooksJson(
         }
         return created
       } catch (error) {
-        const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
-        if (
-          !isHardLinkUnsupported(error) &&
-          !isPermissionError(error) &&
-          !(process.platform === 'win32' && code === 'EBUSY')
-        ) {
+        if (!needsPlainRename(error)) {
           throw error
         }
         step = undefined
