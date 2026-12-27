@@ -195,7 +195,6 @@ export function BotFolderRow({
   const own = menu?.pins?.own
   const separate = own ? members.filter(({ id }) => own.has(id)) : []
   const asking = separate.length ? members.filter(({ id }) => !own?.has(id)) : members
-  // Open or folded, so its controls keep their place as it folds.
   const attention = useFolderAttention(asking, permissions)
   const elsewhere = poppedOutBotEntryKeys(members, useWindowOwnershipIndex())
   const unread = folder.folded && members.some((e) => e.home.isUnread)
@@ -255,13 +254,17 @@ export function BotFolderRow({
                 </>
               }
               badge={
-                attention.count ? (
-                  <BotFolderNeedsYou
-                    name={folder.name}
-                    count={attention.count}
-                    onPress={() => onReview(attention.waiting())}
-                  />
-                ) : null
+                // Always there and one width, so the arrow stays put as the count comes, grows or hides.
+                <span className="flex w-7 justify-end">
+                  {/* Open, its rows show their own counts. */}
+                  {folder.folded && attention.count > 0 && (
+                    <BotFolderNeedsYou
+                      name={folder.name}
+                      count={attention.count}
+                      onPress={() => onReview(attention.waiting())}
+                    />
+                  )}
+                </span>
               }
               menu={
                 // Menu clicks bubble here through the portal; they must not fold the folder.

@@ -182,7 +182,7 @@ export const rows = defineFixture({
 })
 
 const askingBots = Array.from({ length: 120 }, (_, i) => makeTestBot({ id: `asking-${i}` }))
-const asking = (open: boolean) =>
+const asking = (menuFocused: boolean, folded = true) =>
   defineFixture({
     width: 200,
     setup: () => stubBots(askingBots),
@@ -194,7 +194,7 @@ const asking = (open: boolean) =>
             row={{
               kind: 'folder',
               id: `asking-${count}`,
-              folder: { ...folders[index]!, folded: true },
+              folder: { ...folders[index]!, folded },
               members: askingBots.slice(0, count).map((bot) => ({
                 id: bot.id,
                 kind: 'bot' as const,
@@ -211,7 +211,7 @@ const asking = (open: boolean) =>
       </div>
     ),
     interact: () => {
-      if (open) {
+      if (menuFocused) {
         document.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
       }
     }
@@ -219,3 +219,4 @@ const asking = (open: boolean) =>
 
 export const needsYou = asking(false)
 export const needsYouActions = asking(true)
+export const needsYouOpen = asking(true, false)
