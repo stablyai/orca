@@ -76,18 +76,17 @@ export class BranchRefSnapshotStore {
     }
     const generation = owner?.generation
     const lease = owner ? this.cache.lease(owner, () => owner.generation === generation) : undefined
-    const readStartedAt = Date.now()
-    const promise = readBranchRefSnapshot(
-      identity.cwd,
-      identity.git,
-      onRef,
-      !owner || owner.oversized ? 0 : BRANCH_SNAPSHOT_MAX_BYTES,
-      lease
+    const promise = Promise.resolve(
+      owner && !owner.oversized ? readBranchRefsStamp(identity) : null
     )
-      .then(async (result): Promise<Capture> => {
-        const refsStamp =
-          result.snapshot &&
-          (await readBranchRefsStamp(identity, result.snapshot.refs, readStartedAt))
+      .then(async (refsStamp): Promise<Capture> => {
+        const result = await readBranchRefSnapshot(
+          identity.cwd,
+          identity.git,
+          onRef,
+          !owner || owner.oversized ? 0 : BRANCH_SNAPSHOT_MAX_BYTES,
+          lease
+        )
         await this.cache.validate(identity, owner ?? undefined)
         if (owner && !owner.disposed && owner.generation === generation) {
           owner.snapshot = result.snapshot
