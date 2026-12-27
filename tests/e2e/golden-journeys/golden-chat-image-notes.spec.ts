@@ -46,19 +46,19 @@ async function openClaudeChat(page: Page): Promise<Locator> {
 }
 
 /** Pastes a drawn picture through a real paste event, without touching the system clipboard. */
-async function pastePicture(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    const canvas = new OffscreenCanvas(1200, 760)
+async function pastePicture(page: Page, size = { width: 1200, height: 760 }): Promise<void> {
+  await page.evaluate(async ({ width, height }) => {
+    const canvas = new OffscreenCanvas(width, height)
     const context = canvas.getContext('2d')!
     context.fillStyle = '#dbeafe'
-    context.fillRect(0, 0, 1200, 760)
+    context.fillRect(0, 0, width, height)
     const blob = await canvas.convertToBlob({ type: 'image/png' })
     const clipboardData = new DataTransfer()
     clipboardData.items.add(new File([blob], 'image.png', { type: 'image/png' }))
     document.activeElement!.dispatchEvent(
       new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })
     )
-  })
+  }, size)
 }
 
 /** The open notes viewer: its parts, and a click that starts a new, empty note. */
@@ -87,6 +87,8 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   electronApp,
   orcaPage: page
 }) => {
+  // One launch walks every way out of a note, which took 96 of the default 120 seconds in CI.
+  test.setTimeout(240_000)
   await waitForSessionReady(page)
   await waitForActiveWorktree(page)
   await ensureTerminalVisible(page)
@@ -188,6 +190,12 @@ test('@golden half-typed image notes survive every way out of a note and reach t
     await expect(messageBox).toContainText(`${index + 1}. ${text}`)
   }
 
+  const images = chat.getByRole('button', { name: /View image/ })
+  const attached = await images.count()
+  await messageBox.click()
+  await pastePicture(page, { width: 700, height: 1600 })
+  await expect(images).toHaveCount(attached + 1, SLOW)
+
   // Close can't save the marked image: Discard asks once, and Esc and Keep leave the note.
   await electronApp.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler('clipboard:saveImageAsTempFile')
@@ -195,15 +203,18 @@ test('@golden half-typed image notes survive every way out of a note and reach t
       throw new Error('Refused by the notes test')
     })
   })
-  const original = chat.getByRole('button', { name: /View image/ }).first()
-  await original.click(SLOW)
+  await images.last().click(SLOW)
   await button('Annotate').click(SLOW)
-  // Narrow, the notes are a bottom sheet and the message still has room for its buttons.
+  // Narrow, with a tall picture and the list hidden, the message's buttons are fully in view.
   await page.setViewportSize({ width: 480, height: 800 })
   await pin(0.2, 0.2)
   await page.keyboard.type('Seventh')
+  await button('Hide notes').click()
   await button('Done').click()
   const discard = button('Discard')
+  await expect(button('Copy notes')).toBeInViewport({ ratio: 1, ...SLOW })
+  await expect(discard).toBeInViewport({ ratio: 1 })
+  await button('Show notes (0)').click()
   const keep = button('Keep')
   await discard.click(SLOW)
   await expect(viewer.getByText('Discard your notes?')).toBeVisible()

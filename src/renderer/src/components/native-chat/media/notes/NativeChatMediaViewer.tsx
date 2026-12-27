@@ -378,7 +378,8 @@ function ViewerBody({
           transport={isVideo && loaded ? <NativeChatVideoTransport video={video} /> : null}
           notice={isVideo ? video.notice(annotating, scale) : notice}
           status={
-            nativeChatNotesStatusShown(editor, !hasUsableOriginal) ? (
+            // Never in a captured frame, nor over the line that says one is being captured.
+            !video.capturing && nativeChatNotesStatusShown(editor, !hasUsableOriginal) ? (
               <NativeChatMediaNotesStatus
                 editor={editor}
                 inTab={Boolean(videoTab)}

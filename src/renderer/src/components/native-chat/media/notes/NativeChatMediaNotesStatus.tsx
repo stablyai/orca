@@ -33,23 +33,27 @@ export function NativeChatMediaNotesStatus({
 }): React.JSX.Element {
   const t = useTranslate()
   const { status } = editor
-  const error = status?.kind === 'error' ? status : null
+  // Trying Close again after a failure: that is said, not the old failure.
+  const retrying = editor.locked && status?.kind === 'error'
+  const error = status?.kind === 'error' && !retrying ? status : null
   const showUndo = editor.canApplyRemovalUndo && (keepRemovalNotice || status?.kind === 'removed')
   return (
     <div
       // An error takes focus when it appears (a failed hand-off), so it is heard and seen.
       role={error ? 'alert' : 'status'}
       id={error ? NATIVE_CHAT_NOTES_ERROR_ID : undefined}
-      tabIndex={error ? -1 : undefined}
+      tabIndex={status?.kind === 'error' ? -1 : undefined}
       className={cn(
         'pointer-events-auto flex min-h-6 max-w-[min(32rem,100%)] flex-wrap items-center justify-center gap-x-1 rounded-lg bg-media-surface pr-1 pl-2.5 text-xs text-media-paper-foreground shadow-floating backdrop-blur-md outline-none focus-visible:outline-2 focus-visible:outline-media-note',
         (error || status?.kind === 'frame-limit') && 'text-destructive'
       )}
     >
       <span className="py-1 pr-1.5">
-        {error?.asking
-          ? t('components.native-chat.notes.discardAll', 'Discard your notes?')
-          : notesStatusText(t, status, editor.removedCount, inTab)}
+        {retrying
+          ? t('components.native-chat.notes.addingNotes', 'Adding notes to the message…')
+          : error?.asking
+            ? t('components.native-chat.notes.discardAll', 'Discard your notes?')
+            : notesStatusText(t, status, editor.removedCount, inTab)}
       </span>
       {showUndo ? (
         <Button type="button" variant="media-dock-ghost" size="xs" onClick={editor.undo}>
@@ -64,7 +68,7 @@ export function NativeChatMediaNotesStatus({
 }
 
 /** Discard closes without these notes, the only way they are dropped, so Copy notes sits beside it
- *  and it asks once. Both wait while Close is adding them again (still focusable). */
+ *  and it asks once. */
 function NotesErrorActions({
   editor,
   status,
@@ -99,7 +103,6 @@ function NotesErrorActions({
         type="button"
         variant="media-dock-ghost"
         size="xs"
-        aria-disabled={editor.locked || undefined}
         onClick={() => (asking ? onDiscard() : editor.setStatus({ ...status, asking: true }))}
       >
         {t('components.native-chat.notes.discard', 'Discard')}
