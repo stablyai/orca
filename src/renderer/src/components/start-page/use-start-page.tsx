@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { UseComposerStateResult } from '@/hooks/useComposerState'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
@@ -134,15 +134,15 @@ export function useStartPage({
   const linkedNumber = /^(?:[#!]\d+|[A-Z][A-Z\d]*-\d+)(?=\s|$)/.exec(
     smartNameSelection?.label ?? ''
   )?.[0]
-  const [completesText, setCompletesText] = useState(false)
+  const completesText = useRef(false)
   useEffect(() => {
-    if (completesText && smartNameSelection) {
-      setCompletesText(false)
+    if (completesText.current && smartNameSelection) {
+      completesText.current = false
       if (linkedNumber) {
         box.current?.insertTypedText(`${linkedNumber} `)
       }
     }
-  }, [box, completesText, linkedNumber, smartNameSelection])
+  }, [box, linkedNumber, smartNameSelection])
   const sourceWorktreeId = noProject.selected ? undefined : placement.sourceWorktreeId
   const chat = useStartPageChat({
     scope: taskBox?.draftScopeKey,
@@ -229,7 +229,7 @@ export function useStartPage({
             ? {
                 linked: smartNameSelection !== null,
                 browse: (typed) => {
-                  setCompletesText(typed && task.text.trim() !== '')
+                  completesText.current = typed && task.text.trim() !== ''
                   browseSources('', typed)
                 },
                 cancel: browsing && !smartNameSelection ? cancelBrowsing : null
@@ -260,7 +260,7 @@ export function useStartPage({
                 cardProps.onNameValueChange(name)
               }}
               onBrowseSources={(query) => {
-                setCompletesText(false)
+                completesText.current = false
                 browseSources(query, false)
               }}
               onChooseHost={
