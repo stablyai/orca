@@ -11,6 +11,7 @@ import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-f
 import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
 import { ignoreAgentInputFocusOutside } from './agent-input-overlay-dismissal'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
+import { useGatedOverlayState } from '@/lib/overlay-allowed-context'
 import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
@@ -58,8 +59,14 @@ const popoverToneVariants = cva('', {
   }
 })
 
-function Popover(props: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />
+function Popover({
+  open: controlledOpen,
+  defaultOpen,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof PopoverPrimitive.Root>) {
+  const [open, setOpen] = useGatedOverlayState(controlledOpen, defaultOpen, onOpenChange)
+  return <PopoverPrimitive.Root data-slot="popover" {...props} open={open} onOpenChange={setOpen} />
 }
 
 function PopoverTrigger(props: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
