@@ -1,0 +1,71 @@
+# SCRATCH, never merged: Bun to Bun updates with #86458
+name: scratch mac daemon 86458
+on:
+  push:
+    branches: [nwparker/scratch-mac-daemon-86458]
+permissions:
+  contents: read
+jobs:
+  moves:
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { arch: arm64, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+        with:
+          out-dir: ${{ runner.temp }}/bun-aot-runtime
+      # The action never fails its caller, so check what it built.
+      - name: Read SQLite through the built runtime
+        env:
+          RUNTIME: ${{ runner.temp }}/bun-aot-runtime/orca-runtime-darwin-${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          (cd "$(dirname "$RUNTIME")" && shasum -a 256 -c ./*.sha256)
+          echo "system SQLite: $(/usr/bin/sqlite3 --version)"
+          "$RUNTIME" --orca-internal-child sqlite-probe
+      - name: Build the terminal daemon and its helpers
+        env:
+          ORCA_ELECTRON_VITE_TARGET: main
+        run: |
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/desktop-build/execution/run-electron-vite-build.mjs
+      # The action above leaves its pinned, verified Bun here.
+      - name: Build the JIT terminal daemon
+        env:
+          ORCAD_BUN_EXECUTABLE: ${{ runner.temp }}/orca-bun-aot-1.5.0/package/bin/bun
+        run: node config/scripts/desktop-build/build-daemon-jit-runtime.mjs --app-version 1.0.1 --out-dir "$RUNNER_TEMP/daemon-jit"
+      - name: Run the daemon under launchd on both runtimes
+        env:
+          ORCA_PROOF_JIT_RUNTIME: ${{ runner.temp }}/daemon-jit/orca-daemon-runtime
+          # The full proof takes about 40 minutes on Intel; run it by hand there.
+          PHASE: moves
+          ORCA_PROOF_ROUNDS: '1'
+          GH_TOKEN: '${{ github.token }}'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/published"
+          gh release download v1.4.324 --repo stablyai/orca --dir "$RUNNER_TEMP/published" -p "orca-daemon-runtime-darwin-${{ matrix.arch }}.zst"
+          node -e "const f=require('fs');f.writeFileSync(process.argv[2],require('zlib').zstdDecompressSync(f.readFileSync(process.argv[1])))" "$RUNNER_TEMP"/published/*.zst "$RUNNER_TEMP/published/h.tar"
+          tar -xf "$RUNNER_TEMP/published/h.tar" -C "$RUNNER_TEMP/published"
+          export ORCA_PROOF_PUBLISHED_HELPER="$RUNNER_TEMP/published/Orca Agents.app"
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/macos-launchd-daemon/run-launchd-daemon-proof.mjs "$PHASE" 2>&1 | tee "$RUNNER_TEMP/moves.txt"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: moves-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/moves.txt
+            ${{ runner.temp }}/launchd-proof-moves.json
+          retention-days: 30

@@ -10,6 +10,7 @@ import { spawnProvider } from './launchd-daemon-session'
 import { explainMemory, measurePerformance } from './launchd-performance-proof'
 import { proveDelivery, proveTrust } from './launchd-jit-delivery-proof'
 import { proveOneCrash, proveOneStrike } from './launchd-one-strike-proof'
+import { moveBunToBun } from './launchd-update-proof'
 import { recordPrivacy } from './launchd-privacy-proof'
 import {
   check,
@@ -208,7 +209,9 @@ async function measureColdLaunch(runtime: Runtime): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  if (phase === 'privacy-node') {
+  if (phase === 'moves') {
+    await moveBunToBun()
+  } else if (phase === 'privacy-node') {
     await recordPrivacy('node')
   } else if (phase === 'privacy-bun-jit') {
     await recordPrivacy('bun-jit')

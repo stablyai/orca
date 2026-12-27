@@ -1,0 +1,10 @@
+Part A of rule2.txt, repeated on a build that contains #86458 (head d53866d5333). Written before any run. Kept apart from 1.4.324.
+macOS 15 and 26, arm64 and x64. App stand-in and helper are built from that head and signed with a throwaway certificate, so this
+drives the real launcher, launchd, the real switch and the real breaker, but not the whole app.
+  own        10 moves in a row between two copies of this build's Bun helper, each as a new app version, with 1, 4 and 20 shells.
+  published  10 separate first updates from the PUBLISHED, signed 1.4.324 Bun helper to this build, with 1, 4 and 20 shells.
+             (Its launcher is this build's; only the running daemon is the published one.)
+PASS in every update: every shell keeps its process number, is reached again and takes typing; its loop goes on; the old daemon is gone;
+  the new daemon is Bun under launchd, not a fork; one daemon is left; no failure marker, and the switch still says "on";
+  exactly one run file, and it holds the new daemon's process number. ONE miss = FAIL.
+CONTROL at the end of one round: kill -9 of the daemon must give a marker, or "no marker" above means nothing.

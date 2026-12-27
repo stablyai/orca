@@ -326,7 +326,7 @@ function proveBehavior() {
   }
   measureColdLaunches()
 }
-if (process.argv[2] === 'performance' || process.argv[2] === 'memory') {
+if (['moves', 'performance'].includes(process.argv[2]) || process.argv[2] === 'memory') {
   runPhase(process.argv[2])
 } else if (process.argv[2] === 'cold') {
   measureColdLaunches()
