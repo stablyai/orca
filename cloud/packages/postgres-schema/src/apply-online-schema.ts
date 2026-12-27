@@ -91,7 +91,8 @@ export async function applyOnlineSchema(
       const { present } = await catalogObjectPresence(query, target)
       // IF NOT EXISTS accepts the invalid remains of an interrupted build, which no query can use.
       if (present) {
-        await query(`DROP INDEX CONCURRENTLY IF EXISTS ${target.name}`, [])
+        const name = `"${target.name.replaceAll('"', '""')}"`
+        await query(`DROP INDEX CONCURRENTLY IF EXISTS ${name}`, [])
       }
       await query(sql, [])
     } catch (error) {
