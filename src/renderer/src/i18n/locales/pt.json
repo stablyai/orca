@@ -28974,7 +28974,7 @@
       "newTabRun": "A barra de abas sempre executa este comando em um novo terminal."
     },
     "unkeptTerminalsBanner": {
-      "title": "Novos terminais terminam quando o Orca é fechado.",
+      "title": "Novos terminais são encerrados quando você sai do Orca",
       "body": "O serviço do terminal deste computador não consegue mantê-los em execução. Reinicie-o para corrigir isso. Reiniciar também encerra seus terminais abertos e agentes.",
       "restart": "Reiniciar serviço",
       "dismiss": "Descartar"
