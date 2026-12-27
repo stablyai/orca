@@ -1,4 +1,4 @@
-import { rm, stat, symlink } from 'node:fs/promises'
+import { rm, rmdir, stat, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
@@ -80,7 +80,7 @@ async function sharePasswords(home: string, systemHome: string): Promise<void> {
   if (current?.isSymbolicLink()) {
     const usable = (): Promise<boolean> =>
       stat(folder).then(
-        () => isDenied(shared),
+        async () => !(await lstatIfPresent(shared))?.isSymbolicLink() && isDenied(shared),
         () => false
       )
     if ((await namesStoreFolder(folder, systemHome, SECRETS)) && !(await usable())) {
@@ -93,7 +93,8 @@ async function sharePasswords(home: string, systemHome: string): Promise<void> {
     return
   }
   const target = await lstatIfPresent(shared)
-  const source = target ? shared : folder
+  const filled = await isFilled(join(shared, PASSWORDS))
+  const source = filled ? shared : folder
   if (
     target?.isSymbolicLink() ||
     !(await isFilled(join(source, PASSWORDS))) ||
@@ -112,9 +113,18 @@ async function sharePasswords(home: string, systemHome: string): Promise<void> {
   }
   // `.orca` names are never shared as history.
   const aside = join(home, `.orca-old${SECRETS}`)
-  const moved = target ? aside : shared
+  let moved = shared
+  if (filled) {
+    if (current) {
+      await removePasswordFolder(aside)
+    }
+    // Files that are not Codex's stay there.
+    moved = (await lstatIfPresent(aside)) ? `${aside}-${Date.now()}` : aside
+  } else if (target) {
+    // An interrupted setup leaves an empty folder; one that holds anything stays and fails here.
+    await rmdir(shared)
+  }
   if (current) {
-    await rm(aside, { recursive: true, force: true })
     await renameFileWithWindowsRetryAsync(folder, moved)
   }
   try {
@@ -125,5 +135,10 @@ async function sharePasswords(home: string, systemHome: string): Promise<void> {
     }
     throw error
   }
-  await rm(aside, { recursive: true, force: true })
+  await removePasswordFolder(filled && current ? moved : aside)
+}
+
+async function removePasswordFolder(folder: string): Promise<void> {
+  await rm(join(folder, PASSWORDS), { force: true })
+  await rmdir(folder).catch(() => {})
 }
