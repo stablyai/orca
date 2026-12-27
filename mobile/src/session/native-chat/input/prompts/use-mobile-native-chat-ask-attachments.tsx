@@ -7,6 +7,7 @@ import {
 import { MobileNativeChatComposerAttachments } from '../../composer/attachments/MobileNativeChatComposerAttachments'
 import { MobileNativeChatAskAttachButton } from './MobileNativeChatAskAttachButton'
 import { AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../../src/shared/agent-session/agent-session-attachments'
 import { mobileNativeChatAskFilesKey } from './mobile-native-chat-ask-file-scopes'
 import { useMobileNativeChatFileAttachments } from '../../composer/attachments/use-mobile-native-chat-file-attachments'
 import {
@@ -61,6 +62,10 @@ export function useMobileNativeChatAskAttachments(
 ) {
   const [notice, setNotice] = useState<string | null>(null)
   const key = draftKey(attachTo, question)
+  // Photos alone go in one comment; adding them past its limit says so.
+  const max = attachTo?.photosOnly
+    ? AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
+    : AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS
   // Photos and files share one answer's allowance, counted before each read.
   const admits = useCallback(() => {
     const held = readMobileNativeChatDraftInputs(key)
@@ -73,7 +78,7 @@ export function useMobileNativeChatAskAttachments(
     editText: KEEP_TEXT,
     showToast: setNotice,
     markersInText: false,
-    admits
+    admits: attachTo?.photosOnly ? undefined : admits
   })
   const files = useMobileNativeChatFileAttachments({
     client: attachTo?.client ?? null,
@@ -122,6 +127,8 @@ export function useMobileNativeChatAskAttachments(
     void files.attachFiles()
   }
   return {
+    /** The step on screen's. */
+    photoCount: photos.images.length,
     uploading,
     pathsFor,
     uploadingAnywhere,
@@ -132,10 +139,7 @@ export function useMobileNativeChatAskAttachments(
         onPhotos={attachPhotos}
         onFiles={attachTo.photosOnly ? undefined : attachFiles}
         uploading={uploading}
-        disabled={
-          disabled ||
-          photos.images.length + files.files.length >= AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS
-        }
+        disabled={disabled || photos.images.length + files.files.length >= max}
       />
     ),
     strip: (disabled: boolean) => (

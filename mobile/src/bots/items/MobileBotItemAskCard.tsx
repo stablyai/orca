@@ -3,7 +3,7 @@
 // words, one question at a time when there are several. The answers post as one comment naming the ask,
 // so the agent wakes once; lines left unanswered close as skipped. Not now folds it to the chat's strip.
 import { useContext, useEffect, useState } from 'react'
-import { Alert, Keyboard, Pressable, Text } from 'react-native'
+import { Keyboard, Pressable, Text } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
 import {
   botItemQuestionLine,
@@ -39,6 +39,7 @@ import { MobileDictationHostContext } from '../../dictation/mobile-dictation-hos
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import {
   botItemAskPhotosScope,
+  keepBotItemAskCard,
   readBotItemAskCardDraft,
   retireBotItemAskCardDraft,
   saveBotItemAskCardDraft
@@ -144,25 +145,27 @@ function askPrompt({ shape, open }: OpenAsk): AskPrompt {
   }
 }
 
-/** One comment for the card's answers, each line as a quick reply of its ask writes it with its
- *  photos named after its words, and the open lines it leaves unanswered. */
+/** One comment for the card's answers, each line as a quick reply of its ask writes it, then its photos
+ *  numbered across the comment, and the open lines it leaves unanswered. */
 function answerOf(
   { shape, open }: OpenAsk,
   selections: readonly AskAnswerSelection[]
 ): BotItemHeldComment & { skipped: number[] } {
   const held = shape.decisions.map((): BotItemHeldAnswer | null => null)
+  const paths: string[] = []
   selections.forEach((selection, at) => {
     const index = open[at]!
     const labels = selection.indices.map((pick) => shape.decisions[index]!.replies[pick]!.label)
     const words = [...labels, selection.other?.trim() ?? ''].filter(Boolean).join(', ')
-    const images = selection.attachments ?? []
-    const marks = images.map((_, image) => `[Image #${image + 1}]`)
-    const text = [words, ...marks].filter(Boolean).join(' ')
-    held[index] = text ? botItemHeldAnswer(text, images) : null
+    const marks = (selection.attachments ?? []).map((path) => `[Image #${paths.push(path)}]`)
+    // On a line of its own after several: a mark beside a closing code fence would reopen it.
+    const text = [words, marks.join(' ')].filter(Boolean).join(words.includes('\n') ? '\n' : ' ')
+    held[index] = text ? botItemHeldAnswer(text) : null
   })
   const comment = botItemHeldAnswersComment(shape, held)
   return {
     ...comment,
+    paths,
     // One question takes the words alone, as a quick reply sends them.
     text: shape.decisions.length > 1 ? comment.text : (comment.answers[0] ?? ''),
     skipped: open.filter((index) => !held[index])
@@ -253,6 +256,7 @@ export function useMobileBotItemAskSlot({
     }
   }, [itemKey, hostItem, hostEvents])
   const [step, setStep] = useState(0)
+  const [overLimit, setOverLimit] = useState<{ askId: string; notice: string } | null>(null)
   const photos = useMobileNativeChatAskAttachments(
     ask && attachTo
       ? {
@@ -265,6 +269,12 @@ export function useMobileBotItemAskSlot({
     step,
     ask?.open.length ?? 0
   )
+  const photoCount = photos?.photoCount ?? 0
+  useEffect(() => {
+    if (key && photoCount > 0) {
+      keepBotItemAskCard(itemKey, key)
+    }
+  }, [itemKey, key, photoCount])
   const fold = (): void => setFolded(key)
   if (!ask) {
     return { card: null, askOpen, askShown, strip: null, fold }
@@ -293,7 +303,10 @@ export function useMobileBotItemAskSlot({
         questionKeys={ask.open.map(String)}
         drafts={{
           saved: readBotItemAskCardDraft(itemKey, ask.askId),
-          onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions)
+          onChange: (questions) => {
+            setOverLimit(null)
+            saveBotItemAskCardDraft(itemKey, ask.askId, questions)
+          }
         }}
         answerPending={!online}
         onAnswer={async (selections) => {
@@ -304,14 +317,16 @@ export function useMobileBotItemAskSlot({
           // The host refuses a comment past its limits, and every Retry with it: the card keeps its picks.
           const over = botItemCommentOverLimit(comment)
           if (over) {
-            Alert.alert(botItemHeldAnswersLimitNotice(t, over))
+            setOverLimit({ askId: ask.askId, notice: botItemHeldAnswersLimitNotice(t, over) })
             return false
           }
+          setOverLimit(null)
           send(comment.text, { askId: ask.askId, skipped: comment.skipped }, comment.paths)
           return true
         }}
         // Sent photos stay until the host's read ends the ask, as the picks do: a failed reply gives them back.
         files={photos && { ...photos, clear: () => {} }}
+        notice={overLimit?.askId === ask.askId ? overLimit.notice : null}
         onStepChange={setStep}
         onCollapse={fold}
         autoFocus={askShown}

@@ -7,7 +7,11 @@ import {
   type BotItem,
   type BotItemEvent
 } from '../../../../src/shared/bots/items/bot-items'
-import { retireMobileNativeChatAskFilesUnder } from '../../session/native-chat/input/prompts/mobile-native-chat-ask-file-scopes'
+import type { PendingNativeChatImage } from '../../session/native-chat/composer/attachments/mobile-native-chat-image-attachment'
+import {
+  mobileNativeChatAskImagesUnder,
+  retireMobileNativeChatAskFilesUnder
+} from '../../session/native-chat/input/prompts/mobile-native-chat-ask-file-scopes'
 import type { MobileNativeChatAskDraft } from '../../session/native-chat/input/prompts/use-mobile-native-chat-ask-answers'
 
 // Each item's unsent answer card, for this app session: leaving the item and opening it again shows
@@ -46,6 +50,11 @@ export function botItemAskCardKey(hostKey: string, botId: string, uid: string): 
 /** Where the photos on the card's answers to `askId` stay, as long as its picks do. */
 export function botItemAskPhotosScope(itemKey: string, askId: string): string {
   return `${itemKey}\0${askId}`
+}
+
+/** The photos on the card's answers to `askId`, not sent or not over yet. */
+export function botItemAskPhotos(itemKey: string, askId: string): PendingNativeChatImage[] {
+  return mobileNativeChatAskImagesUnder(`${botItemAskPhotosScope(itemKey, askId)}:`)
 }
 
 /** The bot's part and the item's uid of a `botItemAskCardKey` (a uid holds no NUL). */
@@ -90,17 +99,26 @@ export function saveBotItemAskCardDraft(
   const kept = Object.fromEntries(
     Object.entries(questions).filter(([, { picks, other }]) => picks.length > 0 || other)
   )
-  if (Object.keys(kept).length === 0) {
+  if (Object.keys(kept).length === 0 && botItemAskPhotos(itemKey, askId).length === 0) {
     dropDraft(itemKey)
     return
   }
+  writeDraft(itemKey, askId, kept)
+}
+
+/** A card with photos is kept though nothing is picked or typed, so they go when its ask is over. */
+export function keepBotItemAskCard(itemKey: string, askId: string): void {
+  writeDraft(itemKey, askId, readBotItemAskCardDraft(itemKey, askId) ?? {})
+}
+
+function writeDraft(itemKey: string, askId: string, questions: Draft['questions']): void {
   const { bot, uid } = splitItemKey(itemKey)
   let cards = drafts.get(bot)
   if (!cards) {
     cards = new Map()
     drafts.set(bot, cards)
   }
-  cards.set(uid, { askId, questions: kept, at: ++clock })
+  cards.set(uid, { askId, questions, at: ++clock })
 }
 
 /** Drops the item's card once the host's read shows its ask over: the item closed, the read names

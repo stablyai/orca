@@ -44,7 +44,7 @@ export function usePhoneBotItemPendingComments({
   events: readonly BotItemEvent[]
   hostName: string
   showToast: (message: string) => void
-  /** The item's comment box draft, which a refused reply's words go back to. */
+  /** The item's comment box draft, which a refused reply's words and photos go back to. */
   draftKey: string
   shareViewer?: Bot['shareViewer']
 }) {
@@ -90,7 +90,7 @@ export function usePhoneBotItemPendingComments({
           ? t('bots.items.ask.replaced', 'The agent asked a new question. Read it, then reply.')
           : errorMessage(error)
       ),
-    returnText: phoneBotItemReturnText(key, draftKey),
+    returnText: phoneBotItemReturnText(key, draftKey, uid),
     // The host has a question the page hasn't read: the page open now (maybe not the one this was
     // sent from, after Back and the item again) reads it, so its box stops naming the old one.
     refresh: () => rereadBotItemViews(key),
