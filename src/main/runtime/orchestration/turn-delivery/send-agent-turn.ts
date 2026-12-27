@@ -42,6 +42,8 @@ export type StructuredSessionTurn = {
   /** No settings were chosen: a steer joins the running turn on that turn's own. */
   steerWithRunningTurnOptions?: true
   delivery: AgentTurnDelivery
+  /** Pin a worker launch choice even if the chat picker changes before the task is taken. */
+  selection?: Readonly<Record<string, string>>
   targetSelection?: StructuredAgentSessionTargetSelection
   /** Host-local admission for an automated send. */
   beforeRun?: () => void
@@ -172,6 +174,7 @@ async function sendStructuredSessionTurn(
     clientOperationId: turn.operationId,
     expectedRuntimeFence: turn.expectedRuntimeFence,
     body: turn.body,
+    selection: turn.selection,
     delivery: turn.delivery === 'queue' ? 'queue-if-active' : undefined,
     ...(turn.targetSelection ? { targetSelection: turn.targetSelection } : {})
   })

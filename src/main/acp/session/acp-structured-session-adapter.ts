@@ -12,6 +12,7 @@ import { admitAcpDispatch, rejectedAcpDispatch } from '../turns/acp-dispatch-rej
 import { compactAcpSession } from '../turns/acp-compact-dispatch'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 
+import { hermesWorkerSelection } from '../turns/hermes-worker-selection'
 import * as msgOptions from '../turns/acp-message-execution-options'
 import * as stop from '../turns/acp-structured-stop'
 import { acpSteerCommand, refuseLiveModelCommand } from '../turns/acp-pending-steers'
@@ -142,9 +143,10 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       const steersMail = mail && session.turns.steersMail
       const command =
         liveTurnId !== undefined && fallback.command ? refuseLiveModelCommand : fallback.command
+      const worker = hermesWorkerSelection(session, input)
       const prepared = await msgOptions.prepareAcpMessageOptions(
         session,
-        input.executionOptions,
+        worker?.selection ?? input.executionOptions,
         (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
         () => isCurrent() && !session.closeRequested,
         signal,
@@ -165,7 +167,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
       input.signal?.throwIfAborted()
+      let ranOptions: Readonly<Record<string, string>> | undefined
       const commit = fallback.admitting(() => {
+        ranOptions = worker?.assertConfirmed()
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
         assertLiveInputTurn(liveTurnId, session.lane.openTurnId)
         const fresh = !session.turns.running
@@ -176,7 +180,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),
-            ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
+            ...(worker
+              ? { rejectBeforeStart: worker.rejectBeforeStart }
+              : msgOptions.acpTurnModelGuard(session, prepared.confirmedModel))
           },
           mail ? 'mail' : acpSteerMode(session, input.body)
         )
@@ -185,7 +191,14 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         }
         this.children.staleModels.admitted(sessionId, session.options)
       })
-      return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
+      const outcome = await admitAcpDispatch(
+        session,
+        input.admitFreshInput,
+        isCurrent,
+        commit,
+        signal
+      )
+      return outcome.state === 'admitted' && ranOptions ? { ...outcome, ranOptions } : outcome
     })
   }
 

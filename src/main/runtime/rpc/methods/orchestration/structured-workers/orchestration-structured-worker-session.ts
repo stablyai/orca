@@ -261,6 +261,7 @@ type StructuredWorkerPreambleHost = StructuredAgentTurnHost & {
  *  `starting`: likewise held, because that agent is still starting; names the held message. */
 export async function sendStructuredWorkerPreamble(args: {
   host: StructuredWorkerPreambleHost
+  selection?: Readonly<Record<string, string>>
   sessionId: string
   dispatchId: string
   preamble: string
@@ -286,6 +287,7 @@ export async function sendStructuredWorkerPreamble(args: {
         blocks: [{ type: 'text', text: args.preamble }],
         from: args.from
       },
+      selection: args.selection,
       delivery: 'now',
       operationId: mintAgentSessionOperationId(Date.now()),
       expectedRuntimeFence: fence

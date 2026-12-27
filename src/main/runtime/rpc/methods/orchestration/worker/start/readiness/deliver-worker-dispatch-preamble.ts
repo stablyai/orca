@@ -34,6 +34,7 @@ import { dispatchTaskSource } from '../../../../../../orchestration/coordinator/
 import type { AgentMessageSource } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { WorkerTurnStartObservation } from './worker-start-turn-observation'
 import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
+import type { OrchestrationWorkerLaunchSelection } from '../launch/worker-launch-preferences'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
 
 type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
@@ -47,6 +48,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   structuredSession: StructuredSession
   terminalHandle: string
   dispatchId: string
+  requested: OrchestrationWorkerLaunchSelection
   configured?: PreambleParams['configured']
   dispatchDepth: number
   runId: string
@@ -116,7 +118,13 @@ export async function deliverWorkerDispatchPreamble(args: {
     if (args.db.workerDispatches.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
       throw new Error('request_aborted')
     }
+    const { requested } = args
+    const selection =
+      requested.agent === 'hermes' && requested.model
+        ? { model: requested.model, ...(requested.effort ? { effort: requested.effort } : {}) }
+        : undefined
     const delivery = await sendStructuredWorkerPreamble({
+      selection,
       host: structuredSession.host,
       sessionId: structuredSession.identity.sessionId,
       dispatchId: args.dispatchId,

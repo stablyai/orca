@@ -16,10 +16,7 @@ import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { SetupTrustMismatch } from '../../shared/worktree/create-types'
 import type { AgentLaunchParams } from '../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { toAgentLaunchPreferences } from '../../shared/agent-launch/choices/agent-launch-preferences'
-import {
-  isStructuredOnlyWorkerLaunchPreferences,
-  structuredOnlyModelLaunchRefusal
-} from '../../shared/agent-launch/choices/agent-launch-model-preferences'
+import { terminalModelLaunchRefusal } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
 import { assertOpenCodeModelLaunchPreferencesAbsent } from '../opencode/model-launch/opencode-model-startup-plan'
 
@@ -163,15 +160,11 @@ export function assertTerminalLaunchAdmissible(
   intent: AgentLaunchIntent | AgentLaunchParams,
   mode: AgentLaunchMode
 ): void {
-  if (
-    mode === 'terminal' &&
-    isStructuredOnlyWorkerLaunchPreferences(intent.agent) &&
-    hasExplicitModelOrEffortOption(intent.sessionOptions)
-  ) {
-    throw new OrchestrationError(
-      'capability_unsupported',
-      structuredOnlyModelLaunchRefusal(intent.agent)
-    )
+  if (mode === 'terminal' && hasExplicitModelOrEffortOption(intent.sessionOptions)) {
+    const message = terminalModelLaunchRefusal(intent.agent, intent.sessionOptions?.effort)
+    if (message) {
+      throw new OrchestrationError('capability_unsupported', message)
+    }
   }
   if (intent.reuseTerminal || intent.target.kind === 'create-worktree') {
     const options = mode === 'terminal' ? terminalLaunchOptions(intent) : intent.sessionOptions

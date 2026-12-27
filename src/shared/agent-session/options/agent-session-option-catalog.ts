@@ -1,3 +1,4 @@
+import { HERMES_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-hermes'
 import { DSH_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-dsh'
 import {
   OPENCODE_LAUNCH_OPTION_CATALOG,
@@ -100,6 +101,9 @@ export function getAgentSessionOptionLaunchCatalog(
 ): AgentSessionOptionCatalog | null {
   if (agent === 'minimax-code' || agent === 'zcode') {
     return { supportsWorkerLaunchPreferences: true, models: [], modelApply: {} }
+  }
+  if (agent === 'hermes') {
+    return HERMES_LAUNCH_OPTION_CATALOG
   }
   return agent === 'copilot'
     ? COPILOT_LAUNCH_OPTION_CATALOG

@@ -30,13 +30,15 @@ export type AgentLaunchModelPreferenceCheck =
   | { preferences: Omit<AgentLaunchPreferences, 'listedEfforts'> | undefined }
   | { refusal: AgentLaunchModelPreferenceRefusal }
 
-export function isStructuredOnlyWorkerLaunchPreferences(agent: TuiAgent): boolean {
+export function terminalModelLaunchRefusal(agent: TuiAgent, effort: unknown): string | undefined {
+  if (agent === 'hermes' && effort) {
+    return 'Hermes --tui does not support --reasoning. Use Chat mode for --effort or omit --effort.'
+  }
   const catalog = getAgentSessionOptionLaunchCatalog(agent)
-  return Boolean(catalog?.supportsWorkerLaunchPreferences && !catalog.modelApply.launchArgs)
-}
-
-export function structuredOnlyModelLaunchRefusal(agent: TuiAgent): string {
-  return `Agent ${agent} only supports --model and --effort in Chat mode. Switch ${agent} to Chat mode (or pass --surface chat), or omit --model.`
+  if (catalog?.supportsWorkerLaunchPreferences && !catalog.modelApply.launchArgs) {
+    return `Agent ${agent} only supports --model and --effort in Chat mode. Switch ${agent} to Chat mode (or pass --surface chat), or omit --model.`
+  }
+  return undefined
 }
 
 export function checkAgentLaunchModelPreferences(args: {
@@ -77,8 +79,14 @@ export function checkAgentLaunchModelPreferences(args: {
     )
   }
   const structuredOnly = !catalog.modelApply.launchArgs
-  if (structuredOnly && args.surface === 'terminal') {
-    return refuse('invalid_argument', structuredOnlyModelLaunchRefusal(args.agent))
+  if (args.surface === 'terminal') {
+    const message = terminalModelLaunchRefusal(args.agent, args.effort)
+    if (message) {
+      return refuse(
+        args.agent === 'hermes' ? 'capability_unsupported' : 'invalid_argument',
+        message
+      )
+    }
   }
 
   const piRefusal = args.agent === 'pi' ? piModelOptionIdRefusal(args.model) : undefined
@@ -130,10 +138,12 @@ export function checkAgentLaunchModelPreferences(args: {
     undefined,
     args.listedEfforts
   )
-  // OpenCode applies effort in the execution-host config overlay (2.x terminal) or ACP (chat), not CLI argv.
+  // OpenCode applies effort through a config overlay or ACP. Hermes only applies it through ACP.
   if (
     resolved.appliedValues.model !== args.model ||
-    (args.agent !== 'opencode' && resolved.appliedValues.effort !== args.effort)
+    (args.agent !== 'opencode' &&
+      args.agent !== 'hermes' &&
+      resolved.appliedValues.effort !== args.effort)
   ) {
     return refuse(
       'invalid_argument',
