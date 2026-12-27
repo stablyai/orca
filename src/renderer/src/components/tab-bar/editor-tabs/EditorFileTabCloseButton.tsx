@@ -79,8 +79,9 @@ export function CollapsedFileBadge({
     return null
   }
   return (
-    <span
-      className={`size-1.5 rounded-full ${isMissing ? 'bg-destructive' : 'bg-foreground/60'}`}
-    />
+    <span className="flex -space-x-0.5">
+      {isDirty && <span className="size-1.5 rounded-full bg-foreground/60" />}
+      {isMissing && <span className="size-1.5 rounded-full bg-destructive" />}
+    </span>
   )
 }

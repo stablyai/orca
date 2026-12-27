@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DndContext } from '@dnd-kit/core'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
@@ -351,6 +351,18 @@ export const dragInsertion = defineFixture({
   )
 })
 
+/** Collapsed tabs outlive the store reset between fixtures, and the next ones reuse these tab ids. */
+function ForgetCollapsedTabsOnUnmount(): null {
+  useEffect(
+    () => () => {
+      localStorage.removeItem('orca.collapsedTabs.v1')
+      window.dispatchEvent(new StorageEvent('storage'))
+    },
+    []
+  )
+  return null
+}
+
 /** Tabs collapsed by double-clicking their icons, the first two pinned; the last stays full width. */
 export const collapsed = defineFixture({
   width: 700,
@@ -387,35 +399,38 @@ export const collapsed = defineFixture({
     }
   },
   render: () => (
-    <TabWidthFixture
-      count={3}
-      colors={['#3b82f6', '#22c55e']}
-      tabBarOrder={['tab-0', 'tab-1', 'browser-0', 'file-0', 'tab-2']}
-      browserTabs={[
-        {
-          id: 'browser-0',
-          worktreeId: WORKSPACE_ID,
-          url: 'https://example.com',
-          title: 'Example',
-          loading: false,
-          faviconUrl: null,
-          canGoBack: false,
-          canGoForward: false,
-          loadError: null,
-          createdAt: 0
-        }
-      ]}
-      editorFiles={[
-        {
-          id: 'file-0',
-          worktreeId: WORKSPACE_ID,
-          filePath: '/tmp/notes.md',
-          relativePath: 'notes.md',
-          language: 'markdown',
-          isDirty: true,
-          mode: 'edit'
-        }
-      ]}
-    />
+    <>
+      <ForgetCollapsedTabsOnUnmount />
+      <TabWidthFixture
+        count={3}
+        colors={['#3b82f6', '#22c55e']}
+        tabBarOrder={['tab-0', 'tab-1', 'browser-0', 'file-0', 'tab-2']}
+        browserTabs={[
+          {
+            id: 'browser-0',
+            worktreeId: WORKSPACE_ID,
+            url: 'https://example.com',
+            title: 'Example',
+            loading: false,
+            faviconUrl: null,
+            canGoBack: false,
+            canGoForward: false,
+            loadError: null,
+            createdAt: 0
+          }
+        ]}
+        editorFiles={[
+          {
+            id: 'file-0',
+            worktreeId: WORKSPACE_ID,
+            filePath: '/tmp/notes.md',
+            relativePath: 'notes.md',
+            language: 'markdown',
+            isDirty: true,
+            mode: 'edit'
+          }
+        ]}
+      />
+    </>
   )
 })
