@@ -45,7 +45,8 @@ vi.mock('@/lib/bot-hosts', async () => {
   }
 })
 let listed: { id: string }[] = []
-vi.mock('@/lib/bot-catalog', () => ({ useBots: () => [], readHostBots: () => listed }))
+let roster: (BotRef & { agent: string })[] = []
+vi.mock('@/lib/bot-catalog', () => ({ useBots: () => roster, readHostBots: () => listed }))
 
 afterEach(cleanup)
 
@@ -200,4 +201,25 @@ it('keeps the requested revision through mixed cleanup at capacity and forgets e
   renderHook(() => useBotTools(bot, 'none'))
   await act(async () => {})
   expect(lists).toBe(1)
+})
+
+it('starts one check when an agent change evicts a retried bot at capacity', async () => {
+  const bot: BotRef = { hostId: 'local', id: 'checked-agent-change' }
+  const mixed = renderHook(() => [useBotTools(bot, 'apps'), useBotTools(bot, 'finished')])
+  await act(async () => {})
+  await act(async () => retryToolsFor(bot))
+  const closed = Array.from({ length: 64 }, viewOf)
+  await act(async () => {})
+  for (const view of closed) {
+    view.unmount()
+  }
+  lists = 0
+  checks.length = 0
+  delayed = new Promise(() => {})
+  roster = [{ ...bot, agent: 'codex' }]
+  await act(async () => mixed.rerender())
+  delayed = undefined
+  roster = []
+  expect(lists).toBe(1)
+  expect(checks.map(({ scope, signal }) => [scope, signal.aborted])).toEqual([['remote', false]])
 })

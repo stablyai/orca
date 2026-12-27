@@ -166,10 +166,11 @@ export function retryToolsFor(bot: BotRef): void {
   notifyToolReaders()
 }
 
-export function readsFor(bot: BotRef, agent: string | null): BotToolReads {
+export function readsFor(bot: BotRef, agent: string | null, shownRevision: number): BotToolReads {
   const key = botRefKey(bot)
   const cached = reads.get(key)
-  const revision = toolRevisionFor(key)
+  // Cleanup can evict the entry and its request; the reader still shows that revision.
+  const revision = Math.max(shownRevision, toolRevisionFor(key))
   if (cached?.revision === revision && cached.agent === agent) {
     if (cached.stale) {
       cached.stale = false
@@ -307,7 +308,7 @@ export function finishedToolList(bot: BotRef, agent: string | null, snapshotRevi
     snapshot: () => shown ?? current()?.tools.ready,
     answer: () => current()?.finished ?? null,
     subscribe: (notify: () => void) => {
-      const read = readsFor(bot, agent)
+      const read = readsFor(bot, agent, revision)
       let live = true
       const watch = (list: ToolList) => {
         if (list.ready) {

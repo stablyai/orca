@@ -117,7 +117,7 @@ export function useBotTools(
   const finished = useSyncExternalStore(subscribe, passive?.answer ?? (() => null))
   const [result, setResult] = useState<{ request: typeof request; view: BotToolsView }>()
   useEffect(() => {
-    const { botId, hostId, agent, check } = request
+    const { botId, hostId, agent, check, current } = request
     if (!botId || !hostId || check === 'finished') {
       return
     }
@@ -126,7 +126,7 @@ export function useBotTools(
     const scope: CheckScope | null = check === 'check' ? 'all' : check === 'apps' ? 'remote' : null
     let answer: CheckAnswer = { own: [], problems: {} }
     const ref = { hostId, id: botId }
-    const read = readsFor(ref, agent)
+    const read = readsFor(ref, agent, current)
     let view: BotToolsView = LOADING
     const setView = (next: BotToolsView) => {
       view = next
