@@ -71,7 +71,7 @@ export function NativeChatFileCard({
         <span className="flex min-w-0 flex-1 items-baseline gap-2">
           {/* The directory gives way first, then the name; meta stays whole at the end so counts align. */}
           <span className="min-w-0 truncate">
-            <span className="text-chat-foreground">{name}</span>
+            <span className="text-sm text-chat-foreground">{name}</span>
             {detail ? <span className="ml-2">{detail}</span> : null}
           </span>
           <span className="ml-auto flex shrink-0 items-baseline gap-1 whitespace-nowrap">
