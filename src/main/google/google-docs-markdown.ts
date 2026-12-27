@@ -40,9 +40,18 @@ const OPENS_WORD = /^(?:[\s([{"']|$)/u
 const WORD_START = /^\\?[^\s!#$%&)*+,\-./:;<=>?@\\\]^_{|}~]/u
 const WORD_END = /[^\s#$%&(*+\-/<=>@[\\^_{|~]$/u
 const CLOSES_WORD = /^(?:[\s)\]}"']|[.,;:!?](?:[\s)\]}"']|$)|$)/u
-// A link, an autolink or a bare URL.
-const LITERAL =
-  /(?:!?\[(?:\\.|[^[\]\\\n]){0,1000})?\]\((?:<[^<>\n]{0,2000}>|(?:\\.|[^()\\\s]|\([^()\s]*\))*)(?:\s+(?:"[^"\n]{0,500}"|'[^'\n]{0,500}'))?\s*\)|<[a-z][a-z0-9+.-]*:[^\s<>]*>|[a-z][a-z0-9+.-]*:\/\/[^\s<>]*/giu
+const DESTINATION = String.raw`\]\((?:<[^<>\n]{0,2000}>|(?:\\.|[^()\\\s]|\([^()\s]*\))*)(?:\s+(?:"[^"\n]{0,500}"|'[^'\n]{0,500}'))?\s*\)`
+// A link destination, an autolink or a bare URL. Why 31: a longer scheme name would rescan a long word at every letter.
+const LITERAL = new RegExp(
+  String.raw`${DESTINATION}|<[a-z][a-z0-9+.-]{0,31}:[^\s<>]*>|[a-z][a-z0-9+.-]{0,31}:\/\/[^\s<>]*`,
+  'giu'
+)
+const BRACKET = /\\.|[[\]]/gsu
+// Italic that holds bold may also pass a link destination whole: `*see **this** in [docs](a*b*c)*`.
+const ITALIC_PAST_LINKS = new RegExp(
+  String.raw`(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:\\[^\n\v]|[^*\\\s])(?:${DESTINATION}|\\[^\n\v]|[^*\\\n\v]|${ITALIC_HELD_BOLD})*?(?<!\s)(?!(?<=[([{])\*+[\p{L}\p{N}_])(?!${GLOB_DOUBLE_STAR_PATTERN}))\*`,
+  'suy'
+)
 
 /** Decodes escapes in styled text, leaving code spans inside it as written. */
 function decodeInlineText(inner: string): string {
@@ -63,9 +72,48 @@ function decodeInlineText(inner: string): string {
   return text + inner.slice(last)
 }
 
-/** Links and URLs in styled text: they stay as written, so no mark may pair across or inside one. */
-function literalRanges(inner: string): [number, number][] {
-  return [...inner.matchAll(LITERAL)].map(({ 0: whole, index }) => [index, index + whole.length])
+/** Links and URLs in a line, in order: they stay as written, so no mark may pair across or inside one. */
+function literalRanges(line: string): [number, number][] {
+  const ranges: [number, number][] = []
+  const brackets = line.matchAll(BRACKET)
+  let bracket = brackets.next()
+  // The last unescaped bracket before the destination opens its label when it is a `[`.
+  let open = -1
+  for (const { 0: whole, index } of line.matchAll(LITERAL)) {
+    let from = index
+    if (whole.startsWith('](')) {
+      for (; !bracket.done && bracket.value.index < index; bracket = brackets.next()) {
+        const mark = bracket.value[0]
+        open = mark === '[' ? bracket.value.index : mark === ']' ? -1 : open
+      }
+      if (open !== -1 && open < index - 1) {
+        from = line[open - 1] === '!' ? open - 1 : open
+      }
+      open = -1
+    }
+    const previous = ranges.at(-1)
+    if (previous && from < previous[1]) {
+      previous[1] = index + whole.length
+    } else {
+      ranges.push([from, index + whole.length])
+    }
+  }
+  return ranges
+}
+
+/** Whether one of the ordered `ranges` overlaps `[from, to)`. */
+function overlaps(ranges: [number, number][], from: number, to: number): boolean {
+  let low = 0
+  let high = ranges.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (ranges[middle][1] <= from) {
+      low = middle + 1
+    } else {
+      high = middle
+    }
+  }
+  return low < ranges.length && ranges[low][0] < to
 }
 
 /** Whether a code span that opens in `line[start, end)` is still open at `end`. */
@@ -123,14 +171,20 @@ function inline(
 ): { text: string; spans: Span[] } {
   const nested = outer !== undefined
   const codeEnds = codeSpanEnds(line)
-  const literals = nested ? literalRanges(line) : []
+  let literals: [number, number][] | undefined
+  // Whether a run's own marks sit in a link or URL.
+  const marksInLiteral = (from: number, to: number, marker: number): boolean => {
+    literals ??= literalRanges(line)
+    return overlaps(literals, from, from + marker) || overlaps(literals, to - marker, to)
+  }
   let text = ''
   const spans: Span[] = []
   let last = 0
   let failedLinkRunEnd = -1
   marks.lastIndex = 0
   for (let match = marks.exec(line); match; match = marks.exec(line)) {
-    const [whole, escaped, ticks, bold1, bold2, italic1, italic2, linkedImage, label] = match
+    const [, escaped, ticks, bold1, bold2, , italic2, linkedImage, label] = match
+    let [whole, , , , , italic1] = match
     const linkText = linkedImage ?? label
     const codeEnd = ticks === undefined ? undefined : codeEnds.get(match.index)
     if (ticks !== undefined && codeEnd === undefined) {
@@ -138,22 +192,36 @@ function inline(
     }
     const marker = (bold1 ?? bold2) === undefined ? 1 : 2
     const isEmphasis = (bold1 ?? bold2 ?? italic1 ?? italic2) !== undefined
-    const matchEnd = marks.lastIndex
+    let matchEnd = marks.lastIndex
     // `*italic **bold** text*` was no run before this could hold bold.
     const holdsBold = italic1 !== undefined && /(?<!\\)\*\*/.test(italic1)
-    const inner = bold1 ?? bold2 ?? italic1 ?? italic2 ?? ''
+    let inner = bold1 ?? bold2 ?? italic1 ?? italic2 ?? ''
     const before = match.index === 0 ? around.before : line[match.index - 1]
-    const after = (line.slice(matchEnd, matchEnd + 2) + around.after).slice(0, 2)
-    const atWordEdges =
+    const atWordEdges = (run: string, end: number): boolean =>
       OPENS_WORD.test(before) &&
-      WORD_START.test(inner) &&
-      WORD_END.test(inner) &&
-      CLOSES_WORD.test(after)
+      WORD_START.test(run) &&
+      WORD_END.test(run) &&
+      CLOSES_WORD.test((line.slice(end, end + 2) + around.after).slice(0, 2))
+    const heldBoldFits = (run: string, end: number): boolean =>
+      atWordEdges(run, end) &&
+      !endsInsideCode(line, match.index + 1, end - 1, codeEnds) &&
+      !boldInsideCode(line, match.index, end, codeEnds) &&
+      !marksInLiteral(match.index, end, 1)
+    if (holdsBold && !heldBoldFits(inner, matchEnd)) {
+      ITALIC_PAST_LINKS.lastIndex = match.index
+      const wider = nested ? null : ITALIC_PAST_LINKS.exec(line)
+      if (!wider || !heldBoldFits(wider[1], ITALIC_PAST_LINKS.lastIndex)) {
+        marks.lastIndex = match.index + marker
+        continue
+      }
+      ;[whole, italic1] = wider
+      inner = italic1
+      matchEnd = ITALIC_PAST_LINKS.lastIndex
+    }
     if (
       isEmphasis &&
-      (nested || holdsBold || /[\n\v]/.test(whole)) &&
-      (endsInsideCode(line, match.index + marker, matchEnd - marker, codeEnds) ||
-        (holdsBold && (!atWordEdges || boldInsideCode(line, match.index, matchEnd, codeEnds))))
+      (nested || /[\n\v]/.test(whole)) &&
+      endsInsideCode(line, match.index + marker, matchEnd - marker, codeEnds)
     ) {
       marks.lastIndex = match.index + marker
       continue
@@ -164,13 +232,8 @@ function inline(
       nested &&
       ((marker === 2) === (outer === 'bold') ||
         bold2 !== undefined ||
-        !atWordEdges ||
-        literals.some(
-          ([from, to]) =>
-            from < matchEnd &&
-            to > match.index &&
-            !(from >= match.index + marker && to <= matchEnd - marker)
-        ))
+        !atWordEdges(inner, matchEnd) ||
+        marksInLiteral(match.index, matchEnd, marker))
     ) {
       marks.lastIndex = match.index + marker
       continue

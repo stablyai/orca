@@ -78,6 +78,7 @@ it('adds the second style only where bold and italic meet, leaving other styled 
     '[docs](https://example.test/_hidden_/)',
     'see [the *docs*](https://example.test/x)',
     'see <https://example.test/_a_/> or https://example.test/_b_/x*y*z',
+    '.https://example.test/[*a* b',
     'call __init__ here',
     'src/*.ts and lib/*.ts',
     '2*3*4'
@@ -97,6 +98,22 @@ it('adds the second style only where bold and italic meet, leaving other styled 
     spans: [
       { start: 0, end: 5, bold: true },
       { start: 5, end: 11, italic: true }
+    ]
+  })
+  // A label that wraps is still one link.
+  expect(await markdownToDocText('**see [the\n*docs*](https://example.test/x)**')).toMatchObject({
+    text: 'see [the *docs*](https://example.test/x)',
+    spans: [{ start: 0, end: 40, bold: true }]
+  })
+  // Italic around bold passes a link whole, stars in its address included.
+  expect(
+    await markdownToDocText('*See **setup** in [docs](https://example.test/_a_/b*c*d)*')
+  ).toMatchObject({
+    text: 'See setup in docs',
+    spans: [
+      { start: 0, end: 17, italic: true },
+      { start: 4, end: 9, bold: true },
+      { start: 13, end: 17, link: 'https://example.test/_a_/b*c*d' }
     ]
   })
   // Blanks and a glob are not runs.
