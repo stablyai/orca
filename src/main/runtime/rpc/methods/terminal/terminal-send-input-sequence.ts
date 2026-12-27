@@ -163,6 +163,10 @@ export function withTerminalInputSequence(
   }
   return (params, context) =>
     rememberClientWrite('terminal.send', params.clientWriteId, context, async () =>
-      sendInSequence(params, context)
+      // The phone can reconnect and ask for this answer, so a lost socket must not stop it before Enter.
+      sendInSequence(
+        params,
+        params.clientWriteId === undefined ? context : { ...context, signal: undefined }
+      )
     )
 }
