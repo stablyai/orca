@@ -7,8 +7,8 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  type ExecutionHostId,
+  getRepoExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import {
@@ -31,7 +31,6 @@ import {
 } from '../../../../shared/file-access/wsl-path-aliases'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { branchSelectorMatches, runtimePathsEqual } from '../catalog/runtime-worktree-path-identity'
-import { rowsAtSelectorRealPath, selectorRowPathEquals } from '../catalog/selector-path-alias'
 import { storedNameMatcher } from '../../../../shared/text/typed-name-normalization'
 import {
   WORKSPACE_SELECTOR_NOT_FOUND,
@@ -169,32 +168,29 @@ export async function selectWarmedReferenceWorkspace(
   store: Parameters<typeof listReferenceWorkspaces>[0],
   listing: ReferenceWorktreeListing,
   selector: string,
-  cwd?: string
+  cwd?: string,
+  requiredHostId?: ExecutionHostId
 ): Promise<ReferenceWorkspace> {
+  const rowsOf = (worktrees: readonly Worktree[]) =>
+    listReferenceWorkspaces(store, worktrees).filter(
+      (row) => requiredHostId === undefined || row.hostId === requiredHostId
+    )
   const cached = listing.cached()
   try {
-    return await selectReferenceWorkspace(
-      listReferenceWorkspaces(store, cached ?? (await listing.scan())),
-      selector,
-      cwd
-    )
+    return selectReferenceWorkspace(rowsOf(cached ?? (await listing.scan())), selector, cwd)
   } catch (error) {
     if (!cached || !isWorkspaceSelectorNotFound(error)) {
       throw error
     }
-    return await selectReferenceWorkspace(
-      listReferenceWorkspaces(store, await listing.scan()),
-      selector,
-      cwd
-    )
+    return selectReferenceWorkspace(rowsOf(await listing.scan()), selector, cwd)
   }
 }
 
-export async function selectReferenceWorkspace(
+export function selectReferenceWorkspace(
   workspaces: readonly ReferenceWorkspace[],
   selector: string,
   cwd?: string
-): Promise<ReferenceWorkspace> {
+): ReferenceWorkspace {
   let matches: ReferenceWorkspace[]
   if (selector === 'current') {
     if (!cwd) {
@@ -218,21 +214,13 @@ export async function selectReferenceWorkspace(
     const linuxPath = path.startsWith('/') && !path.startsWith('//') && !path.includes('\\')
     matches = workspaces.filter(
       (row) =>
-        selectorRowPathEquals(row.path, path, row.hostId === LOCAL_EXECUTION_HOST_ID) ||
+        runtimePathsEqual(row.path, path) ||
         (cwd &&
           linuxPath &&
           row.hostId === 'local' &&
           (isWslUncPathForLinuxMountedPath(row.path, path) ||
             (distro && isWslUncPathForCallerLinuxPath(row.path, path, distro))))
     )
-    if (matches.length === 0) {
-      matches = await rowsAtSelectorRealPath(
-        workspaces,
-        path,
-        (row) => row.path,
-        (row) => row.hostId === LOCAL_EXECUTION_HOST_ID
-      )
-    }
   } else if (selector.startsWith('branch:')) {
     matches = workspaces.filter(
       (row) => row.branch && branchSelectorMatches(row.branch, selector.slice(7))
@@ -245,18 +233,9 @@ export async function selectReferenceWorkspace(
     matches = workspaces.filter(
       (row) =>
         row.id === selector ||
-        selectorRowPathEquals(row.path, selector, row.hostId === LOCAL_EXECUTION_HOST_ID) ||
+        runtimePathsEqual(row.path, selector) ||
         (row.branch && branchSelectorMatches(row.branch, selector))
     )
-    if (matches.length === 0) {
-      // A bare absolute path is the path: selector by another spelling, so it falls back the same.
-      matches = await rowsAtSelectorRealPath(
-        workspaces,
-        selector,
-        (row) => row.path,
-        (row) => row.hostId === LOCAL_EXECUTION_HOST_ID
-      )
-    }
   }
   // Deduplicate same-host path registrations; identical paths on different hosts, and folder
   // workspaces sharing one path, remain distinct.

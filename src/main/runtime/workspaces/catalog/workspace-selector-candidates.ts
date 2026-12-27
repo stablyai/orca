@@ -10,8 +10,7 @@ import {
   folderIdOfSelector,
   folderWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
-import type { ResolvedWorktree } from './runtime-worktree-path-identity'
-import { selectorRowPathEquals } from './selector-path-alias'
+import { runtimePathsEqual, type ResolvedWorktree } from './runtime-worktree-path-identity'
 import { storedNameMatcher } from '../../../../shared/text/typed-name-normalization'
 
 /** The error a selector naming no workspace throws; RPC clients receive it as the error code. */
@@ -118,18 +117,13 @@ export function resolveKeyedFolderWorkspaceSelection(
   return result.value
 }
 
-/** path: and name: name folder workspaces too; branch:, issue: and identity: stay repo-backed.
- *  The darwin alias fold applies only to folders this machine owns (`isLocalFolder`); a folder
- *  another host owns compares lexically, since there the fold's spellings are distinct paths. */
+/** path: and name: name folder workspaces too; branch:, issue: and identity: stay repo-backed. */
 export function matchFolderWorkspaceRows(
   selector: string,
-  folders: readonly FolderWorkspace[],
-  isLocalFolder: (folder: FolderWorkspace) => boolean = () => true
+  folders: readonly FolderWorkspace[]
 ): FolderWorkspace[] {
   if (selector.startsWith('path:')) {
-    return folders.filter((folder) =>
-      selectorRowPathEquals(folder.folderPath, selector.slice(5), isLocalFolder(folder))
-    )
+    return folders.filter((folder) => runtimePathsEqual(folder.folderPath, selector.slice(5)))
   }
   if (selector.startsWith('name:')) {
     const matchesName = storedNameMatcher(selector.slice(5))

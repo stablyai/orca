@@ -27,6 +27,7 @@ import {
   selectWorktreeRemovalOwner,
   type WorktreeRemovalRepoOwner
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
+import { matchTypedOrRealPath } from '../catalog/local-checkout-owner'
 import { readExplicitRemovalCandidates } from './explicit-worktree-removal-candidates'
 import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
 import {
@@ -47,7 +48,7 @@ type RemovalSelection = ResolveWorktreeRemovalTargetOptions & {
     selector: string,
     rows: ResolvedWorktree[],
     requiredHostId?: ExecutionHostId
-  ) => Promise<ResolvedWorktree>
+  ) => ResolvedWorktree
   resolveWorktree: (selector: string, hostId?: ExecutionHostId) => Promise<ResolvedWorktree>
   requiredHostId?: ExecutionHostId
 }
@@ -78,7 +79,7 @@ async function resolveSelectedWorktree(
   try {
     const worktree =
       store && (exact || matchPath !== undefined)
-        ? await args.matchWorktree(
+        ? args.matchWorktree(
             exact && requiredHostId ? `id:${exact.id}` : selector,
             await readExplicitRemovalCandidates({
               store,
@@ -155,7 +156,12 @@ export async function captureCheckoutGuardForRemovalTarget(
 export async function resolveRuntimeWorktreeRemovalTarget(
   args: RemovalSelection
 ): Promise<RuntimeWorktreeRemovalTarget> {
-  const target = await resolveSelectedWorktree(args)
+  const target = await matchTypedOrRealPath(
+    args.store,
+    args.selector,
+    args.requiredHostId,
+    (selector, requiredHostId) => resolveSelectedWorktree({ ...args, selector, requiredHostId })
+  )
   if (args.skipCheckoutGuard) {
     return target
   }

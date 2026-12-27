@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
@@ -65,6 +66,49 @@ it('resolves a symlink alias path: selector, so rm can remove what show can name
     )
     const target = await runtime.resolveWorktreeRemovalTarget(`path:${alias}`)
     expect(target.path).toBe(canonicalPath)
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
+it('never removes the checkout behind a folder workspace stored at a symlink', async () => {
+  const { scratch, path, repo } = await initReplacementFixture()
+  try {
+    const alias = join(scratch, 'folder-link')
+    await symlink(path, alias)
+    const folder: FolderWorkspace = {
+      id: 'folder-1',
+      projectGroupId: 'group-1',
+      executionHostId: 'local',
+      name: 'folder',
+      folderPath: alias,
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 0,
+      createdAt: 0,
+      updatedAt: 0
+    }
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({
+        getProjects: () => [],
+        getProjectGroups: () => [],
+        getFolderWorkspaces: () => [folder],
+        getRepos: () => [repo]
+      })
+    )
+    for (const [selector, hostId] of [
+      [`path:${alias}`, undefined],
+      [alias, undefined],
+      [`path:${alias}`, 'local']
+    ] as const) {
+      await expect(runtime.resolveWorktreeRemovalTarget(selector, hostId)).rejects.toThrow(
+        'selector_not_found'
+      )
+    }
   } finally {
     await removeTree(scratch)
   }

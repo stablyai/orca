@@ -25,7 +25,7 @@ export type ModelCatalogWorkspaceFolderHost = {
   folderToWorktree(folder: FolderWorkspace): ResolvedWorktree
   folderConnectionId(folder: FolderWorkspace): string | null
   explicitWorktreeId(selector: string): string | null
-  selectRepos(selector: string): Promise<Repo[]>
+  selectRepos(selector: string): Repo[]
   resolveScopedId(worktreeId: string): Promise<ResolvedWorktree | null>
   buildWorktree(worktreeId: string): ResolvedWorktree | null
 }
@@ -65,7 +65,7 @@ export class ModelCatalogWorkspaceFolder {
     let worktreeId = this.host.explicitWorktreeId(selector)
     const byPath = selector.startsWith('path:')
     if (byPath) {
-      const repos = await this.host.selectRepos(selector)
+      const repos = this.host.selectRepos(selector)
       // The same path on two hosts names no one workspace.
       if (new Set(repos.map(getRepoExecutionHostId)).size !== 1) {
         return null

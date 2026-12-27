@@ -117,18 +117,18 @@ export class RuntimeManagedWorktreeQueries {
     }
   }
 
-  async resolveRepoForConnection(selector: string, connectionId?: string | null): Promise<Repo> {
+  resolveRepoForConnection(selector: string, connectionId?: string | null): Promise<Repo> {
     if (connectionId === undefined) {
       return this.deps.resolveRepo(selector)
     }
     const wanted = connectionId?.trim() || null
-    const matches = (await this.deps.selectRepos(selector)).filter(
-      (repo) => (repo.connectionId?.trim() || null) === wanted
-    )
+    const matches = this.deps
+      .selectRepos(selector)
+      .filter((repo) => (repo.connectionId?.trim() || null) === wanted)
     if (matches.length !== 1) {
       throw new Error(matches.length > 1 ? 'selector_ambiguous' : 'repo_not_found')
     }
-    return matches[0]
+    return Promise.resolve(matches[0])
   }
 
   async listDetected(

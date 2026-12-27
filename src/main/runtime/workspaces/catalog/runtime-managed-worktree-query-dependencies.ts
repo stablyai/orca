@@ -11,7 +11,7 @@ export type RuntimeManagedWorktreeQueryDependencies = {
   /** With a repo, that repo's rows and perhaps others; it must not wait on the fleet-wide scan. */
   listResolved(repo?: Repo): Promise<ResolvedWorktree[]>
   resolveRepo(selector: string): Promise<Repo>
-  selectRepos(selector: string): Promise<Repo[]>
+  selectRepos(selector: string): Repo[]
   scanRepo(repo: Repo): Promise<RuntimeWorktreeScanResult>
   events: Late<RuntimeEvents, 'notifyWorktreesChanged'>
   /** Hosts this runtime has repos or workspaces on, so a host with no rows is still named. */
