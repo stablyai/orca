@@ -114,3 +114,11 @@ export const loadAuggieSkillRoots: AcpSkillRootsLoader = async ({ roots }) =>
   roots.length > 0
     ? { loaded: roots, pluginDirs: [], args: roots.flatMap((root) => ['--skill', root.skillsRoot]) }
     : null
+
+// Doubao's ACP server takes repeatable `--skill-dir` flags; 2.42.1 is the oldest verified release.
+const DOUBAO_SKILL_DIR_FIRST_VERSION = '2.42.1'
+
+export const loadDoubaoSkillRoots: AcpSkillRootsLoader = async ({ roots, version }) =>
+  version !== null && hasReachedAppVersion(version, DOUBAO_SKILL_DIR_FIRST_VERSION)
+    ? pluginDirsLaunch(roots)
+    : null

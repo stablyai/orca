@@ -311,7 +311,9 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
       }
       return { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }
     }
-  }
+  },
+  // `doubao update` installs the newest release its npm package downloaded.
+  doubao: { latest: () => npm('@bytedance/doubao-cli'), plan: selfUpdate('update', '--yes') }
 }
 
 export function agentCliUpdateDefinition(agent: AgentCliUpdateAgent): AgentCliUpdateDefinition {

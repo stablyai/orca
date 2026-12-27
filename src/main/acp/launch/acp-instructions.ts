@@ -266,6 +266,14 @@ export const deliverCodeBuddyInstructions = givenEachStart(async ({ text, cwd })
   return {}
 })
 
+// Doubao reads the folder's AGENTS.md, its only context file, so Orca's block rides in the shared
+// file and a user's own text keeps its place ahead of it; every launch rewrites the block with the
+// current text, and the file stays because a running session keeps reading the folder.
+export const deliverDoubaoInstructions = givenEachStart(async ({ text, cwd }) => {
+  await writeFolderContextFile(cwd, 'AGENTS.md', 'Doubao', text)
+  return {}
+})
+
 // Copilot rebuilds them at every start from its instruction sources, so each launch passes the folder.
 // Only an instructions file applies at once: an AGENTS.md there counts as nested and loads on demand.
 export const deliverCopilotInstructions = givenEachStart(async ({ text, folder, env }) => {
