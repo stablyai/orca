@@ -1,5 +1,4 @@
 import type { Session } from 'electron'
-import { holdBrowserSessionHeadersReceived } from './browser-session-request-decisions'
 
 const filePageCorsHoldsBySession = new WeakMap<Session, number>()
 const filePageCorsWatchersBySession = new WeakMap<Session, Set<() => void>>()
@@ -38,23 +37,27 @@ export function watchBrowserSessionFilePageCors(
 
 export function acquireBrowserSessionFilePageGate(
   session: Session,
-  holdGate: (sess: Session) => () => void
+  holdGate: (sess: Session) => () => void,
+  holdHeadersReceived: (sess: Session) => () => void
 ): () => void {
   const releaseGate = holdGate(session)
-  const releaseCors = acquireBrowserSessionFilePageCors(session)
+  const releaseCors = acquireBrowserSessionFilePageCors(session, holdHeadersReceived)
   return () => {
     releaseCors()
     releaseGate()
   }
 }
 
-export function acquireBrowserSessionFilePageCors(session: Session): () => void {
+function acquireBrowserSessionFilePageCors(
+  session: Session,
+  holdHeadersReceived: (sess: Session) => () => void
+): () => void {
   const previous = filePageCorsHoldsBySession.get(session) ?? 0
   filePageCorsHoldsBySession.set(session, previous + 1)
   if (previous === 0) {
     notifyFilePageCorsWatchers(session)
   }
-  const releaseHeaders = holdBrowserSessionHeadersReceived(session)
+  const releaseHeaders = holdHeadersReceived(session)
   let released = false
   return () => {
     if (released) {

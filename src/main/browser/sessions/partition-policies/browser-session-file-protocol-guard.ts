@@ -32,6 +32,13 @@ function folderOf(filePath: string): string {
   return filePath.endsWith(sep) ? filePath : dirname(filePath)
 }
 
+/** Matches a commit to its request across a fragment, a directory's trailing slash and Windows case. */
+export function fileLoadKey(url: string): string {
+  const hash = url.indexOf('#')
+  const key = (hash === -1 ? url : url.slice(0, hash)).replace(/\/+$/, '')
+  return process.platform === 'win32' ? key.toLowerCase() : key
+}
+
 /** The folder a file URL's page lives in, or null for non-file URLs. */
 export function fileUrlFolder(rawUrl: string): string | null {
   const filePath = tryFileUrlToPath(rawUrl)
