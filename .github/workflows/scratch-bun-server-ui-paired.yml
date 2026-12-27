@@ -1,0 +1,70 @@
+# SCRATCH, never merged: published and patched builds take turns on the same runner
+name: scratch bun server ui paired
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-ui]
+    paths: [lab/paired.json, .github/workflows/scratch-bun-server-ui-paired.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { modes: '${{ steps.m.outputs.modes }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "modes=$(jq -c .modes lab/paired.json)" >> "$GITHUB_OUTPUT"
+  paired:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: { mode: '${{ fromJSON(needs.plan.outputs.modes) }}', part: [1, 2] }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env: { GH_TOKEN: '${{ github.token }}', MODE: '${{ matrix.mode }}', PART: '${{ matrix.part }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Get both builds
+        run: |
+          set -euo pipefail
+          . lab/build.env; echo "VERSION=$VERSION" >> "$GITHUB_ENV"; R="$GITHUB_REPOSITORY"
+          mkdir -p "$HOME"/{old,new,rel-old,rel-new,out}
+          gh release download "v$VERSION" -R stablyai/orca-hourly -p "orca-ide_${VERSION}_amd64.deb" -D "$HOME/old"
+          gh run download "$(jq -r .app lab/paired.json)" -R "$R" -n patched-app -D "$HOME/new"
+          if [[ "$MODE" == bun* ]]; then
+            gh run download "$(jq -r .bunOld lab/paired.json)" -R "$R" -n bun-server -D "$HOME/rel-old"
+            gh run download "$(jq -r .bunNew lab/paired.json)" -R "$R" -n bun-server -D "$HOME/rel-new"
+          fi
+      - name: Prepare the runner
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox "$HOME"/old/*.deb > "$HOME/out/apt.log" 2>&1
+          dpkg -L orca-ide | grep -E 'orca-ide$|apparmor' | tee "$HOME/out/pkg.txt"
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          mkdir -p "$HOME/lab/run"; chmod 700 "$HOME/lab/run"; ssh-keygen -q -t ed25519 -N '' -f "$HOME/lab/key"
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/ui
+          cd lab/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Take turns
+        run: |
+          set -euo pipefail
+          mkdir "$HOME/newapp"; dpkg-deb -x "$HOME"/new/*.deb "$HOME/newapp"
+          old=/opt/Orca; new="$HOME/newapp/opt/Orca"; test -x "$old/orca-ide"; test -x "$new/orca-ide"
+          # The builds must really differ, in the app and in the Node server it installs.
+          { for d in "$old" "$new"; do echo "$d app $(grep -rl coveredThroughSeq "$d/resources/app.asar.unpacked/out/renderer" | wc -l) server $(cat "$d"/resources/orcad-template/*.js "$d"/resources/orcad-template/targets/linux-x64-glibc/*.js 2>/dev/null | grep -o 'ackPendingOutputOverflowed *= *\(true\|!0\)' | wc -l)"; done; sha256sum "$HOME"/rel-*/* 2>/dev/null || true; } | tee "$HOME/out/builds.txt"
+          cd lab/ui
+          order="old new new old"; [ "$PART" = 2 ] && order="new old old new"; i=0
+          for arm in $order; do
+            i=$((i+1)); L="$HOME/lab-$i"; mkdir -p "$L/run" "$HOME/out/$i-$arm"; chmod 700 "$L/run"; cp "$HOME"/lab/key* "$L/"
+            [ $arm = old ] && app=$old || app=$new
+            PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 ARM=$arm LABHOME="$L" OUT="$HOME/out/$i-$arm" REL="$HOME/rel-$arm" APPBIN="$app/orca-ide" timeout 1500 node drive.mjs || echo "session $i $arm ended with $?"
+            pkill -f orca-ide || true; sleep 3; rm -rf "$L"
+          done
+          test "$(cat "$HOME"/out/*/results.json | grep -c 'paired flood')" = 4
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'paired-${{ matrix.mode }}-${{ matrix.part }}', path: ~/out, retention-days: 14 }
