@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { OrchestrationDb } from '../orchestration-db'
 
 it('only a committed reset invalidates removed worker links for each creator', async () => {

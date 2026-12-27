@@ -1,7 +1,7 @@
 import { readPluginSessionWorkers } from '../workers/host-api/plugin-session-workers'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { isPersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import type { PluginEventName } from '../../../shared/plugins/contributions/plugin-event-contribution'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import type { AgentStatusOrchestrationContext } from '../../../shared/agent-status/contracts/agent-status-types'

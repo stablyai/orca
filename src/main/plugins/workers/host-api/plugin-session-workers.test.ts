@@ -1,8 +1,8 @@
 import type { PluginHostServices } from './plugin-host-method-bindings'
 import { executePluginHostCall } from './plugin-host-methods'
 import { describe, expect, it } from 'vitest'
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { readPluginSessionWorkers } from './plugin-session-workers'
 
 describe('verified native session workers', () => {

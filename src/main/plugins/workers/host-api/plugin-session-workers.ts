@@ -1,5 +1,5 @@
-import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
-import type { PluginHostResult } from '../../../../shared/plugins/workers/plugin-host-api'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import type { PluginHostResult } from '#shared/plugins/workers/plugin-host-api'
 import { canonicalOrcaSessionId } from '../../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   resolveLineageRunningSession,

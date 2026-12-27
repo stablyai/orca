@@ -1,4 +1,4 @@
-import type { PluginHostResult } from '../../../../shared/plugins/workers/plugin-host-api'
+import type { PluginHostResult } from '#shared/plugins/workers/plugin-host-api'
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../../shared/plugins/workers/plugin-host-api'
 import type { PluginHostServices, PluginDesktopFrameServices } from './plugin-host-method-bindings'
 import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindings'
