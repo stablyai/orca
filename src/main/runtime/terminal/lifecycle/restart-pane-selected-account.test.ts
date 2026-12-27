@@ -4,9 +4,9 @@ import { localProvider, setLocalPtyProvider } from '../../../providers/pty/regis
 import { shutdownProviderAndDetectExit } from '../../../ipc/pty/provider/shutdown-detect'
 import { installPtyRuntimeController } from '../../../ipc/pty/runtime/controller'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as recordedOs from '#shared/agent-launch/startup/agent-resume-recorded-os'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -23,15 +23,10 @@ import {
   _internals as paneAccountRegistryInternals,
   recordCodexPaneAccount
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
-import { createCodexSessionResumeLaunchPreparation } from '../../../codex/history/resume/codex-session-resume-launch-preparation'
 import * as writerLocks from '../../../codex/history/shared-store/codex-thread-writer-locks'
 import {
   CODEX_WINDOWS_RESTART_KEPT_RUNNING,
-  CODEX_WINDOWS_RESTART_UNAVAILABLE,
-  noCodexResumeLaunch,
-  prepareCodexResumeHome,
-  reconcileSharedRuntimeResumeHome,
-  resolveCodexResumeLaunch
+  CODEX_WINDOWS_RESTART_UNAVAILABLE
 } from '../../../pty/host-env/codex-resume'
 import * as codexRestartRuntime from '../../../pty/host-env/codex-restart-runtime'
 import { takeRuntimeCodexAccountRestart } from '../../../pty/host-env/codex-restart-runtime'
@@ -40,7 +35,6 @@ import * as wslEnv from '../../../pty/shell-startup/codex-home-wsl-env'
 import { ptySpawnPaneFromIds } from '../../../pty/host-env/spawn-pane-env'
 import { ptyIncarnationById, setPtyOwnership } from '../../../providers/pty/ownership-state'
 import { prepareRuntimePtySpawn } from '../../../ipc/pty/runtime/spawn-preflight'
-import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
 import { createRuntimePtySpawnState } from '../../../ipc/pty/runtime/spawn-state'
 import * as telemetryClient from '../../../telemetry/client'
 import { OrcaRuntimeService } from '../../orca-runtime'
@@ -55,10 +49,16 @@ import {
 import type { WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type { RestoredPane } from '../recovery/restored-pane-start'
 
+import {
+  THREAD_ID,
+  codexSpawnDeps,
+  codexAccountHomes,
+  addAccountC
+} from './restart-pane-selected-account.test-fixture'
+
 const TAB_ID = 'tab_codex_restart'
 const LEAF_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const PANE_KEY = `${TAB_ID}:${LEAF_ID}`
-const THREAD_ID = '00000000-0000-4000-8000-000000000786'
 const OLD_PTY = 'pty-old'
 const realPlatform = process.platform
 const registeredIncarnationIds = new Set<string>([OLD_PTY])
@@ -95,35 +95,6 @@ afterEach(async () => {
   vi.unstubAllEnvs()
   await rm(dataDir, { recursive: true, force: true })
 })
-
-function codexSpawnDeps(settings: GlobalSettings, homeA: string, homeB: string) {
-  const selected = () => (settings.activeCodexManagedAccountId === 'acc-a' ? homeA : homeB)
-  const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
-    getSettings: () => settings,
-    advanceBlockedSelection: async () => {
-      settings.activeCodexManagedAccountId = 'acc-b'
-      settings.activeCodexManagedAccountIdsByRuntime = { host: 'acc-b', wsl: {} }
-      return true
-    },
-    getRuntimeHome: () => ({
-      getHostCodexHomePathsForSessionDiscovery: () => [homeA, homeB],
-      getRetainedHostCodexHookHomePaths: () => [homeA],
-      isHostSystemDefaultRealHomeSelected: () => false,
-      prepareAccountHistoryForPinnedHome: async () => {},
-      resolveSelectedHostAccountCodexHomePathForResume: selected
-    })
-  })
-  return {
-    ...makeRuntimePtySpawnTestDeps(),
-    getSettings: () => settings,
-    getSelectedCodexHomePath: selected,
-    prepareCodexResumeHome: (args: Parameters<typeof prepareCodexResumeHome>[1]) =>
-      prepareCodexResumeHome(prepareCodexSessionResumeForLaunch, args),
-    resolveCodexResumeLaunch,
-    noCodexResumeLaunch,
-    reconcileSharedRuntimeResumeHome
-  }
-}
 
 function codexSession(
   worktreeId: string,
@@ -186,25 +157,6 @@ function codexSession(
   }
 }
 
-/** Codex homes A and B share one sessions dir; the pane runs a thread from A while B is selected. */
-async function codexAccountHomes(repoPath: string) {
-  const sharedSessions = join(dataDir, 'shared-sessions')
-  const homeA = join(dataDir, 'codex-account-a')
-  const homeB = join(dataDir, 'codex-account-b')
-  const rolloutName = `rollout-2026-12-16T00-00-00-${THREAD_ID}.jsonl`
-  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
-  await mkdir(join(sharedSessions, '2026', '12', '16'), { recursive: true })
-  await mkdir(homeA)
-  await mkdir(homeB)
-  await symlink(sharedSessions, join(homeA, 'sessions'), linkType)
-  await symlink(sharedSessions, join(homeB, 'sessions'), linkType)
-  await writeFile(
-    join(sharedSessions, '2026', '12', '16', rolloutName),
-    `${JSON.stringify({ type: 'session_meta', payload: { id: THREAD_ID, cwd: repoPath } })}\n`
-  )
-  return { homeA, homeB, rolloutPathA: join(homeA, 'sessions', '2026', '12', '16', rolloutName) }
-}
-
 /** A running Codex pane after a manual switch from A to B; its spawns run the real preflight. */
 async function runningCodexPane(
   shareHistoryAcrossAccounts: boolean | undefined,
@@ -222,7 +174,7 @@ async function runningCodexPane(
   await mkdir(repoPath, { recursive: true })
   const folder = storeFolderWorkspace({ id: 'ws', projectGroupId: 'group', folderPath: repoPath })
   const worktreeId = 'folder:ws'
-  const { homeA, homeB, rolloutPathA } = await codexAccountHomes(repoPath)
+  const { homeA, homeB, rolloutPathA } = await codexAccountHomes(dataDir, repoPath)
   const move = options?.move
   if (move) {
     const locks = join(dataDir, 'shared-locks')
@@ -331,6 +283,7 @@ async function runningCodexPane(
   const killedIds = new Set<string>()
   const incarnations = new Map<string, string>()
   const stoppedAndWaited: string[] = []
+  let accountAtStop: string | null | undefined
   const exited = new Set<string>()
   const runtime = new OrcaRuntimeService(store, undefined, {
     getAgentProviderSessionRowsForPane: (paneKey) => hookRows.get(paneKey) ?? [],
@@ -387,6 +340,7 @@ async function runningCodexPane(
     stopAndWait: options?.incarnationId
       ? controller.stopAndWait
       : async (ptyId) => {
+          accountAtStop = settings.activeCodexManagedAccountId
           stoppedAndWaited.push(ptyId)
           killedIds.add(ptyId)
           exited.add(ptyId)
@@ -440,6 +394,7 @@ async function runningCodexPane(
     launches: () => launches,
     killed,
     stoppedAndWaited,
+    accountAtStop: () => accountAtStop,
     settings,
     selectA: () => {
       settings.activeCodexManagedAccountId = 'acc-a'
@@ -497,9 +452,12 @@ describe('main restarting a Codex pane after a manual account switch', () => {
         env.selectA()
         exit()
         expect(early).toBe(0)
-        expect(await restarting).toMatchObject({ ok: true })
+        expect(await restarting).toMatchObject({
+          ok: true,
+          result: { keptOldAccount: automaticAccountSwitching ? true : undefined }
+        })
         expect(env.launches()).toBe(1)
-        expect(env.spawned.codexHome).toBe(env.homeB)
+        expect(env.spawned.codexHome).toBe(automaticAccountSwitching ? env.homeA : env.homeB)
         expect(env.spawned.command).toContain(THREAD_ID)
       }
     )
@@ -511,20 +469,18 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: p })
     return env
   }
-  const expectMoved = async (env: Awaited<ReturnType<typeof switchingPane>>, resumed: boolean) => {
+  const expectMoved = async (env: Awaited<ReturnType<typeof switchingPane>>, home = env.homeB) => {
     expect(await env.applyRestart()).toMatchObject({ ok: true, result: { ptyId: 'pty-new' } })
     expect([env.stoppedAndWaited, env.killed, env.launches()]).toEqual([[OLD_PTY], [], 1])
-    expect(env.spawned).toMatchObject({ codexHome: env.homeB, afterOldExit: true })
-    expect(env.spawned.command).toBeTruthy()
-    expect(env.spawned.command!.includes(THREAD_ID)).toBe(resumed)
+    expect(env.spawned).toMatchObject({ codexHome: home, afterOldExit: true })
+    expect(env.spawned.command).toContain(THREAD_ID)
   }
 
-  it.each(['linux', 'darwin'] as const)(
-    'keeps the old terminal on refusal and unconfirmed stop on %s',
-    async (p) => {
+  const keptReply = { ok: false, code: CODEX_WINDOWS_RESTART_KEPT_RUNNING }
+  for (const p of ['linux', 'darwin'] as const) {
+    posix(`keeps the terminal on refusal or unconfirmed stop (${p})`, async () => {
       const env = await startOn(p, true)
       const controller = env.runtime.parts.ptyHost.ptyController!
-      const keptReply = { ok: false, code: CODEX_WINDOWS_RESTART_KEPT_RUNNING }
       controller.stopAndWait = async () => false
       expect(await env.applyRestart()).toMatchObject(keptReply)
       expect(env.launches()).toBe(0)
@@ -535,10 +491,7 @@ describe('main restarting a Codex pane after a manual account switch', () => {
       ])
       expect(env.boundPtyId()).toBe(OLD_PTY)
       expect([env.killed, env.stoppedAndWaited, env.launches()]).toEqual([[], [], 0])
-    }
-  )
-
-  for (const p of ['linux', 'darwin'] as const) {
+    })
     posix.each([
       ['slow', false],
       ['thrown', false],
@@ -553,7 +506,7 @@ describe('main restarting a Codex pane after a manual account switch', () => {
       } else {
         spy.mockRejectedValue(new Error('read failed'))
       }
-      await expectMoved(env, true)
+      await expectMoved(env)
       expect(telemetry).toHaveBeenCalledWith('codex_restart_result', {
         result: 'moved_without_screen'
       })
@@ -561,12 +514,48 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     posix(`resumes on B without a saved file path on ${p}`, async () => {
       const env = await startOn(p, false)
       delete env.saved().providerSession.transcriptPath
-      await expectMoved(env, true)
+      await expectMoved(env)
     })
-    posix.each([false, true])(`starts fresh on B when missing (${p}, auto %s)`, async (auto) => {
-      const env = await startOn(p, auto)
-      await rm(env.saved().providerSession.transcriptPath!)
-      await expectMoved(env, false)
+    posix.each(['archived', 'unknown', 'exhausted'])(
+      `keeps A before stop on %s (${p})`,
+      async (cause) => {
+        const env = await startOn(p, cause !== 'archived')
+        const session = env.saved().providerSession
+        if (cause === 'archived') {
+          const archive = join(env.homeB, 'archived_sessions')
+          await mkdir(archive)
+          await rename(session.transcriptPath!, join(archive, basename(session.transcriptPath!)))
+        } else if (cause === 'unknown') {
+          delete session.transcriptPath
+          session.id = '00000000-0000-4000-8000-000000000999'
+        } else {
+          env.settings.accountCooldowns = {
+            codex: { 'acc-b': Date.now() + 60000, 'acc-a': Date.now() + 60000 }
+          }
+        }
+        expect(await env.applyRestart()).toMatchObject(keptReply)
+        expect(env.boundPtyId()).toBe(OLD_PTY)
+        expect([env.killed, env.stoppedAndWaited, env.launches()]).toEqual([[], [], 0])
+      }
+    )
+    posix(`advances exhausted B to C before stopping A (${p})`, async () => {
+      const env = await startOn(p, true)
+      const home = await addAccountC(dataDir, env.settings)
+      env.settings.accountCooldowns = { codex: { 'acc-b': Date.now() + 60000 } }
+      await expectMoved(env, home)
+      expect(env.accountAtStop()).toBe('acc-c')
+    })
+    posix(`reports recovery when selection returns to A during stop (${p})`, async () => {
+      const env = await startOn(p, true)
+      const controller = env.runtime.parts.ptyHost.ptyController!
+      const stop = controller.stopAndWait!
+      controller.stopAndWait = async (id) => {
+        env.selectA()
+        return stop(id)
+      }
+      expect(await env.applyRestart()).toMatchObject({ ok: true, result: { keptOldAccount: true } })
+      expect(env.spawned.codexHome).toBe(env.homeA)
+      expect(env.spawned.command).toContain(THREAD_ID)
     })
     posix(`returns readable code and starts no second Codex on failed start (${p})`, async () => {
       const env = await startOn(p, false)

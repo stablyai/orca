@@ -132,7 +132,10 @@ export class PaneRestartsPart implements PaneRestarts {
           return inspected
         }
         const beforeStop = () =>
-          selected() === account &&
+          (selected() === account ||
+            (process.platform !== 'win32' &&
+              selected() !== record?.accountId &&
+              store.getSettings().automaticAccountSwitching === true)) &&
           owner.isCurrent() &&
           sharing() &&
           readCodexSession()?.id === providerSession.id
