@@ -1,0 +1,846 @@
+diff --git a/src/main/ipc/filesystem/reads/filesystem-chunk-read-handler.ts b/src/main/ipc/filesystem/reads/filesystem-chunk-read-handler.ts
+index 234a7604d17f88e8a6b0d509bbc02605e9096aaf..d2adfacf126a766566e7bdb32d9bdd03afe8346f 100644
+--- a/src/main/ipc/filesystem/reads/filesystem-chunk-read-handler.ts
++++ b/src/main/ipc/filesystem/reads/filesystem-chunk-read-handler.ts
+@@ -5,6 +5,7 @@ import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-er
+ import { resolveLocalFileRequestPath } from '../../../filesystem/access/local-file-access-resolution'
+ import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
+ import type { FilesystemHandlerContext } from '../filesystem-handler-context'
++import { readTellingWhenDistroRuns } from './refused-file-read'
+ import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
+ 
+ export function registerFilesystemChunkReadHandler(
+@@ -28,15 +29,17 @@ export function registerFilesystemChunkReadHandler(
+       if (args.connectionId) {
+         throw new SshHostNotServedError(args.connectionId)
+       }
+-      return guardWslUncPathAccess(
+-        args.filePath,
+-        async () =>
+-          readLocalFileRange(
+-            await resolveLocalFileRequestPath(args.filePath, args.access, store),
+-            args.offset,
+-            args.length
+-          ),
+-        { wake: args.wakeWslDistro === true }
++      return readTellingWhenDistroRuns(store, () =>
++        guardWslUncPathAccess(
++          args.filePath,
++          async () =>
++            readLocalFileRange(
++              await resolveLocalFileRequestPath(args.filePath, args.access, store),
++              args.offset,
++              args.length
++            ),
++          { wake: args.wakeWslDistro === true }
++        )
+       )
+     }
+   )
+diff --git a/src/main/ipc/filesystem/reads/filesystem-read-handlers.ts b/src/main/ipc/filesystem/reads/filesystem-read-handlers.ts
+index 12c0c580aa62289fe60d2f01e2c50815010b029f..1708571de8ac75a386c251122a397a0a3b4769f6 100644
+--- a/src/main/ipc/filesystem/reads/filesystem-read-handlers.ts
++++ b/src/main/ipc/filesystem/reads/filesystem-read-handlers.ts
+@@ -34,6 +34,7 @@ import { readPreviewGrantRange } from '../../../media/preview-grant-range-read'
+ import { forgetPreviewRevision } from '../../../media/preview-grant-registry'
+ import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
+ import { explainRefusedReadDir } from './refused-read-dir-error'
++import { readTellingWhenDistroRuns } from './refused-file-read'
+ import { authorizePastStoppedDistro } from './stopped-distro-unchecked-path'
+ import {
+   assertWslUncPathRunning,
+@@ -132,36 +133,38 @@ export function registerFilesystemReadHandlers(
+       if (args.connectionId) {
+         throw new SshHostNotServedError(args.connectionId)
+       }
+-      return guardWslUncPathAccess(
+-        args.filePath,
+-        async () => {
+-          if (args.access?.kind === 'chat-image') {
+-            // A tool image's bytes may still be landing in the store; resolving would miss them.
+-            await getAgentSessionAttachmentStore()?.whenWritten(args.filePath)
+-          }
+-          const filePath = await authorizePastStoppedDistro(
+-            args.filePath,
+-            store,
+-            () => resolveLocalFileRequestPath(args.filePath, args.access, store),
+-            { userAct: args.wakeWslDistro === true }
+-          )
+-          const media = await readLocalFilePreview(event, args, store, {
+-            documents: args.rangePreview === true
+-          })
+-          if (media) {
+-            return media
+-          }
+-          return args.includeLocalLogMetadata === true
+-            ? readLocalLogSnapshot(filePath)
+-            : readLocalFileContent(filePath, {
+-                imageBySignature: args.access?.kind === 'chat-image',
+-                decodeUtf16Bom: args.decodeUtf16Bom === true,
+-                // Why: the editor picks its view from the requested name, so a link to a
+-                // notebook under another name opens as raw text and keeps the text limit.
+-                notebookLimit: args.notebookLimit === true && /\.ipynb$/i.test(args.filePath)
+-              })
+-        },
+-        { wake: args.wakeWslDistro === true }
++      return readTellingWhenDistroRuns(store, () =>
++        guardWslUncPathAccess(
++          args.filePath,
++          async () => {
++            if (args.access?.kind === 'chat-image') {
++              // A tool image's bytes may still be landing in the store; resolving would miss them.
++              await getAgentSessionAttachmentStore()?.whenWritten(args.filePath)
++            }
++            const filePath = await authorizePastStoppedDistro(
++              args.filePath,
++              store,
++              () => resolveLocalFileRequestPath(args.filePath, args.access, store),
++              { userAct: args.wakeWslDistro === true }
++            )
++            const media = await readLocalFilePreview(event, args, store, {
++              documents: args.rangePreview === true
++            })
++            if (media) {
++              return media
++            }
++            return args.includeLocalLogMetadata === true
++              ? readLocalLogSnapshot(filePath)
++              : readLocalFileContent(filePath, {
++                  imageBySignature: args.access?.kind === 'chat-image',
++                  decodeUtf16Bom: args.decodeUtf16Bom === true,
++                  // Why: the editor picks its view from the requested name, so a link to a
++                  // notebook under another name opens as raw text and keeps the text limit.
++                  notebookLimit: args.notebookLimit === true && /\.ipynb$/i.test(args.filePath)
++                })
++          },
++          { wake: args.wakeWslDistro === true }
++        )
+       )
+     }
+   )
+@@ -228,32 +231,34 @@ export function registerFilesystemReadHandlers(
+       if (args.connectionId) {
+         throw new SshHostNotServedError(args.connectionId)
+       }
+-      return guardWslUncPathAccess(
+-        args.filePath,
+-        async () => {
+-          const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
+-          if (process.platform === 'darwin' && args.includeFileIdentity === true) {
+-            const entry = await stat(filePath, { bigint: true })
++      return readTellingWhenDistroRuns(store, () =>
++        guardWslUncPathAccess(
++          args.filePath,
++          async () => {
++            const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
++            if (process.platform === 'darwin' && args.includeFileIdentity === true) {
++              const entry = await stat(filePath, { bigint: true })
++              return {
++                size: Number(entry.size),
++                isDirectory: entry.isDirectory(),
++                mtime: Number(entry.mtimeNs) / 1e6,
++                ctime: Number(entry.ctimeNs) / 1e6,
++                ...(entry.isFile() && entry.ino !== 0n
++                  ? { fileIdentity: `${entry.dev}:${entry.ino}` }
++                  : {})
++              }
++            }
++            const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
+             return {
+-              size: Number(entry.size),
+-              isDirectory: entry.isDirectory(),
+-              mtime: Number(entry.mtimeNs) / 1e6,
+-              ctime: Number(entry.ctimeNs) / 1e6,
+-              ...(entry.isFile() && entry.ino !== 0n
+-                ? { fileIdentity: `${entry.dev}:${entry.ino}` }
+-                : {})
++              size: stats.size,
++              isDirectory: stats.isDirectory(),
++              mtime: stats.mtimeMs,
++              ctime: stats.ctimeMs,
++              mode: stats.mode & 0o777
+             }
+-          }
+-          const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
+-          return {
+-            size: stats.size,
+-            isDirectory: stats.isDirectory(),
+-            mtime: stats.mtimeMs,
+-            ctime: stats.ctimeMs,
+-            mode: stats.mode & 0o777
+-          }
+-        },
+-        { wake: args.wakeWslDistro === true }
++          },
++          { wake: args.wakeWslDistro === true }
++        )
+       )
+     }
+   )
+diff --git a/src/main/ipc/filesystem/reads/refused-file-read.ts b/src/main/ipc/filesystem/reads/refused-file-read.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ce51e86cb615208d94fe0e18ab1f97ff4fe8154
+--- /dev/null
++++ b/src/main/ipc/filesystem/reads/refused-file-read.ts
+@@ -0,0 +1,19 @@
++import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
++import { broadcastWhenRefusedWslDistroRuns } from '../../preflight/preflight-wsl-refusal-retry'
++import { wslDistrosInUseBy } from '../wsl-distro-still-used'
++
++/** Runs a file read; a stopped distro's refusal also tells renderers once that distro runs. */
++export async function readTellingWhenDistroRuns<T>(
++  store: RuntimeStore,
++  read: () => Promise<T>
++): Promise<T> {
++  try {
++    return await read()
++  } catch (error) {
++    void broadcastWhenRefusedWslDistroRuns(error, {
++      key: 'fs-read',
++      inUse: wslDistrosInUseBy(store)
++    })
++    throw error
++  }
++}
+diff --git a/src/main/ipc/filesystem/source-control/wsl-gated-worktree-git-read.ts b/src/main/ipc/filesystem/source-control/wsl-gated-worktree-git-read.ts
+index 8f218bb1a182c769eabb8b749c46488028975177..7258a0312663259193f3b462040496c9a389d035 100644
+--- a/src/main/ipc/filesystem/source-control/wsl-gated-worktree-git-read.ts
++++ b/src/main/ipc/filesystem/source-control/wsl-gated-worktree-git-read.ts
+@@ -14,6 +14,8 @@ import {
+   wslDistrosForPath
+ } from '../../../wsl/filesystem/wsl-unc-access-gate'
+ import { refreshWslMappedDriveForUserAct } from '../../../wsl/filesystem/wsl-mapped-drive-share'
++import { broadcastWhenRefusedWslDistroRuns } from '../../preflight/preflight-wsl-refusal-retry'
++import { wslDistrosInUseBy } from '../wsl-distro-still-used'
+ import { findCompanionGitMember } from '../../../runtime/workspaces/task-folder/project-worktree-companion-actions'
+ 
+ /**
+@@ -47,6 +49,12 @@ export async function readWorktreeGitUnlessWslStopped<T>(
+     const gitOptions = getLocalGitOptionsForRepo(store, repo)
+     await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
+     return read(worktreePath, gitOptions, repo)
++  }).catch((error: unknown) => {
++    void broadcastWhenRefusedWslDistroRuns(error, {
++      key: 'git-read',
++      inUse: wslDistrosInUseBy(store)
++    })
++    throw error
+   })
+   for (const distro of wakeDistros) {
+     noteWslDistroWokenForPath(requestedPath, distro, actStartedAt)
+diff --git a/src/renderer/src/components/editor/loading/editor-panel-content-types.ts b/src/renderer/src/components/editor/loading/editor-panel-content-types.ts
+index fe947f95483d23485399c5c87c81f198fdba2e5b..af2cd59adc52cc63e67c3822e8fec66e956b5487 100644
+--- a/src/renderer/src/components/editor/loading/editor-panel-content-types.ts
++++ b/src/renderer/src/components/editor/loading/editor-panel-content-types.ts
+@@ -64,6 +64,8 @@ export type DiffContent = GitDiffResult & {
+   loadError?: string
+   /** The failure was the offline WSL bridge; `loadError` is translated, so it can't tell. */
+   refusedOffline?: true
++  /** The stopped WSL distro (lower-cased) that refused it. */
++  refusedByStoppedDistro?: string
+   /** Superseded by an external change; still rendered until the lazy reload lands. */
+   isStale?: boolean
+ }
+diff --git a/src/renderer/src/components/editor/loading/file-read-over-reconnect.test.tsx b/src/renderer/src/components/editor/loading/file-read-over-reconnect.test.tsx
+index 60b7465863a73987e2b2f866c6dd0475f688a959..938ea8815e90d8555315b3edca6f8a5a5ad0f994 100644
+--- a/src/renderer/src/components/editor/loading/file-read-over-reconnect.test.tsx
++++ b/src/renderer/src/components/editor/loading/file-read-over-reconnect.test.tsx
+@@ -283,7 +283,7 @@ it.each([
+   await act(async () => click())
+   await act(() => vi.advanceTimersByTimeAsync(0))
+   expect(reads).toHaveLength(before + 1)
+-  expect(reads[before]!.wakeWslDistro).toBeFalsy()
++  expect(reads[before]!.wakeWslDistro).toBe(true)
+   await answer(before, 'on disk')
+   expect(content()?.content).toBe('on disk')
+ })
+diff --git a/src/renderer/src/components/editor/loading/useEditorPanelActiveTabContentLoad.ts b/src/renderer/src/components/editor/loading/useEditorPanelActiveTabContentLoad.ts
+index d353a64c79aa7704b94f8a013bfbe83458552fbb..3c2992f46a1d8f7dfef822a84d6a3517d7ebd1e2 100644
+--- a/src/renderer/src/components/editor/loading/useEditorPanelActiveTabContentLoad.ts
++++ b/src/renderer/src/components/editor/loading/useEditorPanelActiveTabContentLoad.ts
+@@ -13,6 +13,7 @@ import type {
+   EditorPanelFileContentLoader,
+   OutstandingDiffRead
+ } from './editor-panel-content-types'
++import { takeRecentFilePickWake } from '@/lib/workspace/activation/workspace-switch-user-act'
+ import { hasLiveRead } from './live-content-read'
+ import { isReloadableSingleFileDiffTab } from './editor-panel-diff-reload'
+ import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
+@@ -22,14 +23,14 @@ import {
+   gitDiffEncodingKey
+ } from '../../../../../shared/git/diff/git-diff-encoding'
+ 
+-// Showing a tab is a user act: its first load may start a stopped WSL distro. Re-runs from
+-// polls (git status, overview views) are not, so they read without waking.
++// Only a tab the user opened or picked may start a stopped WSL distro. A tab restored at start, after
++// a reload or by a reconnect, and re-runs from polls read without waking.
+ const ACTIVE_TAB_LOAD = { wakeWslDistro: true }
+ 
+ type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByWorktree']
+ 
+ type UseEditorPanelActiveTabContentLoadParams = {
+-  offlineRefusalsForgotten: number
++  refusalsForgotten: number
+   activeFile: OpenFile | null
+   selectedConflictReviewFile: OpenFile | null
+   isVisible: boolean
+@@ -46,7 +47,7 @@ type UseEditorPanelActiveTabContentLoadParams = {
+ }
+ 
+ export function useEditorPanelActiveTabContentLoad({
+-  offlineRefusalsForgotten,
++  refusalsForgotten,
+   activeFile,
+   selectedConflictReviewFile,
+   isVisible,
+@@ -116,7 +117,12 @@ export function useEditorPanelActiveTabContentLoad({
+       return
+     }
+     const tabId = selectedConflictReviewFile?.id ?? activeFile?.id ?? null
+-    const load = tabId !== wokenTabIdRef.current ? ACTIVE_TAB_LOAD : undefined
++    const shown = [selectedConflictReviewFile, activeFile].filter((file) => file !== null)
++    const load =
++      tabId !== wokenTabIdRef.current &&
++      shown.some((file) => takeRecentFilePickWake(file.id, file.worktreeId))
++        ? ACTIVE_TAB_LOAD
++        : undefined
+     wokenTabIdRef.current = tabId
+     if (activeFile?.mode === 'conflict-review' && !selectedConflictReviewFile) {
+       const snapshotEntries = activeFile.conflictReview?.entries ?? []
+@@ -193,6 +199,6 @@ export function useEditorPanelActiveTabContentLoad({
+     overviewViewsKey,
+     selectedDiff?.encodingKey,
+     hasSelectedDiff,
+-    offlineRefusalsForgotten
++    refusalsForgotten
+   ])
+ }
+diff --git a/src/renderer/src/components/editor/loading/useEditorPanelContentState.ts b/src/renderer/src/components/editor/loading/useEditorPanelContentState.ts
+index 4403880f75e3b220a1d4e4a87b28096b72d9cf76..b359df92742330466dab6ca916a9c733a936952e 100644
+--- a/src/renderer/src/components/editor/loading/useEditorPanelContentState.ts
++++ b/src/renderer/src/components/editor/loading/useEditorPanelContentState.ts
+@@ -13,7 +13,8 @@ import {
+   usePruneClosedEditorContent
+ } from '../external-changes/useEditorPanelExternalContentEvents'
+ import { useEditorPanelFileLoadRetry } from './useEditorPanelFileLoadRetry'
+-import { useOfflineRefusedContentReload } from './useOfflineRefusedContentReload'
++import { useRefusedContentReload } from './useRefusedContentReload'
++import { useRefusedReadRepoll } from './useRefusedReadRepoll'
+ import { useReadOfChosenFile } from './useReadOfChosenFile'
+ import { useLocalLogTail } from './log-tail/useLocalLogTail'
+ import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoader'
+@@ -160,21 +161,27 @@ export function useEditorPanelContentState({
+   })
+ 
+   // Route explicit reloads by mode so diff banners refresh diff bodies instead of plain-file caches.
++  const reloadDiff = useCallback(
++    (file: OpenFile, options?: ReloadContentOptions): void => {
++      setDiffContents((prev) => {
++        if (!prev[file.id]) {
++          return prev
++        }
++        const next = { ...prev }
++        delete next[file.id]
++        return next
++      })
++      void loadDiffContent(file, {
++        force: true,
++        ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
++      })
++    },
++    [loadDiffContent]
++  )
+   const reloadContent = useCallback(
+     (file: OpenFile, options?: ReloadContentOptions): void => {
+       if (file.mode === 'diff') {
+-        setDiffContents((prev) => {
+-          if (!prev[file.id]) {
+-            return prev
+-          }
+-          const next = { ...prev }
+-          delete next[file.id]
+-          return next
+-        })
+-        void loadDiffContent(file, {
+-          force: true,
+-          ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
+-        })
++        reloadDiff(file, options)
+         return
+       }
+       // Why: the WSL retry may already have reloaded it when the host turned ready; a second read would flash.
+@@ -195,19 +202,19 @@ export function useEditorPanelContentState({
+         ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
+       })
+     },
+-    [loadDiffContent, loadFileContent]
++    [loadFileContent, reloadDiff]
+   )
+ 
+   useLocalLogTail({ openFiles, fileContents, setFileContents, reloadContent })
+ 
+-  const offlineRefusalsForgotten = useOfflineRefusedContentReload({
++  const refusalsForgotten = useRefusedContentReload({
+     fileLoadRetryAttemptsRef,
+     setFileContents,
+     setDiffContents
+   })
+ 
+   useEditorPanelActiveTabContentLoad({
+-    offlineRefusalsForgotten,
++    refusalsForgotten,
+     activeFile,
+     selectedConflictReviewFile,
+     isVisible,
+@@ -233,14 +240,25 @@ export function useEditorPanelContentState({
+     setFileContents
+   })
+ 
++  useRefusedReadRepoll({
++    shownFile: selectedConflictReviewFile ?? activeFile,
++    isVisible,
++    fileContents,
++    diffContents,
++    loadFileContent,
++    loadDiffContent
++  })
++
+   useReadOfChosenFile({
+     activeContentFileIdRef,
++    diffContentsRef,
+     fileContentsRef,
+     fileReadGenerationRef,
+     isVisibleRef,
+     openFilesRef,
+     outstandingFileReadsRef,
+-    reloadContent
++    reloadContent,
++    reloadDiff
+   })
+ 
+   useEditorPanelContentReloadTriggers({
+diff --git a/src/renderer/src/components/editor/loading/useEditorPanelDiffContentLoader.ts b/src/renderer/src/components/editor/loading/useEditorPanelDiffContentLoader.ts
+index f867da6c008b6cbac30fc98ebd3ad01f99352b28..b4686a45ba81c5993d66ac0fb25d5bb3d5750162 100644
+--- a/src/renderer/src/components/editor/loading/useEditorPanelDiffContentLoader.ts
++++ b/src/renderer/src/components/editor/loading/useEditorPanelDiffContentLoader.ts
+@@ -21,7 +21,8 @@ import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-
+ import { translate } from '@/i18n/i18n'
+ import {
+   isWslDistroNotRunningRefusal,
+-  wslBridgeOfflineRefusal
++  wslBridgeOfflineRefusal,
++  wslNotRunningRefusalDistro
+ } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+ import { runWithFinally } from '@/lib/run-with-finally'
+ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+@@ -262,6 +263,7 @@ export function useEditorPanelDiffContentLoader({
+                   error: readIpcErrorDetail(err) ?? String(err)
+                 }
+               )
++              const refusedByStoppedDistro = wslNotRunningRefusalDistro(err)
+               return {
+                 ...prev,
+                 [file.id]: {
+@@ -270,6 +272,7 @@ export function useEditorPanelDiffContentLoader({
+                   modifiedContent: message,
+                   loadError: message,
+                   ...(wslBridgeOfflineRefusal(err) ? { refusedOffline: true as const } : {}),
++                  ...(refusedByStoppedDistro ? { refusedByStoppedDistro } : {}),
+                   originalIsBinary: false,
+                   modifiedIsBinary: false
+                 }
+diff --git a/src/renderer/src/components/editor/loading/useEditorPanelFileLoadRetry.ts b/src/renderer/src/components/editor/loading/useEditorPanelFileLoadRetry.ts
+index 32941a9ff44f0eec3782c7c6b1e74f8685834294..c432b8fdfa26db948786e693bc403b1f9a1e06d9 100644
+--- a/src/renderer/src/components/editor/loading/useEditorPanelFileLoadRetry.ts
++++ b/src/renderer/src/components/editor/loading/useEditorPanelFileLoadRetry.ts
+@@ -6,6 +6,7 @@ import {
+   type MutableRefObject,
+   type SetStateAction
+ } from 'react'
++import { takeRecentFilePickWake } from '@/lib/workspace/activation/workspace-switch-user-act'
+ import type { OpenFile } from '@/store/slices/editor/types/open-file'
+ import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
+ import { selectWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
+@@ -23,6 +24,7 @@ import {
+   WORKTREE_HOST_UNRESOLVED_ERROR,
+   WORKTREE_OWNER_NOT_READY_ERROR,
+   WORKTREE_OWNER_UNREACHABLE_ERROR,
++  type EditorPanelFileContentLoader,
+   type FileContent
+ } from './editor-panel-content-types'
+ 
+@@ -50,12 +52,7 @@ type UseEditorPanelFileLoadRetryParams = {
+   isVisible: boolean
+   fileContents: Record<string, FileContent>
+   fileLoadRetryAttemptsRef: MutableRefObject<Record<string, number>>
+-  loadFileContent: (
+-    filePath: string,
+-    id: string,
+-    worktreeId?: string,
+-    relativePath?: string
+-  ) => Promise<void>
++  loadFileContent: EditorPanelFileContentLoader
+   openFilesRef: MutableRefObject<OpenFile[]>
+   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
+ }
+@@ -153,7 +150,9 @@ export function useEditorPanelFileLoadRetry({
+         currentFile.filePath,
+         currentFile.id,
+         currentFile.worktreeId,
+-        currentFile.relativePath
++        currentFile.relativePath,
++        // A click while the refused read still ran counts for its retry.
++        takeRecentFilePickWake(fileId, currentFile.worktreeId) ? { wakeWslDistro: true } : undefined
+       )
+     },
+     [fileLoadRetryAttemptsRef, loadFileContent, openFilesRef, setFileContents]
+diff --git a/src/renderer/src/components/editor/loading/useReadOfChosenFile.ts b/src/renderer/src/components/editor/loading/useReadOfChosenFile.ts
+index 776778188edfd2c7b42b270f943e283950088d56..0a7e307b4bdacf76840211255c33c7c6c1ac04cd 100644
+--- a/src/renderer/src/components/editor/loading/useReadOfChosenFile.ts
++++ b/src/renderer/src/components/editor/loading/useReadOfChosenFile.ts
+@@ -1,26 +1,31 @@
+ import { useEffect, type MutableRefObject } from 'react'
+ import type { OpenFile } from '@/store/slices/editor/types/open-file'
+ import { onEditorFileChosen } from '@/store/slices/editor/opening/editor-file-chosen'
+-import type { FileContent } from './editor-panel-content-types'
++import { takeRecentFilePickWake } from '@/lib/workspace/activation/workspace-switch-user-act'
++import type { DiffContent, FileContent, ReloadContentOptions } from './editor-panel-content-types'
+ import { hasLiveRead } from './live-content-read'
+ 
+ /** Choosing a file that shows no content and has no read running reads it again. */
+ export function useReadOfChosenFile({
+   activeContentFileIdRef,
++  diffContentsRef,
+   fileContentsRef,
+   fileReadGenerationRef,
+   isVisibleRef,
+   openFilesRef,
+   outstandingFileReadsRef,
+-  reloadContent
++  reloadContent,
++  reloadDiff
+ }: {
+   activeContentFileIdRef: MutableRefObject<string | null>
++  diffContentsRef: MutableRefObject<Record<string, DiffContent>>
+   fileContentsRef: MutableRefObject<Record<string, FileContent>>
+   fileReadGenerationRef: MutableRefObject<Record<string, number>>
+   isVisibleRef: MutableRefObject<boolean>
+   openFilesRef: MutableRefObject<OpenFile[]>
+   outstandingFileReadsRef: MutableRefObject<Record<string, number>>
+-  reloadContent: (file: OpenFile) => void
++  reloadContent: (file: OpenFile, options?: ReloadContentOptions) => void
++  reloadDiff: (file: OpenFile, options?: ReloadContentOptions) => void
+ }): void {
+   useEffect(
+     () =>
+@@ -31,26 +36,37 @@ export function useReadOfChosenFile({
+         const unread = content
+           ? content.loadError !== undefined
+           : activeContentFileIdRef.current === fileId
+-        if (
+-          !file ||
+-          !unread ||
+-          !isVisibleRef.current ||
+-          (file.mode !== 'edit' && file.mode !== 'markdown-preview') ||
+-          file.conflict?.kind === 'conflict-placeholder' ||
+-          hasLiveRead(fileReadGenerationRef.current, outstandingFileReadsRef.current, fileId)
+-        ) {
++        if (!file || !isVisibleRef.current) {
+           return
+         }
+-        reloadContent(file)
++        const readsFile =
++          unread &&
++          (file.mode === 'edit' || file.mode === 'markdown-preview') &&
++          file.conflict?.kind !== 'conflict-placeholder' &&
++          !hasLiveRead(fileReadGenerationRef.current, outstandingFileReadsRef.current, fileId)
++        // A diff tab, or a file's Changes view.
++        const readsDiff = diffContentsRef.current[fileId]?.refusedByStoppedDistro !== undefined
++        if (!readsFile && !readsDiff) {
++          return
++        }
++        const options = { wakeWslDistro: takeRecentFilePickWake(file.id, file.worktreeId) }
++        if (readsFile) {
++          reloadContent(file, options)
++        }
++        if (readsDiff) {
++          reloadDiff(file, options)
++        }
+       }),
+     [
+       activeContentFileIdRef,
++      diffContentsRef,
+       fileContentsRef,
+       fileReadGenerationRef,
+       isVisibleRef,
+       openFilesRef,
+       outstandingFileReadsRef,
+-      reloadContent
++      reloadContent,
++      reloadDiff
+     ]
+   )
+ }
+diff --git a/src/renderer/src/components/editor/loading/useOfflineRefusedContentReload.ts b/src/renderer/src/components/editor/loading/useRefusedContentReload.ts
+similarity index 56%
+rename from src/renderer/src/components/editor/loading/useOfflineRefusedContentReload.ts
+rename to src/renderer/src/components/editor/loading/useRefusedContentReload.ts
+index e77cb828b376dc0cb52693c434d4f7635a0b8b01..4ac61cf5d2fbf91e956705f71e783fd6511b1313 100644
+--- a/src/renderer/src/components/editor/loading/useOfflineRefusedContentReload.ts
++++ b/src/renderer/src/components/editor/loading/useRefusedContentReload.ts
+@@ -6,7 +6,11 @@ import {
+   type SetStateAction
+ } from 'react'
+ import { useAppStoreKey } from '@/store/use-app-store-keys'
+-import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
++import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
++import {
++  wslBridgeOfflineRefusal,
++  wslNotRunningRefusalDistro
++} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+ import type { DiffContent, FileContent } from './editor-panel-content-types'
+ 
+ function without<T>(contents: Record<string, T>, refused: (content: T) => boolean) {
+@@ -15,10 +19,10 @@ function without<T>(contents: Record<string, T>, refused: (content: T) => boolea
+ }
+ 
+ /**
+- * Forgets what the offline WSL bridge refused once it is back, so shown tabs read again now and the
+- * rest when shown. The returned count changes with it.
++ * Forgets what the offline WSL bridge or a stopped distro refused once that is over, so shown tabs
++ * read again now and the rest when shown. The returned count changes with it.
+  */
+-export function useOfflineRefusedContentReload({
++export function useRefusedContentReload({
+   fileLoadRetryAttemptsRef,
+   setFileContents,
+   setDiffContents
+@@ -43,5 +47,21 @@ export function useOfflineRefusedContentReload({
+       setForgotten((count) => count + 1)
+     }
+   }, [bridgeOffline, fileLoadRetryAttemptsRef, setDiffContents, setFileContents])
++  useEffect(
++    () =>
++      subscribeWslDistroRunning((distro) => {
++        // Null: the backend restarted and lost its wait, so any refused read asks again.
++        const over = (refusedBy: string | null | undefined): boolean =>
++          !!refusedBy && (distro === null || refusedBy === distro)
++        setFileContents((prev) =>
++          without(prev, ({ loadError }) => over(wslNotRunningRefusalDistro(loadError)))
++        )
++        setDiffContents((prev) =>
++          without(prev, ({ refusedByStoppedDistro }) => over(refusedByStoppedDistro))
++        )
++        setForgotten((count) => count + 1)
++      }),
++    [setDiffContents, setFileContents]
++  )
+   return forgotten
+ }
+diff --git a/src/renderer/src/components/editor/loading/useRefusedReadRepoll.ts b/src/renderer/src/components/editor/loading/useRefusedReadRepoll.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e5718246bdc71a2cb69f116503a41c35acc799a9
+--- /dev/null
++++ b/src/renderer/src/components/editor/loading/useRefusedReadRepoll.ts
+@@ -0,0 +1,67 @@
++import { useEffect, useRef } from 'react'
++import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
++import { REFUSED_WSL_READ_REPOLL_MS } from '@/runtime/hosts/wsl/wsl-refused-read-watch'
++import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
++import type { OpenFile } from '@/store/slices/editor/types/open-file'
++import { wslNotRunningRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
++import type {
++  DiffContent,
++  EditorPanelFileContentLoader,
++  FileContent
++} from './editor-panel-content-types'
++import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
++
++/** A paired host's running signal can't reach this window: ask again, without waking, while shown. */
++export function useRefusedReadRepoll({
++  shownFile,
++  isVisible,
++  fileContents,
++  diffContents,
++  loadFileContent,
++  loadDiffContent
++}: {
++  shownFile: OpenFile | null
++  isVisible: boolean
++  fileContents: Record<string, FileContent>
++  diffContents: Record<string, DiffContent>
++  loadFileContent: EditorPanelFileContentLoader
++  loadDiffContent: EditorPanelDiffContentLoader
++}): void {
++  const environmentId = useWorkspaceRuntimeEnvironmentId(shownFile?.worktreeId)
++  const fileId = shownFile?.id ?? ''
++  const fileRefused = wslNotRunningRefusalDistro(fileContents[fileId]?.loadError) !== null
++  const diffRefused = diffContents[fileId]?.refusedByStoppedDistro !== undefined
++  const readAgainRef = useRef(() => {})
++  useEffect(() => {
++    readAgainRef.current = () => {
++      if (!shownFile) {
++        return
++      }
++      if (fileRefused) {
++        const { filePath, id, worktreeId, relativePath } = shownFile
++        void loadFileContent(filePath, id, worktreeId, relativePath)
++      }
++      if (diffRefused) {
++        void loadDiffContent(shownFile)
++      }
++    }
++  })
++  const waits = isVisible && environmentId !== null && (fileRefused || diffRefused)
++  useEffect(() => {
++    if (!waits) {
++      return
++    }
++    // The helper runs at once; this read was refused just now.
++    let justRefused = true
++    return installWindowVisibilityInterval({
++      run: () => {
++        if (!justRefused) {
++          readAgainRef.current()
++        }
++        justRefused = false
++      },
++      intervalMs: REFUSED_WSL_READ_REPOLL_MS,
++      slowWhileUnfocused: true
++    })
++  }, [waits])
++}
+diff --git a/src/renderer/src/lib/workspace/activation/workspace-switch-user-act.ts b/src/renderer/src/lib/workspace/activation/workspace-switch-user-act.ts
+index 483ae8fbc4a4fa7ae840b63a4a36b548e804a006..c833a434a46da06e80681155b356c9a0c9168b33 100644
+--- a/src/renderer/src/lib/workspace/activation/workspace-switch-user-act.ts
++++ b/src/renderer/src/lib/workspace/activation/workspace-switch-user-act.ts
+@@ -1,3 +1,5 @@
++import { isAutomaticWorkspaceOpen } from './automatic-workspace-open'
++
+ /**
+  * The user's own switches to a workspace (opening it, picking one of its tabs) in this window. Only
+  * these may wake or start a stopped WSL distro; launch restore, a reload, remounts and Orca's own
+@@ -72,3 +74,21 @@ export function takeRecentWorkspaceSwitchWake(workspaceKey: string, consumer: st
+     withinMs: WORKSPACE_SWITCH_MOUNT_WINDOW_MS
+   })
+ }
++
++const filePickKey = (fileId: string): string => `file:${fileId}`
++
++/** Notes that the user opened this file or picked its tab here; a restored tab never gets one. */
++export function noteUserFilePick(fileId: string): void {
++  // The open focuses the tab it shows, but the user picked neither.
++  if (!isAutomaticWorkspaceOpen()) {
++    noteUserWorkspaceSwitch(filePickKey(fileId))
++  }
++}
++
++/** True once per pick of the file, or of its workspace: only that load may start a stopped distro. */
++export function takeRecentFilePickWake(fileId: string, workspaceKey: string | undefined): boolean {
++  const picked = takeRecentWorkspaceSwitchWake(filePickKey(fileId), 'editor')
++  const switched =
++    workspaceKey !== undefined && takeRecentWorkspaceSwitchWake(workspaceKey, `editor:${fileId}`)
++  return picked || switched
++}
+diff --git a/src/renderer/src/store/slices/editor/opening/open-file-action.ts b/src/renderer/src/store/slices/editor/opening/open-file-action.ts
+index 435bbc7a51714852ad2a20a46bc2a2f7b7cbb848..7381dac954f54f53831729eb26b52336dbc0a8a1 100644
+--- a/src/renderer/src/store/slices/editor/opening/open-file-action.ts
++++ b/src/renderer/src/store/slices/editor/opening/open-file-action.ts
+@@ -6,6 +6,7 @@ import { EDITOR_FOCUS_REQUEST_TTL_MS } from '../types/pending-editor-reveal'
+ import { takeNextEditorFocusRequestToken } from '../focus/editor-focus-reveal'
+ import { editorBufferIdForFile } from '../buffers/editor-buffer-identity-cache'
+ import { dropKeptLateEdits } from '../buffers/editor-buffer-kept'
++import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
+ import { notifyEditorFileChosen } from './editor-file-chosen'
+ import { applyOpenFileToState } from './open-file-apply'
+ import type { OpenFileApplyScratch } from './open-file-apply'
+@@ -72,6 +73,9 @@ export function createOpenFileAction(
+       return { fileId: scratch.editorItemFileId, result: null }
+     }
+     if (options?.selection !== 'none') {
++      if (options?.selection !== 'background') {
++        noteUserFilePick(scratch.editorItemFileId)
++      }
+       notifyEditorFileChosen(scratch.editorItemFileId)
+     }
+     // Why: a reentrant update may remove the chosen group after selection; never recreate it.
+diff --git a/src/renderer/src/store/slices/editor/opening/open-file-mutations.ts b/src/renderer/src/store/slices/editor/opening/open-file-mutations.ts
+index c77064b80bb4565e596b428753b0cc2b573971e3..6d75bc4e455ed5a7844017c9b287a137ad79cd01 100644
+--- a/src/renderer/src/store/slices/editor/opening/open-file-mutations.ts
++++ b/src/renderer/src/store/slices/editor/opening/open-file-mutations.ts
+@@ -1,3 +1,4 @@
++import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
+ import { notifyEditorFileChosen } from './editor-file-chosen'
+ import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
+ import {
+@@ -121,6 +122,9 @@ export function createOpenFileMutations(
+             : s.activeFileIdByWorktree
+         }
+       })
++      if (opts?.recordFocus !== false) {
++        noteUserFilePick(fileId)
++      }
+       notifyEditorFileChosen(fileId)
+       const state = get()
+       const worktreeId = targetWorktreeId ?? file.worktreeId ?? state.activeWorktreeId
+diff --git a/src/renderer/src/store/slices/editor/tabs/workspace-editor-item.ts b/src/renderer/src/store/slices/editor/tabs/workspace-editor-item.ts
+index 8a34717e1f2757afc25fa07a499f3a57144b43e6..9e3dc2927b16c4f4f887d84c777f82d9d2bd78d3 100644
+--- a/src/renderer/src/store/slices/editor/tabs/workspace-editor-item.ts
++++ b/src/renderer/src/store/slices/editor/tabs/workspace-editor-item.ts
+@@ -1,3 +1,4 @@
++import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
+ import { editorContentIsReferenced } from './workspace-editor-files'
+ import type { AppState } from '../../../types'
+ import type { EditorSlice } from '../types/editor-slice'
+@@ -25,6 +26,9 @@ export function openWorkspaceEditorItem(
+   /** Where in its group a reopened tab goes back to. */
+   index?: number
+ ): string {
++  if (selection === 'focus') {
++    noteUserFilePick(fileId)
++  }
+   // A task workspace can show its own graph or PR alongside a companion's.
+   const isWorktreeSingleton = contentType === 'git-graph' || contentType === 'pull-request'
+   const crossWorkspace =
+diff --git a/src/renderer/src/store/slices/tabs/tabs-focus-actions.ts b/src/renderer/src/store/slices/tabs/tabs-focus-actions.ts
+index 17337baa286314f8c321125c8f7e636d8d355aa3..53fa979e2c12c9f695f2c1eb44c30d7055ed2c24 100644
+--- a/src/renderer/src/store/slices/tabs/tabs-focus-actions.ts
++++ b/src/renderer/src/store/slices/tabs/tabs-focus-actions.ts
+@@ -11,6 +11,8 @@ import {
+   pendingCreatedTab
+ } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+ import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
++import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
++import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
+ import { focusedTabSelectionKey } from './focused-tab-selection-key'
+ import { withPreviewEnded } from './tab-preview-flag'
+ import { endsPreviewHere, promotePreviewTabsThroughLayoutOwner } from './preview-tab-promotion'
+@@ -148,7 +150,7 @@ export function createTabsFocusActions(
+     activateTab: (tabId, opts) => {
+       const promoted: Tab[] = []
+       const outcome: {
+-        activated: { worktreeId: string; tabId: string } | null
++        activated: { worktreeId: string; tabId: string; tab: Tab } | null
+         pendingActivate: { worktreeId: string; tabId: string; selection: string } | null
+       } = { activated: null, pendingActivate: null }
+       set((state) => {
+@@ -180,7 +182,7 @@ export function createTabsFocusActions(
+           return state
+         }
+         const { tab, worktreeId } = found
+-        outcome.activated = { worktreeId, tabId: tab.id }
++        outcome.activated = { worktreeId, tabId: tab.id, tab }
+         const promotesPreview = Boolean(tab.isPreview && !opts?.preservePreview)
+         if (promotesPreview) {
+           promoted.push(tab)
+@@ -213,6 +215,10 @@ export function createTabsFocusActions(
+       })
+ 
+       if (outcome.activated) {
++        const { tab } = outcome.activated
++        if (opts?.recordFocus !== false && isEditorTabContentType(tab.contentType)) {
++          noteUserFilePick(tab.entityId)
++        }
+         clearCreatedTabSelectionsForWorktree(outcome.activated.worktreeId, outcome.activated.tabId)
+         clearPendingFrameDrawnFollow(outcome.activated.worktreeId)
+       } else if (outcome.pendingActivate) {
