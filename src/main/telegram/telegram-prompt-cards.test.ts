@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { BotSchema } from '../../shared/bot-types'
-import { ConnectorAsker } from '../../shared/connector-asker-contract'
-import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
+import { ConnectorAsker } from '#shared/connector-asker-contract'
+import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type {
   ConversationEvent,
@@ -473,7 +473,9 @@ it("gives the assistant a forwarded text as somebody else's words, and never as 
     { ...picture, album: [{ ...item, forward_origin }] }
   ]
   for (const [index, more] of forwards.entries()) {
+    const before = h.contexts.length
     await h.type(500001, 'Maya', words, 2_002 + index, more)
+    expect(h.contexts.length).toBeGreaterThan(before)
     const { text, own } = handedOver()
     expect(text).toContain(words)
     expect(own).not.toContain('/compact')

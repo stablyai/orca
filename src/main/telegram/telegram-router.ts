@@ -259,10 +259,10 @@ export class TelegramRouter {
       }
       return IGNORE
     }
-    const own = splitForwardedText(
-      msg,
-      stripMention(text, botRef.botUsername) || (hasMedia ? '' : text)
-    )
+    const own = splitForwardedText(msg, text)
+    if (own.forwarded.length === 0) {
+      own.text = stripMention(text, botRef.botUsername) || (hasMedia ? '' : text)
+    }
     const routed: TelegramRoutedMessage = {
       kind: 'message',
       bot,
