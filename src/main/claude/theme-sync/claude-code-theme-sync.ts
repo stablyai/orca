@@ -218,18 +218,19 @@ async function restoreConfigDir(
   terminalBase: string,
   publishedThemeFiles: Set<string>
 ): Promise<{ restored: boolean; replaced: string[] }> {
-  const dirState = removedProfile(recorded.owner, configDir)
-    ? 'gone'
-    : await stat(configDir).then(
-        () => 'present' as const,
-        (error: unknown) =>
-          isDefinitiveAbsence(error) ? ('gone' as const) : ('unreadable' as const)
-      )
   const settingsPath = join(configDir, 'settings.json')
   return await withClaudeThemeOwnership(configDir, async ({ entry, save }) => {
     if (!entry || entry.owner !== recorded.owner) {
       return { restored: true, replaced: [] }
     }
+    // Under the lock: the account can be removed while this pass waits for it.
+    const dirState = removedProfile(recorded.owner, configDir)
+      ? 'gone'
+      : await stat(configDir).then(
+          () => 'present' as const,
+          (error: unknown) =>
+            isDefinitiveAbsence(error) ? ('gone' as const) : ('unreadable' as const)
+        )
     const reverted = revertSettings(settingsPath, entry, dirState)
     if (!reverted.restored) {
       return { restored: false, replaced: [] }
