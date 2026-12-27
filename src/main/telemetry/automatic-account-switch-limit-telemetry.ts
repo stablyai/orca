@@ -64,7 +64,7 @@ type Limit = {
   outcome?: AutomaticAccountSwitchAttemptProps['outcome']
   movedHop?: number
 } & (
-  | { surface: 'chat'; switchingOn: () => boolean }
+  | { surface: 'chat'; switchingOn: (provider?: string) => boolean }
   | { surface: 'terminal'; automaticSwitchingEnabled: boolean }
 )
 const DEFAULT_MAX_DEDUPED_LIMIT_KEYS = 512
@@ -106,7 +106,7 @@ export class AutomaticSwitchLimitReachedDeduper {
   }
 
   private reportLimit(limit: Limit): boolean {
-    if (limit.surface === 'chat' && !limit.switchingOn()) {
+    if (limit.surface === 'chat' && !limit.switchingOn(limit.provider)) {
       return false
     }
     if (!limit.reported) {
@@ -250,7 +250,7 @@ export function noteChatUsageLimitReached(
     hostId: string
     getRecord(id: string): AgentSessionRecord | null
   },
-  switchingOn: () => boolean,
+  switchingOn: (provider?: string) => boolean,
   adapters?: ReadonlyMap<AgentSessionRecord['provider'], AutomaticSwitchAdapter>
 ): void {
   const record = store.getRecord(id)

@@ -1,7 +1,6 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionLeaseReleasedFrom } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
 import {
   automaticAccountSwitchAfter,
   formatHandledSwitchWalkEntry,
@@ -26,57 +25,11 @@ import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import { cutMarks, renewals } from './automatic-switch-adapter'
 import { hostSelectionId } from './host-account-mutation-queue'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
-import type {
-  AutomaticSwitchAdapter,
-  AutomaticSwitchOnwardCause,
-  AutomaticSwitchProvider
-} from './automatic-switch-adapter'
+import type * as adapters from './automatic-switch-adapter'
 
 export { formatHandledSwitchWalkEntry, readHandledSwitchRoot }
 
-export const SWITCH_BOUNDED_TIMEOUT = Symbol('switch-bounded-timeout')
-export const SWITCH_LOCAL_OP_TIMEOUT_MS = 15_000
-
-/** Awaits `promise` up to `deadlineAt`, throwing `onTimeout` on expiry and rethrowing rejections. */
-export async function boundedSwitchAwait<T>(
-  promise: Promise<T>,
-  deadlineAt: number,
-  now: () => number,
-  onTimeout: unknown = SWITCH_BOUNDED_TIMEOUT
-): Promise<T> {
-  const ms = deadlineAt - now()
-  if (ms <= 0) {
-    void promise.catch(() => {})
-    throw onTimeout
-  }
-  const r = await withTimeoutResult(
-    promise.then(
-      (v) => ({ ok: true as const, v }),
-      (e: unknown) => ({ ok: false as const, e })
-    ),
-    ms
-  )
-  if (!r.ok) {
-    throw onTimeout
-  }
-  if (!r.value.ok) {
-    throw r.value.e
-  }
-  return r.value.v
-}
-
-export function onTimedOutSelect<T extends { activeAccountId: string | null } | undefined>(
-  promise: Promise<T> | undefined,
-  expectedId: string,
-  onSettled: (committed: boolean, error?: unknown) => void | Promise<void>
-): void {
-  void promise
-    ?.then(
-      (v) => onSettled(v?.activeAccountId === expectedId),
-      (e: unknown) => onSettled(false, e)
-    )
-    .catch(() => {})
-}
+export * from './automatic-switch-deadline'
 
 const BUSINESS_PREFIX = `${ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthBusiness}:`
 
@@ -138,7 +91,7 @@ export function isSignedOutContinueBlockedOnHost(
   signedOutAt: number,
   failedAccountId: string | undefined,
   cutId: string,
-  cause: AutomaticSwitchOnwardCause = 'signed-out'
+  cause: adapters.AutomaticSwitchOnwardCause = 'signed-out'
 ): boolean {
   if (selectedId === undefined) {
     return true
@@ -153,7 +106,6 @@ export function isSignedOutContinueBlockedOnHost(
     )
     const manual =
       (provider === 'antigravity' && selectedId.startsWith('auth:')) ||
-      settings.automaticAccountSwitching !== true ||
       automaticAccountSwitchAfter(settings, provider) > signedOutAt
     if (cause === 'model-unavailable' && (manual || !root.visited.has(failedAccountId))) {
       return true
@@ -177,7 +129,7 @@ export function onwardAdapterMethods(
   provider: OrderedAccountProvider | 'antigravity',
   settings: () => AccountSwitchSettings,
   launchAccountId?: (record: AgentSessionRecord) => string | undefined
-): Partial<AutomaticSwitchAdapter> {
+): Partial<adapters.AutomaticSwitchAdapter> {
   const readSelected = (s: AccountSwitchSettings, record?: AgentSessionRecord) => {
     if (provider === 'antigravity') {
       const selectedId = record ? launchAccountId?.(record) : undefined
@@ -246,8 +198,8 @@ export function modelFallbackBlocked(
   }
   const at = now()
   return (
-    !auto?.isEnabled() ||
-    !auto.isAutomaticAccountSwitchingOn?.() ||
+    !auto?.isEnabled('antigravity') ||
+    !auto.isAutomaticAccountSwitchingOn?.('antigravity') ||
     cut.turnEndedAt === undefined ||
     codec.effectiveCutCooldownResetAt({ ...cut, turnEndedAt: cut.turnEndedAt }, at) <= at
   )
@@ -323,7 +275,10 @@ export function isSignedOutContinueAllowed(
   host: {
     store: { getRecord: (id: string) => AgentSessionRecord | null }
     usageLimitAutoContinue?: {
-      automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
+      automaticSwitchAdapters?: ReadonlyMap<
+        adapters.AutomaticSwitchProvider,
+        adapters.AutomaticSwitchAdapter
+      >
       launchAccountId?: (record: AgentSessionRecord) => string | undefined
     }
   },

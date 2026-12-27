@@ -1,3 +1,8 @@
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
+import {
+  switchProviderForAgent,
+  isAutomaticSwitchingOn
+} from '#shared/settings/automatic-account-switching'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
@@ -6,28 +11,67 @@ import {
   openUsageLimitChats
 } from './structured-agent-session-usage-limit-disposition'
 
-export function subscribeUsageLimitSettings(args: {
-  subscribe: ((listener: () => void) => () => void) | undefined
-  enabled: () => boolean
-  switchingOn: () => boolean
-  onEnabledChanged: () => void
-  onDisabled: () => void
-  onPublish: () => void
-}): (() => void) | undefined {
-  let prev = `${args.enabled()}:${args.switchingOn()}`
-  return args.subscribe?.(() => {
-    const enabled = args.enabled()
-    const switching = args.switchingOn()
-    const next = `${enabled}:${switching}`
-    if (next !== prev) {
-      if (prev.startsWith('true:') !== enabled) {
-        args.onEnabledChanged()
+export function subscribeUsageLimitSettings(
+  deps: UsageLimitSweepDeps,
+  schedule: UsageLimitSweepSchedule,
+  told: ReadonlySet<(id?: string) => void>,
+  publish: () => Promise<void>,
+  warn: (message: string, error: unknown) => void
+): (() => void) | undefined {
+  const auto = deps.host.usageLimitAutoContinue
+  if (!auto) {
+    return
+  }
+  const read =
+    auto.limitSettings ??
+    (() => ({
+      automaticAccountSwitching: auto.isAutomaticAccountSwitchingOn?.(),
+      nativeChatAutoContinueAfterUsageLimit: auto.isEnabled(),
+      automaticAccountSwitchingByProvider: undefined
+    }))
+  let previous = read()
+  return auto.subscribe(() => {
+    const before = previous
+    const next = read()
+    previous = next
+    const switching = isAutomaticSwitchingOn(next)
+    const enabled = switching || next.nativeChatAutoContinueAfterUsageLimit === true
+    const wasEnabled =
+      isAutomaticSwitchingOn(before) || before.nativeChatAutoContinueAfterUsageLimit === true
+    if (enabled !== wasEnabled || switching !== isAutomaticSwitchingOn(before)) {
+      if (enabled !== wasEnabled) {
+        told.forEach((listener) => listener())
       }
-      prev = next
       if (!enabled || !switching) {
-        args.onDisabled()
+        void schedule.tick()
       }
-      args.onPublish()
+      void publish().catch((error: unknown) =>
+        warn('publishing usage-limit schedules failed', error)
+      )
+      return
+    }
+    if (
+      !switching ||
+      (before.automaticAccountSwitchingByProvider === next.automaticAccountSwitchingByProvider &&
+        before.nativeChatAutoContinueAfterUsageLimit === next.nativeChatAutoContinueAfterUsageLimit)
+    ) {
+      return
+    }
+    const changed = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.filter(
+      (p) =>
+        isAutomaticSwitchingOn(before, p) !== isAutomaticSwitchingOn(next, p) ||
+        (!isAutomaticSwitchingOn(next, p) &&
+          before.nativeChatAutoContinueAfterUsageLimit !==
+            next.nativeChatAutoContinueAfterUsageLimit)
+    )
+    if (changed.length) {
+      for (const id of openUsageLimitChats(deps.host.store)) {
+        const provider = switchProviderForAgent(deps.host.store.getRecord(id)?.provider)
+        if (provider && changed.includes(provider)) {
+          told.forEach((listener) => listener(id))
+          schedule.wakeForHold(id)
+        }
+      }
     }
   })
 }

@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -217,7 +218,7 @@ export function earliestOtherCoolingDownAccountResetAt(
   freshness?: { staleAt: number },
   sourceId?: string | null
 ): number | undefined {
-  if (s.automaticAccountSwitching !== true || !isSwitchProvider(p)) {
+  if (!isAutomaticSwitchingOn(s, p) || !isSwitchProvider(p)) {
     return undefined
   }
   const paused = readPausedAccountIds(s, p)
@@ -275,10 +276,12 @@ export function usageLimitAutoContinueSwitchDeps(
   type CE = { s: unknown; rl: unknown; rev: number; until: number; val?: number }
   const cache = new Map<string, CE>()
   return {
-    isEnabled: () => continuesAfterUsageLimit(settings()),
+    limitSettings: settings,
+    isEnabled: (provider?: string) => continuesAfterUsageLimit(settings(), provider),
     manualSwitchAt: (provider: string) =>
       isSwitchProvider(provider) ? (settings().automaticAccountSwitchFloors?.[provider] ?? 0) : 0,
-    isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
+    isAutomaticAccountSwitchingOn: (provider?: string) =>
+      isAutomaticSwitchingOn(settings(), provider),
     ...createAccountRecoveryDeps(settings, rateLimits, updateSettings, recovery),
     allowSwitchForCut: (provider: string | undefined, turnEndedAt?: number) => {
       const floors = provider
@@ -297,10 +300,7 @@ export function usageLimitAutoContinueSwitchDeps(
       at?: number
     ) => {
       const [s, p] = [settings(), rec.provider]
-      if (s.automaticAccountSwitching !== true || !isSwitchProvider(p)) {
-        return undefined
-      }
-      if (at !== undefined && at <= automaticAccountSwitchAfter(s, p)) {
+      if (!isSwitchProvider(p) || (at ?? Infinity) <= automaticAccountSwitchAfter(s, p)) {
         return undefined
       }
       const [rl, m, srcId] = [rateLimits(), rec.options?.model, rec.launchedAccount?.accountId]

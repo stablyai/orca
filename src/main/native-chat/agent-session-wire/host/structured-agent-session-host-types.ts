@@ -1,3 +1,4 @@
+import type { UsageLimitPreferences } from '#shared/settings/automatic-account-switching'
 import type { ReplayProgress } from '../startup/structured-agent-session-replay-progress'
 import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
@@ -232,9 +233,10 @@ export type StructuredAgentSessionHostDeps = {
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: { enabled: () => boolean }
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
-    isEnabled: () => boolean
+    isEnabled: (provider?: string) => boolean
     isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
+    limitSettings?: () => UsageLimitPreferences
     isWorkspaceAsleep: (id: string, host?: ExecutionHostId, awake?: boolean) => boolean
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
@@ -262,7 +264,7 @@ export type StructuredAgentSessionHostDeps = {
     /** Earliest reset among other cooling-down accounts when switching is on. */
     earliestSwitchResetAt?: (r: AgentSessionRecord, now: number, at?: number) => number | undefined
     /** Whether automatic account switching is currently enabled on this host. */
-    isAutomaticAccountSwitchingOn?: () => boolean
+    isAutomaticAccountSwitchingOn?: (provider?: string) => boolean
     /** Lowers a provider's switch floor if needed so the user's explicit switch pick covers this cut. */
     allowSwitchForCut?: (provider: string | undefined, turnEndedAt?: number) => void
     /** True when a chat belongs to a scheduled automation run already replaced by a newer run. */

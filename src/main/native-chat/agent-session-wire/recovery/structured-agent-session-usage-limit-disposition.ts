@@ -112,7 +112,7 @@ export function usageLimitCutContinuable(
   const record = host.store.getRecord(id)
   return (
     cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
-    (selected || host.usageLimitAutoContinue?.isEnabled() === true) &&
+    (selected || host.usageLimitAutoContinue?.isEnabled(record?.provider) === true) &&
     host.ephemeralSession?.(id) !== true &&
     record !== null &&
     !cutPredatesProviderSwitch(record, cut) &&
@@ -227,8 +227,7 @@ export function readUsageLimitCutDispositionForController(
   deps: UsageLimitContinueDeps,
   cold: UsageLimitColdCuts,
   holds: UsageLimitAccountHolds,
-  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
-  isEnabled: () => boolean
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
 ): Promise<UsageLimitCutDisposition> {
   return cold.read(id, true, 'fresh').then((raw) => {
     const record = deps.host.store.getRecord(id)
@@ -240,7 +239,7 @@ export function readUsageLimitCutDispositionForController(
       turnItemId,
       continuable:
         cut !== null &&
-        isEnabled() &&
+        deps.host.usageLimitAutoContinue?.isEnabled(record?.provider) === true &&
         deps.host.ephemeralSession?.(id) !== true &&
         holds.schedulable(id, cut, deps.now()) &&
         record?.location.executionHostId === deps.host.store.hostId &&
