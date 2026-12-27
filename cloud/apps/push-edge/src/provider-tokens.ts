@@ -14,12 +14,17 @@ const FCM_MARGIN_MS = 20 * 60_000
 const RETRY_MS = 10_000
 const FORCED_REFRESH_GAP_MS = 60_000
 
-const apnsFresh = ({ apns }: EdgeProviderTokens, now: number): boolean =>
-  apns === null || now - apns.issuedAt < APNS_REFRESH_MS
-const isUsable = ({ apns, fcm }: EdgeProviderTokens, now: number): boolean =>
-  fcm.expiresAt - 60_000 > now && (apns === null || now - apns.issuedAt < 55 * 60_000)
+type Provider = keyof EdgeProviderTokens
+
+const apnsAge = (tokens: EdgeProviderTokens, now: number): number =>
+  tokens.apns ? now - tokens.apns.issuedAt : 0
+const fcmLeft = (tokens: EdgeProviderTokens, now: number): number =>
+  tokens.fcm ? tokens.fcm.expiresAt - now : 0
 const isFresh = (tokens: EdgeProviderTokens, now: number): boolean =>
-  tokens.fcm.expiresAt - FCM_MARGIN_MS > now && apnsFresh(tokens, now)
+  apnsAge(tokens, now) < APNS_REFRESH_MS && fcmLeft(tokens, now) > FCM_MARGIN_MS
+// Judged for one provider, so a failure at the other never holds its alerts back.
+const isUsable = (tokens: EdgeProviderTokens, provider: Provider, now: number): boolean =>
+  provider === 'fcm' ? fcmLeft(tokens, now) > 60_000 : apnsAge(tokens, now) < 55 * 60_000
 
 // One object holds the short-lived Apple and Google tokens for every shard, because Apple expects
 // one token at a time. The signing keys never leave the gateway.
@@ -37,15 +42,15 @@ export class ProviderTokens extends DurableObject<Env> {
   }
 
   // `rejected`: a token a provider has just refused, which asks for a new one.
-  async get(rejected?: string): Promise<EdgeProviderTokens> {
+  async get(provider: Provider, rejected?: string): Promise<EdgeProviderTokens> {
     const now = Date.now()
     const refused =
       rejected !== undefined &&
-      (rejected === this.tokens?.fcm.token || rejected === this.tokens?.apns?.token) &&
+      rejected === this.tokens?.[provider]?.token &&
       now - this.fetchedAt > FORCED_REFRESH_GAP_MS
-    const usable = !refused && this.tokens !== null && isUsable(this.tokens, now)
+    const usable = !refused && this.tokens !== null && isUsable(this.tokens, provider, now)
     if ((refused || !this.tokens || !isFresh(this.tokens, now)) && now - this.failedAt > RETRY_MS) {
-      this.pending ??= this.refresh(rejected).finally(() => {
+      this.pending ??= this.refresh(refused ? provider : undefined).finally(() => {
         this.pending = null
       })
       // Alerts do not wait for a new token while the old one still works.
@@ -61,20 +66,23 @@ export class ProviderTokens extends DurableObject<Env> {
     return this.tokens
   }
 
-  private async refresh(rejected?: string): Promise<void> {
+  private async refresh(rejected?: Provider): Promise<void> {
     try {
-      const provider = rejected === this.tokens?.fcm.token ? 'fcm' : 'apns'
-      const request: EdgeProviderTokensRequest = rejected ? { rejected: provider } : {}
+      const request: EdgeProviderTokensRequest = rejected ? { rejected } : {}
       const { apns, fcm } = EdgeProviderTokensSchema.parse(
         await askGateway(this.env, 'provider-tokens', request, 8000)
       )
       const current = this.tokens
       // Google's token can need replacing sooner; Apple's must not change with it.
       const keepsApns =
-        current?.apns && current.apns.token !== rejected && apnsFresh(current, Date.now())
-      this.tokens = { apns: keepsApns ? current.apns : apns, fcm }
+        current?.apns && rejected !== 'apns' && apnsAge(current, Date.now()) < APNS_REFRESH_MS
+      const keptFcm = rejected === 'fcm' ? null : (current?.fcm ?? null)
+      this.tokens = { apns: keepsApns ? current.apns : apns, fcm: fcm ?? keptFcm }
       this.fetchedAt = Date.now()
       await this.ctx.storage.put('tokens', this.tokens)
+      if (!fcm) {
+        throw new Error('fcm_token_unavailable')
+      }
     } catch (error) {
       this.failedAt = Date.now()
       console.error(
