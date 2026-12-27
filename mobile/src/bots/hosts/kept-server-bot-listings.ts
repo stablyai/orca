@@ -11,6 +11,7 @@ import type {
 } from '../../../../src/shared/worktree/lineage-types'
 import {
   decodeDeviceStoreValue,
+  DEVICE_STORE_MAX_VALUE_LENGTH,
   encodeDeviceStoreValue
 } from '../../device-store/device-store-value-codec'
 import { keptServerBotStore as deviceStore } from './kept-server-bot-store'
@@ -83,6 +84,14 @@ export function keptBotsRevoked(pairedHostId: string): boolean {
 export function keptRecordOf(value: string | null | undefined): string | null {
   const record = value == null ? undefined : decodeDeviceStoreValue(value)
   return typeof record === 'string' ? record : null
+}
+
+/** Null for a record over the store's cap: it removes the older row and counts as written, so it isn't
+ *  encoded again on every read. */
+function encodeKept(record: string | null): string | null {
+  // Uncompressed: deflating a long bot list would stall the JS thread.
+  const value = record === null ? null : encodeDeviceStoreValue(record, 0)
+  return value !== null && value.length > DEVICE_STORE_MAX_VALUE_LENGTH ? null : value
 }
 
 /** Whether this world may still use a paired host's kept bots begun at `generation`. */
@@ -210,10 +219,7 @@ export function keepRecord(
             ? { written: true }
             : // Unpaired or revoked while the store opened: the write would outlive the wipe.
               keptBotsUsable(pairedHostId, generation)
-              ? // Uncompressed: deflating a long bot list would stall the JS thread.
-                store.write(pairedHostId, 'cache', [
-                  { key, value: next === null ? null : encodeDeviceStoreValue(next, 0) }
-                ])
+              ? store.write(pairedHostId, 'cache', [{ key, value: encodeKept(next) }])
               : { written: false }
         )
         .then((result) => {
