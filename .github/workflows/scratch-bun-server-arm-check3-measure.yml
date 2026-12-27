@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 125
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 6
       matrix:
         tens: [0, 1]
         ones: [1, 2, 3, 4, 5, 6]
@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-node@v6
         with: { node-version: 24 }
       - uses: actions/download-artifact@v8
-        with: { name: lab, path: ~/dl, run-id: PREPARE_RUN, github-token: '${{ github.token }}' }
+        with: { name: lab, path: ~/dl, run-id: 52096382664, github-token: '${{ github.token }}' }
       - name: Check that these are the frozen files and programs
         run: |
           set -euo pipefail
