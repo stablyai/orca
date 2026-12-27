@@ -170,7 +170,7 @@ export function AntigravitySavedAccountCard({
       editing={isEditing}
       renaming={renaming}
       notes={[lastRead]}
-      facts={namedEmail ? [namedEmail] : undefined}
+      email={namedEmail}
       detail={
         cardError || (expired && signInAlert) ? (
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">

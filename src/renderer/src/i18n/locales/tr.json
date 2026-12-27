@@ -4917,7 +4917,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor."
+        "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor.",
+        "managementUnsupported": "Bağlı çalışma zamanı, çalışma alanı bağlantı noktası yönetimini henüz desteklemiyor."
       }
     },
     "hooks": {
@@ -8678,6 +8679,7 @@
           "placementsChecked_other": "{{count}} kurulum konumu kontrol edildi."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "{{distro}} ana makinesi",
           "8e6a972229": "Bu makinede bilinen bir çalışma alanı yok.",
           "7a366323e7": "Klasör",
           "d628c416a2": "Git worktree",
@@ -9008,6 +9010,7 @@
           "incomplete": "Yükleme tamamlanmadı."
         },
         "managedRemoval": {
+          "hostOwns": "Bu beceriyi artık {{distro}} ana makinesi yönetiyor. Oradan kaldırın.",
           "removed": "{{removed}} kaldırıldı.",
           "removedPreserved_other": "{{removed}} kaldırıldı · değiştirilmiş {{count}} beceri korundu.",
           "removedPreserved_one": "{{removed}} kaldırıldı · değiştirilmiş {{count}} beceri korundu."
@@ -28222,7 +28225,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Orca, Windows'ta paylaşılan geçmişle Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya seçili hesapla yeni bir Codex bölmesi açın.",
+      "sharedWindowsHistory": "Orca, seçili hesapla Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya yeni bir Codex bölmesi açın.",
       "title": "Codex hesabı değiştirildi",
       "keepOld": "Koru",
       "cancel": "İptal",
@@ -31201,7 +31204,9 @@
       "listDevicesFailed": "Emülatör cihazları listelenemedi.",
       "noDevices": "Emülatör cihazı bulunamadı. Xcode'da bir iOS Simulator veya Android Studio'da bir Android Virtual Device ekleyin.",
       "startFailed": "Emülatör başlatılamadı. Xcode (iOS) veya Android Studio (Android) kurulumunun tamamlandığından emin olun, ardından başka bir cihaz deneyin.",
-      "shutdownFailed": "Emülatör kapatılamadı. Yeniden deneyin veya emülatör yöneticinizden durdurun."
+      "shutdownFailed": "Emülatör kapatılamadı. Yeniden deneyin veya emülatör yöneticinizden durdurun.",
+      "retry": "Yeniden dene",
+      "loading": "Yükleniyor…"
     },
     "settings": {
       "availabilityCheckFailed": "Emülatörün kullanılabilirliği kontrol edilemedi."
@@ -31219,9 +31224,7 @@
       "missing": "Kayıtlı cihaz artık bu bilgisayarda değil. Başka bir cihaz seçin.",
       "unavailable": "Kayıtlı cihazın çalışma zamanı kullanılamıyor. Başka bir cihaz seçin veya çalışma zamanını yükleyin.",
       "askPrompt": "Açılacak bir cihaz seçin.",
-      "firstUse": "İlk cihazınızı seçin. Orca bu bilgisayarda başarılı seçimleri hatırlar.",
-      "missingOnServer": "Kayıtlı cihaz artık {{host}} üzerinde değil. Başka bir cihaz seçin.",
-      "firstUseOnServer": "İlk cihazınızı seçin. Orca {{host}} üzerinde seçip başarıyla bağlandığınız cihazları hatırlar."
+      "missingOnServer": "Kayıtlı cihaz artık {{host}} üzerinde değil. Başka bir cihaz seçin."
     },
     "menu": {
       "chooseDevice": "Emülatör cihazı seç…"
@@ -35534,6 +35537,10 @@
       "activity": "Etkinliği görüntüle",
       "loadFailed": "Bekleyen kararlar yüklenemedi."
     },
+    "offlineSkills": {
+      "inWsl": "Çevrimdışı WSL projelerinden beceriler yüklenmedi: {{projects}}. Bunları kullanmak için beceri klasörlerini {{bot}} botunun ayarlarındaki kendi becerilerine kopyalayın.",
+      "onDrive": "Windows sürücüsündeki çevrimdışı projelerden beceriler yüklenmedi: {{projects}}. Her projenin nasıl açılacağını kenar çubuğunda görün, ardından yeni bir sohbet başlatın."
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "Yalnızca bu sohbet",
       "defaultStays": "{{name}} için varsayılan ajan {{agent}} olarak kalır. Değiştirmek için Ana sohbette geçiş yapın."
@@ -36658,6 +36665,9 @@
     "orcaAccountCertificateFailed": "Orca oturum açma sunucusunun sertifikasını doğrulayamadı ({{code}}). Ağ veya proxy ayarlarınızı kontrol edin.",
     "orcaAccountOrgPolicyInvalid": "Bu cihazda geçersiz bir kuruluş ilkesi var ({{error}}). BT yöneticinizle iletişime geçin.",
     "orcaAccountOrgNotApproved": "Bu cihaz kuruluşunuz tarafından yönetiliyor. Onaylı bir kuruluşa ait bir hesapla oturum açın.",
+    "claudeLoginAlreadyUsed": "{{login}} olarak oturum açtınız, ancak bu hesabı başka bir Claude hesabı zaten kullanıyor. {{account}} olarak yeniden oturum açın.",
+    "claudeLoginMismatch": "{{login}} olarak oturum açtınız, {{account}} olarak değil. {{account}} olarak yeniden oturum açın veya oturum açtığınız hesabı yeni bir hesap olarak ekleyin.",
+    "claudeAccountAlreadyAdded": "Bu Claude hesabı zaten ekli.",
     "gitAmInProgress": "Commit yapmadan önce devam eden git am işlemini tamamlayın veya iptal edin.",
     "noMergeInProgress": "Devam eden bir birleştirme yok.",
     "rebaseStateChanged": "Denetim sırasında rebase durumu değişti.",
@@ -36686,7 +36696,17 @@
     "googleReadinessUnreachable": "Google'a ulaşılamadı.",
     "claudeUnrenderableContent": "Claude, Orca'nın henüz görüntüleyemediği bir içerik gönderdi",
     "commandNotStarted": "Komut henüz başlatılmadı.",
-    "piDialogTooLarge": "Pi çok büyük veya açık iletişim kutusu sınırını aşan bir iletişim kutusu istedi, bu nedenle Orca bunu iptal etti."
+    "piDialogTooLarge": "Pi çok büyük veya açık iletişim kutusu sınırını aşan bir iletişim kutusu istedi, bu nedenle Orca bunu iptal etti.",
+    "workspacePortInvalidTarget": "Geçersiz süreç veya bağlantı noktası.",
+    "workspacePortCannotStopSelf": "Orca kendi sürecini durduramaz.",
+    "workspacePortOwnershipTimeout": "Bağlantı noktası sahipliği doğrulaması zaman aşımına uğradı. Yeniden tarayıp tekrar deneyin.",
+    "workspacePortNotListening": "Bağlantı noktası artık dinlemiyor.",
+    "workspacePortLocalOwnedOnly": "Burada yalnızca çalışma alanına ait yerel süreçler durdurulabilir.",
+    "workspacePortOwnershipChanged": "Çalışma alanının sahipliği değişti. Süreci durdurmadan önce yeniden tarayın.",
+    "workspacePortStopFailed": "Süreç durdurulamadı.",
+    "workspacePortHostMismatch": "Bu bağlantı noktası, çalışma alanının çalıştığı ana makineden farklı bir ana makinede bulundu. Önce yeniden tarayın.",
+    "workspacePortSshStopUnsupported": "SSH ana makinesindeki süreçleri durdurma henüz desteklenmiyor.",
+    "workspacePortNotOnServer": "Bu çalışma alanı bu sunucuda çalışmıyor."
   },
   "ports": {
     "relayedForwards": {
@@ -36896,7 +36916,8 @@
       "pathTooLong": "Yeni yol Windows için çok uzun olur: {{path}}.",
       "targetNotOnDrive": "Bu projenin yeni çalışma alanları bir Windows sürücüsüne gitmez. Önce proje ayarlarında klasörü değiştirin.",
       "noFreeFolder": "Orca bunun için boş bir klasör adı bulamadı.",
-      "checkFailed": "Orca denetimi tamamlayamadı."
+      "checkFailed": "Orca denetimi tamamlayamadı.",
+      "checkFailedGit": "Orca denetimi tamamlayamadı. Git'in mesajı: {{detail}}"
     },
     "closeChatsFirst": "Önce bu sohbetleri kapatın: {{names}}.",
     "untitledChat": "Adsız sohbet",
