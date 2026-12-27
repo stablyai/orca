@@ -24932,7 +24932,7 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "후속 메시지를 대기열에 추가",
-        "effortButtonsTitle": "추론 강도 버튼 표시",
+        "effortButtonsTitle": "추론 수준 버튼 표시",
         "effortButtonsCopy": "슬라이더 대신 각 모델이 지원하는 단계를 이름이 표시된 버튼으로 보여 줍니다.",
         "scrollToLatestOnSendTitle": "보낼 때 최신 메시지로 스크롤",
         "scrollToLatestOnSendCopy": "위로 스크롤한 상태에서도 메시지를 보내면 답장을 따라갑니다.",

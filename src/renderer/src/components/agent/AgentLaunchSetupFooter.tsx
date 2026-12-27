@@ -59,7 +59,7 @@ export function AgentLaunchSetupSelectFooter({
 }): React.JSX.Element | null {
   if (density === 'switcher') {
     return (
-      <div className="flex h-[38px] shrink-0 flex-col justify-center border-t border-border px-2.5">
+      <div className="flex min-h-[38px] shrink-0 flex-col justify-center border-t border-border px-2.5">
         <AgentLaunchSetupOptionBar
           {...{ entry, currentModel, optionWriteInFlight, onEdit }}
           optionRows={installed ? optionRows : []}
