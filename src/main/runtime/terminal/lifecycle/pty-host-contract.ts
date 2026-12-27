@@ -122,7 +122,6 @@ export const PTY_HOST_API = [
   'getTerminalSize',
   'hasLocalAgentPty',
   'inspectTerminalProcessIncarnationLiveness',
-  'isLocalWslPty',
   'isPtyStopRequested',
   'markPtyLivenessLive',
   'markPtyLivenessUnverifiable',

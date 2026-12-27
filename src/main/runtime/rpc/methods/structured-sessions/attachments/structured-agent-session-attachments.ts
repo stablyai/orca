@@ -19,7 +19,7 @@ import {
   AttachmentUploadStartParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-attachment-params'
 import { remoteFileContentBudget } from '../../files/files-remote-content-budget'
-import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
+import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
 import type { AgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { getAgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { receiveAttachmentUploadStream } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-upload-stream-receiver'
@@ -79,7 +79,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
           throw new Error('Files can’t be attached to a terminal on another machine yet')
         }
         // The returned path is this host's; a WSL agent would need it translated to its own mount.
-        if (ctx.runtime.isLocalWslPty(ptyId)) {
+        if (ctx.runtime.parts.ptyHost.isLocalWslPty(ptyId)) {
           throw new Error('Files can’t be attached to a WSL terminal yet')
         }
         const { store, callerKey } = await requireStore(ctx)
