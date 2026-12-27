@@ -306,14 +306,9 @@ export function createEncryptedAntigravityAccountStore(
                 }
               : {})
           }
-        } catch (error) {
-          const detail =
-            stage !== 'JSON parsing' && error instanceof Error && error.message
-              ? `: ${error.message}`
-              : ''
+        } catch {
           throw new Error(
-            `Antigravity account snapshots could not be read (failed stage: ${stage}${detail}); the existing vault was preserved.`,
-            { cause: error }
+            `Antigravity account snapshots could not be read (failed stage: ${stage}); the existing vault was preserved.`
           )
         }
       })
