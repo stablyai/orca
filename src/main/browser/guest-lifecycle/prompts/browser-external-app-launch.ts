@@ -1,6 +1,6 @@
 import { app, shell } from 'electron'
 
-import { NEVER_EXTERNAL_APP_PROTOCOLS } from '../../../../shared/browser/prompts/browser-external-app'
+import { NEVER_EXTERNAL_APP_PROTOCOLS } from '#shared/browser/prompts/browser-external-app'
 import {
   BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN,
   browserExternalAppPermission

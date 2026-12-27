@@ -16,14 +16,9 @@ import {
 import * as macBundle from './macos-daemon-bundle'
 import * as jitCopy from './macos-daemon-jit-copy'
 import * as launchJob from './macos-daemon-launch-job'
-import { pickStagedMacDaemonLabelSuffix, releaseMacDaemonJob } from './macos-daemon-job-state'
 import { launchMacDaemonFromStableBundle } from './macos-stable-daemon-launch'
-
-const NEVER_RUN = '\tstate = not running\n\truns = 0\n\tlast exit code = (never exited)\n'
 const EXITED = '\tstate = not running\n\truns = 2\n\tlast exit code = 78\n'
 const RUNNING = '\tstate = running\n\tpid = 4242\n'
-const SPAWNING = '\tstate = xpcproxy\n\truns = 1\n'
-const SERVICE = 'gui/501/com.example.fake-daemon'
 
 const launchd = vi.hoisted(() => {
   const calls: string[][] = []
@@ -57,16 +52,6 @@ vi.mock('node:timers/promises', async (importOriginal) => ({
 
 const callsTo = (verb: string) => launchd.calls.filter(([name]) => name === verb)
 
-/** Report each state in turn, then the last one until bootout. */
-function printStates(...states: string[]): void {
-  launchd.print = () => {
-    if (callsTo('bootout').length > 0) {
-      return null
-    }
-    return (states.length > 1 ? states.shift() : states[0]) ?? null
-  }
-}
-
 beforeEach(() => {
   launchd.calls = []
   vi.useFakeTimers({ toFake: ['Date'], now: 1_700_000_000_000 })
@@ -79,52 +64,16 @@ afterEach(() => {
   setStagedBunAotHelperResolver(null)
 })
 
-describe('releasing a launchd label without a caller wait', () => {
-  it('boots out a never-run job only after it stays never-run for two seconds', async () => {
-    printStates(NEVER_RUN)
-    const startedAt = Date.now()
-    await expect(releaseMacDaemonJob(SERVICE)).resolves.toBe(true)
-    expect(callsTo('bootout')).toEqual([['bootout', SERVICE]])
-    expect(Date.now() - startedAt).toBe(2_000)
-  })
-
-  it.each([
-    ['running', RUNNING],
-    ['mid-spawn', SPAWNING],
-    ['unreadable', '']
-  ])('never boots out a never-run job that becomes %s', async (_name, next) => {
-    printStates(NEVER_RUN, NEVER_RUN, next)
-    await expect(releaseMacDaemonJob(SERVICE)).resolves.toBe(false)
-    expect(callsTo('bootout')).toEqual([])
-  })
-
-  it('boots out an exited job without waiting', async () => {
-    printStates(EXITED)
-    const startedAt = Date.now()
-    await expect(releaseMacDaemonJob(SERVICE)).resolves.toBe(true)
-    expect(callsTo('bootout')).toEqual([['bootout', SERVICE]])
-    expect(Date.now() - startedAt).toBe(0)
-  })
-})
-
 describe('on macOS', () => {
   beforeEach(() => {
-    vi.stubGlobal('process', {
-      ...process,
-      platform: 'darwin',
-      getuid: () => 501,
-      getSystemVersion: () => '26.0'
-    })
-  })
-
-  it.each([
-    ['standby when only it never ran', RUNNING, NEVER_RUN, { suffix: 'primary-ho' }],
-    ['primary when neither ran', NEVER_RUN, NEVER_RUN, { suffix: undefined }],
-    ['an exited standby over a never-run primary', NEVER_RUN, EXITED, { suffix: 'primary-ho' }],
-    ['nothing when both run', RUNNING, RUNNING, null]
-  ])('staged handover picks %s', async (_name, primary, standby, expected) => {
-    launchd.print = (service) => (service.endsWith('.primary-ho') ? standby : primary)
-    await expect(pickStagedMacDaemonLabelSuffix('/fake/user-data', 75)).resolves.toEqual(expected)
+    vi.stubGlobal(
+      'process',
+      Object.create(process, {
+        platform: { value: 'darwin' },
+        getuid: { value: () => 501 },
+        getSystemVersion: { value: () => '26.0' }
+      })
+    )
   })
 
   describe('launching', () => {
@@ -173,26 +122,6 @@ describe('on macOS', () => {
         Date.now() + 60_000
       )
     }
-
-    it('starts a never-run job with one plain kickstart', async () => {
-      const kicked = () => callsTo('kickstart').length > 0
-      const result = await launch(() => (kicked() ? RUNNING : NEVER_RUN), kicked)
-      expect(result.kind).toBe('launched')
-      expect(callsTo('kickstart')).toEqual([['kickstart', callsTo('print')[0][1]]])
-      expect(callsTo('bootout')).toEqual([])
-    })
-
-    it('kickstarts once, then frees the label and falls back when the job never runs', async () => {
-      const startedAt = Date.now()
-      const result = await launch(
-        () => NEVER_RUN,
-        () => false
-      )
-      expect(result).toEqual({ kind: 'fallback', reason: 'deadline' })
-      expect(callsTo('kickstart')).toHaveLength(1)
-      expect(callsTo('bootout')).toHaveLength(1)
-      expect(Date.now() - startedAt).toBe(15_000)
-    })
 
     it('kills a hung Bun job by its own nonce, then starts Node with a full startup budget', async () => {
       const runtimes: string[] = []

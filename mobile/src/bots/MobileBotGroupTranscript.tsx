@@ -16,7 +16,7 @@ import { MobileNativeChatFloatingControls } from '../session/native-chat/lower-r
 import { MobileNativeChatEmptyStateView } from '../session/native-chat/transcript/viewport/MobileNativeChatEmptyStateView'
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import type { BotGroupTranscript } from '../../../src/shared/bots/bot-group-transcript'
+import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'

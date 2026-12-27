@@ -1,0 +1,57 @@
+import { shallow } from '@/store/shallow'
+import { useAppStore } from '@/store'
+import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
+import {
+  resolveNativeChatAgentStagingTarget,
+  resolveNativeChatAttachmentOwnerForWorktree
+} from '@/store/native-chat/attachments/native-chat-attachment-owner'
+import { rewriteUploadedStagedInput } from '@/store/native-chat/drafts/native-chat-staged-upload-failure'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
+import {
+  nativeChatAttachmentOwnerChangedNotice,
+  nativeChatLocalAttachmentUnsupportedNotice,
+  nativeChatAttachFailedNotice
+} from '../native-chat/attachments/intake/native-chat-attachment-notices'
+import { basename } from '@/lib/path'
+
+type Input = { text: string; attachments: readonly NativeChatComposerImageAttachment[] }
+
+// A launch has no session yet. Its source workspace can already receive terminal drops.
+export async function uploadLaunchPromptFiles(
+  input: Input,
+  paths: string[],
+  worktreeId: string | undefined,
+  environmentId: string | null,
+  current: () => boolean
+): Promise<Input> {
+  const resolve = () => {
+    const owner =
+      worktreeId && resolveNativeChatAttachmentOwnerForWorktree(useAppStore.getState(), worktreeId)
+    return owner && owner.kind === 'remote' && owner.staging?.environmentId === environmentId
+      ? resolveNativeChatAgentStagingTarget(owner.staging)
+      : null
+  }
+  const target = resolve()
+  if (!target) {
+    throw new Error(nativeChatLocalAttachmentUnsupportedNotice())
+  }
+  const assertCurrent = () => {
+    if (!current() || !shallow(resolve(), target)) {
+      throw new Error(nativeChatAttachmentOwnerChangedNotice())
+    }
+  }
+  assertCurrent()
+  const result = await stageClientFilesForAgent(target, paths, assertCurrent)
+  assertCurrent()
+  const uploaded = new Map(result.staged.map(({ sourcePath, hostPath }) => [sourcePath, hostPath]))
+  const missing = paths.filter((path) => !uploaded.has(path))
+  if (missing.length) {
+    throw new Error(
+      nativeChatAttachFailedNotice(
+        missing.map((path) => basename(path)),
+        result.failed[0]?.reason
+      )
+    )
+  }
+  return rewriteUploadedStagedInput(input, uploaded)
+}

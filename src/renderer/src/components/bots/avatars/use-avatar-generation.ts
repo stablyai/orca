@@ -25,8 +25,6 @@ import {
   type GeneratedAvatar
 } from './avatar-generation-requests'
 
-export type { GeneratedAvatar } from './avatar-generation-requests'
-
 const NO_AGENTS: readonly AvatarImageAgentStatus[] = []
 
 export type AvatarGenerationRun =

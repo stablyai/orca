@@ -55,14 +55,16 @@ function withFileTabs(
   hunks: NativeChatEditPatchHunk[],
   result: Record<string, unknown> | null
 ): NativeChatEditPatchHunk[] {
+  if (!hunks.some((hunk) => hunk.lines.some(mayHaveLostTabs))) {
+    return hunks
+  }
   const before = typeof result?.originalFile === 'string' ? result.originalFile : ''
   const given = [before, result?.content, result?.newString]
   if (!given.some((text) => typeof text === 'string' && text.includes('\t'))) {
     return hunks
   }
-  const after = editedFile(before, result)
-  const oldFile = before.split(/\r?\n/)
-  const newFile = after.split(/\r?\n/)
+  const oldFile = rowFinder(before)
+  const newFile = editedRowFinder(before, result, hunks, oldFile.startOf(hunks[0].oldStart))
   return hunks.map((hunk) => {
     let oldNo = hunk.oldStart
     let newNo = hunk.newStart
@@ -71,14 +73,86 @@ function withFileTabs(
       if (sign === '\\') {
         return line
       }
-      const row = sign === '-' ? oldFile[oldNo - 1] : newFile[newNo - 1]
+      const [file, rowNo] = sign === '-' ? [oldFile, oldNo] : [newFile, newNo]
       oldNo += Number(sign !== '+')
       newNo += Number(sign !== '-')
-      const spaced = row?.replace(/^\t+/, (tabs) => '  '.repeat(tabs.length))
-      return row !== undefined && line === `${sign}${spaced}` ? `${sign}${row}` : line
+      return mayHaveLostTabs(line) ? withRowTabs(line, file.text, file.startOf(rowNo)) : line
     })
     return { ...hunk, lines }
   })
+}
+
+function mayHaveLostTabs(line: string): boolean {
+  return line.startsWith('  ', 1)
+}
+
+/** Finds where rows start by walking on from the last one asked for, so a large file is never split
+ *  to repair a few of its rows. `text` may open at a later row than the file's first. */
+function rowFinder(text: string, firstRowNo = 1) {
+  let rowNo = firstRowNo
+  let start = 0
+  return {
+    text,
+    startOf(wanted: number): number | null {
+      if (wanted < rowNo) {
+        rowNo = firstRowNo
+        start = 0
+      }
+      while (rowNo < wanted) {
+        const end = text.indexOf('\n', start)
+        if (end === -1) {
+          return null
+        }
+        rowNo += 1
+        start = end + 1
+      }
+      return rowNo === wanted ? start : null
+    }
+  }
+}
+
+/** Rows of the file after the edit, applying it only to the part the hunks cover when it can. */
+function editedRowFinder(
+  before: string,
+  result: Record<string, unknown> | null,
+  hunks: NativeChatEditPatchHunk[],
+  hunksStart: number | null
+) {
+  const oldString = typeof result?.content === 'string' ? null : result?.oldString
+  const firstEdit = typeof oldString === 'string' ? before.indexOf(oldString) : -1
+  if (typeof oldString !== 'string' || firstEdit === -1 || hunksStart === null) {
+    return rowFinder(editedFile(before, result))
+  }
+  // Nothing before the first edit moved, so the old row numbers still hold where this part opens.
+  const from = Math.min(firstEdit, hunksStart)
+  const firstRowNo = hunks[0].oldStart - before.slice(from, hunksStart).split('\n').length + 1
+  const last = hunks.at(-1) ?? hunks[0]
+  const hunksEnd = rowFinder(before.slice(from), firstRowNo).startOf(
+    last.oldStart + last.lines.length
+  )
+  // An edit that starts inside the hunks may end after them.
+  const to = hunksEnd === null ? before.length : from + hunksEnd + oldString.length
+  return rowFinder(editedFile(before.slice(from, to), result), firstRowNo)
+}
+
+/** The patch line with the leading tabs of the file row at `start`, if it is that row. */
+function withRowTabs(line: string, file: string, start: number | null): string {
+  if (start === null) {
+    return line
+  }
+  let textStart = start
+  while (file[textStart] === '\t') {
+    textStart += 1
+  }
+  const tabs = textStart - start
+  const rest = line.slice(1 + tabs * 2)
+  const end = textStart + rest.length
+  const isRow =
+    tabs > 0 &&
+    line.startsWith('  '.repeat(tabs), 1) &&
+    file.startsWith(rest, textStart) &&
+    (end === file.length || file[end] === '\n' || file.startsWith('\r\n', end))
+  return isRow ? `${line[0]}${file.slice(start, end)}` : line
 }
 
 function editedFile(before: string, result: Record<string, unknown> | null): string {

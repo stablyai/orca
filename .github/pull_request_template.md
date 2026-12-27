@@ -33,7 +33,7 @@ Fixes #
 <!-- How did you verify this? Steps a reviewer can follow. Which platforms did you actually test (macOS / Linux / Windows / SSH)? -->
 
 - [ ] I manually tested these changes locally
-- [ ] Automated tests added/updated, or explained why not below
+- [ ] No new test files, or each one names the costly regression it catches
 - [ ] Every added test fails without this change and avoids the [test anti-patterns](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/test-antipatterns.md)
 
 ## Performance

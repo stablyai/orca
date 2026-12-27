@@ -4,7 +4,9 @@ import { MOBILE_WEB_PAGE_ROUTES } from '../../build/mobile-web-app/mobile-web-pa
 const DEFAULT_WORKTREE_ID = 'repo-1::/tmp/orca-mobile-repro/orca/worktrees/manta-1'
 const FORKED_WORKTREE_ID = 'repo-1::/tmp/orca-mobile-repro/orca/worktrees/forks'
 
+const SECOND_WORKTREE_ID = 'repo-1::/tmp/orca-mobile-repro/orca/worktrees/narwhal-2'
 const encodedDefaultWorktree = encodeURIComponent(DEFAULT_WORKTREE_ID)
+const encodedSecondWorktree = encodeURIComponent(SECOND_WORKTREE_ID)
 const encodedForkedWorktree = encodeURIComponent(FORKED_WORKTREE_ID)
 
 /** Routes without a dev mock handler in mobile/scripts/mock-server-* yet. */
@@ -121,6 +123,107 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
 
       await cycleReconnect(ctx, () => once(calls, 'nativeChat.subscribe'))
       await page.getByText('why is my deploy failing?').waitFor()
+    }
+  },
+  {
+    // A document replacing a lost one rebuilds the stack its shell held.
+    id: 'session-stack-restore',
+    routes: ['/h/[hostId]/session/[worktreeId]', '/h/[hostId]/tasks'],
+    initialRoute: {
+      pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
+      // The shell also names the last place as `open`; the rebuilt stack must not open it a second time.
+      params: {
+        name: 'manta-1',
+        open: `/h/mock-host/session/${encodedSecondWorktree}?name=narwhal-2`
+      },
+      trail: [
+        `/h/mock-host/session/${encodedDefaultWorktree}?name=manta-1`,
+        '/h/mock-host/tasks',
+        `/h/mock-host/session/${encodedSecondWorktree}?name=narwhal-2`
+      ]
+    },
+    async run(ctx) {
+      const { page } = ctx
+      const shown = (name) => page.getByText(name, { exact: true }).locator('visible=true').first()
+      await shown('narwhal-2').waitFor()
+      await page
+        .getByRole('button', { name: 'Back to worktrees' })
+        .locator('visible=true')
+        .first()
+        .click()
+      await shown('narwhal-2').waitFor({ state: 'detached' })
+      // The screen in between, which `open` alone would skip.
+      await page.getByText('Fix mobile bundle boot').waitFor()
+    }
+  },
+  {
+    // A stack with an entry this document cannot open is dropped whole, and the last place still reopens.
+    id: 'session-stack-restore-fallback',
+    routes: ['/h/[hostId]/session/[worktreeId]'],
+    initialRoute: {
+      pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
+      params: {
+        name: 'manta-1',
+        open: `/h/mock-host/session/${encodedSecondWorktree}?name=narwhal-2`
+      },
+      trail: [
+        `/h/mock-host/session/${encodedDefaultWorktree}?name=manta-1`,
+        '/h/other-host/tasks',
+        `/h/mock-host/session/${encodedSecondWorktree}?name=narwhal-2`
+      ]
+    },
+    async run(ctx) {
+      const { page } = ctx
+      const shown = (name) => page.getByText(name, { exact: true }).locator('visible=true').first()
+      await shown('narwhal-2').waitFor()
+      await page
+        .getByRole('button', { name: 'Back to worktrees' })
+        .locator('visible=true')
+        .first()
+        .click()
+      await shown('manta-1').waitFor()
+      await shown('narwhal-2').waitFor({ state: 'detached' })
+    }
+  },
+  {
+    // A chat opened from another chat replaces it in place, so only a saved step leads Back to the first.
+    id: 'session-chat-to-chat-back',
+    routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]'],
+    initialRoute: { pathname: '/h/mock-host' },
+    mockOptions: { forkedChats: true },
+    allowedUnknownMethods: [
+      'agentSession.commands',
+      'agentSession.modelCatalog',
+      'agentSession.options',
+      'orchestration.workerDockRead'
+    ],
+    async run(ctx) {
+      const { page, post } = ctx
+      const visible = (locator) => locator.locator('visible=true').first()
+      const chat = (sessionId) => visible(page.getByText(`This is ${sessionId}`, { exact: true }))
+      const shows = async (sessionId, left) => {
+        await chat(sessionId).waitFor()
+        await chat(left).waitFor({ state: 'detached' })
+        await ctx.settle()
+      }
+      await visible(page.getByText('forks', { exact: true })).click()
+      await chat('chat-fork').waitFor()
+
+      await visible(page.getByRole('link', { name: 'Annotate capabilities' })).click()
+      await shows('chat-original', 'chat-fork')
+      // Either label: without the step the button still leaves, and the first chat never shows.
+      await visible(page.getByRole('button', { name: /^Back( to worktrees)?$/ })).click()
+      await shows('chat-fork', 'chat-original')
+
+      await visible(page.getByRole('button', { name: 'From Claude Chat' })).click()
+      await shows('chat-unnamed-fork', 'chat-fork')
+      // The app's edge swipe and Android Back both reach the page as this frame.
+      await post({ type: 'back' })
+      await shows('chat-fork', 'chat-unnamed-fork')
+
+      await post({ type: 'back' })
+      await visible(page.getByText('forks', { exact: true })).waitFor()
+      await chat('chat-fork').waitFor({ state: 'detached' })
     }
   },
   {

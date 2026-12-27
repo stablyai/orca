@@ -29,7 +29,7 @@ export class RuntimeGitDiffCommands {
     compareAgainstHead?: boolean,
     maxContentBytes?: number,
     oldPath?: string,
-    encoding?: GitDiffEncodingOptions,
+    options?: GitDiffEncodingOptions & { stagedInSubmodule?: boolean },
     wakeWslDistro = false
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
@@ -39,7 +39,7 @@ export class RuntimeGitDiffCommands {
       target,
       () => {
         const provider = requireRuntimeGitProvider(target, {
-          diffContent: { ...encoding, maxContentBytes }
+          diffContent: { ...options, maxContentBytes }
         })
         return readFolderAwareDiff(
           this.host.getFolderDiffCatalog?.(),
@@ -72,7 +72,7 @@ export class RuntimeGitDiffCommands {
     admissionTier: GitAdmissionTier = 'interactive'
   ): Promise<GitBranchCompareResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    // Polled while Source Control shows the branch; the status wake starts the distro (E9).
+    // Polled while Source Control shows the branch; the status wake starts the distro.
     return readRuntimeGitUnlessWslStopped(target, () =>
       requireRuntimeGitProvider(target).getBranchCompare(target.worktree.path, baseRef, {
         admissionTier

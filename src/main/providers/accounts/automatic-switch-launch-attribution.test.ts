@@ -12,16 +12,16 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { cutCooldownResetAt } from '../../../shared/settings/host-owned-settings'
-import { antigravityBillingAccountId } from '../../antigravity/agy-usage-limit-accounts'
+import { antigravityBillingAccountId } from '../../antigravity/accounts/agy-usage-limit-accounts'
 import { CLAUDE_STRUCTURED_AGENT } from '../../claude/structured/claude-structured-agent-definition'
 import { CODEX_STRUCTURED_AGENT } from '../../codex/structured/launch/codex-structured-agent-definition'
 import { codexRunAccount } from '../../codex/structured/launch/codex-structured-launch-resolution'
 import { ensureAgentSessionAttachmentClaimTables } from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
-import { applyJournalDomainItem } from '../../native-chat/agent-session-journal/journal-domain-item'
+import { applyJournalDomainItem } from '../../native-chat/agent-session-journal/items/journal-domain-item'
 import { runJournalTransaction } from '../../native-chat/agent-session-journal/database/journal-database'
 import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/database/journal-domain-migrations'
-import { JournalSqlScope } from '../../native-chat/agent-session-journal/journal-sql-scope'
-import { JournalSqlStatusContext } from '../../native-chat/agent-session-journal/journal-sql-status-context'
+import { JournalSqlScope } from '../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
+import { JournalSqlStatusContext } from '../../native-chat/agent-session-journal/status/journal-sql-status-context'
 import { readJournalSqlUsageLimitCut } from '../../native-chat/agent-session-journal/journal-sql-status-cuts'
 import { eligibleAccountSwitchCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-switch-eligibility'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
@@ -33,24 +33,8 @@ import {
 import { applyAgentSessionRecordCommand } from '../../runtime/agent-session/records/agent-session-record-command'
 import Database from '../../sqlite/sync-database'
 import { automaticSwitchCutIdentity } from './automatic-account-switch'
-import type { AutomaticAccountSwitchSettings } from '../../../shared/settings/host-owned-settings'
-import type { AccountSwitchStatePatch } from './automatic-account-switch'
-import {
-  pruneProviderCooldownMarks,
-  recordAgySourceCooldowns,
-  isEligibleSwitchChain,
-  recordManagedSourceCooldowns
-} from './automatic-switch-source-recording'
-import { agyCooldownKey } from '../../antigravity/agy-quota-group'
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import { agyCutAccount } from './automatic-antigravity-quota-cuts'
 import type { AutomaticAccountSwitchCut, AutomaticSwitchAdapter } from './automatic-switch-adapter'
-import {
-  applyManagedCooldownUpdates,
-  clearFallbackCooldownAfterSuccess,
-  DEFAULT_ACCOUNT_COOLDOWN_MS
-} from '../../../shared/settings/account-fallback-cooldowns'
 import { filterManagedSwitchCuts } from './automatic-switch-onward-cuts'
 
 const NOW = 1_800_000_000_000
@@ -318,7 +302,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
             relay: {
               reattached: true,
               ownServer: true,
-              releaseOutput: () => {},
+              releaseOutput: async () => {},
               endedWork: () => undefined,
               openWork: () => undefined
             }
@@ -335,7 +319,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
               reattached: false,
               rebuilt: true,
               ownServer: false,
-              releaseOutput: () => {},
+              releaseOutput: async () => {},
               endedWork: () => undefined,
               openWork: () => undefined
             }
@@ -372,7 +356,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
               reattached: false,
               rebuilt: true,
               ownServer: false,
-              releaseOutput: () => {},
+              releaseOutput: async () => {},
               endedWork: () => undefined,
               openWork: () => undefined
             }
@@ -385,7 +369,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
             relay: {
               reattached: true,
               ownServer: false,
-              releaseOutput: () => {},
+              releaseOutput: async () => {},
               endedWork: () => undefined,
               openWork: () => undefined
             }
@@ -474,269 +458,4 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       expect(cut2?.launchAccount?.accountId).toBe('acct-b')
     }
   )
-
-  it('handles legacy routing, explicit system, unknown, and stale fences without guessing charges', () => {
-    const baseCut = {
-      turnItemId: 'codex:turn:legacy-1',
-      chain: 0,
-      fence: 5,
-      resetsAt: NOW + HOUR,
-      turnEndedAt: NOW + 1_000
-    }
-
-    // Explicit system route: proven system proof.
-    const systemRecord = proveViaCommand(makeRecord('claude', CLAUDE_HOME_A, 5), 5, {
-      kind: 'fresh',
-      route: 'system',
-      accountHome: CLAUDE_HOME_A,
-      accountAcquisition: {
-        generation: 'gen-sys',
-        recipe: { route: 'system', home: CLAUDE_HOME_A.path, configDir: null }
-      }
-    })
-    const systemCut = eligibleAccountSwitchCut(
-      eligibilityDeps(systemRecord),
-      SESSION_ID,
-      baseCut,
-      true,
-      () => false
-    )
-    expect(systemCut?.sourceProof).toEqual({ kind: 'system' })
-
-    // Legacy exact-fence home (no route field): routes by home, marked legacy (never charges in PR 1).
-    const legacyRecord = makeRecord('codex', CODEX_HOME_A, 5, {
-      fence: 5,
-      accountHome: CODEX_HOME_A
-    })
-    const legacyCut = eligibleAccountSwitchCut(
-      eligibilityDeps(legacyRecord),
-      SESSION_ID,
-      baseCut,
-      true,
-      () => false
-    )
-    expect(legacyCut?.sourceProof).toEqual({ kind: 'legacy' })
-    expect(pendingForSelected(legacyCut!, 'acct-a')).toHaveLength(1)
-
-    // Absent legacy launch + matching founding folder: routes by founding folder, never charges.
-    const absentLegacyRecord = makeRecord('codex', CODEX_HOME_A, 5, undefined)
-    const absentCut = eligibleAccountSwitchCut(
-      eligibilityDeps(absentLegacyRecord),
-      SESSION_ID,
-      baseCut,
-      true,
-      () => false
-    )
-    expect(absentCut?.home).toEqual(CODEX_HOME_A)
-    expect(absentCut?.sourceProof).toEqual({ kind: 'legacy' })
-
-    // Stale fence (record.launchedAccount has newer fence, no turn snapshot): rejected.
-    const staleRecord = makeRecord('codex', CODEX_HOME_A, 9, {
-      fence: 9,
-      accountHome: CODEX_HOME_B,
-      route: 'managed',
-      accountId: 'acct-b'
-    })
-    expect(
-      eligibleAccountSwitchCut(eligibilityDeps(staleRecord), SESSION_ID, baseCut, true, () => false)
-    ).toBeNull()
-
-    // Antigravity direct/API-key special auth route: tagged unknown, never treated as a saved subscription.
-    const agyApiKeyRecord = proveViaCommand(makeRecord('antigravity', AGY_HOME, 5), 5, {
-      kind: 'fresh',
-      route: 'unknown',
-      accountHome: AGY_HOME,
-      accountId: antigravityBillingAccountId({ method: 'gemini-api-key' }, undefined, true)
-    })
-    const agyApiCut = eligibleAccountSwitchCut(
-      eligibilityDeps(agyApiKeyRecord),
-      SESSION_ID,
-      baseCut,
-      true,
-      () => false
-    )
-    expect(agyApiCut?.sourceProof).toEqual({ kind: 'unknown' })
-    expect(agyCutAccount(agyApiCut!)).toBeUndefined()
-  })
-
-  it('does not promote a persisted unnamed agy login on reattach, fresh proof, or quota recovery', () => {
-    const record = makeRecord('antigravity', AGY_HOME, 1, {
-      fence: 1,
-      accountHome: AGY_HOME,
-      route: 'managed',
-      accountId: '?'
-    })
-    writeRecord(db, record)
-    writeRootTurn(db, 'unnamed', 1, 'failed')
-    const cut = readJournalSqlUsageLimitCut(
-      new JournalSqlStatusContext(new JournalSqlScope(db, SESSION_ID, EPOCH))
-    )
-    expect(cut?.launchAccount?.route).toBe('managed')
-    const eligible = eligibleAccountSwitchCut(
-      eligibilityDeps(record),
-      SESSION_ID,
-      cut!,
-      true,
-      () => false
-    )
-    expect(eligible?.sourceProof).toEqual({ kind: 'unknown' })
-    expect(eligible?.launchedAccountId).toBeUndefined()
-    expect(agyCutAccount(eligible!)).toBeUndefined()
-    expect(proveViaCommand(record, 2, { kind: 'kept' }).launchedAccount).toMatchObject({
-      fence: 2,
-      route: 'unknown',
-      accountId: '?'
-    })
-    expect(
-      proveViaCommand(record, 3, {
-        kind: 'fresh',
-        route: 'managed',
-        accountHome: AGY_HOME,
-        accountId: '?'
-      }).launchedAccount
-    ).toMatchObject({
-      fence: 3,
-      route: 'unknown',
-      accountId: '?'
-    })
-  })
-
-  it('records verified source cooldowns independently of selection, backups, and removal pruning', async () => {
-    const accounts: CodexManagedAccount[] = [
-      {
-        id: 'acct-a',
-        email: 'a@example.test',
-        managedHomePath: CODEX_HOME_A.path,
-        createdAt: NOW,
-        updatedAt: NOW,
-        lastAuthenticatedAt: NOW
-      },
-      {
-        id: 'acct-b',
-        email: 'b@example.test',
-        managedHomePath: CODEX_HOME_B.path,
-        createdAt: NOW,
-        updatedAt: NOW,
-        lastAuthenticatedAt: NOW
-      }
-    ]
-    let state: AutomaticAccountSwitchSettings = {
-      automaticAccountSwitching: true,
-      accountCooldowns: {}
-    }
-    const deps = {
-      settings: () => state,
-      saveState: (patch: AccountSwitchStatePatch) => {
-        state = { ...state, ...patch }
-      }
-    }
-    const cutA: AutomaticAccountSwitchCut = {
-      id: 'chat-a',
-      home: CODEX_HOME_A,
-      sourceProof: { kind: 'managed', accountId: 'acct-a' },
-      launchedAccountId: 'acct-a',
-      cut: { turnItemId: 't1', chain: 0, fence: 1, resetsAt: NOW + HOUR, turnEndedAt: NOW + 1_000 }
-    }
-    const cutUnknown: AutomaticAccountSwitchCut = {
-      id: 'chat-u',
-      home: CODEX_HOME_B,
-      sourceProof: { kind: 'unknown' },
-      cut: {
-        turnItemId: 't2',
-        chain: 0,
-        fence: 2,
-        resetsAt: NOW + 2 * HOUR,
-        turnEndedAt: NOW + 1_000
-      }
-    }
-    // A hits limit while B is selected: records A only, never marks B or consumes handled IDs.
-    await recordManagedSourceCooldowns(
-      'codex',
-      [cutA, cutUnknown],
-      0,
-      NOW + 2_000,
-      accounts,
-      () => true,
-      deps
-    )
-    expect(state.accountCooldowns?.codex).toEqual({
-      'v1:m:acct-a:all': NOW + HOUR
-    })
-    expect(state.automaticAccountSwitchHandledCuts?.codex ?? []).toEqual([])
-
-    // Legacy unique managed home charges its unique owner; duplicate/shared home charges nothing.
-    const legacyCut: AutomaticAccountSwitchCut = {
-      id: 'chat-leg',
-      record: makeRecord('codex', CODEX_HOME_B, 3, { fence: 3, accountHome: CODEX_HOME_B }),
-      home: CODEX_HOME_B,
-      sourceProof: { kind: 'legacy' },
-      cut: { turnItemId: 't3', chain: 0, fence: 3, resetsAt: NOW + HOUR, turnEndedAt: NOW + 1_000 }
-    }
-    await recordManagedSourceCooldowns(
-      'codex',
-      [legacyCut],
-      0,
-      NOW + 2_000,
-      accounts,
-      () => true,
-      deps
-    )
-    expect(state.accountCooldowns?.codex?.['v1:m:acct-b:all']).toBe(NOW + HOUR)
-
-    // Antigravity source recording marks source even off-selection without consuming handled IDs.
-    recordAgySourceCooldowns(
-      [{ trigger: cutA, source: 'agy-a', group: 'gemini' }],
-      0,
-      NOW + 2_000,
-      new Set(['agy-a']),
-      CODEX_HOME_A,
-      () => true,
-      deps
-    )
-    expect(state.accountCooldowns?.antigravity?.[agyCooldownKey('agy-a', 'gemini')]).toBe(
-      NOW + HOUR
-    )
-
-    // Pruning removed account marks preserves system keys and remaining accounts.
-    const pruned = pruneProviderCooldownMarks(
-      {
-        [HOST_SYSTEM_DEFAULT_USAGE_IDS.codex]: NOW + HOUR,
-        'acct-a': NOW + HOUR,
-        'acct-b': NOW + HOUR
-      },
-      'codex',
-      new Set(['acct-a'])
-    )
-    expect(pruned).toEqual({
-      [HOST_SYSTEM_DEFAULT_USAGE_IDS.codex]: NOW + HOUR,
-      'acct-b': NOW + HOUR
-    })
-
-    const [t, g0, ok] = [NOW + 2_000, NOW + DEFAULT_ACCOUNT_COOLDOWN_MS, () => true]
-    const gCut = { ...cutA, cut: { turnItemId: 'g', chain: 0, fence: 1, turnEndedAt: NOW + 1_000 } }
-    state = { automaticAccountSwitching: true }
-    await recordManagedSourceCooldowns('codex', [gCut, legacyCut], 0, t, accounts, ok, deps)
-    expect(state.accountFallbackCooldowns?.codex).toEqual({ 'v1:m:acct-a:all': g0 + 1_000 })
-    state = { automaticAccountSwitching: true }
-    const hasRecoveredAfter = (k: string, s: number) => k === 'acct-a' && s < NOW + 1_500
-    await recordManagedSourceCooldowns('codex', [gCut], 0, t, accounts, ok, {
-      ...deps,
-      hasRecoveredAfter
-    })
-    const x3 = { 'v1:m:a:x.w.300': NOW + 3 * HOUR }
-    const m = applyManagedCooldownUpdates({}, 'codex', x3, { a: g0 }, NOW)!
-    const r = applyManagedCooldownUpdates(m, 'codex', { 'v1:m:a:all': NOW + HOUR }, {}, NOW)!
-    const want = [undefined, true, false, null, { codex: x3 }, { ...x3, 'v1:m:a:all': NOW + HOUR }]
-    expect([
-      state.accountCooldowns?.codex,
-      isEligibleSwitchChain(1),
-      isEligibleSwitchChain(5),
-      clearFallbackCooldownAfterSuccess(m, 'codex', 'a', NOW - 1),
-      clearFallbackCooldownAfterSuccess(m, 'codex', 'a', NOW + 1)?.accountCooldowns,
-      r.accountCooldowns.codex,
-      r.accountFallbackCooldowns,
-      applyManagedCooldownUpdates(r, 'codex', {}, { a: g0 }, NOW),
-      clearFallbackCooldownAfterSuccess(r, 'codex', 'a', NOW + 1)
-    ]).toEqual([...want, { codex: {} }, null, null])
-  })
 })

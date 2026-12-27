@@ -150,11 +150,14 @@ function messageItems(
           })
           .join('\n')
       : undefined
+    const errorMessage = extractString(asRecord(state?.error)?.message)
+    // The shared block builder shows any string output over the error, even an empty one.
+    const failure = errorMessage ? { error: errorMessage, output: output || undefined } : { output }
     return [
       {
         message_id: messageId,
         time_updated: updatedAt,
-        data: JSON.stringify({ ...item, tool: item.name, state: { ...state, output } })
+        data: JSON.stringify({ ...item, tool: item.name, state: { ...state, ...failure } })
       }
     ]
   })

@@ -38,6 +38,12 @@ export function queuedByPersonInOrca(card: QueuedMessageAuthor): boolean {
   return journalDomainAdmittedPersonal(card) && card.body?.origin === undefined
 }
 
+/** New work with no agent of its own, as a room's post or mention is: it runs on the saved agent. */
+export function queuedForSavedAgent(card: Pick<QueuedMessageRow, 'body' | 'recovers'>): boolean {
+  const { from, command, origin } = card.body
+  return !from && !command && origin !== 'restart-continuation' && card.recovers === undefined
+}
+
 export type QueuedMessageRow = {
   messageId: string
   position: number
@@ -60,6 +66,10 @@ export type QueuedMessageRow = {
   optionsAgent?: string
   targetSelection?: StructuredAgentSessionTargetSelection
   steerIntoTurnItemId?: string
+  /** The sender chose no settings: only while joining a running turn does it take that turn's. */
+  steerWithRunningTurnOptions?: true
+  /** Nobody chose this message's model: it runs on the chat's at delivery, not the one in `options`. */
+  followsChatModel?: true
   deliveryMode?: 'queue' | 'steer'
   /** Absent only on rows admitted before the single-list format. */
   unattended?: boolean

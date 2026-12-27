@@ -2,17 +2,23 @@
 // Static gate: a checked-in test file that no runner collects passes vacuously, so every one must be collected.
 
 import { execFileSync } from 'node:child_process'
+import { hash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
 import { defaultExclude } from 'vitest/config'
+import { analysisSignature } from '../../static-analysis/clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
+import { nodeServerTestPaths } from '../../node-server/qualification/node-server-test-paths.mjs'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
+import { WINDOWS_BOUNDARY_TESTS } from '../../workflow/source-routing/pr-package-test-paths.mjs'
 import { UNIT_EXCLUDE, UNIT_INCLUDE } from './dependency-graph/ci-unit-files.mjs'
 
 const VITEST_DEFAULT_INCLUDE = '**/*.{test,spec}.?(c|m)[jt]s?(x)'
 
+const WINDOWS_ONLY_TEST_FILE = /\.(?:windows|win32)\.test\.tsx?$/
 const TEST_FILE_NAME = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 
 // Mirror literals must appear in runner sources; list manual rows each run so their lack of CI remains visible.
@@ -77,7 +83,7 @@ const NON_UNIT_TEST_RUNNERS = [
     sources: [`cloud/apps/${app}/vitest.config.ts`],
     mirrors: ["include: ['src/**/*.test.ts']"]
   })),
-  ...['relay-edge', 'connector-wake'].map((app) => ({
+  ...['relay-edge', 'connector-wake', 'push-edge'].map((app) => ({
     name: `cloud ${app}`,
     include: [`cloud/apps/${app}/test/**/*.test.ts`],
     sources: [`cloud/apps/${app}/vitest.config.ts`],
@@ -159,7 +165,6 @@ const TS_SOURCE_TWINS = {
   '.cjs': ['.cts']
 }
 
-// Why not ci-unit-dependency-graph: it keeps every plausible candidate, which cannot prove a run.
 export function resolveRuntimeImport(importer, specifier, files) {
   const base = sourceImportPath(importer, specifier)
   if (base === null) {
@@ -183,10 +188,13 @@ const TRANSPILE_OPTIONS = {
   jsx: ts.JsxEmit.Preserve
 }
 
-function importsOf(file, source, files) {
-  return ts
-    .preProcessFile(source, true, true)
-    .importedFiles.map(({ fileName }) => resolveRuntimeImport(file, fileName, files))
+function importedNames(source) {
+  return ts.preProcessFile(source, true, true).importedFiles.map(({ fileName }) => fileName)
+}
+
+function importsOf(file, source, files, namesIn = importedNames) {
+  return namesIn(source)
+    .map((name) => resolveRuntimeImport(file, name, files))
     .filter((resolved) => resolved !== null)
 }
 
@@ -204,7 +212,7 @@ function runtimeImportsOf(file, source, files) {
 }
 
 // A suite module (e.g. `Foo.case.spec.tsx`) is collected when a selected entry file imports it.
-export function findUncollectedTestFiles(sources, runners) {
+export function findUncollectedTestFiles(sources, runners, namesIn = importedNames) {
   const files = new Set(sources.keys())
   const selected = new Set(
     [...files].filter((file) => runners.some((runner) => collects(runner, file)))
@@ -215,7 +223,7 @@ export function findUncollectedTestFiles(sources, runners) {
   // Only source edges reaching candidate tests need slower transpilation; other edges cannot collect them.
   const importers = new Map()
   for (const file of files) {
-    for (const imported of importsOf(file, sources.get(file), files)) {
+    for (const imported of importsOf(file, sources.get(file), files, namesIn)) {
       importers.set(imported, (importers.get(imported) ?? new Set()).add(file))
     }
   }
@@ -234,6 +242,12 @@ export function findUncollectedTestFiles(sources, runners) {
     }
   }
   return candidates.filter((file) => !collected.has(file))
+}
+
+/** Paths the headless Node server job lists that select no unit test, so the job silently runs less. */
+function findServerPathsWithoutTests(files) {
+  const unitTests = files.filter((file) => collects({ include: UNIT_INCLUDE }, file))
+  return nodeServerTestPaths().filter((listed) => !unitTests.some((file) => file.includes(listed)))
 }
 
 function trackedCodeSources(root) {
@@ -260,7 +274,32 @@ function main(root) {
     }
   })
   const sources = trackedCodeSources(root)
-  const uncollected = findUncollectedTestFiles(sources, TEST_RUNNERS)
+  const cache = openCloneResultCache(root, {
+    name: 'test-runner-imports',
+    disableVariable: 'ORCA_TEST_RUNNER_IMPORTS_CACHE',
+    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+    maxEntries: 80_000
+  })
+  const uncollected = findUncollectedTestFiles(sources, TEST_RUNNERS, (source) => {
+    const key = hash('sha256', source, 'base64url')
+    if (!cache.get(key)) {
+      cache.set(key, importedNames(source))
+    }
+    return cache.get(key)
+  })
+  cache.save()
+  const unlistedWindowsTests = [...sources.keys()].filter(
+    (file) => WINDOWS_ONLY_TEST_FILE.test(file) && !WINDOWS_BOUNDARY_TESTS.includes(file)
+  )
+  const serverPathsWithoutTests = findServerPathsWithoutTests([...sources.keys()])
+  for (const listed of serverPathsWithoutTests) {
+    console.error(
+      `The headless Node server job lists ${listed}, but no unit test matches it: update config/scripts/node-server/qualification/node-server-test-paths.mjs`
+    )
+  }
+  for (const file of unlistedWindowsTests) {
+    console.error(`No Windows job runs ${file}: add it to WINDOWS_BOUNDARY_TESTS`)
+  }
   for (const problem of drift) {
     console.error(`Runner list is out of date: ${problem}`)
   }
@@ -271,6 +310,9 @@ function main(root) {
     console.error(
       'Rename the file to a collected pattern, import it from a collected entry, or add its runner to TEST_RUNNERS in config/scripts/ci/unit-selection/check-test-file-runners.mjs.'
     )
+    return 1
+  }
+  if (unlistedWindowsTests.length + serverPathsWithoutTests.length > 0) {
     return 1
   }
   for (const runner of TEST_RUNNERS.filter(({ manual }) => manual)) {

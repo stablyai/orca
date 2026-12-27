@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
-import { rememberBrowserPageChromeInsetHeight } from '../../host-guest/viewport/browser-page-chrome-inset-heights'
-import { BROWSER_SIDE_PANEL_WIDTH_VARIABLE } from '../../host-guest/viewport/browser-page-viewport'
+import { rememberBrowserPageChromeInsetHeight } from '@/lib/browser/guest/browser-page-chrome-inset-heights'
+import { BROWSER_SIDE_PANEL_WIDTH_VARIABLE } from '@/lib/browser/guest/browser-page-viewport'
 
 const SIDE_PANEL_ROOM_STYLE = { marginRight: `var(${BROWSER_SIDE_PANEL_WIDTH_VARIABLE}, 0px)` }
 

@@ -212,6 +212,7 @@ export const uiTerminalAndSessionTabsApi = {
       paneKey?: string
       userInitiated?: boolean
       inPlace?: boolean
+      roomMemberSessionId?: string
     }) => void
   ): (() => void) => {
     const listener = (
@@ -222,6 +223,7 @@ export const uiTerminalAndSessionTabsApi = {
         paneKey?: string
         userInitiated?: boolean
         inPlace?: boolean
+        roomMemberSessionId?: string
       }
     ) => callback(data)
     return subscribeToIpc('ui:focusEditorTab', listener)

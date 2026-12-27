@@ -13,6 +13,7 @@ import { registerRendererDocumentNavigation } from '../security/renderer-documen
 import { createLazyRendererRecoveryReloadWatchdog } from '../renderer-recovery/lazy-renderer-recovery-reload-watchdog'
 import { createRendererLaunchFailureBackoff } from '../renderer-recovery/renderer-launch-failure-backoff'
 import { trackRendererLivenessAtDeath } from '../renderer-recovery/renderer-liveness-at-death'
+import { getWindowCloseInFlight } from '../renderer-relays/native-unload-coordinator'
 import { dropUnreadDockBadgeWindow } from '../../dock/unread-dock-badge-coordinator'
 
 const STATUS_BREAKPOINT = 0x80000003
@@ -99,6 +100,7 @@ export function installMainWindowFocusLifecycle(args: {
     focusMirror.reset()
   }
   let rendererProcessGone = false
+  let lastGoneDetails: Electron.RenderProcessGoneDetails | null = null
   installBrowserClientPagesWhenHubLoads(rendererWebContents, { primary: true })
   registerRendererDocumentNavigation(rendererWebContents, () => {
     resetAllFocus()
@@ -120,6 +122,9 @@ export function installMainWindowFocusLifecycle(args: {
   // A live blank load emits no failure and no renderer death; only the watchdog detects this stall.
   const recoveryReloadWatchdog = createLazyRendererRecoveryReloadWatchdog({
     isRecoveryPending: () => rendererRecoveryTimer !== null,
+    canRetryLaunch: () =>
+      lastGoneDetails !== null &&
+      opts?.shouldRecoverRenderer?.(lastGoneDetails, rendererWebContentsId) !== false,
     isWindowClosing,
     mainWindow,
     opts,
@@ -221,14 +226,21 @@ export function installMainWindowFocusLifecycle(args: {
     }
     rendererRecoveryTimer = setTimeout(recover, launchRetryDelayMs ?? 250)
   }
-  let lastGoneDetails: Electron.RenderProcessGoneDetails | null = null
   // Re-runs recovery a held-back death skipped, through the same timer, breaker and watchdog.
   const unsubscribeRecoveryResume = opts?.subscribeRendererRecoveryResume?.(() => {
     if (!disposed && rendererProcessGone && lastGoneDetails && !mainWindow.isDestroyed()) {
       scheduleRendererRecovery(lastGoneDetails)
     }
   })
-  const rendererLiveness = trackRendererLivenessAtDeath(mainWindow)
+  const rendererLiveness = trackRendererLivenessAtDeath(
+    mainWindow,
+    Date.now,
+    () =>
+      !disposed &&
+      !isWindowClosing() &&
+      !getWindowCloseInFlight(rendererWebContents) &&
+      !opts?.getIsQuitting?.()
+  )
   rendererWebContents.on('render-process-gone', (_event, details) => {
     const liveness = rendererLiveness.takeAtRendererGone()
     rendererProcessGone = true

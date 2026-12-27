@@ -47,7 +47,7 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
         const source = taskPageShownSource(state, requested)
         const nonce = state.taskOpenAct.nonce + 1
         // A re-entry into the source the mounted page already shows runs no list pass, so a later
-        // background pass must not take it as the user's act (E9). An unspent entry is kept for
+        // background pass must not take it as the user's act. An unspent entry is kept for
         // the pass it still waits for.
         const runsNoPass =
           state.activeView === 'tasks' &&

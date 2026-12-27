@@ -1,9 +1,9 @@
 import type {
-  AttributedProviderUsage,
   ProviderRateLimits,
   TargetUsageReadProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { manualLoginsHeld, manualUsageAfterSkip } from './wsl-manual-usage-reading'
+import { isSystemDefaultUsageProvider } from '#shared/agent-usage/rate-limits/system-default-usage-provider'
+import { manualLoginsHeld, usageAfterRead, type ManualUsageLogin } from './wsl-manual-usage-reading'
 
 /** One provider's distro reading, or why this desktop has none for it. */
 export type WslProviderUsage =
@@ -18,11 +18,11 @@ export type WslProviderUsageEntry = {
   retryAt: number
   /** Unattributed re-reads in a row; each one doubles the wait, up to the TTL. */
   attempts: number
-  /** Consecutive transient errors (Copilot backoff); doubles wait up to MAX_COPILOT_ERROR_BACKOFF_MS. */
+  /** Consecutive transient errors (Copilot and Grok backoff); doubles wait up to MAX_ERROR_BACKOFF_MS. */
   errorStreak?: number
-  /** Set on an explicit reading taken while automatic usage was off: its login. Automatic skips keep
-   *  the reading only while the distro still holds that login; null once another replaced it. */
-  manualLogin?: string | null
+  /** Set on an explicit reading taken while automatic usage was off: automatic skips keep the
+   *  reading only while the distro still holds this login. */
+  manualLogin?: ManualUsageLogin
 }
 
 /** The account each wanted provider currently has selected for the distro. */
@@ -30,16 +30,16 @@ export type WslProviderSelection = Partial<Record<TargetUsageReadProvider, strin
 
 // Why: this read bypasses the poller, so it owns its cadence and honours the provider's Retry-After.
 const TTL_MS = 90_000
-const COPILOT_UNAVAILABLE_COOLDOWN_MS = 30 * 60 * 1000
-const COPILOT_ERROR_BACKOFF_BASE_MS = 180_000
-const MAX_COPILOT_ERROR_BACKOFF_MS = 30 * 60 * 1000
+const UNAVAILABLE_COOLDOWN_MS = 30 * 60 * 1000
+const ERROR_BACKOFF_BASE_MS = 180_000
+const MAX_ERROR_BACKOFF_MS = 30 * 60 * 1000
 // Why: a reading main could not attribute (switch mid-read) re-reads soon rather than never.
 const UNATTRIBUTED_RETRY_MS = 5_000
 // Why: a bogus Retry-After must not block forced refreshes or overflow the expiry timer.
 const MAX_RETRY_AFTER_MS = 6 * 60 * 60 * 1000
 // Why: cap automatic retries so a permanently unattributable read cannot loop forever.
 export const MAX_UNATTRIBUTED_RETRY_ATTEMPTS = 4
-const PROVIDERS: readonly TargetUsageReadProvider[] = ['claude', 'codex', 'copilot']
+const PROVIDERS: readonly TargetUsageReadProvider[] = ['claude', 'codex', 'copilot', 'grok']
 
 const entries = new Map<string, WslProviderUsageEntry>()
 const inFlight = new Map<string, { promise: Promise<void>; force: boolean }>()
@@ -85,14 +85,14 @@ function boundedRetryAt(usage: WslProviderUsage, now: number): number {
   return Math.min(header, now + MAX_RETRY_AFTER_MS)
 }
 
-const COPILOT_STABLE_UNAVAILABLE_KINDS = new Set([
+const STABLE_UNAVAILABLE_KINDS = new Set([
   'missing-credentials',
   'cli-unavailable',
   'usage-unavailable',
   'no-subscription'
 ])
 
-function copilotEntryForStore(
+function systemDefaultEntryForStore(
   key: string,
   usage: WslProviderUsage,
   now: number,
@@ -113,22 +113,19 @@ function copilotEntryForStore(
   const failureKind = reading?.usageMetadata?.failureKind
   if (
     reading?.status === 'unavailable' &&
-    (failureKind === undefined || COPILOT_STABLE_UNAVAILABLE_KINDS.has(failureKind))
+    (failureKind === undefined || STABLE_UNAVAILABLE_KINDS.has(failureKind))
   ) {
     return {
       usage,
-      expiresAt: Math.max(now + COPILOT_UNAVAILABLE_COOLDOWN_MS, retryAt),
+      expiresAt: Math.max(now + UNAVAILABLE_COOLDOWN_MS, retryAt),
       retryAt,
       attempts: 0,
       errorStreak: 0
     }
   }
   const errorStreak = (existing?.errorStreak ?? 0) + 1
-  const backoffMs = Math.min(
-    COPILOT_ERROR_BACKOFF_BASE_MS * 2 ** (errorStreak - 1),
-    MAX_COPILOT_ERROR_BACKOFF_MS
-  )
-  // Preserve last ok reading across transient `gh` outages (e.g. wake before network) for the same login.
+  const backoffMs = Math.min(ERROR_BACKOFF_BASE_MS * 2 ** (errorStreak - 1), MAX_ERROR_BACKOFF_MS)
+  // Preserve last ok reading across transient outages (e.g. wake before network) for the same login.
   const prevReading = existing?.usage.kind === 'read' ? existing.usage.reading : null
   const prevOk = prevReading?.status === 'ok'
   const prevProv = prevOk ? prevReading.usageMetadata?.authProvenance : undefined
@@ -144,30 +141,12 @@ function copilotEntryForStore(
   }
 }
 
-function storeAttributed(
-  provider: TargetUsageReadProvider,
-  key: string,
-  { reading, automaticUsageOff, login }: AttributedProviderUsage,
-  loginChanged: boolean,
-  force: boolean,
-  touched: Set<string>
-): number {
-  const kept =
-    automaticUsageOff && !force && reading === null
-      ? manualUsageAfterSkip(provider, entries.get(key), loginChanged, Date.now())
-      : null
-  const forcedLogin = automaticUsageOff && force ? login : undefined
-  const manualLogin = kept ? kept.login : forcedLogin
-  const usage = { kind: 'read', reading: kept?.reading ?? reading } as const
-  return store(provider, key, usage, touched, manualLogin)
-}
-
 function store(
   provider: TargetUsageReadProvider,
   key: string,
   usage: WslProviderUsage,
   touched: Set<string>,
-  manualLogin?: string | null
+  manualLogin?: ManualUsageLogin
 ): number {
   const now = Date.now()
   const retryAt = boundedRetryAt(usage, now)
@@ -179,8 +158,8 @@ function store(
   const unsupported = usage.kind === 'failed' && usage.reason === 'unsupported-owner'
   const entry = unsupported
     ? { usage, expiresAt: Infinity, retryAt, attempts: 0, errorStreak: 0 }
-    : provider === 'copilot'
-      ? copilotEntryForStore(key, usage, now, retryAt)
+    : isSystemDefaultUsageProvider(provider)
+      ? systemDefaultEntryForStore(key, usage, now, retryAt)
       : { usage, expiresAt: Math.max(now + TTL_MS, retryAt), retryAt, attempts: 0, manualLogin }
   entries.set(key, entry)
   touched.add(key)
@@ -243,16 +222,17 @@ export function requestWslOwnerUsage(
       }
     }
   }
-  // Why separate reads: Copilot's distro probe plus `gh` call is slower and must not hold Claude/Codex.
-  const copilotKey = due.get('copilot')
-  due.delete('copilot')
+  // Why separate reads: Copilot's and Grok's distro commands are slower and must not hold Claude/Codex.
+  for (const [provider, key] of due) {
+    if (isSystemDefaultUsageProvider(provider)) {
+      due.delete(provider)
+      waiting.add(readWslUsageBatch(distro, new Map([[provider, key]]), force))
+    }
+  }
   if (due.size > 0) {
     waiting.add(readWslUsageBatch(distro, due, force))
   }
-  if (copilotKey) {
-    waiting.add(readWslUsageBatch(distro, new Map([['copilot', copilotKey]]), force))
-  }
-  // Why per-flight replay: a queued forced Claude/Codex read must start when its own flight settles, not behind Copilot.
+  // Why per-flight replay: a queued forced Claude/Codex read must start when its own flight settles, not behind a slower provider.
   for (const [flight, queued] of queuedByFlight) {
     waiting.add(
       flight.then(async () => {
@@ -301,8 +281,15 @@ function readWslUsageBatch(
           } else if (attributed) {
             const key = wslProviderUsageKey(distro, provider, attributed.accountId)
             // Why requested: the held login was sent for that key, so it says nothing about another.
-            const loginChanged = attributed.heldLoginChanged === true && key === requested
-            const retryAt = storeAttributed(provider, key, attributed, loginChanged, force, touched)
+            const heldLoginChecked = key === requested
+            const { reading, manualLogin } = usageAfterRead(
+              provider,
+              entries.get(key),
+              attributed,
+              { force, heldLoginChecked },
+              Date.now()
+            )
+            const retryAt = store(provider, key, { kind: 'read', reading }, touched, manualLogin)
             if (key !== requested) {
               // Why carry retryAt: a 429 for that account still applies to the next read.
               markUnattributed(requested, touched, retryAt)

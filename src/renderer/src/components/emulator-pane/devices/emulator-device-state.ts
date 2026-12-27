@@ -1,4 +1,4 @@
-import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 
 // An emulator's adb serial dies with it; its AVD name boots it again.
 export function runningAvdName(

@@ -191,22 +191,16 @@ function isChatTab(tab: Pick<Tab, 'contentType'>): boolean {
 }
 
 /** Chat tabs, and the groups, focus and sleeping records that name them; they stay local. */
-export function withoutChatTabs(
-  session: WorkspaceSessionState,
-  keepsChats: (owner: string) => boolean = () => false
-): WorkspaceSessionState {
+export function withoutChatTabs(session: WorkspaceSessionState): WorkspaceSessionState {
   const chatIds = new Set(
-    Object.entries(session.unifiedTabs ?? {}).flatMap(([owner, tabs]) =>
-      keepsChats(owner) ? [] : tabs.filter(isChatTab).map((tab) => tab.id)
+    Object.values(session.unifiedTabs ?? {}).flatMap((tabs) =>
+      tabs.filter(isChatTab).map((tab) => tab.id)
     )
   )
   if (chatIds.size === 0) {
     return session
   }
-  const filtered = filterWorkspaceSessionTabs(
-    session,
-    (owner, tab) => !isChatTab(tab) || keepsChats(owner)
-  )
+  const filtered = filterWorkspaceSessionTabs(session, (_owner, tab) => !isChatTab(tab))
   return {
     ...filtered,
     ...(session.sleepingAgentSessionsByPaneKey

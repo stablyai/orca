@@ -3,9 +3,9 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
-import type { JournalObserverResult } from '../../agent-session-journal/journal-observer-read'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import type { JournalSqlWorkResult } from '../../agent-session-journal/journal-work-read'
+import type { JournalObserverResult } from '../../agent-session-journal/status/journal-observer-read'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
+import type { JournalSqlWorkResult } from '../../agent-session-journal/current-work/journal-work-read'
 
 type PendingWorkRead = {
   key: string

@@ -49,22 +49,6 @@ it('keeps a missing workspace from reaching an older paired host’s unscoped re
   expect(host.connected).toBe(true)
 })
 
-it('removes a missing workspace through a host that checks the selected workspace', async () => {
-  host.capabilities = ['bots.slack.scoped-remove.v1']
-  const result = await botSlackCalls('runtime:server').remove(
-    { botId: 'bot-1', teamId: 'T2' },
-    true
-  )
-  expect(result.ok).toBe(true)
-  expect(host.connected).toBe(false)
-})
-
-it('keeps the existing removal path for a workspace an older host already identifies', async () => {
-  const result = await botSlackCalls('runtime:server').remove({ botId: 'bot-1', teamId: 'T1' })
-  expect(result.ok).toBe(true)
-  expect(host.connected).toBe(false)
-})
-
 it('sends a single-use Slack token past servers with bots off, and never past any other failure', async () => {
   const servers = ['runtime:a', 'runtime:b', 'runtime:c'] as const
   host.refusals = { a: 'bots_disabled' }

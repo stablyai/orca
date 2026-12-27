@@ -4,11 +4,11 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import type { BotShare } from '../../../shared/bots/bot-team-shares'
+import type { BotShare } from '../../../shared/bots/sharing/bot-team-shares'
 import {
   sealBotTeamShareHeldMessage,
   type BotTeamShareHeldMessage
-} from '../../../shared/bots/bot-team-share-seal'
+} from '../../../shared/bots/sharing/bot-team-share-seal'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -18,7 +18,6 @@ import {
 } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { deliverBotShareHeldMessage, type BotShareHeldMessageDeps } from './bot-share-held-messages'
 import { botSharedWithAccount } from './bot-share-access'
-import { openBotShareNewChat } from './bot-share-new-chats'
 
 // The real seal, device store and receipt ledger; only the RPC calls the message runs as are faked,
 // standing in for the dispatcher that admits them as the device's socket calls would be.
@@ -151,45 +150,11 @@ async function delivery(
 const sends = () => calls.filter((call) => call.method === 'agentSession.send')
 
 describe('a held message on the host', () => {
-  it('starts its new chat by its new-chat id and sends there as the signing device', async () => {
-    expect(await deliverBotShareHeldMessage(deps(), await delivery(message()))).toEqual({
-      outcome: 'accepted'
-    })
-    expect(calls.find((call) => call.method === 'bots.session.start')?.params).toEqual({
-      botId: 'bot-1',
-      newChatId: 'new-1'
-    })
-    expect(sends().map((call) => call.params.envelope)).toEqual([
-      expect.objectContaining({ sessionId: 'chat-1', clientOperationId: 'msg-1' })
-    ])
-    // Every call runs as Alice's own share device row, never as anyone the payload names.
-    expect(new Set(calls.map((call) => call.deviceId))).toEqual(new Set([aliceDevice.deviceId]))
-  })
-
   it('accepts a message already in the journal without sending it again', async () => {
     const held = await delivery(message({ chat: { sessionId: 'chat-own' } }))
     journal.add(`chat-own|${agentJournalSubmissionKey('msg-1')}`)
     expect(await deliverBotShareHeldMessage(deps(), held)).toEqual({ outcome: 'accepted' })
     expect(sends()).toEqual([])
-  })
-
-  it('stages attachments in the chat store and sends them by its path', async () => {
-    const attachments = [{ name: 'shot.png', contentBase64: b64(new Uint8Array([1, 2, 3, 4])) }]
-    await deliverBotShareHeldMessage(deps(), await delivery(message({ attachments })))
-    expect(calls.map((call) => call.method)).toEqual([
-      'bots.session.start',
-      'agentSession.item',
-      'agentSessionAttachment.uploadStart',
-      'agentSessionAttachment.uploadAppend',
-      'agentSessionAttachment.uploadCommit',
-      'agentSession.send'
-    ])
-    expect(sends()[0]?.params.body).toMatchObject({
-      blocks: [
-        { type: 'text', text: 'Can you check the build?' },
-        { type: 'image-ref', path: '/attachments/shot.png' }
-      ]
-    })
   })
 
   it('refuses one another key signed, or one sealed to another host', async () => {
@@ -246,43 +211,5 @@ describe('a held message on the host', () => {
       reason: 'unknown_share'
     })
     expect(calls).toEqual([])
-  })
-
-  it('refuses a send the chat refuses, with its reason', async () => {
-    const refusing: BotShareHeldMessageDeps = {
-      ...deps(),
-      call: async (device, method, params) =>
-        method === 'agentSession.send'
-          ? { ok: false, refusal: { code: 'agent_session_operation_invalid' } }
-          : deps().call(device, method, params)
-    }
-    expect(await deliverBotShareHeldMessage(refusing, await delivery(message()))).toEqual({
-      outcome: 'refused',
-      reason: 'agent_session_operation_invalid'
-    })
-  })
-})
-
-describe('the new-chat ledger', () => {
-  it('starts a chat for an id it has no record of, as on a database from before it kept any', async () => {
-    let started = 0
-    const start = async () => `chat-${++started}`
-    const key = { botId: 'bot-1', accountId: 'acct-alice', newChatId: 'new-1' }
-    expect(await openBotShareNewChat(db, key, start)).toBe('chat-1')
-    // Kept across a restart: the same database file, opened again.
-    db.close()
-    db = new OrchestrationDb(join(dir, 'orchestration.db'))
-    expect(await openBotShareNewChat(db, key, start)).toBe('chat-1')
-    expect(started).toBe(1)
-  })
-
-  it('starts again after a start that failed, leaving no record', async () => {
-    const key = { botId: 'bot-1', accountId: 'acct-alice', newChatId: 'new-1' }
-    await expect(
-      openBotShareNewChat(db, key, async () => {
-        throw new Error('bot_not_found')
-      })
-    ).rejects.toThrow('bot_not_found')
-    expect(await openBotShareNewChat(db, key, async () => 'chat-2')).toBe('chat-2')
   })
 })

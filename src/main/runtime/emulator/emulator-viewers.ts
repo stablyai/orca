@@ -130,6 +130,16 @@ export class EmulatorViewers {
     return { closedTabs }
   }
 
+  attachedWorktrees(): string[] {
+    return this.host.getEmulatorBridge()?.attachedWorktrees() ?? []
+  }
+
+  /** Takes an id, not a selector: a deleted or archived workspace no longer resolves. */
+  async releaseRemovedWorkspace(worktreeId: string): Promise<void> {
+    this.byWorktree.delete(worktreeId)
+    await this.host.getEmulatorBridge()?.shutdownActiveManagedForWorktree(worktreeId)
+  }
+
   /** The host loopback ports of the live sessions `device` attached to, which it may forward. */
   portsWatchedBy(device: string): ReadonlySet<number> {
     const bridge = this.host.getEmulatorBridge()

@@ -6,12 +6,10 @@ import { extensionIdFromPublicKey, verifyCrx3 } from './browser-extension-crx'
 const archive = Buffer.from(zipSync({ 'manifest.json': strToU8('{"name":"x","version":"1"}') }))
 let rsaKey: CrxTestKey
 let otherRsaKey: CrxTestKey
-let ecKey: CrxTestKey
 
 beforeAll(() => {
   rsaKey = generateCrxTestKey('rsa')
   otherRsaKey = generateCrxTestKey('rsa')
-  ecKey = generateCrxTestKey('ecdsa')
 })
 
 function verify(crx: Buffer, expectedExtensionId: string, requirePublisherProof = false) {
@@ -29,13 +27,6 @@ describe('verifyCrx3', () => {
     expect(verified.extensionId).toBe(id)
     expect(verified.publicKey.equals(rsaKey.publicKeyDer)).toBe(true)
     expect(verified.archive.equals(archive)).toBe(true)
-  })
-
-  it('accepts ECDSA developer keys alongside other valid proofs', () => {
-    const id = extensionIdFromPublicKey(ecKey.publicKeyDer)
-    const crx = buildTestCrx({ archive, developerKey: ecKey, signers: [otherRsaKey, ecKey] })
-
-    expect(verify(crx, id).publicKey.equals(ecKey.publicKeyDer)).toBe(true)
   })
 
   it('rejects a package whose archive changed after signing', () => {

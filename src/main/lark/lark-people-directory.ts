@@ -25,14 +25,16 @@ type CachedDirectory = {
   complete: boolean
 }
 
-/** Member lists read so far, by chat id. */
-type MemberReads = Map<string, Awaited<ReturnType<typeof listLarkChatMemberPage>>>
+/** Member lists already read, by chat id; `since` is never later than the oldest read. */
+type MemberReads = {
+  since: number
+  byChatId: Map<string, Awaited<ReturnType<typeof listLarkChatMemberPage>>>
+}
 
 type DirectoryEntry = {
-  /** Never later than its oldest member read, so a retry cannot keep one past the TTL. */
   at: number
   directory: Promise<CachedDirectory>
-  /** Set once a request failed: the next query lists the groups again but keeps these. */
+  /** Set once a request failed: the next query loads again, and may reuse these. */
   retryWith?: MemberReads
 }
 
@@ -77,15 +79,16 @@ async function loadDirectory(
   let complete = !hasMore && groups.length <= MAX_MEMBER_CHATS
   let hadFailure = groupsCutShort
   for (const chat of groups.slice(0, MAX_MEMBER_CHATS)) {
+    // Reused only while the groups are cut short: names are then not trusted as unique (`nameUnsure`).
     const members =
-      reads.get(chat.chatId) ??
+      (groupsCutShort ? reads.byChatId.get(chat.chatId) : undefined) ??
       (await listLarkChatMemberPage(client, chat.chatId).catch(() => null))
     if (!members) {
       complete = false
       hadFailure = true
       continue
     }
-    reads.set(chat.chatId, members)
+    reads.byChatId.set(chat.chatId, members)
     if (members.hasMore) {
       complete = false
     }
@@ -105,13 +108,16 @@ function cachedDirectory(
   now: number
 ): Promise<CachedDirectory> {
   const cached = directoryByApp.get(appId)
-  const fresh = cached && now - cached.at < DIRECTORY_TTL_MS ? cached : undefined
-  if (fresh && !fresh.retryWith) {
-    return fresh.directory
+  if (cached && !cached.retryWith && now - cached.at < DIRECTORY_TTL_MS) {
+    return cached.directory
   }
-  const reads: MemberReads = fresh?.retryWith ?? new Map()
+  const kept = cached?.retryWith
+  const reads: MemberReads =
+    kept && kept.byChatId.size > 0 && now - kept.since < DIRECTORY_TTL_MS
+      ? kept
+      : { since: now, byChatId: new Map() }
   const entry: DirectoryEntry = {
-    at: fresh && reads.size > 0 ? fresh.at : now,
+    at: now,
     directory: loadDirectory(client, reads).then(
       ({ loaded, hadFailure }) => {
         if (hadFailure) {

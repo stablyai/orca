@@ -1,4 +1,4 @@
-// WSL-runtime Windows-drive project -> Windows Git (D1c) or Windows; off Windows, or Windows Git with the WSL hosts gate closed, refused.
+// WSL-runtime Windows-drive project -> Windows Git or Windows; off Windows, or Windows Git with the WSL hosts gate closed, refused.
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { WSL_DRIVE_PROJECT_HANDLER_CHANNELS } from './lazy-wsl-drive-project-handlers'
@@ -27,9 +27,9 @@ import {
 } from '../../wsl/filesystem/drive-letter-kinds'
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
 import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
+import { planDistroWorktreeMoves } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
+import { distroWorktreeMovePlanDeps } from './distro-worktree-move-wiring'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
-
-export { WSL_DRIVE_PROJECT_HANDLER_CHANNELS }
 
 export function registerWslDriveProjectHandlers(
   store: Store,
@@ -73,6 +73,17 @@ export function registerWslDriveProjectHandlers(
 }
 
 function registerWindowsTargetHandlers(store: Store, ipc: IpcHandleRegistrar): void {
+  // Reads only; no window calls it yet.
+  ipc.handle('wslDriveProject:checkWorktreeMoves', async (_event, args: unknown) => {
+    const request = typeof args === 'object' && args !== null ? args : {}
+    return planDistroWorktreeMoves(
+      distroWorktreeMovePlanDeps(store, gatedDeps(store, 'windows-git')),
+      {
+        projectId: requireId('projectId' in request ? request.projectId : undefined),
+        repoId: requireId('repoId' in request ? request.repoId : undefined)
+      }
+    )
+  })
   ipc.handle('wslDriveProject:alignLineEndings', async (_event, projectId: unknown) =>
     alignWslDriveProjectLineEndings(gatedDeps(store, 'windows'), requireId(projectId))
   )

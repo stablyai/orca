@@ -5,6 +5,7 @@ import { BRIDGE_HAPTICS_NOTIFY_FIELDS } from '../native-capabilities/bridge-hapt
 import { BRIDGE_LIVENESS_PROBE_NOTIFY_FIELDS } from '../native-capabilities/bridge-liveness-probe-notify'
 import { BRIDGE_BACK_CLAIM_NOTIFY } from '../page-lifecycle/bridge-page-back'
 import { BRIDGE_PAGE_LOCATION } from '../page-lifecycle/bridge-page-location'
+import { BridgeRouteTrailSchema } from './bridge-init-route'
 import { BRIDGE_SWAP_SAFE_NOTIFY } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY_FIELDS } from '../page-lifecycle/bridge-connector-return'
 import { BRIDGE_CHAT_DISMISS_ZONE_NOTIFY_FIELDS } from '../page-geometry/bridge-chat-dismiss-zone'
@@ -122,7 +123,9 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
     v: versionSchema,
     type: z.literal('notify'),
     name: z.literal(BRIDGE_PAGE_LOCATION),
-    href: z.string().min(1).max(BRIDGE_MAX_ROUTE_HREF_CHARS).regex(BRIDGE_ROUTE_HREF_PATTERN)
+    href: z.string().min(1).max(BRIDGE_MAX_ROUTE_HREF_CHARS).regex(BRIDGE_ROUTE_HREF_PATTERN),
+    // The document's whole stack, so a replacement can rebuild it; older shells strip it.
+    trail: BridgeRouteTrailSchema.optional()
   }),
   // The answer to an `appResumed` frame; the shell reloads onto a waiting build only on true.
   z.object({

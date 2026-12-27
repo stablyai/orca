@@ -17,7 +17,6 @@ import { useTaskStreamServerReposSync } from './use-task-stream-server-repos-syn
 import {
   activeTaskStreamEntries,
   combineHeldTaskStreams,
-  mergeGitHubRepoSources,
   persistedTaskStreamKeys,
   serializedTaskStreams,
   taskStreamQueryOptions,
@@ -69,7 +68,11 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
 
   const held = useQueries({
     queries: taskStreamQueryOptions(hostId, streams),
-    combine: combineHeldTaskStreams
+    combine: useCallback(
+      (results: Parameters<typeof combineHeldTaskStreams>[0]) =>
+        combineHeldTaskStreams(results, model.githubRepoSources),
+      [model.githubRepoSources]
+    )
   })
   useEffect(() => {
     void restoreStoredHostQueries(queryClient, persistedTaskStreamKeys(hostId, streams)).catch(
@@ -280,10 +283,6 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     () => streams.map((stream, index) => ({ ...stream, items: held.rows[index] ?? [] })),
     [held.rows, streams]
   )
-  const githubRepoSources = useMemo(
-    () => mergeGitHubRepoSources(model.githubRepoSources, held.githubRepoSources),
-    [held.githubRepoSources, model.githubRepoSources]
-  )
   const failureOf = (stream: TaskStream): string | undefined =>
     failures[hashKey(taskStreamKey(hostId, stream.params))]
   const settled =
@@ -296,7 +295,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     /** Whether the tab lists GitHub's own pages; For you and a hidden GitHub don't. */
     listsGitHub:
       tasksView === 'board' || (tasksView !== 'for-you' && shownSources.includes('github')),
-    githubRepoSources,
+    githubRepoSources: held.githubRepoSources,
     searchText,
     streamRows,
     /** Every source has rows or an error, so a tab with none is empty rather than unread. */

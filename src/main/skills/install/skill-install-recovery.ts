@@ -221,7 +221,17 @@ export async function settleSkillInstallBeforeDelete(
       throw error
     }
     // An edited skill never matches the update, so drop the replaced version directly.
-    await filesystem.remove(journal.stagingPath)
+    // Staging that no longer matches the update may hold user files, so leave it.
+    if (
+      await skillInstallDestinationMatches(
+        journal.stagingPath,
+        journal.receipt.packageDigest,
+        filesystem,
+        journal.stagingFileModes
+      )
+    ) {
+      await filesystem.remove(journal.stagingPath)
+    }
     await removeJournalOwnedSkill(
       journal.backupPath,
       journal.backupDigest,

@@ -17,8 +17,8 @@ import {
   aiVaultSessionRowResumeGating,
   type AiVaultSessionResumeActions,
   type AiVaultSessionResumeState
-} from '../session-actions/ai-vault-session-resume'
-import { isAiVaultSessionInCurrentWorktree } from './ai-vault-session-worktree-affordances'
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
+import { isAiVaultSessionInCurrentWorktree } from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
 import {
   canJumpToAiVaultSessionWorktree,
   type AiVaultSessionWorktreeInfo
@@ -26,7 +26,7 @@ import {
 import {
   canOpenAiVaultSessionLogInOrca,
   canUseLocalAiVaultSessionPathActions
-} from '../session-actions/ai-vault-session-path-actions'
+} from '@/lib/agent-session/history/ai-vault-session-path-actions'
 import { canContinueAiVaultSessionInNewSession } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
 import { resolveAiVaultSessionRowChatActions } from '../session-actions/ai-vault-session-chat-action'
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'

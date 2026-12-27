@@ -18,7 +18,7 @@ import {
 import {
   botToolSignInFace,
   type BotToolSignInFace
-} from '../../../../../shared/bots/bot-tool-sign-in-face'
+} from '../../../../../shared/bots/tools/bot-tool-sign-in-face'
 import {
   botToolErrorMessage,
   botToolSignInFailure,
@@ -137,7 +137,7 @@ export function useBotToolSignInAction(
     tool,
     awaitsList ? undefined : problem,
     started || awaitsList,
-    failure,
+    failure?.code,
     awaitsList || hosted?.state === 'finishing'
   )
   const owned = Boolean(tool.signIn)
@@ -146,8 +146,9 @@ export function useBotToolSignInAction(
     void connectBotTool(bot, tool.name, owned, destination)
       .then(() => {
         // The connect resolves with this failure, and the row alone would look untouched.
-        if (botToolSignInFailure(bot, tool.name) === 'no-keyring') {
-          toast.error(botToolSignInFailureWords('no-keyring', hostName ?? '', t))
+        const failed = botToolSignInFailure(bot, tool.name)
+        if (failed?.code === 'no-keyring' || failed?.privateOrigin) {
+          toast.error(botToolSignInFailureWords(failed, hostName ?? '', t))
         }
       })
       .catch((error: unknown) => toast.error(botToolErrorMessage(error)))

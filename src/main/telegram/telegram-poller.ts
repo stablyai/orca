@@ -189,6 +189,10 @@ export class TelegramPollerManager {
           if (entry.state !== 'connected') {
             this.transition(entry, 'connected', 'poll_ok')
           }
+          this.stateStore.followIdRestart(
+            entry.target.telegramBotId,
+            updates.map((u) => u.update_id)
+          )
           let retry = false
           const fresh = updates.filter((u) => !handled.has(u.update_id))
           const { ready, open, waits } = foldTelegramAlbums(fresh, albumWaits)

@@ -1,5 +1,5 @@
 import {
-  orchestrationMailNotice,
+  isOrchestrationMessage,
   type AgentMessageSource
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -20,7 +20,12 @@ import { structuredSessionIdleEdgeMailboxes } from './structured-session-mail-ta
 export type StructuredSessionMailHost = {
   getPointerDelivery(): Pick<
     OrchestrationStructuredMailboxPointerDelivery<RuntimeMessageWaiter>,
-    'onJournalActivity' | 'statusChanged' | 'forgetSession' | 'withdrawStale' | 'owedNow'
+    | 'onJournalActivity'
+    | 'statusChanged'
+    | 'forgetSession'
+    | 'withdrawStale'
+    | 'owedNow'
+    | 'deliverRestoredForHandle'
   >
   getModelWait(): Pick<ChatWorkerModelWait, 'observe' | 'end'>
   getTurnStopReportDeps(): WorkerTurnStopReportDeps
@@ -109,9 +114,16 @@ export class StructuredSessionMail {
     this.host.getPointerDelivery().withdrawStale(mailboxes)
   }
 
-  /** Read current mailbox custody without settling a card or its reservation. */
+  /** Resolves once the cards a chat still held of mail moved to another mailbox are settled, so mail
+   *  they give back can be handed to its new owner. */
+  async settleMoved(mailboxes: readonly string[]): Promise<void> {
+    const delivery = this.host.getPointerDelivery()
+    await Promise.all(mailboxes.map((mailbox) => delivery.deliverRestoredForHandle(mailbox)))
+  }
+
+  /** Read a mail or Task card's current custody without settling the card or its reservation. */
   owed(sessionId: string, from: AgentMessageSource, claimedDeliveryId?: string): QueuedMessageOwed {
-    if (!orchestrationMailNotice(from)) {
+    if (!isOrchestrationMessage(from)) {
       return 'owed'
     }
     let db: OrchestrationDb | null

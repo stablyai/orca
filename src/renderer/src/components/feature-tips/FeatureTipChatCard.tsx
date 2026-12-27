@@ -1,6 +1,6 @@
 import type { CSSProperties, JSX, ReactNode } from 'react'
 import { ArrowUp, ChevronDown, Hand, Plus, Square, X } from 'lucide-react'
-import { nativeChatPermissionModeLabel } from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
+import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
@@ -56,7 +56,7 @@ export function FeatureTipChatCard({
 export function FeatureTipChatUserBubble({ children }: { children: ReactNode }): JSX.Element {
   return (
     <div className="flex flex-col items-end">
-      <div className="max-w-[80%] rounded-xl border border-chat-user-border bg-chat-user-surface px-3.5 py-2.5 text-chat-foreground-strong">
+      <div className="max-w-[80%] rounded-xl border border-transparent bg-chat-user-surface px-3.5 py-2.5 text-chat-foreground-strong">
         {children}
       </div>
     </div>

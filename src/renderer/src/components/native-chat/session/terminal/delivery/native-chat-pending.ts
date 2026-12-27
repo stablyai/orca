@@ -4,7 +4,7 @@ import {
   NATIVE_CHAT_PENDING_SEND_LIMIT,
   type NativeChatPendingSend
 } from '../../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
-import type { NativeChatLaunchPrompt } from '@/components/native-chat/drafts/native-chat-launch-prompt'
+import type { NativeChatLaunchPrompt } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
 import {
   assignNativeChatPendingOccurrence,
   normalizeNativeChatPendingText,

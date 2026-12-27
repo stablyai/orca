@@ -53,7 +53,7 @@ export class CodexResetCreditCoordinator {
   private readonly ledger: CodexResetCreditLedger
 
   constructor(private readonly dependencies: CodexResetCreditCoordinatorDependencies) {
-    this.ledger = new CodexResetCreditLedger(dependencies.store)
+    this.ledger = new CodexResetCreditLedger(dependencies.store.parts.codexResetCredits)
   }
 
   consume(

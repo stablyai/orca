@@ -12,7 +12,7 @@ import {
 } from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
 import { useCompleteShortcodesOnLoad } from '@/components/workspace-emoji/emoji-replacement-input'
 import type { StandardEmojiShortcodeEntry } from '../../../../../shared/text/emoji-shortcode-catalog'
-import type { SmartWorkspaceNameFieldProps } from './smart-workspace-name-field-model'
+import type { SmartWorkspaceNameFieldProps } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { useWorkItemSourceSearch } from '../source-search/use-work-item-source-search'
 import { useSmartWorkspaceFieldFocusControls } from './use-smart-workspace-field-focus-controls'
 import { useCompletedNameValue, useJiraUrlAutoSelect } from './use-jira-url-auto-select'
@@ -132,10 +132,10 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
       if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
         void loadWorkspaceEmojiShortcodeDataset()
       }
-      pendingEmojiShortcodes.edit(nextValue, nextCursor)
+      pendingEmojiShortcodes.edit(nextValue, nextCursor, localInputRef.current?.selectionEnd)
       return replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
     },
-    [pendingEmojiShortcodes]
+    [localInputRef, pendingEmojiShortcodes]
   )
   useJiraUrlAutoSelect({
     value,

@@ -10,14 +10,17 @@ import type {
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { dashboardCardParentPaneKey } from '@/lib/agent-status/presentation/agent-row-lineage'
 import { lastEnteredDoneAt } from '../rows/agent-finished-timestamp'
-import { dashboardRowBucketProjection, readAgentRowTurnRecords } from '../rows/dashboard-row-bucket'
+import {
+  dashboardRowBucketProjection,
+  readAgentRowTurnRecords
+} from '@/store/slices/agent-status/projection/dashboard-row-bucket'
 import { resolveDashboardCardTerminalInput } from './dashboard-card-terminal-input'
 import type { DashboardClientHost } from './dashboard-client-host'
 import type { DashboardCardContext } from './dashboard-card-context'
 import {
   dashboardCardMapWorkspaceMetadata,
   type ActiveDashboardWorkspace
-} from './dashboard-snapshot-workspaces'
+} from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 import {
   boundedLabel,
   boundedLabelOrUndefined,
@@ -27,7 +30,7 @@ import {
   type ShownTabTitles
 } from './dashboard-card-labels'
 import type { DashboardSnapshotInput } from './build-dashboard-snapshot'
-import type { selectTerminalLayoutsForWorktree } from '../../sidebar/workspace-card/activity/worktree-agent-row-selectors'
+import type { selectTerminalLayoutsForWorktree } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import type { selectRuntimePaneTitlesForWorktree } from '../../sidebar/workspace-card/activity/worktree-card-status-inputs'
 
 export function buildDashboardSnapshotCard(args: {

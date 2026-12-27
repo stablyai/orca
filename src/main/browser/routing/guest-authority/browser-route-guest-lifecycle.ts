@@ -83,6 +83,7 @@ export function installBrowserRouteGuestQuarantine(
     dependencies: {
       getPartitionForSession: (routeSession) => dependencies.getPartitionForSession(routeSession),
       reportBlockedPopup: (blocked) => dependencies.reportBlockedPopup?.(blocked),
+      recordOpenedPopup: (opened) => dependencies.recordOpenedPopup?.(opened),
       popupReleased: (opener) => dependencies.popupReleased?.(opener),
       openNewTabPopup: dependencies.openNewTabPopup,
       releaseAgentLead: dependencies.releaseAgentLead,

@@ -61,10 +61,10 @@ export function createProjectGroupCatalogActions(
         const fence = claimHostCatalogFence(get, 'project-groups', target)
         applyCatalog(await fetchProjectGroupCatalogForTarget(target), fence)
       } catch (err) {
-        console.error('Failed to fetch project groups:', err)
         if (options.throwOnError) {
           throw err
         }
+        console.error('Failed to fetch project groups:', err)
       }
     },
 
