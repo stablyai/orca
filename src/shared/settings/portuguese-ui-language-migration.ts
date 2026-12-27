@@ -1,5 +1,5 @@
-import type { GlobalSettings } from '../settings/global-settings-types'
-import { normalizeUiLanguage } from './ui-language'
+import type { GlobalSettings } from './global-settings-types'
+import { normalizeUiLanguage } from '../i18n/ui-language'
 
 type PortugueseUiLanguageSettings = Pick<
   GlobalSettings,

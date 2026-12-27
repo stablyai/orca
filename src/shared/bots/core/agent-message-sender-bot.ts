@@ -1,5 +1,5 @@
-import type { AgentMessageSender } from '../../journal/agent-session-message-source'
-import { folderWorkspaceKey, parseWorkspaceKey } from '../../../workspace/identity/workspace-scope'
+import type { AgentMessageSender } from '../../agent-session/journal/agent-session-message-source'
+import { folderWorkspaceKey, parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 
 export type SameHostBotRecord = {
   readonly name: string
