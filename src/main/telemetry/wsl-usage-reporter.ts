@@ -39,6 +39,7 @@ import {
   isOnUnknownDrive,
   type WslUsageSnapshotInput
 } from './wsl-usage-snapshot'
+import { wasProfileServedByOrcaServe } from '../wsl/host-lifecycle/orca-serve-profile-marker'
 import { collectWslProjects, type WslUsageStore } from './wsl-usage-projects'
 import { countUnmovableBridgeProjects } from './wsl-usage-unmovable-projects'
 import { gatherWslUsageMoveState } from './wsl-usage-move-state'
@@ -184,6 +185,7 @@ export async function gatherWslUsageSnapshotInput(
     bridgeOfflineState: wslBridgeOfflineState(),
     bridgeStaysOnReason: wslBridgeStaysOnReason(),
     bridgeHoldReasons: await wslBridgeHoldReasons(),
+    servedByOrcaServe: await wasProfileServedByOrcaServe(userDataPath),
     codexAuthDrain: legacyWslAuthDrainOutcomeCounts(),
     unprovenCodexAuth: await countDistrosWithUnprovenLegacyAuth(registrations),
     moveState: await gatherWslUsageMoveState(

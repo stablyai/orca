@@ -2,6 +2,8 @@ import { app } from 'electron'
 import { notifyServeSupervisorReady } from '../../updater/serve-update-handoff'
 import { clearServeAbortPark } from '../../../shared/remote-runtime/serve-supervisor/serve-abort-park'
 import { buildServePairingReadiness, servePublishMode } from '../../server/serve-pairing-readiness'
+import { markProfileServedByOrcaServe } from '../../wsl/host-lifecycle/orca-serve-profile-marker'
+import { serveNotices } from '../../server/serve-readiness'
 import { mainProcessState as state } from '../main-process-state'
 import type { ServeOptions } from './serve-options'
 
@@ -18,11 +20,13 @@ export async function printServeReady(options: ServeOptions): Promise<void> {
       runtimeId: runtime.getRuntimeId(),
       ...(await buildServePairingReadiness(options, runtimeRpc)),
       // WSL barrier fails open; pending warns clients PTY launch may still race repair.
-      managedWslCliReconciliation: state.managedWslCliReconciliationStatus
+      managedWslCliReconciliation: state.managedWslCliReconciliationStatus,
+      notices: serveNotices(runtime.getStatus())
     },
     output
   )
   notifyServeSupervisorReady(runtime.getRuntimeId())
   // Successful readiness disproves the previous serve-abort park.
   clearServeAbortPark(app.getPath('userData'))
+  await markProfileServedByOrcaServe(app.getPath('userData'))
 }
