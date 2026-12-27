@@ -1,1 +1,26 @@
-[{"name":"skill-list-old","sha":"24a62628f9076dee7d67b0a2828920fa45fa90d2","plain":true}]
+[
+  {
+    "name": "cand-update",
+    "sha": "c0a5aed903d41132924b2b863e31fdfdca6f158b"
+  },
+  {
+    "name": "cand-auto",
+    "sha": "c0a5aed903d41132924b2b863e31fdfdca6f158b"
+  },
+  {
+    "name": "cand-chatmove",
+    "sha": "c0a5aed903d41132924b2b863e31fdfdca6f158b"
+  },
+  {
+    "name": "cand-text-quit",
+    "sha": "c0a5aed903d41132924b2b863e31fdfdca6f158b"
+  },
+  {
+    "name": "cand-online",
+    "sha": "c0a5aed903d41132924b2b863e31fdfdca6f158b"
+  },
+  {
+    "name": "cand-held-host",
+    "sha": "c0a5aed903d41132924b2b863e31fdfdca6f158b"
+  }
+]
