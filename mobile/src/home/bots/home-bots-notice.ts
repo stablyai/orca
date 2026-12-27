@@ -79,7 +79,9 @@ export function homeBotsNotice(
     (only === 'update' || only === 'off') &&
     reasons.every((entry) => entry.reason === only)
   ) {
-    return emptyNotice(only, reasons, t)
+    return only === 'update'
+      ? { kind: 'update', entries: distinct(reasons) }
+      : offNotice(reasons, t)
   }
   const failures = reasons.filter(({ reason }) => reason === 'failed' || reason === 'discovery')
   if (empty && failures.length === reasons.length) {
@@ -104,6 +106,19 @@ export function homeBotsNotice(
     })
   }
   const updates = distinct(reasons.filter((entry) => entry.reason === 'update'))
+  // With no rows and nothing else to show, bare lines would be the whole page.
+  if (empty && !canCreate && failures.length === 0 && updates.length === 0) {
+    const off = quiet.filter((entry) => entry.reason === 'off')
+    if (off.length === 0) {
+      return { kind: 'unavailable' }
+    }
+    const notice = offNotice(off, t)
+    const awayLines = lines.filter(({ key }) => key.startsWith('unreachable'))
+    return {
+      ...notice,
+      message: [notice.message, ...awayLines.map(({ text }) => text)].join('\n\n')
+    }
+  }
   return { kind: 'lines', lines, failures, updates }
 }
 
@@ -127,16 +142,12 @@ function endLine(entry: QuietReason, t: Translate): string {
   }
 }
 
-function emptyNotice(
-  reason: 'update' | 'off',
+function offNotice(
   entries: readonly HomeBotsUnavailable[],
   t: Translate
-): HomeBotsNotice {
+): Extract<HomeBotsNotice, { kind: 'empty' }> {
   // Two computers that share a name are still two.
   const one = new Set(entries.map((entry) => entry.key)).size === 1 ? entries[0] : undefined
-  if (reason === 'update') {
-    return { kind: 'update', entries: distinct(entries) }
-  }
   if (!one) {
     return {
       kind: 'empty',
