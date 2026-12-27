@@ -29,6 +29,7 @@ import {
   localStructuredChatsInUse,
   newAgentLaunchesMayOpenChats
 } from '../local-sessions/local-structured-chats'
+import { onHostCustomAcpAgentsChanged } from '../../rpc/subscriptions/runtime-client-events'
 
 // Older hosts install structured storage just to answer; ask only with chats in use so unused profiles avoid that cost.
 function launchesMayOpenChats(state: Pick<AppState, 'settings'>): boolean {
@@ -136,10 +137,14 @@ export function installHostStructuredAgentsSync(): () => void {
       loadPairedHost(environmentId, hostStatuses.readStatuses())
     }
   })
+  const stopRemoteAgents = onHostCustomAcpAgentsChanged((environmentId) => {
+    void reloadHostStructuredAgents({ kind: 'environment', environmentId })
+  })
   return () => {
     stopLocal()
     stopStatuses()
     stopStore()
+    stopRemoteAgents()
   }
 }
 
