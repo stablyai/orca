@@ -17,6 +17,7 @@ import {
 } from '../../../../shared/agent-launch/startup/setup-wait-output-gate'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import type { WorktreeStartupFollowup } from './runtime-worktree-agent-startup'
 import {
@@ -71,8 +72,13 @@ export async function deliverStartupFollowupPrompt(
         return false
       }
       // WSL and SSH-to-Windows cannot prove a lone shell either: keep their typed follow-up; agent.launch refused there.
+      // Verified-only agents (Step) must still write through the guard.
       const typed = !options.agentLaunch && !manualContinuation
-      if (typed && runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true) {
+      if (
+        typed &&
+        !requiresVerifiedForegroundAgent(agent) &&
+        runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true
+      ) {
         await writePrePastePrefix({
           beforePaste,
           ptyId,

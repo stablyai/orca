@@ -1,5 +1,8 @@
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
-import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
+import {
+  recognizeAgentProcess,
+  requiresVerifiedForegroundAgent
+} from '#shared/agent-status/process/agent-process-recognition'
 import type { AgentMailDeps } from './agent-mail-contract'
 import { settledPromptPresenceOptions } from './routing/settled-prompt-presence'
 
@@ -30,7 +33,8 @@ export async function isRunningSettledPromptAgent(
     if (!(await agents.isTerminalRunningAgent(handle, presence))) {
       return false
     }
-    const resolvedAgent = agent ?? observedAgent
+    const resolvedAgent =
+      agent && requiresVerifiedForegroundAgent(agent) ? observedAgent : (agent ?? observedAgent)
     if (!resolvedAgent) {
       return false
     }

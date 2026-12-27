@@ -15,9 +15,14 @@ import { readTerminalProcessRows } from '../../../pty/process-retirement/termina
 import { isTerminalForegroundObservation } from '../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
+import {
+  confirmAgentNameAtOwner,
+  inspectionVerifiesAgent,
+  readWindowsLaunchedAgentForeground
+} from './launched-agent-foreground-owner'
 
 /** Set when the read's own fresh, fenced observation named exactly the agent asked about. */
-export type ExactAgentName = { named: boolean }
+export type ExactAgentName = { named: boolean; foregroundPgid?: number }
 
 export type LaunchedAgentHost = {
   remote: boolean
@@ -97,7 +102,7 @@ export async function readLocalPtyRootPid(
 
 /** Local POSIX uses a fresh terminal-scoped process group, avoiding slow global scans and stale icon names.
  * SSH accepts agent-positive group evidence then the relay's fresh name; group evidence never proves shell.
- * Windows cannot prove agent from shell/node.exe names or shared jobs, only shell-alone via confirmShellForeground. */
+ * Windows proves only host-verified agent identity or shell-alone via confirmShellForeground. */
 export async function readLaunchedAgentForeground(
   controller: Pick<
     RuntimePtyController,
@@ -119,8 +124,13 @@ export async function readLaunchedAgentForeground(
   }
   try {
     if (host.windows) {
-      // Windows SSH relays lack even the shell-alone check.
-      return (await controller.confirmShellForeground?.(ptyId)) ? 'shell' : 'unknown'
+      return await readWindowsLaunchedAgentForeground(
+        controller,
+        ptyId,
+        agent,
+        expectedIncarnationId,
+        exact
+      )
     }
     if (controller.supportsForegroundObservation?.(ptyId)) {
       const result = await controller.inspectProcess?.(ptyId, {
@@ -141,8 +151,12 @@ export async function readLaunchedAgentForeground(
           exact.named =
             agent !== null &&
             (requiresVerifiedForegroundAgent(agent)
-              ? result.verifiedForegroundAgent === agent
+              ? observation.foregroundKind !== 'shell' &&
+                isAgentForegroundProcess(observation.processName, agent, {
+                  verifiedForegroundAgent: result.verifiedForegroundAgent
+                })
               : recognizeAgentProcess(observation.processName)?.agent === agent)
+          exact.foregroundPgid = observation.foregroundPgid
         }
         if (agent !== null && requiresVerifiedForegroundAgent(agent)) {
           if (observation.foregroundKind === 'shell') {
@@ -229,6 +243,7 @@ export async function readLaunchedAgentForeground(
     return isLaunchedAgent(foreground, agent) ||
       (evidence.reason === 'ambiguous_foreground_group' &&
         agent !== null &&
+        !requiresVerifiedForegroundAgent(agent) &&
         isNodeInterpreterOfAgent(foreground, agent))
       ? 'agent'
       : 'unknown'
@@ -284,24 +299,9 @@ export async function readAdoptedRootAgentForeground(
   }
 }
 
-/** What a fresh process-table name at a local owner says is in front. Unlike the launched-agent
- *  read, it names `agent` on Windows and takes no other program for it. */
+/** What a fresh process-table name at a local owner says is in front, plus a verified-only agent
+ *  from owner inspection. Unlike the launched-agent read, it names non-verified agents on Windows. */
 export async function readNamedAgentForeground(
-  controller: Pick<RuntimePtyController, 'confirmForegroundProcess'> | null | undefined,
-  ptyId: string,
-  agent: TuiAgent
-): Promise<LaunchedAgentForeground> {
-  try {
-    return judgeFreshForeground(
-      (await controller?.confirmForegroundProcess?.(ptyId)) ?? null,
-      agent
-    )
-  } catch {
-    return 'unknown'
-  }
-}
-
-async function confirmAgentNameAtOwner(
   controller:
     | Pick<RuntimePtyController, 'confirmForegroundProcess' | 'inspectProcess'>
     | null
@@ -309,15 +309,20 @@ async function confirmAgentNameAtOwner(
   ptyId: string,
   agent: TuiAgent
 ): Promise<LaunchedAgentForeground> {
-  if (requiresVerifiedForegroundAgent(agent)) {
-    const inspection = await controller?.inspectProcess?.(ptyId).catch(() => null)
-    return inspection &&
-      isAgentForegroundProcess(inspection.foregroundProcess, agent, {
-        verifiedForegroundAgent: inspection.verifiedForegroundAgent
-      })
-      ? 'agent'
-      : 'unknown'
+  try {
+    if (requiresVerifiedForegroundAgent(agent)) {
+      const inspection = await controller?.inspectProcess?.(ptyId)
+      if (inspectionVerifiesAgent(inspection, agent)) {
+        return 'agent'
+      }
+      const name = (await controller?.confirmForegroundProcess?.(ptyId)) ?? null
+      return name && isLaunchShell(name) ? 'shell' : 'unknown'
+    }
+    return judgeFreshForeground(
+      (await controller?.confirmForegroundProcess?.(ptyId)) ?? null,
+      agent
+    )
+  } catch {
+    return 'unknown'
   }
-  const name = (await controller?.confirmForegroundProcess?.(ptyId)) ?? null
-  return recognizeAgentProcess(name)?.agent === agent ? 'agent' : 'unknown'
 }

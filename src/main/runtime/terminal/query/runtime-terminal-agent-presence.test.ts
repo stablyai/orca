@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -24,6 +24,22 @@ function createPlainPtyRecord(ptyId = 'pty-1'): RuntimePtyWorktreeRecord {
   } as unknown as RuntimePtyWorktreeRecord
 }
 
+function createLeafRecord(): RuntimeLeafRecord {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RuntimeTerminalAgentPresence reads only these display/wait fields.
+  return {
+    tabId: 'tab-1',
+    ptyId: 'pty-1',
+    paneTitle: null,
+    paneTitleUpdatedAt: 0,
+    lastOscTitle: null,
+    lastOscTitleAt: 0,
+    lastAgentStatus: null,
+    tailBuffer: [],
+    tailPartialLine: '',
+    tailPreview: ''
+  } as unknown as RuntimeLeafRecord
+}
+
 function createPresence(opts: {
   foregroundProcess: () => Promise<string | null>
   confirmForegroundProcess?: () => Promise<string | null>
@@ -31,13 +47,18 @@ function createPresence(opts: {
     foregroundProcess: string | null
     verifiedForegroundAgent?: TerminalAgent | null
   }>
+  pty?: Partial<RuntimePtyWorktreeRecord>
+  leaf?: Partial<RuntimeLeafRecord>
 }) {
-  const pty = createPlainPtyRecord()
+  const pty = { ...createPlainPtyRecord(), ...opts.pty }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused when getLivePty returns a live record.
   const unusedLeaf = {} as RuntimeLeafRecord
+  const liveLeaf = opts.leaf
+    ? ({ ...createLeafRecord(), ...opts.leaf } as RuntimeLeafRecord)
+    : unusedLeaf
   return new RuntimeTerminalAgentPresence({
-    getLivePty: () => pty,
-    getLiveLeaf: () => unusedLeaf,
+    getLivePty: () => (opts.leaf ? null : pty),
+    getLiveLeaf: () => liveLeaf,
     getPrimaryLeaf: () => null,
     getTrackedPty: () => pty,
     getTabTitle: () => null,
@@ -140,6 +161,92 @@ describe('RuntimeTerminalAgentPresence verified foreground identity', () => {
 
     await expect(pending).resolves.toBe(true)
     expect(inspections).toBeGreaterThanOrEqual(2)
+    expect(onObservedAgent).toHaveBeenCalledWith('step')
+  })
+
+  it('ignores stale Step display evidence when the foreground is unverified Smallstep', async () => {
+    const onObservedAgent = vi.fn()
+    const presence = createPresence({
+      pty: {
+        title: '✳ Step Code',
+        titleUpdatedAt: 10,
+        lastAgentStatus: 'working'
+      },
+      foregroundProcess: async () => 'step',
+      inspectProcess: async () => ({
+        foregroundProcess: 'step',
+        verifiedForegroundAgent: null
+      })
+    })
+
+    await expect(
+      presence.isRunning('term-1', { foregroundProcess: 'step', onObservedAgent })
+    ).resolves.toBe(false)
+    expect(onObservedAgent).not.toHaveBeenCalled()
+  })
+
+  it('ignores stale Step metadata on the live leaf path as well', async () => {
+    const onObservedAgent = vi.fn()
+    const presence = createPresence({
+      pty: { foregroundAgent: 'step' },
+      leaf: {
+        paneTitle: '✳ Step Code',
+        paneTitleUpdatedAt: 10,
+        lastAgentStatus: 'working'
+      },
+      foregroundProcess: async () => 'step',
+      inspectProcess: async () => ({
+        foregroundProcess: 'step',
+        verifiedForegroundAgent: null
+      })
+    })
+
+    await expect(presence.isRunning('term-1', { onObservedAgent })).resolves.toBe(false)
+    expect(onObservedAgent).not.toHaveBeenCalled()
+  })
+
+  it.each([null, 'node', 'wsl.exe'])(
+    'keeps tracked Codex title and status running without owner inspection for foreground %s',
+    async (foregroundProcess) => {
+      const inspectProcess = vi.fn(async () => ({
+        foregroundProcess: 'node',
+        verifiedForegroundAgent: null
+      }))
+      const presence = createPresence({
+        pty: {
+          launchAgent: 'codex',
+          title: '⠋ Codex',
+          titleUpdatedAt: 10,
+          lastAgentStatus: 'working'
+        },
+        foregroundProcess: async () => foregroundProcess,
+        inspectProcess
+      })
+
+      await expect(presence.isRunning('term-1', { foregroundProcess })).resolves.toBe(true)
+      expect(inspectProcess).not.toHaveBeenCalled()
+    }
+  )
+
+  it('reports verified Step Code when a Windows-hosted WSL pane hides the guest process', async () => {
+    const onObservedAgent = vi.fn()
+    const presence = createPresence({
+      pty: {
+        isWsl: true,
+        wslDistro: 'Ubuntu',
+        title: '✳ Step Code',
+        titleUpdatedAt: 10,
+        launchAgent: 'step',
+        foregroundAgent: 'step'
+      },
+      foregroundProcess: async () => 'wsl.exe',
+      inspectProcess: async () => ({
+        foregroundProcess: 'step',
+        verifiedForegroundAgent: 'step'
+      })
+    })
+
+    await expect(presence.isRunning('term-1', { onObservedAgent })).resolves.toBe(true)
     expect(onObservedAgent).toHaveBeenCalledWith('step')
   })
 })

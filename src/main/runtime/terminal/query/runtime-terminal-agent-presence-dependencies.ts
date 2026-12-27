@@ -1,5 +1,5 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import type { TerminalProcessInspection } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord

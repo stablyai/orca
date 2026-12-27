@@ -1,8 +1,8 @@
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import {
   GENERIC_PROCESS_NAME_AGENTS,
   requiresVerifiedForegroundAgent
-} from '../../../../../shared/agent-status/process/agent-process-recognition'
+} from '#shared/agent-status/process/agent-process-recognition'
 import type { RuntimeTerminalAgentPresenceOptions } from '../../../terminal/query/runtime-terminal-agent-presence'
 
 export function settledPromptPresenceOptions(

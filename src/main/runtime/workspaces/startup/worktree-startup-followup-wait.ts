@@ -1,10 +1,10 @@
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import {
   isAgentForegroundProcess,
   requiresVerifiedForegroundAgent
-} from '../../../../shared/agent-status/process/agent-process-recognition'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalProcessInspection } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/agent-status/process/agent-process-recognition'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 export type WorktreeStartupFollowupHost = {
   getPtyId: (handle: string) => string | null

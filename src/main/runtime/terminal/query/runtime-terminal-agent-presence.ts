@@ -1,18 +1,10 @@
-import {
-  GENERIC_PROCESS_NAME_AGENTS,
-  isAgentForegroundProcess,
-  isAgentForegroundWrapperProcess,
-  isExpectedAgentProcess,
-  recognizeAgentProcess,
-  requiresVerifiedForegroundAgent
-} from '../../../../shared/agent-status/process/agent-process-recognition'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import { isKnownReadyPromptPreview } from '../wait/terminal-wait-detection'
 import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
-import { verifiedForegroundAgentForProcess } from './verified-foreground-agent'
+import {
+  candidatesRequireVerification,
+  verifyForegroundAgentRunning
+} from './verified-foreground-agent'
 import type {
   RuntimeTerminalAgentPresenceDependencies,
   RuntimeTerminalAgentPresenceOptions
@@ -32,9 +24,6 @@ import {
   getPtyDisplayRecord,
   ptyTitleProvesAgentPresence
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-
-const WRAPPER_RETRY_INTERVAL_MS = 150
-const WRAPPER_RETRY_TIMEOUT_MS = 6_500
 
 export class RuntimeTerminalAgentPresence {
   constructor(private readonly deps: RuntimeTerminalAgentPresenceDependencies) {}
@@ -67,49 +56,51 @@ export class RuntimeTerminalAgentPresence {
       const trackedPty = leaf.ptyId ? this.deps.getTrackedPty(leaf.ptyId) : null
       const paneTitle = getLatestLeafTitle(leaf, null)
       const paneClassification = classifyAgentTitle(paneTitle)
-      if (
-        trackedPty
-          ? ptyTitleProvesAgentPresence(trackedPty, paneTitle, paneClassification)
-          : agentTitleProvesAgentPresence(paneTitle, paneClassification)
-      ) {
-        return true
-      }
       const tabTitle = this.deps.getTabTitle(leaf.tabId)
       const tabClassification = paneTitle === null ? classifyAgentTitle(tabTitle) : 'neutral'
-      if (
-        trackedPty
-          ? ptyTitleProvesAgentPresence(trackedPty, tabTitle, tabClassification)
-          : agentTitleProvesAgentPresence(tabTitle, tabClassification)
-      ) {
-        return true
-      }
-      const markerTitle = paneTitle ?? tabTitle
-      const waitText = readTerminalWaitText(leaf)
-      if (!isOpenCodeNativeTitle(markerTitle) && isKnownReadyPromptPreview(waitText)) {
-        return true
-      }
-      if (leaf.lastAgentStatus !== null && paneTitle === null && tabTitle === null) {
-        return true
+      const requiresVerification = candidatesRequireVerification(trackedPty, options, [
+        paneTitle,
+        tabTitle
+      ])
+      if (!requiresVerification) {
+        if (
+          trackedPty
+            ? ptyTitleProvesAgentPresence(trackedPty, paneTitle, paneClassification)
+            : agentTitleProvesAgentPresence(paneTitle, paneClassification)
+        ) {
+          return true
+        }
+        if (
+          trackedPty
+            ? ptyTitleProvesAgentPresence(trackedPty, tabTitle, tabClassification)
+            : agentTitleProvesAgentPresence(tabTitle, tabClassification)
+        ) {
+          return true
+        }
+        const markerTitle = paneTitle ?? tabTitle
+        if (
+          !isOpenCodeNativeTitle(markerTitle) &&
+          isKnownReadyPromptPreview(readTerminalWaitText(leaf))
+        ) {
+          return true
+        }
+        if (leaf.lastAgentStatus !== null && paneTitle === null && tabTitle === null) {
+          return true
+        }
       }
       if (!leaf.ptyId) {
         return false
       }
       const foreground = await this.readForegroundProcess(leaf.ptyId, options)
-      if (!foreground) {
-        return false
-      }
       const suppressClaude =
         paneClassification === 'management' || tabClassification === 'management'
-      if (suppressClaude && isExpectedAgentProcess(foreground, 'claude')) {
-        return false
-      }
-      return await this.isRecognizedForegroundAgentProcess(
+      return await this.isForegroundAgentRunning(
         leaf.ptyId,
+        trackedPty,
         foreground,
         suppressClaude,
-        options.retryForegroundWrappers !== false,
-        options.verifiedForegroundAgent,
-        options.onObservedAgent
+        options,
+        requiresVerification
       )
     } catch {
       return false
@@ -128,59 +119,79 @@ export class RuntimeTerminalAgentPresence {
         )
       : null
     const leafClassification = classifyAgentTitle(leafTitle)
-    if (ptyTitleProvesAgentPresence(pty, leafTitle, leafClassification)) {
-      return true
-    }
     const ptyTitle = getLatestAgentCandidateTitle(
       { title: pty.title, updatedAt: pty.titleUpdatedAt },
       { title: pty.lastOscTitle, updatedAt: pty.lastOscTitleAt }
     )
     const ptyClassification = classifyAgentTitle(ptyTitle)
-    if (leafTitle === null && ptyTitleProvesAgentPresence(pty, ptyTitle, ptyClassification)) {
-      return true
-    }
     const managementClassification = classifyLatestAgentTitle({
       title: pty.managementTitle,
       updatedAt: pty.managementTitleAt
     })
-    const markerTitle = leafTitle ?? ptyTitle
-    if (
-      isOpenCodeNativeTitle(markerTitle) &&
-      (pty.launchAgent === 'opencode' || pty.launchAgent === 'opencode2')
-    ) {
-      return true
-    }
-    const waitText = readTerminalWaitText(pty)
-    if (!isOpenCodeNativeTitle(markerTitle) && isKnownReadyPromptPreview(waitText)) {
-      return true
-    }
-    if (
-      pty.lastAgentStatus !== null &&
-      leafTitle === null &&
-      ptyTitle === null &&
-      managementClassification !== 'management'
-    ) {
-      return true
+    const requiresVerification = candidatesRequireVerification(pty, options, [leafTitle, ptyTitle])
+    if (!requiresVerification) {
+      if (ptyTitleProvesAgentPresence(pty, leafTitle, leafClassification)) {
+        return true
+      }
+      if (leafTitle === null && ptyTitleProvesAgentPresence(pty, ptyTitle, ptyClassification)) {
+        return true
+      }
+      const markerTitle = leafTitle ?? ptyTitle
+      if (
+        isOpenCodeNativeTitle(markerTitle) &&
+        (pty.launchAgent === 'opencode' || pty.launchAgent === 'opencode2')
+      ) {
+        return true
+      }
+      if (
+        !isOpenCodeNativeTitle(markerTitle) &&
+        isKnownReadyPromptPreview(readTerminalWaitText(pty))
+      ) {
+        return true
+      }
+      if (
+        pty.lastAgentStatus !== null &&
+        leafTitle === null &&
+        ptyTitle === null &&
+        managementClassification !== 'management'
+      ) {
+        return true
+      }
     }
     const foreground = await this.readForegroundProcess(pty.ptyId, options)
-    if (!foreground) {
-      return false
-    }
     const suppressClaude =
       leafTitle !== null
         ? leafClassification === 'management'
         : managementClassification === 'management'
-    if (suppressClaude && isExpectedAgentProcess(foreground, 'claude')) {
-      return false
-    }
-    return await this.isRecognizedForegroundAgentProcess(
+    return await this.isForegroundAgentRunning(
       pty.ptyId,
+      pty,
       foreground,
       suppressClaude,
-      options.retryForegroundWrappers !== false,
-      options.verifiedForegroundAgent,
-      options.onObservedAgent
+      options,
+      requiresVerification
     )
+  }
+
+  private isForegroundAgentRunning(
+    ptyId: string,
+    pty: RuntimePtyWorktreeRecord | null,
+    foreground: string | null,
+    suppressClaude: boolean,
+    options: RuntimeTerminalAgentPresenceOptions,
+    requiresVerification: boolean
+  ): Promise<boolean> {
+    return verifyForegroundAgentRunning({
+      ptyId,
+      pty,
+      foreground,
+      suppressClaude,
+      options,
+      requiresVerification,
+      getForegroundProcess: (id) => this.deps.getForegroundProcess(id),
+      confirmForegroundProcess: (id) => this.deps.confirmForegroundProcess(id),
+      inspectProcess: this.deps.inspectProcess?.bind(this.deps)
+    })
   }
 
   private async readForegroundProcess(
@@ -191,111 +202,5 @@ export class RuntimeTerminalAgentPresence {
       return options.foregroundProcess
     }
     return await this.deps.getForegroundProcess(ptyId)
-  }
-
-  private async readVerifiedForegroundAgent(
-    ptyId: string,
-    verifiedHint: TerminalAgent | null | undefined
-  ): Promise<TerminalAgent | null> {
-    if (verifiedHint !== undefined) {
-      return verifiedHint
-    }
-    try {
-      return (await this.deps.inspectProcess?.(ptyId))?.verifiedForegroundAgent ?? null
-    } catch {
-      return null
-    }
-  }
-
-  private async confirmRecognizedForegroundAgent(
-    ptyId: string,
-    recognized: { agent: TerminalAgent; processName: string },
-    suppressClaude: boolean,
-    verifiedHint: TerminalAgent | null | undefined,
-    onObservedAgent?: (agent: TerminalAgent) => void
-  ): Promise<boolean> {
-    if (suppressClaude && isExpectedAgentProcess(recognized.processName, 'claude')) {
-      return false
-    }
-    if (isTuiAgent(recognized.agent) && requiresVerifiedForegroundAgent(recognized.agent)) {
-      const verifiedForegroundAgent = await this.readVerifiedForegroundAgent(ptyId, verifiedHint)
-      const matched = isAgentForegroundProcess(recognized.processName, recognized.agent, {
-        verifiedForegroundAgent
-      })
-      if (matched) {
-        onObservedAgent?.(recognized.agent)
-      }
-      return matched
-    }
-    if (!GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent)) {
-      onObservedAgent?.(recognized.agent)
-    }
-    return true
-  }
-
-  private async isRecognizedForegroundAgentProcess(
-    ptyId: string,
-    foregroundProcess: string,
-    suppressClaude: boolean,
-    retryForegroundWrappers: boolean,
-    verifiedHint: TerminalAgent | null | undefined,
-    onObservedAgent?: (agent: TerminalAgent) => void
-  ): Promise<boolean> {
-    const wrapper = isAgentForegroundWrapperProcess(foregroundProcess)
-    // Why: macOS p_comm names the native Claude install by its version directory (`2.1.310`).
-    const recognized =
-      recognizeAgentProcess(foregroundProcess) ??
-      (retryForegroundWrappers && !wrapper && !isShellProcess(foregroundProcess)
-        ? recognizeAgentProcess(await this.deps.confirmForegroundProcess(ptyId))
-        : null)
-    if (recognized) {
-      return this.confirmRecognizedForegroundAgent(
-        ptyId,
-        recognized,
-        suppressClaude,
-        verifiedHint,
-        onObservedAgent
-      )
-    }
-    if (wrapper) {
-      const verified = verifiedForegroundAgentForProcess(
-        foregroundProcess,
-        await this.readVerifiedForegroundAgent(ptyId, verifiedHint)
-      )
-      if (verified) {
-        onObservedAgent?.(verified)
-        return true
-      }
-    }
-    if (!wrapper || !retryForegroundWrappers) {
-      return false
-    }
-    const startedAt = Date.now()
-    while (Date.now() - startedAt < WRAPPER_RETRY_TIMEOUT_MS) {
-      await new Promise((resolve) => setTimeout(resolve, WRAPPER_RETRY_INTERVAL_MS))
-      const refreshed = await this.deps.getForegroundProcess(ptyId)
-      const refreshedRecognition = recognizeAgentProcess(refreshed)
-      if (refreshedRecognition) {
-        return this.confirmRecognizedForegroundAgent(
-          ptyId,
-          refreshedRecognition,
-          suppressClaude,
-          undefined,
-          onObservedAgent
-        )
-      }
-      if (!refreshed || !isAgentForegroundWrapperProcess(refreshed)) {
-        return false
-      }
-      const verified = verifiedForegroundAgentForProcess(
-        refreshed,
-        await this.readVerifiedForegroundAgent(ptyId, undefined)
-      )
-      if (verified) {
-        onObservedAgent?.(verified)
-        return true
-      }
-    }
-    return false
   }
 }
