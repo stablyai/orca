@@ -30,7 +30,8 @@ export function selectExpandedSymlinkDirPaths(
 /** Lists the expanded links small enough for their own watch, and asks again when a change may have repointed one. */
 class ExpandedLinkChecks {
   private links: readonly { path: string; key: string }[] = []
-  private readonly watchable = new Map<string, boolean>()
+  /** Null until first answered. */
+  private readonly watchable = new Map<string, boolean | null>()
   private readonly due = new Set<string>()
   private asking = false
   private disposed = false
@@ -51,7 +52,7 @@ class ExpandedLinkChecks {
     }
     for (const path of paths) {
       if (!this.watchable.has(path)) {
-        this.watchable.set(path, false)
+        this.watchable.set(path, null)
         this.due.add(path)
       }
     }
@@ -85,7 +86,7 @@ class ExpandedLinkChecks {
     setExplorerLinkedFolders(this.worktreeId, [])
   }
 
-  /** One link at a time: on Linux each answer reads the linked tree, and changes can arrive faster than that. */
+  /** One link at a time: on Linux an answer for a new target reads the linked tree, and changes can arrive faster than that. */
   private async askDue(): Promise<void> {
     if (this.asking) {
       return
@@ -95,7 +96,11 @@ class ExpandedLinkChecks {
     for (const path of this.due) {
       this.due.delete(path)
       const answer = await window.api.fs
-        .canWatchLinkedFolder({ rootPath: this.rootPath, path })
+        .canWatchLinkedFolder({
+          rootPath: this.rootPath,
+          path,
+          onlyIfRepointed: this.watchable.get(path) !== null
+        })
         .catch(() => false)
       if (this.disposed) {
         return

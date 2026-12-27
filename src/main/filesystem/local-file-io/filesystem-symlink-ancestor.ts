@@ -5,17 +5,25 @@ import { isDescendantOrEqualExact } from './filesystem-path-containment'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { WATCHER_IGNORE_DIRS } from '#shared/file-watch/watcher-ignore-dirs'
+import { setBoundedMapEntry } from '../../runtime/repositories/remote-fetch-cache'
 
 const LINKED_FOLDER_WATCH_MAX_ENTRIES = 20_000
 const LINKED_FOLDER_WATCH_MAX_SCAN_MS = 2_000
 // Why one: a checkout can repoint many links at once, and each scan reads up to the entry limit.
 const linkedFolderScanSlot = new PrioritySemaphore(1)
+const LINKED_FOLDER_ANSWERS_MAX = 1_000
+const lastAnswerByLink = new Map<string, { target: string; small: boolean }>()
 
 /**
  * Whether a recursive watch on the linked folder at `linkPath` starts quickly. All local watches share one child process,
  * and on Linux a watch reads its whole tree and adds a watch per folder, so a huge or slow link target would hold up every workspace.
+ * With `onlyIfRepointed`, a link that still leads to the folder last scanned keeps that answer.
  */
-export async function canWatchLinkedFolder(rootPath: string, linkPath: string): Promise<boolean> {
+export async function canWatchLinkedFolder(
+  rootPath: string,
+  linkPath: string,
+  onlyIfRepointed = false
+): Promise<boolean> {
   const link = resolve(linkPath)
   if (!isDescendantOrEqualExact(link, resolve(rootPath))) {
     return false
@@ -27,10 +35,30 @@ export async function canWatchLinkedFolder(rootPath: string, linkPath: string): 
   const release = await linkedFolderScanSlot.acquire(0)
   try {
     // Why a timeout too: a read stuck on a dead mount never reaches the scan's own deadline.
-    return await withTimeout(isSmallFolder(link), LINKED_FOLDER_WATCH_MAX_SCAN_MS, false)
+    return await withTimeout(
+      isSmallLinkTarget(link, onlyIfRepointed),
+      LINKED_FOLDER_WATCH_MAX_SCAN_MS,
+      false
+    )
   } finally {
     release()
   }
+}
+
+async function isSmallLinkTarget(link: string, onlyIfRepointed: boolean): Promise<boolean> {
+  const target = await realpath(link).catch(() => null)
+  if (target === null) {
+    lastAnswerByLink.delete(link)
+    return isSmallFolder(link)
+  }
+  const last = lastAnswerByLink.get(link)
+  if (onlyIfRepointed && last?.target === target) {
+    return last.small
+  }
+  // Why the target: a link repointed during the scan must not store the new folder's size under the old one.
+  const small = await isSmallFolder(target)
+  setBoundedMapEntry(lastAnswerByLink, link, { target, small }, LINKED_FOLDER_ANSWERS_MAX)
+  return small
 }
 
 async function isSmallFolder(rootFolder: string): Promise<boolean> {
