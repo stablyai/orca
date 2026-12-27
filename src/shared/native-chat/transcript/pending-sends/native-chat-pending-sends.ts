@@ -163,11 +163,13 @@ export function retireOutsideSends(
 ): NativeChatPendingSend[] {
   // A remote host's clock can run ahead, so the time counts only when older rows were left unread.
   const unreadUntil = hasMore ? (messages[0]?.timestamp ?? 0) : 0
-  const readUntil = messages.at(-1)?.timestamp ?? 0
+  const last = messages.at(-1)
+  // An empty read proves no later turn is still unread, so only the same turn keeps the send.
+  const laterTurnUnread = last !== undefined && (last.timestamp ?? 0) <= (turnEpoch ?? 0)
   const waits = (entry: NativeChatPendingSend) =>
     !entry.outsideChat ||
     (unreadUntil <= entry.sentAt &&
-      (entry.queuedDuringWorkingEpoch === turnEpoch || readUntil <= (turnEpoch ?? 0)))
+      (entry.queuedDuringWorkingEpoch === turnEpoch || laterTurnUnread))
   return pending.every(waits) ? pending : pending.filter(waits)
 }
 
