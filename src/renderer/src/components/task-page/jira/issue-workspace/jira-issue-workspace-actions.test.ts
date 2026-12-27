@@ -39,6 +39,22 @@ it('sends only the labels the user changed, so a label a teammate added stays', 
   ])
 })
 
+it('saves a typed title when the issue preview closes', async () => {
+  runtimeMocks.jiraUpdateIssueForTarget.mockResolvedValue({ ok: true })
+  const { unmount } = render(
+    createElement(StoreBackedWorkspace, { initial: jiraIssue('Old title') })
+  )
+  const field = screen.getByLabelText<HTMLInputElement>('Title')
+
+  fireEvent.change(field, { target: { value: 'New title' } })
+  unmount()
+  await flushPromises()
+
+  expect(
+    runtimeMocks.jiraUpdateIssueForTarget.mock.calls.map(([, , updates]) => updates)
+  ).toContainEqual(expect.objectContaining({ title: 'New title' }))
+})
+
 it('keeps an unsent comment with its own issue until Jira has taken it', async () => {
   const refused = deferred<JiraCommentResult>()
   const taken = deferred<JiraCommentResult>()

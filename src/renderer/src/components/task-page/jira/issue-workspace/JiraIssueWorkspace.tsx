@@ -29,6 +29,8 @@ import { useJiraIssueMutationState } from './use-jira-issue-mutation-state'
 import { useJiraIssueWorkspaceData } from './use-jira-issue-workspace-data'
 import { useJiraIssueCommentSubmission } from './use-jira-issue-comment-submission'
 import { appStoreActions } from '@/store/actions'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 type JiraIssueWorkspaceProps = {
   issue: JiraIssue | null
   onUse: (issue: JiraIssue) => void
@@ -181,6 +183,10 @@ export default function JiraIssueWorkspace({
     setLabelsDraft,
     setLabelsSource,
     mutateIssue
+  })
+  useSaveOnClose(handleSaveTitle)
+  useSaveBeforeWindowClose(`${requestKey}\0${titleDraft}`, async () => {
+    await handleSaveTitle()
   })
 
   return (

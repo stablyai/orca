@@ -53,7 +53,7 @@ export function useJiraIssueWorkspaceActions({
     setLabelsSource(labelsDraft)
   }
 
-  const handleSaveTitle = useCallback(() => {
+  const handleSaveTitle = useCallback(async (): Promise<void> => {
     if (!displayed) {
       return
     }
@@ -62,7 +62,7 @@ export function useJiraIssueWorkspaceActions({
       setTitleDraft(displayed.title)
       return
     }
-    void mutateIssue('title', { title }, { title })
+    await mutateIssue('title', { title }, { title })
   }, [displayed, mutateIssue, setTitleDraft, titleDraft])
 
   const handleSaveLabels = useCallback(() => {
