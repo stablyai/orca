@@ -84,7 +84,6 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
       set({ consumedGitHubOpenAct: act })
       return true
     },
-    newWorkspaceDraft: null,
     openTaskPage: (requested = {}, options = {}) => {
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'tasks', taskTarget: requested })
