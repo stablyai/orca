@@ -3430,7 +3430,7 @@
         "unknownMany": "无法上传这些文件"
       },
       "dropSkipReason": {
-        "folder": "无法上传文件夹，请改为文件以附件方式上传",
+        "folder": "无法上传文件夹，请改为附加其中的文件",
         "missing": "该文件已不在原始路径",
         "symlink": "无法附加符号链接",
         "permissionDenied": "没有访问权限",
