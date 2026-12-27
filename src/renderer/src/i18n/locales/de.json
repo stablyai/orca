@@ -36879,6 +36879,7 @@
       "copied": "Pfad kopiert",
       "copyFailed": "Der Pfad konnte nicht kopiert werden",
       "moved": "{{count}} Arbeitsbereiche befinden sich jetzt auf deinem Windows-Laufwerk, und dieses Projekt nutzt Git for Windows.",
+      "lineEndingsNotSet": "Orca konnte core.autocrlf im Repository dieses Projekts nicht setzen. Git in WSL-Terminals zeigt deshalb möglicherweise jede Datei als geändert an. Führe dort git config core.autocrlf true aus, um das zu beheben.",
       "oldFolders": "Die alten Ordner befinden sich noch in {{distro}}. Die Branches sind jetzt nur noch in den neuen Ordnern ausgecheckt.",
       "ignoredFilesEnv": "Einige ignorierte Dateien existieren nur in den alten Ordnern. Kopiere die, die du brauchst, zum Beispiel .env.",
       "ignoredFiles": "Einige ignorierte Dateien existieren nur in den alten Ordnern. Kopiere die, die du brauchst.",
