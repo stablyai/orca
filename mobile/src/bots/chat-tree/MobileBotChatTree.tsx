@@ -38,7 +38,7 @@ import {
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { MobileBotChatAge } from '../items/MobileBotItemRow'
-import { MobileBotChatRunRows } from './MobileBotChatRunRows'
+import { MobileBotChatRunRows, useBotChatRunFolds } from './MobileBotChatRunRows'
 import { MobileBotChatMenu } from './MobileBotChatDelete'
 import { MobileBotWorkerRow, type TreeBot } from './MobileBotWorkerRow'
 
@@ -313,6 +313,8 @@ export function MobileBotChatTree({
   const styles = useThemedStyles(stylesSheet)
   const [steps, setSteps] = useState(0)
   const [closedSteps, setClosedSteps] = useState<number | null>(null)
+  const openFolds = useBotChatRunFolds()
+  const closedFolds = useBotChatRunFolds()
   // Search includes closed chats even while their section is collapsed.
   const searchState = useBotChatSearch(search, chats, query)
   const { open, closed } = useMemo(() => {
@@ -415,7 +417,7 @@ export function MobileBotChatTree({
               : open.length
         }
       />
-      <MobileBotChatRunRows hits={view.found} renderHit={row} />
+      <MobileBotChatRunRows hits={view.found} folds={openFolds} renderHit={row} />
       {!searchState?.pending && view.moreMatches > 0 ? (
         <Text style={styles.note}>{botChatMoreMatchesNote(t, view.moreMatches)}</Text>
       ) : null}
@@ -439,7 +441,7 @@ export function MobileBotChatTree({
       ) : null}
       {closedView && closedSteps !== null ? (
         <>
-          <MobileBotChatRunRows hits={closedView.found} renderHit={row} />
+          <MobileBotChatRunRows hits={closedView.found} folds={closedFolds} renderHit={row} />
           {pageLinks(closedView, closedSteps, setClosedSteps)}
         </>
       ) : null}
