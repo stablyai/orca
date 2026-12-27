@@ -109,6 +109,9 @@ function imageText(tag: string): string {
   return words && !isInvisible && decodeText(words).trim() ? words : ''
 }
 
+const spacedFromImage = (text: string, afterImage: boolean): string =>
+  afterImage && STARTS_APART.test(text) ? ` ${text}` : text
+
 function readTextRuns(html: string): TextRun[] {
   const markup = new RegExp(MARKUP)
   const runs: TextRun[] = []
@@ -132,7 +135,7 @@ function readTextRuns(html: string): TextRun[] {
     const source = html.slice(last, match.index)
     const between: string = dropNewline ? source.replace(dropNewline, '') : source
     if (between) {
-      text += afterImage && STARTS_APART.test(between) ? ` ${between}` : between
+      text += spacedFromImage(between, afterImage)
       const shown = between.includes('&') ? decodeText(between) : between
       needsGap = /[^\s(]/.test(shown.at(-1) ?? '')
       afterImage = false
@@ -204,7 +207,7 @@ function readTextRuns(html: string): TextRun[] {
   }
   const source = html.slice(last)
   const rest = dropNewline ? source.replace(dropNewline, '') : source
-  runs.push({ text: text + (afterImage && STARTS_APART.test(rest) ? ' ' : '') + rest, href })
+  runs.push({ text: text + spacedFromImage(rest, afterImage), href })
   return runs
 }
 
