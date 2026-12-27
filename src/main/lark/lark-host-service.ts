@@ -230,7 +230,11 @@ export class LarkHostService {
     const { appId, appSecret, region } = credential
     const baseUrl = this.deps.domainOverride
     const login = { appId, appSecret, region }
-    const client = new LarkRestClient({ ...login, ...(baseUrl ? { baseUrl } : {}) })
+    const client = new LarkRestClient({
+      ...login,
+      ...(baseUrl ? { baseUrl } : {}),
+      onQuotaChange: this.deps.onStateChanged
+    })
     this.clearRetryTimer(appId)
     this.appsCache.set(appId, credential)
     this.replies.bind(appId, credential.installationId)
