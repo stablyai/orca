@@ -20,6 +20,8 @@ import {
 import type { Binding, Transport } from './imessage-transport'
 import type { SelfRow } from './chat-db-reader'
 
+type Backlog = { keys: string[]; answerBlocked: boolean }
+
 type Seam = Pick<
   ExternalConversationSeam,
   'start' | 'send' | 'linkedChat' | 'answer' | 'watch' | 'cancel' | 'signal'
@@ -97,13 +99,18 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const text = clean.trim() ? clipIMessage(dedicated ? clean : `${signature()} ${clean}`) : ''
     return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
   }
-  async function deliver(row: SelfRow, blocked: string[]): Promise<'retry' | void> {
+  async function deliver(row: SelfRow, blocked: Backlog): Promise<void> {
     const bot = bound()
     if (!bot) {
       return
     }
     const sender = canonicalPeer(row.sender)
     if (!sender || (dedicated && row.fromMe)) {
+      return
+    }
+    const stopRequested = isIMessageStop(row.text)
+    if (blocked.answerBlocked && !stopRequested) {
+      blocked.keys.push(row.key)
       return
     }
     const decision = admission.evaluate(bot, owner, {
@@ -133,11 +140,11 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       context: []
     }
     const replyStamp = { account }
-    if (
+    const ownerStop =
+      stopRequested &&
       (decision.kind === 'admit' ||
-        ('noticeKind' in decision && decision.noticeKind === 'bot_paused')) &&
-      isIMessageStop(text)
-    ) {
+        ('noticeKind' in decision && decision.noticeKind === 'bot_paused'))
+    if (ownerStop) {
       if (decision.kind === 'notice') {
         decision.releaseNotice()
       }
@@ -164,13 +171,20 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
           { deliveryId: row.key, asker, reply: replyStamp }
         )
         if (result.outcome === 'refused') {
-          return 'retry'
+          blocked.answerBlocked = true
+          blocked.keys.push(row.key)
+          return
         }
         if (result.outcome === 'accepted') {
           prompts.settle(open.prompt.promptId)
         }
       }
     } else if (!open || !/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
+      // Prompt answers can unblock the chat, but ordinary requests must stay in order.
+      if (blocked.keys.length) {
+        blocked.keys.push(row.key)
+        return
+      }
       const result = await deliverLocalMessage(seam, host, key, row.key, {
         agent: bot.agent,
         target: { kind: 'bot', botId },
@@ -179,13 +193,27 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         reply: replyStamp
       })
       if (result.outcome !== 'accepted') {
+        if (
+          result.reason === 'agent_not_reachable' ||
+          result.reason === 'disk_full' ||
+          result.reason === 'delivery_backlog_full'
+        ) {
+          blocked.keys.push(row.key)
+        }
         console.warn('[imessage] admission failed', result.outcome, result.reason)
         return
       }
     }
     if (active) {
-      await call({ kind: 'ack', generation, keys: [...blocked, row.key] })
-      blocked.length = 0
+      await call({
+        kind: 'ack',
+        generation,
+        keys: ownerStop ? [...blocked.keys, row.key] : [row.key]
+      })
+      if (ownerStop) {
+        blocked.keys.length = 0
+        blocked.answerBlocked = false
+      }
     }
   }
   let draining: Promise<void> | null = null
@@ -279,15 +307,9 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (!rows) {
         return
       }
-      const blocked: string[] = []
+      const blocked: Backlog = { keys: [], answerBlocked: false }
       for (const row of rows) {
-        // Stop acknowledges the blocked prefix together with the cancellation.
-        if (
-          (blocked.length && !isIMessageStop(row.text)) ||
-          (await deliver(row, blocked)) === 'retry'
-        ) {
-          blocked.push(row.key)
-        }
+        await deliver(row, blocked)
       }
       await drain()
     }

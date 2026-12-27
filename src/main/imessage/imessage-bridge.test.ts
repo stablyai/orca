@@ -87,7 +87,7 @@ it.each([
   [true, false],
   [false, false]
 ])(
-  'keeps refused approvals ordered unless Stop discards the backlog, dedicated=%s stop=%s',
+  'keeps requests in order without delaying approvals and lets Stop discard both, dedicated=%s stop=%s',
   async (dedicated, stop) => {
     const { reader, writer, restart, add } = fixture()
     disconnect(reader.state, reader.connection, reader.target)
@@ -126,7 +126,8 @@ it.each([
     const turns: string[] = []
     const answers: string[] = []
     let cancelled = false
-    let reachable = false
+    let messagesReady = false
+    let answerReady = false
     let emit: ConversationWatchListener = () => {}
     const deps: BridgeDeps = {
       bot: () => ({ id: 'scout', name: 'Scout', agent: 'claude', members: [], paused: false }),
@@ -155,11 +156,14 @@ it.each([
           return { conversation, initial: { outcome: 'accepted' } }
         },
         send: async (_host, _key, _id, msg) => {
+          if (msg.text === 'first' && !messagesReady) {
+            return { outcome: 'refused', reason: 'agent_not_reachable' }
+          }
           turns.push(msg.text)
           return { outcome: 'accepted' }
         },
         answer: async (_host, _key, _prompt, answer) => {
-          if (!reachable) {
+          if (answer === 'deny' && !answerReady) {
             return { outcome: 'refused', reason: 'agent_not_reachable' }
           }
           answers.push(String(answer))
@@ -228,19 +232,26 @@ it.each([
     add('1', 0, now)
     add('1 INVALID', 0, now)
     add(`> 1 ${code}`, 0, now)
+    add('first', 0, now)
+    add('second', 0, now)
     add(`2 ${code}`, 0, now)
     add(`1 ${code}`, 0, now)
     if (stop) {
       add('do not run', 0, now)
       add('Stop', 0, now)
+      add('after stop', 0, now)
     }
     await bridge.poll()
     expect(answers).toEqual([])
     expect(cancelled).toBe(stop)
-    reachable = true
+    answerReady = true
     await bridge.poll()
-    expect(turns).toEqual(['question'])
     expect(answers).toEqual(stop ? [] : ['deny'])
+    expect(turns).toEqual(stop ? ['question', 'after stop'] : ['question'])
+    messagesReady = true
+    await bridge.poll()
+    const expected = stop ? ['question', 'after stop'] : ['question', 'first', 'second']
+    expect(turns).toEqual(expected)
     rig.show([rig.message('m1'), ...rig.turn('item:t1', 'm1', 'completed', 'Done')])
     await rig.recovery.boot()
     await bridge.poll()
@@ -252,15 +263,15 @@ it.each([
       .prepare('UPDATE message SET guid=(SELECT guid FROM message WHERE ROWID=?) WHERE ROWID=?')
       .run(duplicate - 2, duplicate)
     await bridge.poll()
-    expect(turns).toEqual(['question'])
+    expect(turns).toEqual(expected)
     expect(replies).toHaveLength(2)
     add('progress\n2\n1 build\nremaining', 0, now)
     await bridge.poll()
-    expect(turns).toEqual(['question', 'progress\n2\n1 build\nremaining'])
+    expect(turns).toEqual([...expected, 'progress\n2\n1 build\nremaining'])
     await bridge.disconnect()
     add('after disconnect', 0, now)
     await bridge.poll()
-    expect(turns).toHaveLength(2)
+    expect(turns).toHaveLength(expected.length + 1)
     expect(await commands()({ kind: 'open' })).toEqual({})
   }
 )
