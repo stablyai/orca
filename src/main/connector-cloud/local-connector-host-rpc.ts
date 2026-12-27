@@ -59,12 +59,13 @@ export function createLocalConnectorRpc<TContext, TService, TCred>(config: {
     if (!config.isTeammate(ctx)) {
       return run()
     }
-    // A thrown error reaches a teammate filtered too, never in the service's own words.
-    const thrown = (error: unknown) => ({
-      ok: false as const,
-      error: error instanceof Error ? error.message : 'connect_failed'
-    })
-    return config.teammateAnswer(await run().catch(thrown))
+    try {
+      return config.teammateAnswer(await run())
+    } catch (error) {
+      // Filtered too, so a teammate never reads the service's own words.
+      const words = error instanceof Error ? error.message : ''
+      return config.teammateAnswer({ ok: false, error: words })
+    }
   }
 
   return {

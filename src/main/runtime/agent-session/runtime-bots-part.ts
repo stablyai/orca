@@ -65,7 +65,10 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered' | 'cachedPendingCount'> | null =
     null
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
-  connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track' | 'ids'> | null = null
+  connectorGitHubInstallations: Pick<
+    ConnectorGitHubInstallations,
+    'track' | 'ids' | 'firstAnswer'
+  > | null = null
   /** Null until Telegram is configured or its setup starts. */
   telegramHost: TelegramHostService | null = null
   telegramHostLifecycle: Omit<InstalledTelegramHost, 'stop'> | null = null

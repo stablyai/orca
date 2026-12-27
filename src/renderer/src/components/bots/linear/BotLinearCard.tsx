@@ -4,6 +4,7 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { setBotConnection, updateBot } from '@/lib/bot-catalog'
+import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import { type BotLinearView, useBotLinear } from '@/lib/bot-linear-state'
 import {
   botLinearWorkspaces,
@@ -51,6 +52,7 @@ export function BotLinearCard({
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const { view, face, people } = useLinearCard(bot, linear)
+  const mayRemove = useMaySetBotConnection(bot)
   const [setupOpen, setSetupOpen] = useState(false)
   // Another workspace, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
@@ -115,12 +117,16 @@ export function BotLinearCard({
           ? undefined
           : { label: connectorAddAccessLabel('linear'), onClick: () => addAccess.start('linear') }
       }
-      remove={{
-        label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
-          place: linear.workspaceName
-        }),
-        onSelect: () => void remove()
-      }}
+      remove={
+        mayRemove
+          ? {
+              label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
+                place: linear.workspaceName
+              }),
+              onSelect: () => void remove()
+            }
+          : undefined
+      }
     >
       <BotLinearSetupDialog
         bot={bot}

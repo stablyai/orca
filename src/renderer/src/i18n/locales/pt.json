@@ -32297,7 +32297,9 @@
         "description": "{{repos}} · conectado como @{{login}}",
         "unlinked": "Entre com o GitHub para vincular sua conta do GitHub.",
         "notInstalled": "Conectado como @{{login}}. Instale o app Orca nos repositórios em que ele pode trabalhar.",
+        "removeLastNote": "As pessoas não podem mais pedir nada a ele no GitHub, e a lista de pessoas do GitHub dele é limpa. Só o proprietário pode trazer o GitHub de volta.",
         "removeNote": "As pessoas não podem mais pedir nada a ele no GitHub, e a lista de pessoas do GitHub dele é limpa. O app Orca continua instalado.",
+        "removeOrgNote": "As pessoas em {{org}} não podem mais pedir nada a ele no GitHub, e a lista de pessoas do GitHub dele lá é limpa. O app Orca continua instalado lá.",
         "removeConfirm": "Remover",
         "finishSetup": "Concluir configuração",
         "orgDescription": "{{repos}} · conectado como @{{login}}"

@@ -115,7 +115,7 @@ function ConnectorsPage(
   const t = useMobileTranslation()
   const { bot, reads, hostKey } = props.routeBot
   const [page, setPage] = useState<Page>(props.initialPage ?? { kind: 'list' })
-  const setConnection = useTeammateConnection({ ...props, bot })
+  const setConnection = useTeammateConnection(props)
   const chatApps = useRouteCapability(BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY)
   const iMessage = usePhoneIMessage(props.client, hostKey, chatApps, reads)
   const list = () => setPage({ kind: 'list' })
@@ -256,6 +256,7 @@ function ConnectorsPage(
           banner={props.banner}
           showToast={props.showToast}
           save={props.save}
+          setConnection={setConnection}
           removeMember={(member) => void props.save(memberRemoval(member))}
           onAskInChat={props.onAskInChat}
           linear={linear}

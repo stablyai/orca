@@ -14,13 +14,15 @@ export function GitHubAccountSection({
   account,
   hostBots,
   online,
+  teammate,
   onPickDefault
 }: {
   account: ReturnType<typeof gitHubLinkedAccounts>[number]
   hostBots: readonly PhoneBot[]
   online: boolean
-  /** None for a teammate: the default is the owner's. */
-  onPickDefault: (() => void) | undefined
+  /** The default is the owner's. */
+  teammate: boolean
+  onPickDefault: () => void
 }) {
   const t = useMobileTranslation()
   const defaultBot = account.defaultBotId
@@ -30,7 +32,7 @@ export function GitHubAccountSection({
   return (
     <SettingsSection title={t('bots.connect.account', 'Account')}>
       <ListRow title={t('bots.connect.linkedAs', 'Linked as')} value={`@${account.login}`} />
-      {onPickDefault ? (
+      {teammate ? null : (
         <ListRow
           title={t('bots.connect.defaultBot', 'Default bot for my requests')}
           value={defaultBot}
@@ -38,7 +40,7 @@ export function GitHubAccountSection({
           disabled={!online}
           onPress={onPickDefault}
         />
-      ) : null}
+      )}
     </SettingsSection>
   )
 }
@@ -47,12 +49,14 @@ export function GitHubAccountSection({
 export function GitHubRepositoriesSection({
   installation,
   online,
+  teammate,
   onAdd
 }: {
   installation: ConnectorGitHubInstallation
   online: boolean
-  /** None for a teammate: GitHub's page is the owner's. */
-  onAdd: (() => void) | undefined
+  /** GitHub's page is the owner's. */
+  teammate: boolean
+  onAdd: () => void
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -76,7 +80,7 @@ export function GitHubRepositoriesSection({
           title={name}
         />
       ))}
-      {onAdd ? (
+      {teammate ? null : (
         <ListRow
           leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
           accent
@@ -85,7 +89,7 @@ export function GitHubRepositoriesSection({
           disabled={!online}
           onPress={onAdd}
         />
-      ) : null}
+      )}
     </SettingsSection>
   )
 }

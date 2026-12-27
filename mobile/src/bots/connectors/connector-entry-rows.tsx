@@ -34,7 +34,7 @@ import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { ToolRow } from '../tools/MobileBotToolsPage'
 import type { ConnectorPage } from './connector-pages'
-import type { useTeammateConnection } from './use-teammate-connection'
+import type { TeammateConnection } from './use-teammate-connection'
 import { slackRowFace } from './mobile-slack-copy'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 import type { PhoneLinearView } from './use-phone-connector-account'
@@ -97,7 +97,7 @@ export type ConnectorRowsInput = {
   setPage: (page: ConnectorPage) => void
   /** Settings' save, which Add back uses; null while it can't save. */
   save: ((updates: BotUpdateParams['updates']) => unknown) | null
-  setConnection: ReturnType<typeof useTeammateConnection>
+  setConnection: TeammateConnection | null
   t: Translate
   colors: MobilePalette
 }
@@ -408,6 +408,9 @@ function removedGitHubRows(input: ConnectorRowsInput): ReactNode[] {
   const { bot, githubState, t } = input
   const removed = bot.github?.removedInstallationIds ?? []
   const { save, setConnection } = input
+  if (bot.shareViewer && !setConnection) {
+    return []
+  }
   const addBack = (id: string) =>
     bot.shareViewer
       ? setConnection?.({ source: 'github', id, on: true })
@@ -425,7 +428,7 @@ function removedGitHubRows(input: ConnectorRowsInput): ReactNode[] {
             accessibilityLabel={t('bots.connectors.addBackNamed', 'Add {{name}} back', {
               name: org.accountLogin
             })}
-            disabled={!save || (Boolean(bot.shareViewer) && !setConnection)}
+            disabled={!save}
             // Puts the bot back in the org with no GitHub trip.
             onPress={() => addBack(org.installationId)}
           />

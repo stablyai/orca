@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { setBotConnection, updateBot } from '@/lib/bot-catalog'
 import { useBotGitHub } from '@/lib/bot-github-state'
+import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botErrorMessage } from '../core/bot-presentation'
 import { BotAppRowButton } from '../apps/BotAppRow'
@@ -12,12 +13,13 @@ import { BotAppRowButton } from '../apps/BotAppRow'
 export function RemovedGitHubOrgs({ bot }: { bot: Bot }): React.JSX.Element | null {
   const t = useTranslate()
   const view = useBotGitHub(bot.hostId)
+  const mayAddBack = useMaySetBotConnection(bot)
   const removed = bot.github?.removedInstallationIds ?? []
   const orgs =
     view.status === 'ready'
       ? view.github.installations.filter((entry) => removed.includes(entry.installationId))
       : []
-  if (orgs.length === 0) {
+  if (orgs.length === 0 || !mayAddBack) {
     return null
   }
   return (

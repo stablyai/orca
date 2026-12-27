@@ -13,11 +13,21 @@ import type {
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
 import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
-import type { ConnectorTelegramState } from '#shared/connector-bot-telegram-contract'
-import type {
-  ConnectorLarkAppStatus,
-  ConnectorLarkState
+import {
+  BOT_TELEGRAM_LINK_LIMIT,
+  BOT_TELEGRAM_OFF,
+  type ConnectorTelegramState
+} from '#shared/connector-bot-telegram-contract'
+import {
+  BOT_LARK_OFF,
+  LARK_CONNECT_ERRORS,
+  type ConnectorLarkAppStatus,
+  type ConnectorLarkState
 } from '#shared/connector-bot-lark-contract'
+import {
+  LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
+  LOCAL_CONNECTOR_HOST_START_FAILED
+} from '#shared/connectors/local-connector-host-contract'
 import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 import type {
   GoogleAccountView,
@@ -204,8 +214,24 @@ export function botShareLarkState(
   return { apps: state.apps.filter((app) => app.botId === sharedBotId).map(larkApp) }
 }
 
-/** An error passes as a code; other words are the host's, Telegram's or the SDK's own. */
-const errorCode = (error: string): string => (/^[a-z0-9_]+$/.test(error) ? error : 'connect_failed')
+const ERROR_CODES: ReadonlySet<string> = new Set([
+  ...Object.values(LARK_CONNECT_ERRORS),
+  BOT_LARK_OFF,
+  BOT_TELEGRAM_OFF,
+  BOT_TELEGRAM_LINK_LIMIT,
+  LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
+  LOCAL_CONNECTOR_HOST_START_FAILED,
+  'app_already_linked',
+  'denied',
+  'invalid_credentials',
+  'invalid_token',
+  'pairing_expired',
+  'signed_out',
+  'unauthorized'
+])
+
+/** Only a code Orca knows passes; other words are the host's, Telegram's or the SDK's own. */
+const errorCode = (error: string): string => (ERROR_CODES.has(error) ? error : 'connect_failed')
 
 /** A Telegram or Lark call's answer, with its Lark app seen as in the state and no raw error text. */
 export function botShareLocalConnectorAnswer<T>(

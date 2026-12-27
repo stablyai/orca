@@ -392,10 +392,11 @@ it('answers a teammate’s Check again without Lark’s own words when Lark fail
   const refused = { httpStatus: 500, code: 1, apiMessage: 'SECRET words', path: '/bot/v3/info' }
   const probeAccess = vi.fn().mockRejectedValue(new LarkApiError(refused))
   Reflect.set(runtime.larkHost!, 'getRestClient', () => ({ probeAccess }))
-  expect(await call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })).toEqual({
-    ok: false,
-    error: 'connect_failed'
-  })
+  const answer = { ok: false, error: 'connect_failed' }
+  expect(await call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })).toEqual(answer)
+  // A code nobody at Orca gave, too.
+  probeAccess.mockRejectedValue(new Error('secret_proxy_7'))
+  expect(await call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })).toEqual(answer)
 })
 
 it('holds every connector call a teammate may make to the shared agent', async () => {
@@ -490,7 +491,12 @@ const without = (...ids: string[]) => PLACED.members.filter((member) => !ids.inc
 async function savedAfter(...changes: Record<string, unknown>[]): Promise<Bot> {
   let saved = PLACED
   vi.mocked(runtime.bots.list).mockReturnValue([PLACED, OTHER])
-  runtime.connectorGitHubInstallations = fake({ ids: () => ['7', '8', '9'] })
+  // The list arrives while the call waits for it.
+  let installed: string[] = []
+  const firstAnswer = async () => {
+    installed = ['7', '8', '9', '10']
+  }
+  runtime.connectorGitHubInstallations = fake({ ids: () => installed, firstAnswer })
   vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, edit) => {
     const change = typeof edit === 'function' ? edit(saved) : edit
     saved = change ? applyBotUpdates(saved, change) : saved
@@ -525,11 +531,20 @@ it('keeps both GitHub orgs off when two people take off different ones at once',
   expect(saved).toEqual({ ...PLACED, ...github('9', '7', '8'), members: without('g7', 'g8') })
 })
 
-it('keeps GitHub on the agent off its last org, so a teammate can add one back', async () => {
-  const last = [off('github', '7'), off('github', '8')]
-  expect((await savedAfter(...last, { source: 'github', id: '8', on: true })).github).toEqual({
-    removedInstallationIds: ['9', '7']
-  })
+it('takes GitHub off the agent with its last org, as for the owner, and only the owner brings it back', async () => {
+  const last = [off('github', '7'), off('github', '8'), off('github', '10')]
+  const gone = { ...PLACED, github: null, members: without('g7', 'g8') }
+  expect(await savedAfter(...last)).toEqual(gone)
+  expect(await savedAfter(...last, { source: 'github', id: '8', on: true })).toEqual(gone)
+})
+
+it('never answers a GitHub change as saved while the host has no list of orgs', async () => {
+  const update = vi.spyOn(runtime.bots, 'update')
+  runtime.connectorGitHubInstallations = fake({ ids: () => [], firstAnswer: async () => {} })
+  await expect(
+    call(TEAMMATE, 'bots.connection.set', { botId: AGENT.id, ...off('github', '7') })
+  ).rejects.toThrow('Something went wrong. Try again.')
+  expect(update).not.toHaveBeenCalled()
 })
 
 it('never lets a teammate overwrite unreadable credentials, which every agent shares', async () => {

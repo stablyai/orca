@@ -10,6 +10,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { setBotConnection, updateBot, useBots } from '@/lib/bot-catalog'
 import { botDiscordCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotDiscord, useBotDiscord } from '@/lib/bot-discord-state'
+import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import {
   botDiscordServers,
   botMemberSource,
@@ -102,6 +103,7 @@ export function BotDiscordCard(p: {
   const hostSet = new Set(account ? account.hostIds : [bot.hostId])
   const accountBots = useBots().filter((entry) => hostSet.has(entry.hostId))
   const { view, face, people } = useDiscordCard(bot, server)
+  const mayRemove = useMaySetBotConnection(bot)
   const openDiscordSetup = useOwnedDiscordSetup(bot)
   const addAccess = useConnectorSetup(bot)
   const place = server.guildName || server.guildId
@@ -199,10 +201,14 @@ export function BotDiscordCard(p: {
           ? { label: connectorAddAccessLabel('discord'), onClick: () => addAccess.start('discord') }
           : undefined
       }
-      remove={{
-        label: t('bots.connector.removeFrom', 'Remove from {{place}}…', { place }),
-        onSelect: () => void remove()
-      }}
+      remove={
+        mayRemove
+          ? {
+              label: t('bots.connector.removeFrom', 'Remove from {{place}}…', { place }),
+              onSelect: () => void remove()
+            }
+          : undefined
+      }
       body={
         <>
           <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>

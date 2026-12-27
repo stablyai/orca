@@ -5,6 +5,7 @@ import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { setBotConnection, updateBot } from '@/lib/bot-catalog'
 import { type BotGitHubView, useBotGitHub } from '@/lib/bot-github-state'
+import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import { botMemberSource, type Bot } from '../../../../../shared/bot-types'
 import { botErrorMessage } from '../core/bot-presentation'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
@@ -70,24 +71,45 @@ export function BotGitHubCard({
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const { view, face, people, ghHost } = useGitHubCard(bot, installation)
+  // Setting GitHub up signs in as the owner.
+  const teammate = Boolean(bot.shareViewer)
+  const mayRemove = useMaySetBotConnection(bot)
 
   const remove = async (): Promise<void> => {
+    const removed = [
+      ...(bot.github?.removedInstallationIds ?? []),
+      ...(installation ? [installation.installationId] : [])
+    ]
+    const shown = view.status === 'ready' ? view.github.installations : []
+    // The last org takes GitHub off the bot, as removing GitHub did before orgs had rows.
+    const partial = installation && shown.some((entry) => !removed.includes(entry.installationId))
     const confirmed = await confirm({
       title: t('bots.slack.connection.removeFromTitle', 'Remove {{name}} from {{place}}?', {
         name: bot.name,
         place: face.place
       }),
-      description: t(
-        'bots.github.connection.removeNote',
-        'People can no longer ask it on GitHub, and its GitHub people are cleared. The Orca app stays installed.'
-      ),
+      description: partial
+        ? t(
+            'bots.github.connection.removeOrgNote',
+            'People in {{org}} can no longer ask it on GitHub, and its GitHub people there are cleared. The Orca app stays installed there.',
+            { org: installation.accountLogin }
+          )
+        : teammate
+          ? t(
+              'bots.github.connection.removeLastNote',
+              'People can no longer ask it on GitHub, and its GitHub people are cleared. Only the owner can bring GitHub back.'
+            )
+          : t(
+              'bots.github.connection.removeNote',
+              'People can no longer ask it on GitHub, and its GitHub people are cleared. The Orca app stays installed.'
+            ),
       confirmLabel: t('bots.github.connection.removeConfirm', 'Remove'),
       confirmVariant: 'destructive'
     })
     if (!confirmed) {
       return
     }
-    if (bot.shareViewer) {
+    if (teammate) {
       if (installation) {
         const org = { source: 'github' as const, id: installation.installationId, on: false }
         await setBotConnection(bot, org).catch((error: unknown) =>
@@ -96,16 +118,9 @@ export function BotGitHubCard({
       }
       return
     }
-    const shown = view.status === 'ready' ? view.github.installations : []
-    const removed = [
-      ...(bot.github?.removedInstallationIds ?? []),
-      ...(installation ? [installation.installationId] : [])
-    ]
-    const left = shown.filter((entry) => !removed.includes(entry.installationId))
-    // The last org takes GitHub off the bot, as removing GitHub did before orgs had rows.
     await updateBot(
       bot,
-      installation && left.length > 0
+      partial
         ? {
             github: { removedInstallationIds: removed },
             members: bot.members.filter(
@@ -124,8 +139,6 @@ export function BotGitHubCard({
   const installUrl = view.status === 'ready' ? view.github.installUrl : null
   // GitHub's install page, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
-  // Setting GitHub up signs in as the owner.
-  const teammate = Boolean(bot.shareViewer)
   const notReady = view.status === 'ready' && !face.ready && !teammate
   // A cloud that links several logins lists them; a paired web client can't start a sign-in.
   const signsIn =
@@ -188,7 +201,7 @@ export function BotGitHubCard({
           : null
       }
       remove={
-        teammate && !installation
+        !mayRemove || (teammate && !installation)
           ? undefined
           : {
               label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {

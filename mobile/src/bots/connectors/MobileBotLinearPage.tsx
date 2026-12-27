@@ -22,7 +22,7 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../core/host-bots-operations'
-import { useTeammateConnection } from './use-teammate-connection'
+import type { TeammateConnection } from './use-teammate-connection'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { linearSetDefaultBot, linearUnlink } from './bot-connector-account-operations'
 import { slackCall } from './bot-slack-operations'
@@ -43,14 +43,14 @@ export function MobileBotLinearPage(props: {
   banner: ReactNode
   showToast: (message: string, durationMs?: number) => void
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
+  setConnection: TeammateConnection | null
   removeMember: (member: BotMember) => void
   onBack: () => void
   /** Finish setup in this workspace, or with none, add another; `signIn` opens on Linear's sign-in. */
   onSetUp: (workspaceId: string | undefined, signIn?: boolean) => void
 }) {
   const t = useMobileTranslation()
-  const { bot, workspace, linear, hostName } = props
-  const setConnection = useTeammateConnection(props)
+  const { bot, workspace, linear, hostName, setConnection } = props
   const [menuOpen, setMenuOpen] = useState(false)
   const menuAnchor = useRef(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -142,20 +142,22 @@ export function MobileBotLinearPage(props: {
           setConfirmRemove(false)
           setBusy(true)
           void (
-            setConnection?.({ source: 'linear', id: workspace.workspaceId, on: false }) ??
-            saveRemovingMembers(
-              props.save,
-              bot.members.filter(
-                (member) =>
-                  botMemberSource(member) === 'linear' &&
-                  member.workspaceId === workspace.workspaceId
-              ),
-              {
-                linearWorkspaces: botLinearWorkspaces(bot).filter(
-                  (entry) => entry.workspaceId !== workspace.workspaceId
+            bot.shareViewer
+              ? (setConnection?.({ source: 'linear', id: workspace.workspaceId, on: false }) ??
+                Promise.resolve(false))
+              : saveRemovingMembers(
+                  props.save,
+                  bot.members.filter(
+                    (member) =>
+                      botMemberSource(member) === 'linear' &&
+                      member.workspaceId === workspace.workspaceId
+                  ),
+                  {
+                    linearWorkspaces: botLinearWorkspaces(bot).filter(
+                      (entry) => entry.workspaceId !== workspace.workspaceId
+                    )
+                  }
                 )
-              }
-            )
           ).then((saved) => {
             setBusy(false)
             if (saved) {
