@@ -34131,7 +34131,7 @@
       "contextInstructionsIssue": "Las instrucciones del proyecto requieren atención",
       "contextInstructionsTruncated": "Se cortó en 32 KB en el último inicio. El bot no recibió el resto.",
       "contextInstructionsNotFound": "No se encontró en el último inicio. El bot no recibió instrucciones del proyecto.",
-      "contextInstructionsNotAllowed": "Se omitió en el último inicio. Debe ser un archivo normal dentro del proyecto, no un enlace simbólico.",
+      "contextInstructionsNotAllowed": "Se omitió en el último inicio. La ruta debe ser relativa al proyecto y apuntar a un archivo normal dentro de él, no a un enlace simbólico.",
       "contextInstructionsUnreadable": "No se pudo leer en el último inicio. El bot no recibió instrucciones del proyecto.",
       "contextInstructionsNoLocalCheckout": "Se omitió en el último inicio. El ordenador del bot no tiene una copia local del proyecto.",
       "contextMcp": "Servidores MCP del proyecto",

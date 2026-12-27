@@ -34263,7 +34263,7 @@
       "contextInstructionsIssue": "Project instructions need attention",
       "contextInstructionsTruncated": "Cut at 32 KB at the last launch. The bot did not get the rest.",
       "contextInstructionsNotFound": "Not found at the last launch. The bot got no project instructions.",
-      "contextInstructionsNotAllowed": "Skipped at the last launch. It must be a regular file inside the project, not a symlink.",
+      "contextInstructionsNotAllowed": "Skipped at the last launch. The path must be relative to the project and name a regular file inside it, not a symlink.",
       "contextInstructionsUnreadable": "Could not be read at the last launch. The bot got no project instructions.",
       "contextInstructionsNoLocalCheckout": "Skipped at the last launch. The bot's computer has no checkout of the project.",
       "contextMcp": "Project MCP servers",

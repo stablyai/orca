@@ -33306,7 +33306,7 @@
       "contextInstructionsIssue": "專案指示需要處理",
       "contextInstructionsTruncated": "上次啟動時在 32 KB 處被截斷，機器人沒有收到其餘內容。",
       "contextInstructionsNotFound": "上次啟動時找不到，機器人沒有收到專案指示。",
-      "contextInstructionsNotAllowed": "上次啟動時已略過。它必須是專案內的一般檔案，不能是符號連結。",
+      "contextInstructionsNotAllowed": "上次啟動時已略過。路徑必須是相對於專案的路徑，並指向專案內的一般檔案，不能是符號連結。",
       "contextInstructionsUnreadable": "上次啟動時無法讀取，機器人沒有收到專案指示。",
       "contextInstructionsNoLocalCheckout": "上次啟動時已略過。機器人所在的電腦上沒有該專案的簽出。",
       "contextMcp": "專案 MCP 伺服器",

@@ -32744,7 +32744,7 @@
       "contextInstructionsIssue": "Proje talimatları ilgi bekliyor",
       "contextInstructionsTruncated": "Son başlatmada 32 KB'ta kesildi. Bot geri kalanını almadı.",
       "contextInstructionsNotFound": "Son başlatmada bulunamadı. Bot proje talimatı almadı.",
-      "contextInstructionsNotAllowed": "Son başlatmada atlandı. Sembolik bağlantı değil, proje içinde normal bir dosya olmalı.",
+      "contextInstructionsNotAllowed": "Son başlatmada atlandı. Yol projeye göreli olmalı ve sembolik bağlantıyı değil, proje içindeki normal bir dosyayı göstermeli.",
       "contextInstructionsUnreadable": "Son başlatmada okunamadı. Bot proje talimatı almadı.",
       "contextInstructionsNoLocalCheckout": "Son başlatmada atlandı. Botun bilgisayarında projenin bir kopyası yok.",
       "contextMcp": "Proje MCP sunucuları",

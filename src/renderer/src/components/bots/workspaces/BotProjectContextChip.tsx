@@ -46,7 +46,7 @@ function useInstructionsIssueText(issue: BotProjectInstructionsIssue | null): st
     case 'notAllowed':
       return t(
         'bots.panel.contextInstructionsNotAllowed',
-        'Skipped at the last launch. It must be a regular file inside the project, not a symlink.'
+        'Skipped at the last launch. The path must be relative to the project and name a regular file inside it, not a symlink.'
       )
     case 'unreadable':
       return t(

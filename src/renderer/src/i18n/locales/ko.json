@@ -33499,7 +33499,7 @@
       "contextInstructionsIssue": "프로젝트 지침을 확인해야 합니다",
       "contextInstructionsTruncated": "마지막 실행 때 32KB에서 잘렸습니다. 나머지는 봇에 전달되지 않았습니다.",
       "contextInstructionsNotFound": "마지막 실행 때 찾을 수 없었습니다. 봇이 프로젝트 지침을 받지 못했습니다.",
-      "contextInstructionsNotAllowed": "마지막 실행 때 건너뛰었습니다. 심볼릭 링크가 아닌 프로젝트 안의 일반 파일이어야 합니다.",
+      "contextInstructionsNotAllowed": "마지막 실행 때 건너뛰었습니다. 경로는 프로젝트 기준 상대 경로여야 하며, 심볼릭 링크가 아닌 프로젝트 안의 일반 파일을 가리켜야 합니다.",
       "contextInstructionsUnreadable": "마지막 실행 때 읽을 수 없었습니다. 봇이 프로젝트 지침을 받지 못했습니다.",
       "contextInstructionsNoLocalCheckout": "마지막 실행 때 건너뛰었습니다. 봇의 컴퓨터에 프로젝트 체크아웃이 없습니다.",
       "contextMcp": "프로젝트 MCP 서버",

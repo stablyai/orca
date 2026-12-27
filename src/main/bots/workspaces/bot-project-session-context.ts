@@ -213,10 +213,14 @@ async function readBoundedProjectInstructions(
     }
     const fh = await fs.open(canonicalCandidate, 'r')
     try {
-      const buffer = Buffer.allocUnsafe(PROJECT_INSTRUCTIONS_MAX_BYTES)
-      const { bytesRead } = await fh.read(buffer, 0, PROJECT_INSTRUCTIONS_MAX_BYTES, 0)
-      const truncated = (await fh.stat()).size > PROJECT_INSTRUCTIONS_MAX_BYTES
-      const text = buffer.subarray(0, bytesRead).toString('utf8').trim()
+      // One byte past the cap tells a cut file from one that fits, with no second filesystem call.
+      const buffer = Buffer.allocUnsafe(PROJECT_INSTRUCTIONS_MAX_BYTES + 1)
+      const { bytesRead } = await fh.read(buffer, 0, buffer.length, 0)
+      const truncated = bytesRead > PROJECT_INSTRUCTIONS_MAX_BYTES
+      const text = buffer
+        .subarray(0, Math.min(bytesRead, PROJECT_INSTRUCTIONS_MAX_BYTES))
+        .toString('utf8')
+        .trim()
       return { content: text.length > 0 ? text : null, issue: truncated ? 'truncated' : null }
     } finally {
       await fh.close().catch(() => undefined)
@@ -226,38 +230,51 @@ async function readBoundedProjectInstructions(
   }
 }
 
-// By project id: what the last launch's read met, kept for the owner's panel (no re-read).
-const projectInstructionsIssues = new Map<string, BotProjectInstructionsIssue>()
+type RecordedInstructionsIssue = BotProjectInstructionsIssue & { projectId: string }
 
-function noteProjectInstructionsIssue(
+// By bot id: what that bot's last launch met, kept for its owner's panel (no re-read).
+const botInstructionsIssues = new Map<string, RecordedInstructionsIssue>()
+
+function noteBotInstructionsIssue(
+  botId: string | undefined,
   project: Pick<Project, 'id' | 'displayName'>,
   instructionsPath: string | undefined,
   issue: BotProjectInstructionsIssueKind | null
 ): void {
-  const previous = projectInstructionsIssues.get(project.id)
+  if (!botId) {
+    return
+  }
   if (!instructionsPath || !issue) {
-    projectInstructionsIssues.delete(project.id)
+    botInstructionsIssues.delete(botId)
     return
   }
-  if (previous?.path === instructionsPath && previous.issue === issue) {
+  const previous = botInstructionsIssues.get(botId)
+  if (
+    previous?.projectId === project.id &&
+    previous.path === instructionsPath &&
+    previous.issue === issue
+  ) {
     return
   }
-  projectInstructionsIssues.set(project.id, { path: instructionsPath, issue })
+  botInstructionsIssues.set(botId, { projectId: project.id, path: instructionsPath, issue })
   console.warn(
     `[bots] project instructions ${issue}: ${JSON.stringify(instructionsPath)} of project ${JSON.stringify(project.displayName)}`
   )
 }
 
-/** The issue a bound Project's instructions file had at the last launch that read it, if any. */
+/** The issue the bound Project's instructions file had at the bot's own last launch, if any. */
 export function getBotProjectInstructionsIssue(
-  bot: Pick<Bot, 'projectId'>
+  bot: Pick<Bot, 'id' | 'projectId'>
 ): BotProjectInstructionsIssue | undefined {
-  return bot.projectId ? projectInstructionsIssues.get(bot.projectId) : undefined
+  const recorded = botInstructionsIssues.get(bot.id)
+  return recorded && recorded.projectId === bot.projectId
+    ? { path: recorded.path, issue: recorded.issue }
+    : undefined
 }
 
 /** Builds a concise Bound Project section (+ optional fenced instructionsPath content) for a bot session's instructions. */
 export async function buildBotBoundProjectInstructions(
-  bot: Pick<Bot, 'projectId'>,
+  bot: Pick<Bot, 'projectId'> & Partial<Pick<Bot, 'id'>>,
   store: BotProjectRuntimeEnvStore | undefined
 ): Promise<string | null> {
   const project = findBoundProject(bot, store)
@@ -305,7 +322,7 @@ export async function buildBotBoundProjectInstructions(
     : primaryRoot
       ? await readBoundedProjectInstructions(primaryRoot, instructionsPath)
       : { content: null, issue: 'noLocalCheckout' as const }
-  noteProjectInstructionsIssue(project, instructionsPath, read?.issue ?? null)
+  noteBotInstructionsIssue(bot.id, project, instructionsPath, read?.issue ?? null)
   if (read?.content) {
     sections.push(
       `### Project Instructions (\`${instructionsPath}\`)\n<project-instructions>\n${read.content}\n</project-instructions>`
@@ -317,7 +334,7 @@ export async function buildBotBoundProjectInstructions(
 
 export async function appendBotBoundProjectInstructions(
   base: string | null,
-  bot: Pick<Bot, 'projectId'> | null,
+  bot: (Pick<Bot, 'projectId'> & Partial<Pick<Bot, 'id'>>) | null,
   store: BotProjectRuntimeEnvStore | undefined
 ): Promise<string | null> {
   if (!base || !bot?.projectId) {

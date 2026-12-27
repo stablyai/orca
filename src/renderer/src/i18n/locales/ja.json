@@ -33540,7 +33540,7 @@
       "contextInstructionsIssue": "プロジェクトの指示を確認してください",
       "contextInstructionsTruncated": "前回の起動時に 32 KB で切り捨てられました。残りはボットに渡っていません。",
       "contextInstructionsNotFound": "前回の起動時に見つかりませんでした。ボットはプロジェクトの指示を受け取っていません。",
-      "contextInstructionsNotAllowed": "前回の起動時にスキップされました。シンボリックリンクではなく、プロジェクト内の通常ファイルである必要があります。",
+      "contextInstructionsNotAllowed": "前回の起動時にスキップされました。パスはプロジェクトからの相対パスで、シンボリックリンクではなくプロジェクト内の通常ファイルを指す必要があります。",
       "contextInstructionsUnreadable": "前回の起動時に読み取れませんでした。ボットはプロジェクトの指示を受け取っていません。",
       "contextInstructionsNoLocalCheckout": "前回の起動時にスキップされました。ボットのコンピューターにプロジェクトのチェックアウトがありません。",
       "contextMcp": "プロジェクト MCP サーバー",
