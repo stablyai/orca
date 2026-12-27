@@ -35,4 +35,17 @@ describe('computer-use key spec parsing', () => {
     expect(computerUseHotkeyValidationMessage('cmd+shift')).not.toBeNull()
     expect(computerUsePressKeyValidationMessage('cmd++')).not.toBeNull()
   })
+
+  it('still accepts a spaced modifier phrase and a trimmed spare key', () => {
+    expect(computerUseHotkeyValidationMessage('cmd or ctrl+a')).toBeNull()
+    expect(computerUseHotkeyValidationMessage('  cmd + a  ')).toBeNull()
+    expect(computerUsePressKeyValidationMessage(' Return ')).toBeNull()
+  })
+
+  it('rejects ASCII whitespace inside a key name', () => {
+    for (const key of ['a b', 'a\tb', 'a\nb']) {
+      expect(computerUsePressKeyValidationMessage(key), key).not.toBeNull()
+      expect(computerUseHotkeyValidationMessage(`cmd+${key}`), key).not.toBeNull()
+    }
+  })
 })

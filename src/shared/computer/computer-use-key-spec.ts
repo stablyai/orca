@@ -21,6 +21,8 @@ const CLICK_MODIFIERS_HINT =
   'Click modifiers accept modifier keys only, e.g. CmdOrCtrl or CmdOrCtrl+Shift.'
 
 const MAX_KEY_SPEC_LENGTH = 256
+// A key name is one token; ASCII whitespace only separates parts or is trimmed at the ends.
+const INNER_ASCII_WHITESPACE = /[ \t\r\n]/
 // Why: native helpers trim ASCII whitespace only, so control, format, and non-ASCII whitespace chars must not pass validation.
 const DISALLOWED_KEY_WHITESPACE_OR_CONTROL = /(?!\t|\r|\n)[\p{Cc}\p{Cf}]|[^\S \t\r\n]/u
 
@@ -72,6 +74,9 @@ export function computerUseHotkeyValidationMessage(key: string): string | null {
   let keyPartCount = 0
   for (const part of parts) {
     if (!HOTKEY_MODIFIERS.has(normalizeHotkeyPart(part))) {
+      if (INNER_ASCII_WHITESPACE.test(part)) {
+        return HOTKEY_HINT
+      }
       keyPartCount += 1
     }
   }
@@ -88,7 +93,7 @@ export function computerUsePressKeyValidationMessage(key: string): string | null
   if (!parts || parts.length !== 1) {
     return PRESS_KEY_HINT
   }
-  return null
+  return INNER_ASCII_WHITESPACE.test(parts[0]!) ? PRESS_KEY_HINT : null
 }
 
 export function computerUseClickModifiersValidationMessage(modifiers: string): string | null {
