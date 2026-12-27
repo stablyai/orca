@@ -54,7 +54,7 @@ describe('orchestration mailbox crash recovery', () => {
     const db = new OrchestrationDb(':memory:')
     const { runtime } = await createRuntime(db)
     await registerSecondPane(runtime)
-    await runtime.listTerminals()
+    await runtime.parts.queries.listTerminals()
     const run = createBoundRun(db, 'Update during a dispatch')
     const task = db.tasks.createTask({ spec: 'work', runId: run.id })
     vi.spyOn(runtime.parts.agents, 'isTerminalRunningAgent').mockImplementationOnce(async () => {

@@ -58,7 +58,12 @@ async function listRuntimeRemovalWorktrees(
     throw new Error('Nested worktree deletion is only available for Git workspaces.')
   }
   const route = resolveWorktreeRemovalRoute(hostId ?? getRepoExecutionHostId(owner.repo))
-  const { registeredWorktrees } = await listWorktreesOnRemovalRoute(route, owner.repo, store)
+  const { registeredWorktrees } = await listWorktreesOnRemovalRoute(
+    route,
+    owner.repo,
+    store,
+    target.path
+  )
   return { repoPath: owner.repo.path, route, worktrees: registeredWorktrees }
 }
 

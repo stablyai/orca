@@ -100,7 +100,12 @@ export function installPtyWriteIpcHandlers(deps: {
       if (!runtime) {
         return { allowed: true, text: args.data, enter }
       }
-      return runtime.evaluateLaunchDraftPluginHook(args.id, args.data, args.inputKind, enter)
+      return runtime.parts.input.evaluateLaunchDraftPluginHook(
+        args.id,
+        args.data,
+        args.inputKind,
+        enter
+      )
     }
   )
 

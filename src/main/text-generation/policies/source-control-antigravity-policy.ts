@@ -1,14 +1,14 @@
 import { parse as parseJson, type ParseError } from 'jsonc-parser'
 import { z } from 'zod'
-import { findOptionOccurrence } from '../../../shared/cli/command-option-occurrence'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { ANTIGRAVITY_VALUE_OPTIONS } from '../../../shared/source-control/ai/generation/antigravity-recipe-options'
-import { compactRecipeOptions } from '../../../shared/source-control/ai/generation/commit-message-generation-options'
-import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
+import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { ANTIGRAVITY_VALUE_OPTIONS } from '#shared/source-control/ai/generation/antigravity-recipe-options'
+import { compactRecipeOptions } from '#shared/source-control/ai/generation/commit-message-generation-options'
+import type { CommitMessagePlan } from '#shared/source-control/ai/generation/commit-message-plan'
 import {
   generationOptionTokens,
   type GenerationArgument
-} from '../../../shared/source-control/ai/generation/generation-argument'
+} from '#shared/source-control/ai/generation/generation-argument'
 
 const object = lazyZodSchema(() => z.record(z.string(), z.unknown()))
 const strings = lazyZodSchema(() => z.array(z.string()))

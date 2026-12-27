@@ -1,21 +1,21 @@
 // Scoped-source validation, cloud find-match filtering, and local desktop delivery for `connector.act`.
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse,
   ConnectorActionVerb
-} from '../../../../../shared/connector-action-contract'
-import { isRefOf } from '../../../../../shared/connector-place-names'
+} from '#shared/connector-action-contract'
+import { isRefOf } from '#shared/connector-place-names'
 import {
   explicitRefSourceOf,
   isLocalChatAppSource,
   refSourceOf,
   wrongSourceRefusal
-} from '../../../../../shared/connectors/chat-app-registry'
+} from '#shared/connectors/chat-app-registry'
 import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
-} from '../../../../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/external-conversation-link'
 import { chatPaneKey } from '../../../../external-conversations/external-conversation-chat'
 import { getLocalChatActions } from '../../../../local-connectors/chat-actions'
 import type { RpcContext } from '../../core'

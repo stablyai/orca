@@ -1,20 +1,20 @@
 // Move local repos/folders only when every path stays in one distro outside Windows drive mounts.
 import { posix } from 'node:path'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { resolveFolderWorkspaceHost } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMoveRefusedProject } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { isDrvfsLinuxPath } from '../../../../shared/file-access/wsl-paths'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { resolveFolderWorkspaceHost } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMoveRefusedProject } from '#shared/wsl-move/wsl-move-driver-types'
+import { isDrvfsLinuxPath } from '#shared/file-access/wsl-paths'
 import {
   wslMoveMappedRepoPaths,
   wslMoveOutsideFolders
-} from '../../../../shared/wsl-move/wsl-move-repo-folders'
+} from '#shared/wsl-move/wsl-move-repo-folders'
 import {
   wslMoveSourcePathToLinux,
   type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
 
 export type WslMoveScopeRefusal =
   /** Distro access does not make Windows-drive projects Linux-owned. */
@@ -177,6 +177,6 @@ function refusalFor(
     }
     linuxPaths.push(posix.normalize(linux.replace(/\\/g, '/')))
   }
-  // Windows folds the /mnt/<drive> UNC tail case-insensitively.
-  return linuxPaths.some((path) => isDrvfsLinuxPath(path.toLowerCase())) ? 'windows-drive' : null
+  // It has no drive path of its own to open at. Windows folds the /mnt/<drive> UNC tail case-insensitively.
+  return linuxPaths.some((path) => isDrvfsLinuxPath(path.toLowerCase())) ? 'mixed-locations' : null
 }
