@@ -33,3 +33,29 @@ describe('markdownPlainText HTML comments', () => {
     expect(markdownPlainText(markdown)).toBe(expected)
   })
 })
+
+describe('markdownPlainText HTML entities', () => {
+  it.each([
+    ['Fixed A &amp; B &mdash; ready.', 'Fixed A & B \u2014 ready.'],
+    ['It&#39;s &quot;done&quot; &#x2192; shipped', 'It\'s "done" \u2192 shipped'],
+    ['A&nbsp;B', 'A B'],
+    ['[A &amp; B](https://example.com?x=1&amp=2)', 'A & B'],
+    ['<https://example.com|A &amp; B>', 'A & B'],
+    ['| A &amp; B | Check |\n|---|---|\n| C &lt; D | Passed |', 'A & B Check C < D Passed'],
+    ['**A &amp; B** and &#42;literal&#42;', 'A & B and *literal*'],
+    ['&amp;lt;tag&amp;gt;', '&lt;tag&gt;']
+  ])('decodes HTML entities in %j', (markdown, expected) => {
+    expect(markdownPlainText(markdown)).toBe(expected)
+  })
+
+  it.each([
+    ['`A &amp; B`', 'A &amp; B'],
+    ['```html\nA &amp; B\n```', 'A &amp; B'],
+    ['\\&amp;', '&amp;'],
+    ['https://example.com/?a=1&copy=2', 'https://example.com/?a=1&copy=2'],
+    ['<https://example.com/?a=1&amp;b=2>', 'https://example.com/?a=1&amp;b=2'],
+    ['&notanentity; and a & b;', '&notanentity; and a & b;']
+  ])('preserves literal entities in %j', (markdown, expected) => {
+    expect(markdownPlainText(markdown)).toBe(expected)
+  })
+})

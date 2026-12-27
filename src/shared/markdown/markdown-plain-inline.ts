@@ -216,7 +216,7 @@ function inlineTokens(
         }
       }
     }
-    if (ch === '<') {
+    if (ch === '<' || ch === '&') {
       const angle = matchAngleToken(text, index, lastCommentClose)
       if (angle) {
         tokens.push(angle.replacement)

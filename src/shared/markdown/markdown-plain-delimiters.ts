@@ -1,3 +1,4 @@
+import { decodeHtmlEntities } from '../text/html-entities'
 import { isHighSurrogate, isLowSurrogate } from '../text/surrogate-safe-text-slice'
 
 const PUNCTUATION = /[\p{P}\p{S}]/u
@@ -235,6 +236,8 @@ function findOpener(
 const BR_TAG = /<br\s*\/?>/iy
 const AUTOLINK = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy
 const SLACK_LABELED_LINK = /<(?:https?:\/\/|mailto:)[^\s<>|]+\|([^<>]+)>/iy
+// Bounded to CommonMark entity lengths so malformed `&...` never rescans long suffixes.
+const HTML_ENTITY = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{1,32});/iy
 
 export function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
   regex.lastIndex = index
@@ -256,22 +259,29 @@ export function findHtmlCommentEnd(text: string, start: number, lastClose: numbe
   return close === -1 ? -1 : close + 3
 }
 
-/** Matches an inline HTML comment, `<br>`, Slack link, or autolink at `index`, or null. */
+/** Matches an inline HTML comment, entity, `<br>`, Slack link, or autolink at `index`, or null. */
 export function matchAngleToken(
   text: string,
   index: number,
   lastCommentClose: number
 ): { replacement: string; end: number } | null {
+  if (text[index] === '&') {
+    const entity = execAt(HTML_ENTITY, text, index)
+    return entity
+      ? { replacement: decodeHtmlEntities(entity[0]), end: index + entity[0].length }
+      : null
+  }
   if (text.startsWith('<!--', index)) {
     const end = findHtmlCommentEnd(text, index, lastCommentClose)
     if (end !== -1) {
       return { replacement: '', end }
     }
   }
-  const match =
-    execAt(BR_TAG, text, index) ??
-    execAt(SLACK_LABELED_LINK, text, index) ??
-    execAt(AUTOLINK, text, index)
+  const slack = execAt(SLACK_LABELED_LINK, text, index)
+  if (slack) {
+    return { replacement: decodeHtmlEntities(slack[1].trim()), end: index + slack[0].length }
+  }
+  const match = execAt(BR_TAG, text, index) ?? execAt(AUTOLINK, text, index)
   return match
     ? { replacement: match[1] !== undefined ? match[1].trim() : ' ', end: index + match[0].length }
     : null
