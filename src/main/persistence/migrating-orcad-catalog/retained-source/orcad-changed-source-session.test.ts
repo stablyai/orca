@@ -69,8 +69,10 @@ async function launch(): Promise<void> {
     store,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one window, which owns everything it reads.
     {
-      parts: { resume: { shutdownReconnectFactsFor: (session: unknown) => session } },
-      remoteServerLayouts: { partitions, isRuntimePartitionFrozen: () => false },
+      parts: {
+        layout: { remoteServerLayouts: { partitions, isRuntimePartitionFrozen: () => false } },
+        resume: { shutdownReconnectFactsFor: (session: unknown) => session }
+      },
       windowOwnership: {
         ownerOf: () => 'main',
         hasSecondaryClaims: () => false,
@@ -226,13 +228,13 @@ it('draws no layout of the old session for a moved project', async () => {
 
   const drawn = new Set<string>()
   const watch = (): (() => void) => {
-    const { snapshot, unsubscribe } = new OrcaRuntimeService(store).subscribeWorkspaceLayouts(
-      (event) => {
-        for (const { key } of event.type === 'records' ? event.workspaces : []) {
-          drawn.add(key)
-        }
+    const { snapshot, unsubscribe } = new OrcaRuntimeService(
+      store
+    ).parts.layout.subscribeWorkspaceLayouts((event) => {
+      for (const { key } of event.type === 'records' ? event.workspaces : []) {
+        drawn.add(key)
       }
-    )
+    })
     snapshot.forEach(({ key }) => drawn.add(key))
     return unsubscribe
   }
@@ -255,15 +257,15 @@ it('takes an added project out of the drawn layout once it is moved too', async 
   await readHost(SSH)
 
   const removed: string[] = []
-  const { snapshot, unsubscribe } = new OrcaRuntimeService(store).subscribeWorkspaceLayouts(
-    (event) => {
-      for (const { key, change } of event.type === 'records' ? event.workspaces : []) {
-        if (change === 'removed') {
-          removed.push(key)
-        }
+  const { snapshot, unsubscribe } = new OrcaRuntimeService(
+    store
+  ).parts.layout.subscribeWorkspaceLayouts((event) => {
+    for (const { key, change } of event.type === 'records' ? event.workspaces : []) {
+      if (change === 'removed') {
+        removed.push(key)
       }
     }
-  )
+  })
   expect(snapshot.map(({ key }) => key)).toEqual([ADDED])
   writeCommittedMove(firstMove)
   await Promise.resolve()
