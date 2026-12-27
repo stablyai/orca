@@ -50,6 +50,7 @@ export async function callRuntimeEnvelope<TResult = unknown>(
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment)
   }
+  let dispatched = false
   const response = await runtimeCallQueuePool.enqueue(
     environment.id,
     method,
@@ -58,6 +59,7 @@ export async function callRuntimeEnvelope<TResult = unknown>(
         return Promise.resolve(manuallyDisconnectedResponse(environment))
       }
       beforeSend?.()
+      dispatched = true
       return getClientForEnvironment(environment).call(method, params, {
         beforeSend,
         timeoutMs,
@@ -69,7 +71,7 @@ export async function callRuntimeEnvelope<TResult = unknown>(
     params
   )
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
-    return manuallyDisconnectedResponse(environment, { requestSent: true })
+    return manuallyDisconnectedResponse(environment, dispatched ? { requestSent: true } : undefined)
   }
   updateEnvironmentFromResponse(environment, response)
   return response as RuntimeRpcResponse<TResult>
@@ -181,6 +183,7 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment)
   }
+  let dispatched = false
   const response = await runtimeCallQueuePool.enqueue(
     environment.id,
     method,
@@ -189,6 +192,7 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
       if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
         return Promise.resolve(manuallyDisconnectedResponse(environment))
       }
+      dispatched = true
       return callPinnedToRuntime(
         getClientForEnvironment(environment),
         method,
@@ -204,7 +208,7 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
     params
   )
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
-    return manuallyDisconnectedResponse(environment, { requestSent: true })
+    return manuallyDisconnectedResponse(environment, dispatched ? { requestSent: true } : undefined)
   }
   updateEnvironmentFromResponse(environment, response)
   return response as RuntimeRpcResponse<TResult>
