@@ -22,6 +22,8 @@ import { WindowsProcessTableTimeoutError } from '../../windows/windows-process-t
 
 // Antivirus and cold arm64 conpty startup can exceed the steady-state budget.
 const WINDOWS_FIRST_PTY_PROBE_TIMEOUT_MS = 15_000
+// A busy host's first watcher start can exceed 5 s, and failing here rejects the whole install.
+const WATCHER_READINESS_TIMEOUT_MS = 15_000
 
 export async function preflightOrcadNativeRuntime(
   options: { nativeFeatures?: boolean } = {}
@@ -64,7 +66,7 @@ export async function preflightOrcadNativeRuntime(
       const error = new Error('Bundled file watcher readiness timed out')
       cancellation.abort(error)
       rejectDelivery(error)
-    }, 5_000)
+    }, WATCHER_READINESS_TIMEOUT_MS)
     try {
       subscription = await supervisor.subscribe(
         directory,
@@ -76,7 +78,11 @@ export async function preflightOrcadNativeRuntime(
           }
         },
         process.platform === 'win32' ? { backend: 'windows' } : {},
-        { signal: cancellation.signal, subscribeTimeoutMs: 5_000, onTerminalError: rejectDelivery }
+        {
+          signal: cancellation.signal,
+          subscribeTimeoutMs: WATCHER_READINESS_TIMEOUT_MS,
+          onTerminalError: rejectDelivery
+        }
       )
     } catch (error) {
       // The supervisor reports our own abort as a generic failure; surface why we aborted.
