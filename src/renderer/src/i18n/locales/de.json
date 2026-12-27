@@ -24467,7 +24467,7 @@
         "stopped": "{{distro}} ist gestoppt",
         "start": "Starten",
         "connecting": "Verbindung mit {{distro}} wird hergestellt…",
-        "startFailed": "{{distro}} konnte nicht gestartet werden. In den Einstellungen unter Entfernte Orca-Server prüfen.",
+        "startFailed": "{{distro}} konnte nicht gestartet werden. Prüfe dies unter Einstellungen → Remote-Hosts → Entfernte Orca-Server.",
         "unverifiable": "Orca konnte nicht prüfen, ob {{distro}} läuft",
         "startToSend": "Starte {{distro}}, um zu senden.",
         "startToLoad": "{{distro}} starten, um zu laden",
@@ -26469,7 +26469,7 @@
           "keepIgnoredFiles": "Arbeitsbereiche mit ignorierten Dateien behalten",
           "keepIgnoredFilesDescription": "Schützt abgeschlossene Bot-Arbeitsbereiche, node_modules und Build-Ausgaben nicht. Gelöschte .env- und lokale Konfigurationsdateien lassen sich nicht wiederherstellen.",
           "alwaysKeptLabel": "Immer behalten",
-          "alwaysKeptList": "Angeheftete Arbeitsbereiche, laufende Agenten oder Terminals, ungespeicherte Editor-Änderungen, nicht committete Änderungen, nicht gepushte Commits."
+          "alwaysKeptList": "Angeheftete Arbeitsbereiche, laufende Agenten oder Terminals, ungespeicherte Editor-Änderungen, nicht committete Änderungen und nicht gepushte Commits (Bot-Arbeitsbereiche auf einem benannten Branch behalten ihren Branch)."
         },
         "activity": {
           "loadFailed": "Aktivität konnte nicht geladen werden: {{error}}",
@@ -35712,7 +35712,7 @@
   },
   "checks": {
     "gitlabAllowedFailure": "Fehlschlag erlaubt",
-    "rerunUnsuccessful": "Erneute Ausführung nicht erfolgreich"
+    "rerunUnsuccessful": "Erfolglose erneut ausführen"
   },
   "speechModelUpdate": {
     "update": "Aktualisieren",
