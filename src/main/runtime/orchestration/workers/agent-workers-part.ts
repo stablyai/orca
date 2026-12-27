@@ -6,7 +6,7 @@ import {
 import {
   readSharedFallbackEntries,
   type FallbackAgentEntry
-} from '#shared/settings/fallback-agent-entries'
+} from '#shared/bots/fallback/fallback-agent-entries'
 import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { TerminalModelWait } from '../../../agent-hooks/server/turns/terminal-model-waits'
 import type { ActiveWorkspaceContextResolver } from '../../terminal/wait/active-workspace-context'
