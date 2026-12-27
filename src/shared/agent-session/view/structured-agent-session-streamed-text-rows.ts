@@ -8,15 +8,41 @@ const textOnlyBases = new WeakMap<
   readonly AgentJournalRenderItem[]
 >()
 
-/** A reply or reasoning row minus its blocks and revision; streaming changes neither of these. */
-function rowBesideBlocks(item: AgentJournalRenderItem): string | null {
-  const { body } = item
-  if (body.kind !== 'message' || (body.role !== 'assistant' && body.role !== 'reasoning')) {
-    return null
+/** Skip omitted JSON fields while retaining the order of the remaining keys. */
+function sameRecordExcept(a: object, b: object, skip: string, alsoSkip?: string): boolean {
+  const keys = Object.keys(b)
+  let index = 0
+  const nextKey = () => {
+    while (index < keys.length) {
+      const key = keys[index++]!
+      if (key !== skip && key !== alsoSkip && Reflect.get(b, key) !== undefined) {
+        return key
+      }
+    }
+    return undefined
   }
-  const { revision: _revision, body: _body, ...row } = item
-  const { blocks: _blocks, ...message } = body
-  return JSON.stringify({ row, message })
+  for (const key of Object.keys(a)) {
+    if (key === skip || key === alsoSkip) {
+      continue
+    }
+    const before: unknown = Reflect.get(a, key)
+    if (before === undefined) {
+      continue
+    }
+    if (nextKey() !== key) {
+      return false
+    }
+    const after: unknown = Reflect.get(b, key)
+    if (before !== after && JSON.stringify(before) !== JSON.stringify(after)) {
+      return false
+    }
+  }
+  return nextKey() === undefined
+}
+
+function isStreamableMessageRow(item: AgentJournalRenderItem): boolean {
+  const { body } = item
+  return body.kind === 'message' && (body.role === 'assistant' || body.role === 'reasoning')
 }
 
 /** Whether only the text of reply or reasoning blocks changed: every other block, such as a
@@ -25,27 +51,37 @@ export function onlyStreamedTextChanged(
   prior: AgentJournalRenderItem,
   next: AgentJournalRenderItem
 ): boolean {
-  const before = rowBesideBlocks(prior)
-  if (before === null || before !== rowBesideBlocks(next)) {
+  if (!isStreamableMessageRow(prior) || !isStreamableMessageRow(next)) {
+    return false
+  }
+  if (!sameRecordExcept(prior, next, 'revision', 'body')) {
+    return false
+  }
+  if (!sameRecordExcept(prior.body, next.body, 'blocks')) {
     return false
   }
   const priorBlocks = prior.body.kind === 'message' ? prior.body.blocks : []
   const nextBlocks = next.body.kind === 'message' ? next.body.blocks : []
-  return (
-    priorBlocks.length === nextBlocks.length &&
-    priorBlocks.every((block, index) => {
-      const other = nextBlocks[index]!
-      if (block === other) {
-        return true
+  if (priorBlocks.length !== nextBlocks.length) {
+    return false
+  }
+  for (let i = 0; i < priorBlocks.length; i++) {
+    const block = priorBlocks[i]!
+    const other = nextBlocks[i]!
+    if (block === other) {
+      continue
+    }
+    if (block.type === 'text' && other.type === 'text') {
+      if (!sameRecordExcept(block, other, 'text')) {
+        return false
       }
-      if (block.type === 'text' && other.type === 'text') {
-        const { text: _before, ...kept } = block
-        const { text: _after, ...next } = other
-        return JSON.stringify(kept) === JSON.stringify(next)
-      }
-      return JSON.stringify(block) === JSON.stringify(other)
-    })
-  )
+      continue
+    }
+    if (JSON.stringify(block) !== JSON.stringify(other)) {
+      return false
+    }
+  }
+  return true
 }
 
 export function noteStreamedTextRevision(
@@ -153,31 +189,13 @@ export function stageBesideStreamedText<T extends object>(value: T): T {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only outputs of one stage are linked.
   return (textOnlyStages.get(value) as T | undefined) ?? value
 }
-const lastProjection = new WeakMap<
-  readonly AgentJournalRenderItem[],
-  { inputs: readonly unknown[]; projected: readonly object[] }
->()
 
-/** Links `projected`, built from `rows` and `inputs`, to the last projection of the rows `rows`
- *  revised only in streamed text, when the inputs and the count are the same. */
-export function noteStreamedTextProjection<P extends readonly object[]>(
-  rows: readonly AgentJournalRenderItem[],
-  inputs: readonly unknown[],
-  projected: P
-): P {
-  const base = rowsBesideStreamedText(rows)
-  const prior = lastProjection.get(base)
-  if (
-    prior &&
-    prior.projected !== projected &&
-    prior.projected.length === projected.length &&
-    prior.inputs.length === inputs.length &&
-    prior.inputs.every((input, index) => input === inputs[index])
-  ) {
-    textOnlyProjections.set(projected, textOnlyProjections.get(prior.projected) ?? prior.projected)
-  }
-  lastProjection.set(base, { inputs, projected })
-  return projected
+/** A revision with the same projected rows in the same positions, apart from reply text. */
+export function noteStreamedTextProjection<T extends object>(
+  next: readonly T[],
+  previous: readonly T[]
+): void {
+  textOnlyProjections.set(next, textOnlyProjections.get(previous) ?? previous)
 }
 
 /** The function a stage builds its list with; one per stage and chat. */
@@ -206,7 +224,7 @@ export function noteStreamedTextDerivation<P extends readonly object[]>(
     prior.inputs.length === inputs.length &&
     prior.inputs.every((input, index) => input === inputs[index])
   ) {
-    textOnlyProjections.set(derived, textOnlyProjections.get(prior.derived) ?? prior.derived)
+    noteStreamedTextProjection(derived, prior.derived)
   }
   lastDerivation.set(owner, { base, inputs, derived })
   return derived
@@ -216,7 +234,7 @@ export function noteStreamedTextDerivation<P extends readonly object[]>(
  *  of `from` and as revised in place at the entries it replaced. */
 export function noteStreamedTextRevisedList<P extends readonly object[]>(next: P, from: P): P {
   if (next !== from && next.length === from.length) {
-    textOnlyProjections.set(next, textOnlyProjections.get(from) ?? from)
+    noteStreamedTextProjection(next, from)
     const at: number[] = []
     next.forEach((entry, index) => {
       if (entry !== from[index]) {

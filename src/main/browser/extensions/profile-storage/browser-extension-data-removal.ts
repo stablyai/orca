@@ -139,9 +139,16 @@ export async function clearBrowserExtensionProfileSessionData(
 export function removeUninstalledBrowserExtensionData(
   sess: Electron.Session,
   profileId: string,
-  installedIds: ReadonlySet<string>,
+  installedIds: ReadonlySet<string> | null,
   onUninstalled?: (extensionIds: ReadonlySet<string>) => void
 ): Promise<ReadonlySet<string>> {
+  // Why skip when null: an unreadable installed.json is not empty and must not wipe extension storage.
+  if (installedIds === null) {
+    console.warn(
+      '[browser-extensions] Installed extension list could not be read; skipping extension storage cleanup'
+    )
+    return Promise.resolve(new Set())
+  }
   return queueDataRemoval(sess, () =>
     removeUninstalledData(sess, profileId, { installedIds, onUninstalled })
   )
@@ -175,14 +182,19 @@ async function removeUninstalledData(
   scope: RemovalScope
 ): Promise<ReadonlySet<string>> {
   const states = getBrowserExtensionProfileStateStore()
-  const previousIds = Object.keys(states.readProfile(profileId)).filter(isChromeExtensionId)
+  const saved = states.readProfile(profileId)
+  // Why skip: unread removal generations look stale, which would wipe a current install's data.
+  if (!saved) {
+    return new Set()
+  }
+  const previousIds = Object.keys(saved).filter(isChromeExtensionId)
   const allRemovals = getBrowserExtensionInstallStore().removalGenerations()
   const removals = new Map(
     [...allRemovals].filter(([id]) => !('extensionId' in scope) || id === scope.extensionId)
   )
   const stale = new Set(
     [...removals]
-      .filter(([id, generation]) => states.read(profileId, id).removalGeneration !== generation)
+      .filter(([id, generation]) => (saved[id]?.removalGeneration ?? 0) !== generation)
       .map(([id]) => id)
   )
   const storagePath = sess.getStoragePath()

@@ -145,7 +145,17 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     if (!existing) {
       throw new Error(`Port forward "${id}" not found`)
     }
-    const oldEntry = { ...existing.entry }
+    const { entry } = existing
+    const sameMapping =
+      entry.localPort === localPort &&
+      entry.remoteHost === remoteHost &&
+      entry.remotePort === remotePort
+    // Rebinding would drop active client sockets; mutate in place so provider close callbacks see the new label.
+    if (sameMapping && !conn.isDisposed() && this.isForwardServing(id, conn)) {
+      entry.label = label
+      return entry
+    }
+    const oldEntry = { ...entry }
 
     // Await OS port release before same-port edits or rebind can fail EADDRINUSE.
     await this.removeForwardAsync(id)
@@ -240,12 +250,13 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     await this.closeAndSettle(connectionId)
   }
 
-  async closeStaleForwards(connectionId: string, conn: TConnection): Promise<void> {
+  async closeStaleForwards(connectionId: string, conn: TConnection): Promise<PortForwardEntry[]> {
     const stale = [...this.forwards.entries()]
       .filter(([, forward]) => forward.entry.connectionId === connectionId)
       .filter(([, forward]) => forward.isLive?.(conn) === false)
       .map(([id]) => id)
-    await Promise.all(stale.map((id) => this.removeForwardAsync(id)))
+    const removed = await Promise.all(stale.map((id) => this.removeForwardAsync(id)))
+    return removed.filter((entry): entry is PortForwardEntry => entry !== null)
   }
 
   async closeAll(): Promise<void> {

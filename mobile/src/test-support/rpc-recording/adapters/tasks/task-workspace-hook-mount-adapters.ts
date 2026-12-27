@@ -89,6 +89,7 @@ export function taskWorkspaceHookMountAdapters(
         tasksSupported: true,
         workspaceCreateDraft: { key: 'linear:1' },
         workspaceCreateTargetRepo: { id: REPO, displayName: 'Repo' },
+        workspaceSparseCheckoutAvailable: true,
         workspaceSparseReloadKey: 0,
         workspaceBaseBranchQuery: '',
         showWorkspaceBaseBranchPicker: false,

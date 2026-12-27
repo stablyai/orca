@@ -1,0 +1,192 @@
+import { useEffect, useRef, useState } from 'react'
+import { Platform, type HostInstance } from 'react-native'
+import {
+  readHostChatImage,
+  type MobileNativeChatImageSource
+} from '../../session/native-chat/visual/mobile-native-chat-image-preview'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+
+type HostImageState = {
+  client: RpcClient | null
+  worktreeId: string
+  uris: Record<string, string | null>
+}
+
+function pruneUris(
+  uris: Record<string, string | null>,
+  retained: ReadonlySet<string>
+): Record<string, string | null> {
+  let pruned: Record<string, string | null> | null = null
+  for (const path of Object.keys(uris)) {
+    if (!retained.has(path)) {
+      if (!pruned) {
+        pruned = { ...uris }
+      }
+      delete pruned[path]
+    }
+  }
+  return pruned ?? uris
+}
+
+const WEB_VISIBILITY_MARGIN = '128px 0px'
+type ScrollMarginObserverInit = IntersectionObserverInit & { scrollMargin?: string }
+
+/** Tracks viewport intersection for a web grid so offscreen comments skip reads and drop URIs. */
+export function useWebCommentImageGridVisible(node: HostInstance | null): boolean {
+  const canObserve =
+    Platform.OS === 'web' &&
+    typeof IntersectionObserver === 'function' &&
+    typeof Element !== 'undefined'
+  const observable = canObserve && node instanceof Element ? node : null
+  const [observed, setObserved] = useState<{ node: Element; visible: boolean } | null>(null)
+  useEffect(() => {
+    if (!observable) {
+      return
+    }
+    // scrollMargin grows nested scroll-container clip rects (such as MobileNativeChatPageList).
+    const options: ScrollMarginObserverInit = {
+      rootMargin: WEB_VISIBILITY_MARGIN,
+      scrollMargin: WEB_VISIBILITY_MARGIN
+    }
+    const observer = new IntersectionObserver((entries) => {
+      const latest = entries.at(-1)
+      if (latest) {
+        setObserved({ node: observable, visible: latest.isIntersecting })
+      }
+    }, options)
+    observer.observe(observable)
+    return () => observer.disconnect()
+  }, [observable])
+  if (!canObserve) {
+    return true
+  }
+  return observable !== null && observed?.node === observable ? observed.visible : false
+}
+
+/** Reads only currently retained image paths from the host, releasing base64 URIs when hidden or swapped. */
+export function useBotItemCommentHostImages(
+  source: MobileNativeChatImageSource | null,
+  retainedPaths: readonly string[],
+  viewerRetryPaths: readonly string[],
+  viewing: number | null
+): Record<string, string | null> {
+  const client = source?.client ?? null
+  const worktreeId = source?.worktreeId ?? ''
+  const [state, setState] = useState<HostImageState>({ client, worktreeId, uris: {} })
+  const retainedSet = new Set(retainedPaths)
+  const retainedKey = Array.from(retainedSet).join('\0')
+  const viewerRetryKey = viewerRetryPaths.join('\0')
+
+  const sourceChanged = state.client !== client || state.worktreeId !== worktreeId
+  if (sourceChanged) {
+    setState({ client, worktreeId, uris: {} })
+  } else {
+    const pruned = pruneUris(state.uris, retainedSet)
+    if (pruned !== state.uris) {
+      setState({ client, worktreeId, uris: pruned })
+    }
+  }
+
+  const inFlight = useRef(new Map<string, AbortController>())
+  const loaded = useRef(new Set<string>())
+  const failed = useRef(new Set<string>())
+  const lastSource = useRef<{ client: RpcClient | null; worktreeId: string }>({
+    client,
+    worktreeId
+  })
+  const lastViewing = useRef<number | null>(viewing)
+
+  useEffect(() => {
+    const activeInFlight = inFlight.current
+    const activeLoaded = loaded.current
+    const activeFailed = failed.current
+    return () => {
+      for (const controller of activeInFlight.values()) {
+        controller.abort()
+      }
+      activeInFlight.clear()
+      activeLoaded.clear()
+      activeFailed.clear()
+    }
+  }, [])
+
+  useEffect(() => {
+    const activeInFlight = inFlight.current
+    const activeLoaded = loaded.current
+    const activeFailed = failed.current
+    const activePaths = retainedKey ? retainedKey.split('\0') : []
+    const activeSet = new Set(activePaths)
+
+    if (lastSource.current.client !== client || lastSource.current.worktreeId !== worktreeId) {
+      for (const controller of activeInFlight.values()) {
+        controller.abort()
+      }
+      activeInFlight.clear()
+      activeLoaded.clear()
+      activeFailed.clear()
+      lastSource.current = { client, worktreeId }
+    } else {
+      for (const [path, controller] of activeInFlight) {
+        if (!activeSet.has(path)) {
+          controller.abort()
+          activeInFlight.delete(path)
+        }
+      }
+      for (const path of activeLoaded) {
+        if (!activeSet.has(path)) {
+          activeLoaded.delete(path)
+        }
+      }
+      for (const path of activeFailed) {
+        if (!activeSet.has(path)) {
+          activeFailed.delete(path)
+        }
+      }
+    }
+
+    if (lastViewing.current !== viewing) {
+      lastViewing.current = viewing
+      if (viewing !== null && viewerRetryKey) {
+        for (const path of viewerRetryKey.split('\0')) {
+          activeFailed.delete(path)
+        }
+      }
+    }
+
+    if (!client) {
+      return
+    }
+    const readSource: MobileNativeChatImageSource = { client, worktreeId }
+    for (const path of activePaths) {
+      if (activeLoaded.has(path) || activeInFlight.has(path) || activeFailed.has(path)) {
+        continue
+      }
+      const controller = new AbortController()
+      activeInFlight.set(path, controller)
+      void readHostChatImage(readSource, path, controller.signal)
+        .catch(() => null)
+        .then((uri) => {
+          if (controller.signal.aborted) {
+            return
+          }
+          if (uri !== null) {
+            activeLoaded.add(path)
+          } else {
+            activeFailed.add(path)
+          }
+          setState((current) =>
+            current.client === client && current.worktreeId === worktreeId
+              ? { ...current, uris: { ...current.uris, [path]: uri } }
+              : current
+          )
+        })
+        .finally(() => {
+          if (activeInFlight.get(path) === controller) {
+            activeInFlight.delete(path)
+          }
+        })
+    }
+  }, [client, worktreeId, retainedKey, viewing, viewerRetryKey])
+
+  return sourceChanged ? {} : pruneUris(state.uris, retainedSet)
+}

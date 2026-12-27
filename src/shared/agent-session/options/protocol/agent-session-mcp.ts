@@ -1,3 +1,5 @@
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
+
 /** The chat's agent connects these MCP servers; the `/mcp` panel lists and manages them. */
 export type AgentSessionMcpServerStatus =
   | 'connected'
@@ -21,7 +23,15 @@ export type AgentSessionMcpServer = {
   canSignIn: boolean
   canReconnect: boolean
   canToggle: boolean
+  /** A server from the host's own list while its chat is at rest, which Orca checks and (when
+   *  `signsIn`) signs in to itself; `url` is null for a command. Older hosts send none. */
+  orca?: AgentSessionMcpOrcaServer
+  /** An Orca server this running chat got that Orca has since removed or changed: the chat keeps
+   *  its launch copy until the next message restarts it. Absent from older hosts. */
+  orcaChange?: 'removed' | 'changed'
 }
+
+export type AgentSessionMcpOrcaServer = { id: string; url: string | null; signsIn: boolean }
 
 export type AgentSessionMcpOperation =
   | { action: 'status' }
@@ -62,5 +72,5 @@ export function agentSessionMcpWebUrl(url: unknown): string | null {
 export function agentSessionMcpFailureMessage(error: unknown): string | null {
   const text = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   const line = text.split('\n')[0]?.trim() ?? ''
-  return line ? line.slice(0, 300) : null
+  return line ? sliceAtCodeUnitLimit(line, 300) : null
 }

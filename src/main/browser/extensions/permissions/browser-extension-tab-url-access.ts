@@ -11,6 +11,10 @@ export function canExtensionSeeTabUrl(
   url: string,
   tabId?: number
 ): boolean {
+  // Extensions run with allowFileAccess: false and must not read local file:// tab URLs or titles.
+  if (/^file:/i.test(url)) {
+    return false
+  }
   return (
     url.startsWith(`${getChromeExtensionOrigin(extension.id)}/`) ||
     extensionHasPermission(extension, 'tabs', sess) ||

@@ -77,6 +77,9 @@ export const REAL_PNPM_CMD = crlf([
 // A bare PATH alias has no shim-relative target to resolve.
 export const REAL_PN_CMD = crlf(['@echo off', 'pnpm %*'])
 
+// Volta's package shim as volta-core's shim.rs writes it, with LF line endings.
+export const REAL_VOLTA_CMD = '@echo off\nvolta run %~n0 %*\n'
+
 export function npmProgNodeShim(scriptRelative: string): string {
   return REAL_CODEX_CMD.replace('node_modules\\@openai\\codex\\bin\\codex.js', scriptRelative)
 }

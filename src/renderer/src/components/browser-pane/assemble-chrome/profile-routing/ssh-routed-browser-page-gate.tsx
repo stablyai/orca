@@ -1,12 +1,12 @@
 import { useEffect } from 'react'
-import { Globe } from 'lucide-react'
+import { ChevronRight, Globe } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { DOC_PREVIEW_PARTITION } from '../../../../../../shared/document-preview/doc-preview-scheme'
-import { webviewRegistry } from '../../host-guest/webview-registry'
-import { replacePersistentWebview } from '../../host-guest/browser-webview-disposal'
-import { admitBrowserPageMount } from '../../host-guest/retention/browser-page-mount-admission'
+import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
+import { replacePersistentWebview } from '@/lib/browser/guest/browser-webview-disposal'
+import { admitBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import {
   useSshWorkspaceBrowserRoute,
   type SshWorkspaceBrowserRouteErrorKind
@@ -78,9 +78,13 @@ export function SshRoutedBrowserPageGate({
             </div>
             {state.errorKind === 'unknown' ? (
               // Keep raw diagnostic errors collapsed beneath plain-language recovery.
-              <details className="max-w-full text-xs leading-5 text-muted-foreground">
-                <summary className="cursor-pointer select-none">
+              <details className="group max-w-full text-xs leading-5 text-muted-foreground">
+                <summary className="flex w-full cursor-pointer list-none items-center justify-center gap-1 select-none [&::-webkit-details-marker]:hidden">
                   {t('browser.sshRoute.showDetails', 'Show details')}
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+                  />
                 </summary>
                 <div className="mt-1 break-words">{state.message}</div>
               </details>

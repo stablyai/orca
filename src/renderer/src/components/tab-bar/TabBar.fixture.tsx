@@ -24,14 +24,15 @@ function TabWidthFixture({
   browserTabs,
   clientHostedBrowserRows,
   editorFiles,
-  tabBarOrder
+  tabBarOrder,
+  hoveredTabInsertion
 }: {
   count: number
   titles?: string[]
   agentTabs?: boolean
 } & Pick<
   TabBarProps,
-  'browserTabs' | 'clientHostedBrowserRows' | 'editorFiles' | 'tabBarOrder'
+  'browserTabs' | 'clientHostedBrowserRows' | 'editorFiles' | 'tabBarOrder' | 'hoveredTabInsertion'
 >): React.JSX.Element {
   const [activeTabId, setActiveTabId] = useState('tab-0')
   const tabs: TerminalTab[] = Array.from({ length: count }, (_, index) => ({
@@ -48,7 +49,7 @@ function TabWidthFixture({
 
   return (
     <DndContext>
-      <div className="@container/tab-strip h-8 bg-card">
+      <div className="@container/tab-strip h-(--workspace-tab-row-height) border-b border-strip-border bg-tab-bar">
         <TabBar
           tabs={tabs}
           activeTabId={activeTabId}
@@ -59,6 +60,7 @@ function TabWidthFixture({
           clientHostedBrowserRows={clientHostedBrowserRows}
           editorFiles={editorFiles}
           tabBarOrder={tabBarOrder}
+          hoveredTabInsertion={hoveredTabInsertion}
           expandedPaneByTabId={{}}
           showAgentLaunchItems={false}
           onActivate={setActiveTabId}
@@ -300,7 +302,7 @@ export const nonAgentTabsOverflowing = defineFixture({
 })
 
 export const constrainedFiles = defineFixture({
-  width: 590,
+  width: 380,
   render: () => (
     <TabWidthFixture
       count={0}
@@ -330,4 +332,19 @@ function AgentIdentityFixture(): React.JSX.Element {
 export const agentIdentityChanges = defineFixture({
   width: 900,
   render: () => <AgentIdentityFixture />
+})
+
+export const dragInsertion = defineFixture({
+  width: 900,
+  render: () => (
+    <TabWidthFixture
+      count={3}
+      titles={['Fix git fetch maintenance lock', 'orca', 'README.md']}
+      hoveredTabInsertion={{
+        groupId: 'tab-width-group',
+        visibleTabId: 'tab-1',
+        side: 'right'
+      }}
+    />
+  )
 })

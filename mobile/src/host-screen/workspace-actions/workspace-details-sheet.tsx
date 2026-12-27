@@ -29,6 +29,7 @@ import {
   type WorkspaceOrigin
 } from './workspace-details-model'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import type { WorkspaceAttachmentLabelFormats } from '../../../../src/shared/workspace-attachments/workspace-attachments'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
@@ -51,6 +52,16 @@ function stateLabels(t: Translate): Record<string, string> {
     draft: t('hostScreen.workspaceDetailsSheet.draft', 'Draft')
   }
 }
+function attachmentLabelFormats(t: Translate): WorkspaceAttachmentLabelFormats {
+  return {
+    pr: (number) =>
+      t('components.smartWorkspaceSourceRow.pullRequest', 'PR #{{number}}', { number }),
+    mr: (number) =>
+      t('components.smartWorkspaceSourceRow.mergeRequest', 'MR !{{number}}', { number }),
+    issue: (number) =>
+      t('components.smartWorkspaceSourceRow.issue', 'Issue #{{number}}', { number })
+  }
+}
 function checkLabels(t: Translate): Record<string, string> {
   return {
     success: t('hostScreen.workspaceDetailsSheet.checksPassing', 'Checks: Passing'),
@@ -68,9 +79,9 @@ export function WorkspaceDetailsSheet(props: { row: Worktree; onOpenLink: (url: 
   const origin = buildWorkspaceOrigin(row)
   const OriginIcon = origin?.kind === 'automation' ? CalendarClock : SquareTerminal
   const notes = workspaceNotes(row)
-  const rows: ReactNode[] = buildWorkspaceDetailLinks(row).map((item) => (
-    <LinkRow key={item.key} item={item} onOpen={onOpenLink} />
-  ))
+  const rows: ReactNode[] = buildWorkspaceDetailLinks(row, attachmentLabelFormats(t)).map(
+    (item) => <LinkRow key={item.key} item={item} onOpen={onOpenLink} />
+  )
   if (origin) {
     rows.push(
       <ListRow

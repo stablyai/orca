@@ -10,6 +10,7 @@ import type {
 import {
   agentSessionClaimKey,
   agentSessionClaimsEqual,
+  agentSessionOwnerBindingsEqual,
   agentSessionSurfacesEqual,
   buildClaimedAgentPtyOwnerIndex,
   cloneAgentSessionClaim,
@@ -81,12 +82,13 @@ export class ClaimedAgentPtyOwnerRegistry {
       if (live.claim.worktreeScopeDigest !== requestedClaim.worktreeScopeDigest) {
         throw new Error('agent_session_conflict')
       }
-      if (!args.isLive || (await args.isLive(cloneOwner(live)))) {
-        const current = this.live.get(key)
-        if (current?.ptyId === live.ptyId && current.generation === live.generation) {
-          return { disposition: 'adopted', owner: cloneOwner(current) }
-        }
-        return await this.ensure(args)
+      const isLive = !args.isLive || (await args.isLive(cloneOwner(live)))
+      const current = this.live.get(key)
+      if (!current || !agentSessionOwnerBindingsEqual(current, live)) {
+        return await this.ensure({ ...args, claim: requestedClaim, surface: requestedSurface })
+      }
+      if (isLive) {
+        return { disposition: 'adopted', owner: cloneOwner(current) }
       }
       this.release(live.ptyId, live.generation)
     }

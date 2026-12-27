@@ -1,7 +1,7 @@
 import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { pickNextActiveTabAfterClose } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
-import { findSiblingGroupId } from '../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import { findClosedGroupSuccessorId } from '../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 
 export type ClientSessionTabSelection = {
   activeTabId: string | null
@@ -38,6 +38,15 @@ function findTabByTopLevelId(
   return snapshot.tabs.find((tab) => topLevelTabId(tab) === topLevelId) ?? null
 }
 
+function findGroupIdByTopLevelTabId(
+  tabGroups: RuntimeMobileSessionTabsResult['tabGroups'],
+  topLevelId: string | null
+): string | undefined {
+  return topLevelId
+    ? tabGroups?.find((group) => group.tabOrder.includes(topLevelId))?.id
+    : undefined
+}
+
 export function deriveClientSessionTabSelection(
   snapshot: RuntimeMobileSessionTabsResult
 ): ClientSessionTabSelection {
@@ -63,15 +72,13 @@ export function activateClientSessionTabSelection(
     return selection
   }
   const activeTopLevelTabId = topLevelTabId(activeTab)
-  const activeGroup = snapshot.tabGroups?.find((group) =>
-    group.tabOrder.includes(activeTopLevelTabId)
-  )
+  const activeGroupId = findGroupIdByTopLevelTabId(snapshot.tabGroups, activeTopLevelTabId)
   const presentTabIds = new Set(snapshot.tabs.map(topLevelTabId))
   return {
     activeTabId,
-    activeGroupId: activeGroup?.id ?? selection.activeGroupId,
-    activeTabIdByGroupId: activeGroup
-      ? { ...selection.activeTabIdByGroupId, [activeGroup.id]: activeTopLevelTabId }
+    activeGroupId: activeGroupId ?? selection.activeGroupId,
+    activeTabIdByGroupId: activeGroupId
+      ? { ...selection.activeTabIdByGroupId, [activeGroupId]: activeTopLevelTabId }
       : selection.activeTabIdByGroupId,
     recentTabIds: [
       ...(selection.recentTabIds ?? []).filter(
@@ -87,9 +94,13 @@ export function projectClientSessionTabSelection(
   selection: ClientSessionTabSelection,
   before?: ClientSessionTabTopology
 ): { snapshot: RuntimeMobileSessionTabsResult; selection: ClientSessionTabSelection } {
+  const pickedTab = snapshot.tabs.find((tab) => tab.id === selection.activeTabId)
+  const pickedTopLevelTabId = pickedTab ? topLevelTabId(pickedTab) : null
+  const pickedGroupId = findGroupIdByTopLevelTabId(snapshot.tabGroups, pickedTopLevelTabId)
   const activeTabIdByGroupId: Record<string, string> = {}
   const tabGroups = snapshot.tabGroups?.map((group) => {
-    const selected = selection.activeTabIdByGroupId[group.id]
+    const selected =
+      group.id === pickedGroupId ? pickedTopLevelTabId : selection.activeTabIdByGroupId[group.id]
     // Match desktop close/move using this client's recency.
     const activeTabId =
       selected && !group.tabOrder.includes(selected)
@@ -112,26 +123,26 @@ export function projectClientSessionTabSelection(
     return { ...group, activeTabId }
   })
   const shownGroups = tabGroups?.filter((group) => group.tabOrder.length > 0)
-  // Match desktop collapseGroupLayout: hand an empty group to its split sibling.
-  const siblingGroupId =
+  // Match desktop collapseGroupLayout: hand an empty group to the adjacent group.
+  const successorGroupId =
     selection.activeGroupId && before?.tabGroupLayout
-      ? findSiblingGroupId(before.tabGroupLayout, selection.activeGroupId)
+      ? findClosedGroupSuccessorId(before.tabGroupLayout, selection.activeGroupId)
       : null
   const selectedGroup =
     shownGroups?.find((group) => group.id === selection.activeGroupId) ??
-    shownGroups?.find((group) => group.id === siblingGroupId) ??
+    shownGroups?.find((group) => group.id === successorGroupId) ??
     shownGroups?.[0]
   const activeTab =
-    snapshot.tabs.find((tab) => tab.id === selection.activeTabId) ??
+    pickedTab ??
     findTabByTopLevelId(snapshot, selectedGroup?.activeTabId) ??
     findTabByTopLevelId(snapshot, selectedGroup?.tabOrder[0]) ??
     snapshot.tabs[0] ??
     null
-  const activeTopLevelTabId = activeTab ? topLevelTabId(activeTab) : null
+  const shownGroupId = pickedTab
+    ? pickedGroupId
+    : findGroupIdByTopLevelTabId(tabGroups, activeTab ? topLevelTabId(activeTab) : null)
   const activeGroupId =
-    tabGroups?.find((group) =>
-      activeTopLevelTabId ? group.tabOrder.includes(activeTopLevelTabId) : false
-    )?.id ??
+    shownGroupId ??
     (selection.activeGroupId && tabGroups?.some((group) => group.id === selection.activeGroupId)
       ? selection.activeGroupId
       : null) ??

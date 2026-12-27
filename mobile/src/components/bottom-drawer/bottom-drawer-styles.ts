@@ -1,5 +1,5 @@
 import { Platform, StyleSheet } from 'react-native'
-import { radii, spacing } from '../../theme/mobile-theme'
+import { layout, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
@@ -32,7 +32,8 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.sheetSurface,
     borderTopLeftRadius: radii.floating,
     borderTopRightRadius: radii.floating,
-    paddingHorizontal: spacing.md,
+    // Groups sit at Settings' inset, so row text lands at 68 and section headers at 32.
+    paddingHorizontal: layout.groupInset,
     ...Platform.select({
       ios: {
         shadowColor: '#000',
@@ -69,6 +70,7 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
   staticContentFill: {
     flex: 1
   },
+  footer: { marginHorizontal: -layout.groupInset },
   // Lets the drag wrapper give up height to the sheet's max, so its ScrollView scrolls.
   scrollFrame: {
     flexShrink: 1,

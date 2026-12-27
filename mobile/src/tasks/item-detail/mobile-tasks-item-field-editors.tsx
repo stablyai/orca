@@ -6,6 +6,7 @@ import { TextField } from '../../components/composer-input/TextField'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { Check } from 'lucide-react-native'
 import { SectionHeader } from '../../components/list/ListGroup'
+import { TasksErrorText } from './mobile-tasks-error-text'
 
 export function renderMobileTasksItemFieldEditors(model: ConnectionPresentationModel) {
   const {
@@ -100,7 +101,7 @@ export function renderMobileTasksItemFieldEditors(model: ConnectionPresentationM
               </Text>
             </View>
           ) : itemLabelsError ? (
-            <Text style={styles.detailError}>{itemLabelsError}</Text>
+            <TasksErrorText model={model} style={styles.detailError} message={itemLabelsError} />
           ) : itemAvailableLabels.length === 0 ? (
             <Text style={styles.detailMuted}>
               {t('tasks.itemFieldEditors.noLabels', 'No labels in this repository.')}
@@ -190,7 +191,11 @@ export function renderMobileTasksItemFieldEditors(model: ConnectionPresentationM
               </Text>
             </View>
           ) : itemAssignableUsersError ? (
-            <Text style={styles.detailError}>{itemAssignableUsersError}</Text>
+            <TasksErrorText
+              model={model}
+              style={styles.detailError}
+              message={itemAssignableUsersError}
+            />
           ) : itemAssignableUsers.length === 0 ? (
             <Text style={styles.detailMuted}>
               {t(

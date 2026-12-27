@@ -15,6 +15,8 @@ export type RemoteBrowserStreamLifecycleDeps = Omit<RemoteBrowserPageSessionDeps
   Omit<RemoteBrowserPagePromptDeps, 'callRpc'> & {
     identity: RemoteBrowserPaneIdentity
     subscribeScreencast: RemoteBrowserScreencastSubscribe
+    /** Cached `browser.screencast.v1` capability check; skips `status.get` when already known. */
+    supportsScreencast?: (environmentId: string) => boolean | undefined
     waitForViewportSize: () => Promise<RemoteBrowserViewportSize | null>
     readViewportSize: () => RemoteBrowserViewportSize | null
     syncViewport: (pageId: string) => Promise<void>

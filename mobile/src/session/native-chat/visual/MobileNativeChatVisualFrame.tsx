@@ -17,6 +17,7 @@ import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
 
 export type MobileNativeChatVisualFrameProps = {
   html: string
+  hasLocalImages: boolean
   title: string
   mode: MobileNativeChatVisualHostMode
   onFailed: () => void
@@ -27,28 +28,45 @@ const INLINE_HEIGHT = 320
 
 export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualFrame({
   html,
+  hasLocalImages,
   title,
   mode
 }: MobileNativeChatVisualFrameProps) {
   const scripted = useMobileNativeChatVisualFrameGrant()
+  const allowExternalOrigins = hasLocalImages === false
   return (
     <View style={mode === 'inline' ? styles.inline : styles.fullscreen}>
       {scripted ? (
-        <ScriptedVisualFrame html={html} title={title} />
+        <ScriptedVisualFrame
+          html={html}
+          allowExternalOrigins={allowExternalOrigins}
+          title={title}
+        />
       ) : (
-        <SealedVisualFrame html={html} title={title} />
+        <SealedVisualFrame html={html} allowExternalOrigins={allowExternalOrigins} title={title} />
       )}
     </View>
   )
 })
 
 // The shell's frame document has its own opaque origin and policy, so author scripts never run under the page's.
-function ScriptedVisualFrame({ html, title }: { html: string; title: string }) {
+function ScriptedVisualFrame({
+  html,
+  allowExternalOrigins,
+  title
+}: {
+  html: string
+  allowExternalOrigins: boolean
+  title: string
+}) {
   const colorScheme = useMobileColorScheme()
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const loadedRef = useRef(false)
   // One channel per visual; the document is built at handoff so it paints in the current theme.
-  const channel = useMemo(() => recomputeOn([html], () => newNativeChatVisualChannel()), [html])
+  const channel = useMemo(
+    () => recomputeOn([html, allowExternalOrigins], () => newNativeChatVisualChannel()),
+    [html, allowExternalOrigins]
+  )
 
   useEffect(() => {
     if (loadedRef.current) {
@@ -74,7 +92,8 @@ function ScriptedVisualFrame({ html, title }: { html: string; title: string }) {
         const document = buildNativeChatVisualDocument({
           html,
           channel,
-          theme: mobileNativeChatVisualTheme(colorScheme)
+          theme: mobileNativeChatVisualTheme(colorScheme),
+          allowExternalOrigins
         })
         frameRef.current?.contentWindow?.postMessage(
           mobileNativeChatVisualDocumentMessage(document, title),
@@ -86,17 +105,26 @@ function ScriptedVisualFrame({ html, title }: { html: string; title: string }) {
 }
 
 // srcdoc inherits the shell CSP, so older shells keep visuals static and sandboxed with an opaque origin.
-function SealedVisualFrame({ html, title }: { html: string; title: string }) {
+function SealedVisualFrame({
+  html,
+  allowExternalOrigins,
+  title
+}: {
+  html: string
+  allowExternalOrigins: boolean
+  title: string
+}) {
   const colorScheme = useMobileColorScheme()
   const document = useMemo(
     () =>
       buildNativeChatVisualDocument({
         html,
         channel: 'sealed',
-        theme: mobileNativeChatVisualTheme(colorScheme)
+        theme: mobileNativeChatVisualTheme(colorScheme),
+        allowExternalOrigins
       }),
     // Sealed frames run no script, so a scheme rebuild loses no state.
-    [html, colorScheme]
+    [html, colorScheme, allowExternalOrigins]
   )
   return (
     <iframe

@@ -1,4 +1,4 @@
-import { markdownPlainLine } from '../markdown/markdown-plain-line'
+import { firstMarkdownPlainLine } from '../markdown/markdown-plain-line'
 
 export const ORCHESTRATION_TASK_TITLE_MAX_LENGTH = 80
 export const ORCHESTRATION_DISPLAY_NAME_MAX_LENGTH = 160
@@ -24,16 +24,10 @@ export function buildOrchestrationTaskDisplayMetadata(input: {
 }
 
 function deriveTaskTitleFromSpec(spec: string): string {
-  for (const line of spec.split(/\r?\n/)) {
-    const title = normalizeSingleLine(
-      markdownPlainLine(line.slice(0, SPEC_LINE_SCAN_LIMIT)),
-      ORCHESTRATION_TASK_TITLE_MAX_LENGTH
-    )
-    if (title) {
-      return title
-    }
-  }
-  return normalizeSingleLine(spec, ORCHESTRATION_TASK_TITLE_MAX_LENGTH)
+  return normalizeSingleLine(
+    firstMarkdownPlainLine(spec, { lineLimit: SPEC_LINE_SCAN_LIMIT }) || spec,
+    ORCHESTRATION_TASK_TITLE_MAX_LENGTH
+  )
 }
 
 function normalizeSingleLine(value: string | null | undefined, maxLength: number): string {

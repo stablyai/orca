@@ -7,12 +7,12 @@ import {
   terminalPaneDirection,
   terminalPaneKeyboardLayout
 } from '../terminal/session/pane-layout/mobile-terminal-pane-layout'
-import { useWindowDimensions, View } from 'react-native'
+import { Platform, Text, useWindowDimensions, View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
 import { MobileBrowserTabBody } from '../browser/MobileBrowserTabBody'
 import { TerminalPaneView } from '../terminal/session/pane-layout/TerminalPaneView'
 import { MountedTerminalPanes } from '../terminal/session/pane-layout/mounted-terminal-lru'
-import { MobileNativeChatOverlay } from './native-chat/MobileNativeChatOverlay'
+import { MobileNativeChatOverlay } from './native-chat/MobileNativeChatOverlayVisibility'
 import { useMobileSessionNativeChatHostOutage } from './native-chat/status/mobile-native-chat-host-outage'
 import { MobileAgentMessageProvider } from './native-chat/transcript/agent-messages/MobileAgentMessageProvider'
 import { MobileNativeChatForkProvider } from './MobileNativeChatForkProvider'
@@ -22,106 +22,100 @@ import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mob
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-session-styles'
-import { renderAnimatedToast } from '../components/feedback/TransientToast'
-import type { MobileSessionController } from './use-mobile-session-controller'
+import { TransientToast } from '../components/feedback/TransientToast'
 import { useMobileSessionContentKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { useOpenUrlInOrca } from '../browser/tab-navigation/use-open-url-in-orca'
 import { useMobileTerminalLinkOpen } from '../terminal/session/links/use-mobile-terminal-link-open'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useOpenHostAccounts } from '../accounts/use-open-mobile-accounts'
+import { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-in'
 import { useHostProfile } from '../host-catalog/use-host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { FileReader } from '../files/session-documents/MobileSessionFileReader'
 import { MobileSessionContentState } from './MobileSessionContentState'
 import { MobileStateView } from '../components/feedback/MobileStateView'
-import { MarkdownReader } from '../files/session-documents/MobileSessionMarkdownReader'
-import { markdownTabDraftKey } from '../drafts/document-edit-draft-rows'
+import { MobileSessionMarkdownPane } from '../files/session-documents/MobileSessionMarkdownReader'
 import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
-import { loadMarkdownPreviewImage } from '../files/markdown/mobile-markdown-image-source'
+import type { MobileSessionActiveContentController } from './mobile-session-active-content-controller'
 
-export function MobileSessionActiveContent({
-  controller
-}: {
-  controller: MobileSessionController
+export function MobileSessionActiveContent(props: {
+  controller: MobileSessionActiveContentController
+  onTerminalHeightChange: (height: number) => void
 }) {
+  const { controller, onTerminalHeightChange } = props
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
   const [paneFrame, setPaneFrame] = useState({ width: 0, height: 0 })
-  const windowWidth = useWindowDimensions().width
   const paneDirection = terminalPaneDirection(
     paneFrame,
-    controller.terminalSplitLayout,
-    windowWidth
+    controller.terminalPreferences.terminalSplitLayout,
+    useWindowDimensions().width
   )
+  const { hostId, worktreeId } = controller.route
+  const { client } = controller.connection
+  const { terminals } = controller.terminalState
+  const { terminalTextScale, terminalFontStyle } = controller.terminalPreferences
+  const { commitPinchedTextScale } = controller.preferenceFocus
+  const { activeHandle } = controller.tabState
   const {
-    hostId,
-    worktreeId,
-    client,
-    terminals,
-    terminalTextScale,
-    commitPinchedTextScale,
-    terminalFontStyle,
-    activeHandle,
     terminalSplitActive,
-    visibleTerminalHandles,
     notifyTerminalPaneFrame,
-    diffComments,
-    diffCommentBusy,
-    createError,
-    dictationMode,
-    dictationEnabled,
-    toastMessage,
     handleTerminalInteraction,
     handleTerminalTap,
-    browserScreencastSupported,
-    showToast,
-    nativeChatSendError,
-    nativeChatOverlayInputLockReason,
-    nativeChatController,
-    dictation,
-    chatDictationPreview,
-    handleDictationToggle,
-    handleDictationPressIn,
-    handleDictationPressOut,
-    readMarkdownTab,
+    setTerminalWebViewRef,
+    handleTerminalWebReady,
+    notifyTerminalFrame
+  } = controller.terminalWebview
+  const { visibleTerminalHandles } = controller.visiblePanes
+  const { diffComments, diffCommentBusy } = controller.diffNotes
+  const {
+    noteAnnouncement,
     addDiffCommentForFile,
     deleteDiffCommentForFile,
     copyDiffCommentsToClipboard,
     sendDiffCommentsToAgent,
-    sendingDiffCommentIds,
-    updateMarkdownLocalContent,
-    copyMarkdownText,
-    discardMarkdownLocalContent,
-    saveMarkdownTab,
-    setTerminalWebViewRef,
-    releaseTerminalDocument,
-    handleTerminalWebReady,
-    notifyTerminalFrame,
-    notifyTerminalCellBoxChange,
-    handleFileTap,
-    handleNativeChatFileTap,
-    handleTerminalInput,
-    handleTerminalQueryReply,
+    sendingDiffCommentIds
+  } = controller.diffNoteActions
+  const { createError, openingLinkPageId: openingPage } = controller.creation
+  const { dictationMode, dictationEnabled } = controller.dictationSettings
+  const { toast: toastContent } = controller.toastState
+  const { browserScreencastSupported } = controller.hostFeatures
+  const { showToast } = controller.feedback
+  const { nativeChatSendError, nativeChatOverlayInputLockReason, nativeChatController } =
+    controller.nativeChat
+  const {
+    dictation,
+    chatDictationPreview,
+    handleDictationToggle,
+    handleDictationPressIn,
+    handleDictationPressOut
+  } = controller.dictationControls
+  const { releaseTerminalDocument } = controller.subscriptions
+  const { notifyTerminalCellBoxChange } = controller.keyboardState
+  const { handleFileTap, handleNativeChatFileTap } = controller.fileActions
+  const { handleTerminalInput, handleTerminalQueryReply } = controller.terminalInput
+  const {
     handleSelectionMode,
     handleSelectionCopy,
     handleSelectionEvicted,
     handleClipboardWrite,
     handleModesChanged,
     handleKeyboardAvoidanceMetrics,
-    handleHaptic,
-    nativeChatImages,
-    nativeChatStructuredComposer,
+    handleHaptic
+  } = controller.accessorySelection
+  const { nativeChatImages, nativeChatStructuredComposer } = controller.attachments
+  const {
     activeMarkdownTab,
     activeFileTab,
     activeBrowserTab,
     activePendingTerminalTab,
-    isPendingTerminalRecoveryParked,
-    retryPendingTerminalRecovery,
-    showLoadingState,
-    showEmptyState
-  } = controller
-  const { keyboardLift, activeTerminalKeyboardLift, toastAnimatedStyle } =
+    isPendingTerminalRecoveryParked
+  } = controller.bulkClose
+  const { retryPendingTerminalRecovery } = controller.tabReconciliation
+  const { showLoadingState, showEmptyState } = controller.presentation
+  const { keyboardLift, activeTerminalKeyboardLift } =
     useMobileSessionContentKeyboardLift(controller)
   const openUrlInOrca = useOpenUrlInOrca(controller)
   const terminalLinks = useMobileTerminalLinkOpen(controller, openUrlInOrca)
@@ -132,58 +126,57 @@ export function MobileSessionActiveContent({
     () => (client ? { client, worktreeId } : undefined),
     [client, worktreeId]
   )
-  const openNativeChatAccounts = useOpenHostAccounts(controller.router, hostId)
+  const openNativeChatAccounts = useOpenHostAccounts(controller.route.router, hostId)
+  // Accounts open on the paired host, so a chat another server runs offers none.
+  const chatAccounts = useChatAccountSignIn({
+    client,
+    onPairedHost: executionHost === undefined,
+    hostName: hostTitle,
+    onSignedIn: showToast,
+    openAccounts: openNativeChatAccounts
+  })
   const navigateToSender = useCallback(
     (senderWorktreeId: string, paneKey: string) => {
       const execution = executionHost ? `&executionHost=${encodeURIComponent(executionHost)}` : ''
-      controller.router.push(
-        `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(senderWorktreeId)}?paneKey=${encodeURIComponent(paneKey)}${execution}`
+      controller.route.router.push(
+        `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(senderWorktreeId)}?paneKey=${encodeURIComponent(paneKey)}${execution}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
       )
     },
-    [controller.router, hostId, executionHost]
+    [controller.route.router, hostId, executionHost]
   )
   const openSender = useMobileAgentMessageNavigation(
     client,
     navigateToSender,
-    JSON.stringify([hostId, executionHost, worktreeId, controller.activeSessionTab?.id]),
-    controller.showToast,
+    JSON.stringify([hostId, executionHost, worktreeId, controller.selection.activeSessionTab?.id]),
+    controller.feedback.showToast,
     controller
   )
-  const { presentedConnState, showOfflineState, forceReconnectHost } = controller
+  const { presentedConnState, showOfflineState } = controller.presentation
+  const { forceReconnectHost } = controller.connection
   // Review notes are for working-tree diffs only.
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
-  const toast = renderAnimatedToast(toastMessage, toastAnimatedStyle)
+  const toast = <TransientToast message={toastContent} bottomInset={0} lift={keyboardLift} />
   const content =
     showLoadingState || showEmptyState || showOfflineState ? (
       <MobileSessionContentState
         connState={presentedConnState}
         hostName={hostTitle}
-        lastTabs={controller.visibleTabs.length > 0 ? { hostId, worktreeId } : null}
+        lastTabs={controller.bulkClose.visibleTabs.length > 0 ? { hostId, worktreeId } : null}
         loading={showLoadingState}
-        creating={controller.createTabBusy}
+        creating={controller.panelRoutes.createTabBusy}
         createError={createError}
         onReconnect={forceReconnectHost ? () => void forceReconnectHost(hostId) : null}
         onRetryTabs={() => void retryPendingTerminalRecovery()}
-        onNewTab={controller.handleOpenNewTab}
+        onNewTab={controller.panelRoutes.handleOpenNewTab}
       />
     ) : activeMarkdownTab ? (
       <View style={styles.markdownFrame}>
-        <MarkdownReader
-          documentId={activeMarkdownTab.id}
-          draftKey={markdownTabDraftKey(
-            { hostId, executionHost, worktreeId },
-            activeMarkdownTab.id
-          )}
-          doc={controller.markdownDocs.get(activeMarkdownTab.id)}
-          onRefresh={() => void readMarkdownTab(activeMarkdownTab)}
-          onChange={(content) => updateMarkdownLocalContent(activeMarkdownTab.id, content)}
-          onSave={() => void saveMarkdownTab(activeMarkdownTab)}
-          onCopy={(text) => void copyMarkdownText(text)}
-          onDiscard={() => discardMarkdownLocalContent(activeMarkdownTab)}
-          loadImageSource={(path) =>
-            loadMarkdownPreviewImage(client, worktreeId, activeMarkdownTab.relativePath, path)
-          }
+        <MobileSessionMarkdownPane
+          controller={controller}
+          tab={activeMarkdownTab}
+          executionHost={executionHost}
+          onOpenLink={openUrlInOrca}
           keyboardLift={keyboardLift}
         />
         {toast}
@@ -193,7 +186,8 @@ export function MobileSessionActiveContent({
         <FileReader
           documentId={JSON.stringify([hostId, executionHost, worktreeId, activeFileTab.id])}
           client={client}
-          doc={controller.fileDocs.get(activeFileTab.id)}
+          worktreeId={worktreeId}
+          doc={controller.documents.fileDocs.get(activeFileTab.id)}
           title={activeFileTab.title || t('session.activeContent.fileTitle', 'File')}
           relativePath={activeFileTab.relativePath}
           language={activeFileTab.language}
@@ -227,13 +221,14 @@ export function MobileSessionActiveContent({
         {/* Why: pane owns imperative frame refs; don't render a stale frame while the old stream effect cleans up. */}
         <MobileBrowserTabBody
           key={activeBrowserTab.browserPageId ?? activeBrowserTab.id}
-          client={client}
+          // Starting the stream early can exhaust the guest registration timeout before create returns.
+          client={openingPage && activeBrowserTab.browserPageId === openingPage ? null : client}
           worktreeId={worktreeId}
           tab={activeBrowserTab}
           screencastSupported={browserScreencastSupported}
-          hostSupport={controller.browserHostSupport}
+          hostSupport={controller.hostFeatures.browserHostSupport}
           keyboardLift={keyboardLift}
-          bottomInset={controller.insets.bottom}
+          bottomInset={controller.screenLayout.insets.bottom}
           onToast={showToast}
         />
         {toast}
@@ -291,15 +286,17 @@ export function MobileSessionActiveContent({
                           visibleTerminalHandles.indexOf(terminal.handle),
                           keyboardLift
                         ).occlusion,
-                        metrics: controller.terminalKeyboardMetrics.get(terminal.handle),
+                        metrics: controller.terminalState.terminalKeyboardMetrics.get(
+                          terminal.handle
+                        ),
                         terminalFrameHeight:
-                          controller.getTerminalPaneViewport(terminal.handle).terminalFrameRef
+                          controller.panes.getTerminalPaneViewport(terminal.handle).terminalFrameRef
                             .current?.height ?? 0
                       })
                     : activeTerminalKeyboardLift
               }
               terminalTheme={terminal.terminalTheme}
-              hostSettings={controller.terminalHostSettings}
+              hostSettings={controller.hostSettings.terminalHostSettings}
               textScale={terminalTextScale}
               fontStyle={terminalFontStyle}
               onTextScaleChange={commitPinchedTextScale}
@@ -326,10 +323,10 @@ export function MobileSessionActiveContent({
         <MobileNativeChatDictationPreviewContext.Provider value={chatDictationPreview}>
           <MobileAgentMessageProvider
             key={JSON.stringify([hostId, executionHost, worktreeId])}
-            tabs={controller.sessionTabs}
-            terminals={controller.terminals}
+            {...{ hostId, executionHost, worktreeId, open: openSender }}
+            tabs={controller.tabState.sessionTabs}
+            terminals={controller.terminalState.terminals}
             scopeKey={nativeChatImageSource}
-            open={openSender}
           >
             <MobileNativeChatForkProvider controller={controller}>
               <MobileBotCardHostProvider {...{ client, hostId, executionHost, hostTitle }}>
@@ -337,9 +334,12 @@ export function MobileSessionActiveContent({
                   <MobileNativeChatOverlay
                     controller={nativeChatController}
                     imageSource={nativeChatImageSource}
-                    worktreePath={controller.worktreePath}
-                    connState={controller.connState}
-                    activeSessionTabId={controller.activeSessionTab?.id}
+                    hostId={hostId}
+                    executionHost={executionHost}
+                    worktreePath={controller.workspace.worktreePath}
+                    worktreeHostId={controller.workspace.worktreeHostId}
+                    connState={controller.connection.connState}
+                    activeSessionTabId={controller.selection.activeSessionTab?.id}
                     onOpenFile={handleNativeChatFileTap}
                     images={nativeChatImages}
                     structuredComposer={nativeChatStructuredComposer}
@@ -353,20 +353,21 @@ export function MobileSessionActiveContent({
                     inputLockReason={nativeChatOverlayInputLockReason}
                     sendErrorMessage={nativeChatSendError.message}
                     onClearSendError={nativeChatSendError.clear}
-                    sendSurfaceId={controller.nativeChatScopeKey ?? ''}
-                    sessionId={resolveMobileNativeChatSessionId(controller.activeSessionTab)}
-                    getSendCompletionGeneration={controller.getSendCompletionGeneration}
+                    sendSurfaceId={controller.nativeChat.nativeChatScopeKey ?? ''}
+                    sessionId={resolveMobileNativeChatSessionId(
+                      controller.selection.activeSessionTab
+                    )}
+                    getSendCompletionGeneration={controller.nativeChat.getSendCompletionGeneration}
                     keyboardInset={keyboardLift}
                     // A workspace routed to another server stops with that server, whose name the phone lacks.
                     hostName={executionHost === undefined && hostProfile ? hostTitle : null}
                     onOpenUrlInOrca={openUrlInOrca}
-                    linkOpenMode={controller.linkOpenMode}
+                    linkOpenMode={controller.terminalPreferences.linkOpenMode}
                     hostOutage={nativeChatHostOutage}
                     onRunInTerminal={nativeChatTerminalRunner(controller)}
-                    // Accounts open on the paired host, so a chat another server runs offers none.
-                    onOpenAccounts={
-                      executionHost === undefined ? openNativeChatAccounts : undefined
-                    }
+                    onOpenAccounts={chatAccounts.openAccounts}
+                    accountSignIn={chatAccounts.accountSignIn}
+                    onToast={controller.feedback.showToast}
                   />
                 </MobileSessionBotIdentity>
               </MobileBotCardHostProvider>
@@ -374,6 +375,7 @@ export function MobileSessionActiveContent({
           </MobileAgentMessageProvider>
         </MobileNativeChatDictationPreviewContext.Provider>
         {terminalLinks.terminalLinkSheet}
+        {chatAccounts.sheet}
         {toast}
       </View>
     )
@@ -384,11 +386,17 @@ export function MobileSessionActiveContent({
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout
         notifyTerminalFrame({ width, height })
+        onTerminalHeightChange(Math.floor(height))
         setPaneFrame((previous) =>
           previous.width === width && previous.height === height ? previous : { width, height }
         )
       }}
     >
+      {Platform.OS === 'web' ? (
+        <View aria-live="polite" pointerEvents="none" style={styles.liveRegion}>
+          {noteAnnouncement ? <Text key={noteAnnouncement.id}>{noteAnnouncement.text}</Text> : null}
+        </View>
+      ) : null}
       {content}
     </View>
   )

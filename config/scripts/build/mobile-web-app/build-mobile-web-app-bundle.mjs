@@ -1,4 +1,4 @@
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { readRouteSnapshot } from '../../mobile-web-app/mobile-web-app-route-snapshot.mjs'
 import { MOBILE_WEB_APP_DEPENDENCY_PATH } from '../../mobile-web-app/mobile-web-app-bundle-dependencies.mjs'
 import { existsSync, realpathSync } from 'node:fs'
@@ -25,22 +25,36 @@ import {
   routePathnameFromKey
 } from '../../mobile-web-app/mobile-web-app-route-manifest.mjs'
 import { MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
+import { readMobileIosMinimum } from './mobile-web-ios-minimum.mjs'
 import { reactNativeSvgWebPlugin } from './react-native-svg-web-plugin.mjs'
 import { packageBuildPlugin } from './one-package-build-plugin.mjs'
+import {
+  catalogKeyFilter,
+  localeCatalogScopePlugin,
+  pageCatalogKeyEvidence,
+  readLocaleCatalogs
+} from './mobile-web-locale-catalog-scope.mjs'
 import {
   reactCompilerShim,
   mobileReactCompilerPlugin
 } from './mobile-web-react-compiler-plugin.mjs'
 import {
   MOBILE_WEB_APP_NATIVE_PARITY_STYLE,
-  MOBILE_WEB_APP_ROOT_RESET
+  MOBILE_WEB_APP_ROOT_RESET,
+  readMobileWebScrollbarStyle
 } from './mobile-web-app-page-styles.mjs'
 import { PAGE_GLOBALS_BANNER, bannerOnlyWhereScriptsRunFirst } from './page-globals-banner.mjs'
+import { build as buildWithRolldown } from './rolldown-esbuild-adapter.mjs'
+import {
+  buildWithSourceMaps,
+  shippedSourceMapsOrNone,
+  writeMobileWebSourceMaps
+} from './mobile-web-source-maps.mjs'
 import {
   ROUTE_ENTRY_NAMESPACE,
+  chunksToAbsorb,
   entryStaticClosure,
   isScriptOutput,
-  lazyModulesToAnchor,
   sharedModulesToMerge
 } from './mobile-web-app-chunk-grouping.mjs'
 
@@ -90,7 +104,7 @@ export const MOBILE_WEB_APP_SHIMS = [
     appliesTo: (options) => options.alias?.zod === MOBILE_ZOD_PACKAGE
   },
   {
-    // lucide-react-native@1.14.0 reexports missing LucideProvider; esbuild rejects what Metro tolerates. Patch only web build, preserving native package.
+    // lucide-react-native@1.14.0 reexports missing LucideProvider; bundlers reject what Metro tolerates. Patch only web build, preserving native package.
     name: 'lucide-barrel-provider',
     appliesTo: (options) =>
       options.plugins?.some((plugin) => plugin.name === LUCIDE_PLUGIN_NAME) === true
@@ -114,7 +128,7 @@ export const MOBILE_WEB_APP_SHIMS = [
   },
   reactCompilerShim,
   {
-    // esbuild has no require.context, so the route tree is generated and injected.
+    // Neither bundler has require.context, so the route tree is generated and injected.
     name: 'route-manifest',
     appliesTo: (options) =>
       options.plugins?.some((plugin) => plugin.name === ROUTE_MANIFEST_PLUGIN_NAME) === true
@@ -123,11 +137,7 @@ export const MOBILE_WEB_APP_SHIMS = [
 
 const PAGE_ASYNC_STORAGE_MODULE = join(
   mobileDir,
-  'src',
-  'mobile-web-shell',
-  'bridge',
-  'page-storage',
-  'page-async-storage.ts'
+  'src/mobile-web-shell/bridge/page-storage/page-async-storage.ts'
 )
 
 // nodePaths cannot override shared modules’ root Zod resolution. Alias mobile’s package to match tsconfig and salvage/container instances; esbuild picks its ESM module entry.
@@ -140,40 +150,12 @@ const HAIRLINE_PLUGIN_NAME = 'orca-hairline-device-pixel'
 const ENTRY_CHUNK_NAME = 'entry'
 
 const ROUTE_MANIFEST_MODULE = /web-entry[\\/]route-manifest(\.ts)?$/
-const LAZY_ENTRY_NAMESPACE = 'orca-lazy-entry'
-
-// The entry's static imports as written, minus the manifest: a route importing it would be an output cycle.
-async function entryImportAnchors() {
-  const scan = await esbuild.build({
-    entryPoints: [entryPoint],
-    write: false,
-    metafile: true,
-    outdir: 'scan',
-    logLevel: 'silent'
-  })
-  const [{ imports }] = Object.values(scan.metafile.outputs)
-  return imports
-    .filter(
-      ({ kind, path }) =>
-        kind === 'import-statement' && !ROUTE_MANIFEST_MODULE.test(join(dirname(entryPoint), path))
-    )
-    .map(({ path }) => `import ${JSON.stringify(path)}\n`)
-    .join('')
-}
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // Keep typed route-manifest file for TS/Metro resolution; replace only its body for web.
-// Routes import the entry's imports first, so esbuild keeps those modules in one chunk instead of one per route subset.
-// Routes also import every module in sharedModules, which esbuild then puts in one chunk all routes load.
-// Lazy modules in anchoredLazyModules (path to export names) get the same imports, so they don't split those chunks either.
-function routeManifestPlugin(manifestSource, routes, sharedModules, anchoredLazyModules) {
-  let anchors
-  const anchoredImports = async () => {
-    anchors ??= entryImportAnchors()
-    const shared = sharedModules.map((module) => `import ${JSON.stringify(module)}\n`).join('')
-    return `${await anchors}${shared}`
-  }
+// Each route loads through a wrapper module, so its chunk stays recognizable as a route in the metafile.
+function routeManifestPlugin(manifestSource, routes) {
   return {
     name: ROUTE_MANIFEST_PLUGIN_NAME,
     setup(build) {
@@ -182,40 +164,21 @@ function routeManifestPlugin(manifestSource, routes, sharedModules, anchoredLazy
         loader: 'js',
         resolveDir: mobileDir
       }))
-      if (routes.length > 0) {
-        const routeImport = new RegExp(
-          `^(?:${routes.map(({ module }) => escapeRegExp(module)).join('|')})$`
-        )
-        build.onResolve({ filter: routeImport }, (args) =>
-          args.kind === 'dynamic-import'
-            ? { path: args.path, namespace: ROUTE_ENTRY_NAMESPACE }
-            : undefined
-        )
-        build.onLoad({ filter: /.*/, namespace: ROUTE_ENTRY_NAMESPACE }, async (args) => ({
-          contents: `${await anchoredImports()}export { default } from ${JSON.stringify(args.path)}\n`,
-          loader: 'js',
-          resolveDir: dirname(entryPoint)
-        }))
-      }
-      if (anchoredLazyModules.size === 0) {
+      if (routes.length === 0) {
         return
       }
-      build.onResolve({ filter: /.*/ }, async (args) => {
-        if (args.kind !== 'dynamic-import' || args.pluginData === LAZY_ENTRY_NAMESPACE) {
-          return undefined
-        }
-        const { path, errors } = await build.resolve(args.path, {
-          kind: args.kind,
-          importer: args.importer,
-          resolveDir: args.resolveDir,
-          pluginData: LAZY_ENTRY_NAMESPACE
-        })
-        return errors.length === 0 && anchoredLazyModules.has(path)
-          ? { path, namespace: LAZY_ENTRY_NAMESPACE }
+      // Rolldown matches filters against `/` paths, even on Windows; the plugin callback sees `\`.
+      const anySeparator = (pattern) => pattern.replace(/\\\\|\//g, '[\\\\/]')
+      const routeImport = new RegExp(
+        `^(?:${routes.map(({ module }) => anySeparator(escapeRegExp(module))).join('|')})$`
+      )
+      build.onResolve({ filter: routeImport }, (args) =>
+        args.kind === 'dynamic-import'
+          ? { path: args.path, namespace: ROUTE_ENTRY_NAMESPACE }
           : undefined
-      })
-      build.onLoad({ filter: /.*/, namespace: LAZY_ENTRY_NAMESPACE }, async (args) => ({
-        contents: `${await anchoredImports()}export { ${anchoredLazyModules.get(args.path).join(', ')} } from ${JSON.stringify(args.path)}\n`,
+      )
+      build.onLoad({ filter: /.*/, namespace: ROUTE_ENTRY_NAMESPACE }, (args) => ({
+        contents: `export { default } from ${JSON.stringify(args.path)}\n`,
         loader: 'js',
         resolveDir: dirname(entryPoint)
       }))
@@ -231,6 +194,17 @@ export const lucideBarrelPlugin = {
       contents: `${await readFile(args.path, 'utf8')}\nexport const LucideProvider = ({ children }) => children;\n`,
       loader: 'js'
     }))
+  }
+}
+
+// expo-modules-core imports type names from empty modules, which Rolldown rejects; nothing in the file runs.
+const expoTypeGlobalsPlugin = {
+  name: 'orca-expo-type-globals',
+  setup(build) {
+    build.onLoad(
+      { filter: /expo-modules-core[\\/]build[\\/]ts-declarations[\\/]global\.js$/ },
+      () => ({ contents: 'export {};', loader: 'js' })
+    )
   }
 }
 
@@ -266,11 +240,7 @@ const hairlineDevicePixelPlugin = {
 }
 
 /** Split out so a test can read the options MOBILE_WEB_APP_SHIMS claims, without a build. */
-export function mobileWebAppBuildOptions(
-  routes,
-  sharedModules = [],
-  anchoredLazyModules = new Map()
-) {
+export function mobileWebAppBuildOptions(routes, catalogKeep = null) {
   return {
     // Fixed so no absolute path of this checkout can reach the output.
     absWorkingDir: mobileDir,
@@ -287,12 +257,14 @@ export function mobileWebAppBuildOptions(
     chunkNames: '[hash]',
     // Pinned rather than defaulted, so the entry is found by name and not by elimination.
     entryNames: ENTRY_CHUNK_NAME,
+    // Not an ios target: esbuild would turn \p{} literals into a new RegExp per call. verify holds
+    // the output to app.json's iOS minimum instead.
     target: ['es2022'],
     // Keep ESM tree shaking when a dependency also requires the same package.
     mainFields: ['browser', 'module', 'main'],
     charset: 'utf8',
     legalComments: 'none',
-    // Omit maps carrying absolute checkout paths; keep unhashed/unwritten metafile for output/import classification.
+    // No maps here: the shipped build adds external ones (buildWithSourceMaps). Keep unhashed/unwritten metafile for output/import classification.
     sourcemap: false,
     metafile: true,
     logLevel: 'silent',
@@ -302,16 +274,16 @@ export function mobileWebAppBuildOptions(
     alias: {
       'react-native': 'react-native-web',
       '@react-native-async-storage/async-storage': PAGE_ASYNC_STORAGE_MODULE,
-      zod: MOBILE_ZOD_PACKAGE
+      zod: MOBILE_ZOD_PACKAGE,
+      // Shared composer helpers import the editor too; one copy, or its schema and selections disagree.
+      '@tiptap/core': join(mobileDir, 'node_modules', '@tiptap', 'core'),
+      '@tiptap/pm': join(mobileDir, 'node_modules', '@tiptap', 'pm')
     },
     plugins: [
-      routeManifestPlugin(
-        renderMobileWebAppRouteManifest(routes),
-        routes,
-        sharedModules,
-        anchoredLazyModules
-      ),
+      ...(catalogKeep ? [localeCatalogScopePlugin(localeCatalogDir, catalogKeep)] : []),
+      routeManifestPlugin(renderMobileWebAppRouteManifest(routes), routes),
       lucideBarrelPlugin,
+      expoTypeGlobalsPlugin,
       reactNativeSvgWebPlugin,
       hairlineDevicePixelPlugin,
       packageBuildPlugin,
@@ -349,6 +321,8 @@ export function mobileWebAppBuildOptions(
       'process.env.NODE_ENV': '"production"',
       'process.env.EXPO_OS': '"web"',
       'process.env.EXPO_ROUTER_IMPORT_MODE': '"sync"',
+      // Named on the page an older iPhone gets instead of the app.
+      'process.env.ORCA_IOS_MINIMUM': JSON.stringify(readMobileIosMinimum()),
       // Only a switch asked for: an off build stays byte-identical, and its switch reads off.
       ...turnedOnDarkBuildDefines()
     }
@@ -356,7 +330,7 @@ export function mobileWebAppBuildOptions(
 }
 
 // Hash final output bytes leaf-first, rewriting dependency names before hashing importers.
-// esbuild hashes checkout-dependent input paths; renaming makes manifest hashes/import URLs agree and avoids redownloading identical bundles across checkouts.
+// Emitted names are not hashes of the final bytes; renaming makes manifest hashes/import URLs agree and avoids redownloading identical bundles across checkouts.
 export function renameOutputsByContent(metafile, outputFiles) {
   const emitted = new Map(
     outputFiles.map((file) => [basename(file.path), Buffer.from(file.contents)])
@@ -375,7 +349,7 @@ export function renameOutputsByContent(metafile, outputFiles) {
       return done
     }
     if (open.has(name)) {
-      // Cyclic import names have no final content hash; fail rather than fallback (esbuild currently emits a DAG).
+      // Cyclic import names have no final content hash; fail rather than fallback (rolldown-esbuild-adapter.mjs groups chunks into a DAG).
       throw new Error(
         `[build-mobile-web-app-bundle] ${name} is in an output cycle and cannot be content-named`
       )
@@ -384,7 +358,7 @@ export function renameOutputsByContent(metafile, outputFiles) {
     let bytes = emitted.get(name)
     for (const child of importsOf.get(name) ?? []) {
       const { name: childName } = rename(child)
-      // publicPath already rewrote the specifier to this exact shape, and an esbuild output name
+      // publicPath already rewrote the specifier to this exact shape, and an emitted output name
       // is a token that appears nowhere else.
       bytes = Buffer.from(
         bytes.toString('utf8').split(`/assets/${child}`).join(`/assets/${childName}`),
@@ -433,7 +407,7 @@ export async function mobileWebAppRouteClosure(routeModule) {
 
 // Measure source-module closure via metafile.inputs, distinct from browser static download closure.
 // Support standalone components or layout+component; multi-entry builds need splitting:false and per-path output names.
-// Parity pins use the C1.6 method, so divergence from this closure is a finding to investigate.
+// Parity pins use the same method, so divergence from this closure is a finding to investigate.
 export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } = {}) {
   const base = mobileWebAppBuildOptions(MOBILE_WEB_PAGE_ROUTES)
   const result = await esbuild.build({
@@ -463,31 +437,6 @@ export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } 
 // One lazily imported chunk per UI language; the page fetches only the active one after init.
 const LOCALE_CATALOG_INPUT = /(^|\/)src\/i18n\/locales\/[^/]+\.json$/
 const localeCatalogDir = join(mobileDir, 'src', 'i18n', 'locales')
-
-// The same catalogs as JSON for the host to serve one at a time, to shells that skip the chunks;
-// English is the page's inline fallback, so it has none.
-export async function readLocaleCatalogs(directory = localeCatalogDir) {
-  const names = (await readdir(directory))
-    .filter((name) => name.endsWith('.json') && name !== 'en.json')
-    .sort()
-  return Promise.all(
-    names.map(async (name) => {
-      // Minify: the host sends and the phone keeps the parsed object, not the source layout.
-      const bytes = Buffer.from(
-        JSON.stringify(JSON.parse(await readFile(join(directory, name), 'utf8'))),
-        'utf8'
-      )
-      const sha256 = sha256Hex(bytes)
-      return {
-        locale: name.slice(0, -'.json'.length),
-        bytes,
-        path: `catalogs/${sha256}.json`,
-        sha256,
-        byteLength: bytes.byteLength
-      }
-    })
-  )
-}
 
 function localeCatalogOutputs(metafile) {
   return new Set(
@@ -532,20 +481,25 @@ function entryOutput(metafile) {
     (output) => basename(output) === `${ENTRY_CHUNK_NAME}.js`
   )
   if (!path) {
-    throw new Error('[build-mobile-web-app-bundle] esbuild emitted no entry script')
+    throw new Error('[build-mobile-web-app-bundle] the bundler emitted no entry script')
   }
   return path
 }
 
-// The page's scripts as shipped: a first build finds the small shared chunks, a second merges them.
+// The page's scripts as shipped: a first build finds the small shared chunks and the catalog keys the
+// page's modules can name (catalog contents never steer the module graph); a second merges those
+// chunks and scopes each locale catalog to those keys. `catalogKeep` is that scope.
 export async function buildMobileWebAppScripts(routes) {
-  const split = await esbuild.build(mobileWebAppBuildOptions(routes))
+  const chunks = { lazyRouteModule: ROUTE_MANIFEST_MODULE }
+  const split = await buildWithRolldown(mobileWebAppBuildOptions(routes), chunks)
   const entryOutputPath = entryOutput(split.metafile)
   const sharedModules = sharedModulesToMerge(split.metafile, entryOutputPath)
-  const anchoredLazyModules = lazyModulesToAnchor(split.metafile, entryOutputPath)
-  return sharedModules.length === 0 && anchoredLazyModules.size === 0
-    ? split
-    : esbuild.build(mobileWebAppBuildOptions(routes, sharedModules, anchoredLazyModules))
+  const catalogKeep = catalogKeyFilter(await pageCatalogKeyEvidence(split.metafile, mobileDir))
+  const result = await buildWithSourceMaps(mobileWebAppBuildOptions(routes, catalogKeep), {
+    ...chunks,
+    moduleGroups: [sharedModules, ...chunksToAbsorb(split.metafile, entryOutputPath, sharedModules)]
+  })
+  return { ...result, catalogKeep }
 }
 
 export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
@@ -556,6 +510,7 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const entryOutputPath = entryOutput(result.metafile)
   const outputFiles = bannerOnlyWhereScriptsRunFirst(result.metafile, result.outputFiles)
   const renamed = renameOutputsByContent(result.metafile, outputFiles)
+  const sourceMaps = shippedSourceMapsOrNone(result, outputFiles, renamed, projectDir)
   const entry = renamed.get(basename(entryOutputPath))
   const byName = (left, right) => (left.name < right.name ? -1 : 1)
   const others = [...renamed.entries()]
@@ -569,6 +524,7 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const catalogOutputs = localeCatalogOutputs(result.metafile)
   return {
     script: entry.bytes,
+    sourceMaps,
     chunks,
     images,
     catalogChunks: chunks.filter(({ emittedName }) => catalogOutputs.has(emittedName)),
@@ -577,9 +533,12 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
       (total, path) => total + (renamed.get(basename(path))?.bytes.byteLength ?? 0),
       0
     ),
+    // The scripts that run before any route, which old phones must still run to hear they are too old.
+    entryStaticAssets: [...closure].map((path) => `assets/${renamed.get(basename(path)).name}`),
     chunkCount: pageScriptCount(result.metafile),
     routeKeys: routes.map((route) => route.key),
-    routeChunks: routeChunkNames(result.metafile, routes, renamed)
+    routeChunks: routeChunkNames(result.metafile, routes, renamed),
+    catalogKeep: result.catalogKeep
   }
 }
 
@@ -617,19 +576,16 @@ export async function buildMobileWebAppBundle({
   const [
     desktopVersion,
     protocolWindow,
-    { script, chunks, images, catalogChunks, entryStaticBytes, chunkCount, routeChunks, routeKeys },
-    catalogs,
+    // scriptFacts: entryStaticBytes, entryStaticAssets, chunkCount and routeChunks, returned as they are.
+    { script, sourceMaps, chunks, images, catalogChunks, routeKeys, catalogKeep, ...scriptFacts },
     scrollbarStyle
   ] = await Promise.all([
     readDesktopVersion(),
     readProtocolWindow(),
     bundleMobileWebApp({ appDir }),
-    readLocaleCatalogs(),
-    readFile(join(projectDir, 'src/shared/styles/scrollbar-sleek.css'), 'utf8').then((style) =>
-      // The shared desktop stylesheet can be checked out as CRLF on Windows.
-      style.replace(/\r\n/g, '\n')
-    )
+    readMobileWebScrollbarStyle(projectDir)
   ])
+  const catalogs = await readLocaleCatalogs(localeCatalogDir, catalogKeep)
   // Names already hash final bytes, so hashedAsset must reproduce them.
   const scriptAsset = hashedAsset(script, 'js')
   const catalogChunkSet = new Set(catalogChunks)
@@ -671,11 +627,10 @@ export async function buildMobileWebAppBundle({
   })
   return {
     manifest,
+    sourceMaps,
     outDir,
-    routeChunks,
     routeKeys,
-    entryStaticBytes,
-    chunkCount,
+    ...scriptFacts,
     // Everything the routes import that is not a script, which is the rest of the asset budget.
     imageCount: images.length,
     catalogChunkCount: catalogChunks.length,
@@ -691,8 +646,12 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
     process.exit(1)
   }
   try {
-    const { manifest, outDir, routeKeys, entryStaticBytes, chunkCount } =
+    const { manifest, sourceMaps, outDir, routeKeys, entryStaticBytes, chunkCount } =
       await buildMobileWebAppBundle({ brotli: true })
+    await writeMobileWebSourceMaps({ outDir, sourceMaps, manifest, projectDir }).catch((error) => {
+      // Maps are published for crash reports; the page ships without them.
+      console.warn(`[build-mobile-web-app-bundle] no source maps written: ${error.message}`)
+    })
     console.log(
       `[build-mobile-web-app-bundle] OK — ${String(routeKeys.length)} route(s), ` +
         `${String(chunkCount)} chunk(s), ${String(entryStaticBytes)} bytes before the first route, ` +

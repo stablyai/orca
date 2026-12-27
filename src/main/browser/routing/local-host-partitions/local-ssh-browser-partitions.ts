@@ -5,6 +5,10 @@ import {
   isBrowserRoutePartitionRetainedByAnyOwner,
   registerBrowserRoutePartitionRetentionProbe
 } from '../partitions/browser-route-partition-retention'
+import {
+  waitForBrowserRoutePartitionRetirement,
+  whenBrowserRoutePartitionsReady
+} from '../partitions/browser-route-partition-retirement-gate'
 import { releaseEvictedBrowserRoutePartitionStorage } from '../partitions/browser-route-partition-storage-dependencies'
 import {
   prepareBrowserRouteSessionPolicy,
@@ -139,6 +143,13 @@ async function prepareFresh(
       throw new Error('browser_local_route_ssh_unavailable')
     }
   }
+  const targetPartition = deriveLocalSshBrowserPartition(
+    orcaProfileId,
+    input.targetId,
+    input.browserProfileId
+  ).partition
+  await waitForBrowserRoutePartitionRetirement(targetPartition)
+  browserSessionRegistry.requireRouteBrowserProfile(input.browserProfileId)
   const derived = bindLocalSshBrowserPartitionFor(
     orcaProfileId,
     input.targetId,
@@ -249,10 +260,15 @@ async function releasePreparedPartitions(
   }
 }
 
-registerBrowserRoutePartitionRetentionProbe((partition) => preparedByPartition.has(partition))
+registerBrowserRoutePartitionRetentionProbe(
+  (partition) =>
+    preparedByPartition.has(partition) ||
+    [...preparedByIdentityKey.values()].some((pending) => pending.storage.partition === partition)
+)
 
 // Registry stays routing-agnostic; this module installs its own profile-deletion hook.
 browserSessionRegistry.onProfileDeleted = async (profileId) => {
+  await whenBrowserRoutePartitionsReady()
   const partitions = new Set<string>()
   try {
     await releasePreparedPartitions((pending) => pending.browserProfileId === profileId, partitions)

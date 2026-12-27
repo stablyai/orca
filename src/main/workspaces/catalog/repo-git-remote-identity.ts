@@ -8,6 +8,8 @@ import {
   type GitRemoteIdentity
 } from '../../../shared/git/remotes/git-remote-identity'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { readCachedRemoteVerbose } from '../../git/remotes/remote-verbose-cache'
+import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 
 // Bound probes on hung network mounts or WSL; timeouts remain unavailable and retry later.
@@ -41,14 +43,20 @@ export async function runGitProbeOnHost(
   if (resolveGitRouteForHost(executionHostId).kind !== 'local') {
     return null
   }
-  return gitExecFileAsync(args, {
-    cwd: repoPath,
-    timeout: options.timeoutMs ?? LOCAL_PROBE_TIMEOUT_MS,
-    signal: options.signal,
-    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-    ...(options.hostGit ? { hostGit: options.hostGit } : {}),
-    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
-  })
+  return withRepositoryGitCause(
+    repoPath,
+    options,
+    { family: 'catalog', reason: 'remote-probe', cache: 'uncached' },
+    () =>
+      gitExecFileAsync(args, {
+        cwd: repoPath,
+        timeout: options.timeoutMs ?? LOCAL_PROBE_TIMEOUT_MS,
+        signal: options.signal,
+        ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
+        ...(options.hostGit ? { hostGit: options.hostGit } : {}),
+        ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
+      })
+  )
 }
 
 export async function probeGitRemoteIdentity(
@@ -58,11 +66,15 @@ export async function probeGitRemoteIdentity(
 ): Promise<GitRemoteIdentityProbe> {
   try {
     // Route errors also mean unavailable, never a local answer for a remote path.
-    const result = await runGitProbeOnHost(['remote', '-v'], repoPath, executionHostId, options)
-    if (!result) {
+    if (resolveGitRouteForHost(executionHostId).kind !== 'local') {
       return { status: 'unavailable' }
     }
-    const identity = deriveGitRemoteIdentity(result.stdout)
+    const stdout = await readCachedRemoteVerbose(repoPath, {
+      ...options,
+      timeoutMs: options.timeoutMs ?? LOCAL_PROBE_TIMEOUT_MS,
+      causeFamily: 'catalog'
+    })
+    const identity = deriveGitRemoteIdentity(stdout)
     return identity ? { status: 'resolved', identity } : { status: 'no-remote' }
   } catch {
     // Probe failures must not fail repo creation or clear a known identity.

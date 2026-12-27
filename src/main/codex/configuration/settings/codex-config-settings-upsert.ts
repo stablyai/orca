@@ -45,18 +45,33 @@ export function upsertTopLevelSettingsInContent(
   const lines = content.split('\n')
   let state = createTomlLineScanState()
   let preambleEnd = lines.length
+  let inPreamble = true
   const keyLineIndexes = new Map<string, number>()
+  const tableDefinedKeys = new Set<string>()
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? ''
     if (isTomlStructuralLine(state)) {
-      if (getTomlTableHeader(line)) {
-        preambleEnd = index
-        break
-      }
-      const parsed = parseTomlKeyPath(line)
-      const key = parsed?.segments.length === 1 ? parsed.segments[0] : null
-      if (parsed && line[parsed.end] === '=' && key && updates.has(key)) {
-        keyLineIndexes.set(key, index)
+      const header = getTomlTableHeader(line)
+      if (header) {
+        if (inPreamble) {
+          preambleEnd = index
+          inPreamble = false
+        }
+        const first = parseTomlTableHeaderPath(header)?.segments[0]
+        if (first && updates.has(first)) {
+          tableDefinedKeys.add(first)
+        }
+      } else if (inPreamble) {
+        const parsed = parseTomlKeyPath(line)
+        if (parsed && line[parsed.end] === '=') {
+          const key = parsed.segments[0]
+          if (parsed.segments.length === 1 && updates.has(key)) {
+            keyLineIndexes.set(key, index)
+          } else if (parsed.segments.length > 1) {
+            // Root dotted keys implicitly define `key` as a table.
+            tableDefinedKeys.add(key)
+          }
+        }
       }
     }
     state = updateTomlLineScanState(state, line)
@@ -66,6 +81,10 @@ export function upsertTopLevelSettingsInContent(
   const usesCrlf = content.includes('\r\n')
   const insertions: string[] = []
   for (const [key, raw] of updates) {
+    // A root scalar cannot coexist with a table of the same name.
+    if (tableDefinedKeys.has(key)) {
+      continue
+    }
     const existingIndex = keyLineIndexes.get(key)
     const rendered = `${key} = ${raw}`
     if (existingIndex !== undefined) {
@@ -171,6 +190,7 @@ function scanTablePlacement(
   let hasDottedKey = false
   let blocksNewTable = false
   let lastDottedKeyIndex = -1
+  let inDottedKeyMultilineValue = false
   const bareKeyIndexes = new Map<string, number>()
   const dottedKeyIndexes = new Map<string, number>()
   const blockedAbsentKeys = new Set<string>()
@@ -216,6 +236,7 @@ function scanTablePlacement(
         if (isAssignment && parsed.segments[0] === tableName && parsed.segments.length > 1) {
           hasDottedKey = true
           lastDottedKeyIndex = index
+          inDottedKeyMultilineValue = true
           const promotedKey = parsed.segments.length === 2 ? parsed.segments[1] : null
           if (promotedKey && updates.has(promotedKey)) {
             dottedKeyIndexes.set(promotedKey, index)
@@ -242,8 +263,14 @@ function scanTablePlacement(
           blockedAbsentKeys.add(descendantKey)
         }
       }
+    } else if (inDottedKeyMultilineValue) {
+      // Advance past continuation lines so new keys are not spliced inside a multiline value.
+      lastDottedKeyIndex = index
     }
     state = updateTomlLineScanState(state, line)
+    if (isTomlStructuralLine(state)) {
+      inDottedKeyMultilineValue = false
+    }
   }
   if (tableBodyActive) {
     tableBodyEndIndex = lines.length

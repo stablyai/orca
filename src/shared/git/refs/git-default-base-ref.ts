@@ -1,4 +1,5 @@
 import { iterateProcessOutputLines } from '../../process-observation/process-output-field-scanner'
+import { readGitConfigSnapshot } from '../commands/git-config-snapshot-runner'
 
 export const DEFAULT_BASE_REF_PROBES: readonly { ref: string; returnAs: string }[] = [
   { ref: 'refs/remotes/origin/main', returnAs: 'origin/main' },
@@ -29,7 +30,46 @@ export async function readDefaultBaseRefViaExec(exec: GitExec): Promise<string |
     }
     presentRefs.add(ref)
   }
-  return DEFAULT_BASE_REF_PROBES.find(({ ref }) => presentRefs.has(ref))?.returnAs ?? null
+  return (
+    DEFAULT_BASE_REF_PROBES.find(({ ref }) => presentRefs.has(ref))?.returnAs ??
+    readRemotelessDefaultBranchViaExec(exec)
+  )
+}
+
+/**
+ * With no remote, the repo's own default: init.defaultBranch if that branch exists, else HEAD's branch.
+ * HEAD is the cwd's worktree, so run this from the primary checkout, not a linked worktree.
+ * Qualified because clients read a bare name other than main/master as a remote ref.
+ */
+async function readRemotelessDefaultBranchViaExec(exec: GitExec): Promise<string | null> {
+  const config = await readGitConfigSnapshot(exec)
+  for (const key of config.keys()) {
+    if (/^remote\..+\.url$/.test(key)) {
+      return null
+    }
+  }
+  const initDefaultBranch = config.get('init.defaultbranch')?.at(-1)
+  const initDefaultRef = initDefaultBranch ? `refs/heads/${initDefaultBranch}` : null
+  const headSymbolicRef = await exec(['symbolic-ref', '--quiet', 'HEAD'])
+    .then(({ stdout }) => stdout.trim())
+    .catch(() => '')
+  const candidateHeadRef = headSymbolicRef.startsWith('refs/heads/') ? headSymbolicRef : null
+  const candidates = [
+    ...(initDefaultRef ? [initDefaultRef] : []),
+    ...(candidateHeadRef && candidateHeadRef !== initDefaultRef ? [candidateHeadRef] : [])
+  ]
+  if (candidates.length === 0) {
+    return null
+  }
+  const patterns = candidates.map(
+    (ref) => `refs/head[s]/${ref.slice('refs/heads/'.length).replace(/([*?[\]\\])/g, '\\$1')}`
+  )
+  const { stdout } = await exec(['for-each-ref', '--format=%(refname)', ...patterns])
+  const present = new Set(Array.from(iterateProcessOutputLines(stdout), (line) => line.trim()))
+  if (initDefaultRef && present.has(initDefaultRef)) {
+    return initDefaultRef
+  }
+  return candidateHeadRef && present.has(candidateHeadRef) ? candidateHeadRef : null
 }
 
 /** Like readDefaultBaseRefViaExec, but a failed read counts as no default base. */

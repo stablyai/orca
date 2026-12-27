@@ -9,7 +9,6 @@ import { TextField } from '../../components/composer-input/TextField'
 import { MOBILE_AGENT_CATALOG } from '../../agents/mobile-agent-catalog'
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import './quick-commands'
 import { supportsTerminalAgentQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
 import { QuickCommandRow } from './QuickCommandRow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -204,7 +203,7 @@ export function QuickCommandAgentPicker({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  pressed: { backgroundColor: colors.borderSubtle },
+  pressed: { backgroundColor: colors.translucentFill },
   disabled: { opacity: 0.45 },
   listBody: { gap: spacing.sm, paddingBottom: spacing.sm },
   error: { color: colors.statusRed, fontSize: 13, paddingHorizontal: spacing.xs },

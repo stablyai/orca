@@ -71,8 +71,11 @@ export function createClaudeKeptLinePump(input: {
           end()
           break
         }
+        const line = lines[head]
+        // Release delivered line references immediately while paused mid-replay.
+        lines[head] = ''
         try {
-          input.deliver(lines[head])
+          input.deliver(line)
         } catch (error) {
           end()
           input.failed(error)
@@ -94,13 +97,21 @@ export function createClaudeKeptLinePump(input: {
       if (stopped) {
         return
       }
-      const parts = (partial + chunk).split('\n')
-      partial = parts.pop() ?? ''
-      for (const part of parts) {
-        if (part.length > 0) {
-          lines.push(part)
+      // Scan only the new text, so a line spanning many chunks costs its length once.
+      let start = 0
+      for (
+        let newline = chunk.indexOf('\n');
+        newline !== -1;
+        newline = chunk.indexOf('\n', start)
+      ) {
+        const line = partial + chunk.slice(start, newline)
+        partial = ''
+        if (line.length > 0) {
+          lines.push(line)
         }
+        start = newline + 1
       }
+      partial += chunk.slice(start)
       void pump()
     },
     pump,

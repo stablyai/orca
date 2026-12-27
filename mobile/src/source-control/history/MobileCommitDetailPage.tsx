@@ -13,24 +13,29 @@ import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
-import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
+import { layout, pressedStyle, radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { translate } from '../../i18n/mobile-i18n'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
+import { triggerError } from '../../platform/haptics/haptics'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { triggerSuccess } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import {
+  takeReadWake,
+  takeUserOpen,
+  useUserOpenRead,
+  userOpenKey
+} from '../../query/user-open-intent'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import { STATUS_LABELS } from '../../../../src/shared/git/status/git-status-labels'
-import { statusColor } from '../changes/mobile-git-status'
 import { gitCommitCompareRead, gitRemoteCommitUrlRead } from '../git/mobile-git-read-operations'
 import type { MobileGitChangedFile } from '../branches/git-compare-reply-schema'
 import type { MobileGitHistoryItem } from './git-history-reply-schema'
 import { buildMobileCommitDetail } from './mobile-git-history'
 import { CommitLineStat } from './MobileCommitListRows'
+import { GitFileRow } from '../changes/MobileSourceControlFileRows'
 
 // A failed refresh keeps the files already shown and adds its error.
 type FilesState = { files: MobileGitChangedFile[] | null; error: string | null }
@@ -46,12 +51,11 @@ type Props = {
   onOpenFile?: (filePath: string) => void
 }
 
-function splitPath(path: string): { name: string; dir: string } {
-  const slash = path.lastIndexOf('/')
-  return slash === -1
-    ? { name: path, dir: '' }
-    : { name: path.slice(slash + 1), dir: path.slice(0, slash) }
-}
+/** Keys the tap opening a commit notes, so its files and web-link reads may start a stopped WSL distro. */
+export const commitFilesOpenKey = (worktreeId: string, sha: string) =>
+  userOpenKey('git-commit-files', worktreeId, sha)
+export const commitUrlOpenKey = (worktreeId: string, sha: string) =>
+  userOpenKey('git-commit-url', worktreeId, sha)
 
 function isGitHubUrl(url: string): boolean {
   try {
@@ -79,6 +83,7 @@ export function MobileCommitDetailPage({
   const [files, setFiles] = useState<FilesState>({ files: null, error: null })
   const [filesReload, setFilesReload] = useState(0)
   const [webUrl, setWebUrl] = useState<string | null>(null)
+  const filesReloadReadRef = useRef(0)
   const locale = useMobileUiLocale()
   const detail = useMemo(
     () => buildMobileCommitDetail(commit, t, intlLocaleFor(locale)),
@@ -88,12 +93,23 @@ export function MobileCommitDetailPage({
 
   useEffect(() => {
     if (!client || connState !== 'connected') {
+      // A Retry made offline is spent, so the reconnect's read stays passive.
+      filesReloadReadRef.current = filesReload
       return
     }
     let stale = false
     setFiles((prev) => ({ files: prev.files, error: null }))
+    const wake = takeReadWake(
+      filesReloadReadRef,
+      commitFilesOpenKey(worktreeId, commit.id),
+      filesReload
+    )
     void gitCommitCompareRead
-      .request(client, { worktree: `id:${worktreeId}`, commitId: commit.id })
+      .request(client, {
+        worktree: `id:${worktreeId}`,
+        commitId: commit.id,
+        ...(wake ? { wakeWslDistro: true } : {})
+      })
       .then((reply) => {
         const compared = gitCommitCompareRead.interpret(reply)
         if (!stale) {
@@ -124,8 +140,13 @@ export function MobileCommitDetailPage({
       return
     }
     let stale = false
+    const wake = takeUserOpen(commitUrlOpenKey(worktreeId, commit.id))
     void gitRemoteCommitUrlRead
-      .request(client, { worktree: `id:${worktreeId}`, sha: commit.id })
+      .request(client, {
+        worktree: `id:${worktreeId}`,
+        sha: commit.id,
+        ...(wake ? { wakeWslDistro: true } : {})
+      })
       .then((reply) => {
         const url = gitRemoteCommitUrlRead.interpret(reply)
         if (!stale) {
@@ -138,6 +159,8 @@ export function MobileCommitDetailPage({
       stale = true
     }
   }, [client, connState, commit.id, worktreeId])
+  useUserOpenRead(commitFilesOpenKey(worktreeId, commit.id), connected)
+  useUserOpenRead(commitUrlOpenKey(worktreeId, commit.id), connected)
 
   const actions: ActionSheetAction[] = [
     {
@@ -145,7 +168,7 @@ export function MobileCommitDetailPage({
       label: t('sourceControl.commitDetail.copySha', 'Copy SHA'),
       icon: Copy,
       onPress: () => {
-        void clipboard.writeText(commit.id).then(triggerSuccess, () => {})
+        void clipboard.writeText(commit.id).catch(triggerError)
       }
     },
     ...(webUrl
@@ -178,6 +201,7 @@ export function MobileCommitDetailPage({
   return (
     <View style={styles.page}>
       <NavBar
+        grouped
         leading={
           <NavBarButton
             icon={ChevronLeft}
@@ -232,7 +256,7 @@ export function MobileCommitDetailPage({
               key="status"
               title={t('sourceControl.commitDetail.status', 'Status')}
               accessory={
-                <Text style={commit.pushed ? styles.statusPushed : styles.statusUnpushed}>
+                <Text style={styles.status}>
                   {commit.pushed
                     ? t('sourceControl.commitDetail.onOrigin', 'On origin')
                     : t('sourceControl.commitDetail.notPushed', 'Not pushed')}
@@ -285,75 +309,46 @@ export function MobileCommitDetailPage({
             {t('sourceControl.gitHistoryList.noFileChanges', 'No file changes')}
           </Text>
         ) : (
-          loadedFiles.map((file) => (
-            <CommitFileRow key={file.path} file={file} onOpen={onOpenFile} />
-          ))
+          <View style={styles.files}>
+            {loadedFiles.map((file) => (
+              <GitFileRow
+                key={file.path}
+                status={file.status ?? 'modified'}
+                path={file.path}
+                added={file.added}
+                removed={file.removed}
+                disabled={!onOpenFile}
+                onPage
+                onPress={() => onOpenFile?.(file.path)}
+                accessibilityLabel={file.path}
+              />
+            ))}
+          </View>
         )}
       </ScrollView>
     </View>
   )
 }
 
-function CommitFileRow({
-  file,
-  onOpen
-}: {
-  file: MobileGitChangedFile
-  onOpen?: (filePath: string) => void
-}) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const status = file.status ?? 'modified'
-  const { name, dir } = splitPath(file.path)
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.fileRow, pressed && onOpen && styles.fileRowPressed]}
-      disabled={!onOpen}
-      onPress={() => onOpen?.(file.path)}
-      accessibilityRole={onOpen ? 'button' : undefined}
-      accessibilityLabel={file.path}
-    >
-      <Text style={[styles.fileStatus, { color: statusColor(status, colors) }]}>
-        {STATUS_LABELS[status]}
-      </Text>
-      <View style={styles.fileMain}>
-        <Text
-          style={[styles.fileName, status === 'deleted' && styles.fileNameDeleted]}
-          numberOfLines={1}
-        >
-          {name}
-        </Text>
-        {dir ? (
-          <Text style={styles.fileDir} numberOfLines={1}>
-            {dir}
-          </Text>
-        ) : null}
-      </View>
-      <CommitLineStat added={file.added ?? 0} removed={file.removed ?? 0} />
-    </Pressable>
-  )
-}
-
 const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.bgBase },
+  // A grouped page, so the facts group reads in light mode too.
+  page: { flex: 1, backgroundColor: colors.groupedPage },
   content: {},
   subject: {
+    ...type.detailTitle,
     color: colors.textPrimary,
-    fontSize: typography.titleSize,
-    fontWeight: '600',
     paddingTop: spacing.md,
-    paddingHorizontal: spacing.lg
+    paddingHorizontal: layout.screenInset
   },
   body: {
+    ...type.body,
     color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    lineHeight: 20,
     paddingTop: spacing.sm,
-    paddingHorizontal: spacing.lg
+    paddingHorizontal: layout.screenInset
   },
-  facts: { marginTop: spacing.md, marginHorizontal: spacing.lg },
-  statusPushed: { color: colors.textSecondary, fontSize: typography.bodySize },
-  statusUnpushed: { color: colors.accentBlue, fontSize: typography.bodySize, fontWeight: '500' },
+  facts: { marginTop: spacing.md, marginHorizontal: layout.groupInset },
+  status: { ...type.rowValue, color: colors.textSecondary },
+  files: { paddingHorizontal: layout.screenInset },
   loading: { paddingVertical: spacing.lg },
   note: {
     color: colors.textMuted,
@@ -370,26 +365,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.control,
     backgroundColor: colors.bgRaised
   },
-  retryText: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' },
-  fileRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 48,
-    marginHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle
-  },
-  fileStatus: {
-    width: 12,
-    fontSize: typography.metaSize,
-    fontFamily: typography.monoFamily,
-    fontWeight: '600'
-  },
-  fileRowPressed: { backgroundColor: colors.bgRaised },
-  fileMain: { flex: 1, minWidth: 0 },
-  fileName: { color: colors.textPrimary, fontSize: typography.bodySize },
-  fileNameDeleted: { textDecorationLine: 'line-through', color: colors.textMuted },
-  fileDir: { color: colors.textMuted, fontSize: typography.metaSize, marginTop: 2 }
+  retryText: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' }
 }))

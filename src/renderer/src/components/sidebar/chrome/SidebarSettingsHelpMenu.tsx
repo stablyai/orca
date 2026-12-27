@@ -1,6 +1,5 @@
 import React from 'react'
 import { CircleHelp, Settings } from 'lucide-react'
-import { useAppStore } from '@/store/index'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
@@ -9,6 +8,7 @@ import { useSetupGuideProgress } from '../../setup-guide/use-setup-guide-progres
 import { useTranslate } from '@/i18n/use-translate'
 import type { SetupMilestones } from './help-menu-controller'
 import { HelpMenu } from './HelpMenu'
+import { appStoreActions } from '@/store/actions'
 
 export function SettingsTooltipLabel(): React.JSX.Element {
   const t = useTranslate()
@@ -21,8 +21,7 @@ export function SettingsTooltipLabel(): React.JSX.Element {
           keys={settingsShortcut.keys}
           doubleTap={settingsShortcut.doubleTap}
           className="gap-0.5"
-          keyCapClassName="min-w-0 border-background/20 bg-background/10 px-1 py-0 text-[10px] text-background shadow-none"
-          separatorClassName="text-[10px] text-background/70"
+          size="compact"
         />
       ) : null}
     </>
@@ -38,9 +37,13 @@ export function useSetupMilestones(): SetupMilestones | null {
   return React.useMemo(() => (show ? { done, total } : null), [show, done, total])
 }
 
-export function SidebarSettingsHelpMenu(): React.JSX.Element {
+export function SidebarSettingsHelpMenu({
+  projectScoped = false
+}: {
+  projectScoped?: boolean
+} = {}): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
+  const openSettingsPage = appStoreActions.openSettingsPage
   const milestones = useSetupMilestones()
   return (
     <div className="flex items-center gap-1">
@@ -50,7 +53,11 @@ export function SidebarSettingsHelpMenu(): React.JSX.Element {
             variant="ghost"
             size="icon-xs"
             type="button"
-            aria-label={t('auto.components.sidebar.SidebarSettingsHelpMenu.a428c25998', 'Settings')}
+            aria-label={
+              projectScoped
+                ? t('sidebar.projectWindow.settingsOpensInMain', 'Settings (opens in main window)')
+                : t('auto.components.sidebar.SidebarSettingsHelpMenu.a428c25998', 'Settings')
+            }
             className="text-muted-foreground"
             onClick={openSettingsPage}
           >
@@ -58,7 +65,11 @@ export function SidebarSettingsHelpMenu(): React.JSX.Element {
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={4} className="flex items-center gap-1.5">
-          <SettingsTooltipLabel />
+          {projectScoped ? (
+            t('sidebar.projectWindow.settingsOpensInMain', 'Settings (opens in main window)')
+          ) : (
+            <SettingsTooltipLabel />
+          )}
         </TooltipContent>
       </Tooltip>
       <HelpMenu

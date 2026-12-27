@@ -1,25 +1,55 @@
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import {
+  clearLocalPtyReplacedByRestart,
+  markLocalPtyReplacedByRestart
+} from '../../../providers/local-pty/local-pty-provider-state'
+import { cancelAndDrainPendingLocalPtySpawns } from '../../../providers/local-pty/local-pty-spawn-state'
+
+const FALLBACK_SPAWN_DRAIN_MS = 10_000
 
 export async function shutdownDegradedFallbackSessions<T extends IPtyProvider>(
   sessionProviders: Map<string, T>,
-  fallback: T
+  fallback: T,
+  isCanceled: () => boolean
 ): Promise<number> {
-  const ids = [...sessionProviders]
-    .filter(([, provider]) => provider === fallback)
-    .map(([id]) => id)
+  const drained = await withTimeoutResult(
+    cancelAndDrainPendingLocalPtySpawns(),
+    FALLBACK_SPAWN_DRAIN_MS
+  )
+  if (!drained.ok) {
+    throw new Error('Local terminal startup is still stopping. Try again in a moment.')
+  }
+  const processes = await fallback.listProcesses()
+  if (isCanceled()) {
+    throw new Error('Daemon restart canceled during shutdown')
+  }
   const results = await Promise.allSettled(
-    ids.map(async (id) => {
-      await fallback.shutdown(id, { immediate: true })
-      sessionProviders.delete(id)
+    processes.map(async ({ id }) => {
+      const incarnation =
+        fallback instanceof LocalPtyProvider ? markLocalPtyReplacedByRestart(id) : null
+      try {
+        await fallback.shutdown(id, { immediate: true })
+        if (fallback instanceof LocalPtyProvider && fallback.hasPty(id)) {
+          throw new Error('Local terminal is still running')
+        }
+        if (sessionProviders.get(id) === fallback) {
+          sessionProviders.delete(id)
+        }
+      } finally {
+        clearLocalPtyReplacedByRestart(id, incarnation)
+      }
     })
   )
-  // Failed local cleanup must not abort daemon-restart recovery.
-  const failed = results.filter((result) => result.status === 'rejected')
-  if (failed.length > 0) {
-    console.warn(
-      `[daemon] ${failed.length} local fallback PTY session(s) failed to shut down during daemon restart; continuing restart`,
-      ...failed.map((result) => (result as PromiseRejectedResult).reason)
+  const failures = results.flatMap((result) =>
+    result.status === 'rejected' ? [result.reason] : []
+  )
+  if (failures.length > 0 || (await fallback.listProcesses()).length > 0) {
+    throw new AggregateError(
+      failures,
+      'Could not stop all local fallback terminals before restarting the daemon'
     )
   }
-  return results.length - failed.length
+  return results.length
 }

@@ -25,7 +25,7 @@ function waitingForCodex(): ProviderRateLimits {
 }
 
 /** API-key, Bedrock and unparseable logins have no ChatGPT usage to read. */
-function usageUnavailable(): ProviderRateLimits {
+function usageUnavailable(apiKeyBilling: boolean): ProviderRateLimits {
   return {
     provider: 'codex',
     session: null,
@@ -33,19 +33,23 @@ function usageUnavailable(): ProviderRateLimits {
     updatedAt: Date.now(),
     error: 'Codex usage is unavailable for this login',
     status: 'unavailable',
-    usageMetadata: { source: 'web', failureKind: 'usage-unavailable' }
+    usageMetadata: {
+      source: 'web',
+      failureKind: 'usage-unavailable',
+      ...(apiKeyBilling ? { apiKeyBilling: true } : {})
+    }
   }
 }
 
 async function readTokensUnlessUnparseable(
   options: CodexRateLimitFetchOptions | undefined,
   signal: AbortSignal
-): Promise<CodexBackendTokens | null> {
+): Promise<CodexBackendTokens | null | 'unparseable'> {
   try {
     return await readCodexBackendTokens(options, signal)
   } catch (error) {
     if (error instanceof SyntaxError) {
-      return null
+      return 'unparseable'
     }
     throw error
   }
@@ -61,8 +65,8 @@ export async function readCodexBackendOnlyUsage(
   if (signal.aborted) {
     return null
   }
-  if (!tokens) {
-    return usageUnavailable()
+  if (!tokens || tokens === 'unparseable') {
+    return usageUnavailable(tokens === null)
   }
   const expiresAtMs = readCodexJwtExpiryMs(tokens.accessToken)
   if (expiresAtMs !== null && expiresAtMs <= Date.now()) {

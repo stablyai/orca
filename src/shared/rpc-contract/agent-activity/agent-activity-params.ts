@@ -10,12 +10,17 @@ const AgentActivityPaneKeys = lazyZodSchema(() =>
 export const AgentActivitySetReadParams = lazyZodSchema(() =>
   z.object({
     paneKeys: AgentActivityPaneKeys,
-    read: z.boolean()
+    read: z.boolean(),
+    /** When set, ignore panes whose latest turn is newer than what the client displayed. */
+    upToTimestamp: z.number().finite().positive().optional()
   })
 )
 
 export const AgentActivityClearParams = lazyZodSchema(() =>
-  z.object({ paneKeys: AgentActivityPaneKeys })
+  z.object({
+    paneKeys: AgentActivityPaneKeys,
+    upToTimestamp: z.number().finite().positive().optional()
+  })
 )
 
 /** The host's Dispatch context for each agent row it runs, keyed by the host's pane keys. */

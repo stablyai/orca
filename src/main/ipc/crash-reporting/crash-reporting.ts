@@ -3,6 +3,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { nativeHangCaptureDirectory } from '../../hang-watchdog/native-hang-capture-store'
 import { createPreviousNativeHangReport } from '../../hang-watchdog/previous-native-hang-report'
+import { unrecoveredStallImportSettled } from '../../hang-watchdog/previous-unrecovered-stall-import'
 import {
   type CrashReportCopyDiagnosticsArgs,
   type CrashReportSubmitArgs,
@@ -10,6 +11,7 @@ import {
 } from '../../../shared/crash-reporting/crash-reporting'
 import type { CrashReportStore } from '../../crash-reporting/reports/crash-report-store'
 import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
+import { windowOfSender } from '../../window/app-window-registry'
 import {
   assertClipboardTextWriteWithinLimit,
   isClipboardTextWriteTooLargeError
@@ -25,6 +27,7 @@ import {
   submittedReportIds
 } from './crash-reporting-sendable-reports'
 import { buildUncapturedCrashReportText, submitCrashReport } from './crash-reporting-submission'
+import { translateMain } from '../../i18n/main-i18n'
 
 export function registerCrashReportingHandlers(
   store: CrashReportStore,
@@ -57,7 +60,11 @@ export function registerCrashReportingHandlers(
         const sender = event?.sender
         const origin =
           typeof sender?.id === 'number' ? rendererCrashBreadcrumbOrigin(sender.id) : undefined
-        recordRendererBreadcrumbFromRenderer(args, origin)
+        const appWindow = sender ? windowOfSender(sender) : null
+        recordRendererBreadcrumbFromRenderer(args, origin, {
+          ...(typeof sender?.id === 'number' ? { webContentsId: sender.id } : {}),
+          ...(appWindow ? { windowKey: appWindow.windowKey, windowKind: appWindow.kind } : {})
+        })
       }
     )
   }
@@ -65,6 +72,8 @@ export function registerCrashReportingHandlers(
   ipc.handle('crashReports:getLatestPending', () => getLatestPendingReport(store))
 
   ipc.handle('crashReports:getLatestReport', async () => {
+    // Every platform with the watchdog files the startup stall import; wait so Help never races it.
+    await unrecoveredStallImportSettled()
     await previousHang?.ensureImported()
     return getLatestSendableReport(store)
   })
@@ -86,7 +95,7 @@ export function registerCrashReportingHandlers(
       const report = await getRequestedCrashReport(store, args)
       const baseText = report
         ? formatCrashReportText(report, args?.notes)
-        : buildUncapturedCrashReportText(args?.notes)
+        : buildUncapturedCrashReportText(args)
       try {
         await clipboard.writeText(
           assertClipboardTextWriteWithinLimit(
@@ -95,7 +104,13 @@ export function registerCrashReportingHandlers(
         )
       } catch (error) {
         if (isClipboardTextWriteTooLargeError(error)) {
-          return { ok: false as const, error: 'Crash diagnostics are too large to copy safely.' }
+          return {
+            ok: false as const,
+            error: translateMain(
+              'crashReporting.errors.diagnosticsTooLargeToCopy',
+              'Crash diagnostics are too large to copy safely.'
+            )
+          }
         }
         throw error
       }

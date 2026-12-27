@@ -173,6 +173,8 @@ export async function launchPairedElectronClient(
     reuseUserDataDir?: string
     // One-time tours that would otherwise overlay the controls a spec drives.
     seenContextualTourIds?: readonly ContextualTourId[]
+    // A reopen while the host is down: keep the stored selection instead of requiring the host to answer.
+    hostMayBeDown?: boolean
   } = {}
 ): Promise<PairedElectronClient> {
   const reusedProfile = options.reuseUserDataDir !== undefined
@@ -249,11 +251,14 @@ export async function launchPairedElectronClient(
       throw new Error('Paired-client direct SSH probe did not intercept its canary attempt')
     }
 
-    const environmentId = await selectPairedRuntimeEnvironment(page, {
-      name,
-      pairingUrl: offer.pairingUrl,
-      reusedProfile
-    })
+    const environmentId =
+      reusedProfile && options.hostMayBeDown
+        ? await page.evaluate(async () => (await window.api.runtimeEnvironments.list())[0]!.id)
+        : await selectPairedRuntimeEnvironment(page, {
+            name,
+            pairingUrl: offer.pairingUrl,
+            reusedProfile
+          })
     const captureDirectSshAttempts = async (): Promise<void> => {}
     const replacePairingInPlace = async (
       replacementOffer: RuntimeDesktopPairingOffer

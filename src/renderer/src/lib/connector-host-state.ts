@@ -8,7 +8,17 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { followProviderReturn } from './browser-return-watch'
-import { hostConnectorAccount, signedInOrcaAccount } from './signed-in-orca-account'
+import { onBotsChanged } from './bots-changed-window-event'
+import {
+  connectionReadStamp,
+  isConnectionAnswerKept,
+  isConnectionReadCurrent,
+  type ConnectionAnswer,
+  type ConnectionReadStamp,
+  type ConnectionSetup
+} from './connection-read-reuse'
+import { noteConnectorSetup, type SetupConnector } from './connector-setup-open'
+import { signedInOrcaAccount } from './signed-in-orca-account'
 
 /** `unchanged`: the last wait ran out with nothing new from the provider. */
 export type ConnectorAwait = 'checking' | 'unchanged' | null
@@ -28,9 +38,11 @@ const SLOW_POLL_MS = 30_000
 type Host<View> = {
   view: View
   latestRequest: number
-  // The newest ask still out, and the account it asked as; a surface that mounts meanwhile under
-  // that account takes its answer instead of asking again.
-  inFlight: { asked: Promise<View>; account: string | null } | null
+  // The newest ask still out; a surface that mounts meanwhile takes its answer instead of asking
+  // again, unless something changed since.
+  inFlight: { asked: Promise<View>; stamp: ConnectionReadStamp } | null
+  /** What the last answer said, and when it was asked for. */
+  answer: ConnectionAnswer | null
   awaiting: ConnectorWait | null
   unchanged: boolean
   // The running wait's teardown: its next tick and its return listeners.
@@ -41,7 +53,10 @@ export function createConnectorHostState<View>({
   loading,
   ask,
   shape,
-  returnUrl
+  returnUrl,
+  followBotsSettings,
+  setupOf,
+  connector
 }: {
   /** Before any answer, and after this window's Orca account changes. */
   loading: View
@@ -51,9 +66,17 @@ export function createConnectorHostState<View>({
   shape: (view: View) => string | null
   /** Where the provider's page sends the browser back, read from an answer. */
   returnUrl: (view: View) => string | null
+  /** Re-read when the host broadcasts a bot settings change while this returns true. */
+  followBotsSettings?: (view: View) => boolean
+  /** What an answer from Orca Cloud says of the setup, which decides whether it is shown again
+   *  without asking (connection-read-reuse). Absent when the host answers by itself: every show asks. */
+  setupOf?: (view: View, hostId: ExecutionHostId) => ConnectionSetup
+  /** Whose setups make an answer worth asking for again. */
+  connector?: SetupConnector
 }) {
   const hosts = new Map<ExecutionHostId, Host<View>>()
   const listeners = new Set<() => void>()
+  const following = new Map<ExecutionHostId, { count: number; stop: () => void }>()
   let waitsStarted = 0
 
   const hostOf = (hostId: ExecutionHostId): Host<View> => {
@@ -63,6 +86,7 @@ export function createConnectorHostState<View>({
         view: loading,
         latestRequest: 0,
         inFlight: null,
+        answer: null,
         awaiting: null,
         unchanged: false,
         endRunningWait: null
@@ -75,7 +99,7 @@ export function createConnectorHostState<View>({
 
   const read = (hostId: ExecutionHostId): View => hosts.get(hostId)?.view ?? loading
 
-  const askNow = async (hostId: ExecutionHostId): Promise<View> => {
+  const askNow = async (hostId: ExecutionHostId, stamp: ConnectionReadStamp): Promise<View> => {
     watchSignedInAccount()
     const host = hostOf(hostId)
     const request = ++host.latestRequest
@@ -86,6 +110,7 @@ export function createConnectorHostState<View>({
         host.unchanged = false
       }
       host.view = next
+      host.answer = setupOf ? { ...stamp, setup: setupOf(next, hostId) } : null
       notify()
     }
     return host.view
@@ -94,8 +119,9 @@ export function createConnectorHostState<View>({
   /** Asks the host's cloud again; an answer to an older ask never replaces a newer one. */
   const refresh = (hostId: ExecutionHostId): Promise<View> => {
     const host = hostOf(hostId)
-    const asked = askNow(hostId)
-    const current = { asked, account: hostConnectorAccount(hostId) }
+    const stamp = connectionReadStamp(hostId)
+    const asked = askNow(hostId, stamp)
+    const current = { asked, stamp }
     host.inFlight = current
     void asked.finally(() => {
       if (host.inFlight === current) {
@@ -106,8 +132,14 @@ export function createConnectorHostState<View>({
   }
 
   const readOnShow = (hostId: ExecutionHostId): Promise<View> => {
-    const { inFlight } = hostOf(hostId)
-    return inFlight?.account === hostConnectorAccount(hostId) ? inFlight.asked : refresh(hostId)
+    const { inFlight, answer, awaiting, unchanged, view } = hostOf(hostId)
+    if (inFlight && isConnectionReadCurrent(inFlight.stamp)) {
+      return inFlight.asked
+    }
+    // While a wait runs, or ran out with nothing new, the provider may answer any moment.
+    return !awaiting && !unchanged && isConnectionAnswerKept(answer, connector)
+      ? Promise.resolve(view)
+      : refresh(hostId)
   }
 
   const subscribe = (listener: () => void): (() => void) => {
@@ -158,6 +190,9 @@ export function createConnectorHostState<View>({
     endWait(host)
     const started: ConnectorWait = { id: ++waitsStarted }
     host.awaiting = started
+    if (connector) {
+      noteConnectorSetup(connector)
+    }
     host.unchanged = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let follow: ReturnType<typeof followProviderReturn> | null = null
@@ -247,6 +282,30 @@ export function createConnectorHostState<View>({
     })
   }
 
+  function followHost(hostId: ExecutionHostId): () => void {
+    const entry = following.get(hostId) ?? {
+      count: 0,
+      stop: onBotsChanged(
+        () => {
+          if (followBotsSettings?.(read(hostId))) {
+            void refresh(hostId)
+          }
+        },
+        hostId,
+        { kinds: ['settings'] }
+      )
+    }
+    entry.count += 1
+    following.set(hostId, entry)
+    return () => {
+      entry.count -= 1
+      if (entry.count === 0) {
+        entry.stop()
+        following.delete(hostId)
+      }
+    }
+  }
+
   return {
     read,
     refresh,
@@ -257,7 +316,7 @@ export function createConnectorHostState<View>({
     awaitChange,
     /** The last state read, without asking the cloud again (a card on the same page asks). */
     useRead: (hostId: ExecutionHostId): View => useSyncExternalStore(subscribe, () => read(hostId)),
-    /** The host's state, read fresh when shown; `shown` false only subscribes. */
+    /** The host's state, asked for when shown unless kept; `shown` false only subscribes. */
     useView: (hostId: ExecutionHostId, shown = true): View => {
       const current = useSyncExternalStore(subscribe, () => read(hostId))
       useEffect(() => {
@@ -265,6 +324,10 @@ export function createConnectorHostState<View>({
           void readOnShow(hostId)
         }
       }, [hostId, shown])
+      useEffect(
+        () => (shown && followBotsSettings ? followHost(hostId) : undefined),
+        [hostId, shown]
+      )
       return current
     },
     /** Whether a change is being waited for on the host, or its last wait found nothing new. */

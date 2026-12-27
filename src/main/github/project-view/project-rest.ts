@@ -1,11 +1,8 @@
 import { acquire, release } from '../execution/github-operation-slots'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
-import {
-  repositoryRateLimitGuard,
-  noteRepositoryRateLimitSpend,
-  type RateLimitBucketKind
-} from '../api/rate-limit'
+import { repositoryRateLimitGuard, noteRepositoryRateLimitSpend } from '../api/rate-limit'
+import type { RateLimitBucketKind } from '../api/rate-limit-windows'
 import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
 import { classifyProjectError, rateLimitedError } from './project-error-classification'
 import { projectHostAuthenticationError } from './project-host-execution'
@@ -14,7 +11,7 @@ export async function runRest<T>(
   args: string[],
   cwd?: string,
   bucket: RateLimitBucketKind = 'core',
-  options?: { expectEmpty?: boolean; host?: string }
+  options?: { expectEmpty?: boolean; host?: string; stdin?: string | Uint8Array }
 ): Promise<{ ok: true; data: T } | { ok: false; error: GitHubProjectViewError }> {
   const authError = await projectHostAuthenticationError(options?.host)
   if (authError) {
@@ -31,7 +28,8 @@ export async function runRest<T>(
     const { stdout, stderr } = await ghExecFileAsync(['api', ...args], {
       encoding: 'utf-8',
       ...(cwd ? { cwd } : {}),
-      ...(options?.host ? { host: options.host } : {})
+      ...(options?.host ? { host: options.host } : {}),
+      ...(options?.stdin !== undefined ? { stdin: options.stdin } : {})
     })
     // Successful DELETE endpoints can return no body; do not misclassify empty stdout as a parse failure.
     if (options?.expectEmpty && stdout.trim() === '') {

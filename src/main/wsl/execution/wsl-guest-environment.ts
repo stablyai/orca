@@ -1,4 +1,5 @@
 import { runProcess } from '@orca/process-host'
+import { PROXY_ENVIRONMENT_KEYS } from '../../../shared/network/network-proxy'
 import {
   buildWslCapturedLoginShellCommand,
   buildWslExecArgs
@@ -8,12 +9,20 @@ import { resolveWslInteropSpawnCwd } from './wsl-interop-spawn-directory'
 
 /** Cache the distro login environment to retain user PATH without repeated blocking profile/login-shell probes (#14288/#9768). */
 
+const MAX_GUEST_PROXY_VALUE_LENGTH = 4_096
+const GUEST_PROXY_PRINTF_FORMAT = PROXY_ENVIRONMENT_KEYS.map(() => '%s').join('\\0')
+const GUEST_PROXY_PRINTF_ARGS = PROXY_ENVIRONMENT_KEYS.map((key) => `"\${${key}:-}"`).join(' ')
+
+export const WSL_GUEST_PROXY_PROBE_SCRIPT = `printf '${GUEST_PROXY_PRINTF_FORMAT}' ${GUEST_PROXY_PRINTF_ARGS}`
+
 export type WslGuestEnvironment = {
   /** Login-shell PATH, as the user's own terminal would see it. */
   path: string
   home: string
   /** Absolute path to `env`, used to run programs without a shell. */
   envBinary: string
+  proxyEnv?: Readonly<Record<string, string>>
+  proxyProbedAt?: number
 }
 
 const PROBE_TIMEOUT_MS = 10_000
@@ -34,12 +43,41 @@ const retryAfter = new Map<string, number>()
 // A later caller with materially more budget deserves a retry after a starved probe.
 const probedWithBudget = new Map<string, number>()
 
+export const hasCompleteStdoutFence = (stdout: string, begin: string, end: string): boolean => {
+  const index = stdout.lastIndexOf(begin)
+  return index !== -1 && stdout.includes(end, index + begin.length)
+}
+
+// Parse atomically so proxy URLs never apply without their accompanying bypass rules.
+export function parseWslGuestProxyFields(
+  fields: readonly string[]
+): Readonly<Record<string, string>> | null {
+  if (fields.length !== PROXY_ENVIRONMENT_KEYS.length) {
+    return null
+  }
+  const result: Record<string, string> = {}
+  for (const [index, key] of PROXY_ENVIRONMENT_KEYS.entries()) {
+    const raw = fields[index] ?? ''
+    if (raw.length > MAX_GUEST_PROXY_VALUE_LENGTH || /[\n\r]/.test(raw)) {
+      return null
+    }
+    if (raw.trim()) {
+      result[key] = raw.trim()
+    }
+  }
+  return result
+}
+
 /** A payload that is not three absolute, single-line POSIX values is a failed probe. */
-function parseProbePayload(payload: string | null): WslGuestEnvironment | null {
+function parseProbePayload(
+  payload: string | null,
+  complete: boolean,
+  probedAt: number
+): WslGuestEnvironment | null {
   if (payload === null) {
     return null
   }
-  const [path = '', home = '', envBinary = ''] = payload.split('\0')
+  const [path = '', home = '', envBinary = '', ...proxyValues] = payload.split('\0')
   const isCleanAbsolute = (value: string): boolean =>
     value.startsWith('/') && !value.includes('\n') && !value.includes('\r')
   if (!path.includes('/') || path.length > 32_768 || /[\n\r]/.test(path)) {
@@ -48,7 +86,16 @@ function parseProbePayload(payload: string | null): WslGuestEnvironment | null {
   if (!isCleanAbsolute(home) || !isCleanAbsolute(envBinary)) {
     return null
   }
-  return { path, home, envBinary }
+  const proxyEnv = complete ? parseWslGuestProxyFields(proxyValues) : null
+  return proxyEnv === null
+    ? { path, home, envBinary }
+    : {
+        path,
+        home,
+        envBinary,
+        ...(Object.keys(proxyEnv).length ? { proxyEnv } : {}),
+        proxyProbedAt: probedAt
+      }
 }
 
 async function probeGuestEnvironment(
@@ -59,7 +106,7 @@ async function probeGuestEnvironment(
   const script = [
     '_orca_env=$(command -v env 2>/dev/null || true)',
     'case "$_orca_env" in /*) [ -x "$_orca_env" ] || exit 127 ;; *) exit 127 ;; esac',
-    `printf '%s\\0%s\\0%s' "$PATH" "$HOME" "$_orca_env"`
+    `printf '%s\\0%s\\0%s\\0${GUEST_PROXY_PRINTF_FORMAT}' "$PATH" "$HOME" "$_orca_env" ${GUEST_PROXY_PRINTF_ARGS}`
   ].join('\n')
   const captured = buildWslCapturedLoginShellCommand(script)
   const result = await runProcess({
@@ -69,7 +116,9 @@ async function probeGuestEnvironment(
     env: { ...process.env, WSL_UTF8: '1' },
     cwd: resolveWslInteropSpawnCwd(),
     timeoutMs: Math.min(PROBE_TIMEOUT_MS, budgetMs),
-    maxOutputBytes: PROBE_MAX_OUTPUT_BYTES
+    maxOutputBytes: PROBE_MAX_OUTPUT_BYTES,
+    // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
+    terminationBarrier: true
   })
   if (result.timedOut) {
     return { kind: 'transient' }
@@ -78,7 +127,10 @@ async function probeGuestEnvironment(
     // Only explicit no-usable-env exit 127 gets the longer rejected cooldown; other failures are transient.
     return result.code === 127 ? { kind: 'rejected' } : { kind: 'transient' }
   }
-  const environment = parseProbePayload(captured.readStdout(result.stdout))
+  const complete =
+    !result.outputTruncated &&
+    hasCompleteStdoutFence(result.stdout, captured.beginMarker, captured.endMarker)
+  const environment = parseProbePayload(captured.readStdout(result.stdout), complete, Date.now())
   // Malformed output often means truncated/chatty rc lost the fence; retry transiently instead of applying the longer exit-127 cooldown.
   return environment ? { kind: 'resolved', environment } : { kind: 'transient' }
 }
@@ -148,11 +200,12 @@ export function getWslGuestEnvironment(
         Date.now() + (outcome.kind === 'transient' ? TRANSIENT_RETRY_MS : REJECTED_RETRY_MS)
       )
       probedWithBudget.set(key, budgetMs)
-      // Discard transient null promises so cooldown and larger-budget escape can permit a new probe.
-      if (outcome.kind === 'transient' && inFlight.get(key) === probe) {
+      return null
+    })
+    .finally(() => {
+      if (inFlight.get(key) === probe) {
         inFlight.delete(key)
       }
-      return null
     })
   inFlight.set(key, probe)
   return probe
@@ -175,9 +228,29 @@ export function invalidateWslGuestEnvironment(distro?: string, all = false): voi
   probedWithBudget.delete(key)
 }
 
-/** Test-only: the cached value without probing. */
+/** Cached guest login environment without probing. */
 export function peekWslGuestEnvironment(
   distro: string | undefined
 ): WslGuestEnvironment | undefined {
   return resolved.get(cacheKey(distro))
+}
+
+export function updateWslGuestProxyEnv(
+  distro: string | undefined,
+  expected: WslGuestEnvironment,
+  proxyEnv: Readonly<Record<string, string>> | undefined,
+  probedAt: number
+): void {
+  const key = cacheKey(distro)
+  if (resolved.get(key) !== expected) {
+    return
+  }
+  const { path, home, envBinary } = expected
+  resolved.set(key, {
+    path,
+    home,
+    envBinary,
+    ...(proxyEnv && Object.keys(proxyEnv).length ? { proxyEnv } : {}),
+    proxyProbedAt: probedAt
+  })
 }

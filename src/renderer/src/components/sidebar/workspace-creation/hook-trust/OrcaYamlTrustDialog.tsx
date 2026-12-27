@@ -8,7 +8,10 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isPairedHookTrustPairing } from '@/runtime/repo-hooks/remote-orca-hook-trust'
+import type { PersistedTrustedOrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { OrcaHookTrustKind } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
@@ -18,21 +21,23 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   getCreatedBranchCopy,
   getAutomationReviewCopy,
+  getDeletedArchiveApproveCopy,
   getTitle,
   getDescription,
   getScriptHeading
 } from './orca-yaml-trust-copy'
+import { appStoreActions } from '@/store/actions'
 
 type ScriptKind = OrcaHookTrustKind
 
 const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const markOrcaHookScriptConfirmed = useAppStore((s) => s.markOrcaHookScriptConfirmed)
-  const markOrcaHookRepoAlwaysTrusted = useAppStore((s) => s.markOrcaHookRepoAlwaysTrusted)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
+  const closeModal = appStoreActions.closeModal
+  const markOrcaHookScriptConfirmed = appStoreActions.markOrcaHookScriptConfirmed
+  const markOrcaHookRepoAlwaysTrusted = appStoreActions.markOrcaHookRepoAlwaysTrusted
 
   const isOpen = activeModal === 'confirm-orca-yaml-hooks'
   const repoId = typeof modalData.repoId === 'string' ? modalData.repoId : ''
@@ -53,35 +58,59 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
   const versionOnly = modalData.versionOnly === true
   const repoWideTrust = modalData.repoWideTrust === true
   const automation = modalData.automation === true
+  const sharedFolder = typeof modalData.sharedFolder === 'string' ? modalData.sharedFolder : ''
+  const executionHostName =
+    typeof modalData.executionHostName === 'string' ? modalData.executionHostName : ''
+  const hostId = parseExecutionHostId(
+    typeof modalData.hostId === 'string' ? modalData.hostId : undefined
+  )?.id
+  const pairedTrustPairing = isPairedHookTrustPairing(modalData.pairedTrustPairing)
+    ? modalData.pairedTrustPairing
+    : undefined
   const previouslyApproved = versionOnly && modalData.previouslyApproved === true
   const reviewCopy =
     modalData.skippedSetupReview === 'created-branch'
       ? getCreatedBranchCopy(t)
       : modalData.skippedSetupReview === 'automation'
         ? getAutomationReviewCopy(t)
-        : null
+        : modalData.skippedSetupReview === 'deleted-archive'
+          ? getDeletedArchiveApproveCopy(repoName, t)
+          : null
+  const hideRunOnce =
+    automation ||
+    modalData.skippedSetupReview === 'deleted-archive' ||
+    modalData.skippedSetupReview === 'settings'
   const onResolve = typeof modalData.onResolve === 'function' ? modalData.onResolve : null
 
   const resolveAndClose = useCallback(
     (decision: 'run' | 'trust' | 'skip') => {
+      let persistence: Promise<PersistedTrustedOrcaHooks | null> | undefined
       if (decision !== 'skip' && repoId) {
-        if (versionOnly && contentHash) {
-          markOrcaHookScriptConfirmed(repoId, scriptKind, contentHash)
-        }
+        const pairingOption = pairedTrustPairing ? { pairing: pairedTrustPairing } : undefined
         if (decision === 'trust') {
-          markOrcaHookRepoAlwaysTrusted(repoId)
+          persistence = markOrcaHookRepoAlwaysTrusted(repoId, hostId, pairingOption)
+        } else if (versionOnly && contentHash) {
+          persistence = markOrcaHookScriptConfirmed(
+            repoId,
+            scriptKind,
+            contentHash,
+            hostId,
+            pairingOption
+          )
         }
       }
-      onResolve?.(decision)
+      onResolve?.(decision, persistence)
       closeModal()
     },
     [
       versionOnly,
       closeModal,
       contentHash,
+      hostId,
       markOrcaHookRepoAlwaysTrusted,
       markOrcaHookScriptConfirmed,
       onResolve,
+      pairedTrustPairing,
       repoId,
       scriptKind
     ]
@@ -107,9 +136,21 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
             <Trans
               i18n={i18n}
               defaults={
-                reviewCopy?.description ?? getDescription(scriptKind, previouslyApproved, t)
+                reviewCopy?.description ??
+                getDescription(
+                  scriptKind,
+                  previouslyApproved,
+                  t,
+                  Boolean(sharedFolder),
+                  Boolean(executionHostName)
+                )
               }
-              components={{ code: <code />, repo: <>{repoName}</> }}
+              components={{
+                code: <code />,
+                repo: <>{repoName}</>,
+                host: <bdi className="wrap-anywhere">{executionHostName}</bdi>,
+                folder: <code className="wrap-anywhere">{sharedFolder}</code>
+              }}
             />
           </DialogDescription>
         </DialogHeader>
@@ -138,11 +179,11 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
           </p>
         )}
 
-        <DialogFooter>
+        <DialogFooter className="min-w-0 sm:flex-wrap">
           <Button variant="ghost" onClick={() => resolveAndClose('skip')}>
             {t('auto.components.sidebar.OrcaYamlTrustDialog.43b7bec4cd', "Don't run")}
           </Button>
-          {(!automation || versionOnly) && (
+          {(!hideRunOnce || versionOnly) && (
             <Button
               variant={repoWideTrust ? 'secondary' : 'default'}
               autoFocus={!repoWideTrust}

@@ -1,4 +1,9 @@
-import type { Automation } from '../../../../shared/automations/automation-definition'
+import type {
+  Automation,
+  AutomationBotTarget
+} from '../../../../shared/automations/automation-definition'
+import { mascotAvatar } from '../../../../shared/bot-avatar'
+import type { Bot } from '../../../../shared/bot-types'
 import type {
   AutomationRun,
   AutomationRunUsage
@@ -38,6 +43,44 @@ export function makeAutomation(overrides: Partial<Automation> = {}): Automation 
     updatedAt: 1,
     ...overrides
   }
+}
+
+export const FIXTURE_BOT_ID = 'bot-ops'
+
+/** A bot with nothing connected, on this computer. */
+export function makeBot(overrides: Partial<Bot> = {}): Bot {
+  return {
+    id: FIXTURE_BOT_ID,
+    name: 'Ops Helper',
+    hostId: 'local',
+    folder: 'ops-helper',
+    folderWorkspaceId: 'fw-ops',
+    agent: 'claude',
+    avatar: mascotAvatar('D1'),
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: 'chat-ops-home',
+    createdAt: 1,
+    updatedAt: 1,
+    ...overrides
+  }
+}
+
+/** An automation that runs as the fixture bot, where `target` says. */
+export function makeBotAutomation(
+  target: Partial<AutomationBotTarget> = {},
+  overrides: Partial<Automation> = {}
+): Automation {
+  return makeAutomation({
+    projectId: '',
+    workspaceMode: 'existing',
+    bot: { botId: FIXTURE_BOT_ID, runsIn: 'new', resultsTo: 'chat', ...target },
+    ...overrides
+  })
 }
 
 /** A list row for a record on a given host; the host defaults to the desktop. */

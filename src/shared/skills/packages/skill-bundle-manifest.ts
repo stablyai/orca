@@ -4,6 +4,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   SkillPackageFileSchema,
   computeSkillPackageDigest,
+  rejectSkillPackagePathCollisions,
   validateSkillPackageName,
   validateSkillPackagePath,
   type SkillPackageFile
@@ -81,19 +82,17 @@ export type SkillBundleManifestV1 = z.infer<typeof SkillBundleManifestV1Schema>
 
 function validateSkillFiles(files: readonly SkillPackageFile[]): void {
   let previousPath: string | null = null
-  const foldedPaths = new Set<string>()
   for (const file of files) {
     validateSkillPackagePath(file.path)
     if (previousPath !== null && file.path <= previousPath) {
       throw new Error('skill-bundle-manifest-path-order')
     }
     previousPath = file.path
-    const foldedPath = file.path.toLocaleLowerCase('en-US')
-    if (foldedPaths.has(foldedPath)) {
-      throw new Error('skill-bundle-case-collision')
-    }
-    foldedPaths.add(foldedPath)
   }
+  rejectSkillPackagePathCollisions(
+    files.map((file) => file.path),
+    'skill-bundle'
+  )
   if (!files.some((file) => file.path === 'SKILL.md')) {
     throw new Error('skill-package-skill-markdown-required')
   }

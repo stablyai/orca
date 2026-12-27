@@ -43,21 +43,31 @@ export function hidesUnreadAgent(hidden: readonly RuntimeWorktreeAgentRow[]): bo
 
 // Lists remount as the workspace list scrolls; keep disclosures for the session, bounded like desktop's cache.
 const MAX_REMEMBERED_DISCLOSURES = 512
-const openDisclosureKeys = new Set<string>()
+const disclosureChoices = new Map<string, boolean>()
+
+export function getDisclosureChoice(key: string): boolean | undefined {
+  return disclosureChoices.get(key)
+}
 
 export function isDisclosureOpen(key: string): boolean {
-  return openDisclosureKeys.has(key)
+  return getDisclosureChoice(key) === true
 }
 
 export function toggleDisclosure(key: string): void {
-  if (openDisclosureKeys.delete(key)) {
+  if (isDisclosureOpen(key)) {
+    disclosureChoices.delete(key)
     return
   }
-  openDisclosureKeys.add(key)
-  if (openDisclosureKeys.size > MAX_REMEMBERED_DISCLOSURES) {
-    const oldest = openDisclosureKeys.values().next().value
+  setDisclosureChoice(key, true)
+}
+
+export function setDisclosureChoice(key: string, open: boolean): void {
+  disclosureChoices.delete(key)
+  disclosureChoices.set(key, open)
+  if (disclosureChoices.size > MAX_REMEMBERED_DISCLOSURES) {
+    const oldest = disclosureChoices.keys().next().value
     if (oldest !== undefined) {
-      openDisclosureKeys.delete(oldest)
+      disclosureChoices.delete(oldest)
     }
   }
 }

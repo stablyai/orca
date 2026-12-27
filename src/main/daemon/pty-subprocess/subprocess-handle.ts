@@ -1,3 +1,4 @@
+import { resizeNativePty } from '../../pty/resize-native-pty'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
 import type { DisposableNativePty } from './native-pty-spawn'
 import type * as pty from 'node-pty'
@@ -17,12 +18,23 @@ import { createPtyForegroundProcessTracker } from './foreground-process-tracker'
 import { PtyPreListenerEvents } from './pre-listener-events'
 import { ptyProcessNameIsSpawnFile } from './spawn-file-foreground-process'
 import { inspectSpawnFileWindowsChildProcesses } from './spawn-file-child-processes'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { runsOnWinpty, type ConptyStartupEvents } from './conpty-startup-input-reader'
+import { extractRustPtySubprocessMeta } from './rust-pty-subprocess-meta'
 
 export type DaemonPtyPhysicalOwner = ReturnType<typeof createDaemonPtyPhysicalOwner>
 
 // Normal exit also retires the master first; let the exit report win before calling input closed.
 export const MASTER_CLOSE_EXIT_GRACE_MS = 1_000
+
+function hasAsyncForegroundGroupReader(
+  proc: pty.IPty
+): proc is pty.IPty & { getForegroundProcessGroupAsync(): Promise<number | null> } {
+  return (
+    'getForegroundProcessGroupAsync' in proc &&
+    typeof proc.getForegroundProcessGroupAsync === 'function'
+  )
+}
 
 export function createDaemonPtySubprocessHandle(args: {
   process: pty.IPty
@@ -38,9 +50,7 @@ export function createDaemonPtySubprocessHandle(args: {
   /** Output buffered before this handle subscribed; replayed ahead of live events. */
   startupEvents?: ConptyStartupEvents
 }): SubprocessHandle {
-  const reportsChildExitStatus = args.reportsChildExitStatus
-  const shellPath = args.shellPath
-  const proc = args.process
+  const { reportsChildExitStatus, shellPath, process: proc } = args
   // node-pty exposes destroy at runtime but omits it from IPty.
   const nativeProc: DisposableNativePty = proc
   const physical = args.physicalOwner ?? createDaemonPtyPhysicalOwner(proc, args.shellPath)
@@ -54,17 +64,17 @@ export function createDaemonPtySubprocessHandle(args: {
   let masterError: string | null = null
   let masterRetiredTimer: ReturnType<typeof setTimeout> | null = null
   let inputClosedNotified = false
-  let inputClosedListener: ((reason: string) => void) | null = null
-  const notifyInputClosed = (reason: string): void => {
+  let inputClosedListener: ((reason: string, error?: unknown) => void) | null = null
+  const notifyInputClosed = (reason: string, error?: unknown): void => {
     if (dead || inputClosedNotified) {
       return
     }
     inputClosedNotified = true
-    inputClosedListener?.(reason)
+    inputClosedListener?.(reason, error)
   }
-  const failIo = (operation: 'write' | 'resize'): void => {
+  const failIo = (operation: 'write' | 'resize', error: unknown): void => {
     ioFailed = true
-    notifyInputClosed(`${operation}_failed`)
+    notifyInputClosed(`${operation}_failed`, error)
   }
   const clearMasterRetiredTimer = (): void => {
     if (masterRetiredTimer) {
@@ -101,7 +111,7 @@ export function createDaemonPtySubprocessHandle(args: {
   nativeProc.on?.('error', (error) => {
     // node-pty's own handler ran first; only errors that retired the master are input loss.
     if (nativeProc._writable === false) {
-      masterError = error instanceof Error ? error.message : String(error)
+      masterError = errorMessage(error)
       retireMaster()
     }
   })
@@ -132,8 +142,14 @@ export function createDaemonPtySubprocessHandle(args: {
 
   const slavePath = readPtySlavePath(proc)
   const readForegroundGroup = ptyForegroundGroupReader(proc)
+  const readForegroundGroupAsync =
+    process.platform !== 'win32' && hasAsyncForegroundGroupReader(proc)
+      ? () => proc.getForegroundProcessGroupAsync()
+      : undefined
+  const rustPtyMeta = extractRustPtySubprocessMeta({ proc, ...args })
   return {
     pid: proc.pid,
+    ...(rustPtyMeta ? { rustPtyMeta } : {}),
     processNameIsSpawnFile: ptyProcessNameIsSpawnFile(proc),
     ...(runsOnWinpty(proc) ? { resizeRedrawsOwnScreen: true } : {}),
     // Only the login(1) wrapper hides the shell's exit status, and it forks the shell as its child.
@@ -143,14 +159,18 @@ export function createDaemonPtySubprocessHandle(args: {
           inspectChildProcesses: (
             fresh?: boolean,
             ignoreDetached?: boolean,
-            jobMembershipOnly?: boolean
+            jobMembershipOnly?: boolean,
+            afterMs?: number,
+            signal?: AbortSignal
           ) =>
             inspectSpawnFileWindowsChildProcesses(
               proc,
               shellPath,
               fresh,
               ignoreDetached,
-              jobMembershipOnly
+              jobMembershipOnly,
+              afterMs,
+              signal
             )
         }
       : {}),
@@ -159,6 +179,7 @@ export function createDaemonPtySubprocessHandle(args: {
     shellPathEnv: args.env.PATH,
     ...(slavePath ? { slavePath } : {}),
     ...(readForegroundGroup ? { readForegroundGroup } : {}),
+    ...(readForegroundGroupAsync ? { readForegroundGroupAsync } : {}),
     ...(args.startupCommandDeliveredInShellArgs
       ? { startupCommandDeliveredInShellArgs: true }
       : {}),
@@ -175,40 +196,54 @@ export function createDaemonPtySubprocessHandle(args: {
       }
       try {
         proc.write(data)
-      } catch {
-        failIo('write')
+      } catch (error) {
+        failIo('write', error)
       }
     },
+    ...(nativeProc.fencedWrite
+      ? {
+          fencedWrite: (expectedFgPgid: number, data: string) => {
+            if (!dead && !ioFailed && !masterRetired) {
+              try {
+                nativeProc.fencedWrite?.(expectedFgPgid, data)
+              } catch (error) {
+                failIo('write', error)
+              }
+            }
+          }
+        }
+      : {}),
     isInputClosed: () => dead || ioFailed || masterRetired,
     onInputClosed: (cb) => {
       inputClosedListener = cb
     },
-    resize: (cols, rows) => {
+    resize: (cols, rows, cell) => {
       if (dead || ioFailed || masterRetired || !isValidPtySize(cols, rows)) {
         return
       }
       try {
-        proc.resize(cols, rows)
-      } catch {
-        failIo('resize')
+        resizeNativePty(proc, cols, rows, cell)
+      } catch (error) {
+        // ConPTY throws only once the root exits; its input pipe stays open while clients remain.
+        if (process.platform !== 'win32' || runsOnWinpty(proc)) {
+          failIo('resize', error)
+        }
       }
     },
     // WindowsTerminal also wires _socket to the ConPTY conout pipe, so pausing backpressures the child.
     pause: () => {
-      if (dead) {
-        return
+      if (!dead) {
+        try {
+          proc.pause()
+        } catch {}
       }
-      try {
-        proc.pause()
-      } catch {}
     },
     resume: () => {
-      if (dead) {
-        return
+      if (!dead) {
+        try {
+          proc.resume()
+        } catch {}
       }
-      try {
-        proc.resume()
-      } catch {}
     },
     clear: () => {
       if (dead || ioFailed) {
@@ -224,9 +259,9 @@ export function createDaemonPtySubprocessHandle(args: {
       }
     },
     terminateOwnedTree: () => terminatePtyJob(proc),
-    forceKill: () => {
+    forceKill: (idleGuard) => {
       if (!dead) {
-        return physical.forceKill()
+        return physical.forceKill(idleGuard)
       }
     },
     signal: (sig) => {
@@ -256,6 +291,18 @@ export function createDaemonPtySubprocessHandle(args: {
     },
     onData: (cb) => events.onData(cb),
     onExit: (cb) => events.onExit(cb),
+    detachWithoutKilling: () => {
+      if (disposed) {
+        return
+      }
+      disposed = true
+      dead = true
+      clearMasterRetiredTimer()
+      inputClosedListener = null
+      exitSubscription.dispose()
+      events.clear()
+      rustPtyMeta?.detachLocally()
+    },
     dispose: () => {
       if (disposed) {
         return

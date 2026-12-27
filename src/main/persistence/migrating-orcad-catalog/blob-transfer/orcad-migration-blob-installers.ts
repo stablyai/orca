@@ -9,6 +9,7 @@ import {
   parseOrcadMigrationTerminalRestoreHintsText,
   type OrcadMigrationTerminalRestoreHint
 } from '../../../../shared/orcad-migration/orcad-migration-terminal-restore-hints'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
 import {
   getOrcadMigrationReceivedBlobPath,
@@ -67,7 +68,7 @@ export function assertOrcadMigrationBlobContentsValid(
     try {
       check({ key: descriptor.key, path, manifest })
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       throw new Error(`orcad_migration_blob_content_invalid:${descriptor.blobKind}:${reason}`)
     }
   }
@@ -99,7 +100,6 @@ export function installOrcadMigrationReceivedBlobs(install: OrcadMigrationBlobIn
   for (const installKind of [
     installTerminalRestoreHints,
     installShellHistory,
-    installTerminalHistory,
     removeImportedAutomationRunHistory
   ]) {
     try {
@@ -124,12 +124,15 @@ function removeImportedAutomationRunHistory(install: OrcadMigrationBlobInstall):
   )
 }
 
-function installTerminalHistory(install: OrcadMigrationBlobInstall): void {
+/** A failure keeps the blob for the next install; callers serialize these so two never race on one blob. */
+export async function installOrcadMigrationReceivedTerminalHistory(
+  install: OrcadMigrationBlobInstall
+): Promise<void> {
   // Only a WSL host advertises terminal history, so no other destination should hold any.
   if (!servesWslMovedPaneHistory()) {
     return
   }
-  installOrcadMigrationTerminalHistory({
+  await installOrcadMigrationTerminalHistory({
     migration: install.migration,
     root: install.root,
     historyRoot: install.terminalHistoryRoot,

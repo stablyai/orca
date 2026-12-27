@@ -53,6 +53,14 @@ export function useTerminalLiveInputFocus<T extends TerminalLiveInputFocusTarget
   // Retained Expo routes must not carry focus work across navigation or reconnect scopes.
   useLayoutEffect(() => resetLiveInputFocus, [lifecycleIdentity, lifecycleKey, resetLiveInputFocus])
 
+  // Focus directly on the Android blur-then-refocus retry so a lingering isFocused() never loops blur().
+  const focusLiveInputDirectly = useCallback(() => {
+    if (!contextRef.current.canSend) {
+      return
+    }
+    inputRef.current?.focus()
+  }, [inputRef])
+
   const focusLiveInput = useCallback(() => {
     const context = contextRef.current
     if (!context.canSend) {
@@ -61,9 +69,9 @@ export function useTerminalLiveInputFocus<T extends TerminalLiveInputFocusTarget
     focusTerminalLiveInputTarget(inputRef.current, {
       keyboardHeight: currentSoftKeyboardHeight(),
       reopenFocusedInputWhenKeyboardHidden: context.reopenFocusedInputWhenKeyboardHidden,
-      refocus: () => scheduleTerminalLiveInputFocus(timerRef, focusLiveInput)
+      refocus: () => scheduleTerminalLiveInputFocus(timerRef, focusLiveInputDirectly)
     })
-  }, [inputRef, timerRef])
+  }, [focusLiveInputDirectly, inputRef, timerRef])
 
   const handleTerminalTap = useCallback(
     (handle: string) => {

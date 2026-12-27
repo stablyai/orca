@@ -27,7 +27,8 @@ export const TerminalMultiplexSubscribeFrame = lazyZodSchema(() =>
         // Old clients quarantine input after writeUnavailable; send host-lost semantics only to clients that understand them.
         endpointLossNotice: z.literal(1).optional(),
         inputAck: z.literal(1).optional(),
-        outputCadence: z.literal(1).optional()
+        outputCadence: z.literal(1).optional(),
+        inputQueryReplyFlag: z.literal(1).optional()
       })
       .optional(),
     // Initial cadence, so a resubscribe resumes coalescing without a follow-up frame.

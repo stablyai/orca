@@ -1,0 +1,235 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import {
+  partialRuntimeStore,
+  storeFolderWorkspace
+} from '../../construction/test-context/runtime-store-partial-fixture'
+import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
+import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
+import { makeRow } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
+
+const WORKSPACE = 'folder:ws'
+const TAB = 'tab-1'
+const LEAF = '11111111-1111-4111-8111-111111111111'
+const AGY = 'pty-agy'
+
+class AgyTerminalTestRuntime extends OrcaRuntimeService {
+  pruneDisconnectedPty(ptyId: string): void {
+    this.parts.pruning['dropDisconnectedPtyRecord'](ptyId)
+  }
+}
+
+let folder: string
+const createdRuntimes: OrcaRuntimeService[] = []
+afterEach(() => {
+  for (const runtime of createdRuntimes.splice(0)) {
+    runtime.onPtyExit(AGY, 0)
+  }
+  AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  vi.restoreAllMocks()
+  rmSync(folder, { recursive: true, force: true })
+})
+
+function selectHostAccount(accountId: string): void {
+  AGY_HOST_SELECTION.note({ selectedAccountId: accountId, accounts: [] })
+}
+
+/** One local terminal running agy in conversation `conv` (or one Orca doesn't know, with null);
+ *  `events` records stops and relaunches. */
+async function runtimeWithAgyTerminal(
+  options: {
+    settings?: Partial<GlobalSettings>
+    connectionId?: string
+    isWsl?: boolean
+    conversation?: string | null
+  } = {},
+  size: { cols: number; rows: number } | null = null
+) {
+  const conversation = options.conversation === undefined ? 'conv' : options.conversation
+  folder = mkdtempSync(join(tmpdir(), 'orca-agy-switch-'))
+  let session: WorkspaceSessionState = {
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: {
+      [WORKSPACE]: [
+        {
+          id: TAB,
+          ptyId: AGY,
+          worktreeId: WORKSPACE,
+          title: 'agy',
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1
+        }
+      ]
+    },
+    terminalLayoutsByTabId: {
+      [TAB]: {
+        root: { type: 'leaf', leafId: LEAF },
+        activeLeafId: LEAF,
+        expandedLeafId: null,
+        ptyIdsByLeafId: { [LEAF]: AGY }
+      }
+    },
+    sleepingAgentSessionsByPaneKey: conversation
+      ? {
+          [`${TAB}:${LEAF}`]: {
+            paneKey: `${TAB}:${LEAF}`,
+            tabId: TAB,
+            worktreeId: WORKSPACE,
+            agent: 'antigravity',
+            providerSession: { key: 'conversation_id', id: conversation },
+            prompt: '',
+            state: 'working',
+            capturedAt: 1,
+            updatedAt: 1
+          }
+        }
+      : {}
+  }
+  const workspace = storeFolderWorkspace({ id: 'ws', projectGroupId: 'group', folderPath: folder })
+  const store = withDurableRuntimeStore(
+    partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
+      getFolderWorkspaces: () => [workspace],
+      getFolderWorkspace: () => workspace,
+      getWorkspaceSession: () => session,
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState) => {
+            session = next
+          }
+        }
+      },
+      ...(options.settings
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch reads only its own setting.
+          { getSettings: () => options.settings as GlobalSettings }
+        : {})
+    })
+  )
+  const runtime = new AgyTerminalTestRuntime(store)
+  createdRuntimes.push(runtime)
+  const events: string[] = []
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async (ptyId: string) => {
+      events.push(`stop ${ptyId}`)
+      events.push(`exited ${ptyId}`)
+      return true
+    },
+    getForegroundProcess: async () => 'agy',
+    getSize: () => size
+  })
+  // The relaunch itself is the terminal service's; this records what it was asked to start.
+  const relaunch: { createRuntimeOwnedMobileSessionTerminal: CreateTerminal } =
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the restart reads only these fields of the answer.
+    runtime.parts.mobileTerminals as unknown as {
+      createRuntimeOwnedMobileSessionTerminal: CreateTerminal
+    }
+  vi.spyOn(relaunch, 'createRuntimeOwnedMobileSessionTerminal').mockImplementation(
+    async (_worktreeId, _active, _origin, launch) => {
+      events.push(`launch ${launch.command}`)
+      return { tab: { status: 'ready', ptyId: 'pty-agy-next' } }
+    }
+  )
+  const restarts = vi.spyOn(runtime.parts.restarts, 'restartAgentPaneInPlace')
+  await runtime.parts.graph.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
+  registerBoundPty(
+    runtime,
+    AGY,
+    WORKSPACE,
+    options.connectionId ?? null,
+    { tabId: TAB, leafId: LEAF },
+    options.isWsl
+  )
+  if (!conversation) {
+    // An agy Orca launched, before any hook named its conversation.
+    runtime.parts.records.ptysById.get(AGY)!.launchAgent = 'antigravity'
+  }
+  const sleeping = session.sleepingAgentSessionsByPaneKey!
+  return { runtime, events, restarts, sleeping }
+}
+
+type CreateTerminal = (
+  worktreeId: string,
+  active: boolean,
+  origin: unknown,
+  launch: { command: string }
+) => Promise<unknown>
+
+/** A queued restart starts within a few microtasks of the reply; none started by then never will. */
+async function settled(): Promise<void> {
+  for (let tick = 0; tick < 10; tick += 1) {
+    await Promise.resolve()
+  }
+}
+
+it('never restarts under Keep', async () => {
+  const { runtime, events, restarts } = await runtimeWithAgyTerminal({
+    settings: { antigravityAccountSwitchRunningSessions: 'keep' }
+  })
+  selectHostAccount('next')
+
+  expect(
+    await runtime.parts.usageLimits.onAntigravityAccountSwitched({ from: 'prev', to: 'next' })
+  ).toEqual({})
+  await settled()
+  expect({ restarts: restarts.mock.calls.length, events }).toEqual({ restarts: 0, events: [] })
+})
+
+function stopAtUsageLimit(runtime: OrcaRuntimeService): void {
+  vi.spyOn(runtime.parts.agents, 'getAgentStatusRowsForPane').mockReturnValue([
+    makeRow({
+      paneKey: `${TAB}:${LEAF}`,
+      agentType: 'antigravity',
+      providerSession: { key: 'conversation_id', id: 'conv' },
+      mainAgent: {
+        state: 'done',
+        outcome: 'failure',
+        stateStartedAt: 1,
+        failure: { error: 'error', message: 'Individual quota reached. Resets in 2h30m0s.' }
+      }
+    })
+  ])
+}
+
+it.each([
+  ['draft-with-background-task', []],
+  ['ready-background-task', [`stop ${AGY}`, `exited ${AGY}`]]
+])(
+  'stops a limited terminal recovery left behind only with no unsent text in its prompt (%s)',
+  async (screen, stops) => {
+    const { runtime, events, restarts } = await runtimeWithAgyTerminal({}, { cols: 120, rows: 40 })
+    runtime.parts.records.ptysById.get(AGY)!.launchAgent = 'antigravity'
+    runtime.parts.usageLimits.noteAntigravityTerminalLaunched(AGY, 'prev', 'conv')
+    stopAtUsageLimit(runtime)
+    const terminal = runtime.parts.usageLimits
+      .getAutomaticSwitchRuntime()
+      .adapters.get('antigravity')!.terminal!
+    const recovery = Promise.withResolvers<void>()
+    selectHostAccount('next')
+    await runtime.parts.usageLimits.onAntigravityAccountSwitched({
+      from: 'prev',
+      to: 'next',
+      runningSessions: 'restart',
+      recoverLimited: { terminal, done: recovery.promise }
+    })
+    const fixture = join(__dirname, `../../__fixtures__/antigravity-1-4-11-${screen}.txt`)
+    runtime.parts.ingestion.onPtyData(AGY, readFileSync(fixture, 'utf8'), 1)
+    recovery.resolve()
+
+    await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(1))
+    await restarts.mock.results[0].value
+    expect(events.filter((event) => !event.startsWith('launch'))).toEqual(stops)
+  }
+)

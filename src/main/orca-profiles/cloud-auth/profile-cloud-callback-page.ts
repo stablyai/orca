@@ -1,4 +1,8 @@
 import type { ConnectCurrentOrcaProfileResult } from '../../../shared/orca-profiles/orca-profiles'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
+
+const callbackTranslate = () => getRuntimeDesktopSurface().translateNotification ?? englishTranslate
 
 export const ORCA_CLOUD_CALLBACK_RESPONSE_HEADERS = {
   'cache-control': 'no-store',
@@ -17,8 +21,11 @@ const CHECK_MARK = '<path d="m5 12 4 4L19 6"></path>'
 const CROSS_MARK = '<path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>'
 
 function pageStart(title: string): string {
+  const translate = callbackTranslate()
+  const rawLang = translate('auth.callback.htmlLang', 'en')
+  const lang = /^[A-Za-z0-9-]+$/.test(rawLang) ? rawLang : 'en'
   return `<!doctype html>
-<html lang="en">
+<html lang="${escapeHtml(lang)}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -112,19 +119,27 @@ const PAGE_END = `  </body>
 </html>`
 
 /** A whole page with one heading; `heading` is escaped, though it should be a fixed string of ours. */
-export function orcaCallbackSuccessPage(
-  heading: string,
-  line = 'You can close this tab and return to the app.'
-): string {
-  return `${pageStart(heading)}${pageMain(heading, line, 'success')}${PAGE_END}`
+export function orcaCallbackSuccessPage(heading: string, line?: string): string {
+  const translate = callbackTranslate()
+  const resolvedLine =
+    line ??
+    translate('auth.callback.closeTabReturnApp', 'You can close this tab and return to the app.')
+  return `${pageStart(heading)}${pageMain(heading, resolvedLine, 'success')}${PAGE_END}`
 }
 
 /**
  * A page sent in two parts: the neutral first part as soon as the browser is back, and the outcome
  * once the work it waits on is done, which hides the first part (no script runs on these pages).
  */
-export const orcaCallbackReceivedPage = (): string =>
-  `${pageStart('Orca')}${pageMain('Finishing sign-in…', null, 'waiting', 'received')}`
+export const orcaCallbackReceivedPage = (): string => {
+  const translate = callbackTranslate()
+  return `${pageStart('Orca')}${pageMain(
+    translate('bots.toolApp.finishing', 'Finishing sign-in…'),
+    null,
+    'waiting',
+    'received'
+  )}`
+}
 
 /** `ok: null` is no outcome yet, e.g. the tab stopped waiting while Orca still finishes. */
 export function orcaCallbackOutcome(outcome: {
@@ -154,23 +169,34 @@ export function orcaCloudCallbackOutcomeOf(
 
 /** How an Orca sign-in tab ends once the app has exchanged (or failed to exchange) its code. */
 export function orcaCloudCallbackOutcome(outcome: OrcaCloudCallbackOutcome): string {
+  const translate = callbackTranslate()
   if (outcome.status === 'connected') {
     return orcaCallbackOutcome({
       ok: true,
-      heading: 'Signed in to Orca',
-      line: 'You can close this tab and return to the app.'
+      heading: translate('bots.cloudSignIn.signedIn', 'Signed in to Orca'),
+      line: translate(
+        'auth.callback.closeTabReturnApp',
+        'You can close this tab and return to the app.'
+      )
     })
   }
   if (outcome.status === 'cancelled') {
     return orcaCallbackOutcome({
       ok: null,
-      heading: 'Orca sign-in was cancelled',
-      line: 'Orca stopped waiting for this sign-in. Return to Orca to sign in again.'
+      heading: translate('auth.callback.orcaCancelled', 'Orca sign-in was cancelled'),
+      line: translate(
+        'auth.callback.stoppedWaiting',
+        'Orca stopped waiting for this sign-in. Return to Orca to sign in again.'
+      )
     })
   }
   return orcaCallbackOutcome({
     ok: false,
-    heading: 'Orca could not finish signing in',
-    line: `Return to Orca and try again. (${outcome.error})`
+    heading: translate('auth.callback.orcaFailed', 'Orca could not finish signing in'),
+    line: translate(
+      'auth.callback.tryAgainWithError',
+      'Return to Orca and try again. ({{error}})',
+      { error: outcome.error }
+    )
   })
 }

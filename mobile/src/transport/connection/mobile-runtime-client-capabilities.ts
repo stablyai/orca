@@ -14,7 +14,6 @@ import {
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../../src/shared/agent-session/requests/agent-session-current-requests-capability'
-import '../../../../src/shared/remote-runtime/protocol/protocol-version'
 import {
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY
@@ -30,6 +29,8 @@ import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../src
 import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
 import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { TERMINAL_HOST_PANE_RESPAWN_CLIENT_CAPABILITY } from '../../../../src/shared/terminal/pty/lifecycle/host-pane-respawn-capability'
+import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../../src/shared/agent-launch/installation/agent-cli-update'
+import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities([
   AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY,
@@ -66,7 +67,11 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   // Every socket this list is sent on reads frames through MobileE2EEV2PhysicalChannel, which inflates them.
   COMPRESSED_FRAMES_CLIENT_CAPABILITY,
   // Mobile History has no depth footer, so a host may list each chat once.
-  AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY
+  AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY,
+  // The logical client reads a reply over one frame in parts, e.g. a large desktop's worktree.ps.
+  RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
+  // Re-checks agent CLIs on agentCliUpdateFinished, so mid-update checks need not wait on the host.
+  AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY
 ])
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD =
@@ -78,29 +83,4 @@ export function mobileRuntimeClientCapabilityUpdateParams(
   clientCapabilities: string[]
 } {
   return { clientCapabilities: [...MOBILE_RUNTIME_CLIENT_CAPABILITIES, ...pageCapabilities] }
-}
-
-export function mobileRuntimeClientCapabilityUpdateRequest(args: {
-  id: string
-  deviceToken: string
-}): {
-  id: string
-  deviceToken: string
-  method: typeof MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD
-  params: { clientCapabilities: string[] }
-} {
-  return {
-    id: args.id,
-    deviceToken: args.deviceToken,
-    method: MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD,
-    params: mobileRuntimeClientCapabilityUpdateParams()
-  }
-}
-
-export function advertiseMobileRuntimeClientCapabilities(
-  send: (request: unknown) => boolean | void,
-  id: string,
-  deviceToken: string
-): void {
-  send(mobileRuntimeClientCapabilityUpdateRequest({ id, deviceToken }))
 }

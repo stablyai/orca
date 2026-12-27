@@ -90,7 +90,7 @@ export function useRemoteBrowserSelectPopup({
   imageRef,
   remoteCssViewportSizeRef,
   remoteViewportSizeRef,
-  frameMetadata,
+  frameMetadataRef,
   runtimeWorktree,
   enqueueRemoteInput,
   isCurrentRemoteOperationToken,
@@ -236,7 +236,7 @@ export function useRemoteBrowserSelectPopup({
           ...readRemoteBrowserFrameGeometry(image, {
             cssViewportSize: remoteCssViewportSizeRef.current,
             requestedViewportSize: remoteViewportSizeRef.current,
-            frameMetadata
+            frameMetadata: frameMetadataRef.current
           })
         })
       : null
@@ -355,6 +355,7 @@ const RemoteBrowserSelectPopup = memo(function RemoteBrowserSelectPopup({
       />
       <SelectContent
         data-testid="remote-browser-select-popup"
+        aria-label={popup.label}
         position="popper"
         side="bottom"
         align="start"

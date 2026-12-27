@@ -3,11 +3,16 @@ import { getProviderChecksOutcome } from '../../../../../../src/shared/source-co
 import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
 import type { PRInfo } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItemDetails } from '../../../../../../src/shared/github/work-items/work-item-types'
+import type {
+  GitLabAssignableUser,
+  GitLabMRApprovalState
+} from '../../../../../../src/shared/gitlab/gitlab-types'
 import { groupPRComments } from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
 import { isBotPRComment } from '../../../../../../src/shared/source-control/review-comments/pr-comment-audience'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { isPrSidebarDetailsPlaceholder } from '../mobile-pr-sidebar-state'
 import { checkOutcome, summarizePRChecks } from '../checks/pr-checks-presentation'
+import { buildGitLabApprovalsGate, buildPrConflictsGate } from './gitlab-pr-tab-gates'
 
 // passed: green check. blocking: red. waiting: amber. idle: muted, nothing to do. loading: spinner.
 export type PrGateTone = 'passed' | 'blocking' | 'waiting' | 'idle' | 'loading'
@@ -23,10 +28,13 @@ export type PrGateRow = {
 }
 
 type GateInput = {
+  provider?: 'github' | 'gitlab'
   pr: PRInfo
   details: GitHubWorkItemDetails | null
   checks: PRCheckDetail[]
   checksError: string | null
+  gitlabApprovalState?: GitLabMRApprovalState | null
+  gitlabReviewers?: GitLabAssignableUser[] | null
   botAuthorOverrides?: ReadonlySet<string>
 }
 
@@ -35,11 +43,21 @@ export function buildPrGateRows(input: GateInput, t: Translate): PrGateRow[] {
     input.details && !isPrSidebarDetailsPlaceholder(input.details) ? input.details : null
   // Null details means still loading; a placeholder means the read failed.
   const detailsLoading = input.details === null
+  const provider = input.provider ?? 'github'
   return [
     checksGate(input, t),
     threadsGate(details, detailsLoading, t, input.botAuthorOverrides),
-    approvalsGate(input.pr, details, detailsLoading, t),
-    conflictsGate(input.pr, details?.item.baseRefName ?? null, t)
+    provider === 'gitlab'
+      ? buildGitLabApprovalsGate(
+          input.pr,
+          input.gitlabApprovalState ?? null,
+          input.gitlabReviewers ?? null,
+          details,
+          detailsLoading,
+          t
+        )
+      : approvalsGate(input.pr, details, detailsLoading, t),
+    buildPrConflictsGate(input.pr, details?.item.baseRefName ?? null, provider, t)
   ]
 }
 
@@ -141,7 +159,7 @@ function threadsGate(
   botAuthorOverrides?: ReadonlySet<string>
 ): PrGateRow {
   const base = { key: 'threads', target: 'comments' } as const
-  if (!details) {
+  if (!details || (details.commentsLoaded === false && details.comments.length === 0)) {
     return {
       ...base,
       tone: detailsLoading ? 'loading' : 'idle',
@@ -154,6 +172,18 @@ function threadsGate(
   const threads = groupPRComments(details.comments).filter((group) => group.kind === 'thread')
   const unresolved = threads.filter((group) => group.root.isResolved !== true)
   if (unresolved.length === 0) {
+    // An incomplete read can lack a thread, and GitHub's REST fallback lacks the resolved state.
+    if (
+      details.commentsLoaded === false ||
+      details.comments.some((comment) => comment.path && !comment.threadId)
+    ) {
+      return {
+        ...base,
+        tone: 'idle',
+        title: t('pullRequest.gates.threads', 'Review threads'),
+        subtitle: null
+      }
+    }
     return {
       ...base,
       tone: threads.length > 0 ? 'passed' : 'idle',
@@ -258,49 +288,4 @@ function approvalsGate(
           ? 'passed'
           : 'idle'
   return { ...base, tone, title, subtitle: parts.length > 0 ? parts.join(' · ') : null }
-}
-
-function conflictsGate(pr: PRInfo, detailsBaseRef: string | null, t: Translate): PrGateRow {
-  const base = { key: 'conflicts', target: null } as const
-  const baseRef = pr.conflictSummary?.baseRef ?? pr.baseRefName ?? detailsBaseRef
-  if (pr.mergeable === 'CONFLICTING' || pr.mergeStateStatus === 'DIRTY') {
-    const files = pr.conflictSummary?.files.length ?? 0
-    return {
-      ...base,
-      tone: 'blocking',
-      title: baseRef
-        ? t('pullRequest.gates.conflictsWithBase', 'Conflicts with {{base}}', {
-            base: baseRef
-          })
-        : t('pullRequest.gates.conflicts', 'Merge conflicts'),
-      subtitle:
-        files === 0
-          ? null
-          : files === 1
-            ? t('pullRequest.gates.conflictFiles_one', '{{count}} file', { count: files })
-            : t('pullRequest.gates.conflictFiles_other', '{{count}} files', { count: files })
-    }
-  }
-  // Green only on GitHub's word: UNKNOWN or missing metadata means it is still computing.
-  const confirmedClean =
-    pr.mergeable === 'MERGEABLE' ||
-    ['CLEAN', 'UNSTABLE', 'HAS_HOOKS', 'BLOCKED', 'BEHIND'].includes(pr.mergeStateStatus ?? '')
-  if (!confirmedClean) {
-    return {
-      ...base,
-      tone: 'idle',
-      title: t('pullRequest.gates.conflictsChecking', 'Checking for conflicts'),
-      subtitle: null
-    }
-  }
-  return {
-    ...base,
-    tone: 'passed',
-    title: baseRef
-      ? t('pullRequest.gates.noConflictsWithBase', 'No conflicts with {{base}}', {
-          base: baseRef
-        })
-      : t('pullRequest.gates.noConflicts', 'No conflicts'),
-    subtitle: null
-  }
 }

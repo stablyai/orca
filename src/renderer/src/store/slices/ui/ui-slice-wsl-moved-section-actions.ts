@@ -3,7 +3,8 @@ import {
   wslMovedProjectKey,
   type WslMovedProject
 } from '../../../../../shared/wsl-move/wsl-moved-project'
-import type { UISlice, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
+import type { AppStoreSet } from '../../types'
 
 // Bounds a profile that never reaches a successful moved-project read.
 const MAX_HIDDEN_WSL_MOVED_PROJECT_KEYS = 500
@@ -30,7 +31,7 @@ export function retainHiddenWslMovedProjectKeys(
   return kept.length === hidden.length ? hidden : kept
 }
 
-export function createUiWslMovedSectionActions(set: UISliceSet): Partial<UISlice> {
+export function createUiWslMovedSectionActions(set: AppStoreSet): Partial<UISlice> {
   return {
     wslMovedSectionCollapsed: false,
     setWslMovedSectionCollapsed: (collapsed) =>

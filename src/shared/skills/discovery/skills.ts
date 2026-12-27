@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type { ProjectExecutionRuntimeResolution } from '../../execution-host/project-execution-runtime'
+import type { SkillSourceLabelCode } from '../../host-copy/host-copy'
 
 export type SkillProvider = 'codex' | 'claude' | 'agent-skills'
 
@@ -29,7 +30,10 @@ export type DiscoveredSkill = {
 
 export type SkillDiscoverySource = {
   id: string
+  /** English; readers translate `labelCode` with `labelParams` when they know the code. */
   label: string
+  labelCode?: SkillSourceLabelCode
+  labelParams?: Record<string, string>
   path: string
   sourceKind: SkillSourceKind
   /** Claude plugin namespace for the skills under this root. */
@@ -64,6 +68,12 @@ export type SkillDiscoveryTarget = {
   /** Optional inventory filter for callers that only need known installed skills. */
   names?: string[]
   sourceKinds?: SkillSourceKind[]
+  /** Filter discovered skills to those visible to this native-chat agent (used with `compact`). */
+  agent?: AgentType
+  /** Opt into the bounded, deduplicated mobile composer wire shape (`skills.discover-compact.v1`). */
+  compact?: boolean
+  /** Revalidate a held compact snapshot; host answers `{ unchanged: true, snapshotId }` when equal. */
+  afterSnapshotId?: string | null
 }
 
 const ResolvedProjectRuntimeSchema = lazyZodSchema(() =>
@@ -124,7 +134,10 @@ export const SkillDiscoveryTargetSchema: z.ZodType<SkillDiscoveryTarget> = lazyZ
     sourceKinds: z
       .array(z.enum(['home', 'repo', 'bundled', 'plugin']))
       .max(4)
-      .optional()
+      .optional(),
+    agent: z.string().trim().min(1).max(128).optional(),
+    compact: z.boolean().optional(),
+    afterSnapshotId: z.string().min(1).max(128).nullable().optional()
   })
 )
 

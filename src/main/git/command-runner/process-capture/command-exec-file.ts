@@ -1,7 +1,8 @@
+import { resolveWindowsPathExecutableIfPresentAsync } from '@orca/process-host/windows-path-executable'
 import { isWindowsBatchScript } from '../../../../shared/shell/launch/windows-batch-spawn'
-import { resolveWindowsCommand } from '../../../windows/windows-command-paths'
+import { resolveWindowsCommandAsync } from '../../../windows/windows-command-paths'
 import { isMissingCommandBinaryError } from './exec-error'
-import { resolveCommand, type ResolvedCommand } from '../host-routing/wsl-command-resolution'
+import { resolveCommandAsync, type ResolvedCommand } from '../host-routing/wsl-command-resolution'
 import { execFileCapture } from './exec-file-capture'
 import { spawnCommandCapture, type CommandExecOptions } from './spawn-command-capture'
 
@@ -9,13 +10,17 @@ function hasPathSeparator(command: string): boolean {
   return command.includes('/') || command.includes('\\')
 }
 
-function shouldRetryWindowsCommandShim(error: unknown, resolved: ResolvedCommand): boolean {
+function shouldRetryWindowsCommandShim(
+  error: unknown,
+  command: string,
+  resolved: ResolvedCommand
+): boolean {
   return (
     process.platform === 'win32' &&
     resolved.wsl === null &&
     isMissingCommandBinaryError(error) &&
-    !hasPathSeparator(resolved.binary) &&
-    !/\.[A-Za-z0-9]+$/.test(resolved.binary)
+    !hasPathSeparator(command) &&
+    !/\.[A-Za-z0-9]+$/.test(command)
   )
 }
 
@@ -26,9 +31,13 @@ export async function commandExecFileAsync(
   options: CommandExecOptions = {}
 ): Promise<{ stdout: string; stderr: string }> {
   const { wslDistro, ...execOptions } = options
-  const resolved = resolveCommand(command, args, options.cwd, wslDistro)
+  const resolved = await resolveCommandAsync(command, args, options.cwd, wslDistro, {
+    env: options.env
+  })
+  const windowsCommand =
+    resolved.wsl === null ? await resolveWindowsCommandAsync(command, options.env) : resolved.binary
   const binary =
-    resolved.wsl === null ? resolveWindowsCommand(resolved.binary, options.env) : resolved.binary
+    resolved.wsl === null && windowsCommand === command ? resolved.binary : windowsCommand
   if (isWindowsBatchScript(binary)) {
     return spawnCommandCapture(binary, resolved.args, {
       ...execOptions,
@@ -46,15 +55,15 @@ export async function commandExecFileAsync(
     })
     return { stdout: stdout as string, stderr: stderr as string }
   } catch (error) {
-    if (shouldRetryWindowsCommandShim(error, resolved)) {
-      return spawnCommandCapture(
-        resolveWindowsCommand(`${resolved.binary}.cmd`, options.env),
-        resolved.args,
-        {
-          ...execOptions,
-          cwd: resolved.cwd
-        }
-      )
+    // Retry only a shim that exists: cmd.exe would turn an absent one into exit 1 and hide the ENOENT.
+    const shim = shouldRetryWindowsCommandShim(error, command, resolved)
+      ? await resolveWindowsPathExecutableIfPresentAsync(`${command}.cmd`, options.env)
+      : null
+    if (shim !== null) {
+      return spawnCommandCapture(shim, resolved.args, {
+        ...execOptions,
+        cwd: resolved.cwd
+      })
     }
     throw error
   }

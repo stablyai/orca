@@ -1,8 +1,10 @@
 import { useCallback, useRef, useState } from 'react'
-import { View, BackHandler, ScrollView, type HostInstance } from 'react-native'
+import { View, BackHandler, ScrollView, Text, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { ChevronLeft, CircleAlert, Laptop } from 'lucide-react-native'
+import { pairConfirmServerName } from '../src/pairing/pair-confirm-server-name'
+import { resolvePairingPeerIdentity } from '../src/pairing/pairing-peer-identity'
 import {
   resolvePairConfirmRouteState,
   type PairConfirmRouteState
@@ -13,7 +15,7 @@ import {
 } from '../src/pairing/pre-profile-pairing-coordinator'
 import type { ConnectionLogEntry } from '../src/diagnostics/connection/connection-log-types'
 import { useRefreshHostClient } from '../src/transport/connection/host-client-hooks'
-import { spacing, typography } from '../src/theme/mobile-theme'
+import { radii, spacing, typography } from '../src/theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
 import { formatConnectionLogHistory } from '../src/diagnostics/connection-diagnostics-report'
@@ -31,7 +33,7 @@ import {
   PairingProgress,
   waitForBeat
 } from '../src/pairing/pairing-visuals'
-import { triggerSuccess } from '../src/platform/haptics/haptics'
+import { triggerError, triggerSuccess } from '../src/platform/haptics/haptics'
 import { getPairingFailureMessage } from '../src/pairing/pairing-failure-message'
 
 type Status = 'awaiting-confirm' | 'connecting' | 'error'
@@ -42,15 +44,24 @@ const PAIRING_OVERALL_TIMEOUT_MS = 25_000
 export default function PairConfirmScreen() {
   const t = useMobileTranslation()
   const params = useLocalSearchParams<{ code?: string | string[] }>()
+  const code = typeof params.code === 'string' ? params.code : undefined
   return (
     <PairConfirmContent
-      key={typeof params.code === 'string' ? params.code : undefined}
+      key={code}
+      // Named only when this phone's own page asked that server for the pairing.
+      serverName={pairConfirmServerName(code)}
       routeState={resolvePairConfirmRouteState(params.code, t)}
     />
   )
 }
 
-function PairConfirmContent({ routeState }: { routeState: PairConfirmRouteState }) {
+function PairConfirmContent({
+  routeState,
+  serverName
+}: {
+  routeState: PairConfirmRouteState
+  serverName: string | null
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
@@ -66,6 +77,7 @@ function PairConfirmContent({ routeState }: { routeState: PairConfirmRouteState 
   const activePairingAttemptRef = useRef<PreProfilePairingAttempt | null>(null)
 
   const offer = routeState.offer
+  const peerIdentity = offer ? resolvePairingPeerIdentity(offer) : null
   const resolvedStatus =
     status === 'awaiting-confirm' && routeState.kind === 'error' ? 'error' : status
   const resolvedErrorMessage =
@@ -157,6 +169,7 @@ function PairConfirmContent({ routeState }: { routeState: PairConfirmRouteState 
         return
       }
       console.warn('[pair-confirm] connect failed', err)
+      triggerError()
       setStatus('error')
       setErrorMessage(
         getPairingFailureMessage({
@@ -176,9 +189,45 @@ function PairConfirmContent({ routeState }: { routeState: PairConfirmRouteState 
       <>
         <MobileStateView
           icon={Laptop}
-          title={t('app.pairConfirm.pairThisComputer', 'Pair with this computer?')}
+          title={
+            serverName
+              ? t('app.pairConfirm.pairNamedServer', 'Pair with {{server}}?', {
+                  server: serverName
+                })
+              : t('app.pairConfirm.pairThisComputer', 'Pair with this computer?')
+          }
           message={t('app.pairConfirm.onlyYourOwn', 'Only pair with a computer you trust.')}
-        />
+        >
+          {peerIdentity && (peerIdentity.endpointHost || peerIdentity.fingerprint) ? (
+            <View style={styles.identityCard}>
+              {peerIdentity.endpointHost ? (
+                <View style={styles.identityRow}>
+                  <Text style={styles.identityLabel}>
+                    {t('app.pairConfirm.addressLabel', 'Address')}
+                  </Text>
+                  <Text style={styles.identityValue} numberOfLines={1} ellipsizeMode="middle">
+                    {peerIdentity.endpointHost}
+                  </Text>
+                </View>
+              ) : null}
+              {peerIdentity.fingerprint ? (
+                <View
+                  style={[
+                    styles.identityRow,
+                    peerIdentity.endpointHost ? styles.identityRowSeparated : null
+                  ]}
+                >
+                  <Text style={styles.identityLabel}>
+                    {t('app.pairConfirm.keyFingerprintLabel', 'Key fingerprint')}
+                  </Text>
+                  <Text style={styles.identityValue} selectable>
+                    {peerIdentity.fingerprint}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </MobileStateView>
         <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
           <SheetPrimaryButton
             label={t('app.pairConfirm.pairButton', 'Pair')}
@@ -249,5 +298,35 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textSecondary,
     fontSize: typography.bodySize,
     marginTop: spacing.lg
+  },
+  identityCard: {
+    backgroundColor: colors.bgPanel,
+    borderColor: colors.borderSubtle,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    overflow: 'hidden'
+  },
+  identityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm
+  },
+  identityRowSeparated: {
+    borderTopColor: colors.separator,
+    borderTopWidth: 1
+  },
+  identityLabel: {
+    color: colors.textSecondary,
+    fontSize: typography.metaSize
+  },
+  identityValue: {
+    color: colors.textPrimary,
+    flexShrink: 1,
+    fontFamily: typography.monoFamily,
+    fontSize: typography.metaSize,
+    textAlign: 'right'
   }
 }))

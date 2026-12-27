@@ -10,7 +10,7 @@ import { createDevOrcaCloudSession } from './profile-cloud-dev-auth'
 type DevCreateProfileResult =
   | {
       status: 'created'
-      list: ReturnType<typeof createCloudLinkedOrcaProfileRecord>
+      list: Awaited<ReturnType<typeof createCloudLinkedOrcaProfileRecord>>
     }
   | { status: 'reconnect-required' }
 
@@ -27,20 +27,31 @@ export function connectDevOrcaCloudProfile(
 ): OrcaProfileListState {
   const session = createDevOrcaCloudSession({ localProfileId: active.profile.id })
   signInCloudSession(active.profile.id, userDataPath, session)
-  return linkOrcaProfileToCloud(active.profile.id, session.cloud, userDataPath)
+  return linkOrcaProfileToCloud(
+    active.profile.id,
+    session.cloud,
+    userDataPath,
+    session.capabilities
+  )
 }
 
-export function createDevCloudLinkedOrcaProfile(
+export async function createDevCloudLinkedOrcaProfile(
   active: ActiveOrcaProfileState,
   userDataPath: string,
-  args: CreateCloudLinkedOrcaProfileArgs
-): DevCreateProfileResult {
+  args: CreateCloudLinkedOrcaProfileArgs,
+  initialize?: (profileId: string) => void | Promise<void>
+): Promise<DevCreateProfileResult> {
   if (readCloudSession(active.profile.id, userDataPath).status !== 'found') {
     return { status: 'reconnect-required' }
   }
   const session = createDevOrcaCloudSession({ orgId: args.orgId })
-  const list = createCloudLinkedOrcaProfileRecord(session.cloud, { name: args.name }, userDataPath)
-  signInCloudSession(list.profile.id, userDataPath, session)
+  const list = await createCloudLinkedOrcaProfileRecord(
+    session.cloud,
+    { name: args.name, capabilities: session.capabilities },
+    userDataPath,
+    (profileId) => signInCloudSession(profileId, userDataPath, session),
+    initialize
+  )
   return { status: 'created', list }
 }
 
@@ -62,7 +73,12 @@ export function refreshDevOrcaCloudProfile(
   signInCloudSession(active.profile.id, userDataPath, session)
   return {
     status: 'updated',
-    list: linkOrcaProfileToCloud(active.profile.id, session.cloud, userDataPath)
+    list: linkOrcaProfileToCloud(
+      active.profile.id,
+      session.cloud,
+      userDataPath,
+      session.capabilities
+    )
   }
 }
 
@@ -85,6 +101,11 @@ export function selectDevOrcaCloudOrg(
   signInCloudSession(active.profile.id, userDataPath, session)
   return {
     status: 'updated',
-    list: linkOrcaProfileToCloud(active.profile.id, session.cloud, userDataPath)
+    list: linkOrcaProfileToCloud(
+      active.profile.id,
+      session.cloud,
+      userDataPath,
+      session.capabilities
+    )
   }
 }

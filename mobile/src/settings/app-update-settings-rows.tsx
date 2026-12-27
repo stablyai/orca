@@ -1,7 +1,9 @@
+import { ArrowUpRight } from 'lucide-react-native'
 import { ListRow } from '../components/list/ListGroup'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { KnownAppUpdate } from '../storage/app-update-preferences'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { SettingsSection } from './settings-screen-frame'
 
 export type AppUpdateCheckRowStatus = 'idle' | 'checking' | 'up-to-date' | 'failed'
@@ -74,6 +76,7 @@ export function AppUpdateSettingsRows(props: {
   onCheck?: () => void
 }) {
   const t = useMobileTranslation()
+  const colors = useMobileColors()
   const checkValue = checkRowValue(t, props.checkStatus, props.lastCheckedAt, props.now)
   const { available, onUpdate } = props
   if (!available && !props.onCheck) {
@@ -87,7 +90,8 @@ export function AppUpdateSettingsRows(props: {
           title={t('settings.appUpdateSettingsRows.updateToVersion', 'Update to Orca {{version}}', {
             version: available.version
           })}
-          navigates
+          // Opens the store, so it ends in ↗ like Settings' other rows that leave the app.
+          accessory={<ArrowUpRight size={15} color={colors.textMuted} strokeWidth={2.2} />}
           onPress={() => onUpdate(available.url)}
         />
       ) : null}

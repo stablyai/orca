@@ -1,3 +1,5 @@
+import { mainSessionFetch } from '../network/main-session-fetch'
+
 export class HostedReviewApiRequestError extends Error {
   readonly status: number | null
   // The request may have written remotely: it timed out or its JSON success body was unreadable.
@@ -25,7 +27,10 @@ export async function requestHostedReviewJson<T>(
   timeoutMs: number
 ): Promise<T> {
   try {
-    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
+    const response = await mainSessionFetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(timeoutMs)
+    })
     if (!response.ok) {
       const body = await readResponseText(response)
       throw new HostedReviewApiRequestError(body || response.statusText, {

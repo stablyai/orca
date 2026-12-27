@@ -7,9 +7,14 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type Database from '../../../../sqlite/sync-database'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import type { SleptPaneResume } from '../routing/slept-pane-resume'
+import type {
+  RestoredPane,
+  RestoredPaneTrigger
+} from '../../../terminal/recovery/restored-pane-start'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { MAILBOX_REPO, mailboxLayoutStore } from './orchestration-mailbox-layout-store.test-fixture'
 import {
   bindPaneFirst,
   registerBoundPty
@@ -47,13 +52,13 @@ export function createBoundRun(
   objective: string,
   options: { rebind?: boolean } = {}
 ) {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective,
     coordinatorHandle: TERMINAL_HANDLE,
     coordinatorPaneKey: PANE_KEY
   })
   return options.rebind
-    ? db.bindRun({
+    ? db.runBindings.bindRun({
         runId: run.id,
         coordinatorHandle: TERMINAL_HANDLE,
         coordinatorPaneKey: PANE_KEY
@@ -62,7 +67,7 @@ export function createBoundRun(
 }
 
 export function insertDirectRunMessage(db: OrchestrationDb, runId: string, subject: string) {
-  const message = db.insertMessage({
+  const message = db.messages.insertMessage({
     from: 'term_worker',
     to: TERMINAL_HANDLE,
     subject,
@@ -73,12 +78,50 @@ export function insertDirectRunMessage(db: OrchestrationDb, runId: string, subje
   sqliteFor(db)
     .prepare('UPDATE messages SET to_handle = ? WHERE id = ?')
     .run(TERMINAL_HANDLE, message.id)
-  return db.getMessageById(message.id)!
+  return db.inbox.getMessageById(message.id)!
 }
 
 class MailboxRuntime extends OrcaRuntimeService {
+  /** Stands in for the process main spawns into a restored pane: resolves to the started terminal. */
+  startRestoredPane:
+    | ((pane: RestoredPane, trigger: RestoredPaneTrigger) => Promise<string>)
+    | null = null
+
   get idleEvidenceSource() {
-    return this.tuiIdleEvidenceSource
+    return this.parts.agents.tuiIdleEvidenceSource
+  }
+
+  get restartResume() {
+    return this.parts.recovery.terminalWorkerRestartResume
+  }
+
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeService>) {
+    super(...args)
+    // The fixture repo's one checkout, as Git would list it: main's real starts resolve it.
+    this.repoScans.readCatalog = async () => {
+      const checkout = {
+        head: 'HEAD',
+        branch: 'refs/heads/main',
+        isBare: false,
+        isMainWorktree: true
+      }
+      return { ok: true, worktrees: [{ path: MAILBOX_REPO.path, ...checkout }] }
+    }
+    const terminals = this.parts.restoredPanes['terminals']
+    const start = terminals.start.bind(terminals)
+    terminals.start = async (pane, startup, trigger) =>
+      this.startRestoredPane
+        ? { id: await this.startRestoredPane(pane, trigger) }
+        : start(pane, startup, trigger)
+  }
+
+  /** The one resume every slept-pane wake takes. */
+  resumeSleptPaneForTest(
+    worktreeId: string,
+    paneKey: string,
+    opts: SleptPaneResume
+  ): Promise<boolean> {
+    return this.parts.resume.sleptAgentWakes['host'].resumer.resume(worktreeId, paneKey, opts)
   }
 }
 
@@ -86,28 +129,6 @@ export type MailboxNotificationHarness = {
   runtime: MailboxRuntime
   write: ReturnType<typeof vi.fn>
   requestRepaint: ReturnType<typeof vi.fn>
-}
-
-/** Keep main-owned pane bindings in the fixture's session layout. */
-function mailboxLayoutStore(): RuntimeStore {
-  return {
-    getRepos: () => [],
-    getRepo: () => undefined,
-    addRepo: vi.fn<RuntimeStore['addRepo']>(),
-    updateRepo: vi.fn<RuntimeStore['updateRepo']>(),
-    getAllWorktreeMeta: () => ({}),
-    getWorktreeMeta: () => undefined,
-    setWorktreeMeta: vi.fn<RuntimeStore['setWorktreeMeta']>(),
-    removeWorktreeMeta: vi.fn<RuntimeStore['removeWorktreeMeta']>(),
-    getGitHubCache: vi.fn<RuntimeStore['getGitHubCache']>(),
-    getSettings: () => ({
-      workspaceDir: '/workspaces',
-      nestWorkspaces: false,
-      refreshLocalBaseRefOnWorktreeCreate: false,
-      branchPrefix: 'none',
-      branchPrefixCustom: ''
-    })
-  }
 }
 
 export async function createRuntime(
@@ -119,34 +140,54 @@ export async function createRuntime(
     headless?: boolean
     getAgentStatusSnapshot?: () => AgentStatusIpcPayload[]
     getAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
+    getPublicAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
     checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
+    /** A real hook server's bindings, for the pane agent and presence facts the options above stub. */
+    agentHookDeps?: Partial<NonNullable<ConstructorParameters<typeof OrcaRuntimeService>[2]>>
     launchAgent?: TuiAgent | null
-    foregroundProcess?: string
+    foregroundProcess?: string | (() => Promise<string | null>)
+    /** The owner's fresh process-table name, which Command Code's mail needs. */
+    confirmForegroundProcess?: () => Promise<string | null>
+    size?: { cols: number; rows: number }
+    /** A restart of that runtime's host: its saved session, no running terminal, no window. */
+    restartOf?: MailboxRuntime
   } = {}
 ): Promise<MailboxNotificationHarness> {
-  const runtime = new MailboxRuntime(
-    ORCA_LAYOUT_OWNER_IS_MAIN ? mailboxLayoutStore() : null,
-    undefined,
-    {
-      getAgentStatusSnapshot: options.getAgentStatusSnapshot,
-      getAgentStatusSnapshotForPane: options.getAgentStatusSnapshotForPane,
-      checkHookAgentPresence: options.checkHookAgentPresence,
-      attestAgentHookCompatibilityAuthority: ({ paneKey }) =>
-        paneKey === PANE_KEY || paneKey.startsWith(`${SECOND_TAB_ID}:`)
-          ? { paneKey, source: 'current_hook' }
-          : null
-    }
-  )
+  const restartedStore: RuntimeStore | null = options.restartOf?.parts.host.store ?? null
+  const runtime = new MailboxRuntime(restartedStore ?? mailboxLayoutStore(), undefined, {
+    getAgentStatusSnapshot: options.getAgentStatusSnapshot,
+    getAgentStatusSnapshotForPane: options.getAgentStatusSnapshotForPane,
+    getPublicAgentStatusSnapshotForPane: options.getPublicAgentStatusSnapshotForPane,
+    checkHookAgentPresence: options.checkHookAgentPresence,
+    attestAgentHookCompatibilityAuthority: ({ paneKey }) =>
+      paneKey === PANE_KEY || paneKey.startsWith(`${SECOND_TAB_ID}:`)
+        ? { paneKey, source: 'current_hook' }
+        : null,
+    ...options.agentHookDeps
+  })
   const write = vi.fn(() => true)
   const requestRepaint = vi.fn(async (_ptyId: string) => true)
+  const size = options.size
+  const foregroundProcess = options.foregroundProcess
   runtime.setOrchestrationDb(db)
   runtime.setPtyController({
     write,
     writeWithSettlement: settledWriteStub(write),
     kill: vi.fn(),
-    getForegroundProcess: async () => options.foregroundProcess ?? null,
+    getForegroundProcess:
+      typeof foregroundProcess === 'function'
+        ? foregroundProcess
+        : async () => foregroundProcess ?? null,
+    ...(options.confirmForegroundProcess
+      ? { confirmForegroundProcess: options.confirmForegroundProcess }
+      : {}),
+    ...(size ? { getSize: () => size } : {}),
     requestRepaint
   })
+  if (options.restartOf) {
+    publishHeadlessRuntimeGraph(runtime.parts.graph)
+    return { runtime, write, requestRepaint }
+  }
   bindPaneFirst(runtime, { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID, ptyId: PTY_ID })
   runtime.registerPty(
     PTY_ID,
@@ -169,11 +210,11 @@ export async function createRuntime(
   )
   runtime.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
   if (options.headless) {
-    publishHeadlessRuntimeGraph(runtime)
+    publishHeadlessRuntimeGraph(runtime.parts.graph)
     return { runtime, write, requestRepaint }
   }
-  runtime.attachWindow(1)
-  await runtime.syncWindowGraph(1, {
+  runtime.parts.graph.attachWindow(1)
+  await runtime.parts.graph.syncWindowGraph(1, {
     tabs: [
       {
         tabId: TAB_ID,
@@ -191,7 +232,9 @@ export async function createRuntime(
         paneRuntimeId: 1,
         ptyId: PTY_ID
       }
-    ]
+    ],
+    // mountedLeaves tells main this pane is live rather than cold-parked.
+    mountedLeaves: [{ tabId: TAB_ID, leafId: LEAF_ID, paneRuntimeId: 1 }]
   })
   return { runtime, write, requestRepaint }
 }
@@ -208,7 +251,7 @@ export async function registerSecondPane(
     agentLaunchAuthority: { launchToken: SECOND_LAUNCH_TOKEN, launchAgent: 'codex' }
   })
   runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
-  await runtime.syncWindowGraph(1, {
+  await runtime.parts.graph.syncWindowGraph(1, {
     tabs: [
       ...(includeFirstPane
         ? [
@@ -248,13 +291,17 @@ export async function registerSecondPane(
         paneRuntimeId: 2,
         ptyId: SECOND_PTY_ID
       }
+    ],
+    mountedLeaves: [
+      ...(includeFirstPane ? [{ tabId: TAB_ID, leafId: LEAF_ID, paneRuntimeId: 1 }] : []),
+      { tabId: SECOND_TAB_ID, leafId, paneRuntimeId: 2 }
     ]
   })
 }
 
 export async function driveToLiveIdle(runtime: OrcaRuntimeService): Promise<void> {
   await runtime.listTerminals()
-  runtime.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 1)
+  runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 1)
   // Await the model's write chain so the chunk is parsed.
   await runtime.serializeMainTerminalBuffer(PTY_ID)
 }

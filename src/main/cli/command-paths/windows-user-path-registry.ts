@@ -1,3 +1,4 @@
+import { translateMain } from '../../i18n/main-i18n'
 import {
   loadWindowsNativeRegistry,
   WINDOWS_REG_EXPAND_SZ,
@@ -39,7 +40,10 @@ export class WindowsUserPathRegistryReader {
     if (this.platform !== 'win32') {
       return {
         state: 'unknown',
-        detail: 'The Windows user PATH registry is only available on Windows.'
+        detail: translateMain(
+          'settings.general.cli.windowsUserPathRegistry.windowsOnly',
+          'The Windows user PATH registry is only available on Windows.'
+        )
       }
     }
 
@@ -93,7 +97,10 @@ export class WindowsUserPathRegistryReader {
       if (!key || typeof key !== 'object') {
         return {
           state: 'unknown',
-          detail: 'Orca could not read the Windows user PATH registry key.'
+          detail: translateMain(
+            'settings.general.cli.windowsUserPathRegistry.readKeyFailed',
+            'Orca could not read the Windows user PATH registry key.'
+          )
         }
       }
 
@@ -109,7 +116,10 @@ export class WindowsUserPathRegistryReader {
       ) {
         return {
           state: 'unknown',
-          detail: 'The Windows user PATH registry value has an unsupported format.'
+          detail: translateMain(
+            'settings.general.cli.windowsUserPathRegistry.unsupportedFormat',
+            'The Windows user PATH registry value has an unsupported format.'
+          )
         }
       }
       return {
@@ -120,7 +130,10 @@ export class WindowsUserPathRegistryReader {
     } catch {
       return {
         state: 'unknown',
-        detail: 'Orca could not read the Windows user PATH registry value.'
+        detail: translateMain(
+          'settings.general.cli.windowsUserPathRegistry.readValueFailed',
+          'Orca could not read the Windows user PATH registry value.'
+        )
       }
     }
   }

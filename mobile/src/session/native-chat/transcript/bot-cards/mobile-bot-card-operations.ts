@@ -131,6 +131,8 @@ export const googleStatusRead = bindDeferredRpcOperation(
                   service: z.string(),
                   state: z.string(),
                   detail: z.string().optional(),
+                  // A newer host's code for its own `detail`; a bad shape drops only the code.
+                  detailCode: z.string().optional().catch(undefined),
                   enableUrl: z.string().optional()
                 })
               )

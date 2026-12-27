@@ -17,7 +17,7 @@ import type {
   BrowserLoadError,
   BrowserPage as BrowserPageState
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '../host-guest/recovery/browser-page-guest-recovery'
+import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '@/lib/browser/guest/browser-page-guest-recovery'
 import { BrowserLoadFailureOverlay } from '../navigate/browser-load-failure-overlay'
 import {
   useSshRoutedPagePortForwards,
@@ -97,7 +97,7 @@ export function BrowserPageViewportOverlays({
 }): React.JSX.Element {
   const t = useTranslate()
   const getAgentCursorHost = useCallback(() => containerRef.current, [containerRef])
-  useBrowserAgentCursor(browserTab.id, webviewRef, getAgentCursorHost)
+  useBrowserAgentCursor(browserTab.id, webviewRef, getAgentCursorHost, isActive)
   return (
     <>
       <BrowserGuestAnnotateOverlays
@@ -120,6 +120,7 @@ export function BrowserPageViewportOverlays({
             : undefined
         }
         showPaletteKeyHints
+        isActive={isActive}
       />
       <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
       <BrowserPasswordFillDropdown

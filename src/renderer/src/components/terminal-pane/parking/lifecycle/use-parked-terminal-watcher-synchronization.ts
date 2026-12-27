@@ -4,9 +4,13 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { syncParkedTerminalTabWatchers } from '../output-watchers/terminal-parked-tab-watchers'
 import { disposeParkedTerminalWatchersForWorktree } from '../output-watchers/terminal-parked-watcher-registry'
 import {
+  clearPreservedParkedWatcherEviction,
+  consumePreservedParkedWatcherEviction
+} from '@/store/terminals/parking/parked-watcher-eviction-preservation'
+import {
   subscribeTerminalParkingInputs,
   terminalParkingInputRevision
-} from '../terminal-parking-input-events'
+} from '@/store/terminals/parking/terminal-parking-input-events'
 
 export function useTerminalParkingWorkspaceInputs(worktreeId: string) {
   const subscribe = useCallback(
@@ -22,21 +26,29 @@ export function useParkedTerminalWatcherSynchronization(args: {
   worktreeId: string
   terminalTabs: readonly TerminalTab[]
   parkedTabIds: ReadonlySet<string>
-  activationDeferredMountTabIds?: ReadonlySet<string> | null
+  parkedEquivalentMountTabIds?: ReadonlySet<string> | null
 }): void {
-  const { worktreeId, terminalTabs, parkedTabIds, activationDeferredMountTabIds } = args
+  const { worktreeId, terminalTabs, parkedTabIds, parkedEquivalentMountTabIds } = args
   const inputs = useTerminalParkingWorkspaceInputs(worktreeId)
-  useEffect(() => () => disposeParkedTerminalWatchersForWorktree(worktreeId), [worktreeId])
+  useEffect(() => {
+    clearPreservedParkedWatcherEviction(worktreeId)
+    return () => {
+      if (consumePreservedParkedWatcherEviction(worktreeId)) {
+        return
+      }
+      disposeParkedTerminalWatchersForWorktree(worktreeId)
+    }
+  }, [worktreeId])
   // Not useEffectEvent: React 19.2 never refreshes it in memo() components, and our caller is memoized.
   const synchronize = useLatestHandler(() => {
     syncParkedTerminalTabWatchers({
       worktreeId,
       tabs: terminalTabs,
       parkedTabIds,
-      restoreTitleOnStartTabIds: activationDeferredMountTabIds ?? undefined
+      restoreTitleOnStartTabIds: parkedEquivalentMountTabIds ?? undefined
     })
   })
   useEffect(() => {
     synchronize()
-  }, [activationDeferredMountTabIds, parkedTabIds, inputs, synchronize])
+  }, [parkedEquivalentMountTabIds, parkedTabIds, inputs, synchronize])
 }

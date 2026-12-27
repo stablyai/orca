@@ -1,18 +1,27 @@
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
-import { memo, useContext, useMemo, type ReactNode } from 'react'
-import { Text as NativeText, View } from 'react-native'
+import { memo, useContext, useMemo, type ReactNode, type RefObject } from 'react'
+import { Text as NativeText, View, type ScrollViewInstance } from 'react-native'
 import {
   markdownTonesSheet,
   scaledMarkdownText,
   stylesSheet,
   type MarkdownToneName
 } from './mobile-markdown-styles'
-import { renderBlocks, type MarkdownBlockContext } from './blocks/mobile-markdown-blocks'
+import { chatStylesSheet, type MarkdownRamp } from './mobile-markdown-chat-ramp'
+import {
+  renderBlocks,
+  type MarkdownBlockContext,
+  type MarkdownImageRender
+} from './blocks/mobile-markdown-blocks'
 import { MarkdownText } from './mobile-markdown-text'
 import { MobileMarkdownRemoteImage } from './blocks/MobileMarkdownRemoteImage'
+import { MobileMarkdownRemoteImageGate } from './blocks/MobileMarkdownRemoteImageGate'
+import { classifyRemoteChatImageUrl } from '../../../../src/shared/native-chat/media/remote-chat-image-url'
 import { MarkdownTextContext, type MarkdownTextSetup } from './mobile-markdown-text-setup'
 import { MarkdownLinkHandlerContext } from './links/markdown-link-handler'
 import { useMobileMarkdownTree } from './parsing/use-mobile-markdown-tree'
+import { useMobileMarkdownHeadingAnchors } from './links/use-mobile-markdown-heading-anchors'
+import { useMobileMarkdownWordFade } from './parsing/mobile-markdown-word-fade'
 import { MobileMarkdownSlackPeopleContext } from './parsing/mobile-markdown-mentions'
 import {
   MobileMarkdownLinksContext,
@@ -30,8 +39,9 @@ type Props = {
   rangeSelectable?: boolean
   /** Forward long presses from interactive Android transcript spans to the message. */
   onLongPress?: () => void
-  /** Multiplier for every text size. Defaults to 1; the chat view passes >1 so its prose reads
-   *  larger than the compact base. */
+  /** Which sizes the text starts from: the compact base, or the chat's type roles. */
+  ramp?: MarkdownRamp
+  /** Multiplier for every text size (the reader's text size and pinch); defaults to 1. */
   textScale?: number
   /** Multiplies the prose's line heights; code keeps its own. */
   lineSpacing?: number
@@ -39,13 +49,22 @@ type Props = {
   fontFamily?: string
   // File targets call this with relative/absolute path and optional :line(:col); omit on screens without viewer to leave paths plain.
   onOpenFile?: (pathText: string) => void
+  /** Leaves bare file paths and code spans plain; only links the author wrote call `onOpenFile`. */
+  authoredFileLinksOnly?: boolean
   // Enable ::orca-visual directives only in assistant native-chat prose; keep callback identity stable for memoization.
-  renderImage?: (href: string, alt: string, width?: number) => ReactNode
+  renderImage?: MarkdownImageRender
+  /** A file's own images: HTML images of any source, linked images and rows of them draw as the
+   *  document lays them out. Off for chat, where they stay links. */
+  documentImages?: boolean
+  /** Auto-load remote https images without tap-to-load (opt-in for GitHub PR/Issue surfaces only). */
+  autoLoadRemoteImages?: boolean
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
   // Close incomplete streaming markup like desktop; diagrams remain code until text stops.
   growing?: boolean
   /** The text may end mid-path: chat file links show only answers already known. */
   streaming?: boolean
+  /** A streaming reply: on the page, words fade in as they arrive. */
+  fadeWords?: boolean
   /** Chat's math delimiters, `\(…\)` and `\[…\]` as well as `$`, as desktop chat reads them.
    *  GitHub text (PRs, Tasks, files) leaves them off, so `\[Bug\]` stays a bracket. */
   chatMath?: boolean
@@ -53,32 +72,56 @@ type Props = {
   tone?: MarkdownToneName
   /** The content is a Slack message's drawn form: its mention links draw as mentions. */
   slackMentions?: boolean
+  /** The scroll view the text is drawn in: in-page links (`#install`) scroll it to their heading. */
+  scrollView?: RefObject<ScrollViewInstance | null>
 }
 
-/** Without a surface's own image renderer, https images draw from the web (GitHub text). */
+/** Opt-in auto-loading for GitHub PR/issue text surfaces. */
 function renderRemoteImage(href: string, alt: string, width?: number): ReactNode {
   return /^https:\/\//i.test(href) ? (
-    <MobileMarkdownRemoteImage uri={href} alt={alt} width={width} />
+    <MobileMarkdownRemoteImage key={href} uri={href} alt={alt} width={width} />
   ) : null
+}
+
+/** Safe default for chat/bot/agent surfaces: require tap-to-load before fetching remote images. */
+function renderGatedRemoteImage(href: string, alt: string, width?: number): ReactNode {
+  const remote = classifyRemoteChatImageUrl(href)
+  if (!remote) {
+    return null
+  }
+  return (
+    <MobileMarkdownRemoteImageGate
+      key={remote.url}
+      remote={remote}
+      alt={alt}
+      renderLoaded={() => <MobileMarkdownRemoteImage uri={remote.url} alt={alt} width={width} />}
+    />
+  )
 }
 
 function MobileMarkdownContent({
   content,
   fallback = '',
   rangeSelectable = false,
+  ramp = 'compact',
   textScale = 1,
   lineSpacing = 1,
   fontFamily,
   onOpenFile,
+  authoredFileLinksOnly = false,
   renderVisual,
   renderImage,
+  autoLoadRemoteImages = false,
+  documentImages = false,
   growing = false,
   streaming = false,
+  fadeWords = false,
   chatMath = false,
   tone: toneName = 'default',
-  slackMentions = false
+  slackMentions = false,
+  scrollView
 }: Props) {
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(ramp === 'chat' ? chatStylesSheet : stylesSheet)
   const tones = useThemedStyles(markdownTonesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -92,6 +135,11 @@ function MobileMarkdownContent({
     onOpenFile !== undefined,
     streaming
   )
+  const detectedFileExists = useNativeChatFileLinkExistsFrom(
+    links?.detectedFileLinks ?? null,
+    onOpenFile !== undefined,
+    streaming
+  )
   const text = content?.trim() ?? ''
   const { root, directives, cards } = useMobileMarkdownTree(
     text,
@@ -100,11 +148,15 @@ function MobileMarkdownContent({
     chatMath,
     {
       fileLinkExists,
+      fileLinkRootName: links?.fileLinks?.rootName,
       githubRepo: links?.githubRepo,
       slackMentions,
       slackPeople
-    }
+    },
+    documentImages
   )
+  const fade = useMobileMarkdownWordFade(root, growing, fadeWords)
+  const anchors = useMobileMarkdownHeadingAnchors(root, scrollView)
   if (!text) {
     return fallback ? (
       <MarkdownText selectable={rangeSelectable} style={styles.paragraph}>
@@ -117,9 +169,12 @@ function MobileMarkdownContent({
   const ctx: MarkdownBlockContext = {
     growing,
     chatMath,
+    fade,
     onOpenFile,
+    onOpenItem: links?.openItem ?? undefined,
     onOpenLink,
-    filePathsLinkedInTree: fileLinkExists !== undefined,
+    filePathsLinkedInTree: authoredFileLinksOnly || fileLinkExists !== undefined,
+    detectedFileExists,
     tone,
     styles,
     colors,
@@ -142,8 +197,10 @@ function MobileMarkdownContent({
     directives,
     cards,
     renderVisual,
-    renderImage: renderImage ?? renderRemoteImage,
-    mermaidOccurrences: new Map()
+    renderImage: renderImage ?? (autoLoadRemoteImages ? renderRemoteImage : renderGatedRemoteImage),
+    documentImages,
+    mermaidOccurrences: new Map(),
+    ...anchors
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.
   return (

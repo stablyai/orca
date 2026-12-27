@@ -12,11 +12,12 @@ import { selectLineageStoreInstallationId } from './cross-store-lineage-parents'
 import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-owner'
 import { lineageStoreKeyOfTarget } from './cross-store-lineage-state'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { isHome } from '../../../../../../shared/bots/bot-homes'
+import { isHome } from '../../../../../../shared/bots/workspaces/bot-homes'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { findFolderWorkspaceRecord } from '../../../folder-workspaces/folder-workspace-record-index'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
+import { readBotWorkspacePlace } from '@/attention/bot-spawned-agent'
 
 /** Whether a parent lives in another Orca store than the child, so the link needs a cross-store ref. */
 export function isCrossStoreParent(child: Worktree, parent: Worktree): boolean {
@@ -70,5 +71,10 @@ export async function buildCrossStoreParentRef(
       "Couldn't confirm the parent's machine. Refresh the workspace list and try again."
     )
   }
-  return ref
+  const botOwned =
+    readBotWorkspacePlace(state, parent.id, {
+      statuses,
+      executionHostId: parent.hostId
+    }) !== null
+  return botOwned ? { ...ref, botOwned: true } : ref
 }

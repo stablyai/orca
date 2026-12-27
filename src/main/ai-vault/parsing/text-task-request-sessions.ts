@@ -1,8 +1,7 @@
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { DICTATION_CLEANUP_PROMPT_OPENING } from '../../../shared/speech/dictation/dictation-cleanup'
-import { CONVERSATION_NAME_PROMPT_OPENING } from '../../../shared/source-control/ai/generation/conversation-name-generation'
+import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-task-prompt-openings'
 
-const MAX_TEXT_TASK_REQUEST_MESSAGES = 6
+export const MAX_TEXT_TASK_REQUEST_MESSAGES = 6
 
 /** One-shot CLI runs (chat naming, dictation cleanup) aren't conversations; sessions with user follow-ups stay visible (#29973). */
 export function isTextTaskRequestSession(session: AiVaultSession): boolean {
@@ -16,7 +15,6 @@ export function isTextTaskRequestSession(session: AiVaultSession): boolean {
   return (
     followUps.length === 0 &&
     text !== undefined &&
-    (text.startsWith(CONVERSATION_NAME_PROMPT_OPENING) ||
-      text.startsWith(DICTATION_CLEANUP_PROMPT_OPENING))
+    TEXT_TASK_PROMPT_OPENINGS.some((opening) => text.startsWith(opening))
   )
 }

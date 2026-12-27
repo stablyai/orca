@@ -5,44 +5,31 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import {
   focusRendererTerminalHandle,
-  focusRuntimeTerminalHandle
-} from '@/components/terminal-pane/links/handles/terminal-handle-links'
-import { showAgentPaneUnavailable } from '@/components/terminal-pane/agent-status/stale-agent-row'
+  focusRuntimeTerminalHandle,
+  provesTerminalGone
+} from '@/lib/terminal/handles/focus-terminal-handle'
+import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import {
   activateAiVaultStructuredSession,
   structuredSessionOpenFeedback
 } from './activate-ai-vault-structured-session'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
-import { agentMessageSenderUnavailableText } from '@/components/native-chat/messages/agent-senders/native-chat-agent-message-sender-target'
-import type { AgentMessageSenderTarget } from '@/components/native-chat/messages/agent-senders/native-chat-agent-message-sender-target'
-import { activateWorktreeAgentPane } from '@/components/sidebar/workspace-card/activity/use-worktree-agent-activation'
-import { findTabByIdOrChatAlias } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
+import { agentMessageSenderUnavailableText } from '@/lib/agent-session/senders/native-chat-agent-message-sender-target'
+import type { AgentMessageSenderTarget } from '@/lib/agent-session/senders/native-chat-agent-message-sender-target'
+import { activateWorktreeAgentPane } from '@/lib/agent-session/open/use-worktree-agent-activation'
+import { findTabByChatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { AppState } from '@/store/types'
-import type { RuntimeTerminalResolvePane } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { LocatedAgentSender } from '@/runtime/native-chat/agent-senders/agent-sender-index'
 
 /** older-host identifies the chat host; update may mean either side, and unreachable proves nothing. */
 export type LookupFailure = 'older-host' | 'update' | 'unreachable'
 /** The click's own resolution, read again after an asynchronous step, and a fresh click. */
 type Click = { current: () => AgentMessageSenderTarget; reopen: () => Promise<void> }
-
-/** The answers that prove the terminal is gone; anything else proves nothing about it. */
-const TERMINAL_GONE_CODES = new Set([
-  'terminal_exited',
-  'terminal_gone',
-  'terminal_handle_stale',
-  'terminal_not_found'
-])
-/** A host names a missing terminal by code, or by message under runtime_error as its runtime throws. */
-const provesTerminalGone = (error: unknown) =>
-  error instanceof RuntimeRpcCallError &&
-  (TERMINAL_GONE_CODES.has(error.code) || TERMINAL_GONE_CODES.has(error.message))
 
 export function openLocatedAgentMessageSender(
   location: LocatedAgentSender,
@@ -82,15 +69,20 @@ function heldTabId(
   state: Pick<AppState, 'tabsByWorktree' | 'unifiedTabsByWorktree'>,
   location: LocatedAgentSender
 ): string | null {
+  const chat = findTabByChatPaneKey(
+    state.unifiedTabsByWorktree[location.worktreeId],
+    location.paneKey
+  )
+  if (chat?.contentType === 'agent-session') {
+    return chat.id
+  }
   const tabId = parsePaneKey(location.paneKey)?.tabId
   if (!tabId) {
     return null
   }
-  if ((state.tabsByWorktree[location.worktreeId] ?? []).some((tab) => tab.id === tabId)) {
-    return tabId
-  }
-  const chat = findTabByIdOrChatAlias(state.unifiedTabsByWorktree[location.worktreeId], tabId)
-  return chat?.contentType === 'agent-session' ? chat.id : null
+  return (state.tabsByWorktree[location.worktreeId] ?? []).some((tab) => tab.id === tabId)
+    ? tabId
+    : null
 }
 
 /** The handle the located pane holds: its status row's, when that row is known to be this pane's
@@ -115,11 +107,10 @@ async function openUnheldTerminal(
       : undefined
   if (!handle) {
     try {
-      const { terminal } = await callRuntimeRpc<{ terminal: RuntimeTerminalResolvePane }>(
-        host,
-        'terminal.resolvePane',
-        { paneKey: location.hostPaneKey, worktreeId: location.worktreeId }
-      )
+      const { terminal } = await callRuntimeRpc(host, 'terminal.resolvePane', {
+        paneKey: location.hostPaneKey,
+        worktreeId: location.worktreeId
+      })
       handle = terminal.handle
     } catch (error) {
       if (provesTerminalGone(error)) {
@@ -148,20 +139,28 @@ async function openUnheldTerminal(
 export async function focusTerminal(
   handle: string,
   environmentId: string | null,
-  feedback: { gone?: () => void; lookupFailure: (failure: LookupFailure) => void }
-): Promise<void> {
+  feedback: { gone?: () => void; lookupFailure: (failure: LookupFailure) => void },
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (signal?.aborted) {
+    return false
+  }
   if (focusRendererTerminalHandle(handle, environmentId)) {
-    return
+    return true
   }
   try {
-    await focusRuntimeTerminalHandle(handle, environmentId)
+    return await focusRuntimeTerminalHandle(handle, environmentId, signal)
   } catch (error) {
+    if (signal?.aborted) {
+      return false
+    }
     if (provesTerminalGone(error)) {
       const gone = feedback.gone ?? showAgentPaneUnavailable
       gone()
     } else {
       feedback.lookupFailure(isRuntimeCompatBlockError(error) ? 'update' : 'unreachable')
     }
+    return false
   }
 }
 

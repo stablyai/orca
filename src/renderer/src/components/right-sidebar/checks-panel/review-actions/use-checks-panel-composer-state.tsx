@@ -1,4 +1,5 @@
 import { useCallback, useEffect } from 'react'
+import { appStoreActions } from '@/store/actions'
 import { useCreatePullRequestDialogFields } from '../../hosted-review/creation/useCreatePullRequestDialogFields'
 import { useHostedReviewStackParent } from '../../hosted-review/provider-actions/useHostedReviewStackParent'
 import { shouldHydratePullRequestGenerationResult } from '@/store/slices/hosted-review/generation/pull-request-generation'
@@ -7,93 +8,66 @@ import {
   checksPanelHostedReviewAsyncResultKey,
   shouldCommitChecksPanelAsyncResult
 } from '../refresh/checks-panel-async-result-key'
-import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
-import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelGenerationState } from './use-checks-panel-generation'
 import {
   checksPanelReviewStableKey,
   clearPendingPRCommentAiAck
 } from '../comments/pr-comments-ai-launch-ack'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-type ChecksPanelComposerStateInput = Pick<
-  ChecksPanelContextState,
-  'activeGitLabReview' | 'hostedReviewCacheKey' | 'pr' | 'prCacheKey' | 'prNumber'
-> &
-  Pick<
-    ChecksPanelReviewState,
-    | 'activePullRequestGenerationKey'
-    | 'activePullRequestGenerationRecord'
-    | 'activePullRequestGenerationSeedRestoreKey'
-    | 'createComposerOpen'
-    | 'hostedReviewCreateProvider'
-    | 'hostedReviewCreation'
-    | 'prCreationDefaults'
-    | 'sourceControlAiActionsVisible'
-  > &
-  Pick<
-    ChecksPanelControllerState,
-    | 'activeWorktree'
-    | 'activeWorktreeId'
-    | 'activeWorktreePath'
-    | 'agentComposerState'
-    | 'asyncResultKeyRef'
-    | 'branch'
-    | 'fetchHostedReviewForBranch'
-    | 'isCreatingPr'
-    | 'repo'
-    | 'setAgentComposerState'
-    | 'setCreatePrError'
-    | 'ownerSettings'
-    | 'ownerTarget'
-    | 'pendingCommentResolutionRef'
-    | 'claimedCommentResolutionRef'
-    | 'commentResolutionLaunchAcceptedRef'
-    | 'updatePullRequestGenerationRecord'
-  > &
-  Pick<
-    ChecksPanelGenerationState,
-    | 'handleCancelGeneratePullRequestFieldsForActive'
-    | 'handleGeneratePullRequestFieldsForActive'
-    | 'handlePullRequestGenerationSeedRestored'
-  >
-
-export function useChecksPanelComposerState(model: ChecksPanelComposerStateInput) {
+export function useChecksPanelComposerState({
+  workspace,
+  readTracking,
+  creation,
+  agentLaunch,
+  review,
+  eligibility,
+  generation
+}: Pick<
+  ChecksPanelGroups,
+  | 'workspace'
+  | 'readTracking'
+  | 'creation'
+  | 'agentLaunch'
+  | 'review'
+  | 'eligibility'
+  | 'generation'
+>) {
   const {
-    activeGitLabReview,
-    activePullRequestGenerationKey,
-    activePullRequestGenerationRecord,
-    activePullRequestGenerationSeedRestoreKey,
     activeWorktreeId,
     activeWorktree,
     activeWorktreePath,
-    agentComposerState,
-    asyncResultKeyRef,
     branch,
-    createComposerOpen,
-    fetchHostedReviewForBranch,
-    handleCancelGeneratePullRequestFieldsForActive,
-    handleGeneratePullRequestFieldsForActive,
-    handlePullRequestGenerationSeedRestored,
-    hostedReviewCacheKey,
-    hostedReviewCreateProvider,
-    hostedReviewCreation,
-    isCreatingPr,
-    pr,
-    prCacheKey,
-    prCreationDefaults,
-    prNumber,
     repo,
-    setAgentComposerState,
-    setCreatePrError,
-    sourceControlAiActionsVisible,
     ownerSettings,
     ownerTarget,
+    operationStore
+  } = workspace
+  const { asyncResultKeyRef } = readTracking
+  const { isCreatingPr, setCreatePrError } = creation
+  const {
+    agentComposerState,
+    setAgentComposerState,
     pendingCommentResolutionRef,
     claimedCommentResolutionRef,
-    commentResolutionLaunchAcceptedRef,
-    updatePullRequestGenerationRecord
-  } = model
+    commentResolutionLaunchAcceptedRef
+  } = agentLaunch
+  const { fetchHostedReviewForBranch, updatePullRequestGenerationRecord } = appStoreActions
+  const { activeGitLabReview, hostedReviewCacheKey, pr, prCacheKey, prNumber } = review
+  const {
+    activePullRequestGenerationKey,
+    activePullRequestGenerationRecord,
+    activePullRequestGenerationSeedRestoreKey,
+    createComposerOpen,
+    hostedReviewCreateProvider,
+    hostedReviewCreation,
+    prCreationDefaults,
+    sourceControlAiActionsVisible
+  } = eligibility
+  const {
+    handleCancelGeneratePullRequestFieldsForActive,
+    handleGeneratePullRequestFieldsForActive,
+    handlePullRequestGenerationSeedRestored
+  } = generation
   const {
     aiGenerationEnabled: prAiGenerationEnabled,
     base: prBase,
@@ -136,6 +110,7 @@ export function useChecksPanelComposerState(model: ChecksPanelComposerStateInput
     repo,
     settings: ownerSettings,
     target: ownerTarget,
+    operationStore,
     submitting: isCreatingPr,
     prCreationDefaults,
     sourceControlAiActionsVisible,
@@ -232,6 +207,7 @@ export function useChecksPanelComposerState(model: ChecksPanelComposerStateInput
             branch,
             activeGitLabReview.provider,
             activeGitLabReview.number,
+            activeGitLabReview.gitlabProject,
             activeGitLabReview.headSha
           )
         : checksPanelAsyncResultKey(prCacheKey, branch, prNumber, pr?.prRepo, pr?.headSha)
@@ -266,41 +242,39 @@ export function useChecksPanelComposerState(model: ChecksPanelComposerStateInput
     commentResolutionLaunchAcceptedRef
   ])
   return {
-    prAiGenerationEnabled,
-    prBase,
-    setPrBase,
-    prTitle,
-    setPrTitle,
-    prImageUploadPending,
-    prImageUploadPendingRef,
-    onPrImageUploadPending,
-    prBody,
-    setPrBody,
-    prDraft,
-    setPrDraft,
-    prFieldRevisions,
-    prFieldsAreSeedPlaceholders,
-    prStackedCreationSupported,
-    prRepoDefaultBaseRef,
-    prBaseQuery,
-    setPrBaseQuery,
-    prBaseResults,
-    setPrBaseResults,
-    prBaseSearchPending,
-    prBaseSearchError,
-    prGenerating,
-    prGenerateError,
-    prGenerateDisabled,
-    prGenerateDisabledReason,
-    handleGeneratePullRequestFields,
-    handleCancelGeneratePullRequestFields,
-    applyGeneratedPullRequestFields,
-    pullRequestFieldsInitialized,
-    stackParentReview,
-    handlePrBaseChange,
-    handlePrTitleChange,
-    stateRequestKey,
-    isCurrentAsyncResult
+    composer: {
+      prAiGenerationEnabled,
+      prBase,
+      prTitle,
+      prImageUploadPending,
+      prImageUploadPendingRef,
+      onPrImageUploadPending,
+      prBody,
+      setPrBody,
+      prDraft,
+      setPrDraft,
+      prFieldRevisions,
+      prFieldsAreSeedPlaceholders,
+      prStackedCreationSupported,
+      prRepoDefaultBaseRef,
+      prBaseQuery,
+      setPrBaseQuery,
+      prBaseResults,
+      setPrBaseResults,
+      prBaseSearchPending,
+      prBaseSearchError,
+      prGenerating,
+      prGenerateError,
+      prGenerateDisabled,
+      prGenerateDisabledReason,
+      handleGeneratePullRequestFields,
+      handleCancelGeneratePullRequestFields,
+      pullRequestFieldsInitialized,
+      stackParentReview,
+      handlePrBaseChange,
+      handlePrTitleChange
+    },
+    activeRead: { stateRequestKey, isCurrentAsyncResult }
   }
 }
 

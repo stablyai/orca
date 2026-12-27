@@ -2,10 +2,9 @@ import { useAppStateValue, useAppStateViewActive } from '@/store/retained-views/
 import React, { Suspense, useCallback } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store/index'
-import {
-  getOverlayFocusOwners,
-  overlayFocusContains
-} from '@/lib/overlay-interaction/overlay-focus-ownership'
+import { restoreAgentSettingsInvoker } from './restore-agent-settings-invoker'
+
+export { restoreAgentSettingsInvoker }
 import {
   Dialog,
   DialogContent,
@@ -20,7 +19,8 @@ import {
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useWindowsTerminalCapabilityOwnerKey } from '@/runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
-import { resolveSettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
+import { resolveSettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 const AgentsPane = lazy(() =>
   import('@/components/settings/agents/AgentsPane').then((module) => ({
@@ -31,12 +31,14 @@ const AgentsPane = lazy(() =>
 type AgentSettingsDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  hostTarget?: RuntimeClientTarget
   onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>['onCloseAutoFocus']
 }
 
 export default function AgentSettingsDialog({
   open,
   onOpenChange,
+  hostTarget,
   onCloseAutoFocus
 }: AgentSettingsDialogProps): React.JSX.Element | null {
   const t = useTranslate()
@@ -73,9 +75,9 @@ export default function AgentSettingsDialog({
   if (!settings) {
     return null
   }
-  // Why: no picker here; the pane names the default host it detects on.
+  // Why: no picker here; the pane scopes to the caller's host or the default host.
   const hostScope = resolveSettingsHostScope({
-    choice: null,
+    choice: hostTarget ?? null,
     defaultEnvironmentId: settings.activeRuntimeEnvironmentId,
     savedEnvironmentIds: runtimeEnvironments.map((environment) => environment.id),
     catalogHydrated: runtimeEnvironmentCatalogHydrated
@@ -114,27 +116,4 @@ export default function AgentSettingsDialog({
       </DialogContent>
     </Dialog>
   )
-}
-
-export function restoreAgentSettingsInvoker(event: Event, invoker: HTMLButtonElement | null): void {
-  if (event.defaultPrevented) {
-    return
-  }
-  event.preventDefault()
-  const active = document.activeElement
-  const dialog = event.target
-  if (
-    invoker?.isConnected &&
-    !invoker.disabled &&
-    !invoker.closest('[inert]') &&
-    (active === document.body ||
-      active === invoker ||
-      (dialog instanceof HTMLElement && active && overlayFocusContains(dialog, active))) &&
-    !getOverlayFocusOwners(invoker).some(
-      (owner) =>
-        owner !== dialog && !(dialog instanceof HTMLElement && overlayFocusContains(dialog, owner))
-    )
-  ) {
-    invoker.focus({ preventScroll: true })
-  }
 }

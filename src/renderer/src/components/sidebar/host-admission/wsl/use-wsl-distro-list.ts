@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { WslHostDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 /** Refresh WSL distros on focus, visibility or demand; avoid polling that repeatedly spawns Windows processes. */
@@ -34,7 +35,7 @@ export function useWslDistroList(enabled: boolean): {
       })
       .catch((cause: unknown) => {
         if (mounted.current) {
-          setError(cause instanceof Error ? cause.message : String(cause))
+          setError(readIpcErrorDetail(cause) ?? String(cause))
         }
       })
       .finally(() => {

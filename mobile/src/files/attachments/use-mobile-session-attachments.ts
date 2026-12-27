@@ -1,5 +1,11 @@
-import { useEffect } from 'react'
+import type { MobileSessionGroups } from '../../session/mobile-session-groups'
+import { useCallback, useEffect } from 'react'
 import { AppState, type AppStateStatus } from 'react-native'
+import {
+  AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY
+} from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { triggerSelection, triggerError } from '../../platform/haptics/haptics'
 import { resolveMobileImageAttachmentAgent } from './mobile-image-paste-agent'
@@ -12,48 +18,61 @@ import {
 } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
 import { useMobileAttachmentInputLeaseGate } from './use-mobile-attachment-input-lease-gate'
 import { useMobileTerminalPaste } from '../../terminal/session/input-controls/use-mobile-terminal-paste'
-import type { MobileSessionAccessorySelectionModel } from '../../terminal/session/accessory-keys/use-mobile-session-accessory-selection'
 
-export function useMobileSessionAttachments(scope: MobileSessionAccessorySelectionModel) {
+export function useMobileSessionAttachments(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'tabState'
+    | 'terminalState'
+    | 'diffNotes'
+    | 'sheets'
+    | 'connectionRefs'
+    | 'streams'
+    | 'selection'
+    | 'liveInput'
+    | 'hostFeatures'
+    | 'feedback'
+    | 'nativeChat'
+    | 'terminalWebview'
+    | 'accessorySelection'
+  >
+) {
+  const { worktreeId, hostId } = scope.route
+  const { client, connState, hostCapabilities } = scope.connection
+  const { activeHandle, activeSessionTabIdRef } = scope.tabState
+  const { pendingDiffNotesDelivery } = scope.diffNotes
+  const { showCreateTabDrawer } = scope.sheets
+  const { selectModeActive, setCanPaste, terminalsLoaded } = scope.terminalState
+  const { ptyModesRef, terminalRefs } = scope.streams
+  const { deviceTokenRef, clientRef, connStateRef } = scope.connectionRefs
+  const { activeHandleRef, activeSessionTabTypeRef, activeSessionTab } = scope.selection
+  const { flushPendingLiveInputBeforeExternalSend, canSend } = scope.liveInput
+  const { showToast } = scope.feedback
   const {
-    worktreeId,
-    client,
-    connState,
-    hostCapabilities,
-    activeHandle,
-    pendingDiffNotesDelivery,
-    showCreateTabDrawer,
-    selectModeActive,
-    setCanPaste,
-    ptyModesRef,
-    deviceTokenRef,
-    clientRef,
-    connStateRef,
-    terminalRefs,
-    activeHandleRef,
-    activeSessionTabTypeRef,
-    flushPendingLiveInputBeforeExternalSend,
-    canSend,
-    showToast,
     nativeChatScopeKey,
     nativeChatSendError,
     nativeChatInputLeaseReadyRef,
     nativeChatInputLeaseReady,
-    nativeChatController,
-    getActiveWorktreeConnectionId,
-    refreshCanPaste,
-    activeSessionTab,
-    agentSessionHostSupport,
-    hostId,
-    terminalsLoaded
-  } = scope
+    nativeChatController
+  } = scope.nativeChat
+  const { getActiveWorktreeConnectionId, refreshCanPaste } = scope.accessorySelection
+  const { agentSessionHostSupport } = scope.hostFeatures
   const clipboardContents = useClipboardReader().contents
   const agent = resolveMobileImageAttachmentAgent(
     activeSessionTab,
     nativeChatController.nativeChatAgent
   )
+  const resetPredictiveEchoForHandle = useCallback(
+    (handle: string) => {
+      terminalRefs.current.get(handle)?.resetPredictiveEcho?.()
+    },
+    [terminalRefs]
+  )
   const handlePaste = useMobileTerminalPaste({
-    sendTerminalUserInput: scope.sendTerminalUserInput,
+    sendTerminalUserInput: scope.terminalWebview.sendTerminalUserInput,
+    sendTerminalUserInputChunks: scope.terminalWebview.sendTerminalUserInputChunks,
     client,
     agent,
     activeHandle,
@@ -66,7 +85,8 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     flushPendingLiveInputBeforeExternalSend,
     getActiveWorktreeConnectionId,
     onError: triggerError,
-    onSuccess: triggerSelection,
+    onStart: triggerSelection,
+    onBeforeSend: resetPredictiveEchoForHandle,
     ptyModesRef,
     refreshCanPaste,
     showToast
@@ -81,32 +101,56 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     showToast
   })
 
+  const beforeTerminalAttachmentSend = useCallback(
+    async (terminal: string) => {
+      const ok = await flushPendingLiveInputBeforeAttachmentSend(terminal)
+      if (ok) {
+        terminalRefs.current.get(terminal)?.resetPredictiveEcho?.()
+      }
+      return ok
+    },
+    [flushPendingLiveInputBeforeAttachmentSend, terminalRefs]
+  )
+
+  const supportsPasteId = useOptionalRouteCapability(AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY)
+  const phoneAttachments = useOptionalRouteCapability(
+    AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY
+  )
   const structuredNativeChat = activeSessionTab?.type === 'agent-session'
   const nativeChatSessionId = resolveMobileNativeChatSessionId(activeSessionTab)
   // Terminal attachments paste immediately; native chat defers composer chips until submit.
-  const { attachImage, isAttaching, nativeChatImages, nativeChatFiles } =
-    useMobileSessionImageAttachments({
-      client,
-      agent,
-      activeHandle,
-      activeHandleRef,
-      canSend,
-      connState,
-      deviceTokenRef,
-      nativeChatScopeKey,
-      nativeChatInputLeaseReady,
-      nativeChatAgentConfirmed: isMobileNativeChatAgentConfirmed(activeSessionTab),
-      getActiveWorktreeConnectionId,
-      beforeTerminalSend: flushPendingLiveInputBeforeAttachmentSend,
-      nativeChatBaseSend: nativeChatController.handleNativeChatSendWithOutcome,
-      structuredNativeChat,
-      nativeChatSessionId,
-      readSeededLaunchDraft: nativeChatController.readSeededLaunchDraft,
-      showToast,
-      onNativeChatSendError: nativeChatSendError.show,
-      onSuccess: triggerSelection,
-      onError: triggerError
-    })
+  const {
+    attachImage,
+    cancelPendingInlineAttachment,
+    isAttaching,
+    isAttachmentBusy,
+    nativeChatImages,
+    nativeChatFiles
+  } = useMobileSessionImageAttachments({
+    client,
+    agent,
+    activeHandle,
+    activeHandleRef,
+    activeTabId: activeSessionTab?.id ?? null,
+    activeTabIdRef: activeSessionTabIdRef,
+    canSend,
+    connState,
+    deviceTokenRef,
+    nativeChatScopeKey,
+    nativeChatInputLeaseReady,
+    nativeChatAgentConfirmed: isMobileNativeChatAgentConfirmed(activeSessionTab),
+    getActiveWorktreeConnectionId,
+    beforeTerminalSend: beforeTerminalAttachmentSend,
+    nativeChatBaseSend: nativeChatController.handleNativeChatSendWithOutcome,
+    structuredNativeChat,
+    phoneAttachments: phoneAttachments && supportsPasteId,
+    nativeChatSessionId,
+    readSeededLaunchDraft: nativeChatController.readSeededLaunchDraft,
+    showToast,
+    onNativeChatSendError: nativeChatSendError.show,
+    onUploadStart: triggerSelection,
+    onError: triggerError
+  })
   const nativeChatStructuredComposer = useMobileNativeChatStructuredComposer({
     structured: structuredNativeChat,
     sessionCommands: nativeChatController.nativeChatSessionCommands,
@@ -162,11 +206,10 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     handlePaste,
     flushPendingLiveInputBeforeAttachmentSend,
     attachImage,
+    cancelPendingInlineAttachment,
     isAttaching,
+    isAttachmentBusy,
     nativeChatImages,
     nativeChatStructuredComposer
   }
 }
-
-export type MobileSessionAttachmentsModel = MobileSessionAccessorySelectionModel &
-  ReturnType<typeof useMobileSessionAttachments>

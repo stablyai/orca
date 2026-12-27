@@ -1,6 +1,11 @@
 import { Fragment, type ComponentType, type JSX } from 'react'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -11,7 +16,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { OptionChoiceSubmenu } from './OptionChoiceSubmenu'
 import SidebarRepositoryFilterSection from './SidebarRepositoryFilterSection'
-import { WorkspaceFilterOptionRow } from './workspace-filter-option-row'
+import {
+  HidePoppedOutWorkspacesFilterRow,
+  WorkspaceFilterOptionRow
+} from './workspace-filter-option-row'
 import {
   getSidebarHostVisibilityLabel,
   shouldShowHostScopeControls,
@@ -21,10 +29,10 @@ import { useSidebarHostScopeOptions } from './use-sidebar-host-scope-options'
 import { SidebarHostScopeMenuSection } from './SidebarHostScopeMenuSection'
 import { PROJECT_ORDER_OPTIONS, SORT_OPTIONS } from './sidebar-workspace-option-items'
 import {
-  WorktreeCardDisplayMenuItem,
   WorktreeCardLayoutMenuItem,
   WorktreeCardPropertiesMenuItem
 } from '../../workspace-card/surface/worktree-card-option-items'
+import { WorktreeCardDisplayMenuItem } from '../../workspace-card/surface/worktree-card-display-menu'
 import {
   getShownWorkspaceViewSections,
   type WorkspaceViewOptionKey,
@@ -32,9 +40,18 @@ import {
 } from '../../../../../../shared/workspace-view/workspace-view-options'
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
-import { HideBotCreatedFilterRow } from '@/components/bots/HideBotCreatedFilterRow'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
-import { trackWorktreeCardStyleChanged } from '../../workspace-card/template/worktree-card-style-telemetry'
+import { HideBotCreatedFilterRow } from '@/components/bots/sidebar/HideBotCreatedFilterRow'
+import {
+  WORKTREE_CARD_STYLES,
+  isWorktreeCardStyle,
+  isWorktreeCardStyleInSettings,
+  selectDrawsNewWorktreeCards,
+  selectSavedWorktreeCardStyle
+} from '@/store/appearance/worktree-card-style'
+import { saveWorktreeCardStyle } from '../../workspace-card/template/save-worktree-card-style'
+import { useWorktreeCardStyleLabels } from '../../workspace-card/template/use-worktree-card-style-labels'
+
+const clearProjectFilter = (): void => appStoreActions.setFilterRepoIds([])
 
 type OptionItemProps = {
   preserveWorkspaceBoardOpen: boolean
@@ -43,16 +60,11 @@ type OptionItemProps = {
 
 function CardStyleOption({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
   const t = useTranslate()
-  const experimental = useAppStore((s) => s.settings?.experimentalNewWorktreeCardStyle === true)
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const classicLabel = t(
-    'auto.components.settings.ExperimentalPane.worktreeCardStyle.classic',
-    'Classic'
+  const savedStyle = useAppStoreKey('settings', (settings) =>
+    selectSavedWorktreeCardStyle(settings)
   )
-  const experimentalLabel = t(
-    'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimental',
-    'Experimental'
-  )
+  const { updateSettings } = appStoreActions
+  const labels = useWorktreeCardStyleLabels()
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
@@ -60,9 +72,7 @@ function CardStyleOption({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.E
           <span>
             {t('auto.components.settings.ExperimentalPane.worktreeCardStyle.title', 'Card style')}
           </span>
-          <span className="text-2xs font-medium text-muted-foreground">
-            {experimental ? experimentalLabel : classicLabel}
-          </span>
+          <span className="text-2xs font-medium text-muted-foreground">{labels[savedStyle]}</span>
         </span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
@@ -70,23 +80,18 @@ function CardStyleOption({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.E
         data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       >
         <DropdownMenuRadioGroup
-          value={experimental ? 'experimental' : 'classic'}
+          value={savedStyle}
           onValueChange={(value) => {
-            const next = value === 'experimental'
-            void updateSettings({ experimentalNewWorktreeCardStyle: next }).then(() => {
-              const state = useAppStore.getState()
-              if ((state.settings?.experimentalNewWorktreeCardStyle === true) !== next) {
-                return
-              }
-              state.setWorktreeCardsIntroChoice(null)
-              if (next !== experimental) {
-                trackWorktreeCardStyleChanged(next, 'options_menu')
-              }
-            })
+            if (isWorktreeCardStyle(value)) {
+              saveWorktreeCardStyle(value, 'options_menu', updateSettings)
+            }
           }}
         >
-          <DropdownMenuRadioItem value="classic">{classicLabel}</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="experimental">{experimentalLabel}</DropdownMenuRadioItem>
+          {WORKTREE_CARD_STYLES.map((style) => (
+            <DropdownMenuRadioItem key={style} value={style}>
+              {labels[style]}
+            </DropdownMenuRadioItem>
+          ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuSubContent>
     </DropdownMenuSub>
@@ -98,9 +103,8 @@ function HostsOptionItem({
   hostOptions
 }: OptionItemProps): JSX.Element {
   const t = useTranslate()
-  const setWorkspaceHostScope = useAppStore((s) => s.setWorkspaceHostScope)
-  const visibleWorkspaceHostIds = useAppStore((s) => s.visibleWorkspaceHostIds)
-  const setVisibleWorkspaceHostIds = useAppStore((s) => s.setVisibleWorkspaceHostIds)
+  const visibleWorkspaceHostIds = useAppStoreKey('visibleWorkspaceHostIds')
+  const { setWorkspaceHostScope, setVisibleWorkspaceHostIds } = appStoreActions
   return (
     <SidebarHostScopeMenuSection
       hostVisibilityLabel={getSidebarHostVisibilityLabel(visibleWorkspaceHostIds, hostOptions, t)}
@@ -114,8 +118,8 @@ function HostsOptionItem({
 }
 
 function GroupByOptionItem(): JSX.Element {
-  const groupBy = useAppStore((s) => s.groupBy)
-  const setGroupBy = useAppStore((s) => s.setGroupBy)
+  const groupBy = useAppStoreKey('groupBy')
+  const { setGroupBy } = appStoreActions
   return (
     <div className="px-2 pt-0.5 pb-1">
       <SidebarGroupByToggle groupBy={groupBy} setGroupBy={setGroupBy} />
@@ -125,8 +129,8 @@ function GroupByOptionItem(): JSX.Element {
 
 function SortByOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
   const t = useTranslate()
-  const sortBy = useAppStore((s) => s.sortBy)
-  const setSortBy = useAppStore((s) => s.setSortBy)
+  const sortBy = useAppStoreKey('sortBy')
+  const { setSortBy } = appStoreActions
   return (
     <OptionChoiceSubmenu
       label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.7bada3b1ab', 'Sort by')}
@@ -140,8 +144,8 @@ function SortByOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.
 
 function ProjectOrderOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
   const t = useTranslate()
-  const projectOrderBy = useAppStore((s) => s.projectOrderBy)
-  const setProjectOrderBy = useAppStore((s) => s.setProjectOrderBy)
+  const projectOrderBy = useAppStoreKey('projectOrderBy')
+  const { setProjectOrderBy } = appStoreActions
   return (
     <OptionChoiceSubmenu
       label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.09faabd875', 'Project order')}
@@ -182,7 +186,8 @@ const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps
   )
 }
 
-function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Element | null {
+/** A section's heading in the projects' options menu; the Bots options menu uses it too. */
+export function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Element | null {
   const t = useTranslate()
   switch (section) {
     case 'show':
@@ -211,30 +216,60 @@ function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Ele
 }
 
 export function WorkspaceOptionsMenuItems({
-  preserveWorkspaceBoardOpen = false
+  preserveWorkspaceBoardOpen = false,
+  showClearProjectFilter
 }: {
   preserveWorkspaceBoardOpen?: boolean
+  showClearProjectFilter: boolean
 }): JSX.Element {
-  const repoCount = useAppStore((s) => s.repos.length)
-  const groupBy = useAppStore((s) => s.groupBy)
-  const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
-  const hideWorkspacesFromOtherDevices = useAppStore((s) => s.hideWorkspacesFromOtherDevices)
+  const t = useTranslate()
+  const repoCount = useUserManagedRepos().length
+  const groupBy = useAppStoreKey('groupBy')
+  const showSleepingWorkspaces = useAppStoreKey('showSleepingWorkspaces')
+  const hideWorkspacesFromOtherDevices = useAppStoreKey('hideWorkspacesFromOtherDevices')
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
-  const runtimeEnvironmentCount = useAppStore((s) => s.runtimeEnvironments.length)
-  const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
+  const showCardStyle = useAppStoreKey('settings', (settings) =>
+    isWorktreeCardStyleInSettings(settings)
+  )
+  const runtimeEnvironmentCount = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) => runtimeEnvironments.length
+  )
+  const runtimeEnvironmentCatalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
   const { hostOptions } = useSidebarHostScopeOptions()
+  const projectScoped = isSecondaryAppWindow()
   const sections = getShownWorkspaceViewSections({
     groupBy,
     hideSleepingWorkspaces: !showSleepingWorkspaces,
     hideWorkspacesFromOtherDevices,
     newCardStyle,
-    hasRemoteHosts: shouldShowHostScopeControls(hostOptions),
-    projectCount: repoCount,
+    hasRemoteHosts: projectScoped ? false : shouldShowHostScopeControls(hostOptions),
+    projectCount: projectScoped ? 0 : repoCount,
     mayHaveServerHosts: !runtimeEnvironmentCatalogHydrated || runtimeEnvironmentCount > 0
   })
+    .map((entry) =>
+      projectScoped
+        ? {
+            ...entry,
+            options: entry.options.filter((option) => option.key !== 'projectOrderBy')
+          }
+        : entry
+    )
+    .filter((entry) => entry.options.length > 0)
 
   return (
     <>
+      {showClearProjectFilter && (
+        <>
+          <DropdownMenuItem onSelect={clearProjectFilter}>
+            {t(
+              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.clearProjectFilter',
+              'Clear project filter'
+            )}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+      )}
       {sections.map(({ section, options }, index) => (
         <Fragment key={section}>
           {index > 0 && <DropdownMenuSeparator />}
@@ -243,7 +278,7 @@ export function WorkspaceOptionsMenuItems({
             const OptionItem = OPTION_ITEMS[option.key]
             return (
               <Fragment key={option.key}>
-                {(option.key === 'cardLayout' || option.key === 'cardDisplay') && (
+                {showCardStyle && (option.key === 'cardLayout' || option.key === 'cardDisplay') && (
                   <CardStyleOption
                     preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
                     hostOptions={hostOptions}
@@ -256,8 +291,13 @@ export function WorkspaceOptionsMenuItems({
               </Fragment>
             )
           })}
-          {/* Desktop-only: bots live on this computer, so it stays out of the shared option list. */}
-          {section === 'filters' && <HideBotCreatedFilterRow />}
+          {/* Desktop-only filters stay out of the shared mobile/desktop option list. */}
+          {section === 'filters' && (
+            <>
+              <HidePoppedOutWorkspacesFilterRow />
+              <HideBotCreatedFilterRow />
+            </>
+          )}
         </Fragment>
       ))}
     </>

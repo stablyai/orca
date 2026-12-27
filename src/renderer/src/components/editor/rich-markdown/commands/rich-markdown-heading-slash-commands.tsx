@@ -11,6 +11,7 @@ export const headingSlashCommands: SlashCommand[] = [
         'Heading 1'
       )
     },
+    englishLabel: 'Heading 1',
     aliases: ['h1', 'title'],
     icon: icon(Heading1),
     group: 'Headings',
@@ -33,6 +34,7 @@ export const headingSlashCommands: SlashCommand[] = [
         'Heading 2'
       )
     },
+    englishLabel: 'Heading 2',
     aliases: ['h2'],
     icon: icon(Heading2),
     group: 'Headings',
@@ -54,6 +56,7 @@ export const headingSlashCommands: SlashCommand[] = [
         'Heading 3'
       )
     },
+    englishLabel: 'Heading 3',
     aliases: ['h3'],
     icon: icon(Heading3),
     group: 'Headings',
@@ -75,6 +78,7 @@ export const headingSlashCommands: SlashCommand[] = [
         'Heading 4'
       )
     },
+    englishLabel: 'Heading 4',
     aliases: ['h4'],
     icon: icon(Heading4),
     group: 'Headings',
@@ -96,6 +100,7 @@ export const headingSlashCommands: SlashCommand[] = [
         'Heading 5'
       )
     },
+    englishLabel: 'Heading 5',
     aliases: ['h5'],
     icon: icon(Heading5),
     group: 'Headings',
@@ -118,6 +123,7 @@ export const headingSlashCommands: SlashCommand[] = [
         'Toggle H1'
       )
     },
+    englishLabel: 'Toggle H1',
     aliases: ['toggle-h1', 'toggle heading', 'details heading', 'collapse heading'],
     icon: icon(ChevronRight),
     group: 'Toggle headings',
@@ -139,6 +145,7 @@ export const headingSlashCommands: SlashCommand[] = [
         'Toggle H2'
       )
     },
+    englishLabel: 'Toggle H2',
     aliases: ['toggle-h2'],
     icon: icon(ChevronRight),
     group: 'Toggle headings',
@@ -160,6 +167,7 @@ export const headingSlashCommands: SlashCommand[] = [
         'Toggle H3'
       )
     },
+    englishLabel: 'Toggle H3',
     aliases: ['toggle-h3'],
     icon: icon(ChevronRight),
     group: 'Toggle headings',
@@ -181,6 +189,7 @@ export const headingSlashCommands: SlashCommand[] = [
         'Toggle H4'
       )
     },
+    englishLabel: 'Toggle H4',
     aliases: ['toggle-h4'],
     icon: icon(ChevronRight),
     group: 'Toggle headings',
@@ -202,6 +211,7 @@ export const headingSlashCommands: SlashCommand[] = [
         'Toggle H5'
       )
     },
+    englishLabel: 'Toggle H5',
     aliases: ['toggle-h5'],
     icon: icon(ChevronRight),
     group: 'Toggle headings',

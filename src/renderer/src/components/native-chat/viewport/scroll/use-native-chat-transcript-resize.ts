@@ -16,7 +16,7 @@ export function useNativeChatTranscriptResize({
   observeResize: (geometry: ScrollGeometry) => void
   followingRef: RefObject<boolean>
   scrollToEndWhenMeasurable: () => void
-  syncScrollState: () => ScrollGeometry | null
+  syncScrollState: (knownGeometry?: ScrollGeometry) => ScrollGeometry | null
 }) {
   useEffect(() => {
     const element = scrollRef.current

@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
+import { StructuredAgentSessionInputNotAdmitted } from '../../delivery/structured-agent-session-input-admission'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_NOW,
@@ -60,36 +61,60 @@ it('hands a send queued on an ended kept agent to a fresh agent once, after its 
     endedBeforeAcquire: true
   })
   await eventually(async () => expect((await rig.submission(id))?.handedOverAt).toBeDefined())
-  expect(dispatchedTo).toEqual(['generation-1'])
+  await eventually(() => expect(dispatchedTo).toEqual(['generation-1']))
   expect(rig.starts).toHaveBeenCalledTimes(2)
   expect((await rig.submission(id))?.rejection).toBeUndefined()
 })
 
-it('records no failed start when the ended kept agent closes while it opens', async () => {
-  rig = await createQueuedMessageTestRig({
-    endedBeforeAcquire: 'during-startup',
-    restartable: true
+it('keeps an outgrown kept agent that starts work of its own as a send is about to replace it', async () => {
+  rig = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+  await rig.settleAccepted(await rig.workingSend(), 'one')
+  await eventually(() =>
+    expect(rig.host.collaboratorsForTests().conversationDelivery.loop.isRunning(SESSION)).toBe(
+      false
+    )
+  )
+  const child = () => rig.host.collaboratorsForTests().sessions.get(SESSION)?.child
+  const kept = child()
+  let checks = 0
+  // Its replay is acked while the send waits; its own turn opens after the last look at its work.
+  rig.host.deps.adapter.keptLaunchOutgrown = async (_id, _outdated, owesWork) => {
+    checks += 1
+    if (await owesWork()) {
+      return false
+    }
+    if (checks <= 2) {
+      return 'pending'
+    }
+    if (checks === 4) {
+      rig
+        .providerEvents()
+        .appendItem(
+          { provider: 'claude', sessionId: 'kept', uuid: 'woke-itself' },
+          { kind: 'turn', turnId: 'woke-itself', state: 'running' },
+          { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        )
+    }
+    return true
+  }
+  const admittedTo: unknown[] = []
+  rig.dispatch.mockImplementation(async (input) => {
+    const admission = await input.admitFreshInput!(
+      () => ({ kind: 'sent', response: Promise.resolve() }),
+      input.signal,
+      'steer'
+    )
+    if (admission.kind === 'acquire') {
+      throw new StructuredAgentSessionInputNotAdmitted(undefined, admission.reason)
+    }
+    admittedTo.push(child())
+    return { state: 'admitted' as const }
   })
-  const session = () => rig.host.collaboratorsForTests().sessions.get(SESSION)
-  const { id, result } = rig.send('after the restart')
-  await result
-  await eventually(() => expect(session()?.child?.generation).toBe(KEPT_ENDED_GENERATION))
-  // Its connection closed while it opened; the process exit follows.
-  await rig.host.handleAdapterEvent({
-    type: 'ended',
-    sessionId: SESSION,
-    cause: 'unexpected-exit',
-    reason: 'kept agent had exited',
-    fence: session()!.child!.fence,
-    acquisitionGeneration: KEPT_ENDED_GENERATION,
-    observedAt: HOST_TEST_NOW,
-    startupUnanswered: true,
-    endedBeforeAcquire: true
-  })
-  await eventually(async () => expect((await rig.submission(id))?.handedOverAt).toBeDefined())
-  expect(rig.starts).toHaveBeenCalledTimes(2)
-  expect(rig.dispatch).toHaveBeenCalledTimes(1)
-  const page = await rig.host.history({ sessionId: SESSION, direction: 'tail' })
-  const rows = page.ok ? page.page.items.map((item) => item.body.kind) : []
-  expect(rows).not.toContain('status')
+  await rig.send('and then?').result
+  await eventually(() => expect(admittedTo).toHaveLength(1))
+  expect(admittedTo[0]).toBe(kept)
+  expect(child()?.close).toBeUndefined()
+  expect(rig.closeSession).not.toHaveBeenCalled()
+  expect(rig.starts).toHaveBeenCalledTimes(1)
+  expect(checks).toBeGreaterThanOrEqual(4)
 })

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Pencil, StickyNote } from 'lucide-react'
+import { Info, Pencil, StickyNote } from 'lucide-react'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { SelectedTextCopyMenu } from '@/components/clipboard/SelectedTextCopyMenu'
@@ -24,6 +24,8 @@ import { WorktreeCardOriginDetailSections } from './WorktreeCardBotDetailSection
 import { WorktreeCardHoverIdentityHeader } from './WorktreeCardHoverIdentityHeader'
 import type { WorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import { CommentMarkdownAsync } from '../../../comment-markdown/comment-markdown-lazy'
+import { WslMoveStayedWorkspaceText } from '../../../wsl-move/WslMoveStayedWorkspaceNotice'
+import { useStayedWorkspace } from '../../../wsl-move/wsl-move-stayed-workspace-store'
 
 const LazyWorktreeCardAutoNameFailureSection = lazyWithRetry(
   () =>
@@ -43,6 +45,7 @@ export type WorktreeCardHoverContentProps = Omit<
   detailsHoverControl: WorktreeCardDetailsHoverControl
   showIdentityHeader: boolean
   showAttachmentCollection: boolean
+  linkedItemsFilter?: 'reviews' | 'tasks'
   onWorkspaceTitleEditingChange: (editing: boolean) => void
 }
 
@@ -60,6 +63,8 @@ export function WorktreeCardHoverContent({
   bot,
   branchName,
   workspaceTitle,
+  identityNotes,
+  renameFrom,
   identityOrder = 'workspace-first',
   workspaceTitleRenameDisabled = false,
   autoNameFailure,
@@ -77,9 +82,11 @@ export function WorktreeCardHoverContent({
   onOpenAutomationRun,
   detailsHoverControl,
   showIdentityHeader,
-  showAttachmentCollection
+  showAttachmentCollection,
+  linkedItemsFilter
 }: WorktreeCardHoverContentProps): React.JSX.Element {
   const t = useTranslate()
+  const stayed = useStayedWorkspace(workspace?.id, { withClosed: true })
   const { reviewMenuOpen, handleIssueMenuOpenChange, handleReviewMenuOpenChange, closeHover } =
     detailsHoverControl
   const { linkActionPopoverProps, onOpenLink, onAuxClickCapture } =
@@ -114,12 +121,15 @@ export function WorktreeCardHoverContent({
         onClick={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
         onAuxClickCapture={onAuxClickCapture}
+        onWheel={(event) => event.stopPropagation()}
       >
         <SelectedTextCopyMenu className="space-y-3">
           {showIdentityHeader && (
             <WorktreeCardHoverIdentityHeader
               branchName={branchName}
               workspaceTitle={workspaceTitle}
+              identityNotes={identityNotes}
+              renameFrom={renameFrom}
               identityOrder={identityOrder}
               workspaceTitleRenameDisabled={workspaceTitleRenameDisabled}
               onRenameWorkspaceTitle={onRenameWorkspaceTitle}
@@ -131,6 +141,15 @@ export function WorktreeCardHoverContent({
             <React.Suspense fallback={null}>
               <LazyWorktreeCardAutoNameFailureSection failure={autoNameFailure} />
             </React.Suspense>
+          ) : null}
+
+          {stayed ? (
+            <div className="flex gap-2 text-xs leading-4">
+              <Info className="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <WslMoveStayedWorkspaceText workspace={stayed} />
+              </div>
+            </div>
           ) : null}
 
           {!showAttachmentCollection ? (
@@ -165,16 +184,22 @@ export function WorktreeCardHoverContent({
             linearIssue={linearIssue}
             jiraIssue={jiraIssue}
             showItems={showAttachmentCollection}
+            filter={linkedItemsFilter}
             onManage={onManageLinks ? dismissAndRun(onManageLinks) : undefined}
             onOpen={onOpenLink}
             taskMenu={{ actions: taskActions, onOpenChange: handleIssueMenuOpenChange }}
-            renderReviewActions={(item, live) => (
+            renderReviewActions={({ item, storedItem, live }) => (
               <WorktreeCardLinkedReviewActions
                 item={item}
                 review={live}
                 onOpenChange={handleReviewMenuOpenChange}
                 onOpenInOrca={onOpenReviewInOrca}
-                onUnlink={onUnlinkReview}
+                // An unstored live row can only be hidden by GitHub's suppression; others have no link to drop.
+                onUnlink={
+                  onUnlinkReview && (storedItem || live?.provider === 'github')
+                    ? () => onUnlinkReview(storedItem)
+                    : undefined
+                }
                 closeHover={closeHover}
               />
             )}

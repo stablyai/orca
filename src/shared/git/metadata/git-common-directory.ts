@@ -3,8 +3,13 @@ import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import { resolveGitMetadataPath, type GitMetadataPathOptions } from './git-metadata-path'
 import { parseGitdirMarkerPayload } from './gitdir-marker-payload'
+import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 
-export type GitAdminReadOptions = GitMetadataPathOptions & { signal?: AbortSignal }
+export type GitAdminReadOptions = GitMetadataPathOptions & {
+  signal?: AbortSignal
+  /** Runs before each filesystem touch and may throw to end the read (a WSL share whose distro stopped). */
+  beforeTouch?: () => void
+}
 
 type GitLayoutStat = { isDirectory(): boolean; isFile(): boolean }
 export type GitCommonDirectoryReader = {
@@ -16,14 +21,6 @@ export type GitCommonDirectoryReader = {
   isMissing(error: unknown): boolean
 }
 
-export function isMissingGitAdminEntry(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  )
-}
-
 export async function readGitAdminFile(
   filePath: string,
   signal?: AbortSignal
@@ -32,7 +29,7 @@ export async function readGitAdminFile(
   try {
     return await readFile(filePath, { encoding: 'utf8', signal })
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    if (isDefinitiveAbsence(error)) {
       return null
     }
     throw error
@@ -44,12 +41,18 @@ export async function resolveGitCommonDirectory(
   repoPath: string,
   options: GitAdminReadOptions = {},
   reader: GitCommonDirectoryReader = {
-    statPath: (file) => waitForPromiseWithSignal(stat(file), options.signal),
-    readPath: (file) => readGitAdminFile(file, options.signal),
+    statPath: async (file) => {
+      options.beforeTouch?.()
+      return waitForPromiseWithSignal(stat(file), options.signal)
+    },
+    readPath: async (file) => {
+      options.beforeTouch?.()
+      return readGitAdminFile(file, options.signal)
+    },
     join: path.join,
     resolvePath: (base, pointer) => resolveGitMetadataPath(base, pointer, options),
     parseMarker: parseGitdirMarkerPayload,
-    isMissing: isMissingGitAdminEntry
+    isMissing: isDefinitiveAbsence
   }
 ): Promise<string | null> {
   const dotGit = reader.join(repoPath, '.git')

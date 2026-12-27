@@ -75,10 +75,13 @@ function browseWithPosixShell(
   conn: SshBrowseConnection,
   dirPath: string
 ): Promise<RemoteBrowseResult> {
+  const dir = shellEscape(dirPath)
+  // dash words every failed cd the same, so ls reports a missing folder apart from a locked one.
+  const reportMissing = `{ [ -e ${dir} ] || command ls -d ${dir} >/dev/null; }`
   // Bypass ls aliases and propagate listing failure; test -d follows valid directory symlinks unlike ls -p.
   return runBrowseCommand(
     conn,
-    `cd ${shellEscape(dirPath)} && pwd && ${POSIX_LIST_WITH_DIR_MARKERS}`,
+    `${reportMissing} && cd ${dir} && pwd && ${POSIX_LIST_WITH_DIR_MARKERS}`,
     'posix'
   )
 }
@@ -90,7 +93,6 @@ function browseWithWindowsPowerShell(
   if (/^[\\/]+$/.test(dirPath.trim())) {
     const script = [
       "$ErrorActionPreference = 'Stop'",
-      '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
       "Write-Output '/'",
       "Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Name -match '^[A-Za-z]$' } | Sort-Object Name | ForEach-Object { Write-Output (($_.Name.ToUpperInvariant() + ':\\') + '/') }"
     ].join('; ')
@@ -99,8 +101,6 @@ function browseWithWindowsPowerShell(
 
   const script = [
     "$ErrorActionPreference = 'Stop'",
-    // Pin redirected UTF-8; PowerShell 5.1 defaults to OEM encoding.
-    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
     `$dir = ${powerShellPathExpression(dirPath)}`,
     'Set-Location -LiteralPath $dir',
     '$resolved = (Get-Location).ProviderPath',

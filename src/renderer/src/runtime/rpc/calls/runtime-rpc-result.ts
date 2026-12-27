@@ -3,6 +3,8 @@ import type {
   RuntimeRpcResponse
 } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { isRelayedPairingRefusal } from '../../../../../shared/remote-runtime/relay/relayed-pairing-refusal'
+import { FILE_WRITE_REFUSED_CODE } from '../../../../../shared/file-write/file-write-disk-precondition'
 
 // Why: the CLI reads the same flattened tokens, so the matcher lives in shared and both clients use one copy.
 
@@ -29,11 +31,21 @@ export class RuntimeRpcCallError extends Error {
   }
 }
 
+/** The computer relaying this WSL host refuses this client: only pairing again helps, never a retry. */
+export function isPairingRefusedError(error: unknown): error is RuntimeRpcCallError {
+  return error instanceof RuntimeRpcCallError && isRelayedPairingRefusal(error.response.error)
+}
+
 export function unwrapRuntimeRpcResult<TResult>(response: RuntimeRpcResponse<TResult>): TResult {
   if (response.ok === false) {
     throw new RuntimeRpcCallError(response)
   }
   return response.result
+}
+
+/** Older hosts send these refusals as runtime_error, which stays an unknown outcome. */
+export function isRuntimeFileWriteRefusal(error: unknown): error is RuntimeRpcCallError {
+  return error instanceof RuntimeRpcCallError && error.code === FILE_WRITE_REFUSED_CODE
 }
 
 // Mobile tokens refuse nonallowlisted methods as forbidden; surface one scope banner instead of empty/retrying UI.

@@ -1,18 +1,43 @@
+import { ipcMain } from 'electron'
+import { setGitHubWorkItemMutationPort } from '../../github/work-items/github-work-item-mutation-port'
+import {
+  GITHUB_PR_READ_CHANNELS,
+  GITHUB_WORK_ITEM_CHANNELS
+} from '../../../shared/github/github-ipc-channels'
+import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { StatsCollector } from '../../stats/collector'
-import { registerGitHubPRReadHandlers } from './github-pr-read-handlers'
+import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { registerGitHubPRRefreshHandlers } from './github-pr-refresh-handlers'
-import { registerGitHubWorkItemHandlers } from './github-work-item-handlers'
+import { broadcastGitHubWorkItemMutation } from './github-work-item-mutation-events'
 import { registerLazyGitHubSecondaryHandlers } from './lazy-github-secondary-handlers'
+
+function clearChannels(channels: readonly string[]): void {
+  for (const channel of channels) {
+    ipcMain.removeHandler(channel)
+  }
+}
 
 export function registerGitHubHandlers(
   store: Store,
   stats: StatsCollector,
   runtime: Pick<OrcaRuntimeService, 'notifyPullRequestChangedForRemoteClients'>
 ): void {
-  registerGitHubPRRefreshHandlers(store, stats, runtime)
-  registerGitHubWorkItemHandlers(store)
-  registerGitHubPRReadHandlers(store)
+  setGitHubWorkItemMutationPort(broadcastGitHubWorkItemMutation)
+  registerGitHubPRRefreshHandlers(store, stats, runtime, ipcMain, electronPRRefreshRenderer)
+
+  clearChannels(GITHUB_WORK_ITEM_CHANNELS)
+  registerLazyIpcHandleGroup(GITHUB_WORK_ITEM_CHANNELS, async (ipc) => {
+    const { registerGitHubWorkItemHandlers } = await import('./github-work-item-handlers')
+    registerGitHubWorkItemHandlers(store, ipc)
+  })
+
+  clearChannels(GITHUB_PR_READ_CHANNELS)
+  registerLazyIpcHandleGroup(GITHUB_PR_READ_CHANNELS, async (ipc) => {
+    const { registerGitHubPRReadHandlers } = await import('./github-pr-read-handlers')
+    registerGitHubPRReadHandlers(store, ipc)
+  })
+
   registerLazyGitHubSecondaryHandlers(store)
 }

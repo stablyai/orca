@@ -54,15 +54,17 @@ export class VadPauseSegmenter {
   }
 
   /** Return the phrases that ended (or reached the decode bound) within these samples. */
-  async push(samples: Float32Array): Promise<Float32Array[]> {
+  async push(samples: Float32Array, signal?: AbortSignal): Promise<Float32Array[]> {
     if (this.vadFailed) {
       return this.phrase.push(samples)
     }
     this.unscored = concat(this.unscored, samples)
     try {
-      // The binding borrows the PCM until the call settles, so it gets its own copy.
-      return this.route((await this.vad.streamFeed(new Float32Array(samples))).probs)
+      return this.route((await this.vad.streamFeed(samples, signal ? { signal } : undefined)).probs)
     } catch (error) {
+      if (signal?.aborted) {
+        return []
+      }
       return this.stopSegmenting(error)
     }
   }
