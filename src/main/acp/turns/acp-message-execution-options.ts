@@ -204,7 +204,7 @@ export async function prepareAcpMessageOptions(
         const rejection = acpAuthenticationRequired(session.spec.dialect, error)
           ? acpSignInRequiredFailure(session.spec.dialect, error)
           : key === 'model' && session.spec.dialect.unknownModelOption?.(error)
-            ? agentSessionFailureFact('modelUnavailable', { modelConfirmedGone: true })
+            ? agentSessionFailureFact('modelUnavailable')
             : undefined
         throw withProviderDiagnostic(
           new AgentSessionOptionRejectedError(error, 'optionRejected', rejection),
