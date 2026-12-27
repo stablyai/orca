@@ -30,4 +30,26 @@ describe('connectorDeliveryUnits', () => {
       )
     ).toEqual([['a'], 'r', ['b']])
   })
+
+  // Joined, the turn would carry only the first's stamp, so the bot's words would read as U's own.
+  it("never batches a person's own send with one their bot wrote for them", () => {
+    const asker = (via?: object) => ({
+      userId: 'U1',
+      name: 'U',
+      role: 'member',
+      place: { kind: 'public_channel', id: 'C1' },
+      text: 'look again',
+      context: [],
+      ...(via ? { via } : {})
+    })
+    const units = connectorDeliveryUnits(
+      [
+        send('a', 1, { asker: asker() }),
+        send('b', 2, { asker: asker({ userId: 'UB', name: 'Their bot' }) }),
+        send('c', 3, { asker: asker({ userId: 'UB', name: 'Their bot' }) })
+      ],
+      () => false
+    )
+    expect(units.map((unit) => ('batch' in unit ? unit.batch.length : 0))).toEqual([1, 2])
+  })
 })

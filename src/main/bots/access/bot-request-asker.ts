@@ -50,6 +50,10 @@ export type BotActingTurn = {
   /** Who asked this turn: its stamped people, or the owner for a message typed in Orca. Labels and
    *  answer routes read this; every check reads askers. */
   askedBy: BotRequestAsker[]
+  /** Who sent each message this turn took, by Orca's stamps alone; unknown wherever it can't name
+   *  one, never the owner by default. Empty or absent when no one's message opened it, such as a
+   *  turn only automations' prompts opened. */
+  sentBy?: BotRequestAsker[]
   /** The text of the person's message, for the record. */
   request: string | null
   /** A bot request the turn was woken by: a request it sends continues that request's chain. */
