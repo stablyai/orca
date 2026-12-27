@@ -1,10 +1,8 @@
 import { Writable } from 'node:stream'
 import { RELAY_WRITE_CHUNK_CHARS } from '../daemon/protocol/daemon-provider-relay-protocol'
+import { readProviderRelayErrorCode } from '../daemon/protocol/provider-relay-error'
 
 export type RelayState = 'attaching' | 'attached' | 'reattaching' | 'detached' | 'exited'
-
-/** The daemon's refusal of input past its queue cap. */
-const RELAY_INPUT_FULL = 'Relay input is full'
 
 const FIRST_RETRY_MS = 50
 const MAX_RETRY_MS = 2_000
@@ -43,7 +41,7 @@ async function sendRelayedInput(target: RelayedInputTarget, data: string): Promi
       await target.write(data)
       return
     } catch (error) {
-      if (error instanceof Error && error.message.includes(RELAY_INPUT_FULL)) {
+      if (readProviderRelayErrorCode(error) === 'relay_input_full') {
         await backoff.wait()
         continue
       }

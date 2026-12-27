@@ -1,6 +1,6 @@
 import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import { ClaudeChildWorkDecoder } from '../../claude/child-work/claude-child-work-decoder'
 import { drainClaudeChildWork } from '../../claude/child-work/claude-child-work-evidence'
 import { restateKeptClaudeBackgroundTasks } from '../../claude/relay/claude-kept-background-tasks'

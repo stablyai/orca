@@ -54,7 +54,7 @@ export function recentTs(offsetMs = 0): number {
 }
 
 export async function postHookEvent(
-  server: AgentHookServer,
+  server: Pick<AgentHookServer, 'buildPtyEnv'>,
   body: Body,
   path: string = '/hook/claude',
   headers: Record<string, string> = {}

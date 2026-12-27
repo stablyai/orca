@@ -1,4 +1,4 @@
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { BotController } from '../core/bot-controller'
 import type { BotLookAroundStore } from '../look-around/bot-look-around-store'
 import { botOfSession } from '../chats/bot-session-tabs'

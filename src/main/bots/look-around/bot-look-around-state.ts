@@ -76,9 +76,11 @@ function matchesSuggestion(
 
 export const EMPTY_BOT_LOOK: BotLookState = { runs: [], suggestions: [], dismissals: [] }
 
-type SuggestInput = { title: string; why: string; ask: string; link?: string }
+export type SuggestInput = { title: string; why: string; ask: string; link?: string }
 
-type SuggestOutcome = { ok: true; suggestion: StoredSuggestion } | { ok: false; refusal: string }
+export type SuggestOutcome =
+  | { ok: true; suggestion: StoredSuggestion }
+  | { ok: false; refusal: string }
 
 export const SUGGEST_REFUSALS = {
   notALook: 'Only a look-around run can suggest next steps.',

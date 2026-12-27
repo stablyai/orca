@@ -5,6 +5,7 @@
  */
 import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
 import { wslMoveErrorCode } from '../../../../shared/wsl-move/wsl-move-error-code'
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type {
   WslMovePreview,
   WslMoveRefusal,
@@ -45,6 +46,12 @@ import { endsWithNothingToMove, settleUnfinishedWslMove } from './wsl-move-orche
 import type { WslMoveNewHostOffer } from './wsl-move-orchestrator-queued-wakes'
 import { releaseOldMovesForNewHost, settledOnNewHost } from './wsl-move-orchestrator-new-host'
 import { hostNotReady, userPresent } from './wsl-move-orchestrator-away'
+import {
+  endsHostSetupWait,
+  hostSetupWait,
+  isHostSetupError,
+  withHostSetupWaitEnded
+} from './wsl-move-orchestrator-host-setup-wait'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
 
 export type WslMoveOrchestratorStepContext = {
@@ -95,12 +102,14 @@ async function settle<T extends WslMovePreview | WslMoveResult>(
  * Why Orca's own step stopped short, to check again soon: the user was at the computer (`away`
  * names how present), its re-check could not tell whether the distro runs (`unverified`), or the
  * distro is stopped (`notRunning`): nothing reports a start from outside Orca.
+ * `hostFailed`: the host could not be set up or connected; reported, not re-checked.
  * `held`: a timer step that learned nothing (no host up), which leaves any re-check as it was.
  */
 export type WslMoveOrchestratorStepEnd =
   | { away: Exclude<WslMovePresence, 'away'> }
   | { unverified: true }
   | { notRunning: true }
+  | { hostFailed: WslHostFailureReason }
   | { held: true }
   | undefined
 
@@ -209,6 +218,10 @@ export async function runWslMoveOrchestratorStep(
   if (lapsed !== record) {
     record = commit(lapsed)
   }
+  const hostWaitEnded = endsHostSetupWait(trigger) ? withHostSetupWaitEnded(record, now()) : record
+  if (hostWaitEnded !== record) {
+    record = commit(hostWaitEnded)
+  }
   /**
    * Asked right before an automatic step connects, which may install Orca's server: a timer only
    * here, so waiting never polls the registry. The user's own step is asked by the driver.
@@ -285,6 +298,12 @@ export async function runWslMoveOrchestratorStep(
       .prepareHost(distro, () => !changedUnder(seen), own || trigger !== 'project-opened')
       .catch((): WslMoveHostReadiness => 'unverifiable')
     if (readiness !== 'ready' || changedUnder(record)) {
+      if (isHostSetupError(readiness) && !changedUnder(record)) {
+        // Nothing else would wake a move whose host could not be set up.
+        const { refused, waits } = hostSetupWait(readiness, (refusal) => apply(record, refusal))
+        commit(waits, refused)
+        return { hostFailed: readiness.failed }
+      }
       // Back at the computer during the read, or no answer yet: either way, the re-check stays.
       const back = own ? userPresent(ports) : undefined
       return back ?? hostNotReady(readiness, own, awayRecheck)
