@@ -6,6 +6,7 @@ import {
 } from './native-chat-composer-draft-store'
 import { reownNativeChatComposerDraft } from './native-chat-composer-draft-reown'
 import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
+import { insertNativeChatComposerDraftText } from './native-chat-composer-draft-insertion'
 import { deleteNativeChatComposerDraftsOwnedBy } from './native-chat-composer-draft-removal'
 import {
   createMemoryNativeChatComposerDraftStorage,
@@ -110,6 +111,32 @@ describe('re-owning a moved chat draft', () => {
     }
     expect(records.get(scope)?.owner).toEqual(NEW)
     expect(storage.drafts.get(scope)?.owner).toEqual(NEW)
+  })
+
+  it('keeps the new owner when an insert made under the old one replays into the load', async () => {
+    const storage = createMemoryNativeChatComposerDraftStorage()
+    storage.drafts.set(scope, { text: 'saved', images: [], savedAt: 1, owner: OLD })
+    let land = (): void => {}
+    const landed = new Promise<void>((resolve) => {
+      land = resolve
+    })
+    storage.loadAll = () => {
+      const read = new Map(storage.drafts)
+      return landed.then(() => read)
+    }
+    setNativeChatComposerDraftStorageForTests(storage)
+    const loading = hydrateNativeChatComposerDrafts()
+
+    // A file reference settling in the old project names its owner.
+    insertNativeChatComposerDraftText(scope, 'ref', { owner: OLD, draftOnly: true })
+    reownNativeChatComposerDraft(scope, NEW)
+    land()
+    await loading
+    await Promise.resolve()
+
+    expect(records.get(scope)?.owner).toEqual(NEW)
+    deleteNativeChatComposerDraftsOwnedBy(OLD)
+    expect(readNativeChatComposerDraft(scope).text).toContain('saved')
   })
 
   it('does not mark text whose save failed as saved when the chat moves before the load', async () => {

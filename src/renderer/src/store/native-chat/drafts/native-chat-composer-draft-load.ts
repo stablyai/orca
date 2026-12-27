@@ -186,7 +186,13 @@ function applyLoaded(
       dirtyScopes.add(scopeKey)
       continue
     }
-    const { draft, changed, position } = withAppends(scopeKey, stored, readAtSequence)
+    const appended = withAppends(scopeKey, stored, readAtSequence)
+    // A pre-load append replays the owner it captured, which can be the old workspace's.
+    const draft =
+      owner !== undefined && !sameDraftOwner(appended.draft.owner, owner)
+        ? { ...appended.draft, owner }
+        : appended.draft
+    const { changed, position } = appended
     if (changed) {
       rememberPaneEdit(scopeKey, draft, stored)
     }
