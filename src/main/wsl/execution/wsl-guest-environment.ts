@@ -4,8 +4,6 @@ import {
   buildWslCapturedLoginShellCommand,
   buildWslExecArgs
 } from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { resolveWslExecutablePath } from './wsl-executable-path'
-import { resolveWslInteropSpawnCwd } from './wsl-interop-spawn-directory'
 
 /** Cache the distro login environment to retain user PATH without repeated blocking profile/login-shell probes (#14288/#9768). */
 
@@ -100,7 +98,8 @@ function parseProbePayload(
 
 async function probeGuestEnvironment(
   distro: string | undefined,
-  budgetMs: number
+  budgetMs: number,
+  launch: WslProbeLaunch
 ): Promise<ProbeOutcome> {
   // Resolve env instead of assuming /usr/bin/env so relocated installs remain usable.
   const script = [
@@ -110,11 +109,11 @@ async function probeGuestEnvironment(
   ].join('\n')
   const captured = buildWslCapturedLoginShellCommand(script)
   const result = await runProcess({
-    program: resolveWslExecutablePath(),
+    program: launch.program,
     args: buildWslExecArgs(distro, ['sh', '-c', captured.command]),
     // This path spawns wsl.exe directly; request UTF-8 or its UTF-16 errors corrupt the NUL-delimited payload (#9010).
     env: { ...process.env, WSL_UTF8: '1' },
-    cwd: resolveWslInteropSpawnCwd(),
+    cwd: launch.cwd,
     timeoutMs: Math.min(PROBE_TIMEOUT_MS, budgetMs),
     maxOutputBytes: PROBE_MAX_OUTPUT_BYTES,
     // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
@@ -139,11 +138,15 @@ function cacheKey(distro: string | undefined): string {
   return distro ?? ''
 }
 
+/** Resolved by the caller, so a probe starts wsl.exe in the same tick as the caller's running check. */
+type WslProbeLaunch = { program: string; cwd: string | undefined }
+
 /** Null means "could not ask", never "has no PATH" -- callers fall back. */
 export function getWslGuestEnvironment(
   distro: string | undefined,
   /** Respect the caller's remaining budget or probing may consume all time reserved for its actual command. */
-  budgetMs = PROBE_TIMEOUT_MS
+  budgetMs: number,
+  launch: WslProbeLaunch
 ): Promise<WslGuestEnvironment | null> {
   const key = cacheKey(distro)
   const cached = resolved.get(key)
@@ -183,7 +186,7 @@ export function getWslGuestEnvironment(
     ]).finally(() => clearTimeout(timer))
   }
   // Publish before awaiting to collapse bursts; convert spawn rejection to transient or the cached rejection wedges WSL until restart.
-  const probe = probeGuestEnvironment(distro, budgetMs)
+  const probe = probeGuestEnvironment(distro, budgetMs, launch)
     .catch((): ProbeOutcome => ({ kind: 'transient' }))
     .then((outcome) => {
       if (inFlight.get(key) !== probe) {

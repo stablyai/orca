@@ -498,14 +498,15 @@ export async function main(root, argv) {
   const startedAt = performance.now()
   const options = parseArgs(argv)
   const { ref, mergeBase } = resolveMergeBase(root, options.base)
-  if (collectChangedFiles(root, mergeBase).length === 0) {
+  const changed = collectChangedFiles(root, mergeBase)
+  if (changed.length === 0) {
     console.log(`check:changed: no changes against ${ref}.`)
     return 0
   }
   if (
     !options.force &&
     !options.related &&
-    readPassHash(root) === computePassHash(root, mergeBase)
+    readPassHash(root) === computePassHash(root, mergeBase, changed)
   ) {
     console.log('Nothing changed since last passing run.')
     return 0
@@ -522,7 +523,7 @@ export async function main(root, argv) {
 async function runChecks(root, { options, ref, mergeBase, startedAt }) {
   // Read after the wait: the tree may have changed in the queue.
   const files = collectChangedFiles(root, mergeBase)
-  const hash = computePassHash(root, mergeBase)
+  const hash = computePassHash(root, mergeBase, files)
   const plan = planChangedChecks(files, {
     scriptsDir: path.join(root, 'config', 'scripts'),
     listDirectory: (directory) => {

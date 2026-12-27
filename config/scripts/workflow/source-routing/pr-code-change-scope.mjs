@@ -443,11 +443,6 @@ export function classifyPrJobs(
   jobs.package_windows = jobs.package_windows || mobileWebBuilder
   return {
     should_run: shouldRun,
-    // Relay contracts exercise host/cloud code; any input outside the renderer keeps them.
-    relay_integration:
-      shouldRun &&
-      (forceAll ||
-        changedFiles.some((file) => !file.startsWith('src/renderer/') && !isDocsOnlyPath(file))),
     native_cache_changed: shouldRun && (emptyDiff || changedFiles.some(isNativeCacheInputPath)),
     main_bundle: mainBundle,
     mobile_web_builder: mobileWebBuilder,
