@@ -150,7 +150,6 @@ project-config-resolution.ts resolveProjectConfig
 project-worktree-companion-members.ts assertCompanionMembersCleanForRemoval
 project-worktree-companion-members.ts assertStoredWorktreeCompanionsClean
 project-worktree-companion-members.ts cleanupStoredWorktreeCompanions
-provider-context-full.ts providerContextFullFailure
 quick-open-filter.ts RgArgsOptions
 react-commit-cascade-telemetry.ts recordReactCommit
 react-commit-cascade-write-probe.ts StoreSetArgs

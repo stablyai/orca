@@ -20,7 +20,6 @@ import { cmdEscapedLength, runMobileTests } from './check-changed-mobile-tests.m
 import { planChangedChecks } from './check-changed-selection.mjs'
 import {
   BUN_PREFERRED_RATCHETS,
-  isRatchetScript,
   MAIN_BLOCKING_RATCHET_ENV,
   MAIN_BLOCKING_RATCHETS,
   ratchetTreeEnv
@@ -28,6 +27,7 @@ import {
 import { acquireHostTypecheckLease } from '../../typecheck/project-execution/typecheck-host-memory-lease.mjs'
 import { hostLeaseDirectory } from '../../typecheck/project-execution/typecheck-host-memory-lease-store.mjs'
 import { threadArguments } from '../../tool-invocation/few-files-threads.mjs'
+import { isRatchetScript } from '../../static-analysis/ratchet-runner/ratchet-script-name.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
 import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
 
