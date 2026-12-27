@@ -2171,6 +2171,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'orchestration.brief': { phone: 'refused', teammate: 'refused' },
   'orchestration.callerShow': { phone: 'refused', teammate: 'refused' },
   'orchestration.check': { phone: 'refused', teammate: 'refused' },
+  'orchestration.checkpointRead': { phone: 'refused', teammate: 'refused' },
+  'orchestration.checkpointRecord': { phone: 'refused', teammate: 'refused' },
   'orchestration.dispatch': { phone: 'refused', teammate: 'refused' },
   'orchestration.dispatchShow': { phone: 'refused', teammate: 'refused' },
   'orchestration.federationAck': { phone: 'refused', teammate: 'refused' },
@@ -2213,6 +2215,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'own', hostWindow: 'none' }
   },
   'orchestration.peerRunCancel': { phone: 'refused', teammate: 'refused' },
+  'orchestration.quotaPoolReactivate': { phone: 'refused', teammate: 'refused' },
+  'orchestration.quotaPoolsList': { phone: 'refused', teammate: 'refused' },
   'orchestration.reply': { phone: 'refused', teammate: 'refused' },
   'orchestration.requestShow': { phone: 'refused', teammate: 'refused' },
   'orchestration.reset': { phone: 'refused', teammate: 'refused' },

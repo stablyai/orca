@@ -873,6 +873,12 @@ import {
   WorkerReadParams
 } from './orchestration/orchestration-worker-control-params'
 import {
+  WorkerCheckpointReadParams,
+  WorkerCheckpointRecordParams,
+  WorkerQuotaPoolReactivateParams,
+  WorkerQuotaPoolsListParams
+} from './orchestration/orchestration-worker-recovery-params'
+import {
   OrchestrationWorkerKeepOpenParams,
   OrchestrationWorkerSubjectParams
 } from './orchestration/orchestration-worker-release-params'
@@ -2342,6 +2348,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.brief': BriefParams,
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,
+  'orchestration.checkpointRead': WorkerCheckpointReadParams,
+  'orchestration.checkpointRecord': WorkerCheckpointRecordParams,
   'orchestration.dispatch': DispatchParams,
   'orchestration.dispatchShow': DispatchShowParams,
   'orchestration.federationAck': FederationAckParams,
@@ -2366,6 +2374,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.peerMailPull': PeerMailPullParams,
   'orchestration.peerMailReturn': PeerMailReturnParams,
   'orchestration.peerRunCancel': PeerRunCancelParams,
+  'orchestration.quotaPoolReactivate': WorkerQuotaPoolReactivateParams,
+  'orchestration.quotaPoolsList': WorkerQuotaPoolsListParams,
   'orchestration.reply': ReplyParams,
   'orchestration.requestShow': RequestShowParams,
   'orchestration.reset': ResetParams,

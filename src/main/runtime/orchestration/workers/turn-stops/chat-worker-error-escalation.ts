@@ -41,6 +41,13 @@ import {
 } from './chat-worker-not-found-continue'
 import { readChatWorkerUsageLimitAfterSwitch } from './chat-worker-usage-limit-read'
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
+import { workerStartOptions } from '../launch/worker-launch-observation'
+import { workerSettings } from '#shared/orchestration/workers/worker-settings'
+import {
+  agentChatPermissionModes,
+  savedChatPermissionMode
+} from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
 
@@ -71,6 +78,53 @@ const REQUEST_FENCE = 'request:'
 function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | undefined): boolean {
   const now = readWorkerPresence(db, dispatchId)
   return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
+}
+
+async function tryRecoverQuotaWorker(args: {
+  db: OrchestrationDb
+  dispatch: DispatchContextRow
+  from: string
+  request: StructuredAgentSessionRequestFailure
+  kind: string | undefined
+  text: string
+  resetsAt: number | undefined
+  deps: WorkerTurnStopReportDeps
+}): Promise<boolean> {
+  const { db, dispatch, from, request, kind, text, resetsAt, deps } = args
+  if (!deps.recoverWorkerQuotaExhaustion || db.workerStops.isWorkerStopRequested(dispatch.id)) {
+    return false
+  }
+  const workerRow = db.workerDispatches.getWorkerDispatch(dispatch.id)
+  const settings = workerRow
+    ? workerSettings(workerStartOptions(workerRow.start_options))
+    : undefined
+  const selection = settings?.runtime ?? settings?.configured ?? settings?.requested
+  const sessionRecord = getStructuredAgentSessionHost()?.deps.store.getRecord(request.sessionId)
+  const support = sessionRecord ? agentChatPermissionModes(sessionRecord.provider) : null
+  const permissionMode =
+    sessionRecord && support
+      ? savedChatPermissionMode(support, sessionRecord.permissionMode)
+      : undefined
+  const recovery = await deps.recoverWorkerQuotaExhaustion({
+    taskId: dispatch.task_id,
+    dispatchId: dispatch.id,
+    turnKey: `${request.sessionId}:${request.id}`,
+    worktreeId: workerRow?.worktree_id ?? null,
+    scopeId: dispatch.creator_orca_session_id ?? dispatch.run_id,
+    interruptedAgent: request.agent,
+    ...(selection?.model ? { interruptedModel: selection.model } : {}),
+    ...(selection?.effort ? { interruptedEffort: selection.effort } : {}),
+    ...(permissionMode ? { permissionMode } : {}),
+    failureKind: kind,
+    failureText: text,
+    ...(resetsAt !== undefined ? { resetsAtMs: resetsAt } : {}),
+    fromHandle: from
+  })
+  return (
+    recovery !== null &&
+    recovery.kind !== 'skipped_disabled' &&
+    recovery.kind !== 'skipped_non_quota'
+  )
 }
 
 /** Whether the chat's last agent run may still be running; `exited` only when proven ended. */
@@ -305,6 +359,21 @@ export async function escalateChatWorkerError(
         settlements.push(
           settleCurrentChatWorkerTurn(db, request, { ...turnFailure, from }, deps, current, report)
         )
+        continue
+      }
+      if (
+        quotaTurn &&
+        (await tryRecoverQuotaWorker({
+          db,
+          dispatch,
+          from,
+          request,
+          kind,
+          text,
+          resetsAt: limit?.resetsAt,
+          deps
+        }))
+      ) {
         continue
       }
       report({ kind: 'local', dispatch })

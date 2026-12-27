@@ -1,0 +1,293 @@
+import type Database from '../../../../sqlite/sync-database'
+import {
+  WorkerExhaustedPoolSummarySchema,
+  WorkerExternalEffectSchema,
+  WorkerSuccessorSummarySchema,
+  WorkerVerificationCheckSchema,
+  type WorkerExhaustedPoolSummary,
+  type WorkerExternalEffect,
+  type WorkerSuccessorSummary,
+  type WorkerTaskCheckpoint,
+  type WorkerTaskCheckpointInput,
+  type WorkerVerificationCheck
+} from '#shared/orchestration/workers/worker-quota-recovery'
+import * as z from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+
+export const WORKER_TASK_CHECKPOINTS_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS worker_task_checkpoints (
+  task_id          TEXT NOT NULL,
+  revision         INTEGER NOT NULL,
+  worktree_id      TEXT,
+  dispatch_id      TEXT,
+  branch           TEXT,
+  head_sha         TEXT,
+  dirty            INTEGER,
+  completed_steps  TEXT NOT NULL DEFAULT '[]',
+  pending_changes  TEXT NOT NULL DEFAULT '[]',
+  verification     TEXT NOT NULL DEFAULT '[]',
+  external_effects TEXT NOT NULL DEFAULT '[]',
+  summary          TEXT,
+  recorded_by      TEXT,
+  exhausted_pool   TEXT,
+  successor        TEXT,
+  updated_at       TEXT NOT NULL,
+  PRIMARY KEY (task_id, revision)
+);
+CREATE INDEX IF NOT EXISTS idx_worker_task_checkpoints_worktree
+  ON worker_task_checkpoints(worktree_id, updated_at DESC)
+  WHERE worktree_id IS NOT NULL;
+CREATE TRIGGER IF NOT EXISTS trg_tasks_delete_worker_checkpoints
+  AFTER DELETE ON tasks
+BEGIN
+  DELETE FROM worker_task_checkpoints WHERE task_id = OLD.id;
+END;
+`
+
+type CheckpointRow = {
+  task_id: string
+  revision: number
+  worktree_id: string | null
+  dispatch_id: string | null
+  branch: string | null
+  head_sha: string | null
+  dirty: number | null
+  completed_steps: string
+  pending_changes: string
+  verification: string
+  external_effects: string
+  summary: string | null
+  recorded_by: string | null
+  exhausted_pool: string | null
+  successor: string | null
+  updated_at: string
+}
+
+const StringArraySchema = lazyZodSchema(() => z.array(z.string()))
+const VerificationArraySchema = lazyZodSchema(() => z.array(WorkerVerificationCheckSchema))
+const ExternalEffectArraySchema = lazyZodSchema(() => z.array(WorkerExternalEffectSchema))
+
+function parseJson<T>(raw: string | null, schema: z.ZodType<T>, fallback: T): T {
+  if (!raw) {
+    return fallback
+  }
+  try {
+    const parsed = schema.safeParse(JSON.parse(raw))
+    return parsed.success ? parsed.data : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function rowToCheckpoint(row: CheckpointRow): WorkerTaskCheckpoint {
+  const exhaustedPool = row.exhausted_pool
+    ? parseJson<WorkerExhaustedPoolSummary | undefined>(
+        row.exhausted_pool,
+        WorkerExhaustedPoolSummarySchema,
+        undefined
+      )
+    : undefined
+  const successor = row.successor
+    ? parseJson<WorkerSuccessorSummary | undefined>(
+        row.successor,
+        WorkerSuccessorSummarySchema,
+        undefined
+      )
+    : undefined
+  return {
+    taskId: row.task_id,
+    revision: Number(row.revision),
+    worktreeId: row.worktree_id,
+    dispatchId: row.dispatch_id,
+    ...(row.branch !== null ? { branch: row.branch } : {}),
+    ...(row.head_sha !== null ? { headSha: row.head_sha } : {}),
+    ...(row.dirty !== null ? { dirty: row.dirty === 1 } : {}),
+    completedSteps: parseJson<string[]>(row.completed_steps, StringArraySchema, []),
+    pendingChanges: parseJson<string[]>(row.pending_changes, StringArraySchema, []),
+    verification: parseJson<WorkerVerificationCheck[]>(
+      row.verification,
+      VerificationArraySchema,
+      []
+    ),
+    externalEffects: parseJson<WorkerExternalEffect[]>(
+      row.external_effects,
+      ExternalEffectArraySchema,
+      []
+    ),
+    ...(row.summary !== null ? { summary: row.summary } : {}),
+    ...(row.recorded_by !== null ? { recordedBy: row.recorded_by } : {}),
+    ...(exhaustedPool ? { exhaustedPool } : {}),
+    ...(successor ? { successor } : {}),
+    updatedAt: row.updated_at
+  }
+}
+
+export class WorkerCheckpointStore {
+  constructor(private readonly db: Database.Database) {}
+
+  recordCheckpoint(input: WorkerTaskCheckpointInput, now = Date.now()): WorkerTaskCheckpoint {
+    const updatedAt = new Date(now).toISOString()
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const next = this.insertRevision(input, updatedAt)
+      this.db.exec('COMMIT')
+      return next
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  /** Appends a new checkpoint revision preserving prior steps/checks/effects unless explicitly replaced. */
+  updateCheckpointForRecovery(
+    taskId: string,
+    patch: {
+      worktreeId?: string | null
+      dispatchId?: string | null
+      externalEffects?: WorkerExternalEffect[]
+      exhaustedPool?: WorkerExhaustedPoolSummary
+      successor?: WorkerSuccessorSummary
+      recordedBy?: string
+    },
+    now = Date.now()
+  ): WorkerTaskCheckpoint {
+    const updatedAt = new Date(now).toISOString()
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const latest = this.readLatestByTask(taskId)
+      const merged: WorkerTaskCheckpointInput = {
+        taskId,
+        worktreeId:
+          patch.worktreeId !== undefined ? patch.worktreeId : (latest?.worktreeId ?? null),
+        dispatchId:
+          patch.dispatchId !== undefined ? patch.dispatchId : (latest?.dispatchId ?? null),
+        ...(latest?.branch !== undefined ? { branch: latest.branch } : {}),
+        ...(latest?.headSha !== undefined ? { headSha: latest.headSha } : {}),
+        ...(latest?.dirty !== undefined ? { dirty: latest.dirty } : {}),
+        completedSteps: latest?.completedSteps ?? [],
+        pendingChanges: latest?.pendingChanges ?? [],
+        verification: latest?.verification ?? [],
+        externalEffects: patch.externalEffects ?? latest?.externalEffects ?? [],
+        ...(latest?.summary !== undefined ? { summary: latest.summary } : {}),
+        ...(patch.recordedBy !== undefined
+          ? { recordedBy: patch.recordedBy }
+          : latest?.recordedBy !== undefined
+            ? { recordedBy: latest.recordedBy }
+            : {}),
+        ...(patch.exhaustedPool !== undefined
+          ? { exhaustedPool: patch.exhaustedPool }
+          : latest?.exhaustedPool !== undefined
+            ? { exhaustedPool: latest.exhaustedPool }
+            : {}),
+        ...(patch.successor !== undefined
+          ? { successor: patch.successor }
+          : latest?.successor !== undefined
+            ? { successor: latest.successor }
+            : {})
+      }
+      const next = this.insertRevision(merged, updatedAt)
+      this.db.exec('COMMIT')
+      return next
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  getLatestCheckpoint(taskId: string): WorkerTaskCheckpoint | null {
+    return this.readLatestByTask(taskId)
+  }
+
+  getLatestCheckpointForWorktree(worktreeId: string): WorkerTaskCheckpoint | null {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: column list matches CheckpointRow.
+    const row = this.db
+      .prepare(
+        `SELECT task_id, revision, worktree_id, dispatch_id, branch, head_sha, dirty,
+                completed_steps, pending_changes, verification, external_effects,
+                summary, recorded_by, exhausted_pool, successor, updated_at
+           FROM worker_task_checkpoints
+          WHERE worktree_id = ?
+          ORDER BY updated_at DESC, revision DESC
+          LIMIT 1`
+      )
+      .get(worktreeId) as CheckpointRow | undefined
+    return row ? rowToCheckpoint(row) : null
+  }
+
+  listCheckpoints(taskId: string, limit = 20): WorkerTaskCheckpoint[] {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: column list matches CheckpointRow.
+    const rows = this.db
+      .prepare(
+        `SELECT task_id, revision, worktree_id, dispatch_id, branch, head_sha, dirty,
+                completed_steps, pending_changes, verification, external_effects,
+                summary, recorded_by, exhausted_pool, successor, updated_at
+           FROM worker_task_checkpoints
+          WHERE task_id = ?
+          ORDER BY revision DESC
+          LIMIT ?`
+      )
+      .all(taskId, Math.max(1, Math.floor(limit))) as CheckpointRow[]
+    return rows.map(rowToCheckpoint)
+  }
+
+  private readLatestByTask(taskId: string): WorkerTaskCheckpoint | null {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: column list matches CheckpointRow.
+    const row = this.db
+      .prepare(
+        `SELECT task_id, revision, worktree_id, dispatch_id, branch, head_sha, dirty,
+                completed_steps, pending_changes, verification, external_effects,
+                summary, recorded_by, exhausted_pool, successor, updated_at
+           FROM worker_task_checkpoints
+          WHERE task_id = ?
+          ORDER BY revision DESC
+          LIMIT 1`
+      )
+      .get(taskId) as CheckpointRow | undefined
+    return row ? rowToCheckpoint(row) : null
+  }
+
+  private insertRevision(
+    input: WorkerTaskCheckpointInput,
+    updatedAt: string
+  ): WorkerTaskCheckpoint {
+    const revRow = this.db
+      .prepare(
+        'SELECT COALESCE(MAX(revision), 0) AS max_rev FROM worker_task_checkpoints WHERE task_id = ?'
+      )
+      .get(input.taskId)
+    const revision = Number(revRow?.max_rev ?? 0) + 1
+    this.db
+      .prepare(
+        `INSERT INTO worker_task_checkpoints (
+           task_id, revision, worktree_id, dispatch_id, branch, head_sha, dirty,
+           completed_steps, pending_changes, verification, external_effects,
+           summary, recorded_by, exhausted_pool, successor, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        input.taskId,
+        revision,
+        input.worktreeId ?? null,
+        input.dispatchId ?? null,
+        input.branch ?? null,
+        input.headSha ?? null,
+        input.dirty === undefined ? null : input.dirty ? 1 : 0,
+        JSON.stringify(input.completedSteps),
+        JSON.stringify(input.pendingChanges),
+        JSON.stringify(input.verification),
+        JSON.stringify(input.externalEffects),
+        input.summary ?? null,
+        input.recordedBy ?? null,
+        input.exhaustedPool ? JSON.stringify(input.exhaustedPool) : null,
+        input.successor ? JSON.stringify(input.successor) : null,
+        updatedAt
+      )
+    return {
+      ...input,
+      worktreeId: input.worktreeId ?? null,
+      dispatchId: input.dispatchId ?? null,
+      revision,
+      updatedAt
+    }
+  }
+}

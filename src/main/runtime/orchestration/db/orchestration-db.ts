@@ -34,6 +34,9 @@ import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-wor
 import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
 import { BotGroupDb } from './bot-groups/bot-group-store-db'
 import { BotConversationActsForStore } from './bot-requests/bot-conversation-acts-for-store'
+import { WorkerQuotaPoolStore } from './worker-recovery/worker-quota-pool-store'
+import { WorkerCheckpointStore } from './worker-recovery/worker-checkpoint-store'
+import { WorkerRecoveryClaimsStore } from './worker-recovery/worker-recovery-claims-store'
 import { BotRequestOutcomeStore } from './bot-requests/bot-request-outcomes'
 import { BotRequestStore } from './bot-requests/bot-request-store'
 import { BotRunResendStore } from './bot-requests/bot-run-resend-store'
@@ -180,6 +183,9 @@ export class OrchestrationDb extends OrchestrationConnection {
   readonly botRequests: BotRequestStore
   readonly botRequestOutcomes: BotRequestOutcomeStore
   readonly botConversationActsFor: BotConversationActsForStore
+  readonly workerQuotaPools: WorkerQuotaPoolStore
+  readonly workerCheckpoints: WorkerCheckpointStore
+  readonly workerRecoveries: WorkerRecoveryClaimsStore
   readonly botRunResends: BotRunResendStore
   readonly mailWakeAttempts: MailWakeAttemptStore
   readonly structuredMailSends: StructuredMailSendStore
@@ -219,6 +225,9 @@ export class OrchestrationDb extends OrchestrationConnection {
     this.botRequests = new BotRequestStore(db, this)
     this.botRequestOutcomes = new BotRequestOutcomeStore(db, this)
     this.botConversationActsFor = new BotConversationActsForStore(db)
+    this.workerQuotaPools = new WorkerQuotaPoolStore(db)
+    this.workerCheckpoints = new WorkerCheckpointStore(db)
+    this.workerRecoveries = new WorkerRecoveryClaimsStore(db)
     this.botRunResends = new BotRunResendStore(db)
     this.mailWakeAttempts = new MailWakeAttemptStore(db)
     this.structuredMailSends = new StructuredMailSendStore(db, this)

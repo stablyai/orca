@@ -19,6 +19,8 @@ import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 import type { ApprovalCoordinator } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
 import type { UsageLimitStallTimers } from './chat-worker-usage-limit-stall'
+import type { WorkerRecoveryOutcome } from '#shared/orchestration/workers/worker-quota-recovery'
+import type { WorkerQuotaRecoveryTrigger } from './worker-quota-pool-recovery'
 
 export type WorkerTurnStopReason =
   | 'finished'
@@ -147,6 +149,10 @@ export type WorkerTurnStopReportDeps = {
   bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
   /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
   usageLimitStall?: UsageLimitStallTimers
+  /** Opt-in per-bot worker quota-pool recovery after confirmed usage-limit exhaustion. */
+  recoverWorkerQuotaExhaustion?: (
+    input: WorkerQuotaRecoveryTrigger
+  ) => Promise<WorkerRecoveryOutcome | null>
 }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {
