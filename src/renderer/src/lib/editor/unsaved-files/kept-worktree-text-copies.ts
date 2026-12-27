@@ -1,19 +1,16 @@
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { fingerprintString } from '#shared/text/string-fingerprint'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import { currentUnsavedText } from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import { isRecoveredFileName } from '@/lib/editor/file-operations/create-untitled-markdown'
+import { basename } from '@/lib/path'
 import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
-import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { isKeptWorktree } from '@/store/slices/worktrees/listing/kept-worktree-ids-by-host'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import { unsavedTextsOfWorkspaces } from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
-import {
-  isInSavedSession,
-  isKeptOnlyHere
-} from '@/store/slices/editor/closing/files-to-ask-about-on-close'
+import { isInSavedSession } from '@/store/slices/editor/closing/files-to-ask-about-on-close'
 import {
   flushPurgedWorkspaceEdits,
   type ClosedUnsavedFile
@@ -23,11 +20,8 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
-import {
-  recoveredDraftPlace,
-  siblingOfGoneWorkspace,
-  type DraftWorkspace
-} from './gone-workspace-drafts'
+import { recoveredDraftPlace, siblingOfGoneWorkspace } from './gone-workspace-drafts'
+import { showTextsLeftInKeptWorktrees } from './kept-worktree-text-notice'
 import { showTextsOpenedOutOfView } from './text-opened-out-of-view-notice'
 
 const STORAGE_KEY = 'orca:kept-worktree-text-copies'
@@ -38,6 +32,7 @@ export function createKeptWorktreeTextCopier(): () => Promise<void> {
   // Each copied text by file key; outlives restarts, or every start would copy again.
   const copied = new Map(readCopied())
   const listedAgain = new Set<string>()
+  const unremembered = new Set<string>()
   let copying = false
   let copyAgain = false
   return async () => {
@@ -49,7 +44,7 @@ export function createKeptWorktreeTextCopier(): () => Promise<void> {
     try {
       do {
         copyAgain = false
-        await copyTexts(copied, listedAgain)
+        await copyTexts(copied, listedAgain, unremembered)
       } while (copyAgain)
     } finally {
       copying = false
@@ -57,12 +52,19 @@ export function createKeptWorktreeTextCopier(): () => Promise<void> {
   }
 }
 
-async function copyTexts(copied: Map<string, Copy>, listedAgain: Set<string>): Promise<void> {
+async function copyTexts(
+  copied: Map<string, Copy>,
+  listedAgain: Set<string>,
+  unremembered: Set<string>
+): Promise<void> {
   const keptIds = Object.values(selectDetectedWorktreesByRepo(useAppStore.getState())).flatMap(
     (listing) => listing.keptWorktreeIds ?? []
   )
   noteListedAgain(copied, listedAgain)
   if (!useAppStore.getState().workspaceSessionReady || keptIds.length === 0) {
+    if (keptIds.length === 0) {
+      await showTextsLeftInKeptWorktrees([])
+    }
     return
   }
   await forgetDiscardedCopies(copied, listedAgain, keptIds)
@@ -72,37 +74,46 @@ async function copyTexts(copied: Map<string, Copy>, listedAgain: Set<string>): P
   )
   const state = useAppStore.getState()
   const waiting = new Map<ClosedUnsavedFile, PersistedOpenFile>()
-  for (const draft of unsavedTextsOfWorkspaces(state, new Set(keptIds))) {
-    if (copied.get(fileKey(draft))?.text === textKey(draft)) {
+  const openedIn = new Map<PersistedOpenFile, string>()
+  const noteCopy = (draft: PersistedOpenFile, openFileId: string): void => {
+    openedIn.set(draft, openFileId)
+    unremembered.add(openFileId)
+    copied.delete(fileKey(draft))
+    copied.set(fileKey(draft), {
+      text: textKey(draft),
+      path: useAppStore.getState().openFiles.find(({ id }) => id === openFileId)?.filePath
+    })
+  }
+  const uncopied = unsavedTextsOfWorkspaces(state, new Set(keptIds)).filter(
+    (draft) => copied.get(fileKey(draft))?.text !== textKey(draft)
+  )
+  for (const draft of uncopied) {
+    const workspace = siblingOfGoneWorkspace(state, draft.worktreeId, undefined)
+    if (!workspace) {
       continue
     }
-    const place =
-      siblingOfGoneWorkspace(state, draft.worktreeId, undefined) ??
-      activePlace(state, draft.worktreeId)
-    if (place) {
-      waiting.set(
-        {
-          fileId: `${draft.worktreeId}:${draft.filePath}`,
-          filePath: draft.filePath,
-          content: draft.dirtyDraftContent ?? '',
-          ...recoveredDraftPlace(state, draft.worktreeId, place)
-        },
-        draft
-      )
+    const place = recoveredDraftPlace(state, draft.worktreeId, workspace)
+    const openCopy = openCopyOf(state, draft, place.recoveredFrom)
+    if (openCopy) {
+      noteCopy(draft, openCopy)
+      continue
     }
+    waiting.set(
+      {
+        fileId: `${draft.worktreeId}:${draft.filePath}`,
+        filePath: draft.filePath,
+        content: draft.dirtyDraftContent ?? '',
+        ...place
+      },
+      draft
+    )
   }
-  const openedIn = new Map<PersistedOpenFile, string>()
   await reopenClosedUnsavedFiles([...waiting.keys()], {
     asDirtyDrafts: true,
     onOpened: (file, openFileId) => {
       const draft = waiting.get(file)
       if (draft) {
-        openedIn.set(draft, openFileId)
-        copied.delete(fileKey(draft))
-        copied.set(fileKey(draft), {
-          text: textKey(draft),
-          path: useAppStore.getState().openFiles.find(({ id }) => id === openFileId)?.filePath
-        })
+        noteCopy(draft, openFileId)
       }
     }
   })
@@ -110,22 +121,32 @@ async function copyTexts(copied: Map<string, Copy>, listedAgain: Set<string>): P
     [...openedIn.keys()].map((draft) => ({ worktreeId: draft.worktreeId, draft })),
     openedIn
   )
-  if (openedIn.size > 0) {
-    await rememberCopies(copied, new Set(openedIn.values()))
+  // A start can save nothing until its session is read completely.
+  if (!shouldPersistWorkspaceSession(useAppStore.getState())) {
+    return
   }
+  if (unremembered.size > 0) {
+    await rememberCopies(copied, unremembered)
+  }
+  await showTextsLeftInKeptWorktrees(uncopied.filter((draft) => !openedIn.has(draft)))
 }
 
-/** A project with nothing else to open in, as a bare one: the workspace on screen, unless another host has the project too. */
-function activePlace(state: AppState, worktreeId: string): DraftWorkspace | null {
-  const activeId = state.activeWorktreeId
-  return activeId &&
-    isKeptOnlyHere(state, worktreeId) &&
-    !isKeptWorktree(state, activeId) &&
-    !state.getKnownWorktreeById(activeId, LOCAL_EXECUTION_HOST_ID)?.isBare &&
-    getResolvedExecutionHostIdForWorktree(state, activeId) === LOCAL_EXECUTION_HOST_ID &&
-    isWorkspaceOwnedByThisWindow(activeId, LOCAL_EXECUTION_HOST_ID)
-    ? { worktreeId: activeId, executionHostId: LOCAL_EXECUTION_HOST_ID }
-    : null
+/** Already open from a start that ended before it was remembered: another copy at every such start would pile up. */
+function openCopyOf(
+  state: AppState,
+  draft: PersistedOpenFile,
+  recoveredFrom: string | undefined
+): string | undefined {
+  const repoId = getRepoIdFromWorktreeId(draft.worktreeId)
+  return state.openFiles.find(
+    (file) =>
+      file.isDirty &&
+      file.mode === 'edit' &&
+      getRepoIdFromWorktreeId(file.worktreeId) === repoId &&
+      !isKeptWorktree(state, file.worktreeId) &&
+      isRecoveredFileName(basename(file.filePath), draft.filePath, recoveredFrom) &&
+      currentUnsavedText(state, file) === draft.dirtyDraftContent
+  )?.id
 }
 
 function noteListedAgain(copied: ReadonlyMap<string, Copy>, listedAgain: Set<string>): void {
@@ -175,7 +196,7 @@ const textKey = (draft: PersistedOpenFile): string =>
 /** Only once the copies' text is saved: after a crash, one copy too many beats an empty one. */
 async function rememberCopies(
   copied: ReadonlyMap<string, Copy>,
-  copyIds: ReadonlySet<string>
+  copyIds: Set<string>
 ): Promise<void> {
   try {
     await saveOpenDraftsNow()
@@ -183,13 +204,14 @@ async function rememberCopies(
     const isSaved = state.openFiles.every(
       (file) => !copyIds.has(file.id) || !file.isDirty || isInSavedSession(state, file)
     )
-    if (isSaved && shouldPersistWorkspaceSession(state)) {
+    if (isSaved) {
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify(
           [...copied].slice(-MAX_COPIES).map(([key, { text, path }]) => [key, text, path ?? null])
         )
       )
+      copyIds.clear()
     }
   } catch (error) {
     console.warn('[editor] could not remember a recovered text', error)

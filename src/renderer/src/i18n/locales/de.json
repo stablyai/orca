@@ -1086,7 +1086,9 @@
       "waitingTitle": "Nicht gespeicherter Text aus {{project}} wartet auf {{host}}",
       "opensWhenBack": "Er wird automatisch geöffnet, sobald {{host}} wieder da ist.",
       "openHere": "Hier öffnen",
-      "openHereFailed": "Einige Dateien konnten hier nicht geöffnet werden. Der Text bleibt erhalten."
+      "openHereFailed": "Einige Dateien konnten hier nicht geöffnet werden. Der Text bleibt erhalten.",
+      "keptTitle": "{{workspace}} wird gerade nicht aufgelistet",
+      "keptUntilListed": "Dein nicht gespeicherter Text in {{files}} bleibt erhalten und ist wieder da, sobald der Arbeitsbereich wieder aufgelistet wird."
     },
     "richMarkdown": {
       "tooLarge": "Die Datei überschreitet die Grenze von {{limit}} für die visuelle Bearbeitung. Stattdessen wird der Quelltextmodus angezeigt.",

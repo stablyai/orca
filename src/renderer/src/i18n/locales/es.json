@@ -27682,7 +27682,9 @@
       "waitingTitle": "Hay texto sin guardar de {{project}} a la espera de {{host}}",
       "opensWhenBack": "Se abrirá automáticamente cuando {{host}} vuelva a estar disponible.",
       "openHere": "Abrir aquí",
-      "openHereFailed": "No se pudieron abrir algunos archivos aquí. El texto se conserva."
+      "openHereFailed": "No se pudieron abrir algunos archivos aquí. El texto se conserva.",
+      "keptTitle": "{{workspace}} no aparece en la lista en este momento",
+      "keptUntilListed": "Tu texto sin guardar en {{files}} se conserva y volverá cuando aparezca de nuevo en la lista."
     },
     "markdownPreview": {
       "tooLarge": "El archivo supera el límite de vista previa de {{limit}}. Abre el archivo para ver su código fuente.",

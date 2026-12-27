@@ -73,7 +73,7 @@ function serverHostId(environmentId: string | null | undefined): ExecutionHostId
   return environmentId ? toRuntimeExecutionHostId(environmentId) : undefined
 }
 
-function workspaceName(worktreeId: string, hostId: ExecutionHostId | undefined): string {
+export function workspaceName(worktreeId: string, hostId: ExecutionHostId | undefined): string {
   return (
     useAppStore.getState().getKnownWorktreeById(worktreeId, hostId)?.displayName ||
     basename(splitWorktreeIdForFilesystem(worktreeId)?.worktreePath ?? worktreeId)

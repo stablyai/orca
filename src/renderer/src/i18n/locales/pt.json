@@ -466,7 +466,9 @@
       "waitingTitle": "Há texto não salvo de {{project}} aguardando {{host}}",
       "opensWhenBack": "Ele será aberto automaticamente quando {{host}} voltar.",
       "openHere": "Abrir aqui",
-      "openHereFailed": "Não foi possível abrir alguns arquivos aqui. O texto continua guardado."
+      "openHereFailed": "Não foi possível abrir alguns arquivos aqui. O texto continua guardado.",
+      "keptTitle": "{{workspace}} não está na lista no momento",
+      "keptUntilListed": "Seu texto não salvo em {{files}} foi mantido e voltará quando ele aparecer na lista novamente."
     },
     "richMarkdown": {
       "tooLarge": "O arquivo é maior que o limite de {{limit}} para edição avançada. Exibindo o modo de código-fonte.",

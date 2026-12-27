@@ -27270,7 +27270,9 @@
       "waitingTitle": "{{project}} の未保存のテキストが {{host}} を待っています",
       "opensWhenBack": "{{host}} が復帰すると自動的に開きます。",
       "openHere": "ここで開く",
-      "openHereFailed": "一部のファイルをここで開けませんでした。テキストは保持されています。"
+      "openHereFailed": "一部のファイルをここで開けませんでした。テキストは保持されています。",
+      "keptTitle": "{{workspace}} は現在一覧に表示されていません",
+      "keptUntilListed": "{{files}} の未保存のテキストは保持されており、再び一覧に表示されると元に戻ります。"
     },
     "richMarkdown": {
       "tooLarge": "ファイルがリッチ編集の上限（{{limit}}）を超えています。代わりにソースモードを表示します。",

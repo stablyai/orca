@@ -27978,7 +27978,9 @@
       "waitingTitle": "Du texte non enregistré de {{project}} attend {{host}}",
       "opensWhenBack": "Il s’ouvrira automatiquement dès que {{host}} sera de nouveau disponible.",
       "openHere": "Ouvrir ici",
-      "openHereFailed": "Certains fichiers n’ont pas pu être ouverts ici. Le texte est conservé."
+      "openHereFailed": "Certains fichiers n’ont pas pu être ouverts ici. Le texte est conservé.",
+      "keptTitle": "{{workspace}} n’est pas listé pour le moment",
+      "keptUntilListed": "Votre texte non enregistré dans {{files}} est conservé et reviendra lorsqu’il sera de nouveau listé."
     },
     "richMarkdown": {
       "tooLarge": "Le fichier est plus volumineux que la limite de modification enrichie {{limit}}. Afficher le mode source à la place.",

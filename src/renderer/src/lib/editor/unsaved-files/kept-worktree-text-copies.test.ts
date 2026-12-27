@@ -97,13 +97,17 @@ it('copies again after a crash before the copy was saved', async () => {
   opened.length = 0
   session.saves = false
   await start('typed')()
+  const copyTexts = start('typed')
+  await copyTexts()
+  expect(opened).toHaveLength(2)
+  // The same run can save later on.
   session.saves = true
-  await start('typed')()
+  await copyTexts()
   await start('typed')()
   expect(opened).toHaveLength(2)
 })
 
-it('copies again after a crash when main did not keep the text of the copy', async () => {
+it('remembers a copy only once main kept its text, and never opens a second one beside it', async () => {
   localStorage.clear()
   opened.length = 0
   const copy: OpenFile = {
@@ -115,17 +119,23 @@ it('copies again after a crash when main did not keep the text of the copy', asy
     mode: 'edit',
     isDirty: true
   }
-  const run = async (): Promise<void> => {
+  const run = async (copyText: string | null): Promise<void> => {
     const copyTexts = start('typed')
     useAppStore.setState((state) => ({
       openFiles: [...state.openFiles, copy],
-      editorDrafts: { ...state.editorDrafts, copy: 'typed' }
+      editorDrafts: { ...state.editorDrafts, ...(copyText === null ? {} : { copy: copyText }) }
     }))
     await copyTexts()
   }
-  await run()
-  await run()
+  // The copy came back empty, or the user went on typing in it.
+  await run(null)
+  await run('typed and more')
   expect(opened).toHaveLength(2)
+  await run('typed')
+  expect(opened).toHaveLength(2)
+  // Not remembered: main did not keep the copy's text.
+  await run(null)
+  expect(opened).toHaveLength(3)
   windowAcknowledgedSessionEntries.seed('local', {
     openFilesByWorktree: {
       [main.id]: [
@@ -139,8 +149,8 @@ it('copies again after a crash when main did not keep the text of the copy', asy
       ]
     }
   })
-  await run()
-  await run()
+  await run('typed')
+  await run(null)
   expect(opened).toHaveLength(3)
 })
 
@@ -190,7 +200,7 @@ it('copies again when the first copy was thrown away before the worktree went mi
   vi.unstubAllGlobals()
 })
 
-it('opens the text on screen when its project has no other workspace', async () => {
+it('opens no file in another project when its own has no other workspace', async () => {
   localStorage.clear()
   opened.length = 0
   const copyTexts = start('typed')
@@ -204,9 +214,7 @@ it('opens the text on screen when its project has no other workspace', async () 
     activeWorktreeId: main.id
   })
   await copyTexts()
-  expect(opened).toEqual([])
   useAppStore.setState({ activeWorktreeId: other.id })
   await copyTexts()
-  expect(opened).toHaveLength(1)
-  expect(opened[0]).toMatch(/^other::\/o from /)
+  expect(opened).toEqual([])
 })

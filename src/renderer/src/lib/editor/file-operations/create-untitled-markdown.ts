@@ -214,6 +214,12 @@ function recoveredFileName(originalPath: string, from = ''): (attempt: number) =
   return (attempt) => `${stem} (${label}${attempt === 1 ? '' : ` ${attempt}`})${ext}`
 }
 
+/** Whether `name` is one recovered text of `originalPath` from `from` opens under, at any attempt. */
+export function isRecoveredFileName(name: string, originalPath: string, from?: string): boolean {
+  const nameOf = recoveredFileName(originalPath, from)
+  return Array.from({ length: MAX_ATTEMPTS }, (_, index) => nameOf(index + 1)).includes(name)
+}
+
 function requireOperationAssertion(assertCurrent: (() => void) | undefined): () => void {
   if (!assertCurrent) {
     throw new Error("Couldn't verify which host owns this file. Reopen the file and try again.")
