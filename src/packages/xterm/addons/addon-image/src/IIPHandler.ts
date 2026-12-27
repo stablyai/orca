@@ -124,6 +124,7 @@ export class IIPHandler implements IOscHandler, IResetHandler {
     if (seqType === SequenceType.FILEPART) return true;
 
     if (seqType === SequenceType.REPORTCELLSIZE) {
+      if (!success) return true;
       // OSC 1337 ; ReportCellSize=[height];[width];[scale] ST
       let w = CELL_SIZE_DEFAULT.width;
       let h = CELL_SIZE_DEFAULT.height;

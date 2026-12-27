@@ -88,7 +88,7 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
   outputBatcher = createTerminalOutputBatcher((chunk) => {
     emit({ type: 'data', chunk })
   })
-  const unsubscribeStreamData = runtime.subscribeToTerminalData(ptyId, (data) => {
+  const unsubscribeStreamData = runtime.parts.output.subscribeToTerminalData(ptyId, (data) => {
     outputBatcher?.push(data)
   })
   // JSON streams may feed xterm; register a view because withholding model replies is safer than duplicate replies.

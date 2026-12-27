@@ -1,5 +1,5 @@
 /** One Add at a time per distro: a second Add joins the first, or follows it if the user agreed to more. */
-import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { addOrKeepWslHost, type WslHostAddRequest } from './wsl-host-registration'
 
