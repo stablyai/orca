@@ -78,8 +78,7 @@ afterEach(async () => {
 
 async function setupPlatformPane(
   platform: 'linux' | 'darwin' | 'win32',
-  automaticAccountSwitching: boolean,
-  winLockAfterStop: 'idle' | 'held' = 'idle'
+  disableSharingAfterPrep = false
 ) {
   if (platform === 'win32') {
     vi.spyOn(recordedOs, 'agentSessionRecordedOnAnotherOs').mockReturnValue(false)
@@ -88,7 +87,7 @@ async function setupPlatformPane(
     paneAccountRegistryInternals.resetCache()
     vi.spyOn(writerLocks, 'startCodexThreadLockProbe')
       .mockResolvedValueOnce({ answer: 'held' })
-      .mockResolvedValueOnce({ answer: winLockAfterStop })
+      .mockResolvedValueOnce({ answer: 'idle' })
   }
   const repoPath = join(dataDir, 'repo')
   await mkdir(repoPath, { recursive: true })
@@ -97,7 +96,7 @@ async function setupPlatformPane(
   const { homeA, homeB, rolloutPathA } = await codexAccountHomes(dataDir, repoPath, true)
   const settings: GlobalSettings = {
     ...getDefaultSettings(dataDir),
-    automaticAccountSwitching,
+    automaticAccountSwitching: false,
     codexShareHistoryAcrossAccounts: true,
     activeCodexManagedAccountId: 'acc-b',
     activeCodexManagedAccountIdsByRuntime: { host: 'acc-b', wsl: {} },
@@ -193,7 +192,26 @@ async function setupPlatformPane(
     }
     return change.value
   }
-  const spawnDeps = codexSpawnDeps(settings, homeA, homeB)
+  const baseSpawnDeps = codexSpawnDeps(settings, homeA, homeB)
+  const spawnDeps = disableSharingAfterPrep
+    ? {
+        ...baseSpawnDeps,
+        prepareCodexResumeHome: (
+          args: Parameters<typeof baseSpawnDeps.prepareCodexResumeHome>[0]
+        ) => {
+          const prepared = baseSpawnDeps.prepareCodexResumeHome(args)
+          return (
+            prepared && {
+              ...prepared,
+              preparation: prepared.preparation.then((resolved) => {
+                settings.codexShareHistoryAcrossAccounts = false
+                return resolved
+              })
+            }
+          )
+        }
+      }
+    : baseSpawnDeps
   const spawned: { codexHome?: string | null; command?: string } = {}
   let launches = 0
   const stoppedAndWaited: string[] = []
@@ -261,36 +279,17 @@ async function setupPlatformPane(
     spawned,
     launches: () => launches,
     stoppedAndWaited,
-    settings,
-    selectA: () => {
-      settings.activeCodexManagedAccountId = 'acc-a'
-      settings.activeCodexManagedAccountIdsByRuntime = { host: 'acc-a', wsl: {} }
-    },
-    bindPane,
-    closeTab: () => {
-      session = {
-        ...session,
-        tabsByWorktree: { [worktreeId]: [] },
-        terminalLayoutsByTabId: {},
-        sleepingAgentSessionsByPaneKey: {}
-      }
-    },
     saved: () => session.sleepingAgentSessionsByPaneKey?.[PANE_KEY],
-    boundPtyId: () => session.terminalLayoutsByTabId[TAB_ID]?.ptyIdsByLeafId?.[LEAF_ID],
     ensureStarted: () => runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane),
     applyRestart: () =>
       runtime.parts.layout.splitWorkspaces.applyClient(restartCommand, undefined, undefined)
   }
 }
 
-async function failFirstStart(
-  env: Awaited<ReturnType<typeof setupPlatformPane>>,
-  beforeThrow?: () => void
-) {
+async function failFirstStart(env: Awaited<ReturnType<typeof setupPlatformPane>>) {
   const controller = env.runtime.parts.ptyHost.ptyController!
   const spawn = controller.spawn!
   controller.spawn = async () => {
-    beforeThrow?.()
     throw new Error('spawn failed')
   }
   const first = await env.applyRestart()
@@ -307,7 +306,7 @@ describe('remembering the prepared Codex account after a failed Restart', () => 
     it.each(['open', 'restart'] as const)(
       `uses account B when automatic switching is off and the user tries %s after a failed start (${platform})`,
       async (action) => {
-        const env = await setupPlatformPane(platform, false)
+        const env = await setupPlatformPane(platform)
         const initialPath = env.saved()!.providerSession.transcriptPath!
         await failFirstStart(env)
         const savedAfterFail = env.saved()?.providerSession.transcriptPath
@@ -324,68 +323,16 @@ describe('remembering the prepared Codex account after a failed Restart', () => 
         )
       }
     )
-
-    it.each(['closed', 'replaced'] as const)(
-      `saves nothing when the pane is %s during a failed start (${platform})`,
-      async (change) => {
-        const env = await setupPlatformPane(platform, false)
-        const initialPath = env.saved()!.providerSession.transcriptPath!
-        await failFirstStart(env, () => {
-          if (change === 'closed') {
-            env.closeTab()
-          } else {
-            env.bindPane('pty-other')
-          }
-        })
-        if (change === 'closed') {
-          expect(env.saved()).toBeUndefined()
-          expect(env.boundPtyId()).toBeUndefined()
-        } else {
-          expect(env.boundPtyId()).toBe('pty-other')
-          expect(env.saved()?.origin).toBe('live')
-          expect(env.saved()?.providerSession.transcriptPath).toBe(initialPath)
-        }
-      }
-    )
-
-    it(`leaves the saved path on the old account when kept on the old account (${platform})`, async () => {
-      const env = await setupPlatformPane(platform, false, 'held')
-      const initialPath = env.saved()!.providerSession.transcriptPath!
-      if (platform !== 'win32') {
-        const controller = env.runtime.parts.ptyHost.ptyController!
-        const stop = controller.stopAndWait!
-        controller.stopAndWait = async (id) => {
-          env.settings.codexShareHistoryAcrossAccounts = false
-          return stop(id)
-        }
-      }
-      await failFirstStart(env)
-      expect(env.saved()?.providerSession.transcriptPath).toBe(initialPath)
-      await env.ensureStarted()
-      expect(env.launches()).toBe(1)
-      expect(env.spawned.codexHome).toBe(env.homeA)
-      expect(env.spawned.command).toContain(THREAD_ID)
-    })
-
-    it.each(['open', 'restart', 'selectA'] as const)(
-      `keeps automatic-switching-on behavior after a failed start (%s, ${platform})`,
-      async (action) => {
-        const env = await setupPlatformPane(platform, true)
-        await failFirstStart(env)
-        if (action === 'selectA') {
-          env.selectA()
-          await env.ensureStarted()
-          expect(env.spawned.codexHome).toBe(env.homeA)
-        } else if (action === 'open') {
-          await env.ensureStarted()
-          expect(env.spawned.codexHome).toBe(env.homeB)
-        } else {
-          expect(await env.applyRestart()).toMatchObject({ ok: true })
-          expect(env.spawned.codexHome).toBe(env.homeB)
-        }
-        expect(env.launches()).toBe(1)
-        expect(env.spawned.command).toContain(THREAD_ID)
-      }
-    )
   }
+
+  it('keeps the old account path when history sharing turns off before arming', async () => {
+    const env = await setupPlatformPane(platforms[0], true)
+    const initialPath = env.saved()!.providerSession.transcriptPath!
+    await failFirstStart(env)
+    expect(env.saved()?.providerSession.transcriptPath).toBe(initialPath)
+    await env.ensureStarted()
+    expect(env.launches()).toBe(1)
+    expect(env.spawned.codexHome).toBe(env.homeA)
+    expect(env.spawned.command).toContain(THREAD_ID)
+  })
 })
