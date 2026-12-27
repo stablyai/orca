@@ -4,12 +4,14 @@ import type { MarkdownDocument } from '../../../../../../shared/file-listing/fil
 import { MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE } from '../../../../../../shared/file-listing/markdown-document-listing-limits'
 import { useAppStore } from '@/store/index'
 import { useShallow } from '@/store/shallow'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
@@ -32,7 +34,10 @@ import {
 import { appStoreActions } from '@/store/actions'
 
 /** The owning project's excluded folders as one comparable string; empty for a folder workspace or none. */
-function selectMarkdownExcludedPathsKey(state: AppState, worktreeId: string): string {
+function selectMarkdownExcludedPathsKey(
+  state: Pick<AppState, (typeof workspaceOwnerKeys)[number]>,
+  worktreeId: string
+): string {
   const hostId = getKnownExecutionHostIdForWorktree(state, worktreeId)
   const repo = hostId
     ? findIndexedRepoOwnerForHost(state.repos, getRepoIdFromWorktreeId(worktreeId), hostId)
@@ -85,7 +90,8 @@ export function useMarkdownDocuments(
   const worktreePath = useAppStore((s) => selectMarkdownDocumentWorktreePath(s, worktreeId))
   const openFile = appStoreActions.openFile
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
-  const [connectionId, excludedPathsKey] = useAppStore(
+  const [connectionId, excludedPathsKey] = useAppStoreFields(
+    workspaceOwnerKeys,
     useShallow((state) => [
       getConnectionIdFromState(state, worktreeId),
       selectMarkdownExcludedPathsKey(state, worktreeId)

@@ -21,7 +21,9 @@ let listFiles = async (): Promise<MarkdownDocument[]> => [...listed]
 vi.mock('@/store/index', () => {
   const state: Record<string, never> = {}
   const useAppStore = Object.assign((selector: (s: typeof state) => unknown) => selector(state), {
-    getState: () => state
+    getState: () => state,
+    // The field-scoped owner subscription never fires here; these cases count listings, not store writes.
+    subscribe: () => () => {}
   })
   return { useAppStore }
 })
