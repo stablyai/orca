@@ -91,7 +91,7 @@ export default function BrowserAddressBar({
     toDisplayUrl(findPage(browserPagesByWorkspace, pageId)?.url ?? '')
   )
   const committedAddress = committedValue ?? pageAddress
-  /** The page's address as the bar took focus with it; null when it held an edit. */
+  /** The page's address as the bar took focus with it; null once the user typed. */
   const addressAtFocusRef = useRef<string | null>(null)
   const closingRef = useRef(false)
   const addressBarClickSelect = useBrowserAddressBarClickSelect()
@@ -383,6 +383,7 @@ export default function BrowserAddressBar({
                   autoCorrect="off"
                   onChange={(event) => {
                     const nextValue = event.target.value
+                    addressAtFocusRef.current = null
                     // Typing resets previews and stale row focus so changed queries or Cmd+A/Delete cannot restore an old suggestion.
                     prePreviewValueRef.current = null
                     setSelectedValueOverride(null)
