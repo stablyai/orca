@@ -11,6 +11,7 @@ import {
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
 import { getBrowserCommandTarget } from './browser-command-target'
+import { readDragEnds } from './browser-older-host-replies'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
@@ -147,7 +148,10 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     const to = getRequiredStringFlag(flags, 'to')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.drag', { from, to, ...target })
-    printResult(result, json, (v) => `Dragged ${v.dragged.from} → ${v.dragged.to}`)
+    printResult(result, json, (v) => {
+      const ends = readDragEnds(v)
+      return `Dragged ${ends.from} → ${ends.to}`
+    })
   },
   upload: async ({ flags, client, cwd, json }) => {
     const element = getRequiredElementTargetFlag(flags)
