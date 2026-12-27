@@ -222,27 +222,15 @@ export class QuestionStore extends OrchestrationStore {
         )
         let unrelayedAnswerId: string | null = null
         if (question.status === 'answered') {
-          const { inbox } = this.orchestration
-          const answer = inbox.getMessageById(question.answer_message_id ?? '')
-          if (!answer) {
-            throw new Error(`Recorded answer message ${question.answer_message_id} was not found.`)
-          }
-          const message =
-            inbox
-              .getThreadMessagesFor(question.message_id, null, answer.sequence)
-              .findLast(
-                (later) =>
-                  later.reply_to === question.message_id ||
-                  (paired &&
-                    isGeneratedId(later.id, PAIRED_ANSWER) &&
-                    later.from_handle === answer.from_handle)
-              ) ?? answer
+          const message = this.latestAnswer(question, Boolean(paired))
           const relay =
-            paired && message.id === answer.id && !isGeneratedId(answer.id, PAIRED_ANSWER)
-              ? this.orchestration.relayQueue.questionReplyState(question, answer)
+            paired &&
+            message.id === question.answer_message_id &&
+            !isGeneratedId(message.id, PAIRED_ANSWER)
+              ? this.orchestration.relayQueue.questionReplyState(question, message)
               : undefined
           if (relay === 'missing') {
-            unrelayedAnswerId = answer.id
+            unrelayedAnswerId = message.id
           }
           if (message.body === params.body) {
             // Replaying the original id and body is safe even if the worker already settled it.
@@ -312,6 +300,25 @@ export class QuestionStore extends OrchestrationStore {
           continuesWorker
         }
       })
+    )
+  }
+
+  private latestAnswer(question: QuestionRow, paired: boolean): MessageRow {
+    const { inbox } = this.orchestration
+    const answer = inbox.getMessageById(question.answer_message_id ?? '')
+    if (!answer) {
+      throw new Error(`Recorded answer message ${question.answer_message_id} was not found.`)
+    }
+    return (
+      inbox
+        .getThreadMessagesFor(question.message_id, null, answer.sequence)
+        .findLast(
+          (later) =>
+            later.reply_to === question.message_id ||
+            (paired &&
+              isGeneratedId(later.id, PAIRED_ANSWER) &&
+              later.from_handle === answer.from_handle)
+        ) ?? answer
     )
   }
 
