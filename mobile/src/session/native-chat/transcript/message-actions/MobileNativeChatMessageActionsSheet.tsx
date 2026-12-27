@@ -39,6 +39,7 @@ import {
   ActionSheetContent,
   type ActionSheetAction
 } from '../../../../components/sheets/ActionSheetModal'
+import { paddedIconButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { triggerError } from '../../../../platform/haptics/haptics'
@@ -304,7 +305,7 @@ function SelectTextScreen({
         ]}
       >
         <View style={styles.header}>
-          <Text style={styles.title}>
+          <Text style={styles.title} numberOfLines={1}>
             {t('chat.messageActionsSheet.selectText', 'Select text')}
           </Text>
           <View style={styles.headerActions}>
@@ -319,10 +320,9 @@ function SelectTextScreen({
             ) : null}
             <Pressable
               onPress={onClose}
-              hitSlop={12}
               accessibilityLabel={t('common.close', 'Close')}
               accessibilityRole="button"
-              style={({ pressed }) => [styles.close, pressed && pressedStyle]}
+              style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
             >
               <X size={20} color={colors.textSecondary} />
             </Pressable>
@@ -357,7 +357,6 @@ function SelectedTextQuoteButton({
   return (
     <Pressable
       onPress={() => onQuote(passage)}
-      hitSlop={8}
       {...KEEP_SELECTION_PROPS}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -384,11 +383,23 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderSubtle
   },
-  title: { color: colors.textPrimary, fontSize: typography.titleSize, fontWeight: '600' },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  quote: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, padding: spacing.xs },
+  title: {
+    flexShrink: 1,
+    color: colors.textPrimary,
+    fontSize: typography.titleSize,
+    fontWeight: '600'
+  },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // Laid out as tall as the close button, with its 44 pt target.
+  quote: {
+    height: paddedIconButton.height,
+    marginVertical: paddedIconButton.margin,
+    paddingHorizontal: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs
+  },
   quoteLabel: { color: colors.textSecondary, fontSize: typography.bodySize, fontWeight: '600' },
-  close: { padding: spacing.xs },
   body: { padding: spacing.lg },
   text: { color: colors.textPrimary, fontSize: typography.bodySize, lineHeight: 22 }
 }))
