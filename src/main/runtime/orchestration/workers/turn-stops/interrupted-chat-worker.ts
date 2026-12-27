@@ -10,6 +10,7 @@ import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
 import type { StructuredAgentSessionRestartResume } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
 export type RestartWorkerChats = {
+  closedFence?: (root: string) => number | undefined
   releasedChat?: (root: string) => Promise<string | undefined>
   cutByLastRun: ReadonlySet<string>
   /** The /clear root a session continues, which its Dispatch names. */
@@ -41,6 +42,22 @@ export function workerRestartChats(
     offeredCuts: restartResume.offeredCuts,
     cutOf: restartResume.cutOf,
     stoppedTurn: automatic ? restartResume.stoppedTurn : undefined,
+    closedFence: (root: string) => {
+      if (!store.isSessionExplicitlyClosed(root)) {
+        return
+      }
+      const live = resolveLineageRunningSession({ getRecord: store.getConversation }, root)
+      if (
+        live.kind === 'here' &&
+        live.sessionId === root &&
+        live.record.ownerObservation.claimStatus === 'released' &&
+        live.record.ownerObservation.deathEvidence &&
+        !host.reads.agentRunning(root)
+      ) {
+        return live.record.currentFence
+      }
+      return undefined
+    },
     releasedChat: async (root: string) => {
       const live = resolveLineageRunningSession({ getRecord: store.getConversation }, root)
       if (

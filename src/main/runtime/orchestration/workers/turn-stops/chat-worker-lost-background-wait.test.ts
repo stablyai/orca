@@ -155,6 +155,7 @@ function reportRestart(
   })
   const waits = backgroundWaits()
   return new RestartWorkerStopReporter({
+    runtimeId: 'test-runtime',
     launch,
     getDb: () => db,
     reportDeps: { getDb: () => db, isWaitingForMail: () => false, notify: () => {} },

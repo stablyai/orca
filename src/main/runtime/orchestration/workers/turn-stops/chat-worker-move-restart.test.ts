@@ -35,6 +35,7 @@ async function restart(w: Awaited<ReturnType<typeof worker>>, beforeReport?: () 
   await beforeReport?.()
   await reportWorkerStopsAcrossRestart({
     db: w.db,
+    runtimeId: 'restarted',
     reportDeps: w.deps,
     reportRestingPane: async () => {},
     reportUnconfirmedStart: async () => {},
@@ -42,6 +43,49 @@ async function restart(w: Awaited<ReturnType<typeof worker>>, beforeReport?: () 
   })
   return launch.cutByLastRun.has(id)
 }
+
+async function closeWithoutNotification() {
+  const w = await worker({ resting: true, durable: true })
+  await rig.host.flushAllStreamedEvents({ trigger: 'quit' })
+  await rig.store.setSessionTabVisibility(id, true)
+  await rig.store.backfillBackgroundSessions(() => false)
+  await rig.store.setSessionTabVisibility(id, false)
+  expect(rig.store.isSessionExplicitlyClosed(id)).toBe(true)
+  return w
+}
+
+it('settles an explicitly closed worker once when the close notification was lost', async () => {
+  const w = await closeWithoutNotification()
+  const read = () => w.db.dispatches.getDispatchContextById(w.dispatch.id)
+  expect(read()?.status).toBe('dispatched')
+  await restart(w)
+  expect(read()?.status).toBe('failed')
+  await restart(w)
+  expect(read()).toMatchObject({ failure_count: 1, termination_reason: 'operator_close' })
+  expect(w.mail()).toHaveLength(1)
+})
+
+it.each(['reopened', 'reassigned', 'background'])(
+  'leaves a %s worker alone after a missed close',
+  async (scenario) => {
+    const w = await closeWithoutNotification()
+    if (scenario === 'background') {
+      Object.assign(w.deps, { chatWaitsOnBackground: () => true })
+    }
+    await restart(w, async () => {
+      if (scenario === 'reopened') {
+        await rig.store.setSessionTabVisibility(id, true)
+      } else if (scenario === 'reassigned') {
+        w.reassign()
+      }
+    })
+    expect(w.db.dispatches.getDispatchContextById(w.dispatch.id)).toMatchObject({
+      status: 'dispatched',
+      failure_count: 0
+    })
+    expect(w.mail()).toEqual([])
+  }
+)
 
 it.each([
   'gap',
