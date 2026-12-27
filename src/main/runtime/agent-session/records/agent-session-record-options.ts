@@ -112,6 +112,8 @@ export type AgentSessionRanOptions = {
   sessionId: string
   fence: number
   model: string
+  /** The exact selector this dispatch resolved, replaceable only while still selected. */
+  resolvedFrom?: string
   options: Readonly<Record<string, string>>
   models: AgentSessionAdmissionModels
   now: number
@@ -119,21 +121,20 @@ export type AgentSessionRanOptions = {
 
 export function recordAgentSessionRanOptions(
   record: AgentSessionRecord,
-  { model, options, models: _models, ...at }: AgentSessionRanOptions
+  { model, resolvedFrom, options, models: _models, ...at }: AgentSessionRanOptions
 ): AgentSessionRecord {
   const saved = record.options ?? {}
-  // These run options cannot follow a concurrent model change.
-  if (saved.model !== undefined && saved.model !== model) {
+  if (saved.model !== undefined && saved.model !== model && saved.model !== resolvedFrom) {
     return record
   }
-  const added = Object.entries({ ...options, model }).filter(
-    ([key]) => key !== 'interactionMode' && saved[key] === undefined
+  const added = Object.entries({ ...options, model }).filter(([key]) =>
+    key === 'model' ? saved.model !== model : key !== 'interactionMode' && saved[key] === undefined
   )
   return added.length === 0
     ? record
     : replaceAgentSessionRecordOptions(record, {
         ...at,
-        options: { ...Object.fromEntries(added), ...saved }
+        options: { ...saved, ...Object.fromEntries(added) }
       })
 }
 

@@ -16,11 +16,7 @@ export function hermesWorkerSelection(
   { spec, options }: Pick<AcpStructuredSession, 'spec' | 'options'>,
   { body, executionOptions }: Pick<StructuredAgentSessionDispatchInput, 'body' | 'executionOptions'>
 ) {
-  if (
-    spec.agent !== 'hermes' ||
-    body.from?.orchestration?.message !== 'task' ||
-    !executionOptions?.model
-  ) {
+  if (spec.agent !== 'hermes' || !executionOptions?.model) {
     return undefined
   }
   const { model: requested, effort } = executionOptions
@@ -28,6 +24,13 @@ export function hermesWorkerSelection(
   const current = select?.currentValue ?? ''
   const providerEnd = current.indexOf(':', current.startsWith('custom:') ? 'custom:'.length : 0)
   const provider = current.slice(0, providerEnd + 1)
+  // A follow-up can capture the bare seed before the admitted task's picker ID is saved.
+  if (
+    body.from?.orchestration?.message !== 'task' &&
+    (!provider || current !== provider + requested || options.appliedInput.get('model') !== current)
+  ) {
+    return undefined
+  }
   const listed = select && acpSelectChoices(select)
   const model = listed?.some(({ value }) => value === requested) ? requested : provider + requested
   if (!listed?.some(({ value }) => value === model)) {

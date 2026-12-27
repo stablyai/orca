@@ -270,6 +270,13 @@ export async function recordStructuredAgentSessionRanOptions(
         sessionId,
         fence: child.fence,
         model,
+        // Hermes resolves a bare worker launch ID to the active provider's picker ID.
+        resolvedFrom:
+          record.provider === 'hermes' &&
+          message?.model &&
+          executed?.model?.endsWith(`:${message.model}`)
+            ? message.model
+            : undefined,
         options: ran,
         models: undefined,
         now: context.now()
