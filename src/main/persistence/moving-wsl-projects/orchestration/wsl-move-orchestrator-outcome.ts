@@ -1,5 +1,5 @@
 /** What one preview or move result asks of the orchestrator's state machine. */
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL,
   WSL_MOVE_FINISH_PENDING_DETAIL,
@@ -9,14 +9,14 @@ import {
   type WslMoveRefusalCode,
   type WslMoveRefusedProject,
   type WslMoveResult
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import {
   WSL_MOVE_NOTICE_SKIPPED_MAX,
   WSL_MOVE_NOTICE_SKIPPED_REASONS,
   type WslMoveNoticeSkipped,
   type WslMoveOrchestratorParkReason,
   type WslMoveOrchestratorState
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 import { wslHostNotAtFault } from './wsl-move-orchestrator-failing'
 

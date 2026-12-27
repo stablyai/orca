@@ -50,7 +50,11 @@ export async function diskHoldsWrittenContent(
   context: RemoteFileContext,
   filePath: string,
   content: string,
-  pairingRevision: number | undefined
+  pairingRevision: number | undefined,
+  options: {
+    /** Refuse a disk text holding U+FFFD: a malformed byte decodes to it and would match a sent one. */
+    refuseReplacementCharacter?: boolean
+  } = {}
 ): Promise<boolean> {
   // Why the save's pairing: a host the environment was re-paired to proves nothing about this write.
   const samePairing = (): boolean =>
@@ -63,6 +67,7 @@ export async function diskHoldsWrittenContent(
     return (
       samePairing() &&
       !current.isBinary &&
+      !(options.refuseReplacementCharacter && current.content.includes('\uFFFD')) &&
       getDiskBaselineSignature(current.content) === getWrittenContentDiskSignature(content)
     )
   } catch {

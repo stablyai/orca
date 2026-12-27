@@ -3,7 +3,7 @@
  * plan refused, and those a mapped drive took out of the preview. An automatic move has no dialog
  * to list them, so the orchestrator's notice reads them from here.
  */
-import type { WslMoveResult } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMovePrepared } from './wsl-move-driver-plan'
 
 export function withWslMoveLeftOnSource(

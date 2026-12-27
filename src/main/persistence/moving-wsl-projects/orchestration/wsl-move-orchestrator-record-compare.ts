@@ -5,7 +5,7 @@
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 const IN_FLIGHT = new Set<WslMoveOrchestratorState['kind']>([
   'pending',
