@@ -71,7 +71,7 @@ it('reads model settings from the registered task folder of only the selected in
     partialRuntimeStore({
       getProjectGroups: () => [],
       getProjects: () => [],
-      getRepos: () => [REPO],
+      getRepos: () => [REPO, { ...REPO, executionHostId: 'runtime:paired' }],
       getRepo: (key) => (key === REPO.id ? REPO : undefined),
       getAllWorktreeMeta: () => rows,
       getWorktreeMeta: (key) => rows[key]
