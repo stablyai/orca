@@ -93,6 +93,7 @@ export type EditorTabView =
       branchCompare?: BranchCompareSnapshot
       commitCompare?: CommitCompareSnapshot
       branchOldPath?: string
+      historyExecutableBitChange?: GitBranchChangeEntry['executableBitChange']
       stagedInSubmodule?: boolean
       combinedAlternate?: CombinedDiffAlternate
       combinedAreaFilter?: string

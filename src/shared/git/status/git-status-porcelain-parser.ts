@@ -204,6 +204,7 @@ export class StatusPorcelainParser {
           area: 'unstaged',
           oldPath,
           indexOid,
+          ...gitExecutableBitChange(parts[4], parts[5]),
           ...submoduleStatusField(parts[2], worktreeStatus)
         })
       }
@@ -228,6 +229,7 @@ export class StatusPorcelainParser {
         status: parseStatusChar(worktreeStatus),
         area: 'unstaged',
         indexOid,
+        ...gitExecutableBitChange(parts[4], parts[5]),
         ...submoduleStatusField(parts[2], worktreeStatus)
       })
     }

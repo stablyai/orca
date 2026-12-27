@@ -1,5 +1,6 @@
 import type { GitBranchChangeEntry } from './git-diff-compare-types'
 import type { GitBranchChangeStatus } from '../status/git-status-types'
+import { gitExecutableBitChange } from '../status/git-executable-bit-change'
 import { parseNumstat } from '../status/git-uncommitted-line-stats'
 
 const CHANGE_STATUS: Record<string, GitBranchChangeStatus> = {
@@ -59,6 +60,9 @@ export function parseGitChangeList(
     entries.push({
       path,
       status: CHANGE_STATUS[code] ?? 'modified',
+      ...(code === 'M' || code === 'R'
+        ? gitExecutableBitChange(match.groups?.oldMode ?? '', match.groups?.newMode ?? '')
+        : {}),
       ...(oldPath === undefined ? {} : { oldPath })
     })
   }

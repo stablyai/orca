@@ -24,7 +24,13 @@ describe('StatusPorcelainParser', () => {
         executableBitChange: 'added',
         indexOid: 'bbbb'
       },
-      { path: 'dir/file name.ts', status: 'modified', area: 'unstaged', indexOid: 'bbbb' }
+      {
+        path: 'dir/file name.ts',
+        status: 'modified',
+        area: 'unstaged',
+        executableBitChange: 'removed',
+        indexOid: 'bbbb'
+      }
     ])
   })
 
