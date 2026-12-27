@@ -1,6 +1,6 @@
-import { isNativeChatAgent } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { normalizeProviderSessionModel } from '../../../../../shared/agent-session/lifecycle/resume/provider-session-live-settings'
-import { getAgentSessionOptionLaunchCatalog } from '../../../../../shared/agent-session/options/agent-session-option-catalog'
+import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import { normalizeProviderSessionModel } from '#shared/agent-session/lifecycle/resume/provider-session-live-settings'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import type { AgentModelCatalogEntry } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 
 /** A cached listing is a hint, not an allowlist. Only print intact IDs safe for a coordinator to copy. */
