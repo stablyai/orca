@@ -23,6 +23,7 @@ import {
 } from './server-layout-editor-ids'
 import { serverLayoutApplyRoute, type ServerLayoutApplyRoute } from './server-layout-apply-routes'
 import { isDesktopOwnBrowserTab, type DesktopBrowserPages } from './desktop-own-browser-tab'
+import { translateMoveTabsSteps, type ServerMoveTabsDrawn } from './server-remote-client-move-tabs'
 
 /** Additional commands routed to paired servers advertising layout.remoteClient.v1. */
 export const SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS = [
@@ -45,7 +46,7 @@ export type ServerRemoteClientCommand = Extract<
 
 const REMOTE_CLIENT_ROUTED: ReadonlySet<string> = new Set(SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS)
 
-// Note: closeTabs/closeEmptyGroup/setGroupRatios from tab windows stay direct-to-server; the window sends only what it draws and S5 prunes on the frame.
+// Note: closeTabs/closeEmptyGroup/setGroupRatios from tab windows stay direct-to-server; the window sends only what it draws and main prunes emptied claims on the frame.
 const SPLIT_OWNERSHIP_COMMANDS: ReadonlySet<string> = new Set([
   'splitGroup',
   'createEmptyGroup',
@@ -53,7 +54,7 @@ const SPLIT_OWNERSHIP_COMMANDS: ReadonlySet<string> = new Set([
   'moveTabs'
 ])
 
-/** Route group splits/moves on a split pure-client paired workspace through desktop main for S6/S7 claim joining and quiesce. */
+/** Route group splits/moves on a split pure-client paired workspace through desktop main for claim joining and quiesce. */
 export function routesSplitCommandThroughDesktopMain(
   environmentId: string,
   worktreeId: string,
@@ -71,7 +72,9 @@ export function routesSplitCommandThroughDesktopMain(
   )
 }
 
-export type ServerRemoteClientDrawn = DesktopBrowserPages & WorktreeRuntimeOwnerState
+export type ServerRemoteClientDrawn = DesktopBrowserPages &
+  WorktreeRuntimeOwnerState &
+  ServerMoveTabsDrawn
 
 export function isRemoteClientRoutedCommand(
   command: WindowLayoutCommand,
@@ -220,21 +223,8 @@ export function translateRemoteClientLayoutCommand(
     return tabId && paneKey ? { type: 'wake', tabId, paneKeys: [paneKey] } : null
   }
   if (command.type === 'moveTabs') {
-    const moves: CommandOf<'moveTabs'>['moves'] = []
-    for (const move of command.moves) {
-      const tabId = route.serverTabId(move.tabId)
-      if (!tabId) {
-        return null
-      }
-      if (move.afterTabId === undefined || move.afterTabId === null) {
-        moves.push({ ...move, tabId })
-        continue
-      }
-      const { afterTabId, ...rest } = move
-      const serverAnchor = route.serverTabId(afterTabId)
-      moves.push(serverAnchor ? { ...rest, tabId, afterTabId: serverAnchor } : { ...rest, tabId })
-    }
-    return { ...command, moves }
+    const moves = translateMoveTabsSteps(command, worktreeId, route, drawn)
+    return moves ? { ...command, moves } : null
   }
   if (command.type === 'renameEditorFiles') {
     const renames = translateEditorRenames(command.renames, worktreeId, route)

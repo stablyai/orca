@@ -12,13 +12,19 @@ import { DialogCancel, DialogWarning } from '@/components/ui/dialog-parts'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
 import type { SshWorkspaceForgetResolution } from './ssh-workspace-forget-resolution'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 import { unsavedFilesLine } from './removal-unsaved-files'
+import { useRemovalLostTextLines } from './use-removal-lost-texts'
 import type { SshConnectionStatus } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import {
@@ -44,25 +50,41 @@ function isForgetModalData(data: unknown): data is ForgetSshWorkspaceModalData {
   return typeof candidate.worktreeId === 'string' && candidate.resolution != null
 }
 
+function forgetResolutionHostId(resolution: SshWorkspaceForgetResolution): ExecutionHostId | null {
+  if (resolution.kind === 'saved' || resolution.kind === 'ghost') {
+    return toSshExecutionHostId(resolution.targetId)
+  }
+  return resolution.kind === 'wsl-offline' ? resolution.executionHostId : null
+}
+
 export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
   const t = useTranslate()
-  const modalData = useAppStore((s) => s.modalData)
+  const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
-  const hostLabel = useAppStore((s) => {
-    const resolution = isForgetModalData(s.modalData) ? s.modalData.resolution : null
-    const targetId = resolution && resolution.kind !== 'not-ssh' ? resolution.targetId : undefined
-    if (!targetId) {
-      return ''
+  const hostLabel = useAppStoreFields(
+    ['modalData', 'sshTargetLabels', 'removedSshTargetLabels'],
+    (s) => {
+      const resolution = isForgetModalData(s.modalData) ? s.modalData.resolution : null
+      const targetId =
+        resolution?.kind === 'saved' || resolution?.kind === 'ghost'
+          ? resolution.targetId
+          : undefined
+      if (!targetId) {
+        return ''
+      }
+      // Retain removed-host labels for ghost workspaces before falling back to raw IDs.
+      return s.sshTargetLabels.get(targetId) ?? s.removedSshTargetLabels.get(targetId) ?? targetId
     }
-    // Retain removed-host labels for ghost workspaces before falling back to raw IDs.
-    return s.sshTargetLabels.get(targetId) ?? s.removedSshTargetLabels.get(targetId) ?? targetId
-  })
-  const connectionStatus = useAppStore((s): SshConnectionStatus | undefined => {
-    const resolution = isForgetModalData(s.modalData) ? s.modalData.resolution : null
-    return resolution?.kind === 'saved'
-      ? s.sshConnectionStates.get(resolution.targetId)?.status
-      : undefined
-  })
+  )
+  const connectionStatus = useAppStoreFields(
+    ['modalData', 'sshConnectionStates'],
+    (s): SshConnectionStatus | undefined => {
+      const resolution = isForgetModalData(s.modalData) ? s.modalData.resolution : null
+      return resolution?.kind === 'saved'
+        ? s.sshConnectionStates.get(resolution.targetId)?.status
+        : undefined
+    }
+  )
   const [busy, setBusy] = useState(false)
   const mountedRef = useMountedRef()
   const unsavedTargets = useMemo(
@@ -71,23 +93,23 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
         ? [
             {
               id: modalData.worktreeId,
-              hostId: toSshExecutionHostId(modalData.resolution.targetId)
+              hostId: forgetResolutionHostId(modalData.resolution) ?? undefined
             }
           ]
         : [],
     [modalData]
   )
   const unsavedFiles = useRemovalUnsavedFiles(unsavedTargets, unsavedTargets.length > 0)
+  const lostTextLines = useRemovalLostTextLines(unsavedTargets)
 
   if (!isForgetModalData(modalData)) {
     return null
   }
   const { worktreeId, displayName, resolution } = modalData
-  // This workspace’s named SSH target is the host confirmed for removal.
+  // The workspace's named SSH target, or its own local host, is the host confirmed for removal.
   const removalTarget: WorktreeRemovalTarget = {
     id: worktreeId,
-    executionHostId:
-      resolution.kind === 'not-ssh' ? null : toSshExecutionHostId(resolution.targetId)
+    executionHostId: forgetResolutionHostId(resolution)
   }
 
   // Why (STA-11912): a replacement at the same host and id must not inherit this confirmation.
@@ -142,7 +164,7 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
       }
       done()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
       if (mountedRef.current) {
         setBusy(false)
       }
@@ -161,30 +183,39 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
             )}
           </DialogTitle>
           <DialogDescription>
-            {resolution.kind !== 'saved'
+            {resolution.kind === 'wsl-offline'
               ? t(
-                  'components.sidebar.ForgetSshWorkspaceDialog.ghostHostLine',
-                  '{{host}} is no longer a saved host. Its files stay on it.',
-                  { host: hostLabel }
+                  'components.sidebar.ForgetSshWorkspaceDialog.wslOfflineLine',
+                  '{{name}} has files in {{distro}}, which Orca no longer opens from Windows. Orca stops its terminals and forgets it, leaving every file where it is.',
+                  { name: displayName, distro: resolution.distro }
                 )
-              : // Why only disconnected: other states may still recover, so the copy stays neutral.
-                connectionStatus === 'disconnected'
+              : resolution.kind !== 'saved'
                 ? t(
-                    'components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine',
-                    '{{host}} isn’t connected. Its files stay on the host.',
+                    'components.sidebar.ForgetSshWorkspaceDialog.ghostHostLine',
+                    '{{host}} is no longer a saved host. Its files stay on it.',
                     { host: hostLabel }
                   )
-                : t(
-                    'components.sidebar.ForgetSshWorkspaceDialog.filesStayLine',
-                    'Its files stay on {{host}}.',
-                    { host: hostLabel }
-                  )}
+                : // Why only disconnected: other states may still recover, so the copy stays neutral.
+                  connectionStatus === 'disconnected'
+                  ? t(
+                      'components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine',
+                      '{{host}} isn’t connected. Its files stay on the host.',
+                      { host: hostLabel }
+                    )
+                  : t(
+                      'components.sidebar.ForgetSshWorkspaceDialog.filesStayLine',
+                      'Its files stay on {{host}}.',
+                      { host: hostLabel }
+                    )}
           </DialogDescription>
         </DialogHeader>
 
         {unsavedFiles.length > 0 ? (
           <DialogWarning>{unsavedFilesLine(unsavedFiles, t)}</DialogWarning>
         ) : null}
+        {lostTextLines.map((line) => (
+          <DialogWarning key={line}>{line}</DialogWarning>
+        ))}
 
         <DialogFooter>
           <DialogCancel>

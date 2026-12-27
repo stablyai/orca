@@ -1,12 +1,10 @@
 import { useRef, useState } from 'react'
-import type {
-  ArtifactCloudOperation,
-  ArtifactListItem
-} from '../../../../shared/artifacts/artifacts'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
+import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { artifactName } from './artifact-display-labels'
 import { artifactAccountIdentity } from './useArtifactPagination'
@@ -19,7 +17,6 @@ import {
   type ArtifactDeleteBatchOutcome,
   type ArtifactDeleteOutcome
 } from './artifact-delete-batch'
-import { appStoreActions } from '@/store/actions'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const
 const NO_SLUGS: ReadonlySet<string> = new Set()
@@ -51,11 +48,7 @@ async function deleteOneArtifact(
   refreshAuth: () => Promise<unknown>
 ): Promise<ArtifactDeleteOutcome> {
   try {
-    const result = await callRuntimeRpc<ArtifactCloudOperation<void>>(
-      LOCAL_RUNTIME,
-      'artifacts.delete',
-      { id: slug }
-    )
+    const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.delete', { id: slug })
     if (!requestedAccountIsCurrent()) {
       return 'stale'
     }
@@ -94,10 +87,7 @@ export function useArtifactDeletion({
   deletedAnnouncement: ArtifactDeletionAnnouncement | null
 } {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = appStoreActions.updateSettings
-  const openSettingsPage = appStoreActions.openSettingsPage
-  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const settings = useAppStoreKey('settings')
   const confirm = useConfirmationDialog()
   // The one running operation's token (see reserveArtifactDelete for why a ref, not state).
   const deleteLock = useRef<symbol | null>(null)
@@ -154,14 +144,7 @@ export function useArtifactDeletion({
         dontAskAgain: bulk
           ? undefined
           : {
-              onConfirmed: () =>
-                persistConfirmationSkipPreference({
-                  updates: { skipDeleteArtifactConfirm: true },
-                  settingsSectionId: 'general-skip-delete-artifact-confirm',
-                  updateSettings,
-                  openSettingsPage,
-                  openSettingsTarget
-                })
+              onConfirmed: () => persistConfirmationSkipPreference('skipDeleteArtifactConfirm')
             }
       })
     }

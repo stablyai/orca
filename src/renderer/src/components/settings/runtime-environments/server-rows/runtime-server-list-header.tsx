@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
@@ -12,7 +12,7 @@ import { openRemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialo
 export function RuntimeServerListHeader(): React.JSX.Element {
   const t = useTranslate()
   const remoteServerUpdates = useRemoteServerUpdates()
-  const running = useAppStore((state) => state.remoteServerUpdatesRunning)
+  const running = useAppStoreKey('remoteServerUpdatesRunning')
   const { addButtonRef } = useRuntimeServersPage()
   const updateButtonRef = useRef<HTMLButtonElement>(null)
   const openUpdates = (): void =>

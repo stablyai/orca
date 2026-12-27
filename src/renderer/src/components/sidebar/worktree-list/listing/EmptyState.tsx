@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useLayoutEffect, useMemo } from 'react'
 import { CircleX, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -6,10 +6,12 @@ import {
   findProjectWindowRepo,
   openProjectWindowCreateComposer
 } from '@/lib/workspace/creation/project-window-create-target'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { everyUserProjectHidden } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
-import { WorktreeListShortcutKeyboard } from '../navigation/WorktreeListShortcutKeyboard'
+import { watchHeldRename } from '../navigation/watch-pending-sidebar-rename'
+import { selectHasListedWorkspaces } from './sidebar-empty-state-gate'
 
 export function SidebarWorktreeListEmptyState({
   hasFilters,
@@ -21,8 +23,23 @@ export function SidebarWorktreeListEmptyState({
   projectWindowScope?: ProjectWindowScope
 }): React.JSX.Element {
   const t = useTranslate()
-  const discoveryCompleted = useAppStore((s) => s.startupWorktreeRefreshCompleted)
-  const repos = useAppStore((s) => s.repos)
+  const discoveryCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
+  const repos = useAppStoreKey('repos')
+  const hasListedWorkspaces = useAppStoreFields(
+    ['startupWorktreeRefreshCompleted', 'hasAppliedWorktreeListing', 'folderWorkspaces'],
+    selectHasListedWorkspaces
+  )
+  const rename = useAppStoreKey('pendingRevealWorktree', (request) =>
+    request?.beginRename ? request : null
+  )
+  // A filtered list can replace Retry before any viewport mounts to watch the replayed rename.
+  useLayoutEffect(
+    () =>
+      rename
+        ? watchHeldRename(() => appStoreActions.clearPendingRevealWorktreeId(rename))
+        : undefined,
+    [rename]
+  )
   const projectScope = projectWindowScope?.kind === 'project' ? projectWindowScope : null
   const scopedRepo = useMemo(
     () => (projectScope ? findProjectWindowRepo(repos, projectScope) : undefined),
@@ -44,11 +61,10 @@ export function SidebarWorktreeListEmptyState({
   return (
     <div
       data-worktree-sidebar-container
+      tabIndex={-1}
       data-contextual-tour-target="workspace-list"
       className="relative min-h-0 flex-1"
     >
-      {/* The viewport that owns the workspace shortcuts isn't mounted without rows; Bots rows still cycle. */}
-      <WorktreeListShortcutKeyboard />
       <div className="worktree-sidebar-scrollbar flex h-full flex-col overflow-y-auto overflow-x-hidden pl-1 pt-px">
         <div className="flex flex-col items-center gap-2 px-4 py-6 text-center text-[11px] text-muted-foreground">
           {discoveryCompleted && (
@@ -69,15 +85,17 @@ export function SidebarWorktreeListEmptyState({
             </span>
           )}
           {hasFilters ? (
-            <Button
-              variant="secondary"
-              size="xs"
-              onClick={onClearFilters}
-              className="gap-1.5 border border-border/80 text-[11px]"
-            >
-              <CircleX className="size-3.5" />
-              {t('auto.components.sidebar.WorktreeList.370c6a55dd', 'Clear Filters')}
-            </Button>
+            hasListedWorkspaces ? (
+              <Button
+                variant="secondary"
+                size="xs"
+                onClick={onClearFilters}
+                className="gap-1.5 border border-border/80 text-[11px]"
+              >
+                <CircleX className="size-3.5" />
+                {t('auto.components.sidebar.WorktreeList.370c6a55dd', 'Clear Filters')}
+              </Button>
+            ) : null
           ) : projectScope ? (
             <Button
               variant="secondary"

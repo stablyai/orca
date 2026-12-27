@@ -6,7 +6,6 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { Bot } from '../../../../../shared/bot-types'
 
 export type SettingsNavIcon = ComponentType<LucideProps>
 export type SettingsNavInstallStatus =
@@ -141,12 +140,4 @@ export type SettingsNavSection = {
   group: string
   badge?: string
   installStatus?: SettingsNavInstallStatus
-  /** A bot's page: its nav row shows the bot's avatar in place of the icon. */
-  bot?: Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'>
-}
-
-export type SettingsNavGroup = {
-  id: string
-  title: string
-  sections: SettingsNavSection[]
 }

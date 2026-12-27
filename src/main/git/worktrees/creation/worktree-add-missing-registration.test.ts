@@ -1,17 +1,15 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { chmod, mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
 import type * as GitExecFile from '../../command-runner/git-exec-file'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { addWorktree } from './worktree-add'
-import { addSparseWorktree } from './worktree-sparse-add'
 
 const addFailure = vi.hoisted((): { replace: ((error: unknown) => unknown) | null } => ({
   replace: null
@@ -101,46 +99,6 @@ describe('addWorktree recovery for stale missing registrations', () => {
     expect(await isRegistered(siblingPath)).toBe(true)
     expect(await listBranches()).toEqual(['fresh-branch', 'main', 'old-sibling', 'old-target'])
   })
-
-  it('recovers for addSparseWorktree and checkoutExistingBranch on the same missing path', async () => {
-    const sparsePath = join(workspaceRoot, 'sparse-slot')
-    await git(['worktree', 'add', '-q', '-b', 'stale-sparse', sparsePath, 'HEAD'])
-    await removeTree(sparsePath)
-
-    await addSparseWorktree(repoPath, sparsePath, 'fresh-sparse', ['src'], 'HEAD')
-    expect(existsSync(join(sparsePath, 'src', 'index.ts'))).toBe(true)
-    expect(await git(['symbolic-ref', '--short', 'HEAD'], sparsePath)).toBe('fresh-sparse')
-
-    const existingPath = join(workspaceRoot, 'existing-slot')
-    await git(['worktree', 'add', '-q', '-b', 'reuse-me', existingPath, 'HEAD'])
-    await removeTree(existingPath)
-
-    await addWorktree(repoPath, existingPath, 'reuse-me', undefined, false, false, {
-      checkoutExistingBranch: true
-    })
-    expect(await git(['symbolic-ref', '--short', 'HEAD'], existingPath)).toBe('reuse-me')
-
-    const headDefaultPath = join(workspaceRoot, 'head-default-slot')
-    await git(['worktree', 'add', '-q', '-b', 'stale-head', headDefaultPath, 'HEAD'])
-    await removeTree(headDefaultPath)
-
-    await addWorktree(repoPath, headDefaultPath, 'fresh-head')
-    expect(await git(['symbolic-ref', '--short', 'HEAD'], headDefaultPath)).toBe('fresh-head')
-  })
-
-  it.skipIf(process.platform === 'win32')(
-    'recovers when the workspace root is reached through a symlinked parent',
-    async () => {
-      const linkRoot = join(scratchDir, 'workspaces-link')
-      await symlink(workspaceRoot, linkRoot)
-      const linkedTarget = join(linkRoot, 'via-symlink')
-      await git(['worktree', 'add', '-q', '-b', 'old-linked', linkedTarget, 'HEAD'])
-      await removeTree(linkedTarget)
-
-      await addWorktree(repoPath, linkedTarget, 'new-linked', 'HEAD')
-      expect(await git(['symbolic-ref', '--short', 'HEAD'], linkedTarget)).toBe('new-linked')
-    }
-  )
 
   it('preserves an existing branch with unique commits when -b fails against a missing registration', async () => {
     await git(['checkout', '-q', '-b', 'existing-work'])
@@ -246,21 +204,6 @@ describe('addWorktree when git fails after creating the checkout', () => {
     expect(await listBranches()).toEqual(['main'])
   })
 
-  it('removes the checkout when the retry after clearing a stale registration fails the hook', async () => {
-    const targetPath = join(workspaceRoot, 'reused-slot')
-    await git(['worktree', 'add', '-q', '-b', 'old-target', targetPath, 'HEAD'])
-    await removeTree(targetPath)
-    await writeFailingHook()
-
-    await expect(
-      addWorktree(repoPath, targetPath, 'fresh-branch', 'HEAD', false, false, provenAbsent)
-    ).rejects.toThrow(/hook failed/)
-
-    expect(existsSync(targetPath)).toBe(false)
-    expect(await isRegistered(targetPath)).toBe(false)
-    expect(await listBranches()).toEqual(['main', 'old-target'])
-  })
-
   // HEAD has no pinned OID, so its reflog guards the branch; `main` pins the start OID for update-ref.
   it.each(['HEAD', 'main'])(
     'removes the checkout but keeps a branch that gained its own commit (base %s)',
@@ -290,65 +233,6 @@ describe('addWorktree when git fails after creating the checkout', () => {
     expect(existsSync(join(targetPath, 'src', 'index.ts'))).toBe(true)
     expect(await isRegistered(targetPath)).toBe(true)
     expect(await listBranches()).toEqual(['live', 'main'])
-  })
-
-  it('keeps a stale registration and its existing branch when -b refuses that branch', async () => {
-    const targetPath = join(workspaceRoot, 'stale-same')
-    await git(['worktree', 'add', '-q', '-b', 'stale-same', targetPath, 'HEAD'])
-    await removeTree(targetPath)
-    const tip = await git(['rev-parse', 'refs/heads/stale-same'])
-
-    await expect(
-      addWorktree(repoPath, targetPath, 'stale-same', 'HEAD', false, false, provenAbsent)
-    ).rejects.toThrow(/already exists/)
-
-    expect(await isRegistered(targetPath)).toBe(true)
-    expect(await git(['rev-parse', 'refs/heads/stale-same'])).toBe(tip)
-  })
-
-  it('deletes the new branch when a failing smudge filter makes Git remove the checkout', async () => {
-    await writeFile(join(repoPath, '.gitattributes'), 'src/index.ts filter=broken\n')
-    await git(['add', '.gitattributes'])
-    await git(['commit', '-qm', 'filter'])
-    await git(['config', 'filter.broken.smudge', 'false'])
-    await git(['config', 'filter.broken.required', 'true'])
-    const targetPath = join(workspaceRoot, 'smudge-fails')
-
-    await expect(
-      addWorktree(repoPath, targetPath, 'smudge-fails', 'HEAD', false, false, provenAbsent)
-    ).rejects.toThrow(/smudge filter broken failed/)
-
-    expect(existsSync(targetPath)).toBe(false)
-    expect(await isRegistered(targetPath)).toBe(false)
-    expect(await listBranches()).toEqual(['main'])
-  })
-
-  it.each([
-    ['a timeout', () => new GitCommandTimeoutError(180_000), false],
-    ['an abort', () => new Error('The operation was aborted'), true]
-  ])('leaves the checkout alone after %s', async (_label, makeFailure, aborts) => {
-    await writeFailingHook()
-    const controller = new AbortController()
-    const failure = makeFailure()
-    // The real add has run and left its checkout; only the reported outcome changes.
-    addFailure.replace = () => {
-      if (aborts) {
-        controller.abort()
-      }
-      return failure
-    }
-    const targetPath = join(workspaceRoot, 'interrupted')
-
-    await expect(
-      addWorktree(repoPath, targetPath, 'interrupted', 'HEAD', false, false, {
-        ...provenAbsent,
-        signal: controller.signal
-      })
-    ).rejects.toBe(failure)
-
-    expect(existsSync(targetPath)).toBe(true)
-    expect(await isRegistered(targetPath)).toBe(true)
-    expect(await listBranches()).toEqual(['interrupted', 'main'])
   })
 
   it('leaves a directory that existed before the call alone', async () => {

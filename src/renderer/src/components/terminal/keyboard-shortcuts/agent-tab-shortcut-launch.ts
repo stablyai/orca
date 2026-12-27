@@ -1,6 +1,18 @@
 import { toast } from 'sonner'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
-
+import { readBots, readBotHostListed } from '@/lib/bot-catalog-snapshot'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { isBotAgent } from '../../../../../shared/bot-types'
+import { botLaunchSeedOptions } from '../../../../../shared/bots/chats/bot-launch'
+import {
+  resolveWorkspaceAgent,
+  workspaceMayHaveAgent
+} from '../../../../../shared/bots/work/workspace-agent-resolution'
+import {
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  newChatPermissionMode
+} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { translate } from '@/i18n/i18n'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
@@ -13,6 +25,22 @@ import {
 } from '../../../lib/agent-session/launch/pane/agent-tab-launch-context'
 import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 
+/** A bot home's saved model, effort and access for a new chat with `agent` there. */
+export function botChatDefaults(worktreeId: string, agent: TuiAgent) {
+  const state = useAppStore.getState()
+  if (!workspaceMayHaveAgent(worktreeId) || !selectBotsEnabled(state) || !isBotAgent(agent)) {
+    return undefined
+  }
+  const host = getKnownExecutionHostIdForWorktree(state, worktreeId)
+  const bot = host && resolveWorkspaceAgent(readBots(), worktreeId, host)?.agent
+  if (!bot || !readBotHostListed(bot.hostId)) {
+    return undefined
+  }
+  const options = bot.agent === agent ? botLaunchSeedOptions(bot.launch) : undefined
+  const permission = bot.permissionMode && newChatPermissionMode(agent, bot.permissionMode)
+  return permission ? { ...options, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission } : options
+}
+
 function launchAgentTab(
   worktreeId: string,
   agent: TuiAgent,
@@ -24,6 +52,7 @@ function launchAgentTab(
     agent,
     worktreeId,
     groupId,
+    chatSessionOptions: botChatDefaults(worktreeId, agent),
     launchSource: 'shortcut'
   })
 }

@@ -1,4 +1,5 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { isAbsolute, join } from 'node:path'
 import { homedir } from 'node:os'
 import {
@@ -10,11 +11,11 @@ import {
   mkdirSync,
   readdirSync,
   renameSync,
-  statSync,
-  writeFileSync
+  statSync
 } from 'node:fs'
 import { getOpenCodeFamilyPluginSource } from '../opencode/status-hooks/plugin-source/status-plugin-module-source'
 import { sourceOverlayDirName } from '../opencode/status-hooks/overlay-dir-names'
+import { writeOverlayOpenCodePluginAtomically } from '../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import {
   clearOpenCodeOverlayManifestEntries,
   readOpenCodeOverlayManifest,
@@ -97,7 +98,7 @@ export class MimoCodeHookService {
       ? join(root, SOURCE_CONFIG_OVERLAYS_DIR, sourceOverlayDirName(existingConfigDir))
       : join(root, PLUGIN_ONLY_CONFIG_DIR)
     try {
-      if (!ensureRealDirectory(root) || !ensureRealDirectory(overlay)) {
+      if (![root, overlay].every(ensureRealDirectory)) {
         return fallback
       }
       if (existingConfigDir && existsSync(existingConfigDir)) {
@@ -107,9 +108,11 @@ export class MimoCodeHookService {
       if (!ensureRealDirectory(pluginsDir)) {
         return fallback
       }
-      writeFileSync(
+      // Atomic: a torn write would leave MiMo a plugin it cannot load. One attempt, so a lock cannot stall the launch.
+      writeOverlayOpenCodePluginAtomically(
         join(pluginsDir, ORCA_MIMOCODE_PLUGIN_FILE),
-        getOpenCodeFamilyPluginSource('/hook/mimo-code', { emitSessionStart: false })
+        getOpenCodeFamilyPluginSource('/hook/mimo-code', { emitSessionStart: false }),
+        1
       )
     } catch {
       return fallback
@@ -126,14 +129,16 @@ export class MimoCodeHookService {
       'data',
       'auth.json'
     )
+    const mimoHome = readEnvironmentVariable(env, 'MIMOCODE_HOME')
     // MiMo rejects a relative MIMOCODE_HOME; Orca would otherwise write relative to its own cwd.
-    if (env.MIMOCODE_HOME && !isAbsolute(env.MIMOCODE_HOME)) {
+    if (mimoHome && !isAbsolute(mimoHome)) {
       return
     }
+    const xdgDataHome = readEnvironmentVariable(env, 'XDG_DATA_HOME')
     // Mirrors MiMo's Global.Path.data resolution (xdg-basedir, or MIMOCODE_HOME/data).
-    const dataDir = env.MIMOCODE_HOME
-      ? join(env.MIMOCODE_HOME, 'data')
-      : join(env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'mimocode')
+    const dataDir = mimoHome
+      ? join(mimoHome, 'data')
+      : join(xdgDataHome || join(homedir(), '.local', 'share'), 'mimocode')
     const auth = join(dataDir, 'auth.json')
     try {
       if (!existsSync(legacyAuth)) {

@@ -15,6 +15,7 @@ import type {
 } from '../../../../../../shared/project/secrets/project-secret-types'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   checkProjectSecretsReadiness,
   deleteProjectSecretBinding,
@@ -37,8 +38,8 @@ const EMPTY_READINESS: Record<string, ProjectSecretCheckEntry> = {}
 
 export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaHooks | null) {
   const t = useTranslate()
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const [selectedHostIdOverride, setSelectedHostIdOverride] = useState<ExecutionHostId | null>(null)
   const [bindings, setBindings] = useState<ProjectSecretBindingSummary[]>([])
   const connectorsKey = JSON.stringify(project?.config?.secretConnectors ?? null)

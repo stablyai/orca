@@ -80,7 +80,7 @@ export async function resolveBranchSwitchTarget(
       : `refs/remotes/${target.name.replace(/^refs\/remotes\//, '')}`
   const { stdout } = await run([
     'for-each-ref',
-    '--format=%(refname)%09%(upstream)%09%(symref)',
+    '--format=%(refname)%09%(upstream)%09%(symref)%09%(upstream:remoteref)',
     target.kind === 'remote' ? 'refs/heads/' : full,
     ...(target.kind === 'remote' ? [full] : [])
   ])
@@ -97,7 +97,8 @@ export async function resolveBranchSwitchTarget(
   if (target.kind === 'local') {
     return { branch: target.name }
   }
-  const tracker = rows.find((row) => row[0]?.startsWith('refs/heads/') && row[1] === full)
+  const trackers = rows.filter((row) => row[0]?.startsWith('refs/heads/') && row[1] === full)
+  const tracker = trackers.find((row) => row[0] === row[3]) ?? trackers[0]
   if (tracker?.[0]) {
     return { branch: tracker[0].slice('refs/heads/'.length) }
   }

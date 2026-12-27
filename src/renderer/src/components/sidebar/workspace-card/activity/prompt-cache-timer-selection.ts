@@ -1,9 +1,41 @@
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { chatPaneKeySessionId } from '../../../../../../shared/agent-session/view/chat-pane-address'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import { mainAgentDoneAt } from '../../../../../../shared/agent-status/lifecycle/main-agent-status'
 
 export type PromptCacheCountdownSelection = {
   startedAt: number
   ttlMs: number
+}
+
+/** When a Claude chat's last turn ended; terminal panes keep their own start in `cacheTimerByKey`. */
+export function getChatPromptCacheStartedAt(entry: AgentStatusEntry | undefined): number | null {
+  if (
+    entry?.agentType !== 'claude' ||
+    chatPaneKeySessionId(entry.paneKey) === null ||
+    // An opened chat that has not run a turn yet has nothing cached.
+    entry.sessionBoundary ||
+    // A rejected launch publishes a done row before any conversation exists.
+    (entry.mainAgent?.outcome === 'failure' && !entry.prompt && !entry.lastAssistantMessage)
+  ) {
+    return null
+  }
+  return mainAgentDoneAt(entry) ?? null
+}
+
+export function getMostUrgentChatPromptCacheStartedAt(
+  rows: readonly Pick<DashboardAgentRow, 'entry'>[]
+): number | null {
+  let oldest: number | null = null
+  for (const { entry } of rows) {
+    const startedAt = getChatPromptCacheStartedAt(entry)
+    if (startedAt !== null && (oldest === null || startedAt < oldest)) {
+      oldest = startedAt
+    }
+  }
+  return oldest
 }
 
 function getCacheTimerTabId(key: string): string | null {

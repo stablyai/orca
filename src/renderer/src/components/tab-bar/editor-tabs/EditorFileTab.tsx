@@ -6,14 +6,16 @@ import { useSortable } from '@dnd-kit/sortable'
 import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import { basename } from '@/lib/path'
-import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
+import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor-labels'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { renamedFileName } from '../../../../../shared/file-names/renamed-file-name'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { STATUS_COLORS } from '../../../lib/source-control/paths/git-path-decoration'
 import { STATUS_LABELS } from '../../../../../shared/git/status/git-status-labels'
 import { getUntitledFileRoot } from '@/components/editor/panel/untitled-rename/untitled-file-rename-path'
@@ -55,14 +57,12 @@ export default function EditorFileTab({
   dropIndicator
 }: EditorFileTabProps): React.JSX.Element {
   const t = useTranslate()
-  const placedElsewhere = useAppStore((state) =>
-    file.tabId
-      ? editorTabWorkspace(state.unifiedTabsByWorktree, file.tabId) !== file.worktreeId
-      : false
+  const placedElsewhere = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
+    file.tabId ? editorTabWorkspace(unifiedTabsByWorktree, file.tabId) !== file.worktreeId : false
   )
   const worktree = useWorktreeById(file.worktreeId, getOpenFileExecutionHostId(file))
-  const repo = useAppStore((state) =>
-    worktree ? resolveReviewRepository(state.repos, worktree) : null
+  const repo = useAppStoreKey('repos', (repos) =>
+    worktree ? resolveReviewRepository(repos, worktree) : null
   )
   const isConflictReview = file.mode === 'conflict-review'
   const customEditor = useTabCustomEditor(file)
@@ -93,8 +93,9 @@ export default function EditorFileTab({
   })
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
   // Why: the stored flag outlives the setting (sessions persist it, other windows change it), so preview-ness is derived, never reconciled.
-  const isPreviewTab = useAppStore(
-    (s) => file.isPreview === true && s.settings?.editorPreviewTabsEnabled !== false
+  const isPreviewTab = useAppStoreKey(
+    'settings',
+    (settings) => file.isPreview === true && settings?.editorPreviewTabsEnabled !== false
   )
   const [menuOpen, setMenuOpen] = useState(false)
   const hasOpenedMenu = useLatchedOpen(menuOpen)
@@ -125,12 +126,11 @@ export default function EditorFileTab({
       setIsRenaming(false)
       return
     }
-    const newName = input.value.trim()
+    const newName = renamedFileName(input.value, basename(file.filePath))
     // Consume Enter’s trailing blur so one action cannot rename twice against the old path.
     renameCancelledRef.current = true
     setIsRenaming(false)
-    const oldName = basename(file.filePath)
-    if (!newName || newName === oldName) {
+    if (!newName) {
       return
     }
     const worktreePath = getUntitledFileRoot(file, worktree?.path ?? null)
@@ -184,22 +184,21 @@ export default function EditorFileTab({
       ? { '--tab-status-mixed-ink': `var(--tab-decoration-${tabStatus}, ${tabStatusColor})` }
       : undefined
 
-  useEffect(() => {
-    const closeMenu = (): void => setMenuOpen(false)
-    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-    return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [])
-
   // Webview clicks bypass renderer pointerdown, so window blur dismisses menus Radix cannot detect as outside clicks.
   useEffect(() => {
     if (!menuOpen) {
       return
     }
     const dismiss = (): void => setMenuOpen(false)
+    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, dismiss)
     window.addEventListener('blur', dismiss)
-    return () => window.removeEventListener('blur', dismiss)
+    return () => {
+      window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, dismiss)
+      window.removeEventListener('blur', dismiss)
+    }
   }, [menuOpen])
 
+  const middleClickCloses = !isPinned && !isRenaming
   const dragListeners = isRenaming ? undefined : listeners
   const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
     onActivate,
@@ -213,6 +212,7 @@ export default function EditorFileTab({
       ref={setNodeRef}
       data-tab-id={file.tabId ?? file.id}
       data-active={isActive ? 'true' : 'false'}
+      data-closes-on-middle-click={middleClickCloses}
       data-pinned={isPinned ? 'true' : 'false'}
       {...attributes}
       {...dragListeners}
@@ -240,10 +240,9 @@ export default function EditorFileTab({
         if (e.button === 1) {
           e.preventDefault()
           e.stopPropagation()
-          if (isPinned) {
-            return
+          if (middleClickCloses) {
+            onClose()
           }
-          onClose()
         }
       }}
     >

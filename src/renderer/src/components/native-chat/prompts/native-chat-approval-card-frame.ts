@@ -35,16 +35,15 @@ export function approvalCardFrameClasses({
         ? null
         : inSheet
           ? 'mx-auto max-w-(--chat-content-max-width) px-[5px] pt-2'
-          : // Quiet: the transcript scroller's gutters too, which narrow panes show.
+          : // Quiet: the composer's lane, so the card's border meets the message box's at every width.
             quiet
-            ? 'px-3 pt-2 pb-1 sm:px-4 scrollbar-sleek overflow-hidden [scrollbar-gutter:stable_both-edges]'
+            ? 'px-3 pt-2 pb-1 sm:px-4'
             : 'mx-auto max-w-(--chat-content-max-width) px-3 pt-2 pb-1 sm:px-4',
       fill
     ),
-    // Quiet: laid out as the transcript column is, so the card's edges meet its rows' icon and time.
     column: cn(
       'flex w-full',
-      quiet && !joined && !inSheet && 'mx-auto max-w-(--chat-content-max-width) px-[5px]',
+      quiet && !joined && !inSheet && 'mx-auto max-w-(--chat-content-max-width)',
       fill
     ),
     card: cn(

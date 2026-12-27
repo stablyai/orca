@@ -16,7 +16,7 @@ import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 /** All adapters delegate here so ranking, ambiguity and run eligibility cannot drift. */
 
 /** Coverage requires authority-bearing evidence, independent of OS/remoteness; title alone never covers a pane. */
-export type PaneAgentCoverage = 'covered' | 'uncovered'
+type PaneAgentCoverage = 'covered' | 'uncovered'
 
 /** Host proof uses an opaque PID+start-time incarnation, never just a process name. Missing/ambiguous start identity
  * means uncovered; raw platform tuples stay off the renderer/remote wire. */
@@ -41,7 +41,7 @@ export type PaneReplacementProof =
   | { kind: 'provider-session-attach'; providerSessionId: string }
 
 /** Future capability-negotiated host evidence, bounded and JSON-safe; old peers ignore it. Never infer it from bare agentIdentity. */
-export type PaneAgentIdentityEvidenceWire = {
+type PaneAgentIdentityEvidenceWire = {
   source: PaneAgentEvidenceSource
   coverage: PaneAgentCoverage
   authorityId?: string
@@ -52,7 +52,7 @@ export type PaneAgentIdentityEvidenceWire = {
   titleOnlyActionFallback?: true
 }
 
-export type CanonicalPaneAgentIdentityInput = {
+type CanonicalPaneAgentIdentityInput = {
   hookAgent?: TerminalAgent | null
   hookIsLive?: boolean
   hookRun?: PaneAgentRunKey
@@ -78,7 +78,7 @@ export type CanonicalPaneAgentIdentityInput = {
   uncoveredFallback?: { agent: TerminalAgent | null; titleOnly?: boolean }
 }
 
-export type CanonicalPaneAgentIdentity = {
+type CanonicalPaneAgentIdentity = {
   agent: TerminalAgent | null
   source: PaneAgentEvidenceSource | null
   coverage: PaneAgentCoverage
@@ -90,9 +90,6 @@ export type CanonicalPaneAgentIdentity = {
 
 /** Authority order, strongest first. This is the only place precedence is expressed. */
 const SOURCE_RANK: readonly PaneAgentEvidenceSource[] = PANE_AGENT_EVIDENCE_SOURCES
-
-/** Exported for the source/rank drift ratchet; the rank is the canonical source list itself. */
-export const PANE_AGENT_SOURCE_RANK = SOURCE_RANK
 
 /** Reject an unrecognised source instead of silently dropping it from the ranking loop. */
 function sourceRankIndex(source: PaneAgentEvidenceSource): number {
@@ -151,7 +148,7 @@ export function resolveCanonicalPaneAgentEvidence<A extends string = TerminalAge
 }
 
 /** Freshness is judged on the authority's own clock: age at capture against its TTL. */
-export function isForegroundProcessProofFresh(proof: ForegroundProcessProof): boolean {
+function isForegroundProcessProofFresh(proof: ForegroundProcessProof): boolean {
   return (
     Number.isFinite(proof.capturedAgeMs) &&
     Number.isFinite(proof.validForMs) &&

@@ -19,6 +19,7 @@ import {
   googleSetupChoiceChangeable,
   googleSetupChoiceLocked
 } from '../../../../../../shared/google/google-setup-card-view'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { importGoogleApp } from '../google-connect-client'
 import { GoogleServicePicker } from '../GoogleServicePicker'
 import { useGoogleClientFile } from '../use-google-client-file'
@@ -39,7 +40,8 @@ import { answerGoogleSetup } from './google-setup-run-store'
 // Kept with the chat tab, so a released chat returns with a card as the owner left it, an answer still sending included.
 const KEPT_SETUP_CHOICES = 16
 
-function useAnswer(bot: BotRef, card: GoogleSetupCard, runId: string) {
+function useAnswer(bot: BotRef, card: GoogleSetupCard, run: GoogleSetupRun) {
+  const runId = run.id
   const [reopened, setReopened] = useNativeChatViewState(
     `google-setup:${runId}:${card}:reopened`,
     false,
@@ -50,10 +52,10 @@ function useAnswer(bot: BotRef, card: GoogleSetupCard, runId: string) {
   const answer = async (values: string[]): Promise<void> => {
     setBusy(true)
     try {
-      await answerGoogleSetup(bot, card, values)
+      await answerGoogleSetup(bot, card, values, run)
       setReopened(false)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     } finally {
       setBusy(false)
     }
@@ -76,14 +78,14 @@ export function GoogleSetupPathCard({
   newest: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const { reopened, reopen, busy, answer } = useAnswer(bot, 'path', run.id)
+  const { reopened, reopen, busy, answer } = useAnswer(bot, 'path', run)
   const answered = run.answers.path?.values[0]
   const chosen = GOOGLE_SETUP_MODES.find((mode) => mode === answered)
   const locked = googleSetupChoiceLocked(run, answered !== undefined, reopened)
   const moved = !newest && !locked
   const file = useGoogleClientFile(
     async (text) => {
-      await importGoogleApp(botTarget(bot), text)
+      await importGoogleApp(botTarget(bot), text, run)
       await answer(['import'])
     },
     { memoryKey: `choice:${run.id}` }
@@ -178,7 +180,7 @@ export function GoogleSetupAccountCard({
   run: GoogleSetupRun
 }): React.JSX.Element {
   const t = useTranslate()
-  const { reopened, reopen, busy, answer } = useAnswer(bot, 'account', run.id)
+  const { reopened, reopen, busy, answer } = useAnswer(bot, 'account', run)
   const answered = run.answers.account?.values[0]
   const locked = googleSetupChoiceLocked(run, answered !== undefined, reopened)
   return (
@@ -236,7 +238,7 @@ export function GoogleSetupServicesCard({
   run: GoogleSetupRun
 }): React.JSX.Element {
   const t = useTranslate()
-  const { reopened, reopen, busy, answer } = useAnswer(bot, 'services', run.id)
+  const { reopened, reopen, busy, answer } = useAnswer(bot, 'services', run)
   const answered = googleSetupAnsweredServices(run)
   const locked = googleSetupChoiceLocked(run, answered !== null, reopened)
   const [kept, setPicked] = useNativeChatViewState<GoogleServiceChoice[] | null>(

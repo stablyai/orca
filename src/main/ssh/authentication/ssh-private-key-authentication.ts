@@ -1,12 +1,11 @@
 import type { AnyAuthMethod, AuthenticationType, ConnectConfig, NextAuthHandler } from 'ssh2'
 import type { PrivateKeyFile } from './ssh-auth-resolution'
 import { observeAgentSigning } from './ssh-agent-sign-observer'
-import { isGssapiOnlyMethodList } from '../connection/reconnect/ssh-reconnect-error-classification'
 
 const passphraseKeyPaths = new WeakMap<ConnectConfig, string>()
-const advertisedAuthMethods = new WeakMap<ConnectConfig, readonly string[]>()
 const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
+const passwordListedByHost = new WeakSet<ConnectConfig>()
 
 // Bounds an `AuthenticationMethods a,b,c` ladder so a host that keeps replying
 // "partial success" cannot keep the client prompting forever.
@@ -74,46 +73,30 @@ export function configurePrivateKeyAuthentication(
       }
     : undefined
   config.authHandler = (authsLeft, partialSuccess, next) => {
+    const hostListsPassword = Array.isArray(authsLeft) && authsLeft.includes('password')
+    if (hostListsPassword) {
+      passwordListedByHost.add(config)
+    }
     if (authsLeft == null) {
       agentSigned = false
-      advertisedAuthMethods.delete(config)
       queue = buildAuthQueue(config, keys, onAgentSign)
       partialSuccessStagesLeft = MAX_PARTIAL_SUCCESS_STAGES
-    } else {
+    } else if (partialSuccess && partialSuccessStagesLeft > 0) {
+      // A stage was accepted and the host now demands another method. Restart from a fresh queue
+      // narrowed to what it still offers: re-offering keys it has stopped accepting is what
+      // exhausts MaxAuthTries before the challenge is ever shown.
+      partialSuccessStagesLeft -= 1
       const offered = Array.isArray(authsLeft) ? authsLeft : []
-      if (offered.length > 0) {
-        advertisedAuthMethods.set(config, [...offered])
-      }
-      if (partialSuccess && partialSuccessStagesLeft > 0) {
-        // A stage was accepted and the host now demands another method. Restart from a fresh queue
-        // narrowed to what it still offers: re-offering keys it has stopped accepting is what
-        // exhausts MaxAuthTries before the challenge is ever shown.
-        partialSuccessStagesLeft -= 1
-        queue = buildAuthQueue(config, keys, onAgentSign).filter((attempt) => {
-          const method = authMethodName(attempt)
-          return method !== 'none' && offered.includes(method)
-        })
-      } else if (!partialSuccess && offered.length > 0) {
-        // Skip methods the host does not advertise, but keep password and keyboard-interactive after
-        // agent auth as its second factor: ssh2 hides agent partialSuccess and leaves the pre-agent
-        // method list in authsLeft.
-        const keepAgentSecondFactor = Boolean(config.agent) && offered.includes('publickey')
-        const advertisedAttempts = queue.filter((attempt) =>
-          offered.includes(authMethodName(attempt))
-        )
-        const agentSecondFactors = keepAgentSecondFactor
-          ? queue.filter((attempt) => {
-              const method = authMethodName(attempt)
-              return (
-                !offered.includes(method) &&
-                (method === 'password' || method === 'keyboard-interactive')
-              )
-            })
-          : []
-        queue = [...advertisedAttempts, ...agentSecondFactors]
-      }
+      queue = buildAuthQueue(config, keys, onAgentSign).filter((attempt) => {
+        const method = authMethodName(attempt)
+        return method !== 'none' && offered.includes(method)
+      })
     }
     let attempt = queue.shift()
+    // Like OpenSSH, never disclose a password to a host that does not list the method.
+    if (attempt && authMethodName(attempt) === 'password' && !hostListsPassword) {
+      attempt = queue.shift()
+    }
     // Why: a deferring attempt must not show the host's password challenge before its deferred keys
     // are tried. A host that lists keyboard-interactive offers it as a first factor, so skip it while
     // publickey is listed too (otherwise the deferred key cannot help). After an agent sign the host
@@ -147,26 +130,11 @@ export function didOfferKeyboardInteractive(config: ConnectConfig): boolean {
   return offeredKeyboardInteractive.has(config)
 }
 
+/** True once the host dialled with this config listed password among the methods it accepts. */
+export function didHostListPassword(config: ConnectConfig): boolean {
+  return passwordListedByHost.has(config)
+}
+
 export function getPassphrasePrivateKeyPath(config: ConnectConfig): string | undefined {
   return passphraseKeyPaths.get(config)
-}
-
-export function getAdvertisedAuthMethods(config: ConnectConfig): readonly string[] | undefined {
-  return advertisedAuthMethods.get(config)
-}
-
-export function serverAdvertisesAuthMethod(
-  config: ConnectConfig,
-  method: AuthenticationType
-): boolean {
-  const advertised = advertisedAuthMethods.get(config)
-  if (advertised === undefined) {
-    return true
-  }
-  return advertised.includes(authMethodName(method))
-}
-
-export function serverAdvertisesOnlyGssapi(config: ConnectConfig): boolean {
-  const advertised = advertisedAuthMethods.get(config)
-  return advertised !== undefined && isGssapiOnlyMethodList(advertised)
 }

@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
-import { stageNativeChatDraftFile } from '../../drafts/native-chat-draft-attachment-staging'
+import { stageNativeChatDraftFile } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { NativeChatImageViewer } from '../images/NativeChatImageAttachments'
 import { NativeChatAttachmentPreview } from './NativeChatAttachmentPreview'
 
@@ -65,6 +65,30 @@ export const clientOverBudgetPreview = defineFixture({
     <div className="h-[540px] w-full bg-chat-canvas">
       <NativeChatAttachmentPreview
         path="/Users/demo/demo-recording.mov"
+        stagedScope={SCOPE}
+        target={REMOTE_TARGET}
+        runtimeContext={REMOTE_CONTEXT}
+        onClose={() => {}}
+      />
+    </div>
+  )
+})
+
+export const clientReadFailedPreview = defineFixture({
+  width: 960,
+  setup: () => {
+    stageNativeChatDraftFile(SCOPE, '/Users/demo/missing-notes.txt')
+    Reflect.set(window.api.fs, 'stat', async () => {
+      throw new Error('ENOENT')
+    })
+    Reflect.set(window.api.fs, 'readFileChunk', async () => {
+      throw new Error('ENOENT')
+    })
+  },
+  render: () => (
+    <div className="h-[540px] w-full bg-chat-canvas">
+      <NativeChatAttachmentPreview
+        path="/Users/demo/missing-notes.txt"
         stagedScope={SCOPE}
         target={REMOTE_TARGET}
         runtimeContext={REMOTE_CONTEXT}

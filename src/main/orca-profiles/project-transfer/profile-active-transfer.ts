@@ -5,7 +5,6 @@ import type {
 import type { Store } from '../../persistence/loading-store/store'
 import { transferOrcaProfileProject } from './profile-project-transfer'
 import { hasOrcaProfileStateDatabase } from '../profile-storage-paths'
-import './profile-project-move-intent'
 import { profileHasPendingProjectMove } from './profile-project-move-record'
 import { flushActiveProfileBeforeFileMutation } from '../storage/profile-persistence-deadline'
 

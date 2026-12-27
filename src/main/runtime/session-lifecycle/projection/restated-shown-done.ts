@@ -16,6 +16,7 @@ export function restatedShownDone(
       stateStartedAt: number
       turnCompletedAt?: number
       sessionBoundary?: true
+      hasEarlierTurns?: true
     })
   | null {
   const payload = segment && 'payload' in segment ? segment.payload : segment
@@ -35,6 +36,7 @@ export function restatedShownDone(
     stateStartedAt: segment.stateStartedAt,
     ...pickHostTurnEnd(segment),
     ...(payload.turnCompletedAt !== undefined ? { turnCompletedAt: payload.turnCompletedAt } : {}),
-    ...(payload.sessionBoundary === true ? { sessionBoundary: true } : {})
+    ...(payload.sessionBoundary === true ? { sessionBoundary: true } : {}),
+    ...(payload.hasEarlierTurns ? { hasEarlierTurns: true } : {})
   }
 }

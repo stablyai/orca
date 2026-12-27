@@ -55,7 +55,9 @@ export async function fetchPairedServerCatalog(
   previous: PairedServerCatalog | null
 ): Promise<PairedServerCatalog | null> {
   const [repoReply, groupReply, projectReply, setupReply] = await Promise.allSettled(
-    ['repo.list', 'projectGroup.list', 'project.list', 'projectHostSetup.list'].map(call)
+    ['repo.list', 'projectGroup.list', 'project.list', 'projectHostSetup.list'].map((method) =>
+      call(method)
+    )
   )
   const repoList = answer(repoReply, RepoListReplySchema)
   if (!repoList) {

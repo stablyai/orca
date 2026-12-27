@@ -3,8 +3,23 @@ import type { IncomingMessage } from 'node:http'
 import { classifyTruncatedHookRequest } from './transport/agent-hook-transport-interference'
 import { assertJsonTextStructureWithinLimits } from '../json-stream/json-text-structure-limit'
 
-export const HOOK_REQUEST_MAX_BYTES = 1_000_000
+// Tool responses can exceed 1 MB (#15791); form bodies, plus the second parse for tool-event plugins, must fit in one main-thread frame.
+export const HOOK_REQUEST_MAX_BYTES = 1.25 * 1024 * 1024
 const HOOK_REQUEST_INITIAL_BUFFER_BYTES = 4 * 1024
+
+export class HookRequestPayloadTooLargeError extends Error {
+  constructor(readonly maxBytes: number = HOOK_REQUEST_MAX_BYTES) {
+    super(`payload too large (limit ${maxBytes} bytes)`)
+    this.name = 'HookRequestPayloadTooLargeError'
+  }
+}
+
+export function isHookRequestPayloadTooLargeError(
+  error: unknown
+): error is HookRequestPayloadTooLargeError {
+  return error instanceof HookRequestPayloadTooLargeError
+}
+
 const AGENT_HOOK_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 128 * 1024,
   nestingDepth: 64
@@ -78,8 +93,7 @@ export function readRequestBody(req: IncomingMessage): Promise<unknown> {
       // Bound bytes, including after rejection; UTF-16 length would undercount non-ASCII bodies.
       const nextByteLength = byteLength + chunk.length
       if (nextByteLength > HOOK_REQUEST_MAX_BYTES) {
-        settleReject(new Error('payload too large'))
-        req.destroy()
+        settleReject(new HookRequestPayloadTooLargeError())
         return
       }
       if (byteLength === 0) {

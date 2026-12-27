@@ -4,13 +4,13 @@ import { Button } from '@/components/ui/button'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-orca-profile-auth-status-refresh'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../orca-profiles/OrcaSignInProgress'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
@@ -46,7 +46,7 @@ export function ArtifactsSettingsPane({
 }): React.JSX.Element {
   const t = useTranslate()
   const openArtifactsPage = appStoreActions.openArtifactsPage
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const signedIn = authStatus?.state === 'connected'
   const isWebClient = isWebClientLocation()
   const localTeamBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)
@@ -89,7 +89,7 @@ export function ArtifactsSettingsPane({
     if (setting.state === 'unsupported') {
       return t(
         'settings.artifacts.hostUnsupported',
-        'Artifact publishing is unavailable on {{host}}.',
+        '{{host}} needs a newer Orca to publish artifacts. Update Orca on {{host}}.',
         { host: hostLabel }
       )
     }
@@ -98,7 +98,7 @@ export function ArtifactsSettingsPane({
     }
     return t(
       'auto.components.settings.artifacts.allowPublishingDescription',
-      'Publish HTML and Markdown files as links anyone with the URL can open. Existing links remain until you delete them from Artifacts.'
+      'Anyone with the link can view published HTML or Markdown. Links stay public until deleted in Artifacts.'
     )
   }
 

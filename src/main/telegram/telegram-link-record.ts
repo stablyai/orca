@@ -78,7 +78,7 @@ async function saveTelegramLink(
   updateBot: UpdateBotFn,
   cred: TelegramBotCredential,
   replace: string | undefined
-): Promise<boolean> {
+): Promise<{ saved: boolean; hadLink: boolean }> {
   const link: BotTelegramLink = {
     telegramBotId: cred.telegramBotId,
     botUsername: cred.botUsername,
@@ -88,12 +88,14 @@ async function saveTelegramLink(
     ...(cred.ownerUsername ? { ownerUsername: cred.ownerUsername } : {})
   }
   let saved = true
+  let hadLink = false
   await updateBot(cred.botId, (bot) => {
+    hadLink = botTelegramBots(bot).some((b) => b.telegramBotId === cred.telegramBotId)
     const edit = telegramLinkEdit(bot, link, replace)
     saved = edit !== null
     return edit ?? {}
   })
-  return saved
+  return { saved, hadLink }
 }
 
 /** The saved record's edit once someone claims a link connected by token. */
@@ -140,12 +142,13 @@ export async function commitTelegramLink(
   updateBot: UpdateBotFn,
   cred: TelegramBotCredential,
   replace: string | undefined
-): Promise<ConnectorTelegramBotStatus | null> {
+): Promise<{ status: ConnectorTelegramBotStatus; hadLink: boolean } | null> {
   const added = !host.getCredential(cred.telegramBotId)
   const status = await host.attachBot(cred)
   let saved = false
+  let hadLink = false
   try {
-    saved = await saveTelegramLink(updateBot, cred, replace)
+    ;({ saved, hadLink } = await saveTelegramLink(updateBot, cred, replace))
   } finally {
     if (!saved && added) {
       await host.detachBot(cred.telegramBotId).catch(() => undefined)
@@ -157,7 +160,7 @@ export async function commitTelegramLink(
   if (replace) {
     await host.detachBot(replace)
   }
-  return status
+  return { status, hadLink }
 }
 
 export function toTelegramBotStatus(

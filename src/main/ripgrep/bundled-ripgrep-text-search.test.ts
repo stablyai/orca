@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -19,9 +27,9 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true }))
 
-function search(query: string, includePattern?: string) {
+function search(query: string, includePattern?: string, excludePattern?: string) {
   return runBundledRipgrepTextSearch({
-    options: { query, rootPath: root, useRegex: true, includePattern },
+    options: { query, rootPath: root, useRegex: true, includePattern, excludePattern },
     rootPath: root,
     resultRootPath: root,
     onSpawn: () => () => undefined
@@ -47,23 +55,42 @@ it('matches $ before CRLF without rejecting \\r or losing \\z on LF files', asyn
   expect(await matchesByFile('(?x)( ?-m)1;$')).toEqual([['unix.txt', [[1, 5, 2]]]])
 })
 
-it('matches $ before CRLF when only case folding is disabled inside the regex', async () => {
-  writeFileSync(join(root, 'unix.txt'), 'TODO\ntodo\n')
-  writeFileSync(join(root, 'win.txt'), 'TODO\r\ntodo\r\n')
-  expect(await matchesByFile('(?-i:TODO)$')).toEqual([
-    ['unix.txt', [[1, 1, 4]]],
-    ['win.txt', [[1, 1, 4]]]
-  ])
-})
-
 it('matches $ before CRLF after a non-CR escape and still accepts every CR escape', async () => {
   writeFileSync(join(root, 'tail.txt'), 'c \r\n')
   for (const query of ['\\x20$', '\\u{20}$', '\\\\x0d|\\x20$']) {
     expect(await matchesByFile(query, 'tail.txt')).toEqual([['tail.txt', [[1, 2, 1]]]])
   }
-  for (const query of ['\\x0D', '\\x{0d}', '\\u000D', '\\U{D}', '(?x)\\x 0 d']) {
+  for (const query of ['\\x0D', '\\x{0d}', '\\u000D', '\\U{D}', '(?x)\\x 0 d', '\\cM', '\\o{15}']) {
     expect(await matchesByFile(`1;${query}$`)).toEqual([['win.txt', [[1, 5, 3]]]])
   }
+})
+
+it('matches across line breaks and places each match on its own line', async () => {
+  // rg reports adjacent matching lines as one record, with offsets from the first of them.
+  writeFileSync(join(root, 'unix.txt'), 'a = 1;\nb = 2;\na = 1;\nb = 2;\n')
+  expect(await matchesByFile('1;$\\n[^\\n]')).toEqual([
+    [
+      'unix.txt',
+      [
+        [1, 5, 2],
+        [3, 5, 2]
+      ]
+    ],
+    ['win.txt', [[1, 5, 2]]]
+  ])
+  for (const lineBreak of ['\\x0A', '\\x{a}', '\\u000a', '\\cJ', '\\012', '\\N{U+000A}', '\\R']) {
+    expect(await matchesByFile(`a = 1;${lineBreak}b`, 'win.txt')).toEqual([
+      ['win.txt', [[1, 1, 6]]]
+    ])
+  }
+  expect(await matchesByFile('(?s)a = 1;.+b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
+  // The `]` of [:alpha:] does not end the class, and \\Q...\\E is literal text.
+  writeFileSync(join(root, 'text.txt'), 'x?;\n\\n$\n')
+  expect(await matchesByFile('[[:alpha:]\\n];', 'text.txt')).toEqual([])
+  expect(await matchesByFile('\\Q\\n$\\E', 'text.txt')).toEqual([['text.txt', [[2, 1, 3]]]])
+  // A negated class names no line break, and \\\\n is a backslash and an n.
+  expect(await matchesByFile('2[^\\n]*$', 'win.txt')).toEqual([['win.txt', [[2, 5, 2]]]])
+  expect(await matchesByFile('\\\\n', 'win.txt')).toEqual([])
 })
 
 it('keeps an include filter for a folder whose name starts with #', async () => {
@@ -90,6 +117,49 @@ it('searches every folder named in the include, at any depth, and matches nothin
     'unix.txt',
     'win.txt'
   ])
+})
+
+it('searches one folder without its git-ignored files or a link out of the root', async () => {
+  mkdirSync(join(root, '.git'))
+  writeFileSync(join(root, '.gitignore'), 'dist/\n')
+  mkdirSync(join(root, 'pkgs/[app]/dist'), { recursive: true })
+  writeFileSync(join(root, 'pkgs/[app]/own.txt'), 'a = 1;\n')
+  writeFileSync(join(root, 'pkgs/[app]/dist/built.txt'), 'a = 1;\n')
+  symlinkSync(fixtureBase, join(root, 'link'), 'junction')
+  const files = async (includePattern: string) =>
+    (await search('1;$', includePattern)).files.map((file) => file.relativePath)
+  expect(await files('pkgs/\\[app\\]/**')).toEqual(['pkgs/[app]/own.txt'])
+  // rg reads a bare `-` target as stdin.
+  mkdirSync(join(root, '-'))
+  writeFileSync(join(root, '-', 'dash.txt'), 'a = 1;\n')
+  expect(await files('-/**')).toEqual(['-/dash.txt'])
+  expect(await files('link/**')).toEqual([])
+  // A typed path keeps to .gitignore too, unless only ignored files match.
+  expect(await files('./pkgs')).toEqual(['pkgs/[app]/own.txt'])
+  writeFileSync(join(root, '.gitignore'), 'dist/\nown.txt\n')
+  expect(await files('./pkgs')).toEqual(['pkgs/[app]/dist/built.txt', 'pkgs/[app]/own.txt'])
+  writeFileSync(join(root, '.gitignore'), 'dist/\n')
+  expect(await files('missing/**')).toEqual([])
+  writeFileSync(join(root, '.git', 'config'), 'a = 1;\n')
+  expect(await files('.git/**')).toEqual([])
+  expect((await search('1;$', 'pkgs/\\[app\\]/**', 'pkgs')).files).toEqual([])
+})
+
+it('applies a typed (NFC) include or exclude to a folder name stored decomposed (NFD)', async () => {
+  const folder = 'café'
+  mkdirSync(join(root, folder))
+  writeFileSync(join(root, folder, 'menu.txt'), 'a = 1;\n')
+  const files = async (includePattern?: string, excludePattern?: string) =>
+    (
+      await runBundledRipgrepTextSearch({
+        options: { query: '1;$', rootPath: root, useRegex: true, includePattern, excludePattern },
+        rootPath: root,
+        resultRootPath: root,
+        onSpawn: () => () => undefined
+      })
+    ).files.map((file) => file.relativePath.normalize('NFC'))
+  expect(await files('café')).toEqual(['café/menu.txt'])
+  expect(await files(undefined, 'café')).toEqual(['unix.txt', 'win.txt'])
 })
 
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(

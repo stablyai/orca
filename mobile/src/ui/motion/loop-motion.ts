@@ -15,11 +15,19 @@ export const spinLoop: CSSAnimationProperties = {
   animationTimingFunction: 'linear'
 }
 
-/** Opacity 1 → 0.3 → 1 over `loop.pulse`. Callers drop it under Reduce Motion. */
-export const pulseLoop: CSSAnimationProperties = {
-  animationName: css.keyframes({ from: { opacity: 1 }, to: { opacity: 0.3 } }),
-  animationDuration: loop.pulse / 2,
-  animationDirection: 'alternate',
-  animationIterationCount: 'infinite',
-  animationTimingFunction: cubicBezier(...ease.inOut)
+/** Opacity 1 → `minOpacity` → 1 over `duration`. Build at module scope; callers drop it under Reduce Motion. */
+export function createPulseLoop({
+  duration = loop.pulse,
+  minOpacity = 0.3
+}: { duration?: number; minOpacity?: number } = {}): CSSAnimationProperties {
+  return {
+    animationName: css.keyframes({ from: { opacity: 1 }, to: { opacity: minOpacity } }),
+    animationDuration: duration / 2,
+    animationDirection: 'alternate',
+    animationIterationCount: 'infinite',
+    animationTimingFunction: cubicBezier(...ease.inOut)
+  }
 }
+
+/** Opacity 1 → 0.3 → 1 over `loop.pulse`. Callers drop it under Reduce Motion. */
+export const pulseLoop: CSSAnimationProperties = createPulseLoop()

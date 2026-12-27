@@ -10,7 +10,6 @@ import type {
   AiVaultListResult,
   AiVaultSession
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredProviderSessionOwnership } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AgentSessionConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
@@ -27,15 +26,24 @@ export function installOwnership(
     accountHome?: AgentSessionRecord['accountHome']
     acquiredAccount?: AgentSessionRecord['acquiredAccount']
     lastTurn?: AgentSessionRecord['lastTurn']
+    resolveWorkspacePath?: (workspaceId: string) => Promise<string>
   } = {}
 ): void {
-  const { handle, accountHome, acquiredAccount, lastTurn, ...ownershipOverrides } = overrides
+  const {
+    handle,
+    accountHome,
+    acquiredAccount,
+    lastTurn,
+    resolveWorkspacePath,
+    ...ownershipOverrides
+  } = overrides
   const ownership: Omit<StructuredProviderSessionOwnership, 'role' | 'key'> = {
     sessionId: 'session-alpha',
     workspaceId: 'workspace-1',
     provider: handle?.agent ?? 'codex',
     wslDistro: null,
     providerSessionId: PROVIDER_SESSION,
+    leaseNeverAcquired: false,
     ownerObservation: agentSessionConversationView(agentSessionRecordFixture()).ownerObservation,
     ...ownershipOverrides
   }
@@ -51,6 +59,7 @@ export function installOwnership(
       workspaceId: ownership.workspaceId,
       wslDistro: ownership.wslDistro
     },
+    ...(ownership.launchDirectory ? { launchDirectory: ownership.launchDirectory } : {}),
     provider: ownership.provider,
     providerHandleChain: [
       {
@@ -68,11 +77,13 @@ export function installOwnership(
   }
   const view = {
     ...agentSessionConversationView(record),
+    leaseNeverAcquired: ownership.leaseNeverAcquired,
     ownerObservation: ownership.ownerObservation
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ownership read touches only `deps.store.listConversations`, `conversationsKeyedBy`, `getRecord` and `hostId`; the rest of the host is never reached.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ownership read touches only `deps.store.listConversations`, `conversationsKeyedBy`, `getRecord`, `hostId` and optional `resolveWorkspacePath`; the rest of the host is never reached.
   setStructuredAgentSessionHost({
     deps: {
+      ...(resolveWorkspacePath ? { resolveWorkspacePath } : {}),
       store: {
         hostId: record.lease.ownerProcess?.hostId ?? 'local',
         getRecord: (sessionId: string) => (sessionId === record.sessionId ? record : null),
@@ -83,57 +94,6 @@ export function installOwnership(
       }
     }
   } as never)
-}
-
-export function installCopyingChat(
-  handle: AgentSessionProviderHandle,
-  copy: StructuredAgentSessionAdapter['copyConversation'],
-  otherRecords: AgentSessionRecord[] = []
-): void {
-  const lease = { ...agentSessionLeaseFixture(), sessionId: 'chat-1' }
-  const fixture = agentSessionRecordFixture(lease)
-  const record = {
-    ...fixture,
-    sessionId: 'chat-1',
-    provider: handle.agent,
-    location: { ...fixture.location, workspaceId: 'workspace-1' },
-    providerHandleChain: [{ ...fixture.providerHandleChain[0]!, handle }],
-    lease
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a copy reads only `deps.store` and `deps.adapter.copyConversation`; the rest of the host is never reached.
-  setStructuredAgentSessionHost({
-    deps: {
-      store: {
-        listRecords: () => [record, ...otherRecords],
-        listConversations: () => [record, ...otherRecords].map(agentSessionConversationView),
-        conversationsKeyedBy: (keys: AgentSessionConversationKeys, key: string) =>
-          [record, ...otherRecords]
-            .map(agentSessionConversationView)
-            .filter((view) => keys(view).includes(key)),
-        selectWritableRecord: () => ({ kind: 'writable', record }),
-        requireWritableRecord: () => record,
-        getRecord: (sessionId: string) => (sessionId === record.sessionId ? record : null)
-      },
-      adapter: { copyConversation: copy }
-    }
-  } as never)
-}
-
-/** A live Codex chat whose chain held `threadIds` in order; the last is its head. */
-export function codexChatHolding(sessionId: string, threadIds: string[]): AgentSessionRecord {
-  const lease = { ...agentSessionLeaseFixture(), sessionId }
-  const fixture = agentSessionRecordFixture(lease)
-  return {
-    ...fixture,
-    sessionId,
-    provider: 'codex',
-    providerHandleChain: threadIds.map((threadId, index) => ({
-      ...fixture.providerHandleChain[0]!,
-      linkId: `${sessionId}-${index}`,
-      handle: codexProviderHandle(threadId)
-    })),
-    lease
-  }
 }
 
 /** Returns the fake store's spies so a projection can be held to an operation count. */

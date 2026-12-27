@@ -14,6 +14,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { extractRuntimeTransportDiagnostics } from '@/runtime/hosts/connections/runtime-status-probe-diagnostics'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isListedRemoteServer,
   type PublicKnownRuntimeEnvironment
@@ -46,7 +47,7 @@ export function forgetCachedRuntimeHostDetails(environmentId: string): void {
 }
 
 export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
-  const savedEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const savedEnvironments = useAppStoreKey('runtimeEnvironments')
   const environments = useMemo(
     () => savedEnvironments.filter(isListedRemoteServer),
     [savedEnvironments]

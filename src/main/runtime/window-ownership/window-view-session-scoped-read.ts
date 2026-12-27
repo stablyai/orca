@@ -227,11 +227,6 @@ export function projectScopedWorkspacesForRead(
     ...(stored.remoteSessionIdsByTabId !== undefined
       ? { remoteSessionIdsByTabId: pickRecordByKeys(stored.remoteSessionIdsByTabId, ownedTabIds) }
       : {}),
-    ...(stored.desktopRelayOwnerByTabId !== undefined
-      ? {
-          desktopRelayOwnerByTabId: pickRecordByKeys(stored.desktopRelayOwnerByTabId, ownedTabIds)
-        }
-      : {}),
     ...(stored.sleepingAgentSessionsByPaneKey !== undefined
       ? {
           sleepingAgentSessionsByPaneKey: filterRecordByEntries(

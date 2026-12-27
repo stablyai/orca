@@ -30,22 +30,22 @@ const SAVE_PROMPT_TTL_MS = 5 * 60 * 1000
 // Why main keeps the password: the renderer only ever learns the site and username of an offer.
 const prompts = new Map<string, PendingPrompt>()
 
-/** Offers to save or update a login that worked, unless it is already saved or the site said never. */
+/** Offers to save or update a login that worked, returning the created prompt id if shown. */
 export function offerBrowserPasswordSave(input: {
   guestId: number
   browserProfileId: string
   vault: BrowserPasswordStore
   login: BrowserPasswordSucceededLogin
-}): void {
+}): string | null {
   const { vault, login } = input
   const password = login.capture.newPassword ?? login.capture.password
   const never = vault.isNever(login.origin)
   if (!password || !never.ok || never.value) {
-    return
+    return null
   }
   const matches = vault.findForOrigin(login.origin)
   if (!matches.ok) {
-    return
+    return null
   }
   const saved = matches.value.exact.flatMap((entry) => {
     const stored = vault.getPassword(entry.id)
@@ -61,11 +61,11 @@ export function offerBrowserPasswordSave(input: {
     if (decision.usedEntryId) {
       vault.markUsed(decision.usedEntryId)
     }
-    return
+    return null
   }
   const context = browserManager.getRendererContextForGuest(input.guestId)
   if (!context) {
-    return
+    return null
   }
   // One offer per page: a newer login replaces the one the user hasn't answered yet.
   for (const [promptId, pending] of prompts) {
@@ -89,6 +89,11 @@ export function offerBrowserPasswordSave(input: {
     expireTimer: setTimeout(() => closePrompt(prompt.promptId), SAVE_PROMPT_TTL_MS)
   })
   context.renderer.send(BROWSER_PASSWORDS_RENDERER_EVENTS.savePrompt, prompt)
+  return prompt.promptId
+}
+
+export function closeBrowserPasswordSavePrompt(promptId: string): void {
+  closePrompt(promptId)
 }
 
 function closePrompt(promptId: string): void {

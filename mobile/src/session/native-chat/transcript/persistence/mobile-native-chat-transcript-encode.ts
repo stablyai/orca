@@ -129,7 +129,7 @@ export async function encodeStoredChatTranscript(
 
 async function gzipInSlices(input: Uint8Array, breathe: () => Promise<void>): Promise<Uint8Array> {
   const parts: Uint8Array[] = []
-  const gzip = new Gzip((chunk) => parts.push(chunk))
+  const gzip = new Gzip({ level: 1 }, (chunk) => parts.push(chunk))
   for (let offset = 0; offset < input.length; offset += GZIP_CHUNK_BYTES) {
     const end = Math.min(offset + GZIP_CHUNK_BYTES, input.length)
     gzip.push(input.subarray(offset, end), end === input.length)

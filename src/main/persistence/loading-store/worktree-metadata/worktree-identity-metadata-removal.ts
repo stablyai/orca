@@ -24,14 +24,6 @@ export function pruneUnreferencedWorktreeIdentityMeta(
   return changed
 }
 
-export function removeWorktreeMetadataForHost(
-  state: PersistedState,
-  worktreeId: string,
-  executionHostId: ExecutionHostId | undefined
-): boolean {
-  return removeWorktreeMetadataForTargets(state, [{ worktreeId, hostId: executionHostId }])
-}
-
 export function removeWorktreeMetadataForTargets(
   state: PersistedState,
   targets: readonly { worktreeId: string; hostId: ExecutionHostId | undefined }[]

@@ -1,3 +1,4 @@
+import { AcpHiddenContextReport } from '../turns/acp-hidden-context-report'
 import {
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage,
@@ -12,6 +13,7 @@ import type { AcpDialect, AcpDialectNotification } from '../acp-dialects/acp-dia
 import type { SessionUpdate, UsageUpdate } from '../generated/acp-protocol.generated'
 
 export class AcpContextTimeline {
+  readonly hidden = new AcpHiddenContextReport()
   loading = false
   private window?: { tokens: number; capturedAt: number }
   private replayed?: { usage: AgentSessionContextUsage; join: ProviderTimelineJoin }

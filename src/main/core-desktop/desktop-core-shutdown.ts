@@ -3,8 +3,8 @@ import type { DesktopCore } from './desktop-core'
 import type { DesktopCoreProfile } from './desktop-core-startup-failure'
 import type { NamedQuitTeardown } from '../startup/quit/quit-teardown-deadline'
 import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
-import { markHostShuttingDown } from '../startup/quit/host-shutdown-state'
-import { killAllPty } from '../ipc/pty/provider/kill-all'
+import { markHostShuttingDown } from '../host/host-shutdown-state'
+import { killAllPty } from '../providers/pty/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
@@ -20,6 +20,8 @@ import { awaitRuntimeFileWatcherUnsubscribes } from '../runtime/files/watch/file
 import { clearRuntimeMetadataIfOwned } from '../runtime/rpc/server/runtime-metadata'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
+import { settleGoogleSetupRuns } from '../google/google-setup-runs'
+import { closeSettingsFile } from '../settings-file/settings-file-startup'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { getWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { shutdownWatchersOnce } from '../startup/quit/filesystem-watcher-quit-shutdown'
@@ -62,15 +64,29 @@ function stopPluginsAndSessions(
     getWorkspaceCleanupRunner(core.runtime)?.stop()
   }
   // Plugin hosts are forked children; dispose escalates to SIGKILL, and the teardown join keeps Electron from exiting first and orphaning them.
-  core.pluginKillListService?.dispose()
-  core.pluginKillListService = null
-  core.pluginMarketplaceService = null
-  core.pluginMarketplaceInstaller = null
-  core.ensurePluginMarketplaceServices = null
-  core.pluginAutoUpdater?.dispose()
-  core.pluginAutoUpdater = null
-  core.pluginUpdateReviewNotices = null
-  const pluginHostShutdown = core.pluginService?.dispose() ?? Promise.resolve()
+  core.stopLazyPluginWatchers?.()
+  core.stopLazyPluginWatchers = null
+  core.ensurePluginsInitialized = null
+  core.onPluginsInitialized = null
+  const pendingPluginInit = core.pendingPluginInitialization
+  core.pendingPluginInitialization = null
+  let pluginHostShutdown: Promise<void>
+  if (pendingPluginInit) {
+    // Wait for in-flight lazy plugin init to finish its disposed-rollback before exiting.
+    pluginHostShutdown = pendingPluginInit
+  } else {
+    core.pluginKillListService?.dispose()
+    core.pluginKillListService = null
+    core.pluginMarketplaceService = null
+    core.pluginMarketplaceInstaller = null
+    core.ensurePluginMarketplaceServices = null
+    core.pluginAutoUpdater?.dispose()
+    core.pluginAutoUpdater = null
+    core.pluginUpdateReviewNotices = null
+    const existingPluginService = core.pluginService
+    core.pluginService = null
+    pluginHostShutdown = existingPluginService?.dispose() ?? Promise.resolve()
+  }
   const codexBackfillRecoveryShutdown = Promise.all([
     import('../codex/history/rollouts/codex-session-ledger-cache').then(
       ({ auditCoverageCache, healCache }) => {
@@ -89,7 +105,6 @@ function stopPluginsAndSessions(
   setStructuredAgentSessionTeardownTrigger(trigger)
   beginProviderRelayQuit()
   const structuredAgentSessionShutdown = stopStructuredAgentSessionRuntime()
-  core.pluginService = null
   return { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown }
 }
 
@@ -131,6 +146,7 @@ export function beginDesktopCoreShutdown(
   native: DesktopCoreShutdownNative
 ): NamedQuitTeardown[] {
   const runtime = core.runtime
+  runtime?.flushBrowserMetadataChanges()
   // Include pane grids still inside their write burst in final save.
   const paneGridFlush = runtime?.flushPaneGrids() ?? null
   // Before the daemon detaches: the next run reads quiet agents' retained frames from it.
@@ -205,11 +221,15 @@ export function beginDesktopCoreShutdown(
     return { sshShutdown, watcherShutdown, storeFlush }
   }
   // Removal writers and pending pane grids must settle before the profile freezes.
+  const pendingDisabledAutomationPersistence = core.pendingDisabledPluginAutomationPersistence
+  core.pendingDisabledPluginAutomationPersistence = null
   const finalSaves = Promise.all([
     paneGridFlush,
     paintLedgerSave,
     removalQuiescence,
-    profileCheckpoint.catch(() => {})
+    pendingDisabledAutomationPersistence?.catch(() => {}),
+    profileCheckpoint.catch(() => {}),
+    finalStore && closeSettingsFile(finalStore)
   ]).then(([, , stopped]) => beginSshShutdownAndFinalSave(stopped))
   const sshShutdown = finalSaves.then((saves) => saves.sshShutdown)
   const storeFlush = finalSaves.then((saves) => saves.storeFlush)
@@ -238,11 +258,12 @@ export function beginDesktopCoreShutdown(
         })
         .catch((error) => console.error('[runtime] Failed to stop local RPC transport:', error))
     : Promise.resolve()
-  // After session and RPC teardown, which can still retire notifications; will-quit is past every veto.
-  const notificationDismissalClose = Promise.allSettled([
-    structuredAgentSessionShutdown,
-    rpcStopAndClear
-  ]).then(() => runtime?.closeNotificationDismissals())
+  // Sessions and RPCs can still queue setup deliveries and retire notifications.
+  const sessionsStopped = Promise.allSettled([structuredAgentSessionShutdown, rpcStopAndClear])
+  const googleSetupRunsFlush = sessionsStopped.then(settleGoogleSetupRuns)
+  const notificationDismissalClose = sessionsStopped.then(() =>
+    runtime?.closeNotificationDismissals()
+  )
   // Normal quits preserve the detached daemon for warm reattach.
   // Chat agents handed to the daemon need their detach to arrive before the client goes.
   const daemonTeardown = Promise.all([
@@ -272,6 +293,7 @@ export function beginDesktopCoreShutdown(
     { name: 'notification-dismissals', promise: notificationDismissalClose },
     { name: 'stats', promise: statsFlush },
     { name: 'connector-turn-ends', promise: connectorTurnEndsFlush },
+    { name: 'google-setup-runs', promise: googleSetupRunsFlush },
     { name: 'bot-memory-history', promise: botMemoryHistoryFlush },
     { name: 'bot-slack-icon-records', promise: botSlackIconRecordsFlush },
     { name: 'state', promise: storeFlush }

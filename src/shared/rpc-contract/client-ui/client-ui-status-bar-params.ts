@@ -1,27 +1,33 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import type { StatusBarItem as StatusBarItemId } from '../../ui-chrome/ui-chrome-types'
 
-export const StatusBarItem = lazyZodSchema(() =>
-  z.enum([
-    'claude',
-    'codex',
-    'gemini',
-    'antigravity',
-    'opencode-go',
-    'kimi',
-    'minimax',
-    'grok',
-    'cursor',
-    'copilot',
-    'zcode',
-    'muse',
-    'deepseek',
-    'ssh',
-    'resource-usage',
-    'ports',
-    'git-blame'
-  ])
-)
+const STATUS_BAR_ITEM_VALUES = [
+  'claude',
+  'codex',
+  'gemini',
+  'antigravity',
+  'opencode-go',
+  'kimi',
+  'minimax',
+  'grok',
+  'cursor',
+  'copilot',
+  'zcode',
+  'muse',
+  'deepseek',
+  'mistral-vibe',
+  'ssh',
+  'resource-usage',
+  'ports',
+  'git-blame'
+] as const satisfies readonly StatusBarItemId[]
+
+type MissingStatusBarItem = Exclude<StatusBarItemId, (typeof STATUS_BAR_ITEM_VALUES)[number]>
+const _assertAllStatusBarItemsKnown: MissingStatusBarItem extends never ? true : never = true
+void _assertAllStatusBarItemsKnown
+
+const KNOWN_STATUS_BAR_ITEM_SET: ReadonlySet<string> = new Set(STATUS_BAR_ITEM_VALUES)
 
 const StatusBarUsageFormat = lazyZodSchema(() =>
   z.object({
@@ -40,7 +46,8 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
         copilot: z.string().optional(),
         zcode: z.string().optional(),
         muse: z.string().optional(),
-        deepseek: z.string().optional()
+        deepseek: z.string().optional(),
+        'mistral-vibe': z.string().optional()
       })
       .optional()
   })
@@ -49,7 +56,19 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
 const OptionalBoolean = lazyZodSchema(() => z.boolean().optional())
 
 export const ClientUiStatusBarFields = {
-  statusBarItems: lazyZodSchema(() => z.array(StatusBarItem).optional()),
+  // Drop unknown future item ids element-by-element so newer viewers' toggles on known items still persist,
+  // while leaving an all-unknown non-empty list omitted instead of wiping the host's status bar.
+  statusBarItems: lazyZodSchema(() =>
+    z
+      .array(z.string())
+      .transform((items) => {
+        const known = items.filter((item): item is StatusBarItemId =>
+          KNOWN_STATUS_BAR_ITEM_SET.has(item)
+        )
+        return items.length === 0 || known.length > 0 ? known : undefined
+      })
+      .optional()
+  ),
   _portsStatusBarDefaultAdded: OptionalBoolean,
   _kimiStatusBarDefaultAdded: OptionalBoolean,
   _minimaxStatusBarDefaultAdded: OptionalBoolean,
@@ -62,6 +81,7 @@ export const ClientUiStatusBarFields = {
   _zcodeStatusBarDefaultAdded: OptionalBoolean,
   _museStatusBarDefaultAdded: OptionalBoolean,
   _deepseekStatusBarDefaultAdded: OptionalBoolean,
+  _mistralVibeStatusBarDefaultAdded: OptionalBoolean,
   _gitBlameStatusBarDefaultAdded: OptionalBoolean,
   statusBarVisible: OptionalBoolean,
   usagePercentageDisplay: lazyZodSchema(() => z.enum(['used', 'remaining']).optional()),

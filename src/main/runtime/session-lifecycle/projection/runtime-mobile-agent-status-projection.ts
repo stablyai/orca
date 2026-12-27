@@ -9,6 +9,7 @@ import {
   AGENT_STATUS_STALE_AFTER_MS,
   agentStatusAuthorityObservedAt
 } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import { isClaudeLeadAwaitingWatchedShell } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
@@ -24,6 +25,7 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../../terminal/records/runtime-terminal-state-records'
 import { codexAsyncQuestionOutlivesWorkingTitle } from './codex-async-question-title-hold'
+import { publishedSessionFields } from './published-session-fields'
 
 export function renewRuntimeMobileAgentStatusFromPtyTitle(
   status: AgentStatusEntry | null,
@@ -68,9 +70,14 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
     pty.lastAgentStatus !== 'permission'
   ) {
     const updatedAt = Math.max(status.updatedAt, ptyStatusEvidenceAt(pty, titleEvidenceAt ?? 0))
+    // A shell title means the agent quit, so its model can no longer be switched (#26191).
+    const current =
+      status.modelSwitchCommand && terminalTitleBlocksExplicitAgentStatus(pty.lastOscTitle)
+        ? { ...status, modelSwitchCommand: undefined }
+        : status
     return updatedAt === status.updatedAt
-      ? status
-      : { ...status, updatedAt, evidenceObservedAt: agentStatusAuthorityObservedAt(status) }
+      ? current
+      : { ...current, updatedAt, evidenceObservedAt: agentStatusAuthorityObservedAt(status) }
   }
   if (titleEvidenceAt === null) {
     return richStatusCanOwnTitleInterval ? status : null
@@ -87,13 +94,19 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
     paneKey: status.paneKey,
     stateHistory: [],
     ...(status.agentType ? { agentType: status.agentType } : {}),
+    // The model outlives the turn, not the agent: a shell title means it quit (#26191).
+    ...(terminalTitleBlocksExplicitAgentStatus(pty.lastOscTitle)
+      ? {}
+      : {
+          ...(status.model ? { model: status.model } : {}),
+          ...(status.modelSwitchCommand ? { modelSwitchCommand: status.modelSwitchCommand } : {})
+        }),
     ...(status.terminalHandle ? { terminalHandle: status.terminalHandle } : {}),
     ...(status.orchestration ? { orchestration: status.orchestration } : {}),
     ...(status.worktreeId ? { worktreeId: status.worktreeId } : {}),
     ...(status.tabId ? { tabId: status.tabId } : {}),
     ...(status.terminalTitle ? { terminalTitle: status.terminalTitle } : {}),
-    ...(status.providerSession ? { providerSession: status.providerSession } : {}),
-    ...(status.orcaSessionId !== undefined ? { orcaSessionId: status.orcaSessionId } : {}),
+    ...publishedSessionFields(status),
     ...(state === 'done' ? completedTurnFields(status) : {})
   })
   const titleConfirmsState =
@@ -152,6 +165,7 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
 
 export type RuntimeHookAgentRowLookup = {
   providerSession: AgentProviderSessionMetadata | null
+  executionHost: 'shared' | undefined
   /** The host's Orca id for that provider session's conversation (see `AgentStatusEntry`). */
   orcaSessionId: string | null | undefined
   providerSessionAgentType: string | null
@@ -161,6 +175,8 @@ export type RuntimeHookAgentRowLookup = {
   live: HookLiveAgentRow | null
   /** Latest nonterminal row hydrated across a host restart: unverifiable, never live. */
   restored: HookLiveAgentRow | null
+  /** The newest row's model, stale or not: it belongs to the session, not the turn (#26191). */
+  model: Pick<AgentStatusIpcPayload, 'agentType' | 'model' | 'modelSwitchCommand'> | null
 }
 
 /** Resume identity stays valid until relaunch; ownership and live status remain freshness-bounded. */
@@ -171,6 +187,7 @@ export function selectRuntimeHookAgentRowForPane(
   let agent: AgentStatusIpcPayload | null = null
   let live: AgentStatusIpcPayload | null = null
   let restored: AgentStatusIpcPayload | null = null
+  let newest: AgentStatusIpcPayload | null = null
   let confirmedReceivedAt = -Infinity
   const now = Date.now()
   const freshAfter = now - AGENT_STATUS_STALE_AFTER_MS
@@ -187,6 +204,9 @@ export function selectRuntimeHookAgentRowForPane(
     ) {
       agent = entry
     }
+    if (!newest || entry.receivedAt > newest.receivedAt) {
+      newest = entry
+    }
     if (entry.providerSessionOnly !== true && entry.restoredUnconfirmed !== true) {
       confirmedReceivedAt = Math.max(confirmedReceivedAt, entry.receivedAt)
     }
@@ -194,7 +214,9 @@ export function selectRuntimeHookAgentRowForPane(
       entry.providerSessionOnly !== true &&
       // Restored rows cannot prove liveness because the turn may have ended while offline (#12346).
       entry.restoredUnconfirmed !== true &&
-      (entry.paneSleep || (entry.evidenceObservedAt ?? entry.receivedAt) >= freshAfter) &&
+      (entry.paneSleep ||
+        isClaudeLeadAwaitingWatchedShell(entry) ||
+        (entry.evidenceObservedAt ?? entry.receivedAt) >= freshAfter) &&
       (!live || entry.receivedAt > live.receivedAt)
     ) {
       live = entry
@@ -215,13 +237,23 @@ export function selectRuntimeHookAgentRowForPane(
   }
   return {
     providerSession: session?.providerSession ?? null,
+    executionHost: session?.executionHost,
     orcaSessionId: session?.orcaSessionId,
     providerSessionAgentType: session?.agentType ?? null,
     providerSessionReceivedAt: session?.receivedAt ?? null,
     agentType: agent?.agentType ?? null,
     agentIsLive: agent != null && agent.state !== 'done',
     live: live ? toHookLiveAgentRow(live) : null,
-    restored: restored ? toHookLiveAgentRow(restored) : null
+    restored: restored ? toHookLiveAgentRow(restored) : null,
+    // A newest resume-only row means the agent ended, and its model went with it.
+    model:
+      newest?.model && newest.providerSessionOnly !== true
+        ? {
+            agentType: newest.agentType,
+            model: newest.model,
+            ...(newest.modelSwitchCommand ? { modelSwitchCommand: newest.modelSwitchCommand } : {})
+          }
+        : null
   }
 }
 

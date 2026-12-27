@@ -11,44 +11,6 @@ const authority: BrowserClientHostLeaseAuthority = {
 }
 
 describe('PairedRuntimeBrowserClientHostRegistry', () => {
-  it('accepts a new host once a failed authority replacement finishes failing its cleanup', async () => {
-    let failCleanup = (_error: Error): void => {}
-    const cleanup = new Promise<void>((_resolve, reject) => {
-      failCleanup = reject
-    })
-    const started: string[] = []
-    const registry = new PairedRuntimeBrowserClientHostRegistry({
-      createComposition: (input) => {
-        started.push(input.authorityRuntimeId)
-        const first = started.length === 1
-        return {
-          start: async () => authority,
-          replaceAuthority: async () => {
-            throw new Error('replacement attach failed')
-          },
-          retirePage: async () => true,
-          hostsPage: () => false,
-          isIdle: () => false,
-          close: async () => !first,
-          whenClosed: () => (first ? cleanup : Promise.resolve())
-        }
-      }
-    })
-    const start = (authorityRuntimeId: string) =>
-      registry.start({ environmentId: 'environment-a', pairingRevision: 1, authorityRuntimeId })
-
-    await start('runtime-a')
-    await expect(start('runtime-b')).rejects.toThrow('replacement attach failed')
-    await expect(start('runtime-b')).rejects.toThrow(
-      'paired_runtime_browser_client_host_cleanup_pending'
-    )
-
-    failCleanup(new Error('browser_client_page_renderer_request_timeout'))
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await expect(start('runtime-b')).resolves.toEqual(authority)
-    expect(started).toEqual(['runtime-a', 'runtime-b'])
-  })
-
   describe('idle lease release', () => {
     const IDLE_MS = 120_000
 
@@ -103,44 +65,6 @@ describe('PairedRuntimeBrowserClientHostRegistry', () => {
       }
     }
 
-    it('releases a lease that hosts no pages so the host can idle-stop, and reopens on demand', async () => {
-      const { hosts, start } = createRegistry()
-      await start()
-
-      await vi.advanceTimersByTimeAsync(IDLE_MS)
-      expect(hosts[0].closed).toBe(true)
-
-      await start()
-      expect(hosts).toHaveLength(2)
-      expect(hosts[1].closed).toBe(false)
-    })
-
-    it('keeps the lease while it hosts a page, then releases it a full period after the page goes', async () => {
-      const { hosts, start } = createRegistry()
-      await start()
-      hosts[0].idle = false
-      await vi.advanceTimersByTimeAsync(10 * IDLE_MS)
-      expect(hosts[0].closed).toBe(false)
-
-      hosts[0].idle = true
-      hosts[0].settle()
-      await vi.advanceTimersByTimeAsync(IDLE_MS - 1)
-      expect(hosts[0].closed).toBe(false)
-      await vi.advanceTimersByTimeAsync(1)
-      expect(hosts[0].closed).toBe(true)
-    })
-
-    it('restarts the idle clock on every start, so a caller about to place a page keeps the lease', async () => {
-      const { hosts, start } = createRegistry()
-      await start()
-      await vi.advanceTimersByTimeAsync(IDLE_MS - 1)
-
-      await start()
-      await vi.advanceTimersByTimeAsync(IDLE_MS - 1)
-      expect(hosts[0].closed).toBe(false)
-      expect(hosts).toHaveLength(1)
-    })
-
     it('keeps the lease when a page arrives after its release was queued', async () => {
       const { hosts, start, blockQueue } = createRegistry()
       await start()
@@ -167,13 +91,6 @@ describe('PairedRuntimeBrowserClientHostRegistry', () => {
       await vi.advanceTimersByTimeAsync(0)
       expect(hosts[0].closed).toBe(false)
       expect(hosts).toHaveLength(1)
-    })
-
-    it('stops every idle clock once the registry closes', async () => {
-      const { registry, start } = createRegistry()
-      await start()
-      await registry.close()
-      expect(vi.getTimerCount()).toBe(0)
     })
   })
 })

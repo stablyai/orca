@@ -126,16 +126,30 @@ export async function openOnPairedServer(
   }
 }
 
+/** The server a located terminal runs on: explicit redirected target (`null` = local), else the answering host. */
+export function terminalEnvironmentId(
+  host: RuntimeClientTarget,
+  result: { environmentId?: string | null }
+): string | null {
+  if (result.environmentId !== undefined) {
+    return result.environmentId
+  }
+  return host.kind === 'environment' ? host.environmentId : null
+}
+
 /** A terminal this computer's host placed on a paired server, gone there, is named so; nothing here
  *  is looked up for it. */
 export function pairedServerTerminalFeedback<T extends { gone?: () => void }>(
   feedback: T,
   host: RuntimeClientTarget,
-  result: { environmentId?: string },
+  result: { environmentId?: string | null },
   agent: string | undefined
 ): T {
+  const targetEnvId = result.environmentId ?? undefined
   const server =
-    host.kind === 'local' && result.environmentId ? pairedServerName(result.environmentId) : null
+    targetEnvId && (host.kind === 'local' || targetEnvId !== host.environmentId)
+      ? pairedServerName(targetEnvId)
+      : null
   return server
     ? { ...feedback, gone: () => toast.error(pairedServerOpenText.gone(server, agent)) }
     : feedback

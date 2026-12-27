@@ -4,8 +4,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import { ChatSurfacePreview } from '../agent/launch-settings/AgentDefaultSurfacePreviews'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { ChatSurfacePreview } from '../agent/launch-settings/ChatSurfacePreview'
 import { getChatUiHereVariantCopy } from './chat-ui-here-copy'
 import { FeatureTipActions } from './FeatureTipActions'
 import { FeatureTipSettingsLine } from './FeatureTipDialogFrame'
@@ -24,7 +24,7 @@ type CornerCardState =
 export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.Element | null {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const [state, setState] = useState<CornerCardState>({ stage: 'prompt' })
   const focusSwitchedNote = useRef(false)
 

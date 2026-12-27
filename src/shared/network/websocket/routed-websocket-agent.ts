@@ -1,5 +1,5 @@
 import { Agent } from 'node:http'
-import { connect as netConnect, isIP } from 'node:net'
+import { connect as netConnect, isIP, type LookupFunction } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { connect as tlsConnect } from 'node:tls'
 import {
@@ -10,6 +10,7 @@ import {
   unbracketHost,
   type ConnectRequestOptions
 } from './env-proxy-websocket-agent'
+import { toError } from '../../errors/to-error'
 
 const MAX_CACHED_TLS_SESSIONS = 16
 // Inside the relay's control (15 s) and data (10 s) dial deadlines, with room left to go direct.
@@ -52,10 +53,6 @@ export type WebSocketProxyResolver = (target: URL) => Promise<WebSocketRoute | n
 
 type ConnectCallback = (err: Error | null, stream: Duplex) => void
 
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
-}
-
 /**
  * A long-lived WebSocket agent that picks each connection's route as it opens, so sockets follow
  * proxy changes without being rebuilt. Direct TLS dials resume the previous session to the same
@@ -68,10 +65,13 @@ export class RoutedWebSocketAgent extends Agent {
   /** Fallback-route proxies that just failed, by proxy authority: dialled around for a while. */
   private readonly failedProxies = new Map<string, number>()
   private readonly now: () => number
+  /** Resolves target and proxy hostnames; Node's dns.lookup when unset. */
+  private readonly lookup: LookupFunction | undefined
 
   constructor(options: {
     secure: boolean
     resolveProxy: WebSocketProxyResolver
+    lookup?: LookupFunction
     now?: () => number
   }) {
     super({ keepAlive: false, maxSockets: Infinity })
@@ -79,6 +79,7 @@ export class RoutedWebSocketAgent extends Agent {
     this.protocol = options.secure ? 'https:' : 'http:'
     this.resolveProxy = options.resolveProxy
     this.now = options.now ?? Date.now
+    this.lookup = options.lookup
   }
 
   override createConnection(
@@ -95,17 +96,19 @@ export class RoutedWebSocketAgent extends Agent {
     try {
       target = new URL(`${secure ? 'wss' : 'ws'}://${formatHostForAuthority(host)}:${port}`)
     } catch (error) {
-      invokeConnectError(callback, asError(error))
+      invokeConnectError(callback, toError(error))
       return undefined
     }
     const openDirect = (): Duplex =>
-      secure ? this.connectTls(options, host, port) : netConnect({ host, port })
+      secure
+        ? this.connectTls(options, host, port)
+        : netConnect({ host, port, lookup: this.lookup })
     const direct = (): void => {
       let socket: Duplex
       try {
         socket = openDirect()
       } catch (error) {
-        invokeConnectError(callback, asError(error))
+        invokeConnectError(callback, toError(error))
         return
       }
       callback(null, socket)
@@ -116,14 +119,14 @@ export class RoutedWebSocketAgent extends Agent {
           direct()
           return
         }
-        const tunnel = new HttpConnectProxyAgent(route.proxy, target)
+        const tunnel = new HttpConnectProxyAgent(route.proxy, target, this.lookup)
         if (!route.directFallback) {
           tunnel.createConnection(options, callback)
           return
         }
         this.raceTunnelAndDirect(tunnel, route.proxy, options, secure, callback, openDirect)
       },
-      (error: unknown) => invokeConnectError(callback, asError(error))
+      (error: unknown) => invokeConnectError(callback, toError(error))
     )
     return undefined
   }
@@ -252,7 +255,7 @@ export class RoutedWebSocketAgent extends Agent {
       try {
         socket = openDirect()
       } catch (error) {
-        directFailed(asError(error))
+        directFailed(toError(error))
         return
       }
       directSocket = socket
@@ -311,6 +314,7 @@ export class RoutedWebSocketAgent extends Agent {
     const socket = tlsConnect({
       host,
       port,
+      lookup: this.lookup,
       servername: isIP(servername) ? '' : servername,
       ...targetTlsOptions(options),
       ...(session ? { session } : {})

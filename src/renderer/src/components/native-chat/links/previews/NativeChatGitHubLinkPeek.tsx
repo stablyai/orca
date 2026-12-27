@@ -7,9 +7,10 @@ import {
   useSyncExternalStore,
   type ReactNode
 } from 'react'
-import { useAppStore } from '@/store/index'
+import { CircleDot, GitPullRequest } from 'lucide-react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
-import { GitHubIcon } from '@/components/icons/GitHubIcon'
+import { GitHubLabelChip } from '@/components/github/github-label-chip'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { WorkItemStateBadge } from '@/components/github/work-item-state-badge'
 import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
@@ -19,6 +20,7 @@ import {
   parseGitHubIssueOrPRLink,
   type GitHubIssueOrPRLink
 } from '../../../../../../shared/github/repositories/links'
+import { getGitHubLabelColor } from '../../../../../../shared/github/work-items/label-colors'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { HostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
@@ -40,8 +42,8 @@ import { useNativeChatHoverPreview } from './use-native-chat-hover-preview'
 import { LinkPeekRetryContext } from './link-peek-retry-context'
 import { createGitHubPreviewRouteStore } from './native-chat-github-route-store'
 import { loadBackgroundGitHubPreview } from './github-background-preview-admission'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const subscribeNothing = (): (() => void) => () => {}
 const readNoRepo = (): null => null
 
 function PeekFooter({ item }: { item: GitHubWorkItem }): React.JSX.Element {
@@ -92,7 +94,7 @@ function PeekFooter({ item }: { item: GitHubWorkItem }): React.JSX.Element {
 /** Which lookup answers a card: the chat repo's, or one routed through another repo on the chat's host. */
 export type GitHubPeekSource =
   | { kind: 'repo'; repo: Repo }
-  | { kind: 'routed'; authorityKey: HostAuthorityKey }
+  | { kind: 'routed'; authorityKey: HostAuthorityKey; routing?: 'known' }
 
 type PeekLookup = {
   key: string
@@ -106,16 +108,16 @@ function useGitHubPeekLookup(
   link: GitHubIssueOrPRLink | null
 ): PeekLookup | null {
   // Select the catalog itself so unrelated store updates don't rescan it for a route.
-  const routeRepos = useAppStore((state) => (source?.kind === 'routed' ? state.repos : null))
+  const routeRepos = useAppStoreKey('repos', (repos) => (source?.kind === 'routed' ? repos : null))
   const route = useMemo(
     () =>
       source?.kind === 'routed' && link
-        ? createGitHubPreviewRouteStore(routeRepos ?? [], source.authorityKey, link)
+        ? createGitHubPreviewRouteStore(routeRepos ?? [], source.authorityKey, link, source.routing)
         : undefined,
     [source, link, routeRepos]
   )
   const routedRepo = useSyncExternalStore(
-    route?.subscribe ?? subscribeNothing,
+    route?.subscribe ?? subscribeToNothing,
     route?.read ?? readNoRepo
   )
   return useMemo(() => {
@@ -147,7 +149,7 @@ export function useGitHubLinkPeekPrState(
   const peek = useContext(NativeChatLinkPeekContext)
   const target = useMemo(() => (href ? githubPeekTarget(peek, href) : null), [peek, href])
   const lookup = useGitHubPeekLookup(target?.source ?? null, target?.link ?? null)
-  const state = useSyncExternalStore(lookup?.subscribe ?? subscribeNothing, () => {
+  const state = useSyncExternalStore(lookup?.subscribe ?? subscribeToNothing, () => {
     const item = lookup?.read()
     return item?.type === 'pr' ? item.state : null
   })
@@ -258,13 +260,21 @@ function GitHubPeekContent({
       ) : null}
     </div>
   )
+  const isPr = (state.status === 'ready' ? state.value.type : link.type) === 'pr'
+  const ItemIcon = isPr ? GitPullRequest : CircleDot
+  const itemLabel = isPr
+    ? t('auto.components.GitHubItemDialog.a2495e4784', 'Pull request')
+    : t('auto.components.GitHubItemDialog.3e544d966d', 'Issue')
   return (
     <div className="flex flex-col gap-1.5">
       {/* Known from the URL, so the card has a header before the lookup answers. Rows wrap rather
           than clip in a window too narrow for the card's usual width. */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <div className="flex min-w-[min(9rem,100%)] flex-1 items-center gap-1.5">
-          <GitHubIcon className="size-3.5 shrink-0" aria-hidden />
+          <span className="shrink-0" title={itemLabel}>
+            <ItemIcon className="size-3.5" aria-hidden />
+            <span className="sr-only">{itemLabel}</span>
+          </span>
           {/* Cut to fit, whole on hover. */}
           <span className="min-w-0 truncate" title={`${link.slug.owner}/${link.slug.repo}`}>
             {link.slug.owner}/{link.slug.repo}
@@ -290,13 +300,13 @@ function GitHubPeekContent({
           {state.value.type === 'issue' && state.value.labels.length > 0 ? (
             <div className="flex flex-wrap gap-1">
               {state.value.labels.slice(0, 4).map((label) => (
-                <span
+                <GitHubLabelChip
                   key={label}
+                  name={label}
+                  color={getGitHubLabelColor(state.value.labelColors, label)}
                   title={label}
-                  className="max-w-full truncate rounded-full border border-border px-1.5 text-3xs text-muted-foreground"
-                >
-                  {label}
-                </span>
+                  className="max-w-full truncate"
+                />
               ))}
             </div>
           ) : null}

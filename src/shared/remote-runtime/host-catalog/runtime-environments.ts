@@ -1,13 +1,20 @@
-import '../pairing/pairing'
 import { pairedTeammateViewAuth } from '../pairing/paired-teammate-views'
 import { PAIRING_OFFER_VERSION, type PairingOffer } from '../pairing/mobile-relay-pairing-offer'
 import {
   pairedRuntimeConnectionFromOffer,
   type PairedRuntimeConnection
 } from '../pairing/paired-runtime-connection'
-import { redactRuntimeRelayEndpoint } from '../pairing/runtime-relay-endpoint'
+import {
+  isRuntimeRelayEndpoint,
+  redactRuntimeRelayEndpoint
+} from '../pairing/runtime-relay-endpoint'
 import { sharedHostConnection } from '../pairing/shared-host-keys'
 import type { WslHostServerStop } from '../wsl-hosts/wsl-host-types'
+import { isRuntimeOwnedSshTargetId } from '../../execution-host/execution-host'
+import {
+  getManagedOrcadSshTargetId,
+  type ManagedOrcadDeploymentSummary
+} from '../../execution-host/managed-orcad-execution-host'
 import {
   KnownRuntimeEnvironmentSchema,
   type KnownRuntimeEnvironment,
@@ -21,18 +28,13 @@ import {
 
 export {
   RuntimeAccessEndpointSchema,
-  PublicRuntimeAccessEndpointSchema,
-  RuntimeEnvironmentSourceSchema,
   RuntimeSshTunnelLinkSchema,
-  OrcadSshDeploymentLinkSchema,
-  OrcadDeploymentLinkSchema,
   RuntimeSshAccessLinkSchema,
   RuntimeSshAccessOperationSchema,
   PersistedRuntimeEnvironmentSchema,
   KnownRuntimeEnvironmentSchema,
   RuntimeEnvironmentStoreSchema,
   getPreferredLoopbackRuntimePort,
-  type PublicRuntimeAccessEndpoint,
   type RuntimeEnvironmentSource,
   type RuntimeSshTunnelLink,
   type OrcadSshDeploymentLink,
@@ -55,9 +57,11 @@ export type PublicKnownRuntimeEnvironment = Omit<KnownRuntimeEnvironment, 'endpo
   endpoints: PublicRuntimeAccessEndpoint[]
   /** Digest of the host's persisted E2EE public key, which its pairing handshake proves. */
   hostKeyFingerprint?: string
+  /** Orchestration peer fingerprint (base64url SHA-256 of raw host public key bytes) for direct pairings. */
+  peerFingerprint?: string
 }
 
-/** `serverStop` only for a host whose owning service stops a server (a WSL host, E11). */
+/** `serverStop` only for a host whose owning service stops a server (a WSL host). */
 export type RuntimeEnvironmentRemoval = {
   removed: PublicKnownRuntimeEnvironment
   serverStop?: WslHostServerStop
@@ -83,6 +87,7 @@ export function createEnvironmentFromPairingOffer(args: {
   now: number
   offer: PairingOffer
   runtimeId?: string | null
+  hostPlatform?: NodeJS.Platform
   source?: RuntimeEnvironmentSource
   connectionDependency?: 'ssh-tunnel'
 }): KnownRuntimeEnvironment {
@@ -96,6 +101,7 @@ export function createEnvironmentFromPairingOffer(args: {
     ...(args.offer.pairedDeviceId ? { pairedDeviceId: args.offer.pairedDeviceId } : {}),
     lastUsedAt: null,
     runtimeId: args.runtimeId ?? null,
+    ...(args.hostPlatform ? { hostPlatform: args.hostPlatform } : {}),
     ...(args.source ? { source: args.source } : {}),
     ...(args.connectionDependency ? { connectionDependency: args.connectionDependency } : {}),
     endpoints: [
@@ -112,16 +118,22 @@ export function createEnvironmentFromPairingOffer(args: {
   })
 }
 
-export function isEphemeralVmRuntimeEnvironment(
-  environment: Pick<PublicKnownRuntimeEnvironment, 'source'>
-): boolean {
-  return environment.source === 'ephemeral-vm'
+/** A recipe VM's own server: paired by its recipe, or deployed by Orca over the VM's SSH target. */
+export function isEphemeralVmRuntimeEnvironment(environment: {
+  source?: RuntimeEnvironmentSource
+  orcadDeployment?: ManagedOrcadDeploymentSummary | null
+}): boolean {
+  return (
+    environment.source === 'ephemeral-vm' ||
+    isRuntimeOwnedSshTargetId(getManagedOrcadSshTargetId(environment))
+  )
 }
 
-export function isUserManagedRuntimeEnvironment(
+/** Includes an SSH recipe VM's server: Orca deploys it, and only its server row can update it by hand. */
+function isUserManagedRuntimeEnvironment(
   environment: Pick<PublicKnownRuntimeEnvironment, 'source'>
 ): boolean {
-  return !isEphemeralVmRuntimeEnvironment(environment)
+  return environment.source !== 'ephemeral-vm'
 }
 
 /** Only the user re-pairs these, with an access link; Orca pairs managed and cloud servers itself. */
@@ -143,6 +155,29 @@ export function runtimePairingRepairRoute(
   return isRepairableWithAccessLink(environment) ? 'access-link' : 'connect'
 }
 
+/** Paired by the user with an access link and reached directly: a refusal there is fixed by a new link. Relay keeps Retry. */
+export function isDirectUserPairedRuntimeEnvironment(
+  environment: Pick<
+    PublicKnownRuntimeEnvironment,
+    'source' | 'orcadDeployment' | 'endpoints' | 'preferredEndpointId'
+  >
+): boolean {
+  if (runtimePairingRepairRoute(environment) !== 'access-link') {
+    return false
+  }
+  const endpoint =
+    environment.endpoints.find((entry) => entry.id === environment.preferredEndpointId) ??
+    environment.endpoints[0]
+  return endpoint !== undefined && !isRuntimeRelayEndpoint(endpoint.endpoint)
+}
+
+export function canRecheckPairedRuntimeOnSend(environment: PublicKnownRuntimeEnvironment): boolean {
+  return (
+    environment.connectionDependency !== 'ssh-tunnel' &&
+    isDirectUserPairedRuntimeEnvironment(environment)
+  )
+}
+
 /** A WSL distro added as a host; keyed by its deployment record's kind, never by its name. */
 export function isWslHostRuntimeEnvironment<
   T extends { orcadDeployment?: OrcadDeploymentLink | null }
@@ -152,7 +187,7 @@ export function isWslHostRuntimeEnvironment<
 
 /**
  * A server the generic remote-server surfaces list (Settings, status bar, server updates):
- * neither a recipe VM nor a WSL host, which each have their own place.
+ * neither a VM its recipe paired nor a WSL host, which each have their own place.
  */
 export function isListedRemoteServer(
   environment: Pick<PublicKnownRuntimeEnvironment, 'source' | 'orcadDeployment'>

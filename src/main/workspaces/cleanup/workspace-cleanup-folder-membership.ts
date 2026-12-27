@@ -1,5 +1,5 @@
 // Which worktrees one folder workspace lists, so cleanup removes them together or not at all (#44715).
-import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime'
+import { loadedBotGroupHomeFolderIds } from '../../bots/groups/bot-group-runtime-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -22,6 +22,7 @@ import {
   isUngroupedCrossStoreLineage,
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
+import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
 
 export function summaryHostId(summary: RuntimeWorktreePsSummary): ExecutionHostId | null {
   return summary.hostId ? normalizeExecutionHostId(summary.hostId) : LOCAL_EXECUTION_HOST_ID
@@ -61,9 +62,9 @@ export function buildFolderMembership(
     ...(store.getBots?.() ?? []).map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)),
     ...(runtime ? loadedBotGroupHomeFolderIds(runtime).map((id) => folderWorkspaceKey(id)) : [])
   ])
-  const folderEdges = store.getAllWorkspaceLineage?.() ?? {}
-  const parentEdges = store.getAllWorktreeLineage?.() ?? {}
-  const crossStoreEdges = store.getAllCrossStoreWorkspaceLineage?.() ?? {}
+  const folderEdges = store.getAllWorkspaceLineage()
+  const parentEdges = store.getAllWorktreeLineage()
+  const crossStoreEdges = store.getAllCrossStoreWorkspaceLineage()
   const rows = summaries.filter((summary) => summary.workspaceKind !== 'folder-workspace')
   const byIdentity = new Map(rows.map((row) => [summaryIdentity(row), row]))
   // A listed row speaks for itself; one the listing lacks (its repo's scan failed) is read from its stored lineage.
@@ -72,16 +73,20 @@ export function buildFolderMembership(
     let worker = false
     for (let id: string | null = worktreeId; id !== null && !seen.has(id);) {
       seen.add(id)
-      const edge = parentEdges[id]
+      const edge: WorktreeLineage | undefined = parentEdges[id]
       worker ||= edge !== undefined && isOrchestrationLineage(edge)
       const row = byIdentity.get(composeWorktreeHostIdentity(hostId, id))
       // An archived ancestor hides its subtree from the folder.
       if (row?.isArchived) {
         return null
       }
+      // Stored lineage also holds plain worktree parents, which are climbed through parentEdges below.
+      const storedKey = folderEdges[worktreeWorkspaceKey(id)]?.parentWorkspaceKey
       const folderKey = row
         ? row.workspaceLineage?.parentWorkspaceKey
-        : folderEdges[worktreeWorkspaceKey(id)]?.parentWorkspaceKey
+        : storedKey?.startsWith('folder:')
+          ? storedKey
+          : undefined
       if (folderKey) {
         return botHomes.has(folderKey) ? null : folderKey
       }

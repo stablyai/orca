@@ -127,13 +127,20 @@ export function getBrowserWorkspaceActionAvailability(
 }
 
 export function getCurrentWorkspaceActionAvailability(
-  ctx: Pick<CmdJQuickActionContext, 'activeView' | 'activeWorktreeId' | 'isLoading' | 'sshStatus'>
+  ctx: Pick<
+    CmdJQuickActionContext,
+    'activeView' | 'activeWorktreeId' | 'activeWorktree' | 'isLoading' | 'sshStatus'
+  >
 ): CmdJQuickActionAvailability {
   if (ctx.activeView !== 'terminal' || !ctx.activeWorktreeId) {
     return { available: false, reason: 'no-active-workspace' }
   }
   if (ctx.isLoading) {
     return { available: false, reason: 'loading' }
+  }
+  // Why: folder workspaces have no Git worktree record, so runWorktreeDelete would silently no-op.
+  if (!ctx.activeWorktree) {
+    return { available: false, reason: 'no-active-workspace' }
   }
   if (ctx.sshStatus != null && ctx.sshStatus !== 'connected') {
     return { available: false, reason: 'ssh-disconnected' }

@@ -3,7 +3,7 @@ import type { AgentJournalMessageItem } from '../../../shared/agent-session/jour
 import { withStoppedHistory } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { connectorAskerPrompt } from '../../../shared/connector-asker-prompt'
 import type { ConnectorAsker } from '../../../shared/connectors/connector-cloud-contract'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
 import { dispatchedBody } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-handover-dispatch'
 import { acpDispatchPrompt } from './acp-prompt-content'
 

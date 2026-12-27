@@ -61,14 +61,8 @@ export function RepositoryIdentitySearchRows(
           [
             repo.displayName,
             repo.path,
-            {
-              key: 'auto.components.settings.repository.search.92af66c7ce',
-              fallback: 'project name'
-            },
-            {
-              key: 'auto.components.settings.repository.search.cd73b976d7',
-              fallback: 'repository name'
-            }
+            ['auto.components.settings.repository.search.92af66c7ce', 'project name'],
+            ['auto.components.settings.repository.search.cd73b976d7', 'repository name']
           ],
           t
         )}
@@ -97,18 +91,12 @@ export function RepositoryIdentitySearchRows(
           [
             repo.displayName,
             repo.path,
-            {
-              key: 'auto.components.settings.repository.search.6438a94c63',
-              fallback: 'project icon'
-            },
-            {
-              key: 'auto.components.settings.repository.search.b2546efab5',
-              fallback: 'repository icon'
-            },
-            { key: 'auto.components.settings.repository.search.8d045419b1', fallback: 'color' },
-            { key: 'auto.components.settings.repository.search.c1075178cf', fallback: 'badge' },
-            { key: 'auto.components.settings.repository.search.1e73e840ff', fallback: 'emoji' },
-            { key: 'auto.components.settings.repository.search.27733eb6c1', fallback: 'favicon' }
+            ['auto.components.settings.repository.search.6438a94c63', 'project icon'],
+            ['auto.components.settings.repository.search.b2546efab5', 'repository icon'],
+            ['auto.components.settings.repository.search.8d045419b1', 'color'],
+            ['auto.components.settings.repository.search.c1075178cf', 'badge'],
+            ['auto.components.settings.repository.search.1e73e840ff', 'emoji'],
+            ['auto.components.settings.repository.search.27733eb6c1', 'favicon']
           ],
           t
         )}

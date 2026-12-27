@@ -7,49 +7,73 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { loadCommitChanges } from './branch-change-entries'
-import { resolveRefOid } from './compare-ref-oids'
+
+function isSafeCommitRef(ref: string): boolean {
+  return (
+    ref.length > 0 &&
+    !ref.startsWith('-') &&
+    !ref.startsWith('^') &&
+    !ref.includes('..') &&
+    !/\s/.test(ref)
+  )
+}
 
 export async function getCommitCompare(
   worktreePath: string,
   commitId: string,
   options: GitRuntimeOptions = {}
 ): Promise<GitCommitCompareResult> {
-  let commitOid = ''
-  try {
-    commitOid = await resolveRefOid(worktreePath, `${commitId}^{commit}`, options)
-  } catch {
-    return {
-      summary: {
-        commitOid: '',
-        parentOid: null,
-        compareRef: commitId,
-        baseRef: 'parent',
-        changedFiles: 0,
-        status: 'invalid-commit',
-        errorMessage: `Commit ${commitId} could not be resolved in this repository.`
-      },
-      entries: []
-    }
+  const invalidResult = (): GitCommitCompareResult => ({
+    summary: {
+      commitOid: '',
+      parentOid: null,
+      compareRef: commitId,
+      baseRef: 'parent',
+      changedFiles: 0,
+      status: 'invalid-commit',
+      errorMessage: `Commit ${commitId} could not be resolved in this repository.`
+    },
+    entries: []
+  })
+  if (!isSafeCommitRef(commitId)) {
+    return invalidResult()
   }
+
+  let revListStdout = ''
+  try {
+    const { stdout } = await gitExecFileAsync(
+      [
+        'rev-list',
+        '--parents',
+        '-n',
+        '1',
+        '--no-walk=unsorted',
+        '--end-of-options',
+        `${commitId}^{commit}`
+      ],
+      gitOptionsForWorktree(worktreePath, options)
+    )
+    revListStdout = stdout
+  } catch {
+    return invalidResult()
+  }
+
+  const commitOid = revListStdout.trim().split(/\s+/)[0] ?? ''
+  if (!commitOid) {
+    return invalidResult()
+  }
+  const firstParent = parseGitRevListFirstParentOid(revListStdout)
 
   const summary = {
     commitOid,
-    parentOid: null as string | null,
+    parentOid: firstParent,
     compareRef: commitOid.slice(0, 7),
-    baseRef: 'empty tree',
+    baseRef: firstParent ? firstParent.slice(0, 7) : 'empty tree',
     changedFiles: 0,
     status: 'ready' as const
   }
 
   try {
-    const { stdout } = await gitExecFileAsync(
-      ['rev-list', '--parents', '-n', '1', commitOid],
-      gitOptionsForWorktree(worktreePath, options)
-    )
-    const firstParent = parseGitRevListFirstParentOid(stdout)
-    summary.parentOid = firstParent
-    summary.baseRef = firstParent ? firstParent.slice(0, 7) : 'empty tree'
-
     const entries = await loadCommitChanges(worktreePath, summary.parentOid, commitOid, options)
     summary.changedFiles = entries.length
     return { summary, entries }

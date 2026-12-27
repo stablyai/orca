@@ -67,9 +67,13 @@ export function nativeChatTranscriptWorkRuns(
   typography?: NativeChatRowTypography
 ): NativeChatTranscriptSlot[] {
   const rows = slots.map(workRunRow)
+  const spans = nativeChatWorkRunSpans(rows)
+  if (spans.length === 0) {
+    return [...slots]
+  }
   const runAt = new Map<number, NativeChatMessageSlot[]>()
   const joined = new Set<number>()
-  for (const span of nativeChatWorkRunSpans(rows)) {
+  for (const span of spans) {
     runAt.set(
       span[0]!,
       span.flatMap((index) => {

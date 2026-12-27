@@ -81,7 +81,6 @@ export function routeListingBranchSwitchesThroughGitIdentity(args: {
   const latestById = sameSnapshot
     ? startedById
     : indexUnambiguousWorktrees(current, matchesRefreshHost)
-  let allLatestById: Map<string, Worktree | null> | undefined
   let reconciled: Worktree[] | null = null
   for (let index = 0; index < incoming.length; index++) {
     const worktree = incoming[index]
@@ -114,8 +113,6 @@ export function routeListingBranchSwitchesThroughGitIdentity(args: {
       }
       continue
     }
-    allLatestById ??= indexUnambiguousWorktrees(current)
-    const isAmbiguousAcrossHosts = allLatestById.get(worktree.id) === null
     updateWorktreeGitIdentity(
       worktree.id,
       {
@@ -124,8 +121,11 @@ export function routeListingBranchSwitchesThroughGitIdentity(args: {
         // explicit detached signal expected by updateWorktreeGitIdentity.
         branch: worktree.branch === '' ? null : worktree.branch
       },
-      // Same-ID twins need the listing's host to reconcile only the observed copy.
-      isAmbiguousAcrossHosts ? refreshHostId : null
+      !existing.hostId &&
+        !existing.runtimeOwnerEnvironmentId &&
+        current.filter((row) => row.id === existing.id).length === 1
+        ? null
+        : refreshHostId
     )
   }
   return reconciled ?? incoming

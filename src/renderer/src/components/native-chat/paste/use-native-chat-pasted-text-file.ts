@@ -1,11 +1,11 @@
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
-import { stageNativeChatDraftFile } from '../drafts/native-chat-draft-attachment-staging'
+import { stageNativeChatDraftFile } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   nativeChatPastedTextLabel,
   nativeChatPastedTextOperations,
   nativeChatPastedTextToken
-} from './native-chat-pasted-text-reference'
+} from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
 
 import { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
@@ -18,11 +18,15 @@ import {
   nativeChatAttachFailedNotice,
   nativeChatAttachmentOwnerChangedNotice
 } from '../attachments/intake/native-chat-attachment-notices'
-import { cachedNativeChatPasteUploadTarget } from '../attachments/uploads/native-chat-session-attachment-upload'
-import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
+import {
+  cachedNativeChatPasteUploadTarget,
+  nativeChatPasteHostAsleep,
+  prepareNativeChatSessionAttachmentUpload
+} from '@/store/native-chat/attachments/native-chat-session-attachment-upload'
+import type { NativeChatAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import { nativeChatAttachmentOwnerUnchanged } from '../attachments/uploads/native-chat-resolved-path-ownership'
 import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
-import { readNativeChatComposerDraft } from '../drafts/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { nativeChatImageRowIds } from '../composer/editor/native-chat-composer-image-references'
 import {
   resolveNativeChatPastedText,
@@ -119,38 +123,50 @@ export function useNativeChatPastedTextFile(args: {
           setNotice(notice)
         }
       }
-      void window.api.ui
-        .savePastedTextAsFile({
+      const save = async (): Promise<string> => {
+        let uploadTarget = target
+        if (owner.kind === 'runtime-session' && nativeChatPasteHostAsleep(owner.environmentId)) {
+          const prepared = await prepareNativeChatSessionAttachmentUpload(owner, { wake: true })
+          if (!prepared.ok) {
+            throw new Error(prepared.notice)
+          }
+          uploadTarget = prepared.target
+        }
+        return window.api.ui.savePastedTextAsFile({
           text,
-          ...(target
-            ? { runtimeEnvironmentId: target.environmentId, agentSessionAttachment: target }
+          ...(uploadTarget
+            ? {
+                runtimeEnvironmentId: uploadTarget.environmentId,
+                agentSessionAttachment: uploadTarget
+              }
             : {})
         })
-        .then(
-          (path) => {
-            const destinationScope = nativeChatPastedTextOperations.get(id)?.scopeKey
-            if (nativeChatAttachmentOwnerUnchanged(owner, resolveAttachmentOwner())) {
-              const retained = settleNativeChatPastedText(id, path)
-              if (owner.kind === 'local' && owner.stagingScope) {
-                if (retained && destinationScope) {
-                  stageNativeChatDraftFile(destinationScope, path)
-                } else {
-                  releaseBrowserAttachmentFiles([path])
-                }
+      }
+      void save().then(
+        (path) => {
+          const destinationScope = nativeChatPastedTextOperations.get(id)?.scopeKey
+          if (nativeChatAttachmentOwnerUnchanged(owner, resolveAttachmentOwner())) {
+            const retained = settleNativeChatPastedText(id, path)
+            if (owner.kind === 'local' && owner.stagingScope) {
+              if (retained && destinationScope) {
+                stageNativeChatDraftFile(destinationScope, path)
+              } else {
+                releaseBrowserAttachmentFiles([path])
               }
-            } else {
-              releaseBrowserAttachmentFiles([path])
-              fail(nativeChatAttachmentOwnerChangedNotice())
             }
-          },
-          (error) =>
-            fail(
-              nativeChatAttachFailedNotice(
-                [nativeChatPastedTextLabel()],
-                extractIpcErrorMessage(error, '')
-              )
+          } else {
+            releaseBrowserAttachmentFiles([path])
+            fail(nativeChatAttachmentOwnerChangedNotice())
+          }
+        },
+        (error) =>
+          fail(
+            nativeChatAttachFailedNotice(
+              [nativeChatPastedTextLabel()],
+              extractIpcErrorMessage(error, '')
             )
-        )
+          )
+      )
       return true
     },
     [insertTypedText, longPasteThreshold, resolveAttachmentOwner, scopeEditor, scopeKey, setNotice]

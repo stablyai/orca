@@ -6,6 +6,7 @@ import { CHROMIUM_BROWSERS } from '../../browser/cookies/sources/browser-cookie-
 import { readChromiumBrowserPasswords } from '../../browser-passwords/browser-password-chromium-import'
 import { parseBrowserPasswordCsv } from '../../browser-passwords/browser-password-csv-import'
 import { toBrowserPasswordOrigin } from '../../browser-passwords/browser-password-origin'
+import { isTeamBrowserPasswordImportBlocked } from '../../browser/browser-team-policy'
 import {
   handleBrowserPasswordsChannel,
   readBrowserPasswordsVaultRequest
@@ -17,6 +18,13 @@ export function registerBrowserPasswordsImportHandlers(ipc: IpcHandleRegistrar =
   handleBrowserPasswordsChannel(
     'browserPasswords:importCsv',
     async (event, raw): Promise<BrowserPasswordImportResult> => {
+      if (isTeamBrowserPasswordImportBlocked()) {
+        return {
+          ok: false,
+          reason: 'unavailable',
+          message: 'Password import is turned off by your team.'
+        }
+      }
       const request = readBrowserPasswordsVaultRequest(event, raw)
       if (!request) {
         return { ok: false, reason: 'unavailable' }
@@ -67,6 +75,13 @@ export function registerBrowserPasswordsImportHandlers(ipc: IpcHandleRegistrar =
   handleBrowserPasswordsChannel(
     'browserPasswords:importFromBrowser',
     async (event, raw): Promise<BrowserPasswordImportResult> => {
+      if (isTeamBrowserPasswordImportBlocked()) {
+        return {
+          ok: false,
+          reason: 'unavailable',
+          message: 'Password import is turned off by your team.'
+        }
+      }
       const request = readBrowserPasswordsVaultRequest(event, raw)
       const source = request
         ? CHROMIUM_BROWSERS.find((browser) => browser.family === request.args.browserFamily)

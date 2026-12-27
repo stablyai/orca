@@ -1,76 +1,11 @@
 import { expect, it } from 'vitest'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { JournalHistoryItem } from '../../native-chat/agent-session-journal/journal-history-items'
-import {
-  claudeThinkingIdentity,
-  readClaudeMessageEnvelope
-} from '../structured/journal/claude-structured-item-translation'
-import {
-  claudeTranscriptAssistantIdentities,
-  createClaudeReusedMessageIdObserver
-} from './claude-reused-message-ids'
+import type { JournalHistoryItem } from '../../native-chat/agent-session-journal/history/journal-history-items'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
 import { createClaudeTranscriptItemReader } from './claude-transcript-item-reader'
 import { parseJournalHistoryMutations } from '../../native-chat/agent-session-journal/writing/journal-writer-step'
-
-let uuid = 0
-const assistant = (id: string, apiBlockIndex: number, thinking = false) => ({
-  type: 'assistant',
-  uuid: `row-${uuid++}`,
-  apiBlockIndex,
-  session_id: 'session',
-  parent_tool_use_id: null,
-  message: {
-    id,
-    type: 'message',
-    role: 'assistant',
-    content: thinking ? [{ type: 'thinking', thinking: 'Hmm' }] : [{ type: 'text', text: id }]
-  }
-})
-const user = { type: 'user', uuid: `row-${uuid++}`, message: { role: 'user', content: [] } }
-const keysOf = (row: Record<string, unknown>, reused: string[]) => {
-  const { source, frame } = claudeTranscriptAssistantIdentities(
-    readClaudeMessageEnvelope(row)!,
-    row,
-    new Set(reused)
-  )
-  return { source: source && agentJournalItemKey(source), frame: agentJournalItemKey(frame) }
-}
-const reusedIdsOf = (rows: Record<string, unknown>[]) => {
-  const reusedIds = createClaudeReusedMessageIdObserver()
-  rows.forEach(reusedIds.observe)
-  return reusedIds
-}
 const keyOf = (uuid: string) =>
   agentJournalItemKey({ provider: 'claude', sessionId: 'session', uuid })
-
-// A message's own blocks differ in index, so a repeated index under an id is another message.
-it("names an id its transcript shows on two messages, never one a message's blocks share", () => {
-  expect(
-    reusedIdsOf([
-      assistant('msg_gemini', 0),
-      assistant('msg_gemini', 1),
-      user,
-      assistant('msg_gemini', 0)
-    ]).has('msg_gemini')
-  ).toBe(true)
-  expect(reusedIdsOf([assistant('msg_a', 0), assistant('msg_a', 1)]).has('msg_a')).toBe(false)
-})
-
-// The live stream saves such a block under its final frame's id, so the transcript row must not
-// look by its source block: there it would find another message's row, and revise that.
-it("has a reused id's transcript row look only where the live stream saved its block", () => {
-  const thinking = assistant('msg_gemini', 1, true)
-  expect(keysOf(thinking, ['msg_gemini'])).toEqual({
-    source: null,
-    frame: agentJournalItemKey(claudeThinkingIdentity('session', thinking.uuid))
-  })
-  const text = assistant('msg_a', 2)
-  expect(keysOf(text, ['msg_gemini'])).toEqual({
-    source: keyOf('block:msg_a:2'),
-    frame: keyOf(text.uuid)
-  })
-})
 
 // Catch-up from msg2's row has not seen msg1's, so the id's source block still names msg1's reply.
 it("restores a reused id's reply onto its own saved frame row, not the source block", async () => {

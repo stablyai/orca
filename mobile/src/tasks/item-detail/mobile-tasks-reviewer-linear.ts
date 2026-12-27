@@ -1,4 +1,7 @@
+import { gitHubOriginSource } from '../repositories/hosted-repo-selection'
+import { orderLinearStatusSections } from '../../../../src/shared/linear/status-section-order'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
+import { githubRepoIdentityKey } from '../../../../src/shared/github/repositories/repository-identity-key'
 import {
   getLinearPriorityLabel,
   getLinearPriorityRank
@@ -68,19 +71,15 @@ export function sameGitHubOwnerRepo(
   a: GitHubOwnerRepo | null | undefined,
   b: GitHubOwnerRepo | null | undefined
 ): boolean {
-  return (
-    !!a &&
-    !!b &&
-    a.owner.toLowerCase() === b.owner.toLowerCase() &&
-    a.repo.toLowerCase() === b.repo.toLowerCase()
-  )
+  return !!a && !!b && githubRepoIdentityKey(a) === githubRepoIdentityKey(b)
 }
 
+export { gitHubOriginSource }
+
 export function hasGitHubIssueSourceChoice(sources: GitHubRepoSources | undefined): boolean {
+  const origin = gitHubOriginSource(sources)
   return Boolean(
-    sources?.prs &&
-    sources.upstreamCandidate &&
-    !sameGitHubOwnerRepo(sources.prs, sources.upstreamCandidate)
+    origin && sources?.upstreamCandidate && !sameGitHubOwnerRepo(origin, sources.upstreamCandidate)
   )
 }
 
@@ -108,7 +107,7 @@ export function sortLinearIssues(
   return keyed.map(({ issue }) => issue)
 }
 
-export function getLinearIssueGroup(
+function getLinearIssueGroup(
   issue: LinearIssue,
   groupBy: LinearGroupBy,
   t: Translate,
@@ -143,16 +142,6 @@ export function getLinearIssueGroup(
     label: t('tasks.reviewerLinear.issues', 'Issues'),
     color: colors.accentBlue
   }
-}
-
-export function groupLinearIssues(
-  issues: LinearIssue[],
-  groupBy: LinearGroupBy,
-  orderBy: LinearOrderBy,
-  t: Translate,
-  colors: MobilePalette
-): LinearIssueSection[] {
-  return groupOrderedLinearIssues(sortLinearIssues(issues, orderBy), groupBy, t, colors)
 }
 
 export function groupSortedLinearIssues(
@@ -196,7 +185,8 @@ function groupOrderedLinearIssues(
       })
     }
   }
-  return [...sections.values()]
+  const groups = [...sections.values()]
+  return groupBy === 'status' ? orderLinearStatusSections(groups) : groups
 }
 
 export function linearIssueSecondaryParts(

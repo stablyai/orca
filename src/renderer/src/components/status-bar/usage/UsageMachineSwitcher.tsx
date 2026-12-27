@@ -1,7 +1,8 @@
 import React, { useId, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Laptop, Search, Server } from 'lucide-react'
+import { Check, ChevronDown, Laptop, LocateFixed, Search, Server } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -17,15 +18,21 @@ import { useUsageMachineOptions, type UsageMachineView } from './use-usage-host-
 
 const COLLISION_PADDING = { top: 8, bottom: 32, left: 8, right: 8 } as const
 const SEARCH_THRESHOLD = 6
+const OPTION_CLS =
+  'flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-[5px] px-2 py-1.5 text-left text-xs text-foreground outline-none'
 
-/** Borderless header host switcher opening a flat list of real machine names with subtle badges. */
+/** Borderless header host switcher: Follow active workspace, then real machine names with subtle badges. */
 export function UsageMachineSwitcher({
-  machine
+  machine,
+  iconOnly = false
 }: {
   machine: UsageMachineView
+  /** The Resources tab row's icon button, named in its tooltip; otherwise the usage dropdown's menu item. */
+  iconOnly?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [focusedIndex, setFocusedIndex] = useState(0)
   const hasOpened = useLatchedOpen(open)
@@ -45,38 +52,53 @@ export function UsageMachineSwitcher({
   const isLocal = shownHostId === LOCAL_EXECUTION_HOST_ID
   const HostIcon = isLocal ? Laptop : Server
   const machineAriaLabel = t('auto.components.status.bar.UsageOptionsMenu.machine', 'Machine')
+  const trigger = (
+    <PopoverTrigger asChild>
+      <button
+        type="button"
+        data-usage-machine-trigger=""
+        aria-haspopup="listbox"
+        aria-label={`${machineAriaLabel}: ${shownLabel}`}
+        title={iconOnly ? undefined : shownLabel}
+        className={cn(
+          'inline-flex h-[22px] min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-[5px] px-1.5 text-[11.5px] font-medium transition-colors',
+          'hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground focus-visible:outline-none',
+          'aria-expanded:bg-accent aria-expanded:text-foreground',
+          isLocal || iconOnly ? 'text-muted-foreground' : 'text-foreground',
+          iconOnly && 'h-6 gap-0.5 rounded-md px-1'
+        )}
+      >
+        <HostIcon className="size-3.5 shrink-0" aria-hidden />
+        {iconOnly ? null : <span className="min-w-0 truncate">{shownLabel}</span>}
+        <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden />
+      </button>
+    </PopoverTrigger>
+  )
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <DropdownMenuItem asChild {...triggerItem}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            data-usage-machine-trigger=""
-            aria-haspopup="listbox"
-            aria-label={`${machineAriaLabel}: ${shownLabel}`}
-            title={shownLabel}
-            className={cn(
-              'inline-flex h-[22px] min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-[5px] px-1.5 text-[11.5px] font-medium transition-colors',
-              'hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground focus-visible:outline-none',
-              'data-[state=open]:bg-accent data-[state=open]:text-foreground',
-              isLocal ? 'text-muted-foreground' : 'text-foreground'
-            )}
-          >
-            <HostIcon className="size-3.5 shrink-0" aria-hidden />
-            <span className="min-w-0 truncate">{shownLabel}</span>
-            <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden />
-          </button>
-        </PopoverTrigger>
-      </DropdownMenuItem>
+      {iconOnly ? (
+        // Why: an open picker owns Escape; a tooltip layered over it would take it.
+        <Tooltip open={tooltipOpen && !open} onOpenChange={setTooltipOpen}>
+          <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+          <TooltipContent side="top" sideOffset={6}>
+            {shownLabel}
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        <DropdownMenuItem asChild {...triggerItem}>
+          {trigger}
+        </DropdownMenuItem>
+      )}
       {hasOpened ? (
         <UsageMachinePickerContent
           machine={machine}
+          align={iconOnly ? 'end' : 'start'}
           query={query}
           focusedIndex={focusedIndex}
           onQueryChange={(next) => {
             setQuery(next)
-            setFocusedIndex(0)
+            setFocusedIndex(next.trim() ? 1 : 0)
           }}
           onFocusIndex={setFocusedIndex}
           onClose={() => setOpen(false)}
@@ -88,6 +110,7 @@ export function UsageMachineSwitcher({
 
 function UsageMachinePickerContent({
   machine,
+  align,
   query,
   focusedIndex,
   onQueryChange,
@@ -95,6 +118,7 @@ function UsageMachinePickerContent({
   onClose
 }: {
   machine: UsageMachineView
+  align: 'start' | 'end'
   query: string
   focusedIndex: number
   onQueryChange: (value: string) => void
@@ -115,29 +139,18 @@ function UsageMachinePickerContent({
         : options,
     [options, normalizedQuery]
   )
-  const hasSelectableFollowHost =
-    machine.followHostId !== null &&
-    options.some((option) => option.hostId === machine.followHostId)
-  const showClearPinFallback = machine.pickedHostId !== null && !hasSelectableFollowHost
-  const totalItems = filtered.length + (showClearPinFallback ? 1 : 0)
+  const totalItems = filtered.length + 1
   const clampedIndex = totalItems > 0 ? Math.min(focusedIndex, totalItems - 1) : -1
   const activeDescendantId = clampedIndex >= 0 ? `${listboxId}-opt-${clampedIndex}` : undefined
 
-  const handleSelect = (hostId: ExecutionHostId): void => {
-    appStoreActions.setUsageMachine(
-      hostId === machine.followHostId ? null : normalizeUsageMachine(hostId)
-    )
-    onClose()
-  }
-
-  const handleClearPin = (): void => {
-    appStoreActions.setUsageMachine(null)
+  const handleSelect = (hostId: ExecutionHostId | null): void => {
+    appStoreActions.setUsageMachine(hostId === null ? null : normalizeUsageMachine(hostId))
     onClose()
   }
 
   const focusOption = (next: number): void => {
     onFocusIndex(next)
-    const row = listRef.current?.children[next]
+    const row = listRef.current?.querySelectorAll('[role="option"]')[next]
     if (row instanceof HTMLElement) {
       row.scrollIntoView({ block: 'nearest' })
       if (!showSearch) {
@@ -158,11 +171,11 @@ function UsageMachinePickerContent({
     if (clampedIndex < 0) {
       return
     }
-    if (showClearPinFallback && clampedIndex === filtered.length) {
-      handleClearPin()
+    if (clampedIndex === 0) {
+      handleSelect(null)
       return
     }
-    const target = filtered[clampedIndex]
+    const target = filtered[clampedIndex - 1]
     if (target) {
       handleSelect(target.hostId)
     }
@@ -183,7 +196,9 @@ function UsageMachinePickerContent({
       event.preventDefault()
       focusOption(totalItems - 1)
     } else if (event.key === 'Enter' || (event.key === ' ' && !inSearchInput)) {
-      if (clampedIndex >= 0) {
+      if (inSearchInput && normalizedQuery !== '' && filtered.length === 0) {
+        event.preventDefault()
+      } else if (clampedIndex >= 0) {
         event.preventDefault()
         activateFocused()
       }
@@ -202,7 +217,7 @@ function UsageMachinePickerContent({
       data-usage-machine-picker=""
       tone="panel"
       side="bottom"
-      align="start"
+      align={align}
       sideOffset={5}
       collisionPadding={COLLISION_PADDING}
       className="z-[80] w-[268px] max-w-[calc(100vw-2rem)]"
@@ -237,6 +252,34 @@ function UsageMachinePickerContent({
         aria-activedescendant={showSearch ? undefined : activeDescendantId}
         className="scrollbar-sleek max-h-[224px] overflow-x-hidden overflow-y-auto overscroll-contain p-1"
       >
+        <button
+          id={`${listboxId}-opt-0`}
+          type="button"
+          role="option"
+          aria-selected={machine.pickedHostId === null}
+          data-machine-option="follow"
+          onMouseEnter={() => onFocusIndex(0)}
+          onFocus={() => onFocusIndex(0)}
+          onClick={() => handleSelect(null)}
+          className={cn(
+            OPTION_CLS,
+            clampedIndex === 0 && 'bg-accent',
+            machine.pickedHostId === null && 'font-medium'
+          )}
+        >
+          <span className="flex min-w-0 flex-1 items-center gap-[7px] overflow-hidden">
+            <span className="inline-flex size-[13px] shrink-0 items-center justify-center text-muted-foreground">
+              <LocateFixed className="size-[13px]" aria-hidden />
+            </span>
+            <span className="min-w-0 truncate">
+              {t('settings.general.defaultWorktreeHost.automaticDetail', 'Follow active workspace')}
+            </span>
+          </span>
+          <span className="inline-flex size-[13px] shrink-0 items-center justify-center text-foreground">
+            {machine.pickedHostId === null ? <Check className="size-[13px]" aria-hidden /> : null}
+          </span>
+        </button>
+        <div role="separator" className="-mx-1 my-[5px] h-px bg-menu-separator" />
         {filtered.length === 0 ? (
           <div className="px-2.5 py-3 text-center text-[11.5px] text-muted-foreground">
             {t(
@@ -245,10 +288,11 @@ function UsageMachinePickerContent({
             )}
           </div>
         ) : (
-          filtered.map((option, index) => {
+          filtered.map((option, filteredIndex) => {
+            const index = filteredIndex + 1
             const isLocal = option.hostId === LOCAL_EXECUTION_HOST_ID
             const isWorkspace = option.hostId === machine.followHostId
-            const isSelected = option.hostId === machine.shownHostId
+            const isSelected = option.hostId === machine.pickedHostId
             const badge =
               isLocal && isWorkspace
                 ? t('auto.components.status.bar.UsageMachineSwitcher.localActive', 'Local · Active')
@@ -270,7 +314,7 @@ function UsageMachinePickerContent({
                 onFocus={() => onFocusIndex(index)}
                 onClick={() => handleSelect(option.hostId)}
                 className={cn(
-                  'flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-[5px] px-2 py-1.5 text-left text-xs text-foreground outline-none',
+                  OPTION_CLS,
                   index === clampedIndex && 'bg-accent',
                   isSelected && 'font-medium',
                   option.unreachable && 'opacity-70'
@@ -320,26 +364,6 @@ function UsageMachinePickerContent({
             )
           })
         )}
-        {showClearPinFallback ? (
-          <button
-            id={`${listboxId}-opt-${filtered.length}`}
-            type="button"
-            role="option"
-            aria-selected={false}
-            data-machine-option="clear-pin"
-            onMouseEnter={() => onFocusIndex(filtered.length)}
-            onFocus={() => onFocusIndex(filtered.length)}
-            onClick={handleClearPin}
-            className={cn(
-              'mt-1 flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-[5px] px-2 py-1.5 text-left text-xs text-muted-foreground outline-none hover:text-foreground',
-              clampedIndex === filtered.length && 'bg-accent text-foreground'
-            )}
-          >
-            <span className="truncate">
-              {t('settings.general.defaultWorktreeHost.automaticDetail', 'Follow active workspace')}
-            </span>
-          </button>
-        ) : null}
       </div>
     </PopoverContent>
   )

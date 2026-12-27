@@ -8,6 +8,10 @@ import type { ConvertedImageDestination } from '../../../shared/native-chat/inpu
 import { shellInertFileName } from '../../window/clipboard/clipboard-image-temp-file'
 import { nativeChatPasteFolder } from '../paste-files/native-chat-paste-files'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
+import {
+  abortWhenRendererGone,
+  RENDERER_GONE_MESSAGE
+} from '../../ipc/renderer-requests/renderer-lifetime-abort'
 
 // Temp copies an upload or staging read once; only these may be discarded.
 const temporaryCopies = new Set<string>()
@@ -51,6 +55,27 @@ export async function saveConvertedAgentImage(args: {
     temporaryCopies.add(filePath)
   }
   return filePath
+}
+
+/** Refuses or discards converted temp copies if the requesting renderer went away across awaits. */
+export async function saveConvertedImageForSender(
+  sender: Parameters<typeof abortWhenRendererGone>[0] & { isDestroyed?: () => boolean },
+  args: { name: string; bytes: Uint8Array; destination: ConvertedImageDestination }
+): Promise<string> {
+  if (sender.isDestroyed?.()) {
+    throw new Error(RENDERER_GONE_MESSAGE)
+  }
+  const lifetime = abortWhenRendererGone(sender)
+  try {
+    const filePath = await saveConvertedAgentImage(args)
+    if (sender.isDestroyed?.() || lifetime.signal.aborted) {
+      await discardConvertedAgentImages([filePath])
+      throw new Error(RENDERER_GONE_MESSAGE)
+    }
+    return filePath
+  } finally {
+    lifetime.dispose()
+  }
 }
 
 export async function discardConvertedAgentImages(paths: unknown): Promise<void> {

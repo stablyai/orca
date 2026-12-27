@@ -21,6 +21,7 @@ import {
 } from '../../../../../../shared/native-chat/attachments/native-chat-attachment-preview-kind'
 import { chatTextAttachmentName } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { NativeChatTextAttachmentPreview } from '../text/NativeChatTextAttachmentPreview'
+import { formatAttachmentPreviewError } from '../text/native-chat-text-attachment-error'
 import { createChatAttachmentReader } from '../text/native-chat-text-attachment-read'
 import { saveNativeChatAttachment } from './native-chat-attachment-save'
 import { NativeChatAttachmentPreviewHeader } from './NativeChatAttachmentPreviewHeader'
@@ -82,7 +83,7 @@ async function* storedRanges(
   onProgress: (bytes: number, total: number) => void = () => {},
   stagedScope?: string
 ): AsyncGenerator<string> {
-  const read = createChatAttachmentReader(target, undefined, stagedScope, maxBytes)
+  const read = createChatAttachmentReader(target, undefined, stagedScope)
   for await (const range of attachmentBase64Ranges(
     (request) => read(request, signal),
     path,
@@ -162,7 +163,7 @@ function loadErrorMessage(error: unknown, t: Translate): string {
   return error instanceof AttachmentOverSizeLimitError
     ? t('components.native-chat.attachmentPreview.tooLarge', 'This file is too large to preview.')
     : error instanceof Error && error.message
-      ? error.message
+      ? formatAttachmentPreviewError(error.message, t)
       : t('components.native-chat.attachmentPreview.loadFailed', "Couldn't load this attachment.")
 }
 
@@ -224,10 +225,6 @@ function FilePreviewDialog({
   }, [attempt, kind, path, stagedScope, target, viewable])
 
   const loaded = state.status === 'ready' ? state : null
-  const canSaveOverBudgetClientFile =
-    Boolean(stagedScope) &&
-    state.status === 'error' &&
-    state.error instanceof AttachmentOverSizeLimitError
   const save = (): void => {
     setSaveError('')
     setSaving(true)
@@ -241,9 +238,7 @@ function FilePreviewDialog({
         : storedRanges(
             path,
             target,
-            canSaveOverBudgetClientFile
-              ? Number.MAX_SAFE_INTEGER
-              : AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+            AGENT_SESSION_ATTACHMENT_MAX_BYTES,
             signal,
             undefined,
             stagedScope
@@ -300,7 +295,7 @@ function FilePreviewDialog({
           title={name}
           save={{
             onSave: save,
-            disabled: saving || (viewable && !loaded && !canSaveOverBudgetClientFile),
+            disabled: saving || (viewable && !loaded),
             saving
           }}
           menu={menu}

@@ -14,6 +14,7 @@ import {
   toRemoteRuntimeClientErrorLike
 } from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
@@ -105,7 +106,9 @@ export function useStructuredChatHostPermissionVerdict(
 } {
   const gated = target.kind === 'environment' && agentChatPermissionModes(agent) !== null
   const environmentId = target.kind === 'environment' ? target.environmentId : null
-  const requested = useAppStore((state) => newChatPermissionModeForSettings(agent, state.settings))
+  const requested = useAppStoreKey('settings', (settings) =>
+    newChatPermissionModeForSettings(agent, settings)
+  )
   const [contact, setContact] = useState(0)
   // Contact keys fresh probes: restarted hosts can be older, so pre-restart permission proof cannot stand.
   const key = `${environmentId ?? 'local'}\0${agent}\0${String(requested)}\0${contact}`

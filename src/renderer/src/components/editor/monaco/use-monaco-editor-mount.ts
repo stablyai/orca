@@ -4,18 +4,19 @@ import { useAppStore } from '@/store/index'
 import { registerFileSearchSelectedTextProvider } from '@/lib/files/search/file-search-selection'
 import { syncContentOnMount } from '../model-lifetime/buffer-text/monaco-content-sync'
 import { getModelText } from '../model-lifetime/buffer-text/monaco-model-file-text'
-import { toEditorModelUri } from '../model-lifetime/identity/editor-model-uri'
+import { toEditorModelUri } from '@/lib/editor/monaco/editor-model-uri'
 import { withProgrammaticContentSync } from '../model-lifetime/buffer-text/monaco-programmatic-sync'
 import { createMarkdownDocLinkDecorationController } from '../markdown-source-tools/monaco/monaco-markdown-doc-link-decorations'
 import { ensureMarkdownDocCompletionProvider } from '../markdown-source-tools/monaco/monaco-markdown-doc-completions'
 import { clampMonacoAutoHeight } from './monaco-auto-height'
 import { installMonacoE2EProbe } from './monaco-e2e-probe'
 import { modelRevealPosition } from './monaco-reveal-range'
-import { matchesPendingEditorFocusRequest } from '../commands/pending-editor-focus-request'
+import { useEditorAutoFocusOwnerRef } from '../commands/editor-command-owner-context'
 import { installMonacoEditorInputBindings } from './monaco-editor-input-bindings'
 import type { MonacoEditorMountParams } from './monaco-editor-mount-params'
 import {
   installMonacoViewStateTracking,
+  resolveMountedEditorAutoFocus,
   restoreMonacoViewState
 } from './monaco-view-state-persistence'
 import {
@@ -73,6 +74,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
   } = params
   // Why: retained listeners must follow committed ownership, never an abandoned render.
   const fileIdRef = useRef(fileId)
+  const autoFocusOwnerRef = useEditorAutoFocusOwnerRef()
   useLayoutEffect(() => {
     fileIdRef.current = fileId
   }, [fileId])
@@ -231,15 +233,23 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       const revealMatchesEditor = reveal?.fileId
         ? reveal.fileId === fileId
         : reveal?.filePath === filePath
-      if (
-        reveal &&
-        revealMatchesEditor &&
-        (!reveal.viewStateId || reveal.viewStateId === viewStateId)
-      ) {
-        if (reveal.canApply?.() === false) {
-          restoreMonacoViewState(editorInstance, viewStateKey, () => false)
-          return
-        }
+      const revealTargetsSelf = Boolean(
+        reveal && revealMatchesEditor && (!reveal.viewStateId || reveal.viewStateId === viewStateId)
+      )
+      if (revealTargetsSelf && reveal?.canApply?.() === false) {
+        restoreMonacoViewState(editorInstance, viewStateKey, () => false)
+        return
+      }
+      const canFocus = resolveMountedEditorAutoFocus({
+        fileId,
+        worktreeId,
+        viewStateId,
+        suppressedBySiblingReveal: Boolean(
+          reveal?.viewStateId && revealMatchesEditor && !revealTargetsSelf
+        ),
+        autoFocusOwnerRef
+      })
+      if (revealTargetsSelf && reveal) {
         const target = modelRevealPosition(contentRef.current, reveal)
         queueReveal(
           editorInstance,
@@ -256,23 +266,11 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
             ? () =>
                 useAppStore.getState().pendingEditorReveal === reveal &&
                 reveal.canApply?.() !== false
-            : undefined
+            : undefined,
+          canFocus
         )
       } else {
-        restoreMonacoViewState(
-          editorInstance,
-          viewStateKey,
-          reveal?.viewStateId && revealMatchesEditor ? () => false : undefined
-        )
-      }
-
-      // Retire satisfied open handoffs so later rich-mode remounts cannot steal focus back.
-      const focusRequest = useAppStore.getState().pendingEditorFocusRequest
-      if (
-        focusRequest &&
-        matchesPendingEditorFocusRequest(focusRequest, { fileId, worktreeId, viewStateId })
-      ) {
-        useAppStore.getState().consumeEditorFocusRequest(focusRequest.token)
+        restoreMonacoViewState(editorInstance, viewStateKey, canFocus)
       }
     },
     [
@@ -294,6 +292,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       languageRef,
       propsRef,
       readOnlyRef,
+      autoFocusOwnerRef,
       scrollThrottleTimerRef,
       unregisterFileSearchSelectionRef,
       setMountedEditor,

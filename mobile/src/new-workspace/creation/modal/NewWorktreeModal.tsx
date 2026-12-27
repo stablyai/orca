@@ -2,14 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard } from 'react-native'
 import { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
 import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
-import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
-import {
-  deriveRepoSlug,
-  type PasteRepoCandidate
-} from '../../source-selection/smart-source-paste-intent'
 import { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
 import { useNewWorktreeRuntimeCapabilities } from '../worktree-create-capability'
 import { useWorktreeCreateBasePrefetch } from '../use-worktree-create-base-prefetch'
@@ -30,8 +25,10 @@ import {
 import {
   buildNewWorkspaceProjectOptions,
   buildNewWorkspaceRunTargetOptions,
-  getNewWorkspaceRunTarget
+  getNewWorkspaceRunTarget,
+  getSelectedNewWorkspaceProjectOption
 } from '../../source-selection/presentation/new-workspace-project-targets'
+import { useWorkspaceRepos } from '../forms/WorkspaceRepoPicker'
 import { NewWorktreeFormSheet } from '../forms/NewWorktreeFormSheet'
 import { NewWorktreeModalDrawers } from './NewWorktreeModalDrawers'
 import { useNewWorkspaceAgentSelection } from '../runtime/use-new-workspace-agent-selection'
@@ -46,20 +43,11 @@ import {
 } from './use-new-worktree-drawer-navigation'
 import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
 import { groupRunTarget, useGroupWorkspaceCreate } from './use-new-workspace-group-target'
-import { resolveFormHost, serverOf } from './new-workspace-form-host'
+import { resolveFormHost, formHostRepos } from './new-workspace-form-host'
 
 export function NewWorktreeModal(props: NewWorktreeModalProps) {
-  // Remount fresh form before paint per committed opening. Use state, not render-mutated ref counter: react-freeze may discard opening renders.
-  const [session, setSession] = useState({ openEpoch: 0, visible: props.visible })
-  if (session.visible !== props.visible) {
-    setSession({
-      openEpoch: props.visible ? session.openEpoch + 1 : session.openEpoch,
-      visible: props.visible
-    })
-  }
-
-  // Key by host, not client: reconnect swaps RpcClient without ending form session and must not erase picked source. Client-scoped hooks discard superseded responses.
-  return <NewWorktreeModalContent key={`${session.openEpoch}:${props.hostId}`} {...props} />
+  // A reconnect swaps clients. Keep the form on the same host until the modal closes.
+  return props.visible ? <NewWorktreeModalContent key={props.hostId} {...props} /> : null
 }
 
 function NewWorktreeModalContent(props: NewWorktreeModalProps) {
@@ -70,7 +58,6 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     serverClients,
     hostId,
     hostLabelById,
-    existingWorktreePaths,
     existingWorktrees,
     openExternalUrl,
     onCreated,
@@ -125,7 +112,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const hostPlatform = repoServer ? desktopPlatform : repoRuntime.hostPlatform
   const selectedRepoConnectionId = group ? null : (selectedRepo?.connectionId ?? null)
   const executionTarget = useNewWorkspaceExecutionTarget({
-    client,
+    ...formHost,
+    hostId,
     connectionId: selectedRepoConnectionId,
     repoId: group ? undefined : selectedRepo?.id,
     ready: group != null || repoCatalog.selectionSettled,
@@ -175,8 +163,12 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const agentSelection = useNewWorkspaceAgentSelection({
     visible,
     runtimeSettings: runtime.runtimeSettings,
-    detectedAgentIds: executionTarget.detectedAgentIds
+    detection: executionTarget.agentDetection
   })
+  const existingWorktreePaths = useMemo(
+    () => existingWorktrees?.map((row) => row.path),
+    [existingWorktrees]
+  )
   const retiredNamesRefreshKey = useMemo(
     () => buildRetiredWorktreeNamesRefreshKey(existingWorktreePaths),
     [existingWorktreePaths]
@@ -186,17 +178,26 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     selectedRepo?.id,
     retiredNamesRefreshKey
   )
+  const selection = useWorkspaceRepos(
+    client,
+    hostId,
+    visible && !group && !selectedRepoConnectionId ? selectedRepo : null,
+    repoRuntime.taskFoldersSupported,
+    composer.createSelection,
+    lockAutoSelection
+  )
   const createSubmit = useNewWorkspaceCreateSubmit({
+    repoChoices: selection.params,
     client,
     hostId,
     repos: repoCatalog.allRepos,
-    selectedRepo,
+    selectedRepo: groupPick.pickedName != null ? null : selectedRepo,
     selectedAgent: agentSelection.selectedAgent,
     setSelectedAgent: agentSelection.setSelectedAgent,
     setAgentOverridden: agentSelection.setAgentOverridden,
     runtimeSettings: runtime.runtimeSettings,
     setRuntimeSettings: runtime.setRuntimeSettings,
-    detectedAgentIds: executionTarget.detectedAgentIds,
+    detectedAgentIds: executionTarget.agentDetection.ids,
     sshGate: executionTarget.sshGate,
     composer,
     note,
@@ -251,41 +252,34 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     linearAvailable: runtime.availableProviders.includes('linear'),
     jiraAvailable: runtime.jiraConnection.connected && runtime.availableProviders.includes('jira')
   }
-  // Why one client's: a source's repo switch is looked up through the picked repo's client.
-  const hostRepos = useMemo(
-    () => repos.filter((repo) => serverOf(repo) === repoServer),
-    [repoServer, repos]
+  const { hostRepos, pasteRepos } = useMemo(
+    () => formHostRepos(repos, repoServer),
+    [repos, repoServer]
   )
-  const pasteRepos = useMemo<PasteRepoCandidate[]>(
-    () =>
-      hostRepos.map((repo) => ({
-        id: repo.id,
-        displayName: repo.displayName,
-        slug: deriveRepoSlug(repo)
-      })),
-    [hostRepos]
-  )
+  const { preferredProjectHostId } = desktopDefaultHost
   const projectPickerItems = useMemo(
-    () => buildNewWorkspaceProjectOptions(repos, desktopDefaultHost.preferredProjectHostId, t),
-    [desktopDefaultHost.preferredProjectHostId, repos, t]
+    () => buildNewWorkspaceProjectOptions(repos, preferredProjectHostId, t, hostLabelById),
+    [hostLabelById, preferredProjectHostId, repos, t]
   )
-  const selectedProjectId = selectedRepo ? getProjectIdentityKey(selectedRepo) : null
-  const selectedProject =
-    projectPickerItems.find((project) => project.id === selectedProjectId) ?? null
+  const selectedProject = getSelectedNewWorkspaceProjectOption(projectPickerItems, selectedRepo)
+  const selectedProjectId = selectedProject?.id ?? null
   const runTargetPickerItems = useMemo(
-    () =>
-      buildNewWorkspaceRunTargetOptions(repos, selectedProjectId, t, hostPlatform, hostLabelById),
-    [hostLabelById, hostPlatform, repos, selectedProjectId, t]
+    () => buildNewWorkspaceRunTargetOptions(repos, selectedRepo, t, hostPlatform, hostLabelById),
+    [hostLabelById, hostPlatform, repos, selectedRepo, t]
   )
   const selectedRunTarget = selectedRepo
     ? getNewWorkspaceRunTarget(selectedRepo, t, hostPlatform, hostLabelById)
     : null
   const needsSetupChoice = Boolean(setupScript.setupCommand) && setupScript.setupRunPolicy === 'ask'
   const canCreate =
-    selectedRepo != null &&
-    !createSubmit.creating &&
-    !executionTarget.sshGate.requiresConnection &&
-    (!needsSetupChoice || setupScript.setupDecisionChoice != null)
+    agentSelection.canCreateWithAgent &&
+    (group
+      ? !groupCreate.creating
+      : selectedRepo != null &&
+        !createSubmit.creating &&
+        !executionTarget.sshGate.requiresConnection &&
+        (!needsSetupChoice || setupScript.setupDecisionChoice != null) &&
+        !groupPick.missingName)
 
   function openPicker(view: 'project' | 'runTarget' | 'agent'): void {
     Keyboard.dismiss()
@@ -333,6 +327,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         runTarget={
           group ? groupRunTarget(group, t, hostPlatform, hostLabelById) : selectedRunTarget
         }
+        repoSelection={selection}
         projectBadgeColor={selectedRepo ? getMobileWorkspaceRepoBadgeColor(selectedRepo) : null}
         selectedRepoIsGit={group ? false : selectedRepoIsGit}
         selectedRepoConnectionId={selectedRepoConnectionId}
@@ -343,6 +338,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         sshGate={executionTarget.sshGate}
         composer={composer}
         selectedAgent={agentSelection.selectedAgent}
+        agentDetectionNotice={agentSelection.formNotice}
         showAdvanced={showOptions}
         note={note}
         setupCommand={setupScript.setupCommand}
@@ -353,7 +349,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         waitForSetup={setupScript.waitForSetup}
         error={error}
         creating={createSubmit.creating || groupCreate.creating}
-        canCreate={group ? !groupCreate.creating : canCreate && !groupPick.missingName}
+        canCreate={canCreate}
         optionsAvailable={!group}
         onClose={onClose}
         onOpenExternalUrl={openExternalUrl}
@@ -392,8 +388,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         groupPickerItems={groupPick.options}
         selectedProjectId={groupPick.pickedName ? groupPick.selectedOptionId : selectedProjectId}
         runTargetPickerItems={runTargetPickerItems}
-        pickerAgentOptions={agentSelection.pickerAgentOptions}
-        selectedAgent={agentSelection.selectedAgent}
+        agentPicker={agentSelection.picker}
         setupTrustPrompt={createSubmit.setupTrustPrompt}
         creating={createSubmit.creating}
         onSourceRepoChange={(repo) => selectRepo(repo, false)}
@@ -407,10 +402,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           composer.handleClearSmartNameSelection()
           groupPick.pick(picked)
         }}
-        onAgentChange={lockWith((agent) => {
-          agentSelection.setAgentOverridden(true)
-          agentSelection.setSelectedAgent(agent)
-        })}
+        onAgentChange={lockWith(agentSelection.selectAgent)}
         onTransitionToForm={() => navigation.transitionDrawer('form')}
         onApproveSetupTrust={(alwaysTrust) => void createSubmit.approveSetupTrust(alwaysTrust)}
         onSkipSetupTrust={createSubmit.skipSetupTrust}

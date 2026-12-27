@@ -1,5 +1,6 @@
 import { AlertTriangle, ChevronRight } from 'lucide-react'
 import { Trans } from 'react-i18next'
+import { ORCA_YAML_TOP_LEVEL_KEYS } from '../../../../../../shared/workspace-setup/orca-yaml-top-level-keys'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { Button } from '../../../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../ui/collapsible'
@@ -24,11 +25,30 @@ const YAML_WARNING_CARD_STYLES = {
   titleClassName: 'text-amber-700 dark:text-amber-300'
 }
 
+export type YamlHooksState =
+  | 'checking'
+  | 'loaded'
+  | 'missing'
+  | 'invalid'
+  | 'update-available'
+  | 'error'
+
 function getYamlStateCopy(
-  yamlState: string,
+  yamlState: Extract<YamlHooksState, 'invalid' | 'update-available' | 'error'>,
   t: Translate = translate
 ): { heading: string; description: string } {
   switch (yamlState) {
+    case 'error':
+      return {
+        heading: t(
+          'worktree.archiveTrust.inspectionFailed',
+          "Couldn't load orca.yaml for approval."
+        ),
+        description: t(
+          'worktree.archiveTrust.inspectionFailedDescription',
+          'Check that the repository host is reachable and orca.yaml is valid, then try again.'
+        )
+      }
     case 'update-available':
       return {
         heading: t(
@@ -40,7 +60,7 @@ function getYamlStateCopy(
           'The file contains configuration keys that this version of Orca does not recognize. You may need to update Orca, or check the file for typos.'
         )
       }
-    default:
+    case 'invalid':
       return {
         heading: t(
           'auto.components.settings.RepositoryHooksSection.623e0c9f31',
@@ -55,6 +75,7 @@ function getYamlStateCopy(
 }
 
 function getParseErrorFixes(t: Translate, support: HookYamlPresentation): string[] {
+  const keys = ORCA_YAML_TOP_LEVEL_KEYS.map((key) => `\`${key}\``).join(', ')
   return [
     t(
       'auto.components.settings.RepositoryHooksSection.07ba35bc68',
@@ -64,15 +85,18 @@ function getParseErrorFixes(t: Translate, support: HookYamlPresentation): string
       ? support.archive
         ? t(
             'settings.groupHooks.supportedArchiveKeys',
-            'Define only the supported keys: `scripts`, `setup`, and `archive`.'
+            'Supported top-level keys include {{keys}}. Put `setup` and `archive` under `scripts`.',
+            { keys }
           )
         : t(
             'settings.groupHooks.supportedKeys',
-            'Define only the supported keys: `scripts` and `setup`.'
+            'Supported top-level keys include {{keys}}. Put `setup` under `scripts`.',
+            { keys }
           )
       : t(
           'auto.components.settings.RepositoryHooksSection.787ca433ef',
-          'Define only the supported keys: `scripts`, `setup`, `archive`, and `issueCommand`.'
+          'Supported top-level keys include {{keys}}. Put `setup` and `archive` under `scripts`.',
+          { keys }
         ),
     t(
       'auto.components.settings.RepositoryHooksSection.ecc73d9125',
@@ -203,7 +227,7 @@ export function RepositoryHooksYamlStatus({
 }: {
   setupOnly?: boolean
   yamlPresentation?: HookYamlPresentation
-  yamlState: string
+  yamlState: YamlHooksState
   yamlHooks: OrcaHooks | null
   copiedTemplate: boolean
   onCopyTemplate: () => void
@@ -213,6 +237,13 @@ export function RepositoryHooksYamlStatus({
     template: setupOnly ? GROUP_SETUP_HOOKS_TEMPLATE : EXAMPLE_TEMPLATE,
     archive: !setupOnly,
     issueCommand: !setupOnly
+  }
+  if (yamlState === 'checking') {
+    return (
+      <p className="text-sm font-medium text-muted-foreground">
+        {t('auto.components.settings.RepositoryHooksSection.673a7fd10e', 'Checking...')}
+      </p>
+    )
   }
   if (yamlState === 'loaded' || yamlState === 'missing') {
     return (
@@ -271,13 +302,13 @@ export function RepositoryHooksYamlStatus({
             onCopyTemplate={onCopyTemplate}
           />
         </div>
-      ) : (
+      ) : yamlState === 'update-available' ? (
         <ExampleTemplateCard
           template={presentation.template}
           copiedTemplate={copiedTemplate}
           onCopyTemplate={onCopyTemplate}
         />
-      )}
+      ) : null}
     </div>
   )
 }

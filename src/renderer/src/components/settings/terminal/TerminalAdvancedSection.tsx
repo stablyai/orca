@@ -1,8 +1,12 @@
 import { TerminalLimitSetting } from './session-management/TerminalLimitSetting'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../../shared/terminal/input/terminal-word-separator'
+import {
+  TERMINAL_DEFAULT_WORD_SEPARATOR,
+  formatTerminalWordSeparatorForEditing,
+  parseTerminalWordSeparatorDraft
+} from '../../../../../shared/terminal/input/terminal-word-separator'
 import {
   DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX,
   DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN,
@@ -21,6 +25,7 @@ import { TerminalMacKeyboardSection } from './platform/TerminalMacKeyboardSectio
 import { TerminalShellHistorySetting } from './TerminalShellHistorySetting'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
+import { useResetUndo } from '@/lib/notifications/reset-undo'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
@@ -41,7 +46,8 @@ function formatScrollbackRowsLabel(rows: number): string {
 }
 
 function toWordSeparatorSetting(draft: string): string | undefined {
-  return draft && draft !== TERMINAL_DEFAULT_WORD_SEPARATOR ? draft : undefined
+  const parsed = parseTerminalWordSeparatorDraft(draft)
+  return parsed && parsed !== TERMINAL_DEFAULT_WORD_SEPARATOR ? parsed : undefined
 }
 
 export function TerminalAdvancedSection({
@@ -72,15 +78,17 @@ export function TerminalAdvancedSection({
   const scrollbackToggleValue =
     scrollbackMode === 'custom' ? 'custom' : isPreset ? `${scrollbackRows}` : 'custom'
   const wordSeparator = settings.terminalWordSeparator
-  const [wordSeparatorDraft, setWordSeparatorDraft] = useState(
-    wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR
+  const [wordSeparatorDraft, setWordSeparatorDraft] = useState(() =>
+    formatTerminalWordSeparatorForEditing(wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR)
   )
   const [prevWordSeparator, setPrevWordSeparator] = useState(wordSeparator)
   if (wordSeparator !== prevWordSeparator) {
     setPrevWordSeparator(wordSeparator)
     // Why: an emptied field stays empty while editing instead of snapping back to the default.
     if (wordSeparator !== toWordSeparatorSetting(wordSeparatorDraft)) {
-      setWordSeparatorDraft(wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR)
+      setWordSeparatorDraft(
+        formatTerminalWordSeparatorForEditing(wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR)
+      )
     }
   }
   const commitWordSeparatorDraft = (draft: string): void => {
@@ -91,6 +99,10 @@ export function TerminalAdvancedSection({
     'auto.components.settings.TerminalPane.8abcfcf8d3',
     'Word separators'
   )
+  const offerWordSeparatorUndo = useResetUndo({
+    label: wordSeparatorsLabel,
+    atDefault: wordSeparatorDraft === TERMINAL_DEFAULT_WORD_SEPARATOR
+  })
   const powerShellImplementation = settings.terminalWindowsPowerShellImplementation ?? 'auto'
   const commitScrollbackRowsDraft = (): void => {
     const trimmed = scrollbackRowsDraft.trim()
@@ -122,14 +134,11 @@ export function TerminalAdvancedSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            {
-              key: 'auto.components.settings.terminal.search.cde233f5da',
-              fallback: 'scrollback'
-            },
-            { key: 'auto.components.settings.terminal.search.rows', fallback: 'rows' },
-            { key: 'auto.components.settings.terminal.search.fffdff40a7', fallback: 'buffer' },
-            { key: 'auto.components.settings.terminal.search.56fff3d113', fallback: 'memory' }
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.cde233f5da', 'scrollback'],
+            ['auto.components.settings.terminal.search.rows', 'rows'],
+            ['auto.components.settings.terminal.search.fffdff40a7', 'buffer'],
+            ['auto.components.settings.terminal.search.56fff3d113', 'memory']
           ],
           t
         )}
@@ -207,18 +216,15 @@ export function TerminalAdvancedSection({
         title={wordSeparatorsLabel}
         description={t(
           'settings.terminal.wordSeparators.description',
-          'Characters treated as word boundaries for double-click selection, including space.'
+          'These characters, including spaces, separate words when you double-click.'
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.7286cd2566', fallback: 'word' },
-            { key: 'auto.components.settings.terminal.search.d4aeafac10', fallback: 'separator' },
-            { key: 'auto.components.settings.terminal.search.4ed3e239a8', fallback: 'boundary' },
-            {
-              key: 'auto.components.settings.terminal.search.d2a366c7f9',
-              fallback: 'double-click'
-            },
-            { key: 'auto.components.settings.terminal.search.affb14efd4', fallback: 'selection' }
+            ['auto.components.settings.terminal.search.7286cd2566', 'word'],
+            ['auto.components.settings.terminal.search.d4aeafac10', 'separator'],
+            ['auto.components.settings.terminal.search.4ed3e239a8', 'boundary'],
+            ['auto.components.settings.terminal.search.d2a366c7f9', 'double-click'],
+            ['auto.components.settings.terminal.search.affb14efd4', 'selection']
           ],
           t
         )}
@@ -227,7 +233,7 @@ export function TerminalAdvancedSection({
           label={wordSeparatorsLabel}
           description={t(
             'settings.terminal.wordSeparators.description',
-            'Characters treated as word boundaries for double-click selection, including space.'
+            'These characters, including spaces, separate words when you double-click.'
           )}
           control={
             <div className="flex w-56 flex-col items-end gap-1">
@@ -245,7 +251,12 @@ export function TerminalAdvancedSection({
                     type="button"
                     variant="ghost"
                     size="xs"
-                    onClick={() => commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)}
+                    onClick={() => {
+                      commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)
+                      if (wordSeparatorDraft) {
+                        offerWordSeparatorUndo(() => commitWordSeparatorDraft(wordSeparatorDraft))
+                      }
+                    }}
                   >
                     {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
                   </Button>
@@ -278,7 +289,7 @@ export function TerminalAdvancedSection({
           title={t('auto.components.settings.TerminalPane.1be0263c55', 'PowerShell version')}
           description={t(
             'auto.components.settings.TerminalPane.3d88af864d',
-            'Choose whether the PowerShell shell option launches Windows PowerShell or PowerShell 7+ for new terminal panes.'
+            'Choose Windows PowerShell or PowerShell 7+ for new PowerShell panes.'
           )}
           keywords={windowsPowerShellEntries[0]?.keywords}
         >
@@ -295,7 +306,7 @@ export function TerminalAdvancedSection({
                 <>
                   {t(
                     'auto.components.settings.TerminalPane.a016ffbeed',
-                    'Auto uses Windows PowerShell now and switches to PowerShell 7+ when installed.'
+                    'Auto uses PowerShell 7+ if installed, otherwise Windows PowerShell.'
                   )}{' '}
                   <a
                     href="https://github.com/PowerShell/PowerShell/releases/latest"

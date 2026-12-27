@@ -8,10 +8,12 @@ import { Button } from '@/components/ui/button'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  parseRoutableExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   clearComposerMemberBaseBranches,
@@ -19,7 +21,7 @@ import {
   setComposerMemberBaseBranch,
   setComposerGitMembers,
   subscribeComposerMemberBaseBranches
-} from './composer-member-base-branches-draft'
+} from '@/lib/workspace/creation/composer-member-base-branches-draft'
 
 type ComposerMemberBaseBranchesSectionProps = {
   projectId: string | null | undefined
@@ -44,9 +46,9 @@ export function ComposerMemberBaseBranchesSection({
   isVm
 }: ComposerMemberBaseBranchesSectionProps): React.JSX.Element | null {
   const t = useTranslate()
-  const projects = useAppStore((state) => state.projects)
-  const setups = useAppStore((state) => state.projectHostSetups)
-  const repos = useAppStore((state) => state.repos)
+  const projects = useAppStoreKey('projects')
+  const setups = useAppStoreKey('projectHostSetups')
+  const repos = useAppStoreKey('repos')
 
   const resolvedProject = useMemo(() => {
     if (projectId) {
@@ -102,16 +104,18 @@ export function ComposerMemberBaseBranchesSection({
   const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
   useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
 
+  const host = anchorRepo ? parseRoutableExecutionHostId(getRepoExecutionHostId(anchorRepo)) : null
+  const offersSelection = !isVm && !isWebClientLocation() && gitMembers.length > 1
+  const runtimeSelectable = useRuntimeEnvironmentCapability(
+    offersSelection && host?.kind === 'runtime' ? host.environmentId : null,
+    WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY
+  )
+
   if (!activeProjectId || gitMembers.length === 0) {
     return null
   }
 
-  const selectable =
-    !isVm &&
-    !isWebClientLocation() &&
-    anchorRepo &&
-    getRepoExecutionHostId(anchorRepo) === LOCAL_EXECUTION_HOST_ID &&
-    gitMembers.length > 1
+  const selectable = offersSelection && (host?.kind === 'local' || runtimeSelectable)
   const selected = new Set(drafts.selectedGitMemberIds ?? gitMembers.map((member) => member.id))
   const included = gitMembers.filter((member) => selected.has(member.id))
   const overrideCount = included.filter((member) => drafts.memberBaseBranches?.[member.id]).length

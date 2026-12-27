@@ -7,6 +7,7 @@ import { removeTree } from '../../../../shared/file-write/windows-transient-lock
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { readGitBlobAtOidPath } from '../diffs/git-blob-read'
+import { getBranchCompare } from './branch-compare'
 import { getBranchDiff } from './branch-diff'
 import { getCommitDiff } from './commit-diff'
 
@@ -62,19 +63,6 @@ describe('a compared commit Git cannot read', () => {
     })
   })
 
-  it('fails commit and branch diffs when either side is unreadable', async () => {
-    const reads = [
-      () => getCommitDiff(repo, { commitOid: head, parentOid: MISSING_OID, filePath: 'kept.txt' }),
-      () =>
-        getCommitDiff(repo, { commitOid: MISSING_OID, parentOid: parent, filePath: 'kept.txt' }),
-      () => getBranchDiff(repo, { headOid: head, mergeBase: MISSING_OID, filePath: 'kept.txt' }),
-      () => getBranchDiff(repo, { headOid: MISSING_OID, mergeBase: parent, filePath: 'kept.txt' })
-    ]
-    for (const read of reads) {
-      await expect(read()).rejects.toThrow('could not read')
-    }
-  })
-
   it('fails when the commit exists but its tree was lost', async () => {
     const tree = await git(['rev-parse', `${parent}^{tree}`])
     await rm(join(repo, '.git', 'objects', tree.slice(0, 2), tree.slice(2)))
@@ -100,30 +88,22 @@ describe('a compared commit Git cannot read', () => {
       await getBranchDiff(repo, { headOid: head, mergeBase: parent, filePath: 'dir' })
     ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: '' })
   })
-})
 
-describe('a compared gitlink', () => {
-  it('shows each side as its Subproject commit pointer, like the working-tree diff', async () => {
-    // A real submodule's commit lives outside the superproject, so its object is missing here.
-    const external = 'e'.repeat(40)
-    await git(['update-index', '--cacheinfo', `160000,${external},sub`])
-    await git(['commit', '-qm', 'bump'])
-    const bumped = await git(['rev-parse', 'HEAD'])
-    const pointer = (oid: string) => `Subproject commit ${oid}\n`
+  it('fails branch compare when merge-base hits an unreadable commit', async () => {
+    const headBranch = await git(['branch', '--show-current'])
+    await git(['checkout', '--orphan', 'unrelated'])
+    await git(['rm', '-rf', '.'])
+    await writeFile(join(repo, 'orphan.txt'), 'alone\n')
+    await git(['add', 'orphan.txt'])
+    await git(['commit', '-qm', 'orphan'])
+    await git(['checkout', headBranch])
+    expect((await getBranchCompare(repo, 'unrelated')).summary.status).toBe('no-merge-base')
 
-    expect(
-      await getCommitDiff(repo, { commitOid: head, parentOid: parent, filePath: 'sub' })
-    ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: pointer(parent) })
-    const bump = {
-      kind: 'text',
-      originalContent: pointer(parent),
-      modifiedContent: pointer(external)
-    }
-    expect(
-      await getCommitDiff(repo, { commitOid: bumped, parentOid: head, filePath: 'sub' })
-    ).toMatchObject(bump)
-    expect(
-      await getBranchDiff(repo, { headOid: bumped, mergeBase: head, filePath: 'sub' })
-    ).toMatchObject(bump)
+    await git(['branch', 'base', parent])
+    await rm(join(repo, '.git', 'objects', parent.slice(0, 2), parent.slice(2)))
+
+    const unreadableMergeBase = await getBranchCompare(repo, 'base')
+    expect(unreadableMergeBase.summary.status).toBe('error')
+    expect(unreadableMergeBase.summary.errorMessage).toContain('Not a valid commit name')
   })
 })

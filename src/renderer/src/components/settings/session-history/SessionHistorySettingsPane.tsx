@@ -36,7 +36,7 @@ import {
 import { useSessionSearchStatus } from '../../session-search/use-session-search-status'
 import { useRuntimeEnvironmentCatalog } from '../runtime-environments/catalog/use-runtime-environment-catalog'
 import { appStoreActions } from '@/store/actions'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { wslHostSessionSearchConnection } from './session-search-wsl-hosts'
 
@@ -60,8 +60,8 @@ export function SessionHistorySettingsPane({
   const [serverStates, setServerStates] = useState<Record<string, SessionSearchComputerState>>({})
   const { environments, detailsByEnvironmentId } = useRuntimeEnvironmentCatalog()
   // The catalog leaves WSL hosts out, but each keeps its own index that only it can turn on (#68299).
-  const savedEnvironments = useAppStore((state) => state.runtimeEnvironments)
-  const wslHostStatuses = useAppStore((state) => state.wslHostStatuses)
+  const savedEnvironments = useAppStoreKey('runtimeEnvironments')
+  const wslHostStatuses = useAppStoreKey('wslHostStatuses')
   const wslHosts = useMemo(
     () => savedEnvironments.filter(isWslHostRuntimeEnvironment),
     [savedEnvironments]
@@ -201,7 +201,7 @@ export function SessionHistorySettingsPane({
               )
             : t(
                 'sessionHistory.settings.computersConsent',
-                'Each computer keeps its own searchable index of agent conversations. Authenticated paired clients can receive search results.'
+                'Each computer indexes its own agent chats. Authenticated paired devices can receive results.'
               )}
         </p>
       </div>

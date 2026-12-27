@@ -205,6 +205,32 @@ export function branchBlockerState(
     }
   }
 
+  if (reason === 'needs_sync' && input.divergedTwins) {
+    const { action, upstream } = input.divergedTwins
+    return {
+      renderReview: false,
+      title: t('checksPanel.diverged.title', 'Branch has diverged'),
+      description:
+        action === 'force_push'
+          ? t(
+              'checksPanel.diverged.afterRebase',
+              'Force Push to update {{upstream}} after rebasing.',
+              { upstream }
+            )
+          : t(
+              'checksPanel.diverged.body',
+              '{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.',
+              { upstream }
+            ),
+      detail,
+      composerMode: 'hidden',
+      workflowAction: action === 'force_push' ? 'force_push_branch' : 'pull_branch',
+      recovery: lookupRecovery,
+      openReviewUrl,
+      ...schedule
+    }
+  }
+
   if (reason === 'needs_sync' && input.requiresForcePushWithLease === true) {
     return {
       renderReview: false,

@@ -1,8 +1,18 @@
 // A frame-drawn server's main writes the tab under this desktop's page id before the page starts; its frame then lists the placeholder's own ids.
 
+import { subscribeLinkOpenRequests } from '../../../lib/links/link-open-request'
 import { useAppStore } from '../../../store/index'
+import { subscribeAppStoreKeys } from '../../../store/use-app-store-keys'
+import { pendingEmptyGroupCreation } from '../../workspace-layout/commands/empty-group-layout-owner'
 import { afterLayoutFrame } from '../../workspace-layout/frames/layout-frame-position'
-import { discardStagedWebRuntimeBrowserTab } from './web-runtime-browser-tab-staging'
+import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
+import {
+  discardStagedWebRuntimeBrowserTab,
+  isStagedWebRuntimeBrowserTabLive,
+  resolveStagedWebRuntimeBrowserTabGroupId,
+  StagedWebRuntimeBrowserTabCancelledError
+} from './web-runtime-browser-tab-staging'
+import { assertCurrentNavigationRequest } from './web-runtime-browser-created-tab-goto'
 import { serverTabIdOf } from '../../workspace-layout/server/server-layout-frame-ids'
 import {
   resolveWebRuntimeBrowserClientTargetGroupId,
@@ -10,8 +20,95 @@ import {
 } from './web-runtime-browser-creation-context'
 import type { BrowserTabCreateResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 
+export type FrameDrawnTargetGroupState = {
+  pending: Promise<boolean> | null
+  createdOnServer: boolean
+}
+
+/** Captures an in-flight or already-applied `createEmptyGroup` for a caller-created split target. */
+export function captureFrameDrawnTargetGroup(
+  context: Pick<WebRuntimeBrowserCreationContext, 'frameDrawn' | 'environmentId' | 'args'>
+): FrameDrawnTargetGroupState {
+  const { frameDrawn, environmentId, args } = context
+  if (!frameDrawn || !args.clientTargetGroupCreated || !args.clientTargetGroupId) {
+    return { pending: null, createdOnServer: false }
+  }
+  const pending = pendingEmptyGroupCreation(args.worktreeId, args.clientTargetGroupId)
+  const createdOnServer =
+    pending === null &&
+    serverLayoutApplyRoute(environmentId, args.worktreeId)
+      ?.serverLayout?.()
+      ?.groups.some((group) => group.id === args.clientTargetGroupId) === true
+  return { pending, createdOnServer }
+}
+
+export async function awaitFrameDrawnTargetGroup(
+  context: WebRuntimeBrowserCreationContext,
+  targetGroup: FrameDrawnTargetGroupState
+): Promise<void> {
+  const isStagedClosed = (): boolean =>
+    context.staged !== null &&
+    !isStagedWebRuntimeBrowserTabLive(context.staged, context.args.worktreeId)
+  const checkActive = (): void => {
+    assertCurrentNavigationRequest(context.args)
+    if (isStagedClosed()) {
+      throw new StagedWebRuntimeBrowserTabCancelledError()
+    }
+  }
+  checkActive()
+  const pending = targetGroup.pending
+  if (!pending) {
+    return
+  }
+  const isCancelled = (): boolean =>
+    context.args.isCurrentRequest?.() === false ||
+    context.args.initialNavigationSignal?.aborted === true ||
+    isStagedClosed()
+  await new Promise<void>((resolve) => {
+    let settled = false
+    const signal = context.args.initialNavigationSignal
+    const done = (): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      unsubscribeRequests()
+      unsubscribeStore()
+      signal?.removeEventListener('abort', onCancel)
+      resolve()
+    }
+    const onCancel = (): void => {
+      if (isCancelled()) {
+        done()
+      }
+    }
+    const unsubscribeRequests = context.args.isCurrentRequest
+      ? subscribeLinkOpenRequests(onCancel)
+      : () => {}
+    const unsubscribeStore = context.staged
+      ? subscribeAppStoreKeys(['browserTabsByWorktree'], onCancel)
+      : () => {}
+    signal?.addEventListener('abort', onCancel, { once: true })
+    if (isCancelled()) {
+      done()
+      return
+    }
+    void pending.then(
+      (created) => {
+        targetGroup.createdOnServer = created
+        done()
+      },
+      () => done()
+    )
+  })
+  checkActive()
+}
+
 /** A frame-drawn tab goes where its placeholder is: the server's group and order are this desktop's. */
-export function frameDrawnCreatePlace(context: WebRuntimeBrowserCreationContext): {
+export function frameDrawnCreatePlace(
+  context: WebRuntimeBrowserCreationContext,
+  targetGroup?: FrameDrawnTargetGroupState
+): {
   targetGroupId?: string
   afterTabId?: string
 } {
@@ -19,10 +116,17 @@ export function frameDrawnCreatePlace(context: WebRuntimeBrowserCreationContext)
   if (!context.frameDrawn) {
     return {}
   }
-  const groupId = resolveWebRuntimeBrowserClientTargetGroupId(args)
+  const groupId =
+    (context.staged
+      ? resolveStagedWebRuntimeBrowserTabGroupId(context.staged, args.worktreeId)
+      : undefined) ?? resolveWebRuntimeBrowserClientTargetGroupId(args)
+  const isClientCreatedGroup =
+    args.clientTargetGroupCreated === true && groupId === args.clientTargetGroupId
+  const canTargetGroup =
+    Boolean(groupId) && (!isClientCreatedGroup || targetGroup?.createdOnServer === true)
   return {
     // A group only this desktop made is unknown to the server, which then uses its active group.
-    ...(groupId && !args.clientTargetGroupCreated ? { targetGroupId: groupId } : {}),
+    ...(canTargetGroup ? { targetGroupId: groupId } : {}),
     ...(args.clientAfterTabId ? { afterTabId: serverTabIdOf(args.clientAfterTabId) } : {})
   }
 }

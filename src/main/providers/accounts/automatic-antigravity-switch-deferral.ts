@@ -1,14 +1,22 @@
 import {
+  mergeAutomaticAccountSwitchHandledCuts,
+  readAutomaticAccountSwitchHandledCuts
+} from '../../../shared/settings/host-owned-settings'
+import {
   AntigravityAutomaticSelectionBlocked,
   AntigravitySelectionSuperseded,
   type AntigravityAutomaticSelectionBlock
-} from '../../antigravity/native-account-selection-commit'
-import { AntigravityKeychainAccessError } from '../../antigravity/native-macos-credentials'
+} from '../../antigravity/credentials/native-account-selection-commit'
+import { AntigravityKeychainAccessError } from '../../antigravity/credentials/native-macos-credentials'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
   AutomaticAccountSwitchSkip
 } from './automatic-switch-adapter'
+
+import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
+import * as quotaCuts from './automatic-antigravity-quota-cuts'
+import { boundedSwitchAwait, SWITCH_LOCAL_OP_TIMEOUT_MS } from './automatic-switch-onward'
 
 // Why: a busy agy account service says nothing about the other accounts, so the cut waits and
 // retries; these bounds end every wait with a visible reason and keep retries from re-reading accounts.
@@ -50,10 +58,16 @@ export function agySwitchDeferral(
   states.set(service, provider)
   const { cuts } = provider
   /** A note would repeat an onward hop's own, and a chat that moved on needs none. */
-  const stopped = (entries: readonly Entry[]) =>
+  const stopped = (entries: readonly Entry[], timedOut = false) =>
     entries
       .filter(({ trigger }) => !trigger.onward && isCurrent(trigger))
-      .map(({ trigger }) => couldNotCheck(trigger))
+      .map(({ trigger }) => {
+        const skip = couldNotCheck(trigger)
+        if (timedOut) {
+          skip.timedOut = true
+        }
+        return skip
+      })
   const expired = (entry: Entry, cut: CutState | undefined, now: number) =>
     cut !== undefined &&
     (cut.finishedAt !== undefined ||
@@ -111,7 +125,7 @@ export function agySwitchDeferral(
           due.push(entry)
         }
       }
-      return { due, held, expired: stopped(ended) }
+      return { due, held, expired: stopped(ended, true) }
     },
     /** True once this cut read its accounts in an attempt that was cut short. */
     cacheOnly: (entry: Entry) => cuts.get(keyOf(entry))?.verifiedOnce === true,
@@ -153,7 +167,7 @@ export function agySwitchDeferral(
           expired(entry, cut, now)
         ) {
           finish(key, cut, now)
-          reasons.push(...stopped([entry]))
+          reasons.push(...stopped([entry], true))
           return
         }
         cut.nextRetryAt = now + RETRY_MS
@@ -225,6 +239,7 @@ export async function openAgyAttempt<E extends Entry>(
   return {
     due,
     settle,
+    blocked: () => stop !== undefined,
     cacheOnly: (entry: E) => deferral.cacheOnly(entry),
     /** Whether a failed selection ends quietly; one stopped before it published ends the attempt. */
     swallows(error: unknown, unpublished: boolean) {
@@ -255,5 +270,53 @@ export async function openAgyAttempt<E extends Entry>(
           : deferral.defer(rest, clock(), true, reasons)
       )
     }
+  }
+}
+
+export async function saveLateAgyCooldowns(
+  waiting: Parameters<typeof quotaCuts.queuedAgyChanges>[0],
+  source: string,
+  home: AutomaticAccountSwitchCut['home'],
+  deps: {
+    settings: () => AccountSwitchSettings
+    saveState: (patch: AccountSwitchStatePatch) => void
+    flushState: () => Promise<void>
+    now: () => number
+  },
+  scanned: Set<quotaCuts.QueuedCuts>
+): Promise<void> {
+  const deadline = deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS
+  while (scanned.size < waiting.size && deps.now() < deadline) {
+    const settings = deps.settings()
+    const now = deps.now()
+    const { resets, walkUpdates } = quotaCuts.queuedAgyChanges(
+      waiting,
+      source,
+      home,
+      settings,
+      now,
+      scanned
+    )
+    if (!Object.keys(resets).length && !walkUpdates.length) {
+      return
+    }
+    deps.saveState({
+      ...(Object.keys(resets).length && {
+        accountCooldowns: {
+          ...settings.accountCooldowns,
+          antigravity: { ...settings.accountCooldowns?.antigravity, ...resets }
+        }
+      }),
+      ...(walkUpdates.length && {
+        automaticAccountSwitchHandledCuts: {
+          ...settings.automaticAccountSwitchHandledCuts,
+          antigravity: mergeAutomaticAccountSwitchHandledCuts(
+            readAutomaticAccountSwitchHandledCuts(settings, 'antigravity'),
+            quotaCuts.agyWalkBatch(walkUpdates, source)
+          )
+        }
+      })
+    })
+    await boundedSwitchAwait(deps.flushState(), deadline, deps.now)
   }
 }

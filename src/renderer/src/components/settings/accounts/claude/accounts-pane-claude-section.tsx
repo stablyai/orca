@@ -155,12 +155,12 @@ function ClaudeAccounts({
                   {isRemoteAccountScope
                     ? t(
                         'auto.components.settings.AccountsPane.remoteEmptyClaudeAccounts',
-                        'No managed Claude accounts on {{value0}}. It uses its system default Claude login; add accounts on that server.',
+                        '{{value0}} uses its default Claude login. Add accounts on that server.',
                         { value0: accountRuntimeSentenceLabel }
                       )
                     : t(
                         'auto.components.settings.AccountsPane.3fe7862418',
-                        "No managed Claude accounts for {{value0}}. Orca will use that environment's system default Claude login until you add one here.",
+                        '{{value0}} uses its default Claude login until you add an account here.',
                         { value0: accountRuntimeSentenceLabel }
                       )}
                 </AccountCardPlaceholder>
@@ -200,44 +200,59 @@ function ClaudeAccounts({
                   t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')
                 }
                 detail={
-                  <span className="truncate">
-                    {shownLaneBlocked
-                      ? t(
-                          'accounts.selection.claudeWslLanesNotReset',
-                          "WSL Claude accounts can't be reset from here yet."
-                        )
-                      : skipsWslLanes
+                  <>
+                    <span className="truncate">
+                      {shownLaneBlocked
                         ? t(
-                            'accounts.selection.claudeSwitchesHostOnly',
-                            'Switches the host only. WSL keeps its current Claude account.'
+                            'accounts.selection.claudeWslLanesNotReset',
+                            "WSL Claude accounts can't be reset from here yet."
                           )
-                        : systemClaudeNeedsSignIn
-                          ? systemDefaultAuthWarning === 'missing'
-                            ? t(
-                                'accounts.claude.systemDefaultMissingSignIn',
-                                'No Claude sign-in was found for {{value0}}.',
-                                { value0: accountRuntimeSentenceLabel }
-                              )
+                        : skipsWslLanes
+                          ? t(
+                              'accounts.selection.claudeSwitchesHostOnly',
+                              'Switches the host only. WSL keeps its current Claude account.'
+                            )
+                          : systemClaudeNeedsSignIn
+                            ? systemDefaultAuthWarning === 'missing'
+                              ? t(
+                                  'accounts.claude.systemDefaultMissingSignIn',
+                                  'No Claude sign-in was found for {{value0}}.',
+                                  { value0: accountRuntimeSentenceLabel }
+                                )
+                              : t(
+                                  'accounts.claude.systemDefaultExpiredSignIn',
+                                  'The Claude login for {{value0}} needs a fresh sign-in.',
+                                  { value0: accountRuntimeSentenceLabel }
+                                )
                             : t(
-                                'accounts.claude.systemDefaultExpiredSignIn',
-                                'The Claude login for {{value0}} needs a fresh sign-in.',
+                                'auto.components.settings.AccountsPane.e05d0ff737',
+                                'Use the Claude login on {{value0}}.',
                                 { value0: accountRuntimeSentenceLabel }
-                              )
-                          : t(
-                              'auto.components.settings.AccountsPane.e05d0ff737',
-                              'Use the Claude login on {{value0}}.',
-                              { value0: accountRuntimeSentenceLabel }
-                            )}
-                  </span>
+                              )}
+                    </span>
+                    {systemClaudeNeedsSignIn && (
+                      <span className="block">
+                        {t(
+                          'accounts.claude.systemDefaultSignInHelp',
+                          'Run claude auth login in a new terminal on {{value0}}, then refresh usage.',
+                          { value0: accountRuntimeSentenceLabel }
+                        )}
+                      </span>
+                    )}
+                  </>
                 }
-                onSelect={() =>
-                  void runClaudeAccountAction('select:system', () =>
-                    selectClaudeProviderAccount(accountOwner, {
-                      accountId: null,
-                      runtime: accountRuntime.runtime,
-                      wslDistro: accountRuntime.wslDistro
-                    })
-                  )
+                onSelect={
+                  // Reapplying this login cannot sign it in.
+                  systemClaudeNeedsSignIn
+                    ? undefined
+                    : () =>
+                        void runClaudeAccountAction('select:system', () =>
+                          selectClaudeProviderAccount(accountOwner, {
+                            accountId: null,
+                            runtime: accountRuntime.runtime,
+                            wslDistro: accountRuntime.wslDistro
+                          })
+                        )
                 }
                 selectDisabled={
                   model.claudeAccountsLoaded === false ||

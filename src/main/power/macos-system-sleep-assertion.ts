@@ -39,6 +39,7 @@ export class MacosSystemSleepAssertion {
   private readonly platform: NodeJS.Platform
   private readonly spawn: CaffeinateSpawn
   private child: CaffeinateProcess | null = null
+  private keepScreenOn = false
   private retryNotBefore: number | null = null
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private lastFailureKey: string | null = null
@@ -57,9 +58,14 @@ export class MacosSystemSleepAssertion {
     this.spawn = options.spawn ?? nodeSpawn
   }
 
-  start(reason: string): boolean {
+  start(reason: string, keepScreenOn = false): boolean {
     if (this.platform !== 'darwin') {
       return false
+    }
+    if (this.keepScreenOn !== keepScreenOn) {
+      // caffeinate's assertions are fixed at launch.
+      this.stop(reason)
+      this.keepScreenOn = keepScreenOn
     }
     if (this.child) {
       return true
@@ -71,7 +77,8 @@ export class MacosSystemSleepAssertion {
 
     let child: CaffeinateProcess
     try {
-      child = this.spawn('/usr/bin/caffeinate', ['-i', '-s', '-w', String(process.pid)], {
+      const assertions = keepScreenOn ? ['-d', '-i', '-s'] : ['-i', '-s']
+      child = this.spawn('/usr/bin/caffeinate', [...assertions, '-w', String(process.pid)], {
         stdio: 'ignore',
         windowsHide: true
       })

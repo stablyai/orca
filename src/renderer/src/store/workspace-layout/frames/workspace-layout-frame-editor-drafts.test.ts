@@ -1,6 +1,7 @@
-// Proves layout-frame draft hydration invariants across window ownership moves (REVIEW-55988 H1-H4).
+// Proves layout-frame draft hydration invariants across window ownership moves (REVIEW-55988).
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
@@ -19,13 +20,25 @@ import type {
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { assertEditorBufferInvariant } from '../../slices/editor/buffers/editor-buffer-record-lifecycle'
+import { applyOpenFileToState } from '../../slices/editor/opening/open-file-apply'
 import { NO_HELD_TABS } from './workspace-layout-frame-held-tabs'
+import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import {
   fullLayoutFrameBuildPatch,
   workspaceLayoutFrameBuildPatch,
   type LayoutFrameBuildHolds
 } from '@/runtime/workspace-layout/frames/workspace-layout-frame-builds'
+import {
+  markEditsDropped,
+  unmarkDroppedEdits
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
+import {
+  holdsMovedEdit,
+  noteUnsavedTextShown
+} from '../../slices/editor/hydration/moved-project-edits'
 import { createTestStore } from '../../testing/app-store-test-fixture'
+import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import * as ownership from '@/lib/workspace/ownership/window-ownership-identity'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 
 const WS_KEY = 'repo-a::/ws/alpha'
@@ -45,6 +58,7 @@ type PersistedDraftSpec = {
   readonly dirtyDraftContent?: string
   readonly lastKnownDiskSignature?: string
   readonly readOnly?: boolean
+  readonly fromProjectMove?: true
 }
 
 function buildMainSession(files: readonly PersistedDraftSpec[]): WorkspaceSessionState {
@@ -54,6 +68,7 @@ function buildMainSession(files: readonly PersistedDraftSpec[]): WorkspaceSessio
     worktreeId: WS_KEY,
     language: 'typescript',
     ...(file.readOnly ? { readOnly: true } : {}),
+    ...(file.fromProjectMove ? { fromProjectMove: true } : {}),
     ...(file.dirtyDraftContent !== undefined ? { dirtyDraftContent: file.dirtyDraftContent } : {}),
     ...(file.lastKnownDiskSignature !== undefined
       ? { lastKnownDiskSignature: file.lastKnownDiskSignature }
@@ -157,9 +172,14 @@ function deliverOwnerTransfer(
 }
 
 /** Delivers an incremental `records` frame diff (as WorkspaceLayoutStream does on a late main session write). */
-function deliverRecordsUpdate(target: SimulatedWindow, nextSession: WorkspaceSessionState): void {
+function deliverRecordsUpdate(
+  target: SimulatedWindow,
+  nextSession: WorkspaceSessionState,
+  holds = NO_HOLDS,
+  filesInOtherWindows?: string[]
+): void {
   const before = target.cache[WS_KEY]
-  const next = publishFromMainSession(nextSession)
+  const next = { ...publishFromMainSession(nextSession), filesInOtherWindows }
   const change = before
     ? diffPublishedLayouts(WS_KEY, indexPublishedLayout(before), indexPublishedLayout(next), next)
     : ({ key: WS_KEY, change: 'layout', layout: next } as const)
@@ -175,7 +195,7 @@ function deliverRecordsUpdate(target: SimulatedWindow, nextSession: WorkspaceSes
     target.store.getState(),
     target.cache,
     [WS_KEY],
-    NO_HOLDS
+    holds
   )
   if (Object.keys(patch).length > 0) {
     target.store.setState(patch)
@@ -183,8 +203,8 @@ function deliverRecordsUpdate(target: SimulatedWindow, nextSession: WorkspaceSes
   assertEditorBufferInvariant(target.store.getState())
 }
 
-describe('layout-frame editor draft hydration across window moves (H1-H4)', () => {
-  it('H1: a quick out-and-back move after saving clean does not resurrect a stale draft', () => {
+describe('layout-frame editor draft hydration across window moves', () => {
+  it('a quick out-and-back move after saving clean does not resurrect a stale draft', () => {
     const winA = createWindow('main')
     const winB = createWindow('workspace-b')
 
@@ -213,7 +233,80 @@ describe('layout-frame editor draft hydration across window moves (H1-H4)', () =
     expect(winA.store.getState().editorDrafts[FILE_A]).toBeUndefined()
   })
 
-  it('H2: late frame draft updates from main apply to an untouched receiving window without clobbering local typing', () => {
+  it('a text that came with a project move is still known as one in the window its tab moves to', () => {
+    const win = createWindow('tab-window')
+    const file = { filePath: FILE_A, relativePath: 'server.ts' }
+    deliverOwnerTransfer(
+      null,
+      win,
+      buildMainSession([{ ...file, dirtyDraftContent: 'moved', fromProjectMove: true }])
+    )
+    const { openFiles, editorDrafts } = win.store.getState()
+    expect(openFiles.map((open) => holdsMovedEdit(open, editorDrafts))).toEqual([true])
+  })
+
+  it('keeps that knowledge when the window had the file open clean', () => {
+    const win = createWindow('tab-window')
+    const file = { filePath: FILE_A, relativePath: 'server.ts' }
+    deliverOwnerTransfer(null, win, buildMainSession([file]))
+    win.store.setState({ unifiedTabsByWorktree: {} })
+    const moved = buildMainSession([{ ...file, dirtyDraftContent: 'moved', fromProjectMove: true }])
+    win.store.setState(
+      workspaceLayoutFrameBuildPatch(
+        win.store.getState(),
+        { [WS_KEY]: publishFromMainSession(moved) },
+        [WS_KEY],
+        { ...NO_HOLDS, draftsOnArrivalOnly: true }
+      )
+    )
+    const { openFiles, editorDrafts } = win.store.getState()
+    expect(openFiles.map((open) => holdsMovedEdit(open, editorDrafts))).toEqual([true])
+  })
+
+  it.each([
+    [MAIN_WINDOW_KEY, undefined],
+    ['tab-window', 'stored']
+  ])(
+    'takes the stored text of a file mirrored before the first frame unless this is the main window (%s)',
+    (windowKey, text) => {
+      vi.spyOn(ownership, 'currentWindowKey').mockReturnValue(windowKey)
+      onTestFinished(() => void vi.restoreAllMocks())
+      const win = createWindow(windowKey)
+      const file = { filePath: FILE_A, relativePath: 'server.ts' }
+      deliverOwnerTransfer(null, win, buildMainSession([file]))
+      win.store.setState(({ openFiles }) => ({
+        openFiles: openFiles.map((open) => ({ ...open, mirroredFromRuntimeSession: true }))
+      }))
+      const stored = buildMainSession([{ ...file, dirtyDraftContent: 'stored' }])
+      win.store.setState(
+        workspaceLayoutFrameBuildPatch(
+          win.store.getState(),
+          { [WS_KEY]: publishFromMainSession(stored) },
+          [WS_KEY],
+          { ...NO_HOLDS, draftsOnArrivalOnly: true }
+        )
+      )
+      expect(win.store.getState().editorDrafts[FILE_A]).toBe(text)
+    }
+  )
+
+  it("a paired server's later frame without the text leaves the text its tab arrived with", () => {
+    const win = createWindow('tab-window')
+    const file = { filePath: FILE_A, relativePath: 'server.ts' }
+    deliverOwnerTransfer(null, win, buildMainSession([{ ...file, dirtyDraftContent: 'unsaved' }]))
+    win.store.setState(
+      workspaceLayoutFrameBuildPatch(
+        win.store.getState(),
+        { [WS_KEY]: publishFromMainSession(buildMainSession([file])) },
+        [WS_KEY],
+        { ...NO_HOLDS, draftsOnArrivalOnly: true }
+      )
+    )
+    expect(win.store.getState().editorDrafts[FILE_A]).toBe('unsaved')
+    expect(win.store.getState().openFiles.find((f) => f.id === FILE_A)?.isDirty).toBe(true)
+  })
+
+  it('late frame draft updates from main apply to an untouched receiving window without clobbering local typing', () => {
     const winA = createWindow('main')
     const winB = createWindow('workspace-b')
 
@@ -250,7 +343,57 @@ describe('layout-frame editor draft hydration across window moves (H1-H4)', () =
     expect(winA.store.getState().editorDrafts[FILE_A]).toBe('local-typing v3')
   })
 
-  it('H5: ABA local edit back to baseline text does not adopt a lagging echo of the intermediate keystroke', () => {
+  it('a file opened here while another window holds its tab takes the unsaved text the tab returns with', () => {
+    const main = createWindow('main')
+    const tabWindow = createWindow('tab-window')
+    const sessionWith = (dirtyDraftContent: string): WorkspaceSessionState =>
+      buildMainSession([
+        {
+          filePath: FILE_A,
+          relativePath: 'server.ts',
+          dirtyDraftContent,
+          lastKnownDiskSignature: 'sig-1'
+        }
+      ])
+    const openInMain = (): void => {
+      main.store.setState((state) =>
+        applyOpenFileToState(
+          state,
+          {
+            filePath: FILE_A,
+            relativePath: 'server.ts',
+            worktreeId: WS_KEY,
+            language: 'typescript',
+            mode: 'edit'
+          },
+          undefined,
+          {
+            editorItemFileId: FILE_A,
+            editorItemTargetGroupId: undefined,
+            editorItemIsPreview: false,
+            refused: false
+          }
+        )
+      )
+    }
+    deliverOwnerTransfer(null, main, sessionWith('typed in main'))
+    deliverOwnerTransfer(main, tabWindow, sessionWith('typed in main'))
+    openInMain()
+    expect(main.store.getState().openFiles.map((file) => file.isDirty)).toEqual([false])
+
+    deliverOwnerTransfer(tabWindow, main, sessionWith('typed in main, then in the tab window'))
+    expect(main.store.getState().editorDrafts[FILE_A]).toBe('typed in main, then in the tab window')
+    expect(main.store.getState().openFiles.map((file) => file.isDirty)).toEqual([true])
+
+    // Text typed here on such a record is this window's own and stays.
+    deliverOwnerTransfer(main, tabWindow, sessionWith('typed in the tab window'))
+    openInMain()
+    main.store.getState().setEditorDraft(FILE_A, 'typed here')
+    deliverOwnerTransfer(tabWindow, main, sessionWith('typed in the tab window'))
+    expect(main.store.getState().editorDrafts[FILE_A]).toBe('typed here')
+  })
+
+  it('ABA local edit back to baseline text does not adopt a lagging echo of the intermediate keystroke', () => {
     const winA = createWindow('main')
     const winB = createWindow('workspace-b')
 
@@ -282,7 +425,7 @@ describe('layout-frame editor draft hydration across window moves (H1-H4)', () =
     expect(winA.store.getState().editorDrafts[FILE_A]).toBe('abc')
   })
 
-  it('H3: lastKnownDiskSignature survives a window move so saving does not trigger a false conflict', () => {
+  it('lastKnownDiskSignature survives a window move so saving does not trigger a false conflict', () => {
     const winA = createWindow('main')
     const winB = createWindow('workspace-b')
 
@@ -414,6 +557,157 @@ describe('layout-frame editor draft hydration across window moves (H1-H4)', () =
       }
       assertGlobalInvariant(owner)
     }
+  })
+
+  // Another window or tab holds the text, or the user gave it up: only this window's copy goes.
+  it.each([
+    ['its workspace moved to another window', [FILE_A, FILE_B], [FILE_B], 'moved'],
+    ['its split group moved to another window', [FILE_A, FILE_B], [FILE_B], 'split'],
+    ['one of two tabs was closed', [FILE_A, FILE_B], [FILE_B], 'second-view'],
+    ["it was closed with Don't Save", [FILE_A, FILE_B], [FILE_B], 'dropped']
+  ] as const)(
+    'keeps no copy of unsaved text after %s',
+    (_name, before, after, variant?: string) => {
+      const OTHER_WS = 'repo-b::/ws'
+      const OTHER_VIEW = `${OTHER_WS}::${FILE_A}`
+      const session = (paths: readonly string[]): WorkspaceSessionState => {
+        const built = buildMainSession(
+          paths.map((filePath) => ({ filePath, relativePath: filePath.slice('/ws/alpha/'.length) }))
+        )
+        if (variant !== 'split' || paths.length === 1) {
+          return built
+        }
+        const [first, second] = built.unifiedTabs![WS_KEY]!
+        const group = (id: string, tab: typeof first) => ({
+          id,
+          worktreeId: WS_KEY,
+          activeTabId: tab!.id,
+          tabOrder: [tab!.id]
+        })
+        return {
+          ...built,
+          unifiedTabs: { [WS_KEY]: [{ ...first!, groupId: 'grp-2' }, second!] },
+          tabGroups: { [WS_KEY]: [group('grp-2', first), group('grp-1', second)] },
+          tabGroupLayouts: {
+            [WS_KEY]: {
+              type: 'split',
+              direction: 'horizontal',
+              first: { type: 'leaf', groupId: 'grp-2' },
+              second: { type: 'leaf', groupId: 'grp-1' }
+            }
+          }
+        }
+      }
+      const win = createWindow('main')
+      deliverOwnerTransfer(null, win, session(before))
+      win.store.setState((state) => {
+        const openFiles = state.openFiles.map((file) => ({
+          ...file,
+          runtimeEnvironmentId: 'env-1'
+        }))
+        if (variant !== 'second-view') {
+          return { openFiles }
+        }
+        const tab = state.unifiedTabsByWorktree[WS_KEY]!.find((entry) => entry.entityId === FILE_A)!
+        return {
+          openFiles: [
+            ...openFiles,
+            {
+              ...openFiles.find((file) => file.id === FILE_A)!,
+              id: OTHER_VIEW,
+              worktreeId: OTHER_WS
+            }
+          ],
+          unifiedTabsByWorktree: {
+            ...state.unifiedTabsByWorktree,
+            [OTHER_WS]: [{ ...tab, id: 'tab-other', entityId: OTHER_VIEW, worktreeId: OTHER_WS }]
+          }
+        }
+      })
+      win.store.getState().setEditorDraft(FILE_A, 'typed here')
+      win.store.getState().markFileDirty(FILE_A, true)
+      if (variant === 'dropped') {
+        markEditsDropped([FILE_A])
+      }
+      deliverRecordsUpdate(
+        win,
+        session(after),
+        {
+          ...NO_HOLDS,
+          isShownInAnotherWindow: (_key, isFileElsewhere) =>
+            variant === 'moved' || isFileElsewhere === true
+        },
+        variant === 'split' ? [FILE_A] : undefined
+      )
+      unmarkDroppedEdits()
+      const state = win.store.getState()
+      expect(state.openFiles.map((file) => file.id).toSorted()).toEqual(
+        variant === 'second-view' ? [FILE_B, OTHER_VIEW].toSorted() : [FILE_B]
+      )
+      expect(state.editorDrafts[OTHER_VIEW]).toBe(
+        variant === 'second-view' ? 'typed here' : undefined
+      )
+      expect(state.strandedEditorDrafts).toEqual({})
+    }
+  )
+
+  it.each([
+    ['nobody has seen', null, ['moved']],
+    ['a tab here has shown', 'here', []],
+    ['another window may show', 'elsewhere', []],
+    ['a pending tab will show', 'opening', []]
+  ] as const)('recovers moved unsaved text %s once its tab is gone', (_name, seen, recovered) => {
+    const win = createWindow('main')
+    const id = `moved-${_name}`
+    deliverOwnerTransfer(
+      null,
+      win,
+      buildMainSession([{ filePath: FILE_B, relativePath: 'config.ts' }])
+    )
+    win.store.setState((state) => ({
+      openFiles: [
+        ...state.openFiles,
+        {
+          id,
+          filePath: FILE_A,
+          relativePath: 'server.ts',
+          worktreeId: WS_KEY,
+          language: 'typescript',
+          mode: 'edit',
+          isDirty: true,
+          runtimeEnvironmentId: 'env-1',
+          fromProjectMove: true
+        }
+      ],
+      editorDrafts: { [id]: 'moved' }
+    }))
+    if (seen === 'here') {
+      noteUnsavedTextShown(id)
+    }
+    const settle =
+      seen === 'opening' ? beginPendingTab('opening', WS_KEY, id, { kind: 'open' }) : undefined
+    try {
+      vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+      const holds = { ...NO_HOLDS, isShownInAnotherWindow: () => seen === 'elsewhere' }
+      for (const name of ['new.ts', 'another.ts']) {
+        deliverRecordsUpdate(
+          win,
+          buildMainSession([
+            { filePath: FILE_B, relativePath: 'config.ts' },
+            { filePath: `/ws/alpha/${name}`, relativePath: name }
+          ]),
+          holds
+        )
+      }
+    } finally {
+      vi.unstubAllEnvs()
+      settle?.(null)
+    }
+    const state = win.store.getState()
+    expect((state.strandedEditorDrafts[WS_KEY] ?? []).map((f) => f.dirtyDraftContent)).toEqual(
+      recovered
+    )
+    expect(state.openFiles.some((file) => file.id === id)).toBe(recovered.length === 0)
   })
 
   it('REVIEW-56106: editing a non-frame file creates no baseline entry and closing/pruning removes stale baselines', () => {

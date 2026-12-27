@@ -1,7 +1,7 @@
 import {
   joinWorktreeRelativePath,
   normalizeRuntimeRelativePath
-} from './paths/runtime-relative-paths'
+} from '../../filesystem/runtime-relative-paths'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
 import {
@@ -23,6 +23,7 @@ import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error
 export type ResolvedRuntimeFileWorktree = Worktree & { git: GitWorktreeInfo }
 
 export type ResolvedRuntimeFileTarget = {
+  checkoutPath?: string
   worktree: ResolvedRuntimeFileWorktree
   /** Required resolved host: optional connectionId once collapsed runtime/unresolved into local (#11163). */
   executionHostId: ExecutionHostId

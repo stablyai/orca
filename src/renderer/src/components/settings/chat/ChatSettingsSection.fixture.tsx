@@ -1,10 +1,11 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ChatSettingsSection } from './ChatSettingsSection'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { ActiveSettingsSectionProvider } from '../section-layout/SettingsSection'
-import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import {
   forgetHostStructuredAgents,
@@ -33,7 +34,7 @@ function ChatSettingsPreview({
 }: {
   searchEntries?: SettingsSearchEntry[]
 }): React.JSX.Element | null {
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
   return settings ? (
     <ActiveSettingsSectionProvider value="chat">
