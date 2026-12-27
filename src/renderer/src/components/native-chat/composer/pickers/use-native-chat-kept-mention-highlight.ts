@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react'
-import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
+import type { ComposerAutocomplete } from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
 
 export type ShownMentionRows = { rows: readonly string[]; query: string | null; value?: string }
 
