@@ -127,6 +127,7 @@ export type DaemonManagementHandlerOptions = {
   resetFolderAccess?: (
     identity: DaemonEndpointIdentity | null
   ) => Promise<DaemonFolderAccessResetResult>
+  awaitStartupLaunch?: () => Promise<void>
 }
 
 export function registerDaemonManagementHandlers(
@@ -304,5 +305,5 @@ export function registerDaemonManagementHandlers(
     }
   )
 
-  ipc.handle('pty:management:restart', createDaemonRestartHandler())
+  ipc.handle('pty:management:restart', createDaemonRestartHandler(options.awaitStartupLaunch))
 }
