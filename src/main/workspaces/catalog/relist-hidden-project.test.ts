@@ -9,7 +9,7 @@ import { closeTestStores, createSqliteTestStore } from '../../persistence/persis
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { REPO_METHODS } from '../../runtime/rpc/methods/projects/repo'
-import { isRepoHidden } from '../../../shared/project/catalog/hidden-projects'
+import { isRepoHidden } from '#shared/project/catalog/hidden-projects'
 
 let sandbox: string
 

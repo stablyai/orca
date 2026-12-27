@@ -1,5 +1,5 @@
-import type { Repo } from '../../../shared/repository/repo-types'
-import { isRepoHidden } from '../../../shared/project/catalog/hidden-projects'
+import type { Repo } from '#shared/repository/repo-types'
+import { isRepoHidden } from '#shared/project/catalog/hidden-projects'
 import type { Store } from '../../persistence/loading-store/store'
 
 /** Adding a hidden project by hand lists it again. Null when it was not hidden. */
