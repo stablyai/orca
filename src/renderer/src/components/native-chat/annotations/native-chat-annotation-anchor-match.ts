@@ -1,4 +1,4 @@
-import { serializeVisibleRangeText } from '../../../../../shared/markdown/markdown-math-selection'
+import { serializeVisibleRangeText } from '#shared/markdown/markdown-math-selection'
 import {
   rangeInStableSegments,
   type StableAnnotationSegment

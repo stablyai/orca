@@ -1,7 +1,7 @@
 import {
   nativeChatSelectionText,
   shadowTreeSelection
-} from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+} from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 // Native menus act on what was pressed, so a selection the press missed is not offered.
 export function menuPointMissesSelection(x: number, y: number): boolean {
   const selection = window.getSelection()

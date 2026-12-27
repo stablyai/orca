@@ -1,8 +1,8 @@
 import {
   serializeVisibleRangeText,
   trimZeroOverlapFormulaEndpoints
-} from '../../../../../shared/markdown/markdown-math-selection'
-import { formulaHasVisibleOverlap } from '../../../../../shared/markdown/markdown-math-overlap'
+} from '#shared/markdown/markdown-math-selection'
+import { formulaHasVisibleOverlap } from '#shared/markdown/markdown-math-overlap'
 import {
   createStyleCaches,
   enclosingClosedDetailsBody,
@@ -11,8 +11,8 @@ import {
   isHiddenLeaf,
   isSelectableElement,
   type StyleCaches
-} from '../../../../../shared/native-chat/input/quotes/selection-dom-visibility'
-import { readNativeChatQuotableSelection } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+} from '#shared/native-chat/input/quotes/selection-dom-visibility'
+import { readNativeChatQuotableSelection } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 import {
   EXCLUDED_SELECTOR,
   UNSELECTABLE_SELECTOR,

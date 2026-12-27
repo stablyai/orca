@@ -1,6 +1,6 @@
 import { withdrawUnrecordedSend } from '../../delivery/structured-agent-session-withdraw-unrecorded-send'
 import { expect, it } from 'vitest'
-import { structuredAgentSessionMessageSendMutation } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionMessageSendMutation } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   HOST_TEST_SESSION as sessionId,
   hostTestMessage,

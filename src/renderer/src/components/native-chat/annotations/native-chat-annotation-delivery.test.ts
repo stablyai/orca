@@ -4,12 +4,12 @@ import { act, renderHook } from '@testing-library/react'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   agentSessionSendBodyFingerprint,
   structuredAgentSessionSendBody
-} from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 
 let scope = ''
 let scopeIndex = 0

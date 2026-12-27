@@ -7,7 +7,7 @@ import {
   isOwnSubtreeHidden,
   isSelectableElement,
   type StyleCaches
-} from '../../../../../shared/native-chat/input/quotes/selection-dom-visibility'
+} from '#shared/native-chat/input/quotes/selection-dom-visibility'
 
 export type StableAnnotationSegment =
   | { kind: 'text'; node: Text; text: string; breakBefore?: boolean }
