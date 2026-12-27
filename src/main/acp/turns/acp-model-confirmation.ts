@@ -42,8 +42,8 @@ function unconfirmedSelectionDetail(
     return null
   }
   if (session.spec.dialect.requiresExactSelection) {
-    if (session.options.selectionRestoreFailed && !expectedModel) {
-      return 'the previous selection could not be restored. Pick a model and send again'
+    if (session.options.needsExplicitModel && !expectedModel) {
+      return 'the previous selection is unconfirmed. Pick a model and send again'
     }
     const current = session.options.currentValues()
     for (const [key, value] of [
@@ -52,6 +52,9 @@ function unconfirmedSelectionDetail(
     ] as const) {
       if (value !== undefined && current[key] !== value) {
         session.options.invalidateInput(key)
+        if (expectedModel && current.model === expectedModel) {
+          session.options.needsExplicitModel = true
+        }
         return `the chat could not confirm ${key} ${value}. Choose another ${key} and send again`
       }
     }
