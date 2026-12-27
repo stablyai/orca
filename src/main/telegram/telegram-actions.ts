@@ -4,7 +4,7 @@ import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-contract'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
-import { localSenderRole } from '../local-connectors/sender-role'
+import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
 import { abortedLocalAction, type LocalChatActions } from '../local-connectors/chat-actions'
 import { localLinksState } from '../local-connectors/local-links-state'
 import { isPrivateTelegramChatId } from './telegram-addressing'
@@ -41,7 +41,7 @@ type Dest = {
 type Failure = Extract<ConnectorActionResponse, { ok: false }>
 
 const FIND_NOTE =
-  'Telegram lists the owner, seen people on Who can ask, and groups the bot and its owner are in, once it has seen a message there. Telegram does not let bots message anyone who has not messaged the bot first.'
+  'Telegram lists the owner, seen people on Who can ask, and groups it is in with its owner or that are on Who can ask, once it has seen a message there. Telegram does not let bots message anyone who has not messaged the bot first.'
 const CHAT_ID = /^-?[1-9]\d{0,15}$/
 const fail = (refusal: string, message: string): Failure => ({ ok: false, refusal, message })
 
@@ -149,6 +149,7 @@ function listPeople(host: TelegramActionHost, bot: Bot, links: readonly Link[]):
 /** Null for a channel. */
 async function lookUpGroup(
   link: Link,
+  listed: boolean,
   chatId: number,
   signal: AbortSignal
 ): Promise<GroupPlace | null> {
@@ -167,7 +168,8 @@ async function lookUpGroup(
     if (!(await isGroupMember(client, chatId, botId, signal))) {
       return refused(telegramGroupLeft(name))
     }
-    return (await isGroupMember(client, chatId, ownerUserId, signal))
+    // The owner chose a group on Who can ask themselves.
+    return listed || (await isGroupMember(client, chatId, ownerUserId, signal))
       ? { link, chatId, name }
       : refused(
           `This bot only posts to groups its owner is in, as anyone can add it to a group, and Telegram doesn't show the owner in ${name}. Nothing sent.`
@@ -187,8 +189,9 @@ async function lookUpGroup(
   }
 }
 
-/** Only groups a message was seen in, the newest first. */
+/** Only groups a message was seen in: the newest, and any on Who can ask. */
 async function lookUpTelegramGroups(
+  bot: Bot,
   links: readonly Link[],
   listGroupChats: (botId: string) => readonly number[],
   only?: number
@@ -196,11 +199,15 @@ async function lookUpTelegramGroups(
   const limited = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
   const wanted = links.flatMap((link) =>
     [...new Set(listGroupChats(link.botId))]
-      .slice(0, MAX_GROUPS)
-      .filter((chatId) => only === undefined || chatId === only)
-      .map((chatId) => ({ link, chatId }))
+      .map((chatId) => {
+        const listed = localGroupAllowed(bot, 'telegram', link.botId, String(chatId))
+        return { link, chatId, listed }
+      })
+      .filter((each, i) => i < MAX_GROUPS || each.listed)
+      .filter(({ chatId }) => only === undefined || chatId === only)
   )
-  const lookUp = (each: (typeof wanted)[number]) => lookUpGroup(each.link, each.chatId, limited)
+  const lookUp = ({ link, chatId, listed }: (typeof wanted)[number]) =>
+    lookUpGroup(link, listed, chatId, limited)
   return (await mapWithConcurrency(wanted, LOOKUPS_AT_ONCE, lookUp)).filter((g) => g !== null)
 }
 
@@ -367,6 +374,7 @@ export const telegramChatActions: LocalChatActions = {
           (verb === 'post' && matchDestinations(people, wanted, true).some((m) => m.exact))
         : chatId > 0
     const groups = await lookUpTelegramGroups(
+      context.bot,
       aPerson ? [] : links.filter(({ botId }) => !parsed || botId === parsed.telegramBotId),
       host.stateStore.listGroupChats,
       chatId
