@@ -203,7 +203,7 @@ export class WriteBuffer extends Disposable {
     // stop writeSync recursions with maxSubsequentCalls argument
     // This is dangerous to use as it will lose the current data chunk
     // and return immediately.
-    if (maxSubsequentCalls !== undefined && this._syncCalls > maxSubsequentCalls) {
+    if (maxSubsequentCalls !== undefined && this._blockSyncDrain && this._syncCalls > maxSubsequentCalls) {
       // comment next line if a whole loop block should only contain x `writeSync` calls
       // (total flat vs. deep nested limit)
       this._syncCalls = 0;
@@ -215,7 +215,8 @@ export class WriteBuffer extends Disposable {
     this._callbacks.push(undefined);
 
     if (!this._isAwaitingAsyncHandler) {
-      this._syncCalls++;
+      // A recursive chain can span yields. Only an independent caller starts a new chain.
+      this._syncCalls = this._blockSyncDrain ? this._syncCalls + 1 : 1;
       this._drainSync(false);
     }
   }
@@ -284,7 +285,6 @@ export class WriteBuffer extends Disposable {
     if (this._store.isDisposed) {
       return;
     }
-    this._syncCalls = 0;
     this._innerWriteTimer.cancelAndSet(() => this._innerWrite(lastTime, promiseResult), 0);
   }
 
@@ -323,7 +323,6 @@ export class WriteBuffer extends Disposable {
   private _resumeAfterAsyncHandler(result: Promise<boolean>, startTime: number): void {
     // A callback may have scheduled another drain. Only the promise can resume this chunk.
     this._innerWriteTimer.cancel();
-    this._syncCalls = 0;
     this._isAwaitingAsyncHandler = true;
 
     /**
