@@ -95,6 +95,7 @@ function readTextRuns(html: string): TextRun[] {
   let midLine = false
   // Whether an OWN_LINE break came last, so a line break or block end right after it adds no blank line.
   let ownBreak = false
+  let inPre = false
   let last = 0
   for (let match = markup.exec(html); match; match = markup.exec(html)) {
     const source = html.slice(last, match.index)
@@ -127,6 +128,9 @@ function readTextRuns(html: string): TextRun[] {
       }
       continue
     }
+    if (tagName === 'pre') {
+      inPre = !slash
+    }
     const ownLine = midLine && OWN_LINE.test(tagName)
     const breaksLine = ownLine || (midLine && !slash && tagName !== 'li' && BLOCK_END.test(tagName))
     if (ownBreak && slash && BLOCK_END.test(tagName)) {
@@ -138,6 +142,9 @@ function readTextRuns(html: string): TextRun[] {
     if (tagText) {
       midLine = false
       ownBreak = ownLine || (ownBreak && tagText === '\0')
+    } else if (inPre && !slash && tagName !== 'pre') {
+      // HTML drops only the line break right after `<pre>` itself.
+      ownBreak = false
     }
   }
   const rest = html.slice(last)
