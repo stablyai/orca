@@ -97,19 +97,21 @@ export function BotMemoryList({
   ): Promise<void> => {
     const apply = async (): Promise<void> => {
       setRunning((current) => [...current, kind])
-      let saved = false
+      const finish = (): void =>
+        setRunning((current) => current.toSpliced(current.indexOf(kind), 1))
       try {
         await change()
-        saved = true
       } catch (error) {
         toast.error(botErrorMessage(error))
+        // Refused text is unsaved again at once, so closing during the refresh still sends it.
+        finish()
+        await file.refresh()
+        return
       }
       await file.refresh()
       // In one update, so a saved draft never looks unsaved and is sent again.
-      if (saved) {
-        onSaved?.()
-      }
-      setRunning((current) => current.toSpliced(current.indexOf(kind), 1))
+      onSaved?.()
+      finish()
     }
     return (lastRun.current = apply())
   }
