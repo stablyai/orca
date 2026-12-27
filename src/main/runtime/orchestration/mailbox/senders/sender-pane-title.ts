@@ -34,21 +34,21 @@ export function mirroredPaneNaming(
     readTab?: MirroredPaneTabReader
     readLayout?: (tabId: string) => SenderNamingLayout | undefined
   }
-): Pick<TerminalSenderNaming, 'tab' | 'paneTitle'> {
+): Pick<TerminalSenderNaming, 'tab' | 'paneTitle' | 'splitPaneTitle'> {
   const tab = read.readTab
     ? read.readTab(record.worktreeId, record.tabId)
     : session?.tabsByWorktree?.[record.worktreeId]?.find(
         (candidate) => candidate.id === record.tabId
       )
+  const ownTitle = splitPaneTitle(
+    read.readLayout
+      ? read.readLayout(record.tabId)
+      : session?.terminalLayoutsByTabId?.[record.tabId],
+    paneKey
+  )
   return {
     tab: tab ? { ...tab, title: tab.title ?? '', customTitle: tab.customTitle ?? null } : null,
-    paneTitle:
-      trackedTitle ??
-      splitPaneTitle(
-        read.readLayout
-          ? read.readLayout(record.tabId)
-          : session?.terminalLayoutsByTabId?.[record.tabId],
-        paneKey
-      )
+    paneTitle: trackedTitle ?? ownTitle,
+    splitPaneTitle: ownTitle
   }
 }

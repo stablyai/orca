@@ -3,7 +3,10 @@ import { getAppLiveTabTitleStore } from '@/store/keyed-subscriptions/live-tab-ti
 import { DASHBOARD_MAX_LABEL_LENGTH } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
-import { resolveAgentRowPaneLiveTitle } from '../rows/agent-row-pane-live-title'
+import {
+  resolveAgentRowPaneLiveTitle,
+  resolveSplitPaneTitle
+} from '../rows/agent-row-pane-live-title'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { projectedStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
@@ -57,12 +60,8 @@ export function rowConversationName(
   if (chat) {
     return projectedStructuredChatTabName(chat, names)
   }
-  const paneLiveTitle = resolveAgentRowPaneLiveTitle(
-    layout,
-    paneTitles,
-    parsePaneKey(row.paneKey)?.leafId,
-    row.runtimePaneId
-  )
+  const leafId = parsePaneKey(row.paneKey)?.leafId
+  const paneLiveTitle = resolveAgentRowPaneLiveTitle(layout, paneTitles, leafId, row.runtimePaneId)
   let tab = row.tab
   // A split pane never takes the tab's title, which follows whichever pane is focused.
   if (paneLiveTitle === undefined) {
@@ -76,7 +75,8 @@ export function rowConversationName(
       row.agentType,
       generatedTitlesEnabled,
       paneLiveTitle,
-      row.entry.providerSession?.id
+      row.entry.providerSession?.id,
+      resolveSplitPaneTitle(layout, leafId)
     ) ?? undefined
   )
 }

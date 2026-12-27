@@ -152,6 +152,8 @@ export type TerminalSenderNaming = {
   tab: ConversationNameTab | null
   /** Its current pane title; undefined lets a single pane use its mirrored tab title. */
   paneTitle?: string | null
+  /** The name a person gave its split pane, or null; undefined when the tab isn't split. */
+  splitPaneTitle?: string | null
   providerSessionId?: string
   agent: AgentType | null
   /** Its pane, which an active dispatch still names after the handle was reissued. */
@@ -273,7 +275,8 @@ export function liveSenderName(
         terminal.agent,
         sources.generatedTitlesEnabled,
         terminal.paneTitle,
-        terminal.providerSessionId
+        terminal.providerSessionId,
+        terminal.splitPaneTitle
       )
     : null
   return crewDisplayName(chat?.ownName, terminalName)
