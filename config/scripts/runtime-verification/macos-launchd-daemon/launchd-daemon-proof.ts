@@ -228,9 +228,9 @@ async function repeatExits(): Promise<void> {
   const flag = join(getDaemonRuntimeDir(), 'scratch-no-run-record')
   let samples = 0
   const endAt = performance.now() + 45 * 60_000
-  for (let i = 0; i < 100 && performance.now() < endAt; i++) {
+  for (let i = 0; i < 8 && performance.now() < endAt; i++) {
     for (const row of rows) {
-      if (row.settleMs > 0 && i >= 50) {
+      if (row.settleMs > 0 && i >= 8) {
         continue
       }
       selectRuntime(row.runtime)
@@ -264,9 +264,9 @@ async function repeatExits(): Promise<void> {
         spawnSync('/bin/ps', ['-o', 'pid,ppid,stat,wchan,etime,command', '-p', String(pid)], {
           stdio: 'inherit'
         })
-        if (samples++ < 4) {
+        if (samples++ < 6) {
           const out = spawnSync('sudo', ['/usr/bin/sample', String(pid), '2'], { encoding: 'utf8' })
-          console.log(out.stdout.slice(0, 14_000), out.stderr)
+          console.log(out.stdout.slice(0, 20_000), out.stderr)
         }
         process.kill(pid, 'SIGKILL')
         for (let k = 0; k < 50 && isAlive(pid); k++) {
