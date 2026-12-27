@@ -10,12 +10,13 @@ const MAX_COMMANDS = 1_000
 const MAX_TEXT_LENGTH = 1_000
 
 /**
- * Shell prompts with the command typed at them, oldest first, each with the prompt's first line. A prompt can take
- * several lines, and an empty one starts with the same line, so that line alone does not make a match.
+ * Shell prompts with the command typed at them, oldest first, each as `<first line> <all lines>`; neither part has
+ * spaces. A prompt can take several lines, and an empty one starts with the same line, so that line alone does not make
+ * a match. The same command can start with another line, because zsh breaks a long one at the pane's width.
  * Why text, not xterm markers: a tab left hidden is unmounted and later repainted from a snapshot, which keeps the
  * rows but no markers. Shared by all panes, because the same text is a prompt in any of them.
  */
-const firstLineByCommand = new Map<string, string>()
+const shellCommands = new Set<string>()
 
 /** Without spaces, because where a long line wraps, and so which spaces end a row, depends on the pane's width. */
 function readRows(buffer: IBuffer, first: number, last: number): string {
@@ -52,24 +53,28 @@ function rememberShellCommand(buffer: IBuffer, promptStart: number, emptyPrompt:
   }
   const text = readRows(buffer, row, cursorRow)
   // PowerShell reports an empty Enter as a command too. OMP marks its messages with nothing after B, on the same row.
-  if (!text || (text === emptyPrompt && buffer.cursorX === 0)) {
+  // A text cut at the limit can't show whether anything was typed.
+  const isEmpty = text === emptyPrompt && text.length < MAX_TEXT_LENGTH && buffer.cursorX === 0
+  if (!text || isEmpty) {
     return
   }
-  firstLineByCommand.delete(text)
-  firstLineByCommand.set(text, readLine(buffer, row))
-  if (firstLineByCommand.size > MAX_COMMANDS) {
-    firstLineByCommand.delete(firstLineByCommand.keys().next().value ?? '')
+  const command = `${readLine(buffer, row)} ${text}`
+  shellCommands.delete(command)
+  shellCommands.add(command)
+  if (shellCommands.size > MAX_COMMANDS) {
+    shellCommands.delete(shellCommands.values().next().value ?? '')
   }
 }
 
 function groupCommandsByFirstLine(): Map<string, string[]> {
   const commands = new Map<string, string[]>()
-  for (const [command, firstLine] of firstLineByCommand) {
+  for (const command of shellCommands) {
+    const [firstLine, text] = command.split(' ')
     const sameStart = commands.get(firstLine)
     if (sameStart) {
-      sameStart.push(command)
+      sameStart.push(text)
     } else {
-      commands.set(firstLine, [command])
+      commands.set(firstLine, [text])
     }
   }
   return commands
