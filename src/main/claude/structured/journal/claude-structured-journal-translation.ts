@@ -24,6 +24,7 @@ import { ClaudeOpenTurn, withClaudePromptSuggestions } from '../turns/claude-ope
 import {
   absorbClaudeCommandFrame,
   claudeCommandCurrentTurn,
+  claudeDropsHeldCommand,
   releaseClaudeCommandEvidence
 } from '../turns/claude-command-turn'
 import { ClaudeContextFacts } from '../../context-usage/claude-context-facts'
@@ -231,11 +232,17 @@ export function createClaudeJournalTranslator(
       context.observeResponse(event.message, at)
       turnActivity.publish(event)
       // Idle also closes faults without a result; the live cause decides failed reopening.
-      if (claudeSessionStateEndsTurn(event.message)) {
+      const { command } = turn
+      const dropped = claudeDropsHeldCommand(command, event.message)
+      if (dropped || claudeSessionStateEndsTurn(event.message)) {
         corrections.abandon()
         turnActivity.reset()
-        if (event.commandAnswer === 'waits') {
+        const waits = event.commandAnswer === 'waits'
+        if (waits || dropped) {
           releaseClaudeCommandEvidence(deps.sink, turn, usageLimits)
+        }
+        if (command && waits) {
+          command.heldAtIdle = true
         } else {
           claudeResults.settleClaudeIdle(messageContext, at)
         }

@@ -477,3 +477,14 @@ it("keeps a started compact's evidence through a result naming another input", a
   expect(h.turnWrites().map((t) => t.outcome)).toEqual(['success'])
   expect(statusTexts(h)).toEqual(['Context compacted'])
 })
+
+it('ends a held compact when Claude drops it and sends no further idle', async () => {
+  for (const state of ['refused', 'discarded', 'cancelled', 'completed']) {
+    const { h, lifecycle } = await openQueuedCompact()
+    lifecycle(state)
+    expect(
+      h.turnWrites().map((t) => t.state),
+      state
+    ).toEqual(['completed'])
+  }
+})

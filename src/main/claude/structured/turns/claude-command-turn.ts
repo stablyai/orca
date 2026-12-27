@@ -16,6 +16,7 @@ import { structuredCompactionOutcome } from '../../../native-chat/agent-session-
 import { claudeText } from '../journal/claude-structured-item-translation'
 import { claudeResultFailure } from '../launch/claude-structured-provider-fallback'
 import type { ClaudeCurrentTurn, ClaudeTurnEnd } from './claude-turn-lifecycle-item'
+import { claudeSendEnded } from './claude-command-lifecycle'
 import { isRootClaudeFrame } from './claude-turn-opening'
 import type { ClaudeOpenTurn } from './claude-open-turn'
 import type { ClaudeUsageLimits } from '../journal/claude-usage-limits'
@@ -38,6 +39,8 @@ export type ClaudeCommandTurn = {
   /** The hidden reply's sign-in notice, written only if the command's failure selects it. */
   notice: AgentJournalItemBody | null
   idle?: true
+  /** An idle passed while Claude held the command queued; no other may follow. */
+  heldAtIdle?: boolean
 }
 
 export type ClaudeCommandStart = StructuredAgentSessionCommandRun & {
@@ -116,6 +119,22 @@ export function absorbClaudeCommandFrame(
     command.notice ??= assistantFailures.notice(message)
   }
   return true
+}
+
+/** Whether this frame says Claude dropped a held command unstarted, which nothing else would end. */
+export function claudeDropsHeldCommand(
+  command: ClaudeCommandTurn | null,
+  message: Record<string, unknown>
+): boolean {
+  if (
+    !command?.heldAtIdle ||
+    message.type !== 'command_lifecycle' ||
+    message.command_uuid !== command.sentUuid
+  ) {
+    return false
+  }
+  command.heldAtIdle = message.state !== 'started'
+  return claudeSendEnded(message.state)
 }
 
 /** Another reply ended while the command is queued: what was gathered so far belongs to that reply. */
