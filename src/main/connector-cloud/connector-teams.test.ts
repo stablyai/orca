@@ -185,9 +185,19 @@ describe('Teams on this computer', () => {
     const person = { id: guid(7), name: 'Priya', source: 'teams', workspaceId: ACME }
     bot = savedBot({ teamsCompanies: [link], members: [person] })
 
-    answerState(company(ACME, 'review', 4))
-    await readState()
+    // An older answer landing late is neither saved nor shown.
+    answerState({ ...company(ACME, 'review', 4), actionUrl: 'https://admin.example/old' })
+    expect(await readState()).toEqual({
+      ok: true,
+      value: { companies: [company(ACME, 'published', 5)] }
+    })
     expect(bot.teamsCompanies).toEqual([link])
+
+    // Nor is a ninth company, which the record has no room for.
+    answerState(...list(9, (n) => company(guid(n + 1), 'published', 5)))
+    expect(await readState()).toMatchObject({ value: { companies: { length: 8 } } })
+    expect(bot.teamsCompanies).toHaveLength(8)
+    bot = savedBot({ teamsCompanies: [link], members: [person] })
 
     // An answer that leaves a company out takes nobody's access away.
     answerState()
@@ -199,7 +209,7 @@ describe('Teams on this computer', () => {
     answerState(company(ACME, 'installed', 9))
     fake.holdAfter.add(STATE_PATH)
     const late = readState()
-    await vi.waitFor(() => expect(teamsRequests()).toBe(3))
+    await vi.waitFor(() => expect(teamsRequests()).toBe(4))
     fake.holdAfter.delete(STATE_PATH)
     await readState()
     expect(bot.teamsCompanies).toHaveLength(1)
@@ -217,7 +227,7 @@ describe('Teams on this computer', () => {
     answerState(company(GLOBEX, 'installed', 9))
     fake.holdAfter.add(STATE_PATH)
     const theirs = readState()
-    await vi.waitFor(() => expect(teamsRequests()).toBe(6))
+    await vi.waitFor(() => expect(teamsRequests()).toBe(7))
     account = 'sam'
     fake.release(STATE_PATH)
     expect(await theirs).toEqual({ ok: false, error: 'account_changed' })

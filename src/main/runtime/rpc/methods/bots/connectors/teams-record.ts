@@ -14,7 +14,7 @@ const disconnectedAt = new Map<string, number>()
 export const teamsDisconnects = (): number => disconnects
 
 /** The companies of a state asked for at `asked` that were not disconnected since. */
-export const stillConnected = (
+const stillConnected = (
   botId: string,
   seen: readonly ConnectorBotTeamsCompany[],
   asked: number
@@ -72,4 +72,19 @@ export async function recordTeams(
     console.error('Failed to save an agent’s Teams state:', cause)
     return false
   }
+}
+
+/** `seen` as it was saved: without a company there was no room for, or an older state landing late. */
+export function savedOf(
+  runtime: Pick<OrcaRuntimeService, 'bots'>,
+  botId: string,
+  seen: readonly ConnectorBotTeamsCompany[]
+): ConnectorBotTeamsCompany[] {
+  const links = runtime.bots.list().find((bot) => bot.id === botId)?.teamsCompanies ?? []
+  return seen.flatMap((company) => {
+    const { companyId, state, since } = company
+    const link = links.find((entry) => entry.companyId === companyId)
+    const same = link?.state === state && link.since === since
+    return !link ? [] : same ? company : { companyId, state: link.state, since: link.since }
+  })
 }

@@ -44,12 +44,15 @@ const StoredTurnEnd = lazyZodSchema(() =>
 )
 
 // Tagged with the account that produced them, so another account never sends them after a relaunch.
-// Teams' wait apart: an Orca from before Teams refuses the whole list with one in it, Slack's too.
+// Teams' wait apart, each with its place in the queue: an Orca from before Teams refuses the whole list with one in it, Slack's too.
 const StoredOutbox = lazyZodSchema(() =>
   z.object({
     account: z.string().min(1),
     turnEnds: z.array(StoredTurnEnd),
-    teamsTurnEnds: z.array(StoredTurnEnd).optional().catch(undefined)
+    teamsTurnEnds: z
+      .array(z.object({ index: z.number().int().nonnegative(), event: StoredTurnEnd }))
+      .optional()
+      .catch(undefined)
   })
 )
 
@@ -59,7 +62,7 @@ type StoredState = { account: string; turnEnds: readonly TurnEnded[] } | null
 const isTeams = (event: TurnEnded): boolean => event.conversation.source === 'teams'
 
 function storedForm({ account, turnEnds }: NonNullable<StoredState>) {
-  const teamsTurnEnds = turnEnds.filter(isTeams)
+  const teamsTurnEnds = turnEnds.flatMap((event, index) => (isTeams(event) ? { index, event } : []))
   return teamsTurnEnds.length > 0
     ? { account, turnEnds: turnEnds.filter((event) => !isTeams(event)), teamsTurnEnds }
     : { account, turnEnds }
@@ -181,9 +184,14 @@ export class ConnectorTurnEndFile {
     }
     try {
       const parsed = StoredOutbox.safeParse(JSON.parse(raw))
-      return parsed.success && parsed.data.account === this.account
-        ? [...parsed.data.turnEnds, ...(parsed.data.teamsTurnEnds ?? [])]
-        : undefined
+      if (!parsed.success || parsed.data.account !== this.account) {
+        return undefined
+      }
+      const { turnEnds, teamsTurnEnds = [] } = parsed.data
+      for (const { index, event } of teamsTurnEnds) {
+        turnEnds.splice(index, 0, event)
+      }
+      return turnEnds
     } catch {
       return undefined
     }

@@ -42,7 +42,7 @@ describe('ConnectorTurnEndFile persistence', () => {
     expect(reader.read()).toEqual([event])
   })
 
-  it('keeps a waiting Teams answer out of the list an older Orca reads whole', async () => {
+  it('keeps a waiting Teams answer out of the list an older Orca reads whole, and its place in the queue', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-turn-outbox-'))
     directories.push(dir)
     const path = join(dir, 'turn-ends.json')
@@ -54,10 +54,10 @@ describe('ConnectorTurnEndFile persistence', () => {
       at: turnId,
       stopReason: 'success'
     })
-    const [teams, slack] = [ended('teams', 1), ended('slack', 2)]
-    new ConnectorTurnEndFile(path, 'acct-1').save([teams, slack])
+    const queue = [ended('teams', 1), ended('slack', 2), ended('slack', 3), ended('teams', 4)]
+    new ConnectorTurnEndFile(path, 'acct-1').save(queue)
     await ConnectorTurnEndFile.settled()
-    expect(JSON.parse(readFileSync(path, 'utf8')).turnEnds).toEqual([slack])
-    expect(new ConnectorTurnEndFile(path, 'acct-1').read()).toEqual([slack, teams])
+    expect(JSON.parse(readFileSync(path, 'utf8')).turnEnds).toEqual([queue[1], queue[2]])
+    expect(new ConnectorTurnEndFile(path, 'acct-1').read()).toEqual(queue)
   })
 })
