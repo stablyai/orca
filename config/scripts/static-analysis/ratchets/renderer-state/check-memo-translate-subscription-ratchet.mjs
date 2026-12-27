@@ -1,10 +1,10 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import {
-  readTrackedSources,
-  runStrictCheck,
-  stripComments
+  readTrackedSourcesMatching,
+  runStrictCheck
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { stripComments } from '../../ratchet-baseline/strip-comments.mjs'
 
 // memo() blocks the parent re-render a language switch relies on, so a memoized component in a
 // translating file must subscribe itself or its labels stay in the previous language.
@@ -34,8 +34,8 @@ export function isScannedPath(rel) {
 }
 
 /** Memoized in-file components lacking a language subscription, when the file translates. */
-export function findUnsubscribedMemoComponents(sourceText) {
-  const code = stripComments(sourceText)
+export function findUnsubscribedMemoComponents(sourceText, file) {
+  const code = stripComments(sourceText, file)
   if (!TRANSLATE_CALL.test(code)) {
     return []
   }
@@ -59,8 +59,9 @@ export function findUnsubscribedMemoComponents(sourceText) {
 
 export function collectUnsubscribedMemoComponents(root = process.cwd()) {
   const entries = []
-  for (const [rel, source] of readTrackedSources(root, [SCAN_ROOT], isScannedPath)) {
-    for (const name of findUnsubscribedMemoComponents(source)) {
+  const sources = readTrackedSourcesMatching(root, [SCAN_ROOT], ['memo('], isScannedPath)
+  for (const [rel, source] of sources) {
+    for (const name of findUnsubscribedMemoComponents(source, rel)) {
       entries.push(`${rel}#${name}`)
     }
   }

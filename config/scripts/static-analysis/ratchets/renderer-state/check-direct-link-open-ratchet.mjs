@@ -4,9 +4,9 @@ import {
   countPerFile,
   isProductTypeScriptPath,
   readTrackedSourcesMatching,
-  runCountRatchet,
-  stripComments
+  runCountRatchet
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { stripComments } from '../../ratchet-baseline/strip-comments.mjs'
 
 // Web links from Orca's UI go through openAppHttpLink so they honour the link setting (#28692).
 
@@ -31,7 +31,7 @@ function isScannedPath(rel) {
 function collectDirectLinkOpenCounts(root = process.cwd()) {
   return countPerFile(
     readTrackedSourcesMatching(root, SCAN_ROOTS, ['shell.openUrl(', 'window.open('], isScannedPath),
-    (source) => stripComments(source).match(DIRECT_OPEN)?.length ?? 0
+    (source, file) => stripComments(source, file).match(DIRECT_OPEN)?.length ?? 0
   )
 }
 

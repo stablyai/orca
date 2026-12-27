@@ -292,6 +292,7 @@ export const VERIFY_CHECKS = [
     args: ['config/scripts/ci/unit-selection/check-test-file-runners.mjs'],
     inputs: [
       'config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs',
+      'config/scripts/node-server/qualification/node-server-test-paths.mjs',
       'tests/playwright.config.ts',
       'mobile/vitest.config.ts'
     ],

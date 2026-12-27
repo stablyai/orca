@@ -4,7 +4,7 @@ import { availableParallelism } from 'node:os'
 import path from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { isVendoredSource } from '../repository-layout/vendored-source.mjs'
-import { stripComments } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { stripComments } from '../ratchet-baseline/strip-comments.mjs'
 import { ANY_NAME } from './module-export-facts.mjs'
 import { createSourceModuleResolver } from './source-module-resolver.mjs'
 
@@ -177,7 +177,7 @@ export async function findUnusedExports(root) {
     if (candidates.length === 0) {
       continue
     }
-    const text = stripComments(readFileSync(path.join(root, file), 'utf8'))
+    const text = stripComments(readFileSync(path.join(root, file), 'utf8'), file)
     unused.push(
       ...candidates
         .filter((entry) => !isReadInOwnFile(text, entry))

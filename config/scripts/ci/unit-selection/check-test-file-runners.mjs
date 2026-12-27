@@ -8,6 +8,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
 import { defaultExclude } from 'vitest/config'
+import { nodeServerTestPaths } from '../../node-server/qualification/node-server-test-paths.mjs'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import { WINDOWS_BOUNDARY_TESTS } from '../../workflow/source-routing/pr-package-test-paths.mjs'
 import { UNIT_EXCLUDE, UNIT_INCLUDE } from './dependency-graph/ci-unit-files.mjs'
@@ -237,6 +238,12 @@ export function findUncollectedTestFiles(sources, runners) {
   return candidates.filter((file) => !collected.has(file))
 }
 
+/** Paths the headless Node server job lists that select no unit test, so the job silently runs less. */
+function findServerPathsWithoutTests(files) {
+  const unitTests = files.filter((file) => collects({ include: UNIT_INCLUDE }, file))
+  return nodeServerTestPaths().filter((listed) => !unitTests.some((file) => file.includes(listed)))
+}
+
 function trackedCodeSources(root) {
   // Why git: worktrees and build output nest under the checkout, and only committed files matter.
   const stdout = execFileSync('git', ['ls-files', '-z'], {
@@ -265,6 +272,12 @@ function main(root) {
   const unlistedWindowsTests = [...sources.keys()].filter(
     (file) => WINDOWS_ONLY_TEST_FILE.test(file) && !WINDOWS_BOUNDARY_TESTS.includes(file)
   )
+  const serverPathsWithoutTests = findServerPathsWithoutTests([...sources.keys()])
+  for (const listed of serverPathsWithoutTests) {
+    console.error(
+      `The headless Node server job lists ${listed}, but no unit test matches it: update config/scripts/node-server/qualification/node-server-test-paths.mjs`
+    )
+  }
   for (const file of unlistedWindowsTests) {
     console.error(`No Windows job runs ${file}: add it to WINDOWS_BOUNDARY_TESTS`)
   }
@@ -280,7 +293,7 @@ function main(root) {
     )
     return 1
   }
-  if (unlistedWindowsTests.length > 0) {
+  if (unlistedWindowsTests.length + serverPathsWithoutTests.length > 0) {
     return 1
   }
   for (const runner of TEST_RUNNERS.filter(({ manual }) => manual)) {

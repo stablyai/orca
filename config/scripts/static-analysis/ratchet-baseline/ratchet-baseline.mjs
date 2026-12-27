@@ -98,13 +98,6 @@ export function readTrackedSourcesMatching(root, pathspecs, needles, include = (
   return sources
 }
 
-// Block and line comments; `://` inside a string (a URL) is not a line comment.
-const COMMENT = /\/\*[\s\S]*?\*\/|(?<![:'"`\\])\/\/.*$/gm
-
-export function stripComments(text) {
-  return text.replace(COMMENT, ' ')
-}
-
 /** TypeScript that ships: no tests, fixtures or test support. */
 export function isProductTypeScriptPath(rel) {
   return (
