@@ -34,3 +34,19 @@ describe('editor tab titles with a Turkish İ', () => {
     expect(match(query, NO_PATHS, title)?.titleRanges).toEqual([{ start: 0, end }])
   })
 })
+
+describe('tab titles with an acronym', () => {
+  const NO_PATHS = { secondary: [], container: [] }
+
+  it.each([
+    ['server', 'MCPServer.ts', 'exact-visible', 3, 9],
+    ['serber', 'MCPServer.ts', 'fuzzy-evidence', 3, 9],
+    ['état', 'MCPE\u0301tat.ts', 'exact-visible', 3, 8],
+    ['urks', 'Fix URLs', 'fuzzy-evidence', 4, 8]
+  ])('matches %s against %s', (query, title, qualityClass, start, end) => {
+    expect(match(query, NO_PATHS, title)).toMatchObject({
+      qualityClass,
+      titleRanges: [{ start, end }]
+    })
+  })
+})

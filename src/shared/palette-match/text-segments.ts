@@ -29,7 +29,8 @@ const ALPHANUMERIC = /[\p{L}\p{N}]/u
 const LETTER = /\p{L}/u
 const DIGIT = /\p{N}/u
 const UPPERCASE = /\p{Lu}/u
-const LOWERCASE = /\p{Ll}/u
+// Two lowercase letters, so plural acronyms such as `URLs` stay whole.
+const CAPITALIZED_WORD_START = /\p{Lu}\p{M}*\p{Ll}\p{M}*\p{Ll}/uy
 
 function isAlphanumeric(char: string): boolean {
   return ALPHANUMERIC.test(char)
@@ -44,13 +45,7 @@ function originalIndexAt(text: NormalizedText, index: number): number {
   return text.starts ? text.starts[index] : index
 }
 
-function isCamelBoundary(
-  text: NormalizedText,
-  previousIndex: number,
-  index: number,
-  nextIndex: number,
-  componentEnd: number
-): boolean {
+function isCamelBoundary(text: NormalizedText, previousIndex: number, index: number): boolean {
   const original = text.original
   const here = originalIndexAt(text, index)
   const before = originalIndexAt(text, previousIndex)
@@ -63,11 +58,8 @@ function isCamelBoundary(
   if (!UPPERCASE.test(characterAt(original, before))) {
     return true
   }
-  if (nextIndex >= componentEnd) {
-    return false
-  }
-  const after = originalIndexAt(text, nextIndex)
-  return after !== here && LOWERCASE.test(characterAt(original, after))
+  CAPITALIZED_WORD_START.lastIndex = here
+  return CAPITALIZED_WORD_START.test(original)
 }
 
 function createWord(
@@ -96,11 +88,10 @@ function splitComponentIntoWords(text: NormalizedText, component: PaletteCompone
   let previous = characterAt(normalized, previousIndex)
   for (let index = previousIndex + previous.length; index < component.end;) {
     const current = characterAt(normalized, index)
-    const nextIndex = index + current.length
     const classChanged =
       (LETTER.test(previous) && DIGIT.test(current)) ||
       (DIGIT.test(previous) && LETTER.test(current))
-    if (classChanged || isCamelBoundary(text, previousIndex, index, nextIndex, component.end)) {
+    if (classChanged || isCamelBoundary(text, previousIndex, index)) {
       words.push(createWord(normalized, start, index, codePointLength))
       start = index
       codePointLength = 0
@@ -108,7 +99,7 @@ function splitComponentIntoWords(text: NormalizedText, component: PaletteCompone
     codePointLength += 1
     previousIndex = index
     previous = current
-    index = nextIndex
+    index += current.length
   }
   words.push(createWord(normalized, start, component.end, codePointLength))
   return words
