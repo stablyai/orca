@@ -9,6 +9,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { useWslHostsAcceptNewWork } from '../../runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { useWslHostAddProgressText } from '@/runtime/hosts/wsl/use-wsl-host-add-progress-text'
 import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
 import { refreshWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
 import {
@@ -41,6 +42,7 @@ export function WslBridgeRemovalNoticeCard({
   // Setting up a host can take a while: keep the slot so the card isn't swapped out mid-click.
   useHoldWslSidebarAsk('wsl-removal', busy)
   const { distro, projects, cohort } = notice
+  const progress = useWslHostAddProgressText(busy ? distro : null)
   const bridgeOffline = useAppStoreKey('wslBridgeOffline')
   const nextStep =
     cohort === 'wsl1'
@@ -99,6 +101,11 @@ export function WslBridgeRemovalNoticeCard({
             )}{' '}
         {nextStep}
       </p>
+      {progress ? (
+        <p className="text-xs leading-snug text-muted-foreground" aria-live="polite">
+          {progress}
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-1.5">
         {cohort === 'wsl1' ? (
           <CopyTextButton
