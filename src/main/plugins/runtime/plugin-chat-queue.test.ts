@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { hostTestOperationId } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {

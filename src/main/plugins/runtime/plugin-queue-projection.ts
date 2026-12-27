@@ -1,11 +1,11 @@
-import { queuedMessageCardContent } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import { stripNativeChatAttachmentTokens } from '../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import type { PluginHostResult } from '../../../shared/plugins/workers/plugin-host-api'
+import { queuedMessageCardContent } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { stripNativeChatAttachmentTokens } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import type { PluginHostResult } from '#shared/plugins/workers/plugin-host-api'
 import {
   PLUGIN_QUEUE_LIST_LIMIT,
   PLUGIN_QUEUE_TEXT_LIMIT
-} from '../../../shared/plugins/workers/plugin-host-api-chat-queue'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/plugins/workers/plugin-host-api-chat-queue'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { QueuedMessageRow } from '../../native-chat/agent-session-journal/queued-messages/queued-message-table'
 
 type QueueSnapshot = PluginHostResult<'chat.queue.list'>
