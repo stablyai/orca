@@ -1153,6 +1153,10 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "needsYouOnOpenBotFolders": {
+      "title": "Açık bot klasörlerinde sizi bekleyenlerin sayısını göster",
+      "description": "Kapalıyken yalnızca daraltılmış bot klasörleri kaç öğenin sizi beklediğini gösterir."
+    },
     "pages": {
       "groups": {
         "agents": "Ajanlar",

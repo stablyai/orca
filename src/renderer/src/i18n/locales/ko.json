@@ -40,6 +40,10 @@
     "refreshingDetails": "체크 세부 정보 새로고침 중…"
   },
   "settings": {
+    "needsYouOnOpenBotFolders": {
+      "title": "펼친 봇 폴더에도 확인이 필요한 항목 수 표시",
+      "description": "끄면 접힌 봇 폴더에만 확인이 필요한 항목 수를 표시합니다."
+    },
     "pages": {
       "groups": {
         "agents": "에이전트",

@@ -1160,6 +1160,10 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "needsYouOnOpenBotFolders": {
+      "title": "Anzahl offener Anfragen auch bei ausgeklappten Bot-Ordnern anzeigen",
+      "description": "Wenn deaktiviert, zeigen nur eingeklappte Bot-Ordner, wie viele Einträge dich brauchen."
+    },
     "sidebarSections": {
       "title": "Bereiche der Seitenleiste",
       "hide": "Diesen Bereich ausblenden",

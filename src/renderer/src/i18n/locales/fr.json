@@ -697,6 +697,10 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "needsYouOnOpenBotFolders": {
+      "title": "Afficher le nombre d’éléments en attente sur les dossiers de bots dépliés",
+      "description": "Si cette option est désactivée, seuls les dossiers de bots repliés indiquent combien d’éléments ont besoin de vous."
+    },
     "sidebarSections": {
       "title": "Sections de la barre latérale",
       "hide": "Masquer cette section",

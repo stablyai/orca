@@ -1160,6 +1160,10 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "needsYouOnOpenBotFolders": {
+      "title": "在展開的 bot 資料夾上也顯示需要你處理的數量",
+      "description": "關閉後，只有收合的 bot 資料夾會顯示有多少項需要你處理。"
+    },
     "sidebarSections": {
       "title": "側邊欄區塊",
       "hide": "隱藏此區塊",

@@ -40,6 +40,10 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "needsYouOnOpenBotFolders": {
+      "title": "開いているボットフォルダーにも要対応の件数を表示",
+      "description": "オフにすると、折りたたんだボットフォルダーにだけ要対応の件数を表示します。"
+    },
     "sidebarSections": {
       "title": "サイドバーのセクション",
       "hide": "このセクションを非表示",

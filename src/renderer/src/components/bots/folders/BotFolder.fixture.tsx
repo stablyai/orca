@@ -2,6 +2,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { makeTestBot } from '../../../../../shared/bots/core/bot.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { mascotAvatar } from '../../../../../shared/bot-avatar'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
@@ -182,9 +183,10 @@ export const rows = defineFixture({
 })
 
 const askingBots = Array.from({ length: 120 }, (_, i) => makeTestBot({ id: `asking-${i}` }))
-const asking = (open: boolean) =>
+const asking = (menuFocused: boolean, folded = true, showNeedsYouOnOpenBotFolders = true) =>
   defineFixture({
     width: 200,
+    store: { settings: { ...getDefaultSettings('/home/fixture'), showNeedsYouOnOpenBotFolders } },
     setup: () => stubBots(askingBots),
     render: () => (
       <div className="bg-worktree-sidebar p-1">
@@ -194,7 +196,7 @@ const asking = (open: boolean) =>
             row={{
               kind: 'folder',
               id: `asking-${count}`,
-              folder: { ...folders[index]!, folded: true },
+              folder: { ...folders[index]!, folded },
               members: askingBots.slice(0, count).map((bot) => ({
                 id: bot.id,
                 kind: 'bot' as const,
@@ -211,7 +213,7 @@ const asking = (open: boolean) =>
       </div>
     ),
     interact: () => {
-      if (open) {
+      if (menuFocused) {
         document.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
       }
     }
@@ -219,3 +221,6 @@ const asking = (open: boolean) =>
 
 export const needsYou = asking(false)
 export const needsYouActions = asking(true)
+export const needsYouOpen = asking(true, false)
+export const needsYouFoldedOnly = asking(true, true, false)
+export const needsYouFoldedOnlyOpen = asking(true, false, false)

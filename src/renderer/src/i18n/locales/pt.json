@@ -2177,6 +2177,10 @@
     }
   },
   "settings": {
+    "needsYouOnOpenBotFolders": {
+      "title": "Mostrar nas pastas de bots abertas quantos precisam de você",
+      "description": "Quando desativado, só as pastas de bots recolhidas mostram quantos itens precisam de você."
+    },
     "pages": {
       "groups": {
         "agents": "Agentes",

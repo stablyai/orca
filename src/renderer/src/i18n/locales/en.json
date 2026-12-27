@@ -1174,6 +1174,10 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "needsYouOnOpenBotFolders": {
+      "title": "Show needs-you number on open bot folders",
+      "description": "When off, only folded bot folders show how many items need you."
+    },
     "sidebarSections": {
       "title": "Sidebar sections",
       "hide": "Hide this section",
