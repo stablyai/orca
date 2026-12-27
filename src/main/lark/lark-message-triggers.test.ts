@@ -266,6 +266,34 @@ describe('Feishu/Lark messages that start automations', () => {
     await vi.waitFor(() => expect(fake.turns).toHaveLength(1))
     expect(fake.turns[0]).toMatchObject({ externalId: conversation.externalId })
   })
+
+  it('includes attachment lines in heard message runs, with --download only for admitted senders', async () => {
+    const { say, settled } = await setUp([automation('triage', { in: [GROUP] })])
+    const ownerFileId = await say(
+      '',
+      {
+        message_type: 'file',
+        content: JSON.stringify({ file_key: 'file_owner_1', file_name: 'report.pdf' })
+      },
+      { id: 'ou_owner_ada' }
+    )
+    const outsiderFileId = await say(
+      '',
+      {
+        message_type: 'file',
+        content: JSON.stringify({ file_key: 'file_outsider_1', file_name: 'notes.pdf' })
+      },
+      { id: 'ou_teammate_lin' }
+    )
+    const runs = await settled()
+    expect(runs).toHaveLength(2)
+    expect(runs[0]?.event.text).toBe(
+      `[file file_owner_1: report.pdf; \`orca lark read ${GROUP}::${ownerFileId} --download file_owner_1\` saves it]`
+    )
+    expect(runs[1]?.event.text).toBe('[file: notes.pdf]')
+    expect(runs[1]?.event.text).not.toContain('--download')
+    expect(runs[1]?.event.messageRef).toBe(`${GROUP}::${outsiderFileId}`)
+  })
 })
 
 it('saves no rule that could never start: one on replies, or on people of another app', async () => {
