@@ -9,6 +9,7 @@ import {
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { claudeListedModelLabel } from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 import { readHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
+import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { agentPickerArgumentsKnown } from '../../../../shared/agent-launch/picker/agent-launch-picker-authority'
 import { agentPickerPanelArguments } from '../../../../shared/agent-launch/picker/agent-launch-picker-arguments'
@@ -16,7 +17,7 @@ import {
   isFastServiceTier,
   structuredModelEfforts
 } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
-import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 import { effortSliderLevels } from '../native-chat/session/options/controls/native-chat-effort-levels'
 import { nativeChatSessionChoiceShortLabel } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
@@ -279,7 +280,8 @@ function cachedModelCatalog(entry: AgentPickerEntry): AgentSessionModelCatalogRe
   return target
     ? readHostModelCatalogSnapshot(target, optionCatalogAgent(entry.agent), {
         newLaunch: true,
-        seedsModel: true
+        seedsModel: true,
+        ...(entry.worktreeId ? { worktree: toRuntimeWorktreeSelector(entry.worktreeId) } : {})
       })
     : undefined
 }
