@@ -19,7 +19,11 @@ import { AgentKanbanLaneCardList } from './AgentKanbanLaneCardList'
 import { AgentDashboardToolbar } from './AgentDashboardToolbar'
 import { AgentTerminalDialog } from '../terminal-preview/AgentTerminalDialog'
 import type { DashboardFilters } from '#shared/agent-status/presentation/dashboard-filters'
-import { availableDashboardFilters, EMPTY_DASHBOARD_FILTERS } from './agent-board-filtering'
+import {
+  activeDashboardFilterCount,
+  availableDashboardFilters,
+  EMPTY_DASHBOARD_FILTERS
+} from './agent-board-filtering'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import './agent-board-transitions.css'
@@ -99,10 +103,6 @@ function KanbanColumn({
   )
 }
 
-function saveFilters(filters: DashboardFilters): void {
-  void appStoreActions.updateSettings({ agentDashboardFilters: filters })
-}
-
 type AgentKanbanBoardProps = {
   snapshot: DashboardSnapshot
   /** Fill the pop-out window or the in-window drawer’s host. */
@@ -144,9 +144,18 @@ export function AgentKanbanBoard({
     'settings',
     (settings) => settings?.agentDashboardFilters ?? EMPTY_DASHBOARD_FILTERS
   )
+  // Shown until its save lands, so a quick second pick builds on the first.
+  const [pendingFilters, setPendingFilters] = useState<DashboardFilters | null>(null)
+  const chosenFilters = pendingFilters ?? savedFilters
+  const saveFilters = (next: DashboardFilters): void => {
+    setPendingFilters(next)
+    void appStoreActions
+      .updateSettings({ agentDashboardFilters: next })
+      .finally(() => setPendingFilters((current) => (current === next ? null : current)))
+  }
   const filters = useMemo(
-    () => availableDashboardFilters(savedFilters, snapshot.filterOptions),
-    [savedFilters, snapshot.filterOptions]
+    () => availableDashboardFilters(chosenFilters, snapshot.filterOptions),
+    [chosenFilters, snapshot.filterOptions]
   )
   const [projectBoard] = useState(createDashboardBoardProjection)
   const { lanes, visibleCards, hasRelativeTimestamps } = projectBoard(
@@ -292,6 +301,7 @@ export function AgentKanbanBoard({
           onQueryChange={setQuery}
           filters={filters}
           onFiltersChange={saveFilters}
+          canClearFilters={activeDashboardFilterCount(chosenFilters) > 0}
           searchInputRef={searchInputRef}
         />
         <div className="scrollbar-sleek flex min-h-0 flex-1 overflow-x-auto p-3">
