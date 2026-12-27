@@ -46,3 +46,5 @@ export type TuiAgent =
   | 'dsh' // DeepSeek Harness (`dsh`, launched through its `dsh-tui` terminal profile)
   | 'reasonix' // Reasonix (DeepSeek-native, `reasonix` CLI)
   | 'jcode'
+  | 'doubao' // Doubao CLI (`doubao`)
+  | 'atomcode' // AtomCode CLI (`atomcode`)
