@@ -185,3 +185,12 @@ jobs:
             SETUP_NEW: 'C:\wd3\new\orca-windows-setup.exe'
           }
         run: node crash-proof.mjs ${{ matrix.cases }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'crash-win-${{ strategy.job-index }}',
+            path: 'C:\wd3\out',
+            if-no-files-found: ignore,
+            retention-days: 14
+          }

@@ -14,15 +14,15 @@ const put = (setup, version, args) => {
   need(r.exit === 0 && r.version === version, j(r))
   return r
 }
-const live = async (o, control) => {
+const live = async (o, control, kind = 'bun') => {
   await o.open()
   const ts = []
   for (const s of ['powershell.exe', 'cmd.exe', 'powershell.exe']) {
     ts.push(await o.create(s))
   }
   const d = o.daemon()
-  need(d.kind === 'bun', `void: daemon ${j(d)}; ${j(daemonLines(o))}`)
-  if (!control) {
+  need(d.kind === kind, `void: daemon ${j(d)}; ${j(daemonLines(o))}`)
+  if (!control && kind === 'bun') {
     const r = await until(
       'sign-in id in the run file',
       () => runs(o)[0]?.windowsLogonId && runs(o),
@@ -50,11 +50,22 @@ const other = (o, pid) =>
   )
 /** Asked to stop as the app asks, so a fresh one must start. */
 const endInOrder = async (o) => {
-  const r = await o.page.evaluate(() => window.api.pty.management.restart())
-  if (r.adoptedNonce) {
-    return o.page.evaluate((n) => window.api.pty.management.restart(n), r.adoptedNonce)
+  const said = []
+  // Right after a start the answer can be `stale`, and the user is asked again.
+  for (let i = 0; i < 5; i++) {
+    let r = await o.page.evaluate(() => window.api.pty.management.restart())
+    said.push(r.reason ?? 'done')
+    if (r.adoptedNonce) {
+      r = await o.page.evaluate((n) => window.api.pty.management.restart(n), r.adoptedNonce)
+      said.push(r.reason ?? 'done')
+    }
+    if (r.success) {
+      say('restart said', j(said))
+      return r
+    }
+    await sleep(2000)
   }
-  return r
+  throw new Error(`no restart: ${j(said)}`)
 }
 const counted = async (o, old, control) => {
   const fresh = await o.create()
@@ -95,6 +106,16 @@ const rewrite = (o, change) => {
   const [f] = files(o)
   need(f, 'no run file after the kill')
   fs.writeFileSync(join(dir(o), f), JSON.stringify({ ...runs(o)[0], ...change }))
+}
+const update = async (o, d, ts) => {
+  await o.quit()
+  put(SETUP_B, '1.4.326', ['--updated', '/S'])
+  need(alive(d.pid), 'the update ended the daemon')
+  o.was = d.pid
+  await o.open()
+  for (const t of ts) {
+    await o.find(t)
+  }
 }
 const cases = {
   async kill(o) {
@@ -179,16 +200,18 @@ const cases = {
   },
   async update(o) {
     const { d, ts } = await live(o)
-    await o.quit()
-    put(SETUP_B, '1.4.326', ['--updated', '/S'])
-    need(alive(d.pid), 'the update ended the daemon')
-    await o.open()
-    for (const t of ts) {
-      await o.find(t)
-    }
+    await update(o, d, ts)
     const now = o.daemon()
     const r = await notCounted(o)
     return { ...r, version: now.version, same: now.pid === d.pid }
+  },
+  /** The same update with the terminals on Node, to tell a fault of this change from an old one. */
+  async updatenode(o) {
+    const { d, ts } = await live(o, false, 'node')
+    await update(o, d, ts)
+    await o.create()
+    const now = o.daemon()
+    return { kind: now.kind, version: now.version, same: now.pid === d.pid }
   }
 }
 setInterval(() => {}, 1000)
@@ -205,7 +228,7 @@ for (const name of names) {
       }
       put(SETUP_A, '1.4.325')
     }
-    const o = new Orca(newProfile('bun'))
+    const o = new Orca(newProfile(name === 'updatenode' ? 'node' : 'bun'))
     await check(`${name} ${round}`, async () => {
       if (!control) {
         return cases[name](o)
@@ -215,6 +238,16 @@ for (const name of names) {
       return counted(o, d.pid, true)
     })
     say('log', j(daemonLines(o), 900))
+    if (name.startsWith('update')) {
+      const out = join('C:\\wd3\\out', `${name}-${round}`)
+      fs.mkdirSync(out, { recursive: true })
+      fs.writeFileSync(join(out, 'app.log'), o.log)
+      fs.cpSync(join(o.ud, 'logs'), join(out, 'logs'), { recursive: true })
+      fs.writeFileSync(
+        join(out, 'state.json'),
+        j({ was: o.was, daemon: o.daemon(), files: fs.readdirSync(dir(o)) }, 9000)
+      )
+    }
     o.destroy()
     await sleep(1500)
   }
