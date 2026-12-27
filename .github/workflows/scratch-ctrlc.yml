@@ -49,7 +49,10 @@ jobs:
           node config/scripts/native-build/build-journal-file-lock.mjs
           node config/scripts/native-build/posix/build-provider-exec.mjs --target "$T" --host-compiler
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$T
+          # Before the build, because a server refuses to start when its files differ from the version it was built as.
+          N=$(node -p 'fs.realpathSync("node_modules/node-pty/lib/unixTerminal.js")'); cp "$N" "$RUNNER_TEMP/unixTerminal.js"; node lab/ctrlc/log-node-pty.mjs "$N"
           pnpm build:orcad-template --targets "$T"; cp -a out/orcad-template "$L/tpl"
+          cp "$RUNNER_TEMP/unixTerminal.js" "$N"; grep -rq --include=unixTerminal.js labHop "$L/tpl"
           ORCAD_OMIT_AGENT_BROWSER=0 ORCA_ORCAD_STANDALONE_BUN=1 pnpm build:orcad-template --targets "$T"
           [ "$(cat "out/orcad-template/targets/$T/.aot")" = 1 ]; rm -rf out/orca-server
           node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$T" --expected-runtime standalone-bun

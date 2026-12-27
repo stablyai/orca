@@ -1719,7 +1719,13 @@ struct UnixDisposeReaperState {
 #[cfg(unix)]
 fn lab_hop(hop: &str, pid: Option<u32>, fg: Option<i32>, queued: bool) {
     use std::io::Write;
-    let Ok(path) = std::env::var("ORCA_LAB_HOPS") else {
+    static LOG: std::sync::OnceLock<Option<std::fs::File>> = std::sync::OnceLock::new();
+    let log = LOG.get_or_init(|| {
+        let path = std::env::var("ORCA_LAB_HOPS").ok()?;
+        let mut options = std::fs::OpenOptions::new();
+        options.append(true).create(true).open(path).ok()
+    });
+    let Some(mut file) = log.as_ref() else {
         return;
     };
     let t = std::time::SystemTime::now()
@@ -1730,9 +1736,7 @@ fn lab_hop(hop: &str, pid: Option<u32>, fg: Option<i32>, queued: bool) {
         pid.unwrap_or(0),
         fg.unwrap_or(0)
     );
-    if let Ok(mut file) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
-        let _ = file.write_all(line.as_bytes());
-    }
+    let _ = file.write_all(line.as_bytes());
 }
 
 #[cfg(unix)]
