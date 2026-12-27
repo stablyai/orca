@@ -28,6 +28,7 @@ import {
   providerTimelineTextResolution,
   type ProviderTimelineStream
 } from './provider-timeline-text-stream'
+import { endedJournalReasoning } from '../agent-session-journal/item-lifecycle/journal-reasoning-row'
 import { splitProviderTimelineTextBlocks } from './provider-timeline-text-blocks'
 import { providerTimelineKeyPart } from './provider-timeline-identity'
 import { ProviderTimelinePlan, type ProviderTimelineSink } from './provider-timeline-plan'
@@ -198,13 +199,11 @@ export class ProviderTimelineTextStreams {
   }
 
   planClose(plan: ProviderTimelinePlan, stream: ProviderTimelineStream, finalText?: string): void {
-    if (finalText === undefined) {
-      const owed = this.coalescer.snapshot(stream.id)
-      if (owed && providerTimelineCloseSaves(stream, owed.text.length)) {
-        this.planText(plan, stream, owed.text, false, true)
-      }
-    } else {
-      this.planText(plan, stream, finalText, true, true)
+    const text = finalText ?? this.coalescer.snapshot(stream.id)?.text
+    // A reply's end is news even when its words are all saved.
+    const saves = finalText !== undefined || stream.channel === 'assistant'
+    if (text !== undefined && (saves || providerTimelineCloseSaves(stream, text.length))) {
+      this.planText(plan, stream, text, finalText !== undefined, true, Date.now())
     }
     this.planRelease(plan, (each) => each === stream)
   }
@@ -272,7 +271,8 @@ export class ProviderTimelineTextStreams {
     stream: ProviderTimelineStream,
     text: string,
     providerFinal = false,
-    final = false
+    final = false,
+    endedAt?: number
   ): void {
     const empty = providerFinal ? text.length === 0 : text.trim().length === 0
     if (stream.queuedLength === 0 && empty) {
@@ -280,6 +280,9 @@ export class ProviderTimelineTextStreams {
       return
     }
     const resolution = providerTimelineTextResolution(stream, text, final)
+    if (endedAt !== undefined && stream.channel === 'assistant') {
+      Object.assign(resolution.body, endedJournalReasoning(endedAt))
+    }
     plan.item(
       {
         reservedBytes: estimateStructuredAgentSessionItemBytes(

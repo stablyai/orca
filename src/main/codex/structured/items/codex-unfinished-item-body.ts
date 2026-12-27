@@ -22,29 +22,36 @@ function codexActiveItemBody(
   streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>
 ): AgentJournalItemBody | null {
   const streamed = streams.snapshot(active.threadId, active.item.id)
-  const { body } = streamed
-    ? codexStreamingJournalItem(active.item, streamed.text)
-    : codexJournalItem(active.item, active.helperName)
+  // A reply can carry its words on its start, with no pieces after it.
+  const { body } =
+    streamed && (active.item.type !== 'agentMessage' || streamed.text.trim())
+      ? codexStreamingJournalItem(active.item, streamed.text)
+      : codexJournalItem(active.item, active.helperName)
   const held = streams.heldOutput(active.threadId, active.item.id)
   return held && body?.kind === 'tool-call' ? { ...body, output: held } : body
 }
 
-/** Empty reasoning completions still close the row built from streamed text. */
+/** An empty reasoning or reply completion still closes the row its streamed or first text built. */
 export function codexCompletedItem(
   completed: CodexJournalItem,
-  active: CodexActiveJournalItem | undefined,
+  open: CodexActiveJournalItem | undefined,
   streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>
 ): CodexJournalItem {
-  if (completed.body || !active || active.item.type !== 'reasoning') {
+  if (completed.body || (open?.item.type !== 'reasoning' && open?.item.type !== 'agentMessage')) {
     return completed
   }
-  return { body: codexActiveItemBody(active, streams), handled: true }
+  return { body: codexActiveItemBody(open, streams), handled: true }
 }
 
 export function withCodexItemLifecycle(
   item: CodexJournalItem,
-  state: JournalReasoningLifecycle
+  state: JournalReasoningLifecycle,
+  /** When the agent was seen to finish the item; absent while it runs and for history. */
+  endedAt?: number
 ): CodexJournalItem {
+  if (endedAt !== undefined && item.body?.kind === 'message' && item.body.role === 'assistant') {
+    return { ...item, body: { ...item.body, ...endedJournalReasoning(endedAt) } }
+  }
   return item.body ? { ...item, body: withJournalReasoningLifecycle(item.body, state) } : item
 }
 
