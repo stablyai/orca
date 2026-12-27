@@ -7,17 +7,21 @@ import { claudeContentBlocks } from '../../native-chat/transcript-decoding/trans
 import { claudeInterruptedMessageId } from '../../native-chat/transcript-decoding/transcript-turn-markers'
 import { claudeStopHookFeedbackRow } from '../structured/journal/claude-stop-hook-feedback'
 
-/** A saved root row that something other than a person gave Claude, such as another session's message. */
+/** A saved root row Claude hides, given to it by something other than a person. */
 function isClaudeDeliveredMessage(row: Record<string, unknown>): boolean {
   if (row.type !== 'user' || row.isSidechain === true || row.parent_tool_use_id != null) {
     return false
   }
+  // Only a row Claude marks hidden: one it shows, such as a voice call, must stay visible.
+  if (row.isMeta !== true && row.isSynthetic !== true) {
+    return false
+  }
+  // 'unclassified' and 'unknown' are Claude not knowing, so the row reads as it would without them.
   const originKind = extractString(asRecord(row.origin)?.kind)
   if (originKind !== null) {
-    return originKind !== 'human'
+    return originKind !== 'human' && originKind !== 'unclassified'
   }
   const turnOrigin = extractString(row.turnOrigin)
-  // 'unknown' is Claude not knowing, so the row reads as it would without the field.
   return turnOrigin !== null && !['human', 'sdk', 'unknown'].includes(turnOrigin)
 }
 

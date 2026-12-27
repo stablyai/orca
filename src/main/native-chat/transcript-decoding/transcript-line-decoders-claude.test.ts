@@ -127,7 +127,8 @@ describe('messages Claude was given by something other than a person', () => {
 
   it.each([
     ["a person's identical paste", { origin: { kind: 'human' }, turnOrigin: 'human' }],
-    ['an old row without an origin', {}]
+    ['an old row without an origin', {}],
+    ['a voice call', { origin: { kind: 'voice-call' }, turnOrigin: 'host_synthetic' }]
   ])('keeps %s as a prompt', (_name, extra) => {
     expect(decodeRow(peerText, extra)).toMatchObject({
       id: 'row',
