@@ -12,7 +12,7 @@ import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { readChatTabOwner, type ChatTabRef } from './chat-tab-owner'
 
-/** Nothing when no host is known to own the chat, so a delete never goes to the wrong one. */
+/** Nothing when no host is recorded as owning the chat: a guess could delete on the wrong one. */
 export function DeleteChatTabMenuItem(props: ChatTabRef): React.JSX.Element | null {
   const [hostId] = useState(() => readChatTabOwner(props))
   return hostId ? <DeleteChatItem hostId={hostId} sessionId={props.sessionId} /> : null
