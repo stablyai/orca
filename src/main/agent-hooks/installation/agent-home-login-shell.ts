@@ -52,7 +52,6 @@ export async function adoptLoginShellAgentHomes(
   // Not interactive: a slow interactive file, or one that starts another shell, would lose the answer.
   const shellEnv = await readNonInteractiveShellVariables(shell, names, {
     mode: shellName === 'sh' || shellName === 'dash' ? '-c' : '-lc',
-    maxValueLength: AGENT_HOME_MAX_LENGTH,
     timeoutMs: AGENT_HOME_PROBE_TIMEOUT_MS
   })
   for (const name of names) {

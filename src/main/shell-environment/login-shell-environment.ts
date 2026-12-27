@@ -227,12 +227,11 @@ function spawnShellAndReadEnvironment(
 export async function readNonInteractiveShellVariables(
   shell: string,
   names: readonly string[],
-  options: { mode: '-c' | '-lc'; maxValueLength: number; timeoutMs: number }
+  options: { mode: '-c' | '-lc'; timeoutMs: number }
 ): Promise<NodeJS.ProcessEnv | null> {
-  const values = names.map(
-    (name) => `printf '${name}='; printenv ${name} | head -c ${options.maxValueLength + 1}`
-  )
-  const command = `printf '\\0${START_MARKER}\\0'; ${values.join("; printf '\\0'; ")}; printf '\\0${END_MARKER}\\0'`
+  const values = names.map((name) => `printf "${name}="; printenv ${name}; printf "\\0"`).join('; ')
+  // One command for /bin/sh: shells such as nu stop their own line when printenv finds nothing.
+  const command = `/bin/sh -c 'printf "\\0${START_MARKER}\\0"; ${values}; printf "\\0${END_MARKER}\\0"'`
   try {
     return await spawnShellAndReadEnvironment(shell, process.env, () => {}, options.timeoutMs, [
       options.mode,
