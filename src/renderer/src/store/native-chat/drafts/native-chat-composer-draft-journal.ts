@@ -343,20 +343,15 @@ export function journalNativeChatComposerDraftAddition(
   const entries = readEntries(JOURNAL_KEY)
   const copies = before === undefined ? undefined : trailingCopies(before, addition.text)
   const priorCopies = copies || addition.images?.length ? copies : undefined
-  const entry = { scopeKey, at, run: THIS_RUN, addition, priorCopies }
-  entries.push(entry)
-  const additions = entries.filter(isAddition)
+  entries.push({ scopeKey, at, run: THIS_RUN, addition, priorCopies })
+  // Hints stay outside the cap so none can displace a returned message.
+  const additions = entries
+    .filter(isAddition)
+    .map((entry) => ({ ...entry, priorCopies: undefined }))
   if (JSON.stringify(additions).length > MAX_JOURNAL_ADDITIONS_CHARS) {
-    // A hint must never displace the returned message itself.
-    if (entry.priorCopies === undefined) {
-      return false
-    }
-    entry.priorCopies = undefined
-    if (JSON.stringify(additions).length > MAX_JOURNAL_ADDITIONS_CHARS) {
-      return false
-    }
+    return false
   }
-  return writeDraftJournal(JOURNAL_KEY, entries) && entry.priorCopies === priorCopies
+  return writeDraftJournal(JOURNAL_KEY, entries)
 }
 
 /** A newer timestamp in another window does not acknowledge this window's move. */
