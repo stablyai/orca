@@ -78,7 +78,9 @@ jobs:
             done
           done
           echo "repeated blocks: $again"
-          test "$(cat "$HOME"/out/[0-9]*/results.json | grep -c '"typing: ' || true)" = "$(echo $order | wc -w)"
+          # Both measuring steps must have passed in every block, not only be listed.
+          good=$(for f in "$HOME"/out/[0-9]*/results.json; do jq -r '[.results[] | select((.step | test("^(typing|editor): ")) and .ok)] | length' "$f"; done | grep -c '^2$' || true)
+          echo "complete blocks: $good"; test "$good" = "$(echo $order | wc -w)"
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: "${{ needs.plan.outputs.dry == 'true' && 'dry' || 'typing' }}-${{ matrix.mode }}-${{ matrix.part }}", path: ~/out, retention-days: 14 }

@@ -874,9 +874,9 @@ if (MODE.endsWith('-ab') && process.env.TYPING) {
     for (let i = 0; i < count; i++) {
       await quit()
       await start()
-      await until('the project', async () => await row(G).isVisible(), 60000)
+      await until('the project', () => ui.row(G).isVisible(), 60000)
       await sleep(3000)
-      await row(G).click()
+      await row(G)
       await ui.newTerminal()
       await ui.run('h1', 'true')
       n.sessions.push(await typing(n))
