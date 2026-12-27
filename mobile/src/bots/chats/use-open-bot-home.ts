@@ -164,8 +164,18 @@ export function useOpenBotHome({ standalone = false } = {}): (
         return
       }
       if (newSideChat) {
+        if (current?.() === false) {
+          return
+        }
+        const beforeSend = current
+          ? () => {
+              if (current() === false) {
+                throw new LogicalClientCutoverError()
+              }
+            }
+          : undefined
         void botSessionStart
-          .request(scoped, { botId: bot.id }, buildBotSideChatStartOptions(source))
+          .request(scoped, { botId: bot.id }, buildBotSideChatStartOptions(source, beforeSend))
           .then((reply) => {
             if (current?.() === false) {
               return

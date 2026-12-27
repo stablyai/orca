@@ -35,7 +35,11 @@ import {
 } from '../../../../src/shared/bots/links/bot-link-resolution'
 import { withBotLinkDestination, type BotLinkTarget } from './bot-link-target'
 import { useOpenBotHome } from '../chats/use-open-bot-home'
-import { createMobileBotLinkOpenGuard } from '../chats/bot-side-chat-open'
+import {
+  createMobileBotLinkNavigationTracker,
+  resolveMobileBotLinkSource
+} from '../chats/bot-side-chat-open'
+import { isAtHome } from '../../navigation/restore/launch-place'
 import { liveBotMatch, type BotLinkComputerAnswer } from './bot-link-host-reads'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import {
@@ -68,23 +72,36 @@ export function BotLinkRouter() {
   const container = useNavigationContainerRef()
   const router = useRouter()
   const t = useMobileTranslation()
-  const navigationGeneration = useRef(0)
+  const [navigationTracker] = useState(createMobileBotLinkNavigationTracker)
+  const linkId = link?.id
   // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- addListener returns its own unsubscribe, which is this effect's cleanup.
   useEffect(
     () =>
       container.addListener('state', () => {
-        navigationGeneration.current += 1
+        navigationTracker.onNavigationState(
+          isAtHome(container.isReady() ? container.getRootState() : undefined)
+        )
       }),
-    [container]
+    [container, navigationTracker]
   )
+  useEffect(() => {
+    const syncPending = () => {
+      const next = readPendingBotLink()
+      if (next) {
+        navigationTracker.notePendingLink(next.id)
+      }
+    }
+    syncPending()
+    return subscribeToPendingBotLink(syncPending)
+  }, [navigationTracker])
   const open = useCallback(
     ({ computer, bot, botItem, newSideChat, hostBots, runtimeId }: BotLinkOpen) => {
-      // A newer link or intervening navigation supersedes this open before its async work settles.
-      const current = createMobileBotLinkOpenGuard(
-        botLinkPublishGeneration,
-        () => navigationGeneration.current
-      )
-      const source = runtimeId ? { sourceId: computer.installationId, runtimeId } : undefined
+      // A newer link or intervening navigation since link arrival supersedes this open.
+      const current = navigationTracker.createGuard(linkId, botLinkPublishGeneration)
+      if (!current()) {
+        return
+      }
+      const source = resolveMobileBotLinkSource(computer, runtimeId, newSideChat)
       openBotHome(computer, bot, {
         current,
         item: botItem,
@@ -93,7 +110,7 @@ export function BotLinkRouter() {
         source
       })
     },
-    [openBotHome]
+    [linkId, navigationTracker, openBotHome]
   )
   const showUpdateNeeded = useCallback(
     (hosts: readonly HostProfile[], names: readonly string[]) => {
@@ -112,7 +129,6 @@ export function BotLinkRouter() {
     },
     [router, t]
   )
-  const linkId = link?.id
   const done = useCallback(() => {
     if (linkId !== undefined) {
       clearBotLink(linkId)
