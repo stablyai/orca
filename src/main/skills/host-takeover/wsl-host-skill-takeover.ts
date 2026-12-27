@@ -5,6 +5,7 @@ import type { WslHostsSetting } from '#shared/remote-runtime/wsl-hosts/wsl-hosts
 import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { readWslHostDeployments } from '#shared/remote-runtime/host-store/runtime-environment-registry'
 import { ManagedSkillInstallListSchema } from '#shared/skills/installation/skill-install-contract'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { errorMessage } from '#shared/errors/error-message'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
@@ -22,8 +23,10 @@ const PERSON_ANSWER_TIMEOUT_MS = 20_000
 /** Installs this run is still sending; the host may not know them yet, so nothing settles them. */
 const handoversUnderWay = new Set<string>()
 
-const cancelReplySchema = z.object({ cancelled: z.boolean() })
-const skillFoldersSchema = z.object({ skills: z.array(z.object({ directoryPath: z.string() })) })
+const cancelReplySchema = lazyZodSchema(() => z.object({ cancelled: z.boolean() }))
+const skillFoldersSchema = lazyZodSchema(() =>
+  z.object({ skills: z.array(z.object({ directoryPath: z.string() })) })
+)
 
 export type WslHostSkillCall = (method: string, params: unknown) => Promise<unknown>
 
