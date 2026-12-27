@@ -1,3 +1,4 @@
+import { withProjectBranchPrefix } from '#shared/git/branches/branch-prefix'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type {
@@ -62,7 +63,7 @@ export type LocalWorktreeCreate = Readonly<
 
 export function openLocalWorktreeCreate(request: LocalWorktreeCreateRequest): LocalWorktreeCreate {
   const { args, repo, store, timing } = request
-  const settings = store.getSettings()
+  const settings = withProjectBranchPrefix(store.getSettings(), repo)
   const pathSettings = getWorktreePathSettings(
     repo,
     settings,

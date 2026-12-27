@@ -75,6 +75,7 @@ export type RepositoryApi = {
         | 'hookSettings'
         | 'editorFormatter'
         | 'worktreeBaseRef'
+        | 'branchPrefix'
         | 'worktreeBasePath'
         | 'kind'
         | 'issueSourcePreference'

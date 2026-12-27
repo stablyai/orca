@@ -44,6 +44,21 @@ function getRepositoryGitWorktreeSearchParts(repo: Repo, t: Translate = translat
         t
       )
     },
+    branchPrefix: {
+      title: t('auto.components.settings.GitPane.7826f35f63', 'Branch prefix'),
+      description: t(
+        'auto.components.settings.repository.search.branchPrefixDescription',
+        'Prefix for branches Orca creates in this project.'
+      ),
+      keywords: searchKeywords(
+        [
+          repo.displayName,
+          ['auto.components.settings.repository.search.9811f3d152', 'branch'],
+          ['auto.components.settings.repository.search.prefix', 'prefix']
+        ],
+        t
+      )
+    },
     location: {
       title: t('auto.components.settings.repository.search.2e216fbad2', 'Worktree location'),
       description: t(
@@ -117,6 +132,7 @@ export function getRepositoryGitWorktreeSearchEntries(
   return [
     entries.externalWorktrees,
     entries.base,
+    entries.branchPrefix,
     entries.location,
     entries.sparsePresets,
     entries.sharedPaths
@@ -126,7 +142,7 @@ export function getRepositoryGitWorktreeSearchEntries(
 export function getRepositoryGitWorktreeSearchMetadata(repo: Repo, t: Translate = translate) {
   const entries = getRepositoryGitWorktreeSearchParts(repo, t)
   return {
-    identity: [entries.externalWorktrees, entries.base, entries.location],
+    identity: [entries.externalWorktrees, entries.base, entries.branchPrefix, entries.location],
     sparsePresets: [entries.sparsePresets],
     sharedPaths: [entries.sharedPaths]
   }

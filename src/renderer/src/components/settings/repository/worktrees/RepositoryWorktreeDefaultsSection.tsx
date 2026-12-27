@@ -9,6 +9,7 @@ import { BaseRefPicker } from '../../../source-control/BaseRefPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getRepositoryGitWorktreeSearchMetadata } from './repository-git-worktree-search-entries'
+import { ProjectBranchPrefixSetting } from './ProjectBranchPrefixSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -17,7 +18,10 @@ import {
   isLegacyRepoForExternalWorktreeVisibility
 } from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
 
-type RepositoryWorktreeDefaultsUpdate = Pick<Repo, 'worktreeBasePath' | 'worktreeBaseRef'> & {
+type RepositoryWorktreeDefaultsUpdate = Pick<
+  Repo,
+  'worktreeBasePath' | 'worktreeBaseRef' | 'branchPrefix'
+> & {
   externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
 }
 
@@ -43,7 +47,7 @@ export function RepositoryWorktreeDefaultsSection({
   const selectId = useId()
   const editedLocationRepoRef = useRef<string | null>(null)
   const {
-    identity: [externalWorktreesSearch, baseSearch, locationSearch]
+    identity: [externalWorktreesSearch, baseSearch, branchPrefixSearch, locationSearch]
   } = getRepositoryGitWorktreeSearchMetadata(repo, t)
   const isLegacyRepo = isLegacyRepoForExternalWorktreeVisibility(repo)
   const globalVisibility =
@@ -155,6 +159,13 @@ export function RepositoryWorktreeDefaultsSection({
           onUsePrimary={() => updateRepo(repo.id, { worktreeBaseRef: undefined })}
         />
       </SearchableSetting>
+
+      <ProjectBranchPrefixSetting
+        repo={repo}
+        search={branchPrefixSearch}
+        updateRepo={updateRepo}
+        forceVisible={forceVisible}
+      />
 
       <SearchableSetting
         title={t('auto.components.settings.RepositoryPane.5ff7788414', 'Worktree location')}
