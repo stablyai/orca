@@ -70,4 +70,8 @@ describe('readAloudChunks', () => {
   it('breaks Chinese and Japanese between sentences, which have no spaces', () => {
     expect(readAloudChunks('构建完成了。测试通过了。', 8)).toEqual(['构建完成了。', '测试通过了。'])
   })
+
+  it('keeps an emoji whole when it cuts text without spaces', () => {
+    expect(readAloudChunks('ab😀cd', 3)).toEqual(['ab😀', 'cd'])
+  })
 })

@@ -26399,6 +26399,7 @@
           "voiceDescription": "Nutzt die Stimmen deines Systems. Folgt dem Systemstandard, sofern du keine auswählst.",
           "voiceMissing": "{{voice}} ist nicht installiert. Bis dahin wird der Systemstandard verwendet.",
           "voiceUnavailable": "{{voice}} (nicht verfügbar)",
+          "noVoice": "Orca hat keine Stimme auf diesem Gerät gefunden. Füge in den Systemeinstellungen eine hinzu, um Vorlesen zu nutzen.",
           "systemDefault": "Systemstandard",
           "preview": "Probehören",
           "stopPreview": "Stopp",

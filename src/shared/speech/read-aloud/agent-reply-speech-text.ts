@@ -158,7 +158,9 @@ function splitLongSentence(sentence: string, maxChars: number): string[] {
   let rest = sentence
   while (rest.length > maxChars) {
     const cut = rest.lastIndexOf(' ', maxChars)
-    const at = cut > 0 ? cut : maxChars
+    // Cutting after a high surrogate would split an emoji.
+    const splitsPair = /[\uD800-\uDBFF]/.test(rest[maxChars - 1])
+    const at = cut > 0 ? cut : splitsPair ? maxChars + 1 : maxChars
     pieces.push(rest.slice(0, at).trim())
     rest = rest.slice(at).trim()
   }

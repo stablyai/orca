@@ -161,9 +161,9 @@ function agentRowReplyText(agent: DashboardAgentRow): string {
     return ''
   }
   const { entry } = agent
-  const lastCompleted = entry.lastCompletedAssistantMessageIsToolOutput
-    ? undefined
-    : entry.lastCompletedAssistantMessage
+  const lastCompleted = entry.lastCompletedAssistantMessageIsReply
+    ? entry.lastCompletedAssistantMessage
+    : undefined
   const reply = entry.lastAssistantMessageIsToolOutput
     ? lastCompleted
     : (entry.lastAssistantMessage ?? lastCompleted)

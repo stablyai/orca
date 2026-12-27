@@ -26357,6 +26357,7 @@
           "voiceDescription": "Utilise les voix de votre système. Suit la voix par défaut du système sauf si vous en choisissez une.",
           "voiceMissing": "{{voice}} n’est pas installée. La voix par défaut du système est utilisée en attendant.",
           "voiceUnavailable": "{{voice}} (indisponible)",
+          "noVoice": "Orca n’a trouvé aucune voix sur cet appareil. Ajoutez-en une dans les réglages du système pour utiliser Lire à voix haute.",
           "systemDefault": "Par défaut du système",
           "preview": "Écouter",
           "stopPreview": "Arrêter",

@@ -27581,6 +27581,7 @@
           "voiceDescription": "Usa as vozes do seu sistema. Segue o padrão do sistema, a menos que você escolha uma.",
           "voiceMissing": "{{voice}} não está instalada. Usando o padrão do sistema até que volte.",
           "voiceUnavailable": "{{voice}} (indisponível)",
+          "noVoice": "O Orca não encontrou nenhuma voz no dispositivo. Adicione uma nas configurações do sistema para usar Ler em voz alta.",
           "systemDefault": "Padrão do sistema",
           "preview": "Ouvir",
           "stopPreview": "Parar",

@@ -25318,6 +25318,7 @@
           "voiceDescription": "システムの音声を使います。選択しない限りシステムの既定に従います。",
           "voiceMissing": "{{voice}} はインストールされていません。戻るまでシステムの既定を使います。",
           "voiceUnavailable": "{{voice}}（利用不可）",
+          "noVoice": "デバイス上で動作する音声が見つかりませんでした。読み上げを使うには、システム設定で音声を追加してください。",
           "systemDefault": "システムの既定",
           "preview": "試聴",
           "stopPreview": "停止",

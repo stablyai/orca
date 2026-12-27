@@ -177,6 +177,7 @@ export function classifyAgentPaneConversation(
   const reset = identityChanged || phase.successor
   return {
     previous,
+    identityChanged,
     reset,
     continuity: phase.continuity,
     stale: phase.stale,

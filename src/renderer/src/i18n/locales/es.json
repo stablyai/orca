@@ -25566,6 +25566,7 @@
           "voiceDescription": "Usa las voces de tu sistema. Sigue la predeterminada del sistema salvo que elijas una.",
           "voiceMissing": "{{voice}} no está instalada. Se usa la predeterminada del sistema hasta que vuelva.",
           "voiceUnavailable": "{{voice}} (no disponible)",
+          "noVoice": "Orca no encontró ninguna voz en el dispositivo. Añade una en los ajustes del sistema para usar Leer en voz alta.",
           "systemDefault": "Predeterminada del sistema",
           "preview": "Escuchar",
           "stopPreview": "Detener",

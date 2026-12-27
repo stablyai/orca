@@ -1,4 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { readAloudChunks } from '../../../../shared/speech/read-aloud/agent-reply-speech-text'
 import {
   clampReadAloudRate,
@@ -74,6 +76,12 @@ export function startReadingAloud(
     const voice = pickOnDeviceVoice(voices, options, navigator.language)
     if (voice === undefined) {
       setSpeakingSource(null)
+      toast.error(
+        translate(
+          'components.settings.voice.readAloud.noVoice',
+          'Orca found no on-device voice. Add one in your system settings to use Read aloud.'
+        )
+      )
       return
     }
     const rate = clampReadAloudRate(options.rate)

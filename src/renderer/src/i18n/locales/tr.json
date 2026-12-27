@@ -26257,6 +26257,7 @@
           "voiceDescription": "Sisteminizin seslerini kullanır. Siz seçmedikçe sistem varsayılanını izler.",
           "voiceMissing": "{{voice}} yüklü değil. Geri gelene kadar sistem varsayılanı kullanılıyor.",
           "voiceUnavailable": "{{voice}} (kullanılamıyor)",
+          "noVoice": "Orca bu cihazda yüklü bir ses bulamadı. Sesli okumayı kullanmak için sistem ayarlarından bir ses ekleyin.",
           "systemDefault": "Sistem varsayılanı",
           "preview": "Dinle",
           "stopPreview": "Durdur",

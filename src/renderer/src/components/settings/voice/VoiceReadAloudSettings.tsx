@@ -52,6 +52,7 @@ export function VoiceReadAloudSettings({
   const savedName = voiceSettings.readAloudVoiceName ?? null
   const rate = clampReadAloudRate(voiceSettings.readAloudRate)
   const resolved = findReadAloudVoice(voices, savedURI, savedName)
+  const noVoice = known && voices.length === 0
   const voiceMissing = savedURI !== null && known && resolved === null
 
   const sortedVoices = useMemo(
@@ -94,19 +95,24 @@ export function VoiceReadAloudSettings({
           <p
             className={cn(
               'text-xs',
-              voiceMissing ? 'text-status-warning-text' : 'text-muted-foreground'
+              noVoice || voiceMissing ? 'text-status-warning-text' : 'text-muted-foreground'
             )}
           >
-            {voiceMissing
+            {noVoice
               ? t(
-                  'components.settings.voice.readAloud.voiceMissing',
-                  '{{voice}} isn’t installed. Using the system default until it’s back.',
-                  { voice: savedLabel }
+                  'components.settings.voice.readAloud.noVoice',
+                  'Orca found no on-device voice. Add one in your system settings to use Read aloud.'
                 )
-              : t(
-                  'components.settings.voice.readAloud.voiceDescription',
-                  'Uses your system’s voices. Follows the system default unless you pick one.'
-                )}
+              : voiceMissing
+                ? t(
+                    'components.settings.voice.readAloud.voiceMissing',
+                    '{{voice}} isn’t installed. Using the system default until it’s back.',
+                    { voice: savedLabel }
+                  )
+                : t(
+                    'components.settings.voice.readAloud.voiceDescription',
+                    'Uses your system’s voices. Follows the system default unless you pick one.'
+                  )}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -152,7 +158,13 @@ export function VoiceReadAloudSettings({
               ))}
             </SelectContent>
           </Select>
-          <Button variant="outline" size="sm" className="shrink-0" onClick={preview}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            disabled={noVoice && !previewing}
+            onClick={preview}
+          >
             {previewing ? <Square /> : <Volume2 />}
             {previewing
               ? t('components.settings.voice.readAloud.stopPreview', 'Stop')

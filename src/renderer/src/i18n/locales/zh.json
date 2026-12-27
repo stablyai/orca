@@ -25328,6 +25328,7 @@
           "voiceDescription": "使用系统语音。除非你选择其他语音，否则跟随系统默认。",
           "voiceMissing": "{{voice}} 未安装。在其恢复前使用系统默认语音。",
           "voiceUnavailable": "{{voice}}（不可用）",
+          "noVoice": "Orca 未找到设备端语音。请在系统设置中添加语音以使用朗读。",
           "systemDefault": "系统默认",
           "preview": "试听",
           "stopPreview": "停止",

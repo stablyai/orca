@@ -10,13 +10,12 @@ export function resolveAgentStatusLiveEntryStateHistory(
 ): {
   history: AgentStateHistoryEntry[]
   lastCompletedAssistantMessage: string | undefined
-  lastCompletedAssistantMessageIsToolOutput: boolean | undefined
+  lastCompletedAssistantMessageIsReply: boolean
   stateObservedAt: number | undefined
 } {
   let history: AgentStateHistoryEntry[] = existing?.stateHistory ?? []
   let lastCompletedAssistantMessage = existing?.lastCompletedAssistantMessage
-  let lastCompletedAssistantMessageIsToolOutput =
-    existing?.lastCompletedAssistantMessageIsToolOutput
+  let lastCompletedAssistantMessageIsReply = existing?.lastCompletedAssistantMessageIsReply === true
   const boundaryLandsOnRealDone =
     existing?.state === 'done' &&
     existing.sessionBoundary !== true &&
@@ -43,13 +42,13 @@ export function resolveAgentStatusLiveEntryStateHistory(
     }
     if (existing.state === 'done') {
       lastCompletedAssistantMessage = existing.lastAssistantMessage
-      lastCompletedAssistantMessageIsToolOutput = existing.lastAssistantMessageIsToolOutput
+      lastCompletedAssistantMessageIsReply = !existing.lastAssistantMessageIsToolOutput
     }
   }
   return {
     history,
     lastCompletedAssistantMessage,
-    lastCompletedAssistantMessageIsToolOutput,
+    lastCompletedAssistantMessageIsReply,
     stateObservedAt: switchesState ? updatedAt : existing?.stateObservedAt
   }
 }
