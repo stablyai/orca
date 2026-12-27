@@ -159,4 +159,19 @@ describe("a host's MCP server list", () => {
     })
     expect(botToolCredentialsReader(folder).oauth(oauthId)).toBeNull()
   })
+
+  it('normalizes versioned agent ids in agentsOff when toggling a server', async () => {
+    const folder = tempDir('mcp-host-list-')
+    const [added] = await addMcpServers(
+      [{ name: 'linear', url: 'https://mcp.linear.app/mcp', transport: 'http' }],
+      { nameGiven: true },
+      folder
+    )
+
+    const disabled = await setMcpServerAgentEnabled(added!.id, 'opencode2', false, folder)
+    expect(disabled.agentsOff).toEqual(['opencode'])
+
+    const reenabled = await setMcpServerAgentEnabled(added!.id, 'opencode2', true, folder)
+    expect(reenabled.agentsOff).toEqual([])
+  })
 })

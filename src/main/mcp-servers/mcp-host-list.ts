@@ -8,6 +8,7 @@ import {
   McpServerWorkspacesSchema,
   mcpAgentFilesFrom,
   mergeMcpServerWorkspaces,
+  normalizeMcpAgentId,
   type McpAgentFiles,
   type McpFileAgent,
   type McpServer,
@@ -279,15 +280,19 @@ export function setMcpServerAgentEnabled(
   enabled: boolean,
   folder = mcpHostListFolder()
 ): Promise<McpServer> {
+  const canonical = normalizeMcpAgentId(agent)
   return changeMcpServerExtras(
     id,
     (entry) => {
       const { agentsOff } = settingsOf(entry.extras)
-      if (agentsOff.includes(agent) !== enabled) {
+      const matches = (other: string): boolean => normalizeMcpAgentId(other) === canonical
+      const hasCanonical = agentsOff.includes(canonical)
+      const hasAlias = agentsOff.some((other) => other !== canonical && matches(other))
+      if (enabled ? !hasCanonical && !hasAlias : hasCanonical && !hasAlias) {
         return entry.extras
       }
-      const off = agentsOff.filter((other) => other !== agent)
-      return { ...entry.extras, agentsOff: enabled ? off : [...off, agent] }
+      const off = agentsOff.filter((other) => !matches(other))
+      return { ...entry.extras, agentsOff: enabled ? off : [...off, canonical] }
     },
     folder
   )
