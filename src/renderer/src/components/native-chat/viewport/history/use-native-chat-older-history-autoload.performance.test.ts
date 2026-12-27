@@ -11,12 +11,14 @@ import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
 import { resetStructuredAgentSessionReadOwnersForTests } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import type { AppState } from '@/store/types'
-import { useNativeChatHistoryJump } from '../navigation/use-native-chat-history-jump'
+import {
+  useNativeChatHistoryJump,
+  type NativeChatHistoryJumpTarget
+} from '../navigation/use-native-chat-history-jump'
 import { useNativeChatOlderHistoryAutoload } from './use-native-chat-older-history-autoload'
 
 type BeforeRead = { direction: 'before'; cursor: { sequence: number }; limit: number }
 type Deliver = (event: AgentSessionSubscribeEvent) => void
-type OnError = (error: Error) => void
 
 const host = vi.hoisted(() => ({ history: vi.fn(), subscribe: vi.fn() }))
 
@@ -113,35 +115,32 @@ async function keptChat(oldest: number, newest: number) {
   return { owner, leave }
 }
 
-function stream(): { deliver: Deliver; fail: OnError } {
-  const [, , deliver, fail] = host.subscribe.mock.lastCall!
-  return { deliver, fail }
+function stream(): { deliver: Deliver } {
+  const [, , deliver] = host.subscribe.mock.lastCall!
+  return { deliver }
 }
 
 function showTranscript(owner: ReturnType<typeof getStructuredAgentSessionReadOwner>) {
   const root = document.createElement('div')
   const sentinel = document.createElement('div')
   const work = { commits: 0 }
-  const view = renderHook(() => {
+  renderHook(() => {
     const snapshot = useSyncExternalStore(owner.subscribe, owner.getSnapshot)
-    const history = useNativeChatOlderHistoryAutoload({
+    const { sentinelRef } = useNativeChatOlderHistoryAutoload({
       scrollRef: { current: root },
       historyKey: `chat:${snapshot.olderHistoryGeneration}`,
       isVisible: true,
       hasMore: snapshot.state.hasOlder,
       awaitsCurrent: !snapshot.current,
-      catchUpFailed: snapshot.catchUpFailed,
       loadingEarlier: snapshot.loadingOlder,
       loadEarlier: owner.loadOlder
     })
-    const { sentinelRef } = history
     useEffect(() => sentinelRef(sentinel), [sentinelRef])
     useEffect(() => {
       work.commits++
     })
-    return history
   })
-  return { view, root, work }
+  return { root, work }
 }
 
 describe('older history on return to a chat', () => {
@@ -176,16 +175,20 @@ describe('older history on return to a chat', () => {
         shown.push(range)
       }
     })
-    host.history.mockImplementation(async (read: BeforeRead) => beforePage(read, 340))
+    // Slower than the one-second cap on holding catch-up frames, which would otherwise hide the order.
+    host.history.mockImplementation(async (read: BeforeRead) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      return beforePage(read, 340)
+    })
     showTranscript(owner)
     owner.activate(EFFECTS)
+    await settle(1500)
     answerLeftover(beforePage({ direction: 'before', cursor: { sequence: 261 }, limit: 200 }, 300))
-    // Past the one-second cap on holding catch-up frames.
-    await settle(5000)
+    await settle(3500)
     expect(shown).toEqual([[261, 300]])
 
     stream().deliver(missedRows(301, 340))
-    await settle(100)
+    await settle(1600)
     expect(shown.slice(0, 3)).toEqual([
       [261, 300],
       [261, 340],
@@ -193,54 +196,37 @@ describe('older history on return to a chat', () => {
     ])
   })
 
-  it('offers older rows by hand once catching up loses contact, and stops when current', async () => {
-    const { owner, leave } = await keptChat(261, 300)
-    leave()
-    const { view } = showTranscript(owner)
-    owner.activate(EFFECTS)
-    await settle(5000)
-    expect(view.result.current.isAutoLoadEnabled).toBe(true)
-
-    stream().fail(new Error('socket closed'))
-    await settle(0)
-    expect(view.result.current.isAutoLoadEnabled).toBe(false)
-    host.history.mockImplementation(async (read: BeforeRead) => beforePage(read, 300))
-    act(() => view.result.current.loadEarlierManually())
-    await settle(0)
-    expect(owner.getSnapshot().state.items[0]!.sequence).toBe(61)
-
-    await settle(1000)
-    stream().deliver(missedRows(301, 340))
-    await settle(0)
-    expect(view.result.current.isAutoLoadEnabled).toBe(true)
-  })
-
-  it('pages for a saved reading position only once current, and answers a page-free lookup at once', async () => {
-    const loadEarlier = vi.fn(async () => 'exhausted' as const)
-    const settled = vi.fn()
-    const { result, rerender } = renderHook(
-      ({ readCurrent }) =>
-        useNativeChatHistoryJump({
-          step: () => 'page',
-          sessionKey: 'chat',
-          readCurrent,
-          isVisible: true,
-          loadEarlier
-        }),
-      { initialProps: { readCurrent: false } }
-    )
-    act(() => result.current.start({ kind: 'item', id: 'row', budget: { pages: 0 } }, settled))
-    await settle(0)
-    expect(settled).toHaveBeenLastCalledWith('budget-exhausted')
-
-    act(() => result.current.start({ kind: 'item', id: 'row', budget: { pages: 3 } }, settled))
-    await settle(5000)
-    expect(loadEarlier).not.toHaveBeenCalled()
-    rerender({ readCurrent: true })
-    await settle(0)
-    expect(loadEarlier).toHaveBeenCalledTimes(1)
-    expect(settled).toHaveBeenLastCalledWith('missing')
-  })
+  it.each<NativeChatHistoryJumpTarget>([
+    { kind: 'item', id: 'row', budget: { pages: 3 } },
+    { kind: 'subagent', agentId: 'agent' }
+  ])(
+    'neither holds nor reads history for a returning $kind before it is current',
+    async (target) => {
+      const holdHistory = vi.fn()
+      const loadEarlier = vi.fn(async () => 'exhausted' as const)
+      const settled = vi.fn()
+      const { result, rerender } = renderHook(
+        ({ readCurrent }) =>
+          useNativeChatHistoryJump({
+            step: () => 'page',
+            sessionKey: 'chat',
+            readCurrent,
+            isVisible: true,
+            holdHistory,
+            loadEarlier
+          }),
+        { initialProps: { readCurrent: false } }
+      )
+      act(() => result.current.start(target, settled))
+      await settle(5000)
+      expect(holdHistory).not.toHaveBeenCalled()
+      expect(loadEarlier).not.toHaveBeenCalled()
+      rerender({ readCurrent: true })
+      await settle(0)
+      expect(loadEarlier).toHaveBeenCalledTimes(1)
+      expect(settled).toHaveBeenLastCalledWith('missing')
+    }
+  )
 
   it.each([300, 3_000, 30_000])(
     'sends no older read and adds no commit per scroll or publication while catching up over %i rows',

@@ -28,7 +28,6 @@ export function useNativeChatOlderHistoryAutoload({
   hasMore,
   autoLoad = true,
   awaitsCurrent = false,
-  catchUpFailed = false,
   onManualLoad,
   loadingEarlier,
   loadEarlier
@@ -42,8 +41,6 @@ export function useNativeChatOlderHistoryAutoload({
   autoLoad?: boolean
   /** The newest rows are still on their way; auto-load waits so older ones never draw first. */
   awaitsCurrent?: boolean
-  /** That wait has no known end, so the row offers manual loading until it does. */
-  catchUpFailed?: boolean
   onManualLoad?: () => void
   loadingEarlier: boolean
   /** Joins the page already in flight, if any. */
@@ -71,11 +68,7 @@ export function useNativeChatOlderHistoryAutoload({
 
   const canObserve = typeof IntersectionObserver !== 'undefined'
   const isFillStopped = !autoLoad && fillStoppedHistoryKey === historyKey
-  const isAutoLoadEnabled =
-    canObserve &&
-    manualHistoryKey !== historyKey &&
-    !isFillStopped &&
-    !(awaitsCurrent && catchUpFailed)
+  const isAutoLoadEnabled = canObserve && manualHistoryKey !== historyKey && !isFillStopped
   const shouldObserve =
     isAutoLoadEnabled && !awaitsCurrent && isVisible && hasMore && !loadingEarlier
 

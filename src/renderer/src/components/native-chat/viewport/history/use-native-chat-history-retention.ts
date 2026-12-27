@@ -86,14 +86,16 @@ export function useNativeChatHistoryRetention({
     },
     [retainHistory, trimHistory, protectSelection, deferTrim, sourceKey, transition]
   )
+  const browsing = history.sourceKey === sourceKey && history.mode === 'browsing'
   return {
     leaveEnd,
     resumeLive,
     returnToEnd,
-    reading: selecting || (history.sourceKey === sourceKey && history.mode === 'browsing'),
+    browsing,
+    reading: selecting || browsing,
     autoLoadHistory:
       history.sourceKey === sourceKey && history.mode !== 'initial'
-        ? history.mode === 'browsing'
+        ? browsing
         : initialHistoryAutoLoad
   }
 }

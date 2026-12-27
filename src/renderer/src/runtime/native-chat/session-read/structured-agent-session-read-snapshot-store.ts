@@ -75,18 +75,12 @@ export function createStructuredAgentSessionReadSnapshotStore({
         action.event.type !== 'end' &&
         !(action.event.type === 'batch' && action.event.hasNewer))
     if (state !== snapshot.state || current !== snapshot.current) {
-      setSnapshot({
-        ...snapshot,
-        state,
-        current,
-        catchUpFailed: snapshot.catchUpFailed && !current
-      })
+      setSnapshot({ ...snapshot, state, current })
     }
   }
-  const markStale = (contactLost: boolean): void => {
-    const catchUpFailed = contactLost && !snapshot.current
-    if (snapshot.current || catchUpFailed !== (snapshot.catchUpFailed ?? false)) {
-      setSnapshot({ ...snapshot, current: false, catchUpFailed })
+  const markStale = (): void => {
+    if (snapshot.current) {
+      setSnapshot({ ...snapshot, current: false })
     }
   }
   const setProviderSession = (providerSession: AgentProviderSessionMetadata | undefined): void => {

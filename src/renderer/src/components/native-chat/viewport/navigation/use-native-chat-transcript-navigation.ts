@@ -145,7 +145,6 @@ export function useNativeChatNavigation({
           return 'stop'
         }
         if (index < 0) {
-          holdHistory()
           return 'page'
         }
         issue({
@@ -173,13 +172,13 @@ export function useNativeChatNavigation({
         if (spawn !== undefined && journalItems?.length && journalItems[0]!.sequence <= spawn) {
           return 'stop'
         }
-        holdHistory()
       }
       return step === 'cleared' ? 'stop' : step
     },
     sessionKey: request.ownerKey,
     readCurrent: session.readCurrent,
     isVisible,
+    holdHistory,
     loadEarlier
   })
   const { start: startHistoryJump, abort: abortHistoryJump } = historyJump
