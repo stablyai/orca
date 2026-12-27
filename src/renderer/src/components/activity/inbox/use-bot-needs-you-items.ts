@@ -1,6 +1,8 @@
 // Activity inbox's per-bot Needs you items read: one shared read per bot between ActivityInbox and the rail's
 // mark pruner, calling `bots.items.owner.list` with `needsYouOnly: true` and `summary: true` so the host skips
 // non-needs-you open items, Closed pages, counts, item links, worker joins and `.git/HEAD` reads.
+import { useCallback, useSyncExternalStore } from 'react'
+import { useShallow } from '@/store/shallow'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type {
@@ -14,6 +16,7 @@ import { botItemsNoticeParts } from '../../../../../shared/bots/items/bot-items-
 import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
 import {
   createBotHostRead,
+  watchBotHostRead,
   useBotHostRead,
   type BotHostRead,
   type BotHostReadState
@@ -143,4 +146,35 @@ export function readBotChatItems(bot: BotRef, chatId: string): Promise<BotNeedsY
     chatId,
     summary: true
   })
+}
+
+/** Shared with Activity, one list per owner even when a transcript includes several bots. */
+export function useBotNeedsYouLists(
+  bots: readonly BotRef[]
+): readonly (BotNeedsYouItemsRead | null)[] {
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      const stops = bots.map((bot) => {
+        const close = needsYouItemsRead.subscribe(bot, notify)
+        const unwatch = watchBotHostRead(needsYouItemsRead, bot)
+        const key = botRefKey(bot)
+        if (!needsYouItemsRead.landed(key) && !needsYouItemsRead.reading(key)) {
+          needsYouItemsRead.request(bot)
+        }
+        return () => {
+          unwatch()
+          close()
+        }
+      })
+      return () => stops.forEach((stop) => stop())
+    },
+    [bots]
+  )
+  const snapshot = useShallow((owners: readonly BotRef[]) =>
+    owners.map((bot) => {
+      const key = botRefKey(bot)
+      return needsYouItemsRead.landed(key) ? needsYouItemsRead.snapshot(key) : null
+    })
+  )
+  return useSyncExternalStore(subscribe, () => snapshot(bots))
 }

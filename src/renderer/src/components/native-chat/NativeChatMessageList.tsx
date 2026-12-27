@@ -362,6 +362,8 @@ export function NativeChatMessageList({
                   slots={slots}
                   range={transcriptWindow.visibleRange}
                   scrollRef={scrollRef}
+                  olderUnloaded={showOlderHistory}
+                  newerUnloaded={session.returnToLive !== undefined}
                   onJump={navigation.selectRailItem}
                 />
               )

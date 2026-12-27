@@ -25609,8 +25609,8 @@
       "needsYou": {
         "tag": "Needs you",
         "answered": "Answered",
-        "goToAbove": "Go to the question above",
-        "goToBelow": "Go to the question below"
+        "waiting_one": "{{count}} needs you",
+        "waiting_other": "{{count}} need you"
       },
       "botFold": {
         "count": "{{count}} updates",

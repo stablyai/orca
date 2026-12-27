@@ -9,6 +9,8 @@ export type NativeChatRailJump = {
   messageId: string
   requestId: number
   offset?: number
+  /** Lands on this one of the message's Needs you rows. */
+  askIndex?: number
   highlight?: true
   signal: AbortSignal
 }
@@ -16,8 +18,18 @@ export type NativeChatRailJump = {
 const MAX_LANDING_FRAMES = 12
 const FOLDED_RAIL_TOP_CLEARANCE_PX = 4
 
+function askRow(row: HTMLElement, askIndex: number | undefined): HTMLElement | undefined {
+  return askIndex === undefined
+    ? undefined
+    : row.querySelectorAll<HTMLElement>('[data-bot-needs-you]')[askIndex]
+}
+
 // Releasing the virtualizer pin can remount a distant row before the first paint.
-function highlightRailMessage(root: HTMLElement, selector: string): () => void {
+function highlightRailMessage(
+  root: HTMLElement,
+  selector: string,
+  askIndex: number | undefined
+): () => void {
   let animation: Animation | undefined
   let remaining = MAX_LANDING_FRAMES
   let frame = requestAnimationFrame(paint)
@@ -31,6 +43,7 @@ function highlightRailMessage(root: HTMLElement, selector: string): () => void {
     }
     // An ask's slot is shortened by its row gaps, so its ring goes around the rows themselves.
     const target =
+      askRow(row, askIndex) ??
       row.querySelector<HTMLElement>('[data-native-chat-user-bubble]') ??
       row.querySelector('[data-bot-needs-you]')?.parentElement ??
       row
@@ -176,14 +189,22 @@ export function useNativeChatRailJumpLanding({
         cancelHighlight.current?.()
         cancelHighlight.current = highlightRailMessage(
           root,
-          memberSelector ?? `[data-native-chat-message-id="${CSS.escape(railJump.messageId)}"]`
+          memberSelector ?? `[data-native-chat-message-id="${CSS.escape(railJump.messageId)}"]`,
+          railJump.askIndex
         )
       }
       complete(railJump, target !== null)
     }
     let cancelFoldLanding: (() => void) | undefined
-    const align = (target: HTMLElement): void =>
-      alignRow(target, memberId ? -FOLDED_RAIL_TOP_CLEARANCE_PX : railJump.offset)
+    const align = (target: HTMLElement): void => {
+      const ask = askRow(target, railJump.askIndex)
+      // From the slot's own top, so the virtualizer still corrects the landing by index.
+      const askOffset =
+        ask && railJump.askIndex
+          ? ask.getBoundingClientRect().top - target.getBoundingClientRect().top
+          : railJump.offset
+      alignRow(target, memberId ? -FOLDED_RAIL_TOP_CLEARANCE_PX : askOffset)
+    }
     const land = (): boolean => {
       const target = targetOf()
       if (!target) {
