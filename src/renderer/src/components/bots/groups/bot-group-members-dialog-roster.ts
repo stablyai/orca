@@ -126,11 +126,24 @@ export function remoteRoster(
   })
 }
 
+// The most bots `bots.groups.create` takes (`botIds` in `BotGroupCreate`).
+const FOLDER_DRAFT_MAX_BOTS = 32
+
 /**
  * Resolves a sidebar folder's saved entry keys into an initial new-group roster using the same
- * host-compatibility rules as `BotGroupMembersDialog`.
+ * host-compatibility rules as `BotGroupMembersDialog`. The roster keeps the first bots in folder
+ * order up to what `bots.groups.create` accepts, so Create works on a prefilled draft.
  */
 export function folderGroupDraftRoster(
+  folderKeys: readonly string[],
+  availableBots: readonly Bot[],
+  canMix: boolean
+): { botCount: number; eligibleKeys: string[] } {
+  const draft = uncappedFolderGroupDraftRoster(folderKeys, availableBots, canMix)
+  return { ...draft, eligibleKeys: draft.eligibleKeys.slice(0, FOLDER_DRAFT_MAX_BOTS) }
+}
+
+function uncappedFolderGroupDraftRoster(
   folderKeys: readonly string[],
   availableBots: readonly Bot[],
   canMix: boolean

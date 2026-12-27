@@ -230,4 +230,29 @@ describe('folder group draft roster', () => {
       )
     ).toEqual({ botCount: 4, eligibleKeys: [botRefKey(wslA), botRefKey(wslB)] })
   })
+
+  it('keeps a folder draft within the bots a group can be created with', () => {
+    const local = Array.from({ length: 40 }, (_, index) =>
+      bot(LOCAL_EXECUTION_HOST_ID, `local-${index}`)
+    )
+    const localDraft = folderGroupDraftRoster(local.map(botSidebarEntryKey), local, true)
+    expect(localDraft.botCount).toBe(40)
+    expect(localDraft.eligibleKeys).toEqual(local.slice(0, 32).map(botRefKey))
+
+    const pairedHost = toRuntimeExecutionHostId('paired-env')
+    const paired = Array.from({ length: 40 }, (_, index) => bot(pairedHost, `paired-${index}`))
+    expect(
+      folderGroupDraftRoster(paired.map(botSidebarEntryKey), paired, true).eligibleKeys
+    ).toEqual(paired.slice(0, 32).map(botRefKey))
+
+    const mixed = [paired[0], local[0], ...paired.slice(1, 35)]
+    const mixedDraft = folderGroupDraftRoster(
+      mixed.map(botSidebarEntryKey),
+      [...local, ...paired],
+      true
+    )
+    expect(mixedDraft.eligibleKeys).toEqual(
+      [paired[0], local[0], ...paired.slice(1, 31)].map(botRefKey)
+    )
+  })
 })
