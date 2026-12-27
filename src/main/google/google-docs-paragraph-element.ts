@@ -72,6 +72,9 @@ const styledElement = (part: ParagraphElement) =>
 export function joinMarkingStruck(parts: readonly ParagraphElement[], shown: string[]): string {
   const stretches: { struck: boolean; text: string }[] = []
   for (const [index, part] of parts.entries()) {
+    if (!shown[index]) {
+      continue
+    }
     const struck = styledElement(part)?.textStyle?.strikethrough === true
     const last = stretches.at(-1)
     if (last?.struck === struck) {
