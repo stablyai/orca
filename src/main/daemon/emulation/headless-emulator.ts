@@ -62,7 +62,18 @@ export type HeadlessEmulatorWriteOptions = {
   preScannedOscTitle?: { title: string | null; cleanTail: boolean }
 }
 
-type TerminalWithSynchronousWrite = Terminal & { _core?: { writeSync?: (data: string) => void } }
+type TerminalWithSynchronousWrite = Terminal & {
+  _core?: {
+    writeSync?: (data: string) => void
+    setWriteErrorReporter?: (
+      report: (error: unknown, kind: 'discard' | 'notification') => void
+    ) => void
+  }
+}
+
+function writeCore(terminal: TerminalWithSynchronousWrite): TerminalWithSynchronousWrite['_core'] {
+  return terminal._core
+}
 
 export class HeadlessEmulator {
   protected terminal: Terminal
@@ -73,6 +84,7 @@ export class HeadlessEmulator {
   private restoredOscLinks: TerminalOscLinkRange[] = []
   private disposed = false
   private pendingAsyncWrites = 0
+  private writeGapGeneration = 0
   private onQueryReply: ((reply: string) => void) | null
   private conptyDa1OverrideInstalled = false
   private viewAttributeResponder: TerminalViewAttributeResponder | null = null
@@ -101,6 +113,14 @@ export class HeadlessEmulator {
       windowsPty: opts.windowsPty ?? {}
     })
 
+    // A notification after a complete parse must not skip the rest of this PTY frame.
+    writeCore(this.terminal)?.setWriteErrorReporter?.((error, kind) => {
+      if (kind === 'discard') {
+        this.recordDiscard()
+      } else {
+        console.warn('[HeadlessEmulator] post-parse notification failed', error)
+      }
+    })
     installParserHooks(this.terminal)
 
     // Match renderer cell widths to prevent shifted snapshot rows.
@@ -188,10 +208,19 @@ export class HeadlessEmulator {
   }
 
   writeFireAndForget(data: string): void {
-    if (!this.disposed && !this.tryWriteSync(data)) {
-      void this.write(data).catch((error: unknown) => {
-        console.warn('[HeadlessEmulator] asynchronous write failed', error)
-      })
+    const generation = this.writeGapGeneration
+    try {
+      if (!this.disposed && !this.tryWriteSync(data)) {
+        void this.write(data).catch((error: unknown) => {
+          console.warn('[HeadlessEmulator] asynchronous write failed', error)
+        })
+      }
+    } catch (error) {
+      // Attached clients still need the raw bytes even if the mirror discarded this write.
+      if (this.writeGapGeneration === generation) {
+        throw error
+      }
+      console.warn('[HeadlessEmulator] synchronous write failed', error)
     }
   }
 
@@ -223,8 +252,8 @@ export class HeadlessEmulator {
         resolve()
       }
       parsed.onWriteFailure = (error: unknown) => {
+        this.recordDiscard()
         release()
-        this.partialEscapeTail = ''
         reject(error)
       }
       try {
@@ -240,6 +269,7 @@ export class HeadlessEmulator {
         this.terminal.write(data, parsed)
       } catch (error) {
         if (!settled) {
+          this.writeGapGeneration += 1
           release()
         }
         reject(error)
@@ -247,9 +277,20 @@ export class HeadlessEmulator {
     })
   }
 
+  // Later writes can advance the stream sequence, but only a new model can repair missing output.
+  get hasWriteGap(): boolean {
+    return this.writeGapGeneration !== 0
+  }
+
+  private recordDiscard(): void {
+    this.writeGapGeneration += 1
+    this.partialEscapeTail = ''
+  }
+
   get canSuspendSynchronously(): boolean {
     // Defer if partialEscapeTail is non-empty (even when xterm returned to ground state on a malformed sequence).
     return (
+      !this.hasWriteGap &&
       this.partialEscapeTail.length === 0 &&
       canSuspendHeadlessTerminal(this.terminal, this.disposed, this.pendingAsyncWrites)
     )
@@ -261,7 +302,7 @@ export class HeadlessEmulator {
   }
 
   private tryWriteSync(data: string, opts?: HeadlessEmulatorWriteOptions): boolean {
-    const core = (this.terminal as TerminalWithSynchronousWrite)._core
+    const core = writeCore(this.terminal)
     if (typeof core?.writeSync !== 'function') {
       return false
     }
@@ -328,7 +369,7 @@ export class HeadlessEmulator {
   }
 
   isCursorOnEmptyPromptLine(): boolean {
-    return emulatorRows.isHeadlessCursorOnEmptyPromptLine(this.terminal)
+    return !this.hasWriteGap && emulatorRows.isHeadlessCursorOnEmptyPromptLine(this.terminal)
   }
 
   getVisibleLines(): string[] {

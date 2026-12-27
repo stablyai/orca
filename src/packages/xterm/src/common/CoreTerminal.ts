@@ -159,6 +159,10 @@ export abstract class CoreTerminal extends Disposable implements ICoreTerminal {
     this._register(EventUtils.forward(this._writeBuffer.onWriteParsed, this._onWriteParsed));
   }
 
+  public setWriteErrorReporter(report: (error: unknown, kind: 'discard' | 'notification') => void): void {
+    this._writeBuffer.reportWriteError = report;
+  }
+
   public write(data: string | Uint8Array, callback?: () => void): void {
     this._writeBuffer.write(data, callback);
   }

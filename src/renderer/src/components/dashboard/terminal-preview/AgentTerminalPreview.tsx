@@ -211,9 +211,16 @@ export function AgentTerminalPreview({
 
     const replayConnection = (
       connection: Awaited<ReturnType<typeof previewApi.connect>>,
-      replaceExisting: boolean
+      replaceExisting: boolean,
+      onDiscard: () => void
     ): void => {
       const snap = connection.snapshot!
+      const parsed = (discarded?: true): void => {
+        if (discarded) {
+          onDiscard()
+        }
+      }
+      parsed.onWriteFailure = onDiscard
       if (!terminal) {
         standalone = openStandaloneTerminal({
           container,
@@ -242,6 +249,7 @@ export function AgentTerminalPreview({
           requestClose: () => onRequestCloseRef.current?.()
         })
         if (!standalone) {
+          onDiscard()
           return
         }
         terminal = standalone.terminal
@@ -256,14 +264,14 @@ export function AgentTerminalPreview({
         linkInteraction?.dispose()
         linkInteraction = null
         // Cancel open strings before RIS. Snapshots only encode hidden cursors.
-        terminal.write(`${ABORT_TRUNCATED_CONTROL_STRING}\x1bc\x1b[?25h`)
+        terminal.write(`${ABORT_TRUNCATED_CONTROL_STRING}\x1bc\x1b[?25h`, parsed)
         installLinks()
       }
       replayPreviewConnectionSnapshot({
         snapshot: snap,
         replay: connection.replay,
         kittyKeyboardModes,
-        write: (chunk, live) => writeReplayed(chunk, undefined, live)
+        write: (chunk, live) => writeReplayed(chunk, parsed, live)
       })
       boxFit.schedule()
       gridClaim.schedule()

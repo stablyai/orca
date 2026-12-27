@@ -233,7 +233,7 @@ export class SessionEmulatorSlot {
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return emulator.getSnapshot(opts)
+    return emulator.hasWriteGap ? null : emulator.getSnapshot(opts)
   }
 
   getVisibleProjection(): BaseVisibleProjectionSnapshot | null {
@@ -249,7 +249,7 @@ export class SessionEmulatorSlot {
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return projectResidentVisibleProjection(emulator)
+    return emulator.hasWriteGap ? null : projectResidentVisibleProjection(emulator)
   }
 
   markDisposed(): void {

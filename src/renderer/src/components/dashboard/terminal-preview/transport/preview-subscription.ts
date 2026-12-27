@@ -11,7 +11,7 @@ export function subscribeToPreview(
   api: typeof window.api.terminalPreview,
   ptyId: string,
   view: {
-    replay(connection: TerminalPreviewConnectResult, replace: boolean): void
+    replay(connection: TerminalPreviewConnectResult, replace: boolean, onDiscard: () => void): void
     write(data: string, done: (discarded?: true) => void, live?: boolean): void
     resetGrid(): void
     unavailable(): void
@@ -68,15 +68,30 @@ export function subscribeToPreview(
       return
     }
     refreshing = false
+    // A broken replacement cannot be repaired by more incremental output.
+    function unavailable(): void {
+      if (!disposed && source === delivery) {
+        dispose()
+        view.unavailable()
+      }
+    }
     if (!connection?.snapshot) {
-      dispose()
-      view.unavailable()
+      unavailable()
       return
     }
     if (!connection.resyncRequired) {
       cancelRetry()
     }
-    view.replay(connection, initialized)
+    try {
+      view.replay(connection, initialized, unavailable)
+    } catch (error) {
+      unavailable()
+      reportError(error)
+      return
+    }
+    if (disposed || source !== delivery) {
+      return
+    }
     initialized = true
     for (const payload of pending.splice(0)) {
       writeLive(payload)

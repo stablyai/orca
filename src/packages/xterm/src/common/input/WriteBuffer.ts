@@ -80,6 +80,7 @@ type WriteCallback = (() => void) & { onWriteFailure?: (error: unknown) => void 
 export class WriteBuffer extends Disposable {
   private _writeBuffer: (string | Uint8Array)[] = [];
   private _callbacks: (WriteCallback | undefined)[] = [];
+  public reportWriteError?: (error: unknown, kind: 'discard' | 'notification') => void;
   private _pendingData = 0;
   private _bufferOffset = 0;
   private _blockSyncDrain = false;
@@ -183,8 +184,16 @@ export class WriteBuffer extends Disposable {
           if (notification) {
             this._blockSyncDrain = sync;
             callback?.();
+            if (this.reportWriteError) {
+              this.reportWriteError(notification.error, 'notification');
+              return true;
+            }
           } else {
-            callback?.onWriteFailure?.(error);
+            try {
+              this.reportWriteError?.(error, 'discard');
+            } finally {
+              callback?.onWriteFailure?.(error);
+            }
           }
         } catch {
           // The original failure takes precedence over cleanup.
