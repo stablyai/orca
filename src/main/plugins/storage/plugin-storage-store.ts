@@ -58,7 +58,8 @@ export class PluginKvStore {
   }
 
   get(key: string): PluginJsonValue | undefined {
-    return this.read()?.[key]
+    const data = this.read()
+    return data && Object.hasOwn(data, key) ? data[key] : undefined
   }
 
   getAll(): Record<string, PluginJsonValue> {
