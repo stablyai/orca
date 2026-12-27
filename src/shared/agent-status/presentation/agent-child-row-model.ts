@@ -136,7 +136,7 @@ function roleDetail(source: AgentChildRowDetailSource): AgentChildRowDetail | nu
 }
 
 function messageOrRole(source: AgentChildRowDetailSource): AgentChildRowDetail | null {
-  const text = agentShownMessage(source.lastMessage)
+  const text = agentShownMessage(source.lastMessage).trim()
   return text ? { kind: 'message', text } : roleDetail(source)
 }
 

@@ -173,7 +173,7 @@ function unwrapOrchestrationAssistantPreview(text: string): string {
 }
 
 function usefulAssistantReply(text: string, entry: Pick<AgentStatusEntry, 'prompt'>): string {
-  const trimmed = agentShownMessage(text)
+  const trimmed = agentShownMessage(text).trim()
   if (!trimmed || isMislabeledUserPrompt(trimmed, entry)) {
     return ''
   }

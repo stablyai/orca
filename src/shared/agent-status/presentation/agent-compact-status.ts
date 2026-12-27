@@ -56,5 +56,5 @@ export function compactAgentStatusLine(args: {
   if (presentation.message) {
     return presentation.message
   }
-  return (args.lastAssistantMessage ?? agentShownMessage(entry.lastAssistantMessage)) || null
+  return (args.lastAssistantMessage ?? agentShownMessage(entry.lastAssistantMessage).trim()) || null
 }

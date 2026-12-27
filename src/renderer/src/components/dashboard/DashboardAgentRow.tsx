@@ -195,7 +195,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   // Why: a child row's message line is the model's, so a child that ended without an outcome says so.
   const lastAssistantMessage = agent.childRow
     ? agentChildRowMessageLine(agent.childRow, t)
-    : agentShownMessage(agent.entry.lastAssistantMessage)
+    : agentShownMessage(agent.entry.lastAssistantMessage).trim()
   const isInterrupted = agentVerdictDisplayMark(agent.entry) === 'interrupted'
   const lineage = agent.lineage
   const isLineageChild = lineage?.depth === 1
