@@ -12,7 +12,10 @@ describe('loopback addresses', () => {
       '::ffff:127.0.0.1',
       'localhost',
       'LOCALHOST',
-      'app.localhost'
+      'app.localhost',
+      'localhost.',
+      'app.localhost.',
+      '127.0.0.1.'
     ]) {
       expect(isLoopbackAddress(address)).toBe(true)
     }
@@ -37,6 +40,8 @@ describe('loopback addresses', () => {
     expect(isLoopbackEndpoint('ws://127.0.0.1:6800')).toBe(true)
     expect(isLoopbackEndpoint('ws://[::ffff:127.0.0.1]:6768')).toBe(true)
     expect(isLoopbackEndpoint('ws://[::1]:6768')).toBe(true)
+    expect(isLoopbackEndpoint('ws://localhost.:6800')).toBe(true)
+    expect(isLoopbackEndpoint('ws://app.localhost.:3000')).toBe(true)
     expect(isLoopbackEndpoint('ws://192.168.1.5:6768')).toBe(false)
     expect(isLoopbackEndpoint('not a url')).toBe(false)
   })
