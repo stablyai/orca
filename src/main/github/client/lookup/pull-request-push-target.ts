@@ -14,6 +14,7 @@ import { getGitHubApiRepositoryForRemote } from '../../repositories/github-api-r
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+import { remoteUrlUsesSshTransport } from '../../repositories/github-remote-identity-parsing'
 import { isNotFoundGhError } from './../gh-error-predicates'
 import {
   exactRepositoryCandidates,
@@ -28,7 +29,7 @@ export function pickPushRemoteUrl(args: {
   // Enterprise SSH-over-443 hosts can use ssh.<enterprise-host>, not just ssh.github.com.
   if (
     originUrl &&
-    (/^(?:git@|(?:git\+)?ssh:)/.test(originUrl) || /:\/\/(?:[^@/]+@)?ssh\./.test(originUrl))
+    (remoteUrlUsesSshTransport(originUrl) || /:\/\/(?:[^@/]+@)?ssh\./i.test(originUrl))
   ) {
     return sshUrl
   }
