@@ -100,9 +100,9 @@ export async function autoUpdateManagedOrcadEnvironment(
       (plan.action === 'update' ? record.active !== null : plan.reason === 'rolled-back')
     ) {
       const held = await readOrcadHeldBuild(slot, candidateVersion)
-      // A stopped host has nothing else to serve, so it still tries after failed starts.
+      // Nothing else serves a stopped host, so failed starts get one more try per launch: status probes repeat this check.
       if (record.active === null) {
-        markedByFailedStarts = held?.held === 'start-failed'
+        markedByFailedStarts = !planInput.failedBefore && held?.held === 'start-failed'
         plan = planManagedOrcadAutoUpdate({ ...planInput, markedByFailedStarts })
       } else if (held) {
         return held.held === 'start-failed'
