@@ -27,11 +27,11 @@ function setupCoordinator() {
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: coordinator.orcaSessionId
   })
-  let running = true
+  let turn: boolean | 'awaits-person' = true
   const { reconciler, stop } = startRestingQuestionReconciler(
     db,
     async (taker) => workerAskNotices(runtime, taker),
-    { chatRunning: async () => running }
+    { chatRunning: async () => turn }
   )
   onTestFinished(() => {
     stop()
@@ -48,20 +48,20 @@ function setupCoordinator() {
       chat
     )
   async function take(id: string) {
-    running = true
+    turn = true
     db.inbox.markAsRead([id], { kind: 'session', sessionId: DOCS_CHAT })
     await Promise.resolve()
     await reconciler.settled()
   }
-  async function endTurn() {
-    running = false
+  async function endTurn(awaitsPerson = false) {
+    turn = awaitsPerson && 'awaits-person'
     reconciler.chatObserved(DOCS_CHAT, false)
     await reconciler.settled()
   }
   return { db, runtime, run, harness, reconciler, send, take, endTurn, reply }
 }
 
-type Hold = 'threaded' | 'unthreaded' | 'question' | 'none'
+type Hold = 'threaded' | 'unthreaded' | 'question' | 'prompt' | 'none'
 
 function setup() {
   const { db, runtime, run, harness, reconciler, send, take, endTurn, reply } = setupCoordinator()
@@ -76,11 +76,11 @@ function setup() {
     )
     const id = db.runDeliveries.getUnreadRunMailbox(run.id)[0]!.id
     await take(id)
-    if (hold !== 'none') {
+    if (hold !== 'none' && hold !== 'prompt') {
       const type = hold === 'question' ? 'question' : 'handoff'
       await send(dispatch.id, type, hold === 'unthreaded' ? undefined : id)
     }
-    await endTurn()
+    await endTurn(hold === 'prompt')
     return { id, answer }
   }
   const workerReply = (id: string) =>
@@ -123,7 +123,7 @@ it('releases a held wait when the coordinator is retired', async () => {
 
 const NEXT_CHAT = caller(RANGER_CHAT).orcaSessionId
 
-it.each([
+const REBINDS: [string, (db: OrchestrationDb, runId: string) => void][] = [
   [
     'handed over to another chat',
     (db: OrchestrationDb) =>
@@ -139,15 +139,22 @@ it.each([
         coordinatorOrcaSessionId: NEXT_CHAT
       })
   ]
-])('releases a held wait when its Run is %s', async (_, rebind) => {
-  const { db, run, reconciler, ask } = setup()
-  const held = await ask('threaded')
-  expect(db.questions.getQuestion(held.id)?.told).toBeNull()
-  rebind(db, run.id)
-  await Promise.resolve()
-  await reconciler.settled()
-  await expect(held.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
-})
+]
+
+const HOLDS: Hold[] = ['threaded', 'prompt']
+
+it.each(HOLDS.flatMap((hold) => REBINDS.map(([how, rebind]) => ({ hold, how, rebind }))))(
+  'releases a $hold hold when its Run is $how',
+  async ({ hold, rebind }) => {
+    const { db, run, reconciler, ask } = setup()
+    const held = await ask(hold)
+    expect(db.questions.getQuestion(held.id)?.told).toBeNull()
+    rebind(db, run.id)
+    await Promise.resolve()
+    await reconciler.settled()
+    await expect(held.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
+  }
+)
 
 it("rests a worker on its ask through its coordinator's hold, until other mail reaches it", async () => {
   const { db, ask, send, dispatch } = setup()
@@ -220,49 +227,63 @@ it("rests a paired worker on its ask through its coordinator's hold, but not Orc
 })
 
 it.each([
-  ['took it before the prompt', false],
-  ['took it during the prompt', true]
-])('holds an ask while its terminal coordinator asks a person, having %s', async (_, prompted) => {
-  const harness = createOrchestrationRpcHarness()
-  const { db, runtime, activeRunId: runId = '' } = harness.setup()
-  const working = {
-    ptyId: 'pty_coord',
-    paneKeys: [harness.coordinatorPaneKey],
-    asking: false,
-    awaitsPerson: false,
-    takesInput: true,
-    working: true
+  { prompted: false, end: 'exits' },
+  { prompted: true, end: 'exits' },
+  { prompted: true, end: 'loses its Run' }
+])(
+  'holds an ask while its terminal coordinator asks a person (prompt first: $prompted), until it $end',
+  async ({ prompted, end }) => {
+    const harness = createOrchestrationRpcHarness()
+    const { db, runtime, activeRunId: runId = '' } = harness.setup()
+    const working = {
+      ptyId: 'pty_coord',
+      paneKeys: [harness.coordinatorPaneKey],
+      asking: false,
+      awaitsPerson: false,
+      takesInput: true,
+      working: true
+    }
+    const prompt = { ...working, awaitsPerson: true, takesInput: false, working: false }
+    let terminal: ReturnType<QuestionPartyReads['terminal']> = prompted ? prompt : working
+    const { reconciler, stop } = startRestingQuestionReconciler(
+      db,
+      async (taker) => workerAskNotices(runtime, taker),
+      { terminal: () => terminal }
+    )
+    onTestFinished(() => {
+      stop()
+      harness.cleanup()
+    })
+    const task = db.tasks.createTask({ spec: 'Ship', runId })
+    const { message } = db.questions.createQuestion({
+      runId,
+      dispatchId: createRootDispatch(db, task.id, 'term_worker').id,
+      askerHandle: 'term_worker',
+      question: 'Ship?'
+    })
+    db.inbox.markAsRead([message.id], { kind: 'terminal', handle: 'term_coord' })
+    await Promise.resolve()
+    await reconciler.settled()
+
+    terminal = prompt
+    reconciler.terminalChanged('terminal:term_coord', false)
+    await reconciler.settled()
+    expect(db.questions.getQuestion(message.id)?.told).toBeNull()
+
+    if (end === 'exits') {
+      // Its exit names only the pty: the handle no longer resolves.
+      terminal = null
+      reconciler.ptyChanged('pty_coord')
+    } else {
+      db.runBindings.bindRun({
+        runId,
+        coordinatorHandle: null,
+        coordinatorPaneKey: null,
+        coordinatorOrcaSessionId: NEXT_CHAT
+      })
+      await Promise.resolve()
+    }
+    await reconciler.settled()
+    expect(db.questions.getQuestion(message.id)?.told).toBe('unanswered')
   }
-  const prompt = { ...working, awaitsPerson: true, takesInput: false, working: false }
-  let terminal: ReturnType<QuestionPartyReads['terminal']> = prompted ? prompt : working
-  const { reconciler, stop } = startRestingQuestionReconciler(
-    db,
-    async (taker) => workerAskNotices(runtime, taker),
-    { terminal: () => terminal }
-  )
-  onTestFinished(() => {
-    stop()
-    harness.cleanup()
-  })
-  const task = db.tasks.createTask({ spec: 'Ship', runId })
-  const { message } = db.questions.createQuestion({
-    runId,
-    dispatchId: createRootDispatch(db, task.id, 'term_worker').id,
-    askerHandle: 'term_worker',
-    question: 'Ship?'
-  })
-  db.inbox.markAsRead([message.id], { kind: 'terminal', handle: 'term_coord' })
-  await Promise.resolve()
-  await reconciler.settled()
-
-  terminal = prompt
-  reconciler.terminalChanged('terminal:term_coord', false)
-  await reconciler.settled()
-  expect(db.questions.getQuestion(message.id)?.told).toBeNull()
-
-  // Its exit names only the pty: the handle no longer resolves.
-  terminal = null
-  reconciler.ptyChanged('pty_coord')
-  await reconciler.settled()
-  expect(db.questions.getQuestion(message.id)?.told).toBe('unanswered')
-})
+)
