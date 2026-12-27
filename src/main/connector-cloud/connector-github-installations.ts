@@ -3,11 +3,8 @@ import {
   BOT_GITHUB_OFF,
   gitHubOn,
   type ConnectorGitHubState
-} from '../../shared/connector-bot-github-contract'
-import {
-  BOT_SLACK_DESKTOP_ERRORS,
-  type BotSlackResult
-} from '../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-github-contract'
+import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector-bot-slack-contract'
 
 // New installs and unlinks reach the hello within this, or at once when a GitHub surface reads the state.
 const STALE_MS = 10 * 60_000

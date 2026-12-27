@@ -1,26 +1,26 @@
 // Apply a WindowViewRecord onto an already-loaded SavedPartition read without whole-partition reload/resave.
 
-import { structuralValuesEqual } from '../../shared/collections/structural-value-equality'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import {
   presentViewRecordMaps,
   type WindowViewRecord
-} from '../../shared/workspace-layout/persistence/window-view-record'
-import type { DesktopLayoutView } from '../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { LoadedWorkspaceLayoutRead } from '../../shared/workspace-layout/persistence/workspace-layout-load-types'
+} from '#shared/workspace-layout/persistence/window-view-record'
+import type { DesktopLayoutView } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import {
   wasFoldedRowAdopted,
   type TouchedSessionRecords
-} from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
-import { saveWorkspaceFieldsForViewRecord } from '../../shared/workspace-layout/persistence/workspace-layout-save-view-fields'
-import { setSafeProp } from '../../shared/workspace-layout/persistence/stored-record-fields'
+} from '#shared/workspace-layout/persistence/workspace-layout-record-patch'
+import { saveWorkspaceFieldsForViewRecord } from '#shared/workspace-layout/persistence/workspace-layout-save-view-fields'
+import { setSafeProp } from '#shared/workspace-layout/persistence/stored-record-fields'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../shared/workspace-session/workspace-session-state-types'
-import { isLayoutSessionField } from '../../shared/workspace-layout/persistence/workspace-layout-beside'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { isLayoutSessionField } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import { patchSlicedSession } from './terminal-topology/pane-admission/pane-admission-change'
 import type { PartitionLoad } from '../runtime/terminal/surface/workspace-layout-partition-reload'
-import { MAX_SLICED_WORKSPACES } from '../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { MAX_SLICED_WORKSPACES } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import {
   applyTerminalTabViewMaps,
   collectAffectedWorkspaces,

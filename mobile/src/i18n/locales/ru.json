@@ -93,7 +93,8 @@
       "showDetails": "Показать подробности",
       "loading": "Загрузка сессий агентов…",
       "showAllAgents": "Показать всех агентов",
-      "needsNewerOrca": "Для истории агентов нужна более новая версия."
+      "needsNewerOrca": "Для истории агентов нужна более новая версия.",
+      "showAllSessions": "Показать все типы сессий"
     },
     "resumeTarget": {
       "differentHost": "Эта сессия принадлежит другому серверу. Откройте рабочее пространство на том же сервере, чтобы продолжить её.",
@@ -110,7 +111,9 @@
       "messages_other": "{{count}} сообщения",
       "resumeSession": "Продолжить сессию агента",
       "continueInCli": "Продолжить в CLI",
-      "thisWorkspace": "Это рабочее пространство"
+      "thisWorkspace": "Это рабочее пространство",
+      "orcaWorker": "Исполнитель Orca",
+      "subagent": "Дочерний агент"
     },
     "useAgentHistoryState": {
       "hostUnreachable": "Не удалось связаться с сервером",
@@ -149,7 +152,11 @@
       "reset": "Сбросить",
       "done": "Готово",
       "sortBy": "Сортировать по",
-      "scope": "Источник сессий"
+      "scope": "Источник сессий",
+      "sessionType": "Тип сессии",
+      "allSessions": "Все сессии",
+      "mainSessions": "Только основные сессии",
+      "subagents": "Только дочерние агенты"
     },
     "actions": {
       "resume": "Продолжить"
@@ -652,7 +659,7 @@
       "compactionTokensAfter": "сейчас {{after}} токенов",
       "idleCompaction": "Контекст сжат в простое",
       "automaticSwitchMoved": "Переключено на {{account}}",
-      "automaticSwitchOnwardMoved": "Вход в {{from}} не выполнен. Переключено на {{to}}",
+      "automaticSwitchOnwardMoved": "Выполнен выход из {{from}}. Переключено на {{to}}",
       "permissionNextMessage": "Режим «{{mode}}» вступит в силу со следующего сообщения. Чтобы применить его сейчас, остановите текущий ответ.",
       "permissionOwnNextMessage": "Настройки агента {{agent}} вступят в силу со следующего сообщения. Чтобы применить их сейчас, остановите текущий ответ.",
       "codexModelRerouted": "Codex сменил модель: {{from}} → {{to}}.",
@@ -2570,6 +2577,7 @@
         "permissionFullAccess": "Полный доступ",
         "permissionAskDescription": "Спрашивает перед правками и командами, которые не разрешены настройками",
         "permissionAskSharedDescription": "Спрашивает перед правками и командами, на которые ещё нет разрешения",
+        "permissionAskMiniMaxDescription": "Правит файлы проекта без запроса; спрашивает перед другими правками и более рискованными командами",
         "permissionAcceptEditsAntigravityDescription": "Разрешает правки файлов; для остального спрашивает",
         "permissionAcceptEditsDescription": "Разрешает правки и команды для работы с файлами; для остального спрашивает",
         "permissionAutoDescription": "Проверяет запросы разрешений за вас",
@@ -4558,8 +4566,13 @@
       "commandRefused": "Эта команда не выполнена.",
       "commandRefusedTryAgain": "Эта команда не выполнена. Повторите её.",
       "commandUnavailable": "{{agent}}: эта команда недоступна в чатах, поэтому она не отправлена.",
+      "contextFull": "Контекст заполнен.",
+      "contextFullNotFreed": "Контекст заполнен, и его сокращение не освободило достаточно места. Создайте новый чат или сократите большие файлы с инструкциями, например CLAUDE.md.",
       "compactionFailed": "Не удалось сократить контекст.",
       "compactionFailedQuoted": "Не удалось сократить контекст: {{detail}}.",
+      "compactionTooFewMessages": "Не удалось сократить контекст: слишком мало предыдущих сообщений.",
+      "compactionNotEnoughFreed": "Не удалось сократить контекст: не получилось освободить достаточно места.",
+      "compactionMediaTooLarge": "Не удалось сократить контекст: прикреплённые изображения или файлы слишком большие.",
       "compactionUnconfirmed": "Сокращение контекста не подтверждено.",
       "conversationOpenInTerminal": "{{agent}} уже работает с этим разговором в другом терминале. Завершите {{agent}} там или закройте этот терминал, чтобы продолжить здесь.",
       "couldNotRestart": "{{agent}}: перезапуск не удался.",
@@ -8838,7 +8851,8 @@
       "answer": "Ответить…",
       "changed": "Запрос изменился до отправки ответа. Проверьте ещё раз.",
       "alreadySent": "Уже отправлено.",
-      "questionWithCount": "{{question}} · вопросов: {{count}}"
+      "questionWithCount": "{{question}} · вопросов: {{count}}",
+      "outsideSandbox": "Выполняется вне песочницы"
     },
     "waits": {
       "cancel": "Отмена",
@@ -9786,7 +9800,13 @@
       "githubFallback": "При событии GitHub",
       "linearFallback": "При событии Linear",
       "webhookFallback": "Когда вызван его вебхук",
-      "anyFallback": "При событии"
+      "anyFallback": "При событии",
+      "lark": {
+        "message": "При сообщении в Feishu / Lark"
+      },
+      "telegram": {
+        "message": "При сообщении в Telegram"
+      }
     },
     "chatStartFailed": "Не удалось начать чат",
     "upNext": {

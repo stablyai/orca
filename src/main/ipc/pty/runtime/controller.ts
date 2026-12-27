@@ -61,7 +61,7 @@ import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
-import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
+import { keepsAbsentBindingForSwap } from '../spawn/spawn-absent-binding-swap'
 
 export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): void {
   const { runtime, adoptStablePane, requestSerializedBuffer } = deps

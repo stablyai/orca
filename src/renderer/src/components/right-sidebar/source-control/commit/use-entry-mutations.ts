@@ -78,6 +78,8 @@ export function useSourceControlEntryMutations({
             void runEntryMutation(operation, filePath, mutate)
           }
         })
+        // The row may be stale, such as a file deleted since the last status read.
+        await refreshActiveGitStatusAfterMutation()
         return
       }
       // Clear only this worktree's failure slot; another worktree may have filled it while this attempt ran.

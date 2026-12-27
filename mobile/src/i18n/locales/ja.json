@@ -134,6 +134,7 @@
       "showDetails": "詳細を表示",
       "loading": "Agent セッションを読み込み中…",
       "showAllAgents": "すべての Agent を表示",
+      "showAllSessions": "すべてのセッションタイプを表示",
       "needsNewerOrca": "Agent セッション履歴を使用するには Orca の更新が必要です。",
       "missingResumeId": "このセッションには再開用の ID がありません。",
       "noSearchResults": "検索に一致するセッションはありません。",
@@ -159,6 +160,8 @@
       "untitledSession": "無題のセッション"
     },
     "sessionHistoryList": {
+      "orcaWorker": "Orca ワーカー",
+      "subagent": "サブ Agent",
       "messages_one": "{{count}} 件のメッセージ",
       "messages_other": "{{count}} 件のメッセージ",
       "resumeSession": "Agent セッションを再開",
@@ -193,6 +196,10 @@
       "agents": "Agent"
     },
     "filterSheet": {
+      "sessionType": "セッションタイプ",
+      "allSessions": "すべてのセッション",
+      "mainSessions": "メインセッションのみ",
+      "subagents": "サブ Agent のみ",
       "title": "フィルターと並べ替え",
       "activeLabel": "フィルターと並べ替え、{{count}} 件が有効",
       "reset": "リセット",
@@ -700,7 +707,7 @@
       "compactionTokensAfter": "現在 {{after}} トークン",
       "idleCompaction": "アイドル中にコンテキストを圧縮しました",
       "automaticSwitchMoved": "{{account}} に切り替えました",
-      "automaticSwitchOnwardMoved": "{{from}} にサインインしていません。{{to}} に切り替えました",
+      "automaticSwitchOnwardMoved": "{{from}} はサインアウトしています。{{to}} に切り替えました",
       "permissionNextMessage": "{{mode}} は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
       "permissionOwnNextMessage": "{{agent}} の設定は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
       "codexModelRerouted": "Codex がモデルを切り替えました：{{from}} → {{to}}。",
@@ -797,7 +804,11 @@
       "couldNotSend": "送信できませんでした",
       "couldNotSendRetryAfterTurn": "送信できませんでした · このターンの終了後に再試行してください",
       "sendFailedWaitForAgent": "送信できませんでした — Agent の完了後に「送信」をタップして再試行してください",
-      "stoppedBeforeSent": "送信前に停止されました"
+      "stoppedBeforeSent": "送信前に停止されました",
+      "stopCommands": "{{agent}} に切り替えるため、すべてのコマンドを停止",
+      "stopCommandsTitle": "このチャットを {{agent}} に切り替えるため、{{from}} のバックグラウンドコマンドをすべて停止しますか？",
+      "stopCommandsWarning": "Codex がリクエストを処理している間に実行中のすべてのコマンドが対象です。確認後に開始したコマンドも含まれます。開発サーバーは停止し、自動では再起動しません。メッセージはキューに残ります。",
+      "stopCommandsConfirm": "すべてのコマンドを停止"
     },
     "offlineQueue": {
       "failed": "送信できませんでした — 「送信」をタップして再試行",
@@ -2520,6 +2531,7 @@
         "permissionFullAccess": "フルアクセス",
         "permissionAskDescription": "設定で許可されていない編集やコマンドの前に確認します",
         "permissionAskSharedDescription": "まだ許可されていない編集やコマンドの前に確認します",
+        "permissionAskMiniMaxDescription": "プロジェクト内のファイルは確認なしで編集し、それ以外の編集やリスクの高いコマンドの前に確認します",
         "permissionAcceptEditsAntigravityDescription": "ファイルの編集を承認し、それ以外は確認します",
         "permissionAcceptEditsDescription": "ファイルの編集とファイル操作コマンドを承認し、それ以外は確認します",
         "permissionAutoDescription": "承認リクエストを代わりに審査します",
@@ -4374,8 +4386,13 @@
       "commandRefused": "このコマンドは実行されませんでした。",
       "commandRefusedTryAgain": "このコマンドは実行されませんでした。もう一度お試しください。",
       "commandUnavailable": "このコマンドは {{agent}} のチャットでは使用できないため、送信されませんでした。",
+      "contextFull": "コンテキストがいっぱいです。",
+      "contextFullNotFreed": "コンテキストがいっぱいで、圧縮しても十分な空きを確保できませんでした。新しいチャットを開始するか、CLAUDE.md などの大きな指示ファイルを短くしてください。",
       "compactionFailed": "圧縮に失敗しました。",
       "compactionFailedQuoted": "圧縮に失敗しました: {{detail}}。",
+      "compactionTooFewMessages": "圧縮に失敗しました: 圧縮できる以前のメッセージが少なすぎます。",
+      "compactionNotEnoughFreed": "圧縮に失敗しました: 十分な空きを確保できませんでした。",
+      "compactionMediaTooLarge": "圧縮に失敗しました: 添付された画像またはファイルが大きすぎます。",
       "compactionUnconfirmed": "圧縮の完了は確認されていません。",
       "conversationOpenInTerminal": "{{agent}} は別のターミナルですでにこの会話を実行しています。そちらの {{agent}} を終了するか、そのターミナルを閉じて、ここで続けてください。",
       "couldNotRestart": "{{agent}} を再起動できませんでした。",
@@ -8600,6 +8617,7 @@
       "sent": "「{{answer}}」を送信しました",
       "answer": "回答…",
       "changed": "回答が送信される前に内容が変わりました。もう一度確認してください。",
+      "outsideSandbox": "サンドボックスの外で実行",
       "alreadySent": "すでに送信されています。",
       "questionWithCount": "{{question}} · {{count}} 件の質問"
     },
@@ -9170,7 +9188,13 @@
       "githubFallback": "GitHub のイベント発生時",
       "linearFallback": "Linear のイベント発生時",
       "webhookFallback": "Webhook が呼び出されたとき",
-      "anyFallback": "イベント発生時"
+      "anyFallback": "イベント発生時",
+      "lark": {
+        "message": "Feishu / Lark のメッセージ受信時"
+      },
+      "telegram": {
+        "message": "Telegram のメッセージ受信時"
+      }
     },
     "chatStartFailed": "チャットを開始できませんでした",
     "chats": {

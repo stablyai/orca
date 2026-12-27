@@ -21,7 +21,7 @@ import {
   type TelegramRoutedMessage
 } from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
-import type { TelegramBotApiClient } from './telegram-bot-api'
+import { TELEGRAM_MAX_INBOUND_FILE_BYTES, type TelegramBotApiClient } from './telegram-bot-api'
 import {
   buildReplyDocumentSummary,
   escapeTelegramHtml,
@@ -39,6 +39,25 @@ const attachmentId = (uniqueId: string | undefined, index: number): string =>
 export function hasTelegramAttachments(msg: TelegramMessage): boolean {
   return listTelegramAttachments(msg).length > 0
 }
+
+/** A message's files as the agent reads them, with the command that saves each where `ref` is given. */
+export const telegramFileLines = (
+  files: readonly TelegramAttachmentEntry[],
+  ref: string | null
+): string =>
+  formatConnectorFileLines(
+    files.map(({ id, kind, name, mimeType: type, sizeBytes = 0 }) => ({
+      id,
+      kind,
+      name,
+      type,
+      ...(sizeBytes > TELEGRAM_MAX_INBOUND_FILE_BYTES && {
+        unavailable: 'over the 20 MB download limit'
+      })
+    })),
+    ref,
+    'telegram'
+  )
 
 export const listTelegramAttachments = (msg: TelegramMessage): TelegramAttachmentEntry[] =>
   (msg.album ?? [msg]).flatMap(listOwnAttachments)
@@ -183,7 +202,7 @@ export async function prepareInboundTelegramText(
     signal?: AbortSignal
   }
 ): Promise<{ text: string; images: string[] }> {
-  const threadId = target.kind === 'topic' ? target.threadId : undefined
+  const threadId = target.threadId
   const { telegramBotId, chatId } = target
   const ref = formatTelegramMessageRef(telegramBotId, chatId, msg.message_id, threadId)
   const resolved = await resolveInboundAttachments(

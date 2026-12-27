@@ -71,10 +71,8 @@ const selectOwnerWorktreeId = (s: Pick<AppState, (typeof OWNER_FIELDS)[number]>)
 /** The bot whose page the right sidebar shows; null while the sidebar is closed. */
 export function useRightSidebarActivityBot(rightSidebarOpen: boolean): Bot | null {
   const ownerId = useAppStoreFields(OWNER_FIELDS, selectOwnerWorktreeId)
-  const shownOwnerId = rightSidebarOpen ? ownerId : null
-  const physicalOwnerId = shownOwnerId ? physicalWorkspaceOf(shownOwnerId) : null
-  const isFolderWorkspace = parseWorkspaceKey(physicalOwnerId ?? '')?.type === 'folder'
-  return useBotForWorkspace(isFolderWorkspace ? physicalOwnerId : null)
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  return useBotForWorkspace(rightSidebarOpen ? ownerId : null, hostId)
 }
 
 export function useRightSidebarActivityItems({

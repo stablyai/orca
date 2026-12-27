@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { committingSpawn } from '../layout/bind-first-pane.test-fixture'
 import { setupTerminals, WORKTREE_ID } from '../layout/orca-runtime-layout-owner-start-fixture'
 
 async function terminalThatPrinted(output: string) {
@@ -11,7 +12,7 @@ it('reads what a terminal printed last after it ended, and only newer lines from
   const { runtime, handle } = await terminalThatPrinted('one\r\n')
   const { nextCursor } = await runtime.readTerminal(handle)
   runtime.parts.ingestion.onPtyData('pty-1', 'two\r\nFINAL', 2)
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 
   expect(await runtime.readTerminal(handle)).toMatchObject({
     status: 'exited',
@@ -32,7 +33,7 @@ it('reads what a terminal printed last after it ended, and only newer lines from
 it('says when an ended terminal no longer has the lines a cursor asks for', async () => {
   const lines = Array.from({ length: 300 }, (_, index) => `line ${index}\r\n`)
   const { runtime, handle } = await terminalThatPrinted(lines.join(''))
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 
   const read = await runtime.readTerminal(handle, { cursor: 100 })
   expect(read).toMatchObject({ truncated: true, oldestCursor: '180', nextCursor: '300' })
@@ -45,12 +46,77 @@ it.each(['is closed', 'loses its workspace'])(
   'forgets the output once an ended terminal %s',
   async (event) => {
     const { runtime, handle } = await terminalThatPrinted('made-up secret\r\n')
-    await runtime.onPtyExit('pty-1', 0)
+    await runtime.parts.exits.onPtyExit('pty-1', 0)
     if (event === 'is closed') {
       await runtime.parts.tabClose.closeTerminal(handle)
     } else {
       runtime.releaseRemovedWorktreeHostSessions(WORKTREE_ID, 'worktree-removal')
     }
     expect(await runtime.readTerminal(handle)).toMatchObject({ status: 'exited', tail: [] })
+  }
+)
+
+it.each(['restartPane', 'terminal.create'])(
+  'never types into the process %s starts in the pane of a finished command',
+  async (route) => {
+    const { runtime, terminals, showInWindow } = await setupTerminals(1)
+    const { handle, tabId, paneKey } = terminals[0]!
+    if (!tabId || !paneKey) {
+      throw new Error('no terminal started')
+    }
+    await runtime.parts.launches.splitTerminal(handle, { direction: 'horizontal' })
+    await showInWindow(tabId)
+    runtime.noteTerminalSpawnCommit({ id: 'pty-1' })
+    runtime.parts.ingestion.onPtyData('pty-1', 'hello-out\r\n', 1)
+    await runtime.parts.exits.onPtyExit('pty-1', 3, undefined, { hostExitConfirmed: true })
+    const { terminals: listed } = await runtime.listTerminals(`id:${WORKTREE_ID}`)
+    expect(listed.map((terminal) => terminal.handle)).toContain(handle)
+
+    const bound = Promise.withResolvers<void>()
+    const registered = Promise.withResolvers<void>()
+    const bindPane = committingSpawn(runtime, async () => ({ id: 'pty-next' }))
+    const written: string[] = []
+    runtime.setPtyController({
+      spawn: async (args) => {
+        const result = await bindPane(args)
+        bound.resolve()
+        await registered.promise
+        return result
+      },
+      write: (ptyId) => {
+        written.push(ptyId)
+        return true
+      },
+      kill: () => true,
+      getForegroundProcess: async () => null
+    })
+    const started =
+      route === 'restartPane'
+        ? runtime.parts.layout.applyLayoutCommand({
+            type: 'restartPane',
+            workspace: WORKTREE_ID,
+            tabId,
+            paneKey
+          })
+        : runtime.parts.launches.createTerminal(`id:${WORKTREE_ID}`, {
+            tabId,
+            leafId: paneKey.slice(tabId.length + 1),
+            reopensPane: true
+          })
+    await bound.promise
+    const sent = runtime.parts.input.sendTerminal(
+      handle,
+      { text: 'rm x', enter: true },
+      { inputKind: 'driving' }
+    )
+    const refused = expect(sent).rejects.toThrow('terminal_not_writable')
+    registered.resolve()
+    await started
+    await refused
+    expect(written).toEqual([])
+    expect(await runtime.readTerminal(handle)).toMatchObject({
+      status: 'exited',
+      tail: ['hello-out']
+    })
   }
 )

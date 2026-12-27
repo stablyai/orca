@@ -40,7 +40,7 @@ async function createRuntime(deps: ConstructorParameters<typeof OrcaRuntimeServi
     getSize: () => ({ ...size })
   })
   const { records, screens } = runtime.parts
-  runtime.registerPty('pty-1', 'wt-1')
+  runtime.parts.registry.registerPty('pty-1', 'wt-1')
   const pty = records.ptysById.get('pty-1')!
   pty.launchAgent = 'antigravity'
   records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
@@ -101,13 +101,17 @@ describe('reused idle terminal prompt permission guard', () => {
           receivedAt: doneAt
         })
       ])
-      const sent = await ctx.runtime.sendTerminalAgentPrompt(ctx.handle, 'Carry out round 2.', {
-        inputKind: 'orchestration',
-        acceptQueued: true,
-        observationTimeoutMs: 0,
-        requestId: 'req-hook-handle',
-        withholdSubmitOnDialog: true
-      })
+      const sent = await ctx.runtime.parts.input.sendTerminalAgentPrompt(
+        ctx.handle,
+        'Carry out round 2.',
+        {
+          inputKind: 'orchestration',
+          acceptQueued: true,
+          observationTimeoutMs: 0,
+          requestId: 'req-hook-handle',
+          withholdSubmitOnDialog: true
+        }
+      )
       expect(sent.accepted).toBe(true)
       expect(ctx.writes.filter((chunk) => chunk === '\r')).toHaveLength(1)
 
@@ -115,7 +119,7 @@ describe('reused idle terminal prompt permission guard', () => {
       ctx.writes.length = 0
       await ctx.feed(`\x1b[2J\x1b[H${AGY_IDLE_COMPOSER}`, doneAt + 1_000)
       await expect(
-        ctx.runtime.sendTerminalAgentPrompt(ctx.handle, 'Must be blocked.', {
+        ctx.runtime.parts.input.sendTerminalAgentPrompt(ctx.handle, 'Must be blocked.', {
           inputKind: 'orchestration',
           acceptQueued: true,
           observationTimeoutMs: 0,
@@ -135,7 +139,7 @@ describe('reused idle terminal prompt permission guard', () => {
       ).rejects.toThrow('agent_prompt_blocked')
       expect(ctx.writes).toEqual([])
     } finally {
-      await ctx.runtime.onPtyExit('pty-1', 0)
+      await ctx.runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   })
 })

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { AgentProcessVerdict } from '../../../shared/agent-status/process/agent-process-presence'
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { AgentProcessVerdict } from '#shared/agent-status/process/agent-process-presence'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   setupTerminals,
   WORKTREE_ID
@@ -59,7 +59,7 @@ async function finishedRunBesideAnotherTerminal({
       }
       live.delete(id)
       rows.length = 0
-      await runtime.onPtyExit(id, 0)
+      await runtime.parts.exits.onPtyExit(id, 0)
       return true
     }
   })

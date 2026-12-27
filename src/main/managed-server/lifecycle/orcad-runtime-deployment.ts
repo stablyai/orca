@@ -23,6 +23,11 @@ import {
   startOrcadManagedTunnel
 } from './orcad-managed-tunnel'
 import { recoverInterruptedOrcadActivation } from '../activation/orcad-activation-recovery'
+import {
+  createOrcadConnectStateReader,
+  ORCAD_CONNECT_STATE_READ,
+  orcadConnectStateHints
+} from '../activation/orcad-connect-state-snapshot'
 import { wakeAlreadyActiveOrcad } from './orcad-already-active-wake'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { resolveOrcadRemoteContext, type OrcadRemoteContext } from '../install/orcad-remote-context'
@@ -34,6 +39,7 @@ import {
 import { readLocalFullVersion } from '../install/remote-versioned-install'
 
 import { ORCAD_ACTIVATION_POLICY_REFUSED_CODE } from '../activation/orcad-installed-activation'
+import type { OrcadDeployOptions } from '../install/orcad-remote-deploy'
 import { deployOrcadForHost } from './orcad-bun-deploy'
 import { pruneManagedOrcadVersions } from './orcad-managed-version-gc'
 import { tunneledOrcadPairingCode } from './orcad-tunneled-pairing'
@@ -100,9 +106,14 @@ export async function createManagedOrcadEnvironment(
     let wslHold: Awaited<ReturnType<typeof holdWslForSshUpgrade>> = null
     try {
       const connection = await connectionManager.connect(claimed)
-      let context = await resolveOrcadRemoteContext(claimed, connection, args.signal)
+      const connectState = createOrcadConnectStateReader(ORCAD_CONNECT_STATE_READ)
+      let context = await resolveOrcadRemoteContext(claimed, connection, args.signal, undefined, {
+        readActivationRecord: connectState.readActivationRecord
+      })
+      const snapshot = connectState.snapshot()
+      const hints = orcadConnectStateHints(snapshot, context.activationRecord)
       const slot = managedOrcadSlot(context, ORCAD_MANAGED_REMOTE_PORT, args.signal)
-      const recovery = await recoverInterruptedOrcadActivation(slot)
+      const recovery = await recoverInterruptedOrcadActivation(slot, snapshot ?? undefined)
       if (recovery.outcome === 'pending' || recovery.outcome === 'refused') {
         // A guard refusal keeps its verdict, so a lasting one ends the retry ladder.
         throw orcadRecoveryRefusalError(recovery)
@@ -142,7 +153,10 @@ export async function createManagedOrcadEnvironment(
       }
       const serving: DeployedOrcad | OrcadManagedDeferral =
         adopted ??
-        (await deployOwnOrcad(context, { ...slot, conn: connection }, localOrcadDir, args))
+        (await deployOwnOrcad(context, { ...slot, conn: connection }, localOrcadDir, {
+          ...args,
+          ...hints.deployPreRead(context.activationRecord)
+        }))
       if ('outcome' in serving) {
         return serving
       }
@@ -193,7 +207,7 @@ async function deployOwnOrcad(
   context: OrcadRemoteContext<SshTarget>,
   slot: ReturnType<typeof managedOrcadSlot>,
   localOrcadDir: string,
-  args: { force?: boolean; signal?: AbortSignal }
+  args: Pick<OrcadDeployOptions, 'force' | 'signal' | 'preRead'>
 ): Promise<DeployedOrcad | OrcadManagedDeferral> {
   const appVersion = getAppEnvironment().getVersion()
   const { result: deployResult, localOrcadDir: deployedDir } = await deployOrcadForHost({
@@ -202,6 +216,7 @@ async function deployOwnOrcad(
     target: context.serverTarget,
     ...managedOrcadDeployPolicy(context, appVersion, args.force ? 'force' : 'connect'),
     force: args.force,
+    preRead: args.preRead,
     appVersion
   })
   if (deployResult.outcome === 'installed-not-activated') {

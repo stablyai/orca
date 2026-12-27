@@ -77,6 +77,7 @@
       "showDetails": "顯示詳情",
       "loading": "正在載入代理程式工作階段…",
       "showAllAgents": "顯示所有代理程式",
+      "showAllSessions": "顯示所有工作階段類型",
       "needsNewerOrca": "代理程式歷史記錄需要較新版本的 Orca。",
       "missingResumeId": "此工作階段缺少恢復識別碼。",
       "noSearchResults": "沒有符合搜尋條件的工作階段。",
@@ -102,6 +103,8 @@
       "untitledSession": "未命名的工作階段"
     },
     "sessionHistoryList": {
+      "orcaWorker": "Orca 工作者",
+      "subagent": "子代理程式",
       "messages_one": "{{count}} 則訊息",
       "messages_other": "{{count}} 則訊息",
       "resumeSession": "恢復代理程式工作階段",
@@ -136,6 +139,10 @@
       "agents": "代理程式"
     },
     "filterSheet": {
+      "sessionType": "工作階段類型",
+      "allSessions": "所有工作階段",
+      "mainSessions": "僅限主要工作階段",
+      "subagents": "僅限子代理程式",
       "title": "篩選與排序",
       "activeLabel": "篩選與排序，{{count}} 個已啟用",
       "reset": "重設",
@@ -644,7 +651,7 @@
       "compactionTokensAfter": "現 {{after}} 個 token",
       "idleCompaction": "閒置時已壓縮上下文",
       "automaticSwitchMoved": "已切換至 {{account}}",
-      "automaticSwitchOnwardMoved": "{{from}} 尚未登入。已切換至 {{to}}",
+      "automaticSwitchOnwardMoved": "{{from}} 已登出。已切換至 {{to}}",
       "permissionNextMessage": "{{mode}} 將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
       "permissionOwnNextMessage": "{{agent}} 設定將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
       "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。",
@@ -818,8 +825,8 @@
       "toggleOption": "切換{{value0}}",
       "ultra": "極致",
       "persistent": "持續",
-      "xhigh": "極高",
-      "xhighShort": "極高"
+      "xhigh": "Extra high",
+      "xhighShort": "XHigh"
     },
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "已傳送給代理程式 — 尚未確認",
@@ -2450,6 +2457,7 @@
         "permissionFullAccess": "完整存取權",
         "permissionAskDescription": "在設定未允許的編輯和命令前詢問",
         "permissionAskSharedDescription": "在執行尚未獲准的編輯或命令前詢問",
+        "permissionAskMiniMaxDescription": "直接編輯專案檔案而不詢問；在進行其他編輯和執行風險較高的命令前會先詢問",
         "permissionAcceptEditsAntigravityDescription": "允許編輯檔案；其餘操作會先詢問",
         "permissionAcceptEditsDescription": "核准檔案編輯和檔案命令；其餘操作會詢問",
         "permissionAutoDescription": "代你審查核准要求",
@@ -4324,8 +4332,13 @@
       "commandRefused": "此命令未執行。",
       "commandRefusedTryAgain": "此命令未執行。請重試。",
       "commandUnavailable": "此命令無法在 {{agent}} 聊天中使用，因此未傳送。",
+      "contextFull": "上下文已滿。",
+      "contextFullNotFreed": "上下文已滿，壓縮後仍無法釋出足夠的空間。請開始新的聊天，或縮短 CLAUDE.md 等較大的指示檔案。",
       "compactionFailed": "壓縮失敗。",
       "compactionFailedQuoted": "壓縮失敗：{{detail}}。",
+      "compactionTooFewMessages": "壓縮失敗：可壓縮的先前訊息太少。",
+      "compactionNotEnoughFreed": "壓縮失敗：無法釋出足夠的空間。",
+      "compactionMediaTooLarge": "壓縮失敗：附加的圖片或檔案過大。",
       "compactionUnconfirmed": "未確認壓縮是否完成。",
       "conversationOpenInTerminal": "{{agent}} 已在另一個終端機中執行此對話。請在該處結束 {{agent}} 或關閉該終端機，以便在此繼續。",
       "couldNotRestart": "{{agent}} 無法重新啟動。",
@@ -8592,6 +8605,7 @@
       "sent": "已傳送「{{answer}}」",
       "answer": "回答…",
       "changed": "你的回答送出前內容已變更。請再確認一次。",
+      "outsideSandbox": "在沙箱外執行",
       "alreadySent": "已經送出了。",
       "questionWithCount": "{{question}} · {{count}} 個問題"
     },
@@ -9331,7 +9345,13 @@
       "githubFallback": "發生 GitHub 事件時",
       "linearFallback": "發生 Linear 事件時",
       "webhookFallback": "當其 Webhook 被呼叫時",
-      "anyFallback": "發生事件時"
+      "anyFallback": "發生事件時",
+      "lark": {
+        "message": "收到 Feishu / Lark 訊息時"
+      },
+      "telegram": {
+        "message": "收到 Telegram 訊息時"
+      }
     },
     "chatStartFailed": "無法開始聊天",
     "chats": {

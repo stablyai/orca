@@ -59,7 +59,7 @@ export function buildFolderMembership(
   runtime?: OrcaRuntimeService
 ): FolderMembershipIndex {
   const botHomes = new Set([
-    ...(store.getBots?.() ?? []).map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)),
+    ...store.getBots().map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)),
     ...(runtime ? loadedBotGroupHomeFolderIds(runtime).map((id) => folderWorkspaceKey(id)) : [])
   ])
   const folderEdges = store.getAllWorkspaceLineage()
