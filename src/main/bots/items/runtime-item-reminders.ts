@@ -39,7 +39,8 @@ export function installItemReminders(runtime: OrcaRuntimeService) {
       return item
     },
     recipient: async (event) => {
-      const { botChatTakingMailNow } = await import('../../runtime/rpc/methods/bots/chats/chat-reach')
+      const { botChatTakingMailNow } =
+        await import('../../runtime/rpc/methods/bots/chats/chat-reach')
       await requireStructuredHostUnlessShuttingDown(runtime)
       return () => {
         const bot = runtime.bots.list().find((b) => b.id === event.botId)

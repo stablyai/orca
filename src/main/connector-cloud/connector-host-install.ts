@@ -1,4 +1,5 @@
 // The connector and what moves with it, on any host: the desktop app, Electron `orca serve` and orcad.
+import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
 import { BotAvatarSync } from './bot-avatar-sync'
 import { refreshLinearLoginsIfPresent } from './connector-linear-refresh'
 import { withBotsCloudClient } from './bots-cloud-client'
@@ -255,6 +256,10 @@ export function installConnectorHost({
     installLocalThreadMute('telegram', null)
     installLocalThreadMute('lark', null)
   })
+  const messageTriggers: LocalMessageTriggers = {
+    automations: () => store.listAutomations(),
+    run: (automationId, event, gate) => runtime.runAutomationForEvent(automationId, event, gate)
+  }
   const telegramInstall = installTelegramHost({
     deps: {
       userDataPath,
@@ -262,6 +267,7 @@ export function installConnectorHost({
       seam: () => runtime.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
       updateBot: (id, updater) => runtime.bots.update(id, updater),
+      messageTriggers,
       onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
     },
     onInstance: (service) => {
@@ -279,10 +285,7 @@ export function installConnectorHost({
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
-      messageTriggers: {
-        automations: () => store.listAutomations(),
-        run: (automationId, event, gate) => runtime.runAutomationForEvent(automationId, event, gate)
-      },
+      messageTriggers,
       onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
       onOwnerPaired: async (botId, appId, ownerOpenId, metadata) => {
         await runtime.bots

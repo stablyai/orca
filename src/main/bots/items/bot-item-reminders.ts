@@ -187,7 +187,9 @@ export class ItemReminders {
           continue
         }
         const readRecipient =
-          retry || db.inbox.getMessageById(mail)?.read ? await this.host.recipient(event) : undefined
+          retry || db.inbox.getMessageById(mail)?.read
+            ? await this.host.recipient(event)
+            : undefined
         const item = await this.host.current(event.itemId, event.eventId)
         if (!this.live(event) || this.database() !== db) {
           continue
