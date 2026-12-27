@@ -58,7 +58,6 @@ import {
 import { holdPendingCreationDraft, launchTargets } from './native-chat-launch-draft-checkpoint'
 import { ownerForDraftSave } from './native-chat-pane-draft-moves'
 import { rememberPaneEdit } from './native-chat-pane-draft-edits'
-import { appendReturnedDraftText } from '#shared/native-chat/input/drafts/returned-draft-text'
 import { journalNativeChatComposerDraftAddition } from './native-chat-composer-draft-journal'
 
 /** Edit scopes share input machinery but never enter draft persistence. */
@@ -270,18 +269,12 @@ export function appendToNativeChatComposerDraft(
   if (isNativeChatMemoryOnlyDraft(scopeKey)) {
     return true
   }
-  let returnMode: 'repeat' | 'merge' | undefined
-  if (independent) {
-    if (
-      text !== current.text &&
-      appendReturnedDraftText(current.text, placed.text ?? '') === current.text
-    ) {
-      returnMode = 'repeat'
-    } else if (placed.images?.length) {
-      returnMode = 'merge'
-    }
-  }
-  return journalNativeChatComposerDraftAddition(scopeKey, placed, after.savedAt, returnMode)
+  return journalNativeChatComposerDraftAddition(
+    scopeKey,
+    placed,
+    after.savedAt,
+    independent ? current.text : undefined
+  )
 }
 
 /** Clear only the sent draft’s unchanged portion so late acceptance cannot erase newer typing or attachments. */
