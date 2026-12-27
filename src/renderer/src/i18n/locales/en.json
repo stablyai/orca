@@ -4571,6 +4571,7 @@
         "unknownMany": "Couldn't upload these files."
       },
       "dropSkipReason": {
+        "folder": "Folders cannot be uploaded. Attach the files in them instead.",
         "missing": "No longer at its original path.",
         "symlink": "Symbolic links cannot be attached.",
         "permissionDenied": "Permission denied.",
@@ -24059,6 +24060,7 @@
         "copied": "Copied",
         "copy": "Copy message"
       },
+      "scrollMessageToTop": "Scroll this message to top",
       "loadingEarlier": "Loading…",
       "loadEarlier": "Load earlier messages",
       "loadEarlierFailed": "Couldn't load earlier messages.",
