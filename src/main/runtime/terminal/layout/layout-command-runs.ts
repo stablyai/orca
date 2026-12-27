@@ -32,18 +32,20 @@ export class LayoutCommandRuns {
     private readonly paneStarts: PaneStartFacts
   ) {}
 
-  /** Why unverifiable counts as live: lost contact is never evidence the terminal ended; stop-requested PTYs are already ending (#73893). */
-  private readonly isBindingLive = (paneKey: string, ptyId: string): boolean =>
-    !this.host.stopRequests.has(ptyId) &&
-    !this.paneStarts.startStatuses.peek(paneKey) &&
-    (this.host.getPty(ptyId)?.connected === true ||
-      this.host.getLivenessVerdict(ptyId)?.status === 'unverifiable')
-
   /** Starts and live pane moves must agree on whether a terminal is still running. */
   runFor(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
     if (command.type === 'sleep') {
       return {
-        live: { isBindingLive: this.isBindingLive },
+        live: {
+          // A pending start or stop doesn't prove the previous terminal exited.
+          isBindingLive: (_, ptyId) => {
+            if (this.host.getPty(ptyId)?.connected) {
+              return true
+            }
+            const verdict = this.host.getLivenessVerdict(ptyId)
+            return verdict !== null && verdict.status !== 'exited'
+          }
+        },
         ...sleepLayoutCommandRun(command, this.paneStarts.startStatuses, (id) => {
           // An exit already spent its mark; a new one would make startPane drop the session it restores.
           if (this.host.getPty(id)?.connected) {
@@ -59,7 +61,12 @@ export class LayoutCommandRuns {
     const { workspace: worktreeId } = command
     return {
       live: {
-        isBindingLive: this.isBindingLive,
+        // Why unverifiable counts as live: lost contact is never evidence the terminal ended; stop-requested PTYs are already ending (#73893).
+        isBindingLive: (paneKey: string, ptyId: string) =>
+          !this.host.stopRequests.has(ptyId) &&
+          !this.paneStarts.startStatuses.peek(paneKey) &&
+          (this.host.getPty(ptyId)?.connected === true ||
+            this.host.getLivenessVerdict(ptyId)?.status === 'unverifiable'),
         holdsPaneStart: (workspace, tabId) => this.host.isRemovingTabWorkspace(workspace, tabId),
         hasLiveStart: (key) => this.host.getPaneStarter().hasLiveOrPendingStart(worktreeId, key),
         isStartConsumed: (paneKey: string, ptyId: string | undefined) => {
