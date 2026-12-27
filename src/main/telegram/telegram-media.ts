@@ -183,7 +183,7 @@ export async function prepareInboundTelegramText(
     signal?: AbortSignal
   }
 ): Promise<{ text: string; images: string[] }> {
-  const threadId = target.kind === 'topic' ? target.threadId : undefined
+  const threadId = target.threadId
   const { telegramBotId, chatId } = target
   const ref = formatTelegramMessageRef(telegramBotId, chatId, msg.message_id, threadId)
   const resolved = await resolveInboundAttachments(

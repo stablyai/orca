@@ -217,7 +217,7 @@ export class TelegramRouter {
     ) {
       return IGNORE
     }
-    const g = telegramGroupBinding(botId, bot.id, msg, isTopic ? topicId : undefined, bound, now)
+    const g = telegramGroupBinding(botId, bot.id, msg, topicId, bound, now, !isTopic)
     const decision = await this.admission.evaluateThread(
       bot,
       botRef.ownerUserId,

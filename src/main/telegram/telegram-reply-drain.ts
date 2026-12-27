@@ -206,7 +206,7 @@ async function drainAnswer(
   }
   const first = group[0]!
   const externalId = first.conversation.externalId
-  const target = parseTelegramConversationExternalId(externalId)!
+  const target = p.stateStore.targetOf(externalId)!
   const fill = first.fill!
   // A slot per inbound message the answer covers; report and post-first rows have no slot of their own.
   const fresh = group.filter(

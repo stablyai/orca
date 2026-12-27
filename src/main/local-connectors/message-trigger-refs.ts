@@ -82,10 +82,12 @@ export async function withLocalTriggerRefs(
         throw new Error(
           rule.source === 'lark'
             ? 'This bot has several Feishu / Lark apps, and a rule listens through one: name its group with in=, and people as that same app lists them in `orca lark find`.'
-            : 'This bot has several Telegram connections, and a rule listens through one: name its group with in=.'
+            : 'This bot has several Telegram connections, and a rule listens through one: name its group with in=, or its topic with subject= alone.'
         )
       }
-      if (subject && places.length && !places.some((place) => subject.startsWith(`${place}:`))) {
+      const holdsTopic = (place: string) =>
+        place.endsWith(':workspace') || subject?.startsWith(`${place}:`)
+      if (subject && places.length && !places.some(holdsTopic)) {
         throw new Error('subject= names a topic outside in=. Leave in= out.')
       }
       return withTriggerNames(

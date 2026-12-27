@@ -37,6 +37,7 @@ async function setUp(
   options: { ownerThere?: boolean; starts?: boolean } = {}
 ) {
   const linked = new Set<string>()
+  const listeners: Parameters<ExternalConversationSeam['watch']>[1][] = []
   const sent: string[] = []
   const dir = await mkdtemp(join(tmpdir(), 'orca-tg-triggers-'))
   const fake = new FakeTelegramServer()
@@ -81,7 +82,10 @@ async function setUp(
   ]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a mention or reply goes no further than start or send.
   const seam = {
-    watch: () => () => {},
+    watch: (_host: unknown, listener: (typeof listeners)[number]) => {
+      listeners.push(listener)
+      return () => {}
+    },
     receipts: { known: () => false },
     linkedChat: ({ externalId }: { externalId: string }) =>
       linked.has(externalId) ? { sessionId: 's-1', worktreeId: 'ws-scout' } : null,
@@ -154,7 +158,7 @@ async function setUp(
     )
     return ran
   }
-  return { bot, host, say, settled, sent }
+  return { bot, fake, host, listeners, say, settled, sent }
 }
 
 describe('Telegram messages that start automations', () => {
@@ -221,7 +225,9 @@ describe('Telegram messages that start automations', () => {
   })
 
   it('starts on every new message of a named topic, and follows only replies to one', async () => {
-    const { say, settled, sent } = await setUp({ subject: `telegram:800101:${GROUP}:40:40` })
+    const { fake, listeners, say, settled, sent } = await setUp({
+      subject: `telegram:800101:${GROUP}:40:40`
+    })
     const chat = { id: GROUP, type: 'supergroup' as const, title: 'Help Desk', is_forum: true }
     const inTopic = (topic: number) => ({
       chat,
@@ -237,7 +243,30 @@ describe('Telegram messages that start automations', () => {
     const parent = { message_id: first, date: 1, chat, from: LIN, text: 'first' }
     say('and the logs?', { ...inTopic(40), from: ADA, reply_to_message: parent })
     expect((await settled()).map(({ text }) => text)).toEqual(['first', 'second'])
-    expect(sent).toEqual([`telegram:800101:${GROUP}:chain:${first}`])
+    const externalId = `telegram:800101:${GROUP}:chain:${first}`
+    expect(sent).toEqual([externalId])
+    // A question of the run is no reply, so only its topic keeps it out of General.
+    listeners.forEach((listener) =>
+      listener({
+        kind: 'prompt',
+        conversation: { source: 'telegram', externalId },
+        worktreeId: 'ws-scout',
+        paneKey: 'pane-1',
+        prompt: {
+          kind: 'approval',
+          promptId: 'p-1',
+          tool: 'bash',
+          summary: 'ls',
+          raisedBy: 'conversation',
+          options: [{ id: 'allow', label: 'Approve' }]
+        }
+      })
+    )
+    await vi.waitFor(() =>
+      expect(
+        fake.recordedCalls.findLast(({ method }) => method === 'sendMessage')?.body
+      ).toMatchObject({ text: expect.stringContaining('bash'), message_thread_id: 40 })
+    )
   })
 })
 
@@ -265,6 +294,7 @@ it('saves names and links as refs, and no rule that could never start', async ()
   await expect(save({ subject: `${place}:55` })).rejects.toThrow('takes one topic')
   await expect(save({ in: ['Nowhere'] })).rejects.toThrow('No Telegram group')
   await expect(save({ in: ['telegram:999:-1'] })).rejects.toThrow('in= takes a group')
+  expect(await save({ in: ['telegram:800101:workspace'], subject: `${place}:40:40` })).toBeTruthy()
   bot.telegramBots!.push({ telegramBotId: '800102', botUsername: 'pip_bot' })
   await expect(save({})).rejects.toThrow('several Telegram connections')
 })

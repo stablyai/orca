@@ -10,11 +10,7 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
-import {
-  parseTelegramConversationExternalId,
-  type TelegramRoutedCallback,
-  type TelegramRoutedMessage
-} from './telegram-addressing'
+import type { TelegramRoutedCallback, TelegramRoutedMessage } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
   handleTelegramPromptSeamEvent,
@@ -283,7 +279,7 @@ export class TelegramBridge {
       return
     }
     const { externalId } = event.conversation
-    const target = parseTelegramConversationExternalId(externalId)
+    const target = this.deps.stateStore.targetOf(externalId)
     const client = target ? this.deps.getClient(target.telegramBotId) : null
     if (!target || (!client && event.kind !== 'turn-ended' && event.kind !== 'unlinked')) {
       return

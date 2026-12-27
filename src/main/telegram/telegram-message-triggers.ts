@@ -47,7 +47,7 @@ async function isGroupMember(
   userId: string
 ): Promise<boolean> {
   try {
-    const member = await client.getChatMember(chatId, Number(userId))
+    const member = await client.getChatMember(chatId, Number(userId), AbortSignal.timeout(5_000))
     return member.status === 'restricted'
       ? member.is_member === true
       : member.status !== 'left' && member.status !== 'kicked'
@@ -90,9 +90,10 @@ export async function startTelegramMessageRuns(
     botId,
     bot.id,
     message,
-    undefined,
+    topicId,
     null,
-    deps.now()
+    deps.now(),
+    true
   )
   await startHeardMessageRuns(
     deps.triggers,
@@ -230,10 +231,9 @@ export async function telegramTriggerRef(
   }
   const ref = parseTelegramRef(written)
   const link = links.find(({ id }) => id === ref?.telegramBotId)
+  const noGroup = `in= takes a group of one of this bot's Telegram connections, by its name or ref (telegram:<bot>:<chat>), not "${written}".`
   if (!link || !ref || ref.kind === 'message') {
-    throw new Error(
-      `in= takes a group of one of this bot's Telegram connections, by its name or ref (telegram:<bot>:<chat>), not "${written}".`
-    )
+    throw new Error(noGroup)
   }
   if (ref.kind === 'workspace') {
     return { value: written }
@@ -241,6 +241,9 @@ export async function telegramTriggerRef(
   const chat = await link.client.getChat(ref.chatId).catch(() => {
     throw new Error(`Telegram can't find the group of "${written}", or the bot isn't in it.`)
   })
+  if (chat.type !== 'group' && chat.type !== 'supergroup') {
+    throw new Error(noGroup)
+  }
   return { value: written, ...(chat.title ? { name: chat.title } : {}) }
 }
 

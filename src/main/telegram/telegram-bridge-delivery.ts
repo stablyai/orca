@@ -215,7 +215,7 @@ export async function deliverTelegramAnswer(p: {
     `${markdownToTelegramHtml(p.markdown)}${footer}`,
     TELEGRAM_MAX_MESSAGE_CHARS
   )
-  const messageThreadId = p.target.kind === 'topic' ? p.target.threadId : undefined
+  const messageThreadId = p.target.threadId
   let chatId = p.target.chatId
   let replyId =
     p.replyToMessageId ?? (p.target.kind === 'chain' ? p.target.rootMessageId : undefined)

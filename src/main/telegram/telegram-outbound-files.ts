@@ -6,7 +6,6 @@ import type {
   OutboundFileRefusalReason,
   OutboundFileSendResult
 } from '../local-connectors/outbound-files'
-import { parseTelegramConversationExternalId } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import { TELEGRAM_UPLOAD_TIMEOUT_MS, type TelegramBotApiClient } from './telegram-bot-api'
 import { isTelegramFileRefusedError } from './telegram-bridge-delivery'
@@ -78,13 +77,13 @@ export async function sendTelegramFiles(
   externalId: string,
   files: readonly OutboundFileItem[]
 ): Promise<OutboundFileSendResult> {
-  const target = parseTelegramConversationExternalId(externalId)
+  const target = deps.stateStore.targetOf(externalId)
   const client = target ? deps.getClient(target.telegramBotId) : null
   if (!target || !client) {
     return { sent: 0, failed: 'unreachable' }
   }
   await drainReplies(target.telegramBotId)
-  const messageThreadId = target.kind === 'topic' ? target.threadId : undefined
+  const messageThreadId = target.threadId
   let chatId = target.chatId
   let replyToMessageId = target.kind === 'chain' ? target.rootMessageId : undefined
 
