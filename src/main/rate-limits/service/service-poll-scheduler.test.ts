@@ -19,12 +19,12 @@ function plan(activeProviders: readonly ActiveProviderState[]) {
 }
 
 describe('collectActiveProviderStates', () => {
-  it('plans a read when CodeBuddy alone is re-enabled', () => {
+  it('plans a lane read when CodeBuddy alone is re-enabled', () => {
     const states = collectActiveProviderStates(
       createEmptyRateLimitState(),
       (p) => p === 'codebuddy',
       true
     )
-    expect(plan(states).kind).toBe('full')
+    expect(plan(states)).toEqual({ kind: 'providers', providers: ['codebuddy'] })
   })
 })
