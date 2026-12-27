@@ -3,7 +3,10 @@ import {
   INTERACTIVE_PICK_AGENTS,
   remembersInteractiveChatPicks
 } from '#shared/native-chat/input/native-chat-session-options'
-import { interactiveChatPicks } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import {
+  interactiveChatPicks,
+  selectedClaudeAccount
+} from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { fingerprintString } from '../../../../shared/text/string-fingerprint'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
@@ -197,6 +200,7 @@ export function useAgentLaunchPickerInventorySource(
             agentLaunchChoices: settings.agentLaunchChoices,
             agentPermissionDefault: settings.agentPermissionDefault,
             agentPermissionOverrides: settings.agentPermissionOverrides,
+            claudeAccount: selectedClaudeAccount(settings),
             chat:
               seedSource === 'chat' &&
               INTERACTIVE_PICK_AGENTS.map((agent) => interactiveChatPicks(settings, agent)),
