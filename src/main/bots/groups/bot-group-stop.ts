@@ -53,7 +53,7 @@ export function stopBotGroup(
     const stopped = previous.members.filter(stopping)
     const cancelled = await Promise.all(
       stopped.map(({ sessionId }) =>
-        host.cancel(
+        host.mutations.cancel(
           { callerKey: `bot-group-stop:${groupId}` },
           {
             envelope: {

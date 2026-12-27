@@ -1,6 +1,6 @@
 import { parseWorkerTerminalHostScope } from '../../../../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import type { RuntimeTerminalInteractiveWait } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
+import type { WorkerObservationRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type {
   FleetModelWait,
@@ -14,16 +14,16 @@ import type {
   FederatedDispatchRow,
   WorkerDispatchRow
 } from '../../../../../orchestration/db/orchestration-records'
-import { exposeDispatchContext } from './dispatch-context-exposure'
+import { exposeDispatchContext, readDispatchSuccessor } from './dispatch-context-exposure'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
 
 /** Recover live handles by recorded process incarnation so stale durable handles cannot hide and leak running workers. */
 export async function inspectWorkerTerminal(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   db: OrchestrationDb,
   dispatchId: string
 ): Promise<{
-  terminal: Awaited<ReturnType<WorkerTerminalReleaseRuntime['showTerminal']>> | null
+  terminal: Awaited<ReturnType<WorkerObservationRuntime['showTerminal']>> | null
   exact: boolean
   status: 'unattached' | 'missing' | 'identity_changed' | 'live' | 'exited' | 'unverifiable'
   /** Set with `unverifiable`; names what we lost contact with. */
@@ -189,14 +189,16 @@ function exposeContextOnlyWorker(dispatch: DispatchContextRow) {
 }
 
 export async function showContextOnlyWorker(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   db: OrchestrationDb,
   dispatch: DispatchContextRow
 ) {
+  const successor = await readDispatchSuccessor(db, dispatch.id)
   const observation = await inspectWorkerTerminal(runtime, db, dispatch.id)
+  const shownDispatch = db.dispatches.getDispatchContextById(dispatch.id) ?? dispatch
   return {
-    dispatch: exposeDispatchContext(dispatch),
-    worker: exposeContextOnlyWorker(dispatch),
+    dispatch: { ...exposeDispatchContext(shownDispatch), ...successor },
+    worker: exposeContextOnlyWorker(shownDispatch),
     projection: projectFleetWorker(runtime, db, dispatch.id, { forShow: true }),
     terminal: observation.exact ? observation.terminal : null,
     observation: exposeObservation(observation),
@@ -225,7 +227,7 @@ export function exposeWorker(worker: WorkerDispatchRow) {
 
 /** Use the same agent verdict as worker-list: a live PTY does not prove its agent is live, especially when list recovery points to show. */
 export function projectFleetWorkerPage(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   db: OrchestrationDb,
   dispatchId: string,
   options?: { forShow?: true }
@@ -254,7 +256,7 @@ export function projectFleetWorkerPage(
 }
 
 export function projectFleetWorker(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   db: OrchestrationDb,
   dispatchId: string,
   options?: { forShow?: true }
@@ -286,7 +288,7 @@ export function exposeFederatedWorkerObservation(
 }
 
 export async function callFederatedWorkerShow(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   federated: FederatedDispatchRow
 ): Promise<{
   runtimeEpoch: string

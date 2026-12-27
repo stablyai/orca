@@ -121,7 +121,7 @@ async function deleteThroughDesktop(
     runtime: {
       acquireFileWatcherRemoval: gate,
       clearOptimisticReconcileToken: () => {},
-      publishWorktreeRemovalChange: () => {}
+      parts: { workspaceRemoval: { publishWorktreeRemovalChange: () => {} } }
     }
   }
   return removeRegisteredLocalWorktree(

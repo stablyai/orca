@@ -74,10 +74,15 @@ export const RESET_AFTER_BYTE_GAP = `${ABORT_TRUNCATED_CONTROL_STRING}${RELEASE_
 
 // Start from default pen/G0; ground modes only when the serializer can reassert them.
 // Keep G1–G3: snapshots never reassert them, and screen/tmux designate G1 once then use SO/SI for box drawing.
-const REPLAY_BASELINE_TERMINAL_RESET = `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x0f\x1b(B\x1b[?6l\x1b[?7h\x1b[?45l\x1b[4l`
+const REPLAY_BASELINE_IN_PLACE_RESET = `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x0f\x1b(B\x1b[?7h\x1b[?45l\x1b[4l`
+// ?6l homes the cursor.
+const REPLAY_BASELINE_TERMINAL_RESET = `${REPLAY_BASELINE_IN_PLACE_RESET}\x1b[?6l`
 
 // Margins belong to the buffer; ?1049 carries none and clears them only on a real swap.
 const REPLAY_BASELINE_BUFFER_RESET = '\x1b[r'
+
+// ?1049h banks the cursor the shell resumes at: skip ?6l and undo DECSTBM’s homing.
+const ENTER_ALTERNATE_SCREEN_KEEPING_NORMAL_CURSOR = `${REPLAY_BASELINE_IN_PLACE_RESET}${SAVE_GROUNDED_CURSOR}${REPLAY_BASELINE_BUFFER_RESET}\x1b8\x1b[?1049h`
 
 /** Share the production snapshot baseline with parity/fuzz harnesses (#12101). Switch only when needed: even a no-swap ?1049 restores cursors/swaps Kitty slots.
  * Ground before switching so saveCursor banks defaults, and after so restoreCursor cannot reapply stale state.
@@ -94,8 +99,10 @@ export function buildSnapshotReplayPrologue(args: {
   if (args.paneOnAlternateScreen === args.targetAlternateScreen) {
     return `${ground}${clear}${SAVE_GROUNDED_CURSOR}`
   }
-  const bufferSwitch = args.targetAlternateScreen ? '\x1b[?1049h' : '\x1b[?1049l'
-  return `${ground}${bufferSwitch}${ground}${clear}${SAVE_GROUNDED_CURSOR}`
+  const bufferSwitch = args.targetAlternateScreen
+    ? ENTER_ALTERNATE_SCREEN_KEEPING_NORMAL_CURSOR
+    : `${ground}\x1b[?1049l`
+  return `${bufferSwitch}${ground}${clear}${SAVE_GROUNDED_CURSOR}`
 }
 
 // Why: DECTCEM applies in emission order, so the payload's last ?25l/?25h is the cursor state the TUI left.

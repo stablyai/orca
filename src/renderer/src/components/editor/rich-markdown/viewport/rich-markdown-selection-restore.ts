@@ -1,6 +1,5 @@
 import { useLayoutEffect } from 'react'
 import type { Editor } from '@tiptap/react'
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Selection, TextSelection } from '@tiptap/pm/state'
 import {
   richMarkdownSelectionCache,
@@ -45,9 +44,8 @@ export function restoreRichMarkdownSelection(editor: Editor, viewStateKey: strin
 }
 
 export function readRichMarkdownSelection(editor: Editor): RichMarkdownSelection {
-  const { doc, selection } = editor.state
-  const { anchor, head } = selection
-  return { anchor, head, text: textBetweenPositions(doc, anchor, head) }
+  const { anchor, head } = editor.state.selection
+  return { anchor, head, text: textBetweenPositions(editor, anchor, head) }
 }
 
 /** Keeps a range only over the text it was read from, so the next key cannot replace other text. */
@@ -59,13 +57,18 @@ export function setClampedRichMarkdownSelection(
   const clampedHead = Math.min(head, doc.content.size)
   const clampedAnchor = Math.min(anchor, doc.content.size)
   const start =
-    textBetweenPositions(doc, clampedAnchor, clampedHead) === text ? clampedAnchor : clampedHead
+    textBetweenPositions(editor, clampedAnchor, clampedHead) === text ? clampedAnchor : clampedHead
   editor.view.dispatch(
     tr.setSelection(TextSelection.between(doc.resolve(start), doc.resolve(clampedHead)))
   )
 }
 
-function textBetweenPositions(doc: ProseMirrorNode, anchor: number, head: number): string {
-  // The leaf placeholder keeps an image-only range from matching empty text.
-  return doc.textBetween(Math.min(anchor, head), Math.max(anchor, head), '\n', '\0')
+function textBetweenPositions(editor: Editor, anchor: number, head: number): string {
+  // Leaves have no text; their Markdown, unlike their attributes, is the same after a reload.
+  return editor.state.doc.textBetween(
+    Math.min(anchor, head),
+    Math.max(anchor, head),
+    '\n',
+    (leaf) => `\0${editor.markdown!.renderNodeToMarkdown(leaf.toJSON())}\0`
+  )
 }

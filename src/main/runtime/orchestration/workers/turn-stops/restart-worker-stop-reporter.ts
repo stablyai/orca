@@ -7,7 +7,7 @@ import type {
 import { chatWorkerRunLiveness } from './chat-worker-runtime-events'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionRestartResume } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
-import { dedupeInFlightRun } from '../../../concurrency/in-flight-run-dedupe'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import { workerRestartChats } from './interrupted-chat-worker'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
@@ -130,7 +130,7 @@ export class RestartWorkerStopReporter {
                     clearedInto(current) ||
                     [...offers.keys()].some((id) => lineageRoot(id) === lineageRoot(sessionId)) ||
                     this.host.getRestartResume().isResumingThisStart(dispatchId) ||
-                    host.agentRunning(sessionId) ||
+                    host.reads.agentRunning(sessionId) ||
                     current.currentFence !== fence
                     ? 'unverifiable'
                     : verdict

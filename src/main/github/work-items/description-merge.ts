@@ -95,6 +95,71 @@ async function lineEdits(from: string[], to: string[]): Promise<LineEdit[] | nul
   return joinSplitEdits(from, edits)
 }
 
+const isAddition = (edit: LineEdit): boolean => edit.start === edit.end
+const hasMarkup = (lines: string[]): boolean =>
+  lines.some((line) => line.trim() !== '' && (MARKUP_LINE.test(line) || /<[a-z/!]|-->/i.test(line)))
+const LIST_MARKER = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\[[ xX]\]\s+)?/
+
+/** Whether they reworded these lines one for one, so a place between two of them is still the same place. */
+function isRewordedInPlace(from: string[], edit: LineEdit): boolean {
+  const before = from.slice(edit.start, edit.end)
+  const texts = before.map((line) => line.replace(LIST_MARKER, ''))
+  return (
+    edit.lines.length === before.length &&
+    !hasMarkup([...before, ...edit.lines]) &&
+    edit.lines.every((line, index) => {
+      const text = line.replace(LIST_MARKER, '')
+      return (
+        line === before[index] ||
+        (!from.includes(line) && (text === texts[index] || !texts.includes(text)))
+      )
+    })
+  )
+}
+
+/** Whether we only added lines strictly inside their edit. */
+function isAddedBetween(ours: LineEdit, theirs: LineEdit): boolean {
+  return (
+    isAddition(ours) &&
+    theirs.start < ours.start &&
+    ours.start < theirs.end &&
+    !hasMarkup(ours.lines)
+  )
+}
+
+/** Whether they added our whole addition at the same place, and went on. */
+function isSharedAddition(ours: LineEdit, theirs: LineEdit): boolean {
+  return (
+    isAddition(ours) &&
+    isAddition(theirs) &&
+    ours.start === theirs.start &&
+    // Dropping a fence or tag could leave the other half of its pair alone.
+    !hasMarkup(ours.lines) &&
+    ours.lines.every((line, index) => line === theirs.lines[index])
+  )
+}
+
+/** Splits their edit where we added lines between the ones they reworded, if we changed none of those. */
+function splitAtAdditions(from: string[], ours: LineEdit[], theirs: LineEdit): LineEdit[] {
+  const inside = ours.filter((edit) => edit.start < theirs.end && theirs.start < edit.end)
+  const canSplit =
+    inside.length > 0 &&
+    inside.every((edit) => isAddedBetween(edit, theirs)) &&
+    isRewordedInPlace(from, theirs)
+  if (!canSplit) {
+    return [theirs]
+  }
+  const parts: LineEdit[] = []
+  let { start, lines } = theirs
+  for (const addition of inside) {
+    const size = addition.start - start
+    parts.push({ start, end: addition.start, lines: lines.slice(0, size) })
+    start = addition.start
+    lines = lines.slice(size)
+  }
+  return [...parts, { start, end: theirs.end, lines }]
+}
+
 /** Whether our edit already decides these lines; an addition at or beside the same place is kept too, unless ours holds it. */
 function replaces(ours: LineEdit, theirs: LineEdit): boolean {
   return (
@@ -134,26 +199,37 @@ function comparableLines(text: string): string[] {
   return comparable === '' ? [] : comparable.split('\n')
 }
 
+/** comparableLines cut the spaces after a side's last line; a line that was already there keeps its own. */
+function withTrailingSpaces(from: string[], edit: LineEdit): LineEdit {
+  const lastLine = edit.lines.at(-1)
+  const original =
+    edit.end === from.length &&
+    from.slice(edit.start, edit.end).find((line) => line.trimEnd() === lastLine)
+  return original ? { ...edit, lines: [...edit.lines.slice(0, -1), original] } : edit
+}
+
 /** Applies the edit from `base` to `mine` on top of what others wrote; on the same lines `mine` wins.
  *  Null when a side has too many changes to compare. */
 async function mergeEdit(base: string, mine: string, current: string): Promise<string | null> {
   const from = comparableLines(base)
   const theirs = comparableLines(current)
   const ourEdits = await lineEdits(from, comparableLines(mine))
-  const theirEdits = await lineEdits(from, theirs)
-  if (!ourEdits || !theirEdits) {
+  const theirBlocks = await lineEdits(from, theirs)
+  if (!ourEdits || !theirBlocks) {
     return null
   }
-  separateAdditions(from, ourEdits, theirEdits)
+  separateAdditions(from, ourEdits, theirBlocks)
+  const theirEdits = theirBlocks.flatMap((edit) => splitAtAdditions(from, ourEdits, edit))
   const isReplaced = (edit: LineEdit): boolean => ourEdits.some((ours) => replaces(ours, edit))
-  const edits = [
-    ...withoutMovedLines(
-      from,
-      theirEdits.filter((edit) => !isReplaced(edit)),
-      theirEdits.filter(isReplaced)
-    ),
-    ...ourEdits
-  ].sort((a, b) => a.start - b.start || a.end - b.end)
+  const kept = withoutMovedLines(
+    from,
+    theirEdits.filter((edit) => !isReplaced(edit)),
+    theirEdits.filter(isReplaced)
+  )
+  const unshared = ourEdits.filter((ours) => !kept.some((edit) => isSharedAddition(ours, edit)))
+  const edits = [...kept, ...unshared]
+    .map((edit) => withTrailingSpaces(from, edit))
+    .sort((a, b) => a.start - b.start || a.end - b.end)
   const merged: string[] = []
   let at = 0
   for (const edit of edits) {

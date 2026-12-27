@@ -12,7 +12,12 @@ import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-rec
 import { getRemoteDispatch } from './remote-dispatch-records'
 import { importRemoteOwnedItem } from './remote-owned-import'
 import { recordRemoteStart, reserveRemotePlacement } from './remote-placements'
-import { openRemoteRunLink, remoteServerPin, type RemoteRunLinkRow } from './remote-run-links'
+import {
+  getRemoteRunLink,
+  openRemoteRunLink,
+  remoteServerPin,
+  type RemoteRunLinkRow
+} from './remote-run-links'
 
 const SERVER: OrchestrationWorkerServer = {
   environmentId: 'env_server',
@@ -65,24 +70,8 @@ describe('worker_done from a worker on a paired server', () => {
     return createRootDispatch(server, taskId, terminal).id
   }
 
-  function pendingItems() {
-    return server.relayAcks.listPendingFederationRelay(link.conversation_id, 'to_home')
-  }
-
-  function importQueue(): void {
-    for (const item of pendingItems()) {
-      importRemoteOwnedItem(home, remoteServerPin(SERVER), {
-        conversationId: link.conversation_id,
-        sequence: item.sequence,
-        messageId: item.message_id,
-        kind: item.kind,
-        payload: item.payload
-      })
-    }
-  }
-
-  /** Sends worker_done on the server, imports everything it queued home, and rereads it here. */
-  function deliverWorkerDone(dispatchId: string, payload: { taskId: string; dispatchId: string }) {
+  /** Sends worker_done on the server, as a worker there does. */
+  function sendWorkerDone(dispatchId: string, payload: { taskId: string; dispatchId: string }) {
     const sent = server.messages.insertMessage({
       from: 'term_worker',
       to: `run:${peerRunId}`,
@@ -95,11 +84,40 @@ describe('worker_done from a worker on a paired server', () => {
       senderDispatchId: dispatchId
     })
     expect(sent.payload).toContain('workerSettings')
-    importQueue()
+    return sent
+  }
+
+  /** Imports everything the server queued home, as the pull loop does under the server's current pin. */
+  function importQueuedHome(pin = remoteServerPin(SERVER)) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly these columns.
+    const items = server.db
+      .prepare(
+        `SELECT sequence, message_id AS messageId, kind, payload FROM federation_relay_items
+         WHERE dispatch_id = ? AND direction = 'to_home' ORDER BY sequence`
+      )
+      .all(link.conversation_id) as {
+      sequence: number
+      messageId: string
+      kind: string
+      payload: string
+    }[]
+    for (const item of items) {
+      importRemoteOwnedItem(home, pin, { ...item, conversationId: link.conversation_id })
+    }
+  }
+
+  /** Sends worker_done on the server, imports everything it queued home, and rereads it here. */
+  function deliverWorkerDone(dispatchId: string, payload: { taskId: string; dispatchId: string }) {
+    const sent = sendWorkerDone(dispatchId, payload)
+    importQueuedHome()
     return {
       result: reconcileLifecycleMessage(home, home.inbox.getMessageById(sent.id)!),
       message: home.inbox.getMessageById(sent.id)!
     }
+  }
+
+  function pendingItems() {
+    return server.relayAcks.listPendingFederationRelay(link.conversation_id, 'to_home')
   }
 
   function pendingWorker(): string {
@@ -115,7 +133,7 @@ describe('worker_done from a worker on a paired server', () => {
   it('preserves the confirmed dispatch time across a delayed queue import', () => {
     const id = pendingWorker()
     expect(server.dispatches.getDispatchContextById(id)?.dispatched_at).toBeNull()
-    importQueue()
+    importQueuedHome()
     expect(getRemoteDispatch(home, id)?.dispatched_at).toBeNull()
 
     vi.setSystemTime(new Date('2026-01-01T10:00:00Z'))
@@ -123,7 +141,7 @@ describe('worker_done from a worker on a paired server', () => {
     server.db
       .prepare("UPDATE dispatch_contexts SET status = 'completed', completed_at = ? WHERE id = ?")
       .run('2026-01-01T10:05:00Z', id)
-    importQueue()
+    importQueuedHome()
     expect(getRemoteDispatch(home, id)).toMatchObject({
       dispatched_at: '2026-01-01T10:00:00.000Z',
       completed_at: '2026-01-01T10:05:00Z'
@@ -139,7 +157,7 @@ describe('worker_done from a worker on a paired server', () => {
         "UPDATE dispatch_contexts SET status = 'failed', last_failure = ?, completed_at = ? WHERE id = ?"
       )
       .run('unobserved prompt', '2026-01-01T10:01:00Z', id)
-    importQueue()
+    importQueuedHome()
     expect(getRemoteDispatch(home, id)?.completed_at).toBe('2026-01-01T10:01:00Z')
 
     // A rolled-back server sends a correction without timestamps.
@@ -154,7 +172,7 @@ describe('worker_done from a worker on a paired server', () => {
       WHERE kind = 'worker_state' AND json_extract(payload, '$.correctedUnobservedPrompt')
     `)
 
-    importQueue()
+    importQueuedHome()
     expect(getRemoteDispatch(home, id)).toMatchObject({
       last_failure: 'reported failure',
       dispatched_at: '2026-01-01T10:00:00.000Z',
@@ -163,7 +181,7 @@ describe('worker_done from a worker on a paired server', () => {
     const before = pendingItems()
     createPeerRunQueueTriggers(server.db)
     createPeerRunQueueTriggers(server.db)
-    importQueue()
+    importQueuedHome()
     expect(getRemoteDispatch(home, id)).toMatchObject({
       last_failure: 'reported failure',
       dispatched_at: '2026-01-01T10:00:00.000Z',
@@ -179,7 +197,7 @@ describe('worker_done from a worker on a paired server', () => {
       .prepare('UPDATE dispatch_contexts SET dispatched_at = created_at WHERE id = ?')
       .run(id)
     server.workerDispatches.failWorkerStart(id, 'launch', 'failed to launch')
-    importQueue()
+    importQueuedHome()
     expect(getRemoteDispatch(home, id)).toMatchObject({ status: 'failed', dispatched_at: null })
   })
 
@@ -208,6 +226,35 @@ describe('worker_done from a worker on a paired server', () => {
     expect(server.inbox.getMessageById(message.id)?.read).toBe(0)
     settleReadPeerWorkerReports(server, 'fp_home', read)
     expect(server.inbox.getMessageById(message.id)?.read).toBe(1)
+  })
+
+  it('keeps the link, the result and the receipt when only the local port of the pairing moved', async () => {
+    const moved = remoteServerPin({ ...SERVER, pairingRevision: 2 })
+    const dispatchId = startOnServer(TASK, 'term_worker')
+    recordRemoteStart(home, {
+      conversationId: link.conversation_id,
+      taskId: TASK,
+      dispatchId,
+      requestKey: KEY,
+      peerRunId
+    })
+    const sent = sendWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+    // The server settles its own Dispatch, which queues the Task's result home as worker_state.
+    expect(reconcileLifecycleMessage(server, sent)).toMatchObject({ action: 'completed' })
+    importQueuedHome(moved)
+    expect(home.tasks.getTask(TASK)?.status).toBe('completed')
+    expect(getRemoteRunLink(home, link.conversation_id)?.state).toBe('open')
+    const transferred = server.relayAcks.listPendingFederationRelay(link.conversation_id, 'to_home')
+    server.relayAcks.acknowledgeFederationRelay({
+      dispatchId: link.conversation_id,
+      direction: 'to_home',
+      throughSequence: transferred.at(-1)!.sequence
+    })
+    const checks = await peerWorkerReports(server, 'fp_home')
+    home.inbox.markAsReadAndDelivered([sent.id], { kind: 'terminal', handle: 'term_coord' })
+    const read = (await peerMailAcknowledgment(home, moved, new Map(), checks))?.readReports ?? []
+    settleReadPeerWorkerReports(server, 'fp_home', read)
+    expect(server.inbox.getMessageById(sent.id)?.read).toBe(1)
   })
 
   it('still rejects a report naming a Dispatch or Task this Orca does not know', () => {

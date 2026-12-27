@@ -32,7 +32,7 @@ export class ClientHostedBrowserPageSaves {
    * Startup owns ordering and I/O so runtime construction stays free of persistence reads. */
   rehydrate(): void {
     const store = this.host.getStore()
-    if (!store?.getWorkspaceSession) {
+    if (!store) {
       return
     }
     try {
@@ -89,7 +89,7 @@ export class ClientHostedBrowserPageSaves {
     }
     // The teammates' partition saves their own workspaces' pages.
     return [...hostIds, TEAMMATE_HOMES_SESSION_PARTITION].flatMap((hostId) => {
-      const session = this.host.getStore()?.getWorkspaceSession?.(hostId)
+      const session = this.host.getStore()?.getWorkspaceSession(hostId)
       return session ? [session] : []
     })
   }

@@ -22,10 +22,18 @@ const LAYERS = [
     lower:
       /^src\/main\/(?!ipc\/|startup\/|backend\/[^/]+-ipc-registration\.ts$|window\/attach-main-window-services\.ts$)/,
     unfinished:
-      /^src\/main\/(?:ai-vault|avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|daemon|deepseek|emulator|ephemeral-vm|git|github|host|managed-server|media|minimax|native-chat|notifications|opencode|orcad|persistence|plugins|ports|providers|runtime|skills|ssh|star-nag|telemetry|uninstall|updater|window|workspaces\/removal\/execution|wsl|zcode)(?:\/|$)/,
+      /^src\/main\/(?:avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|emulator|ephemeral-vm|github|host|media|native-chat|opencode|orcad|persistence|plugins|runtime|ssh|star-nag|telemetry|updater|window|workspaces\/removal\/execution)(?:\/|$)/,
     upper: /^src\/main\/ipc\//,
     advice:
       'src/main/ipc only registers handlers. Move the logic into the src/main/<domain> folder that owns it and call it from both.'
+  },
+  {
+    // Folders that no longer import up; add one once it is finished.
+    lower:
+      /^src\/main\/(?:bun-runtime|claude-accounts|command-path|computer|credentials|daemon|diagnostics|git|gitea|i18n|lib|linear|network|observability|repository-icons|shell-environment|sqlite|system|text-generation|usage|worker-thread-child-process|worker-threads)\//,
+    upper: /^src\/main\/(?:backend|backend-desktop|core-desktop|runtime|startup|window)\//,
+    advice:
+      'The runtime, start-up and windows are built on this folder. Move the shared type or helper down into the folder that owns it, or into src/shared if other processes use it.'
   }
 ]
 
@@ -45,7 +53,8 @@ function upwardImports(file, source, { lower, upper }) {
   const imports = new Map()
   const lines = source.split(/\r?\n/)
   for (const { fileName: specifier, pos } of ts.preProcessFile(source, true, true).importedFiles) {
-    const target = sourceImportPath(file, specifier)
+    // `x` and `x.ts` are one module; `x.cts` is another, which `x` never names.
+    const target = sourceImportPath(file, specifier)?.replace(/\.[jt]sx?$/, '')
     const line = source.slice(0, pos).split('\n').length - 1
     if (target && upper.test(target) && !imports.has(target) && !hasWayOut(lines, line)) {
       imports.set(target, { file, specifier, target, line: line + 1 })
@@ -68,7 +77,7 @@ export function scanUpwardImportGrowth(changes) {
     const targetsNow = new Set(now.map(({ target }) => target))
     const targetsBefore = new Set(before.map(({ target }) => target))
     const grew = targetsNow.size > targetsBefore.size
-    const isFinished = (file) => layer.unfinished?.test(file) === false
+    const isFinished = (file) => !layer.unfinished?.test(file)
     return now
       .filter(({ file, target }) => isFinished(file) || (grew && !targetsBefore.has(target)))
       .map(({ file, specifier, line }) => ({
