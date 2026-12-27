@@ -28735,6 +28735,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "Das Kontingent von {{agent}} ist erschöpft. Du hast nur ein {{agent}}-Konto gespeichert, daher gibt es keines zum Wechseln.",
+      "noOtherCodexAccount": "Das Kontingent von {{agent}} ist erschöpft und es gibt kein anderes gespeichertes {{agent}}-Konto zum Wechseln. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten als Ziel, nicht „Systemstandard“.",
       "allCoolingDown": "Alle gespeicherten {{agent}}-Konten sind erschöpft. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für {{model}}. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownUnnamedModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für dieses Modell. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
@@ -28748,7 +28749,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Automatischer Kontowechsel konnte nicht gespeichert werden",
-      "title": "Konten automatisch wechseln"
+      "title": "Konten automatisch wechseln",
+      "codexSystemDefaultNote": "Der automatische Wechsel nutzt nur in Orca gespeicherte Konten als Ziel."
     },
     "pause": {
       "pause": "Konto für den automatischen Wechsel pausieren",
