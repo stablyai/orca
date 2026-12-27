@@ -143,7 +143,7 @@ export function useRichMarkdownReviewController({
     },
     [setAnnotationPopover, setReviewRailOpen]
   )
-  const keptNote = useUnmountedRichMarkdownNote({
+  const { onBodyChange, reopen, setSaving } = useUnmountedRichMarkdownNote({
     viewKey,
     rootRef,
     popoverRef: annotationPopoverRef,
@@ -198,7 +198,7 @@ export function useRichMarkdownReviewController({
       if (!owner) {
         return
       }
-      keptNote.setSaving(true)
+      setSaving(true)
       const result = await addDiffComment(owner, {
         worktreeId,
         filePath: sourceRelativePath,
@@ -211,7 +211,7 @@ export function useRichMarkdownReviewController({
         selectedText: annotationPopover.selectedText,
         body,
         side: 'modified'
-      }).finally(() => keptNote.setSaving(false))
+      }).finally(() => setSaving(false))
       if (!result) {
         // The draft stays open for retry.
         toast.error(
@@ -245,10 +245,10 @@ export function useRichMarkdownReviewController({
       annotationPopover,
       clearAnnotationHighlight,
       editorRef,
-      keptNote,
       markdownSourceLineOffset,
       sourceRelativePath,
       setAnnotationPopover,
+      setSaving,
       worktreeId
     ]
   )
@@ -283,7 +283,7 @@ export function useRichMarkdownReviewController({
         setAnnotationTarget(null)
         return false
       }
-      keptNote.onBodyChange('')
+      onBodyChange('')
       showAnnotationPopover(editor, target)
       return true
     },
@@ -291,9 +291,9 @@ export function useRichMarkdownReviewController({
       annotationTarget,
       canAnnotateRichMarkdown,
       editorRef,
-      keptNote,
       markdownComments,
       markdownSourceLineOffset,
+      onBodyChange,
       rootRef,
       showAnnotationPopover
     ]
@@ -324,9 +324,9 @@ export function useRichMarkdownReviewController({
     markdownComments,
     markdownCommentsRef,
     markdownSourceLineOffsetRef,
-    onAnnotationBodyChange: keptNote.onBodyChange,
+    onAnnotationBodyChange: onBodyChange,
     openAnnotationPopover,
-    reopenKeptAnnotation: keptNote.reopen,
+    reopenKeptAnnotation: reopen,
     reviewRailExpanded,
     setAnnotationPopover,
     submitAnnotation,

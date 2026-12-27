@@ -37,6 +37,11 @@ function hasDraftText(body: string): boolean {
   return /\S/u.test(body)
 }
 
+function autoResize(el: HTMLTextAreaElement): void {
+  el.style.height = 'auto'
+  el.style.height = `${Math.min(el.scrollHeight, 240)}px`
+}
+
 export function DiffCommentPopover({
   lineNumber,
   startLine,
@@ -122,8 +127,10 @@ export function DiffCommentPopover({
 
   // Why: a box that comes back with text must not pull the focus from where the user is typing now.
   const focusTextareaRef = useCallback((textarea: HTMLTextAreaElement | null): void => {
-    if (textarea && !textarea.value) {
-      textarea.focus()
+    if (textarea?.value) {
+      autoResize(textarea)
+    } else {
+      textarea?.focus()
     }
   }, [])
 
@@ -156,11 +163,6 @@ export function DiffCommentPopover({
       document.removeEventListener('mousedown', onDocumentMouseDown)
     }
   }, [])
-
-  const autoResize = (el: HTMLTextAreaElement): void => {
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 240)}px`
-  }
 
   const handleSubmit = async (): Promise<void> => {
     if (submitting) {
