@@ -13,17 +13,24 @@ import type { BlockMarkdownCache } from './block-markdown-cache'
 const BLOCK = /^(h[1-6]|blockquote|pre|ul|ol|table|hr)$/i
 
 // A line after a typed blank line opens a paragraph on reload, so its indent is spelled as an entity or it reads as code.
-function paragraphMarkdown(nodes: Iterable<Node>, escapeBlockStarts = true): string {
+function paragraphMarkdown(
+  nodes: Iterable<Node>,
+  escapeBlockStarts = true,
+  followsList = false
+): string {
   const indentOffsets: number[] = []
   let shift = 0
   let read = 0
   let line = 0
   const markdown = inlineNodesMarkdown(nodes)
-  const source = (escapeBlockStarts ? markdown.trim() : trimQuoteText(markdown)).replace(
+  const trimmed = escapeBlockStarts ? markdown.trim() : trimQuoteText(markdown)
+  // Two columns in, a marker below a list would nest in it; without that indent the lines under it cannot be placed.
+  const losesIndent = followsList && trimmed.startsWith('  ')
+  const source = (losesIndent ? trimmed.trim() : trimmed).replace(
     /(\r\n|\r(?!\n)|\n)[ \t]+(?=\r|\n)/g,
     '$1'
   )
-  const itemLines = escapeBlockStarts ? null : quotedItemLines(source)
+  const itemLines = escapeBlockStarts || losesIndent ? null : quotedItemLines(source)
   const text = source.replace(
     /((?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n))([ \t]+)(?=[^\r\n]*\S)/g,
     (match, gap: string, indent: string, offset: number) => {
@@ -145,7 +152,8 @@ export function blocksMarkdown(
     if (inline.length) {
       const nodes = inline
       const parent = nodes[0]!.parentElement
-      const write = () => paragraphMarkdown(nodes, context !== 'quote')
+      const write = () =>
+        paragraphMarkdown(nodes, context !== 'quote', /^[ou]l$/.test(previous?.localName ?? ''))
       const wholeParagraph =
         cache &&
         parent?.localName === 'p' &&

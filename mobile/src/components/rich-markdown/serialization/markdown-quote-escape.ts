@@ -7,7 +7,8 @@ import {
   isThematicBreak,
   leadingIndentWidth,
   markerContentColumn,
-  parseListLine
+  parseListLine,
+  type ParsedListItem
 } from './markdown-list-parse'
 import { isTableSeparator } from './markdown-table-rows'
 
@@ -89,6 +90,9 @@ export function createQuoteEscaper() {
 const startsBlock = (text: string, inParagraph = false) =>
   isBlockStart(text, inParagraph) || HTML_BLOCK_OPEN.test(text)
 
+// A tag's block runs to the next blank line, so no list opens in it; a comment's block ends at `-->`.
+const opensTagBlock = (text: string) => /^<\/?[a-z]/i.test(text) && HTML_BLOCK_OPEN.test(text)
+
 // A quote kept as text may hold a list. Lists the lines whose indent, within 4 columns of the open item's text, is no code.
 export function quotedItemLines(markdown: string): Set<number> {
   const itemLines = new Set<number>()
@@ -103,19 +107,27 @@ export function quotedItemLines(markdown: string): Set<number> {
   let quote = createQuoteEscaper()
   let afterBlank = false
   let inParagraph = false
+  let inHtml = false
+  let belowHtml = false
   for (const [index, line] of lines.entries()) {
     const text = line.trimStart()
     if (!text) {
       quote = createQuoteEscaper()
       afterBlank = true
       inParagraph = false
+      inHtml = false
+      belowHtml = false
       continue
     }
     const width = leadingIndentWidth(line)
     const listOpen = columns.length > 0
     const opensCode = width > 0 && (afterBlank || (width >= 4 && quote.opensCode()))
     afterBlank = false
-    const starts = startsBlock(text, inParagraph && innermost() <= width)
+    // Four columns past the item's text, a line only continues the paragraph above it.
+    const starts: boolean =
+      !(inParagraph && width >= innermost() + 4) &&
+      startsBlock(text, (inParagraph || belowHtml) && innermost() <= width)
+    inHtml &&= width >= innermost()
     // A wrapped line may sit left of its item's text without ending it.
     if (opensCode || starts || !inParagraph) {
       closeItems(width)
@@ -130,13 +142,20 @@ export function quotedItemLines(markdown: string): Set<number> {
     if (listOpen && width < innermost() + 4) {
       itemLines.add(index)
     }
-    const item =
-      starts && !isThematicBreak(text) && width < innermost() + 4 ? parseListLine(text) : null
-    const column = item && markerContentColumn(line)
+    const item: ParsedListItem | null =
+      starts && !inHtml && !isThematicBreak(text) && width < innermost() + 4
+        ? parseListLine(text)
+        : null
+    // An item that starts empty ends at the next blank line, and the editor ends an empty task at the next line.
+    const opensItem = item?.text.trim() || (item?.task != null && !lines[index + 1]?.trim())
+    const column = opensItem ? markerContentColumn(line) : null
+    const content = item?.text ?? text
+    inHtml ||= opensTagBlock(content)
+    belowHtml = HTML_BLOCK_OPEN.test(content)
     if (column) {
       columns.push(column)
     }
-    inParagraph = item ? !startsBlock(item.text) : !starts
+    inParagraph = !(item ? startsBlock(item.text) : starts || inHtml)
     quote.track(line, lines[index + 1] || undefined)
   }
   return itemLines
