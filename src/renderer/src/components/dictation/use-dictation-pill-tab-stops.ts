@@ -36,7 +36,8 @@ export function useDictationPillTabStops(
   anchor: DictationPillAnchor | null
 ): void {
   useEffect(() => {
-    if (!anchor?.field) {
+    // In its slot, the pill's buttons already have their turn.
+    if (!anchor?.field || anchor.slot) {
       return
     }
     const onKeyDown = (event: KeyboardEvent): void => {
