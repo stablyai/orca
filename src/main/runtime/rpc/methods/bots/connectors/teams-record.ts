@@ -23,10 +23,11 @@ const stillConnected = (
 
 type TeamsRecordChange =
   /** `asked`: teamsDisconnects when the state was asked for. */
-  { seen: readonly ConnectorBotTeamsCompany[]; asked: number } | { remove: string }
+  { seen: readonly ConnectorBotTeamsCompany[]; asked: number; domain?: string } | { remove: string }
 
 // A company the answer leaves out stays, with its people: only Disconnect takes one off.
-function withSeen(bot: Bot, seen: readonly ConnectorBotTeamsCompany[]) {
+// `domain`: of the one company a sign-in saw.
+function withSeen(bot: Bot, seen: readonly ConnectorBotTeamsCompany[], domain?: string) {
   const next = new Map(botTeamsCompanies(bot).map((link) => [link.companyId, link]))
   let changed = false
   for (const { companyId, state, since } of seen) {
@@ -36,8 +37,10 @@ function withSeen(bot: Bot, seen: readonly ConnectorBotTeamsCompany[]) {
     const stale = saved
       ? since < saved.since || (since === saved.since && state === saved.state)
       : next.size >= BOT_MAX_CONNECTOR_WORKSPACES
-    if (!stale) {
-      next.set(companyId, link)
+    const kept = stale ? saved : link
+    const named = kept && domain !== undefined ? { ...kept, domain } : kept
+    if (named && (!stale || named.domain !== saved?.domain)) {
+      next.set(companyId, named)
       changed = true
     }
   }
@@ -59,7 +62,7 @@ export async function recordTeams(
         return null
       }
       if ('seen' in change) {
-        return withSeen(bot, stillConnected(botId, change.seen, change.asked))
+        return withSeen(bot, stillConnected(botId, change.seen, change.asked), change.domain)
       }
       disconnectedAt.set(`${botId}:${change.remove}`, ++disconnects)
       // Written even with no such row (an older Orca drops them): its people go with this write.

@@ -111,7 +111,7 @@ async function startRuntime(
   vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
     handle === COORDINATOR ? COORDINATOR_PANE : paneKeyOf(handle)
   )
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   const title = async (ptyId: string, state: 'working' | 'idle' | 'permission') => {
     if (agent === 'antigravity') {
       return
