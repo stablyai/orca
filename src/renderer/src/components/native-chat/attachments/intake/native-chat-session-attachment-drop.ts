@@ -27,7 +27,11 @@ import {
 import type { RemoteUploadFailureCategory } from '../../../../../../shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
 
 export type NativeChatPendingAttachmentOptions = NativeChatAttachmentFocusOptions & {
-  insertReferences?: ((paths: string[], placements?: AttachmentInsertion[]) => void) | null
+  insertReferences?:
+    | ((paths: string[], placements?: AttachmentInsertion[], staged?: boolean) => void)
+    | null
+  /** The files wait in the draft for their upload. */
+  staged?: boolean
 }
 
 export type NativeChatPendingAttachmentChips = {

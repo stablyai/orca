@@ -53,52 +53,6 @@ export function chatAttachmentParts(
   return parts.length ? parts : [{ text }]
 }
 
-type KnownPaths = Pick<ReadonlySet<string>, 'has' | 'keys' | 'size'>
-
-/** The known path an unquoted token starts with, when what follows can't continue a file name. */
-function leadingKnownPath(token: string, known: readonly string[]): string | undefined {
-  let longest: string | undefined
-  for (const path of known) {
-    if (
-      path.length > (longest?.length ?? 0) &&
-      token.startsWith(path) &&
-      /^\.*(?:[^\w./\\-]|$)/.test(token.slice(path.length))
-    ) {
-      longest = path
-    }
-  }
-  return longest
-}
-
-/** `chatAttachmentParts` for known files, which also finds one with text typed against its reference. */
-export function knownChatAttachmentParts(text: string, known: KnownPaths): ChatAttachmentPart[] {
-  if (!known.size) {
-    return [{ text }]
-  }
-  const paths = [...known.keys()]
-  const shortest = Math.min(...paths.map((path) => path.length))
-  const startsWithKnown = (token: string): boolean =>
-    token.length >= shortest && paths.some((path) => token.startsWith(path))
-  return chatAttachmentParts(text, startsWithKnown).flatMap((part) => {
-    if (!part.path || known.has(part.path)) {
-      return [part]
-    }
-    const parts: ChatAttachmentPart[] = []
-    let rest = part.text
-    while (/^@[^"']/.test(rest)) {
-      const path = leadingKnownPath(rest.slice(1), paths)
-      if (!path) {
-        break
-      }
-      const next = rest.indexOf('@', path.length + 1)
-      const end = next === -1 ? rest.length : next
-      parts.push({ text: `@${path}`, path }, { text: rest.slice(path.length + 1, end) })
-      rest = rest.slice(end)
-    }
-    return [...parts, { text: rest }].filter((entry) => entry.text)
-  })
-}
-
 export function chatPromptTextWithoutAttachments(
   text: string,
   mode: 'naming' | 'preview' | 'clipped-preview'

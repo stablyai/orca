@@ -7,7 +7,7 @@ import {
   formatNativeChatFileReference,
   quoteNativeChatFileReference
 } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
-import { knownChatAttachmentParts } from '../../../../../shared/native-chat/attachments/chat-attachment-tokens'
+import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { StructuredAgentSessionUploadFailureReason as FailureReason } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
@@ -98,7 +98,7 @@ export const rewriteUploadedStagedInput = <
   uploaded: ReadonlyMap<string, string>
 ): T => ({
   ...input,
-  text: knownChatAttachmentParts(input.text, uploaded)
+  text: nativeChatTextAttachmentParts(input.text, true, (p) => uploaded.has(p))
     .map((p, i, parts) => {
       if (!p.path) {
         return p.text

@@ -18,7 +18,8 @@ import {
   type BotItemPendingComments
 } from '../../../../../../shared/bots/items/bot-item-pending-comments'
 import { botItemRefusedReplyText } from '../../../../../../shared/bots/items/bot-item-refused-reply'
-import { knownChatAttachmentParts } from '../../../../../../shared/native-chat/attachments/chat-attachment-tokens'
+import { nativeChatTextAttachmentParts } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 import { useTranslate } from '@/i18n/use-translate'
 import { botErrorMessage } from '../../core/bot-presentation'
 import { botHostTakes } from '../../hosts/bot-host-capability'
@@ -26,11 +27,9 @@ import { commentOnBotItem } from '../list/use-bot-items'
 import { botItemCommentDraftScope, returnBotItemCommentDraft } from './bot-item-comment-draft'
 import {
   captureNativeChatStagedInput,
-  getNativeChatStagedFilePaths,
   hasNativeChatStagedFiles,
   hasRestoredNativeChatDraftPaths
 } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
-import { rewriteUploadedStagedInput } from '@/store/native-chat/drafts/native-chat-staged-upload-failure'
 import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import {
   botItemClearDeliveredAnswers,
@@ -47,6 +46,47 @@ import {
 import { rereadBotItemView } from '../use-bot-item-view'
 
 const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSyncExternalStore })
+
+function extractRewrittenTextPaths(
+  originalText: string,
+  preparedText: string
+): Record<string, string> | undefined {
+  if (originalText === preparedText) {
+    return undefined
+  }
+  const origParts = nativeChatTextAttachmentParts(originalText, true, () => true).filter(
+    (part): part is { text: string; path: string } => Boolean(part.path)
+  )
+  const prepParts = nativeChatTextAttachmentParts(preparedText, true, () => true).filter(
+    (part): part is { text: string; path: string } => Boolean(part.path)
+  )
+  if (origParts.length !== prepParts.length) {
+    return undefined
+  }
+  const rewritten: Record<string, string> = {}
+  let count = 0
+  for (let i = 0; i < origParts.length; i += 1) {
+    const orig = origParts[i]!.path
+    const prep = prepParts[i]!.path
+    if (orig !== prep) {
+      rewritten[orig] = prep
+      count += 1
+    }
+  }
+  return count > 0 ? rewritten : undefined
+}
+
+function applyRewrittenTextPaths(
+  text: string,
+  rewritten?: Readonly<Record<string, string>>
+): string {
+  if (!text || !rewritten) {
+    return text
+  }
+  return nativeChatTextAttachmentParts(text, true, (path) => Object.hasOwn(rewritten, path))
+    .map((part) => (part.path ? formatNativeChatFileReference(rewritten[part.path]!) : part.text))
+    .join('')
+}
 
 export type BotItemPendingCommentAttachSession = {
   sessionId: string
@@ -79,8 +119,6 @@ export function useBotItemPendingComments(
       }
       const text = botItemPendingCommentText(entry)
       const attachments = entry.paths.map((path) => ({ path }))
-      const known = new Set([...getNativeChatStagedFilePaths(scopeKey), ...entry.paths])
-      const textPaths = knownChatAttachmentParts(text, known).flatMap(({ path }) => path ?? [])
       const stagedInput = captureNativeChatStagedInput(scopeKey, { text, attachments })
       const session = {
         sessionId: attachSession.sessionId,
@@ -89,21 +127,12 @@ export function useBotItemPendingComments(
       }
       return {
         prepare: async (controls) => {
-          // The text's files ride along as attachments so each one's uploaded path comes back.
-          const prepared = await stagedInput.prepare(
-            { text, attachments: [...attachments, ...textPaths.map((path) => ({ path }))] },
-            session,
-            controls
-          )
-          const uploaded = prepared.attachments.map(({ path }) => path)
-          const rewritten = textPaths.flatMap((path, index) => {
-            const hostPath = uploaded[attachments.length + index]
-            return hostPath && hostPath !== path ? [[path, hostPath] as const] : []
-          })
+          const prepared = await stagedInput.prepare({ text, attachments }, session, controls)
+          const rewrittenTextPaths = extractRewrittenTextPaths(text, prepared.text)
           return {
             text: prepared.text,
-            paths: uploaded.slice(0, attachments.length),
-            ...(rewritten.length ? { rewrittenTextPaths: Object.fromEntries(rewritten) } : {})
+            paths: prepared.attachments?.map((attachment) => attachment.path) ?? [],
+            ...(rewrittenTextPaths ? { rewrittenTextPaths } : {})
           }
         },
         release: () => stagedInput.release()
@@ -134,12 +163,7 @@ export function useBotItemPendingComments(
         ? readNativeChatDraftCache(botItemHeldAnswersScope(bot, uid, intent.askId))
         : ''
       const refused = botItemRefusedReplyText(intent, text, held)
-      const uploaded = new Map(Object.entries(rewrittenTextPaths ?? {}))
-      returnBotItemCommentDraft(
-        bot,
-        uid,
-        rewriteUploadedStagedInput({ text: refused }, uploaded).text
-      )
+      returnBotItemCommentDraft(bot, uid, applyRewrittenTextPaths(refused, rewrittenTextPaths))
     },
     // The host has a question the item's view hasn't read: the view open now (maybe not the one this
     // was sent from, after Back and the item again) reads it, so its box stops naming the old one.

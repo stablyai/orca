@@ -3,8 +3,8 @@ import { AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY } from '../../../../..
 import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
 import {
   isAbsoluteChatPath,
-  knownChatAttachmentParts
-} from '../../../../../shared/native-chat/attachments/chat-attachment-tokens'
+  nativeChatTextAttachmentParts
+} from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
 
 const envQueues = new Map<
@@ -249,7 +249,9 @@ export async function resolveRestoredRemoteClientFiles(
 
 export function stagedInputPaths(paths: ReadonlySet<string>, input: StagedInput): string[] {
   const referenced = new Set(
-    knownChatAttachmentParts(input.text, paths).flatMap((part) => (part.path ? [part.path] : []))
+    nativeChatTextAttachmentParts(input.text, true, (path) => paths.has(path)).flatMap((part) =>
+      part.path ? [part.path] : []
+    )
   )
   return [...paths].filter(
     (path) => input.attachments?.some((image) => image.path === path) || referenced.has(path)

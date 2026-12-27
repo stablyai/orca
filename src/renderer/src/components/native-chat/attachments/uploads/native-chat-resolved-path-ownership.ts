@@ -10,7 +10,9 @@ export type NativeChatAttachmentFocusOptions = { focus?: boolean }
 
 export type NativeChatResolvedPathOperation = {
   apply: (
-    insertReferences: ((paths: string[], placements?: AttachmentInsertion[]) => void) | null
+    insertReferences:
+      | ((paths: string[], placements?: AttachmentInsertion[], staged?: boolean) => void)
+      | null
   ) => boolean
   cancel: () => void
 }
