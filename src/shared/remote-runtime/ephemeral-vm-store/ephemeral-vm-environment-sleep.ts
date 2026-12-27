@@ -1,25 +1,9 @@
 import { listEphemeralVmRuntimes } from './ephemeral-vm-runtime-store'
 import type { EphemeralVmRuntimeRecord } from './ephemeral-vm-runtimes'
-import { isRuntimeOwnedSshTargetId } from '../../execution-host/execution-host'
-import type { ManagedOrcadDeploymentSummary } from '../../execution-host/managed-orcad-execution-host'
 import {
   isEphemeralVmRuntimeEnvironment,
-  type KnownRuntimeEnvironment,
-  type RuntimeEnvironmentSource
+  type KnownRuntimeEnvironment
 } from '../host-catalog/runtime-environments'
-
-/** Only a VM's own environments (paired, or over its runtime-owned SSH target) can be asleep. */
-export function isRecipeVmRuntimeEnvironment(environment: {
-  source?: RuntimeEnvironmentSource
-  orcadDeployment?: ManagedOrcadDeploymentSummary | null
-}): boolean {
-  const deployment = environment.orcadDeployment
-  const sshTargetId =
-    deployment && deployment.kind !== 'wsl' && typeof deployment.sshTargetId === 'string'
-      ? deployment.sshTargetId.trim()
-      : null
-  return isEphemeralVmRuntimeEnvironment(environment) || isRuntimeOwnedSshTargetId(sshTargetId)
-}
 
 /** The live recipe VM serving a runtime environment, if any. */
 export function findEnvironmentEphemeralVmRuntime(
@@ -27,7 +11,7 @@ export function findEnvironmentEphemeralVmRuntime(
   environment: Pick<KnownRuntimeEnvironment, 'id' | 'source' | 'orcadDeployment'>
 ): (EphemeralVmRuntimeRecord & { workspaceId: string }) | undefined {
   // Why: the VM store read stays off every non-VM environment call.
-  if (!isRecipeVmRuntimeEnvironment(environment)) {
+  if (!isEphemeralVmRuntimeEnvironment(environment)) {
     return undefined
   }
   const runtime = listEphemeralVmRuntimes(userDataPath).find(

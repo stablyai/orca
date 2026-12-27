@@ -40,9 +40,9 @@ export class ExpiredSshPaneLeases {
       }
     }
     return (
-      findTerminalTabIdForLeaf(this.host.getStore()?.getWorkspaceSession?.(), leafId) ??
+      findTerminalTabIdForLeaf(this.host.getStore()?.getWorkspaceSession(), leafId) ??
       findTerminalTabIdForLeaf(
-        this.host.getStore()?.getWorkspaceSession?.(toSshExecutionHostId(targetId)),
+        this.host.getStore()?.getWorkspaceSession(toSshExecutionHostId(targetId)),
         leafId
       )
     )

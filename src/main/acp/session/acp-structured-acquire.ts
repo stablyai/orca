@@ -191,6 +191,10 @@ export async function acquireAcpStructuredSession(input: {
       providerSessionId,
       dialect: spec.dialect,
       probeLocalPid: acpLocalPidProbe(spec.dialect, acquire.launch?.location),
+      workingContextWindow: spec.dialect.workingContextWindow?.(
+        spawnedLaunch,
+        options.currentModel
+      ),
       now,
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,
       ...acpLaneChildWorkDelivery(deps, sessionId, events),

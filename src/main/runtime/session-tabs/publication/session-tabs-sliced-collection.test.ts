@@ -93,7 +93,7 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
 
 async function createRuntime(): Promise<SlicedCollectionRuntime> {
   const runtime = new SlicedCollectionRuntime()
-  await runtime.syncWindowGraph(0, { tabs: [], leaves: [], mobileSessionTabs: [] })
+  await runtime.parts.graph.syncWindowGraph(0, { tabs: [], leaves: [], mobileSessionTabs: [] })
   runtime.seedWorktree('repo::/wt-1', 'Initial 1', 1)
   runtime.seedWorktree('repo::/wt-2', 'Initial 2', 1)
   runtime.seedWorktree('repo::/wt-3', 'Initial 3', 1)
@@ -273,7 +273,7 @@ describe('sliced session-tabs frame collection', () => {
 
   it('does not certify authoritative, drops removed worktrees, and schedules follow-up convergence under steady churn across 18 worktrees', async () => {
     const runtime = new SlicedCollectionRuntime()
-    await runtime.syncWindowGraph(0, { tabs: [], leaves: [], mobileSessionTabs: [] })
+    await runtime.parts.graph.syncWindowGraph(0, { tabs: [], leaves: [], mobileSessionTabs: [] })
     const count = 18
     for (let i = 0; i < count; i += 1) {
       runtime.seedWorktree(`repo::/wt-${i}`, `Initial ${i}`, 1)

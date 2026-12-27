@@ -2,7 +2,7 @@ import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { AntigravityAccountVault } from './native-account-store'
 import {
   hasSavedAntigravityAccounts,

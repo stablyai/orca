@@ -55,7 +55,7 @@ async function hostAfterReboot(hookRows: AgentStatusIpcPayload[] = []) {
   const { runtime: before, store } = setupLayoutOwnerRuntime()
   Object.assign(store, { getAllWorktreeMeta: () => ({}), getWorktreeMeta: () => undefined })
   startHost(before)
-  const terminal = await before.createTerminal(`id:${WORKTREE_ID}`, {})
+  const terminal = await before.parts.launches.createTerminal(`id:${WORKTREE_ID}`, {})
   const { paneKey, tabId } = terminal
   if (!paneKey || !tabId) {
     throw new Error('the created terminal names no pane')
@@ -68,7 +68,7 @@ async function hostAfterReboot(hookRows: AgentStatusIpcPayload[] = []) {
   })
   const spawn = startHost(after)
   const open = (intent: 'user' | 'automatic', resumeHint?: PaneResumeHint) =>
-    after.activateMobileSessionTab(`id:${WORKTREE_ID}`, tabId, leafId, {
+    after.parts.tabEdits.activateMobileSessionTab(`id:${WORKTREE_ID}`, tabId, leafId, {
       person: 'owner',
       intent,
       notifyClients: false,
