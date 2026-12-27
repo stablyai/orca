@@ -1,5 +1,6 @@
 import type { NativeChatMessageListProps } from './native-chat-message-list-props'
 import { nativeChatTranscriptOuterClass } from './appearance/native-chat-appearance-style'
+import { NativeChatShowQuotedContext } from './composer/reply/native-chat-replied-message'
 import { NativeChatTranscriptViewport } from './NativeChatTranscriptViewport'
 import { useNativeChatToolRunScroll as useToolRunScroll } from './viewport/scroll/native-chat-transcript-scroll-context'
 import { NativeChatTranscriptColumn } from './NativeChatTranscriptColumn'
@@ -384,38 +385,40 @@ export function NativeChatMessageList({
               </>
             }
           >
-            {showOlderHistory && (
-              <NativeChatOlderHistoryRow olderHistory={olderHistory} loadingEarlier={paging} />
-            )}
-            <div className={nativeChatTranscriptOuterClass(scope.inSheet)}>
-              <NativeChatTranscriptColumn
-                ref={measureContent}
-                botFindUnfolded={botChat ? unfoldedForFind : undefined}
-              >
-                <NativeChatBotFindUnfoldedContext value={botChat ? unfoldedForFind : undefined}>
-                  {scope.lead}
-                  <NativeChatTranscriptItems
-                    transcriptKey={transcriptKey}
-                    navigationRequest={navigationRequest}
-                    slots={slots}
-                    timedRows={timedRows}
-                    loadedMessageIds={loadedMessageIds}
-                    context={rowContext}
-                    window={transcriptWindow}
-                    isFollowingEnd={transcriptScroll.isFollowingEnd}
-                    newRowsMarker={newRows.marker}
-                  />
-                  {liveLine ? (
-                    <NativeChatTurnActivityLine line={liveLine} context={rowContext} />
-                  ) : tailRow === 'awaiting-input' ? (
-                    <NativeChatAwaitingInputRow subject={null} pending />
-                  ) : subagentId === null ? (
-                    <NativeChatSwitchingAccountsLine agent={session.agent} />
-                  ) : null}
-                  <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
-                </NativeChatBotFindUnfoldedContext>
-              </NativeChatTranscriptColumn>
-            </div>
+            <NativeChatShowQuotedContext value={subagentId === null ? navigation.showQuoted : null}>
+              {showOlderHistory && (
+                <NativeChatOlderHistoryRow olderHistory={olderHistory} loadingEarlier={paging} />
+              )}
+              <div className={nativeChatTranscriptOuterClass(scope.inSheet)}>
+                <NativeChatTranscriptColumn
+                  ref={measureContent}
+                  botFindUnfolded={botChat ? unfoldedForFind : undefined}
+                >
+                  <NativeChatBotFindUnfoldedContext value={botChat ? unfoldedForFind : undefined}>
+                    {scope.lead}
+                    <NativeChatTranscriptItems
+                      transcriptKey={transcriptKey}
+                      navigationRequest={navigationRequest}
+                      slots={slots}
+                      timedRows={timedRows}
+                      loadedMessageIds={loadedMessageIds}
+                      context={rowContext}
+                      window={transcriptWindow}
+                      isFollowingEnd={transcriptScroll.isFollowingEnd}
+                      newRowsMarker={newRows.marker}
+                    />
+                    {liveLine ? (
+                      <NativeChatTurnActivityLine line={liveLine} context={rowContext} />
+                    ) : tailRow === 'awaiting-input' ? (
+                      <NativeChatAwaitingInputRow subject={null} pending />
+                    ) : subagentId === null ? (
+                      <NativeChatSwitchingAccountsLine agent={session.agent} />
+                    ) : null}
+                    <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
+                  </NativeChatBotFindUnfoldedContext>
+                </NativeChatTranscriptColumn>
+              </div>
+            </NativeChatShowQuotedContext>
           </NativeChatTranscriptViewport>
           {workerChip}
           <NativeChatDockedTaskList

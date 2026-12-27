@@ -1,7 +1,9 @@
+import { useContext } from 'react'
 import { Reply } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { nativeChatReplyQuoteOf } from '@/store/native-chat/replies/native-chat-reply-quote'
+import { NativeChatShowQuotedContext } from './native-chat-replied-message'
 
 export type NativeChatReplyQuote = NonNullable<ReturnType<typeof nativeChatReplyQuoteOf>>
 
@@ -47,6 +49,32 @@ export function NativeChatReplyQuoteChip({
         {firstLine(quote.excerpt)}
       </span>
     </div>
+  )
+}
+
+/** A sent reply's quote: pressing it shows the message it answers, where the transcript can jump. */
+export function NativeChatSentReplyQuote({
+  quote,
+  replyId
+}: {
+  quote: NativeChatReplyQuote
+  replyId: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const showQuoted = useContext(NativeChatShowQuotedContext)
+  if (!showQuoted || !quote.excerpt) {
+    return <NativeChatReplyQuoteChip quote={quote} />
+  }
+  return (
+    <button
+      type="button"
+      aria-label={`${t('components.native-chat.reply.showOriginal', 'Show the original message')}: ${firstLine(quote.excerpt)}`}
+      // detail 0: activated from the keyboard, which moves focus to the message.
+      onClick={(event) => showQuoted({ replyId, quote }, { focus: event.detail === 0 })}
+      className="mb-1.5 block max-w-full rounded-sm text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <NativeChatReplyQuoteChip quote={quote} className="mb-0" />
+    </button>
   )
 }
 

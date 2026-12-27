@@ -61,9 +61,7 @@ export function requestNativeChatMessageReveal(
   const detail: RevealMessageDetail = { message, probe: options.probe, found: null }
   root.dispatchEvent(new CustomEvent(REVEAL_MESSAGE_EVENT, { detail }))
   if (detail.found && !options.probe) {
-    revealSequence += 1
-    latestReveal.set(root, revealSequence)
-    markNativeChatRevealedMessage(root, detail.found, options.focus === true, revealSequence)
+    landNativeChatMessage(root, detail.found, options.focus === true)
   }
   return detail.found !== null
 }
@@ -108,6 +106,20 @@ function markNativeChatRevealedMessage(
     row,
     setTimeout(() => row.removeAttribute('data-native-chat-reply-landed'), LANDED_MS)
   )
+}
+
+/** Outlines a message the transcript is jumping to, as a reply strip's jump does. */
+export function landNativeChatMessage(
+  from: Element | null,
+  messageId: string,
+  focus: boolean
+): void {
+  const root = from?.closest('[data-native-chat-root]') ?? from
+  if (root) {
+    revealSequence += 1
+    latestReveal.set(root, revealSequence)
+    markNativeChatRevealedMessage(root, messageId, focus, revealSequence)
+  }
 }
 
 /** The transcript's side: answers reveal requests in its chat. Layout-time, so a strip's
