@@ -132,8 +132,10 @@ export function NativeChatMediaViewerDock({
   const zoomClickZoomsIn = panZoom.isFitted || panZoom.zoom < 1 - 1e-3
   // Taller docks with a notice stay bottom-aligned when the notes sheet shrinks the stage.
   const lockDockPosition = (): void => {
-    if (frozenTop === null && followsPicture && dockGroupRef.current) {
-      onFreezeTop?.(dockGroupRef.current.offsetTop)
+    const dock = dockGroupRef.current
+    if (frozenTop === null && followsPicture && dock) {
+      // Its place on the stage: before the picture is in, the column around it is at the bottom.
+      onFreezeTop?.((dock.parentElement?.offsetTop ?? 0) + dock.offsetTop)
     }
   }
 
