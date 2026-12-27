@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import { app } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -19,6 +20,7 @@ import {
   supportsSkillRuntimeBundleInstall,
   supportsSkillRuntimeManagement
 } from '../../skills/runtime-transfer/skill-runtime-capability'
+import { withKnownSkillDigests } from '../../skills/host-takeover/known-skill-digests'
 import { SkillKeptForWslHostError } from '../../skills/host-takeover/wsl-host-skill-takeover'
 import { listWslDistrosAsync } from '../../wsl/discovery/distro-catalog'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
@@ -60,6 +62,15 @@ async function previewBundleInstall(runtime: OrcaRuntimeService, input: BundlePr
   }
   const environmentId = input.environmentId
   const previews: z.infer<typeof SkillInstallPreviewSchema>[] = []
+  const known = await withKnownSkillDigests(
+    {
+      stateDirectory: join(app.getPath('userData'), 'skill-installs'),
+      environmentId,
+      scope: input.destination.scope,
+      names: input.selectedSkills.map((skill) => skill.name)
+    },
+    {}
+  )
   for (
     let offset = 0;
     offset < input.selectedSkills.length;
@@ -78,7 +89,8 @@ async function previewBundleInstall(runtime: OrcaRuntimeService, input: BundlePr
               compressedBytes: input.package.compressedBytes
             },
             name: skill.name,
-            destination: input.destination
+            destination: input.destination,
+            ...known
           }
           const response = await callRuntimeEnvironment(
             getRuntimeEnvironmentRegistryRoot(),
@@ -141,7 +153,15 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
       userDataPath,
       input.environmentId,
       'skills.previewInstall',
-      request,
+      await withKnownSkillDigests(
+        {
+          stateDirectory: join(userDataPath, 'skill-installs'),
+          environmentId: input.environmentId,
+          scope: request.destination.scope,
+          names: [request.name]
+        },
+        request
+      ),
       30_000
     )
     if (response.ok !== true) {

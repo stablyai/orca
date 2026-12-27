@@ -189,29 +189,35 @@ export async function assertWindowsOwnsWslSkill(
   }
 }
 
+export type HostSkillSelection = {
+  stateDirectory: string
+  environmentId: string
+  scope: 'global' | 'workspace'
+  names: readonly string[]
+}
+
+/** Windows' receipts for these skills in the distro this environment is the host of. */
+export async function heldReceiptsForHost(
+  selection: HostSkillSelection
+): Promise<HeldSkillReceipt[]> {
+  const { stateDirectory, environmentId, scope, names } = selection
+  const held = scope === 'global' ? await readHeldSkillReceipts(stateDirectory) : []
+  const named = held.filter((entry) => names.includes(entry.name))
+  if (named.length === 0) {
+    return []
+  }
+  const { deployments } = await readWslHostDeployments(getRuntimeEnvironmentRegistryRoot())
+  const host = deployments.find((entry) => entry.environmentId === environmentId)
+  return named.filter((entry) => entry.distro.toLowerCase() === host?.distro.toLowerCase())
+}
+
 /** Marks Windows' receipts for these skills while the host installs them, then settles each. */
 export async function installHandingOverSkillReceipts<T>(
-  input: {
-    stateDirectory: string
-    environmentId: string
-    operationId: string
-    scope: 'global' | 'workspace'
-    names: readonly string[]
-  },
+  input: HostSkillSelection & { operationId: string },
   install: () => Promise<T>
 ): Promise<T> {
   const { stateDirectory, environmentId, operationId } = input
-  const held = input.scope === 'global' ? await readHeldSkillReceipts(stateDirectory) : []
-  const named = held.filter((entry) => input.names.includes(entry.name))
-  const host =
-    named.length > 0
-      ? (await readWslHostDeployments(getRuntimeEnvironmentRegistryRoot())).deployments.find(
-          (entry) => entry.environmentId === environmentId
-        )
-      : undefined
-  const affected = named.filter(
-    (entry) => entry.distro.toLowerCase() === host?.distro.toLowerCase()
-  )
+  const affected = await heldReceiptsForHost(input)
   if (affected.length === 0) {
     return install()
   }
