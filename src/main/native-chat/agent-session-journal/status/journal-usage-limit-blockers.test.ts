@@ -17,7 +17,11 @@ import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
 } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { queueUsageLimitApplies } from '../../../../renderer/src/components/native-chat/queue/structured-agent-session-queue-request'
+import {
+  queueUsageLimitApplies,
+  usageLimitOffsetMs,
+  usageLimitLocalWake
+} from '../../../../renderer/src/components/native-chat/queue/structured-agent-session-queue-request'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
@@ -26,6 +30,18 @@ import type {
 
 const at = 1_799_000_000_000
 const reset = at + 60_000
+
+it('wakes at the host reset even when the desktop clock disagrees', () => {
+  const ahead = { hostNow: 400_000, receivedAt: 100_000 }
+  const behind = { hostNow: 100_000, receivedAt: 400_000 }
+  expect(usageLimitLocalWake(600_000, usageLimitOffsetMs(true, ahead))).toBe(300_000)
+  expect(usageLimitLocalWake(600_000, usageLimitOffsetMs(true, behind))).toBe(900_000)
+  expect(usageLimitLocalWake(600_000, usageLimitOffsetMs(true))).toBe(600_000)
+  expect(usageLimitLocalWake(600_000, usageLimitOffsetMs(false, ahead))).toBe(600_000)
+  expect(usageLimitLocalWake(undefined, usageLimitOffsetMs(true, ahead))).toBeUndefined()
+  expect(usageLimitOffsetMs(true, { hostNow: 1_500, receivedAt: 1_000 })).toBe(0)
+  expect(usageLimitOffsetMs(true, { hostNow: 1_501, receivedAt: 1_000 })).toBe(-1_000)
+})
 
 function roundTrip(
   failure: AgentSessionFailureFact,

@@ -4,6 +4,7 @@ import type {
   AgentJournalSubmission
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import type { StructuredAgentHostClock } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   latestUnresolvedNativeChatUsageLimitCut,
@@ -47,6 +48,19 @@ export function structuredAgentSessionQueueRequest(
   alternate?: boolean
 ): 'queue-if-active' | undefined {
   return structuredAgentSessionSendQueues(queue, alternate) ? 'queue-if-active' : undefined
+}
+
+/** Desktop minus host, rounded so small delivery jitter keeps the same wake and view. */
+export function usageLimitOffsetMs(remote: boolean, clock?: StructuredAgentHostClock): number {
+  if (!remote || !clock) {
+    return 0
+  }
+  const seconds = Math.round((clock.receivedAt - clock.hostNow) / 1_000)
+  return seconds === 0 ? 0 : seconds * 1_000
+}
+
+export function usageLimitLocalWake(at: number | undefined, offsetMs: number): number | undefined {
+  return at === undefined ? undefined : at + offsetMs
 }
 
 export function queueUsageLimitApplies(

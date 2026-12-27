@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { createServer } from 'node:net'
+import { computeAgentSessionPayloadFingerprint } from '../../../../src/shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect } from '@stablyai/playwright-test'
@@ -17,15 +17,8 @@ import {
   type PairedElectronClient
 } from './client-hosts/paired-electron-client'
 
-async function freePort() {
-  const probe = createServer()
-  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve))
-  const address = probe.address()
-  await new Promise<void>((resolve) => probe.close(() => resolve()))
-  if (!address || typeof address === 'string') {
-    throw new Error('No loopback port')
-  }
-  return address.port
+type ClockLog = typeof globalThis & {
+  pairedSample?: { sessionId: string; hostNow: number; receivedAt: number }
 }
 
 function stubIn(dir: string) {
@@ -50,9 +43,9 @@ function stubIn(dir: string) {
 }
 
 for (const [offset, input] of [
+  [-300_000, 'mouse'],
   [300_000, 'mouse'],
-  [300_000, 'keyboard'],
-  [-300_000, 'mouse']
+  [300_000, 'keyboard']
 ] as const) {
   test(`paired queue follows host offset ${offset} via ${input}`, async ({
     testRepoPath
@@ -71,6 +64,9 @@ for (const [offset, input] of [
     env[key] = [dir, env[key]].join(path.delimiter)
     const account = getE2ECompletedOnboardingProfile()
     const settings = {
+      nativeChatAutoContinueAfterUsageLimit: false,
+      nativeChatAutoContinueAfterUsageLimitDefaultedOn: true,
+      automaticAccountSwitching: false,
       nativeChatProviders: { claude: true, codex: true, pi: true },
       defaultTuiAgent: 'pi' as const,
       agentCmdOverrides: { pi: `"${bin}"` }
@@ -88,7 +84,7 @@ for (const [offset, input] of [
         '--serve',
         '--serve-json',
         '--serve-port',
-        String(await freePort()),
+        '0',
         '--serve-pairing-address',
         '127.0.0.1'
       ],
@@ -128,7 +124,31 @@ for (const [offset, input] of [
         })
         .not.toBe('')
       client = await launchPairedElectronClient({ pairingUrl }, testInfo, 'clock')
-      const { page, environmentId } = client
+      const { page, environmentId, app } = client
+      await app.evaluate(({ BrowserWindow }) => {
+        const log: ClockLog = globalThis
+        for (const { webContents } of BrowserWindow.getAllWindows()) {
+          const send = webContents.send.bind(webContents)
+          webContents.send = (channel, ...args) => {
+            if (channel === 'runtimeEnvironments:subscriptionEvent') {
+              const frame = args[0]?.response?.result
+              if (frame?.sessionId && typeof frame.hostNow === 'number') {
+                log.pairedSample = {
+                  sessionId: frame.sessionId,
+                  hostNow: frame.hostNow,
+                  receivedAt: Date.now()
+                }
+              }
+            }
+            send(channel, ...args)
+          }
+        }
+      })
+      const sample = () =>
+        app.evaluate(() => {
+          const log: ClockLog = globalThis
+          return log.pairedSample!
+        })
       const timeout = { timeout: 30_000 }
       await expect
         .poll(
@@ -183,8 +203,26 @@ for (const [offset, input] of [
       }, offset)
       fs.writeFileSync(path.join(dir, 'release-limit'), String(reset))
       const limit = chat.locator('[data-native-chat-usage-card]')
-      await expect(limit).toContainText('Account limit hit', { timeout: 18_000 })
+      await expect(limit).toBeVisible({ timeout: 18_000 })
+      const { sessionId, hostNow, receivedAt } = await sample()
+      console.log('Paired sample before reset', hostNow, receivedAt)
+      expect(Math.abs(hostNow - receivedAt - offset)).toBeLessThan(5000)
+      const method = 'agentSession.queuedMessageSend'
+      const fields = { messageId: await card.getAttribute('data-queued-message-id') }
+      const envelope = {
+        sessionId,
+        clientOperationId: crypto.randomUUID(),
+        expectedRuntimeFence: 1,
+        payloadFingerprint: computeAgentSessionPayloadFingerprint({ method, sessionId, fields })
+      }
+      const probe = await rpc.call<unknown>(method, { envelope, ...fields })
+      expect(probe.result).toMatchObject({
+        ok: false,
+        refusal: { details: { reason: 'usageLimitReached' } }
+      })
+      console.log('Host refused this card before reset for usageLimitReached', offset, input)
       await expect(queued).toBeDisabled({ timeout: 2000 })
+      await expect(limit).toContainText('Account limit hit')
       expect(await host.evaluate(() => Date.now())).toBeLessThan(reset)
       expect(Date.now() < reset).toBe(offset > 0)
       expect(received()).toBe(0)
@@ -192,6 +230,9 @@ for (const [offset, input] of [
       await expect
         .poll(() => host.evaluate(() => Date.now()), { timeout: 32_000 })
         .toBeGreaterThanOrEqual(reset)
+      const after = await sample()
+      console.log('Paired sample after reset', after.hostNow, after.receivedAt)
+      expect(after.sessionId).toBe(sessionId)
       await expect(queued).toBeEnabled({ timeout: 4000 })
       await expect(limit.getByRole('button', { name: 'Continue', exact: true })).toBeVisible()
       expect(Date.now() < reset).toBe(offset > 0)
