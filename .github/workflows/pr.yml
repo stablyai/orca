@@ -84,6 +84,8 @@ jobs:
             /README.md
             /docs/readme/
             /docs/ARCHITECTURE.md
+            /docs/GLOSSARY.md
+            /config/scripts/static-analysis/README.md
             /mobile/README.md
             /src/shared/settings/README.md
             /.github/CONTRIBUTING.md
@@ -96,6 +98,7 @@ jobs:
             /config/scripts/release/check-bun-aot-policy.mjs
             /src/shared/runtime/bun-aot-rollout-policy.ts
             /config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
+            /config/scripts/static-analysis/ratchet-runner/ratchet-script-name.mjs
             /config/scripts/workflow/source-routing/pr-code-change-scope.mjs
             /config/scripts/workflow/source-routing/pr-added-package-imports.mjs
             /.oxfmtrc.json
