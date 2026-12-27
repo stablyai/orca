@@ -126,7 +126,7 @@ it('refuses a CLI prompt over a draft a person typed, not over one the CLI typed
   const pane = await startHeldPromptPane({
     agent: 'claude',
     idleScreen: claude('/hel'),
-    afterPaste: claude('/helpBuild is green.'),
+    afterPaste: `${claude('/helpBuild is green.')}\x1b[?25h`,
     onEnter: () => claude('')
   })
   const { runtime, handle, writes } = pane
