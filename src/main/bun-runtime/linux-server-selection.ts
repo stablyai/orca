@@ -1,9 +1,3 @@
-import {
-  GUEST_HELPER_NAMES,
-  GUEST_HELPER_SWITCHES,
-  type GuestHelperName,
-  type GuestHelpersSwitch
-} from '#shared/runtime/guest-program'
 import { evaluateBunAotStagedHelper } from '#shared/runtime/bun-aot-rollout-policy'
 import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '#shared/runtime/desktop-bun-aot-runtime'
 import type { Store } from '../persistence/loading-store/store'
@@ -22,7 +16,6 @@ export type LinuxServerSelection = 'on' | 'off' | 'leave'
 
 let select: (() => LinuxServerSelection) | null = null
 let selectTerminals: (() => LinuxServerSelection) | null = null
-let selectGuestHelpers: ((name: GuestHelpersSwitch) => LinuxServerSelection) | null = null
 
 export function linuxServerSelection(): LinuxServerSelection {
   return process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' ? 'leave' : (select?.() ?? 'off')
@@ -31,19 +24,6 @@ export function linuxServerSelection(): LinuxServerSelection {
 /** The same choice for the terminals of a Bun server; only `leave` takes a host off it. */
 export function linuxServerTerminalSelection(): LinuxServerSelection {
   return selectTerminals?.() ?? 'off'
-}
-
-/** The same choice for a helper that Orca runs inside WSL distros. */
-export function guestHelpersSelection(helper: GuestHelperName): LinuxServerSelection {
-  return process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1'
-    ? 'leave'
-    : (selectGuestHelpers?.(GUEST_HELPER_SWITCHES[helper]) ?? 'off')
-}
-
-/** For the one file behind all of them: wanted while any helper is on, so one's `leave` keeps it for another. */
-export function guestHelpersFileSelection(): LinuxServerSelection {
-  const selections = GUEST_HELPER_NAMES.map(guestHelpersSelection)
-  return selections.includes('on') ? 'on' : selections.includes('leave') ? 'leave' : 'off'
 }
 
 export function startLinuxServerSelection(options: {
@@ -69,21 +49,19 @@ export function startLinuxServerSelection(options: {
     })
     return enabled ? 'on' : 'off'
   }
-  const selectOnSharedRollout = (
-    helper: 'linux-server' | GuestHelpersSwitch
-  ): LinuxServerSelection => {
+  select = () => {
     const settings = store.getSettings()
     const policy = getActiveStagedHelperPolicy()
     const optOut = settings.experimentalBunAotRuntimeOptOut === true
     if (
       optOut ||
-      policy?.helpers[helper]?.killSwitch === true ||
+      policy?.helpers['linux-server']?.killSwitch === true ||
       getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true
     ) {
       return 'leave'
     }
     const { enabled } = evaluateBunAotStagedHelper({
-      helper,
+      helper: 'linux-server',
       optIn: settings.experimentalBunAotRuntime === true,
       optOut,
       bucket: bunAotRolloutBucket(readInstallId(store)),
@@ -91,6 +69,4 @@ export function startLinuxServerSelection(options: {
     })
     return enabled && options.isAdmittedByRollout() ? 'on' : 'off'
   }
-  select = () => selectOnSharedRollout('linux-server')
-  selectGuestHelpers = selectOnSharedRollout
 }
