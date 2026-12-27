@@ -24,7 +24,10 @@ import { readWorkingTreeSymlink } from './git-symlink-blob-read'
 import { workingTreeReadFailure } from './working-tree-read-failure'
 import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
 
-export type GitDiffContentOptions = GitDiffEncodingOptions & { maxContentBytes?: number }
+export type GitDiffContentOptions = GitDiffEncodingOptions & {
+  maxContentBytes?: number
+  stagedInSubmodule?: boolean
+}
 export type GitDiffReadOptions = GitRuntimeOptions & GitDiffContentOptions
 
 export type GitBlobReadResult = {
