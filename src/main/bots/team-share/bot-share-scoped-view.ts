@@ -18,6 +18,8 @@ import { readBotShareActivity } from './bot-share-activity'
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
 import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
+import type { ConnectorTelegramState } from '#shared/connector-bot-telegram-contract'
+import type { ConnectorLarkState } from '#shared/connector-bot-lark-contract'
 import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
 import type { ConnectorBotSlackStateResponse } from '../../../shared/connector-bot-slack-contract'
 import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
@@ -28,9 +30,13 @@ import {
   botShareDiscordState,
   botShareGitHubState,
   botShareGoogleStatus,
+  botShareLarkState,
   botShareLinearState,
+  botShareTeamsState,
+  botShareTelegramState,
   botShareToolProblems,
-  botShareTools
+  botShareTools,
+  type TeamsState
 } from './bot-share-connector-views'
 
 type EveryScopedMethod<T extends Record<BotShareScopedMethod, unknown>> = T
@@ -58,12 +64,16 @@ export type BotShareScopedView = EveryScopedMethod<{
   'bots.linear.state': (state: ConnectorLinearState) => ConnectorLinearState
   'bots.github.state': (state: ConnectorGitHubState) => ConnectorGitHubState
   'bots.discord.state': (state: ConnectorDiscordState) => ConnectorDiscordState
+  /** This computer's Telegram and Feishu/Lark links, kept to the shared agent's. */
+  'bots.telegram.state': (state: ConnectorTelegramState) => ConnectorTelegramState
+  'bots.lark.state': (state: ConnectorLarkState) => ConnectorLarkState
   /** Read as the shared bot reads it (its own accounts), without the app's key; `view` strips the rest. */
   'google.status': { bot: Bot | null; view: (view: GoogleStatusView) => GoogleStatusView }
   /** By bot: the teammate's own Activity, built from their chats alone. */
   'bots.activity': () => Promise<BotActivityRead>
   /** By bot: the shared bot's Slack and Composio, read as their allowlisted views. */
   'bots.slack.state': (state: ConnectorBotSlackStateResponse) => ConnectorBotSlackStateResponse
+  'bots.teams.state': (state: TeamsState) => TeamsState
   'bots.composio.status': (status: ComposioStatus) => ComposioStatus
   /** By bot: the shared bot's tools by name, never their URL or command line. */
   'bots.tools.list': (tools: BotTools) => BotTools
@@ -113,9 +123,12 @@ export function botShareScopedView(
     'bots.linear.state': (state) => botShareLinearState(state, scope.botId),
     'bots.github.state': (state) => botShareGitHubState(state, scope.botId),
     'bots.discord.state': (state) => botShareDiscordState(state, scope.botId),
+    'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
+    'bots.lark.state': (state) => botShareLarkState(state, scope.botId),
     'google.status': sharedGoogleStatus(runtime.bots.list(), scope.botId),
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': botShareSlackState,
+    'bots.teams.state': botShareTeamsState,
     'bots.composio.status': botShareComposioStatus,
     'bots.tools.list': botShareTools,
     'bots.tools.problems': botShareToolProblems,

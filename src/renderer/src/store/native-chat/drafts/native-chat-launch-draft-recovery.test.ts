@@ -3,7 +3,10 @@ import { afterEach, expect, it } from 'vitest'
 import { FILE_REFERENCE_NODE } from './native-chat-prompt-document-text'
 import { pickedAudioFiles } from './native-chat-audio-references'
 import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
-import { setNativeChatComposerDraftOwnerResolver } from './native-chat-composer-draft-memory'
+import {
+  captureNativeChatComposerSubmission,
+  setNativeChatComposerDraftOwnerResolver
+} from './native-chat-composer-draft-memory'
 import { moveNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
 import * as persistence from './native-chat-composer-draft-persistence'
 import {
@@ -12,6 +15,8 @@ import {
   type NativeChatComposerDraftOwner as Owner
 } from './native-chat-composer-draft-storage'
 import {
+  appendToNativeChatComposerDraft,
+  finishNativeChatComposerSubmission,
   readNativeChatComposerDraft as read,
   updateNativeChatComposerDraft as edit
 } from './native-chat-composer-draft-store'
@@ -59,6 +64,42 @@ afterEach(() => {
   clearNativeChatComposerDraftsForTests()
   localStorage.clear()
 })
+
+it.each([true, false])(
+  'distinguishes a repeated follow-up from its uncleared original on reload (typed again = %s)',
+  async (typedAgain) => {
+    const disk = memory()
+    const first = { id: 'first', path: '/images/first.png' }
+    const second = { id: 'second', path: '/images/second.png' }
+    const original = { text: 'Try again', images: [first], savedAt: 1, owner }
+    disk.drafts.set(to, original)
+    await start(disk)
+    edit(to, { images: [first, second] }, 'immediate')
+    const waiting = captureNativeChatComposerSubmission(to)
+    edit(to, { text: '', images: [] }, 'immediate')
+    if (typedAgain) {
+      edit(to, { text: 'Try again' }, 'deferred')
+      window.dispatchEvent(new Event('pagehide'))
+    }
+    appendToNativeChatComposerDraft(to, { images: [image] })
+    const imageOnly = priorRun()
+    finishNativeChatComposerSubmission(to, waiting, true)
+    const checkpoint = priorRun()
+    await settled()
+    // Storage committed only the first photo before the window closed.
+    disk.drafts.set(to, original)
+    // A second window can persist the image before the first window returns its pending send.
+    localStorage.setItem(journal, imageOnly)
+    await start(disk)
+    for (let replay = 0; replay < 2; replay++) {
+      localStorage.setItem(journal, checkpoint)
+      await start(disk)
+      const draft = read(to)
+      expect(draft.text).toBe(typedAgain ? 'Try again\n\nTry again' : 'Try again')
+      expect(draft.images.map(({ id }) => id).sort()).toEqual(['first', 'second', 'shot'])
+    }
+  }
+)
 
 it('recovers a source checkpoint only when its exact host and chat return', async () => {
   const disk = memory()
