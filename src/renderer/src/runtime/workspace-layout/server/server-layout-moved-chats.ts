@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import { wslMovedLocalChatIds } from '@/store/repos/wsl-moved-host-chat-copies'
+import { wslMovedLocalChatIds } from './wsl-moved-host-chat-copies'
 import type { WorkspaceLayoutRecordsFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { ServerLayoutFrameTranslator } from './server-layout-frame-ids'
 

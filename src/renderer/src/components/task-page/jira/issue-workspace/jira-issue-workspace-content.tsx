@@ -23,6 +23,7 @@ export function JiraIssueWorkspaceContent({
   imageTarget,
   titleDraft,
   setTitleDraft,
+  titleSaving,
   labelsDraft,
   setLabelsDraft,
   handleSaveTitle,
@@ -39,6 +40,7 @@ export function JiraIssueWorkspaceContent({
   imageTarget: RuntimeClientTarget
   titleDraft: string
   setTitleDraft: (value: string) => void
+  titleSaving: boolean
   labelsDraft: string
   setLabelsDraft: (value: string) => void
   handleSaveTitle: () => void
@@ -76,13 +78,8 @@ export function JiraIssueWorkspaceContent({
                 }}
                 className="h-8 text-xs"
               />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleSaveTitle}
-                disabled={pendingField === 'title'}
-              >
-                {pendingField === 'title' ? (
+              <Button size="sm" variant="outline" onClick={handleSaveTitle} disabled={titleSaving}>
+                {titleSaving ? (
                   <LoaderCircle className="size-4 animate-spin" />
                 ) : (
                   <Save className="size-4" />

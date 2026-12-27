@@ -77,7 +77,7 @@ export function MobileBotRowView({
           numberOfLines={1}
           style={[
             styles.title,
-            titleMark ? styles.titleMarked : null,
+            titleMark ? styles.titleMarked : styles.titleUnmarked,
             strong && styles.strong,
             dimmed && styles.titleDimmed
           ]}
@@ -181,8 +181,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   main: { flex: 1, minWidth: 0 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   // 400 at rest, 500 when it asks or finished unread, as every Simple row.
-  title: { ...type.rowTitle, flex: 1, fontWeight: '400', color: colors.textPrimary },
-  titleMarked: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
+  title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
+  titleUnmarked: { flex: 1 },
+  titleMarked: { flexShrink: 1 },
   fill: { flex: 1 },
   strong: { fontWeight: '500' },
   // Paused or offline: greyer text at full opacity, the line naming the state.

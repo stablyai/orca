@@ -3,7 +3,10 @@ import type { GitPushTarget } from '../../worktree/types'
 import type { HostedReviewState } from './hosted-review-contracts'
 import { isPositiveHostedReviewNumber } from './hosted-review-contracts'
 import { getPublishTargetDisplayName } from '../../git/remotes/git-publish-target-status'
-import { gitRefTargetsBranchName } from '../../git/remotes/git-remote-branch-name'
+import {
+  gitRefTargetsBranchName,
+  splitRemoteBranchName
+} from '../../git/remotes/git-remote-branch-name'
 
 export function hasUsableHostedReviewPushTarget(args: {
   pushTarget?: GitPushTarget
@@ -28,6 +31,20 @@ export function hasUsableHostedReviewPushTarget(args: {
     )
   }
   return args.upstreamStatus?.hasConfiguredPushTarget === true
+}
+
+/** Where to push a branch that was renamed while its open PR keeps the old name on the server. */
+export function resolveRenamedBranchPushTarget(
+  review: { state: HostedReviewState; headRefName?: string } | null,
+  upstreamStatus: GitUpstreamStatus | undefined
+): GitPushTarget | undefined {
+  if (!upstreamStatus?.formerBranchTip || (review?.state !== 'open' && review?.state !== 'draft')) {
+    return undefined
+  }
+  const upstream = splitRemoteBranchName(upstreamStatus.upstreamName ?? '')
+  return upstream && upstream.branchName === review.headRefName
+    ? { ...upstream, formerBranchTip: upstreamStatus.formerBranchTip }
+    : undefined
 }
 
 export function hasResolvableHostedReviewPushTargetLink(args: {

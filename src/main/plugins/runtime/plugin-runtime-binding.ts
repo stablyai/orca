@@ -15,6 +15,7 @@ import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import { sharedMcpProcesses } from '../../mcp-servers/shared-process/shared-mcp-processes'
 import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/plugin-resident-worker'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { CrewActivityPart } from '../../runtime/orchestration/crew/crew-activity-part'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import {
   pluginCommandWorkspaceResolver,
@@ -22,6 +23,8 @@ import {
 } from '../commands/plugin-command-workspace'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
+import type { AgentWorkersPart } from '../../runtime/orchestration/workers/agent-workers-part'
+import type { TerminalInputPart } from '../../runtime/terminal/input/terminal-input-part'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
 import {
   pluginWorkspaceTerminal,
@@ -40,12 +43,21 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
-  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime' | 'resolveCommandWorkspace'
-> &
-  Partial<PluginCommandWorkspaceSource> & {
-    listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
-    requireStore(): { getSettings(): { notifications?: NotificationSettings } }
+  | 'listAgentStatuses'
+  | 'listAgentTaskTitles'
+  | 'callRuntime'
+  | 'resolveActiveWorktreeContext'
+  | 'sendTerminal'
+  | 'resolveCommandWorkspace'
+> & {
+  requireStore(): { getSettings(): { notifications?: NotificationSettings } }
+  parts: {
+    commands?: PluginCommandWorkspaceSource
+    crew: Pick<CrewActivityPart, 'listAgentTasksByPaneKey'>
+    input: Pick<TerminalInputPart, 'sendTerminal'>
+    workers: Pick<AgentWorkersPart, 'resolveActiveWorktreeContext'>
   }
+}
 
 type PluginAgentTask = Pick<AgentStatusOrchestrationContext, 'taskTitle' | 'dispatchStatus'>
 
@@ -91,23 +103,19 @@ export function pluginRuntimeDelegate(
 ): PluginRuntimeDelegate {
   return {
     ...(callRuntime ? { callRuntime } : {}),
-    ...(runtime.resolveRuntimeFileTarget
-      ? {
-          resolveCommandWorkspace: pluginCommandWorkspaceResolver({
-            resolveRuntimeFileTarget: runtime.resolveRuntimeFileTarget.bind(runtime)
-          })
-        }
+    ...(runtime.parts.commands
+      ? { resolveCommandWorkspace: pluginCommandWorkspaceResolver(runtime.parts.commands) }
       : {}),
-    resolveActiveWorktreeContext: () => runtime.resolveActiveWorktreeContext(),
+    resolveActiveWorktreeContext: () => runtime.parts.workers.resolveActiveWorktreeContext(),
     listTerminals: (...args) => runtime.listTerminals(...args),
-    sendTerminal: (...args) => runtime.sendTerminal(...args),
+    sendTerminal: (...args) => runtime.parts.input.sendTerminal(...args),
     // Under the notifications switch, as an owner notice is: off reaches neither the desktop nor phones.
     dispatchPluginNotification: async (input) =>
       runtime.requireStore().getSettings().notifications?.enabled === false
         ? { delivered: false }
         : runtime.dispatchPluginNotification(input),
     listAgentStatuses: agentStatuses,
-    listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey())
+    listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.parts.crew.listAgentTasksByPaneKey())
   }
 }
 
@@ -150,7 +158,7 @@ export function bindPluginRuntime(
   const stopAutomationOwnershipEnd = installPluginAutomationOwnershipEnd(service, runtime)
   registerCleanup?.(stopAutomationOwnershipEnd)
   const stopMcpServerSync = installPluginMcpServerSync(service, () => {
-    runtime.notifyMcpServersChanged()
+    runtime.parts.events.notifyMcpServersChanged()
     void sharedMcpProcesses.reconcile(mcpHostListFolder()).catch(() => {})
   })
   registerCleanup?.(stopMcpServerSync)

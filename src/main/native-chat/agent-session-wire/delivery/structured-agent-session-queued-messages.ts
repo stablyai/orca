@@ -20,11 +20,9 @@ import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/j
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { liftStructuredQueueRestartHold } from './structured-agent-session-queued-pause'
-import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
-import { admitQueuedMessage } from './structured-agent-session-queued-mail'
+import { admitQueuedMessage, settleRefusedQueuedCard } from './structured-agent-session-queued-mail'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
@@ -190,19 +188,10 @@ export class StructuredAgentSessionQueuedMessageDrain {
         this.retries.set(session, { delay, timer })
         return
       }
-      // A card whose turn ended for good returns as stopped; any other refusal is held as a failed send.
       // A command has no words to keep, and a card left behind would hold off idle compaction.
-      const turnEnded =
-        refused?.error instanceof BotFailureError &&
-        refused.error.data.botFailure.code === 'groupTurnInactive'
       await (refused?.command
         ? journal.queuedMessages.withdraw([result.messageId])
-        : turnEnded
-          ? journal.queuedMessages.returnStopped([result.messageId])
-          : journal.queuedMessages.hold({
-              messageIds: [result.messageId],
-              reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
-            }))
+        : settleRefusedQueuedCard(journal.queuedMessages, result.messageId, refused?.error))
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {

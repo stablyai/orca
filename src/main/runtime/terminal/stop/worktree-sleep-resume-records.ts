@@ -13,7 +13,7 @@ import {
 } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { launchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
+import { reportedLaunchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
 import { agentPaneSleepStatus } from '../../../../shared/agent-status/lifecycle/agent-pane-sleep-status'
 import { agentVerdictFields } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 
@@ -102,7 +102,7 @@ export async function captureWorktreeSleepResumeRecords(args: {
         continue
       }
       const { row, agent, providerSession } = target
-      const statement = launchStatement(launch, agent)
+      const statement = reportedLaunchStatement(launch, row, savedRecord, true)
       launchUnknown ||= statement === undefined
       const launchConfig = statement ?? undefined
       records.push({

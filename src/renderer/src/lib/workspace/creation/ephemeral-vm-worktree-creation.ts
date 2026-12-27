@@ -19,6 +19,7 @@ import {
   appendProvisioningLog,
   appendProvisioningWarnings
 } from '@/lib/workspace/creation/pending-creation-provisioning-log'
+import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
 
 export async function prepareRequestForCreate(
   creationId: string,
@@ -72,20 +73,22 @@ async function prepareEphemeralVmRecipeRequest(
     }
     appendProvisioningLog(creationId, event.chunk)
   })
+  let activeRecipe = recipe
   let preparedTarget: Awaited<ReturnType<typeof prepareEphemeralVmWorkspaceTarget>>
-  try {
-    preparedTarget = await prepareEphemeralVmWorkspaceTarget({
-      repoId: recipe.sourceRepoId,
-      recipeId: recipe.recipeId,
+  const runProvision = (approvedRecipeHash?: string) =>
+    prepareEphemeralVmWorkspaceTarget({
+      repoId: activeRecipe.sourceRepoId,
+      recipeId: activeRecipe.recipeId,
       projectId,
       workspaceName: request.name,
-      ...(recipe.checkoutMode === 'provisioned-root'
+      ...(activeRecipe.checkoutMode === 'provisioned-root'
         ? {
             branch: request.branchNameOverride ?? request.name,
             ...(request.baseBranch ? { ref: request.baseBranch } : {})
           }
         : {}),
       provisionId: creationId,
+      ...(approvedRecipeHash ? { approvedRecipeHash } : {}),
       setupExistingFolder: async (args) => {
         const setup = await store.setupProjectExistingFolder(args)
         if (setup) {
@@ -95,6 +98,35 @@ async function prepareEphemeralVmRecipeRequest(
         return setup
       }
     })
+  try {
+    preparedTarget = await runProvision(activeRecipe.approvedRecipeHash)
+    if (!preparedTarget.ok && preparedTarget.errorCode === 'recipeTrustMismatch') {
+      const isCancelled = (): boolean =>
+        !useAppStore.getState().pendingWorktreeCreations[creationId]
+      const approval = await ensureHooksApproved(
+        useAppStore.getState,
+        activeRecipe.sourceRepoId,
+        'vmRecipe',
+        'local',
+        undefined,
+        isCancelled,
+        undefined,
+        undefined,
+        'vm'
+      )
+      if (!isCancelled() && approval.decision === 'run') {
+        activeRecipe = {
+          ...activeRecipe,
+          ...(approval.approvedContentHash
+            ? { approvedRecipeHash: approval.approvedContentHash }
+            : {})
+        }
+        useAppStore.getState().updatePendingWorktreeCreation(creationId, {
+          request: { ...request, ephemeralVmRecipe: activeRecipe }
+        })
+        preparedTarget = await runProvision(activeRecipe.approvedRecipeHash)
+      }
+    }
   } finally {
     unsubscribeProvisionEvents?.()
   }

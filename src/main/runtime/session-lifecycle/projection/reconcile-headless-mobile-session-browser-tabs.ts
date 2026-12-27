@@ -87,31 +87,35 @@ export class HeadlessBrowserTabReconciliation {
     existing: RuntimeMobileSessionTabsSnapshot,
     existingBrowserTabs: RuntimeMobileSessionBrowserTab[]
   ): void {
-    // An attached renderer's unaccepted epoch cannot acquire offscreen rows.
-    if (
+    // Main writes some windows' rows without a renderer snapshot. Paired pages still come from the registry.
+    const clientPagesOnly =
       windowOwns(worktreeId) &&
       this.host.hasAuthoritativeWindow() &&
       !isHeadlessBuiltPublication(existing.publicationEpoch) &&
       !this.host.getAcceptedRendererIdentityKeys(existing)
-    ) {
+    const existingHeadlessBrowserTabs = existingBrowserTabs.filter((tab) =>
+      clientPagesOnly
+        ? tab.placement?.kind === 'client'
+        : !this.host.isRendererOwnedTab(existing, tab)
+    )
+    const built = this.rows.build(worktreeId, clientPagesOnly)
+    if (existingHeadlessBrowserTabs.length === 0 && built.length === 0) {
       return
     }
-    const existingHeadlessBrowserTabs = existingBrowserTabs.filter(
-      (tab) => !this.host.isRendererOwnedTab(existing, tab)
-    )
-    const builtById = new Map(this.rows.build(worktreeId).map((tab) => [tab.id, tab]))
+    const builtById = new Map(built.map((tab) => [tab.id, tab]))
     // Preserve snapshot order so index-based equality does not republish a pure reordering.
     const retainedInOrder = existingHeadlessBrowserTabs.flatMap((tab) => {
       const live = builtById.get(tab.id)
       return live && builtById.delete(tab.id) ? [live] : []
     })
     const liveBrowserTabs = [...retainedInOrder, ...builtById.values()]
+    const selected = normalizeMobileSessionTabSelection({ ...existing, tabs: liveBrowserTabs })
+    if (headlessBrowserTabsUnchanged(selected.tabs, existingHeadlessBrowserTabs)) {
+      return
+    }
     const existingHeadlessBrowserIds = new Set(
       existingHeadlessBrowserTabs.flatMap((tab) => [tab.id, tab.browserWorkspaceId])
     )
-    if (headlessBrowserTabsUnchanged(liveBrowserTabs, existingHeadlessBrowserTabs)) {
-      return
-    }
     const liveIds = liveBrowserTabs.map((tab) => tab.id)
     const liveIdSet = new Set(liveIds)
     // Newly built rows replace a retained row with the same id.
