@@ -2,7 +2,6 @@ import { toast } from 'sonner'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { translate } from '@/i18n/i18n'
-import { currentUnsavedText } from '@/components/editor/save/flush/removal-unsaved-editor-files'
 import { basename } from '@/lib/path'
 import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
 import { isInSavedSession } from '@/store/slices/editor/closing/files-to-ask-about-on-close'
@@ -10,6 +9,7 @@ import { useAppStore } from '@/store/index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { workspaceName } from './text-opened-out-of-view-notice'
 import { listUnsavedFileNames } from './unsaved-file-name-list'
+import { currentUnsavedText } from './removal-unsaved-editor-files'
 
 /** The files each worktree's notice named; one the user closed stays closed while they stay the same. */
 const noticed = new Map<string, string>()
