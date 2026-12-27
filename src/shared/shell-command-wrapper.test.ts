@@ -23,11 +23,10 @@ describe('applyShellCommandWrapper', () => {
     expect(applyShellCommandWrapper('   ', "claude 'hello world'")).toBe("claude 'hello world'")
   })
 
-  it('is a no-op when the command is blank', () => {
-    expect(applyShellCommandWrapper('devenv shell -- $CMD', '')).toBe('')
-    expect(applyShellCommandWrapper('devenv shell -- $CMD', '   ')).toBe('')
-    expect(applyShellCommandWrapper('devenv shell -- $CMD', null)).toBe('')
-    expect(applyShellCommandWrapper('devenv shell -- $CMD', undefined)).toBe('')
+  it('leaves a missing or blank command untouched', () => {
+    expect(applyShellCommandWrapper('devenv shell -- $CMD', '   ')).toBe('   ')
+    expect(applyShellCommandWrapper('devenv shell -- $CMD', undefined)).toBeUndefined()
+    expect(applyShellCommandWrapper(undefined, undefined)).toBeUndefined()
   })
 
   it('substitutes $CMD for devenv-style wrappers without re-quoting', () => {

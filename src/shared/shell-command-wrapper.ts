@@ -180,21 +180,15 @@ function splitWrapperCommands(wrapper: string): string[] {
   return parts
 }
 
-/**
- * Returns the wrapped command line, or the original command when the wrapper
- * is unset/blank or the command itself is blank.
- */
-export function applyShellCommandWrapper(
+/** Returns the wrapped command line, or the command untouched when the wrapper or the command is unset or blank. */
+export function applyShellCommandWrapper<Command extends string | null | undefined>(
   wrapper: string | null | undefined,
-  command: string | null | undefined
-): string {
-  const normalizedCommand = command?.trim() ?? ''
-  if (!normalizedCommand) {
-    return command?.trim() === '' ? '' : (command ?? '')
-  }
+  command: Command
+): Command | string {
+  const normalizedCommand = command?.trim()
   const normalizedWrapper = normalizeShellCommandWrapper(wrapper)
-  if (!normalizedWrapper) {
-    return normalizedCommand
+  if (!normalizedCommand || !normalizedWrapper) {
+    return command
   }
 
   const hasPlaceholder = SHELL_COMMAND_WRAPPER_PLACEHOLDERS.some((placeholder) =>
