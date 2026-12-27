@@ -26,6 +26,7 @@ import { CONNECTOR_SOURCES } from '#shared/connectors/external-conversation-link
 import { startLarkQrSession } from '../../lark/lark-setup-service'
 import type * as larkRegister from '../../lark/lark-register-client'
 import { beginLarkRegistration } from '../../lark/lark-register-client'
+import { LarkApiError } from '../../lark/lark-http-transport'
 import { startTelegramPairing } from '../../telegram/telegram-setup-service'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
@@ -384,6 +385,17 @@ it('reads the shared agent’s Telegram and Lark links alone, with no key or err
   expect(seen).not.toContain('SECRET')
   // Quoted, as a clock reading may hold the same digits.
   expect(seen).not.toMatch(/7002\\?"|cli_other|owners-other-agent/)
+})
+
+it('answers a teammate’s Check again without Lark’s own words when Lark fails', async () => {
+  twoLinkedAgents()
+  const refused = { httpStatus: 500, code: 1, apiMessage: 'SECRET words', path: '/bot/v3/info' }
+  const probeAccess = vi.fn().mockRejectedValue(new LarkApiError(refused))
+  Reflect.set(runtime.larkHost!, 'getRestClient', () => ({ probeAccess }))
+  expect(await call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })).toEqual({
+    ok: false,
+    error: 'connect_failed'
+  })
 })
 
 it('holds every connector call a teammate may make to the shared agent', async () => {
