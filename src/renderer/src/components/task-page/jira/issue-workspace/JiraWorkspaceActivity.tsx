@@ -1,11 +1,12 @@
 import { GitBranch } from 'lucide-react'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getWorkspaceAttachmentDedupeKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
 import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { WorkspaceAttachment, Worktree } from '#shared/worktree/types'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { useTranslate } from '@/i18n/use-translate'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { getActivityThreadStatusPreview } from '@/lib/workspace/activity/activity-thread-display'
 import {
   resolveWorktreeBranchLabel,
@@ -18,10 +19,10 @@ import {
 
 function ReviewReference({
   review,
-  worktreeId
+  workspace
 }: {
   review: WorkspaceAttachment
-  worktreeId: string
+  workspace: Worktree
 }): React.JSX.Element {
   const label = `${workspaceAttachmentProviderLabel(review)} ${workspaceAttachmentLabel(review)}`
   const { url } = review
@@ -36,14 +37,16 @@ function ReviewReference({
     return <span>{label}</span>
   }
   return (
-    <button
-      type="button"
+    <a
+      href={parsed.href}
       className="text-foreground underline underline-offset-2 hover:text-primary"
       title={url}
-      onClick={(event) => openAppHttpLink(url, { worktreeId, event })}
+      onClick={(event) =>
+        openAppHttpLinkFromAnchor(event, workspace.id, workspace.hostId ?? LOCAL_EXECUTION_HOST_ID)
+      }
     >
       {label}
-    </button>
+    </a>
   )
 }
 
@@ -103,7 +106,7 @@ export function JiraWorkspaceActivity({
                   <ReviewReference
                     key={getWorkspaceAttachmentDedupeKey(review)}
                     review={review}
-                    worktreeId={workspace.id}
+                    workspace={workspace}
                   />
                 ))}
               </div>
