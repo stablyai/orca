@@ -148,7 +148,9 @@ export class PushQueueClaims {
     if (Number(leased?.changes ?? 0) === 0) {
       return null
     }
-    const lateHolder = otherTextHolder(row, this.texts?.holder)
+    // Taken because it would expire soon, a row says nothing about its holder.
+    const waited = Number(row.runnable_at ?? now) <= now - TEXT_HOLDER_FIRST_MS
+    const lateHolder = waited && otherTextHolder(row, this.texts?.holder)
     if (lateHolder) {
       // Or each alert behind this one would wait for it again.
       await tx.query(

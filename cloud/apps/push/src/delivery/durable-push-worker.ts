@@ -161,13 +161,16 @@ export class DurablePushWorker {
     }
     this.stopped = true
     clearInterval(this.heldTimer)
-    await this.store.releaseTexts().catch(() => {})
+    const release = () => this.store.releaseTexts().catch(() => {})
+    await release()
     this.wakePending = false
     if (this.timer) {
       clearInterval(this.timer)
     }
     this.timer = undefined
-    await Promise.allSettled(this.drains)
+    // Again after each send, not after all: a retry can have been marked meanwhile, and one slow send
+    // can outlast the shutdown.
+    await Promise.allSettled([...this.drains].map((drain) => drain.then(release, release)))
   }
 }
 

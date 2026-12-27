@@ -7,7 +7,9 @@ import { AlertTextMemory, TEXT_HOLDER_FIRST_MS } from './alert-text-memory.js'
 import {
   cleanupDurablePushFixtures,
   fixture,
-  notification
+  notification,
+  pauseAfter,
+  durablePushTestDatabaseUrl
 } from './durable-push-store.test-fixture.js'
 import { DELIVERY_LEASE_MS, DurablePushStore } from './durable-push-store.js'
 import { DurablePushWorker } from './durable-push-worker.js'
@@ -172,7 +174,7 @@ it('waits for a lost holder once per phone, and loses no old alert to it', async
     await holder.accept(
       'host',
       'phone',
-      alert(seq, { expiresAt: f.clock() + TEXT_HOLDER_FIRST_MS + 2_000 })
+      alert(seq, { expiresAt: f.clock() + 3 * TEXT_HOLDER_FIRST_MS })
     )
     f.advance(1)
   }
@@ -189,8 +191,16 @@ it('waits for a lost holder once per phone, and loses no old alert to it', async
 it('leaves no alert to a holder for longer than it lives', async () => {
   const f = await fixture()
   const expiresAt = f.clock() + TEXT_HOLDER_FIRST_MS - 1
-  await instance(f).accept('host', 'phone', alert(1, { expiresAt }))
-  expect((await instance(f).claim())?.notification).toMatchObject(GENERAL)
+  const [holder, other] = [instance(f), instance(f)]
+  await holder.accept('host', 'phone', alert(1, { expiresAt }))
+  f.advance(1)
+  await holder.accept('host', 'phone', alert(2))
+  const short = (await other.claim())!
+  expect(short.notification).toMatchObject(GENERAL)
+  await other.finish(short)
+  // The holder is not late, so it keeps the alert behind.
+  expect(await other.claim()).toBeNull()
+  expect((await holder.claim())?.notification).toMatchObject(words(2))
 })
 
 it('gives a retry back to the instance with the text, not to the one that stepped in', async () => {
@@ -326,3 +336,34 @@ it('leaves no row to itself after shutdown', async () => {
   const left = [await other.claim(), await other.claim()].map((claim) => claim?.registrationId)
   expect(left.sort()).toEqual(['phone-a', 'phone-c'])
 })
+
+it.skipIf(!durablePushTestDatabaseUrl)(
+  'frees a retry that was being saved at shutdown, while another send still runs',
+  async () => {
+    const f = await fixture({ poolMax: 6 })
+    const saving = pauseAfter(f.db, 'UPDATE push_delivery_batches SET payload_json')
+    const store = instance(f, saving.wrapped)
+    const hanging = Promise.withResolvers<{ status: 'sent' }>()
+    const sendOnce = async ({ registrationId }: { registrationId: string }) =>
+      registrationId === 'phone-a'
+        ? { status: 'error', retryable: true, reason: 'busy' }
+        : await hanging.promise
+    const worker = new DurablePushWorker(store, { sendOnce } as unknown as PushDispatcher, {
+      now: f.clock
+    })
+    await store.accept('host', 'phone-a', alert(1))
+    await store.accept('host', 'phone-b', alert(2))
+    const run = worker.runDue()
+    await saving.atCandidate
+    const released = vi.spyOn(store, 'releaseTexts')
+    const stopped = worker.stop()
+    await released.mock.results[0]?.value
+    saving.release()
+    f.advance(3_000)
+    await vi.waitFor(async () =>
+      expect((await instance(f).claim())?.registrationId).toBe('phone-a')
+    )
+    hanging.resolve({ status: 'sent' })
+    await Promise.all([run, stopped])
+  }
+)
