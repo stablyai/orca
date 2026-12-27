@@ -15,7 +15,7 @@ import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-s
 import type { JournalWriterCommit } from '../native-chat/agent-session-journal/writing/journal-writer-changes'
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import {
-  pendingAccountMove,
+  chatAccountId,
   provenAccountId
 } from '../runtime/agent-session/records/agent-session-account-move'
 import { manualAccountMovesEnabled } from '../runtime/agent-session/launch/structured-agent-account-route'
@@ -29,7 +29,7 @@ type Turn = Event['first_turn']
 function observe(
   provider: string | undefined,
   surface: Event['surface'],
-  readOwner: (kept?: readonly { id: string }[]) => Owner,
+  readOwner: (kept: boolean) => Owner,
   key: string,
   fence?: number,
   conversation = key
@@ -54,7 +54,7 @@ function observe(
   const pick = normalizeHostAccountPick(selection?.hostPick, selected)
   const last_pick = pick?.by ?? 'none'
   const enabled = manualAccountMovesEnabled(provider)
-  const owner = readOwner(enabled && pick?.keep ? accounts : undefined)
+  const owner = readOwner(enabled && !!pick?.keep)
   const keep = last_pick === 'person' && (!enabled || pick?.keep)
   const wanted = keep && owner !== undefined ? 'own' : 'current'
   const saved = accounts.find((a) => a.id === owner)
@@ -137,12 +137,7 @@ export function chatStart(record: AgentSessionRecord, target?: { accountId: stri
     record.provider,
     'chat',
     // Under Keep, a chat's own account is the one a person last moved it to.
-    (kept) => {
-      const move = kept && (target ?? pendingAccountMove(record))
-      return move && (move.accountId === null || kept.some(({ id }) => id === move.accountId))
-        ? move.accountId
-        : provenAccountId(record)
-    },
+    (kept) => (!kept ? provenAccountId(record) : target ? target.accountId : chatAccountId(record)),
     record.sessionId,
     record.lease.runtimeFence
   )
