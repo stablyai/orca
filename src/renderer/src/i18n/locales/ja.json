@@ -8872,7 +8872,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "ホスト上のパスを指定して、リモートホストからプロジェクトを追加します。",
           "skippedBatchFolders": "一部のフォルダーはスキップされました",
-          "skippedBatchFoldersDescription": "スキップされたフォルダーは個別に追加して確認または確定してください。"
+          "skippedBatchFoldersDescription": "スキップされたフォルダーは個別に追加して確認または確定してください。",
+          "stoppedByHostChange": "別のホストを選択したため、「{{folder}}」は追加されませんでした。"
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} 件失敗",
@@ -34000,6 +34001,7 @@
       "actions": "{{name}} の操作",
       "reconnecting": "再接続中…",
       "credentialsUnreadable": "認証情報を読み取れませんでした",
+      "credentialsUnreadableOwner": "{{host}} に保存された認証情報を読み取れませんでした。オーナーがそのコンピュータで再設定する必要があります。",
       "failedToStart": "起動に失敗しました"
     },
     "webhooks": {
@@ -35504,6 +35506,7 @@
         "tryItDm": "{{name}} にダイレクトメッセージ",
         "tryItGroup": "または {{name}} が参加しているグループでメンション",
         "doneNote": "現在 {{name}} に依頼できるのは自分だけです。「コネクター」からいつでもユーザーを追加できます。",
+        "doneNoteTeammate": "現在、ここで {{name}} に依頼できるのは自分だけです。オーナーは「コネクター」からユーザーを追加できます。",
         "hostAwakeLocal": "{{host}} が起動している間、{{name}} は待機します。認証情報はこのコンピューターに暗号化して保存されます。",
         "hostAwakeServer": "{{host}} が稼働している間、{{name}} は待機します。認証情報は {{host}} に暗号化して保存されます。",
         "openService": "{{service}} で開く",
@@ -36915,7 +36918,8 @@
       "newFolderGone": "{{path}} に新しいフォルダーは残っていません。",
       "switchBack": "古いフォルダーで {{branch}} を引き続き使うには、他のフォルダーが使っていない状態でそこで「git switch {{branch}}」を実行してください。",
       "branchOnWindowsGit": "Orca は移動を取り消しましたが、その間にフォルダーが変更されたため、{{branch}} を {{path}} に戻せませんでした。",
-      "noBranchOnWindowsGit": "Orca はその間にフォルダーが変更されたため、{{path}} の移動を完全には取り消せませんでした。"
+      "noBranchOnWindowsGit": "Orca はその間にフォルダーが変更されたため、{{path}} の移動を完全には取り消せませんでした。",
+      "keptNewFolder": "Orca は {{path}} の移動を取り消しましたが、新しいフォルダー内でファイルが追加または変更されたか、使用中だったため、そのフォルダーを残しました。"
     },
     "first": {
       "distroMissing": "Orca は {{distro}} を見つけられないため、これらのワークスペースを移動できません: {{paths}}。{{distro}} を再び利用可能にしてください。完全になくなった場合は、上の「プロジェクトのランタイム」を Windows に設定してください。",
