@@ -81,7 +81,7 @@ describe('rekeyMovedWorktrees', () => {
     const { workspaceSession: session } = state
     expect(session.activeWorktreeId).toBe(newId)
     expect(session.tabsByWorktree[newId]).toMatchObject([
-      { ptyId: `${newId}@@4f1c`, worktreeId: newId, startupCwd: '/mnt/c/orca/app/feature 2/src' },
+      { ptyId: `${newId}@@4f1c`, worktreeId: newId, startupCwd: `${NEW}\\src` },
       { startupCwd: `${NEW}\\src` }
     ])
     expect(session.openFilesByWorktree?.[newId]).toMatchObject([
@@ -201,7 +201,7 @@ describe('rekeyMovedWorktrees', () => {
       const id = `repo-a::${inner.to}`
       const { workspaceSession: session } = state
       expect(session.tabsByWorktree[id]).toMatchObject([
-        { ptyId: `${id}@@4f1c`, startupCwd: `${inner.toInDistro}/src` }
+        { ptyId: `${id}@@4f1c`, startupCwd: `${inner.to}\\src` }
       ])
       expect(session.openFilesByWorktree?.[id]).toMatchObject([
         { filePath: `${inner.to}\\b.ts`, dirtyDraftContent: 'unsaved' }
