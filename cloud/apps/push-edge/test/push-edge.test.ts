@@ -198,6 +198,73 @@ it('serves other hosts while one sends all it can', { timeout: 120_000 }, async 
 })
 
 it(
+  'sends to iPhones while Google issues no token, and to Android phones once it does',
+  { timeout: 120_000 },
+  async () => {
+    edge = new EdgeHarness()
+    edge.googleDown = true
+    await edge.start()
+    const authorizations = new Set<string>()
+    const [ios, android] = [phone(), phone()]
+    edge.reply = (to, _seq, authorization) => {
+      if (to === ios) {
+        authorizations.add(authorization)
+      }
+      return { status: 200 }
+    }
+    const mac = await edge.host([ios])
+    const linux = await edge.host([android], 'android')
+    await linux.send([android], 1)
+    await mac.send([ios], 1)
+    await until(() => edge.deliveries.length === 1, 5000)
+    // Past the retry gap, so the gateway is asked again meanwhile.
+    await sleep(11_000)
+    await mac.send([ios], 2)
+    await until(() => edge.deliveries.length === 2, 5000)
+    await until(() => edge.tokensServed >= 2)
+    expect(edge.deliveries.every((sent) => sent.phone === ios)).toBe(true)
+    // One Apple token throughout: Apple refuses one that changes too often.
+    expect(authorizations.size).toBe(1)
+    expect(edge.tokensServed).toBeLessThanOrEqual(4)
+    edge.googleDown = false
+    await linux.send([android], 2)
+    await until(() => edge.deliveries.some((sent) => sent.phone === android), 60_000)
+  }
+)
+
+it(
+  'replaces an Apple token Apple refuses while Google issues none',
+  { timeout: 90_000 },
+  async () => {
+    edge = new EdgeHarness()
+    edge.googleDown = true
+    await edge.start()
+    const [ios, android] = [phone(), phone()]
+    let refused = ''
+    edge.reply = (_to, _seq, authorization) => {
+      refused ||= authorization
+      return authorization === refused
+        ? { status: 403, body: '{"reason":"ExpiredProviderToken"}' }
+        : { status: 200 }
+    }
+    const mac = await edge.host([ios])
+    const linux = await edge.host([android], 'android')
+    await linux.send([android], 1)
+    await until(() => edge.tokensServed === 1)
+    // Saved by now, so the new object starts with it.
+    await sleep(1000)
+    // A new object may ask for a replacement at once, but only if Google's failure does not count.
+    await edge.kill()
+    await edge.run()
+    await sleep(1000)
+    await linux.send([android], 2)
+    await sleep(1000)
+    await mac.send([ios], 1)
+    await until(() => edge.deliveries.some((sent) => sent.phone === ios), 40_000)
+  }
+)
+
+it(
   'honours a receipt from another host, on this edge or the gateway',
   { timeout: 90_000 },
   async () => {

@@ -54,7 +54,7 @@ type JournalDomainQueueSelection = {
   cardJoinsTurn?: (card: QueuedMessageRow) => boolean
   /** Switching is released: the chat's agent, and whether it owes work, asked only once a card
    *  picked for another agent comes up. While it owes work that card waits unclaimed, and only
-   *  other agents' cards, which that work may need, go past it. */
+   *  other agents' cards, which that work may need, go past it; any card goes past waiting mail. */
   picks?: JournalQueuePicks
 }
 
@@ -221,7 +221,8 @@ export function nextJournalDomainQueueCard(
           return { kind: 'needs-owed-work' }
         }
         if (pick.owes) {
-          pastWaitingPick = true
+          // Mail only inherits the chat's staged agent; nobody chose to put later messages behind it.
+          pastWaitingPick ||= !mail
           continue
         }
       }
