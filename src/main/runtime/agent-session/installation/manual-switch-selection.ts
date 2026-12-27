@@ -88,7 +88,6 @@ export function capturePick(runtime: Runtime, provider: Provider, accountId: str
     running: () => !isHostStoppingOrShuttingDown() && !host?.moveSignal().aborted,
     host,
     adapter,
-    hasAccount,
     credentials: async () => {
       if (!home) {
         return true
