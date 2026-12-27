@@ -1,14 +1,14 @@
 // Who raised a bot chat's prompt, read from the journal message that opened its turn, so every prompt
 // of one turn gets one answer across watches, restarts and later deliveries that join it.
-import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
-import { orchestrationMailNotice } from '../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { PendingPrompt } from '#shared/agent-status/contracts/agent-pending-prompt'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   CONNECTOR_PROMPT_LIMITS,
   type ConnectorPromptAudience
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import { fitsConnectorId } from './external-conversation-wire-id'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { opensConversationReport } from './external-conversation-turn-opener'
 
 /**

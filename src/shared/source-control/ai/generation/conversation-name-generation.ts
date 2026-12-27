@@ -52,6 +52,39 @@ export function renderConversationNamePrompt(
     : buildConversationNamePrompt({ firstPrompt }, recipe.customPrompt ?? '')
 }
 
+const NAME_WRAPPERS = [
+  ['**', '**'],
+  ['__', '__'],
+  ['"', '"'],
+  ["'", "'"],
+  ['`', '`'],
+  ['\u201C', '\u201D'],
+  ['\u2018', '\u2019']
+] as const
+
+/** Keeps the marks when they belong to separate spans at each end, as in `a` vs `b`. */
+function unwrapName(value: string, open: string, close: string): string {
+  if (
+    value.length < open.length + close.length ||
+    !value.startsWith(open) ||
+    !value.endsWith(close)
+  ) {
+    return value
+  }
+  const inner = value.slice(open.length, -close.length)
+  const firstClose = inner.indexOf(close)
+  const lastOpen = inner.lastIndexOf(open)
+  const separateSpans =
+    firstClose > 0 &&
+    lastOpen > firstClose &&
+    inner.indexOf(open) >= firstClose &&
+    /\S$/u.test(inner.slice(0, firstClose)) &&
+    !/^[\p{L}\p{N}]/u.test(inner.slice(firstClose + close.length)) &&
+    !/[\p{L}\p{N}]$/u.test(inner.slice(0, lastOpen)) &&
+    /^\S/u.test(inner.slice(lastOpen + open.length))
+  return separateSpans ? value : inner
+}
+
 export function sanitizeGeneratedConversationName(raw: string): string | null {
   const cleaned = cleanGeneratedCommitMessage(raw)
   if (cleaned.startsWith('<think>') || cleaned.startsWith('◁think▷')) {
@@ -67,11 +100,10 @@ export function sanitizeGeneratedConversationName(raw: string): string | null {
     .replace(/^#{1,6}\s*/u, '')
     .trim()
   for (;;) {
-    const unwrapped = name
-      .replace(/^(\*\*|__)(.*?)\1$/u, '$2')
-      .replace(/^("|'|`)(.*?)\1$/u, '$2')
-      .replace(/^\u201C(.*)\u201D$/u, '$1')
-      .replace(/^\u2018(.*)\u2019$/u, '$1')
+    const unwrapped = NAME_WRAPPERS.reduce(
+      (value, [open, close]) => unwrapName(value, open, close),
+      name
+    )
       .replace(/^title\s*:\s*/iu, '')
       .trim()
     if (unwrapped === name) {

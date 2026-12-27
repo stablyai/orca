@@ -1,6 +1,6 @@
 import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
-import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
+import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
 
 /** A send the chat still holds as waiting while it sits idle: once that outlasts the budget a send
  *  has for the agent to take it, nothing will hand it over (a restart can leave a handover pending

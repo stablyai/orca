@@ -1,11 +1,11 @@
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalApprovalItem,
   AgentJournalUrlApprovalSubject
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { isUrlApprovalSubject } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { isUrlApprovalSubject } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 

@@ -7,7 +7,7 @@ import {
 import {
   loginShellEnvironmentRevision,
   resolveLoginShellEnvironment
-} from '../../../startup/shell-environment/login-shell-environment'
+} from '../../../shell-environment/login-shell-environment'
 import { refreshAtRestCommandContext } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import {
   cachedPersistedWindowsPathSegments,

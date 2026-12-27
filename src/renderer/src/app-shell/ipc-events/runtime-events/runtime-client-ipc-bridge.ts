@@ -33,6 +33,7 @@ import {
   subscribeAppStoreWithStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store/index'
+import { setDefaultBrowserProfileSynced } from '@/store/slices/browser/hosts/browser-host-state'
 import { invalidateRemoteWorktreeLineage } from '@/store/slices/worktrees/metadata/worktree-lineage-readiness'
 import {
   adoptFromEndpoint,
@@ -144,9 +145,12 @@ export function registerRuntimeClientIpcBridge(
       return
     }
     if (event.type === 'browserProfilesChanged') {
-      void useAppStore
-        .getState()
-        .fetchBrowserSessionProfiles(toRuntimeExecutionHostId(environmentId))
+      const hostId = toRuntimeExecutionHostId(environmentId)
+      // An explicit reset to Default must not migrate this desktop's old choice back to the host.
+      if (event.defaultProfileSet) {
+        setDefaultBrowserProfileSynced(hostId, true)
+      }
+      void useAppStore.getState().fetchBrowserSessionProfiles(hostId)
       return
     }
     if (event.type === 'sshStateChanged') {

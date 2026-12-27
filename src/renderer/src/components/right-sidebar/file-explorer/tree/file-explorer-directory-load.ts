@@ -53,7 +53,7 @@ export async function loadFileExplorerDir({
   dirCache: Record<string, DirCache>
   loadingDirPaths: ReadonlySet<string>
   dirLoadTracker: FileExplorerDirLoadTracker
-  staleDirs: Set<string>
+  staleDirs: Map<string, symbol>
   setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>
   updateLoadingDirPaths: FileExplorerLoadingDirsUpdater
   setRootError: (error: string | null) => void
