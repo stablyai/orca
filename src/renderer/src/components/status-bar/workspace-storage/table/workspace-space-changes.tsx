@@ -2,8 +2,12 @@ import { useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
-import { FileTypeIcon } from '../../../FileTypeIcon'
-import { VirtualizedList } from '../../../virtualized-list'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
+import { FileTypeIcon } from '../../../icons/FileTypeIcon'
+import { VirtualizedList } from '../../../ui/virtualized-list'
 import { Badge } from '../../../ui/badge'
 import { Input } from '../../../ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
@@ -16,21 +20,24 @@ import { useTranslate } from '@/i18n/use-translate'
 export function WorkspaceSpaceChanges({
   worktree,
   entries,
+  fileCount,
   canOpen
 }: {
   worktree: WorkspaceSpaceWorktree
   entries: readonly GitStatusEntry[]
+  fileCount: number
   canOpen: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const normalizedQuery = query.trim().toLowerCase()
-  const rows = useMemo(
-    () => entries.filter((entry) => entry.path.toLowerCase().includes(normalizedQuery)),
-    [entries, normalizedQuery]
-  )
-  const fileCount = useMemo(() => new Set(entries.map((entry) => entry.path)).size, [entries])
+  const rows = useMemo(() => {
+    const composedQuery = toComposedSearchQuery(normalizedQuery)
+    return entries.filter((entry) =>
+      includesComposedSearchText(entry.path.toLowerCase(), composedQuery)
+    )
+  }, [entries, normalizedQuery])
   return (
     <Popover>
       <PopoverTrigger asChild>

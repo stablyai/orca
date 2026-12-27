@@ -64,18 +64,29 @@ export function getSchedulePresetDraft(
   }
 }
 
+// A bot's When menu: no schedule (when it has events), or set up events in its chat.
+const NO_SCHEDULE = 'none'
+const ON_EVENTS = 'events'
+
 export function AutomationSchedulePicker({
+  attempted = false,
   draft,
   validateAdvancedSchedule = isValidAutomationSchedule,
-  onDraftChange
+  onDraftChange,
+  onSetUpEvents
 }: {
+  attempted?: boolean
   draft: AutomationDraft
   validateAdvancedSchedule?: (schedule: string) => boolean
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
+  /** Present for a bot: its events are set up by chatting with it. */
+  onSetUpEvents?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const customSchedule = draft.customSchedule.trim()
+  const hasEvents = Boolean(draft.savedBotAutomation?.on.length)
+  const dayLabel = t('auto.components.automations.AutomationSchedulePicker.6b914c5fbb', 'Day')
   const weekdayNames = getUiWeekdayNames(intlLocale)
   // Match save validation: an untouched legacy cadence is not new input and must not show a strict-validation error.
   const acceptsSchedule = (schedule: string): boolean =>
@@ -85,7 +96,9 @@ export function AutomationSchedulePicker({
       validate: validateAdvancedSchedule
     })
   const customScheduleInvalid =
-    draft.preset === 'custom' && customSchedule.length > 0 && !acceptsSchedule(customSchedule)
+    draft.preset === 'custom' &&
+    (attempted || customSchedule.length > 0) &&
+    !acceptsSchedule(customSchedule)
 
   const setTime = (time: string): void => {
     onDraftChange((current) => ({
@@ -98,13 +111,21 @@ export function AutomationSchedulePicker({
   return (
     <div className="grid gap-3">
       <Select
-        value={draft.preset}
-        onValueChange={(preset) =>
-          onDraftChange((current) => ({
-            ...current,
-            ...getSchedulePresetDraft(current, preset as AutomationSchedulePreset)
-          }))
-        }
+        value={draft.eventsOnly ? NO_SCHEDULE : draft.preset}
+        onValueChange={(value) => {
+          if (value === ON_EVENTS) {
+            onSetUpEvents?.()
+            return
+          }
+          const preset = AUTOMATION_SCHEDULE_PRESET_OPTIONS.find(
+            ([option]) => option === value
+          )?.[0]
+          onDraftChange((current) =>
+            preset
+              ? { ...current, eventsOnly: false, ...getSchedulePresetDraft(current, preset) }
+              : { ...current, eventsOnly: true, scheduleWarning: null }
+          )
+        }}
       >
         <SelectTrigger
           aria-label={t(
@@ -121,9 +142,22 @@ export function AutomationSchedulePicker({
               {getAutomationSchedulePresetLabel([value, fallbackLabel, labelKey], t)}
             </SelectItem>
           ))}
+          {/* Saved without a schedule and with every event removed, it runs on nothing. */}
+          {hasEvents || draft.eventsOnly ? (
+            <SelectItem value={NO_SCHEDULE}>
+              {hasEvents
+                ? t('automations.botTarget.noSchedule', 'Only on events')
+                : t('automations.botTarget.never', 'Never')}
+            </SelectItem>
+          ) : null}
+          {onSetUpEvents ? (
+            <SelectItem value={ON_EVENTS}>
+              {t('automations.botTarget.onEvents', 'When something happens…')}
+            </SelectItem>
+          ) : null}
         </SelectContent>
       </Select>
-      {draft.preset === 'custom' ? (
+      {draft.eventsOnly ? null : draft.preset === 'custom' ? (
         <AutomationCustomCronPanel
           draft={draft}
           customScheduleInvalid={customScheduleInvalid}
@@ -133,16 +167,17 @@ export function AutomationSchedulePicker({
       ) : (
         <>
           {draft.preset === 'weekly' ? (
-            <Field
-              label={t('auto.components.automations.AutomationSchedulePicker.6b914c5fbb', 'Day')}
-            >
+            <Field label={dayLabel}>
               <Select
                 value={draft.dayOfWeek}
                 onValueChange={(dayOfWeek) =>
                   onDraftChange((current) => ({ ...current, dayOfWeek, scheduleWarning: null }))
                 }
               >
-                <SelectTrigger className={cn('w-full min-w-0', FIELD_CONTROL_CLASS)}>
+                <SelectTrigger
+                  aria-label={dayLabel}
+                  className={cn('w-full min-w-0', FIELD_CONTROL_CLASS)}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent position="popper">

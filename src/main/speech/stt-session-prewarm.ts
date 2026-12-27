@@ -1,4 +1,4 @@
-import { engineDictationLanguage } from '../../shared/dictation-language'
+import { engineDictationLanguage } from '../../shared/speech/models/dictation-language'
 import { getCatalogModel, isLocalSpeechModel } from './model-catalog'
 import { spawnSttEngine } from './stt-session-start'
 import {
@@ -21,7 +21,7 @@ export async function prewarmSttModel(
   retryFailed: boolean
 ): Promise<void> {
   const generation = ++state.prewarmGeneration
-  const superseded = (): boolean => generation !== state.prewarmGeneration
+  const superseded = (): boolean => state.shutDown || generation !== state.prewarmGeneration
   if (retryFailed) {
     state.prewarmFailedModelId = null
   }

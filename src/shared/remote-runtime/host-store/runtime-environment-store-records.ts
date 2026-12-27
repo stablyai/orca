@@ -1,12 +1,14 @@
-import { constants, copyFileSync, existsSync } from 'node:fs'
+import { constants, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { readNodeFileSyncWithinLimit } from '../../file-content/node-bounded-file-reader'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { readEnvironmentRegistryFile } from './runtime-environment-store-observation'
 import {
   PersistedRuntimeEnvironmentSchema,
   type PersistedRuntimeEnvironment
 } from '../host-catalog/runtime-environments'
 import { hardenExistingSecureFile } from '../../secure-storage/secure-file'
+import { isBlankFileContent } from '../../file-content/blank-file-content'
 import {
   remoteServerPairingFailureText,
   type RemoteServerPairingFailureCode,
@@ -37,6 +39,13 @@ export class RuntimeEnvironmentStoreError extends Error {
   }
 }
 
+/** Another process replaced the registry after this command read it, so it was not written. */
+export class EnvironmentStoreConflictError extends RuntimeEnvironmentStoreError {
+  constructor() {
+    super('runtime_error', 'Another Orca process is changing the saved servers. Try again.')
+  }
+}
+
 /** An invalid-argument store error whose English message comes from the pairing failure table. */
 export function remoteServerPairingStoreError(
   errorCode: RemoteServerPairingFailureCode,
@@ -54,10 +63,12 @@ export function getEnvironmentStorePath(userDataPath: string): string {
 }
 
 // Records stay opaque so one bad or newer-format entry cannot hide the rest.
-const StoreEnvelopeSchema = z.object({
-  version: z.literal(1),
-  environments: z.array(z.unknown())
-})
+const StoreEnvelopeSchema = lazyZodSchema(() =>
+  z.object({
+    version: z.literal(1),
+    environments: z.array(z.unknown())
+  })
+)
 
 /** A record this build cannot read; it is rewritten verbatim so a newer build still finds it. */
 export type UnreadableEnvironmentRecord = { id: string | undefined; raw: unknown }
@@ -101,20 +112,20 @@ export function readEnvironmentStoreRecords(
   options: EnvironmentStoreRecordsReadOptions = {}
 ): EnvironmentStoreRecords {
   const path = getEnvironmentStorePath(userDataPath)
-  if (!options.requireStoreFile && !existsSync(path)) {
-    return { environments: [], unreadable: [] }
-  }
   let text: string
   try {
-    hardenExistingSecureFile(path)
-    text = readNodeFileSyncWithinLimit(
-      path,
-      MAX_RUNTIME_ENVIRONMENT_STORE_FILE_BYTES
-    ).buffer.toString('utf8')
+    const read = readEnvironmentRegistryFile(path, MAX_RUNTIME_ENVIRONMENT_STORE_FILE_BYTES)
+    if (!read) {
+      if (options.requireStoreFile) {
+        throw invalidEnvironmentStoreError(path)
+      }
+      return { environments: [], unreadable: [] }
+    }
+    text = read.buffer.toString('utf8')
   } catch {
     throw invalidEnvironmentStoreError(path)
   }
-  if (options.recoverBlankStore && /^[\s\0]*$/.test(text)) {
+  if (options.recoverBlankStore && isBlankFileContent(text)) {
     return { environments: [], unreadable: [], blankFile: true }
   }
   return parseEnvironmentStoreRecordsText(path, text)
@@ -155,10 +166,14 @@ export function backUpBlankEnvironmentStore(userDataPath: string): void {
   const backupPath = `${path}.corrupt-${Date.now()}-${process.pid}`
   copyFileSync(path, backupPath, constants.COPYFILE_EXCL)
   hardenExistingSecureFile(backupPath)
-  console.warn(`[runtime-environments] ${path} held no data; kept a copy at ${backupPath}.`)
+  warnUnreadableEnvironmentState(`${path} held no data; kept a copy at ${backupPath}.`)
 }
 
 const warned = new Set<string>()
+let warningSink = (message: string): void => console.warn(`[runtime-environments] ${message}`)
+export function setEnvironmentStoreWarningSink(sink: (message: string) => void): void {
+  warningSink = sink
+}
 
 /** Logs once per distinct message so per-round-trip reads do not flood the log. */
 export function warnUnreadableEnvironmentState(message: string): void {
@@ -166,5 +181,5 @@ export function warnUnreadableEnvironmentState(message: string): void {
     return
   }
   warned.add(message)
-  console.warn(`[runtime-environments] ${message}`)
+  warningSink(message)
 }

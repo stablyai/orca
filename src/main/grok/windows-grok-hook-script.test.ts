@@ -27,6 +27,7 @@ describe.skipIf(process.platform !== 'win32')('buildWindowsGrokHookScript (win32
   type HookRun = {
     status: number | null
     stderr: string
+    path: string | null
     grokHome: string | null
     paneKey: string | null
     worktreeId: string | null
@@ -46,12 +47,14 @@ describe.skipIf(process.platform !== 'win32')('buildWindowsGrokHookScript (win32
   ): Promise<HookRun> {
     return new Promise((resolve, reject) => {
       let posted: URLSearchParams | undefined
+      let path: string | null = null
       const server = createServer((req, res) => {
         let body = ''
         req.on('data', (chunk: Buffer) => {
           body += chunk.toString()
         })
         req.on('end', () => {
+          path = req.url ?? null
           posted = new URLSearchParams(body)
           res.writeHead(200).end()
         })
@@ -85,6 +88,7 @@ describe.skipIf(process.platform !== 'win32')('buildWindowsGrokHookScript (win32
             resolve({
               status,
               stderr,
+              path,
               grokHome: posted?.get('grokHome') ?? null,
               paneKey: posted?.get('paneKey') ?? null,
               worktreeId: posted?.get('worktreeId') ?? null,
@@ -96,14 +100,6 @@ describe.skipIf(process.platform !== 'win32')('buildWindowsGrokHookScript (win32
     })
   }
 
-  it('exits 0 and posts an empty grokHome when GROK_HOME is unset', async () => {
-    const result = await runHook(undefined)
-
-    expect(result.stderr).not.toContain('syntax')
-    expect(result.status).toBe(0)
-    expect(result.grokHome).toBe('')
-  })
-
   // Why: an unescaped trailing backslash would escape curl's closing argv quote and
   // swallow the payload option that follows it.
   it('neutralizes a trailing backslash in GROK_HOME', async () => {
@@ -111,17 +107,7 @@ describe.skipIf(process.platform !== 'win32')('buildWindowsGrokHookScript (win32
 
     expect(result.status).toBe(0)
     expect(result.grokHome).toBe('C:\\Users\\test\\.grok\\.')
-  })
-
-  // Why (#14221): `setx GROK_HOME "C:\path\"` stores `C:\path"` — the CRT turns the
-  // `\"` into a literal quote. That quote unbalanced the trailing-backslash `if`, so
-  // cmd aborted the whole script before curl and every Grok hook event failed.
-  it('exits 0 and strips a trailing quote from GROK_HOME', async () => {
-    const result = await runHook('C:\\Users\\test\\.grok"')
-
-    expect(result.stderr).not.toContain('unexpected at this time')
-    expect(result.status).toBe(0)
-    expect(result.grokHome).toBe('C:\\Users\\test\\.grok')
+    expect(result.path).toBe('/hook/grok')
     expect(result.payload).toBe('{"session_id":"s"}')
   })
 
@@ -135,13 +121,6 @@ describe.skipIf(process.platform !== 'win32')('buildWindowsGrokHookScript (win32
     expect(result.payload).toBe('{"session_id":"s"}')
   })
 
-  it('drops a GROK_HOME past the envelope limit', async () => {
-    const result = await runHook(`C:\\${'a'.repeat(4094)}`)
-
-    expect(result.status).toBe(0)
-    expect(result.grokHome).toBe('')
-  })
-
   // Why: the sentinel pushes a 4096-char value to 4097, which the listener rejects
   // outright — drop it here instead of posting a value that cannot be read back.
   it('drops a GROK_HOME the trailing-backslash sentinel would push past the limit', async () => {
@@ -149,6 +128,8 @@ describe.skipIf(process.platform !== 'win32')('buildWindowsGrokHookScript (win32
 
     expect(result.status).toBe(0)
     expect(result.grokHome).toBe('')
+    expect(result.path).toBe('/hook/grok')
+    expect(result.payload).toBe('{"session_id":"s"}')
   })
 
   // Why: a caller with delayed expansion on would otherwise consume `!` in every

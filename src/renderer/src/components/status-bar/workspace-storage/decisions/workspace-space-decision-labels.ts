@@ -9,15 +9,7 @@ function formatActiveAgents(count: number, t: Translate = translate): string {
   return t(
     'auto.components.status.bar.workspaceSpaceDecision.activeAgents',
     '{{count}} active agents',
-    { count: count, defaultValue_one: '{{count}} active agent' }
-  )
-}
-
-function formatCompletedAgents(count: number, t: Translate = translate): string {
-  return t(
-    'auto.components.status.bar.workspaceSpaceDecision.completedAgents',
-    '{{count}} completed agents',
-    { count: count, defaultValue_one: '{{count}} completed agent' }
+    { count, defaultValue_one: '{{count}} active agent' }
   )
 }
 
@@ -25,27 +17,11 @@ export function getAgentDecisionLabel(
   details: WorkspaceDecisionDetails,
   t: Translate = translate
 ): string {
-  const { activeAgentCount, completedAgentCount } = details
-  if (activeAgentCount > 0 && completedAgentCount > 0) {
-    return t(
-      'auto.components.status.bar.workspaceSpaceDecision.activeAndCompletedAgents',
-      '{{active}}, {{completed}}',
-      {
-        active: formatActiveAgents(activeAgentCount, t),
-        completed: formatCompletedAgents(completedAgentCount, t)
-      }
-    )
-  }
+  const { activeAgentCount } = details
   if (activeAgentCount > 0) {
     return formatActiveAgents(activeAgentCount, t)
   }
-  if (completedAgentCount > 0) {
-    return t(
-      'auto.components.status.bar.workspaceSpaceDecision.completedAgentsRetained',
-      '{{count}} completed agents retained',
-      { count: completedAgentCount, defaultValue_one: '{{count}} completed agent retained' }
-    )
-  }
+
   return t(
     'auto.components.status.bar.workspaceSpaceDecision.noTrackedAgents',
     'No tracked agents running'
@@ -89,6 +65,11 @@ export function getGitDecisionLabel(
       'auto.components.status.bar.workspaceSpaceDecision.gitStatusNotLoaded',
       'Git status has not loaded yet'
     )
+  }
+  if (details.changedFileCountTruncated) {
+    return t('worktree.delete.loss.uncommittedPlusShort', '{{count}}+ uncommitted', {
+      count: changedFileCount
+    })
   }
   if (changedFileCount === 0) {
     return t(
@@ -152,6 +133,9 @@ export function getDeleteDecisionLabel(
   }
   if (worktree.status !== 'ok') {
     return worktree.error ?? getWorkspaceSpaceStatusLabel(worktree.status, t)
+  }
+  if (worktree.isFolder) {
+    return t('workspaceSpace.delete.folder', 'Folder projects are protected.')
   }
   if (worktree.isMainWorktree) {
     return t(

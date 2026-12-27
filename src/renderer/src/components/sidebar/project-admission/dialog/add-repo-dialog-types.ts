@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
-import type { WslHostWindowsDriveRefusal } from '../../../../../../shared/wsl-host-windows-drive-refusal'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { WslHostWindowsDriveRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 
 export type AddRepoDialogStep = 'add' | 'clone' | 'remote' | 'server-path' | 'create' | 'nested'
 
@@ -10,6 +10,8 @@ export type AddRepoDialogEntryRequest =
       id: number
       kind: 'clone' | 'create' | 'browse-runtime'
       hostId: ExecutionHostId | null
+      /** Clone only: prefills the URL. */
+      cloneUrl?: string
     }
   | {
       id: number

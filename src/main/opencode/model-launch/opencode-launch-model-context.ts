@@ -1,50 +1,52 @@
-import { randomBytes } from 'node:crypto'
-import { setTimeout as delay } from 'node:timers/promises'
-import { z } from 'zod'
 import { spawnProcess } from '@orca/process-host'
 import {
   forceTerminateProcessTree,
   signalProcessTree
 } from '@orca/process-host/process-tree-termination'
-import { withTimeout } from '../../../shared/promise-timeout-fallback'
+import { randomBytes } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
-import { readFetchResponseJsonWithinLimit } from '../../../shared/fetch-response-body'
+import { readFetchResponseJsonWithinLimit } from '../../../shared/network/fetch-response-body'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
-import type { ChildProcess } from 'node:child_process'
+import type { ProviderChild } from '../../provider-process/provider-child'
 import { createProviderSpawnSpec } from '../../provider-process/provider-process-supervisor'
 import { stopSupervisedChildProcess } from '../../provider-process/supervised-child-process-stop'
-import { guardSupervisedProviderGroup } from '../../provider-process/provider-group-orphan-guard'
+import { spawnProviderProcess } from '../../provider-process/provider-process-spawn'
 
 const OPENCODE_PREFLIGHT_KILL_SITE = 'opencode-launch-model-preflight'
 const SUPERVISOR_PIPE_CLOSE_MS = 1_000
 
-const agent = z.object({
-  id: z.string().min(1),
-  mode: z.string().optional(),
-  hidden: z.boolean().optional()
-})
-const location = z.object({ directory: z.string() })
-const agentResponse = z.object({ location, data: z.unknown().array() })
+const agent = lazyZodSchema(() =>
+  z.object({
+    id: z.string().min(1),
+    mode: z.string().optional(),
+    hidden: z.boolean().optional()
+  })
+)
+const location = lazyZodSchema(() => z.object({ directory: z.string() }))
+const agentResponse = lazyZodSchema(() => z.object({ location, data: z.unknown().array() }))
 
 export type OpenCodeLaunchModelContext = {
   primaryAgent: string
 }
 
-export function parseOpenCodeLaunchModelContext(options: {
-  directory: string
-  agents: unknown
-}): OpenCodeLaunchModelContext | null {
-  const agents = agentResponse.safeParse(options.agents)
-  if (agents.success && agents.data.location.directory !== options.directory) {
+/** `pending` is a valid reply for this directory whose primary agent has not loaded yet. */
+function parseAgentReply(
+  directory: string,
+  reply: unknown
+): OpenCodeLaunchModelContext | 'pending' | null {
+  const agents = agentResponse.safeParse(reply)
+  if (!agents.success || agents.data.location.directory !== directory) {
     return null
   }
-  const primary = agents.success
-    ? agents.data.data
-        .map((item) => agent.safeParse(item))
-        .find((item) => item.success && item.data.mode !== 'subagent' && !item.data.hidden)
-    : undefined
-  const primaryAgent = primary?.success ? primary.data.id : undefined
-  return primaryAgent ? { primaryAgent } : null
+  const primary = agents.data.data
+    .map((item) => agent.safeParse(item))
+    .find((item) => item.success && item.data.mode !== 'subagent' && !item.data.hidden)
+  return primary?.success ? { primaryAgent: primary.data.id } : 'pending'
 }
 
 export async function probeOpenCodeLaunchModelContext(options: {
@@ -69,18 +71,18 @@ export async function probeOpenCodeLaunchModelContext(options: {
     // opencode serve ignores stdin EOF; POSIX supervision must stop it with Orca.
     { lifetime: 'one-shot' }
   )
-  const child = spawnProcess({
-    program: spawnSpec.program,
-    args: spawnSpec.args,
-    cwd: options.cwd,
-    env: spawnSpec.env,
-    detached: true,
-    stdio: ['pipe', 'pipe', 'pipe', ...spawnSpec.groupReportStdio]
-  })
-  guardSupervisedProviderGroup(child, {
-    site: OPENCODE_PREFLIGHT_KILL_SITE,
-    supervised: spawnSpec.supervised
-  })
+  // Only Windows runs unsupervised. Do not detach: that drops the hidden console, so every
+  // console program opencode starts would open its own window.
+  const unsupervisedChild = !spawnSpec.supervised
+    ? spawnProcess({
+        program: spawnSpec.program,
+        args: spawnSpec.args,
+        cwd: options.cwd,
+        env: spawnSpec.env,
+        stdio: ['pipe', 'pipe', 'pipe']
+      })
+    : null
+  const child: ProviderChild = unsupervisedChild ?? spawnProviderProcess(spawnSpec)
   const output = createOutputSink(4096)
   let childClosed = false
   let rootExited = false
@@ -110,13 +112,16 @@ export async function probeOpenCodeLaunchModelContext(options: {
     failed = true
   })
   child.stdin.end()
-  const signal = AbortSignal.any([
-    AbortSignal.timeout(10_000),
-    ...(options.signal ? [options.signal] : [])
-  ])
   let context: OpenCodeLaunchModelContext | null = null
   let stopped = false
   try {
+    if (child.ownerScopeReady) {
+      await waitForPromiseWithSignal(child.ownerScopeReady, options.signal)
+    }
+    const signal = AbortSignal.any([
+      AbortSignal.timeout(10_000),
+      ...(options.signal ? [options.signal] : [])
+    ])
     while (!failed && !signal.aborted && !output.truncated()) {
       const address = output
         .text()
@@ -141,11 +146,14 @@ export async function probeOpenCodeLaunchModelContext(options: {
             await cancelUnreadResponseBody(response)
           }
         }
-        const agents = await read('agent')
-        context = parseOpenCodeLaunchModelContext({
-          directory: options.cwd,
-          agents
-        })
+        // OpenCode 2.4+ activates plugins after it starts serving, so /api/agent can briefly
+        // list no primary agent; the shared signal bounds this re-poll.
+        let reply = parseAgentReply(options.cwd, await read('agent'))
+        while (reply === 'pending' && !failed) {
+          await delay(250, undefined, { signal })
+          reply = parseAgentReply(options.cwd, await read('agent'))
+        }
+        context = reply === 'pending' ? null : reply
         break
       }
       await delay(100, undefined, { signal })
@@ -155,35 +163,39 @@ export async function probeOpenCodeLaunchModelContext(options: {
   } finally {
     if (spawnSpec.supervised) {
       stopped = await stopSupervisedPreflight(child, closed)
-    } else {
+    } else if (unsupervisedChild) {
       if (!childClosed && !rootExited) {
-        await signalProcessTree(child, 'SIGTERM')
+        await signalProcessTree(unsupervisedChild, 'SIGTERM')
       }
       stopped = childClosed || (await withTimeout(closed, 1_500, false))
       // A reaped root's PID can be reused while descendants still hold its pipes.
       if (!stopped && !rootExited) {
-        stopped = await forceTerminateProcessTree(child)
+        stopped = await forceTerminateProcessTree(unsupervisedChild)
       }
     }
   }
   return stopped ? context : null
 }
 
-/** Only the supervisor’s normal stop/relayed exit proves its detached server group is gone.
- * Forced supervisor teardown and failed group reap (exit 1) prove nothing. */
+/** Group cleanup evidence is independent of the CLI exit status. */
 async function stopSupervisedPreflight(
-  child: ChildProcess,
+  child: ProviderChild,
   closed: Promise<boolean>
 ): Promise<boolean> {
-  if (!child.pid) {
+  // A canceled deferred owner closes without emitting a process exit.
+  if (child.ownerScopeReady && !child.pid) {
+    child.kill()
+    if (await withTimeout(closed, SUPERVISOR_PIPE_CLOSE_MS, false)) {
+      return child.groupVerdict === 'exited'
+    }
+  }
+  if (!child.pid && !child.ready) {
     return true
   }
-  const { root, tree } = await stopSupervisedChildProcess(child, {
+  const { root } = await stopSupervisedChildProcess(child, {
     site: OPENCODE_PREFLIGHT_KILL_SITE
   })
-  const forced = tree !== null || child.signalCode === 'SIGKILL'
-  const failedReap = child.signalCode === null && child.exitCode === 1
-  if (root !== 'exited' || forced || failedReap) {
+  if (root !== 'exited' || child.groupVerdict !== 'exited') {
     return false
   }
   return withTimeout(closed, SUPERVISOR_PIPE_CLOSE_MS, false)

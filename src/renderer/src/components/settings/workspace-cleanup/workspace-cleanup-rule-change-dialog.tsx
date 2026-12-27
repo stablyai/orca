@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
-import { formatBytes } from '../../../../../shared/format-bytes'
+import { formatBytes } from '../../../../../shared/text/format-bytes'
 import type { WorkspaceCleanupPreviewRow } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { Button } from '../../ui/button'
-import { Checkbox } from '../../ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -13,28 +11,28 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../ui/dialog'
-import {
-  WorkspaceCleanupWorkspaceLine,
-  workspaceCleanupRowKey
-} from './workspace-cleanup-workspace-line'
-import { WorkspaceCleanupReasonChip } from './workspace-cleanup-reason-chip'
+import { workspaceCleanupRowKey } from './workspace-cleanup-workspace-line'
+import { WorkspaceCleanupRuleChangeList } from './workspace-cleanup-rule-change-list'
 
 export type WorkspaceCleanupRuleChangeRequest = {
   /** `change`: a setting other than a rule switch, such as the inactive days, widened what is deleted. */
-  kind: 'enable' | 'change'
+  kind: 'enable' | 'change' | 'disable-ignored-files'
   ruleTitle: string
   rows: WorkspaceCleanupPreviewRow[]
 }
 
-/** Shown before a rule change that would delete workspaces right now; Keep pins a workspace so it is never removed. */
+/** Reviews newly eligible workspaces or removing ignored-file protection before saving. */
 export function WorkspaceCleanupRuleChangeDialog({
   request,
   onCancel,
-  onConfirm
+  onConfirm,
+  onCloseAutoFocus
 }: {
   request: WorkspaceCleanupRuleChangeRequest | null
   onCancel: () => void
   onConfirm: (keep: WorkspaceCleanupPreviewRow[]) => Promise<void>
+  /** Lets the page hand focus back to the control that started the change. */
+  onCloseAutoFocus?: (event: Event) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
@@ -46,8 +44,18 @@ export function WorkspaceCleanupRuleChangeDialog({
     setKept(new Set())
   }
   const rows = shownRequest?.rows ?? []
-  const enabling = shownRequest?.kind !== 'change'
-  const deleted = rows.filter((row) => !kept.has(workspaceCleanupRowKey(row)))
+  const disablingProtection = shownRequest?.kind === 'disable-ignored-files'
+  const enabling = shownRequest?.kind === 'enable'
+  const heldFolders = new Set(
+    rows
+      .filter((row) => row.folderKey && kept.has(workspaceCleanupRowKey(row)))
+      .map((row) => row.folderKey)
+  )
+  const deleted = rows.filter(
+    (row) =>
+      !kept.has(workspaceCleanupRowKey(row)) &&
+      !(row.folderKey !== undefined && heldFolders.has(row.folderKey))
+  )
   const deletedBytes = deleted.reduce((sum, row) => sum + (row.sizeBytes ?? 0), 0)
 
   const toggleKeep = (row: WorkspaceCleanupPreviewRow): void => {
@@ -73,104 +81,134 @@ export function WorkspaceCleanupRuleChangeDialog({
       // Pins may already be written; backing out mid-confirm would leave the change half done.
       onOpenChange={(open) => (!open && !confirming ? onCancel() : undefined)}
     >
-      <DialogContent surface="security" showCloseButton={!confirming} className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>
-            {enabling
-              ? t('components.settings.workspaceCleanup.enable.title', 'Turn on {{rule}}?', {
-                  rule: shownRequest?.ruleTitle ?? ''
-                })
-              : t('components.settings.workspaceCleanup.change.title', 'Change {{rule}}?', {
-                  rule: shownRequest?.ruleTitle ?? ''
-                })}
-          </DialogTitle>
-          <DialogDescription>
-            {enabling
-              ? t(
-                  'components.settings.workspaceCleanup.enable.description',
-                  "{{count}} workspaces match right now. They'll be deleted a few seconds after you turn this on.",
-                  {
-                    count: rows.length,
-                    defaultValue_one:
-                      "1 workspace matches right now. It'll be deleted a few seconds after you turn this on."
-                  }
-                )
-              : t(
-                  'components.settings.workspaceCleanup.change.description',
-                  "This change makes {{count}} more workspaces match right now. They'll be deleted a few seconds after you apply it.",
-                  {
-                    count: rows.length,
-                    defaultValue_one:
-                      "This change makes 1 more workspace match right now. It'll be deleted a few seconds after you apply it."
-                  }
+      <DialogContent
+        surface="security"
+        size="flush"
+        onCloseAutoFocus={onCloseAutoFocus}
+        {...(disablingProtection
+          ? { 'aria-describedby': 'cleanup-protection-risk cleanup-protection-consequences' }
+          : {})}
+        showCloseButton={!confirming}
+        className="overflow-hidden sm:max-w-xl"
+      >
+        <div className="px-5 pt-5 pb-3">
+          <DialogHeader className="text-left">
+            <DialogTitle>
+              {disablingProtection
+                ? t(
+                    'components.settings.workspaceCleanup.disableIgnoredFiles.title',
+                    'Turn off ignored-file protection?'
+                  )
+                : enabling
+                  ? t('components.settings.workspaceCleanup.enable.title', 'Turn on {{rule}}?', {
+                      rule: shownRequest?.ruleTitle ?? ''
+                    })
+                  : t('components.settings.workspaceCleanup.change.title', 'Change {{rule}}?', {
+                      rule: shownRequest?.ruleTitle ?? ''
+                    })}
+            </DialogTitle>
+            {disablingProtection ? (
+              <p id="cleanup-protection-risk" className="text-sm text-muted-foreground">
+                {t(
+                  'components.settings.workspaceCleanup.disableIgnoredFiles.description',
+                  'For projects using these cleanup rules, ignored files will no longer prevent automatic cleanup. Files such as .env and local config may be deleted and cannot be recovered.'
                 )}
-          </DialogDescription>
-        </DialogHeader>
-        <div
-          role="list"
-          className="max-h-72 overflow-y-auto rounded-md border border-border/70 bg-muted/35 px-3 scrollbar-sleek"
-        >
-          {rows.map((row, index) => {
-            const keep = kept.has(workspaceCleanupRowKey(row))
-            return (
-              <div
-                key={workspaceCleanupRowKey(row)}
-                role="listitem"
-                className={cn(
-                  'flex min-w-0 items-center gap-3 py-2',
-                  index < rows.length - 1 && 'border-b border-border/50'
-                )}
+              </p>
+            ) : null}
+            {!disablingProtection || rows.length > 0 ? (
+              <DialogDescription
+                {...(disablingProtection ? { id: 'cleanup-protection-consequences' } : {})}
               >
-                <WorkspaceCleanupWorkspaceLine workspace={row} className="flex-1" />
-                {row.evaluation.action !== 'keep' ? (
-                  <WorkspaceCleanupReasonChip
-                    reason={row.evaluation.reason}
-                    prNumber={row.prNumber}
-                  />
-                ) : null}
-                <span
-                  className={cn(
-                    'w-14 shrink-0 text-right text-xs tabular-nums text-muted-foreground',
-                    keep && 'line-through decoration-muted-foreground/70'
-                  )}
-                >
-                  {row.sizeBytes !== undefined ? formatBytes(row.sizeBytes) : null}
-                </span>
-                <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                  <Checkbox
-                    checked={keep}
-                    disabled={confirming}
-                    onCheckedChange={() => toggleKeep(row)}
-                    aria-label={t(
-                      'components.settings.workspaceCleanup.enable.keepNamed',
-                      'Keep {{name}}',
+                {disablingProtection
+                  ? t(
+                      'components.settings.workspaceCleanup.disableIgnoredFiles.matches',
+                      'Without pinning, {{count}} additional workspaces will be deleted a few seconds after you turn off protection.',
                       {
-                        name: row.displayName
+                        count: rows.length,
+                        defaultValue_one:
+                          'Without pinning, {{count}} additional workspace will be deleted a few seconds after you turn off protection.'
                       }
-                    )}
-                  />
-                  {t('components.settings.workspaceCleanup.enable.keep', 'Keep')}
-                </label>
-              </div>
-            )
-          })}
+                    )
+                  : enabling
+                    ? t(
+                        'components.settings.workspaceCleanup.enable.description',
+                        "{{count}} workspaces match right now. They'll be deleted a few seconds after you turn this on.",
+                        {
+                          count: rows.length,
+                          defaultValue_one:
+                            "1 workspace matches right now. It'll be deleted a few seconds after you turn this on."
+                        }
+                      )
+                    : t(
+                        'components.settings.workspaceCleanup.change.description',
+                        "This change makes {{count}} more workspaces match right now. They'll be deleted a few seconds after you apply it.",
+                        {
+                          count: rows.length,
+                          defaultValue_one:
+                            "This change makes 1 more workspace match right now. It'll be deleted a few seconds after you apply it."
+                        }
+                      )}
+              </DialogDescription>
+            ) : (
+              <DialogDescription
+                {...(disablingProtection ? { id: 'cleanup-protection-consequences' } : {})}
+              >
+                {t(
+                  'components.settings.workspaceCleanup.disableIgnoredFiles.noMatches',
+                  'No additional workspaces match right now. This setting affects future cleanup in projects using these rules.'
+                )}
+              </DialogDescription>
+            )}
+          </DialogHeader>
         </div>
-        <DialogFooter className="items-center">
-          <p className="mr-auto whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-            {t('components.settings.workspaceCleanup.enable.summary', '{{count}} will be deleted', {
-              count: deleted.length
-            })}
-            {deletedBytes > 0 ? ` · ${formatBytes(deletedBytes)}` : null}
-          </p>
-          <Button variant="ghost" onClick={onCancel} disabled={confirming}>
-            {t('components.settings.workspaceCleanup.enable.cancel', 'Cancel')}
-          </Button>
-          <Button onClick={confirm} disabled={confirming}>
-            {enabling
-              ? t('components.settings.workspaceCleanup.enable.turnOn', 'Turn on')
-              : t('components.settings.workspaceCleanup.change.apply', 'Apply')}
-          </Button>
-        </DialogFooter>
+        {rows.length > 0 ? (
+          <div className="space-y-2.5 px-5 pb-4">
+            <p id="cleanup-pin-note" className="text-xs text-muted-foreground">
+              {t(
+                'components.settings.workspaceCleanup.pinAndKeep.description',
+                'Selected workspaces will be pinned when you confirm. Pinned workspaces are excluded from automatic cleanup until you unpin them.'
+              )}
+            </p>
+            <WorkspaceCleanupRuleChangeList
+              rows={rows}
+              kept={kept}
+              heldFolders={heldFolders}
+              confirming={confirming}
+              onToggleKeep={toggleKeep}
+            />
+          </div>
+        ) : null}
+        <div className="bg-muted/30">
+          <DialogFooter variant="bar" className="items-center">
+            {rows.length > 0 ? (
+              <p className="mr-auto whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+                {t(
+                  'components.settings.workspaceCleanup.enable.summary',
+                  '{{count}} will be deleted',
+                  { count: deleted.length }
+                )}
+                {deletedBytes > 0 ? ` · ${formatBytes(deletedBytes)}` : null}
+              </p>
+            ) : null}
+            <Button variant="ghost" onClick={onCancel} disabled={confirming}>
+              {t('components.settings.workspaceCleanup.enable.cancel', 'Cancel')}
+            </Button>
+            <Button
+              variant={disablingProtection ? 'destructive' : 'default'}
+              onClick={confirm}
+              disabled={confirming}
+            >
+              {disablingProtection
+                ? t(
+                    'components.settings.workspaceCleanup.disableIgnoredFiles.turnOff',
+                    'Turn off protection'
+                  )
+                : enabling
+                  ? t('components.settings.workspaceCleanup.enable.turnOn', 'Turn on')
+                  : t('components.settings.workspaceCleanup.change.apply', 'Apply')}
+            </Button>
+          </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   )

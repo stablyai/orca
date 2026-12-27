@@ -1,9 +1,9 @@
-import { isWslUncPath } from '../../../shared/wsl-paths'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { filterPathsToRunningWslDistrosAsync } from '../../wsl/filesystem/wsl-running-path-filter'
 import {
   createTranscriptNativeWatcher,
   type TranscriptNativeWatcher
-} from '../../../shared/transcript-native-watcher'
+} from '../../../shared/agent-hook-listener/transcripts/transcript-native-watcher'
 import { parseSshTranscriptPath } from './ssh-transcript-path'
 
 export function isWslTranscriptWatcherPath(filePath: string): boolean {
@@ -41,7 +41,10 @@ export function createRunningGuardedTranscriptNativeWatcher(
     },
     () => {
       onRetry()
-    }
+    },
+    // macOS directory watches share libuv's FSEvents stream, whose close blocks main for seconds
+    // while fseventsd is slow; a file watch uses kqueue, and replacement rebinds after the drain.
+    { watchParent: process.platform !== 'darwin' }
   )
   return watcher
 }

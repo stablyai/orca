@@ -1,11 +1,11 @@
 /**
- * E9: forge (PR/review) refreshes for a workspace on a WSL host go through the host, which never
+ * Forge (PR/review) refreshes for a workspace on a WSL host go through the host, which never
  * boots a stopped distro for a poll. Skip them while the host is off and say so, rather than
  * failing a request per badge. Connecting, reconnecting or unverifiable hosts are not off: their
  * calls proceed (or fail) as usual.
  */
 import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { WslHostStatus } from '../../../../../shared/wsl-host-types'
+import type { WslHostStatus } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { AppState } from '../../types'
 import type { PRRefreshState } from '../refresh/pr-refresh-state'
 

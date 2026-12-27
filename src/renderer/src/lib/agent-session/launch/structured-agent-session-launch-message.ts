@@ -11,10 +11,10 @@ import { getStructuredAgentSessionLaunchLifecycle } from './structured-agent-ses
 import { getStructuredLaunchStateBySessionId } from './structured-agent-session-launch-state-store'
 import { retryStructuredAgentSessionLaunch } from './structured-agent-session-launch'
 
-import { createNonSecureContextUuid } from '../../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { trackStructuredLaunchPromptOutcome } from './structured-agent-session-launch-prompt-outcome'
 import { structuredAgentSessionLaunchHasRetainedInput } from './structured-agent-session-launch-input'
-import { structuredAgentSessionSendOut } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
+import { structuredAgentSessionSendOut } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 
 /** Null when the chat's start has not failed, or its restart could not begin. */
 export function relaunchFailedStructuredAgentSessionWithMessage(

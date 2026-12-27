@@ -4,6 +4,8 @@ import type {
   ClaudeStructuredSdkOptions
 } from './claude-structured-launch-resolution'
 import type { ClaudeSession } from '../claude-structured-session-state'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
+import { claudePromptSuggestionPause } from '../claude-prompt-suggestion-pause'
 import {
   claudeEffortLevel,
   restoredClaudeStructuredSessionOptions
@@ -27,11 +29,20 @@ export type ClaudeStructuredSpawnOptions = {
   options: Map<string, string>
   /** Saved Fast must be applied before input when launch settings cannot carry it. */
   fastModeAtStart: boolean
+  /** The chat was saved in Plan; a kept agent may still be in it. */
+  savedPlan: boolean
+  /** The setting and CLI allow suggestions; a kept agent may run with them whatever this launch asks. */
+  suggestionsAllowed?: boolean
+  /** Background compaction value baked into launch settings, when any. */
+  backgroundCompactionApplied?: boolean
 } & Partial<Pick<ClaudeSession, 'cliFlag' | 'flagSettingsControl'>>
 
 /** Pass SDK-valid saved choices through; let the installed CLI reject unsupported values. */
 export function claudeStructuredSpawnOptions(input: {
-  launch: Pick<ClaudeStructuredLaunch, 'options' | 'resumesTranscript'>
+  launch: Pick<
+    ClaudeStructuredLaunch,
+    'options' | 'resumesTranscript' | 'readOnly' | 'backgroundCompaction'
+  >
   saved: Readonly<Record<string, string>> | undefined
   effortFlag: ClaudeCliFlagFact
   flagSettingsControl: ClaudeCliFlagFact
@@ -62,14 +73,33 @@ export function claudeStructuredSpawnOptions(input: {
         !Object.hasOwn(sdkOptions.extraArgs ?? {}, 'settings')
       ) {
         options.set('fastMode', fastMode)
-        sdkOptions.settings = { fastMode: decoded }
+        // Laid over the launch's own overlay: a tidy-up's turns every configured hook off there.
+        const overlay = typeof sdkOptions.settings === 'object' ? sdkOptions.settings : {}
+        sdkOptions.settings = { ...overlay, fastMode: decoded }
       } else if (input.flagSettingsControl !== 'unsupported') {
         options.set('fastMode', fastMode)
         fastModeAtStart = true
       }
     }
   }
-  return { sdkOptions, options, fastModeAtStart }
+  let backgroundCompactionApplied: boolean | undefined
+  if (
+    input.launch.backgroundCompaction === false &&
+    !input.launch.readOnly &&
+    !Object.hasOwn(sdkOptions.extraArgs ?? {}, 'settings')
+  ) {
+    const overlay = typeof sdkOptions.settings === 'object' ? sdkOptions.settings : {}
+    sdkOptions.settings = { ...overlay, precomputeCompactionEnabled: false }
+    backgroundCompactionApplied = false
+  }
+  return {
+    sdkOptions,
+    options,
+    fastModeAtStart,
+    savedPlan: input.saved?.interactionMode === 'plan',
+    suggestionsAllowed: sdkOptions.promptSuggestions === true,
+    ...(backgroundCompactionApplied !== undefined ? { backgroundCompactionApplied } : {})
+  }
 }
 
 /** Orca passes this flag only for a Full access chat; the agent's own arguments cannot carry it. */
@@ -85,10 +115,13 @@ export function adoptClaudeStructuredSpawnOptions(
     | 'translator'
     | 'launchIntent'
     | 'fastModeAtStart'
+    | 'savedPlan'
     | 'appliedInputOptions'
     | 'cliFlag'
     | 'flagSettingsControl'
-  >,
+    | 'promptSuggestionPause'
+    | 'backgroundCompactionApplied'
+  > & { connection?: ClaudeSession['connection'] },
   spawn: ClaudeStructuredSpawnOptions
 ): void {
   const { extraArgs, permissionMode } = spawn.sdkOptions
@@ -101,8 +134,16 @@ export function adoptClaudeStructuredSpawnOptions(
       : permissionMode
   }
   session.fastModeAtStart = spawn.fastModeAtStart
+  session.savedPlan = spawn.savedPlan
   session.cliFlag = spawn.cliFlag
   session.flagSettingsControl = spawn.flagSettingsControl
+  const reattached = session.connection ? keptClaudeAgentRelay(session.connection) !== null : false
+  if (!reattached && spawn.backgroundCompactionApplied !== undefined) {
+    session.backgroundCompactionApplied = spawn.backgroundCompactionApplied
+  }
+  session.promptSuggestionPause = spawn.suggestionsAllowed
+    ? claudePromptSuggestionPause()
+    : undefined
   const fastMode = spawn.options.get('fastMode')
   if (fastMode !== undefined && !spawn.fastModeAtStart) {
     session.appliedInputOptions.set('fastMode', fastMode)

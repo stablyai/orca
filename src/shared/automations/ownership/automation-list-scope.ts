@@ -4,8 +4,8 @@ import type { Automation } from '../automation-definition'
 import type { AutomationUsageSummary } from '../history/automation-usage-summary'
 import type { FolderWorkspaceHost } from '../../folder-workspaces/folder-workspace-execution-host'
 import { getAutomationRunRepoId } from '../history/automation-run-identity'
-import { parseExecutionHostId } from '../../execution-host'
-import { sanitizeSshTargetGeneration } from '../../ssh-target-generation'
+import { parseExecutionHostId } from '../../execution-host/execution-host'
+import { sanitizeSshTargetGeneration } from '../../remote-runtime/ssh/ssh-target-generation'
 import { isWorkspaceSshPinRepinned } from './automation-workspace-repin'
 
 export type AutomationListScopeSelector =
@@ -35,9 +35,6 @@ export type AutomationListResult = {
   /** Optional authority-wide orphan count; preserve absence because zero would settle an uncounted bucket. */
   orphanCount?: number
 }
-
-/** What a host with no scoped list support returns, and all an old client reads. */
-export type LegacyAutomationListResult = { automations: Automation[] }
 
 export const AUTOMATION_ORPHAN_ISSUES = {
   targetMissing: 'Its SSH host is no longer registered.',
@@ -148,6 +145,10 @@ export function projectAutomationSelector(
   // A pinned workspace is where the run actually goes, so the row belongs to that host, not Self.
   if (workspaceHost.kind === 'ssh') {
     return workspacePinSelector(automation, workspaceHost.targetId, context)
+  }
+  // A bot automation has no project; its bot lives on this computer.
+  if (automation.bot) {
+    return { kind: 'self' }
   }
   const connectionId = context.repoConnectionId(getAutomationRunRepoId(automation), automation)
   if (connectionId === undefined) {

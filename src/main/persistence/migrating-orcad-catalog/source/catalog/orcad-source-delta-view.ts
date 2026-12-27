@@ -6,8 +6,8 @@ import type {
   OrcadMigrationManifestSource
 } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../shared/project-group-types'
-import type { Repo } from '../../../../../shared/repo-types'
+import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { StoreRuntimeState } from '../../../loading-store/store-runtime-state'
 import { subtractOrcadSourceCatalogState } from './orcad-source-catalog-subtraction'
 import {
@@ -22,14 +22,18 @@ export type OrcadMigrationDeltaView = {
   getRepos: () => Repo[]
   getFolderWorkspaces: () => FolderWorkspace[]
   getProjectGroups: () => ProjectGroup[]
-  collectOrcadMigrationSourceDormantState: (
-    source: OrcadMigrationManifestSource,
-    catalog: OrcadMigrationCatalogPayload,
-    destinationEnvironmentId?: string
-  ) => OrcadMigrationDormantStatePayload
-  inspectOrcadMigrationUntransferredDependencies: (
-    manifest: OrcadMigrationManifest
-  ) => OrcadMigrationSourceDependencyCensus
+  parts: {
+    orcadSourceExport: {
+      collectOrcadMigrationSourceDormantState: (
+        source: OrcadMigrationManifestSource,
+        catalog: OrcadMigrationCatalogPayload,
+        destinationEnvironmentId?: string
+      ) => OrcadMigrationDormantStatePayload
+      inspectOrcadMigrationUntransferredDependencies: (
+        manifest: OrcadMigrationManifest
+      ) => OrcadMigrationSourceDependencyCensus
+    }
+  }
 }
 
 /** moved includes today's edits to previously migrated rows. */
@@ -47,15 +51,19 @@ export function createOrcadMigrationDeltaView(
     getRepos: () => state.repos,
     getFolderWorkspaces: () => state.folderWorkspaces,
     getProjectGroups: () => state.projectGroups,
-    collectOrcadMigrationSourceDormantState: (source, catalog, destinationEnvironmentId) =>
-      collectOrcadMigrationSourceDormantState(
-        state,
-        source,
-        catalog,
-        storage,
-        destinationEnvironmentId
-      ).payload,
-    inspectOrcadMigrationUntransferredDependencies: (manifest) =>
-      collectOrcadMigrationUntransferredDependencyCensus(state, manifest, storage)
+    parts: {
+      orcadSourceExport: {
+        collectOrcadMigrationSourceDormantState: (source, catalog, destinationEnvironmentId) =>
+          collectOrcadMigrationSourceDormantState(
+            state,
+            source,
+            catalog,
+            storage,
+            destinationEnvironmentId
+          ).payload,
+        inspectOrcadMigrationUntransferredDependencies: (manifest) =>
+          collectOrcadMigrationUntransferredDependencyCensus(state, manifest, storage)
+      }
+    }
   }
 }

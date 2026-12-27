@@ -2,7 +2,7 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../execution-host'
+} from '../../execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { getWorkspaceSessionTabActivity } from '../../workspace-session/workspace-session-tab-activity'
 import {
@@ -14,7 +14,7 @@ import type { PairedServerRowsSnapshot } from './paired-server-rows'
 import { isIdleWorkspaceActivity, type WorkspaceActivityFacts } from './workspace-activity-facts'
 
 /** Combine host-qualified server terminal/agent facts with desktop-known browser/chat tabs.
- * Keep out-of-contact terminals unverifiable, never gone (ssh-execution-boundary.md). */
+ * Keep out-of-contact terminals unverifiable, never gone (docs/agents-md-refs/ssh-execution-boundary.md). */
 export function buildPairedServerActivityFacts(
   servers: readonly Pick<
     PairedServerRowsSnapshot['servers'][number],

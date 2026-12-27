@@ -16,12 +16,12 @@ import type {
   OrcadManagedRollbackResult,
   OrcadManagedRuntimeStatus,
   OrcadManagedStopResult
-} from '../../../shared/orcad-managed-runtime'
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { PublicKnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type {
   RuntimeSshAccessLinkRequest,
   RuntimeSshAccessUnlinkRequest
-} from '../../../shared/runtime-ssh-access'
+} from '../../../shared/remote-runtime/host-catalog/runtime-ssh-access'
 
 export type ManagedOrcadPreloadApi = {
   deploy: (args: {
@@ -29,7 +29,11 @@ export type ManagedOrcadPreloadApi = {
     sshTargetId: string
     force?: boolean
   }) => Promise<OrcadManagedDeployResult>
-  getStatus: (args: { selector: string }) => Promise<OrcadManagedRuntimeStatus>
+  /** `terminalCensus: false` skips asking the host for its terminal count. */
+  getStatus: (args: {
+    selector: string
+    terminalCensus?: false
+  }) => Promise<OrcadManagedRuntimeStatus>
   update: (args: {
     selector: string
     force?: boolean

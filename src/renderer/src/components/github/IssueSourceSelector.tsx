@@ -1,6 +1,6 @@
 import React from 'react'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
-import type { IssueSourcePreference } from '../../../../shared/repo-types'
+import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
 import { sameGitHubOwnerRepo } from '@/components/github/IssueSourceIndicator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -43,6 +43,13 @@ function segmentClass(state: PillState, disabled: boolean | undefined): string {
 export const issueSourceChipClass =
   'inline-flex items-center gap-1 rounded border border-border/50 bg-muted/40 px-1.5 py-0.5 text-[10px] text-muted-foreground'
 
+/** A rendered auto selector has upstream available, so the heuristic selects it. */
+export function effectiveIssueSource(
+  preference: IssueSourcePreference | undefined
+): 'upstream' | 'origin' {
+  return preference === 'origin' ? 'origin' : 'upstream'
+}
+
 /** Hide identical/unresolved sources; auto highlights the heuristic choice, while every click pins an explicit source. */
 export default function IssueSourceSelector({
   preference,
@@ -63,9 +70,7 @@ export default function IssueSourceSelector({
     return null
   }
 
-  // A rendered auto selector has upstream available, so the heuristic selects it.
-  const effective: 'upstream' | 'origin' =
-    preference === 'upstream' || preference === 'origin' ? preference : 'upstream'
+  const effective = effectiveIssueSource(preference)
 
   // An auto-selected pill still needs an explicit write; skip only an already persisted match.
   const persistedMatches = (target: 'upstream' | 'origin'): boolean => preference === target

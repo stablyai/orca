@@ -1,9 +1,12 @@
-import type { ExternalWorktreeVisibility, Repo } from '../../../../../../shared/repo-types'
-import type { WorktreeVisibilityDefaults } from '../../../../../../shared/global-settings-types'
+import type {
+  ExternalWorktreeVisibility,
+  Repo,
+  WorktreeVisibilityDefaults
+} from '../../../../../../shared/repository/repo-types'
 import {
   effectiveExternalWorktreeVisibility,
   isLegacyRepoForExternalWorktreeVisibility
-} from '../../../../../../shared/external-worktree-visibility'
+} from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
 import {
   effectiveBuiltInWorktreeSourceVisibility,
   effectiveCustomWorktreeSourceVisibility,
@@ -13,7 +16,7 @@ import {
   removeBuiltInWorktreeSourcePreference,
   removeCustomWorktreeSourcePreference
 } from '../../../../../../shared/worktree/visibility/visibility-source-preferences'
-import type { WorktreeVisibilitySourceRow } from '../sources/WorktreeVisibilitySourceList'
+import type { WorktreeVisibilitySourceRow } from '../sources/worktree-visibility-source-rows'
 import type { WorktreeVisibilitySourceMutation } from '../sources/worktree-visibility-source-mutation'
 import {
   getWorktreeVisibilitySourceProvenance,

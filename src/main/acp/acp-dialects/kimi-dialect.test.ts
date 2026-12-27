@@ -1,86 +1,69 @@
 import { describe, expect, it } from 'vitest'
+import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { KIMI_ACP_DIALECT } from './kimi-dialect'
 
-const normalize = KIMI_ACP_DIALECT.normalizeToolUpdate!
+const SESSION = 'session_kimi'
 
-const text = (value: string) => ({
-  type: 'content' as const,
-  content: { type: 'text' as const, text: value }
-})
+describe('KIMI_ACP_DIALECT wake turns', () => {
+  it('opens a wake turn only for real output after a prompt or /compact ends', () => {
+    const translator = new AcpTimelineTranslator({ sessionId: SESSION, dialect: KIMI_ACP_DIALECT })
+    const notify = (update: Record<string, unknown>, at: number) =>
+      translator.notification('session/update', { sessionId: SESSION, update }, at)
+    const opens = (update: Record<string, unknown>, at: number) =>
+      notify(update, at).some((event) => event.type === 'turn.open')
+    const text = (value: string) => ({ type: 'text', text: value })
 
-// Payloads recorded from Kimi Code 2.6.0 over `kimi acp`.
-describe('KIMI_ACP_DIALECT.normalizeToolUpdate', () => {
-  it('reads a failed command as output and exit code', () => {
-    const output = 'hello-from-kimi\nCommand failed with exit code: 3.'
-    const update = normalize({
-      toolCallId: '0:call_1',
-      status: 'failed',
-      content: [text(output)],
-      rawOutput: output
-    })
-    expect(update.rawOutput).toEqual({ stdout: 'hello-from-kimi', exitCode: 3 })
-    expect(update.content).toEqual([])
+    translator.openPrompt('compact-1', 100, 'compact:1')
+    notify({ sessionUpdate: 'agent_message_chunk', content: text('Compaction started.') }, 110)
+    translator.promptResult('compact-1', { stopReason: 'end_turn' }, 120)
+
+    expect(opens({ sessionUpdate: 'agent_thought_chunk', content: text('') }, 130)).toBe(false)
+    expect(opens({ sessionUpdate: 'usage_update', used: 500, size: 100_000 }, 140)).toBe(false)
+    const report =
+      'Compaction completed.\n- Messages compacted: 4\n- Tokens before: 9\n- Tokens after: 2'
+    expect(notify({ sessionUpdate: 'agent_message_chunk', content: text(report) }, 150)).toEqual([])
+    for (const outcome of ['Compaction cancelled.', 'Compaction failed: refused']) {
+      const events = notify({ sessionUpdate: 'agent_message_chunk', content: text(outcome) }, 155)
+      expect(events).toMatchObject([{ type: 'text.delta', text: outcome }])
+    }
+    expect(translator.agentTurnCalls()).toBeNull()
+
+    expect(opens({ sessionUpdate: 'agent_message_chunk', content: text('Continuing.') }, 160)).toBe(
+      true
+    )
   })
 
-  it('reads a silent failed command as empty output', () => {
-    const output = 'Process exited with code 4\nCommand failed with exit code: 4.'
-    const update = normalize({
-      toolCallId: '0:call_1',
-      status: 'failed',
-      content: [text(output)],
-      rawOutput: output
-    })
-    expect(update.rawOutput).toEqual({ stdout: '', exitCode: 4 })
-  })
+  it('keeps only calls that really started as background work after a turn ends', () => {
+    const translator = new AcpTimelineTranslator({ sessionId: SESSION, dialect: KIMI_ACP_DIALECT })
+    const call = (toolCallId: string, update: Record<string, unknown>, at: number) =>
+      translator.notification(
+        'session/update',
+        { sessionId: SESSION, update: { toolCallId, ...update } },
+        at
+      )
+    const streamArguments = (toolCallId: string, at: number) => {
+      const lazy = { title: 'Bash', kind: 'execute', status: 'pending' }
+      call(toolCallId, { sessionUpdate: 'tool_call', ...lazy }, at)
+      call(toolCallId, { sessionUpdate: 'tool_call_update', status: 'in_progress' }, at + 1)
+    }
 
-  it('reads a silent successful command as empty output', () => {
-    const output = 'Command executed successfully.'
-    const update = normalize({
-      toolCallId: '0:call_1',
-      status: 'completed',
-      content: [text(output)],
-      rawOutput: output
-    })
-    expect(update.rawOutput).toEqual({ stdout: '', exitCode: 0 })
-  })
+    translator.openPrompt('prompt-1', 100)
+    streamArguments('1:abandoned', 110)
+    streamArguments('1:started', 120)
+    const start = { status: 'in_progress', rawInput: { command: 'sleep 60' } }
+    call('1:started', { sessionUpdate: 'tool_call_update', ...start }, 130)
+    translator.promptResult('prompt-1', { stopReason: 'end_turn' }, 140)
 
-  it('keeps successful output that ends like a failure', () => {
-    const output = 'log\nCommand failed with exit code: 3.'
-    const update = normalize({
-      toolCallId: '0:call_1',
-      status: 'completed',
-      content: [text(output)],
-      rawOutput: output
-    })
-    expect(update.rawOutput).toBe(output)
-  })
+    expect(translator.backgroundTasks.runningIds).toEqual(['1:started'])
 
-  it('drops the streamed arguments a running call shows as text', () => {
-    const update = normalize({
-      toolCallId: '0:call_1',
-      status: 'in_progress',
-      rawInput: { command: 'echo hi' },
-      content: [text('{"command":"echo hi"}')]
-    })
-    expect(update.content).toEqual([])
-  })
-})
-
-describe('KIMI_ACP_DIALECT.request', () => {
-  it('describes an approval with the action Kimi asks about', () => {
-    const presentation = KIMI_ACP_DIALECT.request!('session/request_permission', {
-      sessionId: 'session_1',
-      options: [{ optionId: 'approve_once', name: 'Approve once', kind: 'allow_once' }],
-      toolCall: {
-        toolCallId: '0:call_1',
-        title: 'Bash',
-        content: [text('Requesting approval to Running: rm -rf build')]
-      }
-    })
-    expect(presentation?.body).toMatchObject({
-      kind: 'approval',
-      title: 'Bash',
-      description: 'Running: rm -rf build'
-    })
+    const content = { type: 'text', text: 'It finished.' }
+    translator.notification(
+      'session/update',
+      { sessionId: SESSION, update: { sessionUpdate: 'agent_message_chunk', content } },
+      150
+    )
+    expect(translator.backgroundTasks.runningIds).toEqual(['1:started'])
+    translator.endAgentTurn(160)
+    expect(translator.backgroundTasks.runningIds).toEqual([])
   })
 })

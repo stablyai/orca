@@ -2,23 +2,27 @@ import {
   projectWslSkillDiscovery,
   type WslSkillDiscoveryObservation
 } from './skill-discovery-wsl-observation'
-import type { Repo } from '../../../shared/repo-types'
-import type { SkillDiscoveryResult, SkillDiscoveryTarget } from '../../../shared/skills'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type {
+  SkillDiscoveryResult,
+  SkillDiscoveryTarget
+} from '../../../shared/skills/discovery/skills'
 import { getDefaultWslDistro, getWslHomeAsync } from '../../wsl/discovery/distro-catalog'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { toLinuxPath } from '../../../shared/wsl-paths'
+import { toLinuxPath } from '../../../shared/file-access/wsl-paths'
 import { clearSkillRootScanCache, discoverSkills } from './skill-native-discovery'
 import { discoverSkillObservationInWsl } from './skill-discovery-wsl'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { stablePathId } from './skill-discovery-classification'
 import { skillScanSourceKinds } from './skill-discovery-source-filter'
-import { getRepoExecutionHostId } from '../../../shared/execution-host'
+import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { isSkillRootUnavailableError, SkillScanCoalescer } from './skill-scan-coalescer'
 import { assertWslUncPathRunning } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
   stoppedWslRootsReadScopeKey,
   type StoppedWslRootsReadScope
 } from './skill-discovery-stopped-wsl-roots'
+import { withoutWslMovedRepos } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 // Cache whole WSL results to amortize process boots; native roots already cache, so only coalesce concurrent targets.
 const WSL_RESULT_TTL_MS = 10_000
@@ -39,6 +43,8 @@ export type ResolvedSkillDiscoveryTarget =
   | {
       kind: 'native-host'
       cwd: string | undefined
+      /** The cwd is a bot's home: its linked-project skills folder is scanned too. */
+      linkedSkillsFolder?: string
       names?: string[]
       sourceKinds?: SkillDiscoveryTarget['sourceKinds']
     }
@@ -85,7 +91,7 @@ export async function resolveSkillDiscoveryTarget(
   if (process.platform !== 'win32') {
     throw new Error('WSL skill discovery is only available on Windows.')
   }
-  // E9: discovery runs from passive UI; the home probe and the in-distro scan would start a stopped distro.
+  // Discovery runs from passive UI; the home probe and the in-distro scan would start a stopped distro.
   if (options.refuseStoppedWslDistro) {
     await assertWslUncPathRunning('', wslDistro)
   }
@@ -149,6 +155,7 @@ function scanKey(
     : JSON.stringify([
         'native',
         target.cwd ?? null,
+        target.linkedSkillsFolder ?? null,
         target.cwd ? null : repoDigest(repos),
         providerRoots,
         names,
@@ -158,7 +165,7 @@ function scanKey(
 
 export async function discoverSkillsOnTarget(
   target: ResolvedSkillDiscoveryTarget,
-  repos: readonly Repo[],
+  registeredRepos: readonly Repo[],
   options: {
     refresh?: boolean
     providerRootOverrides?: SkillProviderRootOverrides
@@ -166,6 +173,8 @@ export async function discoverSkillsOnTarget(
     readStoppedWslRootsFor?: StoppedWslRootsReadScope
   } = {}
 ): Promise<SkillDiscoveryResult> {
+  // A moved project's skills are its WSL host's; don't read them over the share.
+  const repos = withoutWslMovedRepos([...registeredRepos])
   const refresh = options.refresh === true
   const readFor = options.readStoppedWslRootsFor
   const gate = readFor ? { readStoppedWslRootsFor: readFor } : {}
@@ -193,6 +202,9 @@ export async function discoverSkillsOnTarget(
           ? discoverSkills({
               repos: [],
               cwd: target.cwd,
+              ...(target.linkedSkillsFolder
+                ? { linkedSkillsFolder: target.linkedSkillsFolder }
+                : {}),
               refresh,
               ...(target.names ? { names: target.names } : {}),
               ...(target.sourceKinds ? { sourceKinds: target.sourceKinds } : {}),

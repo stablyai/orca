@@ -1,16 +1,18 @@
 import { useCallback } from 'react'
-import { Loader2, Server, ServerOff } from 'lucide-react'
+import { Server, ServerOff } from 'lucide-react'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { SshHostNodeMirrorAction } from '@/components/ssh-host-recovery/SshHostNodeMirrorAction'
 import { SshHostMoveAnywayButton } from '@/components/ssh-host-recovery/SshHostMoveAnywayAction'
 import { OpenPlainSshTerminalButton } from '@/components/plain-ssh-terminal/OpenPlainSshTerminalButton'
 import { useAppStore } from '@/store/index'
-import type { SshConnectionStatus } from '../../../../../../../shared/ssh-types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { SshConnectionStatus } from '../../../../../../../shared/remote-runtime/ssh/ssh-types'
 import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../../../shared/execution-host'
+} from '../../../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { runWorktreeDelete } from '../../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
@@ -26,6 +28,7 @@ import {
   trackSshConnect,
   useSshConnectInFlight
 } from '@/ssh/ssh-connect-in-flight'
+import { appStoreActions } from '@/store/actions'
 
 type TerminalSshReconnectOverlayProps = {
   targetId: string
@@ -91,9 +94,10 @@ export function TerminalSshReconnectOverlay({
   sshOwnerEnvironmentId = null
 }: TerminalSshReconnectOverlayProps): React.JSX.Element {
   const t = useTranslate()
-  const setSshConnectionState = useAppStore((store) => store.setSshConnectionState)
-  const managedServer = useAppStore(
-    (store) => store.sshConnectionStates.get(targetId)?.managedServer
+  const setSshConnectionState = appStoreActions.setSshConnectionState
+  const managedServer = useAppStoreKey(
+    'sshConnectionStates',
+    (sshConnectionStates) => sshConnectionStates.get(targetId)?.managedServer
   )
   // Share in-flight state with sidebar controls because store status trails clicks by one IPC hop.
   const connecting = useSshConnectInFlight(targetId)
@@ -160,11 +164,7 @@ export function TerminalSshReconnectOverlay({
         aria-live="polite"
       >
         <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
-          {isConnecting ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <ServerOff className="size-4" />
-          )}
+          {isConnecting ? <LoadingSpinner className="size-4" /> : <ServerOff className="size-4" />}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
@@ -194,7 +194,7 @@ export function TerminalSshReconnectOverlay({
           </div>
           {/* Keep the full host-key remedy visible; removed targets already have their own explanation. */}
           {!targetRemoved && error ? (
-            <div className="mt-1 text-xs leading-5 text-red-400 [overflow-wrap:anywhere]">
+            <div className="mt-1 text-xs leading-5 text-destructive [overflow-wrap:anywhere]">
               {error}
             </div>
           ) : null}
@@ -249,7 +249,7 @@ export function TerminalSshReconnectOverlay({
           >
             {!showConnect || isConnecting ? (
               <>
-                <Loader2 className="size-3.5 animate-spin" />
+                <LoadingSpinner className="size-3.5" />
                 {sshConnectingLabel(t)}
               </>
             ) : (

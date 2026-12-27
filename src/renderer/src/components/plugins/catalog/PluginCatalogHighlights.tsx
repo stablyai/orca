@@ -1,30 +1,57 @@
-import { useNow } from '@/hooks/use-now'
+import { ChevronRight } from 'lucide-react'
+import { useNow } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatAddedAgo } from '../../../../../shared/plugins/catalog/plugin-added-at'
 import { usePluginInstallCountsStore } from '@/store/plugins/installation/plugin-install-counts'
+import { Button } from '../../ui/button'
 import { PluginListGroup } from '../list/PluginListGroup'
 import type { PluginListEntry } from '../list/plugin-list-entries'
 import { pluginListedAt } from '../list/plugin-listed-at'
 import { CatalogCard, type CatalogCardHandlers } from './PluginCatalogGroups'
-import { pickCatalogHighlights } from './plugin-catalog-highlights'
+import {
+  collectPopularKeys,
+  pickNewlyAddedPlugins,
+  pickPopularPlugins,
+  pickTopThemes,
+  type PluginHighlightView
+} from './plugin-catalog-highlights'
 
-/** Featured and Newly added rows above the catalogs; Featured shows only alongside Newly added. */
+function SeeAll({ label, onClick }: { label: string; onClick: () => void }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Button variant="ghost-muted" size="xs" className="-my-1" aria-label={label} onClick={onClick}>
+      {t('auto.components.plugins.PluginCatalogHighlights.seeAll', 'See all')}
+      <ChevronRight />
+    </Button>
+  )
+}
+
+/**
+ * The storefront above All plugins: a Popular chart of tools, the top themes as pictures, and
+ * what's new. Each "See all" jumps to All plugins, sorted or filtered to match.
+ */
 export function PluginCatalogHighlights({
   entries,
   orcaVersion,
-  cardHandlers
+  cardHandlers,
+  onSeeAll,
+  onSeeThemes
 }: {
   /** Installed and listed plugins; the rows offer only ones that can be installed now. */
   entries: readonly PluginListEntry[]
   orcaVersion: string | null
   cardHandlers: CatalogCardHandlers
+  onSeeAll: (highlight: PluginHighlightView) => void
+  onSeeThemes: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const installCounts = usePluginInstallCountsStore((state) => state.counts)
   const now = useNow(60_000)
-  const { featured, newlyAdded } = pickCatalogHighlights(entries, installCounts, orcaVersion, now)
-  if (featured.length === 0 && newlyAdded.length === 0) {
+  const popular = pickPopularPlugins(entries, installCounts, orcaVersion)
+  const themes = pickTopThemes(entries, installCounts, orcaVersion)
+  const newlyAdded = pickNewlyAddedPlugins(entries, installCounts, orcaVersion, now)
+  if (popular.length === 0 && themes.length === 0 && newlyAdded.length === 0) {
     return null
   }
   const addedLabel = (entry: PluginListEntry): string | undefined => {
@@ -41,42 +68,75 @@ export function PluginCatalogHighlights({
         })
       : undefined
   }
+  const seePopular = (): void => {
+    const popularKeys = collectPopularKeys(entries, installCounts, orcaVersion)
+    onSeeAll({ highlight: 'popular', popularKeys })
+  }
+  const popularTitle = t('auto.components.plugins.PluginCatalogHighlights.popular', 'Popular')
+  const themesTitle = t('auto.components.plugins.PluginCatalogHighlights.topThemes', 'Top themes')
+  const newTitle = t('auto.components.plugins.PluginCatalogHighlights.newThisWeek', 'New this week')
+  const seeAllLabel = (title: string): string =>
+    t('auto.components.plugins.PluginCatalogHighlights.seeAllLabel', 'See all: {{value0}}', {
+      value0: title
+    })
   return (
     <>
-      {/* Why one row of up to four: Featured is a responsive teaser, per the approved mock, not an
-          exhaustive one-per-category list; the catalogs below still list every plugin. */}
-      {featured.length > 0 ? (
+      {popular.length > 0 ? (
+        <PluginListGroup
+          layout="compact"
+          compactMobileCap={6}
+          group="popular"
+          title={popularTitle}
+          detail={t(
+            'auto.components.plugins.PluginCatalogHighlights.popularDetail',
+            'most installed tools'
+          )}
+          aside={<SeeAll label={seeAllLabel(popularTitle)} onClick={seePopular} />}
+        >
+          {popular.map((entry, index) => (
+            <CatalogCard
+              key={entry.pluginKey}
+              entry={entry}
+              handlers={cardHandlers}
+              variant="compact"
+              rank={index + 1}
+            />
+          ))}
+        </PluginListGroup>
+      ) : null}
+      {themes.length > 0 ? (
         <PluginListGroup
           layout="grid"
-          maxRows={1}
-          title={t('auto.components.plugins.PluginCatalogHighlights.featured', 'Featured')}
+          oneRow
+          group="themes"
+          title={themesTitle}
           detail={t(
-            'auto.components.plugins.PluginCatalogHighlights.featuredDetail',
-            'most installed, one per category'
+            'auto.components.plugins.PluginCatalogHighlights.topThemesDetail',
+            'themes and icons'
           )}
+          aside={<SeeAll label={seeAllLabel(themesTitle)} onClick={onSeeThemes} />}
         >
-          {featured.map((entry) => (
+          {themes.map((entry) => (
             <CatalogCard key={entry.pluginKey} entry={entry} handlers={cardHandlers} />
           ))}
         </PluginListGroup>
       ) : null}
       {newlyAdded.length > 0 ? (
-        // Why two full rows: at phone width nine stacked cards pushed the catalogs 3.5 screens
-        // down. Cards past them stay listed in their catalog group, so there's no See all.
         <PluginListGroup
-          layout="grid"
-          maxRows={2}
-          title={t('auto.components.plugins.PluginCatalogHighlights.newlyAdded', 'Newly added')}
-          detail={t(
-            'auto.components.plugins.PluginCatalogHighlights.newlyAddedDetail',
-            'across your catalogs'
-          )}
+          layout="compact"
+          compactMobileCap={3}
+          group="newest"
+          title={newTitle}
+          aside={
+            <SeeAll label={seeAllLabel(newTitle)} onClick={() => onSeeAll({ highlight: 'new' })} />
+          }
         >
           {newlyAdded.map((entry) => (
             <CatalogCard
               key={entry.pluginKey}
               entry={entry}
               handlers={cardHandlers}
+              variant="compact"
               metaDetail={addedLabel(entry)}
             />
           ))}

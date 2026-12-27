@@ -2,7 +2,7 @@ import type React from 'react'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useNow } from '@/hooks/use-now'
+import { useNow } from '@/lib/window-activity/use-now'
 import { recomputeOn } from '@/lib/recompute-on'
 
 export function SessionTime({
@@ -18,7 +18,7 @@ export function SessionTime({
   const timestamp = Date.parse(value)
   if (!Number.isFinite(timestamp)) {
     return (
-      <span className={cn('shrink-0 text-[11px] text-muted-foreground', className)}>
+      <span className={cn('shrink-0 text-2xs text-muted-foreground', className)}>
         {t('auto.components.right.sidebar.AiVaultSessionDetails.unknownTime', 'Unknown time')}
       </span>
     )
@@ -26,7 +26,7 @@ export function SessionTime({
 
   const date = new Date(timestamp)
   return (
-    <span className={cn('shrink-0 text-[11px] text-muted-foreground', className)}>
+    <span className={cn('shrink-0 text-2xs text-muted-foreground', className)}>
       <time dateTime={date.toISOString()}>
         {recomputeOn([now], () => formatTimeAgo(timestamp, t))}
       </time>

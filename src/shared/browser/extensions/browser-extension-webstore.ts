@@ -1,4 +1,5 @@
 import { isChromeExtensionId } from './browser-extension-url'
+import type { BrowserExtensionFailure } from './browser-extension-types'
 
 /** Exact origin only: a prefix match would hand install rights to look-alike hosts. */
 export const CHROME_WEB_STORE_ORIGIN = 'https://chromewebstore.google.com'
@@ -42,9 +43,13 @@ export function parseChromeWebStoreExtensionInput(input: string): string | null 
   if (detailIndex === -1) {
     return null
   }
-  // `/detail/<slug>/<id>` or `/detail/<id>`; legacy adds a `/webstore` prefix.
-  const candidates = segments.slice(detailIndex + 1, detailIndex + 3)
-  return candidates.find((segment) => isChromeExtensionId(segment)) ?? null
+  // `/detail/<slug>/<id>` or `/detail/<id>` (legacy adds `/webstore`); a slug can look like an ID.
+  return (
+    segments
+      .slice(detailIndex + 1, detailIndex + 3)
+      .map((segment) => segment.toLowerCase())
+      .findLast(isChromeExtensionId) ?? null
+  )
 }
 
 /** Main → trusted renderer: show / close Orca's install confirmation. */
@@ -66,6 +71,8 @@ export type BrowserExtensionInstallPromptRequest = {
   hostPermissions: string[]
   /** Browser profile the extension is turned on in, for install prompts. */
   profileLabel: string | null
+  /** Batch installs: each extension's name and icon. */
+  extensions?: { name: string; iconDataUrl: string | null }[]
 }
 
 export type BrowserExtensionInstallPromptResponse = { requestId: string; accepted: boolean }
@@ -73,4 +80,4 @@ export type BrowserExtensionInstallPromptResponse = { requestId: string; accepte
 export type BrowserExtensionWebStoreInstallResult =
   | { status: 'installed'; name: string }
   | { status: 'cancelled' }
-  | { status: 'failed'; error: string }
+  | { status: 'failed'; error: string; failure?: BrowserExtensionFailure }

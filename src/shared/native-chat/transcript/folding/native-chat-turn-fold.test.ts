@@ -1,167 +1,54 @@
-import { describe, expect, it } from 'vitest'
-import type { NativeChatMessage, NativeChatTextBlock } from '../../native-chat-types'
-import {
-  nativeChatTurnAnswerRows,
-  nativeChatTurnFold,
-  nativeChatTurnFoldRow,
-  type NativeChatTurnFoldRow
-} from './native-chat-turn-fold'
+import { expect, it } from 'vitest'
+import type { NativeChatMessage } from '../../native-chat-types'
+import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
 
-function row(overrides: Partial<NativeChatTurnFoldRow> = {}): NativeChatTurnFoldRow {
-  return {
-    turnKey: 'turn-1',
-    role: 'assistant',
-    rendersProse: true,
-    draws: true,
-    outlivesTurn: false,
-    reportsFailure: false,
-    explainsTurn: false,
-    sendsBack: false,
-    ...overrides
-  }
-}
-
-/** An error-toned system row: the agent or host reporting the turn failed. */
-const FAILURE = row({ role: 'system', reportsFailure: true })
-
-const SETTLED = new Set(['turn-1'])
-const NONE = new Set<string>()
-
-function message(
+function row(
   id: string,
   role: NativeChatMessage['role'],
   text: string,
-  presentation?: NativeChatTextBlock['presentation']
+  from?: NativeChatMessage['from']
 ): NativeChatMessage {
+  return { id, role, blocks: [{ type: 'text', text }], timestamp: 1, source: 'transcript', from }
+}
+
+function work(id: string): NativeChatMessage {
   return {
     id,
-    role,
-    blocks: [{ type: 'text', text, presentation }],
+    role: 'assistant',
+    blocks: [{ type: 'tool-call', name: 'Bash', input: { command: 'pwd' } }],
     timestamp: 1,
     source: 'transcript'
   }
 }
 
-const PROMPT = message('prompt', 'user', 'Propose the change.')
-const PREAMBLE = message('preamble', 'assistant', 'I will inspect the files.')
-const PLAN = message('plan', 'system', '# Proposed change', 'plan-document')
-const ANSWER = message('answer', 'assistant', 'The final reply, completed after the checklist.')
-const WORK: NativeChatMessage = {
-  id: 'work',
-  role: 'assistant',
-  timestamp: 1,
-  source: 'transcript',
-  blocks: [{ type: 'tool-call', name: 'shell', input: { command: 'ls' }, state: 'completed' }]
-}
-
-describe('rendered plans in collapsed turns', () => {
-  it.each([
-    {
-      name: 'native proposal after work',
-      messages: [PROMPT, PREAMBLE, WORK, PLAN],
-      folded: [2],
-      answers: [1]
-    },
-    {
-      name: 'named reply updated before a checklist row',
-      messages: [PROMPT, ANSWER, PLAN],
-      folded: [],
-      answers: [1]
-    },
-    {
-      name: 'checklist followed by a separate reply',
-      messages: [PROMPT, PLAN, ANSWER],
-      folded: [],
-      answers: [2]
-    },
-    { name: 'plan as the only outcome', messages: [PROMPT, PLAN], folded: [], answers: [] },
-    {
-      name: 'plan before a hook sends the answer back',
-      messages: [
-        PROMPT,
-        PREAMBLE,
-        PLAN,
-        message('hook', 'system', 'Continue the work.', 'hook-sent-back'),
-        WORK,
-        ANSWER
-      ],
-      folded: [4],
-      answers: [1, 5]
-    }
-  ])('keeps the plan and existing answers visible: $name', ({ messages, folded, answers }) => {
-    const rows = messages.map((item) => nativeChatTurnFoldRow(item, 'turn-1', false))
-    const result = nativeChatTurnFold({ rows, settledTurnKeys: SETTLED, expandedTurnKeys: NONE })
-    expect([...result.foldedRows]).toEqual(folded)
-    expect([...nativeChatTurnAnswerRows(rows)]).toEqual(answers)
+it("keeps the first reply after a person's steer, but not after an opener or another agent", () => {
+  const messages = [
+    row('opener', 'user', 'Do the task.'),
+    row('progress', 'assistant', 'I will inspect the files.'),
+    work('work-1'),
+    row('steer', 'user', 'What port is that?'),
+    work('work-2'),
+    row('steer-reply', 'assistant', 'The port'),
+    row('thought', 'reasoning', 'Checking the config.'),
+    row('steer-reply-rest', 'assistant', 'is 8080.'),
+    work('work-3'),
+    row('delivery', 'user', 'Status?', { kind: 'agent', senders: [], orchestration: null }),
+    row('delivery-reply', 'assistant', 'Still going.'),
+    work('work-4'),
+    row('final', 'assistant', 'The task is done.')
+  ]
+  const { foldedRows } = nativeChatTurnFold({
+    rows: messages.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
+    settledTurnKeys: new Set(['opener']),
+    expandedTurnKeys: new Set()
   })
-})
-
-describe('nativeChatTurnFold', () => {
-  // A stored-only provider event draws nothing: a disclosure over it would open onto nothing.
-
-  it('keeps a spawn roster or background task out of the fold', () => {
-    const rows = [row({ role: 'user' }), row(), row({ outlivesTurn: true }), row()]
-    const { foldedRows } = nativeChatTurnFold({
-      rows,
-      settledTurnKeys: SETTLED,
-      expandedTurnKeys: NONE
-    })
-    expect(foldedRows.has(2)).toBe(false)
-    expect(foldedRows.has(1)).toBe(true)
-  })
-
-  it('folds each settled turn to its own answer and leaves a running turn alone', () => {
-    const rows = [
-      row({ turnKey: 'turn-1', role: 'user' }),
-      row({ turnKey: 'turn-1' }),
-      row({ turnKey: 'turn-1' }),
-      row({ turnKey: 'turn-2', role: 'user' }),
-      row({ turnKey: 'turn-2' }),
-      row({ turnKey: 'turn-2' })
-    ]
-    const { foldedRows } = nativeChatTurnFold({
-      rows,
-      settledTurnKeys: new Set(['turn-1']),
-      expandedTurnKeys: NONE
-    })
-    expect([...foldedRows]).toEqual([1])
-  })
-
-  it('ends a failed turn on its error, folding the work and prose before it', () => {
-    const rows = [row({ role: 'user' }), row(), row({ rendersProse: false }), FAILURE]
-    const { foldedRows, foldableTurnKeys } = nativeChatTurnFold({
-      rows,
-      settledTurnKeys: SETTLED,
-      expandedTurnKeys: NONE
-    })
-    expect([...foldedRows].sort()).toEqual([1, 2])
-    expect([...foldableTurnKeys]).toEqual(['turn-1'])
-  })
-
-  it('folds an error the agent recovered from behind the answer that followed it', () => {
-    const rows = [row({ role: 'user' }), row({ rendersProse: false }), FAILURE, row()]
-    const { foldedRows } = nativeChatTurnFold({
-      rows,
-      settledTurnKeys: SETTLED,
-      expandedTurnKeys: NONE
-    })
-    expect([...foldedRows].sort()).toEqual([1, 2])
-  })
-
-  it('never folds a compaction report, and keeps the last prose as the answer', () => {
-    const rows = [
-      row({ role: 'user' }),
-      row(),
-      row({ role: 'system', explainsTurn: true }),
-      row(),
-      row({ role: 'system', explainsTurn: true })
-    ]
-    const { foldedRows } = nativeChatTurnFold({
-      rows,
-      settledTurnKeys: SETTLED,
-      expandedTurnKeys: NONE
-    })
-    expect([...foldedRows]).toEqual([1])
-    expect([...nativeChatTurnAnswerRows(rows)]).toEqual([3])
-  })
+  expect(messages.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)).toEqual([
+    'opener',
+    'progress',
+    'steer',
+    'steer-reply',
+    'steer-reply-rest',
+    'delivery',
+    'final'
+  ])
 })

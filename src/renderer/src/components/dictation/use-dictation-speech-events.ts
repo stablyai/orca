@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
-import { DictationTranscript } from '../../../../shared/dictation-transcript'
+import { DictationTranscript } from '../../../../shared/speech/dictation/dictation-transcript'
 import type { DictationLiveText } from '@/store/slices/dictation/dictation'
 
 type DictationSpeechEventHandlers = {
@@ -49,8 +49,11 @@ export function useDictationSpeechEvents(handlers: DictationSpeechEventHandlers)
         }
       }),
       window.api.speech.onFinalTranscript((data) => {
-        if (data.text && isCurrent(data.sessionId)) {
-          onLiveEvent(data.sessionId, { type: 'final', text: data.text })
+        if (!isCurrent(data.sessionId)) {
+          return
+        }
+        onLiveEvent(data.sessionId, { type: 'final', text: data.text })
+        if (data.text.trim()) {
           onFinal(data.text)
         }
       }),

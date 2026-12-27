@@ -1,8 +1,8 @@
-import type { RuntimeRpcResponse } from '../../../../../shared/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
   RuntimeMobileSessionTabMove,
   RuntimeMobileSessionTabMoveResult
-} from '../../../../../shared/runtime-session-contracts'
+} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -14,6 +14,7 @@ import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
 } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
@@ -23,13 +24,11 @@ import {
 export async function moveWebRuntimeSessionTab(
   args: RuntimeMobileSessionTabMove & {
     worktreeId: string
-    environmentId?: string | null
+    /** The tab's owning runtime; a move never routes by the focused host. */
+    environmentId: string | null
   }
 ): Promise<boolean> {
-  const environmentId =
-    args.environmentId?.trim() ??
-    useAppStore.getState().settings?.activeRuntimeEnvironmentId?.trim() ??
-    null
+  const environmentId = args.environmentId?.trim() || null
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
     return false
   }
@@ -111,10 +110,7 @@ export async function moveWebRuntimeSessionTab(
     if (args.kind === 'reorder') {
       clearWebSessionReorderIntent(intentOwner, args.worktreeId, args.targetGroupId)
     }
-    console.warn(
-      '[web-runtime-session] failed to move tab:',
-      error instanceof Error ? error.message : String(error)
-    )
+    console.warn('[web-runtime-session] failed to move tab:', errorMessage(error))
     return false
   }
 }
@@ -133,7 +129,7 @@ async function hostDropResolvers(
   resolveHostBackedTabId: (tabId: string) => string | null
 }> {
   const { resolveHostSessionGroupIdForWebSessionTab, resolveHostSessionTabIdForWebSessionTab } =
-    await import('../tracking-mappings')
+    await import('../identity/tracking-mappings')
   const state = useAppStore.getState()
   const groups = state.groupsByWorktree?.[worktreeId] ?? []
   const targetGroup = groups.find((group) => group.id === targetGroupId)
@@ -156,7 +152,7 @@ async function hostDropResolvers(
     // No server-known tab in the target group: the desktop id, unknown to the server, as before.
     targetGroupId
   const resolveHostBackedTabId = (tabId: string): string | null =>
-    resolveHostSessionTabIdForWebSessionTab(state, { environmentId, worktreeId, tabId }) ??
+    resolveHostSessionTabIdForWebSessionTab({ environmentId, worktreeId, tabId }) ??
     (isWebTerminalSurfaceTabId(tabId) ? toHostSessionTabId(tabId) : null)
   return { targetGroup, targetHostGroupId, resolveHostBackedTabId }
 }

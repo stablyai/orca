@@ -1,119 +1,140 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createTerminalDocumentScope } from '../document-scope'
-import * as writeQueue from './write-queue'
-import { terminalDocumentDouble } from '../document-terminal-double.test-support'
+import type { TerminalDocumentTerminal } from '../document-terminal-shape'
+import { afterQueuedWrites, enqueueWrite, pumpWrites, resetWriteQueue } from './write-queue'
 
-type QueueSnapshot = { slots: unknown[]; head: number }
+const noop = () => {}
 
-type WriteQueueRuntime = {
-  enqueue: (data: string) => void
-  enqueueBoundary: (callback: () => void) => void
-  next: () => unknown
-  pump: () => void
-  reset: () => void
-  afterDrained: (callback: () => void) => void
-  setGeneration: (generation: number) => void
-  snapshot: () => QueueSnapshot
-}
-
-type WriteQueueHarness = WriteQueueRuntime & {
-  writes: string[]
-  pendingWrites: Array<() => void>
-  flushWrite: () => void
-  queuedCodeUnits: () => number
-}
-
-function createWriteQueue(): WriteQueueHarness {
-  const writes: string[] = []
-  const pendingWrites: Array<() => void> = []
-  const scope = createTerminalDocumentScope()
-  scope.ready = true
-  scope.term = {
-    ...terminalDocumentDouble().terminal,
-    write: (data: string, done?: () => void) => {
-      writes.push(data)
-      if (done) {
-        pendingWrites.push(done)
-      }
-    }
-  }
-  const module = writeQueue
-  const runtime: WriteQueueRuntime = {
-    enqueue: (data) => module.enqueueWrite(scope, data),
-    enqueueBoundary: (callback) => module.enqueueWriteBoundary(scope, callback),
-    next: () => module.nextQueuedWrite(scope),
-    pump: () => module.pumpWrites(scope, scope.terminalGeneration),
-    reset: () => module.resetWriteQueue(scope),
-    afterDrained: (callback) => module.afterWritesDrained(scope, callback),
-    setGeneration: (next) => {
-      scope.terminalGeneration = next
-    },
-    snapshot: () => ({ slots: scope.writeQueue.slice(), head: scope.writeQueueHead })
-  }
+function createStubTerminal(
+  write: (data: string, cb?: () => void) => void
+): TerminalDocumentTerminal {
   return {
-    ...runtime,
-    writes,
-    pendingWrites,
-    flushWrite: () => {
-      const done = pendingWrites.shift()
-      expect(done).toBeTypeOf('function')
-      done?.()
+    cols: 80,
+    rows: 24,
+    modes: {},
+    options: {
+      theme: {},
+      minimumContrastRatio: 1,
+      fontSize: 12,
+      fontFamily: 'monospace',
+      fontWeight: '400',
+      fontWeightBold: '700',
+      lineHeight: 1.2,
+      scrollback: 1000
     },
-    queuedCodeUnits: () =>
-      runtime
-        .snapshot()
-        .slots.reduce<number>(
-          (total, slot) => total + (typeof slot === 'string' ? slot.length : 0),
-          0
-        )
+    unicode: { register: noop, versions: ['11'], activeVersion: '11' },
+    buffer: {
+      active: {
+        length: 24,
+        viewportY: 0,
+        baseY: 0,
+        cursorY: 0,
+        type: 'normal',
+        getLine: () => undefined
+      }
+    },
+    write,
+    open: noop,
+    scrollToLine: noop,
+    clear: noop,
+    reset: noop,
+    selectAll: noop,
+    select: noop,
+    clearSelection: noop,
+    attachCustomKeyEventHandler: noop,
+    onData: () => ({}),
+    resize: noop,
+    refresh: noop,
+    dispose: noop,
+    loadAddon: noop,
+    scrollToBottom: noop,
+    scrollLines: noop
   }
 }
 
-describe('terminal WebView write queue', () => {
-  // Count queue-reachable string units, not heap bytes; xterm may still retain submitted chunks.
+function withStalledRaf(run: (advanceNow: (ms: number) => void) => void) {
+  vi.useFakeTimers()
+  const [origDoc, origRaf, origCancelRaf, origPerfNow] = [
+    globalThis.document,
+    globalThis.requestAnimationFrame,
+    globalThis.cancelAnimationFrame,
+    performance.now
+  ]
+  try {
+    let fakeNow = 0
+    performance.now = () => fakeNow
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: { visibilityState: 'visible' }
+    })
+    globalThis.requestAnimationFrame = () => 1
+    globalThis.cancelAnimationFrame = noop
+    run((ms) => {
+      fakeNow += ms
+    })
+  } finally {
+    performance.now = origPerfNow
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: origDoc })
+    globalThis.requestAnimationFrame = origRaf
+    globalThis.cancelAnimationFrame = origCancelRaf
+    vi.useRealTimers()
+  }
+}
 
-  // Legacy compaction retention grows with backlog because it waits for consumed slots to exceed half the queue.
+describe('write-queue slicing and frame-yield invariants', () => {
+  it('preserves byte order, boundary draining state, and timer fallback when rAF stalls', () => {
+    withStalledRaf((advanceNow) => {
+      const scope = createTerminalDocumentScope()
+      const received: string[] = []
+      const events: string[] = []
+      scope.ready = true
+      scope.everReady = true
+      scope.term = createStubTerminal((data, cb) => {
+        received.push(data)
+        events.push(`write:${data.length}`)
+        advanceNow(10)
+        cb?.()
+      })
 
-  it('runs boundary callbacks between writes', () => {
-    const queue = createWriteQueue()
-    const order: string[] = []
-    queue.enqueue('replay')
-    queue.enqueueBoundary(() => order.push('boundary'))
-    queue.enqueue('live')
-    queue.afterDrained(() => order.push('drained'))
+      const large = `${'a'.repeat(20_000)}${'b'.repeat(20_000)}`
+      enqueueWrite(scope, large)
+      afterQueuedWrites(scope, () => {
+        expect(scope.writesDraining).toBe(false)
+        events.push('after-large')
+      })
+      enqueueWrite(scope, 'tail')
+      afterQueuedWrites(scope, () => events.push('after-tail'))
+      pumpWrites(scope, scope.terminalGeneration)
 
-    queue.pump()
-    expect(order).toEqual([])
-    queue.flushWrite()
-    expect(order).toEqual(['boundary'])
-    expect(queue.writes).toEqual(['replay', 'live'])
-    queue.flushWrite()
+      expect(received).toHaveLength(1)
+      vi.advanceTimersByTime(200)
+      expect(received.join('')).toBe(`${large}tail`)
+      expect(events).toEqual([
+        'write:16384',
+        'write:16384',
+        'write:7232',
+        'after-large',
+        'write:4',
+        'after-tail'
+      ])
 
-    expect(order).toEqual(['boundary', 'drained'])
-  })
+      // Resetting mid-yield clears writesDraining so future writes do not wedge.
+      received.length = 0
+      enqueueWrite(scope, 'x'.repeat(20_000))
+      pumpWrites(scope, scope.terminalGeneration)
+      expect(received).toHaveLength(1)
+      resetWriteQueue(scope)
+      expect(scope.writesDraining).toBe(false)
+      enqueueWrite(scope, 'fresh')
+      pumpWrites(scope, scope.terminalGeneration)
+      expect(received).toEqual(['x'.repeat(16_384), 'fresh'])
 
-  it('discards pending writes after a reset mid-flight', () => {
-    const queue = createWriteQueue()
-    queue.enqueue('first')
-    queue.pump()
-    queue.enqueue('dropped')
-    expect(queue.writes).toEqual(['first'])
-
-    queue.reset()
-    queue.enqueue('after-reset')
-    queue.flushWrite()
-
-    expect(queue.writes).toEqual(['first', 'after-reset'])
-  })
-
-  it('stops the pump for a stale generation', () => {
-    const queue = createWriteQueue()
-    queue.enqueue('first')
-    queue.pump()
-    queue.enqueue('second')
-    queue.setGeneration(1)
-    queue.flushWrite()
-
-    expect(queue.writes).toEqual(['first'])
+      // Hidden replay (pendingTerm) drains without yielding across frames.
+      received.length = 0
+      scope.pendingTerm = scope.term
+      enqueueWrite(scope, 'r'.repeat(40_000))
+      pumpWrites(scope, scope.terminalGeneration)
+      expect(received.map((chunk) => chunk.length)).toEqual([16_384, 16_384, 7_232])
+    })
   })
 })

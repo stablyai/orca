@@ -1,11 +1,11 @@
 import { measureSidebarHeaderDragRect } from './sidebar-header-drag-geometry'
-import { getEffectiveProjectGroupManualRank } from '../../../../../../shared/project-groups'
+import { getEffectiveProjectGroupManualRank } from '../../../../../../shared/project/groups/project-groups'
 import {
   computeWorktreeSidebarHeaderDropPreview,
   type WorktreeSidebarHeaderDropPreview
 } from './worktree-sidebar-header-drop-preview'
 import { getHeaderDragRepo, type Row } from '../../../../../../shared/sidebar-list/row-types'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 export type ProjectHeaderDragBucketKey = string
 
@@ -75,19 +75,6 @@ export function getProjectGroupOrderForSidebarDrop(args: {
   }
   // Equal legacy ranks have no interior numeric slot; retain a finite deterministic anchor.
   return before + 1
-}
-
-export function mapSidebarProjectHeaderDropIndexToSiblingInsertIndex(args: {
-  sidebarDropIndex: number
-  sourceIndex: number
-  siblingCount: number
-}): number {
-  // Convert the row-model insertion slot to the sibling list with the dragged header removed.
-  const adjustedDropIndex =
-    args.sourceIndex >= 0 && args.sidebarDropIndex > args.sourceIndex
-      ? args.sidebarDropIndex - 1
-      : args.sidebarDropIndex
-  return Math.max(0, Math.min(args.siblingCount, adjustedDropIndex))
 }
 
 export function measureProjectHeaderDragRects(

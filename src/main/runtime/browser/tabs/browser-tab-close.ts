@@ -1,3 +1,4 @@
+import { closeBrowserMemoryPage } from '../../../browser/guest-lifecycle/browser-page-memory'
 import type { RuntimeBrowserTabQueries } from './browser-tab-queries'
 import {
   resolveClientPageToClose,
@@ -6,6 +7,8 @@ import {
 import { BrowserError } from '../../../browser/browser-error'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { closeBrowserTabInRenderer } from './browser-tab-renderer-close'
+import { resolveReadyBrowserTargetWindow } from './browser-target-window'
+import { resolveBrowserPageReference } from './browser-page-alias'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 
@@ -22,15 +25,18 @@ export class RuntimeBrowserTabClose {
       | 'getBrowserHostLeaseRegistry'
       | 'retireRuntimeOwnedBrowserSessionTab'
       | 'notifyHeadlessBrowserSessionTabsChanged'
+      | 'notifyBrowserPageList'
       | 'getAgentBrowserBridge'
       | 'resolveWorkspaceSelector'
-      | 'getAvailableAuthoritativeWindow'
+      | 'getAvailableAuthoritativeWindowId'
       | 'getOffscreenBrowserBackend'
-      | 'getAuthoritativeWindow'
-    >,
+      | 'getAuthoritativeWindowId'
+      | 'ownerWindowKeyForBrowserTarget'
+    > &
+      Partial<Pick<RuntimeBrowserCommandHost, 'readBrowserTabBar'>>,
     private readonly targets: Pick<
       RuntimeBrowserCommandTargets,
-      'resolveBrowserWorktreeId' | 'retireGhostBrowserSessionRow'
+      'resolveBrowserCommandTarget' | 'retireGhostBrowserSessionRow'
     >
   ) {}
 
@@ -39,11 +45,19 @@ export class RuntimeBrowserTabClose {
     page?: string
     worktree?: string
   }): Promise<{ closed: boolean }> {
-    const clientPage = await resolveClientPageToClose(this.host, this.queries, params)
+    const resolvedPage = params.page
+      ? ((await resolveBrowserPageReference(this.host, params.page, params.worktree)) ??
+        params.page)
+      : params.page
+    const targetParams = resolvedPage !== params.page ? { ...params, page: resolvedPage } : params
+    const clientPage = await resolveClientPageToClose(this.host, this.queries, targetParams)
     if (clientPage) {
       return retireRuntimeBrowserClientPage(this.host, clientPage)
     }
-    const pageParam = typeof params.page === 'string' && params.page.length > 0 ? params.page : null
+    const pageParam =
+      typeof targetParams.page === 'string' && targetParams.page.length > 0
+        ? targetParams.page
+        : null
     const bridge = this.host.getAgentBrowserBridge()
     if (!bridge) {
       // Even without a live browser session, a retained row may still need retirement.
@@ -64,15 +78,28 @@ export class RuntimeBrowserTabClose {
       pageParam === null && params.index !== undefined
         ? await this.listedTabAt(params.index, params.worktree)
         : null
-    const namedPageId = pageParam ?? indexed?.browserPageId ?? null
+    const current =
+      pageParam === null && params.index === undefined
+        ? await this.queries.browserTabCurrent({ worktree: params.worktree }).catch((error) => {
+            if (error instanceof BrowserError && error.code === 'browser_no_tab') {
+              return null
+            }
+            throw error
+          })
+        : null
+    const selected = indexed ?? current?.tab
+    const namedPageId = pageParam ?? selected?.browserPageId ?? null
     const explicitPage = namedPageId !== null
-    const worktreeId = indexed
-      ? (indexed.worktreeId ?? undefined)
-      : explicitPage
-        ? params.worktree
-          ? (await this.host.resolveWorkspaceSelector(params.worktree)).id
-          : undefined
-        : await this.targets.resolveBrowserWorktreeId(params.worktree)
+    const explicitWs =
+      !selected && explicitPage && params.worktree
+        ? await this.host.resolveWorkspaceSelector(params.worktree)
+        : undefined
+    const fallbackTarget =
+      !selected && !explicitPage
+        ? await this.targets.resolveBrowserCommandTarget({ worktree: params.worktree })
+        : undefined
+    const worktreeId = selected?.worktreeId ?? explicitWs?.id ?? fallbackTarget?.worktreeId
+    const ownerHostId = explicitWs?.hostId ?? fallbackTarget?.hostId
 
     let tabId: string | null = null
     if (namedPageId !== null) {
@@ -97,8 +124,8 @@ export class RuntimeBrowserTabClose {
       return { closed: true }
     }
 
-    const authoritativeWindow = this.host.getAvailableAuthoritativeWindow()
-    const offscreen = authoritativeWindow ? null : this.host.getOffscreenBrowserBackend()
+    const authoritativeWindowId = this.host.getAvailableAuthoritativeWindowId()
+    const offscreen = authoritativeWindowId !== null ? null : this.host.getOffscreenBrowserBackend()
     if (offscreen) {
       // An implicit close needs a real active page or would falsely report success.
       const resolvedTabId = tabId ?? bridge.getActivePageId(worktreeId)
@@ -107,6 +134,8 @@ export class RuntimeBrowserTabClose {
       }
       if (explicitPage && !bridge.getRegisteredTabs(worktreeId).has(resolvedTabId)) {
         if (this.targets.retireGhostBrowserSessionRow(worktreeId, resolvedTabId)) {
+          // A freed page keeps its history and downloads in the backend until closed there too.
+          await offscreen.closeTab(resolvedTabId)
           return { closed: true }
         }
         const scope = worktreeId ? ' in this worktree' : ''
@@ -127,7 +156,11 @@ export class RuntimeBrowserTabClose {
       return { closed: true }
     }
 
-    if (!authoritativeWindow && tabId && !bridge.getRegisteredTabs(worktreeId).has(tabId)) {
+    if (
+      authoritativeWindowId === null &&
+      tabId &&
+      !bridge.getRegisteredTabs(worktreeId).has(tabId)
+    ) {
       if (this.targets.retireGhostBrowserSessionRow(worktreeId, tabId)) {
         return { closed: true }
       }
@@ -135,8 +168,23 @@ export class RuntimeBrowserTabClose {
       throw new BrowserError('browser_tab_not_found', `Browser page ${tabId} was not found${scope}`)
     }
 
-    const win = authoritativeWindow ?? this.host.getAuthoritativeWindow()
-    await closeBrowserTabInRenderer(win, tabId, worktreeId)
+    const ownerWorktreeId =
+      worktreeId ?? (tabId ? browserManager.getWorktreeIdForTab(tabId) : undefined) ?? undefined
+    const targetWindow = await resolveReadyBrowserTargetWindow(
+      this.host,
+      { worktreeId: ownerWorktreeId, hostId: ownerHostId, browserPageId: tabId ?? undefined },
+      10_000
+    )
+    if (targetWindow.remainingMs <= 0) {
+      throw new Error('Tab close timed out')
+    }
+    await closeBrowserTabInRenderer(targetWindow.windowId, tabId, worktreeId, {
+      skipReadinessWait: true,
+      timeoutMs: targetWindow.remainingMs
+    })
+    if (tabId) {
+      closeBrowserMemoryPage(tabId)
+    }
 
     return { closed: true }
   }

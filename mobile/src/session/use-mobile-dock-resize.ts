@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { PanResponder } from 'react-native'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { Gesture } from 'react-native-gesture-handler'
+import { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import {
   HOST_DOCK_DEFAULT_WIDTH,
   HOST_DOCK_MAX_WIDTH,
@@ -10,70 +11,71 @@ import {
 } from '../storage/preferences'
 import { SESSION_DOCK_MIN_MAIN_WIDTH } from './session-panel-host'
 
-type MobileDockResize = {
-  dockWidth: number
-  panHandlers: ReturnType<typeof PanResponder.create>['panHandlers']
-}
+// A shorter drag on Items is a touch.
+const ITEMS_DOCK_MIN_RESIZE_DRAG = 8
 
-function clampDockWidthForRow(width: number, availableWidth: number): number {
+function clampDockWidthForRow(width: number, availableWidth: number, minWidth: number): number {
   const maxForRow =
     Number.isFinite(availableWidth) && availableWidth > 0
       ? Math.max(HOST_DOCK_MIN_WIDTH, availableWidth - SESSION_DOCK_MIN_MAIN_WIDTH)
       : HOST_DOCK_MAX_WIDTH
-  return Math.min(Math.min(HOST_DOCK_MAX_WIDTH, maxForRow), clampHostDockWidth(width))
+  return Math.min(HOST_DOCK_MAX_WIDTH, maxForRow, Math.max(minWidth, clampHostDockWidth(width)))
 }
 
-// Attach PanResponder to a leaf edge overlay: Android child scroll views consume container move events. Dragging left widens the right dock.
-export function useMobileDockResize(availableWidth = 0): MobileDockResize {
-  const [dockWidth, setDockWidth] = useState(() =>
-    clampDockWidthForRow(HOST_DOCK_DEFAULT_WIDTH, availableWidth)
+// Attach the drag to a leaf edge overlay: Android child scroll views consume container move events.
+// Dragging left widens the right dock. The width is a shared value, so a drag never re-renders the panel.
+export function useMobileDockResize(availableWidth = 0, minWidth = HOST_DOCK_MIN_WIDTH) {
+  const dockWidth = useSharedValue(
+    clampDockWidthForRow(HOST_DOCK_DEFAULT_WIDTH, availableWidth, minWidth)
   )
-  // Clamp during render so a layout change does not commit an unclamped dock first.
-  const [clampedForWidth, setClampedForWidth] = useState(availableWidth)
-  if (clampedForWidth !== availableWidth) {
-    setClampedForWidth(availableWidth)
-    setDockWidth((prev) => clampDockWidthForRow(prev, availableWidth))
-  }
-
-  const availableWidthRef = useRef(availableWidth)
-  availableWidthRef.current = availableWidth
-  const widthRef = useRef(dockWidth)
-  widthRef.current = dockWidth
-  const dragStartRef = useRef(dockWidth)
+  const boundsRef = useRef({ availableWidth, minWidth })
+  // Before paint, so a layout change does not draw an unclamped dock first.
+  useLayoutEffect(() => {
+    boundsRef.current = { availableWidth, minWidth }
+    dockWidth.value = clampDockWidthForRow(dockWidth.value, availableWidth, minWidth)
+  }, [availableWidth, minWidth, dockWidth])
 
   useEffect(() => {
     let stale = false
     void loadHostDockWidth().then((saved) => {
       if (!stale) {
-        setDockWidth(clampDockWidthForRow(saved, availableWidthRef.current))
+        dockWidth.value = clampDockWidthForRow(
+          saved,
+          boundsRef.current.availableWidth,
+          boundsRef.current.minWidth
+        )
       }
     })
     return () => {
       stale = true
     }
-  }, [])
+  }, [dockWidth])
 
-  const resizer = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onStartShouldSetPanResponderCapture: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponderCapture: () => true,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: () => {
-        dragStartRef.current = widthRef.current
-      },
-      onPanResponderMove: (_evt, g) => {
-        setDockWidth(clampDockWidthForRow(dragStartRef.current - g.dx, availableWidthRef.current))
-      },
-      onPanResponderRelease: () => {
-        void saveHostDockWidth(widthRef.current)
-      },
-      onPanResponderTerminate: () => {
-        void saveHostDockWidth(widthRef.current)
-      }
-    })
-  ).current
-
-  return { dockWidth, panHandlers: resizer.panHandlers }
+  const resizeGesture = useMemo(() => {
+    let dragStart = 0
+    return Gesture.Pan()
+      .runOnJS(true)
+      .minDistance(0)
+      .onBegin(() => {
+        dragStart = dockWidth.value
+      })
+      .onUpdate((event) => {
+        dockWidth.value = clampDockWidthForRow(
+          dragStart - event.translationX,
+          boundsRef.current.availableWidth,
+          boundsRef.current.minWidth
+        )
+      })
+      .onFinalize(() => {
+        const moved = Math.abs(dockWidth.value - dragStart)
+        const itemsDocked = boundsRef.current.minWidth > HOST_DOCK_MIN_WIDTH
+        // A touch must not save Items' wider minimum over the width chosen for Files.
+        if (itemsDocked ? moved >= ITEMS_DOCK_MIN_RESIZE_DRAG : moved > 0) {
+          void saveHostDockWidth(dockWidth.value)
+        }
+      })
+  }, [dockWidth])
+  // Web has no worklet plugin; mapper hooks need this explicit dependency list.
+  const widthStyle = useAnimatedStyle(() => ({ width: dockWidth.value }), [dockWidth])
+  return { widthStyle, resizeGesture }
 }

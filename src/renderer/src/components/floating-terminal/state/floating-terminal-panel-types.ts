@@ -1,9 +1,9 @@
-import type { FloatingWorkspacePanelOwnedAction } from '@/components/floating-terminal/shortcuts/floating-workspace-shortcut-policy'
+import type { FloatingWorkspacePanelOwnedAction } from '@/lib/keyboard/floating-workspace-shortcut-policy'
 import type {
   KeybindingActionId,
   PhysicalModifierToken
 } from '../../../../../shared/keybindings/types'
-import type { TerminalAgentTabShortcut } from '@/components/terminal-agent-tab-shortcut'
+import type { TerminalAgentTabShortcut } from '@/components/terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
 
 export type FloatingWorkspaceTourInteractionSnapshot = {
   wasPreviouslyInteracted?: boolean

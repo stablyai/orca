@@ -1,3 +1,8 @@
+import {
+  isPluginFilterKind,
+  PLUGIN_FILTER_KINDS,
+  type PluginFilterKind
+} from '@/store/plugins/navigation/plugin-filter-kind'
 import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/plugin-catalog-types'
 import type { PluginListEntry } from './plugin-list-entries'
 
@@ -25,8 +30,10 @@ const KIND_BY_CATEGORY: Readonly<Record<string, PluginFilterKind>> = {
   languages: 'languages',
   syntax: 'languages',
   syntaxes: 'languages',
-  'language-packs': 'languages',
-  localization: 'languages',
+  'language-packs': 'translations',
+  localization: 'translations',
+  i18n: 'translations',
+  translations: 'translations',
   editors: 'editors',
   'file-viewers': 'editors',
   keybindings: 'commands',
@@ -38,27 +45,12 @@ const KIND_BY_CATEGORY: Readonly<Record<string, PluginFilterKind>> = {
   games: 'games'
 }
 
-const PLUGIN_FILTER_KINDS = [
-  'themes',
-  'languages',
-  'icons',
-  'editors',
-  'commands',
-  'machines',
-  'games'
-] as const
-export type PluginFilterKind = (typeof PLUGIN_FILTER_KINDS)[number]
-
-export function isPluginFilterKind(value: string): value is PluginFilterKind {
-  return PLUGIN_FILTER_KINDS.some((kind) => kind === value)
-}
-
 const KIND_BY_TYPE: Readonly<Record<PluginCatalogType, PluginFilterKind>> = {
   'app-theme': 'themes',
   'terminal-theme': 'themes',
   'icon-theme': 'icons',
   syntax: 'languages',
-  'interface-language': 'languages',
+  'interface-language': 'translations',
   instructions: 'commands',
   panel: 'commands',
   editor: 'editors',

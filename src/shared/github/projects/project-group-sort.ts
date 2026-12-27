@@ -11,6 +11,7 @@ import {
   projectContentFieldLabel,
   projectContentFieldSortValue
 } from './project-content-field'
+import { localTodayAsUtcMidnightMs } from './project-roadmap-timeline'
 
 export type ProjectGroup = {
   key: string
@@ -52,28 +53,46 @@ function hasNonEmptyFieldValue(value: ProjectFieldValue | undefined): boolean {
 // Finite sentinels avoid Infinity - Infinity yielding NaN and skipping sort tie-breaks.
 const UNKNOWN_INDEX_SENTINEL = Number.MAX_SAFE_INTEGER
 
-function createFieldOrderIndex(field: GitHubProjectField): ReadonlyMap<string, number> {
-  const entries =
-    field.kind === 'iteration'
-      ? (field.iterations ?? [])
-      : field.kind === 'single-select'
-        ? (field.options ?? [])
-        : []
+type FieldOrderIndex = {
+  ids: ReadonlyMap<string, number>
+  names: ReadonlyMap<string, number>
+}
+
+function firstIndexByKey(keys: readonly string[]): ReadonlyMap<string, number> {
   const indices = new Map<string, number>()
-  entries.forEach((entry, index) => {
-    const id = entry.id
-    if (!indices.has(id)) {
-      indices.set(id, index)
+  keys.forEach((key, index) => {
+    if (!indices.has(key)) {
+      indices.set(key, index)
     }
   })
   return indices
+}
+
+function createFieldOrderIndex(field: GitHubProjectField): FieldOrderIndex {
+  if (field.kind === 'iteration') {
+    return { ids: firstIndexByKey((field.iterations ?? []).map(({ id }) => id)), names: new Map() }
+  }
+  const options = field.kind === 'single-select' ? (field.options ?? []) : []
+  const ranked = field.kind === 'single-select' ? (field.issueFieldOptions ?? options) : options
+  return {
+    ids: firstIndexByKey(ranked.map(({ id }) => id)),
+    names: firstIndexByKey(options.map(({ name }) => name))
+  }
+}
+
+// Issue-field values can carry option ids that differ from the project field's own options.
+function singleSelectOrder(
+  order: FieldOrderIndex,
+  value: Extract<ProjectFieldValue, { kind: 'single-select' }>
+): number | undefined {
+  return order.ids.get(value.optionId) ?? order.names.get(value.name)
 }
 
 // Preserve the mobile mirror's fallback for partial ordering metadata.
 function getFieldValueForGrouping(
   row: GitHubProjectRow,
   field: GitHubProjectField,
-  orderIndex: ReadonlyMap<string, number>
+  orderIndex: FieldOrderIndex
 ): { key: string; label: string; orderHint: number; iteration: ProjectGroup['iteration'] } {
   const contentValue = projectContentField(row.content, field.dataType)
   if (contentValue && contentValue.kind !== 'linked') {
@@ -97,7 +116,7 @@ function getFieldValueForGrouping(
   }
   if (field.kind === 'iteration' && value.kind === 'iteration') {
     const iterations = field.iterations ?? []
-    const idx = orderIndex.get(value.iterationId) ?? -1
+    const idx = orderIndex.ids.get(value.iterationId) ?? -1
     const meta = iterations[idx]
     return {
       key: value.iterationId,
@@ -109,11 +128,10 @@ function getFieldValueForGrouping(
     }
   }
   if (field.kind === 'single-select' && value.kind === 'single-select') {
-    const idx = orderIndex.get(value.optionId) ?? -1
     return {
       key: value.optionId,
       label: value.name,
-      orderHint: idx === -1 ? UNKNOWN_INDEX_SENTINEL - 1 : idx,
+      orderHint: singleSelectOrder(orderIndex, value) ?? UNKNOWN_INDEX_SENTINEL - 1,
       iteration: null
     }
   }
@@ -221,7 +239,7 @@ function compareSort(
   a: GitHubProjectRow,
   b: GitHubProjectRow,
   sort: GitHubProjectSort,
-  orderIndex: ReadonlyMap<string, number>
+  orderIndex: FieldOrderIndex
 ): number {
   const field = sort.field
   const aContent = projectContentField(a.content, field.dataType)
@@ -253,17 +271,16 @@ function compareSort(
     aValue.kind === 'single-select' &&
     bValue.kind === 'single-select'
   ) {
-    const aIdx = orderIndex.get(aValue.optionId) ?? -1
-    const bIdx = orderIndex.get(bValue.optionId) ?? -1
     cmp =
-      (aIdx === -1 ? UNKNOWN_INDEX_SENTINEL : aIdx) - (bIdx === -1 ? UNKNOWN_INDEX_SENTINEL : bIdx)
+      (singleSelectOrder(orderIndex, aValue) ?? UNKNOWN_INDEX_SENTINEL) -
+      (singleSelectOrder(orderIndex, bValue) ?? UNKNOWN_INDEX_SENTINEL)
   } else if (
     field.kind === 'iteration' &&
     aValue.kind === 'iteration' &&
     bValue.kind === 'iteration'
   ) {
-    const aIdx = orderIndex.get(aValue.iterationId) ?? -1
-    const bIdx = orderIndex.get(bValue.iterationId) ?? -1
+    const aIdx = orderIndex.ids.get(aValue.iterationId) ?? -1
+    const bIdx = orderIndex.ids.get(bValue.iterationId) ?? -1
     cmp =
       (aIdx === -1 ? UNKNOWN_INDEX_SENTINEL : aIdx) - (bIdx === -1 ? UNKNOWN_INDEX_SENTINEL : bIdx)
   } else if (aValue.kind === 'number' && bValue.kind === 'number') {
@@ -307,6 +324,6 @@ export function isIterationCurrent(iteration: { startDate: string; duration: num
     return false
   }
   const end = start + iteration.duration * 86_400_000
-  const now = Date.now()
-  return now >= start && now < end
+  const today = localTodayAsUtcMidnightMs()
+  return today >= start && today < end
 }

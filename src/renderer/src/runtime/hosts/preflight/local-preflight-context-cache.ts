@@ -1,4 +1,9 @@
 import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import type { AppState } from '@/store/types'
+import {
   getCachedWindowsTerminalCapabilities,
   hasCachedWindowsTerminalCapabilities
 } from '../capabilities/windows-terminal-capabilities'
@@ -20,27 +25,6 @@ const PROJECT_RUNTIME_PREFLIGHT_CONTEXT_CACHE_MAX = 2048
 // Insertion-order eviction keeps broad-selector cache hits read-only rather than mutating Map on every store write.
 const wslPreflightContextsByDistro = new Map<string, NonNullable<LocalPreflightContext>>()
 const projectRuntimePreflightContextsByKey = new Map<string, NonNullable<LocalPreflightContext>>()
-
-export function resetLocalPreflightContextCachesForTests(): void {
-  wslPreflightContextsByDistro.clear()
-  projectRuntimePreflightContextsByKey.clear()
-}
-
-export function _getWslPreflightContextCacheSizeForTest(): number {
-  return wslPreflightContextsByDistro.size
-}
-
-export function _hasWslPreflightContextCacheEntryForTest(wslDistro: string): boolean {
-  return wslPreflightContextsByDistro.has(wslDistro)
-}
-
-export function _getProjectRuntimePreflightContextCacheSizeForTest(): number {
-  return projectRuntimePreflightContextsByKey.size
-}
-
-export function _hasProjectRuntimePreflightContextCacheEntryForTest(cacheKey: string): boolean {
-  return projectRuntimePreflightContextsByKey.has(cacheKey)
-}
 
 export function getWslPreflightContext(wslDistro: string): NonNullable<LocalPreflightContext> {
   const cached = wslPreflightContextsByDistro.get(wslDistro)
@@ -120,5 +104,58 @@ export function getCachedLocalProjectRuntimeWslContext(): LocalProjectRuntimeWsl
   return {
     wslAvailable: capabilities.wslAvailable,
     availableWslDistros: capabilities.wslDistros
+  }
+}
+
+export type LocalProjectRuntimeState = Pick<
+  AppState,
+  'activeRepoId' | 'activeWorktreeId' | 'projects' | 'repos' | 'settings' | 'worktreesByRepo'
+> &
+  Partial<Pick<AppState, 'folderWorkspaces' | 'projectGroups' | 'activeWorkspaceExecutionHostId'>>
+
+type LocalPreflightReader = (
+  state: LocalProjectRuntimeState,
+  appPlatform: NodeJS.Platform,
+  wslContext: LocalProjectRuntimeWslContext
+) => LocalPreflightContext
+
+type CachedPreflight = LocalProjectRuntimeWslContext & {
+  state: WeakRef<LocalProjectRuntimeState>
+  appPlatform: NodeJS.Platform
+  context: LocalPreflightContext
+}
+
+export function cacheLocalPreflight(read: LocalPreflightReader): LocalPreflightReader {
+  let last: CachedPreflight | undefined
+  return (state, appPlatform, wslContext) => {
+    // Folder resolution can scan every repo. A weak reference lets old snapshots go.
+    const previous = last?.state.deref()
+    if (
+      last &&
+      previous &&
+      last.appPlatform === appPlatform &&
+      last.wslAvailable === wslContext.wslAvailable &&
+      last.availableWslDistros === wslContext.availableWslDistros &&
+      previous.activeRepoId === state.activeRepoId &&
+      previous.activeWorktreeId === state.activeWorktreeId &&
+      previous.activeWorkspaceExecutionHostId === state.activeWorkspaceExecutionHostId &&
+      previous.projects === state.projects &&
+      previous.repos === state.repos &&
+      previous.settings === state.settings &&
+      selectWorktreesByRepo(previous) === selectWorktreesByRepo(state) &&
+      selectFolderWorkspaces(previous) === selectFolderWorkspaces(state) &&
+      previous.projectGroups === state.projectGroups
+    ) {
+      return last.context
+    }
+    const context = read(state, appPlatform, wslContext)
+    last = {
+      state: new WeakRef(state),
+      context,
+      appPlatform,
+      wslAvailable: wslContext.wslAvailable,
+      availableWslDistros: wslContext.availableWslDistros
+    }
+    return context
   }
 }

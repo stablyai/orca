@@ -49,7 +49,9 @@ vi.mock('@/runtime/files/mutations/runtime-file-bytes-write', () => ({
 import {
   editorBytesDocument,
   editorBytesEdits,
+  holdEditorBytesEdits,
   loadEditorBytes,
+  releaseEditorBytesEdits,
   saveEditorBytesDraft,
   setEditorBytesDraft
 } from './editor-bytes-documents'
@@ -67,6 +69,7 @@ const load = (id: string, bytes: Uint8Array<ArrayBuffer>, editsAtRead = editorBy
   loadEditorBytes(id, { bytes, fileType: 'xlsx' }, hex(bytes), editsAtRead)
 
 beforeEach(async () => {
+  vi.unstubAllGlobals()
   writeRuntimeFileBytes.mockReset()
   state.openFiles[0].isDirty = false
   state.openFiles[0].externalMutation = undefined
@@ -98,6 +101,21 @@ describe('binary custom editor saves', () => {
     })
   })
 
+  it('saves and guards the next save on a plain-HTTP page, which has no crypto.subtle', async () => {
+    vi.stubGlobal('crypto', {})
+    const large = new Uint8Array(600_000).map((_, index) => index % 251)
+    setEditorBytesDraft('book', { bytes: large, fileType: 'xlsx' })
+    writeRuntimeFileBytes.mockResolvedValue({ ok: true })
+    await expect(save()).resolves.toBe('written')
+    expect(state.openFiles[0].isDirty).toBe(false)
+    setEditorBytesDraft('book', { bytes: new Uint8Array([3]), fileType: 'xlsx' })
+    await save()
+    expect(writeRuntimeFileBytes.mock.calls[1][4]).toEqual({
+      expectedSha256: hex(large),
+      allowMissing: true
+    })
+  })
+
   it('keeps the edit unsaved and marks the outside change when the file moved on', async () => {
     setEditorBytesDraft('book', edited)
     writeRuntimeFileBytes.mockResolvedValue({ ok: false, diskConflict: 'changed' })
@@ -105,6 +123,18 @@ describe('binary custom editor saves', () => {
     expect(state.openFiles[0].isDirty).toBe(true)
     expect(state.openFiles[0].externalMutation).toBe('changed')
     expect(editorBytesDocument('book')).toBe(edited)
+  })
+})
+
+describe('binary editor views holding unserialized edits', () => {
+  it('keeps the tab dirty after a write while a view still holds edits newer than it', async () => {
+    const view = Symbol('view')
+    setEditorBytesDraft('book', edited)
+    holdEditorBytesEdits('book', view)
+    writeRuntimeFileBytes.mockResolvedValue({ ok: true })
+    await expect(save()).resolves.toBe('written')
+    expect(state.openFiles[0].isDirty).toBe(true)
+    releaseEditorBytesEdits('book', view)
   })
 })
 

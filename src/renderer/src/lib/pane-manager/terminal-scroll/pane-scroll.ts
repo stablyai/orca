@@ -5,15 +5,6 @@ import { resolveLogicalCellOffsetLine } from './terminal-reflow-scroll-anchor'
 import { forceTerminalViewportScrollbarSync } from './terminal-viewport-scrollbar-sync'
 
 const terminalOutputEpochs = new WeakMap<Terminal, number>()
-const deferredScrollRestores = new WeakMap<
-  TerminalScrollIntentTarget,
-  {
-    cancelled: boolean
-    rafIds: number[]
-    state: ScrollState
-    timeoutIds: ReturnType<typeof setTimeout>[]
-  }
->()
 const pendingFitScrollRestores = new WeakMap<
   TerminalScrollIntentTarget,
   {
@@ -37,22 +28,16 @@ export function getTerminalOutputEpoch(terminal: Terminal): number {
 }
 
 export function cancelDeferredScrollRestore(terminal: TerminalScrollIntentTarget): void {
-  cancelPendingFitScrollRestore(terminal)
-  const pending = deferredScrollRestores.get(terminal)
+  const pending = pendingFitScrollRestores.get(terminal)
   if (!pending) {
     return
   }
   pending.cancelled = true
-  if (typeof cancelAnimationFrame === 'function') {
-    for (const rafId of pending.rafIds) {
-      cancelAnimationFrame(rafId)
-    }
-  }
-  for (const timeoutId of pending.timeoutIds) {
-    clearTimeout(timeoutId)
+  if (pending.rafId !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(pending.rafId)
   }
   releaseScrollStateMarker(pending.state)
-  deferredScrollRestores.delete(terminal)
+  pendingFitScrollRestores.delete(terminal)
 }
 
 export function restoreScrollState(terminal: Terminal, state: ScrollState): boolean {
@@ -155,60 +140,10 @@ export function resumePendingFitScrollRestoreAfterFit(terminal: Terminal): boole
     return false
   }
   if (!pending.shouldRestore()) {
-    cancelPendingFitScrollRestore(terminal)
+    cancelDeferredScrollRestore(terminal)
     return false
   }
   return pending.retryAfterFit()
-}
-
-export function restoreScrollStateAfterLayout(terminal: Terminal, state: ScrollState): void {
-  cancelDeferredScrollRestore(terminal)
-  restoreScrollStateNow(terminal, state)
-  if (typeof requestAnimationFrame !== 'function') {
-    releaseScrollStateMarker(state)
-    return
-  }
-
-  const pending = {
-    cancelled: false,
-    rafIds: [] as number[],
-    state,
-    timeoutIds: [] as ReturnType<typeof setTimeout>[]
-  }
-  const restore = (): void => {
-    if (!pending.cancelled) {
-      restoreScrollStateNow(terminal, state)
-    }
-  }
-  const cancelPendingRafs = (): void => {
-    pending.cancelled = true
-    if (typeof cancelAnimationFrame !== 'function') {
-      return
-    }
-    for (const rafId of pending.rafIds) {
-      cancelAnimationFrame(rafId)
-    }
-  }
-  const firstRaf = requestAnimationFrame(() => {
-    restore()
-    if (pending.cancelled) {
-      return
-    }
-    const secondRaf = requestAnimationFrame(restore)
-    pending.rafIds.push(secondRaf)
-  })
-  const timeoutId = setTimeout(() => {
-    if (!pending.cancelled) {
-      restoreScrollStateNow(terminal, state)
-    }
-    // After timeout restore, invalidate throttled rAF callbacks so they cannot rewind newer user scroll/follow intent.
-    cancelPendingRafs()
-    releaseScrollStateMarker(state)
-    deferredScrollRestores.delete(terminal)
-  }, 80)
-  pending.rafIds.push(firstRaf)
-  pending.timeoutIds.push(timeoutId)
-  deferredScrollRestores.set(terminal, pending)
 }
 
 function restoreScrollStateNow(terminal: Terminal, state: ScrollState): ScrollRestoreResult {
@@ -270,17 +205,4 @@ function safeScrollCall(fn: () => void): boolean {
     }
     throw err
   }
-}
-
-function cancelPendingFitScrollRestore(terminal: TerminalScrollIntentTarget): void {
-  const pending = pendingFitScrollRestores.get(terminal)
-  if (!pending) {
-    return
-  }
-  pending.cancelled = true
-  if (pending.rafId !== null && typeof cancelAnimationFrame === 'function') {
-    cancelAnimationFrame(pending.rafId)
-  }
-  releaseScrollStateMarker(pending.state)
-  pendingFitScrollRestores.delete(terminal)
 }

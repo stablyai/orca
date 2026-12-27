@@ -1,3 +1,4 @@
+import type { StorePartsPick } from '../../loading-store/store-parts'
 import { createHash } from 'node:crypto'
 import type { OrcadMigrationCatalogPayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import {
@@ -12,7 +13,7 @@ import {
 
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getOrcadSshDeployment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { SshTarget } from '../../../../shared/ssh-types'
+import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../../loading-store/store'
 import { collectOrcadMigrationSourceCatalog } from '../source/catalog/orcad-source-catalog'
 import {
@@ -23,7 +24,7 @@ import {
 import { orcadMigrationCatalogIds } from '../source/catalog/orcad-migration-manifest-export'
 import type { CatalogStore } from '../source/catalog/orcad-source-visibility'
 
-type TargetStore = Pick<Store, 'getSshTargets' | 'updateSshTarget'>
+type TargetStore = Pick<Store, 'getSshTargets'> & StorePartsPick<{ sshTargets: 'updateSshTarget' }>
 
 /** Keep the identity-only fingerprint format stable for older builds; timestamps must not create source changes. */
 export function orcadCatalogFingerprint(catalog: OrcadMigrationCatalogPayload): string {
@@ -119,27 +120,32 @@ function reviewRetainedOrcadSource(
 }
 
 /** At startup, restore generation-matched managed fences and detect retained-source additions. Failed reconciliation leaves state unchanged. */
-export function reconcileManagedOrcadSshTargets(
+export async function reconcileManagedOrcadSshTargets(
   userDataPath: string,
   store: CatalogStore & TargetStore,
   now: () => Date = () => new Date()
-): void {
+): Promise<void> {
   try {
-    restoreFencesFromManagedServers(userDataPath, store)
+    await restoreFencesFromManagedServers(userDataPath, store)
     markChangedRetainedSources(userDataPath, store, now)
   } catch (error) {
     console.warn('[ssh] Could not reconcile managed Orca server hosts:', error)
   }
 }
 
-function restoreFencesFromManagedServers(userDataPath: string, store: TargetStore): void {
+async function restoreFencesFromManagedServers(
+  userDataPath: string,
+  store: TargetStore
+): Promise<void> {
   const targets = new Map(store.getSshTargets().map((target) => [target.id, target]))
-  for (const environment of listEnvironments(userDataPath)) {
+  for (const environment of await listEnvironments(userDataPath)) {
     const deployment = getOrcadSshDeployment(environment)
     const target = deployment ? targets.get(deployment.sshTargetId) : undefined
     // Recreated ids identify new registrations; restore fences only for matching generation.
     if (target && !target.orcadFence && target.generation === deployment?.sshTargetGeneration) {
-      store.updateSshTarget(target.id, { orcadFence: { environmentId: environment.id } })
+      store.parts.sshTargets.updateSshTarget(target.id, {
+        orcadFence: { environmentId: environment.id }
+      })
     }
   }
 }
@@ -175,12 +181,12 @@ function markChangedRetainedSources(
       // Clear older builds' marks for removals/group edits that delta migration cannot carry (#31523).
       if (review?.verdict === 'unchanged') {
         const { sourceChangedAt: _lifted, ...unmarked } = fence
-        store.updateSshTarget(target.id, { orcadFence: unmarked })
+        store.parts.sshTargets.updateSshTarget(target.id, { orcadFence: unmarked })
       }
       continue
     }
     if (interruptedDelta || review?.verdict === 'changed') {
-      store.updateSshTarget(target.id, {
+      store.parts.sshTargets.updateSshTarget(target.id, {
         orcadFence: { ...fence, sourceChangedAt: now().toISOString() }
       })
     }

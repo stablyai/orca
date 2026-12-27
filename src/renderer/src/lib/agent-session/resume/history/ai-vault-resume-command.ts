@@ -1,9 +1,4 @@
-import {
-  assertAntigravityReferenceTarget,
-  buildAntigravityReferenceStartup
-} from './ai-vault-antigravity-reference-startup'
-import { isAntigravityReferenceSession } from '../../../../../../shared/antigravity-session-origin'
-import { normalizeAiVaultResumeFilePath } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-path'
+import { assertAntigravityReferenceTarget } from './ai-vault-antigravity-reference-target'
 import type { AiVaultSessionDragPayload } from '@/lib/agent-session/resume/history/ai-vault-session-drag'
 import { resolveAiVaultResumeStartupShell } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
 import {
@@ -16,6 +11,10 @@ import {
   type AiVaultResumeHostShell,
   type AiVaultResumeStartup
 } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+import {
+  aiVaultSessionAfterResumePreparation,
+  type AiVaultPrepareSessionResumeResult
+} from '../../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import {
   buildAiVaultRemoteResumeStartup,
   resolveAiVaultResumeHostShell
@@ -44,14 +43,19 @@ export function buildAiVaultResumeStartupForWorktree(
   return buildAiVaultResumeForWorktree(args, false)
 }
 
-/** Rebuild with the substituted account home; the prebuilt command pins the wrong account. null cwd means no cd; absent cwd is an older payload whose original directory cannot be recovered. */
-export function buildAiVaultDropRepinStartup(args: {
+/** Rebuild with the host's prepared home or command; the prebuilt drag command has neither. null cwd means no cd; absent cwd is an older payload whose original directory cannot be recovered. */
+export function buildAiVaultPreparedDropStartup(args: {
   state: AiVaultResumeWorktreeArgs['state']
   payload: Pick<
     AiVaultSessionDragPayload,
-    'agent' | 'sessionId' | 'sessionCwd' | 'sessionExecutionHostId' | 'sessionFilePath'
+    | 'agent'
+    | 'sessionId'
+    | 'sessionCwd'
+    | 'sessionExecutionHostId'
+    | 'sessionFilePath'
+    | 'codexHome'
   >
-  substituteCodexHome: string
+  prepared: AiVaultPrepareSessionResumeResult
   worktreeId: string
 }): AiVaultResumeStartup | null {
   if (args.payload.sessionCwd === undefined || !args.payload.sessionFilePath) {
@@ -60,14 +64,17 @@ export function buildAiVaultDropRepinStartup(args: {
   return buildAiVaultResumeStartupForWorktree({
     state: args.state,
     worktreeId: args.worktreeId,
-    session: {
-      agent: args.payload.agent,
-      sessionId: args.payload.sessionId,
-      cwd: args.payload.sessionCwd,
-      codexHome: args.substituteCodexHome,
-      executionHostId: args.payload.sessionExecutionHostId,
-      filePath: args.payload.sessionFilePath
-    },
+    session: aiVaultSessionAfterResumePreparation(
+      {
+        agent: args.payload.agent,
+        sessionId: args.payload.sessionId,
+        cwd: args.payload.sessionCwd,
+        codexHome: args.payload.codexHome ?? null,
+        executionHostId: args.payload.sessionExecutionHostId,
+        filePath: args.payload.sessionFilePath
+      },
+      args.prepared
+    ),
     commandOverride: args.state.settings?.agentCmdOverrides?.[args.payload.agent]
   })
 }
@@ -84,22 +91,6 @@ function buildAiVaultResumeForWorktree(
     return remote
   }
   const host = resolveAiVaultResumeHost(args)
-  if (isAntigravityReferenceSession(args.session)) {
-    const reference = buildAntigravityReferenceStartup({
-      session: {
-        ...args.session,
-        filePath: normalizeAiVaultResumeFilePath(args.session.filePath, host.platform)
-      },
-      cwd: embedCwd ? args.session.cwd : null,
-      platform: host.platform,
-      shell: host.liveShell,
-      commandOverride: args.commandOverride,
-      settings: args.state.settings
-    })
-    if (reference) {
-      return { ...reference, ...(!embedCwd && args.session.cwd ? { cwd: args.session.cwd } : {}) }
-    }
-  }
   return buildAiVaultLocalResumeStartup({
     session: args.session,
     host,

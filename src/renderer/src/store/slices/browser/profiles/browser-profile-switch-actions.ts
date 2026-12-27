@@ -1,16 +1,17 @@
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
 
 import { findWorkspace } from '../pages/browser-page-records'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
+import { reconcileBrowserProfileGuests } from './browser-profile-guest-reconciliation'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserProfileSwitchActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'switchBrowserTabProfile'> {
   return {
     switchBrowserTabProfile: (workspaceId, profileId, sessionPartition) => {
-      const switchHere = (): void =>
+      const switchHere = (): void => {
         set((s) => {
           for (const [worktreeId, tabs] of Object.entries(s.browserTabsByWorktree)) {
             const tabIndex = tabs.findIndex((t) => t.id === workspaceId)
@@ -31,10 +32,10 @@ export function createBrowserProfileSwitchActions(
           }
           return s
         })
-      // Switch point: main switches the tab's profile; its frame shows the change.
-      const tab = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? findWorkspace(get().browserTabsByWorktree, workspaceId)
-        : null
+        reconcileBrowserProfileGuests(get, workspaceId)
+      }
+      // Main switches the tab's profile; its frame shows the change.
+      const tab = findWorkspace(get().browserTabsByWorktree, workspaceId)
       if (
         tab &&
         sendBrowserLayoutCommand(
@@ -46,7 +47,7 @@ export function createBrowserProfileSwitchActions(
             profileId,
             sessionPartition: sessionPartition ?? null
           },
-          { here: switchHere }
+          { here: switchHere, shown: () => reconcileBrowserProfileGuests(get, workspaceId) }
         )
       ) {
         return

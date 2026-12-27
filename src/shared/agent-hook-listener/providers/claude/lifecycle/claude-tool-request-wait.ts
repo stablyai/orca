@@ -7,6 +7,7 @@ import { buildClaudeCachedLeadStatusPayload } from './claude-lifecycle-events'
 import { resolveClaudePaneStatus } from './claude-pane-hold-evidence'
 import { setClaudeMainAgentTurnState } from './claude-roster-state'
 import { buildClaudeStatusPayload } from './claude-status-build'
+import { isClaudePluginToolUseId } from './claude-tool-events'
 
 /** A batch end proves its listed requests ended, not that the owner's current prompt did or that work began. */
 export function settleClaudeToolBatch(
@@ -21,19 +22,28 @@ export function settleClaudeToolBatch(
   if (claudeHasRequestAwaitingUser(state, paneKey)) {
     return null
   }
+  const settledRequests = readClaudeBatchSettledRequests(hookPayload)
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
   const waitingToolUseId = lead?.state === 'waiting' ? lead.waitingToolUseId : undefined
   const settlesWait =
     waitingToolUseId !== undefined &&
     lead?.waitingAgentId === eventAgentId &&
-    readClaudeBatchSettledRequests(hookPayload)?.some(
-      (request) => request.toolUseId === waitingToolUseId
-    ) === true
+    settledRequests?.some((request) => request.toolUseId === waitingToolUseId) === true
   if (!settlesWait || !lead) {
     // Restating a wait would replace a prompt row a receiver holds; elsewhere the batch reaches its hold.
-    return lead?.state === 'waiting'
-      ? null
-      : buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload)
+    if (lead?.state === 'waiting') {
+      return null
+    }
+    const leadToolBatchEnded =
+      eventAgentId === undefined &&
+      settledRequests?.some((request) => !isClaudePluginToolUseId(request.toolUseId)) === true
+    return buildClaudeCachedLeadStatusPayload(
+      state,
+      eventName,
+      paneKey,
+      hookPayload,
+      leadToolBatchEnded ? { leadToolBatchEnded: true } : undefined
+    )
   }
   const restored = setClaudeMainAgentTurnState(
     state,
@@ -62,4 +72,38 @@ export function claudeWaitRequest(
       ? eventToolUseId
       : undefined
   return waitingToolUseId !== undefined ? { waitingToolUseId } : {}
+}
+
+/** Stashes the displaced lead state for child, elicitation, or plugin-tool waits so clearing them never invents work. */
+export function claudeStateBeforeWait(
+  eventName: unknown,
+  isWaitingInducing: boolean,
+  eventAgentId: string | undefined,
+  isPluginTool: boolean,
+  previousLead: ClaudeLeadTurnState | undefined
+): ClaudeLeadTurnState['stateBeforeWait'] {
+  const isPluginWait = isWaitingInducing && isPluginTool
+  if ((eventName === 'Elicitation' || isPluginWait) && !previousLead) {
+    return { state: 'done' as const, stateStartedAt: Date.now() }
+  }
+  if (
+    !isWaitingInducing ||
+    !(eventAgentId || eventName === 'Elicitation' || isPluginWait) ||
+    !previousLead
+  ) {
+    return undefined
+  }
+  if (previousLead.state === 'waiting') {
+    return previousLead.stateBeforeWait
+  }
+  return {
+    state: previousLead.state,
+    ...(previousLead.outcome ? { outcome: previousLead.outcome } : {}),
+    ...(previousLead.failure ? { failure: previousLead.failure } : {}),
+    stateStartedAt: previousLead.stateStartedAt,
+    ...(previousLead.taskWakeupTurn ? { taskWakeupTurn: true as const } : {}),
+    ...(previousLead.turnCompletedAt !== undefined
+      ? { turnCompletedAt: previousLead.turnCompletedAt }
+      : {})
+  }
 }

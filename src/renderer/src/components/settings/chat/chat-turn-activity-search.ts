@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { searchKeywords } from '../search/settings-search-keywords'
 import type { Translate } from '@/i18n/use-translate'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
@@ -14,15 +15,15 @@ export const getChatTurnActivityEntriesByKey = createLocalizedCatalog(
     ({
       turnDiffs: {
         targetSectionId: NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID,
-        title: translate('components.settings.nativeChat.turnDiffsTitle', 'Turn diffs'),
+        title: translate('components.settings.nativeChat.turnDiffsTitle', 'File changes per turn'),
         description: translate(
           'components.settings.nativeChat.turnDiffsCopy',
-          'Shows the files each turn changed, with line counts, below the reply.'
+          'List changed files and line counts below each reply.'
         ),
-        keywords: [
-          translate('components.settings.nativeChat.turnDiffsSearchChangedFiles', 'changed files'),
-          translate('components.settings.nativeChat.turnDiffsSearchEdits', 'edits')
-        ]
+        keywords: searchKeywords([
+          ['components.settings.nativeChat.turnDiffsSearchChangedFiles', 'changed files'],
+          ['components.settings.nativeChat.turnDiffsSearchEdits', 'edits']
+        ])
       },
       openedPullRequests: {
         targetSectionId: NATIVE_CHAT_OPENED_PULL_REQUESTS_SETTING_SECTION_ID,
@@ -32,27 +33,24 @@ export const getChatTurnActivityEntriesByKey = createLocalizedCatalog(
         ),
         description: translate(
           'components.settings.nativeChat.openedPullRequestsCopy',
-          'Shows the pull requests each turn opened, with titles and line counts, below the reply.'
+          'List pull requests opened each turn with titles and line counts.'
         ),
-        keywords: [
-          translate('components.settings.nativeChat.openedPullRequestsSearchPr', 'PR'),
-          translate(
-            'components.settings.nativeChat.openedPullRequestsSearchCard',
-            'pull request card'
-          )
-        ]
+        keywords: searchKeywords([
+          ['components.settings.nativeChat.openedPullRequestsSearchPr', 'PR'],
+          ['components.settings.nativeChat.openedPullRequestsSearchCard', 'pull request card']
+        ])
       },
       ciResultLines: {
         targetSectionId: NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID,
-        title: translate('components.settings.nativeChat.ciResultLinesTitle', 'CI result lines'),
+        title: translate('components.settings.nativeChat.ciResultLinesTitle', 'CI results'),
         description: translate(
           'components.settings.nativeChat.ciResultLinesCopy',
-          'A line in the chat when CI finishes on a pull request the agent opened or pushed to.'
+          'Show CI results for pull requests the agent opened or pushed to.'
         ),
-        keywords: [
-          translate('components.settings.nativeChat.ciResultLinesSearchChecks', 'checks'),
-          translate('components.settings.nativeChat.ciResultLinesSearchPr', 'PR')
-        ]
+        keywords: searchKeywords([
+          ['components.settings.nativeChat.ciResultLinesSearchChecks', 'checks'],
+          ['components.settings.nativeChat.ciResultLinesSearchPr', 'PR']
+        ])
       }
     }) satisfies Record<string, SettingsSearchEntry>
 )

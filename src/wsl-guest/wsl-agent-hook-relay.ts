@@ -2,7 +2,7 @@
 // Forward guest loopback hooks over framed stdio and expose home-scoped installer operations (STA-1515).
 // Exit with stdin: a lingering listener can let WSL forwarding capture the freed Windows port and blackhole hooks.
 import { AGENT_HOOK_INFER_INTERRUPT_METHOD } from '../shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
-import { CLAUDE_AGENT_VIEW_RELAY_METHOD } from '../shared/claude-agent-view'
+import { CLAUDE_AGENT_VIEW_RELAY_METHOD } from '../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import { homedir } from 'node:os'
 
 import { RELAY_SENTINEL } from './transport/wire/protocol'
@@ -24,9 +24,12 @@ import {
   sanitizeWslHookInstanceKey,
   WSL_HOOK_RELAY_INSTANCE_ENV,
   wslHookRelayEndpointDir
-} from '../shared/wsl-hook-relay-contract'
+} from '../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { errorMessage } from '../shared/errors/error-message'
 
 async function main(): Promise<void> {
+  // Non-AOT standalone orcad launches this script with BUN_BE_BUN=1; strip it before spawning child CLIs.
+  delete process.env.BUN_BE_BUN
   const windowsPort = Number(process.env.ORCA_AGENT_HOOK_PORT ?? '')
   const token = process.env.ORCA_AGENT_HOOK_TOKEN ?? ''
   if (!Number.isInteger(windowsPort) || windowsPort <= 0 || token.length === 0) {
@@ -94,9 +97,7 @@ async function main(): Promise<void> {
   try {
     await hookServer.start()
   } catch (err) {
-    process.stderr.write(
-      `[wsl-hook-relay] hook server bind failed: ${err instanceof Error ? err.message : String(err)}\n`
-    )
+    process.stderr.write(`[wsl-hook-relay] hook server bind failed: ${errorMessage(err)}\n`)
     process.exit(1)
   }
   if (hookServer.usedPortFallback) {

@@ -87,13 +87,57 @@ export function extractHiddenStartupRendererQueryData(
       }
     }
 
-    {
-      offset = candidateIndex + 1
-      continue
-    }
+    offset = candidateIndex + 1
   }
 
   return { statelessQueryData, statefulQueryData, oscColorQueryData, pending: '' }
+}
+
+// Must match every query classified below, whole; near misses stay unmatched so a flood of them is never parsed one by one.
+const RENDERER_QUERY_CANDIDATE =
+  // oxlint-disable-next-line no-control-regex -- ESC, CAN and SUB delimit the escape sequences this matches.
+  /\x1b\[(?:[^\x18\x1a\x1b@-~]*c|[56]n|>q|1[46]t|\?[^\x18\x1a\x1b@-~]*\$p)|\x1b\]1[01];\?(?:;\?)?(?:\x07|\x1b\\)/g
+
+// The candidates isStatelessRendererReplyCsiQuery accepts.
+const STATELESS_QUERY_CANDIDATE =
+  // oxlint-disable-next-line no-control-regex -- ESC, CAN and SUB delimit the escape sequences this matches.
+  /\x1b\[(?:[^\x18\x1a\x1b@-~]*c|5n|>q|1[46]t)/g
+
+/** Queries in complete data, grouped like extractHiddenStartupRendererQueryData; parses only regex candidates, so bulk output costs at most one pass. Past `maxChars` only stateless queries still count, as they lead the result. */
+export function extractCompleteRendererQueryData(data: string, maxChars: number): string {
+  if (maxChars <= 0 || !data.includes('\x1b')) {
+    return ''
+  }
+  let statelessQueryData = ''
+  let statefulQueryData = ''
+  let oscColorQueryData = ''
+  let offset = 0
+  while (statelessQueryData.length < maxChars) {
+    const isFull =
+      statelessQueryData.length + statefulQueryData.length + oscColorQueryData.length >= maxChars
+    const candidate = isFull ? STATELESS_QUERY_CANDIDATE : RENDERER_QUERY_CANDIDATE
+    candidate.lastIndex = offset
+    const match = candidate.exec(data)
+    if (!match) {
+      break
+    }
+    offset = candidate.lastIndex
+    const sequence = match[0]
+    if (sequence[1] === '[') {
+      if (isStatelessRendererReplyCsiQuery(sequence)) {
+        statelessQueryData += sequence
+      } else if (isStatefulRendererReplyCsiQuery(sequence)) {
+        statefulQueryData += sequence
+      }
+      continue
+    }
+    const query = parseTerminalOscColorQuery(data, match.index)
+    if (query.kind === 'match') {
+      oscColorQueryData += data.slice(match.index, query.endIndex)
+      offset = query.endIndex
+    }
+  }
+  return (statelessQueryData + statefulQueryData + oscColorQueryData).slice(0, maxChars)
 }
 
 export function containsCsiRendererQuery(data: string): boolean {
@@ -148,15 +192,16 @@ export function isPrimaryDeviceAttributesQuerySequence(sequence: string): boolea
   return PRIMARY_DEVICE_ATTRIBUTES_QUERY_SEQUENCES.some((query) => query === sequence)
 }
 
+export function isTerminalPixelSizeQuerySequence(sequence: string): boolean {
+  return sequence === '\x1b[14t' || sequence === '\x1b[16t'
+}
+
 export function isStatelessRendererReplyCsiQuery(sequence: string): boolean {
   if (sequence.endsWith('c')) {
     return true
   }
   return (
-    sequence === '\x1b[5n' ||
-    sequence === '\x1b[>q' ||
-    sequence === '\x1b[14t' ||
-    sequence === '\x1b[16t'
+    sequence === '\x1b[5n' || sequence === '\x1b[>q' || isTerminalPixelSizeQuerySequence(sequence)
   )
 }
 

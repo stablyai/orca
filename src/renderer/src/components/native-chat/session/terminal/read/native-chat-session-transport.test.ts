@@ -1,163 +1,81 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  clearRuntimeCompatibilityCache as clearRuntimeCompatibilityCacheForTests,
-  markRuntimeEnvironmentCompatible
-} from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { NativeChatSubscriptionFrame } from '../../../../../../../preload/api/native-chat/native-chat-api'
+import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
+import { getNativeChatSessionTransport } from './native-chat-session-transport'
 
-import {
-  getNativeChatSessionTransport,
-  RUNTIME_NATIVE_CHAT_RECONNECT_MS
-} from './native-chat-session-transport'
+type SubscribeArgs = Parameters<typeof window.api.nativeChat.subscribe>[0]
+type FrameListener = (frame: NativeChatSubscriptionFrame) => void
 
-const nativeChatReadSession = vi.fn()
-const nativeChatSubscribe = vi.fn()
-const runtimeEnvironmentsCall = vi.fn()
-const runtimeEnvironmentsSubscribe = vi.fn()
-
-const ENV = 'env-1'
-
-/** Let the compatibility-gate await chain reach the runtime bridge. */
-
-beforeEach(() => {
-  vi.clearAllMocks()
-  clearRuntimeCompatibilityCacheForTests()
-  delete (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__
-  vi.stubGlobal('window', {
-    location: { pathname: '/index.html' },
-    api: {
-      nativeChat: { readSession: nativeChatReadSession, subscribe: nativeChatSubscribe },
-      runtimeEnvironments: {
-        call: runtimeEnvironmentsCall,
-        subscribe: runtimeEnvironmentsSubscribe
-      }
-    }
-  })
-})
-
-describe('runtime subscribe', () => {
-  function stubSubscribe(): {
-    unsubscribe: ReturnType<typeof vi.fn>
-    deliver: (frame: unknown, ok?: boolean) => void
-    drop: () => void
-    subscribeCount: () => number
-  } {
-    const unsubscribe = vi.fn()
-    let count = 0
-    let onResponse: (r: { ok: boolean; result?: unknown }) => void = () => {}
-    let onClose: () => void = () => {}
-    runtimeEnvironmentsSubscribe.mockImplementation((_args, callbacks) => {
-      count += 1
-      onResponse = callbacks.onResponse
-      onClose = callbacks.onClose ?? (() => {})
-      return Promise.resolve({ unsubscribe, sendBinary: vi.fn() })
-    })
-    return {
-      unsubscribe,
-      deliver: (frame, ok = true) => onResponse(ok ? { ok: true, result: frame } : { ok: false }),
-      drop: () => onClose(),
-      subscribeCount: () => count
-    }
+function makeMessage(id: string): NativeChatMessage {
+  return {
+    id,
+    role: 'assistant',
+    blocks: [{ type: 'text', text: id }],
+    timestamp: 1,
+    source: 'transcript'
   }
+}
 
-  it('re-subscribes after a mid-stream drop and stops reconnecting on teardown', async () => {
-    vi.useFakeTimers()
-    try {
-      markRuntimeEnvironmentCompatible(ENV)
-      const { drop, subscribeCount } = stubSubscribe()
-      const transport = getNativeChatSessionTransport(ENV)
-
-      const stop = transport.subscribe(
-        { subscriptionId: 's-1', agent: 'claude', sessionId: 'sess-1' },
-        vi.fn()
-      )
-      await vi.advanceTimersByTimeAsync(0)
-      expect(subscribeCount()).toBe(1)
-
-      drop() // runtime restart / socket dropped mid-stream
-      await vi.advanceTimersByTimeAsync(RUNTIME_NATIVE_CHAT_RECONNECT_MS)
-      expect(subscribeCount()).toBe(2)
-
-      stop()
-      drop() // a late close after teardown must not reconnect
-      await vi.advanceTimersByTimeAsync(RUNTIME_NATIVE_CHAT_RECONNECT_MS)
-      expect(subscribeCount()).toBe(2)
-    } finally {
-      vi.useRealTimers()
-    }
+describe('desktop native-chat session transport backend restart', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
-  it('keeps retrying when a reconnect subscribe rejects', async () => {
-    vi.useFakeTimers()
-    try {
-      markRuntimeEnvironmentCompatible(ENV)
-      const attempts: {
-        callbacks: {
-          onResponse: (response: { ok: boolean; result?: unknown }) => void
-          onClose?: () => void
-        }
-        resolve: (handle: { unsubscribe: () => void; sendBinary: () => void }) => void
-        reject: (error: Error) => void
-      }[] = []
-      runtimeEnvironmentsSubscribe.mockImplementation((_args, callbacks) => {
-        return new Promise((resolve, reject) => attempts.push({ callbacks, resolve, reject }))
-      })
-      const transport = getNativeChatSessionTransport(ENV)
-
-      transport.subscribe({ subscriptionId: 's-1', agent: 'claude', sessionId: 'sess-1' }, vi.fn())
-      attempts[0]!.resolve({ unsubscribe: vi.fn(), sendBinary: vi.fn() })
-      attempts[0]!.callbacks.onResponse({
-        ok: true,
-        result: { type: 'snapshot', messages: [], hasMore: false }
-      })
-      attempts[0]!.callbacks.onClose?.()
-      await vi.advanceTimersByTimeAsync(RUNTIME_NATIVE_CHAT_RECONNECT_MS)
-      expect(attempts).toHaveLength(2)
-
-      attempts[1]!.reject(new Error('reconnect failed'))
-      await vi.advanceTimersByTimeAsync(RUNTIME_NATIVE_CHAT_RECONNECT_MS)
-
-      expect(attempts).toHaveLength(3)
-    } finally {
-      vi.useRealTimers()
+  it('reopens with a fresh subscriptionId without waking WSL, ignores stale frames, and stops after teardown', () => {
+    const opened: { args: SubscribeArgs; emit: FrameListener; unsubscribed: boolean }[] = []
+    let readyListener: ((incarnation: string) => void) | null = null
+    const fireBackendReady = (incarnation: string): void => {
+      readyListener?.(incarnation)
     }
-  })
+    const stopReadyBridge = vi.fn(() => {
+      readyListener = null
+    })
 
-  it('closes and retries when an established reconnect returns an error envelope', async () => {
-    vi.useFakeTimers()
-    try {
-      markRuntimeEnvironmentCompatible(ENV)
-      const attempts: {
-        callbacks: {
-          onResponse: (response: { ok: boolean; result?: unknown }) => void
-          onClose?: () => void
+    vi.stubGlobal('window', {
+      location: { pathname: '/index.html' },
+      api: {
+        nativeChat: {
+          readSession: vi.fn(),
+          subscribe: vi.fn((args: SubscribeArgs, onFrame: FrameListener) => {
+            const entry = { args, emit: onFrame, unsubscribed: false }
+            opened.push(entry)
+            return () => {
+              entry.unsubscribed = true
+            }
+          })
+        },
+        agentStatus: {
+          onBackendReady: vi.fn((cb: (incarnation: string) => void) => {
+            readyListener = cb
+            return stopReadyBridge
+          })
         }
-        unsubscribe: ReturnType<typeof vi.fn>
-      }[] = []
-      runtimeEnvironmentsSubscribe.mockImplementation((_args, callbacks) => {
-        const unsubscribe = vi.fn()
-        attempts.push({ callbacks, unsubscribe })
-        return Promise.resolve({ unsubscribe, sendBinary: vi.fn() })
-      })
-      const transport = getNativeChatSessionTransport(ENV)
+      }
+    })
 
-      transport.subscribe({ subscriptionId: 's-1', agent: 'claude', sessionId: 'sess-1' }, vi.fn())
-      await vi.advanceTimersByTimeAsync(0)
-      attempts[0]!.callbacks.onResponse({
-        ok: true,
-        result: { type: 'snapshot', messages: [], hasMore: false }
-      })
-      attempts[0]!.callbacks.onClose?.()
-      await vi.advanceTimersByTimeAsync(RUNTIME_NATIVE_CHAT_RECONNECT_MS)
-      expect(attempts).toHaveLength(2)
+    const frames: NativeChatSubscriptionFrame[] = []
+    const transport = getNativeChatSessionTransport(null)
+    const unsubscribe = transport.subscribe(
+      { subscriptionId: 'sub-1', agent: 'claude', sessionId: 'sess-1', wakeWslDistro: true },
+      (frame) => frames.push(frame)
+    )
 
-      attempts[1]!.callbacks.onResponse({ ok: false })
-      attempts[1]!.callbacks.onClose?.()
-      expect(attempts[1]!.unsubscribe).toHaveBeenCalledOnce()
-      await vi.advanceTimersByTimeAsync(RUNTIME_NATIVE_CHAT_RECONNECT_MS)
+    expect(opened).toHaveLength(1)
+    expect(opened[0]!.args).toMatchObject({ subscriptionId: 'sub-1', wakeWslDistro: true })
 
-      expect(attempts).toHaveLength(3)
-    } finally {
-      vi.useRealTimers()
-    }
+    fireBackendReady('inc-2')
+    expect(opened).toHaveLength(2)
+    expect(opened[0]!.unsubscribed).toBe(true)
+    expect(opened[1]!.args).toMatchObject({ subscriptionId: 'sub-1:r1', wakeWslDistro: false })
+
+    // A late frame from the retired stream must be dropped; only the fresh snapshot arrives.
+    opened[0]!.emit({ type: 'appended', messages: [makeMessage('stale')] })
+    opened[1]!.emit({ type: 'snapshot', messages: [makeMessage('fresh')], hasMore: false })
+    expect(frames).toEqual([{ type: 'snapshot', messages: [makeMessage('fresh')], hasMore: false }])
+
+    unsubscribe()
+    expect(opened[1]!.unsubscribed).toBe(true)
+    expect(stopReadyBridge).toHaveBeenCalledTimes(1)
+    expect(readyListener).toBeNull()
   })
 })

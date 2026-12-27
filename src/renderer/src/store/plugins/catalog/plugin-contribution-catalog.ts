@@ -1,11 +1,12 @@
 import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
+import { ensureRequiredPluginFailuresWatched } from '../updates/required-plugin-failures'
 import { ensurePluginAutoUpdatesWatched } from '../updates/plugin-auto-updates'
 import type {
   PluginHostListEntry,
   PluginHostPanel
 } from '../../../../../shared/plugins/plugin-list-entry'
-import { disambiguatedPluginNames } from '../../../components/plugins/presentation/plugin-name-disambiguation'
+import { disambiguatedPluginNames } from '@/lib/plugins/plugin-name-disambiguation'
 import type { Translate } from '../../../i18n/use-translate'
 
 /** A panel contribution from an enabled plugin, flattened for sidebar use. */
@@ -144,12 +145,39 @@ export function ensurePluginPanelsLoaded(): void {
     void fetchPlugins()
   }
   ensurePluginAutoUpdatesWatched()
+  ensureRequiredPluginFailuresWatched()
   if (!changeSubscriptionStarted && window.api?.plugins?.onChanged) {
     changeSubscriptionStarted = true
     window.api.plugins.onChanged(() => {
       void usePluginPanelsStore.getState().fetchPlugins()
     })
   }
+}
+
+/** The plugin list once its load settles; reads a failed one again, and rejects when that fails too. */
+export async function loadedPluginList(): Promise<readonly PluginHostListEntry[]> {
+  ensurePluginPanelsLoaded()
+  const { fetchStatus, fetchPlugins } = usePluginPanelsStore.getState()
+  if (fetchStatus === 'error') {
+    void fetchPlugins()
+  }
+  const settled = await new Promise<PluginPanelsState>((resolve) => {
+    const current = usePluginPanelsStore.getState()
+    if (current.fetchStatus !== 'loading') {
+      resolve(current)
+      return
+    }
+    const unsubscribe = usePluginPanelsStore.subscribe((state) => {
+      if (state.fetchStatus !== 'loading') {
+        unsubscribe()
+        resolve(state)
+      }
+    })
+  })
+  if (settled.fetchStatus !== 'ready') {
+    throw new Error('Orca could not read the installed plugins.')
+  }
+  return settled.plugins
 }
 
 /** Enabled and consented, whether or not a worker runs: its contributions are offered. */
@@ -167,18 +195,23 @@ export function installedPluginDisplayNames(
   plugins: readonly PluginHostListEntry[],
   t?: Translate
 ): ReadonlyMap<string, string> {
-  let names = displayNamesByList.get(plugins)
+  // Translated names follow the UI language, so only the untranslated map is cached.
+  let names = t ? undefined : displayNamesByList.get(plugins)
   if (!names) {
     names = disambiguatedPluginNames(
       plugins.map((plugin) => ({
         key: plugin.pluginKey,
-        name: plugin.name,
+        // Why the key first: a blank name clashes with every other blank name, and the publisher
+        // added to that clash ("(acme)") would not tell two plugins of one publisher apart.
+        name: plugin.name.trim() ? plugin.name : plugin.pluginKey,
         publisher: plugin.publisher || null,
         official: plugin.official
       })),
       t
     )
-    displayNamesByList.set(plugins, names)
+    if (!t) {
+      displayNamesByList.set(plugins, names)
+    }
   }
   return names
 }

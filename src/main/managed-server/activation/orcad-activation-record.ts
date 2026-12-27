@@ -1,5 +1,10 @@
 // Keep activation identity, rollback target and state snapshot outside version directories so GC cannot erase recovery metadata.
-import { remoteInstallDirName, ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
+import {
+  remoteInstallDirName,
+  remoteInstallVersionDirRegex,
+  ORCAD_INSTALL_MODEL
+} from '../install/remote-install-model'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export const ORCAD_ACTIVATION_FILENAME = 'orcad-active.json'
 export const ORCAD_ACTIVATION_SCHEMA_VERSION = 1
@@ -28,7 +33,11 @@ export type OrcadActivationRecord = {
   previousAppVersion?: string
   /** Explicit rollback suppresses reconnect auto-reactivation of this build. */
   rolledBackFrom?: string
+  /** The base tarball a first standalone cutover replaced; `previous` is null for it. */
+  previousBase?: OrcadBaseIdentity
 }
+
+export type OrcadBaseIdentity = { orcadVersion: string; buildHash: string }
 
 export function emptyOrcadActivationRecord(): OrcadActivationRecord {
   return {
@@ -56,7 +65,7 @@ export function parseOrcadActivationRecord(raw: string | null): OrcadActivationR
   } catch (error) {
     return {
       state: 'unreadable',
-      reason: `activation record is not JSON: ${error instanceof Error ? error.message : String(error)}`
+      reason: `activation record is not JSON: ${errorMessage(error)}`
     }
   }
   if (typeof parsed !== 'object' || parsed === null) {
@@ -87,9 +96,40 @@ export function parseOrcadActivationRecord(raw: string | null): OrcadActivationR
         : {}),
       ...(typeof record.rolledBackFrom === 'string'
         ? { rolledBackFrom: record.rolledBackFrom }
-        : {})
+        : {}),
+      ...parsePreviousBase(record.previousBase)
     }
   }
+}
+
+function parsePreviousBase(value: unknown): Pick<OrcadActivationRecord, 'previousBase'> {
+  if (typeof value !== 'object' || value === null) {
+    return {}
+  }
+  const { orcadVersion, buildHash }: Partial<Record<keyof OrcadBaseIdentity, unknown>> = value
+  return typeof orcadVersion === 'string' && typeof buildHash === 'string'
+    ? { previousBase: { orcadVersion, buildHash } }
+    : {}
+}
+
+/** Boot reads the record strictly: a blank file or an `active` that is neither a version nor null is damage, never "nothing active". */
+export function parseOrcadActivationRecordStrict(raw: string): OrcadActivationReadResult {
+  if (raw.trim() === '') {
+    return { state: 'unreadable', reason: 'activation record is empty' }
+  }
+  const parsed = parseOrcadActivationRecord(raw)
+  if (parsed.state !== 'ok') {
+    return parsed
+  }
+  const written: { active?: unknown } = JSON.parse(raw)
+  const { active } = written
+  return active === null ||
+    (typeof active === 'string' &&
+      remoteInstallVersionDirRegex(ORCAD_INSTALL_MODEL).test(
+        remoteInstallDirName(ORCAD_INSTALL_MODEL, active)
+      ))
+    ? parsed
+    : { state: 'unreadable', reason: 'activation record `active` is neither a version nor null' }
 }
 
 function parseSnapshot(value: unknown): OrcadStateSnapshot | null {
@@ -115,6 +155,7 @@ export function coreOrcadActivationRecord(record: OrcadActivationRecord): OrcadA
     activeAppVersion: _app,
     previousAppVersion: _prev,
     rolledBackFrom: _held,
+    previousBase: _base,
     ...core
   } = record
   return core
@@ -129,9 +170,12 @@ export function withActivatedVersion(
   version: string,
   snapshot: OrcadStateSnapshot | null,
   now: Date,
-  appVersion?: string
+  appVersion?: string,
+  /** Standalone first cutover only: the base tarball this activation replaces. */
+  replacedBase?: OrcadBaseIdentity
 ): OrcadActivationRecord {
   const same = record.active === version
+  const previousBase = same ? record.previousBase : replacedBase
   // A decommissioned record can retain app provenance without naming an active predecessor.
   const previousAppVersion = same
     ? record.previousAppVersion
@@ -146,7 +190,8 @@ export function withActivatedVersion(
     activatedAt: now.toISOString(),
     snapshot: same ? record.snapshot : snapshot,
     ...(appVersion ? { activeAppVersion: appVersion } : {}),
-    ...(previousAppVersion ? { previousAppVersion } : {})
+    ...(previousAppVersion ? { previousAppVersion } : {}),
+    ...(previousBase ? { previousBase } : {})
   }
 }
 
@@ -163,6 +208,20 @@ export function withRolledBackVersion(
     // Restoring consumes the snapshot taken before the outgoing build ran.
     snapshot: null,
     ...(record.previousAppVersion ? { activeAppVersion: record.previousAppVersion } : {}),
+    ...(record.active ? { rolledBackFrom: record.active } : {})
+  }
+}
+
+/** Same Orca version and profile format, so the older rollback target and its snapshot stay valid. */
+export function withNodeFallbackVersion(
+  record: OrcadActivationRecord,
+  node: string,
+  now: Date
+): OrcadActivationRecord {
+  return {
+    ...record,
+    active: node,
+    activatedAt: now.toISOString(),
     ...(record.active ? { rolledBackFrom: record.active } : {})
   }
 }

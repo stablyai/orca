@@ -1,16 +1,14 @@
 import { findWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
-import {
-  isPathInsideWorktree,
-  toWorktreeRelativePath
-} from '../../../../../shared/terminal/links/terminal-links'
+import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/terminal-links'
 import { useAppStore } from '@/store/index'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getConnectionExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host'
-import { isFloatingWorkspaceId } from '../../../../../shared/floating-workspace-worktree'
+} from '../../../../../shared/execution-host/execution-host'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { TerminalFileContext } from './terminal-file-path-mapping'
 
@@ -38,13 +36,15 @@ export function resolveLinkedFileEditorTarget(args: {
     (runtimeOwnerId
       ? toRuntimeExecutionHostId(runtimeOwnerId)
       : getConnectionExecutionHostId(fileContext.connectionId))
-  if (worktreePath && isPathInsideWorktree(filePath, worktreePath)) {
-    const maybeRelative = toWorktreeRelativePath(filePath, worktreePath)
+  const maybeRelative = worktreePath
+    ? toWorktreeRelativePath(filePath, worktreePath, {
+        foldUnicode: worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath)
+      })
+    : null
+  if (maybeRelative !== null) {
     // Keep out-of-project absolute paths so restored tabs still name the user’s external file instead of refusing it as a project file.
     const relativePath =
-      maybeRelative !== null && maybeRelative.length > 0 && !args.escapesWorktree
-        ? maybeRelative
-        : filePath
+      maybeRelative.length > 0 && !args.escapesWorktree ? maybeRelative : filePath
     return { worktreeId, executionHostId, relativePath }
   }
   const store = useAppStore.getState()

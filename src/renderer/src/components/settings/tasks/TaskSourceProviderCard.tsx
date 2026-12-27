@@ -1,7 +1,8 @@
 import { useId, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
-import { IntegrationStatusPill } from '@/components/integration-status-pill'
+import { ChevronRight } from 'lucide-react'
+import { IntegrationStatusPill } from '@/components/integrations/presentation/integration-status-pill'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import { getShowInTasksActionLabel, getShowInTasksLabel } from './TaskSourceShowInTasksStep'
 import {
@@ -97,7 +98,7 @@ export function TaskSourceProviderCard({
           {icon}
         </span>
 
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 grow basis-40 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold text-foreground">{name}</p>
             <IntegrationStatusPill tone={TASK_PROVIDER_SETUP_STATUS_TONE[status]}>
@@ -115,7 +116,7 @@ export function TaskSourceProviderCard({
           <p className="text-xs text-muted-foreground">{description}</p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           {!expanded ? (
             <Button
               type="button"
@@ -151,16 +152,19 @@ export function TaskSourceProviderCard({
             }
             onClick={() => setExpanded(!expanded)}
           >
-            {expanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+            <ChevronRight
+              className={cn(
+                'size-4 transition-transform motion-reduce:transition-none',
+                expanded && 'rotate-90'
+              )}
+            />
           </Button>
         </div>
       </div>
 
-      {expanded ? (
-        <div id={setupId} className="border-t border-border/50 py-1 pl-12">
-          {children}
-        </div>
-      ) : null}
+      <Collapse open={expanded} id={setupId}>
+        <div className="border-t border-border/50 py-1 pl-12">{children}</div>
+      </Collapse>
     </div>
   )
 }

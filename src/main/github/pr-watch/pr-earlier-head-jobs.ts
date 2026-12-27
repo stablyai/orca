@@ -1,12 +1,11 @@
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import type { GitHubPRRefreshCandidate } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { GitHubPRRefreshCandidate } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { PRWatchStorage } from './pr-watch-storage'
 import { schedulePRWatchRead } from '../pull-requests/refresh/pr-refresh-coordinator'
 import { prWatchQueueKey, type PRWatchJob } from '../pull-requests/refresh/pr-refresh-watch-jobs'
 import { readPRHeadCheckRollup } from './pr-head-check-read'
 import { parsePRKey } from './pr-watch-types'
 
-const HEAD_CHECKS_INTERVAL_MS = 120_000
 const SPACING_MS = 10_000
 
 /** Heads a PR moved off before their checks were final, each read by SHA until it is or expires. */
@@ -86,6 +85,6 @@ export class PREarlierHeadJobs {
         error
       })
     }
-    return this.stopped ? null : now() + HEAD_CHECKS_INTERVAL_MS
+    return this.stopped ? null : now()
   }
 }

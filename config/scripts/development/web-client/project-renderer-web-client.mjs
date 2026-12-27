@@ -10,8 +10,8 @@ import {
   writeFileSync
 } from 'node:fs'
 import { dirname, join, posix, resolve, sep } from 'node:path'
-import { transform } from 'esbuild'
 
+const manifestOnly = process.argv.includes('--manifest-only')
 const rendererOutput = resolve('out/renderer')
 const webOutput = resolve('out/web')
 const stagingOutput = resolve(dirname(webOutput), `.web-projection-${process.pid}`)
@@ -144,56 +144,49 @@ function includePdfjsViewerAssets() {
   }
 }
 
-async function minifyWebOutput() {
-  await Promise.all(
-    [...selectedFiles]
-      .filter((outputPath) => /\.(?:css|m?js)$/.test(outputPath))
-      .map(async (outputPath) => {
-        const targetPath = join(stagingOutput, outputPath)
-        const loader = outputPath.endsWith('.css') ? 'css' : 'js'
-        const result = await transform(readFileSync(targetPath, 'utf8'), {
-          legalComments: 'none',
-          loader,
-          // Vite asset scripts already have short names; keep them stable across asset hash changes.
-          minifyIdentifiers: !outputPath.startsWith('assets/'),
-          minifySyntax: true,
-          minifyWhitespace: true,
-          target: 'es2020'
-        })
-        writeFileSync(targetPath, result.code)
-      })
-  )
-}
-
 assertEntryIsolation()
 visitManifestEntry('web-index.html')
 includeReferencedOutputs()
 includePdfjsViewerAssets()
 
-rmSync(stagingOutput, { force: true, recursive: true })
-try {
-  for (const outputPath of selectedFiles) {
-    const targetPath = join(stagingOutput, outputPath)
-    mkdirSync(dirname(targetPath), { recursive: true })
-    cpSync(join(rendererOutput, outputPath), targetPath)
-  }
-  await minifyWebOutput()
-
-  rmSync(webOutput, { force: true, recursive: true })
-  renameSync(stagingOutput, webOutput)
-  // The installed browser client shares renderer bytes; only its selected files may be served.
+if (manifestOnly) {
+  // Packaged builds exclude out/web and serve allowlisted files directly from out/renderer.
   writeFileSync(
     join(rendererOutput, '.orca-web-client-files.json'),
     JSON.stringify([...selectedFiles].sort())
   )
-} finally {
+  const outputBytes = [...selectedFiles].reduce(
+    (total, outputPath) => total + statSync(join(rendererOutput, outputPath)).size,
+    0
+  )
+  console.log(
+    `Projected web client manifest: ${selectedFiles.size} files, ${(outputBytes / 1024 / 1024).toFixed(1)} MiB`
+  )
+} else {
   rmSync(stagingOutput, { force: true, recursive: true })
-}
+  try {
+    for (const outputPath of selectedFiles) {
+      const targetPath = join(stagingOutput, outputPath)
+      mkdirSync(dirname(targetPath), { recursive: true })
+      cpSync(join(rendererOutput, outputPath), targetPath)
+    }
 
-const outputBytes = [...selectedFiles].reduce(
-  (total, outputPath) => total + statSync(join(webOutput, outputPath)).size,
-  0
-)
-console.log(
-  `Projected web client: ${selectedFiles.size} files, ${(outputBytes / 1024 / 1024).toFixed(1)} MiB`
-)
+    rmSync(webOutput, { force: true, recursive: true })
+    renameSync(stagingOutput, webOutput)
+    // The installed browser client shares renderer bytes; only its selected files may be served.
+    writeFileSync(
+      join(rendererOutput, '.orca-web-client-files.json'),
+      JSON.stringify([...selectedFiles].sort())
+    )
+  } finally {
+    rmSync(stagingOutput, { force: true, recursive: true })
+  }
+
+  const outputBytes = [...selectedFiles].reduce(
+    (total, outputPath) => total + statSync(join(webOutput, outputPath)).size,
+    0
+  )
+  console.log(
+    `Projected web client: ${selectedFiles.size} files, ${(outputBytes / 1024 / 1024).toFixed(1)} MiB`
+  )
+}

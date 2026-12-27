@@ -1,5 +1,6 @@
 /** Match OpenSSH10.2p1's measured trust behavior, especially ordered lookup passes and global revocation precedence. */
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { sshHostGlobRegExp } from '../config/ssh-host-glob'
 
 /** Ordered by severity: the first one that applies decides. */
 export type KnownHostsOutcome =
@@ -159,14 +160,9 @@ export function parseKnownHosts(contents: string): KnownHostsEntry[] {
   return entries
 }
 
-function globToRegExp(pattern: string): RegExp {
-  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`^${escaped.replace(/\*/g, '.*').replace(/\?/g, '.')}$`)
-}
-
 function patternMatches(pattern: string, candidate: string): boolean {
   return pattern.includes('*') || pattern.includes('?')
-    ? globToRegExp(pattern).test(candidate)
+    ? sshHostGlobRegExp(pattern).test(candidate)
     : pattern === candidate
 }
 

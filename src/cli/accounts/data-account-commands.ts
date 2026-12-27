@@ -5,12 +5,12 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { DATA_ACCOUNT_RUNTIME_CAPABILITY } from '../../shared/account-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/runtime-session-contracts'
+import { DATA_ACCOUNT_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   ManagedDataAccountProvider,
   ManagedDataAccountsState
-} from '../../shared/managed-account-types'
+} from '../../shared/agent-accounts/managed-account-types'
 import {
   withInteractiveLoginCleanup,
   type InteractiveLoginSession
@@ -44,6 +44,10 @@ export async function addDataAccount(
       'invalid_argument',
       'Run this command inside the WSL host runtime; Windows-hosted WSL account import is not supported.'
     )
+  }
+  if (provider === 'devin' && process.platform === 'win32') {
+    // Windows Devin ignores XDG/APPDATA overrides, so a staged login would replace the System sign-in and capture nothing.
+    throw new RuntimeClientError('unsupported', 'Managed accounts are unavailable on this host.')
   }
   const label = ctx.flags.get('label') ?? provider
   if (typeof label !== 'string' || !label.trim() || label.trim().length > 120) {

@@ -1,12 +1,16 @@
-import '../../../../shared/keybindings'
 import { keybindingRunsInTextField } from '../../../../shared/keybindings/matching'
 import type { KeybindingActionId } from '../../../../shared/keybindings/types'
-import { isEditableTarget, isNativeChatPromptTarget } from '../text-input/focus/editable-target'
+import {
+  isEditableTarget,
+  isFileSearchInputTarget,
+  isNativeChatPaneTarget,
+  isNativeChatPromptTarget
+} from '../text-input/focus/editable-target'
 import { getShortcutPlatform } from './shortcut-platform'
 import {
   nativeChatPromptClaimsShortcut,
   textInputOwnsComposition
-} from '../../../../shared/text-input-shortcut-policy'
+} from '../../../../shared/keybindings/text-input-shortcut-policy'
 
 type TextKeyEvent = {
   target: EventTarget | null
@@ -25,10 +29,7 @@ export function fileSearchClaimsTextKey(event: TextKeyEvent): boolean {
   if (!isEditableTarget(event.target)) {
     return false
   }
-  if (
-    !(event.target instanceof HTMLInputElement) ||
-    !event.target.hasAttribute('data-file-search-input')
-  ) {
+  if (!isFileSearchInputTarget(event.target)) {
     return true
   }
   if (textInputOwnsComposition(event)) {
@@ -47,9 +48,12 @@ export function fileSearchClaimsTextKey(event: TextKeyEvent): boolean {
   if (!isMac && event.altKey && key?.length === 1 && physicalLetter && key !== physicalLetter) {
     return true
   }
+  // Only unshifted Ctrl+Y off macOS is redo; Cmd+Y and Ctrl+Shift+Y stay app shortcuts.
+  const editingLetters =
+    !isMac && !event.shiftKey ? ['a', 'c', 'v', 'x', 'z', 'y'] : ['a', 'c', 'v', 'x', 'z']
   if (
     (!isMac && key === 'insert') ||
-    (!event.altKey && physicalLetter && ['a', 'c', 'v', 'x', 'z', 'y'].includes(physicalLetter))
+    (!event.altKey && physicalLetter && editingLetters.includes(physicalLetter))
   ) {
     return true
   }
@@ -57,7 +61,7 @@ export function fileSearchClaimsTextKey(event: TextKeyEvent): boolean {
   if (key && ['arrowleft', 'arrowright', 'home', 'end', 'backspace', 'delete'].includes(key)) {
     return true
   }
-  if (!event.altKey && key && ['a', 'c', 'v', 'x', 'z', 'y'].includes(key)) {
+  if (!event.altKey && key && editingLetters.includes(key)) {
     return true
   }
   if ((key === 'arrowup' || key === 'arrowdown') && !event.shiftKey) {
@@ -71,7 +75,12 @@ export function textFieldClaimsActionKey(
   actionId?: KeybindingActionId
 ): boolean {
   if (isNativeChatPromptTarget(event.target)) {
-    return nativeChatPromptClaimsShortcut(event, getShortcutPlatform(), actionId)
+    return nativeChatPromptClaimsShortcut(
+      event,
+      getShortcutPlatform(),
+      actionId,
+      isNativeChatPaneTarget(event.target)
+    )
   }
   if (!fileSearchClaimsTextKey(event)) {
     return false

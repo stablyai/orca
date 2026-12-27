@@ -1,8 +1,9 @@
 import { DndContext, DragOverlay } from '@dnd-kit/core'
-import TabDragPreview from '../tab-bar/TabDragPreview'
-import { TabDragProvider } from './tab-drag-context'
-import TabPaneColumnSplitDragOverlay from './TabPaneColumnSplitDragOverlay'
-import { useTabDragSplit, type HoveredTabInsertion } from './useTabDragSplit'
+import TabDragPreview from './drag/TabDragPreview'
+import { TabDragProvider } from './drag/tab-drag-context'
+import TabPaneColumnSplitDragOverlay from './drag/TabPaneColumnSplitDragOverlay'
+import { useTabDragSplit } from './drag/useTabDragSplit'
+import type { HoveredTabInsertion } from './drag/tab-insertion'
 
 export type WorkspaceTabDragState = {
   isTabDragActive: boolean
@@ -27,6 +28,7 @@ export function WorkspaceTabDragLayer({
     <TabDragProvider
       isTabDragActive={dragSplit.activeDrag !== null}
       isTabDragActiveRef={dragSplit.isTabDragActiveRef}
+      activeDragVisibleTabId={dragSplit.activeDrag?.visibleTabId ?? null}
     >
       <DndContext
         sensors={dragSplit.sensors}
@@ -44,10 +46,15 @@ export function WorkspaceTabDragLayer({
           hoveredTabInsertion: dragSplit.hoveredTabInsertion,
           setDragRootNode: dragSplit.setDragRootNode
         })}
-        {/* Keep the source tab anchored while a portal ghost follows the cursor beyond the clipped strip. */}
-        <DragOverlay dropAnimation={null}>
-          {dragSplit.activeDrag ? <TabDragPreview drag={dragSplit.activeDrag} /> : null}
-        </DragOverlay>
+        {/* A stable sibling keeps Chromium from restyling every pane on drag after MathML loads. */}
+        <div className="contents">
+          {/* Unmount DragOverlay on drop to skip dnd-kit's extra animation commits. */}
+          {dragSplit.activeDrag ? (
+            <DragOverlay dropAnimation={null}>
+              <TabDragPreview nodeRef={dragSplit.setTabPreviewNode} drag={dragSplit.activeDrag} />
+            </DragOverlay>
+          ) : null}
+        </div>
         {dragSplit.hoveredDropTarget &&
         dragSplit.hoveredDropTarget.zone !== 'center' &&
         dragSplit.hoveredDropTarget.panelRect ? (

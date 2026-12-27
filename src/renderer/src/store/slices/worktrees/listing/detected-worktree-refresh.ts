@@ -8,13 +8,14 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
+import { isWorktreeCatalogVersion } from '../../../../../../shared/worktree/catalog/catalog-version'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import type {
   HostQualifiedDetectedWorktreeResult,
   ProviderRequestId,
   SshExecutionHostId
-} from '../../../../../../shared/detected-worktree-provider-contract'
+} from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type {
   DetectedWorktreeRefreshOptions,
   DetectedWorktreeRefreshOutcome
@@ -181,6 +182,7 @@ async function listDetectedWorktreesForRuntimeRepoOnce(
     return {
       status: 'admitted',
       result,
+      repoKind: result.repoKind ?? options.repoKind,
       executionHostId: options.executionHostId,
       runtimeAuthority: {
         environmentId,
@@ -243,6 +245,13 @@ export async function listDetectedWorktreesForRepoCoalesced(
       directSshAuthority: options.directSshAuthority
     }
   }
+  if (
+    options.waitForStartupBatch &&
+    options.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+    isWorktreeCatalogVersion(providerResult.result.catalogVersion)
+  ) {
+    await options.waitForStartupBatch()
+  }
   if (!options.isStaleCatalogPublication?.(providerResult.result)) {
     await teardownMissingWorktreeTerminalsBestEffort(
       target,
@@ -255,6 +264,7 @@ export async function listDetectedWorktreesForRepoCoalesced(
   return {
     status: 'admitted',
     result: providerResult.result,
+    repoKind: providerResult.result.repoKind ?? options.repoKind,
     providerResult,
     executionHostId: options.executionHostId,
     directSshAuthority: options.directSshAuthority

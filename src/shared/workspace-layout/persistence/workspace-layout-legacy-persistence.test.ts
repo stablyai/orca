@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 import { updateLegacyPersistence } from './workspace-layout-legacy-persistence'
 import { loadWorkspaceLayout } from './workspace-layout-load'
 import type { WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'

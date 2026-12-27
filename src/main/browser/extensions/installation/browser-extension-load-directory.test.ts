@@ -26,60 +26,23 @@ vi.mock('../api-runtime/browser-extension-worker-shim-source', () => ({
 
 mocks.userData = mkdtempSync(join(tmpdir(), 'orca-extension-load-'))
 
-const {
-  browserExtensionIdForUnpackedFolder,
-  chromeExtensionIdFromKey,
-  prepareBrowserExtensionDirectory
-} = await import('./browser-extension-load-directory')
-const { getBrowserExtensionWorkerToken } =
-  await import('../api-runtime/browser-extension-worker-api-host')
+const { browserExtensionIdForUnpackedFolder, prepareBrowserExtensionDirectory } =
+  await import('./browser-extension-load-directory')
+const { getBrowserExtensionInstallStore } = await import('./browser-extension-install-store')
 
 const STORE_KEY = Buffer.from('store public key').toString('base64')
+
+const WORKER = 'self.started = true'
 
 function writeExtension(directory: string, manifest: Record<string, unknown>): void {
   mkdirSync(directory, { recursive: true })
   writeFileSync(join(directory, 'manifest.json'), JSON.stringify(manifest))
-  writeFileSync(join(directory, 'bg.js'), 'self.started = true')
+  writeFileSync(join(directory, 'bg.js'), WORKER)
 }
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'))
 
 describe('extension load directories', () => {
-  it('wraps a store install in place and rewrites it when the shim changes', async () => {
-    const directory = join(mocks.userData, 'browser-extensions', 'store-ext', '1.0')
-    writeExtension(directory, {
-      manifest_version: 3,
-      name: 'Vault',
-      version: '1.0',
-      key: STORE_KEY,
-      background: { service_worker: 'bg.js' }
-    })
-    const first = await prepareBrowserExtensionDirectory({ source: 'webstore', path: directory })
-    expect(first.directory).toBe(directory)
-    expect(first.extensionId).toBe(chromeExtensionIdFromKey(STORE_KEY))
-    expect(readJson(join(directory, 'manifest.json'))).toMatchObject({
-      key: STORE_KEY,
-      background: { service_worker: 'orca-background.js' }
-    })
-    expect(readJson(join(directory, 'orca-original-manifest.json'))).toMatchObject({
-      background: { service_worker: 'bg.js' }
-    })
-    expect(readFileSync(join(directory, 'bg.js'), 'utf8')).toBe('self.started = true')
-    expect(readFileSync(join(directory, 'orca-extension-api.js'), 'utf8')).toBe('/* shim v1 */')
-    expect(readJson(join(directory, 'orca-extension-api-token.json'))).toEqual({
-      token: getBrowserExtensionWorkerToken(first.extensionId)
-    })
-
-    const again = await prepareBrowserExtensionDirectory({ source: 'webstore', path: directory })
-    expect(again.workerSignature).toBe(first.workerSignature)
-
-    mocks.shim = '/* shim v2 */'
-    const updated = await prepareBrowserExtensionDirectory({ source: 'webstore', path: directory })
-    mocks.shim = '/* shim v1 */'
-    expect(updated.workerSignature).not.toBe(first.workerSignature)
-    expect(readFileSync(join(directory, 'orca-extension-api.js'), 'utf8')).toBe('/* shim v2 */')
-  })
-
   it('loads an unpacked folder from a stable Orca copy and never touches the folder', async () => {
     const source = join(mocks.userData, 'dev', 'my-extension')
     writeExtension(source, {
@@ -91,6 +54,17 @@ describe('extension load directories', () => {
     const before = readdirSync(source).sort()
     const predicted = await browserExtensionIdForUnpackedFolder(source)
     expect(readdirSync(source).sort()).toEqual(before)
+    getBrowserExtensionInstallStore().save({
+      id: predicted,
+      name: 'Dev',
+      version: '0.1',
+      path: source,
+      source: 'unpacked',
+      iconPath: null,
+      permissions: [],
+      hostPermissions: [],
+      optionsPage: null
+    })
     const first = await prepareBrowserExtensionDirectory({ source: 'unpacked', path: source })
     expect(first.extensionId).toBe(predicted)
     expect(first.directory).not.toBe(source)
@@ -98,20 +72,43 @@ describe('extension load directories', () => {
     expect(readdirSync(source).sort()).toEqual(before)
     expect(readJson(join(source, 'manifest.json'))).not.toHaveProperty('key')
     expect(readJson(join(first.directory, 'manifest.json'))).toMatchObject({
-      background: { service_worker: 'orca-background.js', type: 'module' }
+      background: { service_worker: 'bg.js', type: 'module' }
     })
 
     // Copied once per run; Reload copies again. The id stays the same either way.
     writeFileSync(join(source, 'bg.js'), 'self.started = "edited"')
     const cached = await prepareBrowserExtensionDirectory({ source: 'unpacked', path: source })
-    expect(readFileSync(join(cached.directory, 'bg.js'), 'utf8')).toBe('self.started = true')
+    expect(readFileSync(join(cached.directory, 'bg.js'), 'utf8')).toBe(
+      `import "/orca-extension-api.js";${WORKER}`
+    )
     const refreshed = await prepareBrowserExtensionDirectory(
       { source: 'unpacked', path: source },
       { refresh: true }
     )
-    expect(readFileSync(join(refreshed.directory, 'bg.js'), 'utf8')).toBe('self.started = "edited"')
+    expect(readFileSync(join(refreshed.directory, 'bg.js'), 'utf8')).toBe(
+      'import "/orca-extension-api.js";self.started = "edited"'
+    )
     expect(refreshed.extensionId).toBe(first.extensionId)
     expect(refreshed.directory).toBe(first.directory)
+  })
+
+  // An older build (after a downgrade) would write its wrapper over this worker.
+  it('refuses a worker named like an older build’s wrapper', async () => {
+    const source = join(mocks.userData, 'dev', 'legacy-name')
+    mkdirSync(source, { recursive: true })
+    writeFileSync(
+      join(source, 'manifest.json'),
+      JSON.stringify({
+        manifest_version: 3,
+        name: 'Legacy',
+        version: '1',
+        background: { service_worker: 'orca-background.js' }
+      })
+    )
+    writeFileSync(join(source, 'orca-background.js'), WORKER)
+    await expect(
+      prepareBrowserExtensionDirectory({ source: 'unpacked', path: source })
+    ).rejects.toThrow('uses a name Orca reserves')
   })
 
   it('never lists the worker token as web-accessible, in any spelling', async () => {

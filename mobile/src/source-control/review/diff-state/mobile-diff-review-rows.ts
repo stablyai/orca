@@ -1,5 +1,6 @@
 import type { MobileDiffLine } from './mobile-diff-lines'
 import type { MobileDiffReviewThread } from '../diff-actions/mobile-diff-review-github'
+import { safeMobileLinePrefix } from '../../../files/session-documents/mobile-code-line-display'
 
 // Monaco's hideUnchangedRegions defaults, which desktop's diff uses: 3 lines of context each side, fold 3 or more.
 const CONTEXT_LINES = 3
@@ -17,6 +18,8 @@ export type MobileDiffReviewRow<Line extends MobileDiffLine = MobileDiffLine> =
       enclosingLine: string | null
     }
   | { kind: 'thread'; key: string; thread: MobileDiffReviewThread }
+
+type FoldRow = Extract<MobileDiffReviewRow, { kind: 'fold' }>
 
 /**
  * Unchanged runs fold into one row each. Lines the reader opened stay open even when a later
@@ -40,6 +43,7 @@ export function buildMobileDiffReviewRows<Line extends MobileDiffLine>(
     )
   }
   const rows: MobileDiffReviewRow<Line>[] = []
+  const foldRows: FoldRow[] = []
   const pushLine = (lineIndex: number) => {
     const line = lines[lineIndex]
     if (!line) {
@@ -51,7 +55,10 @@ export function buildMobileDiffReviewRows<Line extends MobileDiffLine>(
       line.kind !== 'delete' && line.newLineNumber !== undefined
         ? threadsByLine.get(line.newLineNumber)
         : undefined
-    for (const thread of threads ?? []) {
+    if (!threads) {
+      return
+    }
+    for (const thread of threads) {
       rows.push({ kind: 'thread', key: `thread:${thread.threadId}`, thread })
     }
   }
@@ -75,31 +82,39 @@ export function buildMobileDiffReviewRows<Line extends MobileDiffLine>(
     const folds = foldEnd - foldStart >= MINIMUM_FOLDED_LINES
     for (let lineIndex = runStart; lineIndex < runEnd; lineIndex += 1) {
       if (folds && lineIndex === foldStart) {
-        rows.push({
+        const fold: FoldRow = {
           kind: 'fold',
           key: `fold:${foldStart}`,
           hiddenCount: foldEnd - foldStart,
           startIndex: foldStart,
           endIndex: foldEnd,
-          enclosingLine: foldEnclosingLine(lines, foldEnd)
-        })
+          enclosingLine: null
+        }
+        rows.push(fold)
+        // A trailing fold has no following line to supply an enclosing scope.
+        if (foldEnd < lines.length) {
+          foldRows.push(fold)
+        }
         lineIndex = foldEnd - 1
         continue
       }
       pushLine(lineIndex)
     }
   }
+  populateFoldScopes(lines, foldRows)
   return rows
 }
 
 const TAB_COLUMNS = 4
+const MAX_FOLD_CONTEXT_CHARS = 240
 
 function indentColumns(text: string): number {
   let columns = 0
-  for (const char of text) {
-    if (char === ' ') {
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    if (code === 32) {
       columns += 1
-    } else if (char === '\t') {
+    } else if (code === 9) {
       columns += TAB_COLUMNS
     } else {
       break
@@ -108,30 +123,31 @@ function indentColumns(text: string): number {
   return columns
 }
 
-/**
- * The phone's diff has no `@@` headers, so the fold names its scope itself: the nearest new-file line at or
- * above the fold's end that is indented less than the first line shown after it. Blank lines don't count.
- */
-export function foldEnclosingLine(
-  lines: readonly MobileDiffLine[],
-  foldEnd: number
-): string | null {
-  const counts = (line: MobileDiffLine | undefined): line is MobileDiffLine =>
-    line !== undefined && line.kind !== 'delete' && line.text.trim() !== ''
-  let nextIndex = foldEnd
-  while (nextIndex < lines.length && !counts(lines[nextIndex])) {
-    nextIndex += 1
+// Track enclosing indentation once instead of scanning backward separately for every fold.
+function populateFoldScopes(lines: readonly MobileDiffLine[], folds: readonly FoldRow[]): void {
+  if (folds.length === 0) {
+    return
   }
-  const next = lines[nextIndex]
-  if (!counts(next)) {
-    return null
-  }
-  const nextIndent = indentColumns(next.text)
-  for (let index = foldEnd - 1; index >= 0; index -= 1) {
+  const scopes: { indent: number; text: string }[] = []
+  let foldIndex = 0
+  for (let index = 0; index < lines.length && foldIndex < folds.length; index += 1) {
     const line = lines[index]
-    if (counts(line) && indentColumns(line.text) < nextIndent) {
-      return line.text.trim()
+    if (line.kind === 'delete') {
+      continue
     }
+    const sample = safeMobileLinePrefix(line.text, MAX_FOLD_CONTEXT_CHARS)
+    const text = sample.trim()
+    if (text.length === 0) {
+      continue
+    }
+    const indent = indentColumns(sample)
+    while ((scopes.at(-1)?.indent ?? -1) >= indent) {
+      scopes.pop()
+    }
+    while (foldIndex < folds.length && folds[foldIndex].endIndex <= index) {
+      folds[foldIndex].enclosingLine = scopes.at(-1)?.text ?? null
+      foldIndex += 1
+    }
+    scopes.push({ indent, text })
   }
-  return null
 }

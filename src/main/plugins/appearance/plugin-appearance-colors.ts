@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { TERMINAL_COLOR_OVERRIDES_SETTING } from '../../../shared/terminal-themes/terminal-color-overrides'
 import { isQualifiedPluginKey } from '../../../shared/plugins/manifest/plugin-manifest'
 import {
   parsePluginAppThemeArtifact,
-  type PluginThemeRegistration
+  type PluginThemeRegistration,
+  type PluginAppThemeArtifact
 } from '../../../shared/plugins/artifacts/plugin-theme-artifact'
 import {
   parsePluginTerminalThemeArtifact,
@@ -32,7 +33,7 @@ export function preparePluginAppearanceColors(
   if (Buffer.byteLength(input.app) > 16 * 1024 || Buffer.byteLength(input.terminal) > 16 * 1024) {
     throw new PluginHostCallError('too_large', 'appearance artifact exceeds 16 KiB')
   }
-  let app
+  let app: PluginAppThemeArtifact
   let terminal
   try {
     app = parsePluginAppThemeArtifact(input.app, 'strict')

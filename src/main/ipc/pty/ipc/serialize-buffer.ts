@@ -1,22 +1,7 @@
-import { randomUUID } from 'node:crypto'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
-import { isMainWindowPtyIpcEvent } from './write-input'
-import type { PtyIpcSession, SerializeResult } from '../session'
-
-export function settleSerializeRequest(
-  session: PtyIpcSession,
-  requestId: string,
-  result: SerializeResult
-): void {
-  const pending = session.pendingSerializeRequests.get(requestId)
-  if (!pending) {
-    return
-  }
-  clearTimeout(pending.timeout)
-  session.pendingSerializeRequests.delete(requestId)
-  pending.resolve(result)
-}
+import { settleSerializeRequest } from '../delivery/serialize-requests'
+import type { PtyIpcSession } from '../session'
 
 export function installPtySerializeBufferIpc(session: PtyIpcSession): void {
   const ipcMain = getPtyIpc()
@@ -37,10 +22,15 @@ export function installPtySerializeBufferIpc(session: PtyIpcSession): void {
         } | null
       }
     ) => {
-      // Only the main window may provide state used to seed terminal restore.
+      // Only the holding window that received this serialize request may answer it.
+      if (typeof args?.requestId !== 'string') {
+        return
+      }
+      const pending = session.pendingSerializeRequests.get(args.requestId)
       if (
-        !isMainWindowPtyIpcEvent(event, session.mainWindow) ||
-        typeof args?.requestId !== 'string'
+        !pending ||
+        event.sender !== pending.expectedWebContents ||
+        (typeof event.sender.isDestroyed === 'function' && event.sender.isDestroyed())
       ) {
         return
       }
@@ -80,32 +70,4 @@ export function installPtySerializeBufferIpc(session: PtyIpcSession): void {
       }
     }
   )
-}
-
-export function requestSerializedBuffer(
-  session: PtyIpcSession,
-  ptyId: string,
-  opts?: { scrollbackRows?: number }
-): Promise<SerializeResult> {
-  const { mainWindow } = session
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    return Promise.resolve(null)
-  }
-
-  const requestId = randomUUID()
-  return new Promise<SerializeResult>((resolve) => {
-    const timeout = setTimeout(() => {
-      settleSerializeRequest(session, requestId, null)
-    }, 750)
-    session.pendingSerializeRequests.set(requestId, { resolve, timeout })
-    const payload: {
-      requestId: string
-      ptyId: string
-      opts?: { scrollbackRows?: number }
-    } = { requestId, ptyId }
-    if (opts) {
-      payload.opts = opts
-    }
-    mainWindow.webContents.send('pty:serializeBuffer:request', payload)
-  })
 }

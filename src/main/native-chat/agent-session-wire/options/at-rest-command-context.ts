@@ -1,7 +1,6 @@
 import type { StructuredAgentSessionAtRestCommands } from './structured-agent-session-at-rest-commands'
 
 const listeners = new Set<(workspaceId?: string) => void>()
-let revision = 0
 let readiness: Promise<void> | undefined
 const launchSettings = new Set([
   'claudeManagedAccounts',
@@ -10,6 +9,7 @@ const launchSettings = new Set([
   'codexManagedAccounts',
   'activeCodexManagedAccountId',
   'activeCodexManagedAccountIdsByRuntime',
+  'antigravityChatAuth',
   'floatingTerminalCwd',
   'agentCmdOverrides',
   'agentDefaultArgs',
@@ -17,9 +17,12 @@ const launchSettings = new Set([
   'agentPermissionDefault',
   'agentPermissionOverrides',
   'nativeChatInheritShellEnvironment',
+  'nativeChatInlineVisuals',
   'nativeChatShellEnvironmentVariables',
   'terminalWindowsShell',
-  'terminalWindowsPowerShellImplementation'
+  'terminalWindowsPowerShellImplementation',
+  'httpProxyUrl',
+  'httpProxyBypassRules'
 ])
 
 export function retireAtRestCommandSettings(keys: Iterable<string>): void {
@@ -29,7 +32,6 @@ export function retireAtRestCommandSettings(keys: Iterable<string>): void {
 }
 
 export function retireAtRestCommandContext(workspaceId?: string): void {
-  revision += 1
   listeners.forEach((listener) => listener(workspaceId))
 }
 
@@ -62,8 +64,6 @@ export async function refreshAtRestCommandContext<T>(operation: () => Promise<T>
     completion.resolve()
   }
 }
-
-export const atRestCommandContextRevision = (): number => revision
 
 export function onAtRestCommandContextRetired(
   listener: (workspaceId?: string) => void

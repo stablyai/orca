@@ -1,6 +1,5 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../../types'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import type { AppState, AppStoreSet } from '../../../types'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { lineageStoreKeyOfTarget, withStoreCrossStoreLineage } from './cross-store-lineage-state'
 import { listWorktreeLineageForRuntime } from './worktree-lineage-refresh'
 import type { BackgroundRuntimeRefreshOptions } from '../listing/worktree-slice-types'
@@ -9,7 +8,7 @@ import type { BackgroundRuntimeRefreshOptions } from '../listing/worktree-slice-
  * focused store's refresh still owns the same-store maps, which are keyed by bare id. */
 export async function refreshCrossStoreLineageForTarget(
   target: RuntimeClientTarget,
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   getState: () => Pick<AppState, 'crossStoreLineageByStoreKey'>,
   options: BackgroundRuntimeRefreshOptions = {}
 ): Promise<void> {

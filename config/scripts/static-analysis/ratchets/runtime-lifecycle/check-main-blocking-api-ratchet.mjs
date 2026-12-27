@@ -1,11 +1,13 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
 import { createGatedCallCollector } from '../../process-boundaries/gated-call-use-collector.mjs'
-import { countSqliteCalls } from '../../process-boundaries/sqlite-call-use-collector.mjs'
+import {
+  eventLoopSourceFacts,
+  eventLoopSourceText
+} from '../../process-boundaries/event-loop-source-facts.mjs'
 import { isMainBlockingSource } from '../../process-boundaries/main-blocking-source-paths.mjs'
-import { propertyName } from '../../module-requests/static-module-specifiers.mjs'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { readEventLoopSources } from '../../process-boundaries/main-blocking-import-graph.mjs'
 
 export const OFF_MAIN_ADVICE =
   'Move CPU or SQL work to a worker, utility process or the backend; async is right only for real I/O waits. Use asynchronous requests and replies for IPC.'
@@ -61,51 +63,37 @@ export function countBlockingApis(sources) {
     if (!isMainBlockingSource(file)) {
       continue
     }
+    const text = eventLoopSourceText(sources, file)
     for (const [category, collector] of collectors) {
-      const { count } = collector.collectUses(file, contents)
-      if (count) {
-        counts.get(category).set(file, count)
+      if (collector.couldMatch(file, contents, text)) {
+        const { count } = collector.countUses(file, eventLoopSourceFacts(sources, file).uses)
+        if (count) {
+          counts.get(category).set(file, count)
+        }
       }
     }
-    const sql = countSqliteCalls(file, contents)
-    if (sql) {
-      counts.get('sqlite').set(file, sql)
-    }
-    const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true)
-    let ipc = 0
-    function visit(node) {
-      if (
-        (file.startsWith('src/preload/') || file.startsWith('src/shared/')) &&
-        ts.isCallExpression(node) &&
-        (ts.isPropertyAccessExpression(node.expression) ||
-          ts.isElementAccessExpression(node.expression)) &&
-        propertyName(node.expression) === 'sendSync'
-      ) {
-        ipc++
+    if (text.mayCallSqlite) {
+      const sql = eventLoopSourceFacts(sources, file).sqliteCallSites.length
+      if (sql) {
+        counts.get('sqlite').set(file, sql)
       }
-      if (
-        (file.startsWith('src/main/') || file.startsWith('src/shared/')) &&
-        ts.isBinaryExpression(node) &&
-        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-        (ts.isPropertyAccessExpression(node.left) || ts.isElementAccessExpression(node.left)) &&
-        propertyName(node.left) === 'returnValue'
-      ) {
-        ipc++
-      }
-      ts.forEachChild(node, visit)
     }
-    visit(source)
-    if (ipc) {
-      counts.get('ipc').set(file, ipc)
+    if (/sendSync|returnValue/.test(text.text)) {
+      const { sendSyncCalls, returnValueWrites } = eventLoopSourceFacts(sources, file).ipc
+      const inScope = (...roots) => roots.some((root) => file.startsWith(`src/${root}/`))
+      const ipc =
+        (inScope('preload', 'shared') ? sendSyncCalls : 0) +
+        (inScope('main', 'shared') ? returnValueWrites : 0)
+      if (ipc) {
+        counts.get('ipc').set(file, ipc)
+      }
     }
   }
   return counts
 }
 
-export function main(root = process.cwd(), arg = undefined) {
-  const counts = countBlockingApis(
-    readTrackedSources(root, ['src/main', 'src/shared', 'src/preload'], isMainBlockingSource)
-  )
+export async function main(root = process.cwd(), arg = undefined, sources = undefined) {
+  const counts = countBlockingApis(sources ?? (await readEventLoopSources(root)))
   let status = 0
   for (const [category, current] of counts) {
     const result = runCountRatchet(
@@ -114,7 +102,7 @@ export function main(root = process.cwd(), arg = undefined) {
         baselinePath: `config/main-blocking-${category}-baseline.txt`,
         header: [
           `# Legacy synchronous ${category} uses per file; counts may only go DOWN.`,
-          '# Only explicit worker/utility entry files are exempt; their imports remain guarded.'
+          '# Worker/utility entries and modules only they import are exempt; anything event-loop code imports stays guarded.'
         ],
         collect: () => current,
         pruneCommand:
@@ -131,5 +119,5 @@ export function main(root = process.cwd(), arg = undefined) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  process.exitCode = main(process.cwd(), process.argv[2])
+  process.exitCode = await main(process.cwd(), process.argv[2])
 }

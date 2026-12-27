@@ -1,8 +1,8 @@
-// Compat glibc 2.17 slots build @parcel/watcher with static C++ runtime; upstream prebuilds need newer libstdc++ (design D6 rung B).
+// Compat glibc 2.17 slots build @parcel/watcher with static C++ runtime; upstream prebuilds need newer libstdc++.
 import { cpSync, mkdirSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { NODE_RUNTIME_PIN } from '../../../../src/shared/node-runtime-pin.ts'
+import { NODE_RUNTIME_PIN } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import { nodeGypRebuild, stageNodeAddonApi } from './orcad-prebuild-node-gyp.mjs'
 import { COMPAT_SLOT_ADDONS, SLOT_NAPI_VERSION } from './orcad-prebuild-slot-contents.mjs'
 

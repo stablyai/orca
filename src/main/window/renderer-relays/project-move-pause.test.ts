@@ -1,108 +1,272 @@
 import { EventEmitter } from 'node:events'
-import { ipcMain as ipc, type BrowserWindow } from 'electron'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ProjectMovePauseRequest } from '../../../shared/project-move-pause'
-import type { WorkspaceSleepOutcome, WorkspaceSleepTarget } from '../../../shared/workspace-sleep'
+import type { BrowserWindow } from 'electron'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import type { ProjectMovePauseRequest } from '../../../shared/project/move/project-move-pause'
+import type { WorkspaceSleepRequest } from '../../../shared/workspace/lifecycle/workspace-sleep'
 
-type PauseResponseFixture = { requestId?: string; protocol?: number } & (
-  | { phase: 'prepare'; targets: WorkspaceSleepTarget[] }
-  | { phase: 'persist' }
-  | { phase: 'error'; error: string }
-)
+const { ipcMain } = await vi.hoisted(async () => ({
+  ipcMain: new (await import('node:events')).EventEmitter()
+}))
+vi.mock('electron', () => ({ ipcMain }))
 
-vi.mock('electron', async () => {
-  const { EventEmitter } = await import('node:events')
-  return { ipcMain: new EventEmitter() }
-})
-import { pauseWorkspacesForProjectMove } from './project-move-pause'
+const { pauseWorkspacesForProjectMove } = await import('./project-move-pause')
 
-function fixture() {
-  const windowEvents = new EventEmitter()
+const IN_MAIN = 'repo::/work/app'
+const IN_SECOND = 'repo::/work/app-feature'
+
+function answeringWindow(answer: (request: ProjectMovePauseRequest) => object | null) {
+  const requests: ProjectMovePauseRequest[] = []
   const webContents = Object.assign(new EventEmitter(), {
     isDestroyed: () => false,
-    send: vi.fn<(channel: string, request: ProjectMovePauseRequest) => void>()
+    send: (_channel: string, request: ProjectMovePauseRequest) => {
+      requests.push(request)
+      const response = answer(request)
+      if (response) {
+        const { requestId, protocol } = request
+        queueMicrotask(() =>
+          ipcMain.emit(
+            'ui:projectMovePauseResponse',
+            { sender: webContents },
+            { requestId, protocol, ...response }
+          )
+        )
+      }
+    }
   })
-  const window = Object.assign(windowEvents, { isDestroyed: () => false, webContents })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the broker uses only the lifecycle and webContents members supplied here.
-  const mainWindow = window as unknown as BrowserWindow
-  const outcomes: WorkspaceSleepOutcome[] = [
-    {
-      worktreeId: 'wt',
-      chatFailed: false,
-      receipts: [{ executionHostId: 'local', stoppedSessionIds: ['chat'] }]
-    }
-  ]
-  const sleepWorkspaces = vi.fn(async () => outcomes)
-  const request = (): ProjectMovePauseRequest => {
-    const value = webContents.send.mock.calls.at(-1)?.[1]
-    if (!value) {
-      throw new Error('no request')
-    }
-    return value
-  }
-  const respond = (value: PauseResponseFixture, sender: unknown = webContents): void => {
-    ipc.emit(
-      'ui:projectMovePauseResponse',
-      { sender },
-      { requestId: request().requestId, protocol: 1, ...value }
-    )
-  }
-  const prepare = (): void =>
-    respond({
-      phase: 'prepare',
-      targets: [{ worktreeId: 'wt', terminalHost: { kind: 'self' }, chatHosts: [{ kind: 'self' }] }]
-    })
-  return { window, mainWindow, webContents, sleepWorkspaces, outcomes, request, respond, prepare }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a pause uses only these window members.
+  const window = Object.assign(new EventEmitter(), {
+    webContents,
+    isDestroyed: () => false
+  }) as unknown as BrowserWindow
+  return { window, requests }
 }
 
-describe('main-owned project move pause', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-    ipc.removeAllListeners()
-  })
-  afterEach(() => {
-    vi.useRealTimers()
+const target = (worktreeId: string) => ({
+  worktreeId,
+  terminalHost: { kind: 'self' as const },
+  chatHosts: []
+})
+
+const pausing = (worktreeId: string) =>
+  answeringWindow((request) => {
+    switch (request.phase) {
+      case 'prepare':
+        return { phase: 'prepare', targets: [target(worktreeId)] }
+      case 'persist':
+        return { phase: 'persist' }
+      case 'release':
+        return null
+    }
   })
 
-  it('shares one lifecycle listener across overlapping pauses and releases it after', async () => {
-    const f = fixture()
-    const paused = Array.from({ length: 12 }, () =>
-      pauseWorkspacesForProjectMove(f.mainWindow, f, ['wt'])
+const sleepRuntime = () => ({
+  sleepWorkspaces: vi.fn(async ({ targets }: WorkspaceSleepRequest) =>
+    targets.map(({ worktreeId }) => ({ worktreeId, chatFailed: false, receipts: [] }))
+  )
+})
+
+it('has each window pause and save the workspaces it owns, in one sleep', async () => {
+  const main = pausing(IN_MAIN)
+  const second = pausing(IN_SECOND)
+  const runtime = sleepRuntime()
+
+  await pauseWorkspacesForProjectMove(
+    (id) =>
+      id === IN_SECOND ? [{ window: second.window, title: 'feature' }] : [{ window: main.window }],
+    runtime,
+    [IN_MAIN, IN_SECOND]
+  )
+
+  expect(main.requests).toMatchObject([
+    { phase: 'prepare', worktreeIds: [IN_MAIN] },
+    { phase: 'persist', successfulWorktreeIds: [IN_MAIN] },
+    { phase: 'release' }
+  ])
+  expect(second.requests).toMatchObject([
+    { phase: 'prepare', worktreeIds: [IN_SECOND] },
+    { phase: 'persist', successfulWorktreeIds: [IN_SECOND] },
+    { phase: 'release' }
+  ])
+  expect(runtime.sleepWorkspaces.mock.calls).toMatchObject([
+    [{ targets: [{ worktreeId: IN_MAIN }, { worktreeId: IN_SECOND }] }]
+  ])
+})
+
+it('names the window that could not prepare, and stops no terminal', async () => {
+  const main = pausing(IN_MAIN)
+  const second = answeringWindow((request) =>
+    request.phase === 'prepare' ? { phase: 'error', error: 'ambiguous_terminal_owner' } : null
+  )
+  const runtime = sleepRuntime()
+
+  await expect(
+    pauseWorkspacesForProjectMove(
+      (id) =>
+        id === IN_SECOND
+          ? [{ window: second.window, title: 'feature' }]
+          : [{ window: main.window }],
+      runtime,
+      [IN_MAIN, IN_SECOND]
+    )
+  ).rejects.toMatchObject({ message: 'ambiguous_terminal_owner', windowTitle: 'feature' })
+  expect(runtime.sleepWorkspaces).not.toHaveBeenCalled()
+  expect(main.requests.at(-1)).toMatchObject({ phase: 'release' })
+})
+
+it('has a tab window pause and save its workspace too, slept once where the owner says', async () => {
+  const main = pausing(IN_MAIN)
+  const tab = pausing(IN_MAIN)
+  const runtime = sleepRuntime()
+
+  await pauseWorkspacesForProjectMove(
+    () => [{ window: main.window }, { window: tab.window, title: 'notes.md' }],
+    runtime,
+    [IN_MAIN]
+  )
+
+  expect(tab.requests).toMatchObject([
+    { phase: 'prepare', worktreeIds: [IN_MAIN] },
+    { phase: 'persist', successfulWorktreeIds: [IN_MAIN] },
+    { phase: 'release' }
+  ])
+  expect(runtime.sleepWorkspaces.mock.calls[0][0].targets).toHaveLength(1)
+})
+
+it('refuses before any terminal stops when a workspace changed windows meanwhile', async () => {
+  const main = pausing(IN_MAIN)
+  const second = pausing(IN_MAIN)
+  const runtime = sleepRuntime()
+  let owner = main
+
+  const paused = pauseWorkspacesForProjectMove(() => [{ window: owner.window }], runtime, [IN_MAIN])
+  owner = second
+
+  await expect(paused).rejects.toThrow('project_move_pause_windows_changed')
+  expect(runtime.sleepWorkspaces).not.toHaveBeenCalled()
+  expect(main.requests.at(-1)).toMatchObject({ phase: 'release' })
+})
+
+it.each(['prepare', 'persist'] as const)(
+  'refuses when a tab was pulled out into a window that never paused, after the %s answers',
+  async (lastPhase) => {
+    const main = pausing(IN_MAIN)
+    const tab = pausing(IN_MAIN)
+    const { sleepWorkspaces } = sleepRuntime()
+    let pulledOut = false
+    const paused = pauseWorkspacesForProjectMove(
+      () => {
+        // Its last answer is in before the windows are read again.
+        const answered = main.requests.some(({ phase }) => phase === lastPhase)
+        return pulledOut && answered
+          ? [{ window: main.window }, { window: tab.window, title: 'notes.md' }]
+          : [{ window: main.window }]
+      },
+      {
+        sleepWorkspaces: (request) => {
+          pulledOut = true
+          return sleepWorkspaces(request)
+        }
+      },
+      [IN_MAIN]
     )
 
-    expect(ipc.listenerCount('ui:projectMovePauseResponse')).toBe(1)
-    expect(f.window.listenerCount('closed')).toBe(1)
-    for (const event of ['destroyed', 'render-process-gone', 'did-start-navigation']) {
-      expect(f.webContents.listenerCount(event)).toBe(1)
+    await expect(paused).rejects.toThrow('project_move_pause_windows_changed')
+    expect(main.requests.some(({ phase }) => phase === 'persist')).toBe(lastPhase === 'persist')
+  }
+)
+
+it('stops no terminal when the main window reloads while the second still prepares', async () => {
+  const main = pausing(IN_MAIN)
+  let answerSecond = (): void => {}
+  const second = answeringWindow(({ phase, requestId, protocol }) => {
+    if (phase === 'prepare') {
+      answerSecond = () =>
+        void ipcMain.emit(
+          'ui:projectMovePauseResponse',
+          { sender: second.window.webContents },
+          { requestId, protocol, phase, targets: [target(IN_SECOND)] }
+        )
     }
-    f.webContents.emit('render-process-gone')
-
-    await Promise.all(paused.map((pause) => expect(pause).rejects.toThrow('renderer_unavailable')))
-    expect(f.window.eventNames()).toEqual([])
-    expect(f.webContents.eventNames()).toEqual([])
-    expect(ipc.listenerCount('ui:projectMovePauseResponse')).toBe(0)
+    return null
   })
+  const runtime = sleepRuntime()
 
-  it('does not stop hosts when an old preload or follower never answers the handshake', async () => {
-    const f = fixture()
-    const paused = pauseWorkspacesForProjectMove(f.mainWindow, f, ['wt'])
-    const rejected = expect(paused).rejects.toThrow('renderer_timeout')
-    await vi.advanceTimersByTimeAsync(20_000)
-    await rejected
-    expect(f.sleepWorkspaces).not.toHaveBeenCalled()
-    expect(ipc.listenerCount('ui:projectMovePauseResponse')).toBe(0)
-  })
+  const paused = pauseWorkspacesForProjectMove(
+    (id) =>
+      id === IN_SECOND ? [{ window: second.window, title: 'feature' }] : [{ window: main.window }],
+    runtime,
+    [IN_MAIN, IN_SECOND]
+  )
+  await vi.waitFor(() => expect(main.requests).toHaveLength(1))
+  await Promise.resolve()
+  main.window.webContents.emit('did-start-navigation', {}, 'app://orca', false, true)
+  answerSecond()
 
-  it('rejects reload during the host stop instead of accepting a new renderer persistence reply', async () => {
-    const f = fixture()
-    const stop = Promise.withResolvers<WorkspaceSleepOutcome[]>()
-    f.sleepWorkspaces.mockReturnValue(stop.promise)
-    const paused = pauseWorkspacesForProjectMove(f.mainWindow, f, ['wt'])
-    f.prepare()
-    await vi.advanceTimersByTimeAsync(0)
-    f.webContents.emit('did-start-navigation', {}, 'about:blank', false, true)
-    stop.resolve(f.outcomes)
-    await expect(paused).rejects.toThrow('renderer_unavailable')
-    expect(f.webContents.send.mock.calls.map(([, value]) => value.phase)).toEqual(['prepare'])
+  await expect(paused).rejects.toMatchObject({
+    message: 'project_move_pause_renderer_unavailable',
+    windowTitle: undefined
   })
+  expect(runtime.sleepWorkspaces).not.toHaveBeenCalled()
 })
+
+it('refuses at once, naming no window to close, when the second window closes during the sleep', async () => {
+  const main = pausing(IN_MAIN)
+  const second = pausing(IN_SECOND)
+  const { sleepWorkspaces } = sleepRuntime()
+
+  const paused = pauseWorkspacesForProjectMove(
+    (id) =>
+      id === IN_SECOND ? [{ window: second.window, title: 'feature' }] : [{ window: main.window }],
+    {
+      sleepWorkspaces: (request) => {
+        second.window.emit('closed')
+        return sleepWorkspaces(request)
+      }
+    },
+    [IN_MAIN, IN_SECOND]
+  )
+
+  await expect(paused).rejects.toMatchObject({
+    message: 'project_move_pause_renderer_unavailable',
+    windowTitle: undefined
+  })
+  expect(main.requests.at(-1)).toMatchObject({ phase: 'release' })
+})
+
+it.each([
+  {
+    failure: 'never answers',
+    onPrepare: () => vi.advanceTimersByTimeAsync(20_000),
+    expected: { message: 'project_move_pause_renderer_timeout', windowTitle: 'feature' }
+  },
+  {
+    failure: 'reloads',
+    onPrepare: (window: BrowserWindow) =>
+      window.webContents.emit('did-start-navigation', {}, 'app://orca', false, true),
+    expected: { message: 'project_move_pause_renderer_unavailable', windowTitle: undefined }
+  }
+])(
+  'stops no terminal and releases the main window when the second window $failure',
+  async ({ onPrepare, expected }) => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const main = pausing(IN_MAIN)
+    const second = answeringWindow(() => null)
+    const runtime = sleepRuntime()
+
+    const paused = pauseWorkspacesForProjectMove(
+      (id) =>
+        id === IN_SECOND
+          ? [{ window: second.window, title: 'feature' }]
+          : [{ window: main.window }],
+      runtime,
+      [IN_MAIN, IN_SECOND]
+    )
+    const refused = expect(paused).rejects.toMatchObject(expected)
+    await onPrepare(second.window)
+    await refused
+
+    expect(runtime.sleepWorkspaces).not.toHaveBeenCalled()
+    expect(main.requests.at(-1)).toMatchObject({ phase: 'release' })
+  }
+)

@@ -3,7 +3,7 @@ import {
   afterPendingTab,
   isPendingTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import type { AppState } from '../../../types'
 import { editorContentIsReferenced } from './workspace-editor-files'
 
@@ -21,7 +21,7 @@ export function editorPlacementIntent(get: () => AppState, workspaceId: string) 
     register(id: string) {
       entityId = id
       if (!settle) {
-        settle = beginPendingTab(requestId, workspaceId, id, { kind: 'open' })
+        settle = beginPendingTab(requestId, workspaceId, id, { kind: 'open', wrapsTab: true })
         afterPendingTab(requestId, onSettled)
       }
     },

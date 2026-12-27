@@ -11,6 +11,7 @@ export type PtyIngressEmission = {
 
 export type PtyStartupIngressOptions = {
   intent?: PtyStartupIngressIntent
+  suppressColorQueryReplies?: boolean
   ownerBackend?: PtyOwnerBackend
   /** Host-wide viewer colours, read per query so a theme change reaches a long-lived pane.
    *  Defaults to this process's pushed colours. */
@@ -18,6 +19,8 @@ export type PtyStartupIngressOptions = {
   /** Lets the owner drop a colour reply once another group holds the terminal; ConPTY has none. */
   readForegroundGroup?: PtyForegroundGroupReader
   write: (data: string) => void
+  /** Atomic foreground-PGID-fenced write used for owner query replies when supported by the PTY host. */
+  fencedWrite?: (expectedFgPgid: number, data: string) => void
   onEmission: (emission: PtyIngressEmission) => void
 }
 

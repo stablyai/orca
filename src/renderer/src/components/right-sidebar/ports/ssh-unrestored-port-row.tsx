@@ -3,8 +3,9 @@ import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import type { UnrestoredPortForward } from '../../../../../shared/ssh-types'
+import type { UnrestoredPortForward } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 /** A saved forward that isn't open, e.g. its local port is taken; removable so it stops retrying. */
 export function SshUnrestoredPortRow({
@@ -32,7 +33,7 @@ export function SshUnrestoredPortRow({
           remotePort: forward.remotePort
         })
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : String(error))
+        toast.error(readIpcErrorDetail(error) ?? String(error))
       }
       if (mountedRef.current) {
         setRemoving(false)

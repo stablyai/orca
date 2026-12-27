@@ -17,9 +17,11 @@ export function useSourceControlHostedReviewEligibility({
   activeRepoPath,
   activeWorktreeId,
   branchName,
+  currentHeadOid,
   effectiveBaseRef,
   fallbackGitHubPRNumber,
   getHostedReviewCreationEligibility,
+  hasHostedReviewCreation,
   hasUncommittedEntries,
   isBranchVisible,
   isCreatePrIntentInFlight,
@@ -44,9 +46,11 @@ export function useSourceControlHostedReviewEligibility({
   activeRepoPath: SourceControlWorktreeContext['activeRepoPath']
   activeWorktreeId: string | null
   branchName: string
+  currentHeadOid: string | null
   effectiveBaseRef: string | null
   fallbackGitHubPRNumber: SourceControlLinkedReviews['fallbackGitHubPRNumber']
   getHostedReviewCreationEligibility: SourceControlStoreActions['getHostedReviewCreationEligibility']
+  hasHostedReviewCreation: boolean
   hasUncommittedEntries: boolean
   isBranchVisible: boolean
   isCreatePrIntentInFlight: boolean
@@ -74,8 +78,13 @@ export function useSourceControlHostedReviewEligibility({
     )
   // The provider can settle after the probe starts; a failure must read the latest one without restarting it.
   const resolveProviderRef = useRef(resolveProvider)
+  // Commits already rerun this probe through status/upstream changes; HEAD alone must not add lookups.
+  const currentHeadOidRef = useRef(currentHeadOid)
+  const hasHostedReviewCreationRef = useRef(hasHostedReviewCreation)
   useLayoutEffect(() => {
     resolveProviderRef.current = resolveProvider
+    currentHeadOidRef.current = currentHeadOid
+    hasHostedReviewCreationRef.current = hasHostedReviewCreation
   })
 
   useEffect(() => {
@@ -91,8 +100,12 @@ export function useSourceControlHostedReviewEligibility({
       setHostedReviewCreationRequestState(null)
       return
     }
-    // Mid-flight refetches can tear down the composer before the final refresh restores truth.
-    if (prGenerating || isCreatingPr || isCreatePrIntentInFlight) {
+    // Mid-flight refetches tear down the live composer; only refetch when generation lost eligibility (workspace switch).
+    if (
+      (prGenerating && hasHostedReviewCreationRef.current) ||
+      isCreatingPr ||
+      isCreatePrIntentInFlight
+    ) {
       setHostedReviewCreationRequestState(null)
       return
     }
@@ -120,7 +133,8 @@ export function useSourceControlHostedReviewEligibility({
       linkedGitLabMR,
       linkedBitbucketPR,
       linkedAzureDevOpsPR,
-      linkedGiteaPR
+      linkedGiteaPR,
+      currentHeadOid: currentHeadOidRef.current
     })
       .then((result) => {
         if (!stale) {

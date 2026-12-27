@@ -5,11 +5,12 @@ import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
+import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
 import {
   formatJiraEstimate,
   formatJiraStoryPoints,
   type JiraListColumnId
-} from '../../../jira-list-columns'
+} from './jira-list-columns'
 import { getJiraPriorityTone } from './task-page-jira-status-tone'
 
 const MUTED_CELL = 'block truncate text-[12px] text-muted-foreground'
@@ -71,7 +72,7 @@ function AssigneeCell({ issue }: { issue: JiraIssue }): React.JSX.Element {
         />
       ) : (
         <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border/50 bg-muted/40 text-[10px]">
-          {issue.assignee?.displayName?.slice(0, 1) ?? '-'}
+          {avatarInitialFor(issue.assignee?.displayName) ?? '-'}
         </span>
       )}
       <span className="truncate">{issue.assignee?.displayName ?? unassignedLabel(t)}</span>

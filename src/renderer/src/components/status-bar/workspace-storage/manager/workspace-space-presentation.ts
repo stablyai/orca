@@ -1,16 +1,21 @@
-import { compareDisplayName } from '@/lib/workspace/display/worktree-display-name-order'
+import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import { compareDisplayName } from '../../../../../../shared/worktree/display-name-order'
 import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
 import {
   isAgentStatusFresh,
   AGENT_STATUS_STALE_AFTER_MS
 } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
-import { tabHasLivePty } from '../../../../../../shared/tab-has-live-pty'
+import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { MigrationUnsupportedPtyEntry } from '../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
 import type {
   WorkspaceSpaceItem,
   WorkspaceSpaceWorktree
@@ -44,7 +49,7 @@ export type WorkspaceSpaceDeleteReadiness = {
 export type WorkspaceSpaceAgentActivityInputs = {
   worktreeId: string
   tabs: readonly Pick<TerminalTab, 'id' | 'title'>[]
-  agentStatusByPaneKey: Record<string, AgentStatusEntry>
+  agentStatusByPaneKey: AcceptedAgentStatuses
   migrationUnsupportedByPtyId: Record<string, MigrationUnsupportedPtyEntry>
   runtimePaneTitlesByTabId: Record<string, Record<number, string>>
   ptyIdsByTabId: Record<string, string[]>
@@ -107,7 +112,7 @@ export function countWorkspaceSpaceActiveAgents({
   const tabsWithActiveHook = new Set<string>()
   let count = 0
 
-  for (const [paneKey, entry] of Object.entries(agentStatusByPaneKey)) {
+  for (const [paneKey, entry] of Array.from(agentStatusByPaneKey.entries())) {
     if (!isActiveAgentState(entry)) {
       continue
     }
@@ -143,14 +148,11 @@ export function countWorkspaceSpaceActiveAgents({
   return count
 }
 
-export function getWorkspaceSpaceSearchText(worktree: WorkspaceSpaceWorktree): string {
-  return [
-    worktree.displayName,
-    worktree.repoDisplayName,
-    worktree.path,
-    worktree.branch,
-    worktree.status
-  ]
+export function getWorkspaceSpaceSearchText(
+  worktree: WorkspaceSpaceWorktree,
+  branch = worktree.branch
+): string {
+  return [worktree.displayName, worktree.repoDisplayName, worktree.path, branch, worktree.status]
     .join(' ')
     .toLowerCase()
 }
@@ -162,18 +164,6 @@ export function getLargestWorkspaceSpaceItemSize(
   for (const item of items) {
     if (item.sizeBytes > maxSize) {
       maxSize = item.sizeBytes
-    }
-  }
-  return maxSize
-}
-
-export function getLargestWorkspaceSpaceRowSize(
-  rows: readonly Pick<WorkspaceSpaceWorktree, 'sizeBytes'>[]
-): number {
-  let maxSize = 0
-  for (const row of rows) {
-    if (row.sizeBytes > maxSize) {
-      maxSize = row.sizeBytes
     }
   }
   return maxSize
@@ -218,21 +208,23 @@ export function sortWorkspaceSpaceRows(
 export function filterWorkspaceSpaceRows(
   rows: readonly WorkspaceSpaceWorktree[],
   query: string,
-  onlyDeletable: boolean
+  onlyDeletable: boolean,
+  inspectedBranch?: (row: WorkspaceSpaceWorktree) => string | undefined
 ): WorkspaceSpaceWorktree[] {
   if (isWorkspaceSpaceFilterQueryTooLarge(query)) {
     return []
   }
   const trimmedQuery = query.trim()
-  const normalizedQuery = trimmedQuery.toLowerCase()
+  const composedQuery = toComposedSearchQuery(trimmedQuery)
   return rows.filter((row) => {
     if (onlyDeletable && !row.canDelete) {
       return false
     }
-    if (!normalizedQuery) {
+    if (!composedQuery.lower) {
       return true
     }
-    return getWorkspaceSpaceSearchText(row).includes(normalizedQuery)
+    const branch = row.isMainWorktree ? inspectedBranch?.(row) : undefined
+    return includesComposedSearchText(getWorkspaceSpaceSearchText(row, branch), composedQuery)
   })
 }
 

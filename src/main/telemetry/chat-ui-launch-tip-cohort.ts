@@ -1,7 +1,7 @@
 import type { Store } from '../persistence/loading-store/store'
 import { resolveConsent } from './consent'
-import { getFeatureTipSeenId } from '../../shared/feature-tips'
-import type { ChatUiLaunchTipCohort } from '../../shared/telemetry-settings-types'
+import { getFeatureTipSeenId } from '../../shared/feature-education/feature-tips'
+import type { ChatUiLaunchTipCohort } from '../../shared/telemetry/telemetry-settings-types'
 
 export type { ChatUiLaunchTipCohort }
 
@@ -21,9 +21,11 @@ export function ensureChatUiLaunchTipCohort(store: Store): ChatUiLaunchTipCohort
     if (
       telemetry &&
       resolveConsent(settings).effective === 'pending_banner' &&
-      store.getChatUiLaunchTipVariant() !== 'none' &&
+      store.parts.preferences.getChatUiLaunchTipVariant() !== 'none' &&
       // Why: some profiles carry the generic id without having seen the tip; check the id that applies.
-      !store.getFeatureTipsSeenIds().includes(getFeatureTipSeenId('chat-ui-here', telemetry))
+      !store.parts.preferences
+        .getFeatureTipsSeenIds()
+        .includes(getFeatureTipSeenId('chat-ui-here', telemetry))
     ) {
       deferredForConsent = true
     }

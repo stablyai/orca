@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
 
-import type { ExecutionHostId } from '../../../../../src/shared/execution-host'
+import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { useReachableServerClients } from '../../../worktree/execution-hosts/use-reachable-server-clients'
 import { withServerHosts } from '../../../worktree/execution-hosts/server-workspaces'
 import { NewWorktreeModal } from './NewWorktreeModal'
 import type { NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
 
-type Props = Omit<NewWorktreeModalProps, 'serverClients' | 'hostLabelById'> & {
+type Props = Omit<NewWorktreeModalProps, 'serverClients' | 'hostLabelById' | 'hostCapabilities'> & {
   /** The desktop's capabilities, which say whether its servers are reachable through it. */
   hostCapabilities: readonly string[]
   /** The desktop's own host names; the sheet adds its servers' from the feed. */
@@ -32,6 +32,7 @@ export function NewWorktreeModalController({
       {...modalProps}
       visible={visible}
       client={client}
+      hostCapabilities={hostCapabilities}
       serverClients={serverClients}
       hostLabelById={serverLabelById}
     />

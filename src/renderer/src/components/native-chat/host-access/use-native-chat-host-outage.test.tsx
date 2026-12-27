@@ -1,127 +1,33 @@
 // @vitest-environment happy-dom
-
-import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAppStore } from '@/store'
-import { getDefaultSettings } from '../../../../../shared/constants'
-import type {
-  RuntimeEnvironmentStatus,
-  RuntimeHostStatusSnapshot
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeStatus } from '../../../../../shared/runtime-session-contracts'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import {
-  NATIVE_CHAT_HOST_RECONNECTING_GRACE_MS,
-  useNativeChatHostOutage
-} from './use-native-chat-host-outage'
-
-const initialState = useAppStore.getState()
-let sequence = 0
-
-function environment(id: string, name: string, source?: 'ephemeral-vm') {
-  return {
-    id,
-    name,
-    createdAt: 1,
-    updatedAt: 1,
-    lastUsedAt: null,
-    runtimeId: null,
-    ...(source ? { source } : {}),
-    endpoints: [{ id: 'ws', kind: 'websocket' as const, label: 'ws', endpoint: 'ws://host' }],
-    preferredEndpointId: 'ws'
-  }
-}
-
-const liveStatus: RuntimeStatus = {
-  runtimeId: 'runtime-1',
-  rendererGraphEpoch: 1,
-  graphStatus: 'ready',
-  authoritativeWindowId: 1,
-  desktopWindowStatus: 'available',
-  liveTabCount: 0,
-  liveLeafCount: 0
-}
-
-function entry(
-  environmentId: string,
-  fields: Pick<RuntimeHostStatusSnapshot, 'verification' | 'transport'> & { retired?: true },
-  status: RuntimeStatus | null = null
-): RuntimeEnvironmentStatus {
-  return {
-    snapshot: {
-      environmentId,
-      pairingRevision: 1,
-      sequence: ++sequence,
-      checkedAt: 1,
-      status,
-      ...fields
-    },
-    status,
-    checkedAt: 1
-  }
-}
-
-const connected = (id: string): RuntimeEnvironmentStatus =>
-  entry(id, { verification: 'verified', transport: 'ready' }, liveStatus)
-const transportDown = (id: string): RuntimeEnvironmentStatus =>
-  entry(id, { verification: 'unavailable', transport: 'disconnected' })
-
-function setHost(environmentId: string, status: RuntimeEnvironmentStatus | null): void {
-  act(() => {
-    const next = new Map(useAppStore.getState().runtimeStatusByEnvironmentId)
-    if (status) {
-      next.set(environmentId, status)
-    } else {
-      next.delete(environmentId)
-    }
-    useAppStore.setState({ runtimeStatusByEnvironmentId: next })
-  })
-}
-
-function advance(ms: number): void {
-  act(() => {
-    vi.advanceTimersByTime(ms)
-  })
-}
-
-const remote: RuntimeClientTarget = { kind: 'environment', environmentId: 'env-a' }
-
-beforeEach(() => {
-  vi.useFakeTimers()
-  useAppStore.setState({
-    runtimeEnvironments: [environment('env-a', 'Build box'), environment('env-b', 'Laptop')],
-    runtimeStatusByEnvironmentId: new Map([
-      ['env-a', connected('env-a')],
-      ['env-b', connected('env-b')]
-    ]),
-    settings: getDefaultSettings('/home/test')
-  })
-})
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { useNativeChatHostOutage } from './use-native-chat-host-outage'
 
 afterEach(() => {
-  cleanup()
   vi.useRealTimers()
-  useAppStore.setState({
-    runtimeEnvironments: initialState.runtimeEnvironments,
-    runtimeStatusByEnvironmentId: initialState.runtimeStatusByEnvironmentId,
-    settings: initialState.settings
-  })
+  setRelayedWslHosts([])
 })
 
-describe('useNativeChatHostOutage', () => {
-  it("starts the grace over when the chat's host changes", () => {
-    setHost('env-a', transportDown('env-a'))
-    setHost('env-b', transportDown('env-b'))
-    const { result, rerender } = renderHook(
-      ({ target }: { target: RuntimeClientTarget }) => useNativeChatHostOutage(target),
-      { initialProps: { target: remote } }
-    )
-    advance(NATIVE_CHAT_HOST_RECONNECTING_GRACE_MS)
-    expect(result.current?.hostLabel).toBe('Build box')
+it('says a removed relayed WSL host is offline, with no Reconnect, instead of reconnecting', () => {
+  vi.useFakeTimers()
+  const host: RelayedWslHostView = {
+    environmentId: 'relayed-wsl:win:wsl%3Aubuntu',
+    pairedEnvironmentId: 'win',
+    pairedName: 'Desk PC',
+    label: 'Ubuntu',
+    distro: 'Ubuntu',
+    relay: 'ready'
+  }
+  setRelayedWslHosts([host])
+  const { result } = renderHook(() =>
+    useNativeChatHostOutage({ kind: 'environment', environmentId: host.environmentId })
+  )
+  act(() => vi.advanceTimersByTime(10_000))
+  expect(result.current?.kind).toBe('reconnecting')
 
-    rerender({ target: { kind: 'environment', environmentId: 'env-b' } })
-    expect(result.current).toBeNull()
-    advance(NATIVE_CHAT_HOST_RECONNECTING_GRACE_MS)
-    expect(result.current?.hostLabel).toBe('Laptop')
-  })
+  act(() => setRelayedWslHosts([], ['win']))
+
+  expect(result.current).toMatchObject({ kind: 'offline', canReconnect: false })
 })

@@ -1,9 +1,9 @@
 import * as viewOptions from '../../../../src/shared/workspace-view/workspace-view-options'
 import type { WorkspaceViewChoice } from '../../../../src/shared/workspace-view/workspace-view-options'
-import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome-types'
+import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { phoneCardPropertyChoices } from './phone-card-property-choices'
-import type { HostScreenController } from '../use-host-screen-controller'
+import type { WorkspaceOptionsModel } from './workspace-options-model'
 
 function workspaceOptionChoices<Id extends string>(
   choices: readonly WorkspaceViewChoice<Id>[],
@@ -95,17 +95,16 @@ export const cardPropertyChoices = (t: Translate) =>
 
 // Infer project-group availability from folder rows: hosts list folder workspaces only under a group.
 export function cardDisplayChoices(
-  controller: HostScreenController,
+  model: WorkspaceOptionsModel,
   t: Translate
 ): WorkspaceViewChoice<WorktreeCardProperty>[] {
-  const hasProjectGroups = controller.state.worktrees.some(
-    (row) => row.workspaceKind === 'folder-workspace'
-  )
+  const hasProjectGroups = model.hasFolderWorkspaces
   return phoneCardPropertyChoices(
     workspaceOptionChoices(viewOptions.WORKSPACE_CARD_DISPLAY_CHOICES, {
       issue: t('hostScreen.workspaceOptionControls.githubIssues', 'GitHub issues'),
       'linear-issue': t('hostScreen.workspaceOptionControls.linearIssues', 'Linear issues'),
       'jira-issue': t('hostScreen.workspaceOptionControls.jiraIssues', 'Jira issues'),
+      pr: t('hostScreen.workspaceOptionControls.prMrLink', 'PR/MR link'),
       comment: t('hostScreen.workspaceOptionControls.notes', 'Notes'),
       automation: t('hostScreen.workspaceOptionControls.automation', 'Automation'),
       cli: 'Orca CLI',

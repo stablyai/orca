@@ -1,10 +1,9 @@
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-inputs-switch'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
 import { loadPinnedIds } from '../../storage/preferences'
 import { loadHosts, peekHosts } from '../../host-catalog/host-store'
-import { updateLastConnected } from '../../host-catalog/host-connection-history'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { HostScreenState } from '../use-host-screen-state'
@@ -32,6 +31,7 @@ export function useHostScreenIdentity(args: {
     setHostLabelById,
     setServedProjectSections,
     setDesktopRepos,
+    setHostProjectGroups,
     setHostHealthById,
     setHostName,
     setHostPlatform,
@@ -82,6 +82,7 @@ export function useHostScreenIdentity(args: {
     setHostLabelById(new Map())
     setServedProjectSections(null)
     setDesktopRepos([])
+    setHostProjectGroups([])
     setHostHealthById(new Map())
     setHostPlatform(null)
     setShowPinnedInGroups(false)
@@ -112,7 +113,6 @@ export function useHostScreenIdentity(args: {
       }
       setHostName(host.name)
       setHostStoredDescriptor(storedHostDescriptor(host))
-      void updateLastConnected(host.id)
     })
     return () => {
       stale = true

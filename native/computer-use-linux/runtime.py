@@ -63,6 +63,7 @@ TEXT_LIMIT = 500
 MAX_SCREENSHOT_PNG_BYTES = 900_000
 MAX_SCREENSHOT_EDGE = 1280
 MIN_SCREENSHOT_SCALE = 0.25
+JPEG_SCREENSHOT_QUALITY = 80
 SCREENSHOT_SCALE_STEP = 0.85
 BLOCKED_APP_FRAGMENTS = (
     "1password",
@@ -78,7 +79,8 @@ CLIPBOARD_PASTE_SETTLE_SECONDS = 0.15
 ATSPI_METHOD_TIMEOUT_MS = 800
 ATSPI_STARTUP_TIMEOUT_MS = 15_000
 GEOMETRY_BUDGET_SECONDS = 3
-MIN_GEOMETRY_TIMEOUT_MS = 50
+BETTER_MATCH_BUDGET_SECONDS = 1
+MIN_READ_TIMEOUT_MS = 50
 
 
 @dataclass
@@ -104,30 +106,36 @@ def ensure_desktop_bus():
     missing = [name for name in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS") if not os.environ.get(name)]
     if missing:
         raise RuntimeError("Linux computer use requires an active desktop session; missing " + ", ".join(missing))
+    # Why init explicitly: without a bus, libatspi's first call g_error()s and aborts past Python's handlers.
+    if Atspi.init() > 1:
+        raise RuntimeError(
+            "unsupported_capability: Linux computer use can't reach the AT-SPI accessibility bus, so nothing was "
+            "sent. Install at-spi2-core, or restart its bus with `systemctl --user restart at-spi-dbus-bus.service`, "
+            "then retry.")
 
 
 def desktop_root():
     return Atspi.get_desktop(0)
 
 
-def children(node):
-    count = int(attempt(node.get_child_count, 0) or 0)
+def children(node, read=attempt):
+    count = int(read(node.get_child_count) or 0)
     for index in range(count):
-        child = attempt(lambda i=index: node.get_child_at_index(i))
+        child = read(lambda i=index: node.get_child_at_index(i))
         if child is not None:
             yield index, child
 
 
-def text_attr(node, getter):
-    return str(attempt(getter, "") or "")
+def text_attr(node, getter, read=attempt):
+    return str(read(getter) or "")
 
 
-def name_of(node):
-    return text_attr(node, node.get_name)
+def name_of(node, read=attempt):
+    return text_attr(node, node.get_name, read)
 
 
-def role_of(node):
-    return text_attr(node, node.get_role_name)
+def role_of(node, read=attempt):
+    return text_attr(node, node.get_role_name, read)
 
 
 def pid_of(node):
@@ -142,13 +150,13 @@ def state_set_contains(state_set, state, default=False):
     return bool(state_set is not None and attempt(lambda: state_set.contains(state), default))
 
 
-class GeometryReader:
-    def __init__(self):
-        self.deadline = time.monotonic() + GEOMETRY_BUDGET_SECONDS
+class BudgetedReader:
+    def __init__(self, seconds):
+        self.deadline = time.monotonic() + seconds
 
     def read(self, fn):
         remaining_ms = int((self.deadline - time.monotonic()) * 1000)
-        if remaining_ms < MIN_GEOMETRY_TIMEOUT_MS:
+        if remaining_ms < MIN_READ_TIMEOUT_MS:
             return None
         Atspi.set_timeout(min(ATSPI_METHOD_TIMEOUT_MS, remaining_ms), -1)
         try:
@@ -243,18 +251,18 @@ def x11_window_name(xdotool, window_id):
     return result.stdout.rstrip("\n") if result.returncode == 0 else None
 
 
-def desktop_apps():
-    for _, app in children(desktop_root()):
-        if name_of(app):
+def desktop_apps(read=attempt):
+    for _, app in children(desktop_root(), read):
+        if name_of(app, read):
             yield app
 
 
-def windows_for(app):
+def windows_for(app, read=attempt):
     result = []
-    for index, child in children(app):
-        role = role_of(child).lower()
+    for index, child in children(app, read):
+        role = role_of(child, read).lower()
         standard_role = role in {"frame", "window", "dialog", "alert"}
-        if standard_role or screen_rect(child) is not None:
+        if standard_role or screen_rect(child, read) is not None:
             result.append((index, child))
     return result
 
@@ -501,29 +509,65 @@ def require_idle_keyboard():
     return None if state is None else state[2]
 
 
-def app_matches(app, query):
+def listed_app(pid):
+    """The app with this pid. An app, which may hang, is asked only when several entries share the pid."""
+    apps = [app for _, app in children(desktop_root()) if pid_of(app) == pid]
+    if len(apps) < 2:
+        return apps[0] if apps else None
+    # Why: a Qt app with the GTK theme is listed twice, first as a GTK app without windows.
+    read = BudgetedReader(BETTER_MATCH_BUDGET_SECONDS).read
+    return next((app for app in apps if windows_for(app, read)), apps[0])
+
+
+def match_app(query):
     needle = str(query or "").strip().lower()
     if not needle:
-        return False
-    if needle.startswith("pid:"):
-        requested_pid = parse_positive_pid(needle[4:])
-        return requested_pid is not None and pid_of(app) == requested_pid
-    if needle.isdigit() and int(needle) > 0 and pid_of(app) == int(needle):
-        return True
-    haystacks = [name_of(app).lower()] + [name_of(window).lower() for _, window in windows_for(app)]
-    return any(value == needle or needle in value for value in haystacks)
+        return None
+    by_pid = needle.startswith("pid:")
+    requested_pid = parse_positive_pid(needle[4:] if by_pid else needle)
+    best, best_rank = None, None
+    read = attempt
+    for app in desktop_apps(lambda fn: read(fn)):
+        if requested_pid is not None and pid_of(app) == requested_pid:
+            return app
+        rank = None if by_pid else match_rank(app, needle, read)
+        if rank is not None and (best_rank is None or rank < best_rank):
+            if best is None:
+                # Why: a hung app further down the list must not hold up a match already found.
+                read = BudgetedReader(BETTER_MATCH_BUDGET_SECONDS).read
+            best, best_rank = app, rank
+        if best_rank == 0 and requested_pid is None:
+            break
+    return best
+
+
+def match_rank(app, needle, read):
+    """How well an app fits a name query: lower is better, None is no match."""
+    name = name_of(app, read).lower()
+    titles = [name_of(window, read).lower() for _, window in windows_for(app, read)]
+    # Why: any window title can mention another app, so an exact name always wins; other names need a window to act on.
+    steps = (
+        name == needle and titles,
+        name == needle,
+        needle in name and titles,
+        needle in titles,
+        any(needle in title for title in titles),
+        needle in name,
+    )
+    return next((rank for rank, fits in enumerate(steps) if fits), None)
 
 
 def parse_positive_pid(value):
     return int(value) if value.isdigit() and int(value) > 0 else None
 
 
-def find_app(query):
-    for app in desktop_apps():
-        if app_matches(app, query):
-            reject_blocked_app(app)
-            return app
-    raise RuntimeError(f'appNotFound("{query}")')
+def find_app(query, shown_pid=None):
+    app = listed_app(shown_pid) if shown_pid else match_app(query)
+    if app is None:
+        # Why: once the shown app is gone, the name could pick another app for this input.
+        raise RuntimeError(f'{"windowStale" if shown_pid else "appNotFound"}("{query}")')
+    reject_blocked_app(app)
+    return app
 
 
 def reject_blocked_app(app):
@@ -1048,14 +1092,14 @@ def within_capture_limit(width, height):
     return width <= 16384 and height <= 16384 and width * height <= 67_108_864
 
 
-def capture_wayland_png(bounds, app, window):
+def capture_wayland_png(bounds, request, app, window):
     backend = wayland_screenshot_backend()
     if backend is None:
         return screenshot_failure(UNSUPPORTED_WAYLAND_SCREENSHOT)
     if app is None or window is None:
         return screenshot_failure("Wayland screenshots need a target window")
     if backend == "kwin":
-        return capture_kwin_png(bounds, app, window)
+        return capture_kwin_png(bounds, request, app, window)
     grim = shutil.which("grim")
     if grim is None or GdkPixbuf is None:
         return screenshot_failure("Wayland screenshots require grim and GdkPixbuf; install them or use --no-screenshot")
@@ -1081,7 +1125,7 @@ def capture_wayland_png(bounds, app, window):
             pixbuf = decode_png(output.read())
             if pixbuf is None or pixbuf.get_width() != width or pixbuf.get_height() != height:
                 return screenshot_failure("grim returned an image with unexpected window dimensions")
-            return bounded_png_payload(pixbuf)
+            return bounded_screenshot_payload(pixbuf, request)
     except Exception as error:
         return screenshot_failure("Wayland screenshot failed: " + str(error)[:200])
 
@@ -1290,7 +1334,7 @@ def crop_workspace_png(data, rect, workspace):
     return window
 
 
-def capture_kwin_png(bounds, app, window):
+def capture_kwin_png(bounds, request, app, window):
     if GdkPixbuf is None:
         return screenshot_failure("KDE Wayland screenshots require GdkPixbuf; install it or use --no-screenshot")
     pid, title = pid_of(app), name_of(window)
@@ -1304,16 +1348,16 @@ def capture_kwin_png(bounds, app, window):
         after, _ = kwin_window_rect(kwin_layout(bus), pid, title, bounds)
         if after != layout:
             return screenshot_failure("Wayland screenshot skipped: the window moved, resized or was covered while capturing; retry")
-        return bounded_png_payload(crop_workspace_png(data, *layout))
+        return bounded_screenshot_payload(crop_workspace_png(data, *layout), request)
     except ValueError as error:
         return screenshot_failure("Wayland screenshot skipped: " + str(error)[:300])
     except Exception as error:
         return screenshot_failure("Wayland screenshot failed: " + str(error)[:200])
 
 
-def capture_png(rect, app=None, window=None):
+def capture_png(rect, request, app=None, window=None):
     if wayland_session():
-        return capture_wayland_png(rect, app, window)
+        return capture_wayland_png(rect, request, app, window)
     if Gdk is None or GdkPixbuf is None or rect is None:
         return None
     screen = Gdk.Screen.get_default()
@@ -1323,50 +1367,58 @@ def capture_png(rect, app=None, window=None):
     pixbuf = Gdk.pixbuf_get_from_window(root, round(rect.x), round(rect.y), max(1, round(rect.width)), max(1, round(rect.height)))
     if pixbuf is None:
         return None
-    return bounded_png_payload(pixbuf)
+    return bounded_screenshot_payload(pixbuf, request)
 
 
-def png_bytes(pixbuf):
-    ok, data = pixbuf.save_to_bufferv("png", [], [])
+def screenshot_request_of(operation):
+    """The size and format the caller asked for; a value the RPC layer would refuse is ignored."""
+    def positive(key):
+        value = operation.get(key)
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0 else None
+    return {
+        "format": "jpeg" if operation.get("screenshotFormat") == "jpeg" else "png",
+        "maxScale": positive("screenshotScale"),
+        "maxEdge": positive("screenshotMaxEdge"),
+    }
+
+
+def image_bytes(pixbuf, image_format):
+    if image_format == "jpeg":
+        ok, data = pixbuf.save_to_bufferv("jpeg", ["quality"], [str(JPEG_SCREENSHOT_QUALITY)])
+    else:
+        ok, data = pixbuf.save_to_bufferv("png", [], [])
     return bytes(data) if ok else None
 
 
-def screenshot_payload(data, width, height, original_width):
+def screenshot_payload(data, image_format, width, height, original_width):
     return {
         "base64": base64.b64encode(data).decode("ascii"),
+        "format": image_format,
         "width": width,
         "height": height,
         "scale": width / max(1, original_width),
     }
 
 
-def bounded_png_payload(pixbuf):
+def bounded_screenshot_payload(pixbuf, request):
     original_width = max(1, pixbuf.get_width())
     original_height = max(1, pixbuf.get_height())
-    data = png_bytes(pixbuf)
-    if data is None:
-        return None
-    if len(data) <= MAX_SCREENSHOT_PNG_BYTES:
-        return screenshot_payload(data, original_width, original_height, original_width)
-
-    # Why: screenshots are sent through JSON/stdout; matching macOS bounds keeps
-    # large or high-DPI windows from multiplying native, base64, and Node memory.
-    scale = min(1.0, MAX_SCREENSHOT_EDGE / max(original_width, original_height))
-    while scale >= MIN_SCREENSHOT_SCALE:
-        width = max(1, round(original_width * scale))
-        height = max(1, round(original_height * scale))
-        if width == original_width and height == original_height:
-            scale *= SCREENSHOT_SCALE_STEP
+    image_format = request["format"]
+    # Captures here are one pixel per window coordinate, so the scale cap is the resize factor itself.
+    requested = min(1.0, request["maxScale"] or 1.0)
+    if request["maxEdge"]:
+        requested = min(requested, request["maxEdge"] / max(original_width, original_height))
+    tried = None
+    for scale in screenshot_scales(requested, original_width, original_height):
+        width, height = pixel_size(original_width, scale), pixel_size(original_height, scale)
+        if (width, height) == tried:
             continue
-        scaled = pixbuf.scale_simple(width, height, GdkPixbuf.InterpType.BILINEAR)
-        if scaled is None:
-            scale *= SCREENSHOT_SCALE_STEP
-            continue
-        candidate = png_bytes(scaled)
-        if candidate is not None:
-            if len(candidate) <= MAX_SCREENSHOT_PNG_BYTES:
-                return screenshot_payload(candidate, width, height, original_width)
-        scale *= SCREENSHOT_SCALE_STEP
+        tried = (width, height)
+        scaled = pixbuf if (width, height) == (original_width, original_height) else pixbuf.scale_simple(
+            width, height, GdkPixbuf.InterpType.BILINEAR)
+        candidate = image_bytes(scaled, image_format) if scaled is not None else None
+        if candidate is not None and len(candidate) <= MAX_SCREENSHOT_PNG_BYTES:
+            return screenshot_payload(candidate, image_format, width, height, original_width)
 
     return {
         "error": {
@@ -1374,6 +1426,22 @@ def bounded_png_payload(pixbuf):
             "message": "screenshot exceeded the computer-use payload cap after downscaling; retry with --no-screenshot or target a smaller window",
         }
     }
+
+
+def pixel_size(length, scale):
+    """Rounds down, so a requested scale or edge is a ceiling; the epsilon keeps an exact product such as 0.5 x 200 whole."""
+    return max(1, math.floor(length * scale + 1e-9))
+
+
+def screenshot_scales(requested, original_width, original_height):
+    """The requested size first, then smaller sizes while the encoded image is over the payload cap."""
+    yield requested
+    # Why: screenshots are sent through JSON/stdout; matching macOS bounds keeps
+    # large or high-DPI windows from multiplying native, base64, and Node memory.
+    scale = min(requested, MAX_SCREENSHOT_EDGE / max(original_width, original_height))
+    while scale >= MIN_SCREENSHOT_SCALE:
+        yield scale
+        scale *= SCREENSHOT_SCALE_STEP
 
 
 def first_descendant(root, predicate, max_nodes=MAX_NODES, max_depth=MAX_DEPTH):
@@ -1441,8 +1509,9 @@ def window_json(app, index, window):
     }
 
 
-def make_snapshot(query, include_screenshot, window_id=None, window_index=None, restore=False, root=None):
-    app = find_app(query)
+def make_snapshot(query, screenshot_request, window_id=None, window_index=None, restore=False, root=None,
+                  shown_pid=None):
+    app = find_app(query, shown_pid)
     window_index, window = choose_window(app, window_id, window_index)
     if restore:
         restore_window(app, window)
@@ -1466,11 +1535,11 @@ def make_snapshot(query, include_screenshot, window_id=None, window_index=None, 
     selection = selected_text(window)
     app_info = app_json(app)
     window_title = name_of(window)
-    screenshot = capture_png(bounds, app, window) if include_screenshot else None
-    if include_screenshot and bounds is None and placement.window_coords:
+    screenshot = capture_png(bounds, screenshot_request, app, window) if screenshot_request is not None else None
+    if screenshot_request is not None and bounds is None and placement.window_coords:
         screenshot = screenshot_failure("GTK 4 screenshot skipped: Orca can't tell where this window sits on screen; "
                                         "use --no-screenshot and trust the tree")
-    geometry = GeometryReader()
+    geometry = BudgetedReader(GEOMETRY_BUDGET_SECONDS)
     for item in records:
         node = geometry_nodes[id(item)]
         rect = placement.frame(node, geometry.read)
@@ -1482,7 +1551,8 @@ def make_snapshot(query, include_screenshot, window_id=None, window_index=None, 
         "windowId": None,
         "windowIndex": window_index,
         "windowBounds": bounds.to_json() if bounds else None,
-        "screenshotPngBase64": screenshot.get("base64") if screenshot else None,
+        "screenshotBase64": screenshot.get("base64") if screenshot else None,
+        "screenshotFormat": screenshot.get("format") if screenshot else None,
         "screenshotWidth": screenshot.get("width") if screenshot else None,
         "screenshotHeight": screenshot.get("height") if screenshot else None,
         "screenshotScale": screenshot.get("scale") if screenshot else None,
@@ -1525,7 +1595,7 @@ def handshake_response():
         "supports": {
             "apps": {"list": True, "bundleIds": False, "pids": True},
             "windows": {"list": True, "targetById": False, "targetByIndex": True, "focus": False, "moveResize": False},
-            "observation": {"screenshot": has_screenshot, "annotatedScreenshot": False, "elementFrames": True, "ocr": False, "disabledState": True},
+            "observation": {"screenshot": has_screenshot, "annotatedScreenshot": False, "elementFrames": False, "ocr": False, "disabledState": True},
             "actions": {
                 "click": True,
                 "typeText": True,
@@ -2073,40 +2143,129 @@ def is_enter_key(raw):
     return key_name(raw) in {"Return", "KP_Enter"}
 
 
+LINUX_MODIFIER_ALIASES = {
+    "ctrl": "ctrl",
+    "control": "ctrl",
+    "cmdorctrl": "ctrl",
+    "commandorcontrol": "ctrl",
+    "alt": "alt",
+    "option": "alt",
+    "shift": "shift",
+    "cmd": "super",
+    "command": "super",
+    "super": "super",
+    "win": "super",
+    "meta": "meta",
+}
+
+
+ASCII_WHITESPACE = " \t\r\n"
+
+
 def key_name(raw):
+    trimmed = str(raw).strip(ASCII_WHITESPACE)
     aliases = {
         "return": "Return", "enter": "Return", "tab": "Tab", "escape": "Escape", "esc": "Escape",
         "backspace": "BackSpace", "delete": "Delete", "space": "space", "left": "Left", "right": "Right",
         "up": "Up", "down": "Down", "home": "Home", "end": "End", "insert": "Insert",
         "pageup": "Page_Up", "page_up": "Page_Up", "pagedown": "Page_Down", "page_down": "Page_Down",
     }
-    return aliases.get(str(raw).lower(), str(raw))
+    return aliases.get(trimmed.lower(), trimmed)
+
+
+def is_known_keysym(keysym):
+    # GDK 3 answers VoidSymbol, not 0, for an unknown name.
+    return keysym not in (0, 0xFFFFFF)
+
+
+def xdotool_knows_key(name):
+    try:
+        x = ctypes.CDLL("libX11.so.6")
+    except OSError:
+        # Why: xdotool may ship its own libX11, so a missing one says nothing about the key.
+        return True
+    x.XStringToKeysym.restype = ctypes.c_ulong
+    x.XStringToKeysym.argtypes = [ctypes.c_char_p]
+    return is_known_keysym(x.XStringToKeysym(name.encode("utf-8")))
+
+
+# Why: xdotool resolves a key through XStringToKeysym, which knows "comma" and not ","; an unknown name is
+# dropped, so ctrl+, pressed only Ctrl.
+X11_PUNCTUATION_KEYSYMS = {
+    "+": "plus", ",": "comma", ".": "period", "/": "slash", ";": "semicolon", "'": "apostrophe",
+    "[": "bracketleft", "]": "bracketright", "\\": "backslash", "-": "minus", "=": "equal", "`": "grave",
+}
+
+
+def split_key_spec(raw):
+    trimmed = str(raw).strip(ASCII_WHITESPACE)
+    if not trimmed:
+        raise RuntimeError(f"unsupported key '{raw}'")
+    if trimmed == "+":
+        return ["+"]
+    raw_parts = [part.strip(ASCII_WHITESPACE) for part in trimmed.split("+")]
+    if len(raw_parts) >= 3 and raw_parts[-1] == "" and raw_parts[-2] == "":
+        parts = raw_parts[:-2] + ["+"]
+    else:
+        parts = raw_parts
+    if any(not part for part in parts):
+        raise RuntimeError(f"unsupported key '{raw}'")
+    return parts
+
+
+def parse_hotkey_spec(raw):
+    parts = split_key_spec(raw)
+    modifiers = []
+    key_part = None
+    for part in parts:
+        modifier = LINUX_MODIFIER_ALIASES.get(part.lower())
+        if modifier is not None:
+            if modifier not in modifiers:
+                modifiers.append(modifier)
+        else:
+            if key_part is not None:
+                raise RuntimeError(f"unsupported key '{raw}'")
+            key_part = part
+    if key_part is None:
+        raise RuntimeError(f"unsupported key '{raw}'")
+    if key_part in X11_PUNCTUATION_KEYSYMS:
+        formatted_key = X11_PUNCTUATION_KEYSYMS[key_part]
+    elif len(key_part) == 1 and modifiers:
+        # xdotool treats an upper-case letter as its shifted keysym, so ctrl+A would press ctrl+shift+a.
+        formatted_key = key_part.lower()
+    else:
+        formatted_key = key_name(key_part)
+    return "+".join([*modifiers, formatted_key]), bool(modifiers), key_part
 
 
 def press_key(raw, window=None):
     name = key_name(raw)
+    if not name:
+        raise RuntimeError(f"unsupported key '{raw}'")
     if len(name) == 1:
         type_text(name, window)
         return
     if Gdk is None:
         raise RuntimeError("GDK is required for non-character key synthesis")
+    keyval = Gdk.keyval_from_name(name)
+    if not is_known_keysym(keyval):
+        raise RuntimeError(f"unsupported key '{raw}'")
     require_idle_keyboard()
-    Atspi.generate_keyboard_event(Gdk.keyval_from_name(name), None, Atspi.KeySynthType.SYM)
+    Atspi.generate_keyboard_event(keyval, None, Atspi.KeySynthType.SYM)
 
 
 def hotkey(raw, window=None):
-    key_spec = re.sub(r"(?i)commandorcontrol|cmdorctrl", "ctrl", str(raw))
-    if "+" in key_spec:
-        # xdotool treats an upper-case letter as its shifted keysym, so ctrl+A would press ctrl+shift+a.
-        key_spec = "+".join(part.lower() if len(part) == 1 else part for part in key_spec.split("+"))
+    key_spec, has_modifiers, key_part = parse_hotkey_spec(raw)
     xdotool = shutil.which("xdotool")
     if xdotool:
+        if not xdotool_knows_key(key_spec.rsplit("+", 1)[-1]):
+            raise RuntimeError(f"unsupported key '{raw}'")
         require_idle_keyboard()
         subprocess.run([xdotool, "key", key_spec], check=True)
         return
-    if "+" in key_spec:
+    if has_modifiers:
         raise RuntimeError("hotkey combinations require xdotool")
-    press_key(key_spec, window)
+    press_key(key_part, window)
 
 
 @contextmanager
@@ -2500,7 +2659,7 @@ def set_value(node, value):
 def run_operation(operation):
     _x11_windows_by_pid.clear()
     tool = operation.get("tool")
-    include_screenshot = not bool(operation.get("noScreenshot"))
+    screenshot_request = None if operation.get("noScreenshot") else screenshot_request_of(operation)
     if tool == "handshake":
         return {"ok": True, "capabilities": handshake_response()}
     if tool == "list_apps":
@@ -2512,15 +2671,16 @@ def run_operation(operation):
             "ok": True,
             "snapshot": make_snapshot(
                 operation.get("app", ""),
-                include_screenshot,
+                screenshot_request,
                 operation.get("windowId"),
                 operation.get("windowIndex"),
                 bool(operation.get("restoreWindow")),
                 operation.get("root"),
+                operation.get("shownPid"),
             ),
         }
 
-    app = find_app(operation.get("app", ""))
+    app = find_app(operation.get("app", ""), operation.get("shownPid"))
     _, window = choose_window(app, operation.get("windowId"), operation.get("windowIndex"))
     was_active = (has_state(window, Atspi.StateType.ACTIVE), any_window_active(app))
     saved = operation.get("element")
@@ -2633,15 +2793,16 @@ def run_operation(operation):
     try:
         snapshot = make_snapshot(
             operation.get("app", ""),
-            include_screenshot,
+            screenshot_request,
             operation.get("windowId"),
             operation.get("windowIndex"),
+            shown_pid=operation.get("shownPid"),
         )
     except Exception:
         if operation.get("windowId") is None and operation.get("windowIndex") is None:
             raise
         action.setdefault("verification", {"state": "unverified", "reason": "window_changed"})
-        snapshot = make_snapshot(operation.get("app", ""), include_screenshot, None, None)
+        snapshot = make_snapshot(operation.get("app", ""), screenshot_request, shown_pid=operation.get("shownPid"))
 
     # Why measured: synthetic input needs the window in front, and an app can activate itself after an AT-SPI action.
     took_foreground = ((not was_active[0] and has_state(window, Atspi.StateType.ACTIVE))

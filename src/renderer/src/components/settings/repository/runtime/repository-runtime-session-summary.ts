@@ -1,6 +1,6 @@
 import type { AppState } from '../../../../store/types'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import { getTabIdToWorktreeId } from '../../../sidebar/workspace-card/activity/worktree-agent-row-selectors'
+import { getTabIdToWorktreeId } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 
 export type ProjectRuntimeSessionSummary = {
   liveTerminalCount: number
@@ -51,7 +51,7 @@ function computeProjectRuntimeSessionSummary(
   // Reuse the global tab index; project checks below reject unrelated worktree rows.
   const tabWorktreeIds = getTabIdToWorktreeId(state.tabsByWorktree)
   let activeTaskCount = 0
-  for (const [paneKey, entry] of Object.entries(state.agentStatusByPaneKey)) {
+  for (const [paneKey, entry] of Array.from(state.agentStatusByPaneKey.entries())) {
     if (entry.state === 'done') {
       continue
     }

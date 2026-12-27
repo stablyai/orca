@@ -5,10 +5,10 @@ import type {
   SkillBundleInstallProgress,
   SkillBundleInstallResult,
   SkillBundleSkillResult
-} from '../../../shared/skill-bundle-install-contract'
-import { SkillBundleInstallResultSchema } from '../../../shared/skill-bundle-install-contract'
-import type { SkillBundleEntry } from '../../../shared/skill-bundle-manifest'
-import { parseSkillPackageManifest } from '../../../shared/skill-package-manifest'
+} from '../../../shared/skills/installation/skill-bundle-install-contract'
+import { SkillBundleInstallResultSchema } from '../../../shared/skills/installation/skill-bundle-install-contract'
+import type { SkillBundleEntry } from '../../../shared/skills/packages/skill-bundle-manifest'
+import { parseSkillPackageManifest } from '../../../shared/skills/packages/skill-package-manifest'
 import { extractSkillBundleArchive } from '../bundle-archive/skill-bundle-extraction'
 import {
   installSharedExtractedSkill,
@@ -17,12 +17,12 @@ import {
 } from './skill-installation'
 import { previewLocalExtractedSkillPackage } from './skill-install-transaction'
 import { skillInstallFailureFromError } from './skill-install-operation-error'
-import { renameSkillPathWithWindowsRetry } from '../filesystem/skill-windows-rename-retry'
 import {
   beginSkillExtractionRecovery,
   finishSkillExtractionRecovery
 } from '../transaction-state/skill-extraction-recovery'
 import { nativeSkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
+import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 
 export type SkillBundleInstallServiceInput = Omit<
   SkillInstallServiceInput,
@@ -231,7 +231,7 @@ export async function installSkillBundle(
       const target = join(wrapper, 'skill')
       await (input.filesystem
         ? input.filesystem.rename(source, target)
-        : renameSkillPathWithWindowsRetry(source, target))
+        : renameWithWindowsRetry(source, target))
       try {
         await input.filesystem?.prepareExtractedSkill(target, manifest)
         const result = await installSharedExtractedSkill(serviceInput, extractedSkill)

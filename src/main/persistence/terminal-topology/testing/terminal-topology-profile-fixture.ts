@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { getDefaultWorkspaceSession } from '../../../../shared/constants'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import { DelayedAuthority } from '../../loading-store/profile-writing/profile-state-delayed-authority-fixture'
 import { Store } from '../../loading-store/store'
 import { buildProfileStateCutoverFixture } from '../../profile-state-cutover-fixture'
@@ -7,7 +7,6 @@ import { ProfileStateSqliteAuthority } from '../../profile-state/profile-state-s
 
 // Register this fixture repo so load pruning preserves its workspace.
 export const FIXTURE_GIT_WORKTREE_ID = 'repo-local::/fixture/local'
-export const FIXTURE_FOLDER_WORKTREE_ID = 'repo-local::/fixture/local::workspace:folder-1'
 
 export function emptyTerminalSessionProfile(): string {
   const state = buildProfileStateCutoverFixture()
@@ -23,12 +22,19 @@ export function emptyTerminalSessionProfile(): string {
   })
 }
 
+const trackedStores: Store[] = []
+
+/** Windows refuses to delete a directory while its SQLite file is open, so close before rmSync. */
+export async function closeTrackedTopologyStores(): Promise<void> {
+  await Promise.all(trackedStores.splice(0).map((store) => store.freezeWritesAsync()))
+}
+
 export async function openTopologyStore(directory: string, seed?: string): Promise<Store> {
   return (await openTopologyStoreWithAuthority(directory, seed)).store
 }
 
 /** Expose authority so tests can inject write failures. */
-export async function openTopologyStoreWithAuthority(
+async function openTopologyStoreWithAuthority(
   directory: string,
   seed?: string
 ): Promise<{ store: Store; authority: DelayedAuthority }> {
@@ -41,6 +47,7 @@ export async function openTopologyStoreWithAuthority(
     dataFile: join(directory, 'orca-data.json'),
     profileStateAuthority: authority
   })
+  trackedStores.push(store)
   await store.flushPendingOrThrowAsync()
   return { store, authority }
 }

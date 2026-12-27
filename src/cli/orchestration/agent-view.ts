@@ -3,7 +3,7 @@ import { printResult } from '../output/command-result-output'
 import { formatOrchestrationErrorLine } from '../output/cli-error'
 import { renderCommand } from './recovery/orchestration-mutation-recovery'
 import { resolveOrchestrationCliExecutable } from './recovery/orchestration-recovery-command'
-import type { RuntimeRpcSuccess } from '../../shared/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { withReceiptNext } from './receipt-next-text'
 import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
 
@@ -100,11 +100,12 @@ export function formatAgentFieldsText(fields: AgentViewFields): string {
 export function formatFieldPairs(fields: AgentViewFields, prefix = ''): string {
   return Object.entries(fields)
     .filter(([, value]) => value !== undefined)
-    .map(([key, value]) =>
-      isFieldRecord(value)
-        ? formatFieldPairs(value, `${prefix}${key}.`)
-        : `${prefix}${key}=${formatFieldValue(value)}`
-    )
+    .map(([key, value]) => {
+      const name = prefix + formatFieldValue(key)
+      return isFieldRecord(value)
+        ? formatFieldPairs(value, `${name}.`)
+        : `${name}=${formatFieldValue(value)}`
+    })
     .join(' ')
 }
 

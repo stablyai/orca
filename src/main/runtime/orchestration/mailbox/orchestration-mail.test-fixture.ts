@@ -1,7 +1,7 @@
 import { formatMessageBannerWithContent } from './formatting/message-formatting'
 import type { MessageRow } from '../db/orchestration-records'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import type { AgentMessageSource } from '../../../../shared/agent-session/agent-session-message-source'
+import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 
 export function orchestrationMailFixture(overrides: Partial<MessageRow> = {}): NativeChatMessage & {
   from: AgentMessageSource
@@ -22,6 +22,7 @@ export function orchestrationMailFixture(overrides: Partial<MessageRow> = {}): N
     created_at: '2026-11-03T12:00:00Z',
     delivered_at: null,
     sender_pane_key: null,
+    whole_offer_operation_id: null,
     ...overrides
   }
   const { text, content } = formatMessageBannerWithContent(row)

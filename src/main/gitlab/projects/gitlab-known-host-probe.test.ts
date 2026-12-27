@@ -1,39 +1,81 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-const { glabExecFileAsyncMock } = vi.hoisted(() => ({ glabExecFileAsyncMock: vi.fn() }))
-
-vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  glabExecFileAsync: glabExecFileAsyncMock
-}))
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   _resetKnownHostsCache,
-  getGlabKnownHosts,
-  rememberGlabKnownHost
+  getGlabHostWebLocation,
+  parseGlabAuthStatusHosts,
+  rememberGlabHostWebLocations
 } from './gitlab-known-host-probe'
 
-describe('getGlabKnownHosts', () => {
-  afterEach(() => vi.restoreAllMocks())
+describe('parseGlabAuthStatusHosts', () => {
+  it.each([
+    ['LF', '\n'],
+    ['CRLF', '\r\n']
+  ])('reads ported host headers from %s output', (_label, eol) => {
+    const output = [
+      'gitlab.com',
+      '  ✓ Logged in to gitlab.com as alice (keyring)',
+      'gitlab.internal:8443',
+      '  x No token found',
+      ''
+    ].join(eol)
 
-  beforeEach(() => {
-    glabExecFileAsyncMock.mockReset()
+    expect(parseGlabAuthStatusHosts(output)).toEqual(['gitlab.com', 'gitlab.internal:8443'])
+  })
+})
+
+describe('glab host web locations', () => {
+  afterEach(() => {
     _resetKnownHostsCache()
   })
 
-  it('preserves a native auth refresh while an older native probe is in flight', async () => {
-    let resolveProbe!: (value: { stdout: string; stderr: string }) => void
-    glabExecFileAsyncMock.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveProbe = resolve
-        })
+  it('reads the Subfolder line from colored CRLF output', () => {
+    const bold = (text: string): string => `\u001b[1m${text}\u001b[0m`
+    const check = '\u001b[0;32m\u2713\u001b[0m'
+    const output = [
+      bold('Mounted.Example:8443'),
+      `  ${check} Logged in to mounted.example:8443 as alice (keyring)`,
+      `  ${check} Subfolder: ${bold('tools/gitlab')}`,
+      bold('gitlab.com'),
+      `  ${check} Logged in to gitlab.com as alice (keyring)`,
+      `  ${check} REST API Endpoint: ${bold('https://gitlab.com/api/v4/')}`,
+      ''
+    ].join('\r\n')
+
+    rememberGlabHostWebLocations(output)
+
+    expect(getGlabHostWebLocation('mounted.example:8443')?.subfolder).toBe('tools/gitlab')
+    expect(getGlabHostWebLocation('gitlab.com')?.subfolder).toBeUndefined()
+  })
+
+  it('does not credit an unrecognized host header to the host above it', () => {
+    rememberGlabHostWebLocations(
+      [
+        'root.example',
+        '  \u2713 Logged in to root.example as alice (keyring)',
+        'my_gitlab.local',
+        '  \u2713 Subfolder: gitlab',
+        ''
+      ].join('\n')
     )
 
-    const staleProbe = getGlabKnownHosts()
-    rememberGlabKnownHost('gitlab.refreshed.test')
-    resolveProbe({ stdout: 'Logged in to gitlab.com as user\n', stderr: '' })
+    expect(getGlabHostWebLocation('root.example')?.subfolder).toBeUndefined()
+  })
 
-    await expect(staleProbe).resolves.toEqual(['gitlab.com', 'gitlab.refreshed.test'])
-    await expect(getGlabKnownHosts()).resolves.toEqual(['gitlab.com', 'gitlab.refreshed.test'])
+  it('reads the web origin from the endpoint unless api_host is another machine', () => {
+    rememberGlabHostWebLocations(
+      [
+        'plain.example',
+        '  \u2713 REST API Endpoint: http://plain.example:8080/tools/gitlab/api/v4/',
+        'web.example',
+        '  \u2713 REST API Endpoint: http://api.example/api/v4/',
+        ''
+      ].join('\n')
+    )
+
+    expect(getGlabHostWebLocation('plain.example')).toEqual({
+      origin: 'http://plain.example:8080',
+      subfolder: 'tools/gitlab'
+    })
+    expect(getGlabHostWebLocation('web.example')?.origin).toBeUndefined()
   })
 })

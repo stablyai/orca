@@ -1,5 +1,6 @@
 import { getDeepSeekBuildTitleStatus } from './providers/dsb-terminal-title'
 import { qoderTitleStatus } from './providers/qoder-terminal-title'
+import { mcodeTitleStatus } from './providers/mcode-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import { cursorTitleStatus } from './providers/cursor-terminal-title'
 import {
@@ -12,7 +13,6 @@ import {
   CLAUDE_IDLE,
   GEMINI_IDLE,
   GEMINI_PERMISSION,
-  GEMINI_SILENT_WORKING,
   GEMINI_WORKING,
   QUARTER_CIRCLE_SPINNER_RE,
   containsAgentSpinnerGlyph,
@@ -21,14 +21,17 @@ import {
 import {
   CURSOR_NATIVE_TITLE_LOWER,
   STRONG_IDLE_KEYWORDS_RE,
-  STRONG_PERMISSION_KEYWORDS_RE,
+  STRONG_PERMISSION_STATUS_SUFFIX_RE,
   STRONG_WORKING_KEYWORDS_RE,
   containsLegacyAgentName,
   isClaudeManagementTitle,
   isPiAgentTitle,
   isPiTerminalTitle,
   isGeminiTerminalTitle,
-  isGrokRotatingWorkingTitle,
+  leadingGeminiGlyphStatus,
+  grokFrameTitleStatus,
+  GROK_PERMISSION_TITLE,
+  GROK_WORKING_TITLE,
   type AgentStatus
 } from './agent-title-core'
 import { isDshTerminalTitle } from './providers/dsh-terminal-title'
@@ -40,40 +43,53 @@ import {
 } from './providers/pi-compatible-synthetic-title'
 import { getPiStateTitleStatus } from './providers/pi-state-title-marker'
 import { getWrapperTitleSegments } from './terminal-title-wrapper-segments'
-import { resolveExplicitTerminalTitleAgentType } from './terminal-title-agent-type'
+import { isPiMaintenance, resolveExplicitTerminalTitleAgentType } from './terminal-title-agent-type'
 import { memoizeTitleClassification } from './terminal-title-classification-memo'
 
 /** Where a working agent settled: at rest, or on a prompt that needs the user. */
 export type AgentIdleStatus = Exclude<AgentStatus, 'working'>
 
+// Maintenance can span a reconnect, or interleave with a real turn that still owns its idle edge.
+function titleTurnStatus(title: string, previous: AgentStatus | null = null): AgentStatus | null {
+  return isPiMaintenance(title) ? (previous ?? 'idle') : detectAgentStatusFromTitle(title)
+}
+
 /** Explicit OSC 7501 activity outranks glyphs; classify titles only without a program report. */
 export function createAgentStatusTracker(
-  onBecameIdle: (title: string, status: AgentIdleStatus) => void,
+  onBecameIdle?: (
+    title: string,
+    meta: { status: AgentIdleStatus; staleWorkingTitleClear?: true }
+  ) => void,
   onBecameWorking?: () => void,
   onAgentExited?: () => void,
   initialTitle?: string
 ): {
-  handleTitle: (title: string) => void
+  /** `staleWorkingTitleClear`: the title came from the stale-working timer, so its idle edge is not a completion. */
+  handleTitle: (title: string, staleWorkingTitleClear?: true) => void
   handleProgramActivity: (activity: AgentStatus | null) => void
   /** Adopt replayed activity without edges, as replayed titles move no status. */
   seedProgramActivity: (activity: AgentStatus | null) => void
   seedTitle: (title: string) => void
   restoreLastExit: (confirmedStatus?: AgentStatus) => AgentStatus | null
+  /** The agent's end was proven elsewhere: no status stands, and no edge fires. */
+  forgetStatus: () => void
   reset: () => void
 } {
   // Restore a silent baseline so hidden agents can still emit their later idle transition.
-  let lastStatus: AgentStatus | null =
-    initialTitle !== undefined ? detectAgentStatusFromTitle(initialTitle) : null
+  let lastStatus: AgentStatus | null = initialTitle ? titleTurnStatus(initialTitle) : null
   let restorableExitStatus: AgentStatus | null = null
   let programActivity: AgentStatus | null = null
   let lastTitle = initialTitle ?? ''
 
-  function transition(newStatus: AgentStatus | null, title: string): void {
+  function transition(newStatus: AgentStatus | null, title: string, staleClear?: true): void {
     if (newStatus !== null) {
       restorableExitStatus = null
     }
     if (lastStatus === 'working' && newStatus !== null && newStatus !== 'working') {
-      onBecameIdle(title, newStatus)
+      onBecameIdle?.(
+        title,
+        staleClear ? { status: newStatus, staleWorkingTitleClear: true } : { status: newStatus }
+      )
     }
     if (lastStatus !== 'working' && newStatus === 'working') {
       onBecameWorking?.()
@@ -90,9 +106,9 @@ export function createAgentStatusTracker(
   }
 
   return {
-    handleTitle(title: string): void {
+    handleTitle(title: string, staleClear?: true): void {
       lastTitle = title
-      transition(programActivity ?? detectAgentStatusFromTitle(title), title)
+      transition(programActivity ?? titleTurnStatus(title, lastStatus), title, staleClear)
     },
     handleProgramActivity(activity: AgentStatus | null): void {
       programActivity = activity
@@ -111,7 +127,7 @@ export function createAgentStatusTracker(
     },
     seedTitle(title: string): void {
       lastTitle = title
-      lastStatus = programActivity ?? detectAgentStatusFromTitle(title)
+      lastStatus = programActivity ?? titleTurnStatus(title)
       restorableExitStatus = null
     },
     restoreLastExit(confirmedStatus?: AgentStatus): AgentStatus | null {
@@ -121,6 +137,10 @@ export function createAgentStatusTracker(
       }
       restorableExitStatus = null
       return restoredStatus
+    },
+    forgetStatus(): void {
+      lastStatus = null
+      restorableExitStatus = null
     },
     reset(): void {
       lastStatus = null
@@ -145,7 +165,6 @@ export function normalizeTerminalTitle(title: string): string {
 const GEMINI_DISPLAY_LABEL = 'Gemini CLI'
 const QODER_DISPLAY_LABEL = 'Qoder CLI'
 const QODER_CN_DISPLAY_LABEL = 'Qoder CLI CN'
-const GROK_WORKING_TITLE = '\u280b Grok'
 const QODER_TITLE_GLYPHS = { working: GEMINI_WORKING, permission: '▲', idle: GEMINI_IDLE } as const
 const DESTRUCTIVE_TITLE_STAMPS: ReadonlySet<string> = new Set([
   ...[GEMINI_WORKING, GEMINI_PERMISSION, GEMINI_IDLE].map(
@@ -154,7 +173,8 @@ const DESTRUCTIVE_TITLE_STAMPS: ReadonlySet<string> = new Set([
   ...Object.values(QODER_TITLE_GLYPHS).flatMap((glyph) =>
     [QODER_DISPLAY_LABEL, QODER_CN_DISPLAY_LABEL].map((label) => `${glyph} ${label}`)
   ),
-  GROK_WORKING_TITLE
+  GROK_WORKING_TITLE,
+  GROK_PERMISSION_TITLE
 ])
 
 export function isNormalizedAgentTitleStamp(title: string): boolean {
@@ -185,8 +205,8 @@ function proposeTerminalTitle(title: string): string {
     if (status === 'working') {
       return `${GEMINI_WORKING} ${GEMINI_DISPLAY_LABEL}`
     }
-    // Require a glyph before stamping Gemini rest state; a bare shell auto-title is not readiness evidence.
-    if (status === 'idle' && title.includes(GEMINI_IDLE)) {
+    // Require a leading idle glyph before stamping Gemini rest state; a buried glyph is not readiness evidence.
+    if (status === 'idle' && leadingGeminiGlyphStatus(title) === 'idle') {
       return `${GEMINI_IDLE} ${GEMINI_DISPLAY_LABEL}`
     }
   }
@@ -196,9 +216,10 @@ function proposeTerminalTitle(title: string): string {
     return canonicalizeBrailleSpinnerFrame(title)
   }
 
-  // Collapse Grok spinner/status churn to one label; idle titles pass through so the final semantic title remains (#7863).
-  if (isGrokRotatingWorkingTitle(title)) {
-    return GROK_WORKING_TITLE
+  // Collapse Grok spinner/activity/blink churn to one label per state; idle titles pass through so the final semantic title remains (#7863).
+  const grokStatus = grokFrameTitleStatus(title)
+  if (grokStatus) {
+    return grokStatus === 'permission' ? GROK_PERMISSION_TITLE : GROK_WORKING_TITLE
   }
 
   return title
@@ -224,22 +245,19 @@ function hasPermissionTitleSegment(title: string): boolean {
       (containsLegacyAgentName(segment) ||
         DROID_AGENT_NAME_RE.test(segment) ||
         HERMES_AGENT_NAME_RE.test(segment)) &&
-      STRONG_PERMISSION_KEYWORDS_RE.test(segment)
+      STRONG_PERMISSION_STATUS_SUFFIX_RE.test(segment)
   )
 }
 
 function computeAgentStatusFromTitle(title: string): AgentStatus | null {
-  const buildStatus = getDeepSeekBuildTitleStatus(title)
-  if (buildStatus) {
-    return buildStatus
-  }
-  const qoderStatus = qoderTitleStatus(title)
-  if (qoderStatus) {
-    return qoderStatus
-  }
-  const cursorStatus = cursorTitleStatus(title)
-  if (cursorStatus) {
-    return cursorStatus
+  const providerStatus =
+    getDeepSeekBuildTitleStatus(title) ??
+    qoderTitleStatus(title) ??
+    cursorTitleStatus(title) ??
+    mcodeTitleStatus(title) ??
+    grokFrameTitleStatus(title)
+  if (providerStatus) {
+    return providerStatus
   }
   if (!title || isClaudeManagementTitle(title)) {
     return null
@@ -260,14 +278,9 @@ function computeAgentStatusFromTitle(title: string): AgentStatus | null {
 
   // DSH uses Gemini's ✦ working glyph at rest; ignore it here. DSH braille covers active spinners and hooks remain authoritative.
   if (!isDshTerminalTitle(title)) {
-    if (title.includes(GEMINI_PERMISSION)) {
-      return 'permission'
-    }
-    if (title.includes(GEMINI_WORKING) || title.includes(GEMINI_SILENT_WORKING)) {
-      return 'working'
-    }
-    if (title.includes(GEMINI_IDLE)) {
-      return 'idle'
+    const geminiGlyphStatus = leadingGeminiGlyphStatus(title)
+    if (geminiGlyphStatus) {
+      return geminiGlyphStatus
     }
   }
 

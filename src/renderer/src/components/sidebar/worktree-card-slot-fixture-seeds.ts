@@ -1,11 +1,13 @@
 import { useAppStore } from '@/store'
+import { applySleepingMailWorktrees } from '@/attention/sleeping-mail-worktrees'
+import { clearHeldBrowserPagePrompts } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { Repo } from '../../../../shared/repo-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type {
   HostedReviewInfo,
   HostedReviewState
 } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { Tab } from '../../../../shared/tab-types'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import * as agentExpansion from './workspace-card/activity/worktree-card-agents-expansion-state'
@@ -50,7 +52,7 @@ export function makeWorktree(seed: WorkspaceSeed, now: number): Worktree {
     repoId: 'repo-orca',
     path: `/repo/orca/${seed.name}`,
     displayName: seed.name,
-    branch: `jinjing/${seed.name}`,
+    branch: `user/${seed.name}`,
     head: 'abc123',
     isBare: false,
     isMainWorktree: false,
@@ -68,6 +70,8 @@ export function makeWorktree(seed: WorkspaceSeed, now: number): Worktree {
 
 export function seedWorkspaces(seeds: readonly WorkspaceSeed[], now: number): void {
   agentExpansion.clearWorktreeAgentExpansionStateForTests()
+  applySleepingMailWorktrees({ worktreeIds: [] })
+  clearHeldBrowserPagePrompts()
   const tabsByWorktree: Record<string, TerminalTab[]> = {}
   const unifiedTabsByWorktree: Record<string, Tab[]> = {}
   const agentStatusByPaneKey: Record<string, AgentStatusEntry> = {}
@@ -197,7 +201,7 @@ export function seedWorkspaces(seeds: readonly WorkspaceSeed[], now: number): vo
     tabsByWorktree: { ...state.tabsByWorktree, ...tabsByWorktree },
     unifiedTabsByWorktree: { ...state.unifiedTabsByWorktree, ...unifiedTabsByWorktree },
     ptyIdsByTabId: { ...state.ptyIdsByTabId, ...ptyIdsByTabId },
-    agentStatusByPaneKey: { ...state.agentStatusByPaneKey, ...agentStatusByPaneKey },
+    agentStatusByPaneKey: state.agentStatusByPaneKey.replace(Object.entries(agentStatusByPaneKey)),
     acknowledgedAgentsByPaneKey: { ...state.acknowledgedAgentsByPaneKey, ...acknowledged },
     agentStatusEpoch: state.agentStatusEpoch + 1,
     unreadAgentCompletionPanes: {

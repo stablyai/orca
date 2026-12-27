@@ -5,7 +5,7 @@ import type {
   ExecutionHostVmState
 } from '../../../../../shared/execution-host/execution-host-health'
 import type { RuntimeHostBlockedReason } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeCompatVerdict } from '../../../../../shared/protocol-compat'
+import type { RuntimeCompatVerdict } from '../../../../../shared/remote-runtime/protocol/protocol-compat'
 
 export function getExecutionHostHealthLabel(
   health: ExecutionHostHealth,
@@ -31,7 +31,10 @@ export function getExecutionHostHealthLabel(
     case 'provisioning':
       return t('runtime.health.provisioning', 'Provisioning')
     case 'suspended':
-      return t('runtime.health.suspended', 'Suspended')
+      // Without a VM, only a WSL host its paired machine stopped idle is suspended: it sleeps.
+      return vmState
+        ? t('runtime.health.suspended', 'Suspended')
+        : t('runtime.health.asleep', 'Asleep')
     case 'waking':
       return t('runtime.health.waking', 'Waking')
     case 'blocked':

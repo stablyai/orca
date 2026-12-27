@@ -1,4 +1,4 @@
-import { buildJiraCreateTextAdf } from '@/components/jira-create-adf'
+import { buildJiraCreateTextAdf } from '../../../../../../shared/jira/jira-create-adf'
 import type { JiraCreateField } from '../../../../../../shared/jira/jira-types'
 
 // 'assignee' is system here because the dialog renders a dedicated picker for it.
@@ -74,6 +74,10 @@ export function buildJiraCreateFieldValue(field: JiraCreateField, draftValue: st
   }
   if (isJiraScalarUserCreateField(field)) {
     return trimmed
+  }
+  // Why: Jira rejects a bare issue key, which blocks creating a sub-task.
+  if (field.schema?.type === 'issuelink') {
+    return { key: trimmed }
   }
   if (field.schema?.type === 'array') {
     const parts = trimmed

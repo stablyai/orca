@@ -1,12 +1,12 @@
-import { getRepoSshConnectionId } from '../../../shared/execution-host'
+import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
 import {
   automationRequiresHostReselection,
   findAutomationRepo
 } from '../../../shared/automations/ownership/automation-repo-target'
-import type { Repo } from '../../../shared/repo-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { PersistedState } from '../../../shared/persisted-state-types'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
   automationCapturedHostIssue as resolveAutomationCapturedHostIssue,
   automationSelectorMatchesScope,
@@ -33,7 +33,7 @@ import {
   nextSshTargetGeneration,
   resolveSshTargetGenerationHighWaterMark,
   sanitizeSshTargetGeneration
-} from '../../../shared/ssh-target-generation'
+} from '../../../shared/remote-runtime/ssh/ssh-target-generation'
 import {
   resolveAutomationWorkspaceHost,
   resolveAutomationWorkspaceSshTargetId,
@@ -159,7 +159,7 @@ function projectionInputs(state: PersistedState): readonly unknown[] {
 export function listAutomationsForScope(input: {
   state: PersistedState
   storageAuthority: AutomationStorageAuthority
-  automations: readonly Automation[]
+  listAutomations: (state: PersistedState) => readonly Automation[]
   params?: AutomationListParams | null
   cache: AutomationListProjectionCache | null
 }): { result: AutomationListResult; cache: AutomationListProjectionCache } {
@@ -180,7 +180,7 @@ export function listAutomationsForScope(input: {
       : {
           inputs,
           result: projectAutomationList(
-            input.automations,
+            input.listAutomations(input.state),
             automationProjectionContext(input.state, input.storageAuthority, true)
           )
         }

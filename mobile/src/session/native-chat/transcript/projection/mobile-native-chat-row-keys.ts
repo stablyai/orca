@@ -1,4 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
+import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
+import { MAX_CACHED_TRANSCRIPTS } from '../persistence/mobile-native-chat-transcript-cache'
 import {
   distinctMobileNativeChatRunIdentities,
   sameMobileNativeChatRun,
@@ -77,6 +79,14 @@ export function prepareMobileNativeChatRowSources(messages: readonly NativeChatM
     }
     return sources
   }
+}
+
+// Keep this saved callback out of the memo's closure, which also captures the previous assignment.
+function deferRowSources(
+  rows: readonly NativeChatMessage[],
+  sourceOf: (row: NativeChatMessage) => Sources
+): () => Sources[] {
+  return () => rows.map(sourceOf)
 }
 
 function sourcesByRow(
@@ -201,21 +211,24 @@ export function useMobileNativeChatRowKeys(
   runOwners: ReadonlyMap<string, string>
   runPlacements: ReadonlyMap<string, string>
 } {
-  // Commit snapshots only: discarded React renders must not become the next baseline.
-  const committed = useRef<
-    | (Assigned &
+  // Commit snapshots only: discarded React renders must not become the next baseline. Kept per chat, so a
+  // return keeps the keys its disclosures and reading place were saved under.
+  const committed = useRef(
+    new Map<
+      string,
+      Assigned &
         MobileNativeChatRunHistory & {
           scope: string
           displayed: Assigned & { distinct: boolean }
           serial: number
           runPlacements: ReadonlyMap<string, string>
-        })
-    | null
-  >(null)
+        }
+    >()
+  )
   const assigned = useMemo(() => {
-    const previous = committed.current?.scope === scope ? committed.current : null
+    const previous = committed.current.get(scope) ?? null
     const sourceOf = prepareMobileNativeChatRowSources(messages)
-    const prepareSources = () => rows.map(sourceOf)
+    const prepareSources = deferRowSources(rows, sourceOf)
     const physical = assignMobileNativeChatRowKeys(
       previous,
       rows,
@@ -265,7 +278,7 @@ export function useMobileNativeChatRowKeys(
     }
   }, [rows, messages, scope, presentation])
   useLayoutEffect(() => {
-    committed.current = assigned
+    setBoundedScopeCacheEntry(committed.current, assigned.scope, assigned, MAX_CACHED_TRANSCRIPTS)
   }, [assigned])
   return useMemo(() => {
     let idByKey: Map<string, string> | undefined

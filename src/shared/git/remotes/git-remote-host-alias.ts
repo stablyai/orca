@@ -15,6 +15,12 @@ export function normalizeGitHubRemoteHost(host: string): string {
   return normalizedHost === 'ssh.github.com' ? 'github.com' : normalizedHost
 }
 
+/** Also folds github.com's exact `www.` alias; not for persisted project keys, which keep it. */
+export function foldGitHubWwwRemoteHost(host: string): string {
+  const normalizedHost = normalizeGitHubRemoteHost(host)
+  return normalizedHost === 'www.github.com' ? 'github.com' : normalizedHost
+}
+
 export function normalizeGitLabRemoteHost(host: string): string {
   const normalizedHost = normalizeRemoteHost(host)
   // Why: GitLab documents altssh.gitlab.com as SSH-over-443 for gitlab.com projects.
@@ -23,8 +29,10 @@ export function normalizeGitLabRemoteHost(host: string): string {
 
 export function normalizeBitbucketRemoteHost(host: string): string {
   const normalizedHost = normalizeRemoteHost(host)
-  // Why: Bitbucket Cloud serves SSH for bitbucket.org repos from ssh.bitbucket.org.
-  return normalizedHost === 'ssh.bitbucket.org' ? 'bitbucket.org' : normalizedHost
+  // Why: Bitbucket Cloud serves bitbucket.org SSH from ssh.bitbucket.org and, over 443, altssh.bitbucket.org.
+  return normalizedHost === 'ssh.bitbucket.org' || normalizedHost === 'altssh.bitbucket.org'
+    ? 'bitbucket.org'
+    : normalizedHost
 }
 
 export function normalizeForgeWebHost(host: string): string {

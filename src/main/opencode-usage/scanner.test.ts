@@ -1,236 +1,249 @@
-import { mkdirSync, mkdtempSync, rmSync, statSync, unlinkSync, utimesSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import Database from '../sqlite/sync-database'
-import { listOpenCodeDatabases } from './opencode-database-discovery'
-import { parseOpenCodeUsageRow } from './opencode-usage-row-parsing'
+import SyncDatabase from '../sqlite/sync-database'
+import {
+  type OpenCodeUsageFixtureSpec,
+  writeOpenCodeUsageDatabase
+} from './opencode-usage-sqlite-fixture'
 import { scanOpenCodeUsageDatabases } from './scanner'
 
-const WORKTREE = '/workspace/repo'
+type ScanResult = Awaited<ReturnType<typeof scanOpenCodeUsageDatabases>>
 
-function createSessionTotalsSchema(db: Database.Database): void {
-  db.exec(`
-    CREATE TABLE session (
-      id TEXT PRIMARY KEY,
-      directory TEXT,
-      title TEXT,
-      model TEXT,
-      cost REAL,
-      tokens_input INTEGER,
-      tokens_output INTEGER,
-      tokens_reasoning INTEGER,
-      tokens_cache_read INTEGER,
-      tokens_cache_write INTEGER,
-      time_created INTEGER,
-      time_updated INTEGER
-    );
-  `)
-}
-
-function insertSessionTotalsRow(
-  db: Database.Database,
-  sessionId: string,
-  inputTokens: number
-): void {
-  db.prepare(
-    `INSERT INTO session (
-      id, directory, title, model, cost,
-      tokens_input, tokens_output, tokens_reasoning, tokens_cache_read, tokens_cache_write,
-      time_created, time_updated
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    sessionId,
-    `${WORKTREE}/packages/app`,
-    'Session',
-    JSON.stringify({ providerID: 'anthropic', id: 'claude-sonnet-4-5' }),
-    0.01,
-    inputTokens,
-    100,
-    0,
-    0,
-    0,
-    1_777_777_700_000,
-    1_777_777_800_000
-  )
-}
-
-describe('parseOpenCodeUsageRow', () => {
-  it.each([
-    [undefined, 10_125],
-    [125, 10_125],
-    [10_125, 10_125],
-    [20_000, 20_000]
-  ])('counts cache reads once with reported total %s', (total, expectedTotal) => {
-    const parsed = parseOpenCodeUsageRow({
-      id: 'message-cache-heavy',
-      session_id: 'session-cache-heavy',
-      time_created: 1_777_777_700_000,
-      time_updated: null,
-      directory: WORKTREE,
-      title: null,
-      worktree: null,
-      session_model: null,
-      data: JSON.stringify({
-        modelID: 'deepseek-v4.1-flash',
-        providerID: 'opencode-go',
-        tokens: {
-          input: 100,
-          output: 20,
-          reasoning: 5,
-          total,
-          cache: { read: 10_000, write: 0 }
-        },
-        time: { completed: 1_777_777_800_000 }
-      })
-    })
-
-    expect(parsed).toMatchObject({
-      inputTokens: 10_100,
-      cachedInputTokens: 10_000,
-      outputTokens: 20,
-      reasoningOutputTokens: 5,
-      totalTokens: expectedTotal
-    })
-  })
+let root: string
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-opencode-usage-scan-')))
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+  rmSync(root, { recursive: true, force: true })
 })
 
+function writeStore(dataDir: string, sessionId: string, directory: string, tokens: number): void {
+  writeOpenCodeUsageDatabase(join(dataDir, 'opencode.db'), {
+    generation: 'v2-only',
+    v2Sessions: [{ id: sessionId, directory, tokensInput: tokens }]
+  })
+}
+
 describe('scanOpenCodeUsageDatabases', () => {
-  let dataRoot: string
-  let openCodeDir: string
-  let previousXdgDataHome: string | undefined
-  let previousOpenCodeDb: string | undefined
+  it.each([
+    {
+      store: 'session_message',
+      spec: (directory: string): OpenCodeUsageFixtureSpec => ({
+        generation: 'v2-only',
+        v2WithoutTokenColumns: true,
+        v2Sessions: [{ id: 'ses_usage', directory }],
+        assistantMessages: [
+          { sessionId: 'ses_usage', rawData: JSON.stringify({ tokens: { input: 25, output: 5 } }) },
+          { sessionId: 'ses_usage', rawData: '{not json' }
+        ]
+      })
+    },
+    {
+      store: 'legacy message',
+      spec: (directory: string): OpenCodeUsageFixtureSpec => ({
+        generation: 'v1',
+        legacySessions: [{ id: 'ses_usage', directory }],
+        assistantMessages: [
+          {
+            sessionId: 'ses_usage',
+            rawData: JSON.stringify({ role: 'assistant', tokens: { input: 25, output: 5 } })
+          },
+          { sessionId: 'ses_usage', rawData: '{not json' }
+        ]
+      })
+    }
+  ])('keeps scanning $store usage when a row holds malformed JSON', async ({ spec }) => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    writeOpenCodeUsageDatabase(join(root, 'data', 'opencode', 'opencode.db'), spec(worktreePath))
 
-  beforeEach(() => {
-    dataRoot = mkdtempSync(join(tmpdir(), 'orca-opencode-usage-scan-'))
-    openCodeDir = join(dataRoot, 'opencode')
-    mkdirSync(openCodeDir, { recursive: true })
-    previousXdgDataHome = process.env.XDG_DATA_HOME
-    previousOpenCodeDb = process.env.OPENCODE_DB
-    process.env.XDG_DATA_HOME = dataRoot
-    delete process.env.OPENCODE_DB
+    const result = await scanOpenCodeUsageDatabases(
+      [{ repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }],
+      []
+    )
+
+    expect(result.sessions.map((session) => [session.sessionId, session.totalInputTokens])).toEqual(
+      [['ses_usage', 25]]
+    )
   })
 
-  afterEach(() => {
-    if (previousXdgDataHome === undefined) {
-      delete process.env.XDG_DATA_HOME
-    } else {
-      process.env.XDG_DATA_HOME = previousXdgDataHome
-    }
-    if (previousOpenCodeDb === undefined) {
-      delete process.env.OPENCODE_DB
-    } else {
-      process.env.OPENCODE_DB = previousOpenCodeDb
-    }
-    rmSync(dataRoot, { recursive: true, force: true })
+  it('counts a session on the days and models its messages used, whatever touched it last', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    const noon = (day: number) => new Date(2026, 2, day, 12).getTime()
+    const message = (day: number, model: string, cost: number, input: number) => ({
+      sessionId: 'ses_long',
+      timeCreated: noon(day),
+      rawData: JSON.stringify({
+        model: { id: model, providerID: 'anthropic' },
+        cost,
+        tokens: { input }
+      })
+    })
+    const session = { id: 'ses_long', directory: worktreePath, timeCreated: noon(2) }
+    writeOpenCodeUsageDatabase(join(root, 'data', 'opencode', 'opencode.db'), {
+      generation: 'migrated',
+      legacySessions: [{ ...session, cost: 6.5, tokensInput: 600 }],
+      v2Sessions: [{ ...session, cost: 14.75, tokensInput: 1010, timeUpdated: noon(9) }],
+      assistantMessages: [
+        message(2, 'claude-sonnet-4-5', 6.5, 600),
+        message(3, 'claude-sonnet-4-5', 8, 400),
+        message(5, 'claude-haiku-4-5', 0.25, 10)
+      ]
+    })
+
+    const result = await scanOpenCodeUsageDatabases(
+      [{ repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }],
+      []
+    )
+
+    expect(
+      result.dailyAggregates.map((row) => [
+        row.day,
+        row.model,
+        row.estimatedCostUsd,
+        row.inputTokens
+      ])
+    ).toEqual([
+      ['2026-03-02', 'anthropic/claude-sonnet-4-5', 6.5, 600],
+      ['2026-03-03', 'anthropic/claude-sonnet-4-5', 8, 400],
+      ['2026-03-05', 'anthropic/claude-haiku-4-5', 0.25, 10]
+    ])
+    expect(
+      result.sessions.map((row) => [row.sessionId, row.estimatedCostUsd, row.totalInputTokens])
+    ).toEqual([['ses_long', 14.75, 1010]])
   })
 
-  function writeSessionTotalsDb(fileName: string, rows: [string, number][]): string {
-    const path = join(openCodeDir, fileName)
-    const db = new Database(path)
-    createSessionTotalsSchema(db)
-    for (const [sessionId, inputTokens] of rows) {
-      insertSessionTotalsRow(db, sessionId, inputTokens)
-    }
+  it('counts messages of a session_message table without a type column', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    const dbPath = join(root, 'data', 'opencode', 'opencode.db')
+    writeOpenCodeUsageDatabase(dbPath, {
+      generation: 'v2-only',
+      v2Sessions: [{ id: 'ses_untyped', directory: worktreePath, cost: 3, tokensInput: 30 }],
+      assistantMessages: [
+        { sessionId: 'ses_untyped', rawData: '{"cost":1,"tokens":{"input":10}}' },
+        { sessionId: 'ses_untyped', rawData: '{"cost":2,"tokens":{"input":20}}' },
+        { sessionId: 'ses_untyped', rawData: '{"text":"a prompt"}' }
+      ]
+    })
+    const db = new SyncDatabase(dbPath)
+    db.exec('ALTER TABLE session_message DROP COLUMN type')
     db.close()
-    return path
-  }
 
-  function appendLiveSessionRow(path: string, sessionId: string, inputTokens: number): void {
-    const previousMtimeMs = statSync(path).mtimeMs
-    const db = new Database(path)
-    insertSessionTotalsRow(db, sessionId, inputTokens)
-    db.close()
-    // A same-page write may retain coarse mtime; force the scanner’s mtime/size fingerprint to change.
-    const changedAt = new Date(previousMtimeMs + 1000)
-    utimesSync(path, changedAt, changedAt)
-  }
+    const result = await scanOpenCodeUsageDatabases(
+      [{ repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }],
+      []
+    )
 
-  it('does not scan disk databases when OPENCODE_DB uses memory', async () => {
-    writeSessionTotalsDb('opencode.db', [])
-    process.env.OPENCODE_DB = ':memory:'
-
-    await expect(listOpenCodeDatabases()).resolves.toEqual([])
+    expect(
+      result.sessions.map((row) => [row.eventCount, row.estimatedCostUsd, row.totalInputTokens])
+    ).toEqual([[2, 3, 30]])
   })
 
-  it('does not return a directory configured as OPENCODE_DB', async () => {
-    process.env.OPENCODE_DB = '.'
+  it('keeps usage that no message explains, and counts messages copied into a fork once', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    const noon = (day: number) => new Date(2026, 2, day, 12).getTime()
+    const session = { directory: worktreePath, timeUpdated: noon(9) }
+    const message = (sessionId: string, day: number, cost: number, model?: string) => ({
+      sessionId,
+      timeCreated: noon(day),
+      rawData: JSON.stringify({ role: 'assistant', modelID: model, cost, tokens: { input: 10 } })
+    })
+    writeOpenCodeUsageDatabase(join(root, 'data', 'opencode', 'opencode.db'), {
+      generation: 'v1',
+      legacySessions: [
+        { ...session, id: 'no_messages', timeCreated: noon(1), cost: 4, tokensInput: 40 },
+        { ...session, id: 'cost_left', timeCreated: noon(2), cost: 2, tokensInput: 10 },
+        { ...session, id: 'parent', timeCreated: noon(4), cost: 0.8, tokensInput: 20 },
+        { ...session, id: 'fork', timeCreated: noon(6), cost: 1.3, tokensInput: 30 },
+        { ...session, id: 'cost_only', timeCreated: noon(8), cost: 3 }
+      ],
+      assistantMessages: [
+        message('cost_left', 3, 1),
+        message('parent', 4, 0.1, 'haiku'),
+        message('parent', 5, 0.7, 'haiku'),
+        message('fork', 4, 0.1, 'haiku'),
+        message('fork', 5, 0.7, 'haiku'),
+        message('fork', 7, 0.5, 'haiku')
+      ]
+    })
 
-    await expect(listOpenCodeDatabases()).resolves.toEqual([])
+    const result = await scanOpenCodeUsageDatabases(
+      [{ repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }],
+      []
+    )
+
+    expect(
+      result.dailyAggregates.map((row) => [
+        row.day,
+        row.model,
+        row.eventCount,
+        row.estimatedCostUsd,
+        row.inputTokens
+      ])
+    ).toEqual([
+      ['2026-03-01', 'anthropic/claude-sonnet-4-5', 1, 4, 40],
+      ['2026-03-02', 'anthropic/claude-sonnet-4-5', 1, 1, 0],
+      ['2026-03-03', 'anthropic/claude-sonnet-4-5', 1, 1, 10],
+      ['2026-03-04', 'haiku', 1, 0.1, 10],
+      ['2026-03-05', 'haiku', 1, 0.7, 10],
+      ['2026-03-07', 'haiku', 1, 0.5, 10],
+      ['2026-03-08', 'anthropic/claude-sonnet-4-5', 1, 3, 0]
+    ])
   })
 
-  it('counts a session duplicated into a stale backup database exactly once', async () => {
-    writeSessionTotalsDb('opencode.db', [
-      ['session-1', 1000],
-      ['session-2', 300]
-    ])
-    writeSessionTotalsDb('opencode-backup.db', [['session-1', 400]])
+  it('rereads a database whose new usage is still only in its WAL', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    const dataDir = join(root, 'data', 'opencode')
+    const dbPath = join(dataDir, 'opencode.db')
+    writeStore(dataDir, 'ses_wal', worktreePath, 10)
+    const worktrees = [
+      { repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }
+    ]
+    // OpenCode keeps its database open in WAL mode, so turns land in opencode.db-wal first.
+    const writer = new SyncDatabase(dbPath)
+    try {
+      writer.exec('PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0')
+      const setTokens = writer.prepare('UPDATE session_v2 SET tokens_input = ?')
+      const scan = async (previous: ScanResult) =>
+        scanOpenCodeUsageDatabases(worktrees, previous.processedDatabases)
+      const inputTokens = (result: ScanResult) =>
+        result.sessions.map((session) => session.totalInputTokens)
 
-    const result = await scanOpenCodeUsageDatabases([], [])
+      const first = await scanOpenCodeUsageDatabases(worktrees, [])
+      const mainBefore = statSync(dbPath)
+      setTokens.run(50)
+      const mainAfter = statSync(dbPath)
+      expect([mainAfter.mtimeMs, mainAfter.size]).toEqual([mainBefore.mtimeMs, mainBefore.size])
+      const walOnly = await scan(first)
+      expect(inputTokens(walOnly)).toEqual([50])
 
-    expect(result.sessions).toHaveLength(2)
-    const sessionOne = result.sessions.find((session) => session.sessionId === 'session-1')
-    expect(sessionOne?.totalInputTokens).toBe(1000)
-    expect(sessionOne?.eventCount).toBe(1)
-    expect(
-      result.dailyAggregates.reduce((total, aggregate) => total + aggregate.inputTokens, 0)
-    ).toBe(1300)
-  })
+      setTokens.run(70)
+      writer.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+      expect(statSync(`${dbPath}-wal`).size).toBe(0)
+      const checkpointed = await scan(walOnly)
+      expect(inputTokens(checkpointed)).toEqual([70])
 
-  it('still counts backup-only sessions and stays stable across cached rescans', async () => {
-    const canonicalPath = writeSessionTotalsDb('opencode.db', [['session-1', 1000]])
-    writeSessionTotalsDb('opencode-backup.db', [
-      ['session-1', 400],
-      ['session-9', 50]
-    ])
-
-    const first = await scanOpenCodeUsageDatabases([], [])
-    expect(
-      first.dailyAggregates.reduce((total, aggregate) => total + aggregate.inputTokens, 0)
-    ).toBe(1050)
-
-    const second = await scanOpenCodeUsageDatabases([], first.processedDatabases)
-    expect(
-      second.dailyAggregates.reduce((total, aggregate) => total + aggregate.inputTokens, 0)
-    ).toBe(1050)
-
-    appendLiveSessionRow(canonicalPath, 'session-2', 200)
-
-    const third = await scanOpenCodeUsageDatabases([], second.processedDatabases)
-    expect(
-      third.dailyAggregates.reduce((total, aggregate) => total + aggregate.inputTokens, 0)
-    ).toBe(1250)
-    const sessionOne = third.sessions.find((session) => session.sessionId === 'session-1')
-    expect(sessionOne?.totalInputTokens).toBe(1000)
-    expect(sessionOne?.eventCount).toBe(1)
-  })
-
-  it('reclaims sessions when the owning live database is deleted', async () => {
-    const canonicalPath = writeSessionTotalsDb('opencode.db', [
-      ['session-1', 1000],
-      ['session-2', 200]
-    ])
-    writeSessionTotalsDb('opencode-backup.db', [
-      ['session-1', 400],
-      ['session-9', 50]
-    ])
-
-    const first = await scanOpenCodeUsageDatabases([], [])
-    expect(
-      first.dailyAggregates.reduce((total, aggregate) => total + aggregate.inputTokens, 0)
-    ).toBe(1250)
-
-    unlinkSync(canonicalPath)
-
-    const second = await scanOpenCodeUsageDatabases([], first.processedDatabases)
-    expect(
-      second.dailyAggregates.reduce((total, aggregate) => total + aggregate.inputTokens, 0)
-    ).toBe(450)
-    expect(second.sessions.map((session) => session.sessionId).sort()).toEqual([
-      'session-1',
-      'session-9'
-    ])
-    const sessionOne = second.sessions.find((session) => session.sessionId === 'session-1')
-    expect(sessionOne?.totalInputTokens).toBe(400)
+      const unchanged = await scan(checkpointed)
+      expect(unchanged.processedDatabases[0]).toBe(checkpointed.processedDatabases[0])
+    } finally {
+      writer.close()
+    }
   })
 })

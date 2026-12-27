@@ -2,7 +2,9 @@ import type { Client as SshClient, ConnectConfig, KeyboardInteractiveCallback, P
 import { loadSsh2 } from './ssh2-module-load'
 import { CONNECT_TIMEOUT_MS, SSH_CREDENTIAL_TIMEOUT_MS } from '../connection/ssh-connection-timing'
 import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
+import { withMultiAddressConnectDetail } from '../connection/multi-address-connect-error'
 import type { HostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
+import { SSH2_STARTUP_TIMEOUT_MESSAGE } from '../../../shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
 
 // Count INFO_REQUEST across every partial-success stage and PAM challenge round.
 const SSH_KEYBOARD_INTERACTIVE_MAX_ROUNDS = 8
@@ -49,7 +51,7 @@ export function runSsh2Handshake(config: ConnectConfig, host: Ssh2HandshakeHost)
     const rearmStartupTimer = (timeoutMs: number): void => {
       clearStartupTimer()
       startupTimer = setTimeout(() => {
-        const error = new Error('Timed out while waiting for SSH authentication')
+        const error = new Error(SSH2_STARTUP_TIMEOUT_MESSAGE)
         Object.assign(error, { level: 'client-timeout' })
         onStartupError(error)
       }, timeoutMs)
@@ -128,7 +130,6 @@ export function runSsh2Handshake(config: ConnectConfig, host: Ssh2HandshakeHost)
         settled = true
         guardStartupDestroy()
         cleanupStartupListeners()
-        client.end()
         client.destroy()
         reject(createCancelledConnectAttemptError())
         return
@@ -141,7 +142,8 @@ export function runSsh2Handshake(config: ConnectConfig, host: Ssh2HandshakeHost)
     }
 
     // LoginGraceTime drops must not close/reopen an active prompt; the user's answer is cached for retry.
-    const onStartupError = (err: Error): void => {
+    const onStartupError = (socketError: Error): void => {
+      const err = withMultiAddressConnectDetail(socketError)
       if (keyboardInteractiveAnswer && !settled) {
         const fail = (): void => failStartup(err)
         void keyboardInteractiveAnswer.then(fail, fail)

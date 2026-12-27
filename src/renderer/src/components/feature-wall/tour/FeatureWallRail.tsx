@@ -4,10 +4,19 @@ import {
   FEATURE_WALL_WORKFLOWS,
   type FeatureWallWorkflow,
   type FeatureWallWorkflowId
-} from '../../../../../shared/feature-wall-workflows'
-import type { AgentsStep, AgentsStepId } from '../../../../../shared/agents-orchestration-steps'
-import type { WorkbenchStep, WorkbenchStepId } from '../../../../../shared/workbench-steps'
-import type { ReviewStep, ReviewStepId } from '../../../../../shared/review-steps'
+} from '../../../../../shared/feature-education/explore/feature-wall-workflows'
+import type {
+  AgentsStep,
+  AgentsStepId
+} from '../../../../../shared/feature-education/explore/agents-orchestration-steps'
+import type {
+  WorkbenchStep,
+  WorkbenchStepId
+} from '../../../../../shared/feature-education/explore/workbench-steps'
+import type {
+  ReviewStep,
+  ReviewStepId
+} from '../../../../../shared/feature-education/explore/review-steps'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -58,12 +67,18 @@ export function FeatureWallRail(props: {
     reviewStepDone,
     onSelectReviewStep
   } = props
+  const railLabel = t('auto.components.feature.wall.FeatureWallRail.7593d15f94', 'Workflows')
   return (
     <nav
       className="scrollbar-sleek h-full max-h-72 overflow-y-auto border-b border-border bg-card p-2 md:max-h-none md:border-b-0"
-      aria-label={t('auto.components.feature.wall.FeatureWallRail.7593d15f94', 'Workflows')}
+      aria-label={railLabel}
     >
-      <div role="tablist" aria-orientation="vertical" className="flex flex-col gap-1.5 pt-1.5">
+      <div
+        role="tablist"
+        aria-label={railLabel}
+        aria-orientation="vertical"
+        className="flex flex-col gap-1.5 pt-1.5"
+      >
         {FEATURE_WALL_WORKFLOWS.map((workflow, index) => {
           const isSelected = workflow.id === selectedId
           const isDone = workflowDone[workflow.id] === true

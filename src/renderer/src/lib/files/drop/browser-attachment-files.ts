@@ -1,4 +1,4 @@
-import { createNonSecureContextUuid } from '../../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 // Browser Files lack paths; use claim tokens ending in the filename so path-based chips still display basename correctly.
 const TOKEN_PREFIX = 'orca-browser-file:'
@@ -13,10 +13,8 @@ export function holdBrowserAttachmentFiles(files: readonly File[]): string[] {
   })
 }
 
-export function takeBrowserAttachmentFile(token: string): File | null {
-  const file = heldFiles.get(token) ?? null
-  heldFiles.delete(token)
-  return file
+export function isBrowserAttachmentFileToken(token: string): boolean {
+  return token.startsWith(TOKEN_PREFIX)
 }
 
 export function readBrowserAttachmentFile(token: string): File | null {

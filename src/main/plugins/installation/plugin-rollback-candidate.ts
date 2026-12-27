@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseHostPluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
-import { readPluginCurrentPointer } from './plugin-current-pointer'
+import { readPluginCurrentPointer, readPluginRolledBackFrom } from './plugin-current-pointer'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { PLUGIN_CONTENT_HASH_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
 
@@ -39,12 +39,29 @@ export async function findPluginRollbackCandidate(
 /** Version a rollback would restore, for "Roll back to X"; null when none is safe to offer. */
 export async function readPluginRollbackVersion(pluginDir: string): Promise<string | null> {
   const candidate = await findPluginRollbackCandidate(pluginDir)
-  if (!candidate.ok) {
+  return candidate.ok ? readCandidateManifestVersion(pluginDir, candidate.contentHash) : null
+}
+
+/** Release the last rollback left, which auto-update skips; null once a later install ends the hold. */
+export async function readPluginRolledBackFromVersion(pluginDir: string): Promise<string | null> {
+  const rolledBackFrom = await readPluginRolledBackFrom(pluginDir).catch(() => null)
+  if (!rolledBackFrom) {
     return null
   }
+  const candidate = await findPluginRollbackCandidate(pluginDir)
+  // Why: the marker counts only while it names the candidate, so any later install ends the hold.
+  return candidate.ok && candidate.contentHash === rolledBackFrom
+    ? readCandidateManifestVersion(pluginDir, rolledBackFrom)
+    : null
+}
+
+async function readCandidateManifestVersion(
+  pluginDir: string,
+  contentHash: string
+): Promise<string | null> {
   try {
     const parsed = parseHostPluginManifest(
-      JSON.parse(await readPluginManifestText(join(pluginDir, candidate.contentHash)))
+      JSON.parse(await readPluginManifestText(join(pluginDir, contentHash)))
     )
     return parsed.ok ? parsed.manifest.version : null
   } catch {

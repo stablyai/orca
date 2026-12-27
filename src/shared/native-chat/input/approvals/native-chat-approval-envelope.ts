@@ -1,9 +1,11 @@
 import { nativeChatApprovalAcceptKey } from '../../native-chat-agent-support'
 
-/** The facts in a status row's `{ approval: { tool, summary } }` envelope; callers own labels. */
+/** The facts in a status row's `{ approval: { tool, summary, noAlways } }` envelope; callers own labels. */
 export type NativeChatApprovalEnvelope = {
   tool: string
   summary?: string
+  /** Option 2 of the prompt is not "don't ask again"; absent from hosts that predate the marker. */
+  noAlways?: true
   /** Keys that answer the agent's default TUI approval prompt. */
   allowSend: string
   denySend: string
@@ -49,32 +51,40 @@ export function parseNativeChatApprovalEnvelope(
   return {
     tool,
     ...(typeof summary === 'string' && summary.length > 0 ? { summary } : {}),
+    ...('noAlways' in approval && approval.noAlways === true ? { noAlways: true } : {}),
     allowSend: nativeChatApprovalAcceptKey(agent),
     denySend: ESCAPE
   }
 }
 
-/** A folder-trust dialog read off the screen; a null `trustSend` (unaimable trust choice) leaves only Exit. */
-export function buildNativeChatFolderTrustPrompt(trustSend: string | null): string {
-  return JSON.stringify({ folderTrust: trustSend ? { trustSend } : {} })
+/** A folder-trust dialog read off the screen; a null `trustSend` (unaimable trust choice) leaves only Esc,
+ * and `escBack` marks an Esc that goes back without quitting the agent (Codex's `esc back`). */
+export function buildNativeChatFolderTrustPrompt(
+  trustSend: string | null,
+  escBack: boolean
+): string {
+  return JSON.stringify({
+    folderTrust: { ...(trustSend ? { trustSend } : {}), ...(escBack ? { escBack } : {}) }
+  })
 }
 
 export function parseNativeChatFolderTrustEnvelope(
   interactivePrompt: string | undefined | null
-): { trustSend: string | null; exitSend: string } | null {
+): { trustSend: string | null; exitSend: string; escBack: boolean } | null {
   const trust = readEnvelopeField(interactivePrompt, 'folderTrust')
   if (!trust) {
     return null
   }
+  const escBack = 'escBack' in trust && trust.escBack === true
   if (!('trustSend' in trust)) {
-    return { trustSend: null, exitSend: ESCAPE }
+    return { trustSend: null, exitSend: ESCAPE, escBack }
   }
   const trustSend = trust.trustSend
   // Only arrow keys then Return; anything else is not a trust-choice keystroke.
   if (typeof trustSend !== 'string' || !MENU_KEYS_RE.test(trustSend)) {
     return null
   }
-  return { trustSend, exitSend: ESCAPE }
+  return { trustSend, exitSend: ESCAPE, escBack }
 }
 
 export type NativeChatStartupMenuChoice = { label: string; send: string }

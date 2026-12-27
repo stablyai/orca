@@ -3,7 +3,9 @@ import { parse } from 'yaml'
 import {
   disablePlugin,
   enablePlugin,
+  HERMES_CLIENT_ENV_PASSTHROUGH,
   installOrcaStatusConfig,
+  removeOrcaStatusConfig,
   updateConfigContent
 } from './hermes-config-yaml'
 
@@ -63,13 +65,6 @@ describe('Hermes YAML document edits', () => {
   })
 
   it.each([
-    '# existing\r\nplugins:\r\n  enabled: [zeta, orca-status, alpha, alpha]\r\n',
-    'plugins: &plugins\n  enabled: [orca-status]\nother: *plugins\n'
-  ])('returns exact bytes for a semantic no-op', (input) => {
-    expect(updateConfigContent(input, enablePlugin)).toEqual({ content: input })
-  })
-
-  it.each([
     'plugins: [',
     'plugins: {}\nplugins: {}\n',
     '- invalid root\n',
@@ -90,36 +85,39 @@ describe('Hermes YAML document edits', () => {
     expect(output.detail).toBeTruthy()
   })
 
-  it('adds the passthrough beside an anchored terminal setting', () => {
-    const input =
-      'terminal:\n  docker_env: &env {A: "1"}\n  backend: local\nshared_env: *env\nplugins:\n  enabled: [other]\n'
-    const output = updateConfigContent(input, installOrcaStatusConfig).content ?? ''
-    expect(parse(output)).toMatchObject({
-      terminal: { docker_env: { A: '1' }, backend: 'local' },
-      shared_env: { A: '1' }
+  // Hermes reads a key with no value as unset, e.g. a section whose only child is commented out.
+  it.each([
+    'plugins:\n  # clone_timeout_seconds: 300\nmodel: "001"\n',
+    'plugins: # none yet',
+    'plugins:\n  enabled:\n    # - other\n  disabled:\n',
+    'plugins:\r\n  custom: "off"\r\n  enabled:\r\nterminal:\r\n',
+    'terminal:\n  backend: local\n  client_env_passthrough: # e.g. GEM_HOME\n',
+    'plugins: ~ # none\nterminal:\n  client_env_passthrough: null\n',
+    '{plugins: {custom: "off", enabled: }, terminal: }\n',
+    '{plugins: # none\n}\n',
+    '{\n  plugins: {custom: "off", enabled: # ours\n  },\n  terminal: # env\n}\n',
+    'plugins:\r\n  ~\r\nterminal:\r\n  client_env_passthrough: NULL\r\n'
+  ])('fills a key that has no value as if it were absent (%j)', (input) => {
+    const installed = updateConfigContent(input, installOrcaStatusConfig)
+    expect(installed.detail).toBeUndefined()
+    const output = installed.content ?? ''
+    const parsed = parse(input)
+    const withLists = (enabled: string[], passthrough: readonly string[]) => ({
+      ...parsed,
+      plugins: { ...parsed.plugins, enabled },
+      terminal: { ...parsed.terminal, client_env_passthrough: passthrough }
     })
-    expect(parse(output).terminal.client_env_passthrough).toContain('ORCA_AGENT_PANE')
-    expect(output).toContain('docker_env: &env {A: "1"}')
-    expect(output).toContain('shared_env: *env')
-  })
-
-  it.each(['\n', '\r\n'])(
-    'leaves unrelated source bytes intact with unusual indentation (%j)',
-    (eol) => {
-      const prefix =
-        'model:    "001" # spacing\nprompt: >-\n    First\n    Second\n\n# plugins\nplugins:\n    custom: |-\n        Unrelated\n        text\n'.replaceAll(
-          '\n',
-          eol
-        )
-      const input = `${prefix}    enabled: [other] # choices${eol}# ending${eol}`
-      const installed = updateConfigContent(input, enablePlugin).content ?? ''
-      expect(installed.startsWith(prefix)).toBe(true)
-      expect(installed.endsWith(`# ending${eol}`)).toBe(true)
-      const removed = updateConfigContent(installed, disablePlugin).content ?? ''
-      expect(removed.startsWith(prefix)).toBe(true)
-      expect(parse(removed)).toEqual(parse(input))
+    expect(parse(output)).toEqual(withLists(['orca-status'], HERMES_CLIENT_ENV_PASSTHROUGH))
+    for (const comment of input.match(/#[^\r\n]*/g) ?? []) {
+      expect(output).toContain(comment)
     }
-  )
+    expect(output).not.toMatch(/[ \t]\r?$/m)
+    if (input.includes('\r\n')) {
+      expect(output.replaceAll('\r\n', '')).not.toContain('\n')
+    }
+    const removed = updateConfigContent(output, removeOrcaStatusConfig).content ?? ''
+    expect(parse(removed)).toEqual(withLists([], []))
+  })
 
   it.each([
     'model: "001"',

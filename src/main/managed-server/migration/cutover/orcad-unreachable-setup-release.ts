@@ -14,13 +14,14 @@ import {
 import { managedOrcadSlot } from '../../lifecycle/orcad-managed-runtime-context'
 import { resolveOrcadRemoteContext } from '../../install/orcad-remote-context'
 import { orcadStopFreedTheHost } from '../../install/orcad-remote-process-control'
-import { orcadSlotDir, stopOrcadSlot } from '../../activation/orcad-recovery-slot'
+import { orcadSlotDir } from '../../activation/orcad-recovery-slot'
+import { stopOrcadSlot } from '../../activation/orcad-slot-stop'
 
 import {
   getSshConnectionManager,
   getSshTargetRegistryStore
 } from '../../../ssh/targets/ssh-target-registry'
-import { errorMessage } from '../../../../shared/error-message'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export async function releaseUnreachableOrcadSetup(args: {
   userDataPath: string
@@ -38,11 +39,11 @@ export async function releaseUnreachableOrcadSetup(args: {
   await stopStrandedOrcad(args.targetId, args.signal).catch((error: unknown) => {
     console.warn(`[orcad] Could not stop the unreachable setup's server: ${errorMessage(error)}`)
   })
-  const isRegistered = (id: string): boolean =>
-    listEnvironments(args.userDataPath).some((entry) => entry.id === id)
+  const isRegistered = async (id: string): Promise<boolean> =>
+    (await listEnvironments(args.userDataPath)).some((entry) => entry.id === id)
   // Unregister first so an interrupted release leaves a recoverable undeployed fence.
-  if (isRegistered(environmentId)) {
-    removeManagedOrcadEnvironment(args.userDataPath, environmentId)
+  if (await isRegistered(environmentId)) {
+    await removeManagedOrcadEnvironment(args.userDataPath, environmentId)
   }
   await releaseUndeployedMigrationFence({
     userDataPath: args.userDataPath,

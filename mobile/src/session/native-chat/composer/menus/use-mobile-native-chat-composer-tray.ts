@@ -1,7 +1,8 @@
 import { createElement, Fragment, useMemo, useState, type ReactNode, type RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
-import { MobileNativeChatBackgroundTasks } from '../../input/tasks/MobileNativeChatBackgroundTasks'
-import { MobileNativeChatDockedTaskList } from '../../input/tasks/MobileNativeChatDockedTaskList'
+import { MobileNativeChatLiveRail } from '../../input/live-rail/MobileNativeChatLiveRail'
+import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
+import type { MobileWorkerApproval } from '../../input/prompts/use-mobile-worker-approvals'
 import type { NativeChatTaskList } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
 import {
   MobileNativeChatQueuedMessages,
@@ -19,11 +20,13 @@ import {
 /** The head queued card as an empty Cmd/Ctrl+Enter reaches it. */
 export type MobileNativeChatSteerHead = {
   /** Whether the chord would press it now, read from the rendered queue. */
-  steers: (alternateSteers: boolean) => boolean
+  steers: (offersChoice: boolean) => boolean
   /** Runs its own Steer or Send; false where that press is unavailable. */
-  run: (alternateSteers: boolean) => boolean
+  run: (offersChoice: boolean) => boolean
   /** Lights it while the composer previews sending it. */
   light: (lit: boolean) => void
+  /** Sending mid-turn cancels the running turn first. */
+  interrupts: boolean
 }
 
 export type MobileNativeChatComposerTray = {
@@ -42,7 +45,9 @@ export const NO_COMPOSER_TRAY: MobileNativeChatComposerTray = {}
 export function useMobileNativeChatComposerTray({
   queued,
   taskList,
-  backgroundTasks
+  backgroundTasks,
+  workerDock,
+  workerApprovals
 }: {
   queued: MobileNativeChatQueuedMessagesProps & {
     /** One card list per conversation: a pending action in one never disables another's. */
@@ -50,6 +55,9 @@ export function useMobileNativeChatComposerTray({
   }
   taskList: NativeChatTaskList | null
   backgroundTasks: MobileStructuredBackgroundTasks | null
+  workerDock: readonly WorkerDockEntry[]
+  /** Open worker approvals, which mark their workers in the strip as waiting on you. */
+  workerApprovals: readonly MobileWorkerApproval[]
 }): MobileNativeChatComposerTray {
   const { composerInputRef, editQueuedMessage } = useMobileNativeChatQueuedEditFocus(queued.onEdit)
   // Held here, not in the list, so a chat switch mid-preview mounts the new list already lit.
@@ -58,15 +66,18 @@ export function useMobileNativeChatComposerTray({
   const {
     cards,
     onSend,
+    sendAll,
     onDelete,
     onClearAll,
+    clearIds,
     editor,
     onMove,
     pause,
     onResume,
     sessionKey,
     steerHeld,
-    agentWorking
+    agentWorking,
+    steerInterrupts
   } = queued
   const actions = useMobileQueuedCardActions(actionStore, sessionKey)
   return useMemo(
@@ -74,27 +85,23 @@ export function useMobileNativeChatComposerTray({
       content: createElement(
         Fragment,
         null,
-        taskList
-          ? createElement(MobileNativeChatDockedTaskList, {
-              key: `${sessionKey}:docked-task-list`,
-              list: taskList,
-              conversationKey: sessionKey
-            })
-          : null,
-        backgroundTasks
-          ? // Use distinct conversation keys so pending actions stay scoped and each tray section survives changes to the other.
-            createElement(MobileNativeChatBackgroundTasks, {
-              key: `${backgroundTasks.sessionKey}:background-tasks`,
-              tasks: backgroundTasks
-            })
-          : null,
+        // Everything that runs past the turn, in one rail: the plan, background tasks and workers.
+        createElement(MobileNativeChatLiveRail, {
+          key: `${backgroundTasks?.sessionKey ?? sessionKey}:live-rail`,
+          taskList,
+          backgroundTasks,
+          workerDock,
+          workerApprovals
+        }),
         createElement(MobileNativeChatQueuedMessages, {
           key: sessionKey,
           actions,
           cards,
           onSend,
+          sendAll,
           onDelete,
           onClearAll,
+          clearIds,
           onEdit: editQueuedMessage,
           editor,
           onMove,
@@ -102,39 +109,45 @@ export function useMobileNativeChatComposerTray({
           onResume,
           steerHeld,
           headLight,
-          agentWorking
+          agentWorking,
+          steerInterrupts
         })
       ),
       composerInputRef,
       steerHead: {
-        steers: (alternateSteers: boolean) => {
+        steers: (offersChoice: boolean) => {
           const head = mobileNativeChatChordHeadId(
-            { cards, steerHeld, agentWorking, editor },
-            alternateSteers
+            { cards, steerHeld, agentWorking, steerInterrupts, editor },
+            offersChoice
           )
           // A card whose own action is on its way would refuse the press, as desktop hides it then.
           return head !== null && !actions.busyIds.has(head)
         },
-        run: (alternateSteers: boolean) => {
+        run: (offersChoice: boolean) => {
           const head = mobileNativeChatChordHeadId(
-            { cards, steerHeld, agentWorking, editor },
-            alternateSteers
+            { cards, steerHeld, agentWorking, steerInterrupts, editor },
+            offersChoice
           )
           return head !== null && actions.run(head, onSend)
         },
-        light: headLight.set
+        light: headLight.set,
+        interrupts: agentWorking === true && steerInterrupts === true
       }
     }),
     [
       taskList,
       backgroundTasks,
+      workerDock,
+      workerApprovals,
       cards,
+      sendAll,
       composerInputRef,
       editQueuedMessage,
       editor,
       onMove,
       onDelete,
       onClearAll,
+      clearIds,
       onResume,
       onSend,
       pause,
@@ -142,7 +155,8 @@ export function useMobileNativeChatComposerTray({
       steerHeld,
       headLight,
       actions,
-      agentWorking
+      agentWorking,
+      steerInterrupts
     ]
   )
 }

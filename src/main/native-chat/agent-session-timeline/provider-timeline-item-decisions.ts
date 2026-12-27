@@ -1,3 +1,4 @@
+import { JOURNAL_RUNNING_PREVIEW_LIMITS } from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { requiresTerminalSettlement } from '../agent-session-journal/item-lifecycle/journal-terminal-settlement'
 import { estimateStructuredAgentSessionItemBytes } from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import { unhandledProviderFrameJournalItem } from '../agent-session-wire/providers/unhandled-provider-frame'
@@ -13,6 +14,10 @@ import type {
 } from './provider-timeline-decision'
 import { providerKey, turnOf } from './provider-timeline-rows'
 import type { ProviderTimelineOpenItem } from './provider-timeline-state'
+
+/** A saved running call's input and output previews that `keepsSavedCall` merges in, at JSON's
+ *  worst escaping (6 bytes a character), plus its image paths. */
+const SAVED_CALL_BYTES = 12 * JOURNAL_RUNNING_PREVIEW_LIMITS.inlineHeadBytes + 64 * 1024
 
 export function decideItem(
   input: ProviderTimelineDecisionInput,
@@ -37,7 +42,9 @@ export function decideItem(
   return {
     writes: [
       {
-        reservedBytes: estimateStructuredAgentSessionItemBytes(row.identity, event.body),
+        reservedBytes:
+          estimateStructuredAgentSessionItemBytes(row.identity, event.body) +
+          (event.keepsSavedCall ? SAVED_CALL_BYTES : 0),
         lifecycle: change !== 'update',
         options: { ...event.producer, turnScope: scope },
         resolution: {
@@ -46,6 +53,7 @@ export function decideItem(
           identity: row.identity,
           body: event.body,
           change,
+          ...(event.keepsSavedCall ? { keepsSavedCall: true as const } : {}),
           scopeItemIds: providerTimelineScopeItemIds(context, event.join)
         },
         onResolved: (outcome) => {
@@ -106,17 +114,38 @@ export function decideRequest(
           ...(event.outlivesTurn ? { outlivesTurn: true as const } : {})
         },
         onResolved: (outcome) => {
-          if (outcome.kind === 'dropped' && state.items.get(key) === opened) {
-            if (previous) {
-              state.items.set(key, previous)
-            } else {
-              state.items.delete(key)
+          // A kept agent replaying an already-pending request keeps its open card alive.
+          if (outcome.kind === 'dropped' && outcome.reason !== 'request-pending') {
+            if (state.items.get(key) === opened) {
+              if (previous) {
+                state.items.set(key, previous)
+              } else {
+                state.items.delete(key)
+              }
             }
+            event.onDropped?.()
           }
         }
       }
     ],
     commit: (next) => next.items.set(key, opened)
+  }
+}
+
+/** The writer revises the newest incarnation only once it is answered. */
+export function decideRequestSubject(
+  input: ProviderTimelineDecisionInput,
+  event: Extract<ProviderTimelineDecidedEvent, { type: 'request.subject' }>
+): ProviderTimelineDecision {
+  return {
+    settle: {
+      what: 'request-subject',
+      resolution: {
+        kind: 'request-subject',
+        request: providerTimelineRequest(input.context, event.request),
+        subject: event.subject
+      }
+    }
   }
 }
 
@@ -131,7 +160,8 @@ export function decideWithdrawal(
       what: 'request-withdrawn',
       resolution: {
         kind: 'request-withdrawn',
-        request: providerTimelineRequest(input.context, event.request)
+        request: providerTimelineRequest(input.context, event.request),
+        ...(event.cause ? { cause: event.cause } : {})
       }
     },
     commit: (next) => next.items.delete(key)
@@ -157,7 +187,10 @@ export function decideFrame(
       {
         reservedBytes: estimateStructuredAgentSessionItemBytes(row.identity, frame.body),
         lifecycle: false,
-        options: { turnScope: providerTimelinePlacement(context, state, event.join) },
+        options: {
+          ...event.producer,
+          turnScope: providerTimelinePlacement(context, state, event.join)
+        },
         resolution: {
           kind: 'literal',
           identity: row.identity,

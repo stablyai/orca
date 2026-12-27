@@ -2,7 +2,6 @@ import { federationRelayPrefix } from '../federation/relay/federation-relay-pref
 import { federationRelayWireItem } from '../legacy-remote/federation-relay-wire'
 import type { FederationRuntime } from '../federation/federation-runtime'
 import type { FederatedLifecycleSettlement } from '../legacy-remote/federation-lifecycle-settlement'
-import '../../../../shared/protocol-version'
 import { ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { OrchestrationError } from '../orchestration-error'
 import {
@@ -55,15 +54,15 @@ async function syncFederatedDispatchPages(
     return { imported: 0, sent: 0, acknowledgedThrough: 0 }
   }
   const db = runtime.getOrchestrationDb()
-  const federated = db.getFederatedDispatch(dispatchId)
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!federated || !dispatch) {
     throw new OrchestrationError(
       'dispatch_not_found',
       `Federated Dispatch ${dispatchId} was not found.`
     )
   }
-  const currentServer = runtime.resolveOrchestrationWorkerServer(federated.environment_id)
+  const currentServer = await runtime.resolveOrchestrationWorkerServer(federated.environment_id)
   if (currentServer.peerFingerprint !== federated.peer_fingerprint) {
     throw new OrchestrationError(
       'peer_changed',
@@ -126,12 +125,13 @@ async function syncFederatedDispatchPages(
       )
     }
     const message = parseRelayedMessage(item.payload)
-    const stored = db.importFederatedRelayItem({
+    const stored = db.relayImports.importFederatedRelayItem({
       dispatchId,
       sequence: item.sequence,
       message: {
         id: item.message_id,
         runId: dispatch.run_id,
+        // isFederatedRelaySender depends on this exact shape: this from and no sender pane key.
         from: `dispatch:${dispatchId}`,
         to: `run:${dispatch.run_id}`,
         subject: message.subject,
@@ -139,6 +139,7 @@ async function syncFederatedDispatchPages(
         type: message.type,
         priority: message.priority,
         threadId: message.threadId ?? undefined,
+        replyTo: message.replyTo,
         payload: bindCoordinatorMutationPayload(message.type, message.payload, dispatchId)
       },
       lifecycle: parseFederatedLifecycle(message, item.message_id, dispatchId, dispatch.task_id)
@@ -216,7 +217,7 @@ async function syncFederatedDispatchPages(
       ? Math.max(0, delivered.acknowledgedThrough - 1)
       : delivered.acknowledgedThrough
     if (isCurrent()) {
-      db.recordFederatedHomeAcknowledgment({
+      db.federatedDispatches.recordFederatedHomeAcknowledgment({
         dispatchId,
         remoteRuntimeEpoch: pulled.runtimeEpoch,
         sequence: locallyAcknowledgedThrough
@@ -232,7 +233,7 @@ async function syncFederatedDispatchPages(
       federated.peer_fingerprint,
       pulled.runtimeEpoch
     )
-    db.updateFederatedDispatchRuntimeEpoch(dispatchId, pulled.runtimeEpoch)
+    db.federatedDispatches.updateFederatedDispatchRuntimeEpoch(dispatchId, pulled.runtimeEpoch)
     // Best effort: without a deadline the worker keeps manual release, as before.
     await armHomeAutoReleaseForOlderHost(
       runtime,
@@ -242,8 +243,8 @@ async function syncFederatedDispatchPages(
     ).catch(() => undefined)
   }
   const toWorker =
-    db.getWorkerDispatch(dispatchId)?.state === 'ready'
-      ? db.listPendingFederationRelay(dispatchId, 'to_worker')
+    db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'ready'
+      ? db.relayAcks.listPendingFederationRelay(dispatchId, 'to_worker')
       : []
   let outgoing = toWorker.map(federationRelayWireItem)
   let sent = 0
@@ -275,7 +276,7 @@ async function syncFederatedDispatchPages(
     if (delivered.acknowledgedThrough < outgoing[0]!.sequence) {
       break
     }
-    db.acknowledgeFederationRelay({
+    db.relayAcks.acknowledgeFederationRelay({
       dispatchId,
       direction: 'to_worker',
       throughSequence: delivered.acknowledgedThrough

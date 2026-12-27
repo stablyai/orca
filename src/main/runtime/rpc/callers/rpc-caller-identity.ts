@@ -1,6 +1,5 @@
 /** Transport-proven identity, never request params, controls durable ledger namespaces and whose view a launch moves. */
 
-import type { RpcDispatchStreamingOptions } from '../dispatch/dispatcher-stream-options'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../shared/remote-runtime/cli-agent-caller-capability'
 
 export type RpcCallerIdentity =
@@ -21,14 +20,28 @@ export function isAgentRpcCaller(caller: RpcCallerIdentity | undefined): boolean
   return caller?.kind === 'local-cli' || (caller?.kind === 'paired-device' && caller.agent === true)
 }
 
+/** A person's window, phone or paired desktop, as opposed to the CLI and plugins. */
+export function isPersonRpcCaller(context: {
+  caller?: RpcCallerIdentity
+  plugin?: unknown
+}): boolean {
+  return (
+    context.caller !== undefined &&
+    !isAgentRpcCaller(context.caller) &&
+    context.plugin === undefined
+  )
+}
+
 /** Trust explicit transport identity; unnamed declared clients have none. Temporarily, no declared client means local CLI.
  * The runtime socket stamps local-cli explicitly; plugin approval never trusts identity alone (it needs the approve fingerprint). */
 export function resolveRpcCallerIdentity(
   transport:
-    | Pick<
-        RpcDispatchStreamingOptions,
-        'caller' | 'clientKind' | 'pairedDeviceId' | 'clientCapabilities'
-      >
+    | {
+        caller?: RpcCallerIdentity
+        clientKind?: 'mobile' | 'runtime'
+        pairedDeviceId?: string
+        clientCapabilities?: readonly string[]
+      }
     | undefined
 ): RpcCallerIdentity | undefined {
   if (transport?.caller) {
@@ -36,7 +49,7 @@ export function resolveRpcCallerIdentity(
   }
   const deviceId = transport?.pairedDeviceId?.trim()
   if (deviceId) {
-    // A false claim only gives up the person's view-following, never any authority.
+    // Leaving the claim out only lets the caller act as the person (view-following, taking a page back from an agent).
     return transport?.clientCapabilities?.includes(CLI_AGENT_CALLER_CLIENT_CAPABILITY)
       ? { kind: 'paired-device', deviceId, agent: true }
       : { kind: 'paired-device', deviceId }

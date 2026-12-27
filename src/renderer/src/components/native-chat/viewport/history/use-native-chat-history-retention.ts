@@ -1,5 +1,7 @@
+import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-chat-pane-lifetime'
 import { useNativeChatSelectedHistory } from './use-native-chat-selected-history'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 
 /** Scroll intent holds the source's history, including while this mounted view is hidden. */
@@ -23,7 +25,7 @@ export function useNativeChatHistoryRetention({
   })
   const [history, setHistory] = useState<{
     sourceKey: string
-    mode: 'initial' | 'browsing' | 'live'
+    mode: 'initial' | 'browsing' | 'resumed' | 'live'
   }>({ sourceKey, mode: 'initial' })
   const intent = useRef(history)
   const transition = useCallback(
@@ -38,17 +40,19 @@ export function useNativeChatHistoryRetention({
     },
     [sourceKey]
   )
-  const release = useRef<(() => void) | null>(null)
-  useEffect(
-    () => () => {
-      const held = release.current
-      release.current = null
-      if (held) {
-        held()
-        trimHistory?.()
-      }
-    },
-    [retainHistory, trimHistory, sourceKey]
+  const release = useRef<((keepLoaded?: boolean) => void) | null>(null)
+  useNativeChatPaneLifetimeEffect(
+    useMemo(
+      () =>
+        recomputeOn([retainHistory, sourceKey], () => () => () => {
+          const held = release.current
+          release.current = null
+          if (held) {
+            held(true)
+          }
+        }),
+      [retainHistory, sourceKey]
+    )
   )
   const leaveEnd = useCallback(() => {
     cancelTrim()
@@ -57,10 +61,13 @@ export function useNativeChatHistoryRetention({
       release.current = retainHistory?.() ?? null
     }
   }, [retainHistory, cancelTrim, transition])
+  /** A turn toggle brought back the end: stop auto-loading, but hold loaded rows until the reader's own return or send. */
+  const resumeLive = useCallback(() => transition('resumed'), [transition])
   const returnToEnd = useCallback(
     (reason?: 'send') => {
       const current = intent.current
-      if (reason === 'send' && (current.sourceKey !== sourceKey || current.mode !== 'browsing')) {
+      const browsed = current.mode === 'browsing' || current.mode === 'resumed'
+      if (reason === 'send' && (current.sourceKey !== sourceKey || !browsed)) {
         return
       }
       transition('live')
@@ -81,6 +88,7 @@ export function useNativeChatHistoryRetention({
   )
   return {
     leaveEnd,
+    resumeLive,
     returnToEnd,
     autoLoadHistory:
       history.sourceKey === sourceKey && history.mode !== 'initial'

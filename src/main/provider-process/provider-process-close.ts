@@ -1,4 +1,4 @@
-import type { ChildProcess } from 'node:child_process'
+import type { ProviderChild } from './provider-child'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { waitForProcessExitUntil } from './provider-process-exit-deadline'
 import {
@@ -15,6 +15,8 @@ export type ProviderProcessTree = {
   /** A live root targeted by a reap can no longer count as a voluntary exit. */
   readonly forcedReapAttempted?: boolean
   readonly killDelivered?: boolean
+  /** The root exited before its descendants were captured; no later reap can observe them. */
+  readonly treeUnobservable?: boolean
 }
 
 export type ProviderProcessClosePolicy = {
@@ -26,7 +28,9 @@ export type ProviderProcessClosePolicy = {
 }
 
 export type ProviderProcessCloseInput = {
-  child: Pick<ChildProcess, 'pid' | 'kill' | 'stdin'>
+  child: Pick<ProviderChild, 'pid' | 'kill' | 'waitForClaudeRefresh'> & {
+    stdin?: ProviderChild['stdin'] | null
+  }
   exitPromise: Promise<void>
   rootVerdict: () => DescendantTreeVerdict
   supervised?: boolean
@@ -88,6 +92,10 @@ export async function closeProviderProcess(
   input: ProviderProcessCloseInput
 ): Promise<ProviderProcessCloseResult> {
   const { child, policy, tree } = input
+  const refresh = child.waitForClaudeRefresh?.()
+  if (refresh) {
+    await refresh
+  }
   if (tree) {
     await tree.capture()
   }

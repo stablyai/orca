@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
-import type { HostMachine } from '../../../../shared/host-machine-line'
-import { withTimeout } from '../../../../shared/promise-timeout-fallback'
+import type { HostMachine } from '../../../../shared/execution-host/host-machine-line'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../../../shared/shell/launch/powershell-command-encoding'
 import {
   MAC_FALLBACK_MACHINE,
   WINDOWS_FALLBACK_MACHINE,
@@ -61,7 +62,7 @@ async function detectHostMachine(): Promise<HostMachineDetection> {
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      WINDOWS_COMPUTER_SYSTEM_COMMAND
+      `${POWERSHELL_UTF8_OUTPUT_PREAMBLE}${WINDOWS_COMPUTER_SYSTEM_COMMAND}`
     ])
     const machine = stdout === null ? null : parseWindowsComputerSystem(stdout)
     return { machine: machine ?? WINDOWS_FALLBACK_MACHINE, final: machine !== null }

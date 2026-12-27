@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import { LoadingSpinner } from '@/components/LoadingSpinner'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { appStoreActions } from '@/store/actions'
 
 export function OnboardingLanguageLoading(): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
-  const fetchSettings = useAppStore((state) => state.fetchSettings)
+  const settings = useAppStoreKey('settings')
+  const fetchSettings = appStoreActions.fetchSettings
   const [retrying, setRetrying] = useState(false)
   return (
     <div

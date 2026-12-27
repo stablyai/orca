@@ -5,9 +5,11 @@ import type {
   ProjectHostSetupDeleteResult,
   ProjectHostSetupResult,
   ProjectHostSetupUpdateResult
-} from '../../shared/project-types'
+} from '../../shared/project/project-types'
 
-export function formatProjectList(result: { projects: Project[] }): string {
+type ProjectListRow = Pick<Project, 'id' | 'displayName' | 'providerIdentity'>
+
+export function formatProjectList(result: { projects: ProjectListRow[] }): string {
   if (result.projects.length === 0) {
     return 'No projects found.'
   }

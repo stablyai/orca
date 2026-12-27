@@ -1,11 +1,13 @@
 import { useId, useState } from 'react'
-import type { Repo } from '../../../../../shared/repo-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   DEFAULT_FORMATTER_INCLUDE,
   editorFormatterSchema
-} from '../../../../../shared/editor-formatter'
+} from '../../../../../shared/editor/formatting/editor-formatter'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
@@ -20,9 +22,10 @@ export function getRepositoryFormatterSearchEntry(t: Translate = translate) {
       'settings.repositoryFormatter.description',
       'Use this project’s formatter for Format on Save.'
     ),
-    keywords: [
-      t('settings.editorFormatOnSave.keywords', 'formatter format on save prettier biome gofmt')
-    ]
+    keywords: searchKeywords(
+      [['settings.editorFormatOnSave.keywords', 'formatter format on save prettier biome gofmt']],
+      t
+    )
   }
 }
 
@@ -72,7 +75,7 @@ export function RepositoryFormatterSection({
         setError(t('settings.repositoryFormatter.saveFailed', 'Could not save formatter settings.'))
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(errorMessage(reason))
     } finally {
       setSaving(false)
     }
@@ -107,7 +110,7 @@ export function RepositoryFormatterSection({
             <p className="text-xs text-muted-foreground">
               {t(
                 'settings.repositoryFormatter.commandHelp',
-                'Runs on the file’s host in the workspace root. Reads the buffer from stdin and must print only formatted text to stdout. Use ${file} or ${relativeFile} for the path. Arguments are passed directly, without a shell. Do not use --write. Leave empty to disable for this project.'
+                'Run in the workspace root on the file’s host without a shell. Read stdin and print only formatted text to stdout. Use ${file} or ${relativeFile} for paths. Never use --write. Leave blank to disable.'
               )}
             </p>
           </div>
@@ -126,7 +129,7 @@ export function RepositoryFormatterSection({
             <p className="text-xs text-muted-foreground">
               {t(
                 'settings.repositoryFormatter.includeHelp',
-                'Match paths relative to the workspace root. No matching glob means no formatting. * and ** skip dot-prefixed names; list them explicitly, e.g. .github/**/*.yml. Enable Format on Save in General > Editor to use this command.'
+                'Only matching paths are formatted. Globs start at the workspace root. List hidden paths explicitly (e.g. .github/**/*.yml). Enable Format on save in Editor.'
               )}
             </p>
           </div>

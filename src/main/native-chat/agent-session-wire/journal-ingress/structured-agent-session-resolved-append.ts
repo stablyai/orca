@@ -1,3 +1,6 @@
+import { JOURNAL_TOOL_OUTPUT_CAP_BYTES } from '../../agent-session-journal/output/journal-tool-output-cap'
+import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { estimateStructuredAgentSessionItemBytes } from './structured-agent-session-event-sink-estimate'
 import type {
   StructuredAgentSessionItemAppendOptions,
@@ -28,12 +31,20 @@ export function createStructuredAgentSessionResolvedAppend(
     publish: boolean,
     onOutcome?: (outcome: JournalStepOutcome) => void
   ) => {
+    // Only the SQL writer needs space for retained text. This can give the request its own transaction.
+    const retained =
+      resolution.kind === 'codex-kept-tool' &&
+      resolution.body.kind === 'tool-call' &&
+      (!resolution.body.output ||
+        resolution.body.exitCode != null ||
+        resolution.body.state === 'failed') &&
+      !resolution.body.mcpApp
     const admission = queue.submit({
       bytes: reservedBytes,
       steps: (bound) => [
         {
           kind: 'resolved-item',
-          reservedBytes,
+          reservedBytes: reservedBytes + (retained ? 6 * JOURNAL_TOOL_OUTPUT_CAP_BYTES : 0),
           resolution,
           options: structuredAgentSessionJournalAppendOptions(bound.fence, options)
         }
@@ -74,5 +85,52 @@ export function createStructuredAgentSessionResolvedAppend(
         options,
         true
       )
+  }
+}
+
+// One batch's committed rows, indexed once however many of its saves ask.
+const committedRows = new WeakMap<
+  readonly AgentJournalRenderItem[],
+  Map<string, AgentJournalRenderItem>
+>()
+
+function committedRow(items: readonly AgentJournalRenderItem[], itemId: string) {
+  let rows = committedRows.get(items)
+  if (!rows) {
+    rows = new Map(items.map((item) => [item.itemId, item]))
+    committedRows.set(items, rows)
+  }
+  return rows.get(itemId)
+}
+
+/** One provider item; `onCommitted` receives the row as written. */
+export function createStructuredAgentSessionItemAppend(
+  queue: StructuredAgentSessionSinkQueue
+): NonNullable<StructuredAgentSessionEventSink['tryAppendItem']> {
+  return (identity, body, options, onCommitted) => {
+    const reservedBytes = estimateStructuredAgentSessionItemBytes(identity, body)
+    const itemId = onCommitted && agentJournalItemKey(identity)
+    return queue.submit({
+      bytes: reservedBytes,
+      steps: (bound) => [
+        {
+          kind: 'item',
+          identity,
+          body,
+          reservedBytes,
+          options: structuredAgentSessionJournalAppendOptions(bound.fence, options)
+        }
+      ],
+      ...(onCommitted
+        ? {
+            onResolved: (result) => {
+              const item = result.items && itemId && committedRow(result.items, itemId)
+              if (item && result.cursor) {
+                onCommitted(item, result.cursor.epoch)
+              }
+            }
+          }
+        : {})
+    })
   }
 }

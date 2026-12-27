@@ -1,88 +1,96 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
+import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { buildCombinedDiffSections } from './build-combined-diff-sections'
 import {
+  type CombinedDiffViewSuccession,
   claimCombinedDiffView,
   clearCombinedDiffViewMemory,
-  forgetCombinedDiffViewsForWorktrees,
   readCombinedDiffViewMemory,
   releaseCombinedDiffView,
-  rememberCombinedDiffView,
-  type CombinedDiffViewSuccession
+  rememberCombinedDiffView
 } from './combined-diff-view-cache'
 
-const worktreeId = 'repo::/workspace/a'
-const contentKey = `${worktreeId}::all-diffs::uncommitted`
+// Two of these together pass the 6M inactive body budget; one alone does not.
+const body = 'x'.repeat(3_500_000)
 
-function succession(
-  scopeId: string,
-  openScopes: readonly string[] = [scopeId],
-  content = contentKey
-): CombinedDiffViewSuccession {
-  return { contentKey: content, scopeId, isScopeOpen: (id) => openScopes.includes(id) }
+function loadedSection(path: string, edit: Partial<DiffSection> = {}): DiffSection {
+  return {
+    key: path,
+    path,
+    status: 'modified',
+    originalContent: '',
+    modifiedContent: body,
+    collapsed: false,
+    loading: false,
+    dirty: false,
+    diffResult: null,
+    largeDiffRenderLimit: null,
+    ...edit
+  }
 }
 
-function keyFor(scopeId: string, content = contentKey): string {
-  return `${content}::${scopeId}`
+function rememberLoadedView(
+  viewKey: string,
+  sections: DiffSection[],
+  succession?: CombinedDiffViewSuccession
+) {
+  const lease = claimCombinedDiffView(viewKey, 'worktree', succession)
+  rememberCombinedDiffView(lease, {
+    view: {
+      entrySignature: '',
+      gitStatusSignature: '',
+      sections,
+      sectionHeights: {},
+      loadedIndices: []
+    }
+  })
+  return lease
 }
 
-function viewThenUnmount(scopeId: string, scrollTop: number, content = contentKey): void {
-  const lease = claimCombinedDiffView(
-    keyFor(scopeId, content),
-    worktreeId,
-    succession(scopeId, [scopeId], content)
-  )
-  releaseCombinedDiffView(lease)
-  // Mirror unmount ordering: snapshot after releasing mount tracking.
-  rememberCombinedDiffView(lease, { scrollTop })
-}
+afterEach(() => clearCombinedDiffViewMemory())
 
-afterEach(() => {
-  clearCombinedDiffViewMemory()
+it('keeps the only unsaved text when a newer clean snapshot covers the same diff', () => {
+  const scope = (scopeId: string): CombinedDiffViewSuccession => ({
+    scopeId,
+    contentKey: 'unstaged',
+    isScopeOpen: () => false
+  })
+  const saved = loadedSection('draft.ts', {
+    area: 'unstaged',
+    modifiedContent: 'disk',
+    diffResult: {
+      kind: 'text',
+      originalContent: '',
+      modifiedContent: 'disk',
+      originalIsBinary: false,
+      modifiedIsBinary: false
+    }
+  })
+  const draft = { ...saved, modifiedContent: 'typed\n', dirty: true }
+  const edited = rememberLoadedView('edited', [draft], scope('edited'))
+  const clean = rememberLoadedView('clean', [saved], scope('clean'))
+  releaseCombinedDiffView(edited)
+  releaseCombinedDiffView(clean)
+
+  const inherited = claimCombinedDiffView('next', 'worktree', scope('next'))
+  expect(readCombinedDiffViewMemory('next')?.view?.sections[0]?.modifiedContent).toBe('typed\n')
+  releaseCombinedDiffView(inherited)
 })
 
-describe('combined diff view succession', () => {
-  it('moves a closed tab view to the fresh tab that reopens the same diff', () => {
-    viewThenUnmount('tab-1', 640)
-
-    const nextKey = keyFor('tab-2')
-    expect(
-      readCombinedDiffViewMemory(nextKey, { worktreeId, succession: succession('tab-2') })
-        ?.scrollTop
-    ).toBe(640)
-
-    claimCombinedDiffView(nextKey, worktreeId, succession('tab-2'))
-
-    expect(readCombinedDiffViewMemory(nextKey)?.scrollTop).toBe(640)
-    expect(readCombinedDiffViewMemory(keyFor('tab-1'))).toBeUndefined()
+it('retains a claimed draft missing from the other split preview when rebuilding the view', () => {
+  const draft = loadedSection('older.ts', {
+    key: 'unstaged:older.ts',
+    area: 'unstaged',
+    dirty: true,
+    modifiedContent: 'older draft'
   })
-
-  it('never takes the view of a viewer that is still mounted', () => {
-    const mounted = claimCombinedDiffView(keyFor('tab-1'), worktreeId, succession('tab-1'))
-    rememberCombinedDiffView(mounted, { scrollTop: 320 })
-
-    // The mounted tab's scope already reads as closed, so only the lease protects it.
-    claimCombinedDiffView(keyFor('tab-2'), worktreeId, succession('tab-2'))
-
-    expect(readCombinedDiffViewMemory(keyFor('tab-2'))).toBeUndefined()
-    expect(readCombinedDiffViewMemory(keyFor('tab-1'))?.scrollTop).toBe(320)
+  const sections = buildCombinedDiffSections({
+    treeMode: 'uncommitted',
+    entries: [{ path: 'newer.ts', status: 'modified', area: 'unstaged' }],
+    previousSections: [draft],
+    restoringView: true
   })
-
-  it('inherits the latest closed view and drops older ones for the same diff', () => {
-    viewThenUnmount('tab-1', 100)
-    viewThenUnmount('tab-2', 200)
-
-    claimCombinedDiffView(keyFor('tab-3'), worktreeId, succession('tab-3'))
-
-    expect(readCombinedDiffViewMemory(keyFor('tab-3'))?.scrollTop).toBe(200)
-    expect(readCombinedDiffViewMemory(keyFor('tab-1'))).toBeUndefined()
-    expect(readCombinedDiffViewMemory(keyFor('tab-2'))).toBeUndefined()
-  })
-
-  it('leaves nothing to inherit once the workspace is forgotten', () => {
-    viewThenUnmount('tab-1', 640)
-    forgetCombinedDiffViewsForWorktrees([worktreeId])
-
-    claimCombinedDiffView(keyFor('tab-2'), worktreeId, succession('tab-2'))
-
-    expect(readCombinedDiffViewMemory(keyFor('tab-2'))).toBeUndefined()
-  })
+  expect(sections.find((section) => section.path === 'older.ts')?.modifiedContent).toBe(
+    'older draft'
+  )
 })

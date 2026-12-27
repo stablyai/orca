@@ -34,7 +34,8 @@ import type { AutomationHostTarget } from '../hosts/automation-host-client'
 import type { AutomationAuthorityChangeReason } from '../hosts/automation-host-invalidation'
 import type { AutomationSaveContext } from './automation-save-context'
 import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
+import { withoutIgnoredRruleParts } from '../../../../../shared/automations/scheduling/automation-schedule-parsing'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 export type AutomationMoveOperationContext = {
   automationDispatchContext: AutomationDispatchContext
@@ -103,10 +104,12 @@ export function resolveAutomationEditDestination(
     return {
       ok: false,
       notice: {
+        // Language packs written before {{host}} still use {host}.
         message: t(
           'auto.components.automations.createDestination.projectStale',
-          '{host} changed while this form was open. Choose the project again before saving.'
-        ).replace('{host}', revalidated.entry.label),
+          '{{host}} changed while this form was open. Choose the project again before saving.',
+          { host: revalidated.entry.label }
+        ).replace('{host}', () => revalidated.entry.label),
         recovery: 'retry',
         severity: 'owner'
       }
@@ -175,7 +178,13 @@ export async function moveAutomationToDestination(
   const created = toDispatchResult(
     await createAutomationAtDestination(
       target.authority,
-      { ...input, creationKey },
+      // Why: the destination refuses parts this host dropped; send the cadence that actually runs (#45519).
+      {
+        ...input,
+        timezoneExplicit: source.timezoneExplicit,
+        rrule: withoutIgnoredRruleParts(input.rrule),
+        creationKey
+      },
       target.destination
     )
   )
@@ -274,9 +283,11 @@ export function showAutomationSavedToast(
 ): void {
   toast.success(
     moveTarget
-      ? translate(
+      ? // Language packs written before {{host}} still use {host}.
+        translate(
           'auto.components.automations.AutomationsPage.moved',
-          'Automation moved to {host}.'
+          'Automation moved to {{host}}.',
+          { host: moveTarget.entry.authorityLabel }
         ).replace('{host}', () => moveTarget.entry.authorityLabel)
       : editingAutomationId !== null
         ? translate('auto.components.automations.AutomationsPage.244727e655', 'Automation updated.')

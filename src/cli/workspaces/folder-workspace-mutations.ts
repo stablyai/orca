@@ -1,27 +1,38 @@
-import type { RuntimeStatus } from '../../shared/runtime-session-contracts'
+import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeWorktreeRecord,
   RuntimeWorktreeRemoveResult,
   RuntimeWorktreeSetResult
-} from '../../shared/runtime-worktree-contracts'
+} from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import {
   FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
-  PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY
-} from '../../shared/worktree-runtime-capabilities'
+  PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY,
+  WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
+} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   worktreeRemovalReplyTimeoutMs,
-  type ArchiveHookOverride
+  type ArchiveHookOverride,
+  type ArchiveHookSkipped
 } from '../../shared/worktree/removal/archive-hook-removal-gate'
-import { folderIdOfSelector, folderWorkspaceKey } from '../../shared/workspace-scope'
+import {
+  folderIdOfSelector,
+  folderWorkspaceKey
+} from '../../shared/workspace/identity/workspace-scope'
 import { formatWorktreeShow } from './workspace-format'
 import { printHookWarning } from './worktree-removal-warnings'
 import { printResult } from '../output/command-result-output'
 import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import type { RuntimeClient } from '../runtime/client'
-import type { RuntimeRpcSuccess } from '../../shared/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
+import {
+  callerStopUnsupportedError,
+  findCallerInRemovalTarget
+} from './worktree-removal-caller-in-target'
+import { formatCallerStopAccepted } from './worktree-removal-outcome'
 
 type Flags = Map<string, string | boolean>
 
@@ -59,10 +70,10 @@ async function assertUniqueIdMutationSupported(client: RuntimeClient): Promise<R
   return status.result
 }
 
-function folderGone(folderId: string): RuntimeClientError {
+function folderGone(folderId: string, serverFlag?: string): RuntimeClientError {
   return new RuntimeClientError(
     'selector_not_found',
-    `Folder workspace ${folderWorkspaceKey(folderId)} no longer exists. Run orca worktree ps --json to list workspaces.`
+    `Folder workspace ${folderWorkspaceKey(folderId)} no longer exists. Run orca worktree ps --json${serverFlag ? ` ${serverFlag}` : ''} to list workspaces.`
   )
 }
 
@@ -87,18 +98,27 @@ async function setFolderWorkspace(
   folderId: string
 ): Promise<RuntimeRpcSuccess<RuntimeWorktreeSetResult>> {
   const key = folderWorkspaceKey(folderId)
+  const serverFlag = followUpServerFlag(flags)
+  const suffix = serverFlag ? ` ${serverFlag}` : ''
   refuseFolderFlags(flags, [
     [
       'parent-worktree',
-      `does not apply: a folder workspace cannot have a parent. To nest a worktree under it, run orca worktree set --worktree <child> --parent-worktree ${key}.`
+      `does not apply: a folder workspace cannot have a parent. To nest a worktree under it, run orca worktree set --worktree <child> --parent-worktree ${key}${suffix}.`
     ],
     ['no-parent', 'does not apply: a folder workspace never has a parent.'],
     ...LINK_FLAGS.map((flag): [string, string] => [
       flag,
-      `does not apply to a folder workspace. Link it with orca reference add <url> --worktree ${key}.`
+      `does not apply to a folder workspace. Link it with orca reference add <url> --worktree ${key}${suffix}.`
     ])
   ])
-  const displayName = getOptionalStringFlag(flags, 'display-name')
+  const displayName = getOptionalStringFlagAllowingEmpty(flags, 'display-name')
+  // A folder workspace has no automatic name, so a blank name would be a silent no-op.
+  if (displayName !== undefined && displayName.trim() === '') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--display-name cannot be blank for a folder workspace: it has no automatic name to return to. Pass the name to show.'
+    )
+  }
   const comment = getOptionalStringFlagAllowingEmpty(flags, 'comment')
   const workspaceStatus = getOptionalStringFlag(flags, 'workspace-status')
   const { isUnread } = getWorktreeReadFlags(flags)
@@ -117,7 +137,7 @@ async function setFolderWorkspace(
     }
   )
   if (!updated.result.folderWorkspace) {
-    throw folderGone(folderId)
+    throw folderGone(folderId, serverFlag)
   }
   return showFolderWorkspace(client, folderId)
 }
@@ -135,10 +155,10 @@ export async function removeIfFolderWorkspace(
   }
   const result = await removeFolderWorkspace(client, flags, folderId)
   printHookWarning(result.result, json)
-  printResult(
-    result,
-    json,
-    () => 'removed: true\nOrca no longer lists this folder workspace; the folder stays on disk.'
+  printResult(result, json, (value) =>
+    value.stopsCaller
+      ? formatCallerStopAccepted('then stops listing it; the folder stays on disk.')
+      : 'removed: true\nOrca no longer lists this folder workspace; the folder stays on disk.'
   )
   return true
 }
@@ -158,43 +178,58 @@ async function removeFolderWorkspace(
     )
   }
   const status = await assertUniqueIdMutationSupported(client)
-  if (runHooks) {
-    if (!status.capabilities?.includes(PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY)) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'Update Orca on the computer that owns this folder workspace to run its Archive script. Nothing was changed.'
-      )
-    }
+  if (runHooks && !status.capabilities?.includes(PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'Update Orca on the computer that owns this folder workspace to run its Archive script. Nothing was changed.'
+    )
+  }
+  const key = folderWorkspaceKey(folderId)
+  const caller = await findCallerInRemovalTarget(client, { id: key })
+  if (
+    caller &&
+    !status.capabilities?.includes(WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY)
+  ) {
+    throw callerStopUnsupportedError(caller, key)
   }
   const removal = await client.call<{
     deleted: boolean
+    stopsCaller?: true
     archiveHookOverride?: ArchiveHookOverride
+    archiveHookSkipped?: ArchiveHookSkipped
   }>(
     'folderWorkspace.delete',
     {
       folderWorkspaceId: folderId,
       requireUniqueId: true,
-      ...(runHooks ? { runHooks, allowFailedArchiveHook } : {})
+      ...(runHooks ? { runHooks, allowFailedArchiveHook } : {}),
+      // The host answers once every refusal passed, then stops the caller and forgets the row.
+      ...(caller ? { replyBeforeCallerStop: true } : {})
     },
     { timeoutMs: worktreeRemovalReplyTimeoutMs(runHooks) }
   )
-  if (!removal.result.deleted) {
-    throw folderGone(folderId)
+  const { stopsCaller } = removal.result
+  if (!removal.result.deleted && !stopsCaller) {
+    throw folderGone(folderId, followUpServerFlag(flags))
   }
   return {
     ...removal,
     result: {
-      removed: true,
+      removed: !stopsCaller,
+      ...(stopsCaller ? { removing: true, stopsCaller } : {}),
       ...(removal.result.archiveHookOverride
         ? { archiveHookOverride: removal.result.archiveHookOverride }
+        : {}),
+      ...(removal.result.archiveHookSkipped
+        ? { archiveHookSkipped: removal.result.archiveHookSkipped }
         : {})
     }
   }
 }
 
-export function refuseFolderWorkspaceActivation(folderId: string): never {
+export function refuseFolderWorkspaceActivation(folderId: string, serverFlag?: string): never {
   throw new RuntimeClientError(
     'invalid_argument',
-    `Activating a folder workspace from the CLI is not supported yet. Open it from the Orca sidebar, or inspect it with orca worktree show --worktree ${folderWorkspaceKey(folderId)} --json.`
+    `Activating a folder workspace from the CLI is not supported yet. Open it from the Orca sidebar, or inspect it with orca worktree show --worktree ${folderWorkspaceKey(folderId)} --json${serverFlag ? ` ${serverFlag}` : ''}.`
   )
 }

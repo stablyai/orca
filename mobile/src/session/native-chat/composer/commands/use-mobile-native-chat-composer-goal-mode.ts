@@ -4,6 +4,7 @@ import type { NativeChatSendFollowUp } from '../../../../../../src/shared/native
 import { isBareStructuredAgentSessionGoalCommand } from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { MobileStructuredThreadGoal } from '../../input/tasks/use-mobile-structured-thread-goal'
+import { useMobileNativeChatBoxQuestion } from '../drafts/mobile-native-chat-draft-store'
 import type { MobileNativeChatSendIntent } from '../delivery/mobile-native-chat-send'
 import { MobileNativeChatThreadGoalStrip } from '../../input/tasks/MobileNativeChatThreadGoalStrip'
 import { MobileNativeChatComposerModeChip } from './MobileNativeChatComposerModeChip'
@@ -12,7 +13,7 @@ type ComposerSend = (text: string, intent?: MobileNativeChatSendIntent) => Promi
 
 /** Desktop's goal mode on a structured chat's composer: `/goal` turns the draft into the chat's goal objective. */
 export function useMobileNativeChatComposerGoalMode(
-  structured: { threadGoal?: MobileStructuredThreadGoal | null } | null,
+  structured: { threadGoal?: MobileStructuredThreadGoal | null; mcpPanel?: unknown } | null,
   editing: boolean,
   sendSurfaceId: string
 ): {
@@ -30,12 +31,14 @@ export function useMobileNativeChatComposerGoalMode(
   chip: ReactNode
 } {
   const t = useMobileTranslation()
+  // An answer is never the goal, so goal mode waits until the box is the chat's again.
+  const answering = useMobileNativeChatBoxQuestion(sendSurfaceId) !== null
   const threadGoal = editing ? null : (structured?.threadGoal ?? null)
   const hostSetsGoals = threadGoal?.changes === 'host'
   // Goal mode belongs to the composer surface it was entered on; another chat starts outside it.
   // Each entry is its own object, so a set that lands late never ends a later entry.
   const [entered, setEntered] = useState<{ surface: string } | null>(null)
-  const active = structured !== null && !editing && entered?.surface === sendSurfaceId
+  const active = structured !== null && !editing && !answering && entered?.surface === sendSurfaceId
   const enter = (): void => setEntered({ surface: sendSurfaceId })
   const exit = (): void => setEntered(null)
   return {
@@ -43,11 +46,11 @@ export function useMobileNativeChatComposerGoalMode(
     menu: structured
       ? {
           hostSetsGoals: structured.threadGoal?.changes === 'host',
-          ...(editing ? {} : { enter })
+          ...(editing || answering ? {} : { enter })
         }
       : undefined,
     consumeBareGoal: (draft, clearDraft) => {
-      if (!hostSetsGoals || !isBareStructuredAgentSessionGoalCommand(draft)) {
+      if (answering || !hostSetsGoals || !isBareStructuredAgentSessionGoalCommand(draft)) {
         return false
       }
       clearDraft()
@@ -55,14 +58,18 @@ export function useMobileNativeChatComposerGoalMode(
       return true
     },
     send: async (send, text, intent) => {
-      if (!active) {
+      // `/mcp` opens its tray as a command, never becoming the objective, and goal mode stays.
+      if (!active || (structured?.mcpPanel && /^\/mcp\s*$/i.test(text))) {
         return intent ? send(text, intent) : send(text)
       }
       const sentFrom = entered
-      // Keep the caller's choice, such as Steer for an agent-owned /goal sent mid-turn.
-      const accepted = await send(text, { ...intent, goal: true })
-      if (accepted) {
+      const exitSentFrom = (): void =>
         setEntered((current) => (current === sentFrom ? null : current))
+      // Keep the caller's choice, such as Steer for an agent-owned /goal sent mid-turn.
+      // Goals stay off until the agent's config changes, so the kept draft goes out as a message next.
+      const accepted = await send(text, { ...intent, goal: true, onGoalsDisabled: exitSentFrom })
+      if (accepted) {
+        exitSentFrom()
       }
       return accepted
     },

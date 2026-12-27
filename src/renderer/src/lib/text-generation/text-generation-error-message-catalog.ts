@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import {
   TEXT_GENERATION_FAILURE_COPY,
   type TextGenerationFailureCode
-} from '../../../../shared/text-generation-failure-copy'
+} from '../../../../shared/text-generation/text-generation-failure-copy'
 import { AGENT_OUTPUT_ERROR_COPY } from './agent-output-error-copy'
 import { DICTATION_CLEANUP_ERROR_COPY } from './dictation-cleanup-error-copy'
 import { TEXT_ACTION_RECIPE_ERROR_COPY } from '../text-action-recipe-error-copy'
@@ -125,6 +125,24 @@ export const TEXT_GENERATION_ERROR_COPY: Record<
     translate(
       'sourceControl.textGeneration.errors.emptyJiraSummaryWithDetail',
       TEXT_GENERATION_FAILURE_COPY.emptyJiraSummaryWithDetail,
+      values
+    ),
+  agentAccountPrepareFailed: (values) =>
+    translate(
+      'sourceControl.textGeneration.errors.agentAccountPrepareFailed',
+      TEXT_GENERATION_FAILURE_COPY.agentAccountPrepareFailed,
+      values
+    ),
+  branchNameEmptyAfterSanitization: (values) =>
+    translate(
+      'sourceControl.textGeneration.errors.branchNameEmptyAfterSanitization',
+      TEXT_GENERATION_FAILURE_COPY.branchNameEmptyAfterSanitization,
+      values
+    ),
+  dictationReturnedNoText: (values) =>
+    translate(
+      'sourceControl.textGeneration.errors.dictationReturnedNoText',
+      TEXT_GENERATION_FAILURE_COPY.dictationReturnedNoText,
       values
     ),
   commitMessageUnparseable: (values) =>

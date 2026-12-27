@@ -12,7 +12,7 @@ const REPLAY_NUDGE_KEY = '__orcaReplayNudge'
 
 export type MutationReplayNudge =
   | { kind: 'messages'; targets: { to: string; type: string }[] }
-  | { kind: 'federation'; runId?: string }
+  | { kind: 'federation'; runId?: string; environmentId?: string }
 
 const CALLER_ORCA_SESSION_ID_KEY = '__orcaCallerOrcaSessionId'
 // A paired Orca's address names its conversation, so one Run's receipt never answers another's.
@@ -75,6 +75,18 @@ export function readPromptBindingPayloadHash(payloadHash: string): string | null
   return separator === -1 ? null : payloadHash.slice(separator + 1)
 }
 
+/** Gone or unreadable prompt terminals count as changed bindings. */
+export function readTerminalPromptBindingHash(
+  runtime: OrcaRuntimeService,
+  handle: string
+): string | null {
+  try {
+    return hashCanonical(runtime.getTerminalPromptRequestBinding(handle))
+  } catch {
+    return null
+  }
+}
+
 /** A stored `observation` only describes the incarnation the prompt was written to. */
 export function markReplayedPromptIncarnationReplaced(receipt: unknown): unknown {
   if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) {
@@ -127,10 +139,20 @@ export function readMutationReplayNudge(receipt: unknown): MutationReplayNudge |
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return undefined
   }
-  const candidate = value as { kind?: unknown; targets?: unknown; runId?: unknown }
+  const candidate: {
+    kind?: unknown
+    targets?: unknown
+    runId?: unknown
+    environmentId?: unknown
+  } = value
   if (candidate.kind === 'federation') {
-    return candidate.runId === undefined || typeof candidate.runId === 'string'
-      ? { kind: 'federation', ...(candidate.runId ? { runId: candidate.runId } : {}) }
+    return (candidate.runId === undefined || typeof candidate.runId === 'string') &&
+      (candidate.environmentId === undefined || typeof candidate.environmentId === 'string')
+      ? {
+          kind: 'federation',
+          ...(candidate.runId ? { runId: candidate.runId } : {}),
+          ...(candidate.environmentId ? { environmentId: candidate.environmentId } : {})
+        }
       : undefined
   }
   if (candidate.kind !== 'messages' || !Array.isArray(candidate.targets)) {
@@ -245,4 +267,18 @@ function isWorkerDoneSend(method: string, params: unknown): boolean {
     !Array.isArray(params) &&
     (params as { type?: unknown }).type === 'worker_done'
   )
+}
+
+/** Mutations whose handler checkpoints before its effect; a pending row without one never reached it. */
+export const CHECKPOINT_RESUMED_METHODS: ReadonlySet<string> = new Set(['agent.send'])
+
+export function readPendingCheckpoint(receipt: string | null): unknown {
+  if (!receipt) {
+    return undefined
+  }
+  try {
+    return JSON.parse(receipt) ?? undefined
+  } catch {
+    return undefined
+  }
 }
