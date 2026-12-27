@@ -329,6 +329,23 @@ describe('orchestration.check audience isolation on bound external conversations
     expect(await seen()).toEqual([...reports.slice(0, 98), reports[101], high.id])
   })
 
+  it('finds direct mail by its new type after it is rejected', async () => {
+    const { db, ctx, addRunMessage, pointerOpenerFor } = setupBoundEnv()
+    activeOpener = pointerOpenerFor(addRunMessage('orca', 0), 'item-card-orca')
+    const report = db.messages.insertMessage({
+      from: 'term_outside_worker',
+      to: SESSION_HANDLE,
+      subject: 'direct report',
+      type: 'escalation'
+    })
+    const peek = { run: 'run_unbound', terminal: SESSION_HANDLE, peek: true }
+    expect((await callCheck(peek, ctx)).messages.map((m) => m.id)).toEqual([report.id])
+
+    db.inbox.convertLifecycleMessageToRejection(report.id, 'refused', 'late')
+    const typed = await callCheck({ ...peek, types: 'status' }, ctx)
+    expect(typed.messages.map((m) => m.id)).toEqual([report.id])
+  })
+
   it('recovers when a cross-audience outstanding delivery sits ahead of matching mail', async () => {
     const { db, ctx, run, mailbox, addRunMessage, pointerOpenerFor } = setupBoundEnv()
     const orcaMsg = addRunMessage('orca', 0)
