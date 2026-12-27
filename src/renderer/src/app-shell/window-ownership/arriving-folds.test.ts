@@ -14,16 +14,16 @@ import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
-import type { Bot } from '../../../../shared/bot-types'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Bot } from '#shared/bot-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type {
   WindowClaim,
   WindowFolds,
   WindowOwnershipSnapshot
-} from '../../../../shared/window-ownership/window-claims'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/window-ownership/window-claims'
+import type { Worktree } from '#shared/worktree/types'
 import { applyOwnershipSnapshot } from './arriving-folds'
 
 const initial = useAppStore.getState()
