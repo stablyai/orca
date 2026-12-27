@@ -45,8 +45,7 @@ export function UnifiedThreadRow({
   const archivable = isThread && !running
   const detailed = view.threadRows === 'detailed'
   // Busy, or read with nothing new: only what is news or wants an answer stands out.
-  const settled =
-    detailed && (!facts.mark || facts.mark === 'working' || facts.mark === 'monitoring')
+  const settled = !facts.mark || facts.mark === 'working' || facts.mark === 'monitoring'
   const namesProject = archived || view.threadGroupBy === 'none'
   const state =
     view.status && facts.mark ? (
@@ -73,13 +72,12 @@ export function UnifiedThreadRow({
           detailed={detailed}
           title={facts.title}
           titleClassName={cn(
-            // The weight stays when it opens, so its title never wraps anew; the mix never reads fainter than muted text.
-            settled && 'font-normal',
+            // Colour alone: a change of weight would wrap the title anew. The mix never reads fainter than muted text.
             settled &&
               !selected &&
-              'text-[color-mix(in_srgb,var(--foreground),var(--muted-foreground))]',
-            (thread.saved || archived) && 'font-normal text-muted-foreground',
-            thread.unread && 'font-semibold text-foreground'
+              'text-[color-mix(in_srgb,var(--foreground)_25%,var(--muted-foreground))]',
+            (thread.saved || archived) && 'text-muted-foreground',
+            thread.unread && 'text-foreground'
           )}
           {...(detailed ? threadRowPlaces({ ...facts, thread, view }) : null)}
           marks={<ThreadRowMarks thread={thread} view={view} />}
