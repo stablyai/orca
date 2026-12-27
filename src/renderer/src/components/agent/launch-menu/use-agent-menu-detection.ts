@@ -9,7 +9,7 @@ import type {
 import { readDetectedAgentsForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 
 /**
- * Opening a picker never starts a stopped WSL distro (E9). Each open re-sends the background probe
+ * Opening a picker never starts a stopped WSL distro. Each open re-sends the background probe
  * for a list the gate refused: it is refused again while the distro is stopped, and lists the
  * agents once it runs, whichever workspace started it. While WSL says the distro is stopped and no
  * earlier list was kept, this returns why, so the picker doesn't claim no agents are installed.

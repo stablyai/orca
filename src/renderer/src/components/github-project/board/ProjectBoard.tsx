@@ -63,17 +63,7 @@ export default function ProjectBoard({
       ) {
         return
       }
-      const current = row.fieldValuesByFieldId[fieldId]
-      const drop = column.dropValue
-      const alreadyThere =
-        drop === null
-          ? current === undefined
-          : drop.kind === 'single-select'
-            ? current?.kind === 'single-select' && current.optionId === drop.optionId
-            : drop.kind === 'iteration' &&
-              current?.kind === 'iteration' &&
-              current.iterationId === drop.iterationId
-      if (!alreadyThere) {
+      if (!column.rows.includes(row)) {
         onEditField?.(row, fieldId, column.dropValue)
       }
     },

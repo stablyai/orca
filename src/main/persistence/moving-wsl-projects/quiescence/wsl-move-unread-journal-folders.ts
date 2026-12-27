@@ -1,5 +1,5 @@
 /** What an unreadable WSL move journal still fences: folders its moves could have taken. */
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { wslMappedDriveLastKnownShare } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import {
   isWslShare,

@@ -56,6 +56,7 @@ export function createBackendWindowHostRestore(deps: {
   let connected = false
   let currentIncarnation: string | undefined
   let lastSyncedIncarnation: string | undefined
+  let sawBackendRestart = false
   let startupCtx: StartupRestoreContext | null = null
   let startupRestoreDone = false
   let startupRestoreInFlight = false
@@ -94,8 +95,21 @@ export function createBackendWindowHostRestore(deps: {
         const targetIncarnation = currentIncarnation
         const records = appWindowList.snapshot()
         if (!hasSecondaryRecord(records)) {
-          lastSyncedIncarnation = targetIncarnation
-          clearStaleReaderIfNeeded()
+          try {
+            if (sawBackendRestart) {
+              await invoke({
+                call: 'finishRestore',
+                args: { registeredWindowKeys: liveRegisteredWindowKeys() }
+              })
+              if (disposed || !connected || currentIncarnation !== targetIncarnation) {
+                continue
+              }
+            }
+            lastSyncedIncarnation = targetIncarnation
+            clearStaleReaderIfNeeded()
+          } catch (error) {
+            console.warn('[window-ownership] Backend restart finishRestore failed:', error)
+          }
           continue
         }
         try {
@@ -256,6 +270,9 @@ export function createBackendWindowHostRestore(deps: {
       }
       const incarnation = rawIncarnation ?? undefined
       const changed = incarnation === undefined || incarnation !== currentIncarnation
+      if (currentIncarnation !== undefined && changed) {
+        sawBackendRestart = true
+      }
       currentIncarnation = incarnation
       onConnectedSync?.()
       if (!startupRestoreDone && startupCtx) {

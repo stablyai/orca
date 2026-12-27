@@ -7,7 +7,6 @@ import { finishedMobileSessionTabs } from './mobile-session-tabs-sheet-sections'
 import type { MobileSessionTabStop } from './mobile-session-tab-stop'
 
 export {
-  mobileSessionTabStopKind,
   mobileSessionTabStopPrompt,
   useMobileSessionKeepRunningOnClose,
   type MobileSessionTabStop

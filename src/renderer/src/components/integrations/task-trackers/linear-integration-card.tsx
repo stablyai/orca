@@ -27,7 +27,7 @@ import { LinearAgentSkillInstallCta } from '../../skills/setup/linear-agent-skil
 import { RecheckButton } from '../source-control/cli-source-control-integration-cards'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   isSameHost,
   NO_PICKED_HOST,

@@ -12,6 +12,7 @@ import {
   PairedServerServersResult,
   type PairedServerListItem
 } from '../../../../../shared/rpc-contract/paired-server-asks-params'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 const NO_SERVERS: ReadonlyMap<string, PairedServerListItem> = new Map()
 
@@ -75,9 +76,7 @@ export function usePairedServerAgentAccess(environmentIds: readonly string[]): {
       latestRead.current += 1
       writes.current = writes.current
         .then(() => setPairedServerAgentAccess(environmentId, allowed))
-        .catch((error: unknown) =>
-          toast.error(error instanceof Error ? error.message : String(error))
-        )
+        .catch((error: unknown) => toast.error(errorMessage(error)))
         .finally(read)
     },
     [read]

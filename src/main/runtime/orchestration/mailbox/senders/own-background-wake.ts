@@ -27,11 +27,14 @@ export function isOwnBackgroundWakeSend(
   const isCaller = (sessionId: OrcaSessionId | null) =>
     sessionId !== null && canonicalOrcaSessionId(sessionId) === caller.orcaSessionId
   if (to.startsWith('run:')) {
-    const run = db.getRun(to.slice('run:'.length))
+    const run = db.runs.getRun(to.slice('run:'.length))
     return run !== undefined && isCaller(currentRunCoordinatorOrcaSessionId(run))
   }
   if (to.startsWith('dispatch:')) {
-    const own = db.getActiveDispatchForIdentity(caller.address, caller.paneKey ?? undefined)
+    const own = db.dispatchLookup.getActiveDispatchForIdentity(
+      caller.address,
+      caller.paneKey ?? undefined
+    )
     return own?.id === to.slice('dispatch:'.length)
   }
   return isCaller(parseOrcaSessionAddress(to))

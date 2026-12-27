@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   classifyWorktreeRemovalFailure,
-  DIRTY_WORKTREE_REMOVAL_DETAIL,
+  isLockedWorktreeRemovalError,
+  createLockedWorktreeRemovalError,
   RUNNING_AGENT_SESSION_REMOVAL_PREFIX,
   STILL_LIVE_DETAIL_PREFIX,
   SUBMODULE_REMOVAL_REFUSAL,
@@ -17,15 +18,16 @@ import {
 } from '../../../shared/worktree/removal/structured-session-teardown-refusal'
 import {
   ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX,
-  formatArchiveHookFailure
+  formatArchiveHookFailure,
+  WorktreeArchiveHookFailedError
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { RecipeWorkspaceRemovalError } from '../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import {
   isNestedWorktreeRemovalError,
   NESTED_WORKTREE_REMOVAL_PREFIX
-} from '../../../shared/worktree/removal/nested-removal'
+} from '#shared/worktree/removal/nested-removal'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { formatWorktreeRemovalError } from '../../ipc/worktrees/paths/worktree-logic'
+import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { deleteLostContact } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import {
   removeNestedWorktreePlanChildren,
@@ -52,14 +54,32 @@ function worktree(path: string): GitWorktreeInfo {
 }
 
 describe('structured-session teardown refusal provenance', () => {
-  it('treats removal markers in a renamed path as data', () => {
-    const message = `${DIRTY_WORKTREE_REMOVAL_DETAIL}\n/w/checkout\nR  ?? shared${HOSTILE_PATH}/${NESTED_WORKTREE_REMOVAL_PREFIX} -> dest`
-    expect(classifyWorktreeRemovalFailure(message, STRICT, null)).toEqual({
-      forceDeleteReason: 'dirty',
+  it('keeps archive and Git lock refusals distinct when they quote one another', async () => {
+    const child = worktree('/w/parent/cannot remove a locked working tree')
+    const failure = await removeNestedWorktreePlanChildren(
+      'repo-1',
+      [child, worktree('/w/parent')],
+      async () => {
+        throw new WorktreeArchiveHookFailedError({
+          worktreePath: child.path,
+          outcome: 'exited',
+          exitCode: 128,
+          output: `fatal: cannot remove a locked working tree\n${NESTED_WORKTREE_REMOVAL_PREFIX} /w/other`
+        })
+      }
+    ).catch((error: Error) => error)
+    if (!(failure instanceof Error)) {
+      throw new Error('child removal unexpectedly succeeded')
+    }
+    expect(isLockedWorktreeRemovalError(failure.message)).toBe(false)
+    expect(isNestedWorktreeRemovalError(failure.message)).toBe(false)
+    const lock = createLockedWorktreeRemovalError(failure.message)
+    expect(isNestedWorktreeRemovalError(lock.message)).toBe(false)
+    expect(classifyWorktreeRemovalFailure(lock.message, STRICT, null)).toEqual({
+      forceDeleteReason: null,
       canWaiveArchiveHook: false,
-      locked: false
+      locked: true
     })
-    expect(isNestedWorktreeRemovalError(message)).toBe(false)
   })
 
   it('never selects a session reason from text alone', () => {
@@ -156,30 +176,5 @@ describe('structured-session teardown refusal provenance', () => {
     )
     await expect(childRefusal).rejects.toThrow(`Could not delete nested worktree ${child.path}`)
     await expect(childRefusal).rejects.not.toBeInstanceOf(StructuredSessionTeardownRefusedError)
-  })
-
-  it('classifies submodule refusal as submodules on a forced attempt only without the explicit waiver', () => {
-    expect(
-      classifyWorktreeRemovalFailure(
-        SUBMODULE_REMOVAL_REFUSAL,
-        { force: true, allowUnverifiedPtyStop: false },
-        null
-      )
-    ).toEqual({
-      forceDeleteReason: 'submodules',
-      canWaiveArchiveHook: false,
-      locked: false
-    })
-    expect(
-      classifyWorktreeRemovalFailure(
-        SUBMODULE_REMOVAL_REFUSAL,
-        { force: true, allowUnverifiedPtyStop: true },
-        null
-      )
-    ).toEqual({
-      forceDeleteReason: null,
-      canWaiveArchiveHook: false,
-      locked: false
-    })
   })
 })

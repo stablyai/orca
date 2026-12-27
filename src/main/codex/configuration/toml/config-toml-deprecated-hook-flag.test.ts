@@ -28,16 +28,26 @@ describe('normalizeDeprecatedCodexHookFeatureFlag', () => {
     ).toBe(`${header} # comment\r\n\thooks\t= true # on`)
   })
 
-  it('drops multiline legacy values when an explicit hooks key exists', () => {
-    const unchanged = '[other]\ncodex_hooks = true\n[features]\n"hooks" = false # keep\n'
+  it('normalizes the flag written as a root dotted key', () => {
+    const otherTable = '[other]\nfeatures.codex_hooks = true\n'
     expect(
-      normalizeDeprecatedCodexHookFeatureFlag(`${unchanged}'codex_hooks' = [\n  true,\n]\n`)
-    ).toBe(unchanged)
-  })
-
-  it('renames a quoted legacy key while preserving its quotes and spacing', () => {
-    expect(normalizeDeprecatedCodexHookFeatureFlag('[features]\n "codex_hooks" \t= true\n')).toBe(
-      '[features]\n "hooks" \t= true\n'
-    )
+      normalizeDeprecatedCodexHookFeatureFlag(
+        `features . "codex_hooks" = false # off\nfeatures.web = true\n${otherTable}`
+      )
+    ).toBe(`features . "hooks" = false # off\nfeatures.web = true\n${otherTable}`)
+    expect(
+      normalizeDeprecatedCodexHookFeatureFlag(
+        `features.codex_hooks = true\nfeatures.hooks = false\n${otherTable}`
+      )
+    ).toBe(`features.hooks = false\n${otherTable}`)
+    expect(
+      normalizeDeprecatedCodexHookFeatureFlag(
+        '\uFEFFfeatures.hooks = false\nfeatures.codex_hooks = true\n'
+      )
+    ).toBe('\uFEFFfeatures.hooks = false\n')
+    const instructions = 'instructions = """\r\nfeatures.codex_hooks = true\r\n"""\r\n'
+    expect(
+      normalizeDeprecatedCodexHookFeatureFlag(`${instructions}features.codex_hooks = false\r\n`)
+    ).toBe(`${instructions}features.hooks = false\r\n`)
   })
 })

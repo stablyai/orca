@@ -10,14 +10,14 @@ import {
   perPluginFailureCommands,
   type UpdateFailure
 } from './plugin-approval-rerun'
-import { isQualifiedPluginKey } from '../../shared/plugins/frames/plugin-tab-key'
-import { PLUGIN_MANIFEST_FILENAME } from '../../shared/plugins/manifest/plugin-manifest'
-import { parsePluginGitInstallInput } from '../../shared/plugins/installation/plugin-git-install-input'
-import type { PluginHostListEntry } from '../../shared/plugins/plugin-list-entry'
+import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
+import { PLUGIN_MANIFEST_FILENAME } from '#shared/plugins/manifest/plugin-manifest'
+import { parsePluginGitInstallInput } from '#shared/plugins/installation/plugin-git-install-input'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import {
   pluginInstallSourceLines,
   type PluginInstallSourceInfo
-} from '../../shared/plugins/installation/plugin-install-source-info'
+} from '#shared/plugins/installation/plugin-install-source-info'
 import {
   callPlugins,
   formatPluginRow,
@@ -111,8 +111,10 @@ export function classifyPluginInstallSource(ctx: HandlerContext, value: string):
         'Pass the version once: either @ref/#ref, a page URL, or --ref.'
       )
     }
+    // Why no query: `?tab=readme-ov-file` would make `#readme` read as GitHub's own anchor.
+    return { kind: 'git', input: `${parsed.ok ? input.split('?')[0] : input}#${ref}` }
   }
-  return { kind: 'git', input: ref ? `${input}#${ref}` : input }
+  return { kind: 'git', input }
 }
 
 function approvalText(approval: string): string {
@@ -237,7 +239,11 @@ export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
     const result = await callPlugins<{ pluginKey: string }>(ctx, 'plugins.uninstall', {
       pluginKey: requirePluginKey(ctx)
     })
-    printPluginResult(ctx, result, `Uninstalled ${result.pluginKey}.`)
+    printPluginResult(
+      ctx,
+      result,
+      `Uninstalled ${result.pluginKey} and deleted its saved data (plugins-data/${result.pluginKey}).`
+    )
   },
   'plugin catalog list': async (ctx) => {
     const catalogs = await callPlugins<CatalogEntry[]>(ctx, 'plugins.catalogList')

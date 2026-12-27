@@ -1,4 +1,8 @@
-import type { GitHubIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
+import type {
+  GitHubIssueCloseReason,
+  GitHubIssueUpdate,
+  GitHubIssueUpdateResult
+} from '../../../shared/work-items/issue-mutation-types'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
 import {
@@ -9,12 +13,158 @@ import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../s
 import { acquire, release } from '../execution/github-operation-slots'
 import { classifyGhError } from '../api/gh-error-classification'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import {
+  classifiedFailure,
   codeHostFailure,
   combinedClassifiedFailure
 } from '../../../shared/source-control/code-host-failure-copy'
 import type { ClassifiedError } from '../../../shared/errors/classified-error'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { DESCRIPTION_NOT_SAVED, mergeDescriptionEdit } from '../work-items/description-merge'
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
+
+const ISSUE_IDS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $duplicateOf: Int!, $withDuplicate: Boolean!) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) { id }
+    duplicate: issue(number: $duplicateOf) @include(if: $withDuplicate) { id }
+  }
+}`
+
+const CLOSE_ISSUE_MUTATION = `mutation($issueId: ID!, $stateReason: IssueClosedStateReason!, $duplicateIssueId: ID) {
+  closeIssue(input: { issueId: $issueId, stateReason: $stateReason, duplicateIssueId: $duplicateIssueId }) {
+    issue { id }
+  }
+}`
+
+/** gh before 2.16 has no --reason and before 2.88 no --duplicate-of; `setClosedIssueReason` runs the mutation they would. */
+function isMissingCloseReasonFlag(error: unknown): boolean {
+  return /unknown flag:\s*--(?:reason|duplicate-of)(?!\S)/.test(extractExecError(error).stderr)
+}
+
+// The same closeIssue mutation gh runs for an open issue; on a closed one it updates the reason in place.
+async function setClosedIssueReason(
+  ownerRepo: GitHubApiRepository,
+  issueNumber: number,
+  reason: GitHubIssueCloseReason,
+  duplicateOf: number | undefined,
+  ghOptions: Parameters<typeof ghExecFileAsync>[1]
+): Promise<void> {
+  const withDuplicate = reason === 'duplicate' && duplicateOf !== undefined
+  const { stdout } = await ghExecFileAsync(
+    [
+      'api',
+      'graphql',
+      '-f',
+      `query=${ISSUE_IDS_QUERY}`,
+      '-f',
+      `owner=${ownerRepo.owner}`,
+      '-f',
+      `name=${ownerRepo.repo}`,
+      '-F',
+      `number=${issueNumber}`,
+      '-F',
+      `duplicateOf=${withDuplicate ? duplicateOf : issueNumber}`,
+      '-F',
+      `withDuplicate=${withDuplicate}`
+    ],
+    ghOptions
+  )
+  const repository = JSON.parse(stdout)?.data?.repository
+  const issueId: unknown = repository?.issue?.id
+  const duplicateId: unknown = repository?.duplicate?.id
+  if (typeof issueId !== 'string' || (withDuplicate && typeof duplicateId !== 'string')) {
+    throw new Error(`Could not resolve issue #${issueNumber} to change its close reason`)
+  }
+  await ghExecFileAsync(
+    [
+      'api',
+      'graphql',
+      '-f',
+      `query=${CLOSE_ISSUE_MUTATION}`,
+      '-f',
+      `issueId=${issueId}`,
+      '-f',
+      `stateReason=${reason.toUpperCase()}`,
+      ...(typeof duplicateId === 'string' ? ['-f', `duplicateIssueId=${duplicateId}`] : [])
+    ],
+    ghOptions
+  )
+}
+
+export async function closeGitHubIssue(
+  ownerRepo: GitHubApiRepository,
+  issueNumber: number,
+  stateReason: GitHubIssueCloseReason | undefined,
+  duplicateOf: number | undefined,
+  ghOptions: Parameters<typeof ghExecFileAsync>[1]
+): Promise<void> {
+  const closeArgs = [
+    'issue',
+    'close',
+    String(issueNumber),
+    '--repo',
+    `${ownerRepo.owner}/${ownerRepo.repo}`
+  ]
+  // A duplicate with no target closes without a reason, as before.
+  const reason = stateReason === 'duplicate' && !duplicateOf ? undefined : stateReason
+  if (reason === 'completed') {
+    closeArgs.push('--reason', 'completed')
+  } else if (reason === 'not_planned') {
+    closeArgs.push('--reason', 'not planned')
+  } else if (reason === 'duplicate') {
+    closeArgs.push('--duplicate-of', String(duplicateOf))
+  }
+  const wrote = await ghExecFileAsync(closeArgs, ghOptions).then(
+    ({ stderr }) => !/\) is already closed\s*$/m.test(stderr),
+    (err: unknown) => {
+      if (reason && isMissingCloseReasonFlag(err)) {
+        return false
+      }
+      throw err
+    }
+  )
+  // Why: gh exits 0 without writing when the issue is already closed, so a new reason needs its own write.
+  if (reason && !wrote) {
+    await setClosedIssueReason(ownerRepo, issueNumber, reason, duplicateOf, ghOptions)
+  }
+}
+
+// Why: gh reads --add-label/--remove-label as CSV, so a comma would split one label in two.
+function ghLabelFlagValue(label: string): string {
+  return /[",]/.test(label) ? `"${label.replaceAll('"', '""')}"` : label
+}
+
+/** The body to write for an edit, with what others wrote since it started. */
+async function resolveIssueBody(
+  ownerRepo: GitHubApiRepository,
+  issueNumber: number,
+  { body, baseBody, unconfirmedBodies }: GitHubIssueUpdate,
+  ghOptions: Parameters<typeof ghExecFileAsync>[1]
+): Promise<
+  { ok: true; body: string | undefined } | Extract<GitHubIssueUpdateResult, { ok: false }>
+> {
+  if (body === undefined || baseBody === undefined) {
+    return { ok: true, body }
+  }
+  await acquire()
+  try {
+    const { stdout } = await ghExecFileAsync(
+      ['api', `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${issueNumber}`],
+      ghOptions
+    )
+    const issue: { body?: string | null } = JSON.parse(stdout)
+    const edit = { body, baseBody, unconfirmedBodies }
+    const merged = await mergeDescriptionEdit(edit, issue.body ?? '')
+    return merged === null
+      ? { ok: false, error: DESCRIPTION_NOT_SAVED, bodyNotSent: true }
+      : { ok: true, body: merged }
+  } catch (err) {
+    return { ...classifiedFailure(classifyGhError(errorMessage(err))), bodyNotSent: true }
+  } finally {
+    release()
+  }
+}
 
 export async function updateIssue(
   repoPath: string,
@@ -24,7 +174,11 @@ export async function updateIssue(
   localGitOptions: LocalGitExecOptions = {},
   preference?: IssueSourcePreference,
   ownerRepoOverride?: GitHubApiRepository | null
-): Promise<{ ok: true; bodyImageUrls?: Record<string, string> } | { ok: false; error: string }> {
+): Promise<GitHubIssueUpdateResult> {
+  const { duplicateOf } = updates
+  if (duplicateOf !== undefined && (!Number.isSafeInteger(duplicateOf) || duplicateOf < 1)) {
+    return codeHostFailure('invalidUpdate', 'duplicateOf must be a positive integer.')
+  }
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
     ownerRepoOverride ??
@@ -48,32 +202,28 @@ export async function updateIssue(
   const errors: ClassifiedError[] = []
   let bodyImageUrls: Record<string, string> | undefined
 
+  const description = await resolveIssueBody(ownerRepo, issueNumber, updates, ghOptions)
+  if (!description.ok) {
+    return description
+  }
+  const { body } = description
+
   if (updates.state) {
     await acquire()
     try {
-      if (updates.state === 'closed') {
-        const closeArgs = ['issue', 'close', String(issueNumber), '--repo', repo]
-        if (updates.stateReason === 'completed') {
-          closeArgs.push('--reason', 'completed')
-        } else if (updates.stateReason === 'not_planned') {
-          closeArgs.push('--reason', 'not planned')
-        } else if (updates.stateReason === 'duplicate' && updates.duplicateOf) {
-          closeArgs.push('--duplicate-of', String(updates.duplicateOf))
-        }
-        await ghExecFileAsync(closeArgs, ghOptions)
-      } else {
-        await ghExecFileAsync(['issue', 'reopen', String(issueNumber), '--repo', repo], ghOptions)
-      }
+      await (updates.state === 'closed'
+        ? closeGitHubIssue(ownerRepo, issueNumber, updates.stateReason, duplicateOf, ghOptions)
+        : ghExecFileAsync(['issue', 'reopen', String(issueNumber), '--repo', repo], ghOptions))
     } catch (err) {
       // Why: gh exits 0 when the issue is already in the target state, so any failure is real.
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr = errorMessage(err)
       errors.push(classifyGhError(stderr))
     } finally {
       release()
     }
   }
 
-  if (updates.body !== undefined) {
+  if (body !== undefined) {
     await acquire()
     try {
       const { stdout } = await ghExecFileAsync(
@@ -82,22 +232,22 @@ export async function updateIssue(
           '-X',
           'PATCH',
           `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${issueNumber}`,
-          ...githubBodyMediaHeaders(updates.body),
+          ...githubBodyMediaHeaders(body),
           '--input',
           '-'
         ],
-        { ...ghOptions, stdin: JSON.stringify({ body: updates.body }) }
+        { ...ghOptions, stdin: JSON.stringify({ body }) }
       )
       try {
         const response: { body?: string; body_html?: string } = JSON.parse(stdout)
-        if (response?.body === updates.body) {
+        if (response?.body === body) {
           bodyImageUrls = await githubBodyImageUrls(response.body, response.body_html)
         }
       } catch {
         // Optional display data cannot turn an accepted edit into a failed write.
       }
     } catch (err) {
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr = errorMessage(err)
       errors.push(classifyGhError(stderr))
     } finally {
       release()
@@ -112,11 +262,11 @@ export async function updateIssue(
     hasEditArgs = true
   }
   for (const label of updates.addLabels ?? []) {
-    editArgs.push('--add-label', label)
+    editArgs.push('--add-label', ghLabelFlagValue(label))
     hasEditArgs = true
   }
   for (const label of updates.removeLabels ?? []) {
-    editArgs.push('--remove-label', label)
+    editArgs.push('--remove-label', ghLabelFlagValue(label))
     hasEditArgs = true
   }
   for (const assignee of updates.addAssignees ?? []) {
@@ -133,7 +283,7 @@ export async function updateIssue(
     try {
       await ghExecFileAsync(editArgs, ghOptions)
     } catch (err) {
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr = errorMessage(err)
       errors.push(classifyGhError(stderr))
     } finally {
       release()
@@ -143,5 +293,5 @@ export async function updateIssue(
   if (errors.length > 0) {
     return combinedClassifiedFailure(errors)
   }
-  return { ok: true, bodyImageUrls }
+  return { ok: true, bodyImageUrls, ...(body === updates.body ? {} : { body }) }
 }

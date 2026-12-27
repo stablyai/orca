@@ -1,4 +1,4 @@
-import { FolderGit2, Plus, SlidersHorizontal } from 'lucide-react-native'
+import { FolderGit2, Plus, ListFilter } from 'lucide-react-native'
 import { useCallback, useMemo, useState, type ReactElement } from 'react'
 import { View, type RefreshControlProps, type StyleProp, type ViewStyle } from 'react-native'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -230,6 +230,7 @@ export function MobileHomeWorkspaces(props: {
         refreshControl={props.refreshControl}
         contentContainerStyle={props.contentContainerStyle}
         allRows={listed.rows}
+        lineageScopeOf={listed.lineageScopeOf}
         computerTitle={computerTitle}
       />
       {props.active ? (
@@ -239,8 +240,9 @@ export function MobileHomeWorkspaces(props: {
           placeholder={t('homeWorkspaces.search', 'Search workspaces')}
           // The tab bar under it already keeps clear of the home indicator.
           bottomInset={0}
+          grouped
           leading={{
-            icon: SlidersHorizontal,
+            icon: ListFilter,
             accessibilityLabel:
               filterCount === 0
                 ? t('hostScreen.workspaceOptionsSheet.workspaceOptions', 'Workspace options')

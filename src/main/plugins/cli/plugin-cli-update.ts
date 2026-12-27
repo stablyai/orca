@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import {
   compareAppVersions,
   isValidAppVersion
@@ -14,6 +15,9 @@ import {
   PLUGIN_COMMIT_PATTERN,
   type PluginLockEntry
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { verifyHashAddressedPluginContent } from '../artifacts/plugin-content-integrity'
+import { getUserPluginsDir } from '../discovery/plugin-discovery'
 import { catalogUpdateCandidate } from './plugin-cli-catalog-candidates'
 import {
   gitInstallCandidate,
@@ -44,7 +48,8 @@ export type PluginCliUpdateOutcome =
 async function updateCandidate(
   deps: PluginCliInstallDeps,
   entry: PluginLockEntry,
-  settleDroppedCatalog: boolean
+  settleDroppedCatalog: boolean,
+  isIntact: () => Promise<boolean>
 ): Promise<PluginCliInstallCandidate | PluginCliSettledCandidate> {
   const host = candidateHost(deps)
   const { source } = entry
@@ -64,12 +69,16 @@ async function updateCandidate(
       }
       // Why: an install from a version tag follows the newest version tag, like a fresh install.
       const followsTags = isValidAppVersion(source.ref)
+      const intact = await isIntact()
       const stopped: { settled: PluginCliSettledCandidate | null } = { settled: null }
       const candidate = await gitInstallCandidate(
         host,
         { url: source.url, ref: followsTags ? '' : source.ref },
         (resolved) => {
           if (resolved.commit === entry.resolvedCommit) {
+            if (!intact) {
+              return 'continue'
+            }
             stopped.settled = { status: 'up-to-date', reason: `${resolved.ref} is installed.` }
           } else if (followsTags && compareAppVersions(resolved.ref, source.ref) <= 0) {
             stopped.settled = {
@@ -111,7 +120,21 @@ export async function updatePluginFromCli(
       }
     )
   }
-  const next = await updateCandidate(deps, entry, options.settleDroppedCatalog === true)
+  // An update that brings the same bytes still replaces an installed folder damaged on disk.
+  // Lazy because pinned installs never need the full-tree read.
+  let integrity: ReturnType<typeof verifyHashAddressedPluginContent> | undefined
+  const isIntact = async (): Promise<boolean> => {
+    integrity ??= verifyHashAddressedPluginContent({
+      rootDir: join(
+        getUserPluginsDir(deps.service.options.userDataPath),
+        pluginKey,
+        entry.contentHash
+      ),
+      contentHash: entry.contentHash
+    })
+    return (await integrity).ok
+  }
+  const next = await updateCandidate(deps, entry, options.settleDroppedCatalog === true, isIntact)
   if (isCandidate(next)) {
     try {
       if (next.pluginKey !== pluginKey) {
@@ -126,7 +149,7 @@ export async function updatePluginFromCli(
           }
         )
       }
-      if (next.contentHash !== entry.contentHash) {
+      if (next.contentHash !== entry.contentHash || !(await isIntact())) {
         return {
           status: 'updated',
           ...(await settlePluginCliCandidate(deps, next, 'update', approvalFingerprint))
@@ -185,7 +208,7 @@ export async function updateAllPluginsFromCli(
             error instanceof PluginCliError || error instanceof PluginApprovalRequiredError
               ? error.code
               : 'plugin_install_failed',
-          message: error instanceof Error ? error.message : String(error)
+          message: errorMessage(error)
         })
       }
     }

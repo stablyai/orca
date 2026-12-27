@@ -40,39 +40,38 @@ export function mobileNativeChatTasksToldBySteps(
   )
 }
 
-/** Live runs and open settled turns show task status and output on the originating step. */
+/** Opening the originating step reveals the task status and output. */
 export function mobileNativeChatRowsToldBySteps(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   folded: ReadonlySet<number>,
   listsSteps: (turnKey: string, index: number) => boolean,
-  liveCommands?: readonly number[]
+  live?: {
+    commands: readonly number[]
+    isLatest: (callId: string, block: NativeChatBackgroundTaskBlock) => boolean
+  }
 ): number[] {
   const stepRows = new Set<string>()
-  const launched = liveCommands && new Map<string, NativeChatBackgroundTaskBlock>()
   rows.forEach((message, index) => {
     const turnKey = turnKeys[index]
-    const drawn = turnKey !== undefined && !folded.has(index) && listsSteps(turnKey, index)
-    if (!drawn && !launched) {
+    if (turnKey === undefined || folded.has(index) || !listsSteps(turnKey, index)) {
       return
     }
     for (const block of message.blocks) {
-      if (drawn && isToolCallBlock(block) && block.callId) {
+      if (isToolCallBlock(block) && block.callId) {
         stepRows.add(block.callId)
-      } else if (launched && isBackgroundTaskBlock(block) && block.parentToolUseId) {
-        launched.set(block.parentToolUseId, block)
       }
     }
   })
-  if (liveCommands && launched) {
+  if (live) {
     // The step can tell only its newest task. Keep failures and ongoing work visible.
-    return liveCommands.filter((index) =>
+    return live.commands.filter((index) =>
       mobileNativeChatTasksToldBySteps(
         rows[index]!,
         (id, task) =>
           task.kind === 'command' &&
           (task.state === 'done' || task.state === 'idle') &&
-          launched.get(id) === task &&
+          live.isLatest(id, task) &&
           stepRows.has(id)
       )
     )

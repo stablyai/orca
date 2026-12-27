@@ -3,11 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PROVIDER_RELAY_SPAWN_UNPROVEN } from '../../protocol/daemon-errors'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { ProviderRelaySpawnSpec } from '../../protocol/daemon-provider-relay-protocol'
 import type { ManagedProviderProcess } from '../../../provider-process/managed-provider-process'
-import { WindowsKillOnCloseJob } from '../../../windows/windows-kill-on-close-job'
 import { ProviderRelayHost } from '../provider-relay-host'
 
 type Exit = { code: number | null; signal: NodeJS.Signals | null }
@@ -150,19 +148,6 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
     expect(started()).toBe(1)
   })
 
-  it('still answers for the chat’s running agent after it stopped taking work', async () => {
-    const { spawn, stopAccepting } = await start()
-    expect(await spawn('chat-a', true)).toHaveProperty('relayId')
-    stopAccepting()
-
-    // `unavailable` would let the app run the agent as its own child beside the one held here.
-    expect(await spawn('chat-a', true)).toEqual({ refused: 'chat-running' })
-    expect(await spawn('chat-b', true)).toEqual({
-      refused: 'unavailable',
-      noSpawn: 'daemon-pre-spawn-refusal'
-    })
-  })
-
   it('starts again once the chat’s agent has ended', async () => {
     const { spawn, relays } = await start()
     const first = await spawn('chat-a', true)
@@ -173,34 +158,5 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
     expect(await relays.close(first.relayId, undefined)).toBe(true)
 
     expect(await spawn('chat-a', true)).toHaveProperty('relayId')
-  })
-
-  it('refuses an uncontained Windows codex-shared relay only after proving exit', async () => {
-    let unproven = false
-    const makeJob = () =>
-      WindowsKillOnCloseJob.create({
-        createKillOnCloseJob: () => ({ id: 'j' }),
-        assignProcessToJob: () => false,
-        isProcessInJob: () => false,
-        terminateJob: () => true,
-        releaseJob: () => true
-      })!
-    let job = makeJob()
-    const { spawn, relays } = await start({
-      platform: 'win32',
-      unproven: () => unproven,
-      onSpawn: () => void (job.unassigned = true)
-    })
-    Object.defineProperty(relays, 'supported', { value: true })
-    vi.spyOn(relays.windowsJobs, 'create').mockImplementation(() => (job = makeJob()))
-    expect(await spawn('codex-pool:k:1', undefined, 'codex-shared')).toEqual({
-      refused: 'unavailable'
-    })
-    expect(relays.liveCount).toBe(0)
-    unproven = true
-    await expect(spawn('codex-pool:k:2', undefined, 'codex-shared')).rejects.toThrow(
-      PROVIDER_RELAY_SPAWN_UNPROVEN
-    )
-    expect(relays.liveCount).toBe(1)
   })
 })

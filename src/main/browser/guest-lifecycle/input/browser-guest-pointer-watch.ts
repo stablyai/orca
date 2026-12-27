@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import type { BrowserScreencastPointer } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserScreencastPointer } from '#shared/browser/runtime/runtime-browser-contracts'
 
 type GuestPointer = {
   pointer: BrowserScreencastPointer
