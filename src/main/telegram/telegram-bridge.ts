@@ -109,6 +109,15 @@ export class TelegramBridge {
     }
   }
 
+  answeredByTyping = (routed: TelegramRoutedMessage): Promise<boolean> =>
+    answerTelegramByTyping({
+      routed,
+      client: this.deps.getClient(routed.botRef.telegramBotId),
+      seam: this.deps.seam(),
+      host: this.deps.host(),
+      cards: this.prompts
+    })
+
   async dispatchInbound(routed: TelegramRoutedMessage, signal?: AbortSignal): Promise<void> {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.botRef.telegramBotId)
@@ -121,29 +130,7 @@ export class TelegramBridge {
       this.deps.getClient(telegramBotId) && (this.deps.getInstallationId?.(telegramBotId) ?? '')
     const startedOn = connection()
     const isStale = () => signal?.aborted || connection() !== startedOn
-    const { chatId } = routed.target
-    const msgId = routed.message.message_id
-    const deliveryId = telegramDeliveryId(telegramBotId, chatId, msgId)
-    const typed = {
-      routed,
-      client,
-      seam,
-      host: this.deps.host(),
-      cards: this.prompts,
-      deliveryId
-    }
-    // A cancelled handler's message comes again, to the poller that replaced it.
-    if (isStale()) {
-      return
-    }
-    if (await answerTelegramByTyping(typed)) {
-      if (routed.boundBefore) {
-        // The answer carried no context, so what others wrote before it waits for the next message.
-        await this.deps.stateStore.bindThread(telegramBotId, routed.boundBefore)
-      }
-      return
-    }
-    const noticeKey = `n:${chatId}:${msgId}`
+    const noticeKey = `n:${routed.target.chatId}:${routed.message.message_id}`
     const { text, images } = await prepareInboundTelegramText(
       client,
       routed.message,
@@ -157,8 +144,14 @@ export class TelegramBridge {
       return
     }
     this.startWatching()
-    const { target, externalId } = routed
+    const { target, externalId, message } = routed
+    const msgId = message.message_id
     const key = { source: 'telegram' as const, externalId }
+    const deliveryId = telegramDeliveryId(target.telegramBotId, target.chatId, msgId)
+    // A repeat of a delivery the seam already took starts no turn, so it gets no status.
+    if (seam.receipts.known(key, deliveryId)) {
+      return
+    }
     const ack = client
       .setMessageReaction({ chatId: target.chatId, messageId: msgId, emoji: '👀' })
       .then(() => ({ chatId: target.chatId, messageId: msgId }))

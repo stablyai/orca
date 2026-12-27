@@ -12,23 +12,23 @@ import type { LarkRoutedMessage } from './lark-router-types'
 
 export async function answerLarkByTyping(input: {
   routed: LarkRoutedMessage
-  client: LarkRestClient
-  seam: ExternalConversationSeam
+  client: LarkRestClient | null
+  seam: ExternalConversationSeam | null
   host: ExternalConversationHost
   router: LarkRouter
 }): Promise<boolean> {
-  const { routed, client, router } = input
+  const { routed, client, seam, router } = input
   const { app, bot, event, text } = routed
   // A group message outside a topic opens a new one, which shows no question yet.
   const containerId = routed.isGroup ? routed.existingThreadId : (event.threadId ?? event.chatId)
-  if (!containerId) {
+  if (!containerId || !client || !seam) {
     return false
   }
-  // A topic's messages reply to its first one, and outside a topic a group's must reply to the card.
+  // Lark marks a topic's plain messages as replies to its first one, whatever stands in between.
   const topicRoot = event.threadId ? event.rootId : undefined
-  const mustReply = routed.isGroup && !event.threadId
   return answerByTyping({
     ...input,
+    seam,
     cards: router.promptCards,
     key: { source: 'lark', externalId: larkConversationExternalId(app.appId, containerId) },
     deliveryId: event.messageId,
@@ -47,9 +47,7 @@ export async function answerLarkByTyping(input: {
       (event.msgType === 'text' || event.msgType === 'post') &&
       !hasLarkMessageAttachments(event.msgType, event.content) &&
       Number(event.createTime) >= Number(card.sentAt) &&
-      (event.parentId
-        ? event.parentId === card.openMessageId || event.parentId === topicRoot
-        : !mustReply) &&
+      [undefined, card.openMessageId, topicRoot].includes(event.parentId || undefined) &&
       canActOnLocalConversation(bot, 'lark', app.appId, app.ownerOpenId, event.senderOpenId),
     retire: (cards, why) => retireLarkPrompts(client, cards, why),
     say: (notice) => replyLarkNote(client, event.messageId, notice)

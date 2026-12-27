@@ -5,7 +5,6 @@ import { escapeRegex } from '../../shared/text/regex-escaping'
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
-import type { TelegramTrackedThread } from './telegram-state-codec'
 
 export const telegramReplyAccount = (id: string): string => `telegram:${id}`
 
@@ -45,8 +44,6 @@ export type TelegramRoutedMessage = {
   isDm: boolean
   isNewThread: boolean
   context: ConnectorContextItem[]
-  /** Its conversation before this message counted as handled. */
-  boundBefore?: TelegramTrackedThread
 }
 
 export type TelegramRoutedCallback = {

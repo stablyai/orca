@@ -71,6 +71,7 @@ async function createHarness() {
     stateStore,
     recentContext: new TelegramRecentContext(),
     getBot: () => bot,
+    answeredByTyping: (routed) => bridge.answeredByTyping(routed),
     now: () => NOW
   })
   let listener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
@@ -80,6 +81,7 @@ async function createHarness() {
   const openAsyncQuestion = vi.fn(async () => openAsync)
   const delivered: string[] = []
   const contexts: string[] = []
+  const receipted = new Set<string>()
   const seam = {
     watch: (_h: unknown, cb: (e: ConversationEvent | ConversationSnapshot) => void) => {
       listener = cb
@@ -90,20 +92,22 @@ async function createHarness() {
     answer,
     openAsyncQuestion,
     receipts: {
-      known: () => false,
+      known: (_k: unknown, id: string) => receipted.has(id),
       run: (_k: unknown, _i: unknown, _m: unknown, _p: unknown, go: () => Promise<Delivery>) => go()
     },
     linkedChat: () => ({ sessionId: 'chat-1' }),
-    start: async (_h: unknown, _k: unknown, _id: string, input: { prompt: string }) => {
+    start: async (_h: unknown, _k: unknown, id: string, input: { prompt: string }) => {
+      receipted.add(id)
       delivered.push(input.prompt)
       return { initial: { outcome: 'accepted' } }
     },
     send: async (
       _h: unknown,
       _k: unknown,
-      _id: string,
+      id: string,
       message: { text: string; asker?: unknown }
     ) => {
+      receipted.add(id)
       delivered.push(message.text)
       contexts.push(JSON.stringify(message.asker))
       return { outcome: 'accepted' }
@@ -130,6 +134,15 @@ async function createHarness() {
       paneKey: 'pane-1',
       ...e
     } as ConversationEvent)
+  const ask = (
+    externalId: string,
+    words: string,
+    raisedBy: 'conversation' | 'orca' = 'conversation'
+  ) =>
+    emit(externalId, {
+      kind: 'prompt',
+      prompt: { kind: 'unsupported', promptId: words, text: words, byReply: true, raisedBy }
+    })
   const sent = (text: string) =>
     fake.recordedCalls.filter(
       (c) => c.method === 'sendMessage' && String(c.body.text ?? '').includes(text)
@@ -176,7 +189,6 @@ async function createHarness() {
     name: string,
     text: string,
     messageId: number,
-    signal?: AbortSignal,
     more?: Partial<TelegramMessage>
   ) => {
     const routed = await router.routeUpdate(CRED, {
@@ -193,7 +205,9 @@ async function createHarness() {
       }
     })
     if (routed.kind === 'message') {
-      await bridge.dispatchInbound(routed, signal)
+      await bridge.dispatchInbound(routed)
+      // As when its status card failed to open: the same message is handed over once more.
+      await bridge.dispatchInbound(routed)
     }
   }
   return {
@@ -206,6 +220,7 @@ async function createHarness() {
     type,
     openAsyncQuestion,
     emit,
+    ask,
     sent,
     edits,
     tap,
@@ -304,11 +319,7 @@ it('takes a typed answer only from someone who may answer the question the chat 
     { id: '-700', name: 'Garden', kind: 'group', source: 'telegram', workspaceId: '100001001' }
   )
   const topic = 'telegram:100001001:-700:topic:9'
-  const ask = (promptId: string, raisedBy: 'conversation' | 'orca' = 'conversation') =>
-    h.emit(topic, {
-      kind: 'prompt',
-      prompt: { kind: 'unsupported', promptId, text: promptId, byReply: true, raisedBy }
-    })
+  const ask = (words: string, raisedBy?: 'orca') => h.ask(topic, words, raisedBy)
 
   // Its words are hidden here, so nothing typed answers it.
   ask('Which gate code?', 'orca')
@@ -321,27 +332,22 @@ it('takes a typed answer only from someone who may answer the question the chat 
   await vi.waitFor(() => expect(h.sent('Which seeds?')).toHaveLength(1))
   // The group lets Rae ask by naming the assistant, which is not the right to answer.
   await h.type(500009, 'Rae', '@scout_a8f29c10fe_bot plant weeds', 2_001)
-  // Its handler was cancelled, so the message comes again.
-  await h.type(500001, 'Maya', 'Tulips', 1_999, AbortSignal.abort())
   // Written before the question was there.
   await h.type(500001, 'Maya', 'also water the roses', 900)
   // Put in the chat by Maya, typed by somebody else.
-  await h.type(500001, 'Maya', 'a rose poem', 2_010, undefined, {
+  await h.type(500001, 'Maya', 'a rose poem', 2_010, {
     via_bot: { id: 9, is_bot: true, first_name: 'Poems' }
   })
   expect(h.answer).not.toHaveBeenCalled()
-  expect(h.delivered).toEqual([
-    'good morning',
-    'plant weeds',
-    'also water the roses',
-    'a rose poem'
-  ])
+  expect(h.delivered.slice(1)).toEqual(['plant weeds', 'also water the roses', 'a rose poem'])
 
   // About Rae's newer message, not the question.
   const chat = { id: -700, type: 'supergroup' as const }
-  await h.type(500001, 'Maya', 'no weeds', 2_011, undefined, {
+  await h.type(500001, 'Maya', 'no weeds', 2_011, {
     reply_to_message: { message_id: 2_001, date: NOW / 1000, chat }
   })
+  // About a message of another chat.
+  await h.type(500001, 'Maya', 'is this true?', 2_009, { quote: { text: 'Rain at 5' } })
   expect(h.answer).not.toHaveBeenCalled()
   await h.type(500009, 'Rae', 'we have no pots', 2_012)
 
@@ -358,6 +364,7 @@ it('takes a typed answer only from someone who may answer the question the chat 
   expect(h.delivered.at(-1)).toBe('thanks')
   // An answer takes no context along, so Rae's line comes with the next message.
   expect(h.contexts.at(-1)).toContain('we have no pots')
+  expect(h.contexts.at(-1)).not.toMatch(/Poppies|plant weeds/)
 
   // Answered elsewhere meanwhile: the words are not lost.
   ask('Which bed?')
@@ -366,6 +373,7 @@ it('takes a typed answer only from someone who may answer the question the chat 
   h.answer.mockClear()
   await h.type(500001, 'Maya', 'the left one', 2_015)
   expect(h.delivered.at(-1)).toBe('the left one')
+  expect(h.contexts.at(-1)).not.toContain('thanks')
   expect(h.edits('Which bed?')).toEqual(['Which bed?\n\nThis prompt is no longer pending.'])
   await h.type(500001, 'Maya', 'and water it', 2_016)
   expect(h.answer).toHaveBeenCalledTimes(1)
@@ -377,7 +385,7 @@ it('keeps a group reply with the question it is about, and a bare mention out of
   const lastSent = async () => (await send.mock.results.at(-1)!.value).message_id
   const chat = { id: -800, type: 'supergroup' as const, title: 'Orchard' }
   const say = (text: string, messageId: number, replyTo?: number) =>
-    h.type(500001, 'Maya', text, messageId, undefined, {
+    h.type(500001, 'Maya', text, messageId, {
       chat,
       message_thread_id: undefined,
       is_topic_message: undefined,
@@ -385,18 +393,7 @@ it('keeps a group reply with the question it is about, and a bare mention out of
     })
   await say('@scout_a8f29c10fe_bot good morning', 50)
   const externalId = 'telegram:100001001:-800:chain:50'
-  const ask = (promptId: string, text: string) =>
-    h.emit(externalId, {
-      kind: 'prompt',
-      prompt: {
-        kind: 'unsupported',
-        promptId,
-        text,
-        byReply: true,
-        raisedBy: 'conversation'
-      }
-    })
-  ask('p-tools', 'Which tools?')
+  h.ask(externalId, 'Which tools?')
   await vi.waitFor(() => expect(h.sent('Which tools?')).toHaveLength(1))
   // Only a reply reaches the assistant here, so the card promises nothing about other messages.
   expect(h.sent('Which tools?')[0]!.body.text).not.toContain('The next message')
@@ -410,14 +407,14 @@ it('keeps a group reply with the question it is about, and a bare mention out of
   expect(h.answer).toHaveBeenLastCalledWith(
     expect.anything(),
     { source: 'telegram', externalId },
-    'p-tools',
+    'Which tools?',
     { text: '1, 3' },
     expect.anything()
   )
   expect(h.delivered).toHaveLength(delivered)
 
   // Somebody still replying to the closed question says nothing about the next one.
-  ask('p-pots', 'Which pots?')
+  h.ask(externalId, 'Which pots?')
   await vi.waitFor(() => expect(h.sent('Which pots?')).toHaveLength(1))
   h.answer.mockClear()
   await say('2', 5_003, card)

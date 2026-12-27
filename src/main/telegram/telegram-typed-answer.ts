@@ -5,25 +5,31 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import { canActOnLocalConversation } from '../local-connectors/sender-role'
 import { getRealReply, stripMention, type TelegramRoutedMessage } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
+import { telegramDeliveryId } from './telegram-bridge-slots'
 import { buildTelegramStartInput } from './telegram-media'
 import { retireTelegramPrompts, type PendingTelegramPrompt } from './telegram-prompt-format'
 
-export function answerTelegramByTyping(input: {
+export async function answerTelegramByTyping(input: {
   routed: TelegramRoutedMessage
-  client: TelegramBotApiClient
-  seam: ExternalConversationSeam
+  client: TelegramBotApiClient | null
+  seam: ExternalConversationSeam | null
   host: ExternalConversationHost
   cards: ConnectorPromptCards<PendingTelegramPrompt>
-  deliveryId: string
 }): Promise<boolean> {
-  const { routed, client } = input
+  const { routed, client, seam } = input
+  if (!client || !seam) {
+    return false
+  }
   const { bot, botRef, message, senderId } = routed
   // Naming the assistant alone says nothing.
   const text = stripMention(routed.text, botRef.botUsername)
   const { asker, reply } = buildTelegramStartInput(routed, text, [])
+  const replied = getRealReply(message)
   return answerByTyping({
     ...input,
+    seam,
     key: { source: 'telegram', externalId: routed.externalId },
+    deliveryId: telegramDeliveryId(botRef.telegramBotId, message.chat.id, message.message_id),
     message: { text, asker, reply },
     // A caption is no answer, as its file would be lost; nor are words the person did not type.
     mayAnswer: (card) =>
@@ -32,7 +38,9 @@ export function answerTelegramByTyping(input: {
       !message.forward_origin &&
       message.message_id > card.messageId &&
       // A reply to anything else is about that, such as a question since closed.
-      (getRealReply(message)?.message_id ?? card.messageId) === card.messageId &&
+      (replied
+        ? replied.message_id === card.messageId
+        : !message.quote && !message.external_reply) &&
       canActOnLocalConversation(
         bot,
         'telegram',

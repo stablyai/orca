@@ -137,27 +137,33 @@ export class LarkBridge {
     asLarkAsker(event, this.deps.getClient(event.appId))
 
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
-  dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
-    return this.dispatch(routed).catch(async (error: unknown) => {
-      const { appId } = routed.app
-      if (isLarkSendPermissionError(error)) {
-        this.deps.onSendOutcome?.(appId, 'missing_permission')
-      } else {
-        await notifyLarkDispatchFailed(this.deps.getClient(appId), routed.event.messageId)
-      }
-      await this.ackReactions.clear(appId, [routed.event.messageId])
-      throw error
-    })
+  dispatchInbound = (routed: LarkRoutedMessage): Promise<void> =>
+    this.dispatch(routed).catch((error: unknown) => this.failed(routed, error))
+
+  answeredByTyping = (routed: LarkRoutedMessage): Promise<boolean> =>
+    answerLarkByTyping({
+      routed,
+      client: this.deps.getClient(routed.app.appId),
+      seam: this.deps.seam(),
+      host: this.deps.host(),
+      router: this.deps.getRouter()
+    }).catch((error: unknown) => this.failed(routed, error))
+
+  private async failed(routed: LarkRoutedMessage, error: unknown): Promise<never> {
+    const { appId } = routed.app
+    if (isLarkSendPermissionError(error)) {
+      this.deps.onSendOutcome?.(appId, 'missing_permission')
+    } else {
+      await notifyLarkDispatchFailed(this.deps.getClient(appId), routed.event.messageId)
+    }
+    await this.ackReactions.clear(appId, [routed.event.messageId])
+    throw error
   }
 
   private async dispatch(routed: LarkRoutedMessage): Promise<void> {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.app.appId)
     if (!seam || !client) {
-      return
-    }
-    const typed = { routed, client, seam, host: this.deps.host(), router: this.deps.getRouter() }
-    if (await answerLarkByTyping(typed)) {
       return
     }
     const prepared = await prepareLarkDispatchInput({

@@ -66,8 +66,8 @@ export async function postLarkPromptCard(
         : !prompt.byReply
           ? words.answerInOrca
           : target.isGroup && !inTopic
-            ? words.answerByWords
-            : `${words.answerByWords}\n${words.nextIsAnswer}`
+            ? words.answerByReply
+            : words.answerByWords
     )
     const asked: ConnectorPrompt = { ...prompt, kind: 'question', question, options: [] }
     return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled, note)

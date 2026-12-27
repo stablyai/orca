@@ -30,6 +30,7 @@ function makePromptSeam() {
 
   const delivered: string[] = []
   const receipted = new Set<string>()
+  const contexts: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only the seam methods exercised by prompt lifecycle tests.
   const seam = {
     watch: (_host: unknown, listener: ConversationWatchListener) => {
@@ -41,8 +42,9 @@ function makePromptSeam() {
       known: (_key: unknown, id: string) => receipted.has(id),
       run: (_k: unknown, _i: unknown, _m: unknown, _p: unknown, go: () => Promise<Delivery>) => go()
     },
-    start: async (_h: unknown, _k: unknown, id: string) => {
+    start: async (_h: unknown, _k: unknown, id: string, input: { asker?: unknown }) => {
       delivered.push(id)
+      contexts.push(JSON.stringify(input.asker))
       return { initial: { outcome: 'accepted' } }
     },
     answer: async () => {
@@ -58,6 +60,7 @@ function makePromptSeam() {
     seam,
     delivered,
     receipted,
+    contexts,
     emit: (event: ConversationEvent) => listeners.forEach((listener) => listener(event)),
     setNextAnswerOutcome: (delivery: Delivery | null) => {
       nextAnswerOutcome = delivery
@@ -67,6 +70,28 @@ function makePromptSeam() {
     }
   }
 }
+
+const LATER = 9_999_999_999_999
+
+const askWords = (
+  fake: ReturnType<typeof makePromptSeam>,
+  externalId: string,
+  promptId: string,
+  text: string
+) =>
+  fake.emit({
+    conversation: { source: 'lark', externalId },
+    worktreeId: 'folder:scout',
+    paneKey: 'pane:words',
+    kind: 'prompt',
+    prompt: { kind: 'unsupported', promptId, text, byReply: true, raisedBy: 'conversation' }
+  })
+
+const sayInLark = (server: FakeLarkServer, message: object, from = 'ou_owner_ada') =>
+  server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+    sender: { sender_id: { open_id: from }, sender_type: 'user' },
+    message
+  })
 
 const emptyJournal: ConnectorReplyJournal = {
   read: async () => [],
@@ -346,39 +371,18 @@ describe('Lark prompt lifecycle', () => {
     const chatId = 'oc_dm_words'
     const key = { source: 'lark', externalId: larkConversationExternalId(APP_SCOUT, chatId) }
     const answer = vi.spyOn(fake.seam, 'answer')
-    const ask = (promptId: string) =>
-      fake.emit({
-        conversation: { source: 'lark', externalId: key.externalId },
-        worktreeId: 'folder:scout',
-        paneKey: 'pane:dm',
-        kind: 'prompt',
-        prompt: {
-          kind: 'unsupported',
-          promptId,
-          text: 'Which seeds?',
-          byReply: true,
-          raisedBy: 'conversation'
-        }
-      })
+    const ask = (promptId: string) => askWords(fake, key.externalId, promptId, 'Which seeds?')
     ask('prompt_words')
     const card = () => server.ops.find((op) => op.content?.includes('Which seeds?'))
     await vi.waitFor(() => expect(card()?.content).toContain('counts as the answer'))
-    const say = (
-      id: string,
-      msgType: string,
-      content: object,
-      at: number | null = 9_999_999_999_999
-    ) =>
-      server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
-        sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
-        message: {
-          message_id: id,
-          chat_id: chatId,
-          chat_type: 'p2p',
-          message_type: msgType,
-          ...(at === null ? {} : { create_time: String(at) }),
-          content: JSON.stringify(content)
-        }
+    const say = (id: string, type: string, content: object, at: number | null = LATER) =>
+      sayInLark(server, {
+        message_id: id,
+        chat_id: chatId,
+        chat_type: 'p2p',
+        message_type: type,
+        create_time: at === null ? undefined : String(at),
+        content: JSON.stringify(content)
       })
 
     await say('om_early', 'text', { text: 'hello' }, 1_700_000_000_000)
@@ -427,18 +431,19 @@ describe('Lark prompt lifecycle', () => {
     const { server, stateStore, fake } = await createHarness()
     const answer = vi.spyOn(fake.seam, 'answer')
     const card = (text: string) => server.ops.find((op) => op.content?.includes(text))
-    const say = (chat: object, id: string, text: string, aimed: object) =>
-      server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
-        sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
-        message: {
+    const say = (chat: object, id: string, text: string, aimed: object, from?: string) =>
+      sayInLark(
+        server,
+        {
           message_id: id,
           message_type: 'text',
-          create_time: '9999999999999',
+          create_time: String(LATER),
           content: JSON.stringify({ text }),
           ...chat,
           ...aimed
-        }
-      })
+        },
+        from
+      )
     const dm = { chat_id: 'oc_kitchen', chat_type: 'p2p' }
     const topic = { chat_id: 'oc_yard', chat_type: 'group', thread_id: 'omt_1', root_id: 'om_1' }
     const plain = { chat_id: 'oc_roof', chat_type: 'group', root_id: 'om_2' }
@@ -461,31 +466,27 @@ describe('Lark prompt lifecycle', () => {
       }
       const text = `Which pots for the ${chat.chat_id.slice(3)}?`
       const externalId = larkConversationExternalId(APP_SCOUT, containerId)
-      fake.emit({
-        conversation: { source: 'lark', externalId },
-        worktreeId: 'folder:scout',
-        paneKey: `pane:${containerId}`,
-        kind: 'prompt',
-        prompt: {
-          kind: 'unsupported',
-          promptId: text,
-          text,
-          byReply: true,
-          raisedBy: 'conversation'
-        }
-      })
+      askWords(fake, externalId, text, text)
       await vi.waitFor(() => expect(card(text)).toBeDefined())
       expect(card(text)!.content!.includes('counts as the answer')).toBe(chat !== plain)
+      expect(card(text)!.content!.includes('Reply to this message')).toBe(chat === plain)
 
       answer.mockClear()
       await say(chat, `om_old_${containerId}`, '2', { parent_id: 'om_closed_question' })
       await vi.waitFor(() => expect(fake.delivered).toContain(`om_old_${containerId}`))
       expect(answer).not.toHaveBeenCalled()
+      await say(chat, `om_rae_${containerId}`, 'we have no hose', { parent_id: 'om_2' }, 'ou_rae')
       await say(chat, `om_new_${containerId}`, '1, 3', {
         parent_id: aimedAt(card(text)!.messageId!)
       })
       await vi.waitFor(() => expect(answer).toHaveBeenCalledTimes(1))
       expect(answer.mock.calls[0]?.slice(2, 4)).toEqual([text, { text: '1, 3' }])
+      if (chat === plain) {
+        // An answer takes nothing along, so Rae's line comes with the next message.
+        await say(chat, 'om_after', 'go on', { parent_id: 'om_2' })
+        await vi.waitFor(() => expect(fake.delivered).toContain('om_after'))
+        expect(fake.contexts.at(-1)).toContain('we have no hose')
+      }
     }
   })
 })

@@ -129,12 +129,13 @@ it('lists what each choice means without losing a later question to the size lim
 })
 
 it('passes on what the person typed for a pick-several question, never as listed picks', async () => {
-  const options = ['Rake', 'Spade', 'Hose'].map((label, i) => ({ id: `o${i + 1}`, label }))
+  const tools = ['Rake', 'Spade', 'Hose'].map((label, i) => ({ id: `o${i + 1}`, label }))
   const reply = async (
     text: string,
     source: ExternalConversationLink['source'],
     ownWords?: { freeTextQuestionId: string },
-    asked = 'Which tools?'
+    asked = 'Which tools?',
+    options = tools
   ) => {
     const question = { id: 'q1', question: asked, multiSelect: true, options, ...ownWords }
     const item = { itemId: 'ask-1', revision: 1, body: { kind: 'question', questions: [question] } }
@@ -164,6 +165,8 @@ it('passes on what the person typed for a pick-several question, never as listed
   // A list cut off before its end offers no typing, and neither would an agent store a huge answer.
   const cut = await reply('3', 'telegram', ownWords, 'Which tools? '.repeat(115))
   expect(cut.prompt).not.toHaveProperty('byReply')
+  // Nor does a question without words, whose card says to open Orca.
+  expect((await reply('x', 'lark', ownWords, ' ', [])).prompt).not.toHaveProperty('byReply')
   expect((await reply('x'.repeat(64 * 1024 + 1), 'lark', ownWords)).sent).toBeUndefined()
 
   // Slack's replies are read in the cloud, and some agents take only listed picks: answered in Orca.
@@ -176,22 +179,4 @@ it('passes on what the person typed for a pick-several question, never as listed
     expect(inOrca.result).toEqual({ outcome: 'refused', reason: 'option_not_offered' })
     expect(inOrca.sent).toBeUndefined()
   }
-})
-
-it('takes no typed answer to a question without words, whose card says to open Orca', () => {
-  const ask = (question: string) => {
-    const questions = [
-      { id: 'q1', question, multiSelect: false, options: [], freeTextQuestionId: 'q1' }
-    ]
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat stub with only the open prompt.
-    const chat = {
-      publishedWork: () => ({
-        actionablePrompts: [{ itemId: 'ask-1', revision: 1, body: { kind: 'question', questions } }]
-      })
-    } as unknown as ConversationChat
-    const at = { ...link, source: 'lark' as const, bot: { kind: 'bot' as const, botId: 'garden' } }
-    return pendingChatPrompt(chat, at)
-  }
-  expect(ask('Which shed?')).toMatchObject({ byReply: true })
-  expect(ask(' ')).not.toHaveProperty('byReply')
 })
