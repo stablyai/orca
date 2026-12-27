@@ -33,7 +33,7 @@ export function TerminalWorkspaceDialogs({
   // No Radix trigger, so dismissing would leave focus on the body; Save and Don't Save close the file instead.
   const { captureReturnFocus, skipReturnFocus, rearmReturnFocus } = useModalReturnFocus(
     saveDialogFileId !== null,
-    { preferCapturedElement: true }
+    { preferCapturedElement: 'only' }
   )
   const cancelSaveDialog = (): void => {
     // An earlier Don't Save may have moved straight on to this file's prompt.
