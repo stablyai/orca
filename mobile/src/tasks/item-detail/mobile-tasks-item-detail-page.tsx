@@ -284,14 +284,24 @@ function StartWorkspaceBar({
   const t = useMobileTranslation()
   const { creatingKey, insets, openWorkspaceCreate, setWorkspaceRepoPickerItem, workspaceRepos } =
     model
+  const workspace = model.workspaceFor(item)
   return (
     <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
       <SheetPrimaryButton
-        label={t('tasks.itemActions.startWorkspace', 'Start workspace')}
+        label={
+          workspace
+            ? t('tasks.itemActions.openWorkspace', 'Open workspace')
+            : t('tasks.itemActions.startWorkspace', 'Start workspace')
+        }
         icon={GitBranch}
         busy={creatingKey === item.key}
+        disabled={!workspace && !model.workspacesRead}
         testID="mobile-tasks-start-workspace"
         onPress={() => {
+          if (workspace) {
+            model.openTaskWorkspace(workspace)
+            return
+          }
           // Jira and Linear are not repo-scoped; ask for the target repo instead of choosing the first.
           if (
             (item.provider === 'linear' || item.provider === 'jira') &&

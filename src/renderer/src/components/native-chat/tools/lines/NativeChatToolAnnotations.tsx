@@ -34,9 +34,7 @@ export function NativeChatCommandMetadata({
   block: NativeChatToolCallBlock
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const duration = formatToolDuration(block.durationMs, (value0) =>
-    t('components.native-chat.tool.milliseconds', '{{value0}}ms', { value0 })
-  )
+  const duration = formatToolDuration(block.durationMs, t)
   const exitCode = Number.isSafeInteger(block.exitCode) ? block.exitCode : undefined
   if (exitCode === undefined && duration === null) {
     return null

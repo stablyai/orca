@@ -5,10 +5,20 @@ import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { chatUnavailableLabel } from './launch-menu/agent-menu-row-presentation'
 
-/** An agent the host lacks: says so and links to the install page Settings uses. */
+/** An agent the host lacks: says so and links to the install page Settings uses, or asks to update
+ *  one too old to chat. */
 export function AgentLaunchInstallPrompt({ entry }: { entry: AgentPickerEntry }) {
   const t = useTranslate()
+  if (entry.rows.some(agentMenuRowTooOld)) {
+    return (
+      <div className="px-2.5 py-3 text-xs text-muted-foreground">
+        {chatUnavailableLabel('too-old', t)}
+      </div>
+    )
+  }
   const homepageUrl = getAgentCatalog().find((agent) => agent.id === entry.agent)?.homepageUrl
   const local = (parseExecutionHostId(entry.rows[0]?.executionHostId)?.kind ?? 'local') === 'local'
   return (

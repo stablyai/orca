@@ -1,7 +1,8 @@
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
-import { ChevronRight, FilePlus2, FileMinus2, FilePen } from 'lucide-react'
+import { NativeChatTimelineRightSlot } from '../../messages/events/native-chat-timeline-row'
+import { FilePlus2, FileMinus2, FilePen } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
@@ -73,7 +74,7 @@ export function NativeChatDiffCard({
           onPointerEnter={warm}
           onFocus={warm}
           className={cn(
-            'flex min-h-6.5 min-w-0 flex-1 items-center gap-2 rounded-md text-left font-sans text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+            'group/timeline-row flex min-h-6.5 min-w-0 flex-1 items-center gap-2 rounded-md text-left font-sans text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
             hasBody ? 'cursor-pointer hover:bg-accent/20' : 'cursor-default'
           )}
           aria-expanded={hasBody ? expanded : undefined}
@@ -113,12 +114,7 @@ export function NativeChatDiffCard({
             ) : null}
           </span>
           {hasBody ? (
-            <ChevronRight
-              className={cn(
-                'size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
-                expanded && 'rotate-90'
-              )}
-            />
+            <NativeChatTimelineRightSlot kind="chevron" open={expanded} className="ms-0 size-3.5" />
           ) : null}
         </button>
         <NativeChatCopyButton

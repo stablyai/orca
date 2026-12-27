@@ -1,6 +1,6 @@
 /**
  * The user's own switches to a workspace (opening it, picking one of its tabs) in this window. Only
- * these may wake or start a stopped WSL distro (E9); launch restore, a reload, remounts and Orca's own
+ * these may wake or start a stopped WSL distro; launch restore, a reload, remounts and Orca's own
  * `setActiveWorktree` never note one. Keys are store worktree ids (`folder:<id>` for folders).
  */
 const MAX_TRACKED_WORKSPACES = 256
@@ -37,19 +37,14 @@ export function noteUserWorkspaceSwitch(workspaceKey: string | null | undefined)
   }
 }
 
-/** Wall-clock time of the user's last switch to the workspace, if any. */
-export function lastUserWorkspaceSwitchAt(workspaceKey: string): number | undefined {
-  return switchesByWorkspace.get(workspaceKey)?.at
-}
-
 /** How recent a switch must be for the mounts it causes to count as that switch (`withinMs`). */
-export const WORKSPACE_SWITCH_MOUNT_WINDOW_MS = 10_000
+const WORKSPACE_SWITCH_MOUNT_WINDOW_MS = 10_000
 
 /**
  * True once per noted switch for each consumer; a remount or re-render with no new switch is false.
  * `withinMs` also requires the switch to be that recent (the mounts a switch itself causes).
  */
-export function takeWorkspaceSwitchWake(
+function takeWorkspaceSwitchWake(
   workspaceKey: string,
   consumer: string,
   options: { withinMs?: number } = {}

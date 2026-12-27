@@ -19,7 +19,10 @@ import {
 } from '../../codex/structured/launch/codex-model-provider-config'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { wasWslDistroLastSeenRunningSettled } from '../../wsl/discovery/wsl-background-distro-gate'
+import {
+  isWslDistroRunning,
+  wasWslDistroLastSeenRunningSettled
+} from '../../wsl/discovery/wsl-background-distro-gate'
 import { WSL_UNC_RUNNING_LEASE_MS } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { syncWslCodexConfigInDistro } from '../../codex/configuration/settings/wsl-codex-config-sync'
 
@@ -131,7 +134,7 @@ export class CodexConfigMirror {
     for (const account of this.store.getSettings().codexManagedAccounts) {
       const distro = parseWslUncPath(account.managedHomePath)?.distro
       if (distro) {
-        // A stopped distro waits for launch preparation, which syncs that home before use (E9).
+        // A stopped distro waits for launch preparation, which syncs that home before use.
         if (wasWslDistroLastSeenRunningSettled(distro, { maxAgeMs: WSL_UNC_RUNNING_LEASE_MS })) {
           const group = wslHomes.get(distro.toLowerCase()) ?? { distro, accounts: [] }
           group.accounts.push(account)
@@ -149,9 +152,20 @@ export class CodexConfigMirror {
       }
     }
     for (const { distro, accounts } of wslHomes.values()) {
-      pending.push(this.syncWslHomes(distro, accounts, { forLaunch: false }).catch(warn))
+      pending.push(this.syncRunningWslHomes(distro, accounts).catch(warn))
     }
     await Promise.all(pending)
+  }
+
+  /** Asks WSL now: after a stop outside Orca the last list still names the distro for a while, and
+   *  the ownership check's read of a home would start it again. */
+  private async syncRunningWslHomes(
+    distro: string,
+    accounts: readonly CodexManagedAccount[]
+  ): Promise<void> {
+    if (await isWslDistroRunning(distro, { startedAfter: performance.now() })) {
+      await this.syncWslHomes(distro, accounts, { forLaunch: false })
+    }
   }
 
   /** Synchronous for a home whose ownership check is; otherwise the promise of its sync. */

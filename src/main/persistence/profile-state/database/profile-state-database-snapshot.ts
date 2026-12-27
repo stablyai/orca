@@ -4,6 +4,7 @@ import { basename, dirname, resolve } from 'node:path'
 import Database from '../../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../../sqlite/harden-database-files'
 import { durableWriteTempPath, renameDurable } from '../../../filesystem/durable-file-write'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 /** Caller owns the destination and keeps the source connection open until completion. */
 export async function writeProfileStateDatabaseSnapshotAsync(
@@ -71,7 +72,7 @@ async function assertSnapshotTargetIsSeparate(
   targetPath: string
 ): Promise<void> {
   const target = await realpath(targetPath).catch(async (error: unknown) => {
-    if (!isMissingPath(error)) {
+    if (!isFileMissing(error)) {
       throw error
     }
     return resolve(await realpath(dirname(targetPath)), basename(targetPath))
@@ -89,7 +90,7 @@ async function assertSnapshotTargetIsSeparate(
     const sourceInfo = await stat(source, { bigint: true })
     for (const candidate of new Set([target, target.replace(/-(?:wal|shm|journal)$/i, '')])) {
       const targetInfo = await stat(candidate, { bigint: true }).catch((error: unknown) => {
-        if (!isMissingPath(error)) {
+        if (!isFileMissing(error)) {
           throw error
         }
         return undefined
@@ -106,7 +107,7 @@ async function assertNoSnapshotSidecars(targetPath: string): Promise<void> {
     const exists = await access(`${targetPath}${suffix}`).then(
       () => true,
       (error: unknown) => {
-        if (!isMissingPath(error)) {
+        if (!isFileMissing(error)) {
           throw error
         }
         return false
@@ -116,8 +117,4 @@ async function assertNoSnapshotSidecars(targetPath: string): Promise<void> {
       throw new Error('Profile state snapshot destination has SQLite sidecars')
     }
   }
-}
-
-function isMissingPath(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }

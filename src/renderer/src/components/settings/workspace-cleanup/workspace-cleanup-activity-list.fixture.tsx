@@ -93,6 +93,7 @@ const RUNS: WorkspaceCleanupRun[] = [
         keepCause: 'waiting',
         waiting: { elapsedDays: 2, afterDays: 30 }
       }),
+      row('workspace-in-stopped-distro', { outcome: 'kept', keepCause: 'wsl-stopped' }),
       row('workspace-4', { outcome: 'kept', keepCause: 'unsaved-editor-changes' }),
       row('workspace-5', { outcome: 'kept', keepCause: 'terminal-running' }),
       row('workspace-6', { outcome: 'kept', keepCause: 'uncommitted-changes' }),

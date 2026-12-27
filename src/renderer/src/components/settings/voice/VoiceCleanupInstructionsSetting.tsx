@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS } from '../../../../../shared/speech/dictation/dictation-cleanup'
 import { useTranslate } from '@/i18n/use-translate'
+import { useResetUndo } from '@/lib/notifications/reset-undo'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
 import { Textarea } from '../../ui/textarea'
@@ -20,6 +21,10 @@ export function VoiceCleanupInstructionsSetting({
   const [draft, setDraft] = useState<string | null>(null)
   const custom = instructions?.trim() ? instructions : undefined
   const label = t('components.settings.voice.cleanup.instructions.label', 'Instructions')
+  const offerUndo = useResetUndo({
+    label,
+    atDefault: draft === BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS
+  })
   if (draft === null) {
     return (
       <SettingsRow
@@ -70,7 +75,12 @@ export function VoiceCleanupInstructionsSetting({
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => setDraft(BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS)}
+          onClick={() => {
+            setDraft(BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS)
+            if (draft !== BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS) {
+              offerUndo(() => setDraft(draft))
+            }
+          }}
         >
           {t('components.settings.voice.cleanup.instructions.reset', 'Reset')}
         </Button>

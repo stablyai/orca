@@ -3,21 +3,20 @@ import type {
   AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { JournalReducerState } from '../projection/journal-reducer'
-import { readJournalInputItem } from '../input-order/journal-input-obligations'
-import { journalItemLifecycleState } from '../journal-item-status-metadata'
+import { journalItemLifecycleState } from '../items/journal-item-status-metadata'
 import { lostLiveWorkJournalBody } from '../item-lifecycle/journal-subagent-liveness'
-import {
-  personStopDecidesFailure,
-  personStopDecidesTurn
-} from '../context-epochs/journal-stop-turn-end'
 import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { spelledProviderTimelineItemKey } from '../../../../shared/agent-session/journal/provider-timeline-item-key'
 
 /** Named selections a timeline resolution reads at its write position; never the whole chat. */
 export type JournalTimelineView = {
-  item(itemId: string): AgentJournalRenderItem | null
+  /** Stored form includes the output marker without loading blobs or text tails. */
+  item(itemId: string, output?: 'stored'): AgentJournalRenderItem | null
+  storedTextJsonBytes?(row: AgentJournalRenderItem): number
+  storedOutputTruncated?(row: AgentJournalRenderItem): boolean | undefined
   itemBody(itemId: string): AgentJournalItemBody | null
+  /** The suffix recorded under an immutable, single-value settlement key. */
+  settlementValue?(key: string): string | undefined
   hasVisibleProviderItemKey(key: string): boolean
   /** The most recently written turn row. */
   newestTurn(): AgentJournalRenderItem | null
@@ -38,23 +37,6 @@ export function isUnsettledJournalTimelineItem(body: AgentJournalItemBody): bool
   return state === 'running' || state === 'pending' || lostLiveWorkJournalBody(body) !== null
 }
 
-export function journalTimelineView(state: JournalReducerState): JournalTimelineView {
-  const item = (itemId: string) => readJournalInputItem(state, itemId)
-  return {
-    item,
-    itemBody: (itemId) => item(itemId)?.body ?? null,
-    hasVisibleProviderItemKey: (key) =>
-      hasProviderItemKey(state.queries.itemsWithKeyPrefix(state, 'legacy:'), key),
-    newestTurn: () => state.queries.newestTurnItem(state),
-    newestWithKeyPrefix: (prefix) => state.queries.newestItemWithKeyPrefix(state, prefix),
-    withKeyPrefix: (prefix) => state.queries.itemsWithKeyPrefix(state, prefix),
-    contextWindowHeld: () => state.queries.contextWindowHeld(state),
-    unsettled: (turnItemId) => state.queries.unsettledItems(state, turnItemId),
-    stopDecidesTurn: (turnId, endedAt) => personStopDecidesTurn(state, turnId, endedAt),
-    stopDecidesFailure: (turnId, endedAt) => personStopDecidesFailure(state, turnId, endedAt)
-  }
-}
-
 /** For in-memory item populations: the reducer's memory queries and per-turn scratch overlays. */
 export function journalTimelineItemsView(
   item: (itemId: string) => AgentJournalRenderItem | null,
@@ -67,7 +49,7 @@ export function journalTimelineItemsView(
     itemBody: (itemId) => item(itemId)?.body ?? null,
     hasVisibleProviderItemKey: (key) => hasProviderItemKey(items(), key),
     newestTurn: () => newestJournalTimelineTurn(items()),
-    withKeyPrefix: function* (prefix) {
+    *withKeyPrefix(prefix) {
       for (const item of items()) {
         if (item.itemId.startsWith(prefix)) {
           yield item
