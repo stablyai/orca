@@ -59,6 +59,23 @@ describe('removing delivered review notes', () => {
     expect(shown(store)[0].sentAt).toBeUndefined()
   })
 
+  it('retries a local-only receipt on the next successful edit of another note', async () => {
+    const first = note('a')
+    const store = createStore([first, note('b')])
+    store.setState({ settings: { ...getDefaultSettings('/work'), keepSentReviewNotes: true } })
+    host.gate = async () => {
+      throw new Error('Receipt refused')
+    }
+    expect(await store.getState().clearDeliveredDiffComments(OWNER, [first])).toBe(false)
+    const receipt = shown(store)[0].sentAt
+    expect(receipt).toEqual(expect.any(Number))
+    expect(host.notes[0].sentAt).toBeUndefined()
+    host.gate = null
+    expect(await store.getState().updateDiffComment(OWNER, 'b', 'Next edit')).toBe(true)
+    expect(host.notes[0].sentAt).toBe(receipt)
+    expect(host.notes[1].body).toBe('Next edit')
+  })
+
   it('rolls back a rejected edit without losing the local receipt when both writes fail', async () => {
     const delivered = note('a')
     const original = note('b')
