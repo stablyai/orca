@@ -1,5 +1,5 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 
 /** Cheap fingerprint of what a scan reads; undefined when it can't be read in time. */

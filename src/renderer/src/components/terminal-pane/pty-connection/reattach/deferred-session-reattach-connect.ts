@@ -5,12 +5,12 @@ import {
 } from '../startup/cold-restore-resume-startup'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import { armPaneOwnerRetry } from '../host-ownership/pane-owner-recovery'
-import { warnTerminalLifecycleAnomaly } from '../../layout/reconciliation/terminal-lifecycle-diagnostics'
+import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
 import { isSshSessionGoneError } from '../../pty-transport/host-ownership/ssh-session-gone-verdict'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
 import type { DeferredSessionReattachConnectSession } from './deferred-session-reattach-connect-session'
-import type { HeldPaneReopenOutcome } from '../../session-restore/newer-daemon/newer-daemon-hold-state'
+import type { HeldPaneReopenOutcome } from '@/store/terminals/ownership/newer-daemon-hold-state'
 import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
 import { holdForStoppedWslDistro, wslRestoreStartArgs } from '../spawn/wsl-distro-stopped-hold-pane'
 import { parseWslDistroHold } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
@@ -94,7 +94,6 @@ function connectDeferredSessionReattach(
   // Why: while this attach runs, a fallback that would ask main to start again is refused instead.
   const mainStartAttach = options.afterMainStart ? {} : null
   session.mainStartAttach = mainStartAttach
-  session.allowInitialIdleCacheSeed = true
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> REATTACH ${deferredReattachSessionId}`)
 
   const pendingSerializer = declareReattachPendingSerializer(session, deferredReattachSessionId)
@@ -141,7 +140,7 @@ function connectDeferredSessionReattach(
     toProcessExitStartup(resumeStartup ?? session.paneStartup),
     resumeStartup ?? session.paneStartup
   )
-  session.beginReattachLiveDataDeferral(outputCallbacks.generation)
+  session.reattachDeferral.begin(outputCallbacks.generation)
   session.transportConnectInFlightSince = Date.now()
   session.pendingSpawnDeferral = null
   const requestedUserResume = session.deps.isVisibleRef.current === true || options.userAct === true
@@ -274,7 +273,7 @@ function connectDeferredSessionReattach(
       if (accepted && isCurrentReattach()) {
         writeStartupCwdFallbackNotice(session, result)
       }
-      session.finishReattachLiveDataDeferral(accepted, outputCallbacks.generation)
+      session.reattachDeferral.finish(accepted, outputCallbacks.generation)
       await pendingSerializer.settle(accepted, result)
       return {
         reopened: accepted,

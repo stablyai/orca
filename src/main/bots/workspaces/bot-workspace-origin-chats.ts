@@ -1,14 +1,14 @@
 import type { BotChatBaseBuild } from '../chat-tree/bot-chat-tree-base'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   handedAgentRows,
   type BotHandedAgentObservation
-} from '../../../shared/bots/work/bot-activity-handed-agents'
-import type { BotChatTreeWorker } from '../../../shared/bots/bot-chat-tree'
+} from '#shared/bots/work/bot-activity-handed-agents'
+import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
 import type {
   BotChatTreeExtra,
   BotChatTreePlaced
-} from '../../../shared/bots/chat-tree/bot-chat-tree-model'
+} from '#shared/bots/chat-tree/bot-chat-tree-model'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 
 /** Retain worker chats for search while listing their dispatches under the originating chat. */
@@ -49,12 +49,7 @@ export function readLocalWorkspaceOriginChats(
   const originChats: Record<string, string> = {}
   for (const worktreeId of workspaceIds) {
     const owner = store.getWorktreeMeta(worktreeId)?.botOwner
-    if (
-      owner?.how === 'created' &&
-      !owner.released &&
-      owner.botId === bot.id &&
-      owner.originChatSessionId
-    ) {
+    if (owner?.originChatSessionId && !owner.released && owner.botId === bot.id) {
       originChats[worktreeId] = owner.originChatSessionId
     }
   }

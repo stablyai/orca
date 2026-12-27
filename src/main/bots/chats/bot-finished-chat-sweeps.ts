@@ -1,12 +1,12 @@
 // Bounded passes over open bot-home chats that close finished and quiet side chats at host start
 // and once a day.
-import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
-import type { Bot } from '../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/agent-session/identity/orca-session-address'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'

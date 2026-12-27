@@ -2,8 +2,8 @@ import {
   AgentSessionRefusalError,
   refuse,
   type AgentSessionWireRefusalCode
-} from '../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionRefusalDetailsByCode } from '../../../shared/agent-session/failures/agent-session-refusal-details'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionRefusalDetailsByCode } from '#shared/agent-session/failures/agent-session-refusal-details'
 
 /** Only copy errors authored here may pass through the host's generic provider failure. */
 export class AgentConversationCopyError extends Error {}

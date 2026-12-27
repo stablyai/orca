@@ -49,10 +49,10 @@ if [ "$legacy_home_resolved" = 0 ]; then
 fi
 if [ ! -e "$source_auth" ] && [ ! -L "$source_auth" ]; then
   if [ -f "$source_recovery_auth" ] && [ ! -L "$source_recovery_auth" ]; then
-    mv -- "$source_recovery_auth" "$source_auth"
+    mv -n -- "$source_recovery_auth" "$source_auth"
     chmod 600 "$source_auth"
   elif [ -f "$source_quarantine_auth" ] && [ ! -L "$source_quarantine_auth" ]; then
-    mv -- "$source_quarantine_auth" "$source_auth"
+    mv -n -- "$source_quarantine_auth" "$source_auth"
     chmod 600 "$source_auth"
   elif [ -e "$source_recovery_auth" ] || [ -L "$source_recovery_auth" ]; then
     exit 46
@@ -150,10 +150,10 @@ cleanup() {
   fi
   if [ ! -f "$drain_marker" ] && [ ! -e "$source_auth" ] && [ ! -L "$source_auth" ]; then
     if [ -f "$source_recovery_auth" ] && [ ! -L "$source_recovery_auth" ] && [ "$(hash_file "$source_recovery_auth")" = "$expected_source_hash" ]; then
-      mv -- "$source_recovery_auth" "$source_auth" || :
+      mv -n -- "$source_recovery_auth" "$source_auth" || :
       chmod 600 "$source_auth" || :
     elif [ -f "$source_quarantine_auth" ] && [ ! -L "$source_quarantine_auth" ] && [ "$(hash_file "$source_quarantine_auth")" = "$expected_source_hash" ]; then
-      mv -- "$source_quarantine_auth" "$source_auth" || :
+      mv -n -- "$source_quarantine_auth" "$source_auth" || :
       chmod 600 "$source_auth" || :
     fi
   elif [ ! -f "$drain_marker" ]; then

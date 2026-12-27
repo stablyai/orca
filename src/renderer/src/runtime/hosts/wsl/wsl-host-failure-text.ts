@@ -7,7 +7,7 @@ import {
 import {
   WSL_HOST_ADD_REFUSAL_TRANSLATIONS as ADD_COPY,
   type WslHostCopyValues as Values
-} from '@/components/sidebar/host-admission/wsl/wsl-host-add-refusal-translations'
+} from '@/runtime/hosts/wsl/wsl-host-add-refusal-translations'
 
 const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | null> = {
   runningListUnavailable: () =>
@@ -85,6 +85,18 @@ const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | 
       'sidebar.wslHosts.statusDetails.installLockWaitHolderGone',
       DETAIL.installLockWaitHolderGone
     ),
+  downloadingNode: () =>
+    translate('sidebar.wslHosts.statusDetails.downloadingNode', DETAIL.downloadingNode),
+  downloadingNodeSized: ({ count }) => {
+    const mb = count('mb')
+    return mb === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.downloadingNodeSized',
+          DETAIL.downloadingNodeSized,
+          { mb }
+        )
+  },
   setAsideServerRunning: ({ text, count }) => {
     const distro = text('distro')
     const pid = count('pid')

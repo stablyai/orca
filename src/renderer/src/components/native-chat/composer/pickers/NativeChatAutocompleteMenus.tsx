@@ -1,6 +1,7 @@
 import { Fragment, memo, useContext, useEffect, useRef, useState } from 'react'
 import { ChevronRight, Package, RotateCcw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { NativeChatStartHostToLoad } from '../../host-access/NativeChatStartHostToLoad'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   NativeChatMentionOption,
@@ -303,7 +304,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
   // Only bots or members make a room; the host's chats and terminals alone do not.
   const botRoom = (room?.mentions.length ?? 0) > 0
   const statusText =
-    files.length > 0
+    files.length > 0 || mention.hostHold
       ? null
       : mention.loading
         ? t('components.native-chat.composer.loadingFiles', 'Loading files...')
@@ -398,6 +399,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
       <div className="flex flex-col gap-0.5">
         {files.slice(listed).map((path, index) => option(path, index + listed))}
       </div>
+      {mention.hostHold ? <NativeChatStartHostToLoad hold={mention.hostHold} /> : null}
       {statusText ? (
         <PickerStatus>
           {mention.loading ? <LoadingSpinner className="size-3.5" /> : null}

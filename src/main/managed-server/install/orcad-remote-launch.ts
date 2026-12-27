@@ -3,9 +3,9 @@ import type { OrcadLaunchEnvEntry, OrcadLaunchOptions } from './orcad-host-trans
 import {
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   isWindowsRemoteHost,
   joinRemotePath,
@@ -13,8 +13,13 @@ import {
   remoteDirname,
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
+import {
+  GLIBC_TUNABLES_ENV,
+  HOST_MALLOC_TUNABLES,
+  HOST_MALLOC_TUNABLES_ENV
+} from '../../memory/host-malloc-tunables'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
-import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { ORCAD_WSL_HOST_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import {
   assertPosixOrcadHost as assertPosixHost,
   ORCAD_LOG_FILENAME,
@@ -37,7 +42,7 @@ import { settleLeftoversCommand } from './orcad-loopback-owner-gone-script'
 import { buildCompactSlotLaunchGuard, orcadProbeMode } from './orcad-cross-ns-probe'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { selectOrcadSlotRuntimeCommand } from './orcad-remote-runtime'
-import { ORCAD_STOP_REQUEST_FILENAME } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { ORCAD_STOP_REQUEST_FILENAME } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { orcadWindowsSlotOpCommand } from './orcad-remote-windows-node'
 import {
   captureOrcadLaunchSshSessionCommand,
@@ -48,8 +53,8 @@ import { orcadLaunchSshAuthSockParts } from './orcad-ssh-auth-sock'
 import {
   ORCAD_E2E_IDLE_TIMEOUT_ENV,
   readOrcadE2EIdleTimeoutMs
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
+import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 
 export type OrcadLaunchSpec = {
   remoteInstallDir: string
@@ -145,6 +150,7 @@ export function orcadLaunchCommand(
       : [
           // Open redirects under 077 before restoring daemon login umask; child clears pre:flock while holding FD 9, then closes FD 9 before exec.
           `{ trap - EXIT INT TERM && orcad_fin_boot && exec 9>&- && umask "$orcad_login_umask" && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS &&`,
+          ...hostMallocTunablesParts(host),
           ...authSock.exportEnv,
           ...launchEnv,
           // exec keeps $! equal to runtime PID; in-place launcher loading also preserves older clients’ argv checks.
@@ -159,6 +165,18 @@ export function orcadLaunchCommand(
           `cat ${pidFile}; }; else orcad_wait_exec "$orcad_bg"; false; fi`
         ])
   ].join(' ')
+}
+
+/** Half the memory at idle, about 14% less under load. Only a slot whose server removes the variables again may get them, or shells would inherit them. */
+function hostMallocTunablesParts(host: RemoteHostPlatform): string[] {
+  if (host.os !== 'linux') {
+    return []
+  }
+  const server = `"$orcad_sd/${ORCAD_SERVER_ENTRY_FILENAME}"`
+  return [
+    `if [ -n "$orcad_launch_entry" ] && [ -z "\${${GLIBC_TUNABLES_ENV}+x}" ] && grep -qF ${HOST_MALLOC_TUNABLES_ENV} ${server} 2>/dev/null; then`,
+    `export ${GLIBC_TUNABLES_ENV}=${HOST_MALLOC_TUNABLES} ${HOST_MALLOC_TUNABLES_ENV}=${HOST_MALLOC_TUNABLES}; fi &&`
+  ]
 }
 
 // Any stripped BUN_OPTIONS sets the boolean skip signal without shell flag matching.

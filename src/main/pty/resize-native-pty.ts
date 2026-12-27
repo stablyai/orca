@@ -1,4 +1,4 @@
-import type { PtyCellSize } from '../../shared/terminal/pty/pty-cell-size'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 
 type ResizablePty = {
   resize(cols: number, rows: number, pixels?: [number, number]): void

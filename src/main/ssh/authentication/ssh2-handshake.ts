@@ -4,7 +4,7 @@ import { CONNECT_TIMEOUT_MS, SSH_CREDENTIAL_TIMEOUT_MS } from '../connection/ssh
 import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
 import { withMultiAddressConnectDetail } from '../connection/multi-address-connect-error'
 import type { HostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
-import { SSH2_STARTUP_TIMEOUT_MESSAGE } from '../../../shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
+import { SSH2_STARTUP_TIMEOUT_MESSAGE } from '#shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
 
 // Count INFO_REQUEST across every partial-success stage and PAM challenge round.
 const SSH_KEYBOARD_INTERACTIVE_MAX_ROUNDS = 8

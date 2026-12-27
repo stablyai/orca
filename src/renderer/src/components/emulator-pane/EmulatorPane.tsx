@@ -7,7 +7,7 @@ import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulator
 import { useEmulatorFileDrop } from './drop/use-emulator-file-drop'
 import { useEmulatorDeviceActions } from './session/use-emulator-device-actions'
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
-import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-url'
+import { scrcpyDeviceIdFromStreamUrl } from '@/lib/simulator/runtime/emulator-scrcpy-stream-url'
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
 import { useSimulatorInputRepair } from './input/use-simulator-input-repair'
 import { EmulatorPaneNotice } from './emulator-pane-notice'

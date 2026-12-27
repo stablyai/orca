@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import {
   emptyOrcadRuntimeFallbackState,
+  mayMoveOrcadToBun,
   mayRunOrcadOnBun,
   orcadSlotToRun,
   parseOrcadRuntimeFallbackState,
@@ -151,4 +152,23 @@ it('leaves Bun after two crashes near startup or three within fifteen minutes, a
       [60, 1]
     ])
   ).toBe(pair.bun)
+})
+
+it('keeps desktops from moving a host back to a build it was moved off, without blocking its fallback', () => {
+  const pair = { bun: bun(1), node: node(1), bunRuntime: '1.5.0' }
+  const left = saved({
+    ...withOrcadRuntimePair(emptyOrcadRuntimeFallbackState(), pair, []),
+    left: pair.bun
+  })
+  expect(mayMoveOrcadToBun(left, pair)).toBe(false)
+  expect(mayMoveOrcadToBun(left, { bun: bun(2), bunRuntime: '1.5.0' })).toBe(true)
+  // The move may still be waiting for a chat, so the marked build can be the one that crashes.
+  expect(orcadSlotToRun(left, pair.bun)).toBe(pair.bun)
+  const failed = saved(
+    recordOrcadBunFailure(left, pair.bun, { kind: 'conclusive', reason: 'stopped' }, 1)
+  )
+  expect(orcadSlotToRun(failed, pair.bun)).toBe(pair.node)
+  // A damaged mark must not make the record unreadable: that would lose the pair and the way back.
+  const damaged = parseOrcadRuntimeFallbackState(JSON.stringify({ ...left, left: 5 }))
+  expect(damaged?.pairs).toEqual([pair])
 })

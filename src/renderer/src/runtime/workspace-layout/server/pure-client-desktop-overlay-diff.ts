@@ -118,7 +118,7 @@ export function diffDraftOverlayEntries(
   state: DraftState,
   environmentId: string,
   sentDrafts: Map<string, TrackedDraft>,
-  forgetsCleanFiles: boolean,
+  forgetsCleanFile: (tabKey: string) => boolean,
   ended: ReadonlySet<string>,
   started: Set<string>
 ): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove' | 'draftsEnded'> {
@@ -147,7 +147,7 @@ export function diffDraftOverlayEntries(
     }
   }
   // One that ended before it was sent may still be the text main handed this window, unless it started here.
-  for (const tabKey of [...ended, ...(forgetsCleanFiles ? cleanKeys : [])]) {
+  for (const tabKey of [...ended, ...cleanKeys.filter(forgetsCleanFile)]) {
     if (!drafts.has(tabKey) && !started.has(tabKey) && !draftsRemove.includes(tabKey)) {
       draftsRemove.push(tabKey)
     }

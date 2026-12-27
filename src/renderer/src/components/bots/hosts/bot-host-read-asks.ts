@@ -2,7 +2,7 @@
 // its value again (the Items list) takes the parts a notice named, and a request for more (its next
 // Closed page), and reads them in its own `load`, one read at a time.
 import type { BotRef } from '@/lib/bot-hosts'
-import type { BotChangeScope } from '../../../../../shared/bots/bot-change-scope'
+import type { BotChangeScope } from '../../../../../shared/bots/core/bot-change-scope'
 
 /** The asks waiting on the next read: none, only these parts, or the whole. */
 export type BotReadAsk = Set<string> | 'whole' | null

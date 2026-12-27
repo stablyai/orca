@@ -15,6 +15,7 @@ import {
 } from './worktree-push-target-cleanup'
 import { reconcileOrphanedPrRemotesWithExec } from './worktree-push-target-reconciliation'
 import { migrateForkRemoteRefspecsWithExec } from './worktree-push-target-refspec-migration'
+import { prepareWorktreePushTargetWithExec } from './worktree-push-target-setup'
 
 const execFileAsync = promisify(execFile)
 const tempPaths: string[] = []
@@ -54,14 +55,64 @@ it('treats a remote that only a branch pushRemote points to as still in use', as
     })
   ).resolves.toBe(true)
 
-  await migrateForkRemoteRefspecsWithExec(
-    repoPath,
-    'repo-under-test',
-    { getAllWorktreeMeta: () => ({}) },
-    execGit
-  )
+  const migrate = () =>
+    migrateForkRemoteRefspecsWithExec(
+      repoPath,
+      'repo-under-test',
+      { getAllWorktreeMeta: () => ({}) },
+      execGit
+    )
+  await migrate()
+  await expect(getRemoteFetchRefspecs(execGit, repoPath, 'pr-alice')).resolves.toEqual([
+    '+refs/heads/*:refs/remotes/pr-alice/*'
+  ])
+  git('config', 'remote.pr-alice.orca-created', 'true')
+  await migrate()
   await expect(getRemoteFetchRefspecs(execGit, repoPath, 'pr-alice')).resolves.toEqual([
     '+refs/heads/alice-fix*:refs/remotes/pr-alice/alice-fix*'
+  ])
+})
+
+it('narrows a reused fork remote only when Orca created it', async () => {
+  const { repoPath, git, execGit } = createRealGitRepo('orca-reused-fork-')
+  const wide = '+refs/heads/*:refs/remotes/fork/*'
+  const custom = '+refs/heads/release/*:refs/remotes/fork/release/*'
+  const remoteUrl = 'https://github.com/alice/orca.git'
+  git('remote', 'add', 'fork', remoteUrl)
+  const offline: GitRemoteExec = async (args, cwd) =>
+    args[0] === 'fetch' ? { stdout: '' } : execGit(args, cwd)
+  const reuse = (branchName: string, createdByOrca: boolean) =>
+    prepareWorktreePushTargetWithExec(
+      offline,
+      repoPath,
+      { remoteName: 'pr-alice', branchName, remoteUrl },
+      () => createdByOrca,
+      async () => false
+    )
+
+  await reuse('a', false)
+  await expect(getRemoteFetchRefspecs(execGit, repoPath, 'fork')).resolves.toEqual([wide])
+
+  git('config', '--replace-all', 'remote.fork.fetch', custom)
+  await reuse('release/1', false)
+  await reuse('a', false)
+  await reuse('a', false)
+  await expect(getRemoteFetchRefspecs(execGit, repoPath, 'fork')).resolves.toEqual([
+    custom,
+    '+refs/heads/a*:refs/remotes/fork/a*'
+  ])
+  await expect(execGit(['config', '--get', 'remote.fork.tagOpt'], repoPath)).rejects.toThrow()
+
+  const excluded = '^refs/heads/dep/*'
+  git('config', '--replace-all', 'remote.fork.fetch', wide)
+  git('config', '--add', 'remote.fork.fetch', excluded)
+  await reuse('dep/x', false)
+  await expect(getRemoteFetchRefspecs(execGit, repoPath, 'fork')).resolves.toEqual([wide, excluded])
+
+  git('config', '--replace-all', 'remote.fork.fetch', wide)
+  await reuse('a', true)
+  await expect(getRemoteFetchRefspecs(execGit, repoPath, 'fork')).resolves.toEqual([
+    '+refs/heads/a*:refs/remotes/fork/a*'
   ])
 })
 
