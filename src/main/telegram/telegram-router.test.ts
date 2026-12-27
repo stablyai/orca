@@ -54,6 +54,18 @@ const PIP_CRED: TelegramBotCredential = {
   updatedAt: '2026-12-09T00:00:00.000Z'
 }
 
+const WORKER_CRED: TelegramBotCredential = {
+  telegramBotId: '100003003',
+  botToken: ['100003003', `TEST_ONLY_worker_${'c'.repeat(20)}`].join(':'),
+  botUsername: 'worker_a8f29c10fe_bot',
+  botName: 'Worker',
+  botId: 'bot-worker',
+  ownerUserId: '500001',
+  ownerName: 'Maya Lin',
+  ownerUsername: 'mayalin',
+  updatedAt: '2026-12-09T00:00:00.000Z'
+}
+
 describe('TelegramRouter', () => {
   const dirs: string[] = []
   const servers: FakeTelegramServer[] = []
@@ -187,5 +199,43 @@ describe('TelegramRouter', () => {
     // A group on Who can ask lets its people ask, not the bots in it.
     expect(await quotedFrom(nora, -700)).toEqual([{ ...quoted, name: 'Nora' }])
     expect(await quotedFrom(otherBot, -700)).toEqual([{ ...quoted, name: 'Pip', noAccess: true }])
+  })
+
+  it('hears a bot sender in a group: it is recorded for Who can ask and admitted by mention', async () => {
+    const worker = makeBot('bot-worker', 'Worker', [
+      { id: '600001', name: 'Daniel Cho', source: 'telegram', workspaceId: '100003003' },
+      { id: '800001', name: 'Pip', source: 'telegram', workspaceId: '100003003' }
+    ])
+    const { router, stateStore, nowRef } = createRouter([worker])
+    const chat = { id: -600, type: 'group' as const, title: 'Ops' }
+    const date = Math.floor(nowRef.value / 1000)
+    const mention = {
+      entities: [{ type: 'mention' as const, offset: 0, length: 20 }],
+      text: '@worker_a8f29c10fe_bot deploy'
+    }
+
+    // A bot in the group names the bot: with Bot-to-Bot Communication Mode on, Telegram delivers it.
+    const fromOtherBot = {
+      message_id: 10,
+      chat,
+      from: { id: 800001, is_bot: true, first_name: 'Pip' },
+      date,
+      ...mention
+    }
+    const routed = await router.routeUpdate(WORKER_CRED, { update_id: 1, message: fromOtherBot })
+    expect(routed.kind).toBe('message')
+    if (routed.kind === 'message') {
+      expect(routed.role).toBe('member')
+    }
+
+    // The bot sender is now known, so it can be put on Who can ask.
+    expect(stateStore.listPeople('100003003').some((p) => p.userId === '800001')).toBe(true)
+
+    // Without a mention the bot sender still lands in recent context, never as a run.
+    const silent = { message_id: 11, chat, from: fromOtherBot.from, date: date + 1, text: 'built' }
+    expect((await router.routeUpdate(WORKER_CRED, { update_id: 2, message: silent })).kind).toBe(
+      'ignore'
+    )
+    expect(stateStore.listPeople('100003003').some((p) => p.userId === '800001')).toBe(true)
   })
 })

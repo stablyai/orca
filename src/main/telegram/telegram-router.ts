@@ -119,10 +119,13 @@ export class TelegramRouter {
       return IGNORE
     }
     const author = { id: String(from.id), name: displayNameOf(from), fromBot: from.is_bot }
-    if (
-      this.admission.isIgnoredSender(author, botId) ||
-      !(await claimTelegramMessage(this.deps.stateStore, botId, msg, now))
-    ) {
+    // A bot sender is skipped by the ignore gate only in a group: its probe reads as a DM, which
+    // bot admission refuses. evaluateBot still admits just by mention, on Who can ask.
+    const inGroup = msg.chat.type === 'group' || msg.chat.type === 'supergroup'
+    if (!(author.fromBot && inGroup) && this.admission.isIgnoredSender(author, botId)) {
+      return IGNORE
+    }
+    if (!(await claimTelegramMessage(this.deps.stateStore, botId, msg, now))) {
       return IGNORE
     }
     const { id: userId, name } = author
