@@ -46,7 +46,8 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   useUiLanguageRevision()
   const { items, focusId, onPreview, previewId } = rail
   const interactive = useNativeChatTranscriptInteractive()
-  const searchOnHover = useAppStoreKey('settings', (s) => s?.nativeChatRailSearchOnHover === true)
+  const searchOnHover =
+    useAppStoreKey('settings', (s) => s?.nativeChatRailSearchOnHover) && items.length > 3
   const enabled = rail.visible && listEnabled && interactive
   const railRef = useRef<HTMLDivElement | null>(null)
   const focusRequest = useRef<string | null>(null)
@@ -86,7 +87,9 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     () =>
       selectNativeChatRailTicks({
         items: results,
-        keepIds: openerId ? [resultId, openerId] : [rail.activeId, focusId, pendingId],
+        // At minimum capacity, only the result fits between the endpoints. The opener
+        // keeps its focus target via hiddenOpener below when sampled out.
+        keepIds: openerId ? [resultId] : [rail.activeId, focusId, pendingId],
         maxTicks: rail.maxTicks
       }),
     [results, rail.activeId, openerId, resultId, focusId, pendingId, rail.maxTicks]
@@ -197,10 +200,9 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     pageSize: ticks.length,
     move,
     onHoverSearchKey: hoverSearch ? searchKey : undefined,
-    onHoverOpen:
-      searchOnHover && items.length > 3
-        ? (item) => startSearch(item.id, false, true)
-        : (item, slot) => show(item, slot, null)
+    onHoverOpen: searchOnHover
+      ? (item) => startSearch(item.id, false, true)
+      : (item, slot) => show(item, slot, null)
   })
 
   if (!rail.visible) {
@@ -351,12 +353,12 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
               aria-busy={item.id === pendingId || undefined}
               onPointerMove={(event) => {
                 if (!search && event.pointerType !== 'touch' && item.id !== previewId) {
-                  if (!open) {
+                  if (!open || searchOnHover) {
                     hoverTick(item.id, event.buttons !== 0)
                     return
                   }
                   resetWheel()
-                  show(item, slot, open ? target.travel : null)
+                  show(item, slot, target.travel)
                 }
               }}
               onMouseDown={(event) => event.preventDefault()}
