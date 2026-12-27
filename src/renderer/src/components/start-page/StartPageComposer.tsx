@@ -280,6 +280,7 @@ export function StartPageComposer({
             agent: taskAgent,
             contactName: contact?.name,
             worktreeId: task.worktreeId,
+            hostId: task.holdsFiles ? 'local' : props.selectedRepoExecutionHostId,
             holdsFiles: task.holdsFiles,
             handle: task.box,
             agentPicker,

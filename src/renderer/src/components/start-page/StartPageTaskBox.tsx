@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useMemo, type ReactNode, type Ref } from 'react'
 import { LaunchPromptComposer } from '@/components/agent/AgentLaunchPromptComposer'
 import { useTranslate } from '@/i18n/use-translate'
@@ -13,6 +14,7 @@ export type StartPageTaskBoxProps = {
   contactName?: string
   /** Whose files and skills the task can name; a new workspace starts as a copy of the project's own. */
   worktreeId: string | undefined
+  hostId?: ExecutionHostId | null
   /** No workspace says yet where files go, but it will be on this machine. */
   holdsFiles: boolean
   handle: Ref<NativeChatComposerHandle>
@@ -30,6 +32,7 @@ export function StartPageTaskBox({
   agent,
   contactName,
   worktreeId,
+  hostId,
   holdsFiles,
   handle,
   agentPicker,
@@ -47,6 +50,7 @@ export function StartPageTaskBox({
       scopeKey={draftScopeKey}
       agent={agent}
       worktreeId={worktreeId}
+      hostId={hostId}
       holdsFiles={holdsFiles}
       placeholder={
         contactName
