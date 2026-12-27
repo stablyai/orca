@@ -8,6 +8,8 @@ export type MovedFolder = {
   /** The new folder, `C:\…`, and as the distro names it (`/mnt/c/…`). */
   to: string
   toInDistro: string
+  /** Set for a folder workspace's own folder: its id names no path, so no re-keyed id finds it. */
+  folderWorkspaceId?: string
 }
 
 export type MovedFolders = {
