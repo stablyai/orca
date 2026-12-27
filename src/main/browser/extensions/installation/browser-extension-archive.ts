@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import {
   isParentDirectorySegment,
   resolveInsideExtensionDirectory

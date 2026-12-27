@@ -1,12 +1,13 @@
 // `orca bot item`: one short line per write, one row per item, and an item with its activity.
-import { botItemReference } from '../../shared/bots/bot-item-references'
+import { botItemReference } from '../../shared/bots/items/bot-item-references'
 import { automationWaitLabel } from '../../shared/automations/automation-wait-label'
 import { itemWaitEndedText } from '../../shared/automations/item-wait-copy'
 import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wait-events'
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
-import { botItemEventAssignee } from '../../shared/bots/bot-item-schema'
+import { quotedBotItemQuestion, type BotItemShown } from '#shared/bots/items/bot-item-question-view'
+import { botItemEventAssignee } from '../../shared/bots/items/bot-item-schema'
 import {
   botItemCommentImages,
   BOT_ITEM_STATUSES,
@@ -15,7 +16,7 @@ import {
   type BotItemEvent,
   type BotItemLinkView,
   type BotItemStatus
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
 
 export type BotItemWriteView = {
   item: BotItem
@@ -33,7 +34,7 @@ export type BotItemListView = {
   nextCursor?: string
 }
 
-export type BotItemShowView = { item: BotItem; events: BotItemEvent[]; nextCursor?: string }
+export type BotItemShowView = BotItemShown & { nextCursor?: string }
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
@@ -246,6 +247,10 @@ export function formatBotItemShow(view: BotItemShowView, now = Date.now()): stri
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),
     ...(item.description ? [item.description] : []),
     ...(item.doneMeans ? [`Done means: ${item.doneMeans}`] : []),
+    ...(view.openAsk?.questions ?? []).map(
+      (question) =>
+        `Asks your owner (still open from ${view.openAsk?.eventId}): ${quotedBotItemQuestion(question) || 'see there'}`
+    ),
     ...(item.question ? [`Asks your owner: ${item.question.text}`] : []),
     ...(item.wait ? [`Waits on: ${item.wait.text}`] : []),
     ...(item.closeNote ? [`Closed: ${item.closeNote}`] : []),

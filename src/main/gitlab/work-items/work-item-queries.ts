@@ -15,9 +15,11 @@ import {
 } from '../requests/glab-error-classification'
 import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
+import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
 import {
   getProjectRef,
   glabHostnameArgs,
+  glabProjectExecOptions,
   glabRepoExecOptions
 } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
@@ -37,6 +39,16 @@ export async function getWorkItemByProjectRef(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabWorkItem | null> {
+  const authorizedRef = await resolveAuthorizedGlabProjectRef(
+    repoPath,
+    projectRef,
+    connectionId,
+    localGitOptions,
+    { refreshOnMiss: true }
+  )
+  if (!authorizedRef) {
+    return null
+  }
   await acquire()
   try {
     const resource = type === 'mr' ? 'merge_requests' : 'issues'
@@ -44,18 +56,21 @@ export async function getWorkItemByProjectRef(
       [
         'api',
         // Pasted hosts are authoritative; cwd remotes must not redirect them.
-        ...(projectRef.host ? ['--hostname', projectRef.host] : []),
-        `projects/${encodedProject(projectRef.path)}/${resource}/${iid}`
+        ...(authorizedRef.host ? ['--hostname', authorizedRef.host] : []),
+        `projects/${encodedProject(authorizedRef.path)}/${resource}/${iid}`
       ],
       glabRepoExecOptions(repoPath, connectionId, localGitOptions)
     )
     const data = JSON.parse(stdout)
     if (type === 'mr') {
-      return mapMRToWorkItem(data, projectRef.path, projectRef)
+      return mapMRToWorkItem(data, authorizedRef.path, authorizedRef)
     }
-    return mapIssueToWorkItem(data, projectRef.path, projectRef)
-  } catch {
-    return null
+    return mapIssueToWorkItem(data, authorizedRef.path, authorizedRef)
+  } catch (error) {
+    if (classifyListFetchError(error).type === 'not_found') {
+      return null
+    }
+    throw error
   } finally {
     release()
   }
@@ -187,10 +202,10 @@ export async function fetchIssuesAsWorkItems(
     const { stdout } = await glabExecFileAsync(
       [
         'api',
-        ...glabHostnameArgs(projectRef, connectionId),
+        ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
         `projects/${encodedProject(projectRef.path)}/issues?page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc${stateParam}${searchParam}`
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
     const data = parseGlabJsonList<Parameters<typeof mapIssueToWorkItem>[0]>(stdout)
     return {
@@ -228,10 +243,12 @@ export async function listTodos(
     const { stdout } = await glabExecFileAsync(
       [
         'api',
-        ...(projectRef ? glabHostnameArgs(projectRef, connectionId) : []),
+        ...(projectRef
+          ? glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions)
+          : []),
         'todos?state=pending&per_page=50'
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
     type RESTTodo = {
       id?: number
@@ -267,7 +284,7 @@ export async function listTodos(
     if (isGlabSignedOutFailure(err)) {
       return []
     }
-    // A stopped-distro refusal keeps its text: it is the contract the Retry copy rests on (E9).
+    // A stopped-distro refusal keeps its text: it is the contract the Retry copy rests on.
     throw isWslDistroNotRunningRefusal(err)
       ? err
       : new Error(classifyListFetchError(err, 'todos').message)

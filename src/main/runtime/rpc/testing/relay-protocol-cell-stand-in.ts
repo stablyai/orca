@@ -46,7 +46,10 @@ export async function startRelayProtocolCellStandIn(args: {
       credentials.push(credential)
       const admitted = args.admit(credential)
       if (admitted && 'closeCode' in admitted) {
-        socket.close(admitted.closeCode, 'refused')
+        // As the real cell refuses: its hello says so, then the close.
+        const code = admitted.closeCode
+        socket.send(JSON.stringify({ type: 'relay-hello', ok: false, code }))
+        socket.close(code, 'relay connection rejected')
         return
       }
       if (!admitted) {

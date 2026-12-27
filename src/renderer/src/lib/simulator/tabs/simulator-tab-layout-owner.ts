@@ -12,9 +12,9 @@ import { noteDesktopCreatedServerTab } from '../../../store/workspace-layout/fra
 export type SimulatorTabOpen = {
   worktreeId: string
   label: string
-  /** The group the tab joins, or the group a new right split goes beside. */
+  /** The group the tab joins, or the group a new split goes beside. */
   groupId: string
-  rightSplit: boolean
+  splitDirection?: 'right' | 'down'
   /** Runs once main's frame drew the tab. */
   surface: (tabId: string) => void
   /** Today's draw under the proposed id, for a twin main may route to a paired server. */
@@ -35,10 +35,10 @@ export function openSimulatorTabThroughLayoutOwner(
   open: SimulatorTabOpen
 ): string | null {
   const tabId = createBrowserUuid()
-  const placement = open.rightSplit
+  const placement = open.splitDirection
     ? {
         groupId: createBrowserUuid(),
-        split: { besideGroupId: open.groupId, direction: 'right' as const }
+        split: { besideGroupId: open.groupId, direction: open.splitDirection }
       }
     : { groupId: open.groupId }
   const sent = openContentTabThroughLayoutOwner(state, {
@@ -61,12 +61,12 @@ export function openSimulatorTabThroughLayoutOwner(
   return tabId
 }
 
-/** A simulator tab this desktop drew in that server's workspace: its frames keep it (L273). */
+/** A simulator tab this desktop drew in that server's workspace: its frames keep it. */
 export function noteSimulatorTabCreatedHere(
   environmentId: string,
   worktreeId: string,
   tabId: string
 ): void {
-  // L290 deletes this: post-flip, the host runs the simulator and streams it (#6701).
+  // Goes away once the host runs the simulator and streams it (#6701).
   noteDesktopCreatedServerTab(environmentId, worktreeId, tabId)
 }

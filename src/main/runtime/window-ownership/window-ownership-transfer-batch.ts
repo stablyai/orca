@@ -21,7 +21,7 @@ import type {
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import { waitForInitialRowsBounded } from './window-ownership-initial-rows'
 import type { WindowOwnershipState } from './window-ownership-state'
-import { transferClaimsToWindow } from './window-ownership-transfer'
+import { currentOwnerOfClaim, transferClaimsToWindow } from './window-ownership-transfer'
 import { normalizeMembershipInput, validateWindowClaimRequest } from './window-ownership-validation'
 
 type BatchableClaim = WorkspaceWindowClaim | BotWindowClaim
@@ -61,7 +61,54 @@ function resolveBatchClaims(
   return { claims, evicted: [] }
 }
 
-/** Open one secondary window holding a homogeneous batch of workspace or bot claims in a single atomic commit. */
+function validateWholeClaimBatch(params: {
+  readonly state: WindowOwnershipState
+  readonly ports: WindowOwnershipPorts
+  readonly items: readonly WindowClaim[]
+  readonly target: ClaimTarget
+  readonly sourceWindowKey?: string
+}):
+  | { readonly ok: true; readonly claims: readonly BatchableClaim[] }
+  | { readonly ok: false; readonly code: ClaimRefusalCode } {
+  const { state, ports, items, target, sourceWindowKey } = params
+  let expectedKind: 'workspace' | 'bot' | null = null
+  const validatedClaims: BatchableClaim[] = []
+  const findWorkspaceRow = ports.catalog.createWorkspaceRowLookup?.()
+  for (const item of items) {
+    const checked = validateWindowClaimRequest(
+      state.claimsByWindow,
+      ports,
+      item,
+      target,
+      findWorkspaceRow,
+      state.closingWindows
+    )
+    if (!checked.ok) {
+      return checked
+    }
+    if (!isBatchableClaim(checked.claim)) {
+      return { ok: false, code: 'invalid_target' }
+    }
+    if (expectedKind === null) {
+      expectedKind = checked.claim.kind
+    } else if (expectedKind !== checked.claim.kind) {
+      return { ok: false, code: 'invalid_target' }
+    }
+    if (
+      sourceWindowKey !== undefined &&
+      currentOwnerOfClaim(state, checked.claim) !== sourceWindowKey
+    ) {
+      return { ok: false, code: 'invalid_target' }
+    }
+    validatedClaims.push(checked.claim)
+  }
+  if (validatedClaims.length === 0 || expectedKind === null) {
+    return { ok: false, code: 'item_not_found' }
+  }
+  return { ok: true, claims: validatedClaims }
+}
+
+/** Open or add a homogeneous batch of workspace or bot claims into one secondary window in a single atomic commit. */
 export async function executeWindowClaimBatch(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
@@ -80,35 +127,17 @@ export async function executeWindowClaimBatch(params: {
     await waitForInitialRowsBounded(ports, params.initialRowsWaitTimeoutMs)
   }
 
-  let expectedKind: 'workspace' | 'bot' | null = null
-  const validatedClaims: BatchableClaim[] = []
-  let firstRefusal: ClaimRefusalCode | null = null
-  const findWorkspaceRow = ports.catalog.createWorkspaceRowLookup?.()
-  for (const item of items) {
-    const checked = validateWindowClaimRequest(
-      state.claimsByWindow,
-      ports,
-      item,
-      target,
-      findWorkspaceRow
-    )
-    if (!checked.ok) {
-      firstRefusal ??= checked.code
-      continue
-    }
-    if (!isBatchableClaim(checked.claim)) {
-      return { ok: false, code: 'invalid_target' }
-    }
-    if (expectedKind === null) {
-      expectedKind = checked.claim.kind
-    } else if (expectedKind !== checked.claim.kind) {
-      return { ok: false, code: 'invalid_target' }
-    }
-    validatedClaims.push(checked.claim)
+  const initialValidation = validateWholeClaimBatch({
+    state,
+    ports,
+    items,
+    target,
+    sourceWindowKey: opts.sourceWindowKey
+  })
+  if (!initialValidation.ok) {
+    return initialValidation
   }
-  if (validatedClaims.length === 0 || expectedKind === null) {
-    return { ok: false, code: firstRefusal ?? 'item_not_found' }
-  }
+  const validatedClaims = initialValidation.claims
 
   return transferClaimsToWindow({
     state,
@@ -117,6 +146,16 @@ export async function executeWindowClaimBatch(params: {
     opts,
     targetReadyTimeoutMs,
     quiesceTimeoutMs,
+    validateCommit: () => {
+      const rechecked = validateWholeClaimBatch({
+        state,
+        ports,
+        items: validatedClaims,
+        target,
+        sourceWindowKey: opts.sourceWindowKey
+      })
+      return rechecked.ok ? null : rechecked.code
+    },
     plan: (targetWindowKey) => {
       const { claims, evicted } = resolveBatchClaims(ports, validatedClaims)
       return {

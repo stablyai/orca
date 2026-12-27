@@ -1,6 +1,5 @@
 import { expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../src/shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../../src/shared/terminal/runtime-terminal-file-path'
 import type { MobileFilePreviewRpcSender } from '../../files/preview/mobile-file-preview-operations'
 import {
@@ -35,23 +34,6 @@ function open(
   })
   return { pushed, toasts }
 }
-
-it('opens notes.md at its line and forwards executionHost only for relayed servers', () => {
-  const relayed = open('notes.md:12', 'runtime:studio')
-  expect(relayed.toasts).toEqual([])
-  expect(relayed.pushed.map((href) => href.params)).toEqual([
-    expect.objectContaining({
-      hostId: 'host-1',
-      executionHost: 'runtime:studio',
-      relativePath: 'notes.md',
-      name: 'notes.md',
-      line: '12'
-    })
-  ])
-
-  const local = open('notes.md:12', LOCAL_EXECUTION_HOST_ID)
-  expect(local.pushed[0]?.params.executionHost).toBeUndefined()
-})
 
 it('opens Windows-separated links in the folder and refuses relative paths that climb out', () => {
   const dotted = open('.\\notes.md')

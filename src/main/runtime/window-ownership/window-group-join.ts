@@ -1,4 +1,4 @@
-// Tabs and groups joining a tab window (§6.3): whole groups move by claim, single tabs into its active group.
+// Tabs and groups joining a tab window: whole groups move by claim, single tabs into its active group.
 
 import {
   assignWindowClaim,
@@ -7,12 +7,13 @@ import {
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import { ownerOfGroup } from '../../../shared/window-ownership/window-group-claims'
 import {
-  activeGroupOf,
   claimedGroupsOf,
   groupClaim,
   joinable,
+  landingIn,
   moveSteps,
   noClaimChange,
+  returnToOf,
   runCommit,
   type Committed,
   type GroupTransferContext,
@@ -21,37 +22,35 @@ import {
 import { groupOfTab, ownershipLevelsOf } from './window-group-ownership'
 
 /**
- * §6.3: a whole group moves into a tab window as it is (a new split there, keeping its place and its
- * `returnTo`); single tabs join the window's active group.
+ * A group moved as a group goes into a tab window as it is (a new split there, keeping its place and
+ * its `returnTo`); tabs join the window's active group, also the last one of their strip.
  */
 export async function moveIntoTabWindow(
   ctx: GroupTransferContext,
   ws: WorkspaceIdentity,
   tabIds: readonly string[],
   windowKey: string,
-  held: HeldInput
+  held: HeldInput,
+  asGroup = false
 ): Promise<Committed> {
   const { state, ports } = ctx
   const layout = ports.layout.readWorkspace?.(ws)
-  const target = layout ? activeGroupOf(state, windowKey, layout) : undefined
+  const target = layout && landingIn(ctx, ws, windowKey, layout, tabIds)?.toGroupId
   const claim = claimedGroupsOf(state, windowKey)[0]
   if (!layout || !target || !claim) {
     return { ok: false, code: 'commit_failed' }
   }
   const whole = layout.groups.filter(
     (group) =>
+      asGroup &&
       group.tabOrder.length > 0 &&
       group.tabOrder.every((id) => tabIds.includes(id)) &&
       ownerOfGroup(ownershipLevelsOf(state), ws, group.id) !== windowKey
   )
   if (whole.length > 0) {
-    const claims = whole.map((group) => {
-      const holder = state.appliedGroups.get(ws)?.get(group.id)
-      const held = holder
-        ? claimedGroupsOf(state, holder).find((entry) => entry.groupId === group.id)
-        : undefined
-      return held ?? groupClaim(claim.hostId, claim.workspaceKey, group.id)
-    })
+    const claims = whole.map(({ id }) =>
+      groupClaim(claim.hostId, claim.workspaceKey, id, returnToOf(state, ws, layout, id))
+    )
     const moved = await runCommit(
       ctx,
       ws,
@@ -88,7 +87,7 @@ function mergeMutations(
 }
 
 /**
- * Tabs not yet in `groupId` move into it. S10: one showing a file the group already shows in the same
+ * Tabs not yet in `groupId` move into it. One showing a file the group already shows in the same
  * kind closes into that tab instead (a group shows a file once per kind; the file and its draft stay).
  */
 export async function joinGroup(

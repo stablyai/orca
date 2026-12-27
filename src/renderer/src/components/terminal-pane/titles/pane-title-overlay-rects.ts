@@ -1,3 +1,5 @@
+import { smartPaneSplitSide } from '@/lib/pane-manager/pane-layout/smart-pane-split'
+
 /** Preserve rect-state identity when measurements are unchanged to avoid React #185 render loops. */
 
 // Tight enough to track subpixel border changes at fractional DPR while ignoring float noise.
@@ -11,11 +13,12 @@ export type PaneBorderInsets = {
 
 /** Place the header flush inside the pane's actual rendered border (subpixel at fractional DPR). */
 export function computePaneTitleOverlayRect(
-  paneRect: Pick<DOMRectReadOnly, 'left' | 'top' | 'width'>,
+  paneRect: Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>,
   containerRect: Pick<DOMRectReadOnly, 'left' | 'top'>,
   borders: PaneBorderInsets
 ): PaneTitleOverlayRect {
   return {
+    splitSide: smartPaneSplitSide(paneRect),
     left: paneRect.left - containerRect.left + borders.left,
     top: paneRect.top - containerRect.top + borders.top,
     width: Math.max(0, paneRect.width - borders.left - borders.right)
@@ -37,6 +40,7 @@ export function arePaneTitleOverlayRectsEqual(
     const top = Math.abs((a[paneId]?.top ?? 0) - (b[paneId]?.top ?? 0))
     const width = Math.abs((a[paneId]?.width ?? 0) - (b[paneId]?.width ?? 0))
     return (
+      a[paneId]?.splitSide === b[paneId]?.splitSide &&
       left < OVERLAY_RECT_EPSILON_PX &&
       top < OVERLAY_RECT_EPSILON_PX &&
       width < OVERLAY_RECT_EPSILON_PX
@@ -52,6 +56,7 @@ export function clearPaneTitleOverlayRects(
 }
 
 export type PaneTitleOverlayRect = {
+  splitSide: 'right' | 'bottom'
   left: number
   top: number
   width: number

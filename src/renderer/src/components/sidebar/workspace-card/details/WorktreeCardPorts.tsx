@@ -1,7 +1,6 @@
 import React, { useCallback } from 'react'
 import { Plug, Check, Copy, ExternalLink, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { cn } from '@/lib/class-names'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { copyPortText } from '@/components/right-sidebar/ports/copy-port-text'
 import { useAppStore } from '@/store'
@@ -21,6 +20,7 @@ import {
 import { useLocalhostLabelRouteForPort } from '@/lib/workspace-ports/workspace-port-localhost-label-selector'
 import { addressForPort } from '@/lib/workspace-ports/workspace-port-urls'
 import type { WorkspacePort } from '../../../../../../shared/workspace/ports/workspace-ports'
+import { DetailHeader } from '../metadata/WorktreeCardMetadataControls'
 import {
   WorktreeCardDetailSection,
   WorktreeCardDetailSectionContent
@@ -46,7 +46,7 @@ export function WorktreeCardPortsTrigger({
   return (
     <button
       type="button"
-      className="inline-flex size-3.5 shrink-0 items-center justify-center rounded text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring"
+      className="inline-flex size-3.5 shrink-0 items-center justify-center rounded text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring"
       aria-label={t('auto.components.sidebar.WorktreeCardPorts.livePorts', '{{count}} live ports', {
         count: ports.length,
         defaultValue_one: '{{count}} live port'
@@ -56,7 +56,7 @@ export function WorktreeCardPortsTrigger({
         recordFeatureInteraction('ports')
       }}
     >
-      <Plug className="size-3.5" />
+      <Plug className="size-3.5 opacity-70 forced-colors:opacity-100" />
     </button>
   )
 }
@@ -232,18 +232,31 @@ function WorktreePortRow({
   )
 
   return (
-    <div className="group/port grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-accent/50">
-      <span className="select-text font-mono text-[12px] font-semibold tabular-nums text-foreground">
+    <div
+      data-worktree-detail-row=""
+      className="col-span-full -ms-1.5 grid min-w-0 grid-cols-subgrid items-center rounded-md px-1.5 py-0.5 text-2xs hover:bg-accent/50"
+    >
+      <span className="select-text font-mono font-semibold tabular-nums text-foreground">
         {port.port}
       </span>
-      <div className="relative flex h-5 min-w-0 items-center">
+      <div className="relative col-span-3 grid h-5 min-w-0 grid-cols-subgrid items-center">
         <Tooltip>
           <TooltipTrigger asChild>
-            <span className="flex min-w-0 select-text items-baseline gap-1 overflow-hidden pr-[3.75rem] text-[11px] text-muted-foreground">
-              <span className="min-w-0 flex-1 truncate">{processLabel}</span>
-              <span className="shrink-0 text-muted-foreground/45">-</span>
-              <span className="min-w-0 flex-[1.1] truncate text-muted-foreground/70">
-                {address}
+            <span
+              data-worktree-port-address=""
+              className="col-span-full grid min-w-0 select-text grid-cols-subgrid items-baseline overflow-hidden pe-18 text-muted-foreground"
+            >
+              <span className="min-w-0 truncate">{processLabel}</span>
+              <span className="text-muted-foreground/45">-</span>
+              <span className="flex min-w-0 items-center tabular-nums text-muted-foreground/70">
+                <span className="truncate">{address}</span>
+                {copyStatus === 'copied' && (
+                  <Check
+                    aria-hidden
+                    data-worktree-port-feedback=""
+                    className="h-3 w-0 shrink-0 text-status-success"
+                  />
+                )}
               </span>
             </span>
           </TooltipTrigger>
@@ -256,10 +269,8 @@ function WorktreePortRow({
           </TooltipContent>
         </Tooltip>
         <div
-          className={cn(
-            'absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-md border border-border/40 bg-popover/95 px-0.5 shadow-xs transition-opacity group-hover/port:opacity-100 group-focus-within/port:opacity-100',
-            copyStatus !== 'copied' && 'can-hover:opacity-0'
-          )}
+          data-worktree-detail-actions="row"
+          className="absolute inset-y-0 end-0 flex items-center gap-0.5 rounded-md border border-border/40 bg-popover/95 px-0.5 shadow-xs"
         >
           <PortAction
             label={openBrowserLabel}
@@ -312,16 +323,12 @@ export function WorktreeCardPortsDetails({
 
   return (
     <WorktreeCardDetailSection>
-      <div className="flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-        <Plug className="size-3" />
-        <span>
-          {t('auto.components.sidebar.WorktreeCardPorts.3240f320d7', 'Live Ports')}{' '}
-          <span className="font-normal tabular-nums text-muted-foreground/70">
-            ({ports.length})
-          </span>
-        </span>
-      </div>
-      <WorktreeCardDetailSectionContent className="space-y-0.5">
+      <DetailHeader
+        icon={<Plug className="size-3" />}
+        label={t('auto.components.sidebar.WorktreeCardPorts.3240f320d7', 'Live ports')}
+        count={ports.length}
+      />
+      <WorktreeCardDetailSectionContent className="grid grid-cols-[2.75rem_fit-content(min(6rem,100%-12rem))_max-content_minmax(0,1fr)] gap-x-1 gap-y-0.5">
         {ports.map((port) => (
           <WorktreePortRow key={port.id} port={port} runtimeTarget={runtimeTarget} />
         ))}

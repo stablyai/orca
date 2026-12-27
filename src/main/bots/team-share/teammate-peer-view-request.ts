@@ -6,7 +6,7 @@ import type { TeammateViewAuth } from '../../../shared/remote-runtime/pairing/te
 import type { PersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { RpcRequest } from '../../runtime/rpc/core'
-import { viewCallParamsToHome } from '../../ipc/runtime-environments/teammate-view/teammate-view-call-fingerprint'
+import { viewCallParamsToHome } from '../../runtime/environments/teammate-view/teammate-view-call-fingerprint'
 import { teammateViewWindowMode } from './teammate-rules'
 import {
   ownerDeviceViewCaller,

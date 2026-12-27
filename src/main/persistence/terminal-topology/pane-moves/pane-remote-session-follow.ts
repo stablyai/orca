@@ -1,9 +1,5 @@
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import {
-  changedRelayKeys,
-  forgetDesktopRelayKeys
-} from '../../../../shared/workspace-session/desktop-relay-ownership'
 
 /** Remote session IDs live outside the layout model and must follow the remaining pane after close. */
 export function followRemoteSessionAfterPaneClose(
@@ -30,24 +26,29 @@ export function followRemoteSessionAfterPaneClose(
     delete next[command.tabId]
   }
   return {
-    ...forgetDesktopRelayKeys(written, changedRelayKeys(remoteSessionIds, next, [command.tabId])),
+    ...written,
     remoteSessionIdsByTabId: next
   }
 }
 
-/** Detached panes carry their remote session ID to the new tab. */
+/** Detached panes carry their remote session ID without displacing a target's primary binding. */
 export function followRemoteSessionAfterPaneDetach(
   command: LayoutCommand,
+  stored: WorkspaceSessionState,
   written: WorkspaceSessionState
 ): WorkspaceSessionState {
-  const targetTabId = command.type === 'movePaneToNewTab' && command.windowDetach?.tabId
-  const remoteSessionIds = written.remoteSessionIdsByTabId
+  if (command.type !== 'movePaneToNewTab' && command.type !== 'movePaneToTab') {
+    return written
+  }
+  const entityId = (id: string) =>
+    stored.unifiedTabs?.[command.workspace]?.find((tab) => tab.id === id)?.entityId ?? id
+  const targetTabId =
+    command.type === 'movePaneToTab' ? entityId(command.targetTabId) : command.windowDetach?.tabId
+  const remoteSessionIds = stored.remoteSessionIdsByTabId
   if (!targetTabId || !remoteSessionIds) {
     return written
   }
-  const sourceTabId =
-    written.unifiedTabs?.[command.workspace]?.find((entry) => entry.id === command.tabId)
-      ?.entityId ?? command.tabId
+  const sourceTabId = entityId(command.tabId)
   const ptyId = written.terminalLayoutsByTabId[targetTabId]?.ptyIdsByLeafId?.[command.leafId]
   if (!ptyId || remoteSessionIds[sourceTabId] !== ptyId) {
     return written
@@ -55,17 +56,15 @@ export function followRemoteSessionAfterPaneDetach(
   const remaining = Object.values(
     written.terminalLayoutsByTabId[sourceTabId]?.ptyIdsByLeafId ?? {}
   )[0]
-  const next = { ...remoteSessionIds, [targetTabId]: ptyId }
+  const next = { ...written.remoteSessionIdsByTabId }
+  next[targetTabId] ??= ptyId
   if (remaining) {
     next[sourceTabId] = remaining
   } else {
     delete next[sourceTabId]
   }
   return {
-    ...forgetDesktopRelayKeys(
-      written,
-      changedRelayKeys(remoteSessionIds, next, [targetTabId, sourceTabId])
-    ),
+    ...written,
     remoteSessionIdsByTabId: next
   }
 }

@@ -1,10 +1,13 @@
+import type { AgentUsageLimitsPart } from '../../runtime/agent-session/agent-usage-limits-part'
+import { launchAccountFencedError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import type { RuntimeConstructionDependencies } from '../../runtime/construction/runtime-construction-dependencies'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type {
   GetSelectedCodexHomePath,
   PrepareClaudeAuth,
   PrepareCodexSessionResume
-} from '../../ipc/pty/host-env/types'
+} from '../../pty/host-env/types'
 import type {
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult
@@ -12,6 +15,7 @@ import type {
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
+import type { CodexRuntimeAuthSync } from '../../providers/accounts/agent-auth-restart-preservation'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 import { createCodexSessionResumeLaunchPreparation } from '../../codex/history/resume/codex-session-resume-launch-preparation'
 import { prepareCodexAiVaultSessionResume } from '../../codex/history/resume/codex-ai-vault-session-resume'
@@ -20,14 +24,12 @@ import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/env
 import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 
-type StructuredLaunchInput = {
-  assertHome?: (home: string | null) => void | Promise<void>
-  reusePreparedLaunch?: boolean
-  launchEnv: NodeJS.ProcessEnv
-  pollWindowsSandboxMarker?: boolean
-}
+type StructuredLaunchInput = Parameters<
+  NonNullable<RuntimeConstructionDependencies['prepareCodexStructuredLaunch']>
+>[0]
 
 type OrcadAccountServices = {
+  codexRuntimeHome: CodexRuntimeAuthSync
   prepareCodexHome: ReturnType<typeof createCodexRuntimeHomeLaunchPreparation>
   prepareClaudeAuth: PrepareClaudeAuth
   /** Pin auto-resume to the account home that recorded the session. */
@@ -37,7 +39,7 @@ type OrcadAccountServices = {
     resolveCodexStructuredLaunchHome: (
       input: StructuredLaunchInput
     ) => string | null | Promise<string | null>
-    prepareCodexCatalogProbeHome: (homePath: string) => void | Promise<void>
+    prepareCodexCatalogProbeHome: (homePath: string) => boolean | void | Promise<boolean | void>
     prepareAiVaultSessionResume: (
       args: AiVaultPrepareSessionResumeArgs
     ) => Promise<AiVaultPrepareSessionResumeResult>
@@ -46,10 +48,8 @@ type OrcadAccountServices = {
   attachToRuntime: (
     runtime: Pick<
       OrcaRuntimeService,
-      | 'setAccountServices'
-      | 'setCommitMessageAgentEnvironmentResolvers'
-      | 'getAutomaticSwitchRuntime'
-    >
+      'setAccountServices' | 'setCommitMessageAgentEnvironmentResolvers'
+    > & { parts: { usageLimits: Pick<AgentUsageLimitsPart, 'getAutomaticSwitchRuntime'> } }
   ) => void
 }
 
@@ -85,18 +85,19 @@ export function createOrcadAccountServices(args: {
   })
   const prepareClaudeAuth: PrepareClaudeAuth = (target) =>
     services.claudeRuntimeAuth.prepareForClaudeLaunch(target)
-  let attachedRuntime: Pick<OrcaRuntimeService, 'getAutomaticSwitchRuntime'> | null = null
+  let usageLimits: Pick<AgentUsageLimitsPart, 'getAutomaticSwitchRuntime'> | null = null
   const resumeLaunch = createCodexSessionResumeLaunchPreparation({
     getRuntimeHome: () => codexRuntimeHome,
     getSettings: () => store.getSettings(),
     getRateLimits: () => services.rateLimits,
     advanceBlockedSelection: async (input) =>
-      (await attachedRuntime
+      (await usageLimits
         ?.getAutomaticSwitchRuntime()
         .adapters.get('codex')
         ?.advanceBlockedSelectionForResume?.(input)) ?? false
   })
   return {
+    codexRuntimeHome,
     prepareCodexHome,
     prepareClaudeAuth,
     // Client-owned sessions live outside the host’s trusted home list.
@@ -105,21 +106,21 @@ export function createOrcadAccountServices(args: {
         ? null
         : resumeLaunch.prepareCodexSessionResumeForLaunch(resumeArgs),
     runtimeDeps: {
-      prepareCodexStructuredLaunch: async ({
-        launchEnv,
-        pollWindowsSandboxMarker,
-        assertHome,
-        reusePreparedLaunch
-      }) =>
-        (await clientCodexHomes.selectLaunchHome(undefined, launchEnv, {
-          assertHome,
-          reusePreparedLaunch
-        })) ??
-        prepareCodexHome(undefined, launchEnv, {
-          pollWindowsSandboxMarker,
-          assertHome,
-          reusePreparedLaunch
-        }),
+      prepareCodexStructuredLaunch: async ({ launchEnv, targetAccount, ...context }) => {
+        if (targetAccount) {
+          if (await clientCodexHomes.readLaunchHome(launchEnv)) {
+            throw launchAccountFencedError()
+          }
+          return prepareCodexHome(undefined, launchEnv, context, targetAccount)
+        }
+        const { assertHome, reusePreparedLaunch } = context
+        return (
+          (await clientCodexHomes.selectLaunchHome(undefined, launchEnv, {
+            assertHome,
+            reusePreparedLaunch
+          })) ?? prepareCodexHome(undefined, launchEnv, context)
+        )
+      },
       resolveCodexStructuredLaunchHome: ({ launchEnv }) => {
         const clientHome = clientCodexHomes.readLaunchHome(launchEnv)
         if (clientHome instanceof Promise) {
@@ -148,7 +149,7 @@ export function createOrcadAccountServices(args: {
     },
     listCodexSessionHomes: () => codexRuntimeHome.getHostCodexHomePathsForSessionDiscovery(),
     attachToRuntime: (runtime) => {
-      attachedRuntime = runtime
+      usageLimits = runtime.parts.usageLimits
       runtime.setAccountServices({
         claudeAccounts: services.claudeAccounts,
         codexAccounts: services.codexAccounts,

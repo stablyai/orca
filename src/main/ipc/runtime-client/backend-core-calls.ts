@@ -1,0 +1,105 @@
+import {
+  BACKEND_DESKTOP_CORE_CHANNEL,
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
+} from '../../../shared/backend/backend-control-lane'
+import {
+  ApproveUncHostResultSchema,
+  AuthorizeLocalPathResultSchema,
+  GetSshTargetResultSchema,
+  PermitShellNetworkPathsResultSchema,
+  StoreLocalChatAttachmentResultSchema,
+  type ApproveUncHostResult,
+  type AuthorizeLocalPathResult,
+  type BackendDesktopCoreCall,
+  type GetSshTargetResult,
+  type MainOwnedUiUpdates,
+  type PermitShellNetworkPathsResult,
+  type StoreLocalChatAttachmentResult
+} from '../../../shared/backend/backend-desktop-core-contract'
+import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
+
+export type BackendDesktopCoreClient = {
+  authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
+  storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
+  saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
+  prepareRestart(): Promise<void>
+  permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
+  getSshTarget(connectionId: string): Promise<GetSshTargetResult>
+  approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
+}
+
+/** Main-side client for main-only `desktop:core` calls; a lost or invalid backend reply fails closed. */
+export function createBackendDesktopCoreCalls(
+  backend: BackendRuntimeControlClient | null | undefined
+): BackendDesktopCoreClient {
+  const invoke = async (call: BackendDesktopCoreCall): Promise<unknown> => {
+    if (!backend) {
+      throw new Error(backendRoleMessages('runtime').disconnected)
+    }
+    return backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, {
+      channel: BACKEND_DESKTOP_CORE_CHANNEL,
+      senderId: 0,
+      args: [call]
+    })
+  }
+
+  return {
+    async authorizeLocalPath(path) {
+      const raw = await invoke({ call: 'authorizeLocalPath', args: { path } })
+      const parsed = AuthorizeLocalPathResultSchema.safeParse(raw)
+      if (!parsed.success) {
+        throw new Error('Access denied: backend did not authorize the path.')
+      }
+      return parsed.data
+    },
+
+    async storeLocalChatAttachment(name, bytes) {
+      const raw = await invoke({ call: 'storeLocalChatAttachment', args: { name, bytes } })
+      const parsed = StoreLocalChatAttachmentResultSchema.safeParse(raw)
+      if (!parsed.success) {
+        throw new Error('The chat attachment store returned an invalid path.')
+      }
+      return parsed.data
+    },
+
+    async saveNativeUiState(updates) {
+      if ((await invoke({ call: 'saveNativeUiState', args: { updates } })) !== true) {
+        throw new Error('Backend did not confirm the saved window state.')
+      }
+    },
+
+    async prepareRestart() {
+      if ((await invoke({ call: 'prepareRestart' })) !== true) {
+        throw new Error('Backend did not confirm restart state preservation.')
+      }
+    },
+
+    async permitShellNetworkPaths(paths) {
+      const raw = await invoke({ call: 'permitShellNetworkPaths', args: { paths: [...paths] } })
+      const parsed = PermitShellNetworkPathsResultSchema.safeParse(raw)
+      if (!parsed.success || parsed.data.allowed.length !== paths.length) {
+        throw new Error('Access denied: backend returned invalid network path permissions.')
+      }
+      return parsed.data
+    },
+
+    async getSshTarget(connectionId) {
+      const raw = await invoke({ call: 'getSshTarget', args: { connectionId } })
+      const parsed = GetSshTargetResultSchema.safeParse(raw)
+      if (!parsed.success) {
+        throw new Error('Backend returned an invalid SSH target.')
+      }
+      return parsed.data
+    },
+
+    async approveUncHost(host, persist) {
+      const raw = await invoke({ call: 'approveUncHost', args: { host, persist } })
+      const parsed = ApproveUncHostResultSchema.safeParse(raw)
+      if (!parsed.success) {
+        throw new Error('Backend returned an invalid network share approval reply.')
+      }
+      return parsed.data
+    }
+  }
+}

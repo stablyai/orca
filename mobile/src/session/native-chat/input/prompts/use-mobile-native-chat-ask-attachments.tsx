@@ -1,6 +1,9 @@
 import { useCallback, useState } from 'react'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import { botDraftImagesPicking, useBotDraftImages } from '../../../../bots/use-bot-draft-images'
+import {
+  botDraftImagesPicking,
+  useBotDraftImages
+} from '../../../../bots/core/use-bot-draft-images'
 import { MobileNativeChatComposerAttachments } from '../../composer/attachments/MobileNativeChatComposerAttachments'
 import { MobileNativeChatAskAttachButton } from './MobileNativeChatAskAttachButton'
 import { AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'

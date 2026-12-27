@@ -1,10 +1,10 @@
 // Shared inbound attachment pipeline: caps, magic-byte sniffing, single-write storage, prompt lines, and one notice.
 import { extname } from 'node:path'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   detectImageFileSignature,
   type ImageFileSignature
-} from '../../shared/file-content/image-file-signature'
+} from '#shared/file-content/image-file-signature'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { askerImageLimits, MAX_ASKER_IMAGES } from './connector-asker-images'
 
@@ -17,13 +17,19 @@ const downloadSlots = new PrioritySemaphore(4)
 
 export type InboundAttachmentKind = 'image' | 'file' | 'audio' | 'video' | 'unsupported'
 export type InboundAttachmentItem = {
+  id?: string
   key: string
   name: string
   mimeType?: string
   sizeBytes?: number
   kind: InboundAttachmentKind
 }
-export type InboundAttachmentErrorKind = 'too_large' | 'permission' | 'failed'
+export type InboundAttachmentErrorKind =
+  | 'too_large'
+  | 'permission'
+  | 'external_group'
+  | 'restricted'
+  | 'failed'
 
 export class InboundAttachmentError extends Error {
   constructor(
@@ -41,6 +47,8 @@ export type PlatformAttachmentAdapter<TMessage = unknown> = {
     item: InboundAttachmentItem,
     opts: { maxBytes: number; signal: AbortSignal }
   ): Promise<Buffer>
+  /** Lines that let the assistant fetch files over the count limit itself; without it, the sender is told. */
+  listMore?(items: InboundAttachmentItem[]): string
 }
 
 type FailureReason = InboundAttachmentErrorKind | 'empty' | 'storage'
@@ -57,6 +65,15 @@ const FAILURE_COPY: Record<FailureReason, { reason: string; notice: (name: strin
   permission: {
     reason: 'missing file permissions',
     notice: () => 'Could not read an attachment — check bot file permissions and retry.'
+  },
+  external_group: {
+    reason: 'Feishu/Lark did not allow the download in this external group',
+    notice: (name) =>
+      `Could not read ${name}: Feishu/Lark didn't allow the download in this external group. Paste its text instead.`
+  },
+  restricted: {
+    reason: 'downloads are restricted for this message or group',
+    notice: (name) => `Could not read ${name}: downloads are restricted for this message or group.`
   },
   failed: { reason: 'could not be downloaded', notice: downloadFailedNotice },
   storage: { reason: 'could not be saved', notice: downloadFailedNotice }
@@ -162,14 +179,21 @@ export async function resolveInboundAttachments<TMessage>(
   const limits = askerImageLimits(options.agent)
   let remainingInlineBytes = limits.maxTotalBytes
   const notices = new Set<string>()
-  if (allItems.length > MAX_INBOUND_ATTACHMENTS) {
+  // A file no one can download is reported like any other, even past the count limit.
+  const taken = allItems.filter(
+    (item, i) =>
+      i < MAX_INBOUND_ATTACHMENTS ||
+      (adapter.listMore && (item.sizeBytes ?? 0) > MAX_INBOUND_FILE_BYTES)
+  )
+  const more = allItems.filter((item) => !taken.includes(item))
+  if (more.length > 0 && !adapter.listMore) {
     notices.add(
       `Only the first ${MAX_INBOUND_ATTACHMENTS} attachments were attached; send the rest separately.`
     )
   }
 
   const downloadable: { item: InboundAttachmentItem; name: string }[] = []
-  for (const item of allItems.slice(0, MAX_INBOUND_ATTACHMENTS)) {
+  for (const item of taken) {
     if (item.kind === 'unsupported') {
       notices.add(UNSUPPORTED_ATTACHMENT_NOTICE)
     } else {
@@ -217,6 +241,9 @@ export async function resolveInboundAttachments<TMessage>(
     promptLines.push(
       `[${inline ? 'image' : 'file'}: ${formatAbout(out.fileName, mime, out.size)}, saved at ${out.path}]`
     )
+  }
+  if (more.length > 0 && adapter.listMore) {
+    promptLines.push(adapter.listMore(more))
   }
   return {
     promptLines,

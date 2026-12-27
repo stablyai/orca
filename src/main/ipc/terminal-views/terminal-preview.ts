@@ -134,9 +134,9 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
       let snapshot: TerminalPreviewSnapshot | null
       let resyncRequired = false
       try {
-        snapshot = await runtime.serializeTerminalBuffer(ptyId, { scrollbackRows })
+        snapshot = await runtime.parts.screens.serializeTerminalBuffer(ptyId, { scrollbackRows })
         if (subscription.consumeInitialOverflow() && !subscription.disposed) {
-          snapshot = await runtime.serializeTerminalBuffer(ptyId, { scrollbackRows })
+          snapshot = await runtime.parts.screens.serializeTerminalBuffer(ptyId, { scrollbackRows })
           if (subscription.consumeInitialOverflow()) {
             // Never replay across an output gap; reconnect while retaining the previous frame.
             resyncRequired = true

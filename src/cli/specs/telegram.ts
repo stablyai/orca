@@ -24,13 +24,13 @@ export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
       ]
     },
     read: {
-      summary: 'Download a file from an earlier Telegram group or topic message',
+      summary: 'Download a file from a Telegram message Orca listed',
       usage: 'orca telegram read <message> --download <file id> [--out <path>] [--json]',
       extraFlags: ['download', 'out'],
       notes: [
         AS_BOT,
-        'Pass a Telegram message ref from an earlier-context placeholder (telegram:<botId>:<chatId>[:<threadId>]:<messageId>).',
-        'Telegram has no chat history API; `read` only supports `--download <file id>` for media from earlier group or topic messages still in memory.',
+        'Pass a Telegram message ref from a file line in the request or earlier context (telegram:<botId>:<chatId>[:<threadId>]:<messageId>).',
+        'Telegram has no chat history API; `read` only supports `--download <file id>` for listed files still in memory.',
         'Saves one file (up to 20 MB) to --out, or under its own name here (numbered when taken).'
       ]
     },

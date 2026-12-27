@@ -5,7 +5,7 @@ import type { WslHostStatusBoard } from './wsl-host-status-board'
 import { wslBridgeOffline } from './wsl-bridge-offline'
 
 /**
- * Turning the switch off once the bridge is offline disconnects every saved host and shows it closed (decision 4),
+ * Turning the switch off once the bridge is offline disconnects every saved host and shows it closed,
  * as any host disconnect does: its terminals finish or detach on the host. Runtime calls are then
  * refused by `wslHostSwitchedOffRefusal`. Today (gate off) saved hosts keep serving.
  */

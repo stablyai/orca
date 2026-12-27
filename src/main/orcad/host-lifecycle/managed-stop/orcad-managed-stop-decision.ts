@@ -9,7 +9,7 @@ import {
   type OrcadManagedStopRequest
 } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { orcadStopReceiptPath, readOrcadStopReceipt } from './orcad-completed-stop-receipt'
-import { hasErrorCode } from '../../../daemon/endpoint/identity/daemon-process-inspection'
+import { hasErrorCode } from '../../../../shared/errors/errno-code'
 
 type OrcadManagedStopDecisionValue = OrcadManagedStopDecision['decision']
 

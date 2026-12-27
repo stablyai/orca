@@ -1,7 +1,7 @@
 import {
   isDocumentVisibilityProvenStale,
   isWindowNativelyHidden
-} from '../../viewport/visibility/stale-document-visibility'
+} from '@/lib/window-activity/stale-document-visibility'
 
 export function shouldWritePtyOutputForeground(isPaneVisible: boolean): boolean {
   if (!isPaneVisible || isWindowNativelyHidden()) {

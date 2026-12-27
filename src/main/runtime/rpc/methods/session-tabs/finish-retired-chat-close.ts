@@ -4,7 +4,7 @@ import type {
   RuntimeMobileSessionTabCloseResult,
   RuntimeMobileSessionTabsResult
 } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { runsForBot } from '../../../../bots/bot-session-tabs'
+import { runsForBot } from '../../../../bots/chats/bot-session-tabs'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredSessionCloseSettled } from '../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { refusedMobileSessionTabClose } from '../../../session-lifecycle/close/mobile-session-tab-close-outcome'
@@ -42,7 +42,9 @@ export async function finishRetiredChatClose(
     structuredSessionCloseSettled(sessionId)
   if (!stopped()) {
     // Recheck in the session's serialized close, after any concurrent reopen.
-    await host.close(sessionId, 'user-close', (work) => work.sessionId === sessionId && retired())
+    await host.close(sessionId, 'user-close', {
+      admit: (work) => work.sessionId === sessionId && retired()
+    })
   }
   return retired() && stopped()
     ? { closed: true, retirementConfirmed: true, agentStopped: true }

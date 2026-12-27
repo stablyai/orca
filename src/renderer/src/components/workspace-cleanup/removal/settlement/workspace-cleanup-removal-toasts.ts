@@ -9,20 +9,18 @@ import { translate } from '@/i18n/i18n'
 import { stripAnsiEscapeSequences } from '../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import {
   classifyWorktreeForceDeleteReason,
+  worktreeRemovalDiagnostic,
   isLockedWorktreeRemovalError
 } from '../../../../../../shared/worktree/removal/removal'
 import { isNestedWorktreeRemovalError } from '../../../../../../shared/worktree/removal/nested-removal'
 import { showPreservedBranchBatchToast } from '../../../sidebar/workspace-actions/deletion/preserved-branch-batch-toast'
 import { getWorkspaceCleanupFailureIdentity } from '../run/workspace-cleanup-run-reporter'
 import {
-  MAX_FAILURE_ROWS,
   WorkspaceCleanupFailureToastBody,
   WorkspaceCleanupKeptToastBody,
   WorkspaceCleanupToastTitle,
   type WorkspaceCleanupFailureToastRow
 } from './WorkspaceCleanupRemovalToastBody'
-
-export { MAX_FAILURE_ROWS }
 
 const BIDI_FSI = '\u2068'
 const BIDI_PDI = '\u2069'
@@ -95,8 +93,9 @@ function middleTruncateName(value: string, maxColumns = SINGLE_TITLE_NAME_MAX_CO
 
 function classifyFailureReasonCode(
   failure: WorkspaceCleanupFailure,
-  cleanedRaw: string
+  message: string
 ): WorkspaceCleanupFailureReasonCode {
+  const cleanedRaw = worktreeRemovalDiagnostic(message)
   if (failure.reasonCode) {
     return failure.reasonCode
   }
@@ -162,6 +161,11 @@ function getShortFailureReason(code: WorkspaceCleanupFailureReasonCode): string 
       return translate(
         'workspaceCleanup.removal.toast.reason.hostOwnerUnclear',
         'Host owner unclear'
+      )
+    case 'paired-server-update-required':
+      return translate(
+        'workspaceCleanup.removal.toast.reason.pairedServerUpdateRequired',
+        'Paired server needs an update'
       )
     case 'removal-failed':
       return translate('workspaceCleanup.removal.toast.reason.removalFailed', 'Removal failed')

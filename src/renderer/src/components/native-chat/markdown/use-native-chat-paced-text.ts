@@ -15,7 +15,7 @@ import {
   documentHeldDrawnCount,
   documentRowShowsSavesOnly,
   documentRowStreams
-} from '../session/structured/read/document-viewer-visibility'
+} from '@/runtime/native-chat/session-read/document-viewer-visibility'
 import {
   nativeChatTextAppended,
   playNativeChatSaveReveal,

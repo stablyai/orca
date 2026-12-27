@@ -22,7 +22,8 @@ export function useMobileHomeTabTitle() {
 
 /** Single-row Home tab header: left-aligned 22pt title vertically centered with trailing actions. */
 export function MobileHomeTabHeader(props: {
-  title: string
+  /** None on the first screen, which has only the button. */
+  title?: string
   tabTitle: MobileHomeTabTitleState
   /** At most two NavBarButtons. */
   trailing?: ReactNode
@@ -30,12 +31,14 @@ export function MobileHomeTabHeader(props: {
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
-    <NavBarButtonOnSheetContext value={true}>
+    <NavBarButtonOnSheetContext value>
       <View style={styles.chrome}>
         <View style={styles.row}>
-          <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
-            {props.title}
-          </Text>
+          {props.title === undefined ? null : (
+            <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+              {props.title}
+            </Text>
+          )}
           {props.trailing ? <View style={styles.trailing}>{props.trailing}</View> : null}
         </View>
         {props.computer ? (
@@ -77,6 +80,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm,
     flexShrink: 0,
+    marginLeft: 'auto',
     marginRight: TRAILING_EDGE_OFFSET
   },
   subtitleRow: {

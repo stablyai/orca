@@ -9,14 +9,14 @@ import {
 } from '../../../shared/worktree/lineage/resolved-worktree-lineage'
 import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
-import { mergeWorktree } from '../../ipc/worktrees/metadata/worktree-metadata-merge'
-import { resolveRepoOwnershipEvidence } from '../../ipc/worktrees/listing/worktree-host-ownership'
+import { mergeWorktree } from './worktree-metadata-merge'
+import { resolveRepoOwnershipEvidence } from './worktree-host-ownership'
 import {
   getFolderWorkspaceInstanceIdentity,
   getFolderWorkspaceRootId,
   isFolderWorkspaceIdForRepo,
   mergeFolderWorkspace
-} from '../../ipc/worktrees/folder-workspace-model'
+} from './folder-workspace-model'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { withInlineFolderLineage } from './inline-folder-lineage'
 
@@ -52,7 +52,7 @@ function projectWorktreeLineage<T extends Worktree>(
   repo: Repo,
   rows: readonly T[]
 ) {
-  const lineageById = store.getAllWorktreeLineage?.() ?? {}
+  const lineageById = store.getAllWorktreeLineage()
   if (rows.length === 0 || !hasOwnKeys(lineageById)) {
     return projectResolvedWorktreeLineage(rows, lineageById)
   }
