@@ -10,7 +10,7 @@ import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
-import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import {
