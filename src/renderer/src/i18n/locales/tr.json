@@ -174,8 +174,8 @@
         "wsl1": "{{distro}}, Orca'nın artık desteklemediği WSL 1'i kullanıyor. Windows terminalinde şu komutla WSL 2'ye dönüştürün: {{command}}",
         "notRegistered": "{{distro}} yüklü bir WSL dağıtımı değil. Yüklü dağıtımları görmek için Windows terminalinde {{command}} komutunu çalıştırın veya dağıtımı yeniden yükleyip tekrar deneyin.",
         "sshManaged": "{{distro}} içinde zaten “{{server}}” için Orca sunucusu çalışıyor ve bu bilgisayar ona SSH üzerinden bağlanıyor. Önce bu sunucuyu kaldırın; WSL ana makinesine taşıma henüz desteklenmiyor.",
-        "nodeDownload": "Orca, {{distro}} ana makinesi için Node.js indiremedi. Ağınızı veya proxy'nizi kontrol edin ya da bir Node.js indirme aynası ayarlayın.",
-        "nodeDownloadMirrorTried": "Orca, {{distro}} ana makinesi için Node.js indiremedi; Node.js indirme aynanızdan da indiremedi. Ağınızı veya proxy'nizi ve ayna ayarını kontrol edin.",
+        "nodeDownload": "Orca, {{distro}} ana makinesi için Node.js indiremedi. Ağınızı veya proxy'nizi kontrol edin ya da bir Node.js indirme yansısı ayarlayın.",
+        "nodeDownloadMirrorTried": "Orca, {{distro}} ana makinesi için Node.js indiremedi; Node.js indirme yansınızdan da indiremedi. Ağınızı veya proxy'nizi ve yansı ayarını kontrol edin.",
         "diskFull": "{{distro}} içinde Orca sunucusu için yeterli boş disk alanı yok. {{distro}} içinde yer açıp yeniden deneyin.",
         "nodeDownloadNoMirror": "Orca, {{distro}} ana makinesi için Node.js indiremedi. Ağınızı veya proxy'nizi kontrol edip yeniden deneyin."
       },
