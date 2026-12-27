@@ -389,7 +389,7 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
       flushPendingOrThrowAsync: async () => {}
     }
     const runtime = {
-      remoteServerLayouts: manager,
+      parts: { layout: { remoteServerLayouts: manager } },
       windowOwnership: undefined
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test store/runtime stub for registerSessionHandlers.
@@ -565,7 +565,7 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session:flush reads only this member.
       { flushPendingOrThrowAsync: async () => {} } as unknown as Store,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session:flush reads only this member.
-      { remoteServerLayouts: manager } as unknown as OrcaRuntimeService,
+      { parts: { layout: { remoteServerLayouts: manager } } } as unknown as OrcaRuntimeService,
       () => {},
       ipcMain
     )
