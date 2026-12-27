@@ -7631,6 +7631,7 @@
           "placementsChecked_other": "已检查 {{count}} 个安装位置"
         },
         "SkillInstallTargetFields": {
+          "wslHost": "{{distro}} 主机",
           "8e6a972229": "此计算机上没有已知的工作区",
           "7a366323e7": "文件夹",
           "d628c416a2": "Git 工作树",
@@ -31255,7 +31256,9 @@
       "listDevicesFailed": "无法列出模拟器设备",
       "noDevices": "未找到模拟器设备。请在 Xcode 中添加 iOS 模拟器，或在 Android Studio 中添加 Android 虚拟设备",
       "startFailed": "无法启动模拟器。请确保已配置好 Xcode（iOS）或 Android Studio（Android），然后尝试其他设备",
-      "shutdownFailed": "无法关闭模拟器。请重试，或通过模拟器管理器停止它"
+      "shutdownFailed": "无法关闭模拟器。请重试，或通过模拟器管理器停止它",
+      "retry": "重试",
+      "loading": "加载中…"
     },
     "settings": {
       "availabilityCheckFailed": "无法检查模拟器可用性"
@@ -31273,9 +31276,7 @@
       "missing": "保存的设备已不在此计算机上。请选择其他设备",
       "unavailable": "保存的设备运行时不可用。请选择其他设备或安装其运行时",
       "askPrompt": "选择要打开的设备",
-      "firstUse": "选择第一台设备。Orca 会记住在此计算机上成功选择的设备",
-      "missingOnServer": "已保存的设备已不在 {{host}} 上，请选择其他设备",
-      "firstUseOnServer": "首次使用时，请选择一台设备。Orca 会记住你在 {{host}} 上成功连接的设备"
+      "missingOnServer": "已保存的设备已不在 {{host}} 上，请选择其他设备"
     },
     "menu": {
       "chooseDevice": "选择模拟器设备…"
@@ -36902,7 +36903,8 @@
       "pathTooLong": "新路径对 Windows 来说过长：{{path}}",
       "targetNotOnDrive": "此项目的新工作区不会创建在 Windows 驱动器上。请先在项目设置中更改文件夹",
       "noFreeFolder": "Orca 找不到可用的文件夹名称",
-      "checkFailed": "Orca 未能完成对它的检查"
+      "checkFailed": "Orca 未能完成对它的检查",
+      "checkFailedGit": "Orca 未能完成对它的检查。Git 的消息：{{detail}}"
     },
     "closeChatsFirst": "请先关闭这些聊天：{{names}}",
     "untitledChat": "未命名聊天",
