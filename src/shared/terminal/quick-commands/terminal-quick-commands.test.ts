@@ -385,4 +385,12 @@ it('keeps multi-line arithmetic as one expression when joining lines', () => {
     'x=0; echo $(( $(x=1; echo "$x") + 2 ))'
   )
   expect(run('echo $((echo a\necho b)\n)')).toBe('echo $((echo a; echo b); )')
+  expect(run('((\necho a\n)\necho b\n)')).toBe('(( echo a; ); echo b; )')
+  expect(run('echo $(( $(\necho 1\necho 2\n) ))')).toBe('echo $(( $( echo 1; echo 2; ) ))')
+  expect(
+    run('((\nx = 1\n+ 2\n))\necho $((\n(\nx\n+ 1\n)\n* $(\na\nb\n)\n))\nls')
+  ).toBe('(( x = 1 + 2 )); echo $(( ( x + 1 ) * $( a; b; ) )); ls')
+  expect(run('((\na\n)\nb\n)\necho $((a\nb\n)\nc\n)')).toBe(
+    '(( a; ); b; ); echo $((a; b; ); c; )'
+  )
 })
