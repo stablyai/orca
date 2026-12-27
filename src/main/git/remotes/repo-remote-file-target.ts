@@ -1,3 +1,5 @@
+import type { GitHubHostAuthBatch } from '../../github/repositories/github-enterprise-repository'
+import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
 import type { HostedRemote } from './hosted-remote-url'
 import {
   createDeadlineGit,
@@ -39,10 +41,11 @@ export async function getRemoteFileTarget(
   let fallback: RemoteFileTarget | null = null
   try {
     const urls = parseGitRemoteFetchUrls(await git.run(['remote', '-v']))
+    const authBatch: GitHubHostAuthBatch = new Map()
     const clone: CloneRemotes = {
       checkpoint: git.checkpoint,
       urls,
-      hostedRemotes: await readHostedRemotes(git, repoPath, options, urls),
+      hostedRemotes: await readHostedRemotes(git, repoPath, options, urls, authBatch),
       fetchSpecs: await readFetchSpecs(git),
       refs: new Map()
     }
@@ -85,30 +88,37 @@ export async function getRemoteFileTarget(
     fallback = select()
 
     const known = publishedRemote()
-    // A stalled ssh lookup must not cost a link that needs no alias, so ask only where the answer could change it.
-    const aliases = preference
-      .slice(0, known ? preference.indexOf(known) : undefined)
-      .filter(
-        (name) =>
-          urls.has(name) &&
-          !clone.hostedRemotes.has(name) &&
-          (published.has(name) ||
-            (!known &&
-              (commit
-                ? name === onlyRemote
-                : !fallback || name === upstream.remote || name === 'origin')))
-      )
-    await git.waitFor(
-      Promise.all(
-        aliases.map(async (remote) => {
-          const hosted = await resolveSshAliasRemote(repoPath, urls.get(remote) ?? '', options)
-          if (hosted) {
-            clone.hostedRemotes.set(remote, hosted)
-          }
-        })
-      )
-    )
-    return select()
+    const candidates = preference.slice(0, known ? preference.indexOf(known) : undefined)
+    const unresolved = candidates.filter((name) => urls.has(name) && !clone.hostedRemotes.has(name))
+    const probes = unresolved.filter((name) => published.has(name))
+    if (!known) {
+      for (const name of unresolved) {
+        const branch =
+          !commit &&
+          (name === upstream.remote ||
+            name === 'origin' ||
+            clone.refs.get(`refs/remotes/${name}/HEAD`)?.symref)
+        if (!published.has(name) && (name === onlyRemote || branch)) {
+          probes.push(name)
+        }
+      }
+    }
+    // Probe published candidates first. Sequential probes reuse the first complete gh inventory.
+    for (const remote of probes) {
+      git.checkpoint()
+      const url = urls.get(remote)!
+      const hosted =
+        (await git.waitFor(resolveSshAliasRemote(repoPath, url, options))) ??
+        (await git.waitFor(resolveEnterpriseGitHubRemote(repoPath, url, options, authBatch)))
+      if (hosted) {
+        clone.hostedRemotes.set(remote, hosted)
+        fallback = select()
+        if (published.has(remote)) {
+          break
+        }
+      }
+    }
+    return fallback
   } catch {
     return fallback
   } finally {
