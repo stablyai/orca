@@ -31,7 +31,7 @@ import {
   armPendingGoneReportRetry,
   isWorkerStartOrStopUndecided
 } from '../lifecycle/worker-exit-observation'
-import type { DispatchContextRow } from '../../db/orchestration-records'
+import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 
 export type RestartWorkerStopReportDeps = {
   runtimeId?: string
@@ -265,6 +265,22 @@ export function reportDismissedCutWorkers(
   }
 }
 
+/** Reads a running worker's missed close; none while its restart offer is unread or undecided. */
+function missedCloseFence(
+  chats: RestartWorkerChats | null,
+  dispatch: DispatchContextRow,
+  state: WorkerDispatchRow['state'] | undefined,
+  awaitingDecision: ReadonlySet<string> | null
+): RestartWorkerChats['closedFence'] {
+  const sessionId = dispatch.assignee_orca_session_id
+  return sessionId &&
+    state === 'ready' &&
+    awaitingDecision?.has(sessionId) === false &&
+    sessionIdFromStructuredWorkerIncarnation(dispatch.process_incarnation) === sessionId
+    ? chats?.closedFence
+    : undefined
+}
+
 export async function reportWorkerStopsAcrossRestart(
   deps: RestartWorkerStopReportDeps
 ): Promise<void> {
@@ -377,19 +393,12 @@ export async function reportWorkerStopsAcrossRestart(
       continue
     }
     // A close can commit just before the runtime exits without delivering the tab-hidden event.
-    const runtimeId = deps.runtimeId
-    if (
-      runtimeId &&
-      chats?.closedFence &&
-      awaitingDecision &&
-      !awaitingDecision.has(sessionId) &&
-      state === 'ready' &&
-      seen.has(dispatchId) &&
-      sessionIdFromStructuredWorkerIncarnation(dispatch.process_incarnation) === sessionId
-    ) {
+    const closedFence = missedCloseFence(chats, dispatch, state, awaitingDecision)
+    if (closedFence && seen.has(dispatchId)) {
       visit(dispatchId, async () => {
-        const fence = await chats.closedFence?.(sessionId)
-        if (fence === undefined) {
+        const { runtimeId } = deps
+        const fence = await closedFence(sessionId)
+        if (!runtimeId || fence === undefined) {
           return
         }
         const current = db.dispatches.getDispatchContextById(dispatchId)
