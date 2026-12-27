@@ -1,6 +1,6 @@
 import type { Terminal, IDisposable } from '@xterm/xterm'
 import { createOsc133CommandFinishedScanner } from '../../../../../../shared/terminal/output/terminal-osc133-command-finished'
-import { createShellPromptTracker } from './terminal-prompt-jump'
+import { trackShellCommands } from './terminal-prompt-jump'
 
 type TerminalCommandLifecycleOptions = {
   onCommandFinished: (bestEffortExitCode: number | null) => void
@@ -23,11 +23,7 @@ export function createTerminalCommandLifecycle(options: TerminalCommandLifecycle
     handlePtyData: scanner.scan,
     attachXtermConsumer(terminal) {
       // Consume OSC 133 even without side-effect authority so integration markers never paint.
-      const trackShellPrompt = createShellPromptTracker(terminal)
-      const disposable = terminal.parser.registerOscHandler(133, (payload) => {
-        trackShellPrompt(payload)
-        return true
-      })
+      const disposable = trackShellCommands(terminal)
       disposables.push(disposable)
       return disposable
     },

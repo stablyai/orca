@@ -1,31 +1,51 @@
-import type { IBuffer, IBufferCell, IMarker, Terminal } from '@xterm/xterm'
+import type { IBuffer, IBufferCell, IDisposable, IMarker, Terminal } from '@xterm/xterm'
 import {
   markTerminalFollowOutput,
   markTerminalPinnedViewport,
   syncTerminalScrollIntentFromViewport
 } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 
-const MAX_SHELL_PROMPTS = 2_000
+const MAX_REMEMBERED = 1_000
 
 /**
- * Lines where a shell command was typed, oldest first.
+ * Shell prompts with the command typed at them, by the prompt's first line: a prompt can take several lines, and an
+ * empty one starts with the same line.
  * Why text, not xterm markers: a tab left hidden is unmounted and later repainted from a snapshot, which keeps the
- * rows but no markers. Shared by all panes, because the same line is a prompt in any of them.
+ * rows but no markers. Shared by all panes, because the same text is a prompt in any of them.
  */
-const shellPrompts = new Set<string>()
+const shellCommands = new Map<string, Set<string>>()
 
-/** The whole line that starts at this row, without spaces: where a long line wraps depends on the pane's width. */
-function readLine(buffer: IBuffer, row: number): string {
-  let text = buffer.getLine(row)?.translateToString(true) ?? ''
-  for (let next = row + 1; buffer.getLine(next)?.isWrapped; next += 1) {
-    text += buffer.getLine(next)?.translateToString(true) ?? ''
+function dropOldest(remembered: Map<string, unknown> | Set<string>): void {
+  if (remembered.size > MAX_REMEMBERED) {
+    remembered.delete(remembered.keys().next().value ?? '')
   }
-  return text.replace(/\s+/g, '')
 }
 
-function rememberShellPrompt(buffer: IBuffer, promptStart: IMarker | undefined): void {
+/** Without spaces, because where a long line wraps, and so which spaces end a row, depends on the pane's width. */
+function readRow(buffer: IBuffer, row: number): string {
+  return buffer.getLine(row)?.translateToString(true).replace(/\s+/g, '') ?? ''
+}
+
+/** The whole line that starts at this row. */
+function readLine(buffer: IBuffer, row: number): string {
+  let text = readRow(buffer, row)
+  for (let next = row + 1; buffer.getLine(next)?.isWrapped; next += 1) {
+    text += readRow(buffer, next)
+  }
+  return text
+}
+
+function readRows(buffer: IBuffer, first: number, last: number): string {
+  let text = ''
+  for (let row = first; row <= last; row += 1) {
+    text += readRow(buffer, row)
+  }
+  return text
+}
+
+function rememberShellCommand(buffer: IBuffer, promptStart: number, emptyPrompt: string): void {
   const cursorRow = buffer.baseY + buffer.cursorY
-  let row = promptStart && !promptStart.isDisposed ? promptStart.line : -1
+  let row = promptStart
   if (row < 0 || row > cursorRow) {
     // The prompt was painted without its mark (Ctrl+L, a restored tab), so take the command above the output. That is
     // its last row if zsh broke a long command itself.
@@ -35,34 +55,62 @@ function rememberShellPrompt(buffer: IBuffer, promptStart: IMarker | undefined):
     }
   }
   // Some prompts begin with a blank row.
-  while (row < cursorRow && !readLine(buffer, row)) {
+  while (row < cursorRow && !readRow(buffer, row)) {
     row += 1
   }
-  const text = readLine(buffer, row)
-  if (!text) {
+  const text = readRows(buffer, row, cursorRow)
+  // PowerShell reports an empty Enter as a command too. OMP marks its messages with nothing after B, on the same row.
+  if (!text || (text === emptyPrompt && buffer.cursorX === 0)) {
     return
   }
-  shellPrompts.delete(text)
-  shellPrompts.add(text)
-  if (shellPrompts.size > MAX_SHELL_PROMPTS) {
-    shellPrompts.delete(shellPrompts.values().next().value ?? '')
-  }
+  const firstLine = readLine(buffer, row)
+  const commands = shellCommands.get(firstLine) ?? new Set()
+  commands.delete(text)
+  commands.add(text)
+  dropOldest(commands)
+  shellCommands.delete(firstLine)
+  shellCommands.set(firstLine, commands)
+  dropOldest(shellCommands)
 }
 
-/** Takes the shell's OSC 133 marks: A begins a prompt, C begins the output of the command typed at it. */
-export function createShellPromptTracker(terminal: Terminal): (payload: string) => void {
-  let promptStart: IMarker | undefined
-  return (payload) => {
-    const mark = payload.split(';', 1)[0]
-    if ((mark !== 'A' && mark !== 'C') || terminal.buffer.active.type !== 'normal') {
-      return
-    }
-    if (mark === 'C') {
-      rememberShellPrompt(terminal.buffer.active, promptStart)
-    }
-    promptStart?.dispose()
-    promptStart = mark === 'A' ? terminal.registerMarker(0) : undefined
+function startsShellCommand(buffer: IBuffer, row: number): boolean {
+  const firstLine = readLine(buffer, row)
+  const commands = shellCommands.get(firstLine)
+  if (!commands || commands.has(firstLine)) {
+    return commands !== undefined
   }
+  const longest = Math.max(...Array.from(commands, (command) => command.length))
+  let text = ''
+  for (let next = row; text.length < longest && next < buffer.length; next += 1) {
+    text += readRow(buffer, next)
+  }
+  return Array.from(commands).some((command) => text.startsWith(command))
+}
+
+/** Follows the shell's OSC 133 marks: A begins a prompt, B ends it, and C begins the output of the command typed there. */
+export function trackShellCommands(terminal: Terminal): IDisposable {
+  let promptStart: IMarker | undefined
+  let emptyPrompt = ''
+  return terminal.parser.registerOscHandler(133, (payload) => {
+    const buffer = terminal.buffer.active
+    const mark = payload.split(';', 1)[0]
+    if (buffer.type !== 'normal') {
+      return true
+    }
+    if (mark === 'A') {
+      promptStart?.dispose()
+      promptStart = terminal.registerMarker(0)
+      emptyPrompt = ''
+    } else if (mark === 'B' && promptStart && !promptStart.isDisposed) {
+      emptyPrompt = readRows(buffer, promptStart.line, buffer.baseY + buffer.cursorY)
+    } else if (mark === 'C') {
+      rememberShellCommand(buffer, promptStart?.line ?? -1, emptyPrompt)
+      promptStart?.dispose()
+      promptStart = undefined
+      emptyPrompt = ''
+    }
+    return true
+  })
 }
 
 /**
@@ -82,7 +130,7 @@ function isPromptRow(buffer: IBuffer, row: number, cell: IBufferCell): boolean {
   return (
     line !== undefined &&
     !line.isWrapped &&
-    (startsAgentMessage(line.getCell(0, cell)) || shellPrompts.has(readLine(buffer, row)))
+    (startsAgentMessage(line.getCell(0, cell)) || startsShellCommand(buffer, row))
   )
 }
 
