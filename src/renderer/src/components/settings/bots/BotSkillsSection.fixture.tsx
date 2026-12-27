@@ -177,7 +177,7 @@ export const before = defineFixture({
   render: () => <Page bot={linked} skills={false} />
 })
 
-/** A host that serves MCP servers: the bot can take them with one switch (d13). */
+/** A host that serves MCP servers: the bot can take them with one switch. */
 export const hostMcpServersOn = defineFixture({
   width: 720,
   store: { repos: REPOS },
