@@ -15,9 +15,19 @@ export type AcpContextReportCommand = {
   read(reply: string): AcpContextReport | null
 }
 
+/** The agent's own context-window command, for models without a context_window config option. */
+export type AcpContextWindowCommand = {
+  /** Command name without the leading slash; checked against the agent's reported commands. */
+  name: string
+  text(value: string): string
+  /** Whether the command reply confirms the requested window was applied. */
+  accepted(reply: string): boolean
+}
+
 /** Commands Orca sends for itself, whose replies the chat does not show. */
 export type AcpHiddenCommands = {
   /** The agent's own model command resolves selections its model option cannot name. */
   modelCommand?: AcpModelCommand
   contextReport?: AcpContextReportCommand
+  contextWindowCommand?: AcpContextWindowCommand
 }

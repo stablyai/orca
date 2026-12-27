@@ -62,7 +62,7 @@ function assertValidWrittenConfig(
 export async function applyAcpSessionOption(
   session: {
     spec: { agent: string }
-    connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel'>
+    connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel' | 'prompt'>
     options: AcpStructuredOptions
     syncResumeCursor?: () => void
   },
@@ -95,7 +95,7 @@ export async function applyAcpSessionOption(
 
 /** A native setter carries its own call deadline, so an unanswered one fails only its send. */
 export async function writeAcpSessionOption(
-  connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel'>,
+  connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel' | 'prompt'>,
   options: AcpStructuredOptions,
   write: AcpOptionWrite,
   { onUncertain: _retire, ...bound }: AcpOptionWriteBound & { key: string; value: string }
@@ -104,9 +104,61 @@ export async function writeAcpSessionOption(
   rejectInvalidOption(
     options.dialect,
     bound.key,
-    write.method === 'config' ? write.value : write.modelId
+    write.method === 'model' ? write.modelId : write.value
   )
   return boundAcpOptionWrite(options, bound, (onWire) => {
+    if (write.method === 'contextWindowCommand') {
+      const command = options.dialect.contextWindowCommand
+      if (!command) {
+        throw new AgentSessionOptionRejectedError(`${bound.agent} has no context window command`)
+      }
+      const text = command.text(write.value)
+      return (async () => {
+        const previousReply = options.commandReply
+        options.commandReply = ''
+        try {
+          const result = await connection.prompt([{ type: 'text', text }])
+          const reply = options.commandReply.trim()
+          if (result.stopReason !== 'end_turn') {
+            throw new AgentSessionOptionRejectedError(
+              `${bound.agent} context window command ended ${result.stopReason}`
+            )
+          }
+          if (!command.accepted(reply)) {
+            throw new AgentSessionOptionRejectedError(
+              reply || `${bound.agent} refused the context window`
+            )
+          }
+          return () => {
+            const { models } = options.read()
+            const currentModel = models.find((model) => model.id === options.currentModel())
+            const choices = currentModel?.contextWindows
+            if (choices?.length) {
+              options.adoptConfigOptions([
+                ...options.configOptions.filter(
+                  (entry) => entry.category !== 'context_window' && entry.id !== 'context_window'
+                ),
+                {
+                  type: 'select',
+                  id: 'context_window',
+                  name: 'Context',
+                  description: 'Choose context window budget for this session',
+                  category: 'context_window',
+                  currentValue: write.value,
+                  options: choices.map((choice) => ({
+                    value: choice.value,
+                    name: choice.label,
+                    ...(choice.description ? { description: choice.description } : {})
+                  }))
+                }
+              ])
+            }
+          }
+        } finally {
+          options.commandReply = previousReply
+        }
+      })()
+    }
     if (write.method === 'config') {
       const apply = (result: { configOptions?: SessionConfigOption[] | null }) => () => {
         assertValidWrittenConfig(options, bound.key, write.configId, result.configOptions)

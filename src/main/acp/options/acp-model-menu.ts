@@ -211,12 +211,14 @@ export function buildAcpOptionsMenu(
   >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null,
-  forkSupport: AgentSessionOptionsResult['forkSupport']
+  forkSupport: AgentSessionOptionsResult['forkSupport'],
+  contextWindowOverride?: string
 ): Pick<AgentSessionOptionsResult, 'models' | 'current' | 'forkSupport' | 'fastModeSupport'> {
   const modelOption = acpSelectByCategory(configOptions, 'model')
   const effortOption = acpEffortOption(configOptions)
   const current = acpCurrentModelAndEffort(dialect, configOptions, state)
-  const contextWindow = acpSelectByCategory(configOptions, 'context_window')?.currentValue
+  const contextWindow =
+    acpSelectByCategory(configOptions, 'context_window')?.currentValue ?? contextWindowOverride
   const models = acpModelMenuModels({
     dialect,
     modelOption,

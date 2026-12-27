@@ -139,7 +139,10 @@ export function canSetAcpOptionWhileIdle(
     !session.closeRequested &&
     !session.turns.running &&
     (input.key === 'model' || input.key === 'contextWindow') &&
-    session.options.write(input.key, input.value)?.method === 'config'
+    (() => {
+      const write = session.options.write(input.key, input.value)
+      return write?.method === 'config' || write?.method === 'contextWindowCommand'
+    })()
   )
 }
 

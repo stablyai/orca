@@ -34,6 +34,7 @@ export function acpChatModel(
 export type AcpOptionWrite =
   | { method: 'config'; configId: string; value: string }
   | { method: 'model'; modelId: string }
+  | { method: 'contextWindowCommand'; value: string }
 
 export function resolveAcpOptionWrite(
   dialect: AcpDialect,
@@ -43,7 +44,7 @@ export function resolveAcpOptionWrite(
   value: string
 ): AcpOptionWrite | null {
   if (key === 'fastMode' || key === 'thinking' || key === 'contextWindow') {
-    return resolveAcpConfigOptionWrite(dialect, configOptions, key, value)
+    return resolveAcpConfigOptionWrite(dialect, configOptions, key, value, models)
   }
   if (key === 'model') {
     const option = acpSelectByCategory(configOptions, 'model')

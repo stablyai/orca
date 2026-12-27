@@ -148,7 +148,9 @@ export async function prepareAcpMessageOptions(
         : key === 'effort' && write && !acpEffortOption(session.options.configOptions)
           ? write.method === 'config'
             ? write.value
-            : write.modelId
+            : write.method === 'model'
+              ? write.modelId
+              : undefined
           : undefined
     try {
       if (key === 'model' && !write) {

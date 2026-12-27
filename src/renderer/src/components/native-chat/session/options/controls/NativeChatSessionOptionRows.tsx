@@ -50,11 +50,14 @@ type NativeChatSessionOptionRowsProps = {
 }
 
 // Retain missing rows disabled for this visit so model changes cannot slide the picker under the pointer.
+// Context window choices belong to the current model; keeping a previous model's row only shows a dead control.
 function withEarlierRows(
   earlier: readonly SessionOptionDescriptor[],
   current: readonly SessionOptionDescriptor[]
 ): readonly SessionOptionDescriptor[] {
-  const gone = earlier.filter((row) => !current.some((option) => option.id === row.id))
+  const gone = earlier.filter(
+    (row) => row.id !== 'contextWindow' && !current.some((option) => option.id === row.id)
+  )
   return gone.length === 0 ? current : sortNativeChatSessionOptions([...current, ...gone])
 }
 
