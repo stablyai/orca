@@ -26,6 +26,10 @@ const FISH_END_RE = /(?:^|[;&|(])[^\S\n]*end(?=[\s;&|)]|$)/m
 const ESAC_RE = /(?:^|[;&|()])[^\S\n]*esac(?=[\s;&|)`]|$)/m
 const CASE_OR_ESAC_RE =
   /(?:^|[;&|(){`])\s*(?:(?:then|do|else|if|elif|while|until|time|!)\s+)*(case(?=\s)|esac(?=[\s;&|)`]|$))/g
+// `[[` opens a conditional only at command position, and `]]` closes it only as its own word (bash/zsh).
+const DOUBLE_BRACKET_OPEN_RE =
+  /(?:^|(?<!\\)(?:\\\\)*[;&|()`]|(?<![^\s;&|()`])\{)\s*(?:(?:then|do|else|if|elif|while|until|time|!)\s+)*\[\[(?=\s|$)/g
+const DOUBLE_BRACKET_CLOSE_RE = /(?<=^|[\s)])\]\](?=[\s;&|)<>`]|$)/y
 const OPENS_CASE_RE = /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s(?:(?!\sin\s).)*\sin$/
 const ENDS_CASE_BRANCH_RE = /(?<!\\)(?:\\\\)*;(?:;&?|&)$/
 const CASE_PATTERN_RE = /^(?!esac\b)\(?[^()]*\)$/
@@ -57,6 +61,12 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         match.index + match[0].length - 4,
         match[1]
       ])
+    )
+    const doubleBracketStarts = new Set(
+      Array.from(
+        line.matchAll(DOUBLE_BRACKET_OPEN_RE),
+        (match) => match.index + match[0].length - 2
+      )
     )
     for (let index = 0; index < line.length; index += 1) {
       const char = line[index]
@@ -98,8 +108,18 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         open.push('case')
       } else if (caseWords.get(index) === 'esac' && inside === 'case') {
         open.pop()
+      } else if (inside === '[[' && startsDoubleBracketClose(line, index)) {
+        open.pop()
+        index += 1
+      } else if (
+        doubleBracketStarts.has(index) &&
+        (inside === undefined || inside === '(' || inside === '`' || inside === 'case')
+      ) {
+        open.push('[[')
+        index += 1
       } else if (char === '(') {
-        open.push(arrayStarts.has(index) ? 'array' : '(')
+        // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules; `$(` pushed `(` above.
+        open.push(inside === '[[' ? '[[' : arrayStarts.has(index) ? 'array' : '(')
       } else if (char === ')' && inside !== 'case') {
         open.pop()
       }
@@ -210,6 +230,14 @@ function startsHashComment(line: string, index: number): boolean {
   return HASH_COMMENT_START_RE.test(line)
 }
 
+function startsDoubleBracketClose(line: string, index: number): boolean {
+  if (line[index] !== ']') {
+    return false
+  }
+  DOUBLE_BRACKET_CLOSE_RE.lastIndex = index
+  return DOUBLE_BRACKET_CLOSE_RE.test(line)
+}
+
 function startsWindowsHashComment(line: string, index: number): boolean {
   if (line[index] !== '#') {
     return false
@@ -312,6 +340,7 @@ export function joinShellLines(
         ENDS_WITH_BLOCK_OPENER_RE.test(line) ||
         (hasThen && ENDS_WITH_ELSE_RE.test(line)) ||
         openSyntax[index] === 'array' ||
+        openSyntax[index] === '[[' ||
         (!isFish &&
           !QUOTES.has(openSyntax[index]) &&
           (opensCase[index] ||
