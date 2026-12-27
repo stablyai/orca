@@ -1,0 +1,12 @@
+{
+ "rehearsal": true,
+ "user": "qaowner",
+ "box": "qabox",
+ "distros": [
+  "qaprotected"
+ ],
+ "drives": "C",
+ "owner": null,
+ "autoRunFile": null,
+ "projects": "C:\\Users\\qaowner\\qaprojects"
+}

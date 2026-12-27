@@ -6,7 +6,7 @@ if (!globalThis[Symbol.for('qa.guard')]) {
   let S
   try {
     const G = (n) => process.getBuiltinModule('node:' + n)
-    const crypto = G('crypto'), fs = G('fs'), cp = G('child_process'), Module = G('module'), wt = G('worker_threads'), path = G('path')
+    const crypto = G('crypto'), fs = G('fs'), cp = G('child_process'), Module = G('module'), wt = G('worker_threads'), path = G('path'), net = G('net')
     const P = require(path.join(__dirname, 'guard-policy.cjs'))
     const drives = P.parseDrives(process.env.QA_GUARD_DRIVES); if (!drives) fatal('QA_GUARD_DRIVES missing')
     const LOG = process.env.QA_GUARD_LOG; if (!LOG) fatal('QA_GUARD_LOG missing')
@@ -36,14 +36,24 @@ if (!globalThis[Symbol.for('qa.guard')]) {
     const bind = process.binding('spawn_sync'); const sync0 = bind.spawn
     bind.spawn = function (o) { const k = gate('spawnSync', o.file, (o.args || []).slice(1), o.cwd, o.envPairs); if (k === 'node') o.envPairs = guardPairs(o.envPairs); return sync0.apply(this, arguments) }
     if (process.binding('spawn_sync').spawn === sync0) fatal('spawnSync not covered')
-    const binding0 = process.binding; process.binding = function (n) { if (/^(fs|process_wrap|spawn_sync)$/.test(n)) throw refuse('process.binding', 'raw binding', n); return binding0.apply(this, arguments) }
+    const binding0 = process.binding; process.binding = function (n) { if (/^(fs|process_wrap|spawn_sync|pipe_wrap|tcp_wrap)$/.test(n)) throw refuse('process.binding', 'raw binding', n); return binding0.apply(this, arguments) }
     // Only processes of this run may be ended or signalled; signal 0 only asks.
     const ours = (pid) => own.has(Math.abs(pid)) || new RegExp(`"pid":${Math.abs(pid)},|"k":"started"[^\\n]*"what":"${Math.abs(pid)}"`).test(read0(LOG, 'utf8'))
     const kill0 = process.kill; process.kill = function (pid, sig) { if (sig !== 0 && !ours(Number(pid))) throw Object.assign(refuse('kill', 'a process that is not of this run', pid), { code: 'EPERM' }); return kill0.apply(this, arguments) }
+    // Pipes and local ports: only what a process of this run listens on (written to the log once Windows has given it the name), or a name with the pid of one.
+    const listening = (what) => read0(LOG, 'utf8').includes(`"k":"listening","why":${JSON.stringify(what)}`)
+    const pipeWhy = (name) => { const pid = P.pipePid(name); return listening('pipe ' + name) || (pid && ours(pid)) ? null : 'a pipe that is not of this run' }
+    const LOCAL = /^(localhost\.?|.*\.localhost|127\..*|0\.0\.0\.0|0|\[?(::1?|::ffff:(127\.|7f).*)\]?)$/i
+    const connect0 = net.Socket.prototype.connect
+    net.Socket.prototype.connect = function (...a) { let o = Array.isArray(a[0]) ? a[0][0] : a[0]; if (o === null || typeof o !== 'object') o = typeof o === 'string' && !/^\d+$/.test(o) ? { path: o } : { port: o, host: typeof a[1] === 'string' ? a[1] : undefined }
+      let why = null, what; if (o.path) { what = String(o.path); const n = P.pipeName(what); why = n === null ? P.checkPath(what, drives) || (WIN ? 'not a pipe path' : null) : pipeWhy(n) } else if (o.port !== undefined && LOCAL.test(o.host || 'localhost')) { what = `${o.host || 'localhost'}:${o.port}`; why = listening('port ' + Number(o.port)) ? null : 'a local port that is not of this run' }
+      if (!why) return connect0.apply(this, a); const e = Object.assign(refuse('connect', why, what), { code: o.path ? 'ENOENT' : 'ECONNREFUSED' }); this.connecting = true; process.nextTick(() => { this.connecting = false; this.destroy(e) }); return this }
+    const listen0 = net.Server.prototype.listen
+    net.Server.prototype.listen = function (...a) { this.prependOnceListener('listening', () => { const at = this.address(); if (typeof at === 'string') note('listening', 'pipe ' + (P.pipeName(at) ?? at)); else if (at) note('listening', 'port ' + at.port) }); return listen0.apply(this, a) }
     const chdir0 = process.chdir; if (wt.isMainThread) process.chdir = function (d) { const why = P.checkPath(d, drives); if (why) throw refuse('chdir', why, d); return chdir0.apply(this, arguments) }
 
     const TWO = /^(rename|copyFile|cp|symlink|link)(Sync)?$/
-    const badFs = (n, a) => { const list = [a[0]]; if (TWO.test(n)) list.push(a[1]); if (/^glob/.test(n) && a[1]) { list.push(a[1].cwd); if (Array.isArray(a[0])) list.push(...a[0]) } for (const x of list) { const v = Array.isArray(x) ? null : x; if (typeof v === 'string' || Buffer.isBuffer(v) || v instanceof Uint8Array || (v && typeof v.href === 'string')) { const why = P.checkPath(v, drives, process.cwd()); if (why) return [why, v] } } return null }
+    const badFs = (n, a) => { const list = [a[0]]; if (TWO.test(n)) list.push(a[1]); if (/^glob/.test(n) && a[1]) { list.push(a[1].cwd); if (Array.isArray(a[0])) list.push(...a[0]) } for (const x of list) { const v = Array.isArray(x) ? null : x; if (typeof v === 'string' || Buffer.isBuffer(v) || v instanceof Uint8Array || (v && typeof v.href === 'string')) { const why = P.checkPath(v, drives, process.cwd()) || (P.pipeName(v) ? pipeWhy(P.pipeName(v)) : null); if (why) return [why, v] } } return null }
     const wrapFs = (o, promise) => { for (const n of Object.keys(o)) { const f = o[n]; if (typeof f !== 'function' || /^[A-Z_]/.test(n)) continue
       const make = (real) => function (...a) { const bad = badFs(n, a); if (!bad) return real.apply(this, a); const e = refuse('fs.' + n, bad[0], bad[1]); if (promise && !/^(watch|glob)$/.test(n)) return Promise.reject(e); if (n === 'existsSync') return false; const cb = a[a.length - 1]; if (!promise && typeof cb === 'function' && !/Sync$|^watch/.test(n)) { process.nextTick(n === 'exists' ? () => cb(false) : () => cb(e)); return undefined } throw e }
       const g = make(f); for (const k of Reflect.ownKeys(f)) { if (k === 'length' || k === 'name' || k === 'prototype') continue; try { g[k] = typeof f[k] === 'function' && k === 'native' ? make(f[k]) : f[k] } catch {} }
@@ -62,7 +72,7 @@ if (!globalThis[Symbol.for('qa.guard')]) {
     const nativeGate = (label, args) => { const name = label.split('.').pop(), start = P.nativeStart(name, args, drives, how(null, null))
       if (/terminate|kill/i.test(name)) for (const n of args) if (typeof n === 'number' && n > 4 && !ours(n)) throw refuse(`native ${label}`, 'a process that is not of this run', n)
       if (start) { if (start.why) throw refuse(`native ${label}`, start.why, deep(args.slice(0, 3)).join(' ')); if (start.kind !== 'node') note('child-unguarded', 'native ' + label, deep(args.slice(0, 3)).join(' ')); else if (start.env !== null) { const e = args[start.env]; args[start.env] = Array.isArray(e) ? guardPairs(e) : guardPairs(String(e || '').split('\0').filter(Boolean)).sort((a, b) => (a.toUpperCase() < b.toUpperCase() ? -1 : 1)).join('\0') + (/\0$/.test(String(e || '')) ? /\0*$/.exec(String(e))[0] : '') }; return }
-      for (const s of deep(args)) { const why = P.checkNativeString(s, drives); if (why) throw refuse(`native ${label}`, why, s) } }
+      for (const s of deep(args)) { const why = P.checkNativeString(s, drives) || (P.pipeName(s) ? pipeWhy(P.pipeName(s)) : null); if (why) throw refuse(`native ${label}`, why, s) } }
     const proxies = new WeakMap()
     const cover = (value, label, self) => { if (typeof value !== 'function') return value; if (proxies.has(value)) return proxies.get(value)
       const p = new Proxy(value, { apply: (t, me, a) => { nativeGate(label, a); return Reflect.apply(t, me === self.proxy ? self.raw : me, a) }, construct: (t, a, nt) => { nativeGate('new ' + label, a); return Reflect.construct(t, a, nt === p ? t : nt) } }); proxies.set(value, p); return p }
@@ -84,7 +94,7 @@ if (!globalThis[Symbol.for('qa.guard')]) {
       const never = (o, names, kind, result) => { if (!o) return; for (const n of names) { if (typeof o[n] !== 'function') continue; const f = function (...a) { const e = refuse(`${kind}.${n}`, "acts on the owner's session", deep(a).join(' ')); return result(n, e) }; try { o[n] = f } catch {} if (o[n] !== f) Object.defineProperty(o, n, { value: f, configurable: true }); if (o[n] !== f) fatal(`${kind}.${n} not covered`) } }
       never(el.shell, ['openPath', 'openExternal', 'showItemInFolder', 'trashItem', 'readShortcutLink', 'writeShortcutLink'], 'shell', (n, e) => { if (/^(openPath|openExternal|trashItem)$/.test(n)) return Promise.reject(e); if (n === 'showItemInFolder') return undefined; throw e })
       never(el.app, ['relaunch', 'setAsDefaultProtocolClient', 'removeAsDefaultProtocolClient', 'setLoginItemSettings', 'setJumpList', 'setUserTasks', 'addRecentDocument', 'clearRecentDocuments'], 'app', () => false); never(el.autoUpdater, ['quitAndInstall', 'checkForUpdates', 'setFeedURL'], 'autoUpdater', () => undefined)
-      patch(el.net, ['fetch', 'request'], 'net'); patch(el.session, ['fromPath'], 'session'); patch(el.app, ['setPath'], 'app')
+      patch(el.net, ['fetch', 'request'], 'net'); patch(el.session, ['fromPath'], 'session'); patch(el.app, ['setPath'], 'app'); if (el.app && el.app.setPath) { const p0 = el.app.setPath; el.app.setPath = function (n, v) { const r = p0.apply(this, arguments); note('path', n, v); return r } }
       const u = el.utilityProcess; if (u && u.fork) { const f0 = u.fork; u.fork = function (file, a, o) { const list = Array.isArray(a) ? a : []; const opt = { ...(Array.isArray(a) ? o : a) }; const why = P.checkPath(file, drives) || P.checkPath(opt.cwd, drives); if (why) throw refuse('utilityProcess', why, file); opt.env = guardEnv(opt.env || process.env); return f0.call(this, file, list, opt) }; if (u.fork === f0) fatal('utilityProcess not covered') }
       return el }
     const coverBuiltin = (name, m) => (/^(node:)?original-fs$/.test(name) ? coverOriginalFs(m) : /^electron(\/(main|common))?$/.test(name) ? coverElectron(m) : m)
@@ -94,7 +104,7 @@ if (!globalThis[Symbol.for('qa.guard')]) {
     Object.defineProperty(Module, '_load', { configurable: false, enumerable: true, get: () => checked(inner), set: (f) => { inner = innerOf.get(f) ?? f } })
     const builtin0 = process.getBuiltinModule; process.getBuiltinModule = function (n) { return coverBuiltin(String(n), builtin0.apply(this, arguments)) }
     Module.syncBuiltinESMExports()
-    for (const [ok, what] of [[cp.ChildProcess.prototype.spawn !== spawn0, 'spawn'], [wt.Worker !== Worker0, 'Worker'], [process.dlopen !== dl0, 'dlopen'], [Module._load !== load0, '_load']]) if (!ok) fatal(what + ' not covered')
+    for (const [ok, what] of [[cp.ChildProcess.prototype.spawn !== spawn0, 'spawn'], [wt.Worker !== Worker0, 'Worker'], [net.Socket.prototype.connect !== connect0, 'connect'], [net.Server.prototype.listen !== listen0, 'listen'], [process.dlopen !== dl0, 'dlopen'], [Module._load !== load0, '_load']]) if (!ok) fatal(what + ' not covered')
     globalThis[Symbol.for('qa.guard')] = S
   } catch (e) { fatal(e && e.stack) }
 }

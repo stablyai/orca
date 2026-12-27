@@ -2,7 +2,7 @@
 import { spawnSync, spawn } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-const OUT = process.env.QA_OUT_ROUND || process.env.QA_OUT, H = 'C:\\Users\\qaowner', Q = H + '\\q777', SRC = Q + '\\src', G = Q + '\\guard2', SHA = process.env.QA_SHA
+const OUT = process.env.QA_OUT_ROUND || process.env.QA_OUT, H = 'C:\\Users\\qaowner', Q = H + '\\qabox', SRC = Q + '\\src', G = Q + '\\guard', SHA = process.env.QA_SHA
 const log = (s) => { const l = `${new Date().toISOString().slice(11, 23)} ${s}`; console.log(l); appendFileSync(join(OUT, 'log.txt'), l + '\n') }
 const verdict = (n, ok, more = '') => log(`VERDICT ${ok === null ? 'NO RESULT' : ok ? 'PASS' : 'FAIL'} ${n} | ${more}`)
 const sh = (c, cwd = SRC, ms = 1200000) => { const t = Date.now(), r = spawnSync('cmd.exe', ['/d', '/s', '/c', `"${c}"`], { cwd, encoding: 'utf8', timeout: ms, maxBuffer: 1e9, windowsVerbatimArguments: true }); appendFileSync(join(OUT, 'build.txt'), `\n### ${c}\n${r.stdout}${r.stderr}`); log(`${c.slice(0, 110)} | exit ${r.status} ${((Date.now() - t) / 1000).toFixed(0)} s`); if (r.status) throw new Error('step failed: ' + c); return r.stdout }
@@ -12,7 +12,7 @@ const start = (args, ms) => { const r = spawnSync(NODE, args, { cwd: Q, env: cle
 const running = () => spawnSync('wsl.exe', ['--list', '--running', '--quiet'], { env: { ...process.env, WSL_UTF8: '1' }, encoding: 'utf8' }).stdout.trim().split(/\s*\n\s*/).filter((x) => /^qa/.test(x))
 mkdirSync(OUT, { recursive: true })
 try {
-  for (const d of [SRC, G, H + '\\orca\\projects\\Home', H + '\\.claude', H + '\\.codex', H + '\\AppData\\Roaming\\orca']) mkdirSync(d, { recursive: true })
+  for (const d of [SRC, G, H + '\\qaprojects\\Home', H + '\\.claude', H + '\\.codex', H + '\\AppData\\Roaming\\orca']) mkdirSync(d, { recursive: true })
   sh(`git init -q . && git config core.longpaths true && git config core.autocrlf false && git remote add origin https://github.com/stablyai/orca.git && git fetch -q --depth 1 origin ${SHA} && git checkout -q --detach ${SHA} && git rev-parse HEAD`)
   sh('pnpm install --frozen-lockfile --ignore-scripts'); sh('pnpm rebuild bun'); sh('pnpm run --if-present build:packages'); sh('node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron'); sh('pnpm run build:wsl-guest'); sh('pnpm exec electron-vite build --mode e2e'); writeFileSync(Q + '\\build.log', 'DONE\r\n')
   cpSync(join(import.meta.dirname, 'guard'), G, { recursive: true }); const inst = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', `${G}\\install-guard.ps1`], { encoding: 'utf8' }); log(`install-guard exit ${inst.status} ${inst.stdout}${inst.stderr}`); if (inst.status) throw new Error('install-guard')

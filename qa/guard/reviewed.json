@@ -1,9 +1,10 @@
 {
- "guard.cjs": "cefb3f573fe198d666b534bea5fe1053ae104a2dae3846cfc0108c121121fd50",
- "guard-policy.cjs": "d15312a6136b9ca08286deecefd1291b86243bafb5165a4cb9ead415612d694d",
+ "guard.cjs": "86ae1c97909cd2930754e618dbb58c6e5c3a4726e7389968dd587b1a0fb51b9e",
+ "guard-policy.cjs": "50a23cd69dfd5469de68c0e086d947f8d9d6e7a66e24c08d6c07a8c391a5532d",
  "watch-app.cjs": "2a2fafda414ccf487751780f3f95d3360fd7987d7c6ed2b8d8bb21ac9d0d94f6",
- "launch.cjs": "ffbb994963a5a93f7718c7f5e8984ea301aefc55bbe8d1d75f09d9b321269cd0",
- "preflight\\main.js": "501922edd3feabf1eb25db235a36c9a5f56cb8348818fe8e4c61ca0b22149bfc",
+ "launch.cjs": "f7aeb68e7a7e4446082db00de843e84ba774f1026b2d89a003601e50df62e0aa",
+ "preflight\\main.js": "3d18dc99041390bcdd86b89eefc40ac6055f13045907806e718a01f25327a005",
  "preflight\\package.json": "2a2c62db16aeefccd21b717562f4f61173197a5b807a0f327df5fdac3fb457a9",
- "stub.cs": "e4b540c2e2bcb1ef878593a3a4f4155ffade3cb0298cbbec15eb0d7156ae1902"
+ "stub.cs": "e4b540c2e2bcb1ef878593a3a4f4155ffade3cb0298cbbec15eb0d7156ae1902",
+ "machine.json": "19dd9741ff2ab472ac028acc83d1687ccdaa00b92d926d2406e448528aaa7de2"
 }

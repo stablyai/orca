@@ -1,7 +1,9 @@
 'use strict'
 // Pure decisions, no I/O. Every function returns null (allowed) or a reason (refused). In doubt: a reason.
 const OWN = /^qamove1[a-z]$/i
-const FOREIGN = /ubuntu|orca-qa|debian|kali-linux|docker-desktop|opensuse|sles|oraclelinux|fedora|archlinux|alpine/i
+// Everything about the machine comes from machine.json beside this file. It is never committed; without it nothing runs.
+const M = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'machine.json'), 'utf8')); for (const k of ['user', 'box']) if (!/^[a-z0-9-]+$/i.test(M[k] || '')) throw new Error('machine.json: ' + k); if (!Array.isArray(M.distros)) throw new Error('machine.json: distros')
+const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), USER = new RegExp(`^${esc(M.user)}[. ]*$`, 'i'), BOX = new RegExp(`^${esc(M.box)}$`, 'i'), PROTECTED = new RegExp(['\\bubuntu-?\\d\\d\\.?\\d\\d', ...M.distros.map((d) => `\\b${esc(d)}\\b`)].join('|'), 'i')
 const LAUNCH = 'wsl|wslg|wslconfig|wslhost|wslrelay|bash|ubuntu[\\w.-]*|debian|kali[\\w.-]*|opensuse[\\w.-]*|sles[\\w.-]*|oraclelinux[\\w.-]*|fedora[\\w.-]*|archlinux|alpine|pengwin'
 const LAUNCHER = new RegExp(`^(?:${LAUNCH})$`, 'i')
 const LAUNCHER_IN_TEXT = new RegExp(`(?:^|[^\\w.-])(?:${LAUNCH})(?:\\.exe)?(?=$|[\\s"'\`&|;,()<>])`, 'i')
@@ -11,23 +13,23 @@ const text = (v) => (typeof v === 'string' ? v : Buffer.isBuffer(v) || v instanc
 function decode(s) { let out = s; for (let i = 0; i < 4 && /%[0-9a-f]{2}/i.test(out); i++) { let next; try { next = decodeURIComponent(out) } catch { next = out.replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))) } if (next === out) break; out = next } return out }
 const base = (file) => text(file).replace(/^["']|["']$/g, '').split(/[\\/]/).pop().replace(/[. ]+$/, '').replace(/\.(exe|com|cmd|bat)$/i, '')
 
-// The owner's home. Only q777 in it is ours; every other home folder is refused too, also as a short name (QAOWNER~1) or a wildcard.
-const Q = 'C:\\Users\\qaowner\\q777', SHARED = /^(public|default|default user|all users|desktop\.ini)$/i
+// The owner's home. Only the box folder in it is ours; every other home folder is refused too, also as a short name (ABCDEF~1) or a wildcard.
+const Q = `C:\\Users\\${M.user}\\${M.box}`, SHARED = /^(public|default|default user|all users|desktop\.ini)$/i
 let onWindows = process.platform === 'win32'
 function checkHome(full) {
   const out = []; for (const raw of full.split(/\\+/)) { if (raw === '' || raw === '.') continue; if (/^\.\.[. ]*$/.test(raw)) { if (out.length > 1) out.pop(); continue } out.push(raw.replace(/(?<=.):.*$/, (m) => (out.length ? '' : m)).replace(/[. ]+$/, '')) }
   const [, top, who, own] = out; if (/^(documents and settings|docume~\d.*)$/i.test(top || '')) return 'old name of the home folders'
   if (!/^users$/i.test(top || '') || who === undefined || SHARED.test(who)) return null
-  if (!/^qaowner$/i.test(who)) return `home folder ${who}`
-  return /^q777$/i.test(own || '') ? null : "the owner's folder" }
+  if (!USER.test(who)) return `home folder ${who}`
+  return BOX.test(own || '') ? null : "the owner's folder" }
 /** Home folders named anywhere in a text, after slashes became backslashes. */
 function checkHomeText(t) {
   const one = t.replace(/\\{2,}/g, '\\'); if (/documents and settings|docume~\d/i.test(one)) return 'old name of the home folders'; if (/(^|[^a-z0-9])[a-z]:users(?=\\|$)/i.test(one)) return 'drive-relative path'
   for (const m of one.matchAll(/(?<=^|[\s"'`=(,;:@]|\\mnt\\[a-z]|[a-z]\$|\\)users\\([^\\"'`<>|;,\r\n]+)((?:\\[^\\"'`<>|;,\r\n]*)*)/gi)) {
     const before = one.slice(0, m.index); if (before && !/(^|[\s"'`=(,;@])\\$|(^|[^a-z0-9])[a-z][:|]\\$|\\mnt\\[a-z]\\$|[a-z]\$\\$|[?.]\\$/i.test(before)) continue
     if (/^(public|default|all users)\b/i.test(m[1])) continue
-    if (!/^qaowner[. ]*$/i.test(m[1])) return `home folder ${m[1].slice(0, 40)}`
-    let depth = 0, first = true; for (const raw of m[2].split('\\').slice(1)) { const seg = raw.trim().split(/\s/)[0]; if (first && !/^q777$/i.test(seg)) return "the owner's folder"; first = false; if (/^\.\.\.*$/.test(seg)) depth--; else if (seg && seg !== '.') depth++; if (depth < 1) return "the owner's folder" }
+    if (!USER.test(m[1])) return `home folder ${m[1].slice(0, 40)}`
+    let depth = 0, first = true; for (const raw of m[2].split('\\').slice(1)) { const seg = raw.trim().split(/\s/)[0]; if (first && !BOX.test(seg)) return "the owner's folder"; first = false; if (/^\.\.\.*$/.test(seg)) depth--; else if (seg && seg !== '.') depth++; if (depth < 1) return "the owner's folder" }
     if (first) return "the owner's folder" }
   return null }
 
@@ -69,7 +71,7 @@ function checkText(value, drives, linux = false) {
     for (const m of t.matchAll(/(?:^|[^\w.-])wsl(?:\.localhost|\$)[. ]*(?:@[\w]+)?(\\*)([^\\"'`<>|\s;,)]*)/gi)) {
       if (!m[1] || !OWN.test(m[2])) return `share ${m[2] || '(root)'}` }
     if (/wsl[$.]?[^\w]{0,2}localhost/i.test(t.replace(/wsl\.localhost/gi, ''))) return 'odd share spelling'
-    if (/\bubuntu-?\d\d\.?\d\d|\borca-qa\b/i.test(t)) return 'names a protected distro'
+    if (PROTECTED.test(t)) return 'names a protected distro'
     if (/globalroot/i.test(t)) return 'device path'
     if (/\\\\[\w.-]+\\[a-z]\$/i.test(t)) return 'admin share'
     const home = checkHomeText(t); if (home) return home
@@ -159,7 +161,11 @@ function nativeStart(name, args, drives, how) {
   if (ci === null) { const kind = programKind(file, how); return { why: checkPath(file, drives) || (kind ? null : `program not on the allow list: ${base(file)}`), kind, env: null } }
   if (fi !== null && argv.length && base(argv[0]).toLowerCase() !== base(file).toLowerCase()) return { why: 'program and command line differ' }
   return { why: checkSpawn(file, argv.slice(1), di === null ? null : args[di], drives, how), kind: programKind(file, how), env: ei } }
+/** The name of a pipe path, lower case, '' for the list of all pipes, or null when it is no pipe path. */
+function pipeName(value) { const m = /^[\\/]{2}[?.][\\/]+(?:globalroot[\\/]+device[\\/]+(?:namedpipe)|pipe)(?:[\\/]+(.*))?$/i.exec(text(value).trim()) ?? /^[\\/]{2}[^\\/]+[\\/]+pipe[\\/]+(.*)$/i.exec(text(value).trim()); return m ? (m[1] || '').toLowerCase() : null }
+/** Names that carry the pid of the process that made them. */
+const pipePid = (name) => Number(/^(?:orca|orca-agent|crashpad)[-_](\d+)[-_]/.exec(name)?.[1] ?? 0)
 function parseDrives(spec) {
   if (!/^[A-Z](,[A-Z])*$/.test(spec || '')) return null
   return new Set(spec.split(',')) }
-module.exports = { checkPath, checkText, checkWsl, checkSpawn, checkNativeString, nativeStart, programKind, parseDrives, FOREIGN, base, ELECTRON, asWindows: (v) => { onWindows = v } }
+module.exports = { checkPath, checkText, checkWsl, checkSpawn, checkNativeString, nativeStart, programKind, parseDrives, pipeName, pipePid, base, ELECTRON, asWindows: (v) => { onWindows = v } }
