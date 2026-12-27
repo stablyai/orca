@@ -142,7 +142,7 @@ export function grokHelpListsSubcommand(
 
 export function parseGrokCliUsageStdout(
   stdout: string,
-  session: GrokAuthSession
+  session: Pick<GrokAuthSession, 'email' | 'userId'>
 ): ProviderRateLimits | null {
   const trimmed = stdout.trim()
   const start = trimmed.indexOf('{')

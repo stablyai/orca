@@ -1,0 +1,126 @@
+import type {
+  ProviderRateLimits,
+  RateLimitRuntimeTarget
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
+import { readWslDistroRunningState } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { runWslProcess } from '../../../wsl/execution/wsl-runner'
+import { fetchGrokRateLimits } from './grok-fetcher'
+import { grokUsageResult, parseGrokCliUsageStdout } from './grok-usage-result'
+
+const SIGNED_OUT = 'signed-out'
+const SIGNED_IN = 'signed-in'
+const NO_CLI = 'no-cli'
+const NO_USAGE_COMMAND = 'no-usage-command'
+const WSL_USAGE_TIMEOUT_MS = 25_000
+const MAX_OUTPUT_BYTES = 64 * 1024
+
+// Why check --help first: a Grok CLI without `usage` would take the word as a prompt and start a session.
+// Why skip /mnt/<drive>: a Windows Grok on the interop PATH would report the Windows account.
+export const GROK_WSL_USAGE_SCRIPT = `
+if ! grep -q '"key"' "\${GROK_HOME:-$HOME/.grok}/auth.json" 2>/dev/null; then
+  echo ${SIGNED_OUT}
+  exit 0
+fi
+echo ${SIGNED_IN}
+grok=
+for candidate in "$(command -v grok 2>/dev/null)" "$HOME/.local/bin/grok" "$HOME/.grok/bin/grok"; do
+  case "$candidate" in ''|/mnt/[a-z]/*) continue ;; esac
+  if [ -x "$candidate" ]; then
+    grok=$candidate
+    break
+  fi
+done
+if [ -z "$grok" ]; then
+  echo ${NO_CLI}
+  exit 0
+fi
+cd / || exit 1
+if ! "$grok" --help 2>/dev/null </dev/null | (
+  commands=
+  while read -r word _; do
+    case "$word" in
+      Commands:) commands=1 ;;
+      usage) [ -z "$commands" ] || exit 0 ;;
+    esac
+  done
+  exit 1
+); then
+  echo ${NO_USAGE_COMMAND}
+  exit 0
+fi
+exec "$grok" usage --json </dev/null
+`
+
+/** Maps the script's output; null when it ended before it could tell whether the distro is signed in. */
+export function parseGrokWslUsage(
+  result: { code: number | null; stdout: string; timedOut: boolean },
+  distro: string
+): ProviderRateLimits | null {
+  const where = `WSL (${distro})`
+  const [signIn, ...rest] = result.stdout.trimStart().split('\n')
+  const output = rest.join('\n').trim()
+  if (signIn.trim() === SIGNED_OUT) {
+    return grokUsageResult(
+      'unavailable',
+      `Not signed in to Grok in ${where} — run grok login there`,
+      {
+        failureKind: 'missing-credentials'
+      }
+    )
+  }
+  if (signIn.trim() !== SIGNED_IN) {
+    return null
+  }
+  if (output === NO_CLI) {
+    return grokUsageResult('unavailable', `Grok CLI not found in ${where}`, {
+      failureKind: 'cli-unavailable'
+    })
+  }
+  if (output === NO_USAGE_COMMAND) {
+    return grokUsageResult('unavailable', `Update Grok in ${where} to show its usage`, {
+      unsupportedUsage: true
+    })
+  }
+  const limits =
+    result.code === 0 && !result.timedOut
+      ? parseGrokCliUsageStdout(output, { email: null, userId: null })
+      : null
+  return limits ?? grokUsageResult('error', `Could not read Grok usage in ${where}`)
+}
+
+/** Grok usage for the account signed in inside a distro; a stopped distro is never booted. */
+async function readWslGrokUsage(
+  distro: string,
+  signal: AbortSignal
+): Promise<ProviderRateLimits | null> {
+  if ((await readWslDistroRunningState(distro)) !== 'running' || signal.aborted) {
+    return null
+  }
+  const result = await runWslProcess({
+    script: GROK_WSL_USAGE_SCRIPT,
+    distro,
+    loginPath: 'preferred',
+    env: BACKGROUND_PROBE_NO_INSTALL_ENV,
+    timeoutMs: WSL_USAGE_TIMEOUT_MS,
+    maxOutputBytes: MAX_OUTPUT_BYTES,
+    signal
+  })
+  return parseGrokWslUsage(result, distro)
+}
+
+/** A runtime target's Grok reading: a WSL target reads its distro, the host target this computer. */
+export async function readGrokUsageForTarget(
+  target: RateLimitRuntimeTarget,
+  signal: AbortSignal
+): Promise<ProviderRateLimits | null> {
+  if (target.runtime !== 'wsl') {
+    return fetchGrokRateLimits({ signal })
+  }
+  const distro = target.wslDistro?.trim()
+  // Why: an unnamed distro must never fall back to this computer's own Grok sign-in.
+  if (!distro) {
+    throw new Error('No WSL distro was named for this Grok usage read.')
+  }
+  return readWslGrokUsage(distro, signal)
+}
