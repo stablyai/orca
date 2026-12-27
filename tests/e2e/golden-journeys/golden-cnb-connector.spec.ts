@@ -109,7 +109,10 @@ test('opens the CNB integration provider from Tasks and edits existing plugin se
     state.openSettingsTarget({ pane: 'bots', repoId: null })
     state.openSettingsPage()
   })
-  await page.getByRole('button', { name: 'Connector fixture', exact: true }).first().click()
+  await page
+    .getByRole('button', { name: /^Connector fixture\b/ })
+    .first()
+    .click()
   await page
     .getByRole('button', { name: /Connectors/ })
     .last()
@@ -119,6 +122,10 @@ test('opens the CNB integration provider from Tasks and edits existing plugin se
   const providers = page.locator('[data-settings-group]').filter({ hasText: 'Task providers' })
   await expect(providers.getByText('CNB', { exact: true })).toBeVisible()
   await expect(providers.getByText('Linear', { exact: true })).toBeVisible()
+  const cnbProvider = providers.getByRole('button', { name: /^CNB\b/ })
+  if ((await cnbProvider.getAttribute('aria-expanded')) === 'false') {
+    await cnbProvider.click()
+  }
   await expect(repo).toHaveValue('fixture/updated')
   if (secure) {
     await expect(page.getByRole('button', { name: 'Remove token' })).toBeVisible()
