@@ -7,6 +7,7 @@ import {
 import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
 import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/project-groups'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { ProjectGroupHooksCheck } from '../../../shared/rpc-contract/projects/repo-params'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -53,6 +54,7 @@ export function registerProjectGroupHandlers(
   store: Store,
   runtime: Pick<
     OrcaRuntimeService,
+    | 'checkProjectGroupHooks'
     | 'assertNoLiveChildWorker'
     | 'migrateClientSessionTabSelections'
     | 'invalidateResolvedWorktreeCache'
@@ -69,6 +71,14 @@ export function registerProjectGroupHandlers(
   },
   ipc: IpcHandleRegistrar
 ): void {
+  ipc.handle('projectGroups:checkHooks', (_event, rawArgs: unknown) => {
+    const args = parseProjectGroupIpcArgs(
+      ProjectGroupHooksCheck,
+      rawArgs,
+      'invalid_project_group_hooks_check_args'
+    )
+    return runtime.checkProjectGroupHooks(args.groupId, { background: args.background })
+  })
   ipc.handle('projectGroups:list', () => runtimeVisibleProjectGroups(store))
 
   ipc.handle('projectGroups:create', (_event, rawArgs: unknown): ProjectGroup => {
