@@ -205,16 +205,25 @@ it.each([
   }
 )
 
-it.each([false, true])(
-  'preserves implicit Own unless the team blocks it at commit (%s)',
-  async (blocked) => {
+it.each([
+  { blocked: false, pick: undefined },
+  { blocked: true, pick: undefined },
+  { blocked: false, pick: 'full-access' },
+  { blocked: false, pick: 'own' }
+] as const)(
+  'only an accepted pick ends inherited Own (pick $pick, blocked at commit $blocked)',
+  async ({ blocked, pick }) => {
     const origin = 'cross-agent-worker-opt-in'
     const home = { variable: 'CODEX_HOME', path: '/private-fixture/own' } as const
     const rig = await createQueuedMessageTestRig({
       agent: 'claude',
       restartable: true,
       attach: { permissionModeOrigin: origin, options: { permissionMode: 'own' } },
-      hostDeps: { isProviderSwitchReleased: () => true, resolveSwitchAccountHome: async () => home }
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => home,
+        configuredPermissionMode: () => ({ mode: 'own', agentOverride: true })
+      }
     })
     try {
       const record = rig.store.getRecord(SESSION)!
@@ -247,12 +256,17 @@ it.each([false, true])(
       })
       const first = await rig.workingSend()
       expect(
-        await rig.send('Switch', 'queue-if-active', { targetSelection: { agent: 'codex' } }).result
+        await rig.send('Switch', 'queue-if-active', {
+          targetSelection: { agent: 'codex', permissionMode: pick }
+        }).result
       ).toMatchObject({ ok: true })
       await rig.settleAccepted(first, 'running')
       await eventually(() => expect(rig.store.getRecord(SESSION)?.provider).toBe('codex'))
       expect(rig.store.getRecord(SESSION)?.permissionMode).toBe(blocked ? 'ask' : 'own')
-      expect(rig.store.getRecord(SESSION)?.permissionModeOrigin).toBe(blocked ? undefined : origin)
+      const switched = rig.store.getRecord(SESSION)!
+      expect(switched.permissionModeOrigin).toBe(blocked || pick === 'own' ? undefined : origin)
+      setAgentFullAccessPolicy(() => true)
+      expect(!!handoff.queuedPickApprovalRefusal('pi', switched)).toBe(pick !== 'own')
     } finally {
       setAgentFullAccessPolicy(() => false)
       await rig.dispose()

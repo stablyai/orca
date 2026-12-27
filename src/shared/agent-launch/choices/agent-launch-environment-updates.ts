@@ -130,10 +130,8 @@ export function agentEnvironmentPatchUpdates(
 ): AgentLaunchSettingsSource {
   const { agent, set, remove, expectedCarrierEnv } = patch
   const env = { ...resolveTuiAgentLaunchEnv(agent, settings, platform) }
-  const touched = new Set([...remove, ...Object.keys(set)])
-  if (!touched.size) {
-    return {}
-  }
+  const setNames = Object.keys(set)
+  const touched = new Set([...remove, ...setNames])
   const carrier = carrierEnv(agent, env, platform)
   if (
     Object.keys(agentPermissionEnv(agent, 'full-access')).some((name) =>
@@ -144,13 +142,19 @@ export function agentEnvironmentPatchUpdates(
   ) {
     throw new Error('Agent permissions changed while editing the environment.')
   }
-  for (const key of Object.keys(env)) {
-    if (
-      touched.has(key) ||
-      (platform === 'win32' &&
-        [...touched].some((name) => name.toLowerCase() === key.toLowerCase()))
-    ) {
-      delete env[key]
+  const existing = remove.filter((key) => Object.hasOwn(env, key))
+  if (!existing.length && !setNames.length) {
+    return {}
+  }
+  for (const key of existing) {
+    delete env[key]
+  }
+  if (platform === 'win32') {
+    const replaced = new Set(setNames.map((key) => key.toUpperCase()))
+    for (const key of Object.keys(env)) {
+      if (replaced.has(key.toUpperCase())) {
+        delete env[key]
+      }
     }
   }
   const next = { ...env, ...set }

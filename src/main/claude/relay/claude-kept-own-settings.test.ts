@@ -1,7 +1,7 @@
 import { createFreshInputAdmission } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-fresh-input-admission'
 import { admitStructuredAgentSessionInput } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
 import { claudeStructuredPermissionOptions } from '../structured/launch/claude-structured-permission-options'
@@ -13,7 +13,12 @@ import {
   claudeRelayKeepFor,
   feedClaudeKeptModeLines
 } from './claude-relay-kept-mode'
-import { requiresAcquisition } from './claude-kept-permission'
+import {
+  claudeLeavingPlanOnApproval,
+  leaveClaudePlanModeOnApproval
+} from '../structured/permissions/claude-plan-approval-mode'
+import { pickClaudePermissionMode } from '../structured/permissions/claude-permission-picks'
+import { requiresAcquisition, runningMode } from './claude-kept-permission'
 
 const LAUNCHES: AgentChatPermissionChoice[] = ['own', 'ask', 'accept-edits', 'auto', 'full-access']
 const MODES = ['default', 'acceptEdits', 'auto', 'bypassPermissions', 'plan']
@@ -108,6 +113,38 @@ it('keeps Ask in Plan until the team requires a confirmed downgrade', () => {
     setAgentFullAccessPolicy(() => false)
   }
 })
+
+it.each([false, true])(
+  'an unsettled Plan exit invalidates only its own grant (newer pick: %s)',
+  async (newer) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the kept relay and permission ladder are exercised.
+    const session = {
+      connection: {
+        kept: {},
+        setPermissionMode: async (mode: string) => {
+          if (mode === 'bypassPermissions') {
+            throw new Error('No answer')
+          }
+        }
+      },
+      launchIntent: { permissionMode: 'bypassPermissions' },
+      orderedPermissionMode: () => 'plan',
+      confirmedBuildPermissionMode: 'bypassPermissions',
+      appliedInputOptions: new Map([['buildPermissionMode', 'bypassPermissions']])
+    } as unknown as ClaudeSession
+    const running = runningMode(new Map([['s', session]]))
+    expect(running('s')).toBe('full-access')
+    leaveClaudePlanModeOnApproval(session, { toolName: 'ExitPlanMode' }, { behavior: 'allow' })
+    if (newer) {
+      pickClaudePermissionMode(session, 'auto')
+      session.confirmedBuildPermissionMode = 'auto'
+      session.appliedInputOptions.set('buildPermissionMode', 'auto')
+    }
+    await vi.waitFor(() => expect(claudeLeavingPlanOnApproval(session)).toBe(false))
+    expect(running('s')).toBe(newer ? 'auto' : 'ask')
+    expect(session.appliedInputOptions.get('buildPermissionMode')).toBe(newer ? 'auto' : undefined)
+  }
+)
 
 it('rechecks the confirmed Claude mode after the last validation and admits only safe input', async () => {
   type Args = Parameters<typeof createFreshInputAdmission>

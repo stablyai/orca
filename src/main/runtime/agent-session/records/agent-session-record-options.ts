@@ -55,8 +55,16 @@ export function replaceAgentSessionRecordOptions(
       updatedAt: replacement.now
     }
   }
-  const { permissionModeOrigin: _origin, ...rest } = record
-  return { ...rest, permissionMode: replacement.permissionMode, updatedAt: replacement.now }
+  const { permissionModeOrigin, ...rest } = record
+  return {
+    ...rest,
+    permissionMode: replacement.permissionMode,
+    ...(replacement.expectedPermissionModeOrigin &&
+      replacement.permissionMode !== 'ask' && {
+        permissionModeOrigin
+      }),
+    updatedAt: replacement.now
+  }
 }
 
 export type AtRestAgentSessionOptionsReplacement = AgentSessionOptionsReplacement & {

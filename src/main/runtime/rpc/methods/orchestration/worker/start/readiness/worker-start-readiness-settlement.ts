@@ -114,7 +114,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         reusedProcess: args.reusedProcess,
         bindReusedTerminal: args.bindReusedTerminal,
         wokenAgent: args.wokenAgent,
-        readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
+        readinessDeadline: args.readinessDeadline
       })
   const warning = joinWorkerStartWarnings(
     args.terminalRevealWarning,

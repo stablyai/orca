@@ -165,7 +165,7 @@ it('counts a slow worker as started once its agent takes the brief', async () =>
       setupState: 'not_applicable',
       terminalOwnership: 'created'
     })
-    await deliverAndSettleWorkerStartReadiness({
+    const start = {
       runtime,
       db,
       run,
@@ -196,7 +196,25 @@ it('counts a slow worker as started once its agent takes the brief', async () =>
           observeWorkerWorking(db, { kind: 'local', dispatch }, true)
         }
       }
-    })
+    } satisfies Parameters<typeof deliverAndSettleWorkerStartReadiness>[0]
+    const clock = vi.spyOn(Date, 'now')
+    try {
+      await expect(
+        deliverAndSettleWorkerStartReadiness({
+          ...start,
+          structuredSession: {
+            ...start.structuredSession,
+            revalidatePermission: async () => {
+              clock.mockReturnValue(start.readinessDeadline)
+            }
+          }
+        })
+      ).rejects.toThrow('readiness deadline expired')
+      expect(briefSends(current)).toBe(0)
+    } finally {
+      clock.mockRestore()
+    }
+    await deliverAndSettleWorkerStartReadiness(start)
     expect(db.workerDispatches.getWorkerDispatch(dispatch.id)?.state).toBe('start_unknown')
 
     release()

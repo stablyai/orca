@@ -269,6 +269,21 @@ it('protects opted-in rows in typed and legacy edits, including mixed hook write
   }
   expect(await rpc({ agentDefaultEnv: {} }, desktop)).toMatchObject(deny)
   expect(await mutate(ask, desktop)).toMatchObject({ ok: true })
+  const added = { 'FOO-BAR': '1' }
+  for (const [before, after] of [
+    [{}, added],
+    [added, {}]
+  ] as const) {
+    expect(
+      await mutate(agentEnvironmentPatch('codex', before, after, process.platform), desktop)
+    ).toMatchObject({ ok: true })
+    expect(store.getSettings().agentDefaultEnv?.codex ?? {}).toEqual(after)
+  }
+  for (const name of ['BAD=NAME', 'BAD\0NAME', 'constructor', 'prototype', '__proto__']) {
+    expect(
+      await mutate(agentEnvironmentPatch('codex', {}, { [name]: '1' }, process.platform), desktop)
+    ).toMatchObject(deny)
+  }
   const stale = { GOOSE_MODE: 'auto' }
   expect(
     await mutate(

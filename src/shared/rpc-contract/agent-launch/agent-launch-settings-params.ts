@@ -1,4 +1,6 @@
 import * as z from 'zod'
+import { isPlainRecord } from '../../validation/plain-record'
+import { isValidEnvironmentVariableName } from '../../shell/launch/environment-overlay'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { AGENT_PERMISSION_CHOICES } from '../../agent-launch/permissions/tui-agent-permission-choice'
@@ -44,6 +46,32 @@ const Name = lazyZodSchema(() =>
     .min(1)
     .max(256)
     .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'Invalid variable name')
+)
+
+const PatchName = lazyZodSchema(() =>
+  z
+    .string()
+    .max(256)
+    .refine(
+      (name) => name === name.trim() && isValidEnvironmentVariableName(name),
+      'Invalid variable name'
+    )
+)
+
+const PatchWriteName = lazyZodSchema(() =>
+  PatchName.refine(
+    (name) => !['__proto__', 'constructor', 'prototype'].includes(name),
+    'Invalid variable name'
+  )
+)
+
+// z.record silently drops __proto__ before validating its key.
+const PatchEnvironment = lazyZodSchema(() =>
+  z
+    .custom<Record<string, string>>(
+      (value) => isPlainRecord(value) && !Object.hasOwn(value, '__proto__')
+    )
+    .pipe(z.record(PatchWriteName, Value))
 )
 
 export const AgentLaunchSettingsMutation = lazyZodSchema(() =>
@@ -103,9 +131,9 @@ export const AgentLaunchSettingsMutation = lazyZodSchema(() =>
       .object({
         type: z.literal('environment-patch'),
         agent: Agent,
-        set: z.record(Name, Value),
-        remove: z.array(Name),
-        expectedCarrierEnv: z.record(Name, Value)
+        set: PatchEnvironment,
+        remove: z.array(PatchName),
+        expectedCarrierEnv: PatchEnvironment
       })
       .strict(),
     z.object({ type: z.literal('environment-remove'), agent: Agent, name: Name }).strict()

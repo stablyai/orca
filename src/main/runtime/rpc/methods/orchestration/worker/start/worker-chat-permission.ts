@@ -195,36 +195,44 @@ async function revalidateWorkerPermission(
   >,
   sessionId: string,
   agent: TuiAgent,
+  fence: number,
   inheritedMode: AgentChatPermissionChoice | undefined,
-  resolve: () => Promise<ReturnType<typeof resolveEffectiveWorkerChatPermissionMode>>
+  resolve: () => Promise<{ mode: AgentChatPermissionChoice | undefined; settled: boolean }>
 ) {
+  const atRest = (record: AgentSessionRecord) =>
+    record.provider === agent &&
+    record.lease.runtimeFence === fence &&
+    record.lease.claimStatus === 'released' &&
+    record.lease.ownerProcess === null
+  let expected = inheritedMode
   for (;;) {
     const current = await resolve()
-    // A cross-agent Own parent leaves the initial mode to the new chat's seed.
-    if (current.mode === undefined && inheritedMode === undefined) {
+    const record = records.getRecord(sessionId)
+    if (!record || !atRest(record)) {
+      throw new Error('Worker permission changed during startup')
+    }
+    // A personal pick, even of the same mode, ends automatic narrowing.
+    if (record.permissionModeOrigin !== optInOrigin || record.permissionMode === 'ask') {
       return
     }
-    const record = records.getRecord(sessionId)
-    const initial = inheritedMode ?? record?.permissionMode
-    if (
-      !record ||
-      !isAgentChatPermissionChoice(initial) ||
-      record.permissionMode !== initial ||
-      record.permissionModeOrigin !== optInOrigin ||
-      record.provider !== agent
-    ) {
+    if (!current.settled) {
+      throw new Error('Worker permission change was not confirmed')
+    }
+    // A cross-agent Own parent leaves the initial mode to the new chat's seed.
+    if (current.mode === undefined && expected === undefined) {
       return
+    }
+    const initial = expected ?? record.permissionMode
+    if (!isAgentChatPermissionChoice(initial) || record.permissionMode !== initial) {
+      throw new Error('Worker permission changed during startup')
     }
     const mode = intersectWorkerModes(initial, current.mode ?? 'ask')
     if (mode === initial) {
       return
     }
-    if (record.lease.claimStatus !== 'released' || record.lease.ownerProcess !== null) {
-      throw new Error('Worker permission changed during startup')
-    }
     const saved = await records.replaceSessionOptions({
       sessionId,
-      fence: record.lease.runtimeFence,
+      fence,
       now: Date.now(),
       permissionMode: mode,
       expectedAtRest: true,
@@ -232,9 +240,16 @@ async function revalidateWorkerPermission(
       expectedPermissionMode: initial,
       expectedPermissionModeOrigin: optInOrigin
     })
-    if (saved.permissionMode !== initial || saved.permissionModeOrigin !== optInOrigin) {
+    if (!atRest(saved)) {
+      throw new Error('Worker permission changed during startup')
+    }
+    if (saved.permissionModeOrigin !== optInOrigin || saved.permissionMode === 'ask') {
       return
     }
+    if (saved.permissionMode !== mode) {
+      throw new Error('Worker permission change was not confirmed')
+    }
+    expected = mode
   }
 }
 
@@ -246,18 +261,19 @@ export async function workerPermissionForLaunch(
   const state = store.workerPermissions
   const resolve = async () => {
     const settled = state ? await state.gate.waitForAgentPermissionWrites(agent) : true
-    return resolveEffectiveWorkerChatPermissionMode(
+    const permission = resolveEffectiveWorkerChatPermissionMode(
       parent,
       agent,
       store.getSettings(),
       state?.committed,
       { authorityUncertain: state?.authorityUncertain, settlementTimedOut: !settled }
     )
+    return { ...permission, settled }
   }
   const { mode, permissionModeOrigin } = await resolve()
   const revalidate = permissionModeOrigin
-    ? (records: Parameters<typeof revalidateWorkerPermission>[0], id: string) =>
-        revalidateWorkerPermission(records, id, agent, mode, resolve)
+    ? (records: Parameters<typeof revalidateWorkerPermission>[0], id: string, fence: number) =>
+        revalidateWorkerPermission(records, id, agent, fence, mode, resolve)
     : undefined
   return { mode, permissionModeOrigin, revalidate }
 }

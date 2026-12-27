@@ -5,6 +5,7 @@ import {
   type AgentLaunchSettingsMutation,
   type AgentLaunchSettingsSource
 } from './agent-launch-settings'
+import { agentEnvironmentPatch } from './agent-launch-environment-updates'
 import { resolveTuiAgentLaunchArgs } from './tui-agent-launch-defaults'
 
 describe('toTerminalSessionOptionValues', () => {
@@ -88,4 +89,16 @@ describe('a chosen permission over a flag left in stored Arguments', () => {
     })
     expect(grok).toBe('--permission-mode bypassPermissions')
   })
+})
+
+it('removes only the edited Windows environment spelling and replaces aliases on rename', () => {
+  const apply = (before: Record<string, string>, after: Record<string, string>) =>
+    agentLaunchSettingsMutationUpdates(
+      { agentDefaultEnv: { codex: before } },
+      agentEnvironmentPatch('codex', before, after, 'win32'),
+      'win32'
+    ).agentDefaultEnv?.codex
+  const both = { FOO: 'first', foo: 'second' }
+  expect(apply(both, { foo: 'second' })).toEqual({ foo: 'second' })
+  expect(apply(both, { FOO: 'first', Foo: 'new' })).toEqual({ Foo: 'new' })
 })

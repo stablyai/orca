@@ -101,6 +101,14 @@ export function leaveClaudePlanModeOnApproval(
         }
         recordClaudeBuildMode(session, holds, restored)
         return undefined
+      },
+      (error: unknown) => {
+        // Claude left Plan but did not confirm the final build mode for this pick.
+        if (error instanceof ClaudePermissionModeUnsettled && holds()) {
+          session.appliedInputOptions?.set('interactionMode', 'default')
+          recordClaudeBuildMode(session, holds, null)
+        }
+        throw error
       }
     )
   }
@@ -108,15 +116,7 @@ export function leaveClaudePlanModeOnApproval(
     exitingPlan.add(session)
     const asked = askFirst?.()
     ;(asked ? asked.then(leave) : leave())
-      .catch((error: unknown) => {
-        // Claude accepted a step out of Plan before a later one went unanswered: the chat has
-        // left Plan, and its fallback is owed again.
-        if (error instanceof ClaudePermissionModeUnsettled) {
-          session.appliedInputOptions?.set('interactionMode', 'default')
-          session.appliedInputOptions?.delete('buildPermissionMode')
-        }
-        logPlanExitFailure(error)
-      })
+      .catch(logPlanExitFailure)
       .finally(() => exitingPlan.delete(session))
   } catch (error) {
     exitingPlan.delete(session)

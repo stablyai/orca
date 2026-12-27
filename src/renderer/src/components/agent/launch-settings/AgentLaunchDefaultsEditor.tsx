@@ -327,6 +327,8 @@ export function AgentDefaultEnvInput({
             type="button"
             variant="ghost"
             size="xs"
+            disabled={pending}
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               if (draft === null) {
                 editOriginEnv.current = envOverride

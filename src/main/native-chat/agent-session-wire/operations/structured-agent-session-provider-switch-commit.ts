@@ -211,7 +211,11 @@ async function commitProviderSwitchRecord(
           accountHome: target.accountHome,
           options: target.options,
           permissionMode: target.permissionMode,
-          pickedPermissionMode: target.pickedPermissionMode,
+          pickedPermissionMode:
+            target.source !== 'default-follow' &&
+            target.pickedPermissionMode === target.permissionMode
+              ? target.pickedPermissionMode
+              : undefined,
           handoff,
           ...(hasHistory
             ? {

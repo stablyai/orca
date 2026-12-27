@@ -189,7 +189,8 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   return {
     ...created,
     ...(revalidate && {
-      revalidatePermission: () => revalidate(created.host.deps.store, created.identity.sessionId)
+      revalidatePermission: () =>
+        revalidate(created.host.deps.store, created.identity.sessionId, created.fence)
     })
   }
 }

@@ -64,7 +64,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   /** The slept agent this worker start resumed in the caller's terminal. */
   wokenAgent?: string | null
   /** The caller's readiness budget; a structured worker's start counts against it. */
-  readinessTimeoutMs?: number
+  readinessDeadline: number
 }): Promise<{
   prompt?: RuntimeTerminalSend['prompt']
   structuredTurnStart?: WorkerTurnStartObservation
@@ -117,13 +117,18 @@ export async function deliverWorkerDispatchPreamble(args: {
     if (args.db.workerDispatches.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
       throw new Error('request_aborted')
     }
+    const from = workerTaskSource(args)
+    const budgetMs = args.readinessDeadline - Date.now()
+    if (budgetMs <= 0) {
+      throw new Error('Worker readiness deadline expired before dispatch')
+    }
     const delivery = await sendStructuredWorkerPreamble({
       host: structuredSession.host,
       sessionId: structuredSession.identity.sessionId,
       dispatchId: args.dispatchId,
       preamble,
-      from: workerTaskSource(args),
-      ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
+      from,
+      budgetMs
     })
     return {
       structuredTurnStart:

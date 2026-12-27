@@ -675,6 +675,15 @@ describe('workspace location rekey', () => {
   })
 })
 
+function releaseWorker(store: AgentSessionRecordStore, sessionId: string) {
+  return store.evictProvenDeadOwner({
+    sessionId,
+    expectedFence: 1,
+    probe: { outcome: 'pid-absent' },
+    now: NOW + 1
+  })
+}
+
 it('retains worker origin through release, failed reattachment and reload, and protects a concurrent personal pick', async () => {
   let store = await open()
   const origin = 'cross-agent-worker-opt-in'
@@ -682,12 +691,7 @@ it('retains worker origin through release, failed reattachment and reload, and p
     options: { permissionMode: 'own' },
     permissionModeOrigin: origin
   })
-  const released = await store.evictProvenDeadOwner({
-    sessionId,
-    expectedFence: 1,
-    probe: { outcome: 'pid-absent' },
-    now: NOW + 1
-  })
+  const released = await releaseWorker(store, sessionId)
   expect(released.permissionModeOrigin).toBe(origin)
   const request = reserveRequest({
     expectedFence: released.lease.runtimeFence,
@@ -743,12 +747,12 @@ it('retains worker origin through release, failed reattachment and reload, and p
   expect(picked.permissionModeOrigin).toBeUndefined()
 })
 
-it('narrows a new resting worker when a relevant revocation settles during setup', async () => {
+it.each(['own', 'full-access'] as const)('narrows %s during setup and save', async (choice) => {
   const store = await open()
   const workerPermissions = new WorkerPermissionCommitState()
   const current = {
     agentPermissionDefault: 'auto',
-    agentPermissionOverrides: { claude: 'own' },
+    agentPermissionOverrides: { claude: choice },
     agentWorkerHonorAgentPermission: { claude: true }
   } as const
   workerPermissions.confirm(current)
@@ -761,14 +765,20 @@ it('narrows a new resting worker when a relevant revocation settles during setup
     options: { permissionMode: launch.mode! },
     permissionModeOrigin: launch.permissionModeOrigin
   })
-  await store.evictProvenDeadOwner({
-    sessionId,
-    expectedFence: 1,
-    probe: { outcome: 'pid-absent' },
-    now: NOW + 1
-  })
+  const released = await releaseWorker(store, sessionId)
   const one = workerPermissions.gate.begin(new Set(['claude']))
-  const checking = launch.revalidate!(store, sessionId)
+  const save = store.replaceSessionOptions.bind(store)
+  store.replaceSessionOptions = async (args) => {
+    const saving = save(args)
+    if ('permissionMode' in args && args.permissionMode === 'auto') {
+      const later = workerPermissions.gate.begin(new Set(['claude']))
+      expect((await saving).permissionMode).toBe('auto')
+      workerPermissions.confirm({ ...current, agentPermissionOverrides: { claude: 'ask' } })
+      later.release()
+    }
+    return saving
+  }
+  const checking = launch.revalidate!(store, sessionId, released.lease.runtimeFence)
   const two = workerPermissions.gate.begin(new Set(['claude']))
   one.release()
   await two.ready
@@ -815,17 +825,12 @@ it('rechecks transitive worker authority after setup without opting the child in
       options: { permissionMode: launch.mode ?? 'own' },
       permissionModeOrigin: launch.permissionModeOrigin
     })
-    await store.evictProvenDeadOwner({
-      sessionId,
-      expectedFence: 1,
-      probe: { outcome: 'pid-absent' },
-      now: NOW + 1
-    })
-    await launch.revalidate!(store, sessionId)
+    const released = await releaseWorker(store, sessionId)
+    await launch.revalidate!(store, sessionId, released.lease.runtimeFence)
     expect(store.getRecord(sessionId)?.permissionMode).toBe('own')
     setAgentFullAccessPolicy(() => true)
     try {
-      await launch.revalidate!(store, sessionId)
+      await launch.revalidate!(store, sessionId, released.lease.runtimeFence)
       expect(store.getRecord(sessionId)?.permissionMode).toBe('ask')
     } finally {
       setAgentFullAccessPolicy(() => false)
