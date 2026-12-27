@@ -10083,7 +10083,9 @@
         "pushesOnHost": "{{name}} pusht Code von {{host}} mit seiner Git-Anmeldung."
       },
       "connection": {
+        "removeLastNote": "Über GitHub kann niemand dem Bot mehr Anfragen stellen. Seine GitHub-Zugriffsliste wird geleert. Nur der Besitzer kann GitHub wieder hinzufügen.",
         "removeNote": "Personen können ihn auf GitHub nicht mehr fragen, und seine über GitHub hinzugefügten Personen werden entfernt. Die Orca-App bleibt installiert.",
+        "removeOrgNote": "Personen in {{org}} können dem Bot auf GitHub keine Anfragen mehr stellen. Seine dortige GitHub-Zugriffsliste wird geleert. Die Orca-App bleibt dort installiert.",
         "removeConfirm": "Entfernen",
         "finishSetup": "Einrichtung abschließen",
         "refresh": "Aktualisieren",

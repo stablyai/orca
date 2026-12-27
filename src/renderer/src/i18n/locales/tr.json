@@ -23835,6 +23835,7 @@
         "uploadTooLarge": "{{name}} çok büyük (en fazla {{limit}})",
         "uploadMissing": "{{name}} bulunamıyor",
         "uploadUnreadable": "{{name}} okunamıyor",
+        "uploadWslOffline": "{{name}} eklenemiyor: Orca artık {{distro}} içindeki projesini Windows'tan açmıyor. Önce dosyayı bir Windows klasörüne kopyalayın.",
         "uploadOldHost": "{{host}} dosya alamıyor. O ana bilgisayardaki Orca'yı güncelleyin.",
         "uploadMoreNotAttached": "{{count}} dosya daha eklenemedi",
         "searchBotChats": "Sohbetlerde ara"
@@ -24400,6 +24401,7 @@
         "unresolved": "{{value0}} bu çalışma alanında çözümlenemedi",
         "folderUnavailable": "Bu bilgisayar {{value0}} klasörünü açamıyor",
         "orcaBrowserFailed": "{{value0}} Orca Tarayıcısında açılamadı",
+        "movedProjectFile": "{{file}} burada açılamıyor: {{project}}, {{distro}} konumuna taşındı. Dosyayı oradaki projeden açın.",
         "movedProjectUnavailable": "{{project}}, {{distro}} konumuna taşındı ancak Orca onu orada bulamıyor."
       },
       "contextUsage": {
@@ -34433,7 +34435,9 @@
         "description": "{{repos}} · @{{login}} olarak oturum açıldı",
         "unlinked": "GitHub hesabınızı bağlamak için GitHub ile oturum açın.",
         "notInstalled": "@{{login}} olarak oturum açtınız. Orca uygulamasını çalışmasına izin verdiğiniz repository'lere kurun.",
+        "removeLastNote": "Kullanıcılar artık GitHub üzerinden bota istekte bulunamaz. Botun GitHub kullanıcı listesi temizlenir. GitHub’ı yalnızca sahibi geri ekleyebilir.",
         "removeNote": "Kullanıcılar artık GitHub üzerinden bota istekte bulunamaz. Botun GitHub kullanıcı listesi temizlenir. Orca uygulaması kurulu kalır.",
+        "removeOrgNote": "{{org}} kuruluşundaki kişiler artık GitHub üzerinden bota istekte bulunamaz. Botun oradaki GitHub kullanıcı listesi temizlenir. Orca uygulaması orada kurulu kalır.",
         "removeConfirm": "Kaldır",
         "finishSetup": "Kurulumu tamamla",
         "orgDescription": "{{repos}} · @{{login}} olarak oturum açıldı",
@@ -35055,6 +35059,7 @@
         "installedBy": "yükleyen: {{name}}",
         "yourDefaultHere": "Buradaki varsayılanınız: {{name}}",
         "removeSharedNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir. Hesabınız {{server}} sunucusunda bağlı kalır; başka bir bilgisayar kullanmıyorsa Ayarlar › Discord bölümünden bağlantıyı kesin.",
+        "removeTeammateNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir.",
         "removeLastNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir. Orca, {{server}} sunucusunun hesabınızla bağlantısını keser ve başka bir Orca hesabı hâlâ kullanıyorsa Discord'da kalır.",
         "removeConfirm": "Kaldır",
         "disconnectRetryHint": "{{error}} {{server}} sunucusunun bağlantısını Ayarlar › Discord bölümünden yeniden kesmeyi deneyebilirsiniz.",
