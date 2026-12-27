@@ -24,7 +24,7 @@ const closeIndexOf = (rawClose: number) => (rawClose < 0 ? ~rawClose : rawClose)
 
 type ParenMeta = { close: number; afterSpace: number; angle: boolean }
 type ParenFrame = { open: number; content: boolean; space: number; afterSpace: number }
-function scanRunEnd(text: string, start: number, ch: string): number {
+export function scanRunEnd(text: string, start: number, ch: string): number {
   let end = start
   while (end < text.length && text[end] === ch) {
     end += 1

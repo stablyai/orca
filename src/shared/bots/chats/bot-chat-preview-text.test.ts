@@ -18,7 +18,11 @@ describe('botChatPreviewText', () => {
     ['Run this:\n~~~bash\nnpm test', 'Run this: npm test'],
     ['~~~ts\nconst a = 1\n~~~\nDone.', 'const a = 1 Done.'],
     ['~~~~ts\n~~~\nconst a = 1\n~~~~\nDone.', '~~~ const a = 1 Done.'],
-    ['~~~md\n**bold** and *italic*\n~~~', '**bold** and *italic*']
+    ['~~~md\n**bold** and *italic*\n~~~', '**bold** and *italic*'],
+    [
+      '~~~md\n| 1 | 2 |\n| --- | --- |\n| **a** | **b** |\n~~~',
+      '| 1 | 2 | | --- | --- | | **a** | **b** |'
+    ]
   ])('drops the fence language from the saved reply of %j', (reply, preview) => {
     expect(botChatPreviewText(savedReply(reply))).toBe(preview)
   })

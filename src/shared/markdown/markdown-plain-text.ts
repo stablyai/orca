@@ -6,8 +6,12 @@ import {
   skipMarkdownLineBreak
 } from './markdown-fence-scanner'
 import { createMarkdownIndentedCodeCursor } from './markdown-indented-code-cursor'
-import { findHtmlCommentEnd, indexCodeSpans } from './markdown-plain-delimiters'
-import { stripInlineMarkdown } from './markdown-plain-inline'
+import {
+  createTildeFenceMatcher,
+  findHtmlCommentEnd,
+  indexCodeSpans
+} from './markdown-plain-delimiters'
+import { scanRunEnd, stripInlineMarkdown } from './markdown-plain-inline'
 
 const THEMATIC_BREAK = /^(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
 const SETEXT_UNDERLINE = /^(?:=+|-+)$/
@@ -177,11 +181,18 @@ function findUnescapedPipes(text: string): number[] {
     return []
   }
   const codeSpans = indexCodeSpans(text)
+  const matchTildeFence = createTildeFenceMatcher(text)
   const positions: number[] = []
   for (let index = 0; index < text.length;) {
     const skip = text[index] === '\\' && index + 1 < text.length ? index + 2 : codeSpans.get(index)
     if (skip !== undefined) {
       index = skip
+      continue
+    }
+    // A saved reply can contain a whole fenced table on one line.
+    if (text[index] === '~') {
+      const end = scanRunEnd(text, index, '~')
+      index = matchTildeFence('~', index, end)?.end ?? end
       continue
     }
     if (text[index] === '|') {
