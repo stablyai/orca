@@ -13,10 +13,8 @@ type Source = {
   pill: PromptPill | null
 }
 
-type Destination = { left: number; top: number; bottom: number } & (
-  | { pos: number }
-  | { order: string[]; from: number; to: number }
-)
+type Cursor = { left: number; top: number; bottom: number }
+type Destination = Cursor & ({ pos: number } | { order: string[]; from: number; to: number })
 
 function composerRoot(element: Element): HTMLElement | null {
   return (
@@ -67,12 +65,16 @@ function dragSource(view: EditorView, root: HTMLElement, event: DragEvent): Sour
 }
 
 // A drop near the centre of a neighbour should swap the pair in either direction.
-function dropAfter(rect: DOMRect, x: number, rtl: boolean, forward: boolean): boolean {
+function dropAfter(rect: DOMRect, x: number, rtl: boolean, forward?: boolean): boolean {
   const offset = rtl ? rect.right - x : x - rect.left
-  return offset > rect.width * (forward ? 0.4 : 0.6)
+  return offset > rect.width * (forward === undefined ? 0.5 : forward ? 0.4 : 0.6)
 }
 
-function textTarget(view: EditorView, event: DragEvent, pill: PromptPill): Destination | null {
+function textTarget(
+  view: EditorView,
+  event: DragEvent,
+  pill?: PromptPill
+): (Cursor & { pos: number }) | null {
   const { doc } = view.state
   const { clientX: left, clientY: top } = event
   const over = event.target instanceof Element ? event.target.closest(PILL) : null
@@ -81,7 +83,7 @@ function textTarget(view: EditorView, event: DragEvent, pill: PromptPill): Desti
     const rect = over.getBoundingClientRect()
     const rtl = getComputedStyle(over.closest('p') ?? view.dom).direction === 'rtl'
     pos = view.posAtDOM(over, 0)
-    if (dropAfter(rect, left, rtl, pill.from !== null && pos > pill.from)) {
+    if (dropAfter(rect, left, rtl, pill?.from != null ? pos > pill.from : undefined)) {
       pos++
     }
   } else {
@@ -94,7 +96,7 @@ function textTarget(view: EditorView, event: DragEvent, pill: PromptPill): Desti
   if (doc.resolve(pos).nodeAfter?.type.name === SIDE_CHAT_NODE) {
     pos++
   }
-  if (pill.from !== null && (pos === pill.from || pos === pill.from + pill.node.nodeSize)) {
+  if (pill?.from != null && (pos === pill.from || pos === pill.from + pill.node.nodeSize)) {
     return null
   }
   // A wrap has two visual positions for the same offset.
@@ -161,14 +163,65 @@ function dropTarget(
       : source.pill && view.dom.contains(item)
         ? textTarget(view, e, source.pill)
         : null
+  return visibleTarget(row ?? view.dom, destination)
+}
+
+function visibleTarget<T extends Cursor>(surface: Element, destination: T | null): T | null {
   if (!destination) {
     return null
   }
   // Both text and thumbnails can scroll during a drag.
-  const bounds = (row ?? view.dom).getBoundingClientRect()
+  const bounds = surface.getBoundingClientRect()
   destination.top = Math.max(bounds.top, destination.top)
   destination.bottom = Math.min(bounds.bottom, destination.bottom)
   return destination.top < destination.bottom ? destination : null
+}
+
+function createDropCursor(view: EditorView): HTMLElement {
+  const marker = view.dom.ownerDocument.createElement('span')
+  marker.setAttribute('aria-hidden', 'true')
+  marker.dataset.dropCursor = ''
+  marker.className =
+    'pointer-events-none absolute z-10 w-0.5 -translate-x-1/2 rounded-full bg-theme-accent before:absolute before:-top-0.5 before:left-1/2 before:size-1.5 before:-translate-x-1/2 before:rounded-full before:bg-inherit forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight]'
+  return marker
+}
+
+function placeDropCursor(view: EditorView, target: Cursor, marker: HTMLElement): void {
+  const origin = view.dom.parentElement!.getBoundingClientRect()
+  marker.style.left = `${target.left - origin.left}px`
+  marker.style.top = `${target.top - origin.top}px`
+  marker.style.height = `${target.bottom - target.top}px`
+  if (marker.parentElement !== view.dom.parentElement) {
+    view.dom.after(marker)
+  }
+}
+
+/** The pane owns file drags. Only an accepted drop moves the real insertion point. */
+export function positionPromptFileDrop(
+  view: EditorView,
+  event: DragEvent,
+  marker?: HTMLElement
+): HTMLElement | undefined {
+  if (
+    !view.editable ||
+    view.composing ||
+    !(event.target instanceof Node) ||
+    !view.dom.contains(event.target)
+  ) {
+    return
+  }
+  const target = visibleTarget(view.dom, textTarget(view, event))
+  if (!target) {
+    return
+  }
+  if (event.type === 'drop') {
+    const { tr, doc } = view.state
+    view.dispatch(tr.setSelection(TextSelection.create(doc, target.pos)))
+    return
+  }
+  const cursor = marker ?? createDropCursor(view)
+  placeDropCursor(view, target, cursor)
+  return cursor
 }
 
 function commitDrop(view: EditorView, source: Source, destination: Destination): void {
@@ -199,11 +252,7 @@ export function bindPromptPillDrag(view: EditorView): () => void {
     const { doc } = view.state
     const controller = new AbortController()
     const options = { capture: true, signal: controller.signal }
-    const marker = view.dom.ownerDocument.createElement('span')
-    marker.setAttribute('aria-hidden', 'true')
-    marker.dataset.dropCursor = ''
-    marker.className =
-      'pointer-events-none absolute z-10 w-0.5 -translate-x-1/2 rounded-full bg-theme-accent before:absolute before:-top-0.5 before:left-1/2 before:size-1.5 before:-translate-x-1/2 before:rounded-full before:bg-inherit forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight]'
+    const marker = createDropCursor(view)
     const pairedAttribute = source.element.matches(IMAGE)
       ? 'data-native-chat-image-reference'
       : 'data-composer-image'
@@ -256,13 +305,7 @@ export function bindPromptPillDrag(view: EditorView): () => void {
           commitDrop(view, source, destination)
         }
       } else if (destination) {
-        const origin = view.dom.parentElement!.getBoundingClientRect()
-        marker.style.left = `${destination.left - origin.left}px`
-        marker.style.top = `${destination.top - origin.top}px`
-        marker.style.height = `${destination.bottom - destination.top}px`
-        if (!marker.isConnected) {
-          view.dom.after(marker)
-        }
+        placeDropCursor(view, destination, marker)
       } else {
         marker.remove()
       }

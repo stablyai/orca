@@ -178,6 +178,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       disabled,
       attachResolvedPaths,
       pendingChips: attachments.pendingChips,
+      // Terminal chats send images separately and have no inline image reference to place.
+      scopeEditor: structuredTransport ? attachments.scopeEditor : undefined,
+      imageSlot: acceptsImages && !editSession && !launchPrompt,
       setNotice
     })
 
@@ -275,7 +278,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       caret,
       imageAttachments,
       disabled,
-      ...mentions.submitHold,
+      held: mentions.submitHold.held || fileDrops.preparingDrop,
+      heldReason: mentions.submitHold.heldReason,
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
@@ -290,6 +294,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       messageDelivery: submission.messageDelivery,
       imageAttachments,
       pastedTextSaving: attachments.pastedTextSaving,
+      preparingDrop: fileDrops.preparingDrop,
       disabled,
       structuredTransport,
       editSession,

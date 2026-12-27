@@ -9,6 +9,11 @@ import { NativeChatComposerActions } from '../controls/NativeChatComposerActions
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
+import {
+  type NativeChatFileDropHint,
+  NativeChatImageDropSlot,
+  useNativeChatFileDropHint
+} from '../../attachments/intake/NativeChatFileDropHint'
 
 import { useNativeChatComposerDraftUnsaved } from '../../drafts/use-native-chat-draft-unsaved'
 import { useNativeChatComposerGlow } from '../../native-chat-composer-glow'
@@ -26,6 +31,40 @@ import { noteComposerKey } from '@/lib/text-input/focus/native-chat-prompt-card-
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
 function noop(): void {}
+
+function ComposerAttachmentRow({
+  children,
+  hasImages,
+  previewEnabled,
+  hint
+}: {
+  children: React.ReactNode
+  hasImages: boolean
+  previewEnabled: boolean
+  hint: NativeChatFileDropHint | null
+}): React.JSX.Element | null {
+  if (!hasImages && !previewEnabled) {
+    return null
+  }
+  const slot = hint?.kind === 'image' || hint?.kind === 'preparing' ? hint : null
+  const visible = hasImages || slot !== null
+  return (
+    <div
+      data-native-chat-composer-attachments={visible ? '' : undefined}
+      className={cn(
+        'flex w-full flex-wrap gap-2 px-1',
+        visible && 'mb-2 pt-1.5',
+        !hasImages && [
+          'overflow-hidden motion-safe:transition-[height,margin,padding] motion-safe:duration-150 motion-safe:ease-out',
+          slot ? 'h-15.5' : 'h-0'
+        ]
+      )}
+    >
+      {children}
+      {slot && <NativeChatImageDropSlot hint={slot} compact={hasImages} />}
+    </div>
+  )
+}
 
 export function NativeChatComposerField({
   editSession,
@@ -98,6 +137,7 @@ export function NativeChatComposerField({
   const saveReason = editSession && sendButtonDisabled ? editSession.saveBlockedReason : undefined
   const draftNotSaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
   const glowing = useNativeChatComposerGlow(draftScopeKey)
+  const dropHint = useNativeChatFileDropHint(draftScopeKey)
   const optionCount =
     autocomplete.mode === 'slash'
       ? autocomplete.items.length
@@ -276,6 +316,10 @@ export function NativeChatComposerField({
               !launch && 'border-chat-composer-border bg-chat-composer-surface',
               // Contain caret-blink repaint to the composer; keep 4px slack around overhanging attachment buttons, while menus use portals.
               '[contain:paint]',
+              'outline-2 -outline-offset-2 motion-safe:transition-[outline-color] motion-safe:duration-150',
+              dropHint && dropHint.kind !== 'preparing'
+                ? 'outline-theme-accent forced-colors:outline-[Highlight]'
+                : 'outline-transparent forced-colors:outline-none',
               glowing && 'native-chat-composer-glow'
             )}
           >
@@ -283,25 +327,24 @@ export function NativeChatComposerField({
               <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
             ) : null}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
-            {imageAttachments.length > 0 ? (
-              <div
-                data-native-chat-composer-attachments=""
-                className="mb-2 flex w-full flex-wrap gap-2 px-1 pt-1.5"
-              >
-                {imageAttachments.map((attachment, index) => (
-                  <NativeChatImageAttachmentPreview
-                    key={attachment.id}
-                    attachment={attachment}
-                    hostEnvironmentId={attachmentEnvironmentId}
-                    terminalHost={terminalHost}
-                    notesScopeKey={draftScopeKey}
-                    number={numberImages ? index + 1 : undefined}
-                    canReorder={!disabled && (acceptsImages || !attachment.pending)}
-                    onRemove={onRemoveImageAttachment}
-                  />
-                ))}
-              </div>
-            ) : null}
+            <ComposerAttachmentRow
+              hasImages={imageAttachments.length > 0}
+              previewEnabled={docked && acceptsImages}
+              hint={dropHint}
+            >
+              {imageAttachments.map((attachment, index) => (
+                <NativeChatImageAttachmentPreview
+                  key={attachment.id}
+                  attachment={attachment}
+                  hostEnvironmentId={attachmentEnvironmentId}
+                  terminalHost={terminalHost}
+                  notesScopeKey={draftScopeKey}
+                  number={numberImages ? index + 1 : undefined}
+                  canReorder={!disabled && (acceptsImages || !attachment.pending)}
+                  onRemove={onRemoveImageAttachment}
+                />
+              ))}
+            </ComposerAttachmentRow>
             <div className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}>
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}

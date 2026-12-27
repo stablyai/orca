@@ -38,11 +38,59 @@ export function deletePromptPill(tr: Transaction, from: number): void {
   const trailingSpace = right?.text === ' ' && parentOffset + 1 === parent.content.size
   const spaceAfter =
     right?.text?.startsWith(' ') &&
-    (!left || left.type.name === SIDE_CHAT_NODE || left.text?.endsWith(' ') || trailingSpace)
+    (!left ||
+      left.type.name === SIDE_CHAT_NODE ||
+      left.type.name === 'hardBreak' ||
+      left.text?.endsWith(' ') ||
+      trailingSpace)
   const spaceBefore =
-    (!right || trailingSpace || CLOSE_PUNCTUATION.test(right.text ?? '')) &&
+    (!right ||
+      right.type.name === 'hardBreak' ||
+      trailingSpace ||
+      CLOSE_PUNCTUATION.test(right.text ?? '')) &&
     /\S $/u.test(left?.text ?? '')
   tr.delete(spaceBefore ? from - 1 : from, spaceAfter ? end + 1 : end)
+}
+
+// An unquoted @path would swallow punctuation as part of the filename.
+function unquotedFile(node: Node): boolean {
+  return (
+    node.type.name === FILE_REFERENCE_NODE &&
+    !NATIVE_CHAT_QUOTED_FILE_REFERENCE.test(node.attrs.token)
+  )
+}
+
+/** A delayed drop follows the edit, but leaves a caret the user has moved alone. */
+export function insertPromptPills(
+  tr: Transaction,
+  at: number,
+  pills: Node[],
+  moveCaret = tr.selection.empty && tr.selection.from === at
+): void {
+  const { nodeBefore, nodeAfter } = tr.doc.resolve(at)
+  const space = tr.doc.type.schema.text(' ')
+  const lead =
+    nodeBefore &&
+    nodeBefore.type.name !== SIDE_CHAT_NODE &&
+    nodeBefore.type.name !== 'hardBreak' &&
+    !/\s$/u.test(nodeBefore.text ?? '') &&
+    (unquotedFile(pills[0]) || !OPEN_PUNCTUATION.test(nodeBefore.text ?? ''))
+  const trail =
+    nodeAfter?.type.name !== 'hardBreak' &&
+    !/^\s/u.test(nodeAfter?.text ?? '') &&
+    (unquotedFile(pills.at(-1)!) || !CLOSE_PUNCTUATION.test(nodeAfter?.text ?? ''))
+  const content = pills.flatMap((pill, i) => (i ? [space, pill] : [pill]))
+  if (lead) {
+    content.unshift(space)
+  }
+  if (trail) {
+    content.push(space)
+  }
+  tr.insert(at, content)
+  if (moveCaret) {
+    const caret = at + content.length + (nodeAfter?.text?.startsWith(' ') ? 1 : 0)
+    tr.setSelection(TextSelection.create(tr.doc, caret))
+  }
 }
 
 /** Keep the original atom (including paths and pending paste identity) throughout one undo step. */
@@ -51,39 +99,14 @@ export function movePromptPill(
   { node, from }: PromptPill,
   target: number
 ): Transaction | null {
-  const { doc, tr, schema } = state
+  const { doc, tr } = state
   if (from !== null) {
     deletePromptPill(tr, from)
   }
 
-  const at = tr.mapping.map(target)
-  const { nodeBefore, nodeAfter } = tr.doc.resolve(at)
-  // An unquoted @path would swallow punctuation as part of the filename.
-  const needsSeparator =
-    node.type.name === FILE_REFERENCE_NODE &&
-    !NATIVE_CHAT_QUOTED_FILE_REFERENCE.test(node.attrs.token)
-  const lead =
-    nodeBefore &&
-    nodeBefore.type.name !== SIDE_CHAT_NODE &&
-    !/\s$/u.test(nodeBefore.text ?? '') &&
-    (needsSeparator || !OPEN_PUNCTUATION.test(nodeBefore.text ?? ''))
-  const trail =
-    !/^\s/u.test(nodeAfter?.text ?? '') &&
-    (needsSeparator || !CLOSE_PUNCTUATION.test(nodeAfter?.text ?? ''))
-  const content = [node]
-  if (lead) {
-    content.unshift(schema.text(' '))
-  }
-  if (trail) {
-    content.push(schema.text(' '))
-  }
-  tr.insert(at, content)
+  insertPromptPills(tr, tr.mapping.map(target), [node], true)
   if (tr.doc.eq(doc)) {
     return null
   }
-  const caret = at + content.length + (nodeAfter?.text?.startsWith(' ') ? 1 : 0)
-  return tr
-    .setSelection(TextSelection.create(tr.doc, caret))
-    .setMeta('uiEvent', 'drop')
-    .scrollIntoView()
+  return tr.setMeta('uiEvent', 'drop').scrollIntoView()
 }

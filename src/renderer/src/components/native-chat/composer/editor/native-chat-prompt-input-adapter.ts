@@ -13,10 +13,11 @@ import {
   attachmentPointsTouch,
   type AttachmentPoint
 } from './native-chat-prompt-text-position'
-import { imageReferenceInsertion } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
+import { insertPromptPills } from './native-chat-prompt-pill-move'
 import type { AttachmentInsertion, NativeChatComposerInput } from './native-chat-composer-input'
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
 import { nativeChatCaretOnVisualEdge } from './native-chat-prompt-caret-edge'
+import { positionPromptFileDrop } from './native-chat-prompt-pill-drag'
 import {
   applyPromptTextChanges,
   fileReferenceContent,
@@ -28,6 +29,7 @@ import {
   promptTextPosition
 } from './native-chat-prompt-document'
 import {
+  IMAGE_REFERENCE_NODE,
   openingPromptContent,
   promptTextContent
 } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
@@ -95,15 +97,9 @@ export function createNativeChatPromptInput({
         if (!active()) {
           return false
         }
-        const { doc, tr } = editor.state
+        const { tr } = editor.state
         const at = inlinePosition(point.position)
-        const text = imageReferenceInsertion(
-          doc.textBetween(Math.max(0, at - 1), at, ' ', 'x'),
-          doc.textBetween(at, Math.min(doc.content.size, at + 1), ' ', 'x'),
-          [id]
-        )
-        const content = editor.schema.nodeFromJSON(promptTextContent(text)).firstChild!.content
-        tr.insert(at, content)
+        insertPromptPills(tr, at, [editor.schema.node(IMAGE_REFERENCE_NODE, { attachmentId: id })])
         editor.view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
         return true
       },
@@ -123,15 +119,12 @@ export function createNativeChatPromptInput({
             runs.push(run)
           }
           run.last = at
-          run.nodes.push(
-            editor.schema.nodeFromJSON(fileReferenceContent(path, staged)),
-            editor.schema.text(' ')
-          )
+          run.nodes.push(editor.schema.nodeFromJSON(fileReferenceContent(path, staged)))
         }
         // Insert right to left so every point still addresses the original document.
         runs.reverse()
         for (const { last, nodes } of runs) {
-          tr.insert(inlinePosition(last.position), nodes)
+          insertPromptPills(tr, inlinePosition(last.position), nodes)
         }
         // Close both sides of this undo group without a second dispatch.
         editor.view.dispatch(
@@ -148,6 +141,10 @@ export function createNativeChatPromptInput({
     return insertion
   }
   const input: NativeChatComposerInput = {
+    positionFileDrop: (event, cursor) => {
+      const view = mountedEditorView(editor)
+      return view ? positionPromptFileDrop(view, event, cursor) : undefined
+    },
     captureInsertion: () =>
       isNativeChatComposerEditorDisposed(editor) ? undefined : capture(editor.state.selection.from),
     trackTextPosition: (offset, changed) =>

@@ -38,6 +38,7 @@ export function nativeChatComposerSendState(
     messageDelivery: boolean
     imageAttachments: readonly NativeChatComposerImageAttachment[]
     pastedTextSaving: boolean
+    preparingDrop?: boolean
     disabled: boolean
     structuredTransport:
       | Pick<
@@ -76,6 +77,7 @@ export function nativeChatComposerSendState(
   const sideChatHold = input.sideChatOpening === true && !input.editSession
   const sendPending = sideChatHold && input.sideChatSent === true
   const localHold =
+    input.preparingDrop === true ||
     input.pastedTextSaving ||
     input.disabled ||
     imageBlock.holdsSend ||
