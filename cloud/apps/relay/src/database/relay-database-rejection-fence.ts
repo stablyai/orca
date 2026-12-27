@@ -23,25 +23,39 @@ export function isPostgresReadTimeout(error: unknown): error is Error {
 
 // The database layer threw or rethrew this; an errno or message alone could be any socket's.
 export function isRelayDatabaseLayerError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false
+  if (typeof error !== 'object' || error === null) {
+    return false
+  }
   return databaseLayerErrors.has(error) || isPostgresPoolAcquireFailure(error)
 }
 
 export function markRelayDatabaseError(error: unknown): void {
-  if (typeof error === 'object' && error !== null) databaseLayerErrors.add(error)
+  if (typeof error === 'object' && error !== null) {
+    databaseLayerErrors.add(error)
+  }
 }
 
 export function isFencedRelayDatabaseRejection(reason: unknown): boolean {
-  if (typeof reason !== 'object' || reason === null) return false
+  if (typeof reason !== 'object' || reason === null) {
+    return false
+  }
   // Any acquire failure, including a 28P01 at connect: no statement ran, so nothing is unknown.
-  if (isPostgresPoolAcquireFailure(reason)) return true
-  if (!databaseLayerErrors.has(reason)) return false
-  if (isPostgresPoolConnectFailure(reason)) return true
+  if (isPostgresPoolAcquireFailure(reason)) {
+    return true
+  }
+  if (!databaseLayerErrors.has(reason)) {
+    return false
+  }
+  if (isPostgresPoolConnectFailure(reason)) {
+    return true
+  }
   if (reason instanceof pg.DatabaseError) {
     const code = String(reason.code)
     return FENCED_SQLSTATE_CLASSES.has(code.slice(0, 2)) || FENCED_SQLSTATES.has(code)
   }
-  if (!(reason instanceof Error) || reason instanceof TypeError) return false
+  if (!(reason instanceof Error) || reason instanceof TypeError) {
+    return false
+  }
   return (
     ('code' in reason && DROPPED_SOCKET_ERRNOS.has(String(reason.code))) ||
     reason.message === POSTGRES_READ_TIMEOUT_MESSAGE ||

@@ -1,6 +1,6 @@
 /** Async distro home probes (`$HOME` via the distro's /bin/sh), cached as Windows UNC paths once they answer. */
-import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { buildWslExecArgs } from '#shared/shell/wsl/wsl-login-shell-command'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { runWslExe } from '../execution/wsl-exe-process'
 import { getCachedWslHome, rememberWslHome } from './wsl-home-cache'
 

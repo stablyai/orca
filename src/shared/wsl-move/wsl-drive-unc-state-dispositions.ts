@@ -1,5 +1,5 @@
 /**
- * What converting a UNC Windows-drive project to its drive path (D1c) does with each saved field;
+ * What converting a UNC Windows-drive project to its drive path does with each saved field;
  * src/main/wsl/filesystem/wsl-drive-unc-state-rewrite.ts applies it.
  */
 import type { PersistedState } from '../orca-profiles/persisted-state-types'

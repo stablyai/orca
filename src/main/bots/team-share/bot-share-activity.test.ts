@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import { chatPaneKey as structuredAgentSessionStatusPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../bot.test-fixture'
-import { readBotActivity, type BotActivityHost } from '../bot-activity-host'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { Automation } from '#shared/automations/automation-definition'
+import { chatPaneKey as structuredAgentSessionStatusPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { makeTestBot } from '../core/bot.test-fixture'
+import { readBotActivity, type BotActivityHost } from '../work/bot-activity-host'
 import { botShareActivityHost } from './bot-share-activity'
 
 const bot = makeTestBot({

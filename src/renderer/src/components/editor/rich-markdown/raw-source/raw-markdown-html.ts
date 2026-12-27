@@ -4,7 +4,9 @@ import {
   parseMarkdownDocLink,
   type ParsedMarkdownDocLink
 } from '../../markdown/documents/markdown-doc-links'
+import { createInlineHtmlEndFinder } from '../../markdown/source-scanning/markdown-inline-html-scanner'
 import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/markdown-reference-link-normalization'
+import { FULL_ROUND_TRIP_MAX_CODE_UNITS } from '../../markdown/render-mode/markdown-rich-size-limit'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-source-transport'
 import {
@@ -16,8 +18,6 @@ import {
   hasClosingFenceSuffix,
   skipMarkdownLineBreak
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
-
-const INLINE_HTML_PATTERN = /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
 
 function isEscaped(content: string, index: number): boolean {
   let backslashCount = 0
@@ -62,7 +62,7 @@ type RawMarkdownHtmlEncodeOptions = { htmlSuperscriptLinks?: boolean }
 
 type RawMarkdownAtomScan = {
   readonly htmlSuperscriptLinks: boolean
-  readonly lastCommentClose: number
+  readonly findInlineHtmlEnd: (index: number) => number | null
   nextDocLinkClose: number
 }
 
@@ -75,7 +75,11 @@ export function createRawMarkdownAtomScan(
   source: string,
   { htmlSuperscriptLinks = false }: RawMarkdownHtmlEncodeOptions
 ): RawMarkdownAtomScan {
-  return { htmlSuperscriptLinks, lastCommentClose: source.lastIndexOf('-->'), nextDocLinkClose: 0 }
+  return {
+    htmlSuperscriptLinks,
+    findInlineHtmlEnd: createInlineHtmlEndFinder(source),
+    nextDocLinkClose: 0
+  }
 }
 
 /** Match an inline source the reader encodes as one envelope, so markdown splitting never sees inside it. */
@@ -95,12 +99,8 @@ export function matchRawMarkdownAtomAt(
         }
       }
     }
-    // An unterminated comment cannot match; later tags must still be encoded.
-    if (source.startsWith('<!--', index) && index + 4 > scan.lastCommentClose) {
-      return null
-    }
-    const inlineHtml = source.slice(index).match(INLINE_HTML_PATTERN)?.[0]
-    return inlineHtml ? { kind: 'inline-html', end: index + inlineHtml.length } : null
+    const end = scan.findInlineHtmlEnd(index)
+    return end === null ? null : { kind: 'inline-html', end }
   }
 
   if (source[index] === '[' && source[index + 1] === '[' && !isEscaped(source, index)) {
@@ -129,6 +129,17 @@ export function encodeRawMarkdownHtmlForRichEditor(
   options: RawMarkdownHtmlEncodeOptions = {}
 ): string {
   return encodeMarkdownSource(normalizeMarkdownReferenceLinks(content), codec, options)
+}
+
+/** Encode a whole document that is being loaded into the codec's editor. */
+export function encodeLoadedMarkdownForRichEditor(
+  content: string,
+  codec: RichMarkdownEditorCodec,
+  options: RawMarkdownHtmlEncodeOptions = {}
+): string {
+  // Past this size, a document with any editable toggle opens only in code mode, so add none.
+  codec.allowTagsInDetailsCode = content.length <= FULL_ROUND_TRIP_MAX_CODE_UNITS
+  return encodeRawMarkdownHtmlForRichEditor(content, codec, options)
 }
 
 /** Encode without reference inlining, recording where each envelope ends in both strings. */
@@ -298,7 +309,7 @@ function encodeMarkdownSource(
 
     if (isLineStart) {
       const detailsHtml = matchDetails(index)
-      if (detailsHtml && isEditableDetailsHtmlBlock(detailsHtml)) {
+      if (detailsHtml && isEditableDetailsHtmlBlock(detailsHtml, codec.allowTagsInDetailsCode)) {
         // Editable details/summary nodes must bypass raw passthrough or reopen as inert HTML.
         result += detailsHtml.raw
         index += detailsHtml.raw.length

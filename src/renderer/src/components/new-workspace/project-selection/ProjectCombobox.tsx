@@ -18,6 +18,7 @@ import {
   type ProjectComboboxAddProjectMenu
 } from './ProjectComboboxAddProjectOption'
 import { ProjectOptionMark, ProjectOptionRow } from './ProjectComboboxRow'
+import { translateProjectOptionDetail } from './project-combobox-localized-copy'
 import { useRecentProjectIds } from './use-recent-project-ids'
 import { isWithinComboboxRoot, useTypeAheadCombobox } from '../type-ahead/use-type-ahead-combobox'
 import {
@@ -305,7 +306,7 @@ export default function ProjectCombobox({
         {committed && selected ? (
           <TooltipContent side="top" sideOffset={4} className="max-w-96 break-all">
             <div className="font-medium">{selected.displayName}</div>
-            <div>{selected.detail}</div>
+            <div>{translateProjectOptionDetail(selected.detail)}</div>
           </TooltipContent>
         ) : null}
       </Tooltip>

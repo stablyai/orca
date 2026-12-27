@@ -4,7 +4,7 @@ import {
   canonicalSourceControlActionSelection,
   type SelectedSourceControlActionRecipe
 } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
-import { Info, RefreshCw, RotateCcw, Settings, Sparkles, TriangleAlert } from 'lucide-react'
+import { Info, RefreshCw, Settings, Sparkles, TriangleAlert } from 'lucide-react'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { sourceControlPickerDraft } from '../../../../lib/source-control/ai/source-control-agent-launch-picker'
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,7 @@ import type { SourceControlAiWriteTarget } from '../../../../../../shared/source
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { SourceControlPromptTemplateReset } from './SourceControlPromptTemplateReset'
 import { SourceControlActionVariableChips } from '../../../source-control/SourceControlActionVariableChips'
 import { sourceControlActionRecipeSaveMatchesTarget } from './source-control-action-recipe-match'
 import type {
@@ -249,19 +250,11 @@ export function SourceControlAgentActionDialogForm({
                 )}
               </p>
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              disabled={commandTemplate === defaultCommandTemplate}
-              onClick={() => onCommandTemplateChange(defaultCommandTemplate)}
-            >
-              <RotateCcw className="size-3.5" />
-              {t(
-                'auto.components.right.sidebar.SourceControlAgentActionDialogForm.7ec6abbf2a',
-                'Reset'
-              )}
-            </Button>
+            <SourceControlPromptTemplateReset
+              template={commandTemplate}
+              defaultTemplate={defaultCommandTemplate}
+              onChange={onCommandTemplateChange}
+            />
           </div>
           <textarea
             id="source-control-agent-command-input"

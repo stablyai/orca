@@ -27,9 +27,19 @@ Because each added account has its own isolated home, two Codex terminal session
 
 The **System default** row is your current host Codex login under `~/.codex`. Managed accounts added in Orca do not rewrite that login; they run in isolated homes. Select System default when you want launches to match a terminal `codex` outside Orca.
 
+## MCP sign-ins
+
+Added accounts get the MCP servers from your `~/.codex/config.toml`, but not their sign-ins when Codex keeps those in a file (`.credentials.json` in each account's home). That is the case with `mcp_oauth_credentials_store = "file"`, and on hosts without a working keyring, such as most headless Linux servers. In a new or re-created account those servers start signed out, and sessions don't get their tools. To fix it, use one of these:
+
+- **Orca's MCP servers**: add the server under [Settings → MCP servers](/docs/agents/mcp-servers), or choose **Move to Orca** on one you already have. Orca signs in once and every account uses it.
+- **Sign in per account**: select the account, open a new Orca terminal and run `codex mcp login <server>`, once per server.
+- **Codex's keyring store**: on macOS, or on Linux with a Secret Service provider such as GNOME Keyring, set `mcp_oauth_credentials_store = "keyring"` in `~/.codex/config.toml`. Accounts then share sign-ins. If sessions on different accounts renew the same sign-in at the same moment, one can lose that server until you start a new session. On Windows, Codex keeps keyring sign-ins separate for each account too.
+
+Don't copy `.credentials.json` between accounts. Some servers replace the refresh token each time it's used, so the copy soon stops working.
+
 ## When config edits seem ignored
 
-For managed Codex accounts, Orca mirrors settings from your real `~/.codex/config.toml` into the active runtime home. If that source file is missing, empty (e.g. cloud-sync still downloading), or unreadable, Accounts shows a warning: Codex keeps the **last successfully synced** settings until the source is healthy again. Fix the file at the path named in the banner, then relaunch or reselect the account.
+For managed Codex accounts, Orca mirrors settings from your real `~/.codex/config.toml` into the active runtime home. If that source file is missing, empty (e.g. cloud-sync still downloading), or unreadable, Accounts shows a warning: Codex keeps the **last successfully synced** settings until the source is healthy again. Fix the file at the path named in the banner, then relaunch or reselect the account. See [Mirrored Codex home files](/docs/agents/codex#mirrored-codex-home-files) for everything Orca mirrors.
 
 ## Rules & gotchas
 
@@ -41,5 +51,5 @@ For managed Codex accounts, Orca mirrors settings from your real `~/.codex/confi
 
 ## Other providers
 
-- **Claude Code** accounts are added the same way under **Settings → AI Provider Accounts → Claude** (`~/.claude`), and switching applies to the next Claude session you start while keeping shared MCP server sign-ins.
+- **Claude Code** accounts are added the same way under **Settings → AI Provider Accounts → Claude** (`~/.claude`), and switching applies to the next Claude session you start. Each added account keeps its own MCP sign-ins there too, except for servers you add in [Orca's MCP servers](/docs/agents/mcp-servers).
 - **Antigravity** works differently: it switches one shared `agy` login rather than running isolated accounts. See [Antigravity accounts](/docs/agents/antigravity-accounts).

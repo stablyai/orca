@@ -1,14 +1,14 @@
 import { RefreshCw } from 'lucide-react'
 import type { BundledSkillUnsupportedReason } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
 import { Button } from '../../ui/button'
-import { skillInstallResultLine } from './bundled-skill-setup-result-copy'
+import { skillInstallResultLine } from '@/lib/skills/presentation/bundled-skill-setup-result-copy'
 import {
   bundledSkillInstallNeedsAttention,
   type BundledSkillInstall
 } from '@/hooks/skills/installation/use-bundled-skill-install'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { skillBackupPaths } from '../freshness/skill-backup-location'
+import { skillBackupPaths } from '@/lib/skills/presentation/skill-backup-location'
 import { SkillBackupPathLine } from '../freshness/SkillBackupPathLine'
 import { SkillRefusalNotice } from '../freshness/SkillRefusalNotice'
 import { bundledSkillRefusalNotices } from '../../../../../shared/skills/bundled/bundled-skill-backup-refusal'

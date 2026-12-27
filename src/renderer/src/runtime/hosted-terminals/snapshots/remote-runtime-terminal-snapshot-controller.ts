@@ -270,7 +270,7 @@ export abstract class RemoteRuntimeTerminalSnapshotController extends RemoteRunt
       return
     }
     disposeRemoteTerminalStreamState(stream, streamStoppedResponding())
-    this.streams.delete(stream.streamId)
+    this.removeStream(stream)
     this.sendFrame(stream.streamId, TerminalStreamOpcode.Unsubscribe)
     if (stream.callbacks.onTransportClose) {
       stream.callbacks.onTransportClose({ recoverable: true, stalled: true })

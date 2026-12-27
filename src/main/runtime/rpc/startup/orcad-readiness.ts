@@ -56,10 +56,6 @@ export class OrcadFeatureReadiness {
 // One runtime per orcad process; the desktop's never installs one, so all features read open.
 let current = new OrcadFeatureReadiness()
 
-export function orcadFeatureReadiness(): OrcadFeatureReadiness {
-  return current
-}
-
 /** orcad startup: every feature starts closed and opens where its phase finishes. */
 export function installOrcadFeatureReadiness(): OrcadFeatureReadiness {
   current = new OrcadFeatureReadiness(ORCAD_FEATURES)
