@@ -5,11 +5,13 @@ import {
   type OverrideChangeEvent
 } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import type { PaneSessionBase } from '../pane-session-field-groups'
+import type { HiddenRestoreProgress, PaneSessionBase } from '../pane-session-field-groups'
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
 import { lastKnownMode2031ByPtyId } from '../../emulation/terminal-mode-2031-replies'
 
-type PaneViewportClaimSession = PaneSessionBase & Pick<ConnectPanePtySession, 'catchUpMode2031'>
+type PaneViewportClaimSession = PaneSessionBase &
+  HiddenRestoreProgress &
+  Pick<ConnectPanePtySession, 'catchUpMode2031'>
 
 /** Takes a shared remote terminal's grid back from another client when this pane is shown or used. */
 export class PaneViewportClaim {
@@ -131,6 +133,7 @@ export class PaneViewportClaim {
       session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
       lastKnownMode2031ByPtyId.delete(event.ptyId)
     }
+    this.repaintAfterHoldResize(event)
     if (!isRemoteRuntimePtyId(event.ptyId)) {
       return
     }
@@ -142,6 +145,22 @@ export class PaneViewportClaim {
     if (event.mode === 'remote-desktop-fit') {
       this.armOncePerPty(event.ptyId)
       this.claimPending()
+    }
+  }
+
+  private repaintAfterHoldResize(event: OverrideChangeEvent): void {
+    const { session } = this
+    const { cols, rows } = session.pane.terminal
+    // A desktop fit without a prior hold only confirms this window's own resize.
+    const holdChanged = event.mode !== 'desktop-fit' || event.priorCols !== null
+    if (!holdChanged || (cols === event.cols && rows === event.rows)) {
+      return
+    }
+    // The PTY resized first, so output for the new grid may already be wrapped at the old one.
+    const restoreWasInFlight = session.hiddenRestore.inFlight !== null
+    session.markHiddenOutputRestoreNeeded()
+    if (restoreWasInFlight) {
+      session.hiddenRestore.requireFreshSnapshot()
     }
   }
 }
