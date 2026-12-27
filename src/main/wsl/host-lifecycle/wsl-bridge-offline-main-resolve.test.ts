@@ -1,5 +1,5 @@
 // @orca-isolated-worker -- vi.mock replaces the running-distro read.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -12,6 +12,7 @@ import { noteWslBridgeOfflineAtLaunch, wslBridgeOfflineState } from './wsl-bridg
 import {
   loadWslHostSetupFailures,
   noteWslHostSetUp,
+  noteWslHostAddResult,
   noteWslHostSetupError,
   type WslHostSetupAttempt
 } from './wsl-host-setup-failures'
@@ -124,7 +125,7 @@ it.skipIf(noFileModes).each([
   expect(wslBridgeOffline()).toBe(offline)
 })
 
-const ADD = { settingUp: true }
+const ADD = { adding: true }
 const NO_NODE = new Error('could not download Node')
 const REPO = '\\\\wsl.localhost\\Ubuntu\\home\\u\\repo'
 
@@ -133,7 +134,8 @@ it('comes back online for the run and the next launch once a host fails to set u
   wsl.running = ['Ubuntu']
   await launch()
   expect(wslBridgeOfflineState()).toBe('on')
-  await noteWslHostSetupError('Ubuntu', NO_NODE, ADD)
+  // A saved host an update broke: not ready since this launch.
+  await noteWslHostSetupError('Ubuntu', NO_NODE, {})
   expect(wslBridgeOfflineState()).toBe('setup_hold')
 
   await launch()
@@ -163,7 +165,6 @@ it.each<[string, string[], unknown, WslHostSetupAttempt, string[]]>([
   ['a removed host', ['Ubuntu'], NO_NODE, { ...ADD, stillWanted: () => false }, [REPO]],
   ['a closed connect', ['Ubuntu'], new WslOrcadConnectionSupersededError('x'), ADD, [REPO]],
   ['a WSL 1 distro', ['Ubuntu'], new WslDistroVersion1Error('Ubuntu'), ADD, [REPO]],
-  ['an unknown fault of a host that was set up', ['Ubuntu'], NO_NODE, {}, [REPO]],
   ['a distro without bridge projects', ['Ubuntu'], NO_NODE, ADD, []]
 ])('stays offline after %s', async (_name, running, error, attempt, roots) => {
   projects = roots
@@ -180,9 +181,21 @@ it('drops a failure still being checked when the host comes up, and later lost c
   wsl.running = ['Ubuntu']
   await launch()
   await Promise.all([noteWslHostSetupError('Ubuntu', NO_NODE, ADD), noteWslHostSetUp('Ubuntu')])
-  await noteWslHostSetupError('Ubuntu', NO_NODE, { ...ADD, background: true })
+  await noteWslHostSetupError('Ubuntu', NO_NODE, {})
   expect(wslBridgeOfflineState()).toBe('on')
   await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it('ignores an Add of a distro that is not installed', async () => {
+  projects = [REPO]
+  wsl.registered = ['Debian']
+  await launch()
+  noteWslHostAddResult('Ubuntu', { ok: false, kind: 'unsupported-distro', message: '' })
+  noteWslHostAddResult('Debian', { ok: false, kind: 'unsupported-distro', message: '' })
+  await vi.waitFor(() =>
+    expect(existsSync(join(userData, 'wsl-host-setup-failures.json'))).toBe(true)
+  )
   expect(wslBridgeOfflineState()).toBe('on')
 })
 

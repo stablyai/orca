@@ -13,8 +13,6 @@ export type WslHostConnectRequest = {
   noBoot?: boolean
   /** Orca's own automatic step, not the user's act: never launches past a held lasting refusal. */
   background?: boolean
-  /** An unfinished move waits for this connect: any failure brings the projects back online. */
-  onlyWayBack?: boolean
   /**
    * The user's own click (the host row's Connect, Move to host): only it may pair with the server
    * of a distro the registry shows replaced. Every other connect keeps the pinned check.

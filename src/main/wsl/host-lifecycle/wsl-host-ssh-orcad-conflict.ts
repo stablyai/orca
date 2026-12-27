@@ -66,7 +66,7 @@ export async function wslHostSshManagedRefusal(
       ? wslHostAddRefusal('ssh-managed', 'sshManaged', { distro, server: sharing.name })
       : null
   } catch (error) {
-    void noteWslHostSetupError(distro, error, { settingUp: true })
+    void noteWslHostSetupError(distro, error, { adding: true })
     return (
       wslHostAddNotStartedRefusal(error, distro) ?? {
         ok: false,

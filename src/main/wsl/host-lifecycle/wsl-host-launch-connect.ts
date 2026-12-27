@@ -212,7 +212,7 @@ async function attemptWslHostLaunchConnect(
   }
 }
 
-function isFinalLaunchFailure(error: unknown): boolean {
+export function isFinalLaunchFailure(error: unknown): boolean {
   const blocked = orcadLaunchBlockedCause(error)
   if (blocked && orcadLaunchBlockClearsItself(blocked.reason)) {
     return false

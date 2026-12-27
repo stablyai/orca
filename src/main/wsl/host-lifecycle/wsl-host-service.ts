@@ -5,7 +5,7 @@
  */
 import type { WslHostConnectRequest } from './wsl-host-connect-request'
 import { wakeWslHost } from './wsl-host-focus-reachability'
-import { connectWslHostsAtLaunch } from './wsl-host-launch-connect'
+import { connectWslHostsAtLaunch, isFinalLaunchFailure } from './wsl-host-launch-connect'
 import { ensureWslHostForRuntimeCall } from './wsl-host-runtime-call'
 import { forgetWslHostSwitchOffStateRead, wslHostFocusRefused } from './wsl-host-switch-off-gate'
 import { closeWslHostsOnSwitchOff } from './wsl-host-switch-off-disconnect'
@@ -191,7 +191,7 @@ export class WslHostService {
    */
   async connect(
     environmentId: string,
-    { withdrawPendingRemoval = false, onlyWayBack = false, ...options }: WslHostConnectRequest = {}
+    { withdrawPendingRemoval = false, ...options }: WslHostConnectRequest = {}
   ): Promise<void> {
     const record = await this.recordForEnvironment(environmentId)
     if (!record) {
@@ -202,12 +202,16 @@ export class WslHostService {
     }
     const { deps, removing, parked, board } = this
     const port = { deps, connector: this.wsl, removing, parked, board }
+    const failedBefore = board.get(environmentId)?.state === 'failed'
     await this.requestedReconnects
       .holdDuring(environmentId, () =>
         connectWslHostForUser(port, record, { ...options, withdrawPendingRemoval })
       )
       .catch((error: unknown) => {
-        this.noteConnectFailed(record, error, options.background === true, onlyWayBack)
+        // At app start this may join the launch connect, whose retry then counts.
+        if (!options.background || failedBefore || isFinalLaunchFailure(error)) {
+          this.noteConnectFailed(record, error, options.background === true)
+        }
         throw error
       })
   }
@@ -309,8 +313,7 @@ export class WslHostService {
   private noteConnectFailed(
     { environmentId, distro }: WslHostDeploymentRecord,
     error: unknown,
-    background: boolean,
-    settingUp = false
+    background: boolean
   ): void {
     const stillWanted = async (): Promise<boolean> => {
       const record = await this.recordForEnvironment(environmentId)
@@ -323,7 +326,7 @@ export class WslHostService {
         !(background && isRuntimeEnvironmentManuallyDisconnected(environmentId))
       )
     }
-    void noteWslHostSetupError(distro, error, { settingUp, stillWanted, background })
+    void noteWslHostSetupError(distro, error, { stillWanted })
   }
 
   /** Hosts with open work across windows; this never connects anything by itself. */

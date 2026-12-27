@@ -10,13 +10,24 @@ import { WslOrcadConnectionManager } from '../orcad/wsl-orcad-connection'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import { WslHostAccountChangedError } from '../orcad/wsl-orcad-account-facts'
 import type * as AccountMigration from './wsl-host-account-migration'
+import type * as ConnectionRecord from './wsl-host-connection-record'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import { WslHostService } from './wsl-host-service'
-import { loadWslHostSetupFailures, noteWslHostAddResult } from './wsl-host-setup-failures'
+import {
+  loadWslHostSetupFailures,
+  noteWslHostAddResult,
+  noteWslHostSetUp,
+  noteWslHostSetupError
+} from './wsl-host-setup-failures'
 
 vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
   readSettledConfirmedRunningWslDistros: async () => ({ status: 'confirmed', distros: ['Ubuntu'] })
+}))
+
+vi.mock('./wsl-host-connection-record', async (importOriginal) => ({
+  ...(await importOriginal<typeof ConnectionRecord>()),
+  readWslHostRecordsQuietly: async () => records
 }))
 
 vi.mock('./wsl-host-account-migration', async (importOriginal) => ({
@@ -31,10 +42,12 @@ vi.mock('./wsl-host-account-migration', async (importOriginal) => ({
 }))
 
 let userData: string
+let records: WslHostDeploymentRecord[] = []
 let holdsUbuntu: () => Promise<boolean>
 const saved = () => existsSync(join(userData, 'wsl-host-setup-failures.json'))
 
 beforeEach(() => {
+  records = []
   userData = mkdtempSync(join(tmpdir(), 'orca-setup-failures-'))
   holdsUbuntu = loadWslHostSetupFailures(userData, () => ['\\\\wsl$\\Ubuntu\\home\\u\\repo'])
 })
@@ -104,25 +117,33 @@ it("never lets Orca's own Add start a distro that stopped after the list was rea
   expect(connect).toHaveBeenCalledWith('Ubuntu', expect.objectContaining({ noBoot: true }))
 })
 
-// Offline with a failed connect, the waiting projects have no other way back.
-it('saves an unknown failure of a set-up host only while an unfinished move waits for it', async () => {
+it("saves an automatic connect's failure only once the host fails again, and never after it was up", async () => {
+  records = [RECORD]
   const { service } = hostService(failed)
-  vi.spyOn(service, 'recordForEnvironment').mockResolvedValue(RECORD)
-  const automatic = { noBoot: true, background: true }
-  await expect(service.connect('wsl:ubuntu', automatic)).rejects.toThrow()
+  const connect = () =>
+    expect(service.connect('wsl:ubuntu', { noBoot: true, background: true })).rejects.toThrow()
+  await connect()
+  await vi.waitFor(() => expect(service.getStatuses()[0]?.state).toBe('failed'))
+  // Another distro's save comes after anything the first failure could have noted.
   noteWslHostAddResult('Debian', { ok: false, kind: 'ssh-managed', message: '' })
   await vi.waitFor(() => expect(saved()).toBe(true))
   expect(await holdsUbuntu()).toBe(false)
 
-  await expect(service.connect('wsl:ubuntu', { ...automatic, onlyWayBack: true })).rejects.toThrow()
+  await connect()
   await vi.waitFor(async () => expect(await holdsUbuntu()).toBe(true))
+
+  await noteWslHostSetUp('Ubuntu')
+  await expect(service.connect('wsl:ubuntu')).rejects.toThrow()
+  await vi.waitFor(() => expect(service.getStatuses()[0]?.state).toBe('failed'))
+  await noteWslHostSetupError('Ubuntu', new Error('could not download Node'), {})
+  expect(await holdsUbuntu()).toBe(false)
 })
 
 it('waits for the second try with the paired account before it saves a failed connect', async () => {
   const { service, connect } = hostService(async () => {
     throw new WslHostAccountChangedError('Ubuntu', { uid: '1000', name: 'u' })
   })
-  vi.spyOn(service, 'recordForEnvironment').mockResolvedValue(RECORD)
+  records = [RECORD]
   connect.mockImplementationOnce(connect.getMockImplementation()!)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service never reads it here
   connect.mockResolvedValue({} as WslOrcadConnection)

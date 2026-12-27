@@ -61,7 +61,7 @@ export async function connectForWslHostAdd(
   } catch (error) {
     // Before the abandon, which lets the distro stop.
     const stillWanted = (): boolean => lateRefusal() === null
-    void noteWslHostSetupError(distro, error, { settingUp: true, stillWanted })
+    void noteWslHostSetupError(distro, error, { adding: true, stillWanted })
     await abandonWslHostAdd(connector, distro)
     const notStarted = wslHostAddNotStartedRefusal(error, distro)
     if (notStarted) {

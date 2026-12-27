@@ -8,6 +8,7 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { readSettledConfirmedRunningWslDistros } from '../discovery/wsl-background-distro-gate'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
@@ -42,20 +43,13 @@ const NEVER_HOLDS: ReadonlySet<WslHostFailureReason> = new Set([
   'destination_changed',
   'update_waiting'
 ])
-/** A blocked download can end like this, but so can a passing fault of a host that worked. */
-const HOLDS_ON_FIRST_SETUP: ReadonlySet<WslHostFailureReason> = new Set([
-  'connect_timeout',
-  'other'
-])
 
 /** Why the host can't take its projects; a reason only a newer build knows holds as well. */
 type WslHostSetupFailure = { at: number; reason: WslHostFailureReason }
 
 export type WslHostSetupAttempt = {
-  /** An Add, or the connect an unfinished move waits for: nothing else brings the projects back. */
-  settingUp?: boolean
-  /** Nobody asked for this connect. */
-  background?: boolean
+  /** An Add: no host is saved yet, even if its server came up. */
+  adding?: boolean
   /** False once the user turned hosts off, removed this one or has it connected after all. */
   stillWanted?: () => boolean | Promise<boolean>
 }
@@ -91,11 +85,11 @@ class WslHostSetupFailures {
   async noteFailed(
     distro: string,
     reason: WslHostFailureReason,
-    background: boolean,
+    adding: boolean,
     counts: () => Promise<boolean>
   ): Promise<void> {
     const key = wslDistroHolderKey(distro)
-    if (background && this.cameUp.has(key)) {
+    if (!adding && this.cameUp.has(key)) {
       return
     }
     const isLatest = this.begin(key)
@@ -213,17 +207,14 @@ export async function noteWslHostSetUp(distro: string): Promise<void> {
 export async function noteWslHostSetupError(
   distro: string,
   error: unknown,
-  { settingUp = false, background = false, stillWanted = () => true }: WslHostSetupAttempt
+  { adding = false, stillWanted = () => true }: WslHostSetupAttempt
 ): Promise<void> {
   const reason = wslHostFailureReason(error)
-  if (
-    error instanceof WslDistroVersion1Error ||
-    NEVER_HOLDS.has(reason) ||
-    (HOLDS_ON_FIRST_SETUP.has(reason) && !settingUp)
-  ) {
+  const wsl1 = sshFailureChain(error).some((node) => node instanceof WslDistroVersion1Error)
+  if (wsl1 || NEVER_HOLDS.has(reason)) {
     return
   }
-  await failures?.noteFailed(distro, reason, background, async () => {
+  await failures?.noteFailed(distro, reason, adding, async () => {
     const [wanted, running] = await Promise.all([stillWanted(), confirmedRunning(distro)])
     return wanted && running
   })
@@ -233,7 +224,13 @@ export async function noteWslHostSetupError(
 export function noteWslHostAddResult(distro: string, result: WslHostAddResult): WslHostAddResult {
   if (!result.ok && LASTING_REFUSALS.has(result.kind)) {
     const reason = wslHostAddFailureReason(result)
-    void failures?.noteFailed(distro, reason, false, async () => true)
+    const key = wslDistroHolderKey(distro)
+    void failures?.noteFailed(
+      distro,
+      reason,
+      true,
+      async () => (await onlyRegistered(new Set([key]))).size > 0
+    )
   }
   return result
 }
