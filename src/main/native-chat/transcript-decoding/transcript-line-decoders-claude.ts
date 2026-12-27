@@ -26,6 +26,8 @@ import {
   isClaudeTaskNotificationTurnStart
 } from '../../claude/structured/journal/claude-internal-message-content'
 import { NATIVE_CHAT_PROVIDER_TURN_START_PRESENTATION } from '../../../shared/native-chat/transcript/turns/native-chat-provider-turn-start'
+import { NATIVE_CHAT_NARRATION_PRESENTATION } from '#shared/native-chat/transcript/row-content/native-chat-narration'
+import { isClaudeNarration } from '../../claude/transcripts/claude-narration'
 import { claudeLocalCommandReplyText } from '../../claude/transcripts/claude-local-command-reply'
 
 function withEditPatch(blocks: NativeChatBlock[], patch: NativeChatEditPatch): NativeChatBlock[] {
@@ -130,7 +132,13 @@ function decodeClaudeTranscriptRecord(
         ? dropClaudeLeadingSystemReminders(blocks).map((block) =>
             unwrapClaudeBashInputBlock(unwrapClaudePastedContentBlock(block))
           )
-        : blocks,
+        : isClaudeNarration(message?.content)
+          ? blocks.map((block) =>
+              block.type === 'text'
+                ? { ...block, presentation: NATIVE_CHAT_NARRATION_PRESENTATION }
+                : block
+            )
+          : blocks,
     timestamp,
     source: 'transcript',
     ...parent

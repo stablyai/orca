@@ -16,6 +16,7 @@ import { OnDemandServerWorktreeRows } from '../../mobile-desktop-relay/on-demand
 import { RelayedPhoneServers } from '../../mobile-desktop-relay/relayed-phone-servers'
 import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeEventsPart } from '../../events/runtime-events-part'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
 import type { HostPairingIdentity } from './pairing/host-pairing-identity'
 import { relayedPhoneRoster } from './relayed-device-roster'
@@ -26,15 +27,18 @@ type PairedServerRelayHost = {
   identity: Pick<HostPairingIdentity, 'deviceRegistry'>
   nativeChatDefault: (agent: string) => boolean
   savedSessionOf: (hostId: ExecutionHostId) => WorkspaceSessionState | null
+  events: Pick<
+    RuntimeEventsPart,
+    | 'notifyRelayHostRowsChanged'
+    | 'notifyRelayHostsChanged'
+    | 'notifyWorktreesChangedForRemoteClients'
+  >
   sidebar: Pick<SidebarInputsPart, 'ownershipRows' | 'pairedServerRows'>
   workers: Pick<AgentWorkersPart, 'activeWorkspaceContext'>
   runtime: Pick<
     OrcaRuntimeService,
     | 'describeRecipeWorkspaceEnvironments'
     | 'getStatus'
-    | 'notifyRelayHostRowsChanged'
-    | 'notifyRelayHostsChanged'
-    | 'notifyWorktreesChangedForRemoteClients'
     | 'onClientEvent'
     | 'peekStore'
     | 'readMachineName'
@@ -138,16 +142,16 @@ export class PairedServerRelay {
       mobileRelayHostCatalog?.publishListChanges({
         onClientEvent: (listener) =>
           this.host.runtime.onClientEvent(listener, { consumesTerminalSideEffects: false }),
-        changed: () => this.host.runtime.notifyRelayHostsChanged()
+        changed: () => this.host.events.notifyRelayHostsChanged()
       }),
       mobileRelayHostCatalog?.publishRowChanges((hostId) =>
-        this.host.runtime.notifyRelayHostRowsChanged(hostId)
+        this.host.events.notifyRelayHostRowsChanged(hostId)
       ),
       mobileRelayHostCatalog && (() => mobileRelayHostCatalog.disposeProjectCatalogs()),
       // Phones filter pending VM checkouts when they read; a change makes them read again.
       mobileRelayHostCatalog &&
         publishPendingVmCheckoutRepoChanges(pendingVmCheckouts, (repoId) =>
-          this.host.runtime.notifyWorktreesChangedForRemoteClients(repoId)
+          this.host.events.notifyWorktreesChangedForRemoteClients(repoId)
         )
     ].filter((fn): fn is () => void => Boolean(fn))
     this.detachHostChanges = detachers.length ? () => detachers.forEach((detach) => detach()) : null
