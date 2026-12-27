@@ -1,0 +1,34 @@
+# SCRATCH, never merged: does the fix build byte for byte the measured host B?
+name: scratch host fix proof
+on:
+  push:
+    branches: [nwparker/scratch-host-fix-proof]
+permissions:
+  contents: read
+jobs:
+  proof:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              runner: ubuntu-24.04-arm,
+              b: 86b5270c3e263b3b85ff14401d8e9cf6af1f11c59a1be65b494aaa03d429d82f
+            }
+          - {
+              runner: ubuntu-24.04,
+              b: adec2fa0384db824569b87e8a5bb22701eecead5e89dd94d5f166fde56111a76
+            }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: a91369519c57c8257127d9ca9f7a5373f262c074 }
+      - uses: ./.github/actions/install-node-dependencies
+      - run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          git rev-parse HEAD; git diff --exit-code HEAD
+          echo "${{ matrix.b }}  $(ls native/orca-terminal-host/.build/linux-*/orca-terminal-host)" | sha256sum -c && echo "SAME PROGRAM AS B"
+      - run: cd native/orca-terminal-host && cargo test --locked
