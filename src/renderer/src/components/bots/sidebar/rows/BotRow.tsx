@@ -32,6 +32,8 @@ import { BotActivityAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
+import { BotUnreadCountBadge } from './BotUnreadCountBadge'
+import { useBotUnreadResultCount } from './bot-unread-result-count'
 import { revealBotHome } from '../../needs-you/BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { usageLimitStopBadgeTip } from '../../core/BotUsageLimitMark'
@@ -106,6 +108,9 @@ export function BotRow({
     now
   } = details
   const isUnread = home.isUnread && !offline
+  // Itemized completions, or 1 when the flag is up with none, so the bubble clears with the bold.
+  const unreadResults = useBotUnreadResultCount(isUnread ? workspaceId : null, bot.hostId)
+  const unreadCount = isUnread ? Math.max(unreadResults, 1) : 0
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
   const needsYou = offline ? 0 : details.attentionCount
   const age =
@@ -142,7 +147,14 @@ export function BotRow({
         entryKey={purposeKey}
         avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
         name={bot.name}
-        nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
+        nameMark={
+          unreadCount > 0 || shareLine ? (
+            <>
+              {unreadCount > 0 ? <BotUnreadCountBadge count={unreadCount} /> : null}
+              {shareLine ? <BotShareMark line={shareLine} /> : null}
+            </>
+          ) : null
+        }
         windowBadge={
           isMarker && windowMarkerKey ? (
             <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" />
