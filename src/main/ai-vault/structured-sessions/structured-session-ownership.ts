@@ -94,6 +94,11 @@ export function projectStructuredAiVaultSessions(
       const row = {
         ...session,
         ...ownedRow(session.agent, ownership),
+        ...(session.agent === 'claude' &&
+        session.titleKind === 'named' &&
+        !ownership.conversationName
+          ? { title: session.title }
+          : null),
         ...(ownership.role === 'head' && isCursorAcpSessionRow(session)
           ? ownedRowLastTurnPreview(session, ownership.sessionId)
           : null)
