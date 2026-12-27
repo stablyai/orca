@@ -96,12 +96,12 @@ describe('an agent that answers overlapping prompts only together', () => {
     const h = await createAgyHarness({ answersEarlier: false, dialect: DROID_ACP_DIALECT })
     h.send('m1', 'write an essay')
     await tick()
-    h.reply('Essay.')
+    h.replyAs('a', 'Essay.')
     await tick()
     h.send('m2', 'stop and reply STEERED')
     await tick()
     h.usage()
-    h.reply('STEERED')
+    h.replyAs('b', 'STEERED')
     await tick()
     expect(h.endedTurns()).toEqual(['m1'])
 
@@ -120,7 +120,7 @@ describe('an agent that answers overlapping prompts only together', () => {
     const h = await createAgyHarness({ answersEarlier: false, dialect: DROID_ACP_DIALECT })
     h.send('m1', 'write an essay')
     await tick()
-    h.reply('Essay.')
+    h.replyAs('a', 'Essay.')
     h.usage()
     await tick()
     h.send('m2', 'stop and reply STEERED')
@@ -131,49 +131,66 @@ describe('an agent that answers overlapping prompts only together', () => {
     await tick()
     expect(h.endedTurns()).toEqual([])
     expect(h.turns.running).toBe(true)
-    h.reply(' More essay.')
+    h.replyAs('a', ' More essay.')
     h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
     await tick()
     expect(h.endedTurns()).toEqual(['m1'])
     expect(h.replies()).toEqual([{ text: 'Essay. More essay.', turn: 'm1' }])
   })
 
-  it.each(['before', 'after'])(
-    'keeps the first steer running when the second is refused %s its answer',
+  // Droid 1.33-1.42 streams its refusal without a message id, then goes on with the running prompt.
+  it('keeps the running turn open when Droid refuses the only steer', async () => {
+    const h = await createAgyHarness({ answersEarlier: false, dialect: DROID_ACP_DIALECT })
+    h.send('m1', 'run the steps')
+    await tick()
+    h.replyAs('a', 'Step 1.')
+    h.usage()
+    h.toolCall('step-1')
+    await tick()
+    h.send('m2', 'an image Droid cannot read')
+    await tick()
+    h.toolDone('step-1')
+    h.reply('Your queued message was not sent.')
+    h.agent.fail(h.prompts[1]!, -32603, 'Your queued message was not sent')
+    await tick()
+    expect(h.endedTurns()).toEqual([])
+    expect(h.turns.running).toBe(true)
+
+    h.replyAs('b', 'ALL DONE.')
+    h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
+    await tick()
+    expect(h.endedTurns()).toEqual(['m1'])
+    expect(h.failedEndings()).toBe(0)
+    expect(h.replies().at(-1)).toEqual({ text: 'ALL DONE.', turn: 'm1' })
+    expect(h.turns.running).toBe(false)
+  })
+
+  it.each(['before the reply', 'before the answer', 'after the answer'])(
+    'keeps the first steer running when the second is refused %s',
     async (order) => {
       const h = await createAgyHarness({ answersEarlier: false, dialect: DROID_ACP_DIALECT })
       h.send('m1', 'write an essay')
       await tick()
-      h.reply('Essay.')
+      h.replyAs('a', 'Essay.')
       await tick()
       h.send('m2', 'reply STEERED')
       h.send('m3', 'an image Droid cannot read')
       await tick()
       h.usage()
-      h.reply('Your queued message was not sent. ')
-      await tick()
-      expect(h.endedTurns()).toEqual(['m1'])
-
-      const refuse = () => h.agent.fail(h.prompts[2]!, -32603, 'Your queued message was not sent')
-      const answer = () => h.agent.reply(h.prompts[1]!, { stopReason: 'end_turn' })
-      if (order === 'before') {
-        refuse()
-        await tick()
-        expect(h.endedTurns()).toEqual(['m1'])
-        expect(h.turns.running).toBe(true)
-        h.reply('STEERED')
-        answer()
-      } else {
-        h.reply('STEERED')
-        answer()
-        await tick()
-        refuse()
-      }
-      await tick()
-      expect(h.replies().at(-1)).toEqual({
-        text: 'Your queued message was not sent. STEERED',
-        turn: 'm2'
+      const steps = [
+        () => h.replyAs('b', 'STEERED'),
+        () => h.agent.reply(h.prompts[1]!, { stopReason: 'end_turn' })
+      ]
+      const at = ['before the reply', 'before the answer', 'after the answer'].indexOf(order)
+      steps.splice(at, 0, () => {
+        h.reply('Your queued message was not sent.')
+        h.agent.fail(h.prompts[2]!, -32603, 'Your queued message was not sent')
       })
+      for (const step of steps) {
+        step()
+        await tick()
+      }
+      expect(h.replies()).toContainEqual({ text: 'STEERED', turn: 'm2' })
       expect(h.failedEndings()).toBe(0)
       expect(h.endedTurns()).toEqual(['m1', 'm2'])
       expect(h.turns.running).toBe(false)
@@ -204,7 +221,7 @@ describe('an agent that answers overlapping prompts only together', () => {
     const h = await createAgyHarness({ answersEarlier: false, dialect: DROID_ACP_DIALECT })
     h.send('m1', 'write an essay')
     await tick()
-    h.reply('Essay.')
+    h.replyAs('a', 'Essay.')
     h.usage()
     await tick()
     h.send('m2', 'stop and reply STEERED')
@@ -214,7 +231,7 @@ describe('an agent that answers overlapping prompts only together', () => {
     expect(h.endedTurns()).toEqual([])
 
     h.toolDone('report')
-    h.reply('STEERED')
+    h.replyAs('b', 'STEERED')
     await tick()
     expect(h.endedTurns()).toEqual(['m1'])
   })

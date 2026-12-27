@@ -54,7 +54,7 @@ export class AcpTurnFlight {
     if (!event) {
       return
     }
-    if (this.readPoint.observe(event)) {
+    if (!this.isNotice(event) && this.readPoint.observe(event)) {
       this.releaseHeldAnswer()
     }
     if (sync) {
@@ -62,6 +62,16 @@ export class AcpTurnFlight {
     } else if (!this.readPoint.atQueueBoundary) {
       this.queueBoundary.clear()
     }
+  }
+
+  /** Text outside the agent's replies, such as why it refused a steer, shows no model step. */
+  private isNotice(event: SessionUpdate | AcpSteerReadRequest): boolean {
+    return (
+      this.ctx.deps.dialect?.steerReadEndsPrompt === true &&
+      'sessionUpdate' in event &&
+      event.sessionUpdate === 'agent_message_chunk' &&
+      !event.messageId
+    )
   }
 
   get running(): boolean {

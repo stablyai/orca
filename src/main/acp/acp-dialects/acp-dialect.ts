@@ -272,7 +272,8 @@ export type AcpDialect = AcpDialectBase & {
   /** Gates `promptSteers` on initialize; without confirmation, overlapping messages queue. */
   promptSteering?: AcpPromptSteering
   /** The agent answers every overlapping prompt only once the last is done, so the steers' read
-   *  point, not the active prompt's answer, ends the active turn. */
+   *  point, not the active prompt's answer, ends the active turn. Its replies carry a `messageId`;
+   *  a message without one is a notice, such as a refused steer's, and shows no read. */
   steerReadEndsPrompt?: true
   /** An advertised /steer command answers independently of the running prompt. */
   steerCommand?: { receipt: (text: string) => string }
