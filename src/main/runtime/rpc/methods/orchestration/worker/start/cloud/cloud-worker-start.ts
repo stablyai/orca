@@ -36,11 +36,11 @@ function callerChatAgent(caller: OrchestrationEntryCaller | undefined): string |
 /** Checked first so a refusal costs nothing, and again in the same turn of the event loop that saves
  *  the Dispatch. */
 export function requireCloudWorkerAdmission(
-  runtime: { cloudWorkersEnabled(workspaceId: string): boolean },
+  setting: { cloudWorkersEnabled(workspaceId: string): boolean },
   db: OrchestrationDb,
   caller: OrchestrationEntryCaller | undefined
 ): void {
-  const block = cloudWorkerStartBlock(runtime, db, sessionCallerOf(caller))
+  const block = cloudWorkerStartBlock(setting, db, sessionCallerOf(caller))
   if (block) {
     refuseCloudWorker(block.code, block.message)
   }
@@ -64,7 +64,7 @@ export function withCloudWorkerAgent<
   P extends { cloud?: string; agent?: string; retryOf?: string }
 >(
   params: P,
-  runtime: { cloudWorkersEnabled(workspaceId: string): boolean },
+  setting: { cloudWorkersEnabled(workspaceId: string): boolean },
   db: OrchestrationDb,
   caller: OrchestrationEntryCaller | undefined
 ): P {
@@ -77,7 +77,7 @@ export function withCloudWorkerAgent<
     }
     return params
   }
-  requireCloudWorkerAdmission(runtime, db, caller)
+  requireCloudWorkerAdmission(setting, db, caller)
   const agent = params.agent ?? callerChatAgent(caller) ?? 'this agent'
   if (!hostRunsCloudChats() || !cloudChatAgentFor(agent)) {
     refuseCloudWorker(

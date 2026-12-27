@@ -55,7 +55,7 @@ export function cloudWorkersBlock(
 /** The whole gate for one start. Synchronous, so the caller can insert the Dispatch with nothing in
  *  between: a switch turned off or a slot taken meanwhile is always seen. */
 export function cloudWorkerStartBlock(
-  runtime: { cloudWorkersEnabled(workspaceId: string): boolean },
+  setting: { cloudWorkersEnabled(workspaceId: string): boolean },
   db: OrchestrationDb,
   caller: { sessionId: string; orcaSessionId: string } | null | undefined
 ): CloudWorkerBlock | null {
@@ -67,7 +67,7 @@ export function cloudWorkerStartBlock(
         '--cloud works only from an agent in an Orca chat on this computer. Run the task here without --cloud.'
     }
   }
-  const block = cloudWorkersBlock(chat, runtime.cloudWorkersEnabled(chat.location.workspaceId), db)
+  const block = cloudWorkersBlock(chat, setting.cloudWorkersEnabled(chat.location.workspaceId), db)
   if (block) {
     return block
   }

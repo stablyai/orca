@@ -159,7 +159,6 @@ export type RuntimeOrchestrationDeps = {
 export const RUNTIME_ORCHESTRATION_API = [
   'allowOrchestrationDbConversion',
   'callOrchestrationWorkerServer',
-  'cloudWorkersEnabled',
   'coordinatorApprovalsEnabled',
   'ensureOrchestrationFederationRelay',
   'getExistingOrchestrationDb',

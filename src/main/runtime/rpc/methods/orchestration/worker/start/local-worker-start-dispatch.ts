@@ -51,7 +51,7 @@ export function createLocalWorkerStartDispatch(
 ) {
   if (cloud) {
     // Nothing below awaits, so the switch and the free slot still hold when the Dispatch is saved.
-    requireCloudWorkerAdmission(runtime, db, callerSession)
+    requireCloudWorkerAdmission(runtime.parts.orchestration, db, callerSession)
   }
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
