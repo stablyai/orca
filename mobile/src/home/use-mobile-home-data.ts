@@ -295,6 +295,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     homeFocused,
     hostsConnecting,
     needsYouByHost,
+    refetchWrittenAgents,
     refreshAgents,
     refreshFeed,
     router,

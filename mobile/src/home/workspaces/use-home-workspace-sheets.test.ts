@@ -56,6 +56,7 @@ const lists = (hostId: string, rows: Worktree[]): HostWorktreeInfo => ({
 
 let infos: Record<string, HostWorktreeInfo>
 let listShown: boolean
+let finishRead: () => void
 let home: ReturnType<typeof useHomeWorkspaceSheets>
 let renderer: ReactTestRenderer | undefined
 
@@ -63,7 +64,11 @@ const Home = () => {
   const data = mountFixture<MobileHomeData>({
     homeFocused: true,
     sortedHosts: [{ id: 'a' }, { id: 'b' }],
-    worktreeInfo: infos
+    worktreeInfo: infos,
+    refetchWrittenAgents: () =>
+      new Promise<void>((resolve) => {
+        finishRead = resolve
+      })
   })
   home = useHomeWorkspaceSheets(data, listShown, 0)
   return createElement(Fragment, null, ...home.sheets)
@@ -78,7 +83,7 @@ const swipeOnB = () =>
     await import('../../host-screen/host-screen-view')
     await new Promise((resolve) => setImmediate(resolve))
   })
-const deleteOnB = (isTaken: boolean) =>
+const deleteOnB = (isTaken: boolean | 'deleted') =>
   act(() => page.mounted.get('b')?.onRowTaken('b', row, isTaken))
 
 beforeEach(() => {
@@ -113,6 +118,16 @@ it('shows the row again when its delete fails', async () => {
   expect(listed('b')).toEqual([row])
   // An empty entry would filter this computer's list on every later update.
   expect(home.taken).toEqual({})
+})
+
+it('shows a row again when its accepted delete fails before the next list', async () => {
+  await swipeOnB()
+  deleteOnB(true)
+  deleteOnB('deleted')
+  // The list on screen is from before the delete, so it can't bring the row back yet.
+  expect(listed('b')).toEqual([])
+  await act(async () => finishRead())
+  expect(listed('b')).toEqual([row])
 })
 
 it('stops hiding a row once its computer no longer lists it', async () => {

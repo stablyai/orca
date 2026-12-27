@@ -100,7 +100,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
       />
       <HostNoticeToast controller={controller} bottomBarHeight={bottomBarHeight} />
       <HostBottomBar controller={controller} onCoveredHeightChange={setBottomBarHeight} />
-      <HostScreenOverlays controller={controller} />
+      <HostScreenOverlays controller={controller} bottomBarHeight={bottomBarHeight} />
       {botGroupEditor.sheets}
     </View>
   )
@@ -118,7 +118,7 @@ export function HostRowSheets(props: {
   paused: boolean
   bottomInset: number
   onOpenChange: (hostId: string, open: boolean) => void
-  onRowTaken: (hostId: string, row: Worktree, taken: boolean) => void
+  onRowTaken: (hostId: string, row: Worktree, taken: boolean | 'deleted') => void
 }) {
   const { press, paused, onOpenChange, onRowTaken } = props
   const { hostId } = press
@@ -126,7 +126,7 @@ export function HostRowSheets(props: {
     hostId,
     hidden: paused,
     onRowTaken: useCallback(
-      (row: Worktree, taken: boolean) => onRowTaken(hostId, row, taken),
+      (row: Worktree, taken: boolean | 'deleted') => onRowTaken(hostId, row, taken),
       [hostId, onRowTaken]
     )
   })
@@ -150,6 +150,7 @@ export function HostRowSheets(props: {
     <>
       <HostScreenOverlays
         controller={controller}
+        bottomBarHeight={props.bottomInset}
         computer={press.computer}
         confirmOnly={press.swiped}
       />

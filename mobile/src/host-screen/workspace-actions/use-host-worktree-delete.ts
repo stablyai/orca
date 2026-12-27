@@ -113,7 +113,8 @@ export function useHostWorktreeDelete(args: {
   client: RpcClient | null
   clientForRow: (item: Worktree) => RpcClient | null
   fetchWorktrees: () => Promise<void>
-  onRowTaken?: (row: Worktree, taken: boolean) => void
+  /** 'deleted': the computer accepted the delete, which can still fail while it removes the files. */
+  onRowTaken?: (row: Worktree, taken: boolean | 'deleted') => void
   state: HostScreenState
 }) {
   const { client, clientForRow, fetchWorktrees, onRowTaken, state } = args
@@ -192,6 +193,7 @@ export function useHostWorktreeDelete(args: {
         const beforeSend = refuseUnless(sameConnection)
         const result = await requestWorktreeRemove(clients.rowClient, item, hooks, beforeSend)
         if (result.accepted) {
+          onRowTaken?.(item, 'deleted')
           return
         }
         triggerError()
@@ -217,7 +219,7 @@ export function useHostWorktreeDelete(args: {
         void fetchWorktrees()
       }
     },
-    [fetchWorktrees, hideRow, reportDeleteFailure, reportWorktreeKept, restoreRow]
+    [fetchWorktrees, hideRow, onRowTaken, reportDeleteFailure, reportWorktreeKept, restoreRow]
   )
 
   // Every attempt, Delete Anyway included, re-reads the script: it may have changed since approval.
