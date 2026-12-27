@@ -9,14 +9,14 @@ This page covers the errors you’ll see most often and how to fix them.
 
 ## Quick triage
 
-| What you see                                                                     | Likely cause                                                | First thing to try                                                                                               |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| What you see                                                                     | Likely cause                                                | First thing to try                                                                                                        |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | “GitHub is rate-limiting requests” / “rate limit exceeded (core)” or “(graphql)” | GitHub REST (core) or GraphQL quota exhausted for your user | Wait for reset; stop extra `gh` / agent / Orca usage; check [Settings → Git & review → GitHub API Budget](/docs/settings) |
-| “GitHub authentication is unavailable” / `gh auth` prompts                       | `gh` not logged in, expired token, or bad `GITHUB_TOKEN`    | `gh auth status`, then `gh auth login`                                                                           |
-| “GitHub did not allow access” / HTTP 403 (not rate limit)                        | Missing scopes or no access to the repo                     | Re-auth with `repo` (and needed org SSO); confirm you can open the PR in the browser                             |
-| “repository is unavailable” / HTTP 404                                           | Wrong remote, private repo without access, or renamed repo  | Check `git remote -v` and browser access                                                                         |
-| “GitHub is unreachable” / timeouts                                               | Network, proxy, VPN, or GitHub outage                       | Check [githubstatus.com](https://www.githubstatus.com/); retry off VPN                                           |
-| “GitHub CLI is unavailable”                                                      | `gh` missing from PATH Orca uses                            | Install `gh` and restart Orca                                                                                    |
+| “GitHub authentication is unavailable” / `gh auth` prompts                       | `gh` not logged in, expired token, or bad `GITHUB_TOKEN`    | `gh auth status`, then `gh auth login`                                                                                    |
+| “GitHub did not allow access” / HTTP 403 (not rate limit)                        | Missing scopes or no access to the repo                     | Re-auth with `repo` (and needed org SSO); confirm you can open the PR in the browser                                      |
+| “repository is unavailable” / HTTP 404                                           | Wrong remote, private repo without access, or renamed repo  | Check `git remote -v` and browser access                                                                                  |
+| “GitHub is unreachable” / timeouts                                               | Network, proxy, VPN, or GitHub outage                       | Check [githubstatus.com](https://www.githubstatus.com/); retry off VPN                                                    |
+| “GitHub CLI is unavailable”                                                      | `gh` missing from PATH Orca uses                            | Install `gh` and restart Orca                                                                                             |
 
 ## Rate limits (most common)
 
