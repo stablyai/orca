@@ -9793,7 +9793,7 @@
         "uncertain": "Slack hat möglicherweise eine App namens {{name}} erstellt, die Orca nicht verwenden kann. Lösche sie in den Slack-App-Einstellungen, falls es sie gibt, und richte dann alles erneut ein.",
         "uncertainChecked": "Ich habe Slack geprüft: Es gibt keine solche App, oder ich habe sie gelöscht",
         "again": "Erneut einrichten",
-        "tryIt": "In einem beliebigen Kanal oder einer DM ausprobieren",
+        "tryIt": "In einem Kanal oder einer DM ausprobieren",
         "openInSlack": "In Slack anschreiben",
         "preview": {
           "askPlain": "@{{name}} fass diesen Thread zusammen"
@@ -10017,7 +10017,7 @@
         "installing": "Warten auf die Installation…",
         "connectTitle": "Linear verbinden",
         "close": "Schließen",
-        "tryIt": "In einem beliebigen Linear-Issue ausprobieren",
+        "tryIt": "In einem Linear-Issue ausprobieren",
         "orLabelLine": "Oder füge das Label {{label}} hinzu."
       },
       "connect": {
@@ -10060,7 +10060,7 @@
         "finish": "Fertig",
         "connectTitle": "GitHub verbinden",
         "close": "Schließen",
-        "tryIt": "In einem beliebigen Issue oder PR ausprobieren",
+        "tryIt": "In einem Issue oder PR ausprobieren",
         "preview": {
           "ask": "prüf diesen PR"
         },
