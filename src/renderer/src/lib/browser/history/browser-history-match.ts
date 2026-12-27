@@ -111,7 +111,13 @@ function frecencyScore(prepared: PreparedBrowserHistoryEntry, now: number): numb
   )
 }
 
-type ComposedFieldKey = 'lowerUrl' | 'lowerTitle' | 'lowerHost' | 'lowerRawHost'
+type ComposedFieldKey =
+  | 'lowerUrl'
+  | 'lowerTitle'
+  | 'lowerHost'
+  | 'lowerRawHost'
+  | 'lowerDisplayUrl'
+  | 'lowerSchemeLessUrl'
 type ComposedFieldCache = Partial<Record<ComposedFieldKey, string>>
 
 const composedFieldCache = new WeakMap<PreparedBrowserHistoryEntry, ComposedFieldCache>()
