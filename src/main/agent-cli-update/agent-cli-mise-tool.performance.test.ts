@@ -17,7 +17,7 @@ vi.mock('@orca/process-host', async (importOriginal) => ({
   ...(await importOriginal<typeof ProcessHost>()),
   runProcess
 }))
-vi.mock('../../shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
+vi.mock('#shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
   resolveCliCommandAsync
 }))
 vi.mock('../runtime/agent-session/launch/structured-agent-launch-support', () => ({
