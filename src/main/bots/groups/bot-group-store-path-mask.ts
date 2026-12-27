@@ -1,4 +1,5 @@
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../shared/agent-session/agent-session-attachments'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 
 // Masks this computer's attachment-store paths in words sent to another computer, in one pass: the
 // store's folder and upload id are found first, then each path is widened to its root and its end,
@@ -43,7 +44,7 @@ export function maskStorePaths(
     const fileReference = quoted && words[start - 1] === '"' && words[start - 2] === '@'
     const known = attachedPaths && !fileReference ? attachedPathEnd(words, start, attachedPaths) : 0
     if (known >= end && (!quoted || known <= quoteEnd)) {
-      end = known
+      end = quoted ? quotedImageEnd(words, known) : known
     } else if (quoted) {
       end = quoteEnd
     }
@@ -53,7 +54,27 @@ export function maskStorePaths(
   return masked + words.slice(last)
 }
 
-/** Only an exact attachment on this post distinguishes a spaced filename from the next words. */
+/** Two copies of the same image can share a folder. In "a.png private copy.png", even an
+ *  attached a.png can be a prefix. A comma after the extension belongs to the question. */
+function quotedImageEnd(words: string, known: number): number {
+  // Look for extensions up to the next path, closing quote or character the store strips from names.
+  // eslint-disable-next-line no-control-regex -- same controls as sanitizeAgentSessionAttachmentName
+  const parts = /[\\/\u0000-\u001f\u007f<>:"|?*]|\.\w+/g
+  parts.lastIndex = known
+  let end = known
+  for (const part of words.matchAll(parts)) {
+    const token = part[0]
+    if (!token.startsWith('.')) {
+      break
+    }
+    if (isAgentInlineImagePath(`image${token}`)) {
+      end = part.index + token.length
+    }
+  }
+  return end
+}
+
+/** The longest matching path attached to this post, including spaces in its file name. */
 function attachedPathEnd(words: string, start: number, attachedPaths: readonly string[]): number {
   let matched = 0
   for (const path of attachedPaths) {

@@ -180,7 +180,7 @@ it('keeps instructions after an attached path in the request and its later histo
   const path = `/Users/A B/.orca/agent-session-attachments/0b5c6f0e-8e8e-4f0e-9a9a-0123456789ab/${name}`
   const post = {
     id: 'post-2',
-    text: `"${path} compare the labels" with "${path}.private copy.png"`,
+    text: `"${path} compare the labels" with "${path}.private copy.png" and "${path} private copy.png"`,
     images: [{ path, name, bytes: 12 }]
   }
   const request = remoteAsksFor(
@@ -193,12 +193,15 @@ it('keeps instructions after an attached path in the request and its later histo
     () => null
   )!
   const body = request.bodies.get(request.asks[0].requestId)!
-  const expected = '"[image] compare the labels" with "[image]"'
+  const expected = '"[image] compare the labels" with "[image]" and "[image]"'
   expect(body).toContain(expected)
   const history = body.split('<quoted_room_history>\n')[1].split('\n</quoted_room_history>')[0]
   expect(JSON.parse(history)).toEqual([{ author: { kind: 'owner' }, text: expected }])
   expect(remoteQuestionSummary(post)).toBe(expected)
-  expect(remoteQuestionSummary({ text: post.text })).toBe('"[image]" with "[image]"')
+  expect(remoteQuestionSummary({ text: post.text })).toBe('"[image]" with "[image]" and "[image]"')
+  expect(remoteQuestionSummary({ ...post, text: `"${path} other.png, export: final.png"` })).toBe(
+    '"[image], export: final.png"'
+  )
 })
 
 it('masks a second filename with spaces inside the same quoted question', () => {
