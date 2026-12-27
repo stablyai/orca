@@ -421,10 +421,14 @@ it('does not answer an undelivered query on a new PTY reusing the ID after exit'
   expect(replies).toEqual([])
 })
 
-it('repaints the end of a flood dropped while a requested image was given up', async () => {
-  const { state, runtime, events, open, receive } = connectionWithSixBytesOfCredit()
+async function floodDuringSnapshotRequest(
+  onSecondFlood?: (stream: TerminalMultiplexStream) => void
+) {
+  const connection = connectionWithSixBytesOfCredit()
+  const { state, runtime, receive } = connection
   state.ackTotalWindowBytes = 8 * 1024 * 1024
-  const stream = await open(1)
+  const stream = await connection.open(1)
+  stream.supportsOutputPauseDropNotice = true
   const { screens } = runtime.parts
   const serialize = screens.serializeAuthoritativeTerminalBuffer.bind(screens)
   const floods = [numberedLines(0, 3_000), `${numberedLines(3_000, 6_000)}THE END`]
@@ -433,15 +437,37 @@ it('repaints the end of a flood dropped while a requested image was given up', a
     const flood = floods.shift()
     if (flood) {
       runtime.parts.ingestion.onPtyData(stream.ptyId, flood, Date.now())
+      if (floods.length === 0) {
+        onSecondFlood?.(stream)
+      }
     }
     return image
   })
-
+  const opcodes: TerminalStreamOpcode[] = []
+  const { sendFrame } = state
+  state.sendFrame = (streamId, opcode, ...rest) => {
+    opcodes.push(opcode)
+    return sendFrame(streamId, opcode, ...rest)
+  }
   await state.sendRequestedSnapshot(stream, { requestId: 7 })
   receive(stream, TerminalStreamOpcode.Ack, { bytes: 0 })
+  return { ...connection, opcodes }
+}
+
+it('repaints the end of a flood dropped while a requested image was given up', async () => {
+  const { events } = await floodDuringSnapshotRequest()
 
   // The program is silent from here on, so no later output can carry the repaint.
   await vi.waitFor(() =>
     expect(events.some((event) => Array.isArray(event) && event[1].includes('THE END'))).toBe(true)
   )
+})
+
+it('tells a pane hidden meanwhile that the end of its flood was dropped', async () => {
+  const { opcodes } = await floodDuringSnapshotRequest((stream) => {
+    stream.outputPaused = true
+  })
+
+  // Without the notice the pane reveals the old screen and never asks for a new one.
+  expect(opcodes).toContain(TerminalStreamOpcode.PausedOutputDropped)
 })
