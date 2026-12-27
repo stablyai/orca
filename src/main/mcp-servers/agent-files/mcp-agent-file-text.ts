@@ -86,34 +86,34 @@ export function otherOrcasServerNames(
   )
 }
 
-function isOwnBridge(
+function ownBridgeServerName(
   edit: McpAgentFileEdit,
   name: string,
   raw: unknown,
   userDataPath: string
-): boolean {
+): string | null {
   const entry = agentMcpConfigEntry(name, raw, edit.format === 'toml' ? 'grok-toml' : 'mcp-json')
   const server = entry?.server
-  return Boolean(
-    server &&
-    hasOrcaBridgeCommand(server) &&
-    !('url' in server) &&
-    mcpHostServerNameOfEntry(name, server.env, userDataPath) !== null
-  )
+  return server && hasOrcaBridgeCommand(server) && !('url' in server)
+    ? mcpHostServerNameOfEntry(name, server.env, userDataPath)
+    : null
 }
 
-export function hasOwnAgentFileEntries(
+/** The host servers the file's entries from this Orca stand for. */
+export function ownAgentFileServerNames(
   edit: McpAgentFileEdit,
   text: string,
   userDataPath: string
-): boolean {
+): Set<string> {
   const parsed = parseAgentMcpConfigText(text, edit.format)
   const servers = valueAtKeyPath(parsed, [SERVERS_KEY[edit.agent]])
   if (!parsed || typeof servers !== 'object' || servers === null || Array.isArray(servers)) {
-    return false
+    return new Set()
   }
-  return Object.entries(servers).some(([name, value]) =>
-    isOwnBridge(edit, name, value, userDataPath)
+  return new Set(
+    Object.entries(servers).flatMap(
+      ([name, value]) => ownBridgeServerName(edit, name, value, userDataPath) ?? []
+    )
   )
 }
 
@@ -147,7 +147,7 @@ export function withoutOrcaEntries(
         (Object.hasOwn(owned, name) && isDeepStrictEqual(value, owned[name])) ||
         (recognized.has(name) && isDeepStrictEqual(value, recognized.get(name))) ||
         (unrecordedUserDataPath !== undefined &&
-          isOwnBridge(edit, name, value, unrecordedUserDataPath))
+          ownBridgeServerName(edit, name, value, unrecordedUserDataPath) !== null)
     )
     .map(([name]) => name)
   const next = removeJsonProperties(text, [key], ours)
@@ -209,7 +209,7 @@ export function hasIncompleteMcpAgentBlock(
     text !== null &&
     text.includes(edit.markers.startMarker) &&
     findManagedTomlBlocks(text, edit.markers).some((block) => !block.terminated) &&
-    hasOwnAgentFileEntries(edit, text, userDataPath)
+    ownAgentFileServerNames(edit, text, userDataPath).size > 0
   )
 }
 

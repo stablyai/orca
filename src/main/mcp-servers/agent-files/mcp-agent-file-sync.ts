@@ -41,11 +41,11 @@ import { McpAgentFileLedger, type McpAgentFileRecord } from './mcp-agent-file-le
 import {
   hasIncompleteMcpAgentBlock,
   hasMcpServersTable,
-  hasOwnAgentFileEntries,
   isEmptyMcpAgentFile,
   mcpAgentFileServerNames,
   mcpAgentFileValue,
   otherOrcasServerNames,
+  ownAgentFileServerNames,
   withOrcaEntries,
   withoutOrcaEntries,
   type McpAgentFileEdit
@@ -79,7 +79,7 @@ export async function syncMcpAgentFiles(deps: McpAgentFileSyncDeps): Promise<voi
         ? entries
             .filter((entry) => !mcpServerSettingsOf(entry.extras).agentsOff.includes(agent))
             .map((entry) => [
-              mcpAgentFileEntryName(entry.server.name, userDataPath),
+              mcpAgentFileEntryName(entry.server.name, userDataPath, agent),
               mcpAgentFileEntry({ userDataPath, launcher }, entry.id, agent, context.platform)
             ])
         : []
@@ -204,7 +204,7 @@ async function syncFileOnce(
       (edit.format === 'toml'
         ? !base.includes(edit.markers.startMarker)
         : !base.includes('ORCA_USER_DATA_PATH') ||
-          !hasOwnAgentFileEntries(edit, base, deps.userDataPath)))
+          ownAgentFileServerNames(edit, base, deps.userDataPath).size === 0))
   ) {
     markUnrecordedClean(cleanKey)
     return true
@@ -235,13 +235,19 @@ async function syncFileOnce(
   // A name the user (or another Orca) already uses stays theirs, and so does a server name the user
   // keeps in the agent itself: that server runs from there, not twice. Another Orca's bridge entry
   // under the bare name (an older build) doesn't count as the user's; a copy of this Orca's own entry
-  // the user renamed does.
+  // the user renamed does, and so does an own entry they edited, whatever suffix it carries.
   const orcaNames =
     before === null ? new Set<string>() : otherOrcasServerNames(edit, before, deps.userDataPath)
+  const editedByUser =
+    before === null ? new Set<string>() : ownAgentFileServerNames(edit, before, deps.userDataPath)
   const adding = new Map(
     [...wanted].filter(([name, entry]) => {
       const serverName = mcpHostServerNameOfEntry(name, entry.env, deps.userDataPath) ?? name
-      return !taken?.has(name) && !(taken?.has(serverName) && !orcaNames.has(serverName))
+      return (
+        !taken?.has(name) &&
+        !editedByUser.has(serverName) &&
+        !(taken?.has(serverName) && !orcaNames.has(serverName))
+      )
     })
   )
   const added = adding.size > 0 ? withOrcaEntries(edit, before, adding) : before
