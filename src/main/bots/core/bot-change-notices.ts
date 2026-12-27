@@ -1,5 +1,4 @@
-import { resolveStructuredWorkerIdentityForSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { linkedWorkerDispatches } from '../work/bot-work-workers-read'
+import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
 import { structuredAgentSessionIdOfTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
 import {
@@ -133,7 +132,7 @@ export type BotPaneFacts = {
   groupRoomOf: (sessionId: string) => string | null
   /** A Dispatch's worker pane. */
   terminalDispatch: (paneKey: string) => string | undefined
-  workerPhase: (dispatchId: string, coveredBot: string | null) => void
+  workerPhase: (key: string, coveredBot: string | null, broadcast: boolean) => void
   /** Reads the chats of bots never read yet; false when one can't be read, so a worker pane may be an
    *  unread bot's. */
   readEveryBot: () => boolean
@@ -160,10 +159,9 @@ export function botPhaseChangeScopes(
   }
   const tabId = parsePaneKey(change.paneKey)?.tabId
   const sessionId = tabId ? structuredAgentSessionIdOfTab(tabId) : null
-  const chatWorker = sessionId && resolveStructuredWorkerIdentityForSession(sessionId, null)
-  const dispatchId = worker ?? (chatWorker && linkedWorkerDispatches.get(chatWorker))
-  if (dispatchId && everyBotRead) {
-    facts.workerPhase(dispatchId, worker ? botId : null)
+  const key = worker ?? (sessionId && createChatOrcaSessionIdResolver()(sessionId))
+  if (key) {
+    facts.workerPhase(key, worker ? botId : null, !everyBotRead)
   }
   const kinds: BotChangeKind[] = worker ? ['status', 'workers'] : ['status']
   if (botId) {

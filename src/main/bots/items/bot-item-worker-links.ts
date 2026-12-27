@@ -4,8 +4,9 @@
 // link; the worker still reports to its chat. A follow-up stays on the link of the Dispatch it
 // continues; a linked worker's change makes its item re-read. A change no item links reads one
 // Dispatch row and calls no bots DB worker.
-import { ReverseIndexedMap } from '../../../shared/collections/reverse-indexed-map'
-import type { BotWorkWorker } from '../work/bot-work-types'
+import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import { DispatchWriteSequenceTracker } from './bot-items-linked-worker-prints'
+import type { WorkerRead } from './bot-items-link-join-deadline'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { dispatchItemUid, lineageAncestors } from './bot-item-dispatch-facts'
 import type { BotItemLinkView } from '../../../shared/bots/items/bot-items'
@@ -106,18 +107,66 @@ export class BotItemWorkerLinks {
   }
 }
 
-// Turn edges name the latest Dispatch, while items can still link earlier ones.
+// Keep the original refs for each active terminal dispatch or chat lineage.
 export class LinkedWorkerPhases {
-  private readonly dispatches = new ReverseIndexedMap<string, string, string>(
-    (id) => [id],
+  private readonly bindings = new ReverseIndexedMap<string, string, string>(
+    (key) => [key],
     Object.is
   )
+  private readonly edges = new DispatchWriteSequenceTracker()
+  private readonly changes = new DispatchWriteSequenceTracker()
 
-  observe(ref: string, worker: BotWorkWorker | null | undefined): void {
-    if (worker?.state === 'working') {
-      this.dispatches.set(ref, worker.dispatchId)
-    } else {
-      this.dispatches.delete(ref)
+  begin() {
+    const edge = this.edges.current()
+    const change = this.changes.current()
+    return (
+      reads: Map<string, WorkerRead>,
+      invalid: (ref: string, latest?: string) => boolean
+    ): boolean => {
+      let retry = false
+      const updates = new Map<string, string | undefined>()
+      // Validate the whole batch before recording changes in the bounded history.
+      for (const [ref, row] of reads) {
+        const worker = row.worker
+        const key = worker?.phaseKey
+        const changed = key !== this.bindings.get(ref)
+        if (
+          invalid(ref, worker?.dispatchId) ||
+          (changed && this.changes.hasWriteSince([ref], change))
+        ) {
+          reads.delete(ref)
+          retry = true
+        } else if (key && this.edges.hasWriteSince([key], edge)) {
+          this.suppressIdle(reads, ref)
+          retry = true
+        } else if (changed) {
+          updates.set(ref, key)
+        }
+      }
+      this.install(reads, updates)
+      return retry
+    }
+  }
+
+  private install(reads: Map<string, WorkerRead>, updates: Map<string, string | undefined>): void {
+    for (const [ref, key] of updates) {
+      if (key && !this.bindings.has(ref) && this.bindings.size >= 8192) {
+        this.suppressIdle(reads, ref)
+        continue
+      }
+      if (key) {
+        this.bindings.set(ref, key)
+      } else {
+        this.bindings.delete(ref)
+      }
+      this.changes.record(ref)
+    }
+  }
+
+  private suppressIdle(reads: Map<string, WorkerRead>, ref: string): void {
+    const row = reads.get(ref)
+    if (row?.worker?.turnEnded) {
+      reads.set(ref, { ...row, worker: { ...row.worker, turnEnded: false } })
     }
   }
 
@@ -125,7 +174,7 @@ export class LinkedWorkerPhases {
   notifier(
     openedStore: () => BotItemsRemote | null,
     notify: (botIds: string[]) => void
-  ): (dispatchId: string, coveredBot: string | null) => void {
+  ): (key: string, coveredBot: string | null, broadcast: boolean) => void {
     let pending = new Map<string, string | null>()
     async function flush(): Promise<void> {
       const covered = pending
@@ -152,8 +201,12 @@ export class LinkedWorkerPhases {
         notify([...recipients])
       }
     }
-    return (id, coveredBot) => {
-      const refs = this.dispatches.keysFor(id)
+    return (key, coveredBot, broadcast) => {
+      this.edges.record(key)
+      if (broadcast) {
+        return
+      }
+      const refs = this.bindings.keysFor(key)
       if (refs.size && !pending.size) {
         queueMicrotask(
           () => void flush().catch((error) => console.warn('[bots] worker phase', error))

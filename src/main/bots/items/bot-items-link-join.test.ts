@@ -265,7 +265,7 @@ describe('item worker links', () => {
       ).toBe(true)
       read.mockClear().mockImplementation(async () => {
         now += elapsed
-        return { states: new Map(), keep: () => {}, stale: async () => true }
+        return { states: new Map(), keep: () => {}, publish: () => false, stale: async () => true }
       })
       await join.readLinkedWorkers([ref], { ownerDetail: true })
       expect(read).toHaveBeenCalledTimes(elapsed < 2000 ? 2 : 1)
@@ -328,6 +328,7 @@ describe('item worker links', () => {
     vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockImplementation(async (ids) => ({
       states: new Map(ids.map((id) => [id, { worker: localWorker(id), report: null }])),
       keep: () => {},
+      publish: () => false,
       stale: async () => false
     }))
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
@@ -505,6 +506,7 @@ describe('item worker links', () => {
       vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockResolvedValueOnce({
         states: new Map(refs.map((ref) => [ref, { worker: localWorker(ref), report: null }])),
         keep: () => {},
+        publish: () => false,
         stale: async () => false
       })
       let active = 0
@@ -555,6 +557,7 @@ describe('item worker links', () => {
         return {
           states,
           keep: () => {},
+          publish: () => false,
           stale: async () => false
         }
       })
@@ -593,6 +596,7 @@ describe('item worker links', () => {
     vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockResolvedValueOnce({
       states: new Map(),
       keep: () => {},
+      publish: () => false,
       stale: async () => {
         throw boom
       }
@@ -614,6 +618,7 @@ describe('item worker links', () => {
     vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockResolvedValueOnce({
       states: new Map(refs.map((ref) => [ref, { worker: localWorker(ref), report: null }])),
       keep: () => {},
+      publish: () => false,
       stale: async () => false
     })
     let active = 0

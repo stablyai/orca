@@ -5,10 +5,8 @@ import { sessionWorkerIsWorking } from '../../../shared/orchestration-session-wo
 import { readServerOwnedWorkers } from './bot-work-server-owned-worker'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
-import * as chat from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-
-// An item can be open before the bot's chat tree has indexed its workers.
-export const linkedWorkerDispatches = new WeakMap<chat.StructuredWorkerIdentity, string>()
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
+import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 
 /** Each Dispatch's worker as its lineage's newest Dispatch, read in one batch; a server-owned one from
  *  this Orca's record of it. Null when its records are gone; left out when it can't be read. */
@@ -43,15 +41,14 @@ export async function readWorkers(
     lostTerminalsEnded: true,
     prefetched
   })
-  function linkedTurnEnded(read: (typeof workerReads)[number]): boolean {
-    const id = read.chatSessionId
-    const worker = id && chat.structuredWorkerIdentities.getBySessionId(id)
-    if (worker) {
-      linkedWorkerDispatches.set(worker, read.dispatchId)
+  function linkedPhaseKey(read: (typeof workerReads)[number] | undefined): string | undefined {
+    if (!lineageOf || read?.state !== 'working' || read.host !== 'local') {
+      return undefined
     }
-    return (
-      (!id || !!worker) && read.activity === 'done' && !read.pendingQuestion && !read.backgroundWait
-    )
+    if (read.chatSessionId) {
+      return structuredWorkerIdentities.getBySessionId(read.chatSessionId)?.sessionId
+    }
+    return read.paneKey && !isStructuredWorkerHandle(read.address) ? read.dispatchId : undefined
   }
   const reads = new Map(workerReads.map((entry) => [entry.dispatchId, entry]))
   const workers = new Map<string, BotWorkWorker | null>()
@@ -71,6 +68,7 @@ export async function readWorkers(
     const resting = read?.state === 'working' && !sessionWorkerIsWorking(read)
     // As in the chat tree, an open ask takes precedence over the background wait.
     const waitsOnBackground = resting && Boolean(read.backgroundWait) && !read.pendingQuestion
+    const phaseKey = linkedPhaseKey(read)
     workers.set(dispatchId, {
       dispatchId: latest.id,
       taskId: latest.task_id,
@@ -79,7 +77,9 @@ export async function readWorkers(
       state: read?.state ?? 'unverifiable',
       idle: resting && !waitsOnBackground,
       waitsOnBackground,
-      turnEnded: !!lineageOf && read?.state === 'working' && linkedTurnEnded(read),
+      phaseKey,
+      turnEnded:
+        !!phaseKey && read?.activity === 'done' && !read.pendingQuestion && !read.backgroundWait,
       ...(read?.progressNote
         ? { progressNote: read.progressNote, progressUpdatedAt: read.progressUpdatedAt ?? null }
         : {}),
