@@ -1,0 +1,2 @@
+import { runMissing } from '../../skill-owner.mjs'
+await runMissing(true)
