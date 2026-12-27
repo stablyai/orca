@@ -12,7 +12,7 @@ import {
   type BotPackageV1,
   type BotShareCandidateSummary
 } from '../../../shared/bots/sharing/bot-package'
-import { BOT_SHARE_ERRORS } from '../../../shared/bots/sharing/bot-share-errors'
+import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
 import { botPackageName } from '../../../shared/bots/sharing/bot-share-status'
 import {
   pickedSkillNames,
