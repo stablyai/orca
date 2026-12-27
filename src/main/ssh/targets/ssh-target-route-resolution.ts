@@ -123,10 +123,9 @@ async function resolveRoute(
   resolvers: SshRouteResolvers
 ): Promise<ResolvedSshRoute> {
   // The connection resolves the same alias; without that answer the route is unknown, not alias-equal.
-  const resolved = await (resolvers.config ?? resolveWithSshG)(
-    target.configHost || target.label,
-    { username: explicitSshUsername(target) }
-  ).catch(() => null)
+  const resolved = await (resolvers.config ?? resolveWithSshG)(target.configHost || target.label, {
+    username: explicitSshUsername(target)
+  }).catch(() => null)
   if (!resolved) {
     return { key: '' }
   }
