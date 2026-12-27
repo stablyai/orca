@@ -195,6 +195,7 @@ const prune = async () => {
   say('prune', JSON.stringify(r))
   return r
 }
+const seen = new Set<string>()
 const update = async (v: string) => {
   appVersion = v
   process.env.ORCA_ORCAD_TEMPLATE_PATH = join(LAB, 'tpl', `${v}-node`)
@@ -210,13 +211,41 @@ const update = async (v: string) => {
     appVersion: v
   } as never)
   say('deploy', v, JSON.stringify(result).slice(0, 400))
-  need(active().startsWith(v), `active is ${active()}`)
+  need(
+    active() === (result as J).fullVersion && !seen.has(active()),
+    `active is ${active()}, seen ${[...seen]}`
+  )
+  seen.add(active())
   await until('server up', () => rpc('status.get'))
   return prune()
 }
 const intact = (n: string) =>
   fs.existsSync(join(R, n, 'daemon-entry.js')) && fs.existsSync(join(R, n, 'node_modules'))
+/** Terminal steps only, against a server that already runs. */
+const dry = async () => {
+  await check('create old', () => create('old'))
+  await check('create second', () => create('second'))
+  await check('daemons', () => daemons())
+  await check('find old', () => find('old'))
+  await check('ctrl+c', async () => {
+    const t = await find('old')
+    await send(t, 'sleep 300')
+    await sleep(1000)
+    await send(t, '\x03', false)
+    await sleep(300)
+    await send(t, 'echo C_$((50+5))_$$')
+    await until('prompt', async () => (await tail(t)).includes(`C_55_${pids.old}`))
+  })
+  await check('close', async () => {
+    await rpc('terminal.close', { terminal: await find('old') })
+    await until('shell gone', () => !procs().some((p) => p.pid === pids.old), 30000)
+  })
+  await check('find second', () => find('second'))
+}
 const main = async () => {
+  if (process.env.DRY) {
+    return dry()
+  }
   await connection.connect()
   say('SSH_LOGIN_OK as', target.username, process.platform, process.arch)
   await check('install and open a terminal', async () => {
