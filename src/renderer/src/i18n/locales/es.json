@@ -40,6 +40,8 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "newTerminalPlacementHint": "Coloca el nuevo terminal a la derecha de la pestaña actual, después de las pestañas fijadas.",
+    "newTerminalPlacement": "Abrir terminales nuevos junto a la pestaña activa",
     "sidebarSections": {
       "title": "Secciones de la barra lateral",
       "hide": "Ocultar esta sección",

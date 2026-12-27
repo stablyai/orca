@@ -1160,6 +1160,8 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "newTerminalPlacementHint": "Öffnet ein neues Terminal rechts vom aktuellen Tab, hinter allen angehefteten Tabs.",
+    "newTerminalPlacement": "Neue Terminals neben dem aktiven Tab öffnen",
     "sidebarSections": {
       "title": "Bereiche der Seitenleiste",
       "hide": "Diesen Bereich ausblenden",

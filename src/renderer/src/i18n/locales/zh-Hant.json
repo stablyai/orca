@@ -1160,6 +1160,8 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "newTerminalPlacementHint": "將新終端機放在目前分頁右側，排在所有釘選分頁之後。",
+    "newTerminalPlacement": "在目前分頁旁開啟新終端機",
     "sidebarSections": {
       "title": "側邊欄區塊",
       "hide": "隱藏此區塊",

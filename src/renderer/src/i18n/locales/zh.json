@@ -40,6 +40,8 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "newTerminalPlacementHint": "将新终端放在当前标签页右侧，排在所有固定标签页之后。",
+    "newTerminalPlacement": "在当前标签页旁打开新终端",
     "pages": {
       "groups": {
         "agents": "智能体",

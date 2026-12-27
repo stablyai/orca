@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/terminal-active-workspace-creation'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
@@ -40,6 +41,12 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
       const targetGroupId =
         useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
         useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
+      if (targetGroupId && useAppStore.getState().settings?.newTerminalAfterActiveTab) {
+        void openNewTerminalTabInWorkspace(useAppStore.getState, activeWorktreeId, targetGroupId, {
+          shell: shellOverride
+        })
+        return
+      }
       const runtimeEnvironmentId = getActiveWorktreeRuntimeEnvironmentId(activeWorktreeId)
       if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
         void createWebRuntimeSessionTerminal(

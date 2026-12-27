@@ -2177,6 +2177,8 @@
     }
   },
   "settings": {
+    "newTerminalPlacementHint": "Posiciona o novo terminal à direita da aba atual, após as abas fixadas.",
+    "newTerminalPlacement": "Abrir novos terminais ao lado da aba ativa",
     "pages": {
       "groups": {
         "agents": "Agentes",
