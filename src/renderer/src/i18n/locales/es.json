@@ -6311,8 +6311,8 @@
             "chatUpdateRequired": "Chat: actualiza la CLI"
           },
           "RecentTabSwitcher": {
-            "329638ff6f": "Cambiar pestaña",
-            "07ad4cd0b7": "Cambiar pestañas"
+            "329638ff6f": "Cambiar de pestaña",
+            "07ad4cd0b7": "Cambiar de pestaña"
           },
           "SortableTab": {
             "ab19f603eb": "Cambiar nombre de pestaña {{value0}}",
@@ -6976,7 +6976,7 @@
             "body": "¿Prefieres ver el uso restante? Cámbialo en Ajustes.",
             "dismiss": "Descartar",
             "openSettings": "Abrir ajustes",
-            "gotIt": "Got it"
+            "gotIt": "Entendido"
           },
           "UsageRosterPanel": {
             "wslUsageNotShown": "El uso de WSL aún no se muestra",
@@ -23583,7 +23583,7 @@
         }
       },
       "structuredSessionHostDeclined": "Se abrió {{value0}} en una terminal",
-      "structuredSessionHostDeclinedDescription": "Este servidor no puede ejecutar un chat de {{value0}} en este espacio de trabajo.",
+      "structuredSessionHostDeclinedDescription": "Este espacio de trabajo no puede ejecutar un chat de {{value0}}.",
       "structuredSessionHostUnreachable": "No se pudo contactar con {{value0}}",
       "structuredSessionHostUnreachableDescription": "Orca no abrió un chat de {{value0}}. Comprueba la conexión con el servidor y vuelve a intentarlo.",
       "hostOutage": {
@@ -23657,7 +23657,7 @@
       "visualImageNotAnImage": "No es un archivo de imagen",
       "visualImageTooLarge": "Imagen demasiado grande",
       "visualImageUnavailable": "Imagen no disponible",
-      "visualShareImagesLeftOut": "Algunas imágenes no caben en la copia compartida y se mostrarán como marcadores: {{names}}",
+      "visualShareImagesLeftOut": "Algunas imágenes no se pueden incluir en la copia compartida y se mostrarán como marcadores: {{names}}",
       "visualLoading": "Cargando visualización",
       "visualOpenInNewTab": "Abrir en una pestaña nueva",
       "promptSuggestion": {
@@ -23808,7 +23808,7 @@
         "antigravityUsage": "Mostrar el uso de tokens de la sesión y la cuota de la cuenta",
         "ompModel": "Mostrar el modelo seleccionado",
         "ompFast": "Activar o desactivar el modo rápido",
-        "ompPrewalk": "Hacer un recorrido previo antes de la siguiente acción",
+        "ompPrewalk": "Hacer un recorrido previo en la siguiente acción",
         "ompAdvisor": "Activar o desactivar el asesor",
         "ompExport": "Exportar la sesión a un archivo HTML",
         "ompDump": "Devolver la transcripción completa como texto sin formato, con la ruta del JSON de la solicitud al LLM",
