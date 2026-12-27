@@ -33,14 +33,11 @@ export type MobileNativeChatEventBadge = WorkerActivityBadge | 'running' | 'fail
 export function MobileNativeChatEventIcon({
   children,
   badge,
-  staticWorkingBadge = false,
-  top = false
+  staticWorkingBadge = false
 }: {
   children: ReactNode
   badge?: MobileNativeChatEventBadge | 'waiting' | null
   staticWorkingBadge?: boolean
-  /** At the top right, where a count badge holds the bottom. */
-  top?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -48,11 +45,7 @@ export function MobileNativeChatEventIcon({
     <View style={styles.mark}>
       {children}
       {badge ? (
-        <View
-          style={[styles.badge, top && styles.badgeTop]}
-          testID={`event-badge-${badge}`}
-          aria-hidden
-        >
+        <View style={styles.badge} testID={`event-badge-${badge}`} aria-hidden>
           {badge === 'running' || badge === 'working' ? (
             staticWorkingBadge ? (
               <View style={styles.workingDot} />
@@ -315,7 +308,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   spacer: { flex: 1, minWidth: spacing.sm },
   time: { flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   valueFailed: { color: colors.statusRed },
-  valueAttention: { color: colors.statusAmber },
+  valueAttention: { color: colors.statusAmberText },
   // A 20 pt avatar overflows the glyph's box evenly, so it fills the column.
   mark: { width: ICON, height: ICON, alignItems: 'center', justifyContent: 'center' },
   badge: {
@@ -329,7 +322,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     backgroundColor: colors.chatCanvas
   },
-  badgeTop: { bottom: undefined, top: -4 },
   idle: {
     width: BADGE_SPINNER_SIZE,
     height: BADGE_SPINNER_SIZE,

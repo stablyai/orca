@@ -37,7 +37,7 @@ import { CloudRelayTransport } from '../transports/relay-transport'
 import { OrcaRuntimeRpcServer } from '../server/runtime-rpc'
 import { burst, ticks } from './one-link-burst-streams.test-fixtures'
 import { startRelayProtocolCellStandIn } from './relay-protocol-cell-stand-in'
-import { controlLinkOptions } from '../../../ipc/runtime-environments/connections/runtime-environment-relay-link'
+import { controlLinkOptions } from '../../environments/connections/runtime-environment-relay-link'
 
 export const RELAY_TEST_INVITE = 'I'.repeat(43)
 const CELL_ORIGIN = 'https://cell.test'

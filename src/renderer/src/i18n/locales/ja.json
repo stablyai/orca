@@ -1318,7 +1318,7 @@
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
       "pictureCurrent": "現在の画像",
       "agent": "Agent",
-      "agentModelDescription": "ボットのチャットとオートメーションに適用します。既存のホームチャットは次のメッセージで更新されます。",
+      "agentModelDescription": "ボットのチャットとオートメーションに適用します。既存のホームチャットとグループは次のメッセージで更新されます。",
       "permissions": "権限",
       "permissionsDescription": "新しいチャットと既存のホームチャットに適用されます。",
       "active": "アクティブ",
@@ -27246,16 +27246,6 @@
     "threadsSplit": {
       "resize": "スレッド欄の高さを調整"
     },
-    "hoverCard": {
-      "pullRequest": "PR {{reference}}",
-      "mergeRequest": "MR {{reference}}",
-      "issue": "Issue {{reference}}",
-      "startedByAutomation": "自動化により開始",
-      "startedBy": "開始元: {{name}}",
-      "madeWithCli": "Orca CLI で作成",
-      "stopPort": "停止",
-      "stopNamedPort": "{{name}} を停止"
-    },
     "workspaceDelete": {
       "startFailed": "削除を開始できませんでした",
       "startFailedDetail": "何も削除されませんでした。もう一度お試しください。"
@@ -31623,6 +31613,7 @@
       "hideBotWorkspaces": "ボットのワークスペースを非表示",
       "hideBotWorkspacesAria": "ボットが作成または引き継いだワークスペースを、プロジェクト内ではなくボットの下にのみ表示します",
       "madeBy": "作成: {{name}}",
+      "botHeader": "ボット",
       "moveToProject": "プロジェクトに移動",
       "heading": "ワークスペース · {{total}}"
     },
@@ -35614,7 +35605,7 @@
       "title": "{{name}} を {{agent}} に切り替えますか？",
       "titleWithModel": "{{name}} を {{agent}} · {{model}} に切り替えますか？",
       "action": "{{agent}} に切り替える",
-      "body": "ホームチャット、新規チャット、オートメーションは {{agent}} を使用します。他のチャットと Slack スレッドは変わりません。"
+      "body": "ホームチャット、新規チャット、オートメーションは {{agent}} を使用します。グループも切り替わります。他のチャットと Slack スレッドは変わりません。"
     },
     "followUpsChangeNotice": {
       "title": "新機能：ボットが追加メッセージをより早く読み取るようになりました",

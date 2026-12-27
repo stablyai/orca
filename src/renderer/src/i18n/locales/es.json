@@ -1134,7 +1134,7 @@
       "fileChangedOnDisk": "{{file}} cambió en el disco.",
       "pictureCurrent": "Imagen actual",
       "agent": "Agente",
-      "agentModelDescription": "Se aplica a chats de bots y automatizaciones. Los Home Chats existentes se actualizan con el próximo mensaje.",
+      "agentModelDescription": "Se aplica a chats de bots y automatizaciones. Los Home Chats y grupos existentes se actualizan con el próximo mensaje.",
       "permissions": "Permisos",
       "permissionsDescription": "Se aplica a chats nuevos y a los Home Chats existentes.",
       "active": "Activo",
@@ -28551,16 +28551,6 @@
     "threadsSplit": {
       "resize": "Ajustar la altura de la sección de hilos"
     },
-    "hoverCard": {
-      "pullRequest": "Pull request {{reference}}",
-      "mergeRequest": "Merge request {{reference}}",
-      "issue": "Issue {{reference}}",
-      "startedByAutomation": "Iniciado por una automatización",
-      "startedBy": "Iniciado por {{name}}",
-      "madeWithCli": "Creado con la CLI de Orca",
-      "stopPort": "Detener",
-      "stopNamedPort": "Detener {{name}}"
-    },
     "workspaceDelete": {
       "startFailed": "No se pudo iniciar la eliminación",
       "startFailedDetail": "No se eliminó nada. Inténtalo de nuevo."
@@ -32170,6 +32160,7 @@
       "hideBotWorkspaces": "Ocultar espacios de trabajo de bots",
       "hideBotWorkspacesAria": "Mostrar los espacios de trabajo de un bot, creados o asumidos por él, solo bajo el bot y no en su proyecto",
       "madeBy": "Creado por {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Mover al proyecto",
       "heading": "Espacios de trabajo · {{total}}"
     },
@@ -36199,7 +36190,7 @@
       "title": "¿Cambiar {{name}} a {{agent}}?",
       "titleWithModel": "¿Cambiar {{name}} a {{agent}} · {{model}}?",
       "action": "Cambiar a {{agent}}",
-      "body": "Home Chat, los chats nuevos y las automatizaciones usarán {{agent}}. Los demás chats y los hilos de Slack no cambiarán."
+      "body": "Home Chat, los chats nuevos y las automatizaciones usarán {{agent}}. Los grupos también cambian. Los demás chats y los hilos de Slack no cambiarán."
     },
     "followUpsChangeNotice": {
       "title": "Nuevo: los bots te leen antes",
