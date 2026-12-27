@@ -14,7 +14,7 @@ import {
   type RuntimeBrowserClientPlacement
 } from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
 
-/** Frames own client-hosted tabs; session.tabs gives their pages the placement: a staged handle's landing, a handle for a page the frame drew without one (L282), and each placement the server gives the page after that. */
+/** Frames own client-hosted tabs; session.tabs gives their pages the placement: a staged handle's landing, a handle for a page the frame drew without one, and each placement the server gives the page after that. */
 export function adoptFrameDrawnClientHostedBrowserHandles(
   state: WebSessionTabsSyncState,
   snapshot: RuntimeMobileSessionTabsResult,

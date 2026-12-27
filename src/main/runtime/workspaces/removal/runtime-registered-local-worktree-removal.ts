@@ -10,12 +10,14 @@ import type {
 } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
-import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import {
+  getWorktreeSharedLinkPathsAsync,
+  readWorktreeRemovalConfig
+} from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import {
   runRegisteredArchiveHook,
   prepareRegisteredLocalWorktreeRemoval
-} from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
+} from '../../../workspaces/removal/registered-local-worktree-preflight'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 export { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
@@ -110,7 +112,11 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
-  const hooks = await getEffectiveHooksAsync(repo)
+  const {
+    hooks,
+    linkedPaths: initialLinks,
+    archiveOnlyInCheckout
+  } = await readWorktreeRemovalConfig(repo, canonicalPath)
   let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
   let archiveHookOverride: ArchiveHookOverride | undefined
@@ -140,21 +146,25 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
           assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target),
         allowFailure: args.allowFailedArchiveHook
       })
-      if (!archiveHookOverride) {
-        archiveHookRan = true
-      }
+      archiveHookRan = !archiveHookOverride
     }
+  } else if (archiveOnlyInCheckout) {
+    archiveHookSkipped = { reason: 'checkout-only' }
   }
 
+  const hostId = getRepoExecutionHostId(repo)
   await assertStoredWorktreeCompanionsClean(
     args.store,
     args.target.id,
     canonicalPath,
     args.force,
-    getRepoExecutionHostId(repo),
+    hostId,
     args.allowUnverifiedPtyStop
   )
-  const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo)
+  const linkedPaths =
+    archiveHookRan || archiveHookOverride
+      ? await getWorktreeSharedLinkPathsAsync(repo, 'remove')
+      : initialLinks
   const reuse =
     !args.isArchive &&
     !(hooks?.scripts.archive && args.runHooks) &&
@@ -227,8 +237,19 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         await guard.verify()
       }
       await args.beforeCheckoutDelete?.(refreshed)
-      args.retirePreservedBranch?.()
-      await removeLinkedPaths()
+      try {
+        args.retirePreservedBranch?.()
+        await removeLinkedPaths()
+      } catch (error) {
+        if (args.isArchive) {
+          const { unmarkArchiveIfCheckoutRemains } =
+            await import('../archive/workspace-archive-checkout')
+          await unmarkArchiveIfCheckoutRemains(args.store, args.target, hostId, {
+            checkoutKnownPresent: true
+          })
+        }
+        throw error
+      }
       accepted = true
     } finally {
       if (!accepted) {

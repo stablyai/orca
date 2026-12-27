@@ -1,5 +1,4 @@
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { sameAgentStatusTerminalOwner } from '../../../../../../shared/agent-status/identity/agent-status-terminal-owner'
 import { resolveAgentStatusLiveEntryTiming } from './agent-status-live-entry-timing'
 import { resolveAgentStatusLiveEntryMainAgent } from './agent-status-live-entry-main-agent'
@@ -19,13 +18,19 @@ import {
   findAgentPaneWorktreeId,
   getTabIdFromPaneKey
 } from '../pane-authority/agent-status-pane-key-tab-binding'
-import { mergeCurrentOrchestrationContext } from '../orchestration/agent-status-orchestration-context'
 import { deriveAgentStatusLiveFacts } from './agent-status-live-facts'
 import {
   localAgentConversationAcceptance,
   conversationSessionStartedAt
 } from '../conversation/agent-conversation-acceptance'
 import { liveEntryChildFields } from './agent-status-live-entry-children'
+import {
+  resolveLiveEntryBoundary,
+  resolveLiveEntryConnection,
+  resolveLiveEntryModel,
+  resolveLiveEntryOrcaSessionId,
+  resolveLiveEntryOrchestration
+} from './agent-status-live-entry-inheritance'
 import {
   canReuseStatusProviderSession,
   statusRetainsResumableIdentity
@@ -49,29 +54,7 @@ export function buildAgentStatusLiveEntry(
   const effectiveTitle = terminalTitle ?? existing?.terminalTitle
   const { history, lastCompletedAssistantMessage, stateObservedAt } =
     resolveAgentStatusLiveEntryStateHistory(existing, payload, updatedAt)
-  // Structured sessions are host-owned rather than terminal PTYs, so provider switches never trigger terminal child suppression.
-  const identity =
-    metadata?.terminalResumeEligible === false && payload.agentType
-      ? { agentType: payload.agentType, inheritedFromActivePane: false }
-      : resolveAgentStatusIdentity({
-          existing:
-            existing &&
-            sameAgentStatusTerminalOwner(
-              { connectionId: existing.connectionId ?? null, worktreeId: existing.worktreeId },
-              {
-                connectionId:
-                  (routing?.connectionId === undefined
-                    ? existing.connectionId
-                    : routing.connectionId) ?? null,
-                worktreeId: routing?.worktreeId ?? existing.worktreeId
-              }
-            )
-              ? { ...existing, agentPresence: metadata?.paneOwner }
-              : undefined,
-          incoming: payload.agentType,
-          incomingSession: metadata?.providerSession?.id,
-          now: updatedAt
-        })
+  const identity = resolveLiveEntryIdentity(args, existing)
   const commandCodeNewTurn =
     existing !== undefined &&
     isCommandCodeNewTurnWhileWorking({
@@ -100,20 +83,7 @@ export function buildAgentStatusLiveEntry(
   ) {
     return { entry: null, reason: 'suppressed-inherited-terminal' }
   }
-  const runtimeOrchestration = canonicalOrchestrationForRow(state, paneKey)
-  const runtimeMergedOrchestration = runtimeOrchestration
-    ? mergeCurrentOrchestrationContext(existing?.orchestration, runtimeOrchestration)
-    : undefined
-  const payloadMergedOrchestration = payload.orchestration
-    ? mergeCurrentOrchestrationContext(
-        runtimeMergedOrchestration ?? existing?.orchestration,
-        payload.orchestration
-      )
-    : undefined
-  const orchestration =
-    payloadMergedOrchestration ??
-    runtimeMergedOrchestration ??
-    (payload.state === 'done' ? existing?.orchestration : undefined)
+  const orchestration = resolveLiveEntryOrchestration(args, existing)
   const conversation = localAgentConversationAcceptance(args, identity.agentType)
   const predecessorEligible = canReuseStatusProviderSession(existing, {
     agentType: identity.agentType,
@@ -161,34 +131,13 @@ export function buildAgentStatusLiveEntry(
   const mainAgent = resolveAgentStatusLiveEntryMainAgent(existing, payload, identity.agentType)
   const programStatus =
     payload.programStatus === undefined ? existing?.programStatus : payload.programStatus
-  // Only the host names conversations. Its row naming the conversation is authoritative, a missing
-  // stamp included (a settled miss clears a pending null); an ID-less local update keeps the
-  // id only for the very same agent, owner and provider key (locator included).
-  const keepsExistingId =
-    existing?.orcaSessionId !== undefined &&
-    existing.agentType === identity.agentType &&
-    (routing?.connectionId === undefined ||
-      routing.connectionId === (existing.connectionId ?? null)) &&
-    agentProviderSessionsEqual(identity.agentType, existing.providerSession, providerSession)
-  const orcaSessionId =
-    metadata?.providerSession || metadata?.orcaSessionId !== undefined
-      ? metadata.orcaSessionId
-      : keepsExistingId
-        ? existing?.orcaSessionId
-        : undefined
-  const inheritsModel = payload.model === undefined && existing?.agentType === identity.agentType
-  // The switch command belongs to the model it came with; keep it while that model is kept (#26191).
-  const modelSwitchCommand =
-    payload.modelSwitchCommand ?? (inheritsModel ? existing?.modelSwitchCommand : undefined)
-  const boundary =
-    payload.sessionBoundary !== undefined
-      ? payload
-      : existing?.state === 'done' &&
-          payload.state === 'done' &&
-          payload.lastAssistantMessage === undefined &&
-          payload.prompt === existing.prompt
-        ? existing
-        : undefined
+  const orcaSessionId = resolveLiveEntryOrcaSessionId(
+    existing,
+    identity.agentType,
+    providerSession,
+    routing,
+    metadata
+  )
   const entry: AgentStatusEntry = {
     state: payload.state,
     workingMode: payload.workingMode,
@@ -205,8 +154,7 @@ export function buildAgentStatusLiveEntry(
     ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
     ...turnEnd,
     agentType: identity.agentType,
-    model: payload.model ?? (inheritsModel ? existing?.model : undefined),
-    ...(modelSwitchCommand ? { modelSwitchCommand } : {}),
+    ...resolveLiveEntryModel(existing, identity.agentType, payload),
     paneKey,
     terminalHandle: statusTerminalHandle,
     worktreeId:
@@ -214,13 +162,9 @@ export function buildAgentStatusLiveEntry(
       existing?.worktreeId ??
       findAgentPaneWorktreeId(state, paneKey) ??
       undefined,
-    ...(routing?.connectionId !== undefined
-      ? { connectionId: routing.connectionId }
-      : existing?.connectionId !== undefined
-        ? { connectionId: existing.connectionId }
-        : state.sleepingAgentSessionsByPaneKey[paneKey]?.connectionId !== undefined
-          ? { connectionId: state.sleepingAgentSessionsByPaneKey[paneKey].connectionId }
-          : {}),
+    ...resolveLiveEntryConnection(args, existing),
+    // This client's own bytes for a mirrored pane still describe its server's agent.
+    ...(existing?.mirroredFromHostId ? { mirroredFromHostId: existing.mirroredFromHostId } : {}),
     tabId: statusTabId,
     terminalTitle: effectiveTitle,
     stateHistory: history,
@@ -252,8 +196,8 @@ export function buildAgentStatusLiveEntry(
     ...(payload.observation ? { observation: payload.observation } : {}),
     ...(programStatus ? { programStatus } : {}),
     interrupted: payload.interrupted,
-    sessionBoundary: boundary?.sessionBoundary,
-    hasEarlierTurns: boundary?.hasEarlierTurns
+    ...(payload.permissionSettled ? { permissionSettled: true as const } : {}),
+    ...resolveLiveEntryBoundary(existing, payload)
   }
   entry.firstStateStartedAt = conversationSessionStartedAt(
     entry,
@@ -285,4 +229,31 @@ export function buildAgentStatusLiveEntry(
     retainsResumableRecoveryIdentity,
     commandCodeNewTurn
   }
+}
+
+/** Structured sessions are host-owned rather than terminal PTYs, so provider switches never trigger terminal child suppression. */
+function resolveLiveEntryIdentity(
+  { payload, routing, metadata, updatedAt }: AgentStatusLiveEntryArgs,
+  existing: AgentStatusEntry | undefined
+): ReturnType<typeof resolveAgentStatusIdentity> {
+  if (metadata?.terminalResumeEligible === false && payload.agentType) {
+    return { agentType: payload.agentType, inheritedFromActivePane: false }
+  }
+  const connectionId =
+    routing?.connectionId === undefined ? existing?.connectionId : routing.connectionId
+  const sameTerminalOwner =
+    existing !== undefined &&
+    sameAgentStatusTerminalOwner(
+      { connectionId: existing.connectionId ?? null, worktreeId: existing.worktreeId },
+      {
+        connectionId: connectionId ?? null,
+        worktreeId: routing?.worktreeId ?? existing.worktreeId
+      }
+    )
+  return resolveAgentStatusIdentity({
+    existing: sameTerminalOwner ? { ...existing, agentPresence: metadata?.paneOwner } : undefined,
+    incoming: payload.agentType,
+    incomingSession: metadata?.providerSession?.id,
+    now: updatedAt
+  })
 }

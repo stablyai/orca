@@ -62,7 +62,7 @@ const rows = [
   ask,
   failed
 ]
-function dock(expanded: boolean, list: readonly WorkerDockRowView[]) {
+function dock(expanded: boolean, list: readonly WorkerDockRowView[], footer?: ReactNode) {
   const workerRows = new Map(list.map((row) => [row.id, row]))
   const workerIdentities = list.map(
     ({ id, state, changedAt, settlement, ownerActionsAvailable }) => ({
@@ -92,6 +92,7 @@ function dock(expanded: boolean, list: readonly WorkerDockRowView[]) {
         workerIdentities={workerIdentities}
         onWorkerAction={noop}
       />
+      {footer}
     </NativeChatWorkerDockFrame>
   )
 }
@@ -114,13 +115,8 @@ function composerChat(expanded: boolean, footer?: ReactNode) {
           Both fix workers are running in parallel; ORCA-20 needs your approval.
         </p>
       </div>
+      {dock(expanded, rows, footer)}
       <NativeChatComposerField
-        dock={
-          <>
-            {dock(expanded, rows)}
-            {footer}
-          </>
-        }
         draftScopeKey="fixture:worker-dock-composer"
         textareaRef={{ current: null }}
         draft="Ship both fixes once ORCA-20 is approved"

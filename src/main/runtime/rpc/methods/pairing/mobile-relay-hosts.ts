@@ -8,8 +8,8 @@ import {
   MOBILE_RELAY_HOSTS_LIST_METHOD,
   MOBILE_RELAY_HOSTS_UNWATCH_ROWS_METHOD,
   MobileRelayHostWorktreesParamsSchema
-} from '../../../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { RelayPhoneReader } from '../../../mobile-desktop-relay/mobile-relay-host-rows-announcer'
 
 // Per relayed server, so a phone's re-read after one row changed hashes that row, not the whole server.
@@ -46,6 +46,8 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
     name: MOBILE_RELAY_HOSTS_LIST_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    // Only the desktop knows its configured servers and the workspace lists it last fetched from them.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: null,
     handler: async (_params, ctx) =>
       (await ctx.mobileRelayHosts?.list(capablePhone(ctx, 'relay-host-list'))) ?? { hosts: [] }
@@ -54,6 +56,7 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
     name: MOBILE_RELAY_HOST_WORKTREES_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: MobileRelayHostWorktreesParamsSchema,
     handler: async (params, ctx) => {
       const reader = capablePhone(ctx, `relay-host-rows:${params.hostId}`)
@@ -79,14 +82,19 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
         params,
         serverRowHashes(params.hostId)
       )
-      // Preserve tooLarge across full, delta, and unchanged replies when asleep fallback rows are present.
-      return result.tooLarge ? { ...snapshot, tooLarge: true as const } : snapshot
+      // Unchanged replies omit the envelope but still belong to this server process.
+      if ('unchanged' in snapshot) {
+        const { worktrees: _rows, ...metadata } = result
+        return { ...snapshot, ...metadata }
+      }
+      return snapshot
     }
   }),
   defineMethod({
     name: MOBILE_RELAY_HOSTS_UNWATCH_ROWS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: null,
     handler: async (_params, ctx) => {
       if (ctx.connectionId) {

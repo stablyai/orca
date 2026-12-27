@@ -19,20 +19,6 @@ export type StructuredAgentSessionOpeningSendItem = {
   agentId?: string
 }
 
-/** An unsettled handover outside a turn, with no later turn record (optionally child-fenced), is still opening.
- * Hold later sends until its turn exists or their handover would claim no turn despite joining it.
- * Echo/refusal/doubt/child-end/successful Stop journal commits settle it; failed/refused Stop leaves subsequent messages waiting. */
-export function structuredAgentSessionSendOpeningTurn(
-  submissions: readonly Pick<
-    AgentJournalSubmission,
-    'clientMessageId' | 'dispatchState' | 'handedOverAt' | 'fence'
-  >[],
-  visitItems: (visit: (item: StructuredAgentSessionOpeningSendItem) => void) => void,
-  fence?: number
-): boolean {
-  return structuredAgentSessionOpeningSendItemId(submissions, visitItems, fence) !== null
-}
-
 /** Newest still-opening send’s item, or null; clients treat it as live while the turn opens. */
 export function structuredAgentSessionOpeningSendItemId(
   submissions: readonly Pick<

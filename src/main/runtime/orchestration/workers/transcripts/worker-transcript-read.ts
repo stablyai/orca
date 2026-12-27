@@ -12,10 +12,12 @@ import { decodeClaudeTranscriptLine } from '../../../../native-chat/transcript-d
 import { decodeOmpTranscriptLine } from '../../../../native-chat/transcript-decoding/transcript-line-decoders-omp'
 import {
   MAX_WORKER_TRANSCRIPT_BLOCK_CHARS,
+  MAX_WORKER_TRANSCRIPT_INPUT_NODES,
   MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES,
   WIRE_SIZE_CLIPPED_WARNING,
   boundWorkerTranscriptMessages,
   boundWorkerTranscriptNewest,
+  boundToolInput,
   clampWorkerTranscriptLimit
 } from './worker-transcript-payload'
 import {
@@ -120,6 +122,12 @@ function clipMessageContent(message: NativeChatMessage, maxChars: number): Nativ
       clipped = true
       return { ...block, output: `${sliceAtCodeUnitLimit(block.output, maxChars)}… (truncated)` }
     }
+    if (block.type === 'tool-call' && JSON.stringify(block.input ?? null).length > maxChars) {
+      clipped = true
+      const budget = { remaining: maxChars, nodes: MAX_WORKER_TRANSCRIPT_INPUT_NODES }
+      const state = { warnings: new Set<string>(), clipped: false }
+      return { ...block, input: boundToolInput(block.input, budget, 0, state) }
+    }
     return block
   })
   return clipped ? { ...message, blocks } : message
@@ -159,7 +167,15 @@ function expandOversizedLeadingGroup(
       high = mid - 1
     }
   }
-  return { messages: fitted ?? kept, limited: true, warnings: [...warnings] }
+  if (fitted) {
+    return { messages: fitted, limited: true, warnings: [...warnings] }
+  }
+  // Too many children even without content, and the cursor cannot stop mid-line: say what is missing.
+  const newest = boundWorkerTranscriptNewest(kept, filePath)
+  warnings.add(
+    `${kept.length - newest.messages.length} earlier message(s) in one oversized transcript record were omitted.`
+  )
+  return { messages: newest.messages, limited: true, warnings: [...warnings] }
 }
 
 async function readResolvedWorkerTranscript(

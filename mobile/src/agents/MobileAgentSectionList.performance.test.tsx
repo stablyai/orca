@@ -125,7 +125,7 @@ vi.mock('../components/motion/css-transition', () => ({
   cssTransition: () => ({})
 }))
 vi.mock('../components/icons/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
-vi.mock('../bots/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
+vi.mock('../bots/avatars/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
 vi.mock('./presentation/AgentSpinner', () => ({ AgentSpinner: () => null }))
 vi.mock('../home/MobileHomeSectionHeading', () => ({ MobileHomeSectionHeading: () => null }))
 vi.mock('../host-descriptors/use-host-display', () => ({

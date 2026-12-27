@@ -1,10 +1,5 @@
-import type { BrowserHistoryEntry } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { WorkspaceDocHistoryEntry } from '../../../../../shared/workspace-session/workspace-doc-history'
 import { startOfLocalDay } from '../../../../../shared/automations/scheduling/automation-cron-occurrence'
-import {
-  listBrowserHistoryRecents,
-  type BrowserAddressBarSuggestion
-} from '../assemble-chrome/address-bar/browser-address-bar-suggestions'
+import type { BrowserAddressBarSuggestion } from '../assemble-chrome/address-bar/browser-address-bar-suggestions'
 
 export type BrowserHistoryClearRange = 'hour' | 'today' | 'all'
 
@@ -21,14 +16,12 @@ export function browserHistoryRowKey(row: BrowserAddressBarSuggestion): string {
     : `url:${row.normalizedUrl ?? row.url}`
 }
 
-/** Combine page/document visits newest first; require every query word in title or address in any order. */
-export function listBrowserHistoryRows(
-  browserUrlHistory: readonly BrowserHistoryEntry[],
-  workspaceDocHistory: readonly WorkspaceDocHistoryEntry[],
+export function filterBrowserHistoryRows(
+  recents: readonly BrowserAddressBarSuggestion[],
   query: string
 ): BrowserAddressBarSuggestion[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  return listBrowserHistoryRecents(browserUrlHistory, workspaceDocHistory).filter((row) => {
+  return recents.filter((row) => {
     const text = `${row.title}\n${row.subtitle}`.toLowerCase()
     return words.every((word) => text.includes(word))
   })

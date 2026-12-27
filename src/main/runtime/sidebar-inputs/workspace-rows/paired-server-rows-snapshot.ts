@@ -1,12 +1,12 @@
-import { describePairedServerHosts } from '../../../../shared/remote-runtime/host-catalog/paired-server-hosts'
+import { describePairedServerHosts } from '#shared/remote-runtime/host-catalog/paired-server-hosts'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   normalizePairedServerRow,
   type PairedServerRowsSnapshot
-} from '../../../../shared/sidebar-list/feed-facts/paired-server-rows'
+} from '#shared/sidebar-list/feed-facts/paired-server-rows'
 import type { MobileDesktopRelayListing } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import type { ServerEntry } from './paired-server-rows-state'
 export function pairedServerRowsSnapshot(
@@ -19,7 +19,7 @@ export function pairedServerRowsSnapshot(
     (listing
       ? describePairedServerHosts({
           ...listing,
-          hostLabelOverrides: hostLabelOverrides
+          hostLabelOverrides
         })
       : []
     ).map(({ environmentId, label, health, compatibility, pairedDeviceId, installationId }) => [
@@ -34,14 +34,16 @@ export function pairedServerRowsSnapshot(
     ])
   )
   return {
-    revision: revision,
+    revision,
     servers: [...servers].map((entry) => {
       const hostId = toRuntimeExecutionHostId(entry.environmentId)
       return {
         hostId,
         freshness: entry.inContact && entry.confirmed ? 'live' : 'unverifiable',
         host: shown.get(entry.environmentId) ?? null,
-        rows: (entry.rows ?? []).flatMap((row) => normalizePairedServerRow(hostId, row) ?? [])
+        rows: (entry.fetched?.rows ?? entry.priorRows ?? []).flatMap(
+          (row) => normalizePairedServerRow(hostId, row) ?? []
+        )
       }
     })
   }

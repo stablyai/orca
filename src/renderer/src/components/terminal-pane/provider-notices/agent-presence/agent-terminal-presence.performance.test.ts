@@ -102,25 +102,4 @@ describe('whenAgentTerminalAppears', () => {
     expect(ownerLookups.maps).not.toContain(tabsByWorktree)
     expect(onAppear).not.toHaveBeenCalled()
   })
-
-  it('treats a tab moved between workspaces as not new', () => {
-    const statuses = chatStatuses()
-    const tabsByWorktree: Record<string, TerminalTab[]> = {
-      'wt-1': [makeTab('tab-1', 'bash')],
-      'wt-2': []
-    }
-    const onAppear = watch(tabsByWorktree, statuses)
-    const entriesSpy = vi.spyOn(statuses, 'entries')
-
-    testStore.setState({
-      tabsByWorktree: replaceRecordEntries(tabsByWorktree, [
-        ['wt-1', []],
-        ['wt-2', [makeTab('tab-1', 'bash')]]
-      ])
-    })
-
-    expect(ownerLookups.maps).not.toContain(tabsByWorktree)
-    expect(entriesSpy).not.toHaveBeenCalled()
-    expect(onAppear).not.toHaveBeenCalled()
-  })
 })

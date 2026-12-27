@@ -3,13 +3,13 @@
 // a change names). Every status count of an agent reads it through here, so it shows only the
 // reader's own work; lists and opening don't, and show everyone's.
 import { useMemo, useSyncExternalStore } from 'react'
-import type { BotRowLineChat } from '../../../shared/bots/bot-row-line'
+import type { BotRowLineChat } from '../../../shared/bots/sidebar/bot-row-line'
 import {
   botOthersWorkScope,
   botStatusWorkers,
   type BotOthersWork,
   type BotOthersWorkScope
-} from '../../../shared/bots/bot-others-work'
+} from '../../../shared/bots/sharing/bot-others-work'
 import { BOT_CHATS_OWN_MAX_IDS } from '../../../shared/rpc-contract/bots-params'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -100,6 +100,11 @@ export function useBotOwnChats(bot: BotRef | null): readonly BotRowLineChat[] | 
 export function readBotOwnChats(bot: BotRef): readonly BotRowLineChat[] | undefined {
   const read = ownWork.peek(bot)
   return read && (read.value?.chats ?? [])
+}
+
+export function useConfirmedBotOthersWorkScope(bot: BotRef): BotOthersWorkScope | null {
+  const work = ownWork.useCurrent(bot)
+  return useMemo(() => (work === null ? null : botOthersWorkScope(work?.others)), [work])
 }
 
 /** What of the agent's work is someone else's, for its status to leave out. */

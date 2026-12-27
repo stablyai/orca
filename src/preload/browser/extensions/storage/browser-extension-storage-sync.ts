@@ -3,9 +3,6 @@ import type {
   BrowserExtensionMainWorldBridge
 } from '../api/browser-extension-main-world'
 
-/** Main-only namespace backing chrome.storage.sync; never installed on `chrome` by that name. */
-export const PRELOAD_STORAGE_SYNC_NAMESPACE = 'orcaStorageSync'
-
 /** chrome.storage.sync's constants. Main enforces the size limits; write rates are not enforced. */
 export const PRELOAD_STORAGE_SYNC_CONSTANTS: Record<string, number> = {
   QUOTA_BYTES: 102_400,

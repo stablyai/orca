@@ -10,7 +10,10 @@ import {
 } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../../shared/source-control/ai/generation/commit-message-host-key'
 import { getDefaultSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { getTextGenerationModels } from '../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
+import {
+  getTextGenerationModels,
+  withSavedPlainModel
+} from '../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStore } from '@/store/index'
@@ -65,6 +68,7 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
     settings?.sourceControlAi?.discoveredModelsByAgentByHost?.[LOCAL_COMMIT_MESSAGE_HOST_KEY]
   const legacyModels = config.discoveredModelsByAgent
   const legacyHostModels = config.discoveredModelsByAgentByHost?.[LOCAL_COMMIT_MESSAGE_HOST_KEY]
+  const savedModels = settings?.commitMessageAi?.selectedModelByAgent
   const capabilities = useMemo(() => {
     const source = {
       ...EMPTY_SOURCE_CONTROL_AI,
@@ -79,15 +83,19 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
     // This legacy agent choice runs both commit messages and PR details.
     return listCommitMessageAgentCapabilities('commitMessage').map((capability) => ({
       ...capability,
-      models: getTextGenerationModels(
-        capability.models,
-        source,
-        legacy,
-        LOCAL_COMMIT_MESSAGE_HOST_KEY,
-        capability.id
+      models: withSavedPlainModel(
+        getTextGenerationModels(
+          capability.models,
+          source,
+          legacy,
+          LOCAL_COMMIT_MESSAGE_HOST_KEY,
+          capability.id
+        ),
+        capability.id,
+        savedModels?.[capability.id]
       )
     }))
-  }, [sourceModels, sourceHostModels, legacyModels, legacyHostModels])
+  }, [sourceModels, sourceHostModels, legacyModels, legacyHostModels, savedModels])
   const resolvedAgentId = resolveCommitMessageAgentChoice(
     config.agentId,
     settings?.defaultTuiAgent,
@@ -188,12 +196,16 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
     if (!agentChanged && !modelChanged && !effortChanged) {
       return
     }
-    const models = getTextGenerationModels(
-      capability.models,
-      latestSettings.sourceControlAi ?? EMPTY_SOURCE_CONTROL_AI,
-      latest,
-      LOCAL_COMMIT_MESSAGE_HOST_KEY,
-      agent
+    const models = withSavedPlainModel(
+      getTextGenerationModels(
+        capability.models,
+        latestSettings.sourceControlAi ?? EMPTY_SOURCE_CONTROL_AI,
+        latest,
+        LOCAL_COMMIT_MESSAGE_HOST_KEY,
+        agent
+      ),
+      agent,
+      latest.selectedModelByAgent[agent]
     )
     const modelId =
       modelChanged || effortChanged
