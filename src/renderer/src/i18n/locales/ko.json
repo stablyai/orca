@@ -20490,7 +20490,6 @@
               "280ccd2701": "매일 {{time}}",
               "3f1422adc1": "평일 {{time}}",
               "cc71e252ba": "매주 {{day}} {{time}}",
-              "ba20c92073": "사용자 지정 일정",
               "086a5a9fe2": "잘못된 일정"
             }
           },
@@ -37259,6 +37258,7 @@
       "copied": "경로 복사됨",
       "copyFailed": "경로를 복사하지 못했습니다",
       "moved": "이제 워크스페이스 {{count}}개가 Windows 드라이브에 있으며 이 프로젝트는 Git for Windows를 사용합니다.",
+      "lineEndingsNotSet": "이 프로젝트의 저장소에 core.autocrlf를 설정하지 못했습니다. 그래서 WSL 터미널의 Git이 모든 파일을 변경된 것으로 표시할 수 있습니다. 해결하려면 저장소에서 git config core.autocrlf true를 실행하세요.",
       "oldFolders": "기존 폴더는 {{distro}}에 그대로 있습니다. 브랜치는 이제 새 폴더에서만 체크아웃됩니다.",
       "ignoredFilesEnv": "일부 무시된 파일은 기존 폴더에만 있습니다. .env처럼 필요한 파일을 복사하세요.",
       "ignoredFiles": "일부 무시된 파일은 기존 폴더에만 있습니다. 필요한 파일을 복사하세요.",

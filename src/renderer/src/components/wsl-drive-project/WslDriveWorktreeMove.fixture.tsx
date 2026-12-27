@@ -110,6 +110,25 @@ export const afterRestart = defineFixture({
   )
 })
 
+export const lineEndingsNotSet = defineFixture({
+  width: 640,
+  store: settings,
+  render: () => (
+    <WslDriveWorktreeMoveNoticeView
+      notice={{
+        kind: 'moved',
+        migrationId: 'm',
+        distro: 'Ubuntu',
+        worktrees: [worktrees[1]],
+        lineEndingsNotSet: true,
+        lineEndingsNotSetIn: ['C:\\Users\\dev\\acme-web']
+      }}
+      runsWindowsGit
+      onDismiss={() => {}}
+    />
+  )
+})
+
 export const notGivenBack = defineFixture({
   width: 640,
   store: settings,

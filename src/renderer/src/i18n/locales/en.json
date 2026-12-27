@@ -21643,7 +21643,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Invalid schedule",
-              "ba20c92073": "Custom schedule",
               "a95afb7483": "Hourly at :{{minute}}",
               "280ccd2701": "Daily at {{time}}",
               "3f1422adc1": "Weekdays at {{time}}",
@@ -37814,6 +37813,7 @@
       "copied": "Path copied",
       "copyFailed": "Could not copy the path",
       "moved": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows.",
+      "lineEndingsNotSet": "Orca could not set core.autocrlf in this project’s repository, so Git in WSL terminals may show every file as changed. To fix it, run git config core.autocrlf true there.",
       "oldFolders": "The old folders are still in {{distro}}. The branches are now checked out in the new folders only.",
       "ignoredFilesEnv": "Some ignored files exist only in the old folders. Copy the ones you need, such as .env.",
       "ignoredFiles": "Some ignored files exist only in the old folders. Copy the ones you need.",

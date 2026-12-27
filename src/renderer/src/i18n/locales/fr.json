@@ -21447,7 +21447,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Planification invalide",
-              "ba20c92073": "Planification personnalisée",
               "a95afb7483": "Toutes les heures à :{{minute}}",
               "280ccd2701": "Chaque jour à {{time}}",
               "3f1422adc1": "En semaine à {{time}}",
@@ -27223,7 +27222,8 @@
         "adoptedTitle": "Redémarrer le service du terminal en cours d’exécution ?",
         "adoptedDescription": "Orca s’est connecté à un service de terminal existant. Le redémarrage de ce service fermera ses terminaux et arrêtera ses agents, y compris ceux sans onglet ouvert. Tout travail non enregistré sera perdu.",
         "killAllSessionsDescription": "Termine chaque session de terminal et ses agents, y compris ceux sans onglet ouvert. Le travail non enregistré est perdu.",
-        "someSessionsUnchecked": "Certaines sessions n’ont pas pu être vérifiées."
+        "someSessionsUnchecked": "Certaines sessions n’ont pas pu être vérifiées.",
+        "restartDescription": "Le redémarrage arrête tous les processus en cours dans vos terminaux ouverts, y compris les agents. Tout travail non enregistré sera perdu. Les terminaux sur les hôtes distants ne sont pas affectés."
       }
     },
     "sidebar": {
@@ -29433,6 +29433,12 @@
       "runHere": "Exécuter immédiatement dans le terminal actuel.",
       "insertHere": "Insérer dans le terminal actuel et attendre que vous appuyiez sur Entrée.",
       "newTabRun": "Depuis la barre d’onglets, cette commande s’exécute toujours dans un nouveau terminal."
+    },
+    "unkeptTerminalsBanner": {
+      "title": "Les nouveaux terminaux se ferment quand vous quittez Orca",
+      "body": "Le service du terminal de cet ordinateur ne peut pas les garder en cours d’exécution. Redémarrez-le pour résoudre ce problème. Le redémarrage ferme aussi vos terminaux ouverts et vos agents.",
+      "restart": "Redémarrer le service",
+      "dismiss": "Ignorer"
     }
   },
   "fileSearch": {
@@ -37942,6 +37948,7 @@
       "copied": "Chemin copié",
       "copyFailed": "Impossible de copier le chemin",
       "moved": "{{count}} espaces de travail se trouvent maintenant sur votre lecteur Windows, et ce projet utilise Git pour Windows.",
+      "lineEndingsNotSet": "Orca n’a pas pu définir core.autocrlf dans le dépôt de ce projet. Git dans les terminaux WSL peut donc afficher tous les fichiers comme modifiés. Pour corriger cela, exécutez-y git config core.autocrlf true.",
       "oldFolders": "Les anciens dossiers sont toujours dans {{distro}}. Les branches sont maintenant extraites uniquement dans les nouveaux dossiers.",
       "ignoredFilesEnv": "Certains fichiers ignorés n’existent que dans les anciens dossiers. Copiez ceux dont vous avez besoin, comme .env.",
       "ignoredFiles": "Certains fichiers ignorés n’existent que dans les anciens dossiers. Copiez ceux dont vous avez besoin.",
