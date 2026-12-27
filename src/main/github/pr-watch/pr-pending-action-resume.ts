@@ -7,6 +7,7 @@ import * as PR from './pr-pending-action-types'
 import type { GitHubPRRefreshCandidate } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import { pushedPullRequestHead, type PushRemote } from './pr-chat-action-recorder'
+import { pushRemoteForHead } from './pr-push-remote-resolution'
 import { PRPendingActionDrain } from './pr-pending-action-drain'
 import {
   openPRPendingObligations,
@@ -225,13 +226,27 @@ export class PRPendingActionResume {
     const key = prKey ? watch.parsePRKey(prKey) : null
     const direct: Promise<void>[] = []
     for (const push of this.pushes) {
+      // A linked PR uses a separate queue. Cached fallback numbers still share the branch read.
+      const ssh = push.remote?.ssh
+      if (
+        ssh &&
+        candidate.linkedPRNumber != null &&
+        (ssh.alias !== push.remote?.host || ssh.port !== 22 || ssh.configPort !== 22)
+      ) {
+        continue
+      }
       const head =
         key &&
         !push.resolving &&
         !push.finishing &&
         this.deps.now() < push.deadline &&
-        push.candidate.repoPath === candidate.repoPath
-          ? pushedPullRequestHead(push.update, push.remote, pr)
+        push.candidate.repoPath === candidate.repoPath &&
+        push.update.branch === pr.headRefName
+          ? pushedPullRequestHead(
+              push.update,
+              pushRemoteForHead(push.remote, push.update.newSha, pr),
+              pr
+            )
           : null
       if (key && head) {
         const settling = this.settleVerified(push, key, pr, head, observedAt)
