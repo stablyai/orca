@@ -6,6 +6,7 @@ import { toSafeDisplayLine } from '../../../../../../../../shared/text/display-t
 import { ellipsizeCodeUnits } from '../../../../../../../../shared/text/surrogate-safe-text-slice'
 import type { OrchestrationWorkerLaunchReceipt } from './worker-launch-preferences'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import { workerModelGuidance } from '../../../../../../orchestration/workers/launch/worker-model-guidance'
 import type { WorkerStructuredSession } from '../placement/worker-surface-factory'
 
 const MAX_WARNING_MODEL_CHARS = 120
@@ -65,32 +66,22 @@ function readPreambleRejectionData(data: unknown): PreambleRejectionData {
   }
 }
 
-function sessionCatalogModelStatus(
-  structuredSession: WorkerStructuredSession | null,
-  agent: TuiAgent,
-  requestedModel: string
-): 'listed' | 'missing' | 'unknown' {
-  const models = structuredSession?.host.deps.modelCatalog?.peek(
-    structuredSession.identity.sessionId,
-    true
-  )?.models
-  if (!models || models.length === 0) {
-    return 'unknown'
-  }
-  const listed =
-    (agent === 'claude' &&
-      (requestedModel === 'default' ||
-        models.some((row) => 'resolvedModel' in row && row.resolvedModel === requestedModel))) ||
-    matchListedModel(agent, requestedModel, models) !== null
-  return listed ? 'listed' : 'missing'
-}
-
-export function isModelNotFoundProviderRejection(message: string): boolean {
+function providerModelRefusal(
+  message: string,
+  model: string
+): 'not-found' | 'unavailable' | undefined {
   const text = message.slice(0, MAX_ERROR_SCAN_CHARS)
   if (MODEL_NOT_FOUND_EXCLUSION.test(text)) {
-    return false
+    return undefined
   }
-  return EXPLICIT_MODEL_NOT_FOUND.test(text) || SCOPED_MODEL_NOT_FOUND.test(text)
+  if (EXPLICIT_MODEL_NOT_FOUND.test(text) || SCOPED_MODEL_NOT_FOUND.test(text)) {
+    return 'not-found'
+  }
+  const unavailable =
+    /\bmodel(?:\s+["'\x60]?([\w./:@-]{1,120})["'\x60]?)??\s+(?:is\s+)?(?:not available|unavailable)\b/i.exec(
+      text
+    )
+  return unavailable && (!unavailable[1] || unavailable[1] === model) ? 'unavailable' : undefined
 }
 
 export function workerModelNotFoundStartWarning(args: {
@@ -119,23 +110,32 @@ export function workerModelNotFoundStartWarning(args: {
   if ((failureKind !== 'modelUnavailable' && failureKind !== 'providerRejected') || agentUpdate) {
     return undefined
   }
-  const catalogStatus = sessionCatalogModelStatus(structuredSession, agent, requestedModel)
-  if (catalogStatus === 'listed') {
+  const confidence =
+    failureKind === 'providerRejected'
+      ? providerModelRefusal(error.message, requestedModel)
+      : 'unavailable'
+  if (!confidence) {
     return undefined
   }
-  if (failureKind === 'modelUnavailable') {
-    // Effort refusals on ACP replacement restore format detail as "<label> (<effort>)".
-    if (requestedEffort && failureDetail?.endsWith(`(${requestedEffort})`)) {
-      return undefined
-    }
-    return formatWorkerModelNotFoundWarning(
-      agent,
-      requestedModel,
-      catalogStatus === 'missing' && agent !== 'omp' ? 'not-found' : 'unavailable'
-    )
+  // Effort refusals on ACP replacement restore format detail as "<label> (<effort>)".
+  if (requestedEffort && failureDetail?.endsWith(`(${requestedEffort})`)) {
+    return undefined
   }
-  if (isModelNotFoundProviderRejection(error.message)) {
-    return formatWorkerModelNotFoundWarning(agent, requestedModel, 'not-found')
+  const catalog = structuredSession?.host.deps.modelCatalog?.peek(
+    structuredSession.identity.sessionId,
+    true
+  )
+  const models = catalog?.models
+  if (
+    models?.length &&
+    ((agent === 'claude' &&
+      (requestedModel === 'default' ||
+        models.some((row) => 'resolvedModel' in row && row.resolvedModel === requestedModel))) ||
+      matchListedModel(agent, requestedModel, models))
+  ) {
+    return undefined
   }
-  return undefined
+  const warning = formatWorkerModelNotFoundWarning(agent, requestedModel, confidence)
+  const guidance = workerModelGuidance(agent, catalog)
+  return guidance ? `${warning} ${guidance}` : warning
 }
