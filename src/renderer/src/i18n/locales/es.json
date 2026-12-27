@@ -2806,11 +2806,11 @@
         },
         "worktrees": {
           "e50495aae6": "Forzar eliminación de rama",
-          "localBaseRefRefreshFailedDetailDirtyNamed": "El worktree en {{value0}} (donde está checked out el {{value1}} local) tiene cambios sin confirmar. Haz commit, stash o descarta esos cambios y luego actualiza el {{value1}} local manualmente.",
-          "localBaseRefRefreshFailedDetailDirty": "El worktree donde está checked out el {{value0}} local tiene cambios sin confirmar. Haz commit, stash o descarta esos cambios y luego actualiza el {{value0}} local manualmente.",
-          "localBaseRefRefreshFailedDetailNotFastForward": "El {{value0}} local no existe o no se puede hacer fast-forward de forma limpia desde la base remota. Revisa si hay commits solo locales antes de actualizarlo manualmente.",
-          "localBaseRefRefreshFailedDetailError": "Git devolvió un error al actualizar el {{value0}} local. Revisa el repo por refs bloqueados o un estado de worktree inusual y luego actualiza el {{value0}} local manualmente.",
-          "localBaseRefNotUpdated": "{{value0}} no actualizado",
+          "localBaseRefRefreshFailedDetailDirtyNamed": "El worktree en {{value0}} (donde está activa la rama local {{value1}}) tiene cambios sin confirmar. Haz commit o stash de esos cambios, o descártalos, y luego actualiza la rama local {{value1}} manualmente.",
+          "localBaseRefRefreshFailedDetailDirty": "El worktree donde está activa la rama local {{value0}} tiene cambios sin confirmar. Haz commit o stash de esos cambios, o descártalos, y luego actualiza la rama local {{value0}} manualmente.",
+          "localBaseRefRefreshFailedDetailNotFastForward": "La rama local {{value0}} no existe o no se puede actualizar limpiamente mediante fast-forward desde la base remota. Antes de actualizarla manualmente, comprueba si hay commits que solo están en esa rama.",
+          "localBaseRefRefreshFailedDetailError": "Git devolvió un error al actualizar la rama local {{value0}}. Comprueba si el repositorio tiene refs bloqueadas o si el estado del worktree es inusual y luego actualiza la rama local {{value0}} manualmente.",
+          "localBaseRefNotUpdated": "{{value0}} no actualizada",
           "localBaseRefNotUpdatedDirty": "Cambios sin confirmar en {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Commits solo locales en {{value0}}.",
           "localBaseRefNotUpdatedError": "Error de Git.",
@@ -2869,8 +2869,8 @@
           "localBaseRefRefreshTurnedOff": "Orca ya no actualizará {{value0}} local",
           "localBaseRefRefreshTurnedOffDescription": "Vuelve a activarlo en Ajustes › {{value0}}.",
           "localBaseRefRefreshTurnOffFailed": "No se pudo desactivar {{value0}}",
-          "localBaseRefLocalOnlyCommits_one": "{{count}} commit solo en {{value0}} local.",
-          "localBaseRefLocalOnlyCommits_other": "{{count}} commits solo en {{value0}} local.",
+          "localBaseRefLocalOnlyCommits_one": "{{count}} commit solo en la rama local {{value0}}.",
+          "localBaseRefLocalOnlyCommits_other": "{{count}} commits solo en la rama local {{value0}}.",
           "localBaseRefSync": "Sincronizar",
           "localBaseRefSyncing": "Sincronizando…",
           "localBaseRefSyncTooltip_one": "Mover {{count}} commit a una rama nueva y luego hacer que la rama local coincida con {{value0}}",
@@ -2884,12 +2884,12 @@
           "localBaseRefUndoing": "Deshaciendo…",
           "localBaseRefSyncFailed": "{{value0}} no sincronizada",
           "localBaseRefSyncChanged": "{{value0}} local cambió desde esta comprobación.",
-          "localBaseRefSyncCheckedOut": "Ahora {{value0}} tiene un checkout activo.",
+          "localBaseRefSyncCheckedOut": "La rama {{value0}} está activa ahora.",
           "localBaseRefUndoFailed": "{{value0}} no restaurada",
           "localBaseRefUndoUncertainTitle": "Restauración de {{value0}} sin confirmar",
           "localBaseRefUndoChanged": "{{value0}} cambió desde la sincronización.",
           "localBaseRefUndoFailedKept": "Tus commits siguen en {{value0}}.",
-          "localBaseRefSyncedCheckedOutAfter": "Los archivos del checkout abierto de {{value0}} no se modificaron.",
+          "localBaseRefSyncedCheckedOutAfter": "Los archivos del checkout donde está activa la rama {{value0}} no se modificaron.",
           "localBaseRefRestored": "{{value0}} restaurada",
           "localBaseRefRestoredKept": "Tus commits siguen en {{value0}}",
           "localBaseRefSyncUncertainTitle": "Sincronización de {{value0}} sin confirmar",
@@ -2902,7 +2902,7 @@
           "localBaseRefSyncUnverifiable": "Orca no pudo confirmar que {{value0}} esté libre.",
           "localBaseRefSyncNotEligible": "{{value0}} local ya no cumple los requisitos para Sincronizar.",
           "localBaseRefUndoUnavailable": "Ya no se puede deshacer.",
-          "localBaseRefLocalOnlyCommits_many": "{{count}} commits solo en {{value0}} local.",
+          "localBaseRefLocalOnlyCommits_many": "{{count}} commits solo en la rama local {{value0}}.",
           "localBaseRefSyncTooltip_many": "Mover {{count}} commits a una rama nueva y luego hacer que la rama local coincida con {{value0}}",
           "localBaseRefSyncedMoved_many": "La rama nueva {{value0}} tiene tus {{count}} commits"
         },
@@ -2967,7 +2967,7 @@
         "runtime": {
           "status": {
             "runtimeHostDisconnectedDescription": "Comprueba que Orca se esté ejecutando en este servidor y que tu conexión de red funcione, y vuelve a intentarlo.",
-            "runtimeHostUnreachableNamed": "No se puede alcanzar {{hostName}}",
+            "runtimeHostUnreachableNamed": "No se puede conectar con {{hostName}}",
             "runtimeHostUnreachable": "No se puede contactar con el servidor de Orca",
             "tryAgain": "Probar de nuevo"
           }
@@ -8096,12 +8096,12 @@
                   "dismiss": "Descartar",
                   "confirmedTitle": "Sincronización automática activada",
                   "confirmedBody": "Orca actualiza {{branch}} cuando creas un espacio de trabajo. <settings>Ajustes</settings>",
-                  "promptTitle": "¿Mantener {{branch}} actualizado?",
-                  "promptBody_one": "{{branch}} local está <count>{{count}} commit por detrás</count>. Orca puede sincronizarlo para que las diferencias de IA sigan siendo precisas.",
-                  "promptBody_other": "{{branch}} local está <count>{{count}} commits por detrás</count>. Orca puede sincronizarlo para que las diferencias de IA sigan siendo precisas.",
-                  "promptBody_many": "{{branch}} local está <count>{{count}} commits por detrás</count>. Orca puede sincronizarlo para que las diferencias de IA sigan siendo precisas.",
+                  "promptTitle": "¿Mantener {{branch}} actualizada?",
+                  "promptBody_one": "La rama local {{branch}} está <count>{{count}} commit por detrás</count>. Orca puede sincronizarla para que las diferencias de IA sigan siendo precisas.",
+                  "promptBody_other": "La rama local {{branch}} está <count>{{count}} commits por detrás</count>. Orca puede sincronizarla para que las diferencias de IA sigan siendo precisas.",
+                  "promptBody_many": "La rama local {{branch}} está <count>{{count}} commits por detrás</count>. Orca puede sincronizarla para que las diferencias de IA sigan siendo precisas.",
                   "notNow": "Ahora no",
-                  "keepUpToDate": "Mantener actualizado"
+                  "keepUpToDate": "Mantener actualizada"
                 }
               }
             }
@@ -14226,7 +14226,7 @@
           "overview": "Genera un código QR y luego escanéalo en Orca Mobile, en «Emparejar un equipo».",
           "step1Title": "Método de conexión",
           "step2Title": "Dirección de este equipo",
-          "step2LocalDescription": "El teléfono debe poder alcanzar esta dirección por Tailscale o Wi‑Fi.",
+          "step2LocalDescription": "El teléfono debe poder conectarse a esta dirección por Tailscale o Wi‑Fi.",
           "step2RelayDescription": "Elige una conexión cercana más rápida por Wi-Fi o Tailscale. Relay sigue funcionando cuando estás fuera.",
           "step2RelayDisclosure": "También usar una ruta local más rápida"
         },
@@ -17688,9 +17688,9 @@
             "refresh": {
               "error": {
                 "copy": {
-                  "580025e7b7": "GitHub is unavailable",
+                  "580025e7b7": "GitHub no está disponible",
                   "01c85b5770": "La API de GitHub no está disponible temporalmente. Este panel se recarga automáticamente una vez que se recupera.",
-                  "d1a9f2b165": "Can't reach GitHub",
+                  "d1a9f2b165": "No se puede conectar con GitHub",
                   "7d01d42a3a": "No se puede acceder a GitHub en este momento. Comprueba la conexión y vuelve a intentarlo en breve.",
                   "e9d681894a": "Se alcanzó el límite de solicitudes de GitHub",
                   "8c77434d6f": "GitHub está limitando las solicitudes. Este panel se actualizará cuando se restablezca el límite.",
@@ -17782,7 +17782,7 @@
           },
           "CreateHostedReviewComposerFields": {
             "90cabf6cfc": "Apilar esta PR encima de #{{value0}}",
-            "ff81473a57": "Crea una GitHub Stack o amplía la pila existente del elemento superior.",
+            "ff81473a57": "Crea una GitHub Stack o amplía la pila existente de la PR padre.",
             "29732f2fb0": "nueva PR"
           },
           "AiVaultSearchEvidence": {
@@ -17822,7 +17822,7 @@
             "moreItems_many": "+{{count}} más"
           },
           "CreatePullRequest": {
-            "createInProgress": "Creación del PR en curso...",
+            "createInProgress": "Creando PR...",
             "workspaceHostUnresolved": "No se ha podido resolver el host del espacio de trabajo. Actualiza el espacio de trabajo e inténtalo de nuevo.",
             "branchDiscoveryFailed": "No se pudieron detectar las ramas."
           }
@@ -37535,7 +37535,7 @@
       "to": "Hacia: {{path}}",
       "ignoredFiles": "Estos archivos ignorados no se copian y solo existen en la carpeta anterior:",
       "together": "Se mueven juntos: si uno no se puede recrear, todos vuelven a sus carpetas anteriores y el proyecto permanece en Git de WSL.",
-      "oldFolders": "Las carpetas anteriores permanecen en {{distro}} y Orca no elimina nada de ellas. Las ramas se extraen entonces solo en las carpetas nuevas.",
+      "oldFolders": "Las carpetas anteriores permanecen en {{distro}} y Orca no elimina nada de ellas. Las ramas solo estarán activas en las carpetas nuevas.",
       "terminals": "Los terminales de estos espacios de trabajo se cierran y lo que se ejecute en ellos se detiene. Sus pestañas se vuelven a abrir en las carpetas nuevas.",
       "wslGit": "Git en los terminales de WSL no puede usar las carpetas nuevas.",
       "nested": "Estos checkouts están dentro de una carpeta anterior y se quedan allí: {{paths}}",
@@ -37560,7 +37560,7 @@
       "copyFailed": "No se pudo copiar la ruta",
       "moved": "{{count}} espacios de trabajo están ahora en tu unidad de Windows y este proyecto usa Git para Windows.",
       "lineEndingsNotSet": "Orca no pudo configurar core.autocrlf en el repositorio de este proyecto, por lo que Git en los terminales de WSL puede mostrar todos los archivos como modificados. Para solucionarlo, ejecuta allí git config core.autocrlf true.",
-      "oldFolders": "Las carpetas anteriores siguen en {{distro}}. Las ramas se extraen ahora solo en las carpetas nuevas.",
+      "oldFolders": "Las carpetas anteriores siguen en {{distro}}. Ahora las ramas solo están activas en las carpetas nuevas.",
       "ignoredFilesEnv": "Algunos archivos ignorados solo existen en las carpetas anteriores. Copia los que necesites, como .env.",
       "ignoredFiles": "Algunos archivos ignorados solo existen en las carpetas anteriores. Copia los que necesites.",
       "onlyThere": "Solo en la carpeta anterior:",
