@@ -4,8 +4,13 @@ import {
   signalProcessTree
 } from '@orca/process-host/process-tree-termination'
 import { randomBytes } from 'node:crypto'
+import { realpath } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
+import {
+  foldDarwinPrivateTmp,
+  normalizeRuntimePathForLocalPlatform
+} from '#shared/file-access/cross-platform-path'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
@@ -34,13 +39,23 @@ export type OpenCodeLaunchModelContext = {
   primaryAgent: string
 }
 
+function normalizeProbeDirectory(directory: string, platform: NodeJS.Platform): string {
+  return foldDarwinPrivateTmp(normalizeRuntimePathForLocalPlatform(directory, platform), platform)
+}
+
 /** `pending` is a valid reply for this directory whose primary agent has not loaded yet. */
-function parseAgentReply(
-  directory: string,
-  reply: unknown
+export function parseAgentReply(
+  directory: string | readonly string[],
+  reply: unknown,
+  platform: NodeJS.Platform = process.platform
 ): OpenCodeLaunchModelContext | 'pending' | null {
   const agents = agentResponse.safeParse(reply)
-  if (!agents.success || agents.data.location.directory !== directory) {
+  if (!agents.success) {
+    return null
+  }
+  const actual = normalizeProbeDirectory(agents.data.location.directory, platform)
+  const expected = typeof directory === 'string' ? [directory] : directory
+  if (!expected.some((candidate) => normalizeProbeDirectory(candidate, platform) === actual)) {
     return null
   }
   const primary = agents.data.data
@@ -148,10 +163,14 @@ export async function probeOpenCodeLaunchModelContext(options: {
         }
         // OpenCode 2.4+ activates plugins after it starts serving, so /api/agent can briefly
         // list no primary agent; the shared signal bounds this re-poll.
-        let reply = parseAgentReply(options.cwd, await read('agent'))
+        // OpenCode echoes the resolved directory, which can strip trailing slashes or follow symlinks.
+        const resolvedCwd = await realpath(options.cwd).catch(() => null)
+        const expectedDirectories =
+          resolvedCwd && resolvedCwd !== options.cwd ? [options.cwd, resolvedCwd] : [options.cwd]
+        let reply = parseAgentReply(expectedDirectories, await read('agent'))
         while (reply === 'pending' && !failed) {
           await delay(250, undefined, { signal })
-          reply = parseAgentReply(options.cwd, await read('agent'))
+          reply = parseAgentReply(expectedDirectories, await read('agent'))
         }
         context = reply === 'pending' ? null : reply
         break
