@@ -26,7 +26,9 @@ export class RestoredPanesPart implements RestoredPanes {
   }
 
   constructor(private readonly deps: RestoredPanesDeps) {
-    this.terminals = new RestoredPaneTerminals(deps)
+    this.terminals = new RestoredPaneTerminals(deps, (ptyId) =>
+      this.paneStarter().wasReplaced(ptyId)
+    )
   }
 
   get openedPaneStarter(): PaneStarter | null {
@@ -99,7 +101,7 @@ export class RestoredPanesPart implements RestoredPanes {
     return storedPaneBindingForTab(
       pane,
       (worktreeId, tabId) => sessions.sessionHostIdsOfTab(worktreeId, tabId),
-      (hostId) => host.store?.getWorkspaceSession?.(hostId),
+      (hostId) => host.store?.getWorkspaceSession(hostId),
       (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId)
     )
   }

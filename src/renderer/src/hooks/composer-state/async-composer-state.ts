@@ -27,7 +27,7 @@ export function useComposerAsyncState(
   const { initialGitHubWorkItem, initialName, initialRepoId, newWorkspaceDraft, persistDraft } =
     groups.composerTargetStore
   const { selectedRepo, selectedRepoConnectionId } = groups.runtimeTargetSelection
-  const { agentPrompt, draftLinkedWorkItemSeed, initialLinkedWorkItemSeed, name, note, setName } =
+  const { draftLinkedWorkItemSeed, initialLinkedWorkItemSeed, name, note, setName } =
     groups.sourceContextState
 
   const [yamlHooks, setYamlHooks] = useState<OrcaHooks | null>(null)
@@ -139,14 +139,7 @@ export function useComposerAsyncState(
 
   const composerRef = useRef<HTMLDivElement | null>(null)
 
-  const promptTextareaRef = useRef<HTMLTextAreaElement | null>(null)
-
-  const promptCaretFrameRef = useRef<number | null>(null)
-
   const nameInputRef = useRef<HTMLInputElement | null>(null)
-
-  // Keep the once-mounted drop listener fresh without resubscribing and reordering composerDropStack.
-  const agentPromptRef = useRef(agentPrompt)
 
   const selectedRepoConnectionIdRef = useRef(selectedRepoConnectionId)
 
@@ -156,9 +149,8 @@ export function useComposerAsyncState(
   const selectedRepoPath = selectedRepo?.path
 
   useEffect(() => {
-    agentPromptRef.current = agentPrompt
     selectedRepoConnectionIdRef.current = selectedRepoConnectionId
-  }, [agentPrompt, selectedRepoConnectionId])
+  }, [selectedRepoConnectionId])
 
   return {
     yamlHooks,
@@ -195,10 +187,7 @@ export function useComposerAsyncState(
     noteRef,
     smartSourceSelectionRef,
     composerRef,
-    promptTextareaRef,
-    promptCaretFrameRef,
     nameInputRef,
-    agentPromptRef,
     selectedRepoConnectionIdRef,
     selectedRepoSlug,
     setSelectedRepoSlug,

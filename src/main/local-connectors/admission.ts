@@ -4,7 +4,7 @@ import type { ConnectorContextItem } from '../../shared/connectors/connector-clo
 import { botPausedSentence } from '../../shared/connectors/connector-failure-copy'
 import { threadMuteSaving } from '../connector-cloud/connector-thread-mute-saves'
 import { LocalBotAsks } from './bot-asks'
-import { localGroupAllowed, localSenderRole, type SenderRole } from './sender-role'
+import { localGroupAllowed, localSenderRole, refusedText, type SenderRole } from './sender-role'
 
 export type LocalConnectorSource = 'lark' | 'telegram' | 'imessage'
 export type AdmissionNoticeKind = 'not_allowed' | 'bot_paused'
@@ -60,7 +60,8 @@ export type AdmissionDecision =
       kind: 'admit'
       role: SenderRole
       reopenedLeftThread?: true
-      teammateContext: LocalConnectorContextLine[]
+      /** Empties the buffer: called once the message is sure to carry the lines. */
+      takeTeammateContext: () => LocalConnectorContextLine[]
       restoreTeammateContext: () => void
     }
 
@@ -84,7 +85,7 @@ export const localTurnAwayNotice = (
 ): string | null =>
   bot.paused
     ? role && botPausedSentence(bot.name, role === 'owner')
-    : `Only the owner or invited people can ask ${bot.name}.`
+    : refusedText(`ask ${bot.name}`)
 
 function deletePrefixed(map: Map<string, unknown>, prefix: string): void {
   for (const key of map.keys()) {
@@ -278,18 +279,17 @@ export class LocalConnectorAdmission {
     threadId: string | undefined,
     role: SenderRole
   ): Extract<AdmissionDecision, { kind: 'admit' }> {
-    if (!threadId) {
-      return { kind: 'admit', role, teammateContext: [], restoreTeammateContext: () => {} }
-    }
     const key = `${accountId}:${threadId}`
-    // Ordering invariant: read and delete buffered teammate lines synchronously before any await.
-    const taken = this.teammateLines.get(key) ?? []
-    this.teammateLines.delete(key)
+    let taken: LocalConnectorContextLine[] = []
     let restored = false
     return {
       kind: 'admit',
       role,
-      teammateContext: taken,
+      takeTeammateContext: () => {
+        taken = this.teammateLines.get(key) ?? []
+        this.teammateLines.delete(key)
+        return taken
+      },
       restoreTeammateContext: () => {
         if (restored || taken.length === 0) {
           return

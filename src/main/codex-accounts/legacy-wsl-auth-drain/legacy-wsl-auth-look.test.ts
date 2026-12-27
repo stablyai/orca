@@ -80,10 +80,18 @@ describe.skipIf(process.platform === 'win32')('the look into a distro', () => {
     ]
     try {
       ;[MARKER, ...filesOf(running.pid), ...filesOf(killed), ...filesOf(process.pid)].forEach(put)
+      const isThere = (path: string): boolean => existsSync(join(home, path))
+      // Without its command line, a live clean-up can't be told from another process.
+      const noTr = mkdtempSync(join(home, 'no-tr-'))
+      writeFileSync(join(noTr, 'tr'), '#!/bin/sh\nexit 127\n', { mode: 0o755 })
+      spawnSync('/bin/sh', ['-c', INSPECT_LEGACY_AUTH_SCRIPT, 'sh', ...paths], {
+        env: { ...process.env, PATH: `${noTr}:/usr/bin:/bin` },
+        timeout: 10_000
+      })
+      expect(filesOf(running.pid).map(isThere)).toEqual([true, true, true])
       const { status } = spawnSync('/bin/sh', ['-c', INSPECT_LEGACY_AUTH_SCRIPT, 'sh', ...paths], {
         timeout: 10_000
       })
-      const isThere = (path: string): boolean => existsSync(join(home, path))
       expect(status).toBe(MARKER_PRESENT_EXIT)
       expect(filesOf(running.pid).map(isThere)).toEqual([true, true, true])
       expect(filesOf(killed).map(isThere)).toEqual([false, false, false])

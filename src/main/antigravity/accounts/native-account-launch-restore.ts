@@ -9,7 +9,7 @@ import {
 } from '../credentials/native-credential-codec'
 import type { AntigravityLoginResolver } from './native-account-state'
 import { isRemovedLogin } from './native-account-removed-logins'
-import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../shared/agent-accounts/antigravity/antigravity-launch-messages'
+import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '#shared/agent-accounts/antigravity/antigravity-launch-messages'
 import {
   AntigravityLaunchRestoreError,
   type AntigravityLoginEvidence,

@@ -32,6 +32,7 @@ import {
   nativeChatTranscriptOuterClass
 } from '@/components/native-chat/appearance/native-chat-appearance-style'
 import { useNativeChatStoreAppearanceStyle } from '@/components/native-chat/appearance/use-native-chat-store-appearance-style'
+import { agentSessionInteractionCommand } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { deriveNativeChatRowContent } from '../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { PendingCreationQueuedMessages } from './PendingCreationQueuedMessages'
@@ -99,6 +100,7 @@ export default function PendingNativeChatCreation({
     t
   )
 
+  const agent = pendingCreationChatAgent(entry)
   const transport = React.useMemo((): NativeChatStructuredComposerTransport => {
     const sendBlockedReason =
       handedOff && status !== 'error'
@@ -114,8 +116,18 @@ export default function PendingNativeChatCreation({
           : undefined
     return {
       capturePresentation: () => () => true,
-      // Commands go to the agent as the first message, so nothing is handled here.
-      dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
+      // The launch carries the mode; other commands go to the agent as the first message.
+      dispatchCommand: async (text) => {
+        const mode = agentSessionInteractionCommand(agent ?? '', text)
+        if (mode === null || !options.snapshot.some((option) => option.id === 'interactionMode')) {
+          return { handled: false, accepted: false, error: null }
+        }
+        const accepted = options.surface.admits?.('interactionMode', mode) === true
+        if (accepted) {
+          await options.surface.setOption('interactionMode', mode)
+        }
+        return { handled: true, accepted, error: accepted ? null : (sendBlockedReason ?? null) }
+      },
       send: (text, attachments, request) => {
         const store = useAppStore.getState()
         const current = store.pendingWorktreeCreations[creationId]
@@ -165,6 +177,7 @@ export default function PendingNativeChatCreation({
       runtimeEnvironmentId: null
     }
   }, [
+    agent,
     creationId,
     handedOff,
     options.harnessSwitch,
@@ -195,7 +208,6 @@ export default function PendingNativeChatCreation({
     return () => cancelAnimationFrame(frame)
   }, [suppressFocus])
 
-  const agent = pendingCreationChatAgent(entry)
   if (!entry || agent === null) {
     return null
   }

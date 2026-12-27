@@ -45,7 +45,6 @@ import { phoneAccount } from '../src/account/phone-account'
 import { PhoneComputersUpkeep } from '../src/account/computers/PhoneComputersUpkeep'
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { SideSafeArea } from '../src/layout/side-safe-area'
-import { useBelowTopBarGestureResponseDistance } from '../src/navigation/below-top-bar-gesture-response-distance'
 import { BotLinkRouter } from '../src/bots/links/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
@@ -154,7 +153,6 @@ function NotificationViewingTracker() {
 export default function RootLayout() {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const belowTopBar = useBelowTopBarGestureResponseDistance()
   const colorScheme = useMobileColorScheme()
   const statusBarStyle = colorScheme === 'dark' ? 'light' : 'dark'
   useFollowDeviceUiLocale()
@@ -331,10 +329,10 @@ export default function RootLayout() {
                     <Stack.Screen name="sign-in" options={{ headerShown: false }} />
                     <Stack.Screen name="sign-in-company" options={{ headerShown: false }} />
                     <Stack.Screen name="account" options={{ headerShown: false }} />
-                    {/* A session with nothing under it in the host stack (a bot opened from Home) pops this screen instead. */}
+                    {/* A chat opened from Home is all this holds, so a swipe back from it pops the whole screen. */}
                     <Stack.Screen
                       name="h"
-                      options={{ headerShown: false, gestureResponseDistance: belowTopBar }}
+                      options={{ headerShown: false, fullScreenGestureEnabled: false }}
                     />
                     <Stack.Screen
                       name="new-workspace"

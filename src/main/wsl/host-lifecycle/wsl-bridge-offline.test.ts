@@ -95,7 +95,7 @@ describe('the offline end state for leftover bridge projects', () => {
       isDaemonSessionProvenLive.mockResolvedValue(true)
       await expect(
         Promise.resolve(assertWorkspaceAcceptsNewPty(undefined, `r1::${REPO}`, 'live', REPO))
-      ).resolves.toBeUndefined()
+      ).resolves.toBe('live-session')
     })
 
     it('lets the move read the project it is moving, and only inside the move', async () => {

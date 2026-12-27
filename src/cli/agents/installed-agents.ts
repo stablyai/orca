@@ -11,7 +11,7 @@ import type { AgentLaunchSettings } from '#shared/agent-launch/choices/agent-lau
 import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import { BOT_AGENTS } from '#shared/bots/core/bot-agents'
-import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
 export function agentCapabilities(id: TuiAgent) {
@@ -40,7 +40,7 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
     const selector = await getOptionalWorktreeSelector(flags, 'worktree', cwd, client)
     const worktree = selector
       ? (
-          await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+          await client.call('worktree.show', {
             worktree: selector,
             matchFolderWorkspaces: true
           })
@@ -66,17 +66,14 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
   }
 }
 
-export function readInstalledAgents(client: RuntimeClient, worktree?: RuntimeWorktreeRecord) {
+export function readInstalledAgents(client: RuntimeClient, worktree?: ShownWorktree) {
   return client.call<{ agents: TuiAgent[]; settings: AgentLaunchSettings | null }>(
     'preflight.installedAgents',
     worktree ? { worktreeId: worktree.id, worktreeHostId: worktree.hostId } : {}
   )
 }
 
-async function readInstalledAgentsWithFallback(
-  client: RuntimeClient,
-  worktree?: RuntimeWorktreeRecord
-) {
+async function readInstalledAgentsWithFallback(client: RuntimeClient, worktree?: ShownWorktree) {
   try {
     return await readInstalledAgents(client, worktree)
   } catch (error) {
