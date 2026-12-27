@@ -25,10 +25,7 @@ import {
 import { showsHoldAnchor } from '../../agent-state-rules/agent-state-text-anchors'
 import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { detectAntigravityAnnouncementBlockedReason } from './antigravity-readiness-screen'
-import {
-  waitForLaunchTuiIdle,
-  type AntigravityAnnouncementDismissRuntime
-} from './antigravity-announcement-dismiss'
+import { waitForLaunchTuiIdle, type LaunchTuiIdleRuntime } from './antigravity-announcement-dismiss'
 import { waitForCarriedWorkerReady } from './carried-worker-prompt-readiness'
 
 export type LaunchedAgentReadinessLane = 'composer-marker' | 'tui-idle'
@@ -37,15 +34,14 @@ export function getLaunchedAgentReadinessLane(agent: TuiAgent): LaunchedAgentRea
   return TUI_AGENT_CONFIG[agent].composerReadyCaptures?.length ? 'composer-marker' : 'tui-idle'
 }
 
-export type LaunchedAgentReadinessRuntime = Pick<OrcaRuntimeService, 'waitForTerminal'> & {
+export type LaunchedAgentReadinessRuntime = LaunchTuiIdleRuntime & {
   parts: {
     startupPrompts: Pick<StartupPromptsPart, 'waitForFreshWorkerComposer'>
     resume: Pick<AgentResumePart, 'wakeSleptAgentHandle'>
   }
 } & Partial<
     Pick<OrcaRuntimeService, 'getPtyLivenessVerdict' | 'readExitedLaunchOutput'> &
-      LaunchedAgentExitRuntime &
-      AntigravityAnnouncementDismissRuntime
+      LaunchedAgentExitRuntime
   >
 
 export type TerminalReadinessCreation = Pick<
@@ -164,7 +160,7 @@ export async function waitForWorkerStartComposer(
   const lanes = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal
   try {
     return await firstAnswer(
-      runtime.waitForTerminal(handle, {
+      runtime.parts.input.waitForTerminal(handle, {
         condition: 'tui-idle',
         timeoutMs,
         launchReadiness: true,
@@ -245,7 +241,7 @@ export async function waitForWorkerAgentReady(
             : waitForWorkerStartComposer(runtime, handle, agent, args.timeoutMs, signal)
         )
       : // A reused pane's agent queues or steers a task sent mid-turn, as it does mail.
-        runtime.waitForTerminal(handle, {
+        runtime.parts.input.waitForTerminal(handle, {
           condition: 'tui-idle',
           timeoutMs: args.timeoutMs,
           acceptsMidTurnInput: true,
@@ -312,7 +308,7 @@ async function waitForLaunchedAgentComposerImpl(
     }
     // tui-idle classifies timeout/dialog/unreadable panes and rejects lost handles.
   }
-  return runtime.waitForTerminal(handle, {
+  return runtime.parts.input.waitForTerminal(handle, {
     condition: 'tui-idle',
     timeoutMs: Math.max(1, timeoutMs - (Date.now() - startedAt)),
     launchReadiness: true,

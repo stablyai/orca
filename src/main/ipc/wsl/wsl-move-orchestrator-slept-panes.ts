@@ -3,8 +3,8 @@
  * move without them misses those panes' history. Main asks; the window answers by request id.
  */
 import { randomUUID } from 'node:crypto'
-import type { WslMoveRequest } from '../../../shared/wsl-move/wsl-move-driver-types'
-import { WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveRequest } from '#shared/wsl-move/wsl-move-driver-types'
+import { WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { mainWindow } from '../../window/app-window-registry'
 
 const SLEPT_PANES_TIMEOUT_MS = 5_000
