@@ -6,7 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import type { AutomationCreateInput } from '../../../../shared/automations/automation-definition'
+import type { Automation, AutomationCreateInput } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { AutomationService } from '../../../automations/automation-service'
 import { createAutomationLaunchGate } from '../../../automations/launch/automation-launch-gate'
 import { reuseAutomationChat } from '../../../automations/launch/automation-chat-session-reuse'
@@ -244,4 +245,78 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
       expect.objectContaining({ messageId: edited!.messageId })
     ])
   )
+})
+
+it('tries an older reusable chat when the newest chat record is unreadable', async () => {
+  const staleSessionId = 'stale-session'
+  const reusableSessionId = 'reusable-session'
+  const sentSessionIds: string[] = []
+  const host = {
+    send: async (_caller: unknown, mutation: { envelope: { sessionId: string } }) => {
+      sentSessionIds.push(mutation.envelope.sessionId)
+      return { ok: true as const }
+    },
+    reads: {
+      revealSession: async (sessionId: string) => ({
+        sessionId,
+        workspaceId: 'r1::wt1',
+        agent: 'claude'
+      })
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake host implements the send and reveal methods used by reuseAutomationChat.
+  setStructuredAgentSessionHost(host as never)
+
+  const store = {
+    readOnly: false,
+    selectWritableRecord: () => ({ kind: 'writable' as const }),
+    isSessionUnreadable: (sessionId: string) => sessionId === staleSessionId,
+    getConversation: (sessionId: string) =>
+      sessionId === reusableSessionId
+        ? { provider: 'claude', location: { workspaceId: 'r1::wt1' }, currentFence: 1 }
+        : null,
+    getOperationRow: () => undefined
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake runtime implements the methods used by reuseAutomationChat and tab publication.
+  const runtime = {
+    openAgentSessionRecordStore: async () => store,
+    ensureStructuredAgentSessionHost: async () => {},
+    chatTabPersonOf: () => 'no-one'
+  } as unknown as OrcaRuntimeService
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run carries every field read by reuseAutomationChat.
+  const run = {
+    id: 'run-current',
+    automationId: 'automation-1',
+    createdAt: 3,
+    sessionKind: 'chat',
+    chatSessionId: null
+  } as AutomationRun
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the automation carries every field read by reuseAutomationChat.
+  const automation = {
+    id: 'automation-1',
+    agentId: 'claude',
+    workspaceId: 'r1::wt1',
+    prompt: 'Check the workspace'
+  } as Automation
+  const previousRun = (sessionId: string, createdAt: number): AutomationRun =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each previous run carries every field read by reuseAutomationChat.
+    ({
+      id: `run-${sessionId}`,
+      automationId: automation.id,
+      createdAt,
+      sessionKind: 'chat',
+      chatSessionId: sessionId
+    }) as AutomationRun
+
+  const result = await reuseAutomationChat(runtime, {
+    automation,
+    run,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch target is ignored by chat reuse.
+    target: { ok: true, cwd: '/repo', repo: { id: 'r1' } } as never,
+    runs: [previousRun(staleSessionId, 2), previousRun(reusableSessionId, 1)],
+    gate: createAutomationLaunchGate(() => true)
+  })
+
+  expect(result?.chatSessionId).toBe(reusableSessionId)
+  expect(sentSessionIds).toEqual([reusableSessionId])
 })

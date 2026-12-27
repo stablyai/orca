@@ -64,7 +64,7 @@ export async function reuseAutomationChat(
         continue
       }
       if (selected.kind !== 'writable' || store.isSessionUnreadable(id)) {
-        throw new Error('Chat record is unavailable')
+        continue
       }
       const current = store.getConversation(id)
       if (!current) {
