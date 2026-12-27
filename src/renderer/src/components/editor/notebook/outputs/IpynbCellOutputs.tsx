@@ -108,6 +108,12 @@ function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | n
         alt={item.mime}
         width={item.width}
         height={item.height}
+        // Why: the base stylesheet's `img { height: auto }` beats the attribute, so a height-only size needs a style.
+        style={
+          item.height !== undefined && item.width === undefined
+            ? { height: item.height }
+            : undefined
+        }
         loading="lazy"
         decoding="async"
         className="mx-3 max-h-[520px] max-w-full self-start object-contain"
