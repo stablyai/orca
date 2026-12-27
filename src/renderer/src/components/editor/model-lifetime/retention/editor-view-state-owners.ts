@@ -43,6 +43,8 @@ export function liveViewOwnerKey(
 export function releaseClosedFileViews(fileId: string): void {
   forgetVideoNotes(fileId)
   unpinEditorViewStateOwner(fileId)
+  // The legacy editor keeps its title under its file ID.
+  useCustomEditorViewStore.getState().setTitle(fileId, null)
 }
 
 export function releaseClosedTabViews(

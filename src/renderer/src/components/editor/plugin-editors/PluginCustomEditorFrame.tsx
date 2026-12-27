@@ -262,6 +262,14 @@ export default function PluginCustomEditorFrame({
     })
   }, [fileId, host])
 
+  // Orca shows a notice in the editor's place, so the tab must not keep the editor's title.
+  const replaced = entry.status === 'unresponsive' || entry.status === 'error'
+  useEffect(() => {
+    if (replaced) {
+      useCustomEditorViewStore.getState().setTitle(viewStateOwner.tabId, null)
+    }
+  }, [replaced, viewStateOwner.tabId])
+
   if (entry.status === 'loading') {
     return (
       <FrameMessage>
