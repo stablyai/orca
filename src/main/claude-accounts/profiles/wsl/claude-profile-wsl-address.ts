@@ -7,7 +7,7 @@ import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-
 import { findClaudeAccount, getClaudeWslSelectionKey } from '../../selection/runtime-selection'
 import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
 import { claudeProfileMarkerPath } from '../claude-profile-paths'
-import { hasClaudeCredential } from '../setup/claude-profile-copied-address'
+import { COPY_CHECK_MARKERS, hasClaudeCredential } from '../setup/claude-profile-copied-address'
 import { wslClaudeProfile } from './claude-profile-wsl-paths'
 
 /** Past the lease: the user may just have stopped the distro, and a step would boot it. */
@@ -86,8 +86,14 @@ export class WslAddressChecks {
     const requireRunning = requireRunningNow(distro)
     await requireRunning()
     const { profile } = wslClaudeProfile(home, distro, id)
-    const marker = posix.join(posix.dirname(profile.home), 'address-checked.json')
-    if (await lstat(toWindowsWslPath(marker, distro)).catch(() => null)) {
+    const markers = await Promise.all(
+      COPY_CHECK_MARKERS.map((name) =>
+        lstat(toWindowsWslPath(posix.join(posix.dirname(profile.home), name), distro)).catch(
+          () => null
+        )
+      )
+    )
+    if (markers.every(Boolean)) {
       return 'done'
     }
     await lstat(toWindowsWslPath(claudeProfileMarkerPath(profile), distro))

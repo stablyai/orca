@@ -113,3 +113,38 @@ it('shares one update across startup and concurrent launches before sync', async
   expect(new Set(observed)).toEqual(new Set(['']))
   expect(pause.writes()).toBe(1)
 })
+
+const pair = { ANTHROPIC_BASE_URL: address, ANTHROPIC_AUTH_TOKEN: 'default-fake' }
+const settings = () => JSON.parse(readFileSync(f.file, 'utf8'))
+const copyFromDefault = (value: object) => {
+  for (const file of [join(f.userHome, '.claude', 'settings.json'), f.file]) {
+    writeFileSync(file, JSON.stringify(value))
+  }
+  // The address check already ran while the copied key was there.
+  writeFileSync(f.marker, '{}')
+}
+
+it('drops a copied key together with its address, once', async () => {
+  const kept = { forceLoginOrgUUID: 'same-org', env: { AWS_PROFILE: 'tools' } }
+  copyFromDefault({ ...kept, apiKeyHelper: 'print-key', env: { ...kept.env, ...pair } })
+  await launchRouter().prepareLaunch()
+  expect(settings()).toEqual(kept)
+
+  f.write(pair)
+  await launchRouter().prepareLaunch()
+  expect(settings().env).toEqual(pair)
+})
+
+const key = { ANTHROPIC_AUTH_TOKEN: 'default-fake' }
+const gateway = { ANTHROPIC_BASE_URL: address }
+it.each([
+  ['the account has its own key', { ...pair, ANTHROPIC_AUTH_TOKEN: 'account-fake' }, {}, {}],
+  ['the shell sets the address', key, gateway, {}],
+  ['the older account state sets the address', key, {}, gateway]
+])('never splits a key from its address when %s', async (_case, env, shell, state) => {
+  copyFromDefault({ env: pair })
+  writeFileSync(f.file, JSON.stringify({ env }))
+  writeFileSync(join(f.profile.home, '.config.json'), JSON.stringify({ env: state }))
+  await launchRouter(shell).prepareLaunch()
+  expect(settings().env).toEqual(env)
+})
