@@ -28,7 +28,7 @@ const CASE_OR_ESAC_RE =
   /(?:^|[;&|(){`])\s*(?:(?:then|do|else|if|elif|while|until|time|!)\s+)*(case(?=\s)|esac(?=[\s;&|)`]|$))/g
 // `[[` opens a conditional only at command position, and `]]` closes it only as its own word (bash/zsh).
 const DOUBLE_BRACKET_OPEN_RE =
-  /(?:^|[;&|(){`])\s*(?:(?:then|do|else|if|elif|while|until|time|!)\s+)*\[\[(?=\s|$)/g
+  /(?:^|(?<!\\)(?:\\\\)*[;&|()`]|(?<![^\s;&|()`])\{)\s*(?:(?:then|do|else|if|elif|while|until|time|!)\s+)*\[\[(?=\s|$)/g
 const DOUBLE_BRACKET_CLOSE_RE = /(?<=^|[\s)])\]\](?=[\s;&|)<>`]|$)/y
 const OPENS_CASE_RE = /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s(?:(?!\sin\s).)*\sin$/
 const ENDS_CASE_BRANCH_RE = /(?<!\\)(?:\\\\)*;(?:;&?|&)$/
@@ -113,7 +113,7 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         index += 1
       } else if (
         doubleBracketStarts.has(index) &&
-        (inside === undefined || inside === '(' || inside === '`')
+        (inside === undefined || inside === '(' || inside === '`' || inside === 'case')
       ) {
         open.push('[[')
         index += 1
