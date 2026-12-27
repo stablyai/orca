@@ -38,6 +38,8 @@ type NativeChatSessionOptionRowsProps = {
   options: readonly SessionOptionDescriptor[]
   /** A reason already shown above the list, so a row does not repeat it. */
   shownReason: string | null
+  /** Levels on the agent's longest list, when its models are known. */
+  longestLevelCount?: number
   /** Each pending descriptor holds only its own controls. */
   pendingIds: ReadonlySet<string>
   onSet: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
@@ -265,6 +267,7 @@ function OptionRow(props: {
 export function NativeChatSessionOptionRows({
   options,
   shownReason,
+  longestLevelCount,
   pendingIds,
   onSet,
   onAction,
@@ -317,6 +320,7 @@ export function NativeChatSessionOptionRows({
       gone={gone(descriptor)}
       busy={pendingIds.has(descriptor.id)}
       reason={nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)}
+      longestLevelCount={longestLevelCount}
       part={part}
       onSet={(value) => onSet(descriptor, value)}
     />
