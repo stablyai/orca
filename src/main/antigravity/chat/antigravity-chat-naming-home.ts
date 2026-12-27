@@ -2,6 +2,7 @@
 // so its session lands in no history anyone reads; Orca removes the home once agy exits.
 
 import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { AcpLaunchSpec, AcpTextTaskHome } from '../../acp/launch/acp-launch-contract'
 import {
   requireLegacyAgentSessionAccountHome,
@@ -39,10 +40,13 @@ export function antigravityChatNamingHome(
     return null
   }
   const home = { variable: 'GEMINI_HOME', path: folder }
-  const chatAppDataDir = antigravityCanonicalAppDataDir(
-    requireLegacyAgentSessionAccountHome(chatHome).path,
-    !onAgyHome
-  )
+  const chatHomePath = requireLegacyAgentSessionAccountHome(chatHome).path
+  // agy finds its own home from the launch env; the chat's pinned path can differ on Windows.
+  const chatAppDataDir = (env: Readonly<Record<string, string>>): string =>
+    antigravityCanonicalAppDataDir(
+      onAgyHome ? join(antigravityUserHome(env), '.gemini') : chatHomePath,
+      !onAgyHome
+    )
   return {
     home,
     spec: {
@@ -50,7 +54,7 @@ export function antigravityChatNamingHome(
       scrubEnvironment: (env, inherited, auth) => scrubAgyOrcaHomeEnvironment(env, inherited, auth),
       prepareSessionStore: undefined,
       prepareCopyStore: undefined,
-      account: antigravityAgyNamingAccount(folder, chatAppDataDir),
+      account: antigravityAgyNamingAccount(folder, chatAppDataDir, onAgyHome ? null : chatHomePath),
       args: (options) => [...orcaHomeSpec.args(options), ...agyOrcaHomeArgs(home)]
     },
     admits: (launch) => admitsAntigravityNaming(onAgyHome, launch)

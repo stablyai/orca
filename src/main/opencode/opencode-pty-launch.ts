@@ -23,7 +23,7 @@ const intentKeys = [
   OPENCODE_STARTUP_PROMPT_SHELL_ENV
 ]
 
-import { deleteRequestedEnvKeys } from '../ipc/pty/host-env/path'
+import { deleteRequestedEnvKeys } from '../pty/host-env/path'
 import { probeOpenCodeLaunchCapabilities } from './model-launch/opencode-launch-capabilities'
 import { reserveOpenCodeStartupPrompt } from './startup-prompts/opencode-startup-prompt-owner'
 import { installOpenCodeStartupPromptForLaunch } from './startup-prompts/opencode-startup-prompt-installer'

@@ -1,4 +1,10 @@
-import { isColdRestoreStartup, paneResumeRecord } from '../startup/pane-resume-record'
+import {
+  isColdRestoreStartup,
+  paneResumeRecord,
+  sweptRecordInPane
+} from '../startup/pane-resume-record'
+import { retireSleepRecordInMain } from '@/lib/agent-session/resume/sleep-record-retirement'
+import { recordPaneSleepThroughLayoutOwner } from '@/store/terminals/sleep/terminal-sleep-layout-owner'
 import type { RetainedWake } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { releaseDeferredCwdFence, runRequestedPaneWake } from './deferred-spawn-release'
 import { skipPaneResumeOwnedElsewhere } from '../startup/pane-resume-owned-elsewhere'
@@ -93,12 +99,27 @@ export function installSpawnDeferredSleep(session: SpawnDeferredSleepSession): v
   session.keepUnrunResumeHandle = (
     startupOverride: PendingStartupCommand | null | undefined
   ): void => {
-    const captured =
-      startupOverride?.resumeSource?.record ?? session.paneStartup?.resumeSource?.record
-    const record = captured ?? paneResumeRecord(session, startupOverride)
+    const captured = startupOverride?.resumeSource?.record
+    const swept = captured ? undefined : session.paneStartup?.resumeSource?.record
+    const moved = swept && sweptRecordInPane(session, swept)
+    const record = captured ?? moved ?? paneResumeRecord(session, startupOverride)
     if (record && !useAppStore.getState().sleepingAgentSessionsByPaneKey[record.paneKey]) {
       // Why left after a later resume: the next quit capture replaces it, and a pane with a live PTY owns it.
       useAppStore.getState().rememberSleepingAgentSession(record)
+    }
+    if (swept && moved) {
+      // Main drops the old copy only once it holds the one under this pane.
+      recordPaneSleepThroughLayoutOwner(
+        useAppStore.getState(),
+        moved.worktreeId,
+        { [moved.paneKey]: moved },
+        true,
+        (result) => {
+          if (result.slept?.includes(moved.paneKey)) {
+            retireSleepRecordInMain(swept)
+          }
+        }
+      )
     }
   }
 

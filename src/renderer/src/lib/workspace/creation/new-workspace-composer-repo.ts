@@ -11,9 +11,12 @@ import {
 } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { isRepoHiddenFromProjects } from '../../../../../shared/project/catalog/hidden-projects'
 
-type RuntimeEnvironmentSource = Pick<PublicKnownRuntimeEnvironment, 'id' | 'source'>
+type RuntimeEnvironmentSource = Pick<
+  PublicKnownRuntimeEnvironment,
+  'id' | 'source' | 'orcadDeployment'
+>
 
-/** Per-workspace runtimes come in two kinds: runtime-owned SSH targets and ephemeral-VM Orca servers. */
+/** Per-workspace runtimes: runtime-owned SSH targets, and a recipe VM's Orca server, paired or deployed over its SSH target. */
 function isPerWorkspaceRuntimeRepo(
   repo: Repo,
   runtimeEnvironments: readonly RuntimeEnvironmentSource[]
@@ -26,7 +29,7 @@ function isPerWorkspaceRuntimeRepo(
     return false
   }
   const environment = runtimeEnvironments.find((entry) => entry.id === host.environmentId)
-  return environment ? isEphemeralVmRuntimeEnvironment(environment) : false
+  return environment !== undefined && isEphemeralVmRuntimeEnvironment(environment)
 }
 
 /** Map hidden per-workspace-runtime repos to their visible project sibling so composer selection cannot fall back to another project. */

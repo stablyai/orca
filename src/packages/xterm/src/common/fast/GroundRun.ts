@@ -11,6 +11,7 @@ import type { IBufferService, ICharsetService, ICoreService, IOptionsService, IU
 import type { ICharset } from '../Types';
 import { BgFlags, FgFlags } from '../buffer/Constants';
 import { CHARSETS, DEFAULT_CHARSET } from '../data/Charsets';
+import { KITTY_PLACEHOLDER } from '../KittyPlaceholder';
 
 /** What the parser hands to print(); the run goes on, so print() cleans up after it. */
 function isPrintable(code: number): boolean {
@@ -220,7 +221,8 @@ export class GroundRun {
           width = unicode.wcwidth(code);
           widths[code] = width;
         }
-        if (width === 0) {
+        // print() keeps a pending underline color on Kitty image placeholders.
+        if (width === 0 || (code === KITTY_PLACEHOLDER && !plainReset)) {
           break;
         }
         if (x + width > cols) {

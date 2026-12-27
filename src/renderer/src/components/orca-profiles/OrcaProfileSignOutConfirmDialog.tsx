@@ -33,6 +33,7 @@ export function OrcaProfileSignOutConfirmDialog({
       <DialogContent
         size="confirm"
         showCloseButton
+        scrollable
         onCloseAutoFocus={
           returnFocusTo
             ? (event) => {

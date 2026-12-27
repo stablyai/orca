@@ -5,7 +5,11 @@ import {
   getGlabKnownHosts,
   type LocalGitExecOptions
 } from './gitlab-known-host-probe'
-import { parseRemoteProjectRefCandidate } from './project-ref-parser'
+import {
+  parseRemoteProjectRefCandidate,
+  stripGitLabSubfolder,
+  type ProjectRef
+} from './project-ref-parser'
 
 /** Adds the web origin glab reports for a self-hosted SSH remote; HTTP remotes already name theirs. */
 export async function withGlabWebOrigin(
@@ -25,4 +29,19 @@ export async function withGlabWebOrigin(
     // A failed glab probe must not discard the last answer.
     (previous?.canonicalKey === identity.canonicalKey ? previous.webOrigin : undefined)
   return webOrigin && webOrigin !== `https://${host}` ? { ...identity, webOrigin } : identity
+}
+
+/** HTTP clone URLs include the instance's relative URL root; the API project path starts after it. */
+export function resolveGitLabRemoteProjectPath(
+  project: ProjectRef,
+  remoteUrl: string,
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): ProjectRef {
+  // SSH paths already start at the namespace.
+  if (!/^https?:\/\//i.test(remoteUrl.trim())) {
+    return project
+  }
+  const subfolder = getGlabHostWebLocation(project.host, connectionId, localGitOptions)?.subfolder
+  return subfolder ? stripGitLabSubfolder(project, subfolder) : project
 }

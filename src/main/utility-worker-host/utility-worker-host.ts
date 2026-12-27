@@ -8,7 +8,6 @@ import {
 } from './utility-worker-host-crash-loop'
 import { HostedWorker } from './hosted-worker'
 import {
-  asError,
   cancelHostIdleExit,
   flushHostAcks,
   queueHostAck,
@@ -30,6 +29,7 @@ import {
   type UtilityWorkerHostRequest,
   type UtilityWorkerSpawn
 } from './utility-worker-host-protocol'
+import { toError } from '#shared/errors/to-error'
 
 /** A host that cannot start in time loses its workers to in-process threads. */
 const HOST_READY_TIMEOUT_MS = 4_000
@@ -200,7 +200,7 @@ export class UtilityWorkerHost {
       } catch (error) {
         // One spawn that can't be sent must not strand the ones queued behind it.
         port.close()
-        host.workers.get(request.id)?.fail(asError(error), 1)
+        host.workers.get(request.id)?.fail(toError(error), 1)
       }
     }
   }
@@ -251,7 +251,7 @@ export class UtilityWorkerHost {
     try {
       worker.adopt(this.spawnInProcess(worker.spawn))
     } catch (error) {
-      worker.fail(asError(error), 1)
+      worker.fail(toError(error), 1)
     }
   }
 

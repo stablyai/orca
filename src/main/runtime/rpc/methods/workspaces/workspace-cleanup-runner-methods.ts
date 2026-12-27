@@ -63,6 +63,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     name: 'workspaceCleanup.preview',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkspaceCleanupPreviewParams,
     handler: async (params, { runtime }) =>
       (await ensureWorkspaceCleanupRunner(runtime)).preview(params.rules, params.repoOverride)
@@ -71,6 +72,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     name: 'workspaceCleanup.runNow',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkspaceCleanupRunNowParams,
     handler: async (params, { runtime }) =>
       (await ensureWorkspaceCleanupRunner(runtime)).runNow(params.trigger ?? 'run-now')
@@ -79,6 +81,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     name: 'workspaceCleanup.applyRules',
     permission: 'settings-write',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkspaceCleanupApplyRulesParams,
     handler: async (params, { runtime }) =>
       (await ensureWorkspaceCleanupRunner(runtime)).applyRules(params)
@@ -87,6 +90,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     name: 'workspaceCleanup.report',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => (await ensureWorkspaceCleanupRunner(runtime)).report()
   }),
@@ -94,6 +98,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     name: 'workspaceCleanup.codexHistoryDiskUsage',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkspaceCleanupCodexHistoryDiskUsageParams,
     handler: (params, ctx) => readCodexHistoryDiskUsage(params.consumerId, ctx)
   }),
@@ -101,6 +106,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     name: 'workspaceCleanup.orcaChatHistoryDiskUsage',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: () => readOrcaChatHistoryDiskUsage(getProfileUserDataPath())
   }),
@@ -108,6 +114,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     name: 'workspaceCleanup.oldOrcaChats',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) =>
       (await ensureWorkspaceCleanupRunner(runtime)).oldOrcaChats.preview()
@@ -116,6 +123,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     name: 'workspaceCleanup.deleteOldOrcaChats',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkspaceCleanupDeleteOldOrcaChatsParams,
     handler: async ({ previewId, replyBy }, { runtime }) =>
       (await ensureWorkspaceCleanupRunner(runtime)).oldOrcaChats.delete(previewId, replyBy)
@@ -124,6 +132,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     name: 'workspaceCleanup.releaseCodexHistoryDiskUsage',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,
     handler: (params, { connectionId }) => {
       releaseCodexHistoryDiskUsage(codexHistoryConsumer(connectionId, params.consumerId))
@@ -134,6 +143,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     name: 'workspaceCleanup.reportUnsavedEditors',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkspaceCleanupReportUnsavedEditorsParams,
     handler: (params, { runtime, connectionId, signal }) => {
       // Socket-scoped: without a live connection nothing would clear the report.

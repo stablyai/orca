@@ -3,10 +3,8 @@ import { foldComparableGitLabHost } from '../../../shared/git/remotes/git-remote
 import { parseGitLabIssueOrMRLink } from '../../../shared/new-workspace/gitlab-links'
 import type { WorkspaceAttachment } from '../../../shared/worktree/types'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
-import {
-  getProjectRefForRemote,
-  resolveGitLabRemoteProjectPath
-} from '../projects/gitlab-project-ref-resolution'
+import { getProjectRefForRemote } from '../projects/gitlab-project-ref-resolution'
+import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { getIssue } from './gitlab-issue-queries'
 

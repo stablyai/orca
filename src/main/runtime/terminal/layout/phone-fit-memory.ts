@@ -78,8 +78,8 @@ export class PhoneFitMemory {
   private recorder(): PaneGridRecorder {
     this.paneGrids ??= new PaneGridRecorder({
       sessions: () =>
-        (this.store?.getAllWorkspaceSessionPartitionIds?.() ?? []).flatMap((hostId) => {
-          const session = this.store?.getWorkspaceSession?.(hostId)
+        (this.store?.getAllWorkspaceSessionPartitionIds() ?? []).flatMap((hostId) => {
+          const session = this.store?.getWorkspaceSession(hostId)
           return session ? [session] : []
         }),
       apply: (command) => this.host.applyLayoutCommand(command)
@@ -90,7 +90,7 @@ export class PhoneFitMemory {
   // Only resume a saved phone grid if no desktop layout or resize has superseded it.
   savedBaseline(ptyId: string, currentSize?: Grid | null): Grid | undefined {
     if (
-      !this.store?.getWorkspaceSession ||
+      !this.store ||
       this.records.layouts.has(ptyId) ||
       this.paneGrids?.hasReleasedPhoneFit(ptyId) ||
       this.getAutoRestoreMs() != null

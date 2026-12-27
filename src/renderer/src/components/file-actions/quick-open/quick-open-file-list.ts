@@ -85,7 +85,7 @@ export function useRuntimeFileListForWorktree({
   const [listing, setListing] = useState(NO_LISTING)
   const [loadingRequest, setLoadingRequest] = useState({ requestKey: '', loading: false })
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [cappedLocalListing, setCappedLocalListing] = useState<CappedLocalListing | null>(null)
+  const [cappedListing, setCappedListing] = useState<CappedLocalListing | null>(null)
   const [listedOperationOwner, setListedOperationOwner] = useState<FileExplorerOperationOwner>({
     kind: 'unresolved'
   })
@@ -126,12 +126,12 @@ export function useRuntimeFileListForWorktree({
     (settings) => settings?.followSymlinkedDirectories ?? false
   )
   const recentKey = JSON.stringify(recentPaths ?? [])
-  const listingKey = `${worktreePath ?? ''}\n${operationOwnerKey}\n${excludeRequest.key}\n${includeIgnored}\n${followSymlinks}\n${activeTargetStatus ?? ''}\n${refreshNonce}`
-  // Why: a capped listing can omit matches, so only then pay for a host scan per query.
-  const capped =
-    !usesRuntimePathSearch && cappedLocalListing?.key === listingKey ? whenCapped : undefined
+  const scope = `${worktreePath ?? ''}\n${operationOwnerKey}\n${excludeRequest.key}\n${includeIgnored}\n${followSymlinks}\n${activeTargetStatus ?? ''}`
+  const listingKey = `${scope}\n${refreshNonce}`
+  // Why: a capped listing can omit matches, so only then pay for a host scan per query; Refresh keeps it capped.
+  const capped = !usesRuntimePathSearch && cappedListing?.scope === scope ? whenCapped : undefined
   const hostNameFilter =
-    capped === 'filter-on-host' ? cappedNameFilter(cappedLocalListing, query) : ''
+    capped === 'filter-on-host' ? cappedNameFilter(cappedListing, listingKey, query) : ''
   const hostSearch = useCappedListingHostSearch({
     query: enabled && capped === 'search-host' ? (query?.trim() ?? '') : '',
     listingKey,
@@ -155,7 +155,7 @@ export function useRuntimeFileListForWorktree({
 
   useEffect(() => {
     if (!enabled) {
-      setCappedLocalListing(null)
+      setCappedListing(null)
       setLoadingRequest({ requestKey, loading: false })
       setListedOperationOwner({ kind: 'unresolved' })
       return
@@ -246,9 +246,7 @@ export function useRuntimeFileListForWorktree({
         publish(result)
         setLoadingRequest({ requestKey, loading: false })
         if (!usesRuntimePathSearch && !hostNameFilter) {
-          setCappedLocalListing((current) =>
-            nextCappedLocalListing(current, listingKey, result.truncated)
-          )
+          setCappedListing((prev) => nextCappedLocalListing(prev, scope, result.truncated))
         }
         return mergeQuickOpenRecentCandidates({
           result,
@@ -280,7 +278,7 @@ export function useRuntimeFileListForWorktree({
         }
         if (!cancelled && hostNameFilter) {
           // Why: a failed host scan falls back to filtering the capped listing, not an error.
-          setCappedLocalListing((current) => current && { ...current, hostFilterFailed: true })
+          setCappedListing((current) => current && { ...current, failedListingKey: listingKey })
         } else if (!cancelled) {
           setListing(NO_LISTING)
           // Main's typed refusals (WslDistroStoppedError: …) arrive with their class name; drop it too.
@@ -309,6 +307,7 @@ export function useRuntimeFileListForWorktree({
     requestKey,
     hostNameFilter,
     listingKey,
+    scope,
     runtimeEnvironmentId,
     target.canList,
     worktreeId,

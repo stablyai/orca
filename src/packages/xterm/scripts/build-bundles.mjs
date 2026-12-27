@@ -44,16 +44,6 @@ async function run(program, args, options) {
   }
 }
 
-/** `git apply` skips every hunk in silence when it finds a repository above the working directory. */
-async function applyPatch(directory, patchPath) {
-  // Windows git otherwise rewrites patched files with CRLF.
-  const args = ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf', 'apply', '--whitespace=nowarn']
-  await run('git', [...args, patchPath], {
-    cwd: directory,
-    env: { ...process.env, GIT_DIR: join(directory, '.no-repository') }
-  })
-}
-
 /** Copies the source without tests, so they are neither compiled nor type-checked. */
 function copySource(sourceRoot, target) {
   for (const directory of ['src', 'typings', 'addons']) {
@@ -220,12 +210,9 @@ async function bundleModule(stage, { source, output, platform }, define) {
   return Object.keys(inputs).filter((path) => inputs[path].bytesInOutput > 0)
 }
 
-async function buildVariant(variant, { sourceRoot, stage, usePatches, version }) {
+async function buildVariant(variant, { sourceRoot, stage, version }) {
   rmSync(stage, { recursive: true, force: true })
   copySource(sourceRoot, stage)
-  if (usePatches && variant.patch) {
-    await applyPatch(stage, join(PACKAGE_DIR, 'variants', variant.patch))
-  }
   if (variant.stampVersion) {
     stampVersion(stage, version)
   }
@@ -256,7 +243,7 @@ function checkNoFastPath(stage, output, moduleInputs) {
 }
 
 /** Builds every bundle; returns the directory each variant was staged in. */
-export async function buildBundles({ sourceRoot, stagingRoot, usePatches, version }) {
+export async function buildBundles({ sourceRoot, stagingRoot, version }) {
   const stages = {}
   await Promise.all(
     VARIANTS.map((variant) => {
@@ -264,7 +251,6 @@ export async function buildBundles({ sourceRoot, stagingRoot, usePatches, versio
       return buildVariant(variant, {
         sourceRoot,
         stage: stages[variant.name],
-        usePatches,
         version
       })
     })

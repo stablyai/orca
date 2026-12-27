@@ -5,6 +5,7 @@ import type {
 } from './types'
 import { DEFINITIONS_BY_ID, DIGIT_INDEX_KEY_PATTERN, isDigitIndexActionId } from './definitions'
 import {
+  accentedLetterKeyToken,
   canonicalizeParsedKeybinding,
   endsWithPlusKey,
   isSafeBareKey,
@@ -25,6 +26,10 @@ export function normalizeKeybindingWithOptions(
   }
   if (parsed.doubleTapModifier) {
     return { ok: true, value: canonicalizeParsedKeybinding(parsed) }
+  }
+  // Such chords type text (macOS Option, AltGr), so matching never fires them.
+  if (parsed.alt && (parsed.mod || parsed.control) && accentedLetterKeyToken(parsed.key)) {
+    return keybindingValidationFailure('invalidFormat')
   }
   const isShiftInsert = parsed.shift && parsed.key === 'Insert'
   const isBareAllowed = options.allowBareKeybindings === true && isSafeBareKey(parsed)

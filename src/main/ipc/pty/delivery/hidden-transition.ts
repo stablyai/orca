@@ -7,7 +7,7 @@ import {
   isHiddenRendererPaneMounted,
   isHiddenRendererPty,
   markHiddenRendererPty,
-  recordHiddenPendingPtyDataDrop,
+  recordHiddenRendererPtyDataDrop,
   releaseWithheldHiddenDropMarker,
   shouldDropHiddenRendererPtyData,
   setRendererHiddenClaim,
@@ -15,6 +15,7 @@ import {
   unmarkHiddenRendererPty
 } from './pty-hidden-delivery-gate'
 import { sealHiddenPtyTail } from './pty-hidden-delivery-tail'
+import { pendingDrewInlineImage } from './pty-inline-image-output'
 import { invalidatePendingPtyDrainPolicy } from './visibility-state'
 import { sendModelRestoreNeededMarker, sendPtyHiddenOutputActivity } from './payload'
 import type { PtyIpcSession } from '../session'
@@ -94,7 +95,9 @@ export function revealHiddenRendererPty(
     'unhide',
     markerSeq,
     transition.hiddenDropEpisode,
-    sealHiddenPtyTail(id, transition.hiddenTail, markerSeq)
+    sealHiddenPtyTail(id, transition.hiddenTail, markerSeq),
+    undefined,
+    transition.droppedInlineImage
   )
   return sent ? transition.hiddenDropEpisode : undefined
 }
@@ -131,8 +134,16 @@ export function dropHiddenPendingPtyData(
   session: PtyIpcSession,
   id: string,
   pending: PendingPtyData
-): ReturnType<typeof recordHiddenPendingPtyDataDrop> {
-  const drop = recordHiddenPendingPtyDataDrop(id, pending)
+): ReturnType<typeof recordHiddenRendererPtyDataDrop> {
+  const chars = pending.totalChars ?? pending.data.length
+  const drop = recordHiddenRendererPtyDataDrop(
+    id,
+    chars,
+    // A byte-cap sentinel carries no data yet stands for output the PTY printed.
+    chars > 0 || pending.droppedOutput === true,
+    undefined,
+    pendingDrewInlineImage(pending)
+  )
   if (drop.shouldEmitActivityNotice) {
     sendPtyHiddenOutputActivity(session, id)
   }

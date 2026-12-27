@@ -296,7 +296,9 @@ export class RelayedHookIngest {
         this.parts.modelWaits.observeRemoteHook(event)
       },
       origin: 'hook',
-      observedAt: evidenceObservedAt
+      observedAt: evidenceObservedAt,
+      landHeldStop: (held) =>
+        this.parts.applier.apply(held, { origin: 'hook', observedAt: evidenceObservedAt })
     })
     observeLiveWslHook(applied, previousStatus, event.isReplay, trimmedConnectionId)
   }

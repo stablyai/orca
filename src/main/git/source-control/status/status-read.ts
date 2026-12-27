@@ -32,12 +32,12 @@ import { parseUnmergedEntry } from '../../../../shared/git/status/git-status-con
 import { getPublishTargetDisplayName } from '../../../../shared/git/remotes/git-publish-target-status'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { doesBranchOwnPushTargetSync } from '../../remotes/worktree-push-target-ownership'
-import { getEffectiveUpstreamStatusCacheKey } from '../upstream/effective-upstream-status-cache'
 import {
   getShortBranchName,
   readOrProbeEffectiveUpstreamStatus,
   shouldProbeEffectiveUpstreamStatus
 } from '../upstream/effective-upstream-status-probe'
+import { readGoneUpstreamStatus } from '../upstream/gone-upstream-status'
 import { readPushTargetStatusForGitStatus } from '../upstream/upstream'
 import { attachLineStats } from './status-line-stats'
 import {
@@ -155,6 +155,8 @@ async function runGetStatus(
   if (head && !branch && (await readBranchNamedDetached(worktreePath, options))) {
     branch = 'refs/heads/(detached)'
   }
+  // Git omits branch.ab once the tracked ref is gone; an unborn branch has none either way.
+  const goneUpstreamName = upstreamAheadBehind || head === '(initial)' ? undefined : upstreamName
   // Node filesystem probes need host paths even when Git reports guest spellings.
   const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
 
@@ -188,11 +190,11 @@ async function runGetStatus(
     entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options)
   }
 
+  const probesUpstream = options.includeUpstreamStatus !== false
   let isOwnedPushTarget = false
   let isTargetedPushTarget = false
   if (
     statusSucceeded &&
-    options.includeUpstreamStatus !== false &&
     options.pushTarget &&
     doesBranchOwnPushTargetSync({
       currentBranch: branch,
@@ -204,35 +206,44 @@ async function runGetStatus(
     const expectedUpstreamName = getPublishTargetDisplayName(options.pushTarget)
     if (upstreamName !== expectedUpstreamName || upstreamAheadBehind === undefined) {
       isTargetedPushTarget = true
-      upstreamProbe = readPushTargetStatusForGitStatus(worktreePath, head, options.pushTarget, {
-        wslDistro: options.wslDistro,
-        admissionTier: options.admissionTier,
-        divergedProbeMode: 'fast',
-        bypassCache: options.bypassEffectiveUpstreamNegativeCache === true
-      }).catch(() => undefined)
+      if (probesUpstream) {
+        upstreamProbe = readPushTargetStatusForGitStatus(worktreePath, head, options.pushTarget, {
+          wslDistro: options.wslDistro,
+          admissionTier: options.admissionTier,
+          divergedProbeMode: 'fast',
+          bypassCache: options.bypassEffectiveUpstreamNegativeCache === true
+        }).catch(() => undefined)
+      }
     }
   } else if (
     statusSucceeded &&
-    !didHitLimit &&
-    options.includeUpstreamStatus !== false &&
+    (!didHitLimit || goneUpstreamName !== undefined) &&
+    probesUpstream &&
     (upstreamAheadBehind === undefined || shouldProbeEffectiveUpstreamStatus(branch, upstreamName))
   ) {
     const branchName = getShortBranchName(branch)
     if (branchName) {
-      const cacheKey = getEffectiveUpstreamStatusCacheKey(
-        worktreePath,
-        branchName,
-        upstreamName,
-        options
-      )
       // Shared probes outlive individual callers and can run alongside line counts.
       const { signal: _requestSignal, ...sharedProbeOptions } = options
-      upstreamProbe = readOrProbeEffectiveUpstreamStatus(
-        cacheKey,
-        worktreePath,
-        branchName,
-        sharedProbeOptions,
-        options.bypassEffectiveUpstreamNegativeCache === true
+      const probeEffectiveUpstream = () =>
+        readOrProbeEffectiveUpstreamStatus(
+          worktreePath,
+          branchName,
+          upstreamName,
+          goneUpstreamName !== undefined,
+          sharedProbeOptions,
+          options.bypassEffectiveUpstreamNegativeCache === true
+        )
+      upstreamProbe = (
+        goneUpstreamName
+          ? readGoneUpstreamStatus(
+              worktreePath,
+              branchName,
+              goneUpstreamName,
+              porcelainStampedConfig,
+              sharedProbeOptions
+            ).then((status) => status ?? (didHitLimit ? undefined : probeEffectiveUpstream()))
+          : probeEffectiveUpstream()
       ).catch(() => undefined)
     }
   }
@@ -307,6 +318,11 @@ async function runGetStatus(
     : isOwnedPushTarget
       ? { ...fallbackUpstreamStatus, hasConfiguredPushTarget: true }
       : fallbackUpstreamStatus
+  // Without probes, report only what porcelain alone settles.
+  const isUpstreamStatusSettled =
+    probesUpstream ||
+    (upstreamAheadBehind !== undefined &&
+      (isOwnedPushTarget || !shouldProbeEffectiveUpstreamStatus(branch, upstreamName)))
   return {
     entries,
     conflictOperation,
@@ -321,7 +337,7 @@ async function runGetStatus(
     ...(branchLineTotal ? { branchLineTotal } : {}),
     ...(branchLineTotalUnavailable ? { branchLineTotalUnavailable } : {}),
     ...(didHitLimit ? { didHitLimit: true, statusLength: parser.statusLength } : {}),
-    ...(statusSucceeded && options.includeUpstreamStatus !== false && resolvedUpstreamStatus
+    ...(statusSucceeded && isUpstreamStatusSettled && resolvedUpstreamStatus
       ? { upstreamStatus: resolvedUpstreamStatus }
       : {})
   }

@@ -64,12 +64,13 @@ export function installGoogleSetupHostWatch(
       })
     },
     keyArrived: async ({ botId, id }) => {
-      const { answerGoogleSetupCard } = await import('../runtime/rpc/methods/bots-google-setup')
+      const { answerGoogleSetupCard } =
+        await import('../runtime/rpc/methods/bots/google-setup/google-setup')
       return answerGoogleSetupCard(runtime, botId, 'owner', 'step', ['done', 'client'], id)
     },
     keyRefused: async ({ botId, id }, reason) => {
       const { recordGoogleSetupKeyMissed } =
-        await import('../runtime/rpc/methods/bots-google-setup')
+        await import('../runtime/rpc/methods/bots/google-setup/google-setup')
       return recordGoogleSetupKeyMissed(runtime, botId, id, reason)
     }
   }

@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 
-import type { PublishedTab } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type {
+  PublishedTab,
+  PublishedWorkspaceLayout
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   pureClientDraftTabKey,
   type PureClientDesktopOverlayPatch
@@ -11,6 +14,7 @@ import {
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
+import { serverShowsNoTabs } from './awaited-server-frames'
 import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
 import {
   CAPABLE,
@@ -163,6 +167,29 @@ describe('paired server layout frames lifecycle', () => {
     expect(Object.values(removal?.draftsSet ?? {})).toMatchObject([
       { dirtyDraftContent: 'stored beside it', startedHere: true }
     ])
+  })
+
+  it.each<[string, Record<string, PublishedWorkspaceLayout>, boolean]>([
+    ['no layout of the workspace', {}, true],
+    [
+      'a layout without tabs or groups',
+      { [WT]: { ...serverLayout([]), groups: [], groupLayout: undefined } },
+      true
+    ],
+    [
+      'a layout with a tab',
+      { [WT]: serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')]) },
+      false
+    ]
+  ])('knows from the first frame whether a workspace has tabs: %s', async (_, layouts, noTabs) => {
+    const store = harness.mirroredStore()
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    expect(serverShowsNoTabs(ENV, WT)).toBe(false)
+    mocks.streams!.send(stream, senderSnapshot(mainLayoutFrameSender(), layouts, 1))
+    await settle()
+    expect(serverShowsNoTabs(ENV, WT)).toBe(noTabs)
   })
 
   it('shows the text of a tab that comes back to a strip where the file was opened again clean', async () => {
