@@ -1,9 +1,13 @@
 // A bot's items as its Items tab shows them (every open one, closed ones by page), read from the bot's
 // host and re-read when its items or workers change; and the owner's writes to them.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
+import { readBotHostState } from '@/lib/bot-catalog-snapshot'
+import { botRefKey, botTarget, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
+import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../../shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
   BOT_ITEM_LIMITS,
   type BotItem,
@@ -24,6 +28,11 @@ import { botItemsNoticeParts } from '../../../../../../shared/bots/items/bot-ite
 import { BotReadMoreFailed } from '../../../../../../shared/bots/core/bot-read-more-failed'
 import { addBotReadAsk, botReadLoadAsk, type BotReadAsk } from '../../hosts/bot-host-read-asks'
 import {
+  onBotDocumentVisibilityChange,
+  onBotSystemResumed,
+  onBotWindowFocus
+} from '../../core/bot-visibility-listener'
+import {
   createBotHostRead,
   useBotHostRead,
   type BotHostRead,
@@ -43,6 +52,7 @@ export type BotItemsRead = BotItemsListRead
 
 /** Work changes come in bursts, so reads start at most this often. */
 const ITEMS_MIN_READ_GAP_MS = 500
+const ITEMS_REVALIDATE_ON_RETURN_MS = 30_000
 
 const ITEMS_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 
@@ -88,7 +98,8 @@ const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead<BotItemsRead>(
         pageUnmoved: !itemsRead.landed(botRefKey(bot))
       }),
     compactForKeep: compactBotItemsForKeep,
-    compactKeepLimit: KEPT_COMPACT_ITEM_LISTS
+    compactKeepLimit: KEPT_COMPACT_ITEM_LISTS,
+    revalidateOnReturnMs: ITEMS_REVALIDATE_ON_RETURN_MS
   }
 )
 
@@ -192,6 +203,8 @@ export function useBotChatItems(
     setFailedKey((failed) => (failed === key ? failed : null))
     setLandedKey((landed) => (landed === key ? landed : null))
     let missed = false
+    let deferredNotice = false
+    let lastLandedAt = 0
     // One read out at a time; asks during it share one more after it, so the last to land is newest.
     let reading = false
     let waiting: BotReadAsk = null
@@ -224,6 +237,7 @@ export function useBotChatItems(
           if (live) {
             landed = value
             land(value)
+            lastLandedAt = Date.now()
             setLandedKey(key)
             missed = false
             setFailedKey((failed) => (failed === key ? null : failed))
@@ -237,6 +251,7 @@ export function useBotChatItems(
           // A failed Show more still leaves the successful refresh in place.
           if (error instanceof BotReadMoreFailed) {
             land(error.landed)
+            lastLandedAt = Date.now()
             setLandedKey(key)
             missed = false
             setFailedKey((failed) => (failed === key ? null : failed))
@@ -273,13 +288,56 @@ export function useBotChatItems(
     kept.current = last ? { key, value: last, readMore } : null
     setRead(kept.current)
     load(null)
-    const stop = onBotsChanged((_host, change) => load(botItemsNoticeParts(change, id)), hostId, {
-      botId: id,
-      kinds: ITEMS_KINDS
-    })
+    const stop = onBotsChanged(
+      (_host, change) => {
+        if (document.visibilityState === 'visible') {
+          load(botItemsNoticeParts(change, id))
+        } else {
+          deferredNotice = true
+        }
+      },
+      hostId,
+      {
+        botId: id,
+        kinds: ITEMS_KINDS
+      }
+    )
+    const onReturn = (): void => {
+      if (!live || document.visibilityState !== 'visible') {
+        return
+      }
+      if (deferredNotice || (missed && !reading && !waiting)) {
+        deferredNotice = false
+        const environmentId = runtimeTargetEnvironmentId(botTarget({ hostId }))
+        if (environmentId) {
+          noteRelayedHostCatchUp(environmentId)
+        }
+        load(null)
+        return
+      }
+      if (
+        hostId !== LOCAL_EXECUTION_HOST_ID &&
+        readBotHostState(hostId) === 'live' &&
+        !reading &&
+        !waiting &&
+        Date.now() - lastLandedAt >= ITEMS_REVALIDATE_ON_RETURN_MS
+      ) {
+        const environmentId = runtimeTargetEnvironmentId(botTarget({ hostId }))
+        if (environmentId) {
+          noteRelayedHostCatchUp(environmentId)
+        }
+        load(null)
+      }
+    }
+    const stopVisibility = onBotDocumentVisibilityChange(onReturn)
+    const stopFocus = onBotWindowFocus(onReturn)
+    const stopResume = onBotSystemResumed(onReturn)
     return () => {
       live = false
       stop()
+      stopVisibility()
+      stopFocus()
+      stopResume()
       const inflight = [...inFlightMore]
       inFlightMore.clear()
       inflight.forEach((told) => told(null))

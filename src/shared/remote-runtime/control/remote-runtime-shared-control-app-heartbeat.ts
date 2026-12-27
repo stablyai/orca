@@ -6,10 +6,13 @@ import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 export const SHARED_CONTROL_APP_HEARTBEAT_INTERVAL_MS = 30_000
 // Above the 25s ws liveness window, so a dropped link is reported as a transport loss, not a stuck runtime.
 export const SHARED_CONTROL_APP_HEARTBEAT_TIMEOUT_MS = 30_000
+export const SHARED_CONTROL_APP_HEARTBEAT_WAKE_RECENT_ANSWER_MS = 3_000
 
 export type SharedControlAppHeartbeatOptions = {
   intervalMs?: number
   timeoutMs?: number
+  /** Wake-triggered probes (`probeNow` / post-sleep late tick) settled as answered or timed out. */
+  onWakeProbeResult?: (result: 'ok' | 'unresponsive') => void
 }
 
 type Probe = (timeoutMs: number) => Promise<RuntimeRpcResponse<unknown>>
@@ -84,18 +87,40 @@ export class SharedControlAppHeartbeat {
     }
   }
 
-  private tick(): void {
+  probeNow(): void {
     const generation = this.generation
     if (generation === null || this.probeInFlight || !this.args.isCurrent(generation)) {
+      return
+    }
+    const now = this.now()
+    if (now - this.lastAnswerAt < SHARED_CONTROL_APP_HEARTBEAT_WAKE_RECENT_ANSWER_MS) {
+      return
+    }
+    this.lastTickAt = now
+    this.probeInFlight = true
+    const incarnation = this.incarnation
+    void this.prepareProbe(generation, incarnation, 0, true).catch(() => {
+      if (this.incarnation === incarnation) {
+        this.probeInFlight = false
+      }
+    })
+  }
+
+  private tick(): void {
+    const generation = this.generation
+    if (generation === null || !this.args.isCurrent(generation)) {
       return
     }
     const intervalMs = this.options.intervalMs ?? SHARED_CONTROL_APP_HEARTBEAT_INTERVAL_MS
     const now = this.now()
     const sinceTickMs = now - this.lastTickAt
     this.lastTickAt = now
-    // Why: a late tick means this process slept or stalled; socket liveness owns wake, so restart the window.
+    if (this.probeInFlight) {
+      return
+    }
+    // Why: a late tick means this process slept or stalled; probe at once with the full 30s timeout.
     if (sinceTickMs < 0 || sinceTickMs > intervalMs * 1.5) {
-      this.lastAnswerAt = now
+      this.probeNow()
       return
     }
     if (now - this.lastAnswerAt < intervalMs) {
@@ -103,7 +128,7 @@ export class SharedControlAppHeartbeat {
     }
     this.probeInFlight = true
     const incarnation = this.incarnation
-    void this.prepareProbe(generation, incarnation, intervalMs).catch(() => {
+    void this.prepareProbe(generation, incarnation, intervalMs, false).catch(() => {
       if (this.incarnation === incarnation) {
         this.probeInFlight = false
       }
@@ -113,8 +138,10 @@ export class SharedControlAppHeartbeat {
   private async prepareProbe(
     generation: number,
     incarnation: number,
-    intervalMs: number
+    minSilentMs: number,
+    wake: boolean
   ): Promise<void> {
+    const intervalMs = this.options.intervalMs ?? SHARED_CONTROL_APP_HEARTBEAT_INTERVAL_MS
     const allowed = await this.args.shouldProbe()
     if (
       this.incarnation !== incarnation ||
@@ -125,7 +152,7 @@ export class SharedControlAppHeartbeat {
     }
     if (
       !(typeof allowed === 'function' ? allowed() : allowed) ||
-      this.now() - this.lastAnswerAt < intervalMs ||
+      this.now() - this.lastAnswerAt < minSilentMs ||
       this.now() - this.lastTickAt > intervalMs * 1.5
     ) {
       this.probeInFlight = false
@@ -135,27 +162,38 @@ export class SharedControlAppHeartbeat {
     const answeredAt = this.lastAnswerAt
     const timeoutMs = this.options.timeoutMs ?? SHARED_CONTROL_APP_HEARTBEAT_TIMEOUT_MS
     await this.args.probe(timeoutMs).then(
-      () => this.settle(generation, true),
+      () => this.settle(generation, true, wake),
       (error: unknown) => {
         // Why: a deadline that fired late means this process slept (Windows timers count through suspend).
         const late = this.now() - now > timeoutMs * 1.5
         const answeredSinceProbe = this.lastAnswerAt !== answeredAt
-        this.settle(generation, isTimeout(error) && !late && !answeredSinceProbe ? false : null)
+        this.settle(
+          generation,
+          isTimeout(error) && !late && !answeredSinceProbe ? false : null,
+          wake
+        )
       }
     )
   }
 
   /** answered: any reply (even an error) proves the runtime; false is a missed deadline; null is a socket loss. */
-  private settle(generation: number, answered: boolean | null): void {
+  private settle(generation: number, answered: boolean | null, wake: boolean): void {
     if (this.generation !== generation || !this.args.isCurrent(generation)) {
       return
     }
     this.probeInFlight = false
+    this.lastTickAt = this.now()
     if (answered) {
+      if (wake) {
+        this.options.onWakeProbeResult?.('ok')
+      }
       this.noteAnswer()
       return
     }
     if (answered === false) {
+      if (wake) {
+        this.options.onWakeProbeResult?.('unresponsive')
+      }
       this.unresponsiveSince ??= this.now()
       this.args.onUnresponsive(generation)
     }

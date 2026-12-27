@@ -51,8 +51,14 @@ export type BotHostRead<T> = {
   refreshFailed: (key: string) => boolean
   /** A read of the bot landed since its surfaces opened it (a kept value alone doesn't count). */
   landed: (key: string) => boolean
+  /** Wall-clock ms when a read last landed for this bot (0 until one lands). */
+  lastLandedAt: (key: string) => number
   /** A read of the bot is scheduled or in flight. */
   reading: (key: string) => boolean
+  /** A notice arrived while the window was hidden and has not yet started a refresh. */
+  hasMissed: (key: string) => boolean
+  /** Staleness floor for remote visible-panel return revalidation, when opted in. */
+  revalidateOnReturnMs?: number
   /** Reading, or owed a read a hidden window deferred: the value may be behind. */
   pending: (key: string) => boolean
   /** Told when this bot's `pending` flips, separately from its value. */
@@ -134,6 +140,7 @@ export function createBotHostRead<T>(
     const land = (value: T | null): boolean => {
       const first = !entry.landed
       entry.landed = true
+      entry.lastLandedAt = Date.now()
       if (value !== entry.value || entry.failure || first) {
         entry.value = value
         entry.failure = null
@@ -339,7 +346,10 @@ export function createBotHostRead<T>(
       return entry.value ? 'ready' : (entry.failure ?? 'loading')
     },
     landed: (key) => entries.get(key)?.landed ?? false,
+    lastLandedAt: (key) => entries.get(key)?.lastLandedAt ?? 0,
     reading: (key) => Boolean(entries.get(key)?.inFlight || entries.get(key)?.scheduled),
+    hasMissed: (key) => Boolean(entries.get(key)?.missed),
+    revalidateOnReturnMs: options?.revalidateOnReturnMs,
     ...botReadPendingApi(entries, pendingListeners),
     refreshFailed: (key) => {
       const entry = entries.get(key)

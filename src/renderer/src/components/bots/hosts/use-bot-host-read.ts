@@ -7,9 +7,11 @@ import {
   useAppStoreKeyWhen
 } from '@/store/use-app-store-keys'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
+import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -23,7 +25,11 @@ import type {
   BotChangeScope
 } from '../../../../../shared/bots/core/bot-change-scope'
 import type { BotHostRead } from './bot-host-read-store'
-import { onBotDocumentVisibilityChange } from '../core/bot-visibility-listener'
+import {
+  onBotDocumentVisibilityChange,
+  onBotSystemResumed,
+  onBotWindowFocus
+} from '../core/bot-visibility-listener'
 
 export {
   createBotHostRead,
@@ -178,33 +184,58 @@ export function useBotHostRead<T, S = T>(
     return onAutomationsChangedForEnvironment(environmentId, () => read.request(ref))
   }, [read, botId, hostId, chatsKey, threadsKey, chatState, rereadHeld])
 
-  // The host says when the bot's work changes; a hidden window reads once it shows again.
+  // The host says when the bot's work changes; a hidden window reads once it shows again, and
+  // returning to a visible remote panel after a stale gap revalidates without polling.
   useEffect(() => {
     if (!botId || !hostId) {
       return
     }
     const ref = { hostId, id: botId }
-    let missed = false
+    const entryKey = botRefKey(ref)
     const onChanged = (_host: unknown, scope: BotChangeScope | undefined): void => {
       if (document.visibilityState === 'visible') {
         read.request(ref, read.partsOf(scope, ref))
       } else {
-        missed = true
         read.noteMissed(ref)
       }
     }
-    const onVisible = (): void => {
-      if (missed && document.visibilityState === 'visible') {
-        missed = false
+    const onReturn = (): void => {
+      if (document.visibilityState !== 'visible') {
+        return
+      }
+      if (read.hasMissed(entryKey) || (read.refreshFailed(entryKey) && !read.reading(entryKey))) {
+        const environmentId = runtimeTargetEnvironmentId(botTarget(ref))
+        if (environmentId) {
+          noteRelayedHostCatchUp(environmentId)
+        }
+        read.request(ref)
+        return
+      }
+      const revalidateMs = read.revalidateOnReturnMs
+      if (
+        revalidateMs !== undefined &&
+        hostId !== LOCAL_EXECUTION_HOST_ID &&
+        readBotHostState(hostId) === 'live' &&
+        !read.reading(entryKey) &&
+        Date.now() - read.lastLandedAt(entryKey) >= revalidateMs
+      ) {
+        const environmentId = runtimeTargetEnvironmentId(botTarget(ref))
+        if (environmentId) {
+          noteRelayedHostCatchUp(environmentId)
+        }
         read.request(ref)
       }
     }
     // Only a change to this bot of a kind the read shows; an older host's notice names none and counts.
     const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds: observedKinds })
-    const stopVisibility = onBotDocumentVisibilityChange(onVisible)
+    const stopVisibility = onBotDocumentVisibilityChange(onReturn)
+    const stopFocus = onBotWindowFocus(onReturn)
+    const stopResume = onBotSystemResumed(onReturn)
     return () => {
       stopListening()
       stopVisibility()
+      stopFocus()
+      stopResume()
     }
   }, [read, botId, hostId, observedKinds])
 

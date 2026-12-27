@@ -65,4 +65,6 @@ export type BotHostReadOptions<T> = {
   compactForKeep?: (value: T) => T
   /** Max compact overflow summaries kept past `keepLast` (defaults to 64). */
   compactKeepLimit?: number
+  /** When set, returning to a visible remote panel after at least this many ms since landing revalidates once. */
+  revalidateOnReturnMs?: number
 }

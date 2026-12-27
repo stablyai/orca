@@ -17,6 +17,8 @@ export type BotReadEntry<T> = {
   inFlight: boolean
   /** A read landed since a surface opened the entry: what it shows is no longer only the kept value. */
   landed: boolean
+  /** Wall-clock ms when a read last landed on this entry (0 until one lands). */
+  lastLandedAt: number
   /** A notice came while the window was hidden: the value is behind until the read it defers starts. */
   missed: boolean
   /** Asked again while a read ran: one more read follows it. */
@@ -43,6 +45,7 @@ export function createBotReadEntry<T>(bot: BotRef, value: T | null): BotReadEntr
     timer: null,
     inFlight: false,
     landed: false,
+    lastLandedAt: 0,
     missed: false,
     again: false,
     startedAt: 0,

@@ -291,6 +291,7 @@ export function registerRuntimeClientIpcBridge(
             if (!isCurrent()) {
               return
             }
+            stream.onReplay()
             invalidateRuntimeClientEventReplay({
               getSshStateReference: () => useAppStore.getState().sshStateByEnvironment,
               refreshRuntimeStatus: () => refreshStreamHostStatus(environmentId),
@@ -315,7 +316,8 @@ export function registerRuntimeClientIpcBridge(
         )
       )
     },
-    onEvent: handleRuntimeClientEvent
+    onEvent: handleRuntimeClientEvent,
+    onDispose: followRelayedStream.dispose
   })
 
   // Seed connected-runtime discovery or existing remote projects stay hidden until Add Project.
