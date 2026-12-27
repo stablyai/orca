@@ -294,7 +294,9 @@ export async function upsertSheet(
       const needsText = newKeyNeedsText(row[keyIndex])
       keepsKeyText ||= needsText
       additions.push(needsText ? row.with(keyIndex, null) : row)
-      newKeyRows.push(row.map((_, column) => (column === keyIndex ? keys[rowIndex] : '')))
+      newKeyRows.push(
+        row.map((cell, column) => (column === keyIndex ? keys[rowIndex] : (cell ?? '')))
+      )
       continue
     }
     // Sheets skips null: writing the matched key again could turn a stored text ID into a number.
