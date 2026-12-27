@@ -299,12 +299,14 @@ it('answers a pressed card only in the presser’s Home, and holds an app for on
   const composio = composioBotsOf(runtime)
   vi.spyOn(composio, 'ensureTool').mockResolvedValue('session')
   const connectLink = vi.fn(async () => ({ url: 'https://link.example', accountId: 'new' }))
+  const cleaned = Promise.withResolvers<void>()
+  const disconnectOthers = vi.fn(() => cleaned.promise)
   const signedIn = { id: 'new', app: 'notion', name: 'Notion', status: 'active', label: null }
   vi.spyOn(composio, 'withKey').mockImplementation((work) =>
-    work(
-      fake({ connectLink, connection: async () => signedIn, disconnectOthers: async () => [] }),
-      { key: '', project: '' }
-    )
+    work(fake({ connectLink, connection: async () => signedIn, disconnectOthers }), {
+      key: '',
+      project: ''
+    })
   )
   const press = (scope?: RpcCallerScope) =>
     call(scope, 'bots.composio.connect', {
@@ -332,6 +334,10 @@ it('answers a pressed card only in the presser’s Home, and holds an app for on
   expect(connectLink).toHaveBeenCalledTimes(2)
   await composioSetupHomes().set(AGENT.id, { accountId: 'acct-mate' })
   await vi.advanceTimersByTimeAsync(2_000)
+  // Finished, but its cleanup would still take a new account.
+  await expect(press(TEAMMATE)).rejects.toThrow('Someone else is signing in')
+  cleaned.resolve()
+  await vi.advanceTimersByTimeAsync(0)
   expect(reached.list.splice(0)).toEqual(answers('owner-home', 'owner'))
 
   await composioSetupHomes().set(AGENT.id, 'owner')

@@ -38,7 +38,7 @@ export type ComposioConnectWaitsDeps = {
 
 export class ComposioConnectWaits {
   private readonly waits = new Map<string, Map<string, Wait>>()
-  /** Sign-ins whose link is still being made. */
+  /** Sign-ins whose link is being made, or whose end is being handled. */
   private readonly claims = new Set<{ botId: string; app: string; by: BotHomeOf | null }>()
 
   constructor(private readonly deps: ComposioConnectWaitsDeps) {}
@@ -51,8 +51,7 @@ export class ComposioConnectWaits {
     }))
   }
 
-  /** Holds the app for `by` while their link is made; refused while another person's sign-in runs.
-   *  Returns the release. */
+  /** Holds the app for `by` until released; refused while another person's sign-in runs. */
   claim(botId: string, app: string, by: BotHomeOf | null): () => void {
     const making = [...this.claims].find((c) => c.botId === botId && c.app === app && c.by)
     const holder = making?.by ?? this.waits.get(botId)?.get(app)?.by
@@ -131,12 +130,9 @@ export class ComposioConnectWaits {
       return
     }
     this.waits.get(botId)?.delete(app)
-    await this.deps.ended(
-      botId,
-      app,
-      connection?.status === 'active' ? connection : null,
-      wait.card,
-      wait.by
-    )
+    // The end drops the app's other accounts, which would take a new sign-in's too.
+    const release = this.claim(botId, app, wait.by)
+    const done = connection?.status === 'active' ? connection : null
+    await this.deps.ended(botId, app, done, wait.card, wait.by).finally(release)
   }
 }
