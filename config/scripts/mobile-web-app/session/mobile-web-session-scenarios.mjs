@@ -14,7 +14,6 @@ export const MOBILE_WEB_SESSION_WAIVERS = new Map([
   ['/h/[hostId]/automations', 'No dev mock RPC handler for automations yet'],
   ['/h/[hostId]/mcp', 'No dev mock RPC handler for MCP servers yet'],
   ['/h/[hostId]/review/[worktreeId]', 'No dev mock RPC handler for PR/MR review yet'],
-  ['/h/[hostId]/items/[worktreeId]', 'No dev mock RPC handler for bot items yet'],
   ['/h/[hostId]/group/[groupId]', 'No dev mock RPC handler for bot group rooms yet'],
   ['/h/[hostId]/shared/[environmentId]', 'No dev mock RPC handler for shared agents yet'],
   [
@@ -243,6 +242,82 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       await post({ type: 'back' })
       await visible(page.getByText('forks', { exact: true })).waitFor()
       await chat('chat-fork').waitFor({ state: 'detached' })
+    }
+  },
+  {
+    // An item's chat replaces the bot's chat in place, so only a saved step leads Back to the item.
+    id: 'session-item-chat-back',
+    routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]', '/h/[hostId]/items/[worktreeId]'],
+    initialRoute: {
+      pathname: '/h/mock-host/session/folder%3Ascout',
+      params: { name: 'Scout' },
+      trail: ['/h/mock-host', '/h/mock-host/session/folder%3Ascout?name=Scout']
+    },
+    mockOptions: { forkedChats: true, botItems: true },
+    allowedUnknownMethods: [
+      'agentSession.commands',
+      'agentSession.modelCatalog',
+      'agentSession.options',
+      'bots.access.list',
+      'bots.activity',
+      'bots.chatTree',
+      'bots.composio.status',
+      'bots.tools.list',
+      'folderWorkspace.list',
+      'orchestration.workerDockRead',
+      'worktree.lineageList'
+    ],
+    async run(ctx) {
+      const { page, post } = ctx
+      const visible = (locator) => locator.locator('visible=true').first()
+      const button = (name) => visible(page.getByRole('button', { name }))
+      const botChat = visible(page.getByText('This is chat-fork', { exact: true }))
+      const itemChat = visible(page.getByText('This is chat-original', { exact: true }))
+      const row = button(/^#7 Fix the labels/)
+      const itemBack = button('Back to Items')
+      const comment = visible(page.getByText('Check the footer too', { exact: true }))
+      const shows = async (now, left) => {
+        await now.waitFor()
+        await left.waitFor({ state: 'detached' })
+        await ctx.settle()
+      }
+      const openItem = async () => {
+        await button(/^Items$/).click()
+        await shows(row, botChat)
+        await row.click()
+        await shows(itemBack, row)
+      }
+      const openItemChat = async () => {
+        await visible(page.getByText('Label review', { exact: true })).click()
+        await shows(itemChat, itemBack)
+      }
+      await botChat.waitFor()
+
+      await openItem()
+      await visible(page.getByRole('textbox', { name: 'Add a comment…' })).click()
+      await page.keyboard.type('Check the footer too')
+      await comment.waitFor()
+      await openItemChat()
+      // Either label: without the step the button still leaves, and the item never shows.
+      await button(/^Back( to worktrees)?$/).click()
+      await shows(itemBack, itemChat)
+      await comment.waitFor()
+      await itemBack.click()
+      await shows(row, itemBack)
+      await button(/^Back$/).click()
+      await shows(botChat, row)
+
+      // The app's edge swipe and Android Back both reach the page as this frame.
+      await openItem()
+      await openItemChat()
+      await post({ type: 'back' })
+      await shows(itemBack, itemChat)
+      await post({ type: 'back' })
+      await shows(row, itemBack)
+      await post({ type: 'back' })
+      await shows(botChat, row)
+      await post({ type: 'back' })
+      await shows(visible(page.getByText('forks', { exact: true })), botChat)
     }
   },
   {
