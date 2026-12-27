@@ -1,5 +1,5 @@
 import { BrowserError } from '../../browser-error'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // A dispatched command may have succeeded even if its reply is incomplete.
 export class UnreadableAgentBrowserReply extends BrowserError {

@@ -13,6 +13,7 @@ import type { MobileTerminals } from '../launch/mobile-terminals-contract'
 import type { TerminalLaunches } from '../launch/terminal-launches-contract'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TerminalRecords } from '../records/terminal-records-contract'
+import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { PtyHost } from './pty-host-contract'
 import type { PtyPruning } from './pty-pruning-contract'
 import type { PtyRegistrationBinding } from './registered-launches'
@@ -78,6 +79,7 @@ export type PtyRegistry = {
 }
 
 export type PtyRegistryDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   orchestration: RuntimeOrchestration
@@ -94,15 +96,3 @@ export type PtyRegistryDeps = {
   sidebar: SidebarInputs
   pruning: PtyPruning
 }
-
-/** What the runtime service offers its callers from here. */
-export const PTY_REGISTRY_API = [
-  'assertPtyRegistrationAllowed',
-  'beginPtyRegistration',
-  'cancelPendingPtyRegistration',
-  'getTerminalLivenessVerdict',
-  'isPtyRegistrationPending',
-  'narrowPtyRegistration',
-  'onPtySpawned',
-  'registerPty'
-] as const

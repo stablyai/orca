@@ -93,14 +93,14 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.syncHiddenRendererPtyDelivery()
       session.predictiveEcho?.onVisibilityChange(session.deps.isVisibleRef.current)
       if (!session.deps.isVisibleRef.current) {
-        session.pendingVisibleRemoteViewportClaim = false
+        session.viewportClaim.dropPending()
       }
     },
     // Why: visible-resume size readback repairs dropped hidden resizes without refitting against xterm's transient hidden DOM fallback.
     noteVisibilityResume() {
-      session.foregroundGridDriftProbeSettled = false
-      session.armVisibleRemoteViewportClaim()
-      session.claimPendingVisibleRemoteViewport()
+      session.gridDriftProbe.noteGeometryChange()
+      session.viewportClaim.armOnReveal()
+      session.viewportClaim.claimPending()
       session.ptySizeReassertion.request({ fit: false })
       session.consumeHibernatedAgentWake()
       consumeRestartReplacement(session)
@@ -113,9 +113,9 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.sampleVisiblePaneForegroundAgent()
     },
     reassertPtySizeAfterWindowWake() {
-      session.foregroundGridDriftProbeSettled = false
-      session.armVisibleRemoteViewportClaim()
-      session.claimPendingVisibleRemoteViewport()
+      session.gridDriftProbe.noteGeometryChange()
+      session.viewportClaim.armOnReveal()
+      session.viewportClaim.claimPending()
       session.ptySizeReassertion.request({ fit: false })
     },
     wakeHibernatedAgentIfArmed(claimedProviderSessions, paneKey, skipDeferredRetry) {
@@ -168,18 +168,14 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       // Detached observers cede byte-derived agent-status authority to the host’s next mirror snapshot.
       session.releaseRendererOwnedAgentStatusPane?.()
       // Why: a stalled xterm replay may never reach its finally; release live-frame credit when this renderer no longer owns the stream.
-      const queue = session.deferredReattachLiveData
-      session.deferredReattachLiveData = null
-      queue?.discard()
-      session.reattachLiveDataDeferralDepth = 0
-      session.deferredReattachLiveDataOwners = new Map()
+      session.reattachDeferral.dispose()
       cancelPendingSafeFitContinuations(session.pane)
       session.pendingHiddenSnapshotFit = null
       session.pendingReattachFit = null
       // Why: park/reconnect/remount doesn't advance the recovery epoch, so invalidate this xterm or its delayed retry could hit the next instance.
       session.terminalRecoveryInstance.unregister()
       session.unregisterUndeliverableWriteHandler()
-      session.unsubscribeFitOverrideChange()
+      session.viewportClaim.dispose()
       session.cancelHiddenOutputSnapshotScrollRestore()
       session.liveScrollbackRestore?.dispose()
       session.liveScrollbackRestore = null
@@ -191,11 +187,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.ptySizeReassertion.dispose()
       session.terminalSelectionFitGuard?.dispose()
       session.terminalSelectionFitGuard = null
-      if (session.pendingForegroundGridDriftCheckRaf !== null) {
-        cancelAnimationFrame(session.pendingForegroundGridDriftCheckRaf)
-        session.pendingForegroundGridDriftCheckRaf = null
-      }
-      session.clearForegroundGridDriftTrailingProbe()
+      session.gridDriftProbe.dispose()
       // Why: a pane unmount must never leave its PTY delivery gated — the parked watcher or remounted pane re-decides.
       session.releaseHiddenRendererPtyDelivery()
       if (session.terminalKeyTargetSupportsEvents) {
@@ -226,9 +218,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.releaseUnattemptedStartupDraftPasteDelivery()
       session.unregisterAgentHookTerminalLifecycle()
       session.clearSuppressedTitleSideEffects()
-      session.clearPendingAgentTaskCompleteNotification()
-      session.pendingTerminalBellNotification = false
-      session.clearTerminalBellNotificationTimer()
+      session.bellCompletionArbitration.cancelPending()
       session.clearReattachIdleAgentCursorResetTimer()
       session.hiddenRestore.cancelTimers()
       session.restoreFlood.cancelRepaint()
@@ -243,10 +233,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.clearPanePtyFitBinding()
       discardTerminalOutput(session.pane.terminal)
       session.unregisterE2ePtyDataInjection()
-      if (session.agentTaskCompleteSettingsUnsubscribe !== null) {
-        session.agentTaskCompleteSettingsUnsubscribe()
-        session.agentTaskCompleteSettingsUnsubscribe = null
-      }
+      session.bellCompletionArbitration.dispose()
       session.windowsPtyModel.dispose()
       if (session.unsubscribeWindowsDoneTerminalModeReset !== null) {
         session.unsubscribeWindowsDoneTerminalModeReset()

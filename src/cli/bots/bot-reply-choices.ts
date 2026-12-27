@@ -2,7 +2,7 @@
 import {
   CONNECTOR_REPLY_CHOICE_MAX_CHARS,
   CONNECTOR_REPLY_MAX_CHOICES
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'

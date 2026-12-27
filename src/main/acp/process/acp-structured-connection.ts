@@ -59,6 +59,7 @@ export type AcpStructuredConnection = Pick<
   | 'close'
   | 'processTreeUnproven'
 > & {
+  setMode?: AcpAgentConnection['setMode']
   sideCommand?: AcpAgentConnection['sideCommand']
   steerSession?: AcpAgentConnection['steerSession']
   probeSteerSession?: AcpAgentConnection['probeSteerSession']

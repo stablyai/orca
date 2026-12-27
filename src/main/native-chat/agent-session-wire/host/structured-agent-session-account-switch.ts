@@ -3,9 +3,12 @@ import type { StructuredAgentSessionHost } from './structured-agent-session-host
 
 type AccountSwitchHost = Pick<
   StructuredAgentSessionHost,
-  'loadedSessionIds' | 'sessionAgent' | 'childAccountHome' | 'releaseOffAccount'
+  'loadedSessionIds' | 'releaseOffAccount'
 > &
-  Partial<Pick<StructuredAgentSessionHost, 'startingSessionIds' | 'agentRunning'>>
+  Partial<Pick<StructuredAgentSessionHost, 'startingSessionIds'>> & {
+    reads: Pick<StructuredAgentSessionHost['reads'], 'sessionAgent' | 'childAccountHome'> &
+      Partial<Pick<StructuredAgentSessionHost['reads'], 'agentRunning'>>
+  }
 
 /** A running agent keeps the account it launched with, so after an account switch each idle chat of
  *  `agent` whose agent runs on another account than the committed selection stops; its next turn
@@ -28,9 +31,9 @@ export async function releaseIdleChatsOnOtherAccount(
   await Promise.all(
     sessionIds.map(async (id) => {
       // Any running or starting child: one whose agent keeps a single home reports no home of its own.
-      const home = host.childAccountHome(id, true)
-      const running = starting.has(id) || (host.agentRunning?.(id) ?? Boolean(home))
-      if (host.sessionAgent(id) !== agent || !running) {
+      const home = host.reads.childAccountHome(id, true)
+      const running = starting.has(id) || (host.reads.agentRunning?.(id) ?? Boolean(home))
+      if (host.reads.sessionAgent(id) !== agent || !running) {
         return
       }
       if (matchesHome) {
@@ -47,7 +50,7 @@ export async function releaseIdleChatsOnOtherAccount(
             if (!committed()) {
               return false
             }
-            const currentHome = host.childAccountHome(id, true)
+            const currentHome = host.reads.childAccountHome(id, true)
             return (
               !currentHome ||
               (isLegacyAgentSessionAccountHome(currentHome) && matchesHome(currentHome.path))
