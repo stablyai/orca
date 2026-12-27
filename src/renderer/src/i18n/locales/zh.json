@@ -28139,7 +28139,21 @@
     "antigravityChatToCli": "聊天 → CLI",
     "errors": {
       "runtimeHostsUnavailable": "运行时主机不可用。"
-    }
+    },
+    "allSessions": "所有会话",
+    "childSessions_other": "{{count}} 个子会话",
+    "codexSubagent": "子智能体",
+    "currentWorkspaceHint": "（当前）",
+    "includesOrcaWorkers": "包含 Orca 工作者",
+    "mainSessions": "主会话",
+    "noMainSessions": "此列表中没有主会话",
+    "noSubagents": "此列表中没有子智能体",
+    "orcaWorker": "Orca 工作者",
+    "prompt": "提示词",
+    "sessionType": "会话类型",
+    "showAllSessions": "显示所有会话",
+    "subagentSessions": "子智能体",
+    "taskAssigned": "已指派任务"
   },
   "common": {
     "new": "新建",
@@ -31373,7 +31387,8 @@
       "resumeExited": "恢复操作已退出，退出码为 {{exitCode}}",
       "resumeExitedWithoutCode": "恢复操作已退出，退出码未知",
       "recipeTimedOut": "环境模板的 {{mode}} 步骤未在 {{timeout}} 内完成，Orca 已将其停止，请检查环境模板的输出，如果它需要更长时间，可在 orca.yaml 中调高 timeoutSeconds",
-      "provisionInterrupted": "Orca 在创建此虚拟机时停止了，请将其销毁，以释放提供方的所有资源"
+      "provisionInterrupted": "Orca 在创建此虚拟机时停止了，请将其销毁，以释放提供方的所有资源",
+      "recipeTrustMismatch": "环境模板 {{recipeId}} 在 orca.yaml 中已更改，需要批准后才能运行"
     }
   },
   "installDirAcl": {
@@ -33705,7 +33720,6 @@
       "whoAnswers": "默认由谁回复",
       "peerAsked": "{{from}} 向 {{to}} 提问",
       "peerTold": "{{from}} 通知了 {{to}}",
-      "peerFollowedUp": "{{bot}} 跟进了",
       "peerReadItems": "{{bot}} 已读取其事项的更新",
       "handoffsPaused": "已在 {{count}} 次移交后暂停。回复即可继续",
       "peerReplyRead": "{{reader}} 已读 {{peer}} 的回复",
