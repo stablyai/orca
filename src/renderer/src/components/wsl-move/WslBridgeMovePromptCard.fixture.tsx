@@ -16,6 +16,7 @@ function downloading(totalBytes: number | null) {
       settings: { ...getDefaultSettings('/home/me'), experimentalWslHosts: true }
     },
     setup: () => {
+      report = null
       Object.assign(window.api.runtimeEnvironments, {
         wslHosts: {
           add: () => new Promise(() => {}),

@@ -9,7 +9,7 @@ import {
 export type NodeRuntimeDownloadBudget = {
   desktopConnectTimeoutMs: number
   hostConnectTimeoutSeconds: number
-  /** The archive being fetched, by this computer or else by the host; null once this computer has it. */
+  /** The archive being fetched, by this computer or else by the host; null once that ends. */
   onDownload?: (download: RuntimeDownload | null) => void
 }
 
@@ -36,6 +36,7 @@ export function orcadNodeRuntimeInstallOptions(
         throw error
       }
     },
+    onHostNodeDownloadEnd: () => onDownload?.(null),
     nodeRuntimeOfflineArchivePath: nodeRuntimeArchiveCachePath(target, runtimeCacheRoot),
     nodeRuntimeHostConnectTimeoutSeconds: input.nodeRuntimeDownload?.hostConnectTimeoutSeconds
   }
