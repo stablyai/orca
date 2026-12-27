@@ -1,4 +1,4 @@
-// Runs the headless-server suites under the pinned Node (design D4/D4a), not the host's.
+// Runs the headless-server suites under the pinned Node, not the host's.
 import { join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { globSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
@@ -27,7 +27,7 @@ import {
 const root = resolve(import.meta.dirname, '../../../..')
 const target = currentTarget()
 const artifact = process.argv.includes('--artifact')
-// Lanes that provide the pinned Bun and the last Bun orcad slot (design D7 upgrade and rollback).
+// Lanes that provide the pinned Bun and the last Bun orcad slot, for the upgrade and rollback suites.
 const crossRuntime = process.argv.includes('--cross-runtime')
 const testArgs = process.argv
   .slice(2)

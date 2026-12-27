@@ -1,3 +1,4 @@
+import { noteStructuredAgentSessionCompacted } from '../host/structured-agent-session-compacted-context'
 import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
 import { withAttachAbort } from './structured-agent-session-acquisition'
 import { readAttachTelemetryCaller } from './structured-agent-session-attach-telemetry'
@@ -26,7 +27,6 @@ import {
   pinnedAgentSessionLaunchArgs,
   pinnedAgentSessionLaunchEnv
 } from './structured-agent-session-launch-env'
-import '../termination/structured-agent-session-dead-generation-settlement'
 import { settleStaleStructuredAgentSessionState } from '../termination/structured-agent-session-stale-state-settlement'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import {
@@ -263,16 +263,7 @@ async function runAttachUnderAbort(
           observeSettledTurns: (listener) =>
             context.sessions.observeSettledTurns(sessionId, journal, listener),
           onCompacted: () => {
-            context.deps.turnContext?.compacted?.(sessionId)
-            void context.deps.store
-              .updateRecord(sessionId, { kind: 'clear-bot-context-keys', fence })
-              .catch((error) =>
-                context.deps.logger.warn('failed to clear bot context keys after compaction', {
-                  scope: 'compaction-clear',
-                  sessionId,
-                  error
-                })
-              )
+            void noteStructuredAgentSessionCompacted(context.deps, sessionId, fence)
           }
         })
         const bound = { acquisitionGeneration, owner, fence, journal, current, eventSink }

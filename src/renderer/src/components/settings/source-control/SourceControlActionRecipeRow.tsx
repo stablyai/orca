@@ -64,6 +64,7 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
   isSavingTemplate: boolean
   hasUnsavedChanges?: boolean
   defaultAgentLabel?: string
+  defaultAgentRunsPick?: (agent: TuiAgent) => boolean
   defaultAgentSupportText?: string
   defaultAgentArgsPlaceholder?: string
   repoOverrideNote?: React.ReactNode
@@ -114,6 +115,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   isSavingTemplate,
   hasUnsavedChanges,
   defaultAgentLabel,
+  defaultAgentRunsPick,
   defaultAgentSupportText,
   defaultAgentArgsPlaceholder,
   repoOverrideNote,
@@ -204,6 +206,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
               draftScope={draftScope}
               disabled={isSavingTemplate}
               defaultAgentLabel={defaultAgentLabel}
+              defaultAgentRunsPick={defaultAgentRunsPick}
               onAgentChange={(value) => onAgentChange(actionId, value)}
               onChange={(choice, agentArgs, edits) =>
                 onTextModelChoiceChange?.(actionId, choice, agentArgs, edits)

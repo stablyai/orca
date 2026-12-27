@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createNonSecureContextUuid } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
+import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   closeMobileNativeChatEditInputs,
+  mobileNativeChatDraftDestination,
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs,
-  useMobileNativeChatDraftInputs
+  useMobileNativeChatDraftInputs,
+  type MobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
 import {
   beginMobileNativeChatOfflineEdit,
@@ -13,7 +16,15 @@ import {
 } from './mobile-native-chat-offline-sends'
 import type { MobileQueuedMessageInlineEditor } from '../../input/queued-messages/mobile-queued-message-edit-draft'
 
-type Edit = { scope: string; key: string; messageId: string; text: string; origin: string | null }
+type Edit = {
+  scope: string
+  // Follows the message when its chat moves to another tab.
+  destination: MobileNativeChatDraftDestination
+  key: string
+  messageId: string
+  text: string
+  origin: string | null
+}
 
 const leadingToken = (text: string): string => text.split(/\s/, 1)[0]
 
@@ -46,7 +57,7 @@ function closeOfflineEdit(
   edit: Edit,
   body?: Parameters<typeof finishMobileNativeChatOfflineEdit>[2]
 ): boolean {
-  const saved = finishMobileNativeChatOfflineEdit(edit.scope, edit.key, body)
+  const saved = finishMobileNativeChatOfflineEdit(edit.destination.scope, edit.key, body)
   closeMobileNativeChatEditInputs(edit.key)
   return saved
 }
@@ -79,7 +90,8 @@ export function useMobileOfflineQueuedEdit(
   }, [scope])
   useEffect(() => {
     if (edit && !queued && active.current?.key === edit.key) {
-      closeOfflineEdit(active.current)
+      // Its message left this tab: gone, or moved with its reopened chat, where the edit is kept.
+      closeOfflineEdit(active.current, editBody(active.current, true))
       active.current = null
     }
   }, [edit, queued])
@@ -93,7 +105,14 @@ export function useMobileOfflineQueuedEdit(
     if (!send) {
       return false
     }
-    const next = { scope, key, messageId: id, text: send.text, origin: send.skillOrigin }
+    const next = {
+      scope,
+      destination: mobileNativeChatDraftDestination(scope),
+      key,
+      messageId: id,
+      text: send.text,
+      origin: send.skillOrigin
+    }
     active.current = next
     updateMobileNativeChatDraftInputs(key, () => ({
       images: send.images,
@@ -165,12 +184,23 @@ export function useMobileOfflineQueuedEdit(
         }
       },
       removeImage: (id) => {
-        if (active.current?.key === edit.key) {
-          updateMobileNativeChatDraftInputs(edit.key, (current) => ({
-            ...current,
-            images: current.images.filter((image) => image.id !== id)
-          }))
+        const current = active.current
+        if (current?.key !== edit.key) {
+          return
         }
+        const images = readMobileNativeChatDraftInputs(edit.key).images
+        const kept = images.filter((image) => image.id !== id)
+        if (kept.length === images.length) {
+          return
+        }
+        change(
+          queuedEditTextForKeptImages(
+            current.text,
+            images.map(({ id }) => id),
+            kept.map(({ id }) => id)
+          )
+        )
+        updateMobileNativeChatDraftInputs(edit.key, (inputs) => ({ ...inputs, images: kept }))
       }
     }
   }

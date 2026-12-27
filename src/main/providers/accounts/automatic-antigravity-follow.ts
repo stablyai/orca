@@ -1,6 +1,6 @@
-import { UNNAMED_LOGIN } from '../../antigravity/agy-login-key'
-import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
-import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
+import { UNNAMED_LOGIN } from '../../antigravity/login/agy-login-key'
+import { savedChatAuthIsPersonal } from '../../antigravity/chat/antigravity-chat-route'
+import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'
 import {
   automaticAccountSwitchAfter,
   readAutomaticAccountSwitchHandledCuts,

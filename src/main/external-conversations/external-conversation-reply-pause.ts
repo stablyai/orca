@@ -2,8 +2,8 @@ import type { JournalConnectorReplyCut } from '../../shared/agent-session/journa
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import type { UsageLimitPause } from './external-conversation-reply-fill'
 
-/** A usage-limit end whose automatic continue is pending (Phase 1 §1.5): its open rows become the
- *  cut's and the rows its own continuation claimed are cut again (N4), each keeping the failure for
+/** A usage-limit end whose automatic continue is pending: its open rows become the
+ *  cut's and the rows its own continuation claimed are cut again, each keeping the failure for
  *  the cut's close. Any other disposition fills them as failed. */
 export function usageLimitReplyPause(
   journal: () => ConnectorReplyCutJournal | null,

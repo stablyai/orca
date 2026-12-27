@@ -1,0 +1,25 @@
+# AppStoreSet and AppStoreGet are the one spelling of the store's set and get.
+# The TSX document below mirrors the TypeScript one; keep them in sync.
+id: store-set-get-types
+language: typescript
+severity: error
+message: Use AppStoreSet or AppStoreGet from the renderer store types instead of deriving set/get from StateCreator or StoreApi.
+files:
+  - src/renderer/src/**
+ignores:
+  - src/renderer/src/store/types.ts
+rule:
+  kind: lookup_type
+  regex: '^(Parameters<\s*(StateCreator<\s*AppState\b[\s\S]*|\w*(State|Slice)Creator)\s*>\s*\[\s*[01]\s*\]|StoreApi<\s*AppState\s*>\s*\[\s*.[sg]etState.\s*\])$'
+---
+id: store-set-get-types-tsx
+language: tsx
+severity: error
+message: Use AppStoreSet or AppStoreGet from the renderer store types instead of deriving set/get from StateCreator or StoreApi.
+files:
+  - src/renderer/src/**
+ignores:
+  - src/renderer/src/store/types.ts
+rule:
+  kind: lookup_type
+  regex: '^(Parameters<\s*(StateCreator<\s*AppState\b[\s\S]*|\w*(State|Slice)Creator)\s*>\s*\[\s*[01]\s*\]|StoreApi<\s*AppState\s*>\s*\[\s*.[sg]etState.\s*\])$'

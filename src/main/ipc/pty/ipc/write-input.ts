@@ -8,8 +8,8 @@ import {
   isTerminalInputTooLargeWithDeferredMeasurement,
   iterateTerminalInputChunks
 } from '../../../../shared/terminal/input/terminal-input'
-import { ptyOwnership } from '../provider/ownership-state'
-import { tryGetProviderForPty } from '../provider/registry'
+import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import { interactiveOutputCharsByPty, lastInputAtByPty } from '../delivery/visibility-state'

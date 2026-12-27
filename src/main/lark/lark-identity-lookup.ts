@@ -43,22 +43,6 @@ export function findLarkPersonName(
   return seenName && seenName !== openId ? seenName : null
 }
 
-/** Resolves a display name from local metadata/chat-member data only; never returns a raw open_id. */
-export function resolveLarkActorName(
-  appId: string,
-  openId: string,
-  ctx: {
-    app: LarkAppCredential | undefined
-    bots: readonly Bot[]
-    stateStore: LarkStateStore
-  }
-): string {
-  return (
-    findLarkPersonName(appId, openId, ctx) ??
-    (ctx.app?.ownerOpenId === openId ? 'the owner' : 'a member')
-  )
-}
-
 /** Resolves Feishu/Lark conversation place names (groups via shared TTL cache, DMs from local metadata). */
 export function createLarkPlaceNamer(
   appsCache: ReadonlyMap<string, LarkAppCredential>,

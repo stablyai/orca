@@ -3,14 +3,15 @@ import {
   CSV_MAX_COLUMNS,
   CSV_RECORD_BYTES,
   CSV_PAGE_CELLS
-} from '../../document/csv-byte-index'
-import { parseCsv } from '../../document/csv-parse'
-import { CsvPreviewError } from '../../csv-preview-error'
+} from '@/lib/editor/csv/csv-byte-index'
+import { parseCsv } from '@/lib/editor/csv/csv-parse'
+import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 import type {
   CsvWorkerRequest,
   CsvWorkerResponse,
   CsvWorkerValue
 } from './csv-preview-worker-protocol'
+import { errorMessage } from '../../../../../../../shared/errors/error-message'
 
 let index: CsvByteIndex | null = null
 let delimiter = ','
@@ -52,7 +53,7 @@ self.onmessage = (event: MessageEvent<CsvWorkerRequest>): void => {
     const response: CsvWorkerResponse = {
       id,
       ok: false,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
       code: error instanceof CsvPreviewError ? error.code : undefined
     }
     self.postMessage(response)

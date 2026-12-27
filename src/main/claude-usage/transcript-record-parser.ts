@@ -1,7 +1,5 @@
 import { basename } from 'node:path'
 import { readJsonlFileSnapshot } from '../usage/source-input/jsonl/jsonl-file-snapshot'
-import { createReadStream } from 'node:fs'
-import { createInterface } from 'node:readline'
 import type {
   ClaudeUsageParseResumeState,
   ClaudeUsageParsedTurn,
@@ -17,12 +15,13 @@ import {
   type JsonlFileCheckpoint
 } from '../usage/source-input/jsonl/jsonl-file-checkpoint'
 import { buildClaudeUsageDedupeKey } from './claude-usage-dedupe-key'
+import { labelClaudeModelForSpeed } from './claude-model-pricing'
 
 type ClaudeUsageSourceRecord = {
   type?: string
   sessionId?: string
   timestamp?: string
-  cwd?: string
+  cwd?: unknown
   gitBranch?: string
   requestId?: string
   /** Stable row id when present; preserved across fork-copied history. */
@@ -31,7 +30,7 @@ type ClaudeUsageSourceRecord = {
   agentId?: string
   message?: {
     id?: string
-    model?: string
+    model?: unknown
     usage?: {
       input_tokens?: number
       output_tokens?: number
@@ -42,29 +41,14 @@ type ClaudeUsageSourceRecord = {
         ephemeral_5m_input_tokens?: number
         ephemeral_1h_input_tokens?: number
       }
+      /** `fast` for a turn in Fast, which costs a multiple of the standard rates. */
+      speed?: string
     }
   }
 }
 
 export type ClaudeUsageParsedSourceTurn = ClaudeUsageParsedTurn & {
   dedupeKey: string | null
-}
-
-export function stripClaudeSourceMetadata(
-  turn: ClaudeUsageParsedSourceTurn
-): ClaudeUsageParsedTurn {
-  return {
-    sessionId: turn.sessionId,
-    timestamp: turn.timestamp,
-    model: turn.model,
-    cwd: turn.cwd,
-    gitBranch: turn.gitBranch,
-    inputTokens: turn.inputTokens,
-    outputTokens: turn.outputTokens,
-    cacheReadTokens: turn.cacheReadTokens,
-    cacheWriteTokens: turn.cacheWriteTokens,
-    cacheWrite1hTokens: turn.cacheWrite1hTokens
-  }
 }
 
 function addClaudeUsageTurn(
@@ -116,7 +100,8 @@ function parseClaudeUsageSourceRecord(
     return null
   }
 
-  const usage = parsed.message?.usage
+  const { cwd, message } = parsed
+  const usage = message?.usage
   const inputTokens = usage?.input_tokens ?? 0
   const outputTokens = usage?.output_tokens ?? 0
   const cacheReadTokens = usage?.cache_read_input_tokens ?? 0
@@ -134,8 +119,11 @@ function parseClaudeUsageSourceRecord(
   return {
     sessionId,
     timestamp: parsed.timestamp,
-    model: parsed.message?.model ?? null,
-    cwd: parsed.cwd ?? null,
+    model: labelClaudeModelForSpeed(
+      typeof message?.model === 'string' ? message.model : null,
+      usage?.speed
+    ),
+    cwd: typeof cwd === 'string' ? cwd : null,
     gitBranch: parsed.gitBranch ?? null,
     // Forks rewrite sessionId; message IDs and UUID fallbacks preserve ownership across files.
     dedupeKey: buildClaudeUsageDedupeKey(parsed),
@@ -145,30 +133,6 @@ function parseClaudeUsageSourceRecord(
     cacheWriteTokens,
     cacheWrite1hTokens
   }
-}
-
-export function parseClaudeUsageRecord(line: string): ClaudeUsageParsedTurn | null {
-  const parsed = parseClaudeUsageSourceRecord(line)
-  return parsed ? stripClaudeSourceMetadata(parsed) : null
-}
-
-export async function parseClaudeUsageFile(filePath: string): Promise<ClaudeUsageParsedTurn[]> {
-  const turns: ClaudeUsageParsedSourceTurn[] = []
-  const byKey = new Map<string, ClaudeUsageParsedSourceTurn>()
-  const fallbackSessionId = basename(filePath, '.jsonl')
-  const lines = createInterface({
-    input: createReadStream(filePath, { encoding: 'utf-8' }),
-    crlfDelay: Infinity
-  })
-
-  for await (const line of lines) {
-    const parsed = parseClaudeUsageSourceRecord(line, fallbackSessionId)
-    if (parsed) {
-      addClaudeUsageTurn(turns, byKey, parsed)
-    }
-  }
-
-  return turns.map(stripClaudeSourceMetadata)
 }
 
 export type ClaudeUsageScanFile = {

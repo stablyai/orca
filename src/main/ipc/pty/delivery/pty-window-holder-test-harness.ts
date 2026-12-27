@@ -10,7 +10,7 @@ import { installPtyWriteIpcHandlers } from '../ipc/write'
 import { installPtyResizeVisibilityIpc } from '../ipc/resize-visibility'
 import { installPtySerializeBufferIpc } from '../ipc/serialize-buffer'
 import { installPtyIpc } from '../register-handlers'
-import { setLocalPtyProvider } from '../provider/registry'
+import { setLocalPtyProvider } from '../../../providers/pty/registry'
 
 let nextWebContentsId = 100
 

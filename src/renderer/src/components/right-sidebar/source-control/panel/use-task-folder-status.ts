@@ -20,7 +20,7 @@ import { useAppStore } from '@/store'
 import {
   ORCA_EDITOR_FILE_SAVED_EVENT,
   type EditorFileSavedDetail
-} from '@/components/editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
@@ -62,10 +62,11 @@ export function useTaskFolderStatus(
   }, [])
   const notify = useRef<(() => void) | null>(null)
   const onStatusChange = useCallback(() => notify.current?.(), [])
-  const refresh = useRef<((wake: boolean) => void) | null>(null)
-  const loadStatus = useCallback(() => refresh.current?.(false), [])
-  // The user's Refresh or Retry: it may start members' stopped WSL distros (E9).
-  const refreshStatus = useCallback(() => refresh.current?.(true), [])
+  const refresh = useRef<((reason: 'event' | 'load' | 'wake') => void) | null>(null)
+  const loadStatus = useCallback(() => refresh.current?.('load'), [])
+  const scheduleStatus = useCallback(() => refresh.current?.('event'), [])
+  // The user's Refresh or Retry: it may start members' stopped WSL distros.
+  const refreshStatus = useCallback(() => refresh.current?.('wake'), [])
 
   // Paired host facts can arrive mid-read. Only event matching depends on them.
   const scope = useMemo(() => {
@@ -230,14 +231,6 @@ export function useTaskFolderStatus(
         pending = 'status'
       }
     }
-    const repoChange = ({ repoId }: { repoId: string }): void => {
-      if (member.repoId === repoId) {
-        schedule()
-      }
-    }
-    const bridge = environment === null ? window.api?.worktrees : undefined
-    const stopHead = bridge?.onHeadIdentitiesChanged?.(repoChange)
-    const stopMetadata = bridge?.onGitStatusMetadataChanged?.(repoChange)
     const onVisibilityChange = (): void => {
       if (isWindowVisible() && !aggregateHost) {
         void read('event')
@@ -247,15 +240,13 @@ export function useTaskFolderStatus(
     window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, fileChange)
     window.addEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, save)
     window.addEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, command)
-    refresh.current = (wake) => void read(wake ? 'wake' : 'load')
+    refresh.current = (reason) => (reason === 'event' ? schedule() : void read(reason))
     loadStatus()
     return () => {
       disposed = true
       notify.current = null
       refresh.current = null
       clearTimeout(timer)
-      stopHead?.()
-      stopMetadata?.()
       document.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, fileChange)
       window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, save)
@@ -269,6 +260,7 @@ export function useTaskFolderStatus(
     stale,
     failure,
     loadStatus,
+    scheduleStatus,
     refreshStatus,
     refreshing,
     invalidateStatus,

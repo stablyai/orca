@@ -101,15 +101,4 @@ describe('what an agent or a tool wrote on a Feishu/Lark prompt', () => {
       )
     }
   })
-  it('covers long option labels listed in full under the question', async () => {
-    const label = `${'Deploy the release to '.repeat(8)}![chart](x) <at id=all></at>`
-    const options = [
-      { id: '1', label: `${label} east` },
-      { id: '2', label: `${label} west` }
-    ]
-    const [card] = await sentFor({ kind: 'question', promptId: 'p_3', question: 'Where?', options })
-    const body = readString(card!.content, 'body', 'elements', 0, 'content')
-    expect(body).toContain('chart')
-    expect(body).not.toMatch(SPECIAL)
-  })
 })

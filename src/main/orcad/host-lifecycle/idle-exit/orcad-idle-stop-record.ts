@@ -9,7 +9,7 @@ import {
   type OrcadIdleStopRecord
 } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
 import type { OrcadIdleExitEvidence } from './orcad-idle-exit-monitor'
-import { hasErrorCode } from '../../../daemon/endpoint/identity/daemon-process-inspection'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 const RECORD_MAX_BYTES = 16 * 1024
 
@@ -43,7 +43,7 @@ export function consumeOrcadIdleStopRecord(userDataPath: string): OrcadIdleStopR
     const raw = readNodeFileSyncWithinLimit(path, RECORD_MAX_BYTES).buffer.toString('utf8')
     record = OrcadIdleStopRecordSchema.parse(JSON.parse(raw))
   } catch (error) {
-    if (hasErrorCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return null
     }
     console.error('[orcad] ignoring an unreadable idle-stop record:', error)

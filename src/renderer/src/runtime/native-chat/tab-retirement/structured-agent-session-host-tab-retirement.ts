@@ -4,7 +4,7 @@ import {
   structuredAgentSessionHostTabId
 } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { retireStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
+import { retireStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { forgetStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { closeStructuredAgentSession } from '../requests/structured-agent-session-close'
 import { withLocalSessionTabCloseOwner } from '../../web-session-tabs-sync/closing/local-session-tab-close-owner'
@@ -15,6 +15,15 @@ const inFlightRetirements = new Map<string, Promise<boolean>>()
 
 function retirementKey(target: RuntimeClientTarget, worktreeId: string, sessionId: string): string {
   return `${target.kind}:${target.kind === 'environment' ? target.environmentId : 'local'}:${worktreeId}:${sessionId}`
+}
+
+/** Settles once the host answered a close still in flight for this chat; at once when there is none. */
+export async function settledStructuredAgentSessionTabRetirement(
+  target: RuntimeClientTarget,
+  worktreeId: string,
+  sessionId: string
+): Promise<void> {
+  await inFlightRetirements.get(retirementKey(target, worktreeId, sessionId))
 }
 
 export function resolveStructuredSessionHostTabId(sessionId: string, tabId?: string): string {

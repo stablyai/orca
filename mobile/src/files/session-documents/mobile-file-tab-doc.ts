@@ -37,6 +37,8 @@ export type MobileFileTabDocRequest = {
   diffSource?: 'staged' | 'unstaged' | 'branch' | 'commit'
   oldPath?: string
   ignoreTrimWhitespace?: boolean
+  /** The user opened or refreshed this diff, so it may start a stopped WSL distro. */
+  wakeWslDistro?: boolean
   /** Stops a long chunked HTML read once the tab is re-read. */
   isCurrent?: () => boolean
 }
@@ -52,8 +54,12 @@ export async function resolveMobileFileTabDoc(
       worktree,
       filePath: relativePath,
       staged: request.diffSource === 'staged',
-      ...(request.diffSource === 'staged' && request.oldPath ? { oldPath: request.oldPath } : {})
+      ...(request.diffSource === 'staged' && request.oldPath ? { oldPath: request.oldPath } : {}),
+      ...(request.wakeWslDistro ? { wakeWslDistro: true } : {})
     })
+    if (!reply.ok && reply.error?.code === 'diff_too_large') {
+      throw new Error('file_too_large')
+    }
     const result = fileTabDiffRead.interpret(reply)
     if (result.kind !== 'text') {
       const dataUri = mobileDiffImageDataUri(result)
@@ -67,7 +73,10 @@ export async function resolveMobileFileTabDoc(
           return { status: 'ready', kind: 'media', media }
         }
       }
-      throw new Error('binary_file')
+      throw new Error(result.tooLarge ? 'file_too_large' : 'binary_file')
+    }
+    if (result.largeDiffRenderLimit?.limited) {
+      throw new Error('file_too_large')
     }
     const diff = buildMobileDiffLines(result.originalContent, result.modifiedContent, {
       ignoreTrimWhitespace: request.ignoreTrimWhitespace
@@ -101,11 +110,18 @@ export async function resolveMobileFileTabDoc(
   }
 
   const htmlTarget = { worktreeId: request.worktreeId, relativePath }
-  // A cached page still past the single read skips files.read; 'unavailable' falls back to it.
+  // A cached page still past the single read skips files.read; any failure falls back to it.
   const cachedWhole =
     artifactKind === 'html' &&
     (await isCachedHtmlPagePastSingleRead(client, htmlTarget, request.isCurrent))
-      ? await readMobileHtmlFileViaChunks(client, htmlTarget, { isCurrent: request.isCurrent })
+      ? await readMobileHtmlFileViaChunks(client, htmlTarget, {
+          isCurrent: request.isCurrent
+        }).catch((error: unknown) => {
+          if (request.isCurrent?.() === false) {
+            throw error
+          }
+          return null
+        })
       : null
   if (cachedWhole?.status === 'ready') {
     return { status: 'ready', kind: 'html', content: cachedWhole.content }

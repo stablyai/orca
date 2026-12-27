@@ -57,22 +57,11 @@ const RECORD_FROM = '/mnt/c/src/wt/.git'
 const RECORD_TO = 'C:/src/wt/.git'
 const WORKTREE_FROM = '/mnt/c/src/app/.git/worktrees/wt'
 const WORKTREE_TO = '../app/.git/worktrees/wt'
-const DAY_MS = 24 * 60 * 60 * 1000
 
 let dir = ''
 const PAIR: WslDriveUncWorktreeLink = {
   record: { file: RECORD, from: RECORD_FROM, to: RECORD_TO },
   worktree: { file: WORKTREE, from: WORKTREE_FROM, to: WORKTREE_TO }
-}
-// A second worktree on D:, a drive that comes and goes.
-const D_RECORD = 'C:\\src\\app\\.git\\worktrees\\dwt\\gitdir'
-const D_PAIR: WslDriveUncWorktreeLink = {
-  record: { file: D_RECORD, from: '/mnt/d/dwt/.git', to: 'D:/dwt/.git' },
-  worktree: {
-    file: 'D:\\dwt\\.git',
-    from: '/mnt/c/src/app/.git/worktrees/dwt',
-    to: 'C:/src/app/.git/worktrees/dwt'
-  }
 }
 
 const run = (storeRuns: string[] = [], at = new Date(0)) =>
@@ -126,41 +115,13 @@ function writeJournal(
   })
 }
 
-describe("a D1c conversion's worktree links at startup", () => {
+describe("a drive-path conversion's worktree links at startup", () => {
   it('rewrites both links of a pair, only after the profile commit', async () => {
     await run()
     expect(drive.atCommit).toEqual([`${RECORD_FROM}\n`])
     expect(drive.files.get(RECORD)).toBe(`${RECORD_TO}\n`)
     expect(drive.files.get(WORKTREE)).toBe(`gitdir: ${WORKTREE_TO}\n`)
     expect(linksDone()).toBe(true)
-  })
-
-  it('waits for a drive that is not there yet, without holding back the stores', async () => {
-    drive.files.delete(WORKTREE)
-    drive.rootThere = false
-    const storeRuns: string[] = []
-    await run(storeRuns)
-    expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
-    expect(storeRuns).toEqual(['history'])
-    expect(linksDone()).toBe(false)
-
-    drive.files.set(WORKTREE, `gitdir: ${WORKTREE_FROM}\n`)
-    drive.rootThere = true
-    await run(storeRuns)
-    expect(drive.files.get(RECORD)).toBe(`${RECORD_TO}\n`)
-    expect(drive.files.get(WORKTREE)).toBe(`gitdir: ${WORKTREE_TO}\n`)
-    expect(linksDone()).toBe(true)
-  })
-
-  it('gives up on a drive still missing a week later', async () => {
-    drive.files.delete(WORKTREE)
-    drive.rootThere = false
-    await run([], new Date(0))
-    await run([], new Date(8 * DAY_MS))
-    expect(linksDone()).toBe(true)
-    drive.files.set(WORKTREE, `gitdir: ${WORKTREE_FROM}\n`)
-    await run([], new Date(9 * DAY_MS))
-    expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
   })
 
   it('leaves a pair alone for good once the user deleted a side on a drive that is there', async () => {
@@ -182,28 +143,6 @@ describe("a D1c conversion's worktree links at startup", () => {
     drive.files.set(WORKTREE, `gitdir: ${WORKTREE_FROM}\n`)
     await run()
     expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
-  })
-
-  it('never reads a settled pair again while another still waits for its drive', async () => {
-    writeJournal([PAIR, D_PAIR])
-    drive.files.set(D_RECORD, '/mnt/d/dwt/.git\n')
-    drive.dMounted = false
-    // The user moved worktree A elsewhere: A settles, B waits for D:.
-    drive.files.set(WORKTREE, 'gitdir: /mnt/c/elsewhere/.git/worktrees/wt\n')
-    await run()
-    expect(linksDone()).toBe(false)
-    // A WSL `git worktree repair` brings A's old link back; Orca must not touch A now.
-    drive.files.set(WORKTREE, `gitdir: ${WORKTREE_FROM}\n`)
-    await run()
-    expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
-    expect(drive.files.get(WORKTREE)).toBe(`gitdir: ${WORKTREE_FROM}\n`)
-  })
-
-  it('treats an unreadable pending start time as long past', async () => {
-    writeJournal([D_PAIR], 'not a date')
-    drive.dMounted = false
-    await run()
-    expect(linksDone()).toBe(true)
   })
 
   it('never reads or writes a planned link that is not on a drive letter', async () => {

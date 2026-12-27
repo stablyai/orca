@@ -11,6 +11,7 @@ import {
   reviewHeadRemoteRefComponent
 } from '../../../../shared/worktree/hosted-review/review-head-tracking-ref'
 import { reviewStartPointFailure } from '../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 type GitExec = (args: string[]) => Promise<{ stdout: string; stderr: string }>
 
@@ -82,7 +83,8 @@ export async function resolveGitHubPrStartPoint(
           'pr',
           args.connectionId ?? null,
           args.localGitOptions ?? {},
-          args.issueSourcePreference
+          args.issueSourcePreference,
+          { includeChecksSummary: false, omitMergeSettings: true }
         )
         if (!item || item.type !== 'pr') {
           return reviewStartPointFailure('github.prNotFound', { number: args.prNumber })
@@ -155,7 +157,7 @@ export async function resolveGitHubPrStartPoint(
           }
           return { baseBranch: sha, ...(compareBaseRef ? { compareBaseRef } : {}) }
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error)
+          const message = errorMessage(error)
           // Reuse durable heads only for transient transport failures; deleted/auth/stale-relay errors stay actionable.
           if (isTransientReviewHeadFetchError(error)) {
             const localSha = await resolveDurableHeadSha(await resolveSoftKeepLocalRef())
@@ -199,7 +201,7 @@ export async function resolveGitHubPrStartPoint(
       try {
         compareBaseRef = await args.fetchRemoteTrackingRef(remote, headRefName, baseRefName)
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
+        const message = errorMessage(error)
         // Missing fork metadata can mimic a same-repo branch; only missing-ref errors allow pull-head fallback.
         if (isMissingRemoteRefGitError(error)) {
           const result = await fetchPullRequestHeadSha()

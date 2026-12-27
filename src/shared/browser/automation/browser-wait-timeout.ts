@@ -1,4 +1,4 @@
-/** How long `orca wait` waits for a condition when no --timeout is given. */
+/** How long `orca browser wait` waits for a condition when no --timeout is given. */
 export const BROWSER_WAIT_DEFAULT_TIMEOUT_MS = 25_000
 
 /** How much longer than the wait itself a forwarding hop waits for the reply. */

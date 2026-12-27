@@ -11,7 +11,7 @@ export function taskOpenedAt(item: TaskItem): number {
   return taskTime(opened) || taskTime(item.updatedAt)
 }
 
-const newestFirst = (items: readonly TaskItem[]): TaskItem[] =>
+export const newestFirst = (items: readonly TaskItem[]): TaskItem[] =>
   items
     .map((item) => ({ item, at: taskOpenedAt(item) }))
     .sort((a, b) => b.at - a.at)
@@ -32,17 +32,37 @@ function reviewIsStuck(item: TaskItem): boolean {
   )
 }
 
-const STUCK_TODOS: ReadonlySet<string> = new Set(['build_failed', 'unmergeable'])
+const STUCK_TODOS: ReadonlySet<string> = new Set([
+  'build_failed',
+  'unmergeable',
+  'review_changes_requested'
+])
 
 // GitLab's to-dos arrive as one list; what each asks says whose turn it is.
 const TODO_SECTIONS: Readonly<Record<string, TaskSection>> = {
   review_requested: 'review',
   approval_required: 'review',
+  added_approver: 'review',
   build_failed: 'mine',
   unmergeable: 'mine',
   merge_train_removed: 'mine',
   ok_to_merge: 'mine',
-  review_submitted: 'mine'
+  review_submitted: 'mine',
+  review_approved: 'mine',
+  review_changes_requested: 'mine'
+}
+
+// A to-do's URL names its comment (#note_…) or the Pipelines tab, so its target is told by number.
+function targetKey(item: TaskItem): string {
+  if (item.provider !== 'gitlabTodo') {
+    return item.key
+  }
+  const { projectPath, targetType, targetIid, targetUrl } = item.source
+  // GitLab names one issue by either type.
+  const type = targetType === 'WorkItem' ? 'Issue' : targetType
+  return projectPath && targetIid != null
+    ? `${projectPath} ${type} ${targetIid}`
+    : targetUrl.split('#')[0]
 }
 
 const sectionOf = (stream: TaskStreamRows, item: TaskItem): TaskSection =>
@@ -66,10 +86,16 @@ export function forYouSections(
   const seen = new Set<string>()
   for (const section of ['review', 'mine', 'assigned'] as const) {
     const items = streams
-      .flatMap((stream) => stream.items.filter((item) => sectionOf(stream, item) === section))
+      .flatMap((stream) =>
+        stream.items.filter(
+          (item) =>
+            sectionOf(stream, item) === section &&
+            !(item.provider === 'linear' && LINEAR_CLOSED.has(item.source.state.type))
+        )
+      )
       .filter((item) => matches(item, words))
     for (const item of [...items.filter(reviewIsStuck), ...items]) {
-      const key = item.provider === 'gitlabTodo' ? item.source.targetUrl : item.key
+      const key = targetKey(item)
       if (!seen.has(key)) {
         seen.add(key)
         rows[section].push(item)
@@ -109,6 +135,26 @@ export function mergeWithGitHub(
     merged.push(item)
   }
   return [...merged, ...github.slice(next)]
+}
+
+/** Previously shown non-GitHub rows omitted behind GitHub's current page watermark, newest first. */
+export function missingKeptOtherEntries(
+  entries: readonly TaskListEntry[],
+  others: readonly TaskItem[],
+  keepKeys: ReadonlySet<string>
+): TaskListEntry[] {
+  if (keepKeys.size === 0 || others.length === 0) {
+    return []
+  }
+  const seen = new Set(entries.map((entry) => entry.key))
+  const missing: TaskItem[] = []
+  for (const item of others) {
+    if (keepKeys.has(item.key) && !seen.has(item.key)) {
+      seen.add(item.key)
+      missing.push(item)
+    }
+  }
+  return missing.length === 0 ? [] : itemEntries(newestFirst(missing))
 }
 
 /** The other sources' rows that belong on an Issues or Pull requests tab. */
@@ -163,24 +209,33 @@ export function sectionEntries(
       ]
 }
 
-export const groupByProject = (
-  items: readonly TaskItem[],
-  compare: (a: TaskItem, b: TaskItem) => number
-): TaskItem[] => newestFirst(items).sort(compare)
-
-/** Rows already grouped by project, under each project's name. */
+/** Rows bucketed by project key and ordered by project name then key, preserving each bucket's row order. */
 export function projectEntries(
   items: readonly TaskItem[],
   project: (item: TaskItem) => { key: string; label: string }
 ): TaskListEntry[] {
-  let previous = ''
-  return items.flatMap((item) => {
-    const { key, label } = project(item)
-    const entry = { type: 'item' as const, key: item.key, item }
-    if (key === previous) {
-      return [entry]
+  if (items.length === 0) {
+    return []
+  }
+  const collator = new Intl.Collator(undefined, { sensitivity: 'base' })
+  const buckets = new Map<string, { meta: { key: string; label: string }; rows: TaskItem[] }>()
+  for (const item of items) {
+    const meta = project(item)
+    const bucket = buckets.get(meta.key)
+    if (bucket) {
+      bucket.rows.push(item)
+    } else {
+      buckets.set(meta.key, { meta, rows: [item] })
     }
-    previous = key
-    return [{ type: 'section' as const, key: `section:${key}`, label }, entry]
-  })
+  }
+  return [...buckets.values()]
+    .sort(
+      (left, right) =>
+        collator.compare(left.meta.label, right.meta.label) ||
+        (left.meta.key < right.meta.key ? -1 : left.meta.key > right.meta.key ? 1 : 0)
+    )
+    .flatMap(({ meta, rows }) => [
+      { type: 'section' as const, key: `section:${meta.key}`, label: meta.label },
+      ...itemEntries(rows)
+    ])
 }

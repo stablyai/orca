@@ -6,6 +6,8 @@ import { callAbortableRuntimeEnvironment } from '../../../runtime/rpc/calls/abor
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { createWebGitRebaseApi } from './web-git-rebase-api'
 import { createWebGitGenerationUnavailableApi } from './web-git-generation-unavailable-api'
+import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
+import { fromRemoteGitDiffReply } from '../../../../../shared/git/diff/git-diff-symlink-reply'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createWebGitAtRiskLocalFilesApi } from './web-git-at-risk-local-files-api'
 import { mutateGitPath, mutateGitPaths, resolveGitConflict } from './web-git-mutations'
@@ -133,7 +135,7 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       wakeWslDistro
     }) => {
       const file = await resolveRuntimeFilePath(filePath, worktreePath)
-      return callRuntimeResult('git.diff', {
+      return callRuntimeResult<GitDiffResult>('git.diff', {
         worktree: toRuntimeWorktreeSelector(file.worktree.id),
         filePath: file.relativePath,
         staged,
@@ -141,7 +143,7 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         ...(encoding ? { encoding } : {}),
         ...(oldPath ? { oldPath } : {}),
         ...(wakeWslDistro ? { wakeWslDistro: true } : {})
-      })
+      }).then(fromRemoteGitDiffReply)
     },
     branchCompare: async ({ worktreePath, baseRef, admissionTier }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)

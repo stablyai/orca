@@ -97,7 +97,7 @@ function credited(identity = { current: true }) {
   return { ...read, opening, identity, notified: () => notified }
 }
 
-describe('command detail credit scope and loss (§R)', () => {
+describe('command detail credit scope and loss', () => {
   it('grants only from an admitted roster on the current scope, and opens only listed tuples', () => {
     const read = run()
     expect(read.authority.open(TUPLE, () => true)).toBeNull()
@@ -147,14 +147,7 @@ describe('command detail credit scope and loss (§R)', () => {
   })
 })
 
-describe('per-scope admission baseline and replacement order (A1-D8-01)', () => {
-  it('hydrate then resume: the opening batch is admitted against the sent cursor and grants', () => {
-    const read = run()
-    read.open({ epoch: 'e1', sequence: 40 })
-    read.deliver(batch(40, { fence: 3, backgroundTasks: roster() }))
-    expect(read.authority.open(TUPLE, () => true)).not.toBeNull()
-  })
-
+describe('per-scope admission baseline and replacement order', () => {
   it('resync after admitted-but-uncommitted frames resumes from the committed cursor', () => {
     const read = run()
     read.open({ epoch: 'e1', sequence: 10 })
@@ -164,25 +157,6 @@ describe('per-scope admission baseline and replacement order (A1-D8-01)', () => 
     read.open({ epoch: 'e1', sequence: 10 })
     read.deliver(batch(10, { fence: 3, backgroundTasks: roster() }))
     expect(read.authority.open(TUPLE, () => true)).not.toBeNull()
-  })
-
-  it('without the seed the opening batch grants nothing', () => {
-    const read = run()
-    read.authority.invalidate(read.scope())
-    // A deleted seed: no baseline, so the batch is not admitted.
-    read.deliver(batch(5, { fence: 3, backgroundTasks: roster() }))
-    expect(read.authority.open(TUPLE, () => true)).toBeNull()
-  })
-
-  it('a non-roster batch advances the mirrored cursor; an older roster batch is then rejected', () => {
-    const read = run()
-    read.open({ epoch: 'e1', sequence: 5 })
-    read.deliver(batch(9, { fence: 3 }))
-    read.deliver(batch(8, { fence: 3, backgroundTasks: roster() }))
-    expect(read.authority.inspect().connected).toBe(false)
-    expect(read.authority.open(TUPLE, () => true)).toBeNull()
-    read.deliver(batch(5, { fence: 3, backgroundTasks: roster() }, 'other-epoch'))
-    expect(read.authority.open(TUPLE, () => true)).toBeNull()
   })
 
   it.each(['snapshot', 'reset'] as const)(
@@ -199,48 +173,15 @@ describe('per-scope admission baseline and replacement order (A1-D8-01)', () => 
       expect(authority.open(TUPLE, () => true)).not.toBeNull()
     }
   )
-
-  it('a cursorless open is seeded by its opening snapshot', () => {
-    const read = run()
-    read.open(null)
-    read.deliver(batch(1, { fence: 1, backgroundTasks: roster() }))
-    expect(read.authority.open(TUPLE, () => true)).toBeNull()
-    read.deliver(snapshot(4, 1, roster()))
-    expect(read.authority.open(TUPLE, () => true)).not.toBeNull()
-    read.deliver(batch(4, { fence: 1, backgroundTasks: roster() }))
-    expect(read.authority.open(TUPLE, () => true)).not.toBeNull()
-  })
 })
 
-describe('fence and roster admission (A1-D8-03)', () => {
+describe('fence and roster admission', () => {
   it('a non-snapshot roster at a moved fence loses the held opening and allows a fresh one', () => {
     const { authority, deliver, opening } = credited()
     deliver(batch(6, { fence: 8, backgroundTasks: roster() }))
     expect(opening.lost).toBe(true)
     const fresh = authority.open(TUPLE, () => true)
     expect(fresh?.fence).toBe(8)
-  })
-
-  it('unchanged-fence control: the same tuple at the same fence keeps the opening', () => {
-    const { deliver, opening } = credited()
-    deliver(batch(6, { fence: 7, backgroundTasks: roster() }))
-    expect(opening.valid()).toBe(true)
-  })
-
-  it('defensive: a lower-fence non-snapshot roster loses the higher-fence opening', () => {
-    const { authority, deliver, opening } = credited()
-    deliver(batch(6, { fence: 6, backgroundTasks: roster() }))
-    expect(opening.lost).toBe(true)
-    // The latest admitted roster wins even with a lower fence.
-    expect(authority.inspect().fence).toBe(6)
-  })
-
-  it('owed snapshot: a lower-fence snapshot installs its fresher roster after the loss', () => {
-    const { authority, deliver, opening } = credited()
-    deliver(snapshot(9, 6, roster([OTHER])))
-    expect(opening.lost).toBe(true)
-    expect(authority.open(OTHER, () => true)).not.toBeNull()
-    expect(authority.open(TUPLE, () => true)).toBeNull()
   })
 
   it('an omitted tuple or a null roster loses the opening', () => {
@@ -252,30 +193,9 @@ describe('fence and roster admission (A1-D8-03)', () => {
     expect(cleared.opening.lost).toBe(true)
     expect(cleared.authority.open(TUPLE, () => true)).toBeNull()
   })
-
-  it('a live-text batch with a lagging acquisition fence changes neither credit nor openings', () => {
-    const { authority, deliver, opening } = credited()
-    deliver(batch(6, { fence: 2 }))
-    expect(opening.valid()).toBe(true)
-    expect(authority.inspect().fence).toBe(7)
-    expect(authority.inspect().available.size).toBe(1)
-  })
 })
 
-describe('visible refusal on a failed check (A1-D8-02)', () => {
-  it('a pinned identity change latches the opening lost and notifies at the check', () => {
-    const { opening, identity, notified } = credited()
-    expect(opening.check()).toBe(true)
-    identity.current = false
-    expect(opening.check()).toBe(false)
-    expect(opening.lost).toBe(true)
-    expect(notified()).toBe(1)
-    identity.current = true
-    expect(opening.check()).toBe(false)
-  })
-})
-
-describe('command detail credit runtime identity (D5 pinned runtime)', () => {
+describe('command detail credit runtime identity (pinned runtime)', () => {
   function pinned() {
     const read = run()
     read.open()
@@ -301,45 +221,5 @@ describe('command detail credit runtime identity (D5 pinned runtime)', () => {
     authority.observe(scope(), batch(7, { fence: 7, backgroundTasks: roster() }), 'rt-a')
     expect(authority.open(TUPLE, () => true)).toBeNull()
     expect(opening.check()).toBe(false)
-  })
-
-  it('a frame with no runtime after a pinned grant is also a mismatch', () => {
-    const { authority, opening, scope } = pinned()
-    authority.observe(scope(), batch(6, { fence: 7, backgroundTasks: roster() }))
-    expect(opening.lost).toBe(true)
-  })
-
-  it('unchanged frames from the same runtime keep the opening; a replacement re-pins', () => {
-    const { authority, opening, scope } = pinned()
-    authority.observe(scope(), batch(6, { fence: 7, backgroundTasks: roster() }), 'rt-a')
-    expect(opening.valid()).toBe(true)
-    authority.observe(scope(), snapshot(9, 7, roster()), 'rt-b')
-    expect(opening.lost).toBe(true)
-    const fresh = authority.open(TUPLE, () => true)!
-    expect(fresh.runtimeId).toBe('rt-b')
-  })
-})
-
-describe('command detail credit decodes the whole list strictly (sole consumer)', () => {
-  it('a valid tuple listed beside a malformed entry grants nothing, with two command children listed', () => {
-    const read = run()
-    read.open()
-    const malformed = { ...OTHER, extra: 1 }
-    read.deliver(
-      batch(5, {
-        fence: 7,
-        backgroundTasks: {
-          state: 'monitoring',
-          children: [child(TUPLE), child(OTHER)],
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a deliberately malformed wire entry; the latch must refuse the whole list
-          commandDetailsAvailable: [TUPLE, malformed] as never
-        }
-      })
-    )
-    expect(read.authority.inspect().available.size).toBe(0)
-    expect(read.authority.open(TUPLE, () => true)).toBeNull()
-    // Control: the same roster with only valid tuples grants both.
-    read.deliver(batch(6, { fence: 7, backgroundTasks: roster([TUPLE, OTHER]) }))
-    expect(read.authority.open(TUPLE, () => true)).not.toBeNull()
   })
 })

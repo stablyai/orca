@@ -4,7 +4,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { AUTOMATION_EVENT_KINDS } from '../automation-event-triggers'
 import { WEBHOOK_WHERE_OPS } from '../connector-webhook-contract'
 import { requiredString } from './rpc-param-primitives'
-import { BotAgentSetupSchema } from '../bots/bot-agent-setup'
+import { BotAgentSetupSchema } from '../bots/settings/bot-agent-setup'
 
 const createResultPlaceRef = () => ({
   ref: z.string().min(1).optional(),

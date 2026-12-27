@@ -1,43 +1,21 @@
 import { readFile } from 'node:fs/promises'
-import { createConnection } from 'node:net'
 import { join } from 'node:path'
 import { codexDaemonSocketPath } from './codex-daemon-socket-path-guard'
+import { probeLocalSocket, type LocalSocketState } from '../../../network/local-socket-probe'
 import { readWindowsProcessCreationTime } from '../../../windows/windows-process-table'
+import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
-/** `absent` only on proof; anything the probe cannot settle is `unknown`. */
-export type CodexSharedServerState = 'live' | 'absent' | 'unknown'
+export type CodexSharedServerState = LocalSocketState
 
-const CONNECT_TIMEOUT_MS = 1_000
 // Codex's FILETIME epoch (1601) sits this far before the Unix epoch.
 const FILETIME_UNIX_EPOCH_OFFSET_MS = 11_644_473_600_000n
-
-function errorCode(error: unknown): unknown {
-  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-}
-
-// A crashed server can leave its socket file behind.
-function probeSocket(socketPath: string): Promise<CodexSharedServerState> {
-  return new Promise((resolve) => {
-    const socket = createConnection({ path: socketPath })
-    const settle = (state: CodexSharedServerState): void => {
-      socket.destroy()
-      resolve(state)
-    }
-    socket.setTimeout(CONNECT_TIMEOUT_MS, () => settle('unknown'))
-    socket.once('connect', () => settle('live'))
-    socket.once('error', (error) => {
-      const code = errorCode(error)
-      settle(code === 'ECONNREFUSED' || code === 'ENOENT' ? 'absent' : 'unknown')
-    })
-  })
-}
 
 async function probeWindowsRecord(path: string): Promise<CodexSharedServerState> {
   let text: string
   try {
     text = await readFile(path, 'utf8')
   } catch (error) {
-    return errorCode(error) === 'ENOENT' ? 'absent' : 'unknown'
+    return isFileMissing(error) ? 'absent' : 'unknown'
   }
   let record: unknown
   try {
@@ -59,7 +37,7 @@ async function probeWindowsRecord(path: string): Promise<CodexSharedServerState>
     process.kill(record.pid, 0)
   } catch (error) {
     // Only ESRCH proves absence; EPERM still permits a live process.
-    return errorCode(error) === 'ESRCH' ? 'absent' : 'unknown'
+    return hasErrorCode(error, 'ESRCH') ? 'absent' : 'unknown'
   }
   const createdAtMs = readWindowsProcessCreationTime(record.pid)
   if (
@@ -90,5 +68,5 @@ async function probeWindowsRecords(codexHome: string): Promise<CodexSharedServer
 export function probeCodexSharedServer(codexHome: string): Promise<CodexSharedServerState> {
   return process.platform === 'win32'
     ? probeWindowsRecords(codexHome)
-    : probeSocket(codexDaemonSocketPath(codexHome))
+    : probeLocalSocket(codexDaemonSocketPath(codexHome))
 }

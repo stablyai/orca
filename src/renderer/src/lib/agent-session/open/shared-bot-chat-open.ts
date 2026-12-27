@@ -1,6 +1,9 @@
 // A teammate's chats on a shared agent's host run in the background there (no host tab), so one is
 // opened the way History opens a chat: the host reveals it for this window alone.
-import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  dialSharedBotHostNow,
+  sharedBotHostOf
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { botHostTarget } from '../../bot-hosts'
 import { openExistingStructuredSession } from './open-existing-structured-session'
@@ -16,6 +19,7 @@ export async function openSharedBotChat(
   if (!sharedBotHostOf(bot.hostId)) {
     return false
   }
+  dialSharedBotHostNow(bot.hostId)
   const outcome = await openExistingStructuredSession(
     { workspaceId: worktreeId, sessionId },
     { target: botHostTarget(bot.hostId), present: () => {} }

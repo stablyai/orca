@@ -10,7 +10,15 @@ export type PrepareDroppedPathsRequest = {
   consumer: DroppedPathConsumer
 }
 
+export type LocalChatImageRefusalReason = 'missing' | 'permission-denied' | 'over-limit'
+
+export type StoreLocalChatImageResult =
+  | { ok: true; path: string }
+  | { ok: false; reason: LocalChatImageRefusalReason | 'failed' }
+
 export type PreparedDroppedPaths = {
   paths: string[]
   failures: NativeFileDropRejectedPayload[]
+  /** Local chat image paths already validated and stored during drop preparation. */
+  storedChatImagePaths?: string[]
 }

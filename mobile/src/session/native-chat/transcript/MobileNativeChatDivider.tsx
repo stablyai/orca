@@ -18,12 +18,12 @@ import {
 import { TURN_LINE_HEIGHT } from './messages/mobile-native-chat-message-styles'
 import type { NativeChatNoticeLook } from '../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 
-/** A boundary's label: 13/18 at the chat's text scale. */
+/** A boundary's label: 12/16 at the chat's text scale. */
 export function dividerType(fontScale: number) {
-  return { fontSize: 13 * fontScale, lineHeight: 18 * fontScale }
+  return { fontSize: 12 * fontScale, lineHeight: 16 * fontScale }
 }
 
-/** A boundary in the conversation: a rule, its label, a rule; a compaction's runs or fails. */
+/** A boundary in the conversation: a few small words in the middle, as messaging apps mark one. */
 export function MobileNativeChatDivider({
   label,
   sub,
@@ -45,7 +45,6 @@ export function MobileNativeChatDivider({
   const styles = useThemedStyles(mobileNativeChatDividerStylesSheet)
   const colors = useMobileColors()
   const failed = state === 'failed'
-  const rule = [styles.rule, failed && { backgroundColor: colors.statusRed }]
   const type = dividerType(fontScale)
   const grouped = Boolean(sub) || onPress !== undefined
   const line = (
@@ -55,7 +54,6 @@ export function MobileNativeChatDivider({
       accessibilityLabel={grouped ? undefined : label}
       accessibilityLiveRegion={state === 'running' ? 'polite' : undefined}
     >
-      <View style={rule} />
       {state === 'running' ? <LoadingSpinner size={12} color={colors.textMuted} /> : null}
       {failed ? <AlertCircle size={12} color={colors.statusRed} strokeWidth={2} /> : null}
       {Icon && !failed ? <Icon size={12} color={colors.textMuted} strokeWidth={2} /> : null}
@@ -69,7 +67,6 @@ export function MobileNativeChatDivider({
       >
         {label}
       </Text>
-      <View style={rule} />
     </View>
   )
   if (!grouped) {
@@ -163,7 +160,6 @@ export function MobileNativeChatHarnessSwitchedDivider({
       accessibilityRole="text"
       accessibilityLabel={words.accessibilityLabel}
     >
-      <View style={styles.rule} />
       <View style={styles.switchParts}>
         <SwitchAgentIcon agent={look.fromAgent} />
         <Text style={[label, styles.shrink]} numberOfLines={1}>
@@ -177,7 +173,6 @@ export function MobileNativeChatHarnessSwitchedDivider({
         {words.viaCli ? <Text style={[label, styles.keep]}> · {words.viaCli}</Text> : null}
         {words.time ? <Text style={[label, styles.keep, styles.time]}> · {words.time}</Text> : null}
       </View>
-      <View style={styles.rule} />
     </View>
   )
 }
@@ -192,14 +187,18 @@ function SwitchAgentIcon({ agent }: { agent: string }): React.JSX.Element | null
 }
 
 export const mobileNativeChatDividerStylesSheet = themedStyleSheet((colors) => ({
-  divider: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  divider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xsm
+  },
   // Live, it holds the live line's 32 pt pitch like the line's other states.
   live: { minHeight: TURN_LINE_HEIGHT },
   boundary: { gap: spacing.xxs },
   // Tighter than other dividers so everyday model names fit beside both icons at 390px.
   switchDivider: { gap: spacing.sm },
-  rule: { flex: 1, height: 1, backgroundColor: colors.separator },
-  dividerLabel: { color: colors.textSecondary, fontWeight: '500' },
+  dividerLabel: { color: colors.textMuted },
   sub: { color: colors.textMuted, textAlign: 'center' },
   switchParts: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   shrink: { flexShrink: 1 },
