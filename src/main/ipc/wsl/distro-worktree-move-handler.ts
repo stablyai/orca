@@ -17,7 +17,6 @@ import {
   dismissDistroWorktreeMoveNotice,
   listDistroWorktreeMoveNotices
 } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-notices'
-import { planDistroMoveDriveLinks } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-drive-links'
 import { startDistroWorktreeMove } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-start'
 import {
   DEFAULT_WSL_AUTOMOUNT_ROOT,
@@ -71,16 +70,18 @@ export function registerDistroWorktreeMoveHandler(
             profileId: activeProfileId,
             plan,
             previewProject: (projectId) => previewWslDriveProjectWindowsGit(driveDeps, projectId),
-            planDriveLinks: (projectId, moving) =>
-              planDistroMoveDriveLinks(driveDeps, projectId, moving),
+            planDriveLinks: plan.planDriveLinks,
             alignLineEndings: (projectId) => alignWslDriveProjectLineEndings(driveDeps, projectId),
-            inDistro: (name, windowsPath) => {
+            inDistro: async (name, windowsPath) => {
               distro = name
               const mounted = windowsDrivePathToLinux(windowsPath)
               if (mounted === null) {
                 throw new Error('distro_worktree_target_not_on_drive')
               }
-              return `${wslAutomountRootFor(name)}${mounted.slice(DEFAULT_WSL_AUTOMOUNT_ROOT.length)}`
+              return (
+                (await plan.linuxPathOf(name, windowsPath)) ??
+                `${wslAutomountRootFor(name)}${mounted.slice(DEFAULT_WSL_AUTOMOUNT_ROOT.length)}`
+              )
             },
             readProfileState: async () => {
               await store.flushPendingOrThrowAsync()

@@ -24,10 +24,7 @@ import {
 } from './wsl-worktrees-in-distro'
 import { useHoldWslSidebarAsk } from '../wsl-move/wsl-sidebar-ask-order'
 import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
-import {
-  reportWslWorktreeRepair,
-  reportWslWorktreeRepairThrew
-} from '../wsl-move/wsl-worktree-repair-feedback'
+import { repairWslDriveWorktrees } from './repair-wsl-drive-worktrees'
 import {
   answerWslDriveRuntimeAsk,
   askSaveFailedToast,
@@ -126,17 +123,8 @@ export function WslDriveRuntimeProjectAsk({
   }
   // Git for Windows rewrites the WSL-made links, then the project is checked again.
   const repairWorktrees = async (repoId: string): Promise<void> => {
-    try {
-      const result = await window.api.wslDriveProject.repairWorktrees({
-        projectId,
-        repoId,
-        target: 'windows'
-      })
-      if (reportWslWorktreeRepair(result, t)) {
-        await check()
-      }
-    } catch {
-      reportWslWorktreeRepairThrew(t)
+    if (await repairWslDriveWorktrees({ projectId, repoId, target: 'windows' }, t)) {
+      await check()
     }
   }
   const clone = (): void => {
@@ -163,12 +151,12 @@ export function WslDriveRuntimeProjectAsk({
     )
   }
   const preview = step.kind === 'review' || step.kind === 'converting' ? step.preview : null
-  const toMove = preview ? worktreesInDistro(preview.blockers) : null
+  const toMove = preview ? worktreesInDistro(projectId, preview.blockers) : null
   // On WSL Git, the move also takes those on a drive.
   const blockers =
     toMove && !runsWindowsGit
       ? withoutRepair(preview?.blockers ?? [])
-      : withoutWorktrees(preview?.blockers ?? [], looksInDistro)
+      : withoutWorktrees(preview?.blockers ?? [], looksInDistro(projectId))
   const needsRepair = blockers.some(wslDriveProjectBlockerRepairable)
   const offersLineEndings = preview?.repos.some(
     (repo) => repo.windowsAutocrlf === 'true' && repo.localAutocrlf === null
