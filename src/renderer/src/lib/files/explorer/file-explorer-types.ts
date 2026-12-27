@@ -91,6 +91,8 @@ export type UseFileExplorerTreeResult = {
   refreshTree: (options?: FileExplorerTreeRefreshOptions) => Promise<FileExplorerTreeRefreshOutcome>
   /** `wakeWslDistro` only for a user act: it may start a stopped WSL distro. */
   refreshDir: (dirPath: string, options?: { wakeWslDistro?: boolean }) => Promise<void>
+  /** Rereads folders with shared cache commits; `canStartRead` is checked before every read. */
+  refreshDirGroup: (dirPaths: readonly string[], canStartRead: () => boolean) => Promise<void>
   /** Rereads open folders a reopened parent shows again, capped and never as a user act. */
   refreshReopenedDirs: (dirPaths: readonly string[], startAfter: Promise<unknown>) => Promise<void>
   /** Reads the next page of a folder a remote server listed only in part. */

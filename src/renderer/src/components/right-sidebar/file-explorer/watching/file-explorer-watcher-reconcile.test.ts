@@ -57,6 +57,8 @@ it('reconciles both sides of a directory link across Windows spellings and a pen
           { name: 'Real', isDirectory: true, isSymlink: false },
           { name: 'Busy', isDirectory: true, isSymlink: false },
           { name: 'OtherLink', isDirectory: true, isSymlink: true },
+          { name: 'dist', isDirectory: true, isSymlink: false },
+          { name: 'DistLink', isDirectory: true, isSymlink: true, symlinkTargetName: 'dist' },
           { name: 'Link', isDirectory: true, isSymlink: true, symlinkTargetName: 'Real' }
         ],
         root,
@@ -112,6 +114,12 @@ it('reconciles both sides of a directory link across Windows spellings and a pen
       oldAbsolutePath: 'c:/repo/otherlink/x'
     }).reads
   ).toEqual(new Set(['full']))
+  cache['C:/repo/DistLink'] = { children: [] }
+  expanded.add('C:/repo/DistLink')
+  // The watch never reports `dist`, so no event would say when this alias is out of date.
+  expect(refresh(create).reads).toContain('C:/repo/DistLink')
+  delete cache['C:/repo/DistLink']
+  expanded.delete('C:/repo/DistLink')
   delete cache['C:/repo/Link/Sub']
   expect(refresh({ kind: 'delete', absolutePath: 'C:/repo/Real/Sub/x' }).reads).toEqual(
     new Set(['full'])

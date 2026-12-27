@@ -42,6 +42,7 @@ export type WatchRefs = {
     rightSidebarOpen: boolean
   }>
   refreshDirRef: RefObject<(dirPath: string) => Promise<void>>
+  refreshDirGroupRef: RefObject<UseFileExplorerTreeResult['refreshDirGroup']>
   refreshTreeRef: RefObject<
     (options?: FileExplorerTreeRefreshOptions) => Promise<FileExplorerTreeRefreshOutcome>
   >
@@ -62,6 +63,7 @@ export type UseFileExplorerWatchParams = {
   displayRootPath: string | null
   setSelectedPath: Dispatch<SetStateAction<string | null>>
   refreshDir: (dirPath: string) => Promise<void>
+  refreshDirGroup: UseFileExplorerTreeResult['refreshDirGroup']
   refreshTree: (options?: FileExplorerTreeRefreshOptions) => Promise<FileExplorerTreeRefreshOutcome>
   getCacheOwner: () => FileExplorerTreeOwner | null
   getLoadSession: () => number
@@ -86,6 +88,7 @@ export function useFileExplorerWatch({
   displayRootPath,
   setSelectedPath,
   refreshDir,
+  refreshDirGroup,
   refreshTree,
   getCacheOwner,
   getLoadSession,
@@ -138,6 +141,7 @@ export function useFileExplorerWatch({
   // A discarded render must not retire purge keys or let an old wave pass admission.
   const committedRef = useRef({ activeWorktreeId, worktreePath, rightSidebarOpen })
   const refreshDirRef = useRef(refreshDir)
+  const refreshDirGroupRef = useRef(refreshDirGroup)
   const refreshTreeRef = useRef(refreshTree)
   useLayoutEffect(() => {
     if (dirCacheRef.current !== dirCache) {
@@ -159,6 +163,7 @@ export function useFileExplorerWatch({
     committedRef.current = { activeWorktreeId, worktreePath, rightSidebarOpen }
     refreshTreeRef.current = refreshTree
     refreshDirRef.current = refreshDir
+    refreshDirGroupRef.current = refreshDirGroup
   })
 
   const deferredRef = useRef(new FileWatchEventBuffer())
@@ -214,6 +219,7 @@ export function useFileExplorerWatch({
         isNativeDragOverRef,
         committedRef,
         refreshDirRef,
+        refreshDirGroupRef,
         refreshTreeRef,
         deferredRef,
         deferredFullRefreshRef,

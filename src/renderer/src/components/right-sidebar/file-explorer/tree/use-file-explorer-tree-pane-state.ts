@@ -204,6 +204,7 @@ export function useFileExplorerTreePaneState({
       visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null,
     setSelectedPath: setSingleSelectedPath,
     refreshDir,
+    refreshDirGroup: tree.refreshDirGroup,
     refreshTree,
     getCacheOwner: tree.getCacheOwner,
     getLoadSession: tree.getLoadSession,

@@ -120,17 +120,18 @@ export function useFileExplorerTree(
 
   const statPath = useFileExplorerStatPath(activeWorktreeId, worktreePath)
 
-  const { refreshDirsBounded, refreshReopenedDirs } = useFileExplorerBoundedRefresh({
-    activeWorktreeId,
-    worktreePath,
-    dirCacheRef,
-    loadingDirPathsRef,
-    staleDirsRef,
-    refreshGenerationRef,
-    dirLoadTracker,
-    setDirCache,
-    updateLoadingDirPaths
-  })
+  const { refreshDirsBounded, refreshDirGroup, refreshReopenedDirs } =
+    useFileExplorerBoundedRefresh({
+      activeWorktreeId,
+      worktreePath,
+      dirCacheRef,
+      loadingDirPathsRef,
+      staleDirsRef,
+      refreshGenerationRef,
+      dirLoadTracker,
+      setDirCache,
+      updateLoadingDirPaths
+    })
 
   const refreshTree = useCallback(
     async (options?: FileExplorerTreeRefreshOptions): Promise<FileExplorerTreeRefreshOutcome> => {
@@ -291,6 +292,7 @@ export function useFileExplorerTree(
     markPathAsDirectory,
     refreshTree,
     refreshDir,
+    refreshDirGroup,
     refreshReopenedDirs,
     loadMoreDir,
     isDirStale,

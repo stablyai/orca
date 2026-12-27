@@ -82,6 +82,17 @@ export function useFileExplorerBoundedRefresh({
     ]
   )
 
+  const refreshDirGroup: UseFileExplorerTreeResult['refreshDirGroup'] = useCallback(
+    async (dirPaths, canStartRead) => {
+      if (worktreePath) {
+        await refreshDirsBounded(dirPaths, worktreePath, refreshGenerationRef.current, {
+          canStartRead
+        })
+      }
+    },
+    [refreshDirsBounded, refreshGenerationRef, worktreePath]
+  )
+
   const refreshReopenedDirs: UseFileExplorerTreeResult['refreshReopenedDirs'] = useCallback(
     async (dirPaths, startAfter) => {
       const unread = dirPaths.filter((dirPath) => !loadingDirPathsRef.current.has(dirPath))
@@ -94,5 +105,5 @@ export function useFileExplorerBoundedRefresh({
     [loadingDirPathsRef, refreshDirsBounded, refreshGenerationRef, staleDirsRef, worktreePath]
   )
 
-  return { refreshDirsBounded, refreshReopenedDirs }
+  return { refreshDirsBounded, refreshDirGroup, refreshReopenedDirs }
 }

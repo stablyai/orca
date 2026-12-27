@@ -13,6 +13,7 @@ import {
 } from './file-explorer-watcher-reconcile'
 import { forEachPathPrefix, parentPathKey } from './file-explorer-path-prefixes'
 import { isExplorerDirectoryVisible } from '../navigation/file-explorer-display-root'
+import { isCoveredByRecursiveWatch } from '@/lib/editor/external-changes/watching/editor-external-watch-symlink-coverage'
 import {
   canonicalizeFileExplorerWatchPath,
   createCachedDirPathIndex,
@@ -38,7 +39,8 @@ export type ProcessFileExplorerFsPayloadArgs = {
   followSymlinks?: boolean
   setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>
   setSelectedPath: Dispatch<SetStateAction<string | null>>
-  refreshDir: (dirPath: string) => void
+  /** `grouped` folders share cache commits, so many open folders under a link do not each render. */
+  refreshDir: (dirPath: string, grouped?: boolean) => void
   refreshTree: () => void
   markDirsStale: (paths: string[]) => void
   invalidateDirLoads?: UseFileExplorerTreeResult['invalidateDirLoads']
@@ -108,7 +110,8 @@ function addLinkedFolderReads(
   index: ReadonlyMap<string, string>,
   rootKey: string,
   changed: ReadonlySet<string>,
-  dirs: Set<string>
+  dirs: Set<string>,
+  aliasDirs: Set<string>
 ): 'full' | 'linked' | 'none' {
   const { cache, expanded, displayRootPath, isDirLoadOutstanding } = args
   const parents = Array.from(index.values()).filter(
@@ -162,6 +165,7 @@ function addLinkedFolderReads(
         !invalidatedTargets.has(target) &&
         !cache[parent].error &&
         !isDirLoadOutstanding?.(parent) &&
+        isCoveredByRecursiveWatch(target.path, args.currentWorktreePath) &&
         isPlainDirectory(target.path, rootKey, cache, index)
       ) {
         if (!ancestors.has(normalizeRuntimePathForComparison(target.path))) {
@@ -197,6 +201,7 @@ function addLinkedFolderReads(
     for (const path of index.values()) {
       if (inAlias(path)) {
         dirs.add(path)
+        aliasDirs.add(path)
       }
     }
   }
@@ -206,6 +211,7 @@ function addLinkedFolderReads(
 function scheduleDirectoryReads(
   args: ProcessFileExplorerFsPayloadArgs,
   dirsToRefresh: ReadonlySet<string>,
+  aliasDirs: ReadonlySet<string>,
   batch: BatchStructure,
   rootKey: string,
   hasLinkedFolders: boolean
@@ -232,7 +238,7 @@ function scheduleDirectoryReads(
       ) {
         deferred.push(dirPath)
       } else {
-        refreshDir(dirPath)
+        refreshDir(dirPath, aliasDirs.has(dirPath))
       }
     }
   }
@@ -392,8 +398,9 @@ export function processFileExplorerFsPayload(
   if (needsFullRefresh) {
     changed.add(currentWorktreePath)
   }
+  const aliasDirs = new Set<string>()
   const links = changed.size
-    ? addLinkedFolderReads(args, cachePathIndex(), rootKey, changed, dirsToRefresh)
+    ? addLinkedFolderReads(args, cachePathIndex(), rootKey, changed, dirsToRefresh, aliasDirs)
     : 'none'
   if (needsFullRefresh || links === 'full') {
     refreshTree()
@@ -407,6 +414,6 @@ export function processFileExplorerFsPayload(
     }
   }
 
-  scheduleDirectoryReads(args, dirsToRefresh, batch, rootKey, links === 'linked')
+  scheduleDirectoryReads(args, dirsToRefresh, aliasDirs, batch, rootKey, links === 'linked')
   return purged
 }
