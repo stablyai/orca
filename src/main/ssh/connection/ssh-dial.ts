@@ -1,5 +1,8 @@
 import type { SshConnectionStatus, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { isOpenSshConfigBackedTarget } from '../system-transport/system-ssh-args'
+import {
+  explicitSshUsername,
+  isOpenSshConfigBackedTarget
+} from '../system-transport/system-ssh-args'
 import { buildConnectConfig } from './ssh-connect-config'
 import {
   withSkippedIdentityFileDetail,
@@ -58,9 +61,10 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
   ssh2.beginAttempt()
   signIn.resetChallenge()
 
-  const resolved = await resolveWithSshG(target.configHost || target.label, signal).catch(
-    () => null
-  )
+  const resolved = await resolveWithSshG(target.configHost || target.label, {
+    username: explicitSshUsername(target),
+    signal
+  }).catch(() => null)
   attempts.assertCurrent(connectGeneration)
   ssh2.useResolvedConfig(resolved)
   const usesConfiguredSystemTransport = shouldUseSystemSshTransport(target, resolved)
