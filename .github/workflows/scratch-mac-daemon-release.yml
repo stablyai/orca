@@ -12,16 +12,17 @@ jobs:
   check:
     strategy:
       fail-fast: false
-      max-parallel: 9
+      max-parallel: 5
       matrix:
         include:
-          - { os: macos-15, part: direct }
-          - { os: macos-15-intel, part: direct }
-          - { os: macos-26, part: direct }
-          - { os: xcode-27, part: direct }
-          - { os: xcode-27, part: privacy }
+          - { os: macos-26, part: 'updates 1,4,20' }
+          - { os: macos-15-intel, part: moves }
+          - { os: macos-15, part: uninstall }
+          - { os: macos-15-intel, part: tail }
+          - { os: macos-26-intel, part: forks }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 180
+    timeout-minutes: 350
+    env: { CYCLES: 2, ORCA_PROOF_ROUNDS: 1 }
     steps:
       - uses: actions/checkout@v6
         with: { persist-credentials: false }
@@ -38,19 +39,20 @@ jobs:
           ls -lR "$RUNNER_TEMP/lab/dl"
       - name: Check
         run: |
-          red=0; case ${{ matrix.part }} in
+          red=0; case '${{ matrix.part }}' in
           release) for p in identity proof cold; do node lab/macd/run.mjs $p || red=1; done ;;
           app) for p in fresh update updater updaterOld downloads; do node lab/macd/app.mjs $p || red=1; done ;;
           faults) for p in kill9 bin; do node lab/macd/app.mjs $p || red=1; done ;;
           sigterm | young) node lab/macd/app.mjs ${{ matrix.part }} || red=1 ;;
+          updates* | uninstall) node lab/macd/more.mjs ${{ matrix.part }} || red=1 ;;
           *) node lab/macd/run.mjs ${{ matrix.part }} || red=1 ;; esac; exit $red
       - if: always()
-        run: rm -rf "$LAB/dl" "$LAB/apps" "$LAB/bun" "$LAB/assets" "$LAB/altered" "$LAB/privacy"
+        run: rm -rf "$LAB/dl" "$LAB/apps" "$LAB/bun" "$LAB/assets" "$LAB/altered" "$LAB/privacy" "$LAB/kept"
       - if: always()
         uses: actions/upload-artifact@v7
         with:
           {
-            name: 'macd-${{ matrix.os }}-${{ matrix.part }}',
+            name: 'macd-${{ matrix.os }}-${{ strategy.job-index }}',
             path: '${{ runner.temp }}/lab',
             retention-days: 30
           }

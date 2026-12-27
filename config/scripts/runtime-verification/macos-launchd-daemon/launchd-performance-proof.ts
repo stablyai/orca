@@ -34,7 +34,7 @@ const FILES: readonly (readonly [string, number])[] = [
 type Sample = Record<string, number[]>
 type Listener = (sessionId: string, data: string) => void
 
-function writeInputs(): Map<string, string> {
+export function writeInputs(): Map<string, string> {
   const paths = new Map<string, string>()
   for (const [kind, megabytes] of FILES) {
     const parts: string[] = []
@@ -50,7 +50,7 @@ function writeInputs(): Map<string, string> {
   return paths
 }
 
-function listen(session: Session): { on: (listener: Listener) => void } {
+export function listen(session: Session): { on: (listener: Listener) => void } {
   let current: Listener = () => {}
   session.client.onEvent((event) => {
     if (typeof event !== 'object' || event === null || !('payload' in event)) {
@@ -67,7 +67,7 @@ function listen(session: Session): { on: (listener: Listener) => void } {
 }
 
 /** Sends input and resolves with the time until `marker` comes back in that session. */
-function timeUntil(
+export function timeUntil(
   session: Session,
   events: ReturnType<typeof listen>,
   sessionId: string,

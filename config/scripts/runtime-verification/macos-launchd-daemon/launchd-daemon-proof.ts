@@ -10,6 +10,8 @@ import { spawnProvider } from './launchd-daemon-session'
 import { explainMemory, measurePerformance } from './launchd-performance-proof'
 import { proveDelivery, proveTrust } from './launchd-jit-delivery-proof'
 import { proveOneStrike } from './launchd-one-strike-proof'
+import { measureTail } from './launchd-tail-proof'
+import { askInTerminal, countForks, moveBunToBun } from './launchd-update-proof'
 import { recordPrivacy } from './launchd-privacy-proof'
 import {
   check,
@@ -249,7 +251,17 @@ async function endYoungDaemons(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  if (phase === 'young') {
+  if (phase === 'moves') {
+    await moveBunToBun()
+  } else if (phase === 'tail') {
+    await measureTail()
+  } else if (phase === 'forks') {
+    await countForks()
+  } else if (phase === 'who-launchd') {
+    await askInTerminal('launchd')
+  } else if (phase === 'who-forked') {
+    await askInTerminal('forked')
+  } else if (phase === 'young') {
     await endYoungDaemons()
   } else if (phase === 'privacy-node') {
     await recordPrivacy('node')

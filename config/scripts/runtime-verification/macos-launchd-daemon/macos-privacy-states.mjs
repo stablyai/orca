@@ -55,7 +55,7 @@ function requirementBlob(scratch, target) {
 }
 
 /** One row per permission for the app's designated requirement, as System Settings writes them. */
-function grant(scratch, appPath) {
+export function grant(scratch, appPath) {
   const orca = requirementBlob(scratch, appPath)
   const finder = requirementBlob(scratch, '/System/Library/CoreServices/Finder.app')
   for (const [db, service, decision] of GRANTS) {
@@ -70,7 +70,7 @@ function grant(scratch, appPath) {
 }
 
 /** Every Orca row, which is what System Settings lists. */
-const privacyRows = () =>
+export const privacyRows = () =>
   DATABASES.flatMap((db) =>
     sql(
       db,

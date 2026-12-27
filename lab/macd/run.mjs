@@ -15,6 +15,7 @@ import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
 import { build } from 'esbuild'
+import { whoIsResponsible } from './who.mjs'
 import { packDaemonJitAsset } from '../../config/scripts/desktop-build/daemon-jit-release-asset.mjs'
 import { provePrivacyAcrossUpdates } from '../../config/scripts/runtime-verification/macos-launchd-daemon/macos-privacy-states.mjs'
 if (process.platform !== 'darwin' || process.env.GITHUB_ACTIONS !== 'true') {
@@ -329,6 +330,14 @@ if (what === 'identity') {
         const o = phase(proof, `cold-${r}`)
         say('  ', /^\[cold\].*$/m.exec(o)?.[0] ?? 'no numbers')
       }
+    }
+  } else if (['moves', 'tail', 'forks'].includes(what)) {
+    const o = phase(proof, what)
+    for (const l of o.match(/^\[(?:moves|tail|forks)\].*$/gm) ?? []) {
+      say(l)
+    }
+    if (what === 'forks') {
+      await whoIsResponsible({ LAB, proof, app: app('1.4.324'), assets: assets(), say, verdict })
     }
   } else if (what === 'direct') {
     const o = phase(proof, 'young')
