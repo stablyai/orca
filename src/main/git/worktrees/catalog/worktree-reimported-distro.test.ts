@@ -52,3 +52,14 @@ it('does not start a distro that was imported again after the registry was cache
   expect(await checkFolders(50)).toEqual(Array(50).fill('Work'))
   expect(readRegistry).toHaveBeenCalledTimes(3)
 })
+
+it('does not start a distro that was imported again before the clock was set back', async () => {
+  vi.advanceTimersByTime(600_000) // Past what the test above cached.
+  readRegistry.mockResolvedValue([other])
+  expect(await checkFolders(1)).toEqual([null])
+
+  vi.advanceTimersByTime(30_000)
+  vi.setSystemTime(Date.now() - 600_000)
+  readRegistry.mockResolvedValue([other, work])
+  expect(await checkFolders(50)).toEqual(Array(50).fill('Work'))
+})

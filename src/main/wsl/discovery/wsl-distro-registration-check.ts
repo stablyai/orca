@@ -33,7 +33,8 @@ export function readWslDistroRegistrationsShared(
   // A failed read lives SHARED_READ_TTL_MS for retryFailed callers: long enough that focus can't
   // spawn reg.exe each time with WSL missing, short enough that the cards don't wait a minute.
   const failedTooLong = retryFailed && shared?.failed === true && age >= SHARED_READ_TTL_MS
-  if (shared && age < maxAgeMs && !failedTooLong) {
+  // A negative age means the clock was set back, so the entry's real age is unknown.
+  if (shared && age >= 0 && age < maxAgeMs && !failedTooLong) {
     return shared.registrations
   }
   const entry: NonNullable<typeof shared> = {
