@@ -22,10 +22,17 @@ export function useBrowserAnnotationDrafts(
   const openKeyRef = useRef(openKey)
 
   // Leaving the mode is the point where unsent text is let go. When the page ends the mode under an open card
-  // (a reload, or the element replaced), nobody left it, so the text stays for the next pick.
+  // (a reload, or the element replaced), nobody left that card, so its text stays for the next pick.
   useEffect(() => {
-    if (!modeIsOn && (openKeyRef.current === null || leftByUserRef?.current)) {
-      draftsRef.current.clear()
+    if (modeIsOn) {
+      return
+    }
+    const drafts = draftsRef.current
+    const cutOffKey = leftByUserRef?.current ? null : openKeyRef.current
+    const cutOffDraft = cutOffKey === null ? undefined : drafts.get(cutOffKey)
+    drafts.clear()
+    if (cutOffKey !== null && cutOffDraft) {
+      drafts.set(cutOffKey, cutOffDraft)
     }
   }, [leftByUserRef, modeIsOn])
   // After the effect above, which needs the card of the render before.
