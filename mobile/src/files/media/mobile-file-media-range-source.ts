@@ -76,9 +76,6 @@ export async function openMobileFileMediaRangeSource(
       translate('files.mediaPreview.noPlayableMedia', 'This file has no playable media')
     )
   }
-  if (stat.size > MOBILE_MEDIA_MAX_BYTES) {
-    throw new MobileMediaTooLargeError()
-  }
 
   const verifyStatUnchanged = async (checkSignal: AbortSignal, a = artifact): Promise<void> => {
     const statTarget: MobileMediaDownloadTarget = a
@@ -171,6 +168,9 @@ export async function openMobileFileMediaRangeSource(
     chunkSize: PROGRESSIVE_FILE_CHUNK_BYTES,
     readChunk,
     downloadAll: async (sink, downloadSignal, onProgress, cachedChunk0) => {
+      if (stat.size > MOBILE_MEDIA_MAX_BYTES) {
+        throw new MobileMediaTooLargeError()
+      }
       let offset = 0
       if (cachedChunk0?.byteLength === Math.min(PROGRESSIVE_FILE_CHUNK_BYTES, stat.size)) {
         sink.append(cachedChunk0)

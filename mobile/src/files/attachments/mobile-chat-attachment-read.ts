@@ -7,7 +7,7 @@ import { readHostStatusReply } from '../../query/host-status-query'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import {
-  attachmentTextChunkSchema,
+  attachmentRangeChunkSchema,
   type AttachmentTextRead
 } from '../../../../src/shared/attachment-text/attachment-text-source'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -22,7 +22,7 @@ const textRead = bindDeferredRpcOperation(
     method: 'agentSessionAttachment.readTextChunk',
     acceptance: 'object-result-or-null',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('attachment-text-chunk', attachmentTextChunkSchema)
+    read: rpcResultVariant('attachment-text-chunk', attachmentRangeChunkSchema)
   })
 )
 

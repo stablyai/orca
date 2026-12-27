@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useIsFocused } from 'expo-router'
 import { Text, View } from 'react-native'
 import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
 import { translate } from '../../i18n/mobile-i18n'
@@ -42,10 +43,16 @@ export function MobileMediaPlayback({
   }, [onStreamError, onStreamFallback])
   const [failure, setFailure] = useState('')
   const isAudio = mimeType.startsWith('audio/')
+  const focused = useIsFocused()
+  const covered = stream !== undefined && !isAudio && !focused
+  const resume = useRef<{ stream: MobileProgressiveMediaStream; time: number } | null>(null)
   // A 1ms media fragment nudges mobile WebViews to paint the first video frame before Play is tapped.
   const playbackSrc =
     !stream && uri ? (!isAudio && uri.startsWith('blob:') ? `${uri}#t=0.001` : uri) : ''
   useEffect(() => {
+    if (covered) {
+      return
+    }
     const failWith = (message: string): void => {
       detachRef.current?.()
       detachRef.current = null
@@ -76,10 +83,21 @@ export function MobileMediaPlayback({
           streamErrorRef.current?.(message)
         }
       })
+      const restorePosition = () => {
+        if (resume.current?.stream === stream) {
+          media.currentTime = resume.current.time
+          resume.current = null
+        }
+      }
+      media.addEventListener('loadedmetadata', restorePosition, { once: true })
       detachRef.current = detach
       return () => {
         document.removeEventListener('securitypolicyviolation', blockedMedia)
         detachRef.current = null
+        media.removeEventListener('loadedmetadata', restorePosition)
+        if (media.currentTime > 0) {
+          resume.current = { stream, time: media.currentTime }
+        }
         detach()
       }
     }
@@ -94,7 +112,7 @@ export function MobileMediaPlayback({
         media.load()
       }
     }
-  }, [playbackSrc, stream])
+  }, [covered, playbackSrc, stream])
   if (failure) {
     return <MobileLoadErrorState error={failure} onRetry={onRetry} />
   }

@@ -15,6 +15,7 @@ import {
   buildFmp4MediaSegment,
   segmentByteSpans
 } from '../../../../src/shared/file-preview/mp4/mp4-fmp4-muxer'
+import { translate } from '../../i18n/mobile-i18n'
 import { createCachedRangeReader, type ProgressiveChunkRead } from './mobile-media-range-cache'
 
 export type ManagedMediaSourceLike = MediaSource & { streaming?: boolean }
@@ -132,6 +133,12 @@ export async function fetchSegmentBytes(
   retryTransient = false
 ): Promise<Uint8Array<ArrayBuffer>> {
   const spans = segmentByteSpans(movie, segment)
+  // A single oversized keyframe or gaps between interleaved samples can exceed the planner's soft budget.
+  if (spans.reduce((sum, span) => sum + span.length, 0) > 16 * 1024 * 1024) {
+    throw new Error(
+      translate('files.mediaPreview.segmentTooLarge', 'Media segment exceeds the streaming limit.')
+    )
+  }
   for (let attempt = 0; ; attempt += 1) {
     try {
       const entries: { offset: number; bytes: Uint8Array }[] = []

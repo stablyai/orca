@@ -3029,6 +3029,7 @@
     },
     "mediaPreview": {
       "noPlayableMedia": "This file has no playable media",
+      "segmentTooLarge": "Media segment exceeds the streaming limit.",
       "tooLarge": "Files larger than {{max}} MB cannot be previewed on mobile"
     }
   },
