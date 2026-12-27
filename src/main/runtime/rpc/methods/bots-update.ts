@@ -5,10 +5,10 @@ import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-set
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/chats/bot-paused-mail'
 import { InvalidArgumentError, type RpcContext } from '../core'
-import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { syncBotHomePermission } from '../../../bots/workspaces/bot-home-permission-sync'
 import { relinkBotSkills } from '../../../bots/skills/bot-skill-projects'
 import {
@@ -26,6 +26,7 @@ import { sameBotAgentSetup } from '../../../../shared/bots/settings/bot-agent-se
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
+import { findClaudeAccount } from '../../../claude-accounts/selection/runtime-selection'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
@@ -70,6 +71,24 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     throw new InvalidArgumentError(
       'Only the owner can change connector bindings through bots.update.'
     )
+  }
+  if (u.claudeAccountId !== undefined) {
+    // Same trust as `orca account select`: anyone running orca on this computer, the owner's
+    // terminal or an agent's, may set it. A teammate the bot is shared with never bills its owner.
+    if (botShareScopeOf(context)) {
+      throw new InvalidArgumentError(
+        "Only the bot's owner changes which Claude account it runs on."
+      )
+    }
+    const accounts = context.runtime.requireStore().getSettings().claudeManagedAccounts ?? []
+    const account = u.claudeAccountId
+      ? findClaudeAccount({ claudeManagedAccounts: accounts }, u.claudeAccountId)
+      : null
+    if (u.claudeAccountId && (!account || account.managedAuthRuntime === 'wsl')) {
+      throw new InvalidArgumentError(
+        'No saved Claude account on this computer has that id. Run `orca account list --agent claude`.'
+      )
+    }
   }
   const hasSetupMutation =
     u.setupEdit !== undefined || u.agent !== undefined || u.launch !== undefined

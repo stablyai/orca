@@ -58,9 +58,10 @@ export class StructuredAgentAccountHomes {
     return async (
       {
         launchEnv,
-        location
+        location,
+        sessionId
       }: Pick<StructuredAgentAccountHomeRequest, 'launchEnv'> &
-        Partial<Pick<StructuredAgentAccountHomeRequest, 'location'>>,
+        Partial<Pick<StructuredAgentAccountHomeRequest, 'location' | 'sessionId'>>,
       permissionMode?: string
     ) =>
       registration.resolveAccountHome(
@@ -69,6 +70,7 @@ export class StructuredAgentAccountHomes {
           location: location ?? null,
           purpose,
           ...(accountFence ? { accountFence } : {}),
+          ...(sessionId ? { sessionId } : {}),
           ...(permissionMode ? { permissionMode } : {}),
           workspacePath:
             purpose === 'launch'
@@ -121,7 +123,7 @@ export class StructuredAgentAccountHomes {
       return null
     }
     const read = this.resolverFor(provider, '', beforeFirstTurn ? 'catalog' : purpose)
-    return (await read?.({ launchEnv, location })) ?? null
+    return (await read?.({ launchEnv, location, sessionId: record.sessionId })) ?? null
   }
 
   /** This desktop selects the real System Default for Codex now: no managed account, and the
@@ -171,7 +173,7 @@ export class StructuredAgentAccountHomes {
         ? normalizeCodexRuntimeSelection(this.host.requireStore().getSettings()).host
         : undefined
     const launchEnv = this.host.launchEnv(provider, this.host.requireStore().getSettings())
-    const home = (await prepare?.({ launchEnv, location })) ?? null
+    const home = (await prepare?.({ launchEnv, location, sessionId: record.sessionId })) ?? null
     if (named) {
       return named.prepared(home)
     }

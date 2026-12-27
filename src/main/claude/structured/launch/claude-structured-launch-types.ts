@@ -42,6 +42,13 @@ export type ClaudeStructuredLaunch = {
   beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<void>
   claudeConfigDir: string
   accountRecipe?: ClaudeAccountRecipe
+  /** The chat is pinned to `accountRecipe`: a fresh spawn is refused if another credential wins. */
+  pinnedAccount?: true
+  /** The account a kept agent runs on: published instead when that agent is reattached. */
+  keptAccountRecipe?: ClaudeAccountRecipe
+  /** Refuses a fresh spawn when the kept agent this launch reattaches to is gone: the history is
+   *  in an account the prepared home cannot read. */
+  freshSpawnRefusal?: Error
   providerSessionId: string
   /** The previous head leaf, carried into the publication link; never a resume argument. */
   resumeLeafUuid: string | null

@@ -12,6 +12,8 @@ import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-l
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
 import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
+import { worktreeCreateRepoSelector } from '../workspaces/worktree-create-args'
+import { assertClaudeLaunchAccountUsable } from '../../../../agent-launch/agent-launch-claude-account'
 
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 
@@ -37,6 +39,14 @@ async function agentLaunchTarget(
   }
 }
 
+/** `--account` needs a chat, which starts at the root anyway, so `.` in a new worktree is no start
+ *  folder: before the worktree exists it would read as another one. Other spellings stay refused. */
+function agentLaunchCwd({ claudeAccountId, target, cwd }: AgentLaunchParams): string | undefined {
+  return claudeAccountId && target.kind === 'create-worktree' && /^\.\/?$/.test(cwd?.trim() ?? '')
+    ? undefined
+    : cwd
+}
+
 async function agentLaunchIntent(
   params: AgentLaunchParams,
   runtime: OrcaRuntimeService,
@@ -44,6 +54,7 @@ async function agentLaunchIntent(
   publishedPaneKey: string | undefined
 ): Promise<ResolvedAgentLaunchIntent> {
   const paneKey = publishedPaneKey ?? params.paneKey
+  const cwd = agentLaunchCwd(params)
   return {
     agent: params.agent,
     target: await agentLaunchTarget(params, runtime),
@@ -53,7 +64,7 @@ async function agentLaunchIntent(
     ...(params.reuseTerminal ? { reuseTerminal: params.reuseTerminal } : {}),
     // `null` means "no arguments" and must survive; only absence falls back to the settings default.
     ...(params.agentArgs !== undefined ? { agentArgs: params.agentArgs } : {}),
-    ...(params.cwd ? { cwd: params.cwd } : {}),
+    ...(cwd ? { cwd } : {}),
     ...(params.launchSource ? { launchSource: params.launchSource } : {}),
     ...(paneKey ? { paneKey } : {}),
     ...(params.sessionId ? { sessionId: params.sessionId } : {}),
@@ -61,7 +72,8 @@ async function agentLaunchIntent(
     ...(params.nativeChatDefault !== undefined
       ? { nativeChatDefault: params.nativeChatDefault }
       : {}),
-    ...(params.surface ? { surface: params.surface } : {})
+    ...(params.surface ? { surface: params.surface } : {}),
+    ...(params.claudeAccountId ? { claudeAccountId: params.claudeAccountId } : {})
   }
 }
 
@@ -88,6 +100,26 @@ async function validateReusedTerminal(
   ) {
     throw new Error('agent_launch_terminal_not_running_agent')
   }
+}
+
+/** `--account` never runs in a terminal, so a repo whose host can't start chats says so before the
+ *  worktree exists. An unreadable repo keeps the preflight: the create reports what is wrong with it. */
+async function modeBeforeAccountWorktree(
+  { target }: Pick<AgentLaunchParams, 'target'>,
+  { agent, claudeAccountId, cwd }: Pick<AgentLaunchIntent, 'agent' | 'claudeAccountId' | 'cwd'>,
+  runtime: OrcaRuntimeService,
+  preflight: AgentLaunchModeReceipt
+): Promise<AgentLaunchModeReceipt> {
+  if (!claudeAccountId || target.kind !== 'create-worktree') {
+    return preflight
+  }
+  const place = { repoSelector: worktreeCreateRepoSelector(target.create) }
+  const mode = await resolveAgentLaunchModeOnHost(runtime, preflight, place, agent, undefined, {
+    phase: 'before-effects',
+    agent,
+    cwd
+  })
+  return mode.reason === 'structured_support_unknown' ? preflight : mode
 }
 
 /** Resolve and validate before creation so a throw proves failed rather than unknown in the ledger. */
@@ -122,7 +154,10 @@ export async function resolveUnlaunchedIntent(
             cwd: intent.cwd
           }
         )
-      : preflight
+      : await modeBeforeAccountWorktree(params, intent, runtime, preflight)
   assertTerminalLaunchAdmissible(intent, decidedMode.mode)
+  if (intent.claudeAccountId) {
+    assertClaudeLaunchAccountUsable(intent.claudeAccountId)
+  }
   return { intent, decidedMode }
 }
