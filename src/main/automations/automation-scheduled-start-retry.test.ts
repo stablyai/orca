@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
 import { bot, storeWith } from './automation-launch.test-fixture'
-import type { AutomationCreateInput } from '../../shared/automations/automation-definition'
-import { isFinalAutomationRunStatus } from '../../shared/automations/history/automation-run'
+import type { AutomationCreateInput } from '#shared/automations/automation-definition'
+import { isFinalAutomationRunStatus } from '#shared/automations/history/automation-run'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },

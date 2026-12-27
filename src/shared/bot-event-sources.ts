@@ -24,7 +24,7 @@ import {
 // cloudSignedOut: the bot's host isn't signed in to Orca Cloud (orcaCloudNeedsSignIn), so nothing
 // reaches it through Orca Cloud.
 export type BotConnectors = Pick<Bot, 'name'> &
-  Partial<Pick<Bot, 'slack' | 'github' | 'linear' | 'google' | 'larkApps'>> & {
+  Partial<Pick<Bot, 'slack' | 'github' | 'linear' | 'google' | 'larkApps' | 'telegramBots'>> & {
     webhooks?: boolean
     cloudSignedOut?: boolean
     /** Its host is a headless Orca server by this name, whose signed-out copy names it; null on a
@@ -49,6 +49,7 @@ export function botEventSources(bot: BotConnectors): AutomationEventSource[] {
     github: bot.github,
     linear: bot.linear,
     lark: Boolean(bot.larkApps?.length),
+    telegram: Boolean(bot.telegramBots?.length),
     webhook: bot.webhooks === true,
     // Google events come from this host's own sign-in, once the owner turns Google on for the bot.
     gmail: bot.google === true,

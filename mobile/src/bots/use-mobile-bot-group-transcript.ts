@@ -268,8 +268,8 @@ export function useMobileBotGroupTranscript(
   const refresh = useCallback(() => refreshRef.current(), [])
   const loadEarlier = useCallback(() => earlier.current?.(data), [data])
   const timeline = useMemo(
-    () => botGroupRoomTimeline(data?.messages ?? [], data?.replies),
-    [data?.messages, data?.replies]
+    () => botGroupRoomTimeline(data?.messages ?? [], data?.replies, data?.hasEarlier),
+    [data?.messages, data?.replies, data?.hasEarlier]
   )
   // The members' sessions the room reads its turns from.
   const turns = useMemo(

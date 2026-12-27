@@ -4,7 +4,7 @@ import { runProcess } from '@orca/process-host'
 import {
   buildWslCapturedLoginShellCommand,
   buildWslExecArgs
-} from '../../../shared/shell/wsl/wsl-login-shell-command'
+} from '#shared/shell/wsl/wsl-login-shell-command'
 import {
   assertSafeWslPosixPath,
   guardGitInfoAttributes,

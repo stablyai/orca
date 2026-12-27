@@ -17,6 +17,7 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import {
   getStickyHeaderRowProps,
   getWorktreeVirtualRowTransform,
+  HOST_STICKY_PINNED_HEIGHT,
   shouldUseHeaderTopSpacing,
   type ActiveStickyIndexes
 } from '../viewport/virtual-rows'
@@ -102,7 +103,12 @@ function renderHostHeaderVirtualRow(
         hasHeaderTopSpacing && !isActiveStickyHost && 'pt-1',
         isActiveStickyHost ? 'sticky -top-px' : 'absolute top-0'
       )}
-      {...getStickyHeaderRowProps(vItem, isActiveStickyHost, ctx.activeStickyRef.current.hostPush)}
+      {...getStickyHeaderRowProps(
+        vItem,
+        isActiveStickyHost,
+        ctx.activeStickyRef.current.hostPush,
+        ctx.activeStickyRef.current.groupIndex === null ? HOST_STICKY_PINNED_HEIGHT : null
+      )}
     >
       <HostSectionHeader
         row={row}

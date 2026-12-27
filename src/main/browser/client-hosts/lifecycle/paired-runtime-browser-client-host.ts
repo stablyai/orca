@@ -2,16 +2,16 @@ import type {
   BrowserClientHostedPageInventory,
   BrowserClientHostCommandEvent,
   BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
 import {
   BROWSER_CLIENT_HOST_COMMAND_RESULT_CHUNK_METHOD,
   type BrowserClientAutomationResult as BrowserClientHostCommandResult
-} from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import { BROWSER_CLIENT_PAGE_METADATA_METHOD } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { RemoteRuntimeSubscriptionOptions } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import { BROWSER_CLIENT_PAGE_METADATA_METHOD } from '#shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import type { RemoteRuntimeSubscriptionOptions } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { BrowserClientFileChannelAvailability } from '../file-transfers/browser-client-file-channel-transport'
 import { BrowserClientHostCommandDispatcher } from '../commands/browser-client-host-command-dispatcher'
 import type {

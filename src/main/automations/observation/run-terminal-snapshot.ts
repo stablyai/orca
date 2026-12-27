@@ -4,13 +4,18 @@ import type { AutomationRunOutputSnapshot } from '#shared/automations/history/au
 const TERMINAL_SNAPSHOT_LIMIT = 2_000
 
 type TerminalReader = {
-  readTerminal(handle: string, opts?: { limit?: number }): Promise<{ tail: string[] }>
+  parts: {
+    queries: {
+      readTerminal(handle: string, opts?: { limit?: number }): Promise<{ tail: string[] }>
+    }
+  }
 }
 
 /** The terminal's last lines, or none when it can't be read. */
 export async function readTail(runtime: TerminalReader, handle: string): Promise<string[]> {
   try {
-    return (await runtime.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT })).tail
+    return (await runtime.parts.queries.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT }))
+      .tail
   } catch {
     return []
   }
@@ -27,5 +32,7 @@ export async function readTerminalSnapshot(
   runtime: TerminalReader,
   handle: string
 ): Promise<AutomationRunOutputSnapshot | null> {
-  return snapshotOf((await runtime.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT })).tail)
+  return snapshotOf(
+    (await runtime.parts.queries.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT })).tail
+  )
 }

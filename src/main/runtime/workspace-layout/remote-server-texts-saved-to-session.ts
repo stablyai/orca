@@ -1,7 +1,7 @@
 // Unsaved texts kept for a server that went back to an older Orca, once windows save to its session again.
 
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   emptyOverlayBucket,
   isOverlayBucketEmpty,

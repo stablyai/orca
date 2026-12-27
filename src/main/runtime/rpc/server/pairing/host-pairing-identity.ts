@@ -1,4 +1,4 @@
-import type { RuntimeHostDescriptor } from '../../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
+import type { RuntimeHostDescriptor } from '#shared/remote-runtime/host-status/runtime-host-descriptor'
 import { botSharedWithAccount } from '../../../../bots/team-share/bot-share-access'
 import { teamSharingOn } from '../../../../bots/team-share/team-sharing-switch'
 import {

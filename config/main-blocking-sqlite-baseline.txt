@@ -77,9 +77,9 @@
 10 src/main/runtime/orchestration/db/attempt-observation-store.ts
 38 src/main/runtime/orchestration/db/bot-groups/bot-group-messages-db.ts
 16 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts
-32 src/main/runtime/orchestration/db/bot-groups/bot-group-posted-replies-db.ts
+25 src/main/runtime/orchestration/db/bot-groups/bot-group-posted-replies-db.ts
 2 src/main/runtime/orchestration/db/bot-groups/bot-group-records-db.ts
-27 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
+25 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
 29 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
 8 src/main/runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store.ts
 7 src/main/runtime/orchestration/db/bot-requests/bot-request-open-index.ts # one-shot schema and trigger installation after migrations when orchestration.sqlite opens; later updates run inside existing synchronous request/message writes
@@ -97,7 +97,7 @@
 14 src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts
 22 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts
 2 src/main/runtime/orchestration/db/dispatch-context/dispatch-links-by-id.ts
-14 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
+12 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
 4 src/main/runtime/orchestration/db/dispatch-context/dispatch-presentation.ts
 2 src/main/runtime/orchestration/db/dispatch-context/dispatch-progress.ts
 4 src/main/runtime/orchestration/db/dispatch-context/dispatch-starters.ts

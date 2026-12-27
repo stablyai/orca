@@ -1,6 +1,6 @@
 import { awaitSshStartupReady } from './ssh-startup-ready'
 import { appendFileSync } from 'node:fs'
-import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import { createCancelledConnectAttemptError } from '../../ssh/connection/reconnect/ssh-connect-attempt-cancellation'
 import {
   getSshProviderAuthority,
@@ -15,7 +15,7 @@ import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry
 import {
   allowsDirectSshRelay,
   getManagedOrcadFenceEnvironmentId
-} from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+} from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import { noteRuntimeEnvironmentConnectRequested } from '../../runtime/environments/pairing/runtime-environment-pairing-refusal-registry'
 import {
   decideHostServer,
@@ -254,7 +254,7 @@ async function doConnect(
     return restoreKeptHostServer(targetId)
   }
   if (server.route === 'managed') {
-    if (server.fenceHeld) {
+    if (server.fenceHeld || server.updateInterrupted) {
       recheckWhenManagedFenceClears(target, server.environmentId)
     }
     // COMPAT(legacy-relay-bridge): panes an older relay still runs are known before the host is.
