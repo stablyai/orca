@@ -1,8 +1,8 @@
-# SCRATCH, never merged: the measured jobs of lab/lines/RULE.md. At most 8 jobs at once, 2 of them on macOS.
-name: scratch lines go
+# SCRATCH, never merged: the measured jobs of lab/lines/RULE.md, part A.
+name: scratch lines server go
 on:
   push:
-    branches: [nwparker/scratch-lines-go]
+    branches: [nwparker/scratch-lines-server-go]
 permissions:
   contents: read
   actions: read
@@ -40,21 +40,3 @@ jobs:
             path: '~/lab/server-*.jsonl',
             retention-days: 14
           }
-  pc:
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        n: [1, 2, 3, 4]
-        runner: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
-    uses: ./.github/workflows/scratch-lines-one.yml
-    with: { runner: '${{ matrix.runner }}', n: '${{ matrix.n }}' }
-  mac:
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        n: [1, 2, 3, 4]
-        runner: [macos-15, macos-15-intel]
-    uses: ./.github/workflows/scratch-lines-one.yml
-    with: { runner: '${{ matrix.runner }}', n: '${{ matrix.n }}' }
