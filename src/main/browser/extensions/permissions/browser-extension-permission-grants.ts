@@ -38,6 +38,21 @@ export function manifestPermissionSets(manifest: ManifestLike): {
   return { required, optional }
 }
 
+function pathPatternCovers(gPath: string, rPath: string): boolean {
+  if (gPath === rPath || gPath === '/*') {
+    return true
+  }
+  if (!rPath.includes('*')) {
+    return matchesExtensionMatchPattern(`https://x${gPath}`, `https://x${rPath}`)
+  }
+  // A single trailing wildcard `P*` covers every pattern starting with the literal prefix `P`.
+  return (
+    gPath.endsWith('*') &&
+    gPath.indexOf('*') === gPath.length - 1 &&
+    rPath.startsWith(gPath.slice(0, -1))
+  )
+}
+
 /** Whether every URL `requested` matches is also matched by `granted` (Chrome's subset rule). */
 export function originPatternCovers(granted: string, requested: string): boolean {
   if (granted === '<all_urls>') {
@@ -61,10 +76,7 @@ export function originPatternCovers(granted: string, requested: string): boolean
     gh === '*' ||
     gh === rh ||
     (gh.startsWith('*.') && (rh === gh.slice(2) || rh.endsWith(gh.slice(1))))
-  const pathOk =
-    gPath === rPath ||
-    gPath === '/*' ||
-    (!rPath.includes('*') && matchesExtensionMatchPattern(`https://x${gPath}`, `https://x${rPath}`))
+  const pathOk = pathPatternCovers(gPath, rPath)
   const portOk = gPort === '*' || gPort === rPort
   return schemeOk && hostOk && portOk && pathOk
 }
