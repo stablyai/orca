@@ -9,6 +9,7 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import { pairedLabelComputer } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import { readPeerMailAskers } from './peer-mail-askers'
 import { agentMessageSenderName } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import { isReservedSenderName } from '#shared/orchestration/mailbox/sender-verification'
 
 // Deliveries being admitted on this Orca, by message id.
 const admitting = new Set<string>()
@@ -89,7 +90,7 @@ export async function deliverPeerMailToBot(
         homeOnceClosed: params.homeOnceClosed,
         attachments: params.attachments,
         from: params.senderLabel,
-        senderUnverified: !params.senderKnown,
+        senderUnverified: !params.senderKnown || isReservedSenderName(params.senderLabel),
         to: params.to,
         sender,
         routing: { run: undefined },

@@ -334,6 +334,32 @@ describe('agent mail between paired Orca servers', () => {
     expect(mailFor(b, 'term_b')).toMatchObject([{ subject: 'Only this server', type: 'question' }])
   })
 
+  it.each([
+    { to: 'term_b', senderLabel: 'orca:background-tasks', mark: 1 },
+    { to: 'term_b', senderLabel: ' ORCA:Items', mark: 1 },
+    { to: 'term_b', senderLabel: "term_a on Jinwoo's Mac", mark: 0 },
+    { to: 'bot:Docs', senderLabel: 'orca:background-tasks', mark: 1 },
+    { to: 'bot:Docs', senderLabel: "Scout on Jinwoo's Mac", mark: 0 }
+  ])(
+    'marks paired mail to $to from $senderLabel by the name, whatever it says of it',
+    async ({ to, senderLabel, mark }) => {
+      receivingBotHome()
+
+      const delivered = await transport.call('devB', 'orchestration.peerMailDeliver', {
+        conversationId: 'peerconv_aaaaaaaaaaaa',
+        messageId: 'msg_aaaaaaaaaaaa',
+        to,
+        senderLabel,
+        senderKnown: true,
+        subject: 'Hello',
+        type: 'question'
+      })
+
+      expect(delivered).toMatchObject({ ok: true })
+      expect(b.db.inbox.getMessageById('msg_aaaaaaaaaaaa')?.sender_unverified).toBe(mark)
+    }
+  )
+
   it('acknowledges a retried delivery after its recipient is gone, storing it once', async () => {
     const deliver = {
       conversationId: 'peerconv_aaaaaaaaaaaa',
