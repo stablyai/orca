@@ -49,9 +49,10 @@
     }
   }
 
+  /* A focused trailing label needs the same space as the overlaid menu. */
   [data-worktree-detail-row]:not(
     :hover,
-    :has(a:focus-visible, button:focus-visible, [aria-expanded='true'])
+    :has(:focus-visible:not([data-worktree-reference-labels]), [aria-expanded='true'])
   ) {
     [data-worktree-detail-actions='row'] {
       opacity: 0;

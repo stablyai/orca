@@ -69,7 +69,6 @@ import { cardElement } from './card-template-compiler'
 type Card = WorktreeCardController
 const part = cardElement<Card>
 
-// A title tooltip would overlap the workspace details popover.
 const withoutTitleTooltip = (title: React.ReactElement): React.ReactElement => title
 
 function CardTitle({
@@ -97,6 +96,7 @@ function CardTitle({
         quietLine && !unread && !card.isActiveSurface && 'text-muted-foreground'
       )}
       editingClassName="flex-1"
+      tooltipSide={props.tooltip === 'top' ? 'top' : 'right'}
       titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
       onEditingChange={affiliateListMode ? undefined : card.setTitleRenaming}
       onRename={card.handleRenameTitle}
@@ -139,7 +139,15 @@ function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React
 }
 
 function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {
-  return <TruncatedSidebarLabel text={text} variant="meta" tooltipEnabled={tooltip !== false} />
+  return (
+    <TruncatedSidebarLabel
+      text={text}
+      variant="meta"
+      tooltipSide={tooltip === 'bottom' ? 'bottom' : 'right'}
+      tooltipSideOffset={tooltip === 'bottom' ? 4 : 8}
+      tooltipEnabled={tooltip !== false}
+    />
+  )
 }
 
 function CardTitlePrSlot({

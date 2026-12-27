@@ -108,7 +108,12 @@ export function TruncatedSidebarLabel({
       <TooltipContent
         side={tooltipSide}
         sideOffset={tooltipSideOffset}
-        className="max-w-80 whitespace-normal break-all text-left"
+        className={cn(
+          'max-w-80 whitespace-normal break-all text-left',
+          variant === 'meta' &&
+            tooltipSide === 'bottom' &&
+            'max-w-[clamp(8rem,var(--radix-tooltip-trigger-width),20rem)]'
+        )}
       >
         {text}
       </TooltipContent>

@@ -83,7 +83,10 @@
                 },
                 {
                   "el": "Title",
-                  "props": { "dimWhenRead": "=vars.v1", "tooltip": "=!vars.hoverDetails" }
+                  "props": {
+                    "dimWhenRead": "=vars.v1",
+                    "tooltip": "=vars.hoverDetails ? 'top' : 'right'"
+                  }
                 },
                 {
                   "el": "RenameError",
@@ -228,7 +231,7 @@
                 {
                   "el": "IdentityLabel",
                   "when": "vars.identityInMeta",
-                  "props": { "tooltip": "=!vars.hoverDetails" }
+                  "props": { "tooltip": "=vars.hoverDetails ? 'bottom' : 'right'" }
                 },
                 {
                   "el": "FolderPath",
@@ -237,7 +240,7 @@
                 {
                   "el": "Branch",
                   "when": "!vars.identityInMeta && !(vars.folder && !vars.newStyle) && vars.branch",
-                  "props": { "tooltip": "=!vars.hoverDetails" }
+                  "props": { "tooltip": "=vars.hoverDetails ? 'bottom' : 'right'" }
                 },
                 {
                   "el": "DetachedHead",

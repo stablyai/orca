@@ -217,6 +217,7 @@ function ReferenceLabels({ labels }: { labels: readonly string[] }): React.JSX.E
       <TooltipTrigger asChild>
         <span
           tabIndex={0}
+          data-worktree-reference-labels=""
           aria-label={t('workspace.links.labels', 'Labels: {{labels}}', { labels: list })}
           className="flex min-w-min items-center gap-1 rounded-full ps-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
