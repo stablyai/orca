@@ -175,6 +175,7 @@ function Request({
         isSubmitting={hold.holds(prompt)}
         onCancel={cancel}
         shouldFocus={false}
+        target={session.target}
       />
     )
   }

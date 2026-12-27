@@ -134,6 +134,9 @@ export const AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY =
 // Question answers may carry files (answers[].attachments); older hosts' strict params refuse them.
 export const AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY =
   'agent-session.question-answer-attachments.v1' as const
+// A single pick may carry a note (optionIds beside other); older hosts refuse the two together.
+export const AGENT_SESSION_QUESTION_ANSWER_NOTES_RUNTIME_CAPABILITY =
+  'agent-session.question-answer-notes.v1' as const
 // Paired attachments belong on the server; refuse unsupported servers instead of passing local machine paths.
 export const AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY = 'agent-session.attachments.v1' as const
 // Host queues bounded in-order uploadAppend chunks so clients can pipeline chunks per file.
@@ -254,6 +257,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY,
     AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY,
+    AGENT_SESSION_QUESTION_ANSWER_NOTES_RUNTIME_CAPABILITY,
     AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY,
     AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY,
     AGENT_SESSION_ATTACHMENT_STREAM_CAPABILITY,

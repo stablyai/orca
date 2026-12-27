@@ -37,7 +37,8 @@ export function useNativeChatQuestionKeys(
     const rows = Array.from(
       card?.querySelectorAll<HTMLButtonElement>('[data-native-chat-question-option]') ?? []
     )
-    const focusedIndex = rows.findIndex((row) => row.contains(target))
+    // The whole row, so its note button counts as that row.
+    const focusedIndex = rows.findIndex((row) => row.parentElement?.contains(target))
     if (
       event.repeat ||
       event.isComposing ||
