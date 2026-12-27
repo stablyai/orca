@@ -9,6 +9,9 @@ const ITEM_NOTES = [
 
 const WRITE_FLAGS = GLOBAL_FLAGS
 
+const OPEN_WORK_NOTE =
+  '--json reports hasOpenWork for linked workers, active waits and cached open/draft PRs, plus noOpenWorkReason when false. An unreadable worker counts as live. Check the chat separately for running turns.'
+
 export const BOT_ITEM_ASK_BOOLEAN_FLAGS = ['multi'] as const
 
 export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
@@ -153,12 +156,13 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary: "List a bot's items, newest change first",
     usage:
-      'orca bot item list [--bot <name>] [--status <s>[,<s>]] [--all] [--chat <id>|--here] [--link <ref>] [--limit <n>] [--cursor <c>] [--json]',
+      'orca bot item list [--bot <name>] [--status <s>[,<s>]] [--all] [--no-open-work] [--chat <id>|--here] [--link <ref>] [--limit <n>] [--cursor <c>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'bot',
       'status',
       'all',
+      'no-open-work',
       'chat',
       'here',
       'link',
@@ -166,11 +170,13 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
       'limit',
       'cursor'
     ],
-    booleanFlags: ['here', 'everyone'],
+    booleanFlags: ['here', 'everyone', 'no-open-work'],
     notes: [
       'Open items (Needs you, In progress, Waiting, Planned) by default; --all adds closed ones; --status picks exact statuses and wins over --all.',
       '--link <ref> lists only items linking that PR, URL or file; a PR URL and pr:<owner/repo#n> match.',
-      '50 a page (at most 100 with --limit); pass the printed --cursor for the next page.'
+      'Use --status in-progress --no-open-work to review items right away, regardless of age.',
+      OPEN_WORK_NOTE,
+      'Up to 50 a page (at most 100 with --limit). With --no-open-work, counts still cover the whole scope. Follow --cursor even on an empty page.'
     ]
   },
   {
@@ -180,6 +186,9 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca bot item show <id> [--after <eventId>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'after'],
     positionalArgs: ['id'],
-    notes: ['--after e41 prints only the events after e41; each update you get names its event.']
+    notes: [
+      '--after e41 prints only the events after e41; each update you get names its event.',
+      OPEN_WORK_NOTE
+    ]
   }
 ]

@@ -12,6 +12,7 @@ Items are where your owner checks where work stands and makes decisions. Every c
 
 - Create: `ORCA bot item add --title '...' --done-means '...'` (`--description '...'` for details). An item added for a request that started in a thread, issue, or PR links that place automatically.
 - Read: `ORCA bot item list` (`--all` adds closed items, one page at a time; pass the `--cursor` it prints for the next page); `ORCA bot item show <n>` for one item.
+- Review `ORCA bot item list --status in-progress --no-open-work` for items with no live worker, active wait or cached open/draft PR linked. Follow the cursor even on an empty page. In list and show, `hasOpenWork` in JSON describes the links only. Check the chat before changing status.
 - Link workers & PRs: start every worker for an item (reviewers included) with `ORCA orchestration worker-start --item <n>`, even while the item asks your owner something. For work already underway, link existing workers and, once known, its PR's full URL: `ORCA bot item link <n> dispatch:<id> <PR URL>`. Add `--item <n>` when giving a finished worker new work via `ORCA orchestration send --to dispatch:<id>`.
 - Record checkpoints & verdicts: put a frozen head, review verdict, or worker result in a comment: `ORCA bot item comment <n> --text '...'` (repeat `--file <path>` for screenshots, logs, or reports to show your owner).
 

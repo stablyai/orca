@@ -132,6 +132,7 @@ export const BotItemsList = lazyZodSchema(() =>
     botId: OptionalString,
     statuses: z.array(z.enum(BOT_ITEM_STATUSES)).optional(),
     all: OptionalBoolean,
+    noOpenWork: OptionalBoolean,
     chat: OptionalString,
     here: OptionalBoolean,
     /** Only items linking this PR, URL or file (a PR URL and `owner/repo#n` match). */
