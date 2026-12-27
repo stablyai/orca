@@ -100,6 +100,15 @@ it.skipIf(process.platform === 'win32')(
       await expect(runPreflightCheck(true)).resolves.toMatchObject({
         gh: { authenticated: false, authUnconfirmed: true }
       })
+      // A failed version check during a CLI update cannot settle a locked login.
+      await writeFile(join(binPath, 'gh'), '#!/bin/sh\nexit 1\n')
+      await expect(runPreflightCheck(true)).resolves.toMatchObject({
+        gh: { installed: false, authenticated: false }
+      })
+      await writeCli(binPath, 'gh', false)
+      await expect(runPreflightCheck(true)).resolves.toMatchObject({
+        gh: { installed: true, authenticated: false, authUnconfirmed: true }
+      })
     } finally {
       status.mockRestore()
     }
@@ -120,7 +129,9 @@ it.skipIf(process.platform === 'win32')(
       glab: { authenticated: true }
     })
     vi.setSystemTime(360_000)
-    await expect(runPreflightCheck()).resolves.toMatchObject({
+    const recovered = await runPreflightCheck()
+    expect(recovered.gh.authUnconfirmed).toBeUndefined()
+    expect(recovered).toMatchObject({
       gh: { authenticated: false },
       glab: { authenticated: true }
     })

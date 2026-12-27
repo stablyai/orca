@@ -47,7 +47,8 @@ export type { PreflightStatus }
 
 const LOCAL_UNREADY_PREFLIGHT_TTL_MS = 30_000
 let cachedLocal: LocalPreflightCache | null = null
-// Resetting another integration must not send a locked retry back through gh auth status.
+// A missed CLI or an integration reset cannot verify the old login or safely retry gh auth status.
+const UNCONFIRMED_GH = { authenticated: false, authUnconfirmed: true } as const
 let lastLocalGh: Pick<ProviderCliStatus, 'authenticated' | 'authUnconfirmed'> | undefined
 // Statuses whose native probe found no CLI at all, as opposed to one that failed to run.
 const nativeAbsentClis = new WeakMap<PreflightStatus, Record<'gh' | 'glab', boolean>>()
@@ -67,11 +68,8 @@ function preflightCacheKey(wslTarget: WslPreflightTarget | null): string {
 }
 
 export function _resetPreflightCache(scope: 'all' | 'integrations' = 'all'): void {
-  // Keep the prompt guard across provider changes, but discard the old login verdict.
   lastLocalGh =
-    scope === 'integrations' && lastLocalGh?.authUnconfirmed
-      ? { authenticated: false, authUnconfirmed: true }
-      : undefined
+    scope === 'integrations' && lastLocalGh?.authUnconfirmed ? UNCONFIRMED_GH : undefined
   cachedLocal = null
   cachedByWslDistro.clear()
   _resetHostedCliOnlyCache()
@@ -263,7 +261,8 @@ async function readPreflightStatus(
         )
       } else {
         // Installation and sign-in can change outside Orca while the host stays up.
-        lastLocalGh = result.gh
+        lastLocalGh =
+          !result.gh.installed && lastLocalGh?.authUnconfirmed ? UNCONFIRMED_GH : result.gh
         cachedLocal = {
           result,
           expiresAt:
