@@ -5,6 +5,13 @@ import {
   restoreAvailableDefaultTaskProvider
 } from './task-providers'
 
+it('skips globally hidden providers when replacing a removed default', () => {
+  const next = hideTaskProviderPreference(['github', 'linear', 'jira'], 'github', 'github', {
+    linearIntegrationVisible: false
+  })
+  expect(next).toEqual({ visibleTaskProviders: ['linear', 'jira'], defaultTaskSource: 'jira' })
+})
+
 it('preserves the preferred default when a globally hidden provider remains saved', () => {
   const next = hideTaskProviderPreference(['linear', 'jira'], 'linear', 'jira')
   expect(next).toEqual({ visibleTaskProviders: ['linear'], defaultTaskSource: 'linear' })

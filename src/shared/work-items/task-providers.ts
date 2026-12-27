@@ -79,14 +79,18 @@ export function resolveIntegrationVisibleTaskProviders(
 export function hideTaskProviderPreference(
   preferredProviders: readonly TaskProvider[],
   defaultProvider: TaskProvider,
-  provider: TaskProvider
+  provider: TaskProvider,
+  integrationVisibility?: TaskIntegrationVisibility | null
 ): { visibleTaskProviders: TaskProvider[]; defaultTaskSource: TaskProvider } {
   const remaining = preferredProviders.filter((entry) => entry !== provider)
   // An empty preference means all providers, so explicitly retain a fallback.
   const visibleTaskProviders: TaskProvider[] = remaining.length > 0 ? remaining : ['github']
+  const candidates = visibleTaskProviders.includes(defaultProvider)
+    ? visibleTaskProviders
+    : resolveIntegrationVisibleTaskProviders(visibleTaskProviders, integrationVisibility)
   return {
     visibleTaskProviders,
-    defaultTaskSource: resolveVisibleTaskProvider(defaultProvider, visibleTaskProviders)
+    defaultTaskSource: resolveVisibleTaskProvider(defaultProvider, candidates)
   }
 }
 

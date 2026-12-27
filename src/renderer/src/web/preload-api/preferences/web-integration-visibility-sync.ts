@@ -7,6 +7,7 @@ const visibilityKeys = ['jiraIntegrationVisible', 'linearIntegrationVisible'] as
 
 // An acknowledged write must invalidate older reads only for the changed provider.
 const writeRevision = { jiraIntegrationVisible: 0, linearIntegrationVisible: 0 }
+let nextWriteSequence = 0
 let nextReadSequence = 0
 const lastAppliedReadSequence = { jiraIntegrationVisible: 0, linearIntegrationVisible: 0 }
 
@@ -45,6 +46,7 @@ export function captureWrite(
   updates: Partial<GlobalSettings>
 ) {
   const owner = zcodePlanSiteOwner(environment)
+  const sequence = ++nextWriteSequence
   return {
     runtimeUpdates: integrationVisibilityUpdates(updates),
     acknowledge: (reply: Partial<GlobalSettings>): Partial<GlobalSettings> => {
@@ -54,12 +56,19 @@ export function captureWrite(
           throw new Error('The paired Orca server changed while the request was in progress.')
         }
         for (const key of visibilityKeys) {
-          if (typeof accepted[key] === 'boolean') {
-            writeRevision[key] += 1
+          if (sequence < writeRevision[key]) {
+            delete accepted[key]
           }
         }
       }
       return accepted
+    },
+    committed: (accepted: Partial<GlobalSettings>): void => {
+      for (const key of visibilityKeys) {
+        if (typeof accepted[key] === 'boolean') {
+          writeRevision[key] = sequence
+        }
+      }
     }
   }
 }

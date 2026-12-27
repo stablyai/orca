@@ -136,7 +136,7 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
 
     if (isVisible) {
       updateSettings(
-        hideTaskProviderPreference(visibleProviders, settings.defaultTaskSource, provider)
+        hideTaskProviderPreference(visibleProviders, settings.defaultTaskSource, provider, settings)
       )
       return
     }

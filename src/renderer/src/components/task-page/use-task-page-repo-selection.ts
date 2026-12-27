@@ -165,7 +165,12 @@ export function useTaskPageRepoSelection(
   const hideTaskSource = useCallback(
     (provider: TaskProvider, label: string) => {
       void updateSettings(
-        hideTaskProviderPreference(preferredVisibleTaskProviders, defaultTaskSource, provider)
+        hideTaskProviderPreference(
+          preferredVisibleTaskProviders,
+          defaultTaskSource,
+          provider,
+          settings
+        )
       ).catch(() => {
         toast.error(
           translate('auto.components.TaskPage.e9139db03f', 'Failed to hide {{value0}}.', {
@@ -174,7 +179,7 @@ export function useTaskPageRepoSelection(
         )
       })
     },
-    [defaultTaskSource, preferredVisibleTaskProviders, updateSettings]
+    [defaultTaskSource, preferredVisibleTaskProviders, settings, updateSettings]
   )
 
   return {

@@ -217,7 +217,8 @@ export async function syncRuntimeBackedSettings(
 ): Promise<GlobalSettings> {
   const requestedEnvironment = requireActiveEnvironmentOrNull()
   if (requestedEnvironment) {
-    const { runtimeUpdates, acknowledge } = visibility.captureWrite(requestedEnvironment, updates)
+    const write = visibility.captureWrite(requestedEnvironment, updates)
+    const { runtimeUpdates } = write
     const visibilityDefaults = normalizeWorktreeVisibilityDefaults(
       updates.worktreeVisibilityDefaults
     )
@@ -254,7 +255,7 @@ export async function syncRuntimeBackedSettings(
               runtimeUpdates
             )
           : await callRuntimeResult<SettingsResult>('settings.update', runtimeUpdates, 15_000)
-        const acceptedVisibility = acknowledge(result.settings)
+        const acceptedVisibility = write.acknowledge(result.settings)
         chatSettings.publish(requestedEnvironment, result.settings)
         const runtimeSettings = prefNorm.stripBrowserLocalRuntimeSettings(result.settings)
         delete runtimeSettings.activeRuntimeEnvironmentId
@@ -274,7 +275,9 @@ export async function syncRuntimeBackedSettings(
           prefNorm.stripStaleEnvironmentRuntimeSettings(runtimeSettings)
         }
         Object.assign(runtimeSettings, acceptedVisibility)
-        return settleRuntimeSettings(runtimeSettings)
+        const settled = settleRuntimeSettings(runtimeSettings)
+        write.committed(acceptedVisibility)
+        return settled
       } catch (error) {
         if (visibilityDefaults || prefNorm.requiresWriteAck(updates, runtimeUpdates)) {
           throw error

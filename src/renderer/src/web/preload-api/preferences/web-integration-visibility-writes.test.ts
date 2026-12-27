@@ -47,6 +47,26 @@ function setup() {
   return createWebSettingsApi().settings
 }
 
+it('keeps the newest successful write per provider when replies arrive out of order', async () => {
+  const settings = setup()
+  let accept!: (value: unknown) => void
+  pairedCall.mockReturnValueOnce(
+    new Promise((resolve) => {
+      accept = resolve
+    })
+  )
+  const older = settings.set!({ jiraIntegrationVisible: false, linearIntegrationVisible: true })
+  await vi.waitFor(() => expect(pairedCall).toHaveBeenCalled())
+  pairedCall.mockResolvedValueOnce({ settings: { jiraIntegrationVisible: true } })
+  await settings.set!({ jiraIntegrationVisible: true })
+  accept({ settings: { jiraIntegrationVisible: false, linearIntegrationVisible: true } })
+  await older
+  expect(getStoredSettings()).toMatchObject({
+    jiraIntegrationVisible: true,
+    linearIntegrationVisible: true
+  })
+})
+
 it('waits for host acknowledgement and ignores unrelated visibility values in the host reply', async () => {
   const settings = setup()
   let accept!: (value: unknown) => void
