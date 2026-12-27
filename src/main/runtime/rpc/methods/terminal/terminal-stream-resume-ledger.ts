@@ -3,6 +3,11 @@ import {
   type TerminalOutputFrameChunk,
   type TerminalOutputMeta
 } from '../../terminal/terminal-output-frame-chunks'
+import { ownRetainedString } from '#shared/text/own-retained-string'
+import {
+  MAX_PARTIAL_ESCAPE_TAIL_LENGTH,
+  extractPartialEscapeTail
+} from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import { TerminalStreamOpcode } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 import type {
   PublishedOutputPoint,
@@ -10,7 +15,42 @@ import type {
   TerminalPublishedOutputRing
 } from '../../../terminal/output/terminal-published-output-ring'
 
-export type TerminalResumeGap = { seq: number; output: PublishedTerminalOutput[] }
+type ParserContext = { seq: number; before: string | null }
+export type TerminalResumeGap = ParserContext & { output: PublishedTerminalOutput[] }
+
+/* oxlint-disable no-control-regex -- VT parser state transitions */
+const RESTART = /[\x18\x1a\x1b\x80-\x9f]/
+const STRING_BOUNDARY = /[\x07\x18\x1a\x1b\x80-\x9f]/
+/* oxlint-enable no-control-regex */
+
+// A lowercase ASCII letter finishes any CSI or ESC. An unknown string still needs a terminator to dispatch.
+function plainGapAfterEviction(suffix: string[], output: PublishedTerminalOutput[]): boolean {
+  return (
+    suffix.some((part) => /[a-z]/.test(part)) &&
+    output.every((chunk) => !STRING_BOUNDARY.test(chunk.data))
+  )
+}
+
+// Only on resume. A retained ESC, CAN, SUB or C1 resets any parser state lost to eviction.
+function resumeTail(before: string | null, data: string): string | null {
+  if (!before && !RESTART.test(data)) {
+    return before
+  }
+  for (let i = data.length - 1; i >= 0; i--) {
+    const c = data.charCodeAt(i)
+    if (c === 0x1b || c === 0x18 || c === 0x1a || (c >= 0x80 && c <= 0x9f)) {
+      before = data.slice(i)
+      data = ''
+      break
+    }
+  }
+  if (!before) {
+    return before
+  }
+  // The tracker recognizes C1 openers only after ESC. This prefix is never sent.
+  const tail = extractPartialEscapeTail((before[0] === '\x1b' ? before : `\x1b${before}`) + data)
+  return tail.length > MAX_PARTIAL_ESCAPE_TAIL_LENGTH ? null : ownRetainedString(tail)
+}
 
 // Points the ring no longer covers are dropped first; this only bounds a flood of tiny frames.
 const MAX_RESUME_POINTS = 4096
@@ -20,6 +60,8 @@ type ResumePoint = PublishedOutputPoint & { units: number }
 /** Maps Output units sent on one stream to the PTY output seq the client's screen then shows. */
 export class TerminalStreamResumeLedger {
   private units = 0
+  private origin: ParserContext | undefined
+  private afterReplay: ParserContext | undefined
   // The seq the client shows after everything sent so far; null once that can't be known.
   private shownSeq: number | null = null
   // The ring coverage the client's screen was drawn from; a reset (clear, respawn) leaves older text on it.
@@ -34,13 +76,20 @@ export class TerminalStreamResumeLedger {
   ) {}
 
   /** The client's screen now shows output through `seq` (a snapshot or a resume point). */
-  anchor(seq: number | undefined): void {
+  anchor(seq: number | undefined, before: string | null = ''): void {
+    this.origin = seq === undefined ? undefined : { seq, before }
+    this.afterReplay = undefined
     this.shownSeq = seq ?? null
     this.epoch = this.ring.epoch
     if (typeof seq === 'number') {
       // A snapshot or resume reply is drawn for the grid the PTY has now.
       this.addPoint({ seq, epoch: this.ring.epoch, size: this.ring.currentSize() })
     }
+  }
+
+  // A transformed gap exposes only its final seq. Keep the earlier origin until that frame arrives.
+  noteReplay(seq: number, data: string): void {
+    this.afterReplay = { seq, before: resumeTail(this.origin?.before ?? null, data) }
   }
 
   noteSentFrame(opcode: TerminalStreamOpcode): void {
@@ -82,7 +131,25 @@ export class TerminalStreamResumeLedger {
       return null
     }
     const output = this.ring.readAfter(point, currentSeq)
-    return output ? { seq: point.seq, output } : null
+    if (!output) {
+      return null
+    }
+    const context =
+      this.afterReplay && point.seq >= this.afterReplay.seq ? this.afterReplay : this.origin
+    if (!context || point.seq < context.seq) {
+      return null
+    }
+    const { parts, complete, restarted } = this.ring.tailBefore(point.seq, context.seq, RESTART)
+    const start = complete ? context.before : null
+    const before = restarted || start ? resumeTail(start, parts.toReversed().join('')) : start
+    if (
+      before === null &&
+      output.length > 0 &&
+      (restarted || !plainGapAfterEviction(parts, output))
+    ) {
+      return null
+    }
+    return { seq: point.seq, before, output }
   }
 
   private addOutputPoint(seq: number): void {
@@ -113,6 +180,8 @@ export class TerminalStreamResumeLedger {
   }
 
   private clearPoints(): void {
+    this.origin = undefined
+    this.afterReplay = undefined
     this.points = []
     this.head = 0
   }

@@ -14,6 +14,8 @@ import {
 } from '../../../../../shared/terminal/replay/testing/terminal-restore-parity-fixture'
 import { createTerminalOutputCredit } from './terminal-output-credit'
 import { buildResumeGapChunk } from './terminal-stream-replay'
+import { TerminalStreamResumeLedger } from './terminal-stream-resume-ledger'
+import { TerminalPublishedOutputRing } from '../../../terminal/output/terminal-published-output-ring'
 import { sendTerminalCreditRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
 import { publishTerminalSubscribeBinarySnapshot } from './terminal-subscribe-binary-snapshot'
 import type { TerminalOutputChunk } from './terminal-stream-types'
@@ -249,6 +251,33 @@ describe('phone terminal snapshot cut inside an escape', () => {
     ])
     const { phone, replies } = await writePhone([before, gap!.data])
     expect(visibleRows(phone.terminal)[0]).toBe('HELLO')
+    expect(replies).toEqual([])
+  })
+
+  it.each([
+    ['\x1bP$qm', '\x1b[6nHELLO', 0],
+    ['\x1bP0$qm', '\x1b[6nHELLO', 0],
+    ['\x1b[0', '6;1nHELLO', 0],
+    ['\x1b[6', 'nHELLO', 0],
+    ['\x9d11;?', '\x1b[5nHELLO', 0],
+    ['\x1b\nP\x7f$qm', '\x1b[6nHELLO', 1],
+    ['\x1b[6', '\nnHELLO', 1]
+  ])('does not answer a retained %j query again on resume', async (before, data, row) => {
+    const ring = new TerminalPublishedOutputRing(0, () => ({ cols: 30, rows: 4 }))
+    const ledger = new TerminalStreamResumeLedger('phone', ring)
+    ledger.anchor(0)
+    const first = { data: before, rawLength: before.length, seq: before.length, transformed: false }
+    ring.append(first)
+    const units = [...ledger.outputFrames(before, first)].reduce(
+      (n, frame) => n + frame.displayLength,
+      0
+    )
+    const seq = before.length + data.length
+    ring.append({ data, rawLength: data.length, seq, transformed: false })
+    const gap = ledger.readGap(units, seq)!
+    const missed = buildResumeGapChunk(gap.output, gap.before ?? '')
+    const { phone, replies } = await writePhone([before, missed!.data])
+    expect(visibleRows(phone.terminal)[row]).toBe('HELLO')
     expect(replies).toEqual([])
   })
 

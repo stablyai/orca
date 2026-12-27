@@ -48,7 +48,7 @@ export function tryPublishResumedOutput(
     resumed: true
   })
   state.lastResizeCols = size?.cols
-  ledger.anchor(gap.seq)
+  ledger.anchor(gap.seq, gap.before)
   state.buffering = false
   // Output buffered during this subscribe goes out as it would live; only older queries were answered elsewhere.
   const bufferedOutput = state.pendingOutput.splice(0)
@@ -57,8 +57,14 @@ export function tryPublishResumedOutput(
     typeof firstBuffered?.meta?.seq === 'number'
       ? firstBuffered.meta.seq - (firstBuffered.meta.rawLength ?? firstBuffered.data.length)
       : Number.POSITIVE_INFINITY
-  const missed = buildResumeGapChunk(gap.output.filter((chunk) => chunk.seq <= bufferedStartSeq))
+  const missed = buildResumeGapChunk(
+    gap.output.filter((chunk) => chunk.seq <= bufferedStartSeq),
+    gap.before ?? ''
+  )
   if (missed) {
+    if (missed.meta?.transformed && typeof missed.meta.seq === 'number') {
+      ledger.noteReplay(missed.meta.seq, missed.data)
+    }
     state.outputBatcher.push(missed.data, missed.meta)
   }
   for (const item of bufferedOutput) {

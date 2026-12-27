@@ -137,44 +137,68 @@ function stripSnapshotBoundaryQuerySuffixes(
   return output + data.slice(offset)
 }
 
+/* oxlint-disable no-control-regex -- ESC, C1 and controls executed without leaving ESC */
+const STRING_START = /\x1b[\]PX^_]|[\x90\x98\x9d-\x9f]/
+const EXECUTES_AFTER_ESC = /\x1b[\x00-\x17\x19\x1c-\x1f\x7f]+/g
+/* oxlint-enable no-control-regex */
+
 /** Joins a resume gap into one chunk ending at its last seq, without the reply queries the desktop already answered.
  * Color-scheme subscribe/withdraw are mode state, not queries, so they stay. */
-export function buildResumeGapChunk(output: PublishedTerminalOutput[]): TerminalOutputChunk | null {
+export function buildResumeGapChunk(
+  output: PublishedTerminalOutput[],
+  before = ''
+): TerminalOutputChunk | null {
   const last = output.at(-1)
   if (!last) {
     return null
   }
-  const joined = output.map((chunk) => chunk.data).join('')
-  const bytes = terminalStreamByteLength(joined)
-  const { queries } = scanTerminalReplyQuerySequences(
-    joined,
-    0,
-    EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
-    { ascii: bytes === joined.length }
-  )
+  const raw = output.map((chunk) => chunk.data).join('')
+  const bytes = terminalStreamByteLength(raw)
+  if (before) {
+    before = before.replace(EXECUTES_AFTER_ESC, '\x1b')
+  }
+  const previous = before
+    ? { pending: before, pendingStartSeq: -before.length }
+    : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+  const recovery = { ascii: bytes === raw.length, resume: true }
+  let joined = raw
+  let scan = scanTerminalReplyQuerySequences(joined, 0, previous, recovery)
+  if (scan.hasEscControl) {
+    // Keep C0 effects executed in ESC and restart ESC so the scanner recognizes the following query.
+    joined = before.endsWith('\x1b')
+      ? `\x1b${raw}`.replace(EXECUTES_AFTER_ESC, '$&\x1b').slice(1)
+      : raw.replace(EXECUTES_AFTER_ESC, '$&\x1b')
+    scan = scanTerminalReplyQuerySequences(joined, 0, previous, recovery)
+  }
   let data = ''
   let offset = 0
-  for (const query of queries) {
-    const final = query.data.at(-1)
-    if (final === 'h' || final === 'l') {
-      continue
+  let removed = false
+  for (const query of scan.queries) {
+    if (!removed || offset < query.startSeq) {
+      const retained = joined.slice(offset, Math.max(0, query.startSeq))
+      // Close known non-query strings. Cancel a split query or unknown prefix without dispatching it.
+      const finish =
+        query.startSeq >= 0 &&
+        query.data[0] === '\x1b' &&
+        STRING_START.test(removed ? retained : before + retained)
+      data += retained + (finish ? '\x1b\\' : '\x18')
     }
-    // The client can still be inside a title or DCS. ESC finishes it, a C1 opener cancels it.
-    if (offset === 0 || offset < query.startSeq) {
-      data += joined.slice(offset, query.startSeq) + (query.data[0] === '\x1b' ? '\x1b\\' : '\x18')
+    if (query.retained) {
+      data += query.retained
     }
+    removed = true
     offset = query.endSeq
   }
-  data += joined.slice(offset)
+  data = removed ? data + joined.slice(offset) : raw
   const rawLength = output.reduce((total, chunk) => total + chunk.rawLength, 0)
   const cwd = output.findLast((chunk) => chunk.cwd !== undefined)?.cwd
   return {
     data,
-    bytes: offset === 0 ? bytes : terminalStreamByteLength(data),
+    bytes: removed ? terminalStreamByteLength(data) : bytes,
     meta: {
       seq: last.seq,
       rawLength,
-      ...(data.length !== rawLength || output.some((chunk) => chunk.transformed)
+      ...(removed || data.length !== rawLength || output.some((chunk) => chunk.transformed)
         ? { transformed: true }
         : {}),
       // The batcher sends this as a Metadata frame, as it did for each live chunk.

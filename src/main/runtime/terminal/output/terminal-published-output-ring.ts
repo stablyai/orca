@@ -94,6 +94,38 @@ export class TerminalPublishedOutputRing {
     return { seq, epoch: this.epoch, size: this.currentSize() }
   }
 
+  /** Read back through delivered text until we find a parser restart or run out of coverage. */
+  tailBefore(
+    seq: number,
+    from: number,
+    restart: RegExp
+  ): { parts: string[]; complete: boolean; restarted: boolean } {
+    const suffix: string[] = []
+    for (let i = this.chunks.length - 1; i >= this.head && seq > from; i--) {
+      const chunk = this.chunks[i]!
+      const start = chunk.seq - chunk.rawLength
+      if (start >= seq) {
+        continue
+      }
+      if (chunk.seq < seq) {
+        break
+      }
+      let part = chunk.data
+      if (seq < chunk.seq || start < from) {
+        if (chunk.transformed || chunk.rawLength !== part.length) {
+          break
+        }
+        part = part.slice(Math.max(0, from - start), seq - start)
+      }
+      suffix.push(part)
+      seq = Math.max(start, from)
+      if (restart.test(part)) {
+        return { parts: suffix, complete: false, restarted: true }
+      }
+    }
+    return { parts: suffix, complete: seq === from, restarted: false }
+  }
+
   /** Output published after `point`, or null unless the ring holds all of it, written for the grid the client shows. */
   readAfter(point: PublishedOutputPoint, currentSeq: number): PublishedTerminalOutput[] | null {
     const size = this.currentSize()
@@ -107,10 +139,11 @@ export class TerminalPublishedOutputRing {
     }
     const gap: PublishedTerminalOutput[] = []
     for (let index = this.head; index < this.chunks.length; index += 1) {
-      const { size: chunkSize, ...chunk } = this.chunks[index]!
-      if (chunk.seq <= point.seq) {
+      const entry = this.chunks[index]!
+      if (entry.seq <= point.seq) {
         continue
       }
+      const { size: chunkSize, ...chunk } = entry
       // Output written for another grid replays wrong on this one.
       if (!sameSize(chunkSize, size)) {
         return null
