@@ -1,4 +1,6 @@
-const MENTION_START = /(^|[^\p{L}\p{N}_.@])@/gu
+// CJK prose runs straight into the `@`; after any other letter it is an email or a handle.
+const MENTION_START =
+  /(^|[^\p{L}\p{N}_.@]|[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\u30FC])@/gu
 // A link from its first path, query or fragment mark on; a plain `owner=@Alice` has none.
 const LINK_TAIL = /[/?#&]\S*/gu
 
