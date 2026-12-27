@@ -237,6 +237,15 @@ describe('answers from another computer', () => {
     expect(unread()).toEqual([])
   })
 
+  it('reports no change when the mail of a placed answer could not be marked read', () => {
+    const { db, groups, group, arrive, reply } = room()
+    db.exec(`CREATE TRIGGER reject BEFORE UPDATE ON messages
+      BEGIN SELECT RAISE(ABORT, 'busy'); END;`)
+    arrive('q-1', 'Green on main.')
+    expect(placeRemoteAnswers(groups, groups.store.messages(group.id)).outdated).toBe(false)
+    expect(reply('post-1')).toBeUndefined()
+  })
+
   it('gives the others an answer to an old question, and its author what came before it', () => {
     const { groups, group, ask, arrive } = room()
     for (let index = 2; index <= 42; index += 1) {

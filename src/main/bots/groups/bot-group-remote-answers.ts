@@ -101,12 +101,14 @@ export function placeRemoteAnswers(
   let outdated = false
   for (const answer of waiting.sort((a, b) => a.row.sequence - b.row.sequence)) {
     try {
+      let changed = false
       groups.store.transaction(() => {
-        outdated = placeAnswer(groups, answer) || outdated
+        changed = placeAnswer(groups, answer)
         if (answer.row.read === 0) {
           db.inbox.markAsRead([answer.row.id], { kind: 'orca' })
         }
       })
+      outdated ||= changed
     } catch (error) {
       console.warn('[bot-groups] could not place a remote member answer', error)
     }
