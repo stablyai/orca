@@ -43,21 +43,27 @@ export function nativeChatBlockquoteCopyText(
   if (start === undefined || end === undefined) {
     return ''
   }
-  const firstLineColumn = columnAfter(source.slice(source.lastIndexOf('\n', start - 1) + 1, start))
+  const lineStart =
+    Math.max(source.lastIndexOf('\n', start - 1), source.lastIndexOf('\r', start - 1)) + 1
+  const firstLineColumn = columnAfter(source.slice(lineStart, start))
   // Without a known column: a quote that opens its block sits at column 0, and inside a list
   // item the quote's own column is the closest bound on where the item's content starts.
   const containerColumn =
     knownContainerColumn ?? (source.slice(0, start).trim() === '' ? 0 : firstLineColumn)
   // The quote's position starts at its opening `>`, so that marker is always the quote's own,
   // even when it sits far past the container column (as after a footnote label).
+  // Markdown ends a line at CRLF, CR or LF; odd entries keep each ending as written.
   return source
     .slice(start, end)
-    .split('\n')
-    .map((line, index) =>
-      index === 0
-        ? withoutQuoteMarker(line, firstLineColumn, firstLineColumn)
-        : withoutQuoteMarker(line, 0, containerColumn)
-    )
-    .join('\n')
+    .split(/(\r\n|\r|\n)/)
+    .map((part, index) => {
+      if (index % 2 === 1) {
+        return part
+      }
+      return index === 0
+        ? withoutQuoteMarker(part, firstLineColumn, firstLineColumn)
+        : withoutQuoteMarker(part, 0, containerColumn)
+    })
+    .join('')
     .trimEnd()
 }

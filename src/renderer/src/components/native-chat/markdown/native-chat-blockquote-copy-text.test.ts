@@ -83,3 +83,10 @@ it('removes the opening marker of a quote that starts on a footnote label line',
     'first\n        > literal'
   )
 })
+
+it('removes the markers after a bare CR or CRLF line ending, which Markdown reads as a line break', () => {
+  expect(copyFirstQuote('> first\r> second')).toBe('first\rsecond')
+  expect(copyFirstQuote('> first\r\n> second')).toBe('first\r\nsecond')
+  // The opening `>` sits at column 3, after the bare CR, so its tab keeps three columns.
+  expect(copyFirstQuote('1. item\r\r   >\tquoted')).toBe('   quoted')
+})
