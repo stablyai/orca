@@ -154,17 +154,20 @@ export function prunePendingSends<T extends NativeChatPendingSend>(
   })
 }
 
-/** The next turn takes a message that waited for this one, even when its row is too old to be read. */
+/** Drops a message whose row may be too old to be read: a later turn began, or the read starts after the send. */
 export function retireOutsideSends(
   pending: NativeChatPendingSend[],
   messages: readonly NativeChatMessage[],
-  turnEpoch: number | null
+  turnEpoch: number | null,
+  hasMore: boolean
 ): NativeChatPendingSend[] {
+  // A remote host's clock can run ahead, so the time counts only when older rows were left unread.
+  const unreadUntil = hasMore ? (messages[0]?.timestamp ?? 0) : 0
   const readUntil = messages.at(-1)?.timestamp ?? 0
   const waits = (entry: NativeChatPendingSend) =>
     !entry.outsideChat ||
-    entry.queuedDuringWorkingEpoch === turnEpoch ||
-    readUntil <= (turnEpoch ?? 0)
+    (unreadUntil <= entry.sentAt &&
+      (entry.queuedDuringWorkingEpoch === turnEpoch || readUntil <= (turnEpoch ?? 0)))
   return pending.every(waits) ? pending : pending.filter(waits)
 }
 

@@ -43,6 +43,7 @@ export function useNativeChatPendingDelivery(args: {
   /** `readPhase` 'ready' with a `sessionId` means an empty `messages` was a real read. */
   session: {
     messages: NativeChatMessage[]
+    hasMore: boolean
     readPhase?: ReadState['phase']
     sessionId?: string | null
   }
@@ -50,7 +51,7 @@ export function useNativeChatPendingDelivery(args: {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
   const { paneKey, terminalTabId, agent, composerRef, workingEpoch, turnEpoch } = args
-  const { messages } = args.session
+  const { messages, hasMore } = args.session
   const sessionId = args.session.sessionId ?? null
   // Without a sessionId, ready is an unread placeholder.
   const readEmptySessionId =
@@ -79,10 +80,11 @@ export function useNativeChatPendingDelivery(args: {
       retireOutsideSends(
         prunePendingSends(releaseEmptyTranscriptClaims(entries, sessionId), messages),
         messages,
-        turnEpoch
+        turnEpoch,
+        hasMore
       )
     )
-  }, [messages, save, sessionId, turnEpoch])
+  }, [messages, hasMore, save, sessionId, turnEpoch])
   const record = useCallback(
     (text: string, imagePaths?: string[], recovery = false) => {
       const sentAt = Date.now()
