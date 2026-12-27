@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { fingerprintString } from '#shared/text/string-fingerprint'
 import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
@@ -7,6 +8,7 @@ import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { isKeptWorktree } from '@/store/slices/worktrees/listing/kept-worktree-ids-by-host'
+import { worktreeMatchesHost } from '@/store/slices/worktrees/listing/worktree-host-ownership'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import { unsavedTextsOfWorkspaces } from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
@@ -60,7 +62,7 @@ async function copyTexts(
   unremembered: Set<string>
 ): Promise<void> {
   const keptIds = Object.values(selectDetectedWorktreesByRepo(useAppStore.getState())).flatMap(
-    (listing) => listing.keptWorktreeIds ?? []
+    (listing) => listing.keptWorktreeIdsByHost?.[LOCAL_EXECUTION_HOST_ID] ?? []
   )
   noteListedAgain(copied, listedAgain, keptIds)
   if (!useAppStore.getState().workspaceSessionReady || keptIds.length === 0) {
@@ -171,7 +173,11 @@ function noteListedAgain(
     const rows = selectWorktreesByRepo(state)[getRepoIdFromWorktreeId(worktreeId)]
     if (
       !kept.has(worktreeId) &&
-      rows?.some(({ id }) => windowsDriveSeparatorKey(id) === worktreeId)
+      rows?.some(
+        (row) =>
+          windowsDriveSeparatorKey(row.id) === worktreeId &&
+          worktreeMatchesHost(row, LOCAL_EXECUTION_HOST_ID)
+      )
     ) {
       listedAgain.add(worktreeId)
     }
