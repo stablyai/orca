@@ -11,3 +11,19 @@ Control: twice per session the screen is hidden on purpose without a copy for 30
 session proves nothing.
 Read out: shown and pixels at 0 with layer above 0 means that the counted blanks never reach the user, and the counter
 was wrong. Any pixels frame that is blank outside the control is a real blank and is looked at one by one.
+
+SECOND PART, written before its run: the corrected counter. It is a new measurement; the two past verdicts stay "rule missed".
+Known from run 52098263374 (DOM, 4 sessions, both controls found in each): layer 19 25 18 12, shown 0, pixels 0 of 7605.
+On every animation frame the counter reads the layer that the user sees: the copy while xterm's screen is hidden, else
+xterm's rows. From that text only:
+  blank  no text in it
+  back   the last whole number in it is lower than in the frame before (backward jump)
+  gap    longest time between two changes of it, inside one flood (unchanged screen, freeze)
+The old counter reads xterm's rows on the same frames, so both are compared flood by flood, on both builds.
+Validated against the pixels, per session:
+  blank  seen and pixels must both be 0, or name the same frames
+  gap    seen and pixelGap (longest time between two presented frames that differ by over 100 pixels) within 150 ms in
+         at least 27 of 30 floods; and any flood with either above 1 s must be above 0.8 s in both
+  back   cannot be read from pixels: it is reported, not validated
+If gap fails, the corrected counter is not used for freezes. If seen differs from old in back or gap, the numbers of the
+earlier runs were wrong in that column, and that is said. WebGL has no text to read, so there only the pixels count.

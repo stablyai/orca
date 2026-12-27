@@ -7,6 +7,37 @@ const SAMPLER = () => {
   )
   const s = (globalThis.__frames = { on: false, list: [], held: 0 })
   const blank = (e) => !e?.innerText.trim()
+  // Two counters over the same frames: `old` reads xterm's rows, `seen` the layer that the user sees.
+  const counter = () => ({ blank: 0, back: 0, gap: 0, top: 0, text: null, at: 0 })
+  const count = (c, text, now) => {
+    const lines = text
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+    if (!lines.length) {
+      c.blank++
+    }
+    const n = Number(lines.findLast((l) => /^\d+$/.test(l)) ?? 0)
+    if (n) {
+      if (n < c.top) {
+        c.back++
+      }
+      c.top = n
+    }
+    if (text !== c.text) {
+      if (c.at) {
+        c.gap = Math.max(c.gap, now - c.at)
+      }
+      c.text = text
+      c.at = now
+    }
+  }
+  s.reset = () => Object.assign(s, { list: [], held: 0, old: counter(), seen: counter(), on: true })
+  s.read = () => {
+    s.on = false
+    const pick = ({ blank, back, gap }) => ({ blank, back, gap: Math.round(gap) })
+    return { list: s.list, held: s.held, old: pick(s.old), seen: pick(s.seen) }
+  }
   const tick = () => {
     if (s.on) {
       const screen = root.querySelector('.xterm-screen')
@@ -19,6 +50,12 @@ const SAMPLER = () => {
       }
       const layer = dom && blank(rows)
       const copyRows = copy?.querySelector('.xterm-rows')
+      if (dom) {
+        const now = performance.now()
+        const inner = rows.innerText
+        count(s.old, inner, now)
+        count(s.seen, hidden ? (copyRows?.innerText ?? '') : inner, now)
+      }
       const shown = hidden ? !copy || (dom && blank(copyRows)) : layer
       if (layer || shown || hidden) {
         s.list.push([
@@ -68,17 +105,20 @@ export async function floodFrames(page, n, ui, finished) {
   n.shown = 0
   n.held = 0
   const all = []
+  const floods = []
   for (let i = 0; i < 30; i++) {
     const id = `v${i}x${Date.now().toString(36)}`
     await ui.type(`seq 1 1000000; echo x > /tmp/${id}`)
     // From the first numbers on: the typed command alone is a nearly empty screen.
     await sleep(250)
     keep = true
-    await page.evaluate(() => Object.assign(globalThis.__frames, { on: true, list: [], held: 0 }))
+    const from = Date.now()
+    await page.evaluate(() => globalThis.__frames.reset())
     await until('the flood', () => finished(id), 30000, 200)
     await sleep(2500)
     keep = false
-    const s = await page.evaluate(() => Object.assign(globalThis.__frames, { on: false }))
+    const s = await page.evaluate(() => globalThis.__frames.read())
+    floods.push({ from, to: Date.now(), old: s.old, seen: s.seen })
     n.layer += s.list.filter((x) => x[1]).length
     n.shown += s.list.filter((x) => x[2]).length
     n.held += s.held
@@ -102,7 +142,10 @@ export async function floodFrames(page, n, ui, finished) {
   await c.send('Page.stopScreencast')
   n.presented = index.length
   fs.writeFileSync(`${OUT}/samples.json`, JSON.stringify(all))
-  fs.writeFileSync(`${OUT}/index.json`, JSON.stringify({ index, box: n.box, control: n.control }))
+  fs.writeFileSync(
+    `${OUT}/index.json`,
+    JSON.stringify({ index, box: n.box, control: n.control, floods })
+  )
   log('frames', n.presented)
   must(n.presented > 300, 'too few presented frames')
 }

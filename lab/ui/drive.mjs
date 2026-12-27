@@ -70,7 +70,7 @@ fs.writeFileSync(
     settings: {
       uiLanguage: 'en',
       defaultTuiAgent: 'blank',
-      terminalGpuAcceleration: process.env.FRAMES ?? 'off',
+      terminalGpuAcceleration: 'off',
       sidebarSectionsIntro: 'dismissed',
       nativeChatProviders: { claude: true },
       telemetry: {
@@ -721,6 +721,13 @@ if (MODE.endsWith('-drop')) {
 }
 if (process.env.FRAMES) {
   const { floodFrames } = await import('./frames.mjs')
+  if (process.env.FRAMES === 'on') {
+    // Every step before this reads the DOM rows, which WebGL does not draw.
+    await api('window.api.settings.set(arg)', { terminalGpuAcceleration: 'on' })
+    await quit()
+    await start()
+    await sleep(8000)
+  }
   await row(G)
   await ui.newTerminal()
   await step('flood frames: what the user really sees', async (n) => {
