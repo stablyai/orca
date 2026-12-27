@@ -113,6 +113,31 @@ function workerDockAgentLabel(agent: AgentType | null | undefined, t: Translate)
   return formatAgentTypeLabel(agent, t('components.native-chat.workerDock.unknownAgent', 'Agent'))
 }
 
+function renderWorkflowRowDetail(
+  workflowSummary: ReturnType<typeof workerDockWorkflowSummary>,
+  ownerLabel: string | undefined,
+  workflowPlace: string | undefined
+): React.ReactNode {
+  if (!workflowSummary.failed && !ownerLabel && !workflowPlace) {
+    return null
+  }
+  // The failure count comes first, so it is never what is cut.
+  return (
+    <>
+      {workflowSummary.failed ? (
+        <span className="text-destructive">{workflowSummary.failed}</span>
+      ) : null}
+      {ownerLabel ? (workflowSummary.failed ? ` · ${ownerLabel}` : ownerLabel) : null}
+      {workflowPlace ? (
+        <span className="@max-[24rem]/dock-row:hidden">
+          {workflowSummary.failed || ownerLabel ? ' · ' : null}
+          {workflowPlace}
+        </span>
+      ) : null}
+    </>
+  )
+}
+
 /** One panel row on one line: status mark, title, what adds to them (workerDockLineLead) and age;
  *  hovering shows the rest. On hover or focus Stop or Clear cover the age. A row whose details have not
  *  arrived yet keeps the same button, so focus on it survives their arrival. */
@@ -226,6 +251,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           run: treeOpen ? undefined : workflow
         }
       : null
+  // Open, the tree says which phase the run is in, so the title keeps the room.
+  const workflowPlace = treeOpen ? workflowSummary?.status : workflowSummary?.visible
   return (
     <div
       data-worker-dock-row={rowId}
@@ -297,23 +324,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
                 }
                 detail={
                   workflowSummary ? (
-                    // The failure count comes first, so it is never what is cut.
-                    <>
-                      {workflowSummary.failed ? (
-                        <span className="text-destructive">{workflowSummary.failed}</span>
-                      ) : null}
-                      {row?.ownerLabel
-                        ? workflowSummary.failed
-                          ? ` · ${row.ownerLabel}`
-                          : row.ownerLabel
-                        : null}
-                      <span className="@max-[24rem]/dock-row:hidden">
-                        {(workflowSummary.failed || row?.ownerLabel) && workflowSummary.visible
-                          ? ' · '
-                          : null}
-                        {workflowSummary.visible}
-                      </span>
-                    </>
+                    renderWorkflowRowDetail(workflowSummary, row?.ownerLabel, workflowPlace)
                   ) : failure && lead ? (
                     // Only the state is red; the reason reads as text.
                     <>

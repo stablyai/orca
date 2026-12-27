@@ -21,6 +21,8 @@ import {
 } from '@/lib/agent-status/presentation/agent-child-row-text'
 import type { structuredSessionBackgroundTaskGroups } from './background-task-roster'
 import { workerDockAgentFacts } from './dock/worker-dock-agent-facts'
+import { compareWorkerDockCardRows } from './dock/worker-dock-card-order'
+import type { WorkerDockIdentity } from './dock/worker-dock-groups'
 import { workerDockKindLabel } from './dock/worker-dock-labels'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
 import type { SummaryIdentity } from './dock/worker-dock-summary'
@@ -89,9 +91,13 @@ function childStandings(
       })
       const ended = !listed.has(view)
       const finished = ended ? finishedWorkCounts(view, run, lastSendAt) : undefined
-      return run || ended ? [[row.id, { run, ended, finished }] as const] : []
+      return run || ended ? [[row.id, { view, run, ended, finished }] as const] : []
     })
   )
+}
+
+function childInvocationKey(id: string, view: AgentChildWorkView): string {
+  return `${id}:${view.invocation.invocationId}:${view.invocation.generation}`
 }
 
 function agentLine(
@@ -121,22 +127,55 @@ function workerChildren(row: AgentChildRowModel): AgentChildRowModel[] {
   return [row, ...row.owned.flatMap(workerChildren)]
 }
 
-/** Projects provider child groups into count identities for the dock pill summary. */
-export function buildProviderCountIdentities(
-  groups: readonly TaskGroup[],
-  childViews: readonly AgentChildWorkView[] | undefined,
-  lastSendAt: number | undefined,
-  idPrefix = ''
-): SummaryIdentity[] {
+export type ProviderHeldStop = {
+  row: AgentChildRowModel
+  view: AgentChildWorkView
+  run: WorkflowRunView
+}
+
+/** Projects provider child groups into count identities and optional held-stop state for the dock pill. */
+export function buildProviderCountState({
+  groups,
+  childViews,
+  lastSendAt,
+  idPrefix = '',
+  trackHeldStop = false
+}: {
+  groups: readonly TaskGroup[]
+  childViews: readonly AgentChildWorkView[] | undefined
+  lastSendAt: number | undefined
+  idPrefix?: string
+  trackHeldStop?: boolean
+}): { countIdentities: SummaryIdentity[]; heldStop: ProviderHeldStop | undefined } {
   const rows = groups.flatMap((group) => group.tasks.flatMap(({ row }) => workerChildren(row)))
   const standings = childStandings(childViews, rows, lastSendAt)
-  return rows.map((row) => {
+  let held: { best?: WorkerDockIdentity; stop?: ProviderHeldStop } | undefined = trackHeldStop
+    ? {}
+    : undefined
+  const countIdentities: SummaryIdentity[] = []
+  for (const row of rows) {
     const found = standings.get(row.id)
     const run = found?.run
-    return {
+    const state = run ? workflowRowState(row, run) : providerRowState(row)
+    if (!found?.ended) {
+      held = undefined
+    } else if (held) {
+      const { view, finished } = found
+      // Same session for every row, so only the last two parts of the card key break ties.
+      const candidate: WorkerDockIdentity = {
+        id: `${row.kind}:${JSON.stringify(childInvocationKey(row.id, view))}`,
+        state: finished?.seen && state === 'failed' ? 'idle' : state,
+        changedAt: view.settledAt ?? row.firstObservedAt
+      }
+      if (!held.best || compareWorkerDockCardRows(candidate, held.best) < 0) {
+        held.best = candidate
+        held.stop = run?.state === 'stopped' ? { row, view, run } : undefined
+      }
+    }
+    countIdentities.push({
       id: `${idPrefix}${row.kind}:${row.id}`,
       kind: row.kind,
-      state: run ? workflowRowState(row, run) : providerRowState(row),
+      state,
       ended: found?.ended,
       doneAgents: found?.finished?.done,
       ...(run
@@ -145,8 +184,27 @@ export function buildProviderCountIdentities(
             runAgents: { done: run.done, total: run.total }
           }
         : {})
-    }
-  })
+    })
+  }
+  return { countIdentities, heldStop: held?.stop }
+}
+
+/** Projects provider child groups into count identities for the dock pill summary. */
+export function buildProviderCountIdentities(
+  groups: readonly TaskGroup[],
+  childViews: readonly AgentChildWorkView[] | undefined,
+  lastSendAt: number | undefined,
+  idPrefix = ''
+): SummaryIdentity[] {
+  return buildProviderCountState({ groups, childViews, lastSendAt, idPrefix }).countIdentities
+}
+
+/** Display title for a held stopped workflow card. */
+export function providerHeldStopTitle(heldStop: ProviderHeldStop, t: Translate): string {
+  return (
+    (heldStop.view.description ?? agentChildRowName(heldStop.row)) ||
+    (heldStop.view.name ?? heldStop.row.agentType ?? workerDockKindLabel(t, heldStop.row.kind))
+  )
 }
 
 /** Projects provider child groups into WorkerDockRowView entries for the dock panel. */

@@ -1,21 +1,16 @@
 // Finds what a reply's Markdown does not say in its own words, so nothing there names anyone.
 import type { Nodes } from 'mdast'
+import { memoizeSuccessfulLoad } from '../concurrency/memoize-successful-load'
 
 type MarkdownParser = { parse(value: string): Nodes }
-let markdownLoader: Promise<MarkdownParser> | null = null
 
 // GFM, as replies render: table cells end inline code at a pipe.
-export function loadMarkdownParser(): Promise<MarkdownParser> {
-  markdownLoader ??= Promise.all([import('unified'), import('remark-parse'), import('remark-gfm')])
-    .then(([{ unified }, { default: remarkParse }, { default: remarkGfm }]) =>
+export const loadMarkdownParser = memoizeSuccessfulLoad((): Promise<MarkdownParser> =>
+  Promise.all([import('unified'), import('remark-parse'), import('remark-gfm')]).then(
+    ([{ unified }, { default: remarkParse }, { default: remarkGfm }]) =>
       unified().use(remarkParse).use(remarkGfm)
-    )
-    .catch((error: unknown) => {
-      markdownLoader = null
-      throw error
-    })
-  return markdownLoader
-}
+  )
+)
 
 export const MARKDOWN_CODE: readonly Nodes['type'][] = ['code', 'inlineCode']
 

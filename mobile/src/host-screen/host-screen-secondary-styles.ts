@@ -45,7 +45,7 @@ export const hostScreenSecondaryStylesSheet = themedStyleSheet((colors) => ({
   },
   // Desktop's amber loss line, as plain text: what deleting throws away.
   confirmLoss: {
-    color: colors.statusAmber
+    color: colors.statusAmberText
   },
   confirmDetail: {
     fontSize: typography.metaSize,
@@ -80,6 +80,6 @@ export const hostScreenSecondaryStylesSheet = themedStyleSheet((colors) => ({
   confirmBtnDestructiveText: {
     fontSize: typography.bodySize,
     fontWeight: '600',
-    color: '#fff'
+    color: colors.onStatusRed
   }
 }))

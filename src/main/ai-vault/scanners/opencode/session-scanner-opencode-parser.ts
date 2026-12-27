@@ -17,9 +17,11 @@ import {
   sessionIdFromFileName,
   updateTimeline
 } from '../../parsing/session-scanner-accumulator'
+import { isOrcaDispatchPrompt } from '#shared/agent-status/presentation/agent-row-primary-text'
 import {
   addSessionContent,
   addPreviewMessage,
+  applyOrcaWorkerOpening,
   SESSION_PREVIEW_MESSAGE_LIMIT
 } from '../../parsing/session-scanner-messages'
 import { decodeSessionMessage } from '../../transcripts/session-decoded-message'
@@ -28,6 +30,7 @@ import { asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { timeObjectValue, timestampMs } from '../../parsing/session-record-time'
 import {
+  extractContentText,
   extractPreviewContentText,
   normalizeTitleText
 } from '../../parsing/session-scanner-text-normalization'
@@ -65,10 +68,12 @@ export async function parseOpenCodeSessionFile(
 type OpenCodeJsonFile = { name: string; record: Record<string, unknown> }
 type OpenCodeMessageFile = OpenCodeJsonFile & {
   createdMs: number
-  inline?: { preview: string | null; hasText: boolean }
+  inline?: { preview: string | null; hasText: boolean; dispatchOpening?: string }
 }
 
 const OPENCODE_JSON_PREVIEW_MESSAGE_WINDOW = 100
+// Enough of an inline opening prompt to match a dispatch preamble and its first task line.
+const OPENCODE_DISPATCH_OPENING_LIMIT = 34_000
 
 async function readOpenCodeJsonFile(
   path: string,
@@ -132,6 +137,12 @@ function openCodeMessageMetadata(
       ? decodeSessionMessage(role, record.content, null, { includeTools: false }).blocks
       : []
   const text = blocks.flatMap((block) => (block.kind === 'text' ? [block.text] : []))
+  const opening =
+    role === 'user' && text.length > 0 ? (text.find(isOrcaDispatchPrompt) ?? text[0] ?? '') : ''
+  const dispatchOpening =
+    opening && isOrcaDispatchPrompt(opening)
+      ? opening.slice(0, OPENCODE_DISPATCH_OPENING_LIMIT)
+      : undefined
   return {
     name,
     record: {
@@ -147,7 +158,8 @@ function openCodeMessageMetadata(
     ...(inline && {
       inline: {
         preview: extractPreviewContentText(text, role ?? undefined),
-        hasText: text.length > 0
+        hasText: text.length > 0,
+        ...(dispatchOpening ? { dispatchOpening } : {})
       }
     })
   }
@@ -231,6 +243,60 @@ async function readOpenCodePreviewTail(
   return tail
 }
 
+async function classifyOpenCodeOpeningMessage(
+  accumulator: SessionAccumulator,
+  storageRoot: string,
+  name: string,
+  inline: OpenCodeMessageFile['inline'],
+  signal?: AbortSignal
+): Promise<void> {
+  if (accumulator.sessionOrigin) {
+    return
+  }
+  if (inline) {
+    if (!inline.hasText) {
+      return
+    }
+    if (inline.dispatchOpening) {
+      applyOrcaWorkerOpening(accumulator, inline.dispatchOpening)
+    } else {
+      accumulator.sessionOrigin = 'main'
+    }
+    return
+  }
+  const openingParts = await readOpenCodeMessageParts(storageRoot, name, signal)
+  const openingBlocks = decodeSessionMessage('user', openingParts, null, {
+    includeTools: false
+  }).blocks
+  const openingPartsText = openingBlocks.flatMap((block) =>
+    block.kind === 'text' ? [block.text] : []
+  )
+  const openingText = openingPartsText.find(isOrcaDispatchPrompt) ?? openingPartsText[0] ?? ''
+  if (openingText.trim()) {
+    applyOrcaWorkerOpening(accumulator, openingText, {
+      rawTitle: extractContentText(openingPartsText) ?? normalizeTitleText(openingText)
+    })
+  }
+}
+
+function shouldReadOpeningOnly(args: {
+  listing: boolean
+  fullFirstUserPrompt: boolean
+  inline: OpenCodeMessageFile['inline']
+  role: string
+  hasOrigin: boolean
+  inPreviewTail: boolean
+}): boolean {
+  return (
+    args.listing &&
+    !args.fullFirstUserPrompt &&
+    !args.inline &&
+    args.role === 'user' &&
+    !args.hasOrigin &&
+    !args.inPreviewTail
+  )
+}
+
 export async function consumeOpenCodeMessages(
   accumulator: SessionAccumulator,
   storageRoot: string | null,
@@ -261,12 +327,26 @@ export async function consumeOpenCodeMessages(
         accumulator.title ??= extractString(summary?.title) ?? extractString(summary?.body)
       }
       const timestamp = timeObjectValue(message.time, 'created')
+      const readsOpeningOnly = shouldReadOpeningOnly({
+        listing,
+        fullFirstUserPrompt,
+        inline,
+        role,
+        hasOrigin: Boolean(accumulator.sessionOrigin),
+        inPreviewTail: previewTail?.has(index) === true
+      })
       const readsParts =
         !listing || (fullFirstUserPrompt && role === 'user' && !accumulator.firstUserPrompt)
       let hasPreview: boolean
       if (inline && !readsParts) {
+        if (role === 'user') {
+          await classifyOpenCodeOpeningMessage(accumulator, storageRoot, name, inline, signal)
+        }
         // Legacy inline previews include older messages beyond the separately stored parts window.
         hasPreview = addPreviewMessage(accumulator, { role, text: inline.preview, timestamp })
+      } else if (readsOpeningOnly) {
+        await classifyOpenCodeOpeningMessage(accumulator, storageRoot, name, undefined, signal)
+        hasPreview = false
       } else {
         const body = inline ? await readOpenCodeJsonFile(join(messageDir, name), signal) : null
         const inlineContent = body?.content ?? undefined

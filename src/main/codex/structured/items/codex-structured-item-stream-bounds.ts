@@ -1,6 +1,6 @@
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { toolExecutionMetadata } from '../../../../shared/native-chat/tools/native-chat-tool-identity'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { toolExecutionMetadata } from '#shared/native-chat/tools/native-chat-tool-identity'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type {
   CodexItemStreamState,
   CodexPendingItemPatch

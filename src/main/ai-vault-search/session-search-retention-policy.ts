@@ -1,4 +1,4 @@
-import { normalizeAiVaultSearchHistoryDays } from '../../shared/ai-vault/search/ai-vault-search-history-days'
+import { normalizeAiVaultSearchHistoryDays } from '#shared/ai-vault/search/ai-vault-search-history-days'
 
 const DAY_MS = 86_400_000
 

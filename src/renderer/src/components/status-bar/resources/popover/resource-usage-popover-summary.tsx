@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -95,44 +96,47 @@ export function renderResourceUsagePopoverHeaderActions(
         </Tooltip>
       )}
       {beforeMenu}
-      <DropdownMenu modal={false}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost-muted-disclosure"
-                size="icon-xs"
-                className="-mr-[5px]"
-                aria-label={moreLabel}
-              >
-                <Ellipsis className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={6}>
-            {moreLabel}
-          </TooltipContent>
-        </Tooltip>
-        <DropdownMenuContent align="end" sideOffset={4} className="w-max min-w-48">
-          <DropdownMenuItem
-            disabled={daemonActions.isBusy}
-            onSelect={() => daemonActions.setPending('restart')}
-          >
-            <RotateCw className="size-3.5" />
-            {t('resourceManager.restartLocalMenu', 'Restart local daemon…')}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={daemonActions.isBusy}
-            onSelect={() => daemonActions.setPending('killAll')}
-          >
-            <Trash2 className="size-3.5" />
-            {serverShown
-              ? t('resourceManager.killAllLocalSessionsMenu', 'Kill all local sessions…')
-              : t('resourceManager.killAllSessionsMenu', 'Kill all sessions…')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {/* A browser client has no local daemon or sessions to act on. */}
+      {!isPairedWebClientWindow() && (
+        <DropdownMenu modal={false}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost-muted-disclosure"
+                  size="icon-xs"
+                  className="-mr-[5px]"
+                  aria-label={moreLabel}
+                >
+                  <Ellipsis className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={6}>
+              {moreLabel}
+            </TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="end" sideOffset={4} className="w-max min-w-48">
+            <DropdownMenuItem
+              disabled={daemonActions.isBusy}
+              onSelect={() => daemonActions.setPending('restart')}
+            >
+              <RotateCw className="size-3.5" />
+              {t('resourceManager.restartLocalMenu', 'Restart local daemon…')}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={daemonActions.isBusy}
+              onSelect={() => daemonActions.setPending('killAll')}
+            >
+              <Trash2 className="size-3.5" />
+              {serverShown
+                ? t('resourceManager.killAllLocalSessionsMenu', 'Kill all local sessions…')
+                : t('resourceManager.killAllSessionsMenu', 'Kill all sessions…')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   )
 }

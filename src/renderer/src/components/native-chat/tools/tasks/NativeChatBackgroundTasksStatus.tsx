@@ -5,7 +5,11 @@ import type { AgentChildRowContext } from '../../../../../../shared/agent-status
 import type { AgentChildWorkView } from '../../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { compareWorkerDockEntries } from '../../../../../../shared/orchestration/dock/worker-dock'
 import { structuredSessionBackgroundTaskGroups } from './background-task-roster'
-import { buildProviderCountIdentities, buildProviderDockRows } from './background-task-dock-rows'
+import {
+  buildProviderCountState,
+  buildProviderDockRows,
+  providerHeldStopTitle
+} from './background-task-dock-rows'
 import { useWorkerDockStructuralValue } from './dock/NativeChatWorkerDockFrame'
 import { WorkerDockRoster } from './dock/WorkerDockRoster'
 import type { WorkerDockElsewhereEntry } from '../../../../../../shared/orchestration/dock/worker-dock'
@@ -96,13 +100,19 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
       groups
     ]
   )
-  const countIdentities = useMemo(
-    () => [
-      ...(liveProps.workerIdentities ?? []),
-      ...buildProviderCountIdentities(countGroups, liveProps.childViews, liveProps.lastSendAt)
-    ],
-    [liveProps.workerIdentities, liveProps.childViews, liveProps.lastSendAt, countGroups]
-  )
+  const workers = liveProps.workerIdentities
+  const { countIdentities, heldStop } = useMemo(() => {
+    const providerState = buildProviderCountState({
+      groups: countGroups,
+      childViews: liveProps.childViews,
+      lastSendAt: liveProps.lastSendAt,
+      trackHeldStop: holdingStructure && !workers?.length
+    })
+    return {
+      countIdentities: [...(workers ?? []), ...providerState.countIdentities],
+      heldStop: providerState.heldStop
+    }
+  }, [workers, liveProps.childViews, liveProps.lastSendAt, countGroups, holdingStructure])
   const providerRows = useMemo(
     () =>
       buildProviderDockRows({
@@ -133,11 +143,15 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
     () => [...(props.workerIdentities ?? []), ...providerRows].sort(compareWorkerDockEntries),
     [props.workerIdentities, providerRows]
   )
+  const heldTitle = heldStop && providerHeldStopTitle(heldStop, t)
   return (
     <WorkerDockRoster
       rows={rows}
       identities={identities}
       countIdentities={countIdentities}
+      holdingStructure={holdingStructure}
+      heldStop={heldStop?.run}
+      heldTitle={heldTitle}
       visible={props.isVisible}
       incomplete={props.incomplete}
       unavailable={props.unavailable}

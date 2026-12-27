@@ -26,12 +26,35 @@ import {
 } from '../../native-chat/tools/tasks/dock/WorkerDockFailureStrip'
 import { workerDockOpenerPane } from '../../native-chat/tools/tasks/dock/worker-dock-focus-return'
 import type { BotGroupSession } from './BotGroupSessionReader'
+import type { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import { BotGroupMemberWorkerReader } from './BotGroupMemberWorkerReader'
 import {
   mergeBotGroupWorkerMembers,
   type BotGroupMemberWorkerData
 } from './bot-group-worker-dock-merge'
 import { useBotGroupWorkerActions } from './use-bot-group-worker-actions'
+import type { BotGroupRoomLinks } from './use-bot-group-room-links'
+
+type BotGroupFileContexts = ReturnType<typeof useBotGroupFileContexts>
+
+type GroupProviderDetails = {
+  row: WorkerDockRowView
+  sessionId: string
+  agentId?: string
+  opener: HTMLElement
+  owner: string
+  pane: Element | null
+}
+
+function resolveProviderDetailAgentId(
+  row: WorkerDockRowView,
+  workflowAgent: string | undefined
+): string | undefined {
+  if (workflowAgent !== undefined) {
+    return workflowAgentViewId(workflowAgent)
+  }
+  return row.kind === 'agent' && !row.settlement ? row.providerId : undefined
+}
 
 const GroupAgentTranscript = lazyWithRetry(() => import('./BotGroupAgentTranscript'), {
   reloadKey: 'group-agent-transcript'
@@ -108,11 +131,17 @@ export function BotGroupWorkerDock({
   group,
   bots,
   sessions,
+  tabId,
+  fileContexts,
+  roomLinks,
   isVisible
 }: {
   group: Pick<BotGroup, 'id' | 'hostId' | 'members'>
   bots: readonly Bot[]
   sessions: ReadonlyMap<string, BotGroupSession>
+  tabId: string
+  fileContexts: BotGroupFileContexts
+  roomLinks: BotGroupRoomLinks
   isVisible: boolean
 }): React.JSX.Element {
   const target = useMemo(() => botTarget(group), [group])
@@ -134,7 +163,7 @@ export function BotGroupWorkerDock({
   const merged = useMemo(() => mergeBotGroupWorkerMembers(memberSnapshots), [memberSnapshots])
   const actions = useBotGroupWorkerActions(target, memberSnapshots, merged.ownerByRowId)
   const failureFocus = useWorkerDockFailureFocusHandoff()
-  const attemptOpen = Boolean(actions.failure) || actions.pending.size > 0
+  const attemptOpen = Boolean(actions.failure) || actions.pending.size > 0 || actions.stoppingAll
   useEffect(() => {
     if (!attemptOpen) {
       failureFocus.release()
@@ -153,21 +182,19 @@ export function BotGroupWorkerDock({
     }
   })
 
-  const [providerDetails, setProviderDetails] = useState<{
-    row: WorkerDockRowView
-    sessionId: string
-    agentId?: string
-    opener: HTMLElement
-    owner: string
-    pane: Element | null
-  } | null>(null)
+  const [providerDetails, setProviderDetails] = useState<GroupProviderDetails | null>(null)
   const detailsOwner = structuredReadOwnerKey(roomKey, target)
   if (providerDetails && providerDetails.owner !== detailsOwner) {
     setProviderDetails(null)
   }
   const shownDetails = providerDetails?.owner === detailsOwner ? providerDetails : null
 
-  const detailSession = shownDetails && sessions.get(shownDetails.sessionId)
+  const detailSession = shownDetails ? sessions.get(shownDetails.sessionId) : undefined
+  const detailBotId = shownDetails
+    ? group.members.find((member) => member.sessionId === shownDetails.sessionId)?.botId
+    : undefined
+  const detailFiles =
+    (detailBotId ? fileContexts.get(detailBotId) : undefined) ?? fileContexts.get(group.id) ?? null
   const readLosses = useLatestHandler(() =>
     memberSnapshots.reduce((sum, member) => sum + member.readLosses(), 0)
   )
@@ -237,12 +264,7 @@ export function BotGroupWorkerDock({
                   if (owner) {
                     setProviderDetails({
                       row,
-                      agentId:
-                        workflowAgent !== undefined
-                          ? workflowAgentViewId(workflowAgent)
-                          : row.kind === 'agent' && !row.settlement
-                            ? row.providerId
-                            : undefined,
+                      agentId: resolveProviderDetailAgentId(row, workflowAgent),
                       sessionId: owner.sessionId,
                       opener,
                       owner: detailsOwner,
@@ -268,9 +290,14 @@ export function BotGroupWorkerDock({
                   >
                     {shownDetails.agentId && detailSession ? (
                       <GroupAgentTranscript
+                        key={`${shownDetails.sessionId}:${shownDetails.agentId}`}
                         sessionId={shownDetails.sessionId}
                         controller={detailSession}
                         agentId={shownDetails.agentId}
+                        botId={detailBotId}
+                        tabId={tabId}
+                        files={detailFiles}
+                        roomLinks={roomLinks}
                         target={target}
                         onClose={() => setProviderDetails(null)}
                       />
@@ -299,12 +326,18 @@ export function BotGroupWorkerChipHost({
   group,
   bots,
   sessions,
+  tabId,
+  fileContexts,
+  roomLinks,
   isVisible,
   children
 }: {
   group: Pick<BotGroup, 'id' | 'hostId' | 'members'> | undefined
   bots: readonly Bot[]
   sessions: ReadonlyMap<string, BotGroupSession>
+  tabId: string
+  fileContexts: BotGroupFileContexts
+  roomLinks: BotGroupRoomLinks
   isVisible: boolean
   children: React.ReactNode
 }): React.JSX.Element {
@@ -312,7 +345,15 @@ export function BotGroupWorkerChipHost({
     <NativeChatWorkerChipHost
       chip={
         group && isVisible ? (
-          <BotGroupWorkerDock group={group} bots={bots} sessions={sessions} isVisible={isVisible} />
+          <BotGroupWorkerDock
+            group={group}
+            bots={bots}
+            sessions={sessions}
+            tabId={tabId}
+            fileContexts={fileContexts}
+            roomLinks={roomLinks}
+            isVisible={isVisible}
+          />
         ) : null
       }
     >

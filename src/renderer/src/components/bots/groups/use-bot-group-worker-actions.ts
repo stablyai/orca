@@ -25,6 +25,52 @@ const NO_PENDING: ReadonlySet<string> = new Set()
 
 class FinalGroupWorkerDockError extends Error {}
 
+function collectClearAllBatches(members: readonly BotGroupMemberWorkerData[]): {
+  batches: { party: string; settlements: { dispatchId: string; settlement: string }[] }[]
+  ids: Set<string>
+} {
+  const batches: { party: string; settlements: { dispatchId: string; settlement: string }[] }[] = []
+  const ids = new Set<string>()
+  for (const member of members) {
+    if (!member.party) {
+      continue
+    }
+    const settlements = member.workerIdentities.flatMap((row) =>
+      workerDockClearable(row) ? [{ dispatchId: row.dispatchId, settlement: row.settlement }] : []
+    )
+    if (settlements.length > 0) {
+      batches.push({ party: member.party, settlements })
+      const dispatches = new Set(settlements.map((entry) => entry.dispatchId))
+      for (const row of member.workerIdentities) {
+        if (dispatches.has(row.dispatchId)) {
+          ids.add(row.id)
+        }
+      }
+    }
+  }
+  return { batches, ids }
+}
+
+function collectStopAllTasks(
+  members: readonly BotGroupMemberWorkerData[]
+): (() => Promise<unknown>)[] {
+  return members.flatMap((member) => {
+    const stop = member.stopBackgroundTask
+    if (!stop) {
+      return []
+    }
+    if (member.offersStopAll) {
+      return [() => stop()]
+    }
+    const ids = new Set(
+      member.providerRows.flatMap((row) =>
+        row.providerId && workerDockCanStop(row) ? [row.providerId] : []
+      )
+    )
+    return Array.from(ids, (id) => () => stop(id))
+  })
+}
+
 export function useBotGroupWorkerActions(
   target: RuntimeClientTarget,
   members: readonly BotGroupMemberWorkerData[],
@@ -151,26 +197,7 @@ export function useBotGroupWorkerActions(
   )
 
   const onClearAll = useCallback(() => {
-    const batches: { party: string; settlements: { dispatchId: string; settlement: string }[] }[] =
-      []
-    const ids = new Set<string>()
-    for (const member of getMembers()) {
-      if (!member.party) {
-        continue
-      }
-      const settlements = member.workerIdentities.flatMap((row) =>
-        workerDockClearable(row) ? [{ dispatchId: row.dispatchId, settlement: row.settlement }] : []
-      )
-      if (settlements.length > 0) {
-        batches.push({ party: member.party, settlements })
-        const dispatches = new Set(settlements.map((entry) => entry.dispatchId))
-        for (const row of member.workerIdentities) {
-          if (dispatches.has(row.dispatchId)) {
-            ids.add(row.id)
-          }
-        }
-      }
-    }
+    const { batches, ids } = collectClearAllBatches(getMembers())
     if (batches.length > 0) {
       track(ids, async () => {
         const results = await Promise.allSettled(
@@ -185,27 +212,38 @@ export function useBotGroupWorkerActions(
   }, [acknowledge, getMembers, track])
 
   const onStopAll = useCallback(() => {
-    const requests = getMembers().flatMap((member) => {
-      const stop = member.stopBackgroundTask
-      if (!stop) {
-        return []
-      }
-      if (member.offersStopAll) {
-        return [stop()]
-      }
-      const ids = new Set(
-        member.providerRows.flatMap((row) =>
-          row.providerId && workerDockCanStop(row) ? [row.providerId] : []
-        )
-      )
-      return Array.from(ids, (id) => stop(id))
-    })
-    if (requests.length === 0) {
+    const tasks = collectStopAllTasks(getMembers())
+    if (tasks.length === 0) {
       return
     }
-    setStoppingAll(true)
-    void Promise.allSettled(requests).finally(() => setStoppingAll(false))
-  }, [getMembers])
+    let remaining = tasks
+    const attempt = () => {
+      const current = remaining
+      if (current.length === 0) {
+        return
+      }
+      setKept(null)
+      setStoppingAll(true)
+      void Promise.allSettled(current.map((run) => run()))
+        .then((results) => {
+          const rejected: { run: () => Promise<unknown>; reason: unknown }[] = []
+          for (let index = 0; index < results.length; index++) {
+            const result = results[index]
+            if (result?.status === 'rejected') {
+              rejected.push({ run: current[index], reason: result.reason })
+            }
+          }
+          if (rejected.length > 0) {
+            remaining = rejected.map((entry) => entry.run)
+            const failed = { message: errorMessage(rejected[0].reason) }
+            setKept(failed)
+            setFailedAttempt({ failure: failed, attempt, retry: attempt })
+          }
+        })
+        .finally(() => setStoppingAll(false))
+    }
+    attempt()
+  }, [getMembers, setKept])
 
   return {
     pending,
