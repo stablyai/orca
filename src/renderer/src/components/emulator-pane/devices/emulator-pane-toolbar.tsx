@@ -98,19 +98,21 @@ export function EmulatorPaneToolbar({
         disabled={!isLive || loading}
         onClick={() => actions.onButton('home')}
       />
-      {platform === 'android' && (
-        <ToolbarIconButton
-          label={t('emulator.actions.recentApps', 'Recent apps')}
-          icon={<SquareStack className="size-3.5" />}
-          disabled={!isLive || loading}
-          onClick={() => actions.onButton('recents')}
-        />
-      )}
+      <ToolbarIconButton
+        label={
+          platform === 'android'
+            ? t('emulator.actions.recentApps', 'Recent apps')
+            : t('emulator.actions.appSwitcher', 'App switcher')
+        }
+        icon={<SquareStack className="size-3.5" />}
+        disabled={!isLive || loading}
+        onClick={() => actions.onButton(platform === 'android' ? 'recents' : 'app_switcher')}
+      />
       {/* Hidden buttons stay reachable in the More actions menu. */}
       <ToolbarIconButton
         label={t('auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a', 'Rotate')}
         icon={<RotateCw className="size-3.5" />}
-        className={platform === 'android' ? '@max-md:hidden' : undefined}
+        className={platform === 'android' ? '@max-md:hidden' : '@max-xs:hidden'}
         disabled={!isLive || loading}
         onClick={() => actions.onRotate()}
       />
