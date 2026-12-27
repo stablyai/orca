@@ -3,7 +3,7 @@ import {
   BYTE_ORDER_MARK,
   hasByteOrderMark,
   withoutByteOrderMark
-} from '../../../../../../shared/text/byte-order-mark'
+} from '#shared/text/byte-order-mark'
 
 // Monaco keeps a BOM beside the text and only setValue, which clears undo, changes it; a BOM that changed after load lives here, outside undo history.
 const fileByteOrderMarks = new WeakMap<editor.ITextModel, boolean>()

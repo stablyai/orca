@@ -82,6 +82,10 @@ describe('glab host trust', () => {
 
     process.env.GITLAB_HOST = 'https://env-only.example:8443'
     expect(await resolveAuthorizedGlabHost('env-only.example:8443')).toBe('env-only.example:8443')
+
+    process.env.GITLAB_HOST = 'http://env-only.example:443'
+    expect(await resolveAuthorizedGlabHost('env-only.example:443')).toBe('env-only.example:443')
+    expect(await resolveAuthorizedGlabHost('attacker.example:443')).toBeNull()
   })
 
   it('allows a stored login besides the default host, but never offers it an environment token', async () => {

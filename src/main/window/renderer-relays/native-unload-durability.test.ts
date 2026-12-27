@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { ipcMain, type BrowserWindow, type WebContents } from 'electron'
+import { ipcMain, ipcRenderer, type BrowserWindow, type WebContents } from 'electron'
 import { expect, it, vi } from 'vitest'
 import {
   installNativeUnloadCoordinator,
@@ -10,7 +10,13 @@ import {
 
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
-  return { ipcMain: new EventEmitter() }
+  return {
+    ipcMain: new EventEmitter(),
+    ipcRenderer: Object.assign(new EventEmitter(), {
+      send: () => {},
+      invoke: () => Promise.resolve({ ok: true })
+    })
+  }
 })
 
 function documentHost() {
@@ -18,10 +24,11 @@ function documentHost() {
   let generation = 0
   let requestId = ''
   const frame = {
-    send(channel: string, id: string) {
+    send(channel: string, id: string, purpose?: string) {
       if (channel === 'app:prepare-native-unload') {
         requestId = id
       }
+      ipcRenderer.emit(channel, {}, id, purpose)
     }
   }
   const contents = Object.assign(replies, {
@@ -41,6 +48,11 @@ function documentHost() {
   return {
     contents: nativeContents,
     generation: () => generation,
+    /** Lets the real preload answer instead of `reply`. */
+    connectPreload: () =>
+      vi.spyOn(ipcRenderer, 'send').mockImplementation((channel, payload) => {
+        ipcMain.emit(channel, { sender: contents, senderFrame: frame }, payload)
+      }),
     reply(ok: boolean) {
       ipcMain.emit(
         'app:native-unload-prepared',
@@ -90,4 +102,34 @@ it('retains the explicit reload escape when it joins an unreachable automatic ch
   expect(await recovery).toBe(true)
   expect(host.generation()).toBe(1)
   host.close()
+})
+
+it('replaces the document only after its unsaved drafts are saved', async () => {
+  vi.useFakeTimers()
+  const body = { inert: false }
+  vi.stubGlobal('window', new EventTarget())
+  vi.stubGlobal('document', { body })
+  const { onAutomaticUnload } = await import('../../../preload/renderer/renderer-runtime')
+  for (const outcome of ['saved', 'refused', 'late'] as const) {
+    const host = documentHost()
+    const preload = host.connectPreload()
+    const draft = Promise.withResolvers<boolean>()
+    const unregister = onAutomaticUnload(() => draft.promise)
+    const recovery = recoverInputWithRendererCheckpoint(host.contents, () => true)
+    // Main gives up after 30 seconds and cancels the request.
+    await vi.advanceTimersByTimeAsync(outcome === 'late' ? 30_000 : 1_000)
+    expect(host.generation()).toBe(0)
+    expect(body.inert).toBe(outcome !== 'late')
+    draft.resolve(outcome !== 'refused')
+    expect(await recovery).toBe(outcome === 'saved')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(host.generation()).toBe(outcome === 'saved' ? 1 : 0)
+    expect(body.inert).toBe(outcome === 'saved')
+    body.inert = false
+    unregister()
+    preload.mockRestore()
+    host.close()
+  }
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
 })

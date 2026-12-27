@@ -16,8 +16,15 @@ export type NativeChatNotesStatus =
   | { kind: 'removed' }
   | { kind: 'frame-limit' }
   /** `discard`: Close's way out when the notes can't go to the message box (closes without them);
-   *  `copy` takes their text to the clipboard first, so Discard need not lose them. */
-  | { kind: 'error'; message: string; discard?: () => void; copy?: () => void }
+   *  `copy` takes their text to the clipboard first, so Discard need not lose them. `asking`:
+   *  Discard was pressed, and asks once. */
+  | {
+      kind: 'error'
+      message: string
+      discard?: () => void
+      copy?: () => void
+      asking?: boolean
+    }
 
 /** Undo steps kept per viewer. */
 const HISTORY_MAX = 50
@@ -77,7 +84,8 @@ export function useNativeChatNotesEditor(initial: {
 
   const editing = editingId ? (notes.find((note) => note.id === editingId) ?? null) : null
   const text = draftText.trim()
-  const hasUnadded = edited && text !== ''
+  // Compared, not only edited: Undo can bring back the very words in the field.
+  const hasUnadded = edited && text !== '' && text !== editing?.text.trim()
 
   const closeEditor = useCallback(() => {
     setPending(null)
@@ -177,7 +185,8 @@ export function useNativeChatNotesEditor(initial: {
       if (at === -1 || lockedRef.current) {
         return
       }
-      record()
+      // Undo brings back the words as they were typed, not only as last saved.
+      record(editingId === id ? withDraft() : undefined)
       setNotes(
         renumberNativeChatNotes(
           notes.filter((note) => note.id !== id),
@@ -190,7 +199,7 @@ export function useNativeChatNotesEditor(initial: {
       }
       setStatus({ kind: 'removed' })
     },
-    [closeEditor, editingId, notes, offset, record]
+    [closeEditor, editingId, notes, offset, record, withDraft]
   )
 
   /** Removes every note. Words not yet saved are asked about first; `draft` is the answer: kept, so

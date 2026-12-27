@@ -10,6 +10,7 @@ import {
   encodeChanges,
   encodeSnapshot
 } from '../src/shard-encoding'
+import { PhoneLanes } from '../src/phone-lanes'
 import { ShardDevices } from '../src/shard-devices'
 import { ShardState, type ShardChange } from '../src/shard-state'
 import type { DeviceChange } from '../src/shard-storage'
@@ -164,6 +165,38 @@ it('sends the earliest due alert first, so a postponed one does not hold back th
   expect(first.notification.notificationSeq).toBe(1)
   state.apply({ t: 'retry', id: first.id, dueAt: first.dueAt + 1000, attempts: 1 })
   expect(state.nextFor('phone')?.notification.notificationSeq).toBe(2)
+})
+
+it("counts an alert late when the shard kept it waiting, not its phone's earlier alerts", async () => {
+  const { state, clock, accept, queued } = shard()
+  const counts: Record<string, number> = {}
+  const run = async () => {
+    const held: Promise<void>[] = []
+    const lanes = new PhoneLanes({
+      state,
+      record: (change) => state.apply(change),
+      saved: async () => {},
+      send: async () => {
+        clock.now += 4000
+        return { status: 'sent' }
+      },
+      hold: (work) => held.push(work),
+      count: (name) => (counts[name] = (counts[name] ?? 0) + 1),
+      now: () => clock.now
+    })
+    lanes.startAll()
+    await Promise.all(held)
+    expect(queued()).toEqual([])
+  }
+  for (let seq = 1; seq <= 5; seq++) {
+    accept(seq)
+  }
+  await run()
+  expect(counts).toEqual({ sent: 5 })
+  accept(6)
+  clock.now += 11_000
+  await run()
+  expect(counts).toEqual({ sent: 6, late: 1 })
 })
 
 it('rebuilds the same queue from a snapshot', () => {

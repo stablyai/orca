@@ -80,7 +80,7 @@ export function startRuntimeLocalBaseRefRefresh(args: {
           repoPath: args.repoPath,
           base: args.base,
           remoteTrackingBase,
-          refreshOk: result.ok,
+          refresh: result,
           allowLocalBaseFallback: args.allowLocalBaseFallback,
           localWorktreeGitOptions: args.localWorktreeGitOptions
         })
