@@ -1,5 +1,5 @@
 /* oxlint-disable eslint/curly, eslint/no-unused-vars, eslint/max-lines, eslint/no-useless-escape, unicorn/prefer-array-find -- throwaway lab driver, never merged */
-import { inApp, inServer } from './inside.mjs'
+import { inApp, inServer, trace } from './inside.mjs'
 import fs from 'node:fs'
 import {
   MODE,
@@ -353,6 +353,7 @@ if (MODE.endsWith('-drop')) {
   await quit()
   process.exit(0)
 }
+const FIX = MODE.includes('fix')
 if (FLOOD) {
   await row(G)
   await ui.newTerminal()
@@ -365,6 +366,7 @@ if (FLOOD) {
     }
     fs.writeFileSync(`${OUT}/healthy.json`, JSON.stringify(healthy, null, 1))
     log('inside', JSON.stringify(healthy).slice(0, 300))
+    log('trace', await trace(p(), FIX))
     for (let i = 0; i < 120; i++) {
       const t = Date.now()
       try {
@@ -388,7 +390,11 @@ if (FLOOD) {
             .filter((l) => !l.startsWith('State'))
             .map((l) => l.replace(/\s+/g, ' ').slice(0, 260))
         })
-        const s = { at: i, first: await look() }
+        const s = {
+          at: i,
+          order: await p().evaluate(() => globalThis.__order),
+          first: await look()
+        }
         s.app = await inApp(p()).catch((e) => e.message)
         s.server = bunMode ? 'no inspector' : inServer('h1')
         const heads = (await rpc(ui.id('h1'), 'terminal.list')).terminals
@@ -410,6 +416,7 @@ if (FLOOD) {
         await sleep(3000)
         s.afterEnter = (await ui.screen()).trim().split('\n').at(-1)
         await ui.newTerminal()
+        log('trace', await trace(p(), FIX))
         s.otherTerminal = await ui.run('h1', 'true', 10000).catch((e) => e.message.slice(0, 80))
         stalls.push(s)
         fs.writeFileSync(`${OUT}/stalls.json`, JSON.stringify(stalls, null, 1))

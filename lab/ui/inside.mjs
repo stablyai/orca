@@ -139,6 +139,47 @@ export async function inApp(page) {
     await c.detach().catch(() => {})
   }
 }
+const TRACE = `function (fix) {
+  const s = this
+  const t = s.pane.terminal
+  const log = (globalThis.__order = [])
+  const nums = (d) => { const m = String(d).match(/(\\d+)\\r?\\n/g); return m ? [parseInt(m[0]), parseInt(m.at(-1))] : String(d).slice(-24) }
+  const add = (...a) => { log.push([Math.round(performance.now()), ...a]); if (log.length > 900) log.splice(0, 300) }
+  if (s.__traced) return 'again'
+  s.__traced = true
+  const wrap = (o, k, f) => { const was = o[k]; o[k] = function (...a) { f(...a); return was.apply(this, a) } }
+  let newest = -1
+  wrap(s, 'replayDataCallback', (d, m) => {
+    add('image arrives', m?.snapshotSeq ?? null, d.length, nums(d))
+    const q = s.reattachDeferral.queue
+    if (fix && q && typeof m?.snapshotSeq === 'number') {
+      const kept = q.takeAll().filter((c) => { const covered = typeof c.meta?.seq === 'number' && c.meta.seq <= m.snapshotSeq; if (covered) { add('covered, dropped', c.meta.seq); c.ackCredit?.() } return !covered })
+      for (const c of kept) q.enqueue(c)
+    }
+  })
+  wrap(s, 'dataCallback', (d, m) => add(s.reattachDeferral.active ? 'live, held' : 'live', m?.seq ?? null, d.length, nums(d)))
+  wrap(s, 'markHiddenOutputRestoreAfterGap', () => add('restore: gap'))
+  wrap(s, 'markHiddenOutputRestoreNeeded', () => add('restore: needed'))
+  wrap(s, 'noteHiddenOutputRestoreFloodBackpressure', () => add('restore: later'))
+  wrap(t, 'write', (d) => add('write', d.length, nums(d)))
+  wrap(t, 'resize', (c, r) => add('resize', c, r))
+  return 'traced'
+}`
+export async function trace(page, fix) {
+  const c = await page.context().newCDPSession(page)
+  const send = (m, a) => c.send(m, a)
+  try {
+    const t = await send('Runtime.evaluate', { expression: TRANSPORTS })
+    const list = (
+      await send('Runtime.getProperties', { objectId: t.result.objectId, ownProperties: true })
+    ).result.filter((x) => /^\d+$/.test(x.name))
+    const got = await follow(send, list.at(-1).value.objectId)
+    if (!got.session) return 'no session'
+    return (await call(send, got.session, TRACE, { value: fix })).result.value
+  } finally {
+    await c.detach().catch(() => {})
+  }
+}
 const REMOTE = `
 const all = ${all.toString()}
 const look = ${look.toString().replaceAll('WALK', 'WALK_')}
