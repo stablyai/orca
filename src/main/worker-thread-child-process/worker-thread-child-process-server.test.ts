@@ -67,6 +67,7 @@ function createTestPort(): {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   Object.defineProperty(process, 'platform', { value: originalPlatform })
   vi.mocked(spawnProcess).mockReset()
   vi.mocked(isWindowsProcessStartTimeAvailable)
@@ -100,4 +101,31 @@ it('refuses a native tree root it cannot identify, unless this host reports no c
   expect(await treeKill(true, null)).toEqual(['ready', 'spawn-error'])
   expect(await treeKill(true, 222)).toEqual(['ready', 'spawn-error'])
   expect(await treeKill(true, 221)).toEqual(['ready', 'spawn'])
+})
+
+it('kills a child past its run limit, but not one whose exit a blocked launch held back', async () => {
+  const start = async (): Promise<{
+    child: ChildProcessWithoutNullStreams
+    events: WorkerThreadServerEvent[]
+  }> => {
+    const child = createFakeChild(901)
+    vi.mocked(spawnProcess).mockReturnValueOnce(child)
+    const { port, events, send } = createTestPort()
+    serveWorkerThreadChildProcesses(port)
+    send({ type: 'spawn', id: 1, spec: { program: '/bin/ssh', args: [], runTimeoutMs: 5_000 } })
+    await vi.waitFor(() => expect(events).toHaveLength(2))
+    return { child, events }
+  }
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const hung = await start()
+  const exited = await start()
+
+  vi.advanceTimersByTime(5_000)
+  Object.assign(exited.child, { exitCode: 0 })
+  exited.child.emit('exit', 0, null)
+  await new Promise((resolve) => setImmediate(resolve))
+
+  expect(hung.child.kill).toHaveBeenCalledOnce()
+  expect(exited.child.kill).not.toHaveBeenCalled()
+  expect(exited.events.at(-1)).toEqual({ type: 'exit', id: 1, code: 0, signal: null })
 })
