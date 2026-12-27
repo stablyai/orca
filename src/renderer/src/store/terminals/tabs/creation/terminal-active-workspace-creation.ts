@@ -39,8 +39,13 @@ function terminalInsertionAnchor(
     : undefined
 }
 
-// The mixed strip stores entity IDs. Follow the actual placement, including the pinned boundary.
-function previousTabEntity(
+// These surfaces have no separate backing record in the strip. Its order uses their tab IDs.
+function usesUnifiedId(kind: string): boolean {
+  return kind === 'simulator' || kind === 'room' || kind === 'agent-session'
+}
+
+// Follow the actual placement, including the pinned boundary.
+function previousVisibleTabId(
   state: ReturnType<AppStoreGet>,
   worktreeId: string,
   tabId: string
@@ -52,7 +57,10 @@ function previousTabEntity(
     return undefined
   }
   const previous = order[order.indexOf(tabId) - 1]
-  return state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === previous)?.entityId
+  const tab = state.unifiedTabsByWorktree[worktreeId]?.find(
+    (candidate) => candidate.id === previous
+  )
+  return tab && usesUnifiedId(tab.contentType) ? tab.id : tab?.entityId
 }
 
 export async function openNewTerminalTabInWorkspace(
@@ -149,6 +157,11 @@ function persistTerminalOrder(
     ...currentEditors.map((tab) => tab.id),
     ...currentBrowsers.map((tab) => tab.id)
   ])
+  for (const tab of latest.unifiedTabsByWorktree[worktreeId] ?? []) {
+    if (usesUnifiedId(tab.contentType)) {
+      validIds.add(tab.id)
+    }
+  }
   const base = (stored ?? []).filter((id) => validIds.has(id))
   const inBase = new Set(base)
   for (const id of validIds) {
@@ -157,7 +170,7 @@ function persistTerminalOrder(
     }
   }
   const order = base.filter((id) => id !== terminalId)
-  const previous = afterTabId ? previousTabEntity(latest, worktreeId, terminalId) : undefined
+  const previous = afterTabId ? previousVisibleTabId(latest, worktreeId, terminalId) : undefined
   const index = previous ? order.indexOf(previous) : -1
   order.splice(index < 0 ? order.length : index + 1, 0, terminalId)
   get().setTabBarOrder(worktreeId, order)
