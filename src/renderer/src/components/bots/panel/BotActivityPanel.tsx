@@ -405,6 +405,7 @@ function BotActivityTab({
             <BotProjectContextChip
               bot={bot}
               readOnly={readOnly || offline}
+              instructionsIssue={activity.projectInstructions}
               onOpenBotSettings={() => setBotSettingsPlace('panel', { botId: bot.id, page: null })}
             />
             <BotUpcomingSection

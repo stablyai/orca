@@ -23,6 +23,7 @@ import {
 } from './bot-activity-recorded-workers'
 import { handedAgentRows, type BotHandedAgentObservation } from './bot-activity-handed-agents'
 import type { BotUpNext } from '../look-around/bot-look-around'
+import type { BotProjectInstructionsIssue } from '../workspaces/bot-project-instructions-issue'
 import { pendingWaits, waitDueAt } from '../../automation-once'
 import { automationOriginsByPaneKey } from '../automations/bot-activity-automation-origins'
 
@@ -96,6 +97,8 @@ export type BotActivity = {
   waits: BotAutomationRow[]
   /** What the bot's looks found; absent while Look around is off. */
   upNext?: BotUpNext
+  /** Set while the bound Project's instructions file reached the last launch cut, or not at all. */
+  projectInstructions?: BotProjectInstructionsIssue
 }
 
 /** A worker the host recorded, with the chat or pane whose Dispatch started it. */

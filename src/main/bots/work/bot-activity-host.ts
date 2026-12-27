@@ -31,6 +31,8 @@ import { orchestrationReader } from '../../runtime/orchestration/db/reader-worke
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { recordedAutomationChatNames } from '../automations/bot-chat-automation-origin'
 import type { BotChatInputs } from '../chat-tree/bot-chat-tree-base'
+import type { BotProjectInstructionsIssue } from '#shared/bots/workspaces/bot-project-instructions-issue'
+import { getBotProjectInstructionsIssue } from '../workspaces/bot-project-session-context'
 
 /** The chats and panes whose Dispatches are the bot's workers. */
 export type BotWorkerCreators = { orcaSessionIds: string[]; paneKeys: string[] }
@@ -60,6 +62,8 @@ export type BotActivityHost = {
   pairedHandedAgents?: (bot: Bot) => Promise<readonly BotHandedAgentObservation[]>
   /** The bot's Up next; undefined while Look around is off. */
   upNext?: (bot: Bot) => BotUpNext | undefined
+  /** What the last launch's read of the bound Project's instructions file met; undefined when fine. */
+  projectInstructions?: (bot: Bot) => BotProjectInstructionsIssue | undefined
   /** Origin chat sessions stamped on local workspaces under the bot's home. */
   workspaceOriginChats?: (bot: Bot, workspaceIds: ReadonlySet<string>) => Record<string, string>
   /** Whether this computer still has the workspace. */
@@ -247,7 +251,13 @@ export async function readBotActivity(
     sessionStatus: (sessionId) => activityStatus(rowByPaneKey.get(chatPaneKey(sessionId)))
   })
   const upNext = host.upNext?.(bot)
-  return { ...activity, readAt, ...(upNext ? { upNext } : {}) }
+  const projectInstructions = host.projectInstructions?.(bot)
+  return {
+    ...activity,
+    readAt,
+    ...(upNext ? { upNext } : {}),
+    ...(projectInstructions ? { projectInstructions } : {})
+  }
 }
 
 export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivityHost {
@@ -295,6 +305,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
       const dueNow = !bot.paused && lookAroundDueAt(bot, state, now, false, selected) !== null
       return lookAroundUpNext(runtime.lookAround, bot, now, nextAt, dueNow)
     },
+    projectInstructions: getBotProjectInstructionsIssue,
     automations: () => runtime.listAutomationsForScope().automations,
     automationRuns: (automationIds) => runtime.listAutomationRunsByAutomation(automationIds),
     recordedWorkers: async (creators) => {
