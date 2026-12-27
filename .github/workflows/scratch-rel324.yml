@@ -1,0 +1,55 @@
+# SCRATCH, never merged: the published 1.4.324 for Linux on a real systemd session, see lab/rel324/rule.txt
+name: scratch rel324
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-ui]
+    paths: [lab/rel324/ci.json]
+permissions: { contents: read }
+concurrency: { group: 'scratch-rel324-${{ github.sha }}' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { jobs: '${{ steps.m.outputs.jobs }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "jobs=$(jq -c . lab/rel324/ci.json)" >> "$GITHUB_OUTPUT"
+  run:
+    needs: plan
+    strategy: { fail-fast: false, max-parallel: 6, matrix: { job: '${{ fromJSON(needs.plan.outputs.jobs) }}' } }
+    name: ${{ matrix.job.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    env: { GH_TOKEN: '${{ github.token }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          for v in 1.4.323 1.4.324; do gh release download v$v -R stablyai/orca -p "orca-ide_${v}_amd64.deb" -D ~/pkg; done
+          gh release download v1.4.324 -R stablyai/orca -p 'orca-linux.AppImage' -D ~/pkg || gh release download v1.4.324 -R stablyai/orca -p '*x86_64.AppImage' -D ~/pkg || true
+          sha256sum ~/pkg/* | tee ~/sums.txt; grep -q '^fe50e3a0' ~/sums.txt
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox libfuse2t64 ~/pkg/orca-ide_1.4.324_amd64.deb > /tmp/apt.log 2>&1
+          chmod +x ~/pkg/*.AppImage || true
+          sudo mkdir -p /pkg; for v in 323 324; do sudo dpkg-deb -x ~/pkg/orca-ide_1.4.${v}_amd64.deb /tmp/x$v; sudo mv /tmp/x$v/opt/Orca /pkg/$v; sudo chown root:root /pkg/$v/chrome-sandbox; sudo chmod 4755 /pkg/$v/chrome-sandbox; done
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo loginctl enable-linger runner; sleep 3; systemctl --user is-system-running || true
+          sudo ln -sfn "$PWD/lab/rel324" /lab; cd lab/rel324; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Run
+        env: { STEPS: '${{ toJSON(matrix.job.steps) }}', DISPLAY: ':99', PW_TEST_SCREENSHOT_NO_FONTS_READY: '1' }
+        run: |
+          export XDG_RUNTIME_DIR=/run/user/$(id -u) LAB_XDG=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+          red=0; i=0
+          while read -r s; do
+            i=$((i+1)); export ARM=$(jq -r .arm <<<"$s") LABHOME=$HOME/p/$i OUT=$HOME/out/$i-$(jq -r '.script+"-"+.arm' <<<"$s") APPBIN=/opt/Orca/orca-ide; mkdir -p "$LABHOME" "$OUT"; echo "=== $s"
+            if [ "$(jq -r '.appimage//0' <<<"$s")" = 1 ]; then export APPBIN=$(ls ~/pkg/*.AppImage) APPIMAGE_RUN=1; else unset APPIMAGE_RUN; fi
+            if [ "$(jq -r '.from//""' <<<"$s")" = 323 ]; then sudo rsync -a --delete /pkg/323/ /opt/Orca/; export INSTALL='sudo rsync -a --delete /pkg/324/ /opt/Orca/'; else sudo rsync -a --delete /pkg/324/ /opt/Orca/; fi
+            COLD=5 timeout "$(jq -r '.limit//1500' <<<"$s")" node "lab/rel324/$(jq -r .script <<<"$s").mjs" < /dev/null || red=1
+            pkill -9 -f daemon-entry; pkill -9 -f orca-terminal-host; pkill -9 -x orca-ide; sleep 2
+          done < <(jq -c '.[]' <<<"$STEPS"); lscpu | grep 'Model name'; exit $red
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'rel324-${{ matrix.job.name }}', path: ~/out, retention-days: 14 }

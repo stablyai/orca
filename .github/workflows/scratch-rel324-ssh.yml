@@ -1,0 +1,59 @@
+# SCRATCH, never merged: the published 1.4.324 app and its Bun Linux server file against SSH containers
+name: scratch rel324 ssh
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-ui]
+    paths: [lab/rel324/ssh.json]
+permissions: { contents: read }
+concurrency: { group: 'scratch-rel324-ssh-${{ github.sha }}' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { jobs: '${{ steps.m.outputs.jobs }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "jobs=$(jq -c . lab/rel324/ssh.json)" >> "$GITHUB_OUTPUT"
+  ssh:
+    needs: plan
+    strategy: { fail-fast: false, max-parallel: 2, matrix: { job: '${{ fromJSON(needs.plan.outputs.jobs) }}' } }
+    name: ${{ matrix.job.mode }} from ${{ matrix.job.from }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env: { GH_TOKEN: '${{ github.token }}', MODE: '${{ matrix.job.mode }}', FROM: '${{ matrix.job.from }}', RELEASE: '1', VERSION: '1.4.324', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Published files
+        run: |
+          set -euo pipefail
+          mkdir -p ~/pkg ~/rel ~/out
+          for v in 1.4.323 1.4.324; do gh release download v$v -R stablyai/orca -p "orca-ide_${v}_amd64.deb" -D ~/pkg; done
+          gh release download v1.4.324 -R stablyai/orca -p 'orca-server-bun-linux-x64.tar.zst*' -D ~/rel
+          (cd ~/rel; head -n 1 *.sha256 | sha256sum --check --strict; mkdir x; tar --zstd -xf *.zst -C x; f=$(find x -type f -name orcad); test -n "$f"; echo "SERVER_SHA=$(sha256sum "$f" | cut -d' ' -f1)" >> "$GITHUB_ENV"; cat x/*/VERSION)
+          sha256sum ~/pkg/* ~/rel/*.zst | tee ~/out/sums.txt; grep -q '^fe50e3a0' ~/out/sums.txt
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox ~/pkg/orca-ide_1.4.324_amd64.deb > ~/out/apt.log 2>&1
+          sudo mkdir -p /pkg; sudo dpkg-deb -x ~/pkg/orca-ide_1.4.323_amd64.deb /tmp/x323; sudo mv /tmp/x323/opt/Orca /pkg/323; sudo chown root:root /pkg/323/chrome-sandbox; sudo chmod 4755 /pkg/323/chrome-sandbox
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          mkdir -p ~/lab/run; chmod 700 ~/lab/run; ssh-keygen -q -t ed25519 -N '' -f ~/lab/key
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/ui
+          cd lab/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Drive the app
+        run: |
+          set -euo pipefail
+          if [ "$FROM" = 323 ]; then export OLDAPP=/pkg/323/orca-ide; test -x "$OLDAPP"; fi
+          cd lab/ui; PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 LABHOME="$HOME/lab" OUT="$HOME/out" REL="$HOME/rel" APPBIN=/opt/Orca/orca-ide node drive.mjs
+          jq -e '.results | length > 40 and all(.ok)' "$HOME/out/results.json"
+      - name: Logs
+        if: always()
+        run: |
+          for h in h1 h2; do docker logs $h > ~/out/sshd-$h.log 2>&1 || true; docker exec $h bash -c 'cd /home/tester/.orca-remote 2>/dev/null && tar -czf - $(find . -maxdepth 3 \( -name "*.log*" -o -name "*.json" \) -size -5M)' > ~/out/host-$h.tgz || true; done
+          cp -r ~/lab/.config/orca/logs ~/out/applogs 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'ssh-${{ matrix.job.mode }}-${{ matrix.job.from }}', path: ~/out, retention-days: 14 }

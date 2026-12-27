@@ -27,6 +27,8 @@ import {
   hostState,
   slots,
   policy,
+  newApp,
+  RELEASE,
   downloads,
   serveRelease,
   sudo,
@@ -60,7 +62,8 @@ if (USERENV) {
   hx('h1', `echo ${CACHE_VAR}=${USER_VALUE} >> /etc/environment`, { user: 'root' })
   hx('h1', 'mkdir -p ~/.bun/bin && echo made-up > ~/.bun/bin/keep')
 }
-policy(policies)
+const OLD = Boolean(process.env.OLDAPP)
+policy(OLD ? {} : policies)
 fs.writeFileSync(
   `${UD}/orca-data.json`,
   JSON.stringify({
@@ -207,6 +210,32 @@ await step('a setting kept on the host: workspace folder', async (n) => {
   n.now = await hostRoot()
   must(n.now === HOST_ROOT, `it is ${n.now}`)
 })
+if (OLD) {
+  await step(
+    'update the app from 1.4.323 to 1.4.324 with live terminals on its Node server',
+    async (n) => {
+      n.old = { ...brief(hostState('h1')), slots: slots('h1') }
+      const tick = +hx('h1', 'cat /tmp/tick')
+      await quit()
+      newApp()
+      policy(policies, 9100)
+      await start()
+      await sleep(5000)
+      n.version = await api('window.api.updater?.getVersion?.() ?? null').catch(() => null)
+      must(n.version === '1.4.324', `the app is ${n.version}`)
+      await row(G)
+      await ui.term().waitFor({ timeout: 60000 })
+      await sleep(3000)
+      n.now = { ...brief(hostState('h1')), slots: slots('h1') }
+      n.ticks = +hx('h1', 'cat /tmp/tick') - tick
+      must(n.ticks > 0, 'the counter stopped')
+      await ui.tabs().first().click()
+      n.shell = await ui.run('h1', 'true')
+      must(n.shell === term.a, 'another shell')
+    },
+    { fatal: true }
+  )
+}
 await step('open a file and leave an unsaved edit', async () => {
   await openFile('rows.txt')
   await p().locator('.monaco-editor:visible .view-lines').first().click()
@@ -243,6 +272,10 @@ await step(
     n.readyMs = Date.now() - t
     n.slots = slots('h1')
     n.downloads = downloads.length
+    if (RELEASE) {
+      n.sha = hx('h1', 'sha256sum ~/.orca-remote/orcad-*/orcad')
+      must(n.sha.includes(process.env.SERVER_SHA), 'not the published server program')
+    }
     n.still = hostState('h1').server
     must(n.still === 'node', 'it switched without a reconnect')
   },
@@ -736,11 +769,11 @@ if (MODE.endsWith('-ab')) {
     const judge = (s, id) => {
       const lines = s.split('\n').map((l) => l.trimEnd())
       while (lines.length && !lines.at(-1)) lines.pop()
-      const at = lines.findIndex((l) => l === `done-${id}-42`)
+      const at = lines.indexOf(`done-${id}-42`)
       if (at < 5) return `marker on line ${at}`
       for (let i = 1; i <= at; i++)
         if (lines[at - i] !== String(1000001 - i)) return `line ${at - i} is ${lines[at - i]}`
-      if (lines.length !== at + 2 || !/\$$/.test(lines.at(-1)))
+      if (lines.length !== at + 2 || !lines.at(-1).endsWith('$'))
         return `after the marker: ${lines.slice(at + 1)}`
       return ''
     }
@@ -1149,9 +1182,7 @@ await step('browser: an agent command in the host terminal opens a page', async 
   must(/Hello from h1/.test(n.snapshot), 'the page is not in the snapshot')
   n.closed = hx(
     'h1',
-    '~/.orca/cli/bin/orca browser tab close --page ' +
-      made().result.browserPageId +
-      ' 2>&1 | tail -1',
+    `~/.orca/cli/bin/orca browser tab close --page ${made().result.browserPageId} 2>&1 | tail -1`,
     { ok: false }
   )
 })

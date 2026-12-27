@@ -26,8 +26,9 @@ const done = (text, code) => {
 }
 worker.on('error', (e) => done(`error ${e.message}`, 1))
 worker.on('message', (m) => {
-  if (m && m.id === 1)
+  if (m && m.id === 1) {
     done(JSON.stringify({ ...m, runtime: process.versions.bun ? 'bun' : 'node' }), 0)
+  }
 })
 worker.postMessage({ id: 1, data: new Uint8Array(Buffer.from(pdf, 'latin1')) })
 setTimeout(() => done('timeout', 1), 20000)

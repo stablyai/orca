@@ -1,0 +1,28 @@
+# Prints a fixed picture; expected.txt is its text, worked out by hand from the codes below.
+import sys, base64, zlib, struct
+w = sys.stdout.write
+E = '\x1b'
+w('plain text line\r\n')
+for i in range(16): w(f'{E}[38;5;{i}m{i:3}{E}[0m')
+w('\r\n')
+for i in range(8): w(f'{E}[{30+i};{47-i}mc{i}{E}[0m ')
+w('\r\n')
+for i in range(12): w(f'{E}[48;2;{i*20};{255-i*20};90m {E}[0m')
+w('|rgb\r\n')
+w(f'{E}[1mbold{E}[0m {E}[3mital{E}[0m {E}[4munder{E}[0m {E}[7minv{E}[0m {E}[2mdim{E}[0m {E}[9mstrike{E}[0m {E}[4:3mcurly{E}[0m\r\n')
+w('wide 日本語テキスト한국어 end\r\n')
+w('emoji 😀👩‍💻🇯🇵❤️ end\r\n')
+w('combine e\u0301a\u0308 Z\u0351 end\r\n')
+w('tab\tstop\tend\r\n')
+w(f'{E}[10Cright{E}[20Dleft\r\n')
+w('overwrite12345\b\b\b\b\bABCDE\r\n')
+w(f'erase-this-tail{E}[5D{E}[K\r\n')
+w(f'insert-xyz\r{E}[7C{E}[2@__\r\n')
+w(f'delete-abcxyz\r{E}[7C{E}[3P\r\n')
+w(f'{E}(0lqqqk{E}(B box\r\n')
+w('A' * 300 + '\r\n')
+w(f'{E}]8;;https://example.com{E}\\link{E}]8;;{E}\\ after\r\n')
+w(f'one\r\ntwo\r\nthree{E}[2A\rONE{E}[2B\r\nrest\r\n')
+w(f'save{E}7 moved{E}8XY\r\n')
+for i in range(400): w(f'{E}[3{i%8}mrow {i}{E}[0m {"=" * (i % 50)}\r\n')
+w('fixture-end\r\n')

@@ -11,8 +11,11 @@ export const bunMode = MODE.startsWith('bun'),
 export const OUT = process.env.OUT,
   HOME = process.env.LABHOME,
   UD = `${HOME}/.config/orca`
-export const APP = process.env.APPBIN,
-  VERSION = process.env.VERSION,
+// OLDAPP: the published 1.4.323, which installs the first server; the driver changes to APPBIN later.
+export const RELEASE = process.env.RELEASE === '1'
+let APP = process.env.OLDAPP || process.env.APPBIN
+export const newApp = () => (APP = process.env.APPBIN)
+export const VERSION = process.env.VERSION,
   REL = process.env.REL
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const T0 = Date.now()
@@ -167,6 +170,16 @@ export function policy(helpers, revision = 9000) {
       `${UD}/bun-aot-staged-helpers-policy-${c}.json`,
       JSON.stringify({ revision, helpers })
     )
+    if (RELEASE) {
+      fs.writeFileSync(
+        `${UD}/bun-aot-policy-v2-${c}.json`,
+        JSON.stringify({
+          revision,
+          rolloutPercent: 0,
+          platforms: { darwin: 100, 'darwin-pre-14.6': 100, linux: 100, win32: 100 }
+        })
+      )
+    }
   }
 }
 export const downloads = []
@@ -197,7 +210,9 @@ const appEnv = () => ({
   ORCA_BACKGROUND_LAUNCH: '1',
   ORCA_TELEMETRY_DISABLED: '1',
   DO_NOT_TRACK: '1',
-  ORCA_BUN_LINUX_SERVER_URL: 'http://127.0.0.1:18080/orca-server-bun-linux-x64.tar.zst'
+  ...(RELEASE
+    ? {}
+    : { ORCA_BUN_LINUX_SERVER_URL: 'http://127.0.0.1:18080/orca-server-bun-linux-x64.tar.zst' })
 })
 export async function start() {
   const n = ++app.launches
