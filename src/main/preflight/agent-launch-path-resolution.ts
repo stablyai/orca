@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { hasPathSeparatorToken } from '#shared/agent-launch/installation/managed-agent-command-token'
 import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
+import { resolveScriptPathForRuntime } from '../agent-executable/agent-executable-script-path'
 import { refuseStepLaunch } from './agent-launch-refusal'
 import { readExecutableFileIdentity } from '../agent-executable/local-agent-executable-resolution'
 
@@ -35,7 +36,12 @@ export function expandHomeToken(
   }
   const home =
     envValue(env, 'HOME', platform) ?? envValue(env, 'USERPROFILE', platform) ?? homedir()
-  return path.join(home, token.slice(2))
+  const suffix = token.slice(2)
+  if (platform === 'win32') {
+    return path.join(home, suffix)
+  }
+  // Match shell tilde expansion so the OS resolves traversal through symlinks.
+  return `${home}${home.endsWith('/') ? '' : '/'}${suffix}`
 }
 
 function pathApiFor(platform: NodeJS.Platform): typeof path.posix {
@@ -90,10 +96,18 @@ export async function resolveScriptToken(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
   cwd: string | undefined,
-  shellEnv: NodeJS.ProcessEnv = env
+  runtimeCommand: string
 ): Promise<string> {
-  const expanded = expandHomeToken(token, raw, shellEnv, platform)
-  const resolved = resolveRelativePath(expanded, platform, cwd)
+  const expanded = expandHomeToken(token, raw, env, platform)
+  const resolved = resolveScriptPathForRuntime({
+    scriptToken: expanded,
+    runtimeCommand,
+    platform,
+    cwd
+  })
+  if (!resolved) {
+    refuseStepLaunch('relative path requires a launch cwd')
+  }
   const identity = await readExecutableFileIdentity(resolved)
   if (!identity) {
     refuseStepLaunch('could not resolve the wrapper script')

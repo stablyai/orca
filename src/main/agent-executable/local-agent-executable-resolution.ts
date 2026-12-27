@@ -13,9 +13,16 @@ import {
 } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 
 export function expandHomeCommand(command: string, platform: NodeJS.Platform): string {
-  return command.startsWith('~/') || (platform === 'win32' && command.startsWith('~\\'))
-    ? path.join(homedir(), command.slice(2))
-    : command
+  if (!(command.startsWith('~/') || (platform === 'win32' && command.startsWith('~\\')))) {
+    return command
+  }
+  const home = homedir()
+  const suffix = command.slice(2)
+  if (platform === 'win32') {
+    return path.join(home, suffix)
+  }
+  // Shell tilde expansion preserves raw traversal; runtime-specific path resolution decides lexically or physically.
+  return `${home}${home.endsWith('/') ? '' : '/'}${suffix}`
 }
 
 function stringOnlyProcessEnv(): Record<string, string> {

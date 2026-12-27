@@ -308,6 +308,104 @@ describe.skipIf(process.platform === 'win32')('canonicalizeAgentLaunchExecutable
     )
   })
 
+  it('resolves script traversal lexically for node and physically for bun', async () => {
+    const root = await createTempDir()
+    const binDir = path.join(root, 'bin')
+    await mkdir(binDir)
+    const nodeBin = await writeFakeCli(binDir, 'node', SMALLSTEP_LINES)
+    await writeFakeCli(binDir, 'bun', SMALLSTEP_LINES)
+    const front = path.join(root, 'front')
+    const realChild = path.join(root, 'real', 'child')
+    await mkdir(front)
+    await mkdir(realChild, { recursive: true })
+    await symlink(realChild, path.join(front, 'current'), 'dir')
+    const nodeScript = path.join(front, 'step.mjs')
+    await writeFile(nodeScript, STEP_CODE_LINES.join('\n'), 'utf8')
+    await writeFile(path.join(root, 'real', 'step.mjs'), SMALLSTEP_LINES.join('\n'), 'utf8')
+    await writeFile(path.join(root, 'real', 'step.env'), 'STEP_TEST=1\n', 'utf8')
+    const env = { PATH: [binDir, '/usr/bin', '/bin'].join(path.delimiter), HOME: root }
+    const script = 'front/current/../step.mjs'
+
+    const nodeResult = await canonicalizeAgentLaunchExecutable({
+      agent: 'step',
+      command: `node ${script} -- 'hello'`,
+      agentCommand: `node ${script}`,
+      platform: process.platform,
+      shell: 'posix',
+      env,
+      cwd: root
+    })
+    expect(nodeResult.command).toBe(
+      `${quoteStartupArg(nodeBin, 'posix')} ${quoteStartupArg(nodeScript, 'posix')} -- 'hello'`
+    )
+    expect(nodeResult.agentCommand).toBe(
+      `${quoteStartupArg(nodeBin, 'posix')} ${quoteStartupArg(nodeScript, 'posix')}`
+    )
+
+    const tildeResult = await canonicalizeAgentLaunchExecutable({
+      agent: 'step',
+      command: "node --env-file ~/front/current/../step.env ~/front/current/../step.mjs -- 'hello'",
+      agentCommand: 'node --env-file ~/front/current/../step.env ~/front/current/../step.mjs',
+      platform: process.platform,
+      shell: 'posix',
+      env,
+      cwd: root
+    })
+    expect(tildeResult.command).toBe(
+      `${quoteStartupArg(nodeBin, 'posix')} --env-file ~/front/current/../step.env ${quoteStartupArg(nodeScript, 'posix')} -- 'hello'`
+    )
+    expect(tildeResult.agentCommand).toBe(
+      `${quoteStartupArg(nodeBin, 'posix')} --env-file ~/front/current/../step.env ${quoteStartupArg(nodeScript, 'posix')}`
+    )
+
+    await expect(
+      canonicalizeAgentLaunchExecutable({
+        agent: 'step',
+        command: `bun ${script} -- 'hello'`,
+        agentCommand: `bun ${script}`,
+        platform: process.platform,
+        shell: 'posix',
+        env,
+        cwd: root
+      })
+    ).rejects.toThrow(/Refusing to launch Step Code/)
+  })
+
+  it('restores configured env assignments when recovering a missing pinned executable', async () => {
+    const root = await createTempDir()
+    const stepDir = path.join(root, 'opt step dir')
+    await mkdir(stepDir)
+    const stepPath = await writeFakeCli(stepDir, 'step', STEP_CODE_LINES)
+    const wrongDir = path.join(root, 'wrong')
+    await mkdir(wrongDir)
+    await writeFakeCli(wrongDir, 'step', SMALLSTEP_LINES)
+    const missing = path.join(root, 'removed', 'step')
+    const configured = `PATH='${stepDir}' STEP_CODING_AGENT_DIR='/tmp/step dir' step`
+    const command = `FOO=bar ${quoteStartupArg(missing, 'posix')} --model 'step-5' -- 'hello world'`
+    const agentCommand = `FOO=bar ${quoteStartupArg(missing, 'posix')} --model 'step-5'`
+    const env = { PATH: wrongDir, HOME: root }
+
+    const result = await canonicalizeAgentLaunchExecutable({
+      agent: 'step',
+      command,
+      launchCommand: command,
+      agentCommand,
+      configuredAgentCommand: configured,
+      platform: process.platform,
+      shell: 'posix',
+      env,
+      cwd: root
+    })
+    const assignments = `FOO=bar PATH='${stepDir}' STEP_CODING_AGENT_DIR='/tmp/step dir'`
+    expect(result.command).toBe(
+      `${assignments} ${quoteStartupArg(stepPath, 'posix')} --model 'step-5' -- 'hello world'`
+    )
+    expect(result.launchCommand).toBe(result.command)
+    expect(result.agentCommand).toBe(
+      `${assignments} ${quoteStartupArg(stepPath, 'posix')} --model 'step-5'`
+    )
+  })
+
   it('accepts leading POSIX env assignments without rewriting them', async () => {
     const dir = await createTempDir()
     const stepPath = await writeFakeCli(dir, 'step', STEP_CODE_LINES)

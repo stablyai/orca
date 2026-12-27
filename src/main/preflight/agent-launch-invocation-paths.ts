@@ -113,13 +113,14 @@ export async function resolveInvocationHeadPaths(args: {
   }
   const runtimeEnvFileHomeExpansions = new Map<number, string>()
   if (plan.script) {
+    const runtimeCommand = plan.inner?.spec.token ?? plan.outer.token
     const scriptPath = await resolveScriptToken(
       plan.script.spec.token,
       plan.script.spec.raw,
       shellEnv,
       platform,
       cwd,
-      shellEnv
+      runtimeCommand
     )
     rolePaths.set(plan.script.relativeIndex, scriptPath)
     verificationPaths.set(plan.script.relativeIndex, scriptPath)

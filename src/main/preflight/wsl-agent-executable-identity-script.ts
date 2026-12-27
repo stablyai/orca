@@ -1,3 +1,4 @@
+import path from 'node:path'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { getAgentExecutableStaticIdentity } from '#shared/agent-launch/catalog/agent-executable-identity'
 import { collectRuntimeEnvFileArguments } from '#shared/agent-launch/catalog/agent-runtime-env-files'
@@ -8,6 +9,7 @@ import {
   buildPosixPhysicalPathLines,
   buildPosixStaticMarkerCheckLines
 } from '../agent-executable/agent-executable-posix-markers'
+import { isPosixBunScriptRuntime } from '../agent-executable/agent-executable-script-path'
 
 export const WSL_VERIFICATION_BEGIN = '__ORCA_STEP_LAUNCH_BEGIN__'
 export const WSL_VERIFICATION_END = '__ORCA_STEP_LAUNCH_END__'
@@ -52,7 +54,6 @@ export type WslExecutableVerificationRequest =
       agent: TuiAgent
       outer: WslScriptToken
       outerEnv: WslLookupEnv
-      preserveShellHome?: boolean
     }
   | {
       kind: 'env'
@@ -62,7 +63,6 @@ export type WslExecutableVerificationRequest =
       inner: WslScriptToken
       innerEnv: WslLookupEnv
       script?: WslScriptRuntime
-      preserveShellHome?: boolean
     }
   | {
       kind: 'runtime'
@@ -70,7 +70,6 @@ export type WslExecutableVerificationRequest =
       outer: WslScriptToken
       outerEnv: WslLookupEnv
       script: WslScriptRuntime
-      preserveShellHome?: boolean
     }
 
 export function pickWslLookupEnv(
@@ -194,13 +193,24 @@ function appendEnvFileChecks(lines: string[], runtimeArgs: readonly WslScriptTok
   return true
 }
 
-function appendScriptPath(lines: string[], runtime: WslScriptRuntime): void {
-  appendResolvedPath(lines, '_orca_static_script', runtime.script)
+function normalizeNodeScriptToken(token: WslScriptToken): WslScriptToken {
+  if (token.expandHome && token.text.startsWith('~/')) {
+    return { ...token, text: `~/${path.posix.normalize(token.text.slice(2))}` }
+  }
+  return { ...token, text: path.posix.normalize(token.text) }
+}
+
+function appendScriptPath(lines: string[], script: WslScriptToken): void {
+  appendResolvedPath(lines, '_orca_static_script', script)
   lines.push(...buildPosixPhysicalPathLines('_orca_static_script'))
 }
 
-function appendScriptTarget(lines: string[], runtime: WslScriptRuntime): boolean {
-  appendScriptPath(lines, runtime)
+function appendScriptTarget(
+  lines: string[],
+  runtime: WslScriptRuntime,
+  script: WslScriptToken
+): boolean {
+  appendScriptPath(lines, script)
   return appendEnvFileChecks(lines, runtime.runtimeArgs)
 }
 
@@ -222,14 +232,22 @@ export function buildWslExecutableVerificationScript(
   if (!identity) {
     return 'exit 1'
   }
-  const preserveShellHome = request.preserveShellHome === true
   const reportMissing = options.reportMissing === true
+  const scriptRuntimeCommand =
+    request.kind === 'env'
+      ? request.inner.text
+      : request.kind === 'runtime'
+        ? request.outer.text
+        : ''
+  const scriptTokenForRuntime = (runtime: WslScriptRuntime): WslScriptToken =>
+    isPosixBunScriptRuntime(scriptRuntimeCommand, 'linux')
+      ? runtime.script
+      : normalizeNodeScriptToken(runtime.script)
   const lines = [
     buildPosixFallbackPathPrelude(),
     'case "${PWD-}" in /*) ;; *) exit 1 ;; esac',
-    ...(preserveShellHome ? ['_orca_shell_home="${HOME-}"'] : []),
+    '_orca_shell_home="${HOME-}"',
     ...envOverrideLines(request.outerEnv),
-    ...(preserveShellHome ? [] : ['_orca_shell_home="$HOME"']),
     '_orca_static_outer=',
     '_orca_static_inner=',
     '_orca_static_script=',
@@ -256,12 +274,13 @@ export function buildWslExecutableVerificationScript(
   }
 
   const scriptTarget = (runtime: WslScriptRuntime, missingVariable: string): boolean => {
-    if (!reportMissing || !runtime.script.text.startsWith('/')) {
-      return appendScriptTarget(lines, runtime)
+    const script = scriptTokenForRuntime(runtime)
+    if (!reportMissing || !script.text.startsWith('/')) {
+      return appendScriptTarget(lines, runtime, script)
     }
-    appendMissingRoleProbe(lines, missingVariable, runtime.script)
+    appendMissingRoleProbe(lines, missingVariable, script)
     lines.push(`if [ -z "$${missingVariable}" ]; then`)
-    appendScriptPath(lines, runtime)
+    appendScriptPath(lines, script)
     lines.push('fi')
     // Required env-files still fail closed when the script itself is absent.
     return appendEnvFileChecks(lines, runtime.runtimeArgs)
@@ -282,9 +301,6 @@ export function buildWslExecutableVerificationScript(
     setTarget('_orca_static_outer', '_orca_missing_outer')
   } else if (request.kind === 'env') {
     lines.push(...envOverrideLines(request.innerEnv))
-    if (!preserveShellHome) {
-      lines.push('_orca_shell_home="$HOME"')
-    }
     lookupRole('_orca_static_inner', request.inner, '_orca_missing_inner')
     if (request.script) {
       if (!scriptTarget(request.script, '_orca_missing_script')) {

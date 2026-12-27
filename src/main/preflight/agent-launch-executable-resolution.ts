@@ -109,13 +109,29 @@ function quoteInvocationHeadToken(token: string, shell: AgentStartupShell): stri
   return quoteStartupArg(token, shell)
 }
 
+function configuredEnvAssignmentTokens(
+  command: string,
+  invocation: ParsedInvocation,
+  shell: AgentStartupShell,
+  env: Readonly<Record<string, string>> | undefined
+): string[] {
+  if (!env) {
+    return []
+  }
+  const existing = readPrefixEnvAssignments(command, invocation.sliceStart, shell)
+  return Object.entries(env)
+    .filter(([key, value]) => existing[key] !== value)
+    .map(([key, value]) => `${key}=${value}`)
+}
+
 function replaceInvocationHeadTokens(
   command: string,
   shell: AgentStartupShell,
   platform: NodeJS.Platform,
   agent: TuiAgent,
   configured: ReturnType<typeof configuredInvocationHead>,
-  tokens: readonly string[]
+  tokens: readonly string[],
+  env?: Readonly<Record<string, string>>
 ): string {
   const invocation = parseInvocation(command, shell, { platform, configured })
   const located = locateInvocationHead(invocation, shell, agent, configured)
@@ -126,7 +142,13 @@ function replaceInvocationHeadTokens(
   if (!startSpan || !endSpan) {
     refuseStepLaunch('launch command executable syntax is unsupported')
   }
-  const replacement = tokens.map((token) => quoteInvocationHeadToken(token, shell)).join(' ')
+  const replacementTokens = [
+    ...configuredEnvAssignmentTokens(command, invocation, shell, env),
+    ...tokens
+  ]
+  const replacement = replacementTokens
+    .map((token) => quoteInvocationHeadToken(token, shell))
+    .join(' ')
   const inner = `${invocation.inner.slice(0, startSpan.start)}${replacement}${invocation.inner.slice(endSpan.end)}`
   return `${command.slice(0, invocation.sliceStart)}${withPowerShellCallOperator(inner, shell)}${command.slice(invocation.sliceEnd)}`
 }
@@ -144,12 +166,21 @@ async function recoverMissingRecordedHead(
   const tokens = configuredHead.hasAgentCommand
     ? [configuredHead.command, ...(configuredHead.wrapperPrefix ?? [])]
     : [configuredHead.command]
+  const configuredEnv = configuredHead.hasAgentCommand ? configuredHead.env : undefined
   let command: string
   let launchCommand: string | undefined
   let agentCommand: string | undefined
   try {
     const rewrite = (value: string): string =>
-      replaceInvocationHeadTokens(value, input.shell, platform, input.agent, configured, tokens)
+      replaceInvocationHeadTokens(
+        value,
+        input.shell,
+        platform,
+        input.agent,
+        configured,
+        tokens,
+        configuredEnv
+      )
     command = rewrite(input.command)
     launchCommand =
       input.launchCommand === undefined

@@ -14,7 +14,12 @@ import {
   invalidateWslAgentExecutableIdentityCache,
   probeWslAgentExecutableIdentity
 } from './wsl-agent-executable-identity'
-import { buildWslExecutableVerificationScript } from './wsl-agent-executable-identity-script'
+import {
+  buildWslExecutableVerificationScript,
+  WSL_EXECUTABLE_MISSING_EXIT_STATUS,
+  WSL_MISSING_BEGIN,
+  WSL_MISSING_END
+} from './wsl-agent-executable-identity-script'
 
 vi.mock('./preflight-wsl-command', () => ({
   runPreflightScriptInWsl: vi.fn()
@@ -280,6 +285,136 @@ describe.skipIf(process.platform === 'win32')('WSL Step Code static executable c
     await expect(readRunCount(wrapperLog)).resolves.toBe(0)
   })
 
+  it.skipIf(process.platform === 'win32')(
+    'resolves runtime script traversal lexically for node and physically for bun',
+    async () => {
+      const root = await createTempDir()
+      const binDir = path.join(root, 'bin')
+      const nodePath = await writeFakeExecutable(binDir, 'node', SMALLSTEP_MARKERS)
+      const bunPath = await writeFakeExecutable(binDir, 'bun', SMALLSTEP_MARKERS)
+      const front = path.join(root, 'front')
+      const realChild = path.join(root, 'real', 'child')
+      await mkdir(front)
+      await mkdir(realChild, { recursive: true })
+      await symlink(realChild, path.join(front, 'current'), 'dir')
+      const nodeScript = path.join(front, 'step.mjs')
+      const bunScript = path.join(root, 'real', 'step.mjs')
+      await writeFile(nodeScript, STEP_CODE_MARKERS.join('\n'), 'utf8')
+      await writeFile(bunScript, SMALLSTEP_MARKERS.join('\n'), 'utf8')
+      const request = (runtime: 'node' | 'bun') => ({
+        kind: 'runtime' as const,
+        agent: 'step' as const,
+        outer: { text: runtime, expandHome: false },
+        outerEnv: { PATH: binDir },
+        script: {
+          script: { text: 'front/current/../step.mjs', expandHome: false },
+          runtimeArgs: []
+        }
+      })
+
+      const nodeResult = await executeGuestScript(
+        buildWslExecutableVerificationScript(request('node'), { emitPaths: true }),
+        { cwd: root, home: root, pathEnv: '' }
+      )
+      expect(nodeResult.code).toBe(0)
+      expect(
+        parseWslExecutablePathRecord(nodeResult.stdout, { inner: false, script: true })
+      ).toEqual({ outer: nodePath, script: nodeScript })
+
+      const bunRejected = await executeGuestScript(
+        buildWslExecutableVerificationScript(request('bun'), { emitPaths: true }),
+        { cwd: root, home: root, pathEnv: '' }
+      )
+      expect(bunRejected.code).not.toBe(0)
+
+      await writeFile(nodeScript, SMALLSTEP_MARKERS.join('\n'), 'utf8')
+      await writeFile(bunScript, STEP_CODE_MARKERS.join('\n'), 'utf8')
+      const bunResult = await executeGuestScript(
+        buildWslExecutableVerificationScript(request('bun'), { emitPaths: true }),
+        { cwd: root, home: root, pathEnv: '' }
+      )
+      expect(bunResult.code).toBe(0)
+      expect(
+        parseWslExecutablePathRecord(bunResult.stdout, { inner: false, script: true })
+      ).toEqual({ outer: bunPath, script: bunScript })
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'lexically normalizes absolute node script paths before the missing-role check',
+    async () => {
+      const root = await createTempDir()
+      const binDir = path.join(root, 'bin')
+      await writeFakeExecutable(binDir, 'node', SMALLSTEP_MARKERS)
+      const front = path.join(root, 'front')
+      const realChild = path.join(root, 'real', 'child')
+      await mkdir(front)
+      await mkdir(realChild, { recursive: true })
+      await symlink(realChild, path.join(front, 'current'), 'dir')
+      await writeFile(path.join(root, 'real', 'step.mjs'), STEP_CODE_MARKERS.join('\n'), 'utf8')
+
+      const script = buildWslExecutableVerificationScript(
+        {
+          kind: 'runtime',
+          agent: 'step',
+          outer: { text: 'node', expandHome: false },
+          outerEnv: { PATH: binDir },
+          script: {
+            script: { text: `${root}/front/current/../step.mjs`, expandHome: false },
+            runtimeArgs: []
+          }
+        },
+        { emitPaths: true, reportMissing: true }
+      )
+      const result = await executeGuestScript(script, { cwd: root, home: root, pathEnv: '' })
+      expect(result.code).toBe(WSL_EXECUTABLE_MISSING_EXIT_STATUS)
+      expect(result.stdout.split('\0')).toEqual([WSL_MISSING_BEGIN, '', '', '1', WSL_MISSING_END])
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'expands env-wrapped tilde scripts from the calling shell HOME before env overrides',
+    async () => {
+      const root = await createTempDir()
+      const shellHome = path.join(root, 'home dir')
+      const envDir = path.join(root, 'env-bin')
+      const nodeDir = path.join(root, 'node-bin')
+      await writeFakeExecutable(envDir, 'env', SMALLSTEP_MARKERS)
+      await writeFakeExecutable(nodeDir, 'node', SMALLSTEP_MARKERS)
+      await mkdir(shellHome)
+      await writeFile(path.join(shellHome, 'step.mjs'), STEP_CODE_MARKERS.join('\n'), 'utf8')
+      const pathEnv = [envDir, nodeDir].join(path.delimiter)
+
+      const expanded = buildWslStaticIdentityScript(
+        'step',
+        'env',
+        ['HOME=/tmp/new', 'node', '~/step.mjs'],
+        undefined,
+        { args: [false, false, true] }
+      )
+      const expandedResult = await executeGuestScript(expanded, {
+        cwd: root,
+        home: shellHome,
+        pathEnv
+      })
+      expect(expandedResult.code).toBe(0)
+
+      const literal = buildWslStaticIdentityScript(
+        'step',
+        'env',
+        ['HOME=/tmp/new', 'node', '~/step.mjs'],
+        undefined,
+        { args: [false, false, false] }
+      )
+      const literalResult = await executeGuestScript(literal, {
+        cwd: root,
+        home: shellHome,
+        pathEnv
+      })
+      expect(literalResult.code).not.toBe(0)
+    }
+  )
+
   it('resolves symlinked direct, env, and runtime roles to physical paths without running candidates', async () => {
     const root = await createTempDir()
     const versionA = path.join(root, 'version-a')
@@ -487,7 +622,7 @@ describe('WSL Step Code identity probe cache', () => {
             program: '/bin/sh',
             args: ['-c', script],
             ...(options.cwd ? { cwd: options.cwd } : {}),
-            env: { PATH: '', HOME: root, LANG: 'C' },
+            env: { PATH: '', HOME: homeStep, LANG: 'C' },
             timeoutMs,
             maxOutputBytes: options.maxOutputBytes ?? 64 * 1024
           })
@@ -509,7 +644,7 @@ describe('WSL Step Code identity probe cache', () => {
         probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, '~/step', [], {
           HOME: homeAlt
         })
-      ).resolves.toBe(false)
+      ).resolves.toBe(true)
       expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(2)
 
       await expect(

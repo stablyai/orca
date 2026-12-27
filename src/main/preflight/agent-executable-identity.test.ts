@@ -382,4 +382,38 @@ describe('Step Code executable identity verification', () => {
       })
     ).resolves.toBe(true)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'resolves script traversal lexically for node and through the physical filesystem for bun',
+    async () => {
+      const root = await createTempDir()
+      const front = path.join(root, 'front')
+      const realChild = path.join(root, 'real', 'child')
+      await mkdir(front)
+      await mkdir(realChild, { recursive: true })
+      await symlink(realChild, path.join(front, 'current'), 'dir')
+      await writeFile(path.join(front, 'step.mjs'), SMALLSTEP_LINES.join('\n'), 'utf8')
+      await writeFile(path.join(root, 'real', 'step.mjs'), STEP_CODE_LINES.join('\n'), 'utf8')
+
+      const script = 'front/current/../step.mjs'
+      await expect(
+        verifyLocalExecutableStaticIdentity({
+          agent: 'step',
+          executablePath: '/usr/bin/bun',
+          wrapperPrefixArgs: [script],
+          env: {},
+          cwd: root
+        })
+      ).resolves.toBe(true)
+      await expect(
+        verifyLocalExecutableStaticIdentity({
+          agent: 'step',
+          executablePath: '/usr/bin/node',
+          wrapperPrefixArgs: [script],
+          env: {},
+          cwd: root
+        })
+      ).resolves.toBe(false)
+    }
+  )
 })

@@ -7,6 +7,10 @@ import {
 } from '#shared/agent-launch/catalog/agent-executable-identity'
 import { collectRuntimeEnvFileArguments } from '#shared/agent-launch/catalog/agent-runtime-env-files'
 import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
+import {
+  resolveDependencyPathWithoutNormalizingTraversal,
+  resolveScriptPathForRuntime
+} from './agent-executable-script-path'
 import { mergeEnvAssignments, readDependencyFileStamp } from './local-agent-executable-resolution'
 
 const ENV_ASSIGNMENT_RE = /^[A-Za-z_][A-Za-z0-9_]*=/
@@ -50,22 +54,6 @@ function resolveTokenPath(
   return cwd ? api.resolve(cwd, token) : null
 }
 
-function resolveDependencyPathWithoutNormalizingTraversal(
-  token: string,
-  platform: NodeJS.Platform,
-  cwd: string | undefined
-): string | null {
-  const api = pathApiFor(platform)
-  if (api.isAbsolute(token)) {
-    return token
-  }
-  if (!cwd) {
-    return null
-  }
-  const separator = cwd.endsWith('/') || (platform === 'win32' && cwd.endsWith('\\')) ? '' : api.sep
-  return `${cwd}${separator}${token}`
-}
-
 async function resolveExecutableToken(
   token: string,
   env: NodeJS.ProcessEnv,
@@ -95,7 +83,12 @@ function resolveScriptRuntimeTarget(
   if (!normalized || !scriptToken) {
     return null
   }
-  const scriptPath = resolveTokenPath(scriptToken, platform, cwd)
+  const scriptPath = resolveScriptPathForRuntime({
+    scriptToken,
+    runtimeCommand,
+    platform,
+    cwd
+  })
   if (!scriptPath) {
     return null
   }

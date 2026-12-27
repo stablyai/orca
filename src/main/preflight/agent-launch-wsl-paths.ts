@@ -99,7 +99,7 @@ function buildRequest(args: {
   const outer = tokenSpec(plan.outer)
   const outerEnv = mergeWslLookupEnv(pickWslLookupEnv(setupEnv), pickWslLookupEnv(configuredEnv))
   if (plan.wrapperKind === 'direct') {
-    return { kind: 'direct', agent, outer, outerEnv, preserveShellHome: true }
+    return { kind: 'direct', agent, outer, outerEnv }
   }
   if (plan.wrapperKind === 'runtime' && plan.script) {
     return {
@@ -107,8 +107,7 @@ function buildRequest(args: {
       agent,
       outer,
       outerEnv,
-      script: runtimeSpec(plan.script),
-      preserveShellHome: true
+      script: runtimeSpec(plan.script)
     }
   }
   if (plan.wrapperKind === 'env' && plan.inner) {
@@ -120,8 +119,7 @@ function buildRequest(args: {
       outerEnv,
       inner: tokenSpec(plan.inner.spec),
       innerEnv,
-      ...(plan.script ? { script: runtimeSpec(plan.script) } : {}),
-      preserveShellHome: true
+      ...(plan.script ? { script: runtimeSpec(plan.script) } : {})
     }
   }
   return { kind: 'invalid' }

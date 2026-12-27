@@ -378,6 +378,35 @@ describe.skipIf(process.platform === 'win32')('WSL launch executable verificatio
     expect(restored.agentCommand).toBe(`${pinnedNode} ${noWarnings} ${pinnedB}`)
   })
 
+  it('restores configured PATH assignments when recovering a missing pinned WSL executable', async () => {
+    const root = await createTempDir()
+    const stepDir = path.join(root, 'opt step dir')
+    const stepPath = await writeExecutable(stepDir, 'step', STEP_CODE_MARKERS)
+    const wrongDir = path.join(root, 'wrong')
+    await writeExecutable(wrongDir, 'step', SMALLSTEP_MARKERS)
+    const missing = path.join(root, 'removed', 'step')
+    installGuestRunner(wrongDir, root)
+    const configuredAgentCommand = `PATH='${stepDir}' STEP_CODING_AGENT_DIR='/tmp/step dir' step`
+    const command = `${quoteStartupArg(missing, 'posix')} --model 'step-5' -- 'hello world'`
+    const agentCommand = `${quoteStartupArg(missing, 'posix')} --model 'step-5'`
+
+    const restored = await canonicalizeWsl(command, {
+      launchCommand: command,
+      agentCommand,
+      configuredAgentCommand,
+      env: { PATH: wrongDir, HOME: root },
+      cwd: root
+    })
+    const assignments = `PATH='${stepDir}' STEP_CODING_AGENT_DIR='/tmp/step dir'`
+    expect(restored.command).toBe(
+      `${assignments} ${quoteStartupArg(stepPath, 'posix')} --model 'step-5' -- 'hello world'`
+    )
+    expect(restored.launchCommand).toBe(restored.command)
+    expect(restored.agentCommand).toBe(
+      `${assignments} ${quoteStartupArg(stepPath, 'posix')} --model 'step-5'`
+    )
+  })
+
   it('recovers a missing pinned env-wrapper executable after an upgrade', async () => {
     const root = await createTempDir()
     const envDir = path.join(root, 'env-bin')
