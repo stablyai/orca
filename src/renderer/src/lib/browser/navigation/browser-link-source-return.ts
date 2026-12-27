@@ -40,9 +40,30 @@ function followLinkTab(state: AppState): void {
   } else if (!tab || wasFocused) {
     forget()
     const closed = !tab && wasFocused && state.activeWorktreeId === worktreeId
-    if (closed && state.unifiedTabsByWorktree[worktreeId]?.some((t) => t.id === sourceTabId)) {
+    const source = closed
+      ? state.unifiedTabsByWorktree[worktreeId]?.find((item) => item.id === sourceTabId)
+      : undefined
+    if (source) {
       state.activateTab(sourceTabId, { worktreeId })
+      // Also brings the shown content type along when the split changes.
+      state.focusGroup(worktreeId, source.groupId)
     }
+  } else {
+    // Selecting a tab focuses its split first, so judge where the focus ends up.
+    const link = opened
+    queueMicrotask(() => forgetIfMovedOn(link))
+  }
+}
+
+/** Before the link's tab was ever focused: any tab but the source means the user moved on. */
+function forgetIfMovedOn(link: OpenedLink): void {
+  if (opened !== link || link.wasFocused) {
+    return
+  }
+  const state = useAppStore.getState()
+  const focused = focusedTabId(state, link.worktreeId)
+  if (focused && focused !== link.sourceTabId && focused !== linkTab(state, link)?.id) {
+    forget()
   }
 }
 
