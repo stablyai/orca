@@ -37589,7 +37589,8 @@
       "pathTooLong": "Le nouveau chemin serait trop long pour Windows : {{path}}.",
       "targetNotOnDrive": "Les nouveaux espaces de travail de ce projet ne vont pas sur un lecteur Windows. Changez d’abord le dossier dans les paramètres du projet.",
       "noFreeFolder": "Orca n’a trouvé aucun nom de dossier disponible.",
-      "checkFailed": "Orca n’a pas pu terminer la vérification."
+      "checkFailed": "Orca n’a pas pu terminer la vérification.",
+      "checkFailedGit": "Orca n’a pas pu terminer la vérification. Message de Git : {{detail}}"
     },
     "closeChatsFirst": "Fermez d’abord ces chats : {{names}}.",
     "untitledChat": "Chat sans titre",

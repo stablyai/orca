@@ -332,6 +332,9 @@ ORCA_SERVE_RUNTIME=orcad orca serve --pairing-address 100.64.1.20
 | Server window | Open                                  | None                                               |
 | Access link   | **Share this computer → Create link** | Printed in the terminal                            |
 | Lifetime      | While the desktop app is running      | While the foreground process or service is running |
+| WSL hosts     | Yes, on Windows                       | No                                                 |
+
+On Windows, use the desktop app if you have projects inside a WSL distro. [WSL hosts](/docs/wsl-hosts) run only in the app. See [`orca serve` says WSL projects need the Orca app](#orca-serve-says-wsl-projects-need-the-orca-app).
 
 ## Remote Orca Server or SSH?
 
@@ -381,6 +384,15 @@ Only allow Orca on networks you trust, such as your home network or your tailnet
 If Orca is already allowed on that network and the client still times out, check for a block rule. A matching block rule overrides an allow rule, and Windows can create one when someone dismisses or cancels the firewall prompt that appears the first time Orca listens for connections. On the server, open **Windows Defender Firewall with Advanced Security → Inbound Rules** and look for an enabled rule whose action is **Block**, whose program is the installed Orca executable, and whose profile includes **Private**. If you find one, ask whoever manages that PC's firewall (you, if you are its administrator) to review that block for the Private profile only. Keep any block that applies to **Public** networks, and leave rules set by your organization unchanged. Don't delete every rule named Orca or turn off the firewall. Microsoft's [Windows Firewall rules](https://learn.microsoft.com/windows/security/operating-system-security/network-security/windows-firewall/rules) explains how block and allow rules interact.
 
 Keep the Orca desktop app open and the PC awake while you use it as a server. `orca serve service` is not available on Windows yet.
+
+### `orca serve` says WSL projects need the Orca app
+
+On Windows, `orca serve` and the Orca app use the same projects, but only the app runs [WSL hosts](/docs/wsl-hosts). When some of your projects are inside a WSL distro, `orca serve` prints a note as it starts, `orca status` repeats it, and computers connected to the server see it beside the server in **Settings → Remote hosts**.
+
+- **Projects opened from a `\\wsl.localhost` path** still open from `orca serve`, but it can't move them onto a WSL host.
+- **Projects the app has moved to a WSL host** can't be opened from `orca serve`.
+
+To use them from another computer, stop `orca serve`, open the Orca app on the Windows computer, and share it with **Share this computer → Create link**.
 
 ### The access link was shared with the wrong person
 
