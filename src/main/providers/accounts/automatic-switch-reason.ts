@@ -11,6 +11,7 @@ import {
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 import { samePausedAccountIds } from '../../../shared/settings/paused-accounts'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { AntigravityAccountVault } from '../../antigravity/accounts/native-account-store'
@@ -177,7 +178,7 @@ export function otherHostAccountsSkipReason(
 
 export function automaticAccountSwitchReasonText(
   reason: AutomaticAccountSwitchSkipReason,
-  agent: string,
+  { provider, label: agent }: { provider: AgentSessionRecord['provider']; label: string },
   profiles?: { from: string; to: string }
 ): string {
   switch (reason) {
@@ -188,6 +189,13 @@ export function automaticAccountSwitchReasonText(
         { from: profiles?.from ?? agent, to: profiles?.to ?? agent }
       )
     case 'no-other-account':
+      if (provider === 'codex') {
+        return translate(
+          'accounts.automaticSwitchReason.noOtherCodexAccount',
+          "{{agent}} is out of usage, and there's no other saved {{agent}} account to switch to. Automatic switching only moves to accounts saved in Orca, not System default.",
+          { agent }
+        )
+      }
       return translate(
         'accounts.automaticSwitchReason.noOtherAccount',
         "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",

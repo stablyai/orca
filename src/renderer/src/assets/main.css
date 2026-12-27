@@ -3047,6 +3047,14 @@ html.native-shell body > .status-bar-change-notice-card {
   transition: background 150ms;
 }
 
+.titlebar-left-button {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-right: 0;
+  padding: 4px;
+}
+
 .titlebar-icon-button:hover {
   background: var(--accent);
   color: var(--foreground);
@@ -3541,6 +3549,11 @@ html.native-shell body > .status-bar-change-notice-card {
     translate: 0 var(--worktree-sticky-push);
   }
 }
+@keyframes worktree-sticky-fade {
+  to {
+    opacity: 1;
+  }
+}
 @supports (animation-timeline: scroll()) {
   [data-worktree-sticky-push] {
     animation-name: worktree-sticky-push;
@@ -3548,6 +3561,20 @@ html.native-shell body > .status-bar-change-notice-card {
     animation-fill-mode: both;
     animation-timeline: scroll(nearest);
     animation-range: var(--worktree-sticky-push-range);
+  }
+  /* Rows scrolling under the lowest pinned header fade out; at rest nothing is under it, so nothing dims. */
+  [data-worktree-sticky-fade]::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 16px;
+    opacity: 0;
+    pointer-events: none;
+    background: linear-gradient(var(--worktree-sidebar), transparent);
+    animation: worktree-sticky-fade linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: var(--worktree-sticky-fade-start)
+      calc(var(--worktree-sticky-fade-start) + 16px);
   }
 }
 
