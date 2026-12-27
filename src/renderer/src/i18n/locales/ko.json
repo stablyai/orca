@@ -27084,7 +27084,7 @@
         "sshManaged": "{{distro}}에서 이미 “{{server}}”의 Orca 서버가 실행 중이며, 이 컴퓨터는 SSH로 해당 서버에 연결합니다. 먼저 해당 서버를 제거하세요. WSL 호스트로 옮기는 기능은 아직 지원되지 않습니다.",
         "nodeDownload": "Orca가 {{distro}} 호스트용 Node.js를 다운로드하지 못했습니다. 네트워크 또는 프록시를 확인하거나 Node.js 다운로드 미러를 설정하세요.",
         "nodeDownloadMirrorTried": "Orca가 {{distro}} 호스트용 Node.js를 다운로드하지 못했습니다. Node.js 다운로드 미러에서도 다운로드하지 못했습니다. 네트워크 또는 프록시와 미러 설정을 확인하세요.",
-        "diskFull": "{{distro}}에 Orca 서버에 필요한 디스크 공간이 충분하지 않습니다. {{distro}}의 공간을 확보한 후 다시 시도하세요.",
+        "diskFull": "{{distro}}에 Orca 서버용 디스크 여유 공간이 부족합니다. {{distro}}의 공간을 확보한 후 다시 시도하세요.",
         "nodeDownloadNoMirror": "Orca가 {{distro}} 호스트용 Node.js를 다운로드하지 못했습니다. 네트워크 또는 프록시를 확인한 후 다시 시도하세요."
       },
       "statusDetails": {
