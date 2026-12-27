@@ -181,7 +181,8 @@ class WslHostSetupFailures {
       return
     }
     this.failed.set(UNREADABLE, { ...unreadable, known: [...known, key] })
-    if (!(await this.holds([UNREADABLE]))) {
+    // Without the registry: a distro uninstalled now may be back at the next launch.
+    if (this.projectDistros([UNREADABLE]).size === 0) {
       this.failed.delete(UNREADABLE)
     }
     await this.save()
@@ -222,6 +223,10 @@ class WslHostSetupFailures {
 
   private async holds(keys: readonly string[]): Promise<boolean> {
     const held = this.projectDistros(keys)
+    // Still about every distro: the projects couldn't be read, so there is no name to look up.
+    if (held.has(UNREADABLE) || held.has(ALL_MOVES)) {
+      return true
+    }
     return held.size > 0 && (await onlyRegistered(held)).size > 0
   }
 
