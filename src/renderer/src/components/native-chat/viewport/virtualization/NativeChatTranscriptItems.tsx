@@ -10,7 +10,6 @@ import {
   nativeChatSlotKeys
 } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
-import { nativeChatSlotLeavesWhole } from '../../conversation/slots/native-chat-quiet-turn-rows'
 import { nativeChatSlotJoinsActivityAbove } from '../../conversation/slots/native-chat-activity-row-joins'
 import {
   useNativeChatTimedRows,
@@ -102,7 +101,6 @@ export function NativeChatTranscriptItems({
                     return null
                   }
                   const previous = virtualItems[position - 1]
-                  const leavesWhole = nativeChatSlotLeavesWhole(slot)
                   return (
                     <Fragment key={item.key}>
                       {previous && (
@@ -111,7 +109,6 @@ export function NativeChatTranscriptItems({
                           style={{ height: Math.max(0, item.start - previous.end) }}
                         />
                       )}
-                      {/* A leaving row's negative top margin passes through to close the gap before it. */}
                       <div
                         data-index={item.index}
                         data-native-chat-row-key={rowKeys[item.index]}
@@ -119,7 +116,7 @@ export function NativeChatTranscriptItems({
                           slot.kind === 'message' ? slot.message.id : undefined
                         }
                         ref={measureRow}
-                        className={leavesWhole ? 'w-full' : 'flow-root w-full'}
+                        className="flow-root w-full"
                       >
                         <NativeChatTranscriptRow
                           slot={slot}
@@ -182,14 +179,13 @@ export function NativeChatWaitingTranscriptItems({
   return (
     <>
       {slots.map((slot, index) => {
-        const leavesWhole = nativeChatSlotLeavesWhole(slot)
         return (
           // Wrapped as windowed rows are, and indexed so a returning reader's place names this message.
           <div
             key={nativeChatSlotKey(slot)}
             data-native-chat-waiting-index={index}
             data-native-chat-row-key={nativeChatSlotKey(slot)}
-            className={leavesWhole ? 'w-full' : 'flow-root w-full'}
+            className="flow-root w-full"
           >
             <NativeChatTranscriptRow
               slot={slot}

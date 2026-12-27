@@ -241,7 +241,6 @@ export function createNativeChatStreamedTranscript(): (
     rows: readonly NativeChatMessage[]
     built: Built
   } | null = null
-  // The last list drawn, whose folds keep their keys; not one built and then passed over.
   let grouped: readonly NativeChatTranscriptSlot[] = []
   // The last window's rows and slots: a window revising those rows in place patches only there.
   let last: { rows: readonly NativeChatMessage[]; slots: NativeChatTranscriptSlot[] } | null = null
@@ -256,11 +255,12 @@ export function createNativeChatStreamedTranscript(): (
     }
     return built
   }
-  function drew(built: Built, slots: NativeChatTranscriptSlot[]): Built {
+  // Fold keys carry over from the list last drawn, not from one built and passed over.
+  function drew(built: Built): Built {
     if (base?.input.botChat && !base.input.unfoldBotUpdates) {
       grouped = built.slots
     }
-    return slots === built.slots ? built : { ...built, slots }
+    return built
   }
   return (input, saved, rows, t) => {
     if (!base || base.input !== input || base.saved !== saved) {
@@ -283,10 +283,10 @@ export function createNativeChatStreamedTranscript(): (
         : withStreamedRows(base.built.slots, base.rows, rows, input.typography)
     if (slots) {
       last = { rows, slots }
-      return drew(base.built, slots)
+      return { ...drew(base.built), slots }
     }
     base = { input, saved, rows, built: build(input, rows, t) }
     last = { rows, slots: base.built.slots }
-    return drew(base.built, base.built.slots)
+    return drew(base.built)
   }
 }

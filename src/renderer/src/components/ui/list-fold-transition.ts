@@ -103,6 +103,9 @@ export function animateListFold(
 
   const state: ActiveTransitionState = { transition, tagged }
   activeListFolds.set(viewport, state)
+  // The snapshot covers the list and swallows its scrolling, so a scroll ends the motion.
+  const yieldToScroll = (): void => transition.skipTransition()
+  viewport.addEventListener('wheel', yieldToScroll, { passive: true })
 
   void transition.ready.catch((error: unknown) => {
     if (error instanceof DOMException && ['AbortError', 'InvalidStateError'].includes(error.name)) {
@@ -111,6 +114,7 @@ export function animateListFold(
     throw error
   })
   void transition.finished.finally(() => {
+    viewport.removeEventListener('wheel', yieldToScroll)
     clearTaggedNames(tagged)
     if (activeListFolds.get(viewport) === state) {
       activeListFolds.delete(viewport)
