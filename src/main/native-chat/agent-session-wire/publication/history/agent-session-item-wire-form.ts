@@ -83,13 +83,25 @@ export function shortenedAgentJournalItem(
     isPlainRecord(body.input) &&
     isPlainRecord(item.body.input)
   ) {
-    let input = body.input
-    for (const key of ['target_file', 'target_directory']) {
-      if (typeof input[key] === 'string' && input[key] !== item.body.input[key]) {
-        input = { ...input, [key]: undefined }
+    let input: Record<string, unknown> | undefined
+    for (const key of [
+      'file_path',
+      'filePath',
+      'path',
+      'notebook_path',
+      'target_file',
+      'target_directory'
+    ]) {
+      if (typeof body.input[key] === 'string' && body.input[key] !== item.body.input[key]) {
+        input ??= { ...body.input }
+        // Empty paths keep nullish lookup from promoting a different field into a live image read.
+        input[key] = key === 'target_directory' ? undefined : ''
+        if (key !== 'target_directory' && typeof input.target_file === 'string') {
+          input.target_file = ''
+        }
       }
     }
-    if (input !== body.input) {
+    if (input) {
       body = { ...body, input }
     }
   }

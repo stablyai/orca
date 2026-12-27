@@ -4,6 +4,9 @@ import type {
   AgentJournalToolCallItem
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { boundJournalKeyComponent } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
+import { isRasterImagePath } from '#shared/file-preview/file-preview-kind'
+import { normalizeToolInput } from '#shared/native-chat/tools/native-chat-tool-summary'
 import { BOT_SENT_FILES_FRAME_KIND } from '#shared/bots/connectors/bot-sent-files'
 import { BOT_CREATE_OFFER_DESTINATION_FRAME_KIND } from '../../../../../shared/bots/create/bot-proposal'
 import { CODEX_AUTO_REVIEW_COMPLETED_FRAME } from '../../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
@@ -80,7 +83,17 @@ function compactInputValue(value: unknown, key: string, depth = 0): unknown {
   if (typeof value === 'string') {
     if (depth === 1 && (key === 'target_file' || key === 'target_directory')) {
       // Reserve half the row for other fields.
-      return exceedsUtf8Bytes(value, MAX_PRESERVED_EDIT_INPUT_BYTES) ? undefined : value
+      const oversized = exceedsUtf8Bytes(value, MAX_PRESERVED_EDIT_INPUT_BYTES)
+      if (key === 'target_directory') {
+        return oversized ? undefined : value
+      }
+      // Older phones read images by suffix. An empty target also blocks fallback to a different file.
+      return oversized ||
+        (exceedsUtf8Bytes(value, MOBILE_TOOL_INPUT_STRING_BYTES) &&
+          isRuntimePathAbsolute(value) &&
+          isRasterImagePath(value))
+        ? ''
+        : value
     }
     return key && isPreservedInputKey(key) ? value : capInputString(value)
   }
@@ -199,9 +212,16 @@ function compactMobileItem(item: AgentJournalRenderItem): AgentJournalRenderItem
     if (output === body.output && input === body.input) {
       return item
     }
+    // Older phones only show a saved image without a read path when it is filed as output.
+    const args =
+      input !== body.input && body.readImagePaths?.length ? normalizeToolInput(input) : null
+    const images =
+      isPlainRecord(args) && args.target_file === '' && !body.outputImagePaths?.length
+        ? { readImagePaths: undefined, outputImagePaths: body.readImagePaths }
+        : undefined
     return {
       ...item,
-      body: { ...body, ...(output ? { output } : {}), input },
+      body: { ...body, ...(output ? { output } : {}), input, ...images },
       shortened: true as const
     }
   }
