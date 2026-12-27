@@ -304,7 +304,7 @@ export class ClaudeAssistantFailures {
     const fact = agentSessionFailureFact(kind, {
       account: this.account?.(),
       detail,
-      // Only Claude's own model_not_found gives this kind.
+      // Claude's model_not_found, or the gateway's own refusal, gives this kind.
       ...(kind === 'modelUnavailable' ? { modelConfirmedGone: true as const } : {})
     })
     const context = { agentName: 'Claude', provider: 'claude', surface: 'row' } as const
