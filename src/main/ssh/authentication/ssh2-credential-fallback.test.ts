@@ -208,18 +208,30 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     }
   )
 
-  it('signs in through system SSH without prompts when the socket is blocked behind a locked key', async () => {
-    const prompts: SshCredentialKind[] = []
+  it('signs in as usual, with no credential sent early, when listing the methods is inconclusive', async () => {
     const blocked = Object.assign(new Error('connect EHOSTUNREACH'), { code: 'EHOSTUNREACH' })
-    await connectWithPrompts(
+    const answers = { passphrase: 'key-passphrase', password: REMOTE_PASSWORD }
+    const probeSystemSsh = vi.fn(async () => {})
+    let sentWhileListing: AuthenticationType[] | undefined
+    const connect = async (config: ConnectConfig): Promise<void> => {
+      if (sentWhileListing) {
+        return ssh2Connect(config)
+      }
+      await ssh2Connect(config).catch(() => {})
+      sentWhileListing = [...receivedMethods]
+      throw blocked
+    }
+    const { prompts } = await connectWithPrompts(
       { ...baseTarget, ...noAgent, port },
       {
+        answers,
         gssapiProbeError: new Error('System SSH connection timed out'),
-        host: { connect: () => Promise.reject(blocked), probeSystemSsh: async () => {} }
-      },
-      prompts
+        host: { connect, probeSystemSsh }
+      }
     )
-    expect(prompts).toEqual([])
+    expect(sentWhileListing).toEqual(['none'])
+    expect(prompts).toEqual(['passphrase', 'password'])
+    expect(probeSystemSsh).not.toHaveBeenCalled()
   })
 
   it('never asks for a password once the passphrase retry is denied, cancelled or superseded', async () => {

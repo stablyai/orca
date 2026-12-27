@@ -124,21 +124,6 @@ function buildKeylessConfig(
   return buildConnectConfig(host.target, resolved, { keyboardInteractiveOnly: true })
 }
 
-/** On macOS, per-app network policy can block Orca's direct TCP socket while the system OpenSSH binary is still allowed. */
-async function connectThroughSystemSsh(
-  host: Ssh2CredentialFallbackHost,
-  resolved: SshResolvedConfig | null,
-  networkError: Error
-): Promise<void> {
-  host.killProxyIfCurrent()
-  try {
-    await host.probeSystemSsh(resolved)
-  } catch {
-    host.resetSystemTransportIfCurrent()
-    throw networkError
-  }
-}
-
 /** True once connected, false to go on; throws for a host that accepts only Kerberos, as no key or password can sign in. */
 async function connectOrRejectGssapiOnlyHost(
   host: Ssh2CredentialFallbackHost,
@@ -152,17 +137,9 @@ async function connectOrRejectGssapiOnlyHost(
   if (isPassphraseError(firstError) && gssapiError instanceof Error && !isAuthError(gssapiError)) {
     listedConfig = buildKeylessConfig(host, resolved)
     listedConfig.tryKeyboard = false
-    const listError = await connectOrContinue(host, listedConfig, effectiveProxy)
-    if (!listError) {
+    // Any other failure leaves the answer open, so the usual sign-in goes on.
+    if (!(await connectOrContinue(host, listedConfig, effectiveProxy))) {
       return true
-    }
-    if (isSystemSshFallbackError(listError)) {
-      await connectThroughSystemSsh(host, resolved, listError)
-      return true
-    }
-    if (!isAuthError(listError)) {
-      host.killProxyIfCurrent()
-      throw listError
     }
   }
   if (didHostListOnlyGssapi(listedConfig) || isGssapiOnlyDenial(gssapiError)) {
@@ -204,8 +181,15 @@ export async function recoverFailedSsh2Attempt(
   }
 
   if (isSystemSshFallbackError(err)) {
-    await connectThroughSystemSsh(host, resolved, err)
-    return
+    host.killProxyIfCurrent()
+    try {
+      // Why: on macOS, per-app network policy can block Orca's direct TCP socket while the system OpenSSH binary is still allowed.
+      await host.probeSystemSsh(resolved)
+      return
+    } catch {
+      host.resetSystemTransportIfCurrent()
+      throw err
+    }
   }
 
   // A pinned host that suddenly shares no algorithm could be an impostor steering Orca away from its pin.
