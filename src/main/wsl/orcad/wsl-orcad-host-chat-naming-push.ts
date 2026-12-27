@@ -2,6 +2,7 @@
 import {
   HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY,
   HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY,
+  HOST_CHAT_NAME_USES_CHAT_MODEL_SETTING_RUNTIME_CAPABILITY,
   HOST_CHAT_NAMING_RECIPE_SETTING_RUNTIME_CAPABILITY
 } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import {
@@ -20,6 +21,7 @@ const queue = createWslOrcadHostPushQueue()
 export type WslHostChatNaming = {
   nativeChatAutoName: boolean
   antigravityChatNaming: boolean
+  nativeChatNameUsesChatModel: boolean
   chatNaming?: HostChatNamingUpdate
 }
 
@@ -37,13 +39,16 @@ export function pushWslOrcadHostChatAutoName(
       const verdicts = [
         await push.hostSupports(HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY),
         await push.hostSupports(HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY),
-        await push.hostSupports(HOST_CHAT_NAMING_RECIPE_SETTING_RUNTIME_CAPABILITY)
+        await push.hostSupports(HOST_CHAT_NAMING_RECIPE_SETTING_RUNTIME_CAPABILITY),
+        await push.hostSupports(HOST_CHAT_NAME_USES_CHAT_MODEL_SETTING_RUNTIME_CAPABILITY)
       ]
       if (verdicts.includes('unknown')) {
         // Unknown capabilities are not proof of an old host; fail so the push retries.
         throw new Error('The host did not report its capabilities.')
       }
-      const [autoName, antigravity, recipe] = verdicts.map((verdict) => verdict === 'supported')
+      const [autoName, antigravity, recipe, chatModel] = verdicts.map(
+        (verdict) => verdict === 'supported'
+      )
       // An older host refuses a key it doesn't know (settings.update is strict).
       const naming = readNaming()
       let validatedChatNaming: HostChatNamingUpdate | undefined
@@ -61,6 +66,7 @@ export function pushWslOrcadHostChatAutoName(
       const updates = {
         ...(autoName ? { nativeChatAutoName: naming.nativeChatAutoName } : {}),
         ...(antigravity ? { antigravityChatNaming: naming.antigravityChatNaming } : {}),
+        ...(chatModel ? { nativeChatNameUsesChatModel: naming.nativeChatNameUsesChatModel } : {}),
         ...(validatedChatNaming !== undefined ? { chatNaming: validatedChatNaming } : {})
       }
       if (Object.keys(updates).length === 0) {

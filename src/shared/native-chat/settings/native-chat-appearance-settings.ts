@@ -31,6 +31,8 @@ export type NativeChatGlobalSettings = {
   nativeChatAutoName?: boolean
   /** Antigravity chats name themselves with agy, on the chat's own sign-in. Absent means off. */
   antigravityChatNaming?: boolean
+  /** A chat named by its own agent is named with the chat's own model. Absent means off. */
+  nativeChatNameUsesChatModel?: boolean
   /** Explicit per-agent overrides of the default surface. */
   nativeChatProviders?: NativeChatProviderChoices
   /** Own sends bring the latest into view; off keeps a reader who scrolled up in place. Absent means on. */
