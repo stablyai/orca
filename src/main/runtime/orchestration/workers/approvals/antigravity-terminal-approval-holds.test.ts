@@ -203,7 +203,7 @@ describe('AntigravityTerminalApprovalHolds', () => {
         runtime: {
           getOrchestrationDb: () => h.database,
           notifyMessageArrived: () => {},
-          terminalWorkerApprovals: approvals
+          parts: { workers: { terminalWorkerApprovals: approvals } }
         },
         orchestrationCaller: undefined
       },
