@@ -310,6 +310,18 @@ export function handleRequest(
       break
     }
 
+    case 'worktree.rm': {
+      // No default: a delete that names no workspace must fail here, not take the active one.
+      const selector = request.params?.worktree
+      if (!fakeWorktrees.some((worktree) => `id:${worktree.worktreeId}` === selector)) {
+        respond(error(request.id, 'selector_not_found', 'No such workspace'))
+        break
+      }
+      fakeWorktrees = fakeWorktrees.filter((worktree) => `id:${worktree.worktreeId}` !== selector)
+      respond(success(request.id, { removed: true }))
+      break
+    }
+
     case 'worktree.set':
       // Read state, pins and names the phone writes; the mock takes them without keeping them.
       respond(success(request.id, { ok: true }))

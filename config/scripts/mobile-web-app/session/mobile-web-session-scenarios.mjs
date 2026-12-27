@@ -321,6 +321,82 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
     }
   },
   {
+    // A delete pressed while the computer is away must send nothing, then work on a deliberate retry.
+    id: 'workspace-delete',
+    routes: ['/h/[hostId]'],
+    initialRoute: { pathname: '/h/mock-host' },
+    // As a computer from before the ignored-files check answers.
+    allowedUnknownMethods: ['git.atRiskLocalFiles'],
+    async run(ctx) {
+      const { page, post, calls, connection } = ctx
+      const visible = (locator) => locator.locator('visible=true')
+      const row = visible(page.getByText('manta-1', { exact: true })).first()
+      const confirm = visible(page.getByText(/^Delete "manta-1" \(/))
+      const press = (name) =>
+        visible(page.getByText(name, { exact: true }))
+          .last()
+          .click()
+      const answered = []
+      calls.on('repo.hooks', () => answered.push('repo.hooks'))
+      calls.on('worktree.rm', () => answered.push('worktree.rm'))
+      const openConfirm = async () => {
+        const box = await row.boundingBox()
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        await visible(page.getByText('Rename', { exact: true })).waitFor()
+        await page.mouse.up()
+        await ctx.settle()
+        await press('Delete')
+        await confirm.waitFor()
+        await ctx.settle()
+      }
+      const expectAnswered = (expected, when) => {
+        const got = answered.join()
+        if (got !== expected) {
+          throw new Error(`${when}: expected "${expected}", the computer answered "${got}"`)
+        }
+      }
+
+      await visible(page.getByText('narwhal-2', { exact: true }))
+        .first()
+        .waitFor()
+      await openConfirm()
+      await press('Cancel')
+      await confirm.waitFor({ state: 'detached' })
+      await press('Delete')
+      await confirm.waitFor()
+
+      await post({
+        type: 'state',
+        connection: { ...connection, state: 'reconnecting', reconnectAttempt: 1 }
+      })
+      await ctx.settle()
+      await press('Delete')
+      const unreachable = visible(page.getByText("Couldn't reach the desktop. Try again."))
+      await unreachable.waitFor()
+      await press('OK')
+      await unreachable.waitFor({ state: 'detached' })
+      await post({
+        type: 'state',
+        connection: { ...connection, generation: ctx.nextGeneration() }
+      })
+      await ctx.settle()
+      await row.waitFor()
+      expectAnswered('', 'after Cancel and an offline press')
+
+      await openConfirm()
+      const listed = once(calls, 'worktree.rm').then(() => once(calls, 'worktree.ps'))
+      await press('Delete')
+      await listed
+      await ctx.settle()
+      await row.waitFor({ state: 'detached' })
+      await visible(page.getByText('narwhal-2', { exact: true }))
+        .first()
+        .waitFor()
+      expectAnswered('repo.hooks,worktree.rm', 'after the retry')
+    }
+  },
+  {
     id: 'tasks',
     routes: ['/h/[hostId]/tasks'],
     initialRoute: { pathname: '/h/mock-host/tasks' },
