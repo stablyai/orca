@@ -384,6 +384,7 @@ function ViewerBody({
             editor={editor}
             // Over an open list the picture takes the click too, even when no note can be made.
             annotating={placing || listOpen}
+            movable={placing && !editor.locked}
             onPlace={onPlace}
             onOpenNote={openNote}
             imageLoadedSrc={imageLoaded?.src ?? null}
