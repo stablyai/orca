@@ -159,6 +159,7 @@ async function createHarness() {
       data?: string
       messageText?: string
       messageId?: number
+      messageExtra?: Partial<TelegramMessage>
     }
   ) => {
     const sentCall = opts?.data ? undefined : sent(text)[0]
@@ -175,7 +176,8 @@ async function createHarness() {
           message_id: messageId,
           date: NOW,
           chat: { id: 500001, type: 'private' },
-          text: opts?.messageText ?? String(sentCall?.body.text ?? text)
+          text: opts?.messageText ?? String(sentCall?.body.text ?? text),
+          ...opts?.messageExtra
         },
         data
       }
@@ -420,4 +422,27 @@ it('keeps a group reply with the question it is about, and a bare mention out of
   await say('2', 5_003, card)
   expect(h.answer).not.toHaveBeenCalled()
   expect(h.delivered.at(-1)).toBe('2')
+})
+
+it('looks up a pre-restart private-topic async question under :topic:<threadId> instead of :dm', async () => {
+  const h = await createHarness()
+  h.setOpenAsync({ itemId: 'q-17', text: 'Which region?' })
+
+  await h.tap('Which region?', {
+    data: 'p:stale-token:0',
+    messageText: 'Which region?',
+    messageId: 777,
+    messageExtra: { is_topic_message: true, message_thread_id: 17 }
+  })
+
+  expect(h.openAsyncQuestion).toHaveBeenCalledWith(expect.anything(), {
+    source: 'telegram',
+    externalId: 'telegram:100001001:500001:topic:17'
+  })
+  expect(h.edits('Which region?')).toEqual(['Which region?\n\nReply in this chat to answer.'])
+  expect(
+    h.fake.recordedCalls.some(
+      (c) => c.method === 'answerCallbackQuery' && c.body.text === 'Reply in this chat to answer.'
+    )
+  ).toBe(true)
 })
