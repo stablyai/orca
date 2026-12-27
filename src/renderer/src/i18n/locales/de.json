@@ -18302,7 +18302,6 @@
             "agentSessionQueued": "{{value0}}-Sitzung eingereiht",
             "sessionHistory": "Verlauf der Agentensitzungen",
             "agents": "Agenten",
-            "resumePastSessions": "Frühere Sitzungen fortsetzen",
             "refreshSessionHistory": "Sitzungsverlauf aktualisieren",
             "searchSessions": "Sitzungen suchen",
             "clearSearch": "Suche leeren",
@@ -18370,11 +18369,6 @@
             "daysAgo": "vor {{value0}} T.",
             "monthsAgo": "vor {{value0}} Mon.",
             "yearsAgo": "vor {{value0}} J.",
-            "userRole": "Du",
-            "agentRole": "Agent",
-            "toolRole": "Werkzeug",
-            "systemRole": "System",
-            "sessionRole": "Sitzung",
             "worktree": "Worktree",
             "prompt": "Prompt",
             "firstPrompt": "Erster Prompt",
@@ -18399,7 +18393,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Keine Unterhaltungsvorschau verfügbar",
-            "recoverableBadge": "Nicht gespeichert",
             "dragToResume": "Zum Fortsetzen in einem neuen Tab ziehen",
             "resumeInNewTab": "In neuem Tab fortsetzen",
             "toggleSessionDetails": "Sitzungsdetails {{value0}}",
@@ -18410,7 +18403,6 @@
             "revealArtifactsFolder": "Artefaktordner im Dateimanager anzeigen",
             "copySessionId": "Sitzungs-ID kopieren",
             "copyLogPath": "Protokollpfad kopieren",
-            "messageCount": "{{value0}} Nachr.",
             "hideDetails": "Details ausblenden",
             "showDetails": "Details anzeigen",
             "moreSessionActions": "Weitere Sitzungsaktionen",
@@ -18422,8 +18414,6 @@
             "sessionRole": "Sitzung",
             "jumpToOriginalPane": "Zum ursprünglichen Bereich wechseln",
             "jumpToWorktree": "Zum Worktree wechseln",
-            "subagentCountSingular": "1 Unteragent",
-            "subagentCountPlural": "{{value0}} Unteragenten",
             "delete": "Löschen",
             "deleteReasonNonLocalHost": "Nur Sitzungen auf diesem Gerät können gelöscht werden.",
             "deleteReasonHostUpdateRequired": "{{value0}} aktualisieren, um dessen Sitzungen von hier aus zu löschen.",
@@ -18484,7 +18474,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Unteragenten ({{value0}})",
-            "messageCount": "{{value0}} Nachr.",
             "viewLog": "Protokoll anzeigen"
           },
           "aiVaultSessionLogOpen": {
@@ -27986,7 +27975,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "Weitere Treffer laden",
-      "indexedHistory": "Indexierter Verlauf",
       "hostsSkipped": "Nicht durchsucht: {{value0}}",
       "sortRelevance": "Relevanteste",
       "sortNewest": "Neueste",
@@ -28084,6 +28072,8 @@
   "aiVault": {
     "antigravityReferenceDescription": "Setzt die Unterhaltung in einer neuen Antigravity-CLI-Unterhaltung mit diesem Transkript als Referenz fort.",
     "searchHitSourceHost": "Auf {{value0}} gefunden",
+    "messageCount_one": "{{count}} Nachricht",
+    "messageCount_other": "{{count}} Nachrichten",
     "antigravityIdeToCli": "IDE → CLI",
     "antigravity2ToCli": "2.0 → CLI",
     "continueInCli": "In CLI fortsetzen",
