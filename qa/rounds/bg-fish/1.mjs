@@ -1,2 +1,2 @@
 import { run } from '../../background-steps.mjs'
-await run('fish')
+await run('nofish', 'fish')
