@@ -5,6 +5,8 @@ import { providerRetryAfter } from '../../push/src/providers/provider-retry-dela
 import type { Env } from './env'
 import type { ProviderCall, ProviderReply } from './provider-request'
 
+type Provider = keyof EdgeProviderTokens
+
 const TOKEN_CACHE_MS = 60_000
 // Longer than the callee's own limits; only for a callee that is gone.
 const CALL_TIMEOUT_MS = 12_000
@@ -22,24 +24,25 @@ export function createProviderClients(
   env: Env,
   post: (call: ProviderCall) => Promise<ProviderReply>
 ): { apns: ApnsClient; fcm: FcmClient } {
-  let cached: { tokens: EdgeProviderTokens; until: number } | null = null
-  const tokens = async (rejected?: string): Promise<EdgeProviderTokens> => {
-    if (!cached || rejected !== undefined || Date.now() >= cached.until) {
-      const keeper = env.PROVIDER_TOKENS.get(env.PROVIDER_TOKENS.idFromName('shared'))
-      const fresh = await orTimeout(keeper.get(rejected))
-      cached = { tokens: fresh, until: Date.now() + TOKEN_CACHE_MS }
+  const cache = new Map<Provider, { token: string; until: number }>()
+  const tokenFor = async (provider: Provider, rejected?: string): Promise<string> => {
+    const cached = cache.get(provider)
+    if (cached && rejected === undefined && Date.now() < cached.until) {
+      return cached.token
     }
-    return cached.tokens
+    const keeper = env.PROVIDER_TOKENS.get(env.PROVIDER_TOKENS.idFromName('shared'))
+    const token = (await orTimeout(keeper.get(provider, rejected)))[provider]?.token
+    if (!token) {
+      // Not cached, so its alerts go out as soon as there is one.
+      cache.delete(provider)
+      throw new Error(`${provider}_token_unavailable`)
+    }
+    cache.set(provider, { token, until: Date.now() + TOKEN_CACHE_MS })
+    return token
   }
   const apns = new ApnsClient({
     topic: env.APNS_TOPIC,
-    providerToken: async () => {
-      const token = (await tokens()).apns?.token
-      if (!token) {
-        throw new Error('apns_not_configured')
-      }
-      return token
-    },
+    providerToken: () => tokenFor('apns'),
     transport: async ({ host, path, headers, body }) => {
       const reply = await orTimeout(
         post({
@@ -49,7 +52,7 @@ export function createProviderClients(
         })
       )
       if (reply.status === 403 && /ProviderToken/.test(reply.body)) {
-        await tokens(headers.authorization?.slice('bearer '.length))
+        await tokenFor('apns', headers.authorization?.slice('bearer '.length))
         // Thrown, so the alert is retried with the new token instead of dropped.
         throw new Error('apns_provider_token')
       }
@@ -76,11 +79,11 @@ export function createProviderClients(
   })
   const fcm = new FcmClient({
     projectId: env.FCM_PROJECT_ID,
-    accessToken: async () => (await tokens()).fcm.token,
+    accessToken: () => tokenFor('fcm'),
     transport: async (request) => {
       const response = await sendFcm(request)
       if (response.status === 401) {
-        await tokens(request.accessToken)
+        await tokenFor('fcm', request.accessToken)
         throw new Error('fcm_access_token')
       }
       return response

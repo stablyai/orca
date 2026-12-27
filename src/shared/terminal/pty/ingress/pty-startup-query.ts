@@ -29,6 +29,9 @@ export function parsePtyStartupQuery(
   offset: number,
   scope: PtyStartupQueryScope
 ): PtyStartupQuery {
+  if (data.startsWith('\x1b]8;', offset)) {
+    return { kind: 'none' }
+  }
   const csi =
     matchCsiQuery(data, offset, scope.kitty, 'kitty', KITTY_QUERY) ??
     matchCsiQuery(data, offset, scope.appearance, 'color-scheme', COLOR_SCHEME_QUERY)
