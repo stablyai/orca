@@ -3,8 +3,8 @@ import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isPromptCommand } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { isPromptCommand } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { SEND_EFFECTIVE_FENCE_SQL } from '../database/journal-submission-window-indexes'
 import type { JournalContinuedPayload } from '../journal-reads'
 import { hasJournalTableIndex } from '../database/journal-sql-index-presence'

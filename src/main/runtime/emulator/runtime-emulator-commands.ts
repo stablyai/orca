@@ -233,12 +233,12 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
     return RuntimeEmulatorCommands.OK
   }
 
-  async emulatorAx(params: EmulatorTargetParams): Promise<unknown> {
+  async emulatorAx(params: EmulatorTargetParams & { readTimeoutMs?: number }): Promise<unknown> {
     const worktreeId = await this.resolveWorktreeId(params.worktree)
-    return this.requireEmulatorBridge().accessibilityTree({
-      device: params.device ?? params.emulator,
-      worktreeId
-    })
+    return this.requireEmulatorBridge().accessibilityTree(
+      { device: params.device ?? params.emulator, worktreeId },
+      params.readTimeoutMs
+    )
   }
 
   async emulatorLogcat(

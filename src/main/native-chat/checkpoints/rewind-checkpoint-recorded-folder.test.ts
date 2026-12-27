@@ -46,7 +46,7 @@ CREATE TABLE journal_rewind_checkpoints (
 INSERT INTO journal_rewind_checkpoints
   VALUES ('chat', 'released', 'refs/released', 'W:\\app', NULL, 'W:\\app\\.git', 'ready', 1);`
 
-it("saves where the letter led in a released build's table, and keeps that build's checkpoints", async () => {
+it("saves where the letter led and the workspace's clock in a released build's table, and keeps that build's checkpoints", async () => {
   const { db, storage } = openStorage()
   db.exec('DROP TABLE journal_rewind_checkpoints')
   db.exec(RELEASED_TABLE)
@@ -59,16 +59,21 @@ it("saves where the letter led in a released build's table, and keeps that build
     wslDistro: null,
     gitCommonDir: 'W:\\app\\.git',
     folderTarget: '\\\\nas\\one',
+    workspaceClockMs: 1.5,
     status: 'ready',
     capturedAt: 2
   }
   await storage.write({ kind: 'upsert', row })
   const lookup = (itemId: string) => storage.read({ kind: 'lookup', sessionId: 'chat', itemId })
 
-  await expect(lookup('new')).resolves.toMatchObject({ folderTarget: '\\\\nas\\one' })
+  await expect(lookup('new')).resolves.toMatchObject({
+    folderTarget: '\\\\nas\\one',
+    workspaceClockMs: 1.5
+  })
   await expect(lookup('released')).resolves.toMatchObject({
     checkpointRef: 'refs/released',
     folderTarget: null,
+    workspaceClockMs: null,
     status: 'ready'
   })
 

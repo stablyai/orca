@@ -60,6 +60,8 @@ export class RuntimeRepositoryCommands {
       proveOriginIsNotFork: (repo, projectId) =>
         this.forkBackfill.proveOriginIsNotFork(repo, projectId),
       enqueueRepositoryMetadata: (repos) => void this.forkBackfill.enqueue(repos),
+      notifyWorktreesChanged: (repoId) =>
+        host.notifyWorktreesChanged(repoId, { invalidateGitScans: false }),
       countLiveTerminalsForRepo: host.countLiveTerminalsForRepo
     })
     this.nestedImport = new LazyRuntimeNestedRepoImport(catalog)

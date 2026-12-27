@@ -4,14 +4,14 @@ import type {
   AgentJournalItemBody,
   AgentJournalProducerLinkage,
   AgentJournalRowAttribution
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   agentJournalLinkageFields,
   namesAgentJournalProducer
-} from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+} from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { JournalLifecycleMutation } from '../durable-rows/journal-row-schema'
 import { boundRunningToolOutput } from '../item-lifecycle/journal-payload-bounds'
 

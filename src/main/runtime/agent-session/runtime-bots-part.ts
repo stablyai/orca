@@ -8,6 +8,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import type { BotAccessRequestWatch } from '../../bots/access/bot-access-request-watch'
 import type { BotChangeNotices } from '../../bots/core/bot-change-notices'
+import type { WaitCancelRuntime } from '../../bots/automations/bot-wait-cancel'
 import type { BotController } from '../../bots/core/bot-controller'
 import { UNSET_BOT_SESSION_HOOKS } from '../../bots/chats/bot-session-hooks-unset'
 import type { WiredBot } from '../../bots/chats/bot-structured-session-wiring'
@@ -118,7 +119,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     )
     this.botChangeNotices = this.announcements.notices
     this.shareServices = new LazyBotShareServices({
-      listAutomations: () => host.store?.listAutomations?.() ?? [],
+      listAutomations: () => host.store?.listAutomations() ?? [],
       listRepos: () => catalog.listRepos()
     })
     this.lookAround = new BotLookAroundStore(
@@ -256,7 +257,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   }
 
   async scrubBotToolSecrets(bot: Bot, agent?: BotAgent) {
-    const { scrubBotToolSecrets: scrub } = await import('../rpc/methods/bots-tools')
+    const { scrubBotToolSecrets: scrub } = await import('../rpc/methods/bots/tools/bots-tools')
     return scrub(this.deps.host.service, bot, agent)
   }
 
@@ -281,6 +282,10 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   get questionReconciler(): QuestionReconciler | null {
     return this.questions.current()
+  }
+
+  holdQuestionSession(sessionId: string): () => void {
+    return this.questions.holdSession(sessionId)
   }
 
   startQuestionReconciler(
@@ -355,9 +360,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     }
   }
 
-  /** The scheduler's per-automation lane once bot automations bind to it; until then nothing runs there. */
-  inAutomationLane: <T>(automationId: string, operation: () => Promise<T>) => Promise<T> = (
-    _automationId,
-    operation
-  ) => operation()
+  /** Before the scheduler binds, no run can race a removal. */
+  inAutomationLane: WaitCancelRuntime['inAutomationLane'] = (_automationId, operation) =>
+    operation()
 }

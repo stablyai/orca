@@ -41,7 +41,7 @@ async function requestConversation(
   const title = botRequestChatTitle(record, from, bot.id, subject)
   await (
     await requireStructuredHost(runtime)
-  )
+  ).mutations
     .setUserConversationName(sessionId, title, 'rename')
     .catch((error: unknown) => console.warn('[bots] could not name a request conversation', error))
   return sessionId

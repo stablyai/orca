@@ -1,6 +1,6 @@
 // Orca's note after a delivered message: a bare mention's or a mention's and its thread's, and the
 // turn's automations.
-import { isThreadPost, type ConnectorMessageTiming } from '../../shared/connector-asker-prompt'
+import { isThreadPost, type ConnectorMessageTiming } from '#shared/connector-asker-prompt'
 import type { RequestDelivery } from './connector-deliveries'
 import type { TurnAutomations } from './connector-turn-automations'
 import { byPerson } from './connector-thread-mute'

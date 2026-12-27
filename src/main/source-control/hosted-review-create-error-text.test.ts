@@ -59,6 +59,17 @@ it.each([
     'unknown'
   ],
   [
+    glabStderr(
+      'acme/app',
+      'Post https://gitlab.com/api/v4/projects/acme%2Fapp/merge_requests: 400 {message: {source_branch: [does not exist]}}.'
+    ).replace('fix/login', 'authentication'),
+    'unknown'
+  ],
+  [
+    '\nCreating draft merge request for authentication into main in acme/app\n\n   ERROR  \n\n  Post https://gitlab.com/api/v4/projects/acme%2Fapp/merge_requests: 400 {message: {target_branch: [does not exist]}}.\n',
+    'unknown'
+  ],
+  [
     'unable to initialize GitLab Client because no authentication source is provided. Login first\n',
     'auth_required'
   ]

@@ -20,7 +20,7 @@ import { eventually } from './testing/structured-agent-session-queued-message-ri
 function stop(
   fields: { turnId?: string; prompt?: { itemId: string; expectedRevision: number } } = {}
 ) {
-  return rig.host.cancel(QUEUED_RIG_CALLER, {
+  return rig.host.mutations.cancel(QUEUED_RIG_CALLER, {
     ...fields,
     envelope: {
       ...rig.envelope(fields, 'agentSession.cancel', hostTestOperationId()),
@@ -109,7 +109,7 @@ it.each(['deadline', 'revoked', 'selection', 'read', 'write'])(
     if (!late) {
       expect(result.outcome).toBe('continued')
     }
-    await rig.host.wakeQueuedMessages.andDeliver(id)
+    await rig.host.queued.refresh.andDeliver(id)
     expect(rig.dispatch).toHaveBeenCalledTimes(2)
     expect((await journal.queuedMessages.pauses())[0]?.messageIds).toEqual(
       input.queue!.cards.map((c) => c.messageId)
@@ -204,7 +204,7 @@ it.each(['once', 'repeatedly'])(
     await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
     await move
     await rig.settleAccepted(input.operationId, 'continued')
-    await rig.host.wakeQueuedMessages.andDeliver(id)
+    await rig.host.queued.refresh.andDeliver(id)
     expect(rig.dispatch).toHaveBeenCalledTimes(2)
     expect((await journal.queuedMessages.pauses())[0]?.messageIds).toEqual(
       input.queue!.cards.map((c) => c.messageId)
@@ -228,7 +228,7 @@ it('refuses a working move before stopping while update admission is closed', as
   } finally {
     admission.close(0, 'update')
   }
-  expect(rig.host.agentRunning(id)).toBe(true)
+  expect(rig.host.reads.agentRunning(id)).toBe(true)
   expect(rig.starts).toHaveBeenCalledTimes(1)
   expect(rig.dispatch).toHaveBeenCalledTimes(1)
   expect(await rig.journal().stopMarks.latest()).toBeNull()

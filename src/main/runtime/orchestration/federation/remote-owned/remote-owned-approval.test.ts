@@ -68,7 +68,7 @@ async function createPairedApprovalRig() {
 
   let currentScreen: readonly string[] = DIALOG_SCREEN
   const remoteRuntime = new OrcaRuntimeService()
-  remoteRuntime.setOrchestrationDb(remoteDb)
+  remoteRuntime.parts.crew.setOrchestrationDb(remoteDb)
   vi.spyOn(remoteRuntime.parts.host, 'readMachineName').mockReturnValue(REMOTE_SERVER_NAME)
   vi.spyOn(remoteRuntime.parts.records, 'getTerminalHandleForPaneKey').mockImplementation(
     (paneKey) => (paneKey === WORKER_PANE ? WORKER_HANDLE : null)
@@ -160,7 +160,7 @@ async function createPairedApprovalRig() {
   const localRuntime = new OrcaRuntimeService(null, undefined, {
     orchestrationEnvironmentTransport: transport
   })
-  localRuntime.setOrchestrationDb(localDb)
+  localRuntime.parts.crew.setOrchestrationDb(localDb)
   vi.spyOn(localRuntime.parts.host, 'readMachineName').mockReturnValue('Local Desktop')
   vi.spyOn(localRuntime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
 
@@ -200,7 +200,7 @@ async function createPairedApprovalRig() {
     })
   }
   const unsubscribe = subscribeOrchestrationWorkerApprovals(
-    localRuntime,
+    localRuntime.parts.crew,
     CHAT_PARTY,
     (frame: OrchestrationWorkerApprovalsFrame) => {
       if (frame.type === 'begin') {
@@ -272,7 +272,7 @@ async function createPairedApprovalRig() {
   ): Promise<{ approvalId: string; answered: Promise<PromptDecision> }> => {
     currentScreen = DIALOG_SCREEN
     const decided = Promise.withResolvers<PromptDecision>()
-    const admitted = remoteRuntime.terminalWorkerApprovals.admit({
+    const admitted = remoteRuntime.parts.workers.terminalWorkerApprovals.admit({
       event: {
         paneKey: WORKER_PANE,
         connectionId: null,
@@ -327,14 +327,14 @@ async function createPairedApprovalRig() {
       })
     })
     expect(admitted).toBe(true)
-    const approval = await remoteRuntime.terminalWorkerApprovals.takeOpenApproval(
+    const approval = await remoteRuntime.parts.workers.terminalWorkerApprovals.takeOpenApproval(
       WORKER_PANE,
       remoteDispatch.id
     )
     if (!approval) {
       throw new Error(`Expected open approval for ${toolUseId}`)
     }
-    remoteRuntime.terminalWorkerApprovals.markReported(approval.approvalId)
+    remoteRuntime.parts.workers.terminalWorkerApprovals.markReported(approval.approvalId)
     const sent = sendWorkerReport(
       remoteDb,
       { kind: 'local', dispatch: remoteDispatch },
