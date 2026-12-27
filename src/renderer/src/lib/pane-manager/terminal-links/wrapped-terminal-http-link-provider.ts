@@ -53,7 +53,7 @@ export function createWrappedTerminalHttpLinkProvider(
           }
           const link = {
             text: parsed.url,
-            range: hardWrapped ? rowRange : range,
+            range: rowRange,
             ...handlers,
             hover: (event: MouseEvent) => handlers.hover(event, parsed.url, range),
             getSiblingRanges: () =>
