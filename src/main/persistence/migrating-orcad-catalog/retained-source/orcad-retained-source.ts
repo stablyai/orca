@@ -1,19 +1,19 @@
 import type { StorePartsPick } from '../../loading-store/store-parts'
 import { createHash } from 'node:crypto'
-import type { OrcadMigrationCatalogPayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
+import type { OrcadMigrationCatalogPayload } from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   MAX_ORCAD_MIGRATION_FOLDER_WORKSPACES,
   MAX_ORCAD_MIGRATION_REPOSITORIES
-} from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
+} from '#shared/orcad-migration/orcad-migration-manifest-fields'
 
 import {
   isRetainedOrcadMigrationSourceCutover,
   type OrcadMigrationSourceCutover
-} from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
+} from '#shared/orcad-migration/orcad-migration-source-cutover'
 
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { getOrcadSshDeployment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { getOrcadSshDeployment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../../loading-store/store'
 import { collectOrcadMigrationSourceCatalog } from '../source/catalog/orcad-source-catalog'
 import {
