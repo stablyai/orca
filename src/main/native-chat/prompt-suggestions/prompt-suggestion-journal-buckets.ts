@@ -244,7 +244,10 @@ function recordToolCall(
   })
 }
 
-export function buildTurnBuckets(items: readonly Journal.AgentJournalRenderItem[]): {
+export function buildTurnBuckets(
+  items: readonly Journal.AgentJournalRenderItem[],
+  options?: { allowAgentAuthoredPrompt?: boolean }
+): {
   turns: TurnBucket[]
   activePlanSteps: string[]
   hasPendingInteraction: boolean
@@ -290,7 +293,7 @@ export function buildTurnBuckets(items: readonly Journal.AgentJournalRenderItem[
       }
       const cur = latest()
       const target = !cur || !isEmpty(cur) ? pushBucket(null) : cur
-      if (isHumanPromptMessage(body)) {
+      if (isHumanPromptMessage(body, options?.allowAgentAuthoredPrompt === true)) {
         target.userMessage = body
         target.userText = extractUserMessagePlainText(body)
       }

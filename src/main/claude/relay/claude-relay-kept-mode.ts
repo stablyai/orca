@@ -33,6 +33,9 @@ const TOOLS_NOTE = 'tools='
 const TASK_STOPS_NOTE = 'task-stops'
 /** The note every launch now carries: Claude was not given the folder of all chats' attachments. */
 const ISOLATED_ATTACHMENTS_NOTE = 'isolated-attachments'
+/** Notes whether the launch started Claude with prompt suggestions on. */
+const PROMPT_SUGGESTIONS_NOTE = 'prompt-suggestions'
+const NO_PROMPT_SUGGESTIONS_NOTE = 'no-prompt-suggestions'
 
 /** The keep spec for a launch's arguments and MCP-set key, noting a launch that left the mode to
  *  Claude's settings, the servers it was given, whether it declared per-task stops, and that it
@@ -40,7 +43,8 @@ const ISOLATED_ATTACHMENTS_NOTE = 'isolated-attachments'
 export function claudeRelayKeepFor(
   args: readonly string[],
   toolsKey?: string,
-  perTaskStops?: boolean
+  perTaskStops?: boolean,
+  promptSuggestions?: boolean
 ): ProviderRelayKeepSpec {
   const flagged = args.some(
     (arg) =>
@@ -52,7 +56,10 @@ export function claudeRelayKeepFor(
     ...(flagged ? [] : [OWN_SETTINGS_NOTE]),
     ...(toolsKey ? [TOOLS_NOTE + toolsKey] : []),
     ...(perTaskStops ? [TASK_STOPS_NOTE] : []),
-    ISOLATED_ATTACHMENTS_NOTE
+    ISOLATED_ATTACHMENTS_NOTE,
+    ...(promptSuggestions === undefined
+      ? []
+      : [promptSuggestions ? PROMPT_SUGGESTIONS_NOTE : NO_PROMPT_SUGGESTIONS_NOTE])
   ]
   return { ...CLAUDE_RELAY_KEEP, note: words.join(' ') }
 }
@@ -63,6 +70,20 @@ const noteWords = (child: RelayedProviderChild): string[] =>
 /** The kept agent's interrupt spares its background tasks; an earlier build's launch never declared it. */
 export function claudeKeptLaunchSparesTasks(child: RelayedProviderChild): boolean {
   return noteWords(child).includes(TASK_STOPS_NOTE)
+}
+
+/** Whether the kept agent's first launch enabled native prompt suggestions; undefined for earlier builds. */
+export function claudeKeptPromptSuggestions(
+  child: Pick<RelayedProviderChild, 'attachResult'>
+): boolean | undefined {
+  const words = child.attachResult?.launchNote?.split(' ') ?? []
+  if (words.includes(PROMPT_SUGGESTIONS_NOTE)) {
+    return true
+  }
+  if (words.includes(NO_PROMPT_SUGGESTIONS_NOTE)) {
+    return false
+  }
+  return undefined
 }
 
 /** The key of the MCP servers a Claude launch gives its agent (none: 'none'). */

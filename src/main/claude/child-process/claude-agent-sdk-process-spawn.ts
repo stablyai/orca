@@ -103,6 +103,7 @@ export function createClaudeCodeProcessSpawn(
     options?: {
       mcpServers?: Readonly<Record<string, McpServerConfig>>
       perTaskStopAffordance?: boolean
+      promptSuggestions?: boolean
     }
   },
   onStdout?: (chunk: Buffer | string) => void
@@ -157,7 +158,8 @@ export function createClaudeCodeProcessSpawn(
               keep: claudeRelayKeepFor(
                 args,
                 await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => ''),
-                launch?.options?.perTaskStopAffordance
+                launch?.options?.perTaskStopAffordance,
+                launch?.options?.promptSuggestions === true
               ),
               inheritedEnv,
               only: 'spawn',

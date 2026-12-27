@@ -3,6 +3,7 @@ import {
   isEligibleSidecarSuggestionTurn,
   providerUsesSidecarPromptSuggestions
 } from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-eligibility'
+import { nativeChatShowsPromptSuggestions } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import type { JournalWriterCommit } from '../agent-session-journal/writing/journal-writer-changes'
 import type { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
 import { readAndCompilePromptSuggestionContext } from './prompt-suggestion-context-compiler'
@@ -43,10 +44,14 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
     this.limiter = new SidecarConcurrencyLimiter(deps.maxConcurrent ?? MAX_CONCURRENT_PREDICTIONS)
     this.stopSettingsWatch =
       deps.onSettingsChanged?.(() => {
-        if (this.disposed || this.deps.isEnabled()) {
+        if (this.disposed) {
           return
         }
         for (const [sessionId, state] of this.states) {
+          const record = this.deps.getRecord(sessionId)
+          if (record && this.sessionSidecarEnabled(sessionId, record.provider)) {
+            continue
+          }
           this.cancelSession(sessionId, state.hasPublished)
         }
       }) ?? undefined
@@ -60,13 +65,19 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
     if (this.disposed) {
       return
     }
-    const enabled = this.deps.isEnabled()
+    const record = this.deps.getRecord(sessionId)
     const existingState = this.states.get(sessionId)
+    const enabled = record ? this.sessionSidecarEnabled(sessionId, record.provider) : false
     if (!enabled && !existingState) {
       return
     }
-    const record = this.deps.getRecord(sessionId)
-    if (!record || !providerUsesSidecarPromptSuggestions(record.provider)) {
+    if (!record) {
+      return
+    }
+    if (!this.sessionSidecarApplies(sessionId, record.provider)) {
+      if (existingState) {
+        this.cancelSession(sessionId, existingState.hasPublished)
+      }
       return
     }
     const edge = readCommittedRootTurnEdge(commit)
@@ -110,16 +121,16 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
       return
     }
     this.readers.add(sessionId)
-    if (!this.deps.isEnabled()) {
-      return
-    }
     const state = this.states.get(sessionId)
     if (!state?.unreadTurn || !state.journal) {
       return
     }
     const record = this.deps.getRecord(sessionId)
-    if (!record || !providerUsesSidecarPromptSuggestions(record.provider)) {
+    if (!record || !this.sessionSidecarApplies(sessionId, record.provider)) {
       state.unreadTurn = null
+      return
+    }
+    if (!this.sessionSidecarEnabled(sessionId, record.provider)) {
       return
     }
     const turn = state.unreadTurn
@@ -148,6 +159,25 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
     this.states.clear()
     this.readers.clear()
     this.limiter.dispose()
+  }
+
+  /** Whether this provider may use the sidecar at all for the session's running process. */
+  private sessionSidecarApplies(sessionId: string, provider: string): boolean {
+    return (
+      providerUsesSidecarPromptSuggestions(provider) ||
+      this.deps.nativePromptSuggestions?.(sessionId) === false
+    )
+  }
+
+  /** A non-native provider needs the opt-in fallback setting; a Claude process started without native suggestions fills in while the setting allows suggestions. */
+  private sessionSidecarEnabled(sessionId: string, provider: string): boolean {
+    if (providerUsesSidecarPromptSuggestions(provider)) {
+      return this.deps.isEnabled()
+    }
+    return (
+      this.deps.nativePromptSuggestions?.(sessionId) === false &&
+      nativeChatShowsPromptSuggestions(this.deps.getSettings())
+    )
   }
 
   private stateFor(sessionId: string): SessionPredictionState {
@@ -208,10 +238,12 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
     abort: AbortController
   ): Promise<void> {
     const turnId = turn.turnId
+    const provider = this.deps.getRecord(sessionId)?.provider
     const stillCurrent = (): boolean =>
       !this.disposed &&
       !abort.signal.aborted &&
-      this.deps.isEnabled() &&
+      provider !== undefined &&
+      this.sessionSidecarEnabled(sessionId, provider) &&
       this.readers.has(sessionId) &&
       state.sourceTurnId === turnId
 
@@ -223,7 +255,7 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
         return
       }
       const record = this.deps.getRecord(sessionId)
-      if (!record || !providerUsesSidecarPromptSuggestions(record.provider)) {
+      if (!record || !this.sessionSidecarEnabled(sessionId, record.provider)) {
         return
       }
       const status = await waitForPromiseWithSignal(journal.reads.statusState(), abort.signal)
@@ -241,13 +273,17 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
           turn,
           userMessage,
           hasPendingInteraction: status.pendingPromptIds.length > 0,
-          hasRunningBackgroundWork: this.deps.hasChildWorkOpen(sessionId)
+          hasRunningBackgroundWork: this.deps.hasChildWorkOpen(sessionId),
+          fallbackForNative: !providerUsesSidecarPromptSuggestions(record.provider)
         })
       ) {
         return
       }
       const compiled = await readAndCompilePromptSuggestionContext(journal.reads, {
-        signal: abort.signal
+        signal: abort.signal,
+        ...(providerUsesSidecarPromptSuggestions(record.provider)
+          ? {}
+          : { allowAgentAuthoredPrompt: true })
       })
       if (!compiled || compiled.hasPendingInteraction || !stillCurrent()) {
         return
