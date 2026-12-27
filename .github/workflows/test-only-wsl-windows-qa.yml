@@ -288,6 +288,32 @@ jobs:
           name: reads-round1
           path: qa-out/r1
           retention-days: 3
+  sharewatch:
+    if: contains(github.event.head_commit.message, '[sharewatch]')
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      QA_OUT: ${{ github.workspace }}\qa-out\r1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Runner facts and WSL2 distros
+        run: ./qa/distros.ps1
+      - name: Does a Windows folder watch see changes on the share
+        run: |
+          New-Item -ItemType Directory -Force $env:QA_OUT, "$env:RUNNER_TEMP\pw" | Out-Null; wsl --version | Out-File -Encoding utf8 "$env:QA_OUT\log.txt"
+          Push-Location "$env:RUNNER_TEMP\pw"; '{"private":true}' | Out-File -Encoding ascii package.json; npm install --ignore-scripts --no-audit --no-fund @parcel/watcher@2.6.0; Pop-Location
+          node qa/probes/share-watch.mjs qastop "$env:RUNNER_TEMP\pw" 2>&1 | Tee-Object -Append -Encoding utf8 "$env:QA_OUT\log.txt"; "watch exit $LASTEXITCODE" | Tee-Object -Append -Encoding utf8 "$env:QA_OUT\log.txt"; exit 0
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: sharewatch-round1
+          path: qa-out/r1
+          retention-days: 3
   history:
     if: contains(github.event.head_commit.message, '[history]')
     runs-on: windows-2025
