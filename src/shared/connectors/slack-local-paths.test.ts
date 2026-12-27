@@ -202,3 +202,15 @@ describe('redactLocalPaths with a spaced user-profile name', () => {
     expect(redactLocalPaths(expected)).toBe(expected)
   })
 })
+
+describe('spaced home directories in bare prose', () => {
+  it('redacts the whole bare path and leaves the file name', () => {
+    expect(redactLocalPaths('see /Users/ada/My Docs/secret.txt now')).toBe('see secret.txt now')
+    expect(redactLocalPaths('at C:\\Users\\Ada Lovelace\\My Documents\\report.pdf.')).toBe(
+      'at report.pdf.'
+    )
+    expect(redactLocalPaths('/Users/ada/My Docs/my file.pdf and next')).toBe(
+      'my file.pdf and next'
+    )
+  })
+})

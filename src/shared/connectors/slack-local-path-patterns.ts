@@ -28,7 +28,7 @@ const LOCAL_ROOT = String.raw`(?:${FILE_ROOT})?(?:${HOME}|\/(?:${USERS}|${HOME_D
 // Windows folder names often hold spaces: a spaced word still belongs to the path when a separator follows it.
 const WSL_PART = String.raw`[^\s,<>\[\]{}\x60"'|*]{1,4096}`
 const WSL_PATH = String.raw`${WSL_DISTRO}${END}(?:[\\/]${WSL_PART}(?: {1,64}(?!${URL_SCHEME})${WSL_PART}(?=[\\/]))*)*[\\/]?`
-const PATH_CHARS = String.raw`[^\s()<>\[\]{}\x60"'|*]{0,4096}`
+const PATH_CHARS = String.raw`(?:[^\s()<>\[\]{}\x60"'|*](?:[^\s()<>\[\]{}\x60"'|*]|(?<=[\p{L}\p{N}_-]) {1,64}(?!-)(?!${URL_SCHEME})(?=[^\s()<>\[\]{}\x60"'|*]+[\\/])){0,4095})?`
 // CommonMark-style: one level of balanced brackets in a label (with backslash escapes), parentheses in a destination.
 const LABEL_ATOM = String.raw`(?:\\[^\n]|[^\\[\]\n])`
 const LABEL = String.raw`(?:${LABEL_ATOM}|\[${LABEL_ATOM}{0,1000}\]){0,1000}`
