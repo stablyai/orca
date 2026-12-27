@@ -6,7 +6,7 @@
  * - `prepared`: Git may be anywhere between the folders; all go on or all go back.
  * - `checked-out`: every new folder holds its branch and files; from here only forward.
  * - `profile-rewritten`: the profile names the new folders and Git for Windows; other stores follow.
- * - `left`: taken back, but not in the worktrees listed: kept only to tell the user.
+ * - `left`: taken back, but not completely in the worktrees listed: kept only to tell the user.
  * - `finished`: kept, because the old folders' records stay in the repo and no longer count.
  */
 import { isPlainRecord } from '#shared/validation/plain-record'
@@ -39,6 +39,8 @@ export type MovingDistroWorktree = {
   keepsSavedState?: true
   /** In phase `left`: the new folder is still there. */
   hasNewFolder?: true
+  /** In phase `left`: only the new folder stayed, with something of the user's. */
+  branchIsBack?: true
 }
 
 export type DistroWorktreeMove = {
@@ -178,7 +180,8 @@ function parseWorktree(value: unknown): MovingDistroWorktree {
     branch: value.branch,
     commit: value.commit,
     ...(value.keepsSavedState === true ? { keepsSavedState: true } : {}),
-    ...(value.hasNewFolder === true ? { hasNewFolder: true } : {})
+    ...(value.hasNewFolder === true ? { hasNewFolder: true } : {}),
+    ...(value.branchIsBack === true ? { branchIsBack: true } : {})
   }
 }
 
