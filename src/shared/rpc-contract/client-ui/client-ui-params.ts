@@ -134,6 +134,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       rightSidebarTab: RightSidebarTabParam.optional(),
       rightSidebarExplorerView: z.enum(['files', 'search']).optional(),
       rightSidebarWidth: z.number().finite().optional(),
+      rightSidebarWidthByProject: z.record(z.string(), z.number().finite()).optional(),
       activityBarPosition: z.enum(['top', 'side']).optional(),
       activityBarOrder: z.array(z.string()).optional(),
       activityBarBotOrder: z.array(z.string()).optional(),

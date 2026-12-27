@@ -94,6 +94,20 @@ function parseCollapsedGroups(value: unknown): string[] | undefined {
   return groups
 }
 
+export function parseRightSidebarProjectWidths(value: unknown): Record<string, number> | undefined {
+  if (!isPlainRecord(value)) {
+    return undefined
+  }
+  const widths: Record<string, number> = {}
+  for (const [key, raw] of Object.entries(value)) {
+    const width = clampSidebarWidth(raw, MAX_RIGHT_SIDEBAR_WIDTH)
+    if (width !== undefined && key.includes('\0')) {
+      widths[key] = width
+    }
+  }
+  return widths
+}
+
 /** Parse and sanitize a persisted or IPC-supplied per-window UI chrome record; returns undefined when empty or invalid. */
 export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | undefined {
   if (!isPlainRecord(raw)) {
@@ -106,6 +120,10 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   const rightSidebarWidth = clampSidebarWidth(raw.rightSidebarWidth, MAX_RIGHT_SIDEBAR_WIDTH)
   if (rightSidebarWidth !== undefined) {
     out.rightSidebarWidth = rightSidebarWidth
+  }
+  const widths = parseRightSidebarProjectWidths(raw.rightSidebarWidthByProject)
+  if (widths) {
+    out.rightSidebarWidthByProject = widths
   }
   const rightSidebarTab = parseRightSidebarTab(raw.rightSidebarTab)
   if (rightSidebarTab !== undefined) {

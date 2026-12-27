@@ -17,6 +17,7 @@ export {
 export const WINDOW_CHROME_LAYOUT_KEYS = [
   'rightSidebarOpen',
   'rightSidebarWidth',
+  'rightSidebarWidthByProject',
   'rightSidebarTab',
   'rightSidebarExplorerView',
   'activityBarPosition',
@@ -118,6 +119,9 @@ export function pickWindowChromeLayoutUIState(
   if (parsed.rightSidebarWidth !== undefined) {
     out.rightSidebarWidth = parsed.rightSidebarWidth
   }
+  if (parsed.rightSidebarWidthByProject !== undefined) {
+    out.rightSidebarWidthByProject = parsed.rightSidebarWidthByProject
+  }
   if (parsed.rightSidebarTab !== undefined) {
     out.rightSidebarTab = parsed.rightSidebarTab
   }
@@ -171,6 +175,9 @@ export function mergeWindowChromeUIState(
 
 export function cloneWindowChromeUIState(state: WindowChromeUIState): WindowChromeUIState {
   const out: WindowChromeUIState = { ...state }
+  if (state.rightSidebarWidthByProject) {
+    out.rightSidebarWidthByProject = { ...state.rightSidebarWidthByProject }
+  }
   if (state.botSidebarView) {
     out.botSidebarView = { ...state.botSidebarView }
   }

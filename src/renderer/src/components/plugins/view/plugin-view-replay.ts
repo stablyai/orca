@@ -3,6 +3,7 @@ import type {
   PluginViewReply,
   PluginViewRequest
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
+import { selectRightSidebarWidth } from '@/store/slices/right-sidebar/right-sidebar-project-width'
 import { useAppStore } from '@/store'
 import { usePluginShotReplayStore } from '@/store/plugins/capture/plugin-shot-replay'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
@@ -42,7 +43,7 @@ export function measurePluginShotReplay(): {
 function currentPanelWidth(): number {
   const state = useAppStore.getState()
   return clampRightSidebarPanelWidth(
-    state.rightSidebarWidth,
+    selectRightSidebarWidth(state),
     window.innerWidth,
     selectRightSidebarOccupiedWidth(state)
   )

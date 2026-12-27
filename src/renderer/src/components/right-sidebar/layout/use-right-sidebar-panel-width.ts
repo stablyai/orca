@@ -1,5 +1,9 @@
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  rightSidebarWidthKeys,
+  selectRightSidebarWidth
+} from '@/store/slices/right-sidebar/right-sidebar-project-width'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import {
   clampRightSidebarPanelWidth,
@@ -12,7 +16,7 @@ import { useWindowWidth } from './use-window-width'
 /** The widest the panel may be now, and the width to draw. The saved width is not changed. */
 export function useRightSidebarPanelWidth(): { maxWidth: number; renderedWidth: number } {
   const windowWidth = useWindowWidth()
-  const savedWidth = useAppStoreKey('rightSidebarWidth')
+  const savedWidth = useAppStoreFields(rightSidebarWidthKeys, selectRightSidebarWidth)
   // `orca plugin shot --width` sizes the panel for one capture, so it may cover the left column.
   const captureWidth = usePluginViewCaptureStore((s) => s.panelWidth)
   const occupiedWidth = useAppStore(
