@@ -12,12 +12,11 @@ import {
   spawnHelperChild,
   type ActiveLaneWorker,
   type PendingLaneRequest,
-  type ProcessQueryRequestOptions,
   type ProcessQueryWorkerLane,
   type WorkerLaneOptions
 } from './process-query-spawn'
 
-export type { ProcessQueryRequestOptions, ProcessQueryWorkerLane, WorkerLaneOptions }
+export type { ProcessQueryWorkerLane }
 
 const HELLO_TIMEOUT_MS = 5_000
 const IDLE_EXIT_MS = 60_000

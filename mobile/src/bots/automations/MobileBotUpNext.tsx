@@ -1,11 +1,11 @@
-import { botCodedText } from '../../../../src/shared/bots/bot-failure-copy'
+import { botCodedText } from '../../../../src/shared/bots/core/bot-failure-copy'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { ArrowUpRight, X } from 'lucide-react-native'
 import {
   suggestionLinkLabel,
   type BotUpNext,
   type Suggestion
-} from '../../../../src/shared/bots/bot-look-around'
+} from '../../../../src/shared/bots/look-around/bot-look-around'
 import {
   LIST_LEADING_INSET,
   ListGroup,

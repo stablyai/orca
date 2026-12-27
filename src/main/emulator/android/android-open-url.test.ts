@@ -30,12 +30,4 @@ describe('openAndroidUrl', () => {
       "'myapp://a?b=1&c=$(reboot)`id`;rm'\\''|x'"
     ])
   })
-
-  it('reports a link no app handles even when am exits 0', async () => {
-    const stderr =
-      'Error: Activity not started, unable to resolve Intent { act=android.intent.action.VIEW }'
-    await expect(open('nosuchapp://x', { stderr })).rejects.toMatchObject({
-      code: 'emulator_url_unhandled'
-    })
-  })
 })

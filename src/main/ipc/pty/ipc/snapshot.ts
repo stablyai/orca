@@ -1,7 +1,7 @@
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyMainBufferSnapshot } from '../../../../shared/terminal/replay/pty-main-buffer-snapshot'
-import { tryGetProviderForPty } from '../provider/registry'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { providerSnapshotRequiredPtys } from '../delivery/visibility-state'
 import type { PtyPendingDataDrainQueue } from '../delivery/pty-pending-data-drain-queue'
 import {
@@ -49,14 +49,17 @@ export function installPtySnapshotIpcHandlers(deps: {
         }
         const image =
           providerSnapshot ??
-          (await runtime.serializeHiddenOutputRecoveryBuffer(args.id, {
+          (await runtime.parts.screens.serializeHiddenOutputRecoveryBuffer(args.id, {
             scrollbackRows
           }))
         if (!image) {
           return null
         }
         // Images drop OSC palette mutations whatever their source; main's model also tracks theme pushes (#58726).
-        const colorState = runtime.readHeadlessTerminalColorState(args.id, runtimeSeqBeforeSnapshot)
+        const colorState = runtime.parts.screens.readHeadlessTerminalColorState(
+          args.id,
+          runtimeSeqBeforeSnapshot
+        )
         const snapshot = colorState ? { ...image, colorState } : image
         if (typeof snapshot.seq !== 'number') {
           return snapshot
@@ -79,6 +82,19 @@ export function installPtySnapshotIpcHandlers(deps: {
       } catch {
         return null
       }
+    }
+  )
+
+  ipcMain.handle(
+    'pty:getPlaceholderImages',
+    (_event, args: { id?: unknown; imageIds?: unknown }): string[] => {
+      if (!runtime || typeof args?.id !== 'string' || !Array.isArray(args.imageIds)) {
+        return []
+      }
+      return runtime.parts.screens.readPlaceholderImageCommands(
+        args.id,
+        new Set(args.imageIds.filter((imageId) => Number.isInteger(imageId)))
+      )
     }
   )
 

@@ -4,6 +4,7 @@ import type { HostOwnedSettingKey } from './host-owned-settings'
 export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey[] = [
   // Sharing shell history can expose commands from other workspaces.
   'terminalScopeHistoryByWorktree',
+  'codexTerminalServerIsolation',
   'artifactSharingEnabled',
   'agentSkillSharingEnabled',
   'nestedWorkerMaxDepth',

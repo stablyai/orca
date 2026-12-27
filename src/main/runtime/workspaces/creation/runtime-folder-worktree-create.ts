@@ -5,7 +5,7 @@ import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-iden
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import { randomUUID } from 'node:crypto'
 import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
-import { resolveWorktreeCreateDisplayNameRequest } from '../../../ipc/worktrees/creation/worktree-display-name'
+import { resolveWorktreeCreateDisplayNameRequest } from '../../../workspaces/creation/worktree-display-name'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -103,6 +103,7 @@ export async function createRuntimeFolderWorktree(args: {
         request.refreshLocalBaseRefOnWorktreeCreate ?? settings.refreshLocalBaseRefOnWorktreeCreate
     },
     requestedName: request.branchNameOverride || resolvedFolderDisplayName || request.name,
+    branchNameOverride: request.branchNameOverride,
     baseBranch: request.baseBranch,
     memberBaseBranches: request.memberBaseBranches,
     selectedGitMemberIds: request.selectedGitMemberIds,

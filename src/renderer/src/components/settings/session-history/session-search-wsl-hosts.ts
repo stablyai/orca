@@ -1,7 +1,7 @@
 /**
  * #68299: WSL hosts keep their own session search index, like paired servers, but the
  * remote-server catalog leaves them out and probes what it lists. Their rows read the host's
- * live WSL status instead, so Settings never dials, and never boots, a stopped distro (E9).
+ * live WSL status instead, so Settings never dials, and never boots, a stopped distro.
  */
 import type { RuntimeHostConnectionState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import type { WslHostStatus } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'

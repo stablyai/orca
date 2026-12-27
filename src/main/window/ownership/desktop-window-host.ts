@@ -263,7 +263,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
     }
   }
 
-  // Register P4 restore filter and stage-1 openers BEFORE restoreSecondaryWindowsAfterPrimary (§6.5 step 5).
+  // Register the restore filter and window openers BEFORE restoreSecondaryWindowsAfterPrimary.
   const unregisterRestore = registerDesktopWindowOwnershipRestore({
     restoredWindow: (windowKey) => core.restoredWindow(windowKey),
     openSecondaryWindow: openSecondaryFullWindow,

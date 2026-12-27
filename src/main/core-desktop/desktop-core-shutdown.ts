@@ -3,8 +3,8 @@ import type { DesktopCore } from './desktop-core'
 import type { DesktopCoreProfile } from './desktop-core-startup-failure'
 import type { NamedQuitTeardown } from '../startup/quit/quit-teardown-deadline'
 import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
-import { markHostShuttingDown } from '../startup/quit/host-shutdown-state'
-import { killAllPty } from '../ipc/pty/provider/kill-all'
+import { markHostShuttingDown } from '../host/host-shutdown-state'
+import { killAllPty } from '../providers/pty/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
@@ -42,6 +42,8 @@ export type DesktopCoreShutdownNative = {
   retireBrowserClientHosts(): NamedQuitTeardown[]
   /** Dev-parent death leaves its temporary profile ownerless, so the daemon is shut down instead. */
   isDevParentShutdown(): boolean
+  /** `orca open` must be able to read it once the runtime metadata is gone. */
+  installOnQuitRecorded: Promise<void>
 }
 
 function stopPluginsAndSessions(
@@ -146,6 +148,7 @@ export function beginDesktopCoreShutdown(
   native: DesktopCoreShutdownNative
 ): NamedQuitTeardown[] {
   const runtime = core.runtime
+  runtime?.flushBrowserMetadataChanges()
   // Include pane grids still inside their write burst in final save.
   const paneGridFlush = runtime?.flushPaneGrids() ?? null
   // Before the daemon detaches: the next run reads quiet agents' retained frames from it.
@@ -249,6 +252,7 @@ export function beginDesktopCoreShutdown(
     ? core.runtimeRpc
         .stop()
         .then(() => awaitRuntimeFileWatcherUnsubscribes())
+        .then(() => native.installOnQuitRecorded)
         .then(() => {
           if (ownedRuntimeId) {
             // Match the runtime writer's canonical metadata path, not late app.getPath.

@@ -1,6 +1,8 @@
+import type { ExpectedRuntimeSource } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
 import * as z from 'zod'
+import { isRecord } from '../../../../src/shared/validation/record'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import type { ConnectorCloudStatus } from '../../../../src/shared/bots/connector-cloud-status'
+import type { ConnectorCloudStatus } from '../../../../src/shared/bots/connectors/connector-cloud-status'
 import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_GROUPS_RUNTIME_CAPABILITY,
@@ -23,13 +25,18 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { noteListedBots } from '../avatars/bot-avatar-uploads'
-import { pendingHostBotReads, publishHostBots, type PendingHostBotRead } from './host-bot-store'
+import {
+  pendingHostBotReads,
+  publishHostBots,
+  setBotHostKeys,
+  type PendingHostBotRead
+} from './host-bot-store'
 import { botsListRead, type PhoneBot } from './host-bots-operations'
 import { mobileAgentSessionRefusalText } from '../../session/native-chat/agent-session/mobile-agent-session-refusal-text'
 import { readAgentSessionErrorRefusal } from '../../../../src/shared/agent-session/failures/agent-session-write-failure'
-import type { BotFolderMirror } from '../../../../src/shared/bots/bot-folder-mirror'
-import type { BotSidebarView } from '../../../../src/shared/bots/bot-sidebar-view'
-import type { BotListWaits } from '../../../../src/shared/bots/bot-list-waits'
+import type { BotFolderMirror } from '../../../../src/shared/bots/folders/bot-folder-mirror'
+import type { BotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
+import type { BotListWaits } from '../../../../src/shared/bots/automations/bot-list-waits'
 import { translate } from '../../i18n/mobile-i18n'
 
 /** What a link or count needs of a bot; every reader gets the full `PhoneBot`. */
@@ -39,6 +46,12 @@ export type HostBotsRead =
   | {
       kind: 'bots'
       bots: PhoneBot[]
+      incomplete?: true
+      missingSenders?: ReadonlySet<string>
+      listedInstallationId?: string | null
+      listedRuntimeId?: string
+      listedPeer?: string
+      listedEpoch?: string
       hideBotCreated: boolean
       view: BotSidebarView
       folders?: BotFolderMirror
@@ -114,6 +127,9 @@ export const botListEpoch = (
 // Scoped views share a client across relay returns. Detail readers need the listing's generation too.
 export const botRelayFeeds = new WeakMap<RpcClient, RelayHostsFeed>()
 
+export const botRelayFeed = (client: RpcClient) =>
+  botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
+
 const installs = new WeakMap<readonly MobileRelayHost[], Map<string, string | null>>()
 export function relayInstall(feed: RelayHostsFeed | undefined, exec: string) {
   const hosts = feed?.getAllSnapshot()
@@ -145,6 +161,38 @@ function joinBotsList(
   return reply
 }
 
+// A relay still sends the whole list. Only decode the departing senders.
+function roomSenders(response: RpcResponse, missing: Set<string>): RpcResponse | undefined {
+  if (!response.ok || !isRecord(response.result) || !Array.isArray(response.result.bots)) {
+    return
+  }
+  const { botsEnabled, hideBotCreatedWorkspaces } = response.result
+  const bots: unknown[] = []
+  for (const row of response.result.bots) {
+    if (!isRecord(row) || typeof row.id !== 'string' || !row.id) {
+      return
+    }
+    // A malformed sender still proves that its ID is present.
+    if (missing.delete(row.id)) {
+      bots.push(row)
+    }
+  }
+  return { ...response, result: { bots, botsEnabled, hideBotCreatedWorkspaces } }
+}
+
+function readBotListing(response: RpcResponse, senders?: ReadonlySet<string>) {
+  const missingSenders = senders && new Set(senders)
+  const list = missingSenders ? roomSenders(response, missingSenders) : response
+  if (!list) {
+    return
+  }
+  const reply = botsListRead.interpret(list)
+  if (!reply.accepted || (missingSenders && !reply.value.enabled)) {
+    return
+  }
+  return missingSenders ? { ...reply.value, missingSenders } : reply.value
+}
+
 /** The phone's one read of a host's bots, behind the connection's capability check; every reader
  *  shares its flights and its last answer. Never rejects: one host cannot stall the others. */
 export async function readHostBots(
@@ -152,11 +200,14 @@ export async function readHostBots(
   key: string,
   options?: SendRequestOptions,
   wanted?: () => boolean,
-  relay?: { installationId?: string; bindPeer: boolean }
+  relay?: { installationId?: string; bindPeer: boolean; roomCheck?: ReadonlySet<string> }
 ): Promise<HostBotsRead> {
   const source = botListSource(client)
   let owner = pendingHostBotReads.get(key)
   if (owner?.source !== source) {
+    if (owner && relay?.roomCheck) {
+      return { kind: 'unreadable' }
+    }
     owner = { source, readers: 0 }
     pendingHostBotReads.set(key, owner)
   }
@@ -166,7 +217,7 @@ export async function readHostBots(
   try {
     const exec = key.slice(key.indexOf('\n') + 1)
     const generation = () => {
-      const feed = botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
+      const feed = botRelayFeed(client)
       const install = relayInstall(feed, exec)
       const returns = feed?.getServerReturns(exec)?.count
       return JSON.stringify([key, hostConnectionEpoch(client), install, returns])
@@ -199,11 +250,11 @@ export async function readHostBots(
     const response = await (options && Object.keys(options).some((field) => field !== 'beforeSend')
       ? botsListRead.request(client, undefined, options)
       : joinBotsList(client, owner, epoch))
-    const reply = botsListRead.interpret(response)
+    const listing = readBotListing(response, relay?.roomCheck)
     const statusRuntime = statusReply._meta?.runtimeId ?? status?.runtimeId
     const listRuntime = response._meta?.runtimeId
     if (
-      !reply.accepted ||
+      !listing ||
       epoch !== generation() ||
       ((relay || options?.signal) && statusRuntime && listRuntime && statusRuntime !== listRuntime)
     ) {
@@ -211,7 +262,7 @@ export async function readHostBots(
     }
     const read: HostBotsRead = {
       kind: 'bots',
-      ...reply.value,
+      ...listing,
       ...(capabilities.includes(BOTS_SESSION_LINKS_RUNTIME_CAPABILITY)
         ? { sessionItemLinks: true as const }
         : {}),
@@ -224,10 +275,22 @@ export async function readHostBots(
     if (!current()) {
       return { kind: 'unreadable' }
     }
+    // A room can check a former sender without changing the host-wide folder catalog.
+    if (read.missingSenders) {
+      setBotHostKeys(key, read.bots)
+      return read
+    }
     options?.beforeSend?.()
-    const feed = botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
+    const feed = botRelayFeed(client)
     const verifiedInstall = installation ?? relayInstall(feed, exec) ?? null
-    publishHostBots(key, read, source, verifiedInstall, botListEpoch(client, exec, feed))
+    const listedEpoch = botListEpoch(client, exec, feed)
+    if (options?.signal) {
+      read.listedRuntimeId = status?.runtimeId
+      read.listedInstallationId = verifiedInstall
+      read.listedEpoch = listedEpoch
+      read.listedPeer = typeof peer === 'string' ? peer : undefined
+    }
+    publishHostBots(key, read, source, verifiedInstall, listedEpoch)
     noteListedBots(client, key, read.bots)
     return read
   } catch {
@@ -238,6 +301,21 @@ export async function readHostBots(
     }
   }
 }
+
+export function botHostChanged(error: unknown): boolean {
+  const code = error && typeof error === 'object' && 'code' in error && error.code
+  return (
+    code === 'runtime_source_mismatch' ||
+    code === 'runtime_source_unverifiable' ||
+    code === 'runtime_environment_changed'
+  )
+}
+
+class UnverifiedBotHomeError extends Error {}
+
+export type BotHomeSource = { runtimeId: string; sourceId?: string }
+
+type HomeOptions = SendRequestOptions & { source?: BotHomeSource }
 
 const botHomeChatOpen = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -254,13 +332,30 @@ const botHomeChatOpen = bindDeferredRpcOperation(
 export async function openBotHomeChat(
   client: RpcClient,
   botId: string,
-  options?: SendRequestOptions,
+  options?: HomeOptions,
   /** The computer's shared update line, so a refusal only an update fixes names it. */
   hostUpdate?: string
 ): Promise<{ sessionId: string } | { refusal: string }> {
+  const { source, ...request } = options ?? {}
+  if (source?.sourceId) {
+    const expectedRuntimeSource: ExpectedRuntimeSource = {
+      sourceId: source.sourceId,
+      runtimeId: source.runtimeId
+    }
+    request.envelope = { ...request.envelope, expectedRuntimeSource }
+  }
+  let awaitingReply = !!source
   try {
-    return botHomeChatOpen.interpret(await botHomeChatOpen.request(client, { botId }, options))
+    const response = await botHomeChatOpen.request(client, { botId }, source ? request : options)
+    awaitingReply = false
+    if (source && response._meta?.runtimeId !== source.runtimeId) {
+      throw new UnverifiedBotHomeError()
+    }
+    return botHomeChatOpen.interpret(response)
   } catch (error) {
+    if (awaitingReply) {
+      throw new UnverifiedBotHomeError()
+    }
     const refusal = readAgentSessionErrorRefusal(error)
     if (refusal) {
       return { refusal: mobileAgentSessionRefusalText(refusal, translate, hostUpdate) }
@@ -275,18 +370,19 @@ export async function openBotHomeChat(
 export async function ensureBotHomeChat(
   client: RpcClient,
   botId: string,
-  options?: SendRequestOptions,
+  options?: HomeOptions,
   /** The computer's shared update line, so a refusal only an update fixes names it. */
   hostUpdate?: string
-): Promise<{ sessionId: string | null; refusal: string | null }> {
+): Promise<{ sessionId: string | null; refusal: string | null; unverified?: boolean }> {
   try {
     const opened = await openBotHomeChat(client, botId, options, hostUpdate)
     return 'refusal' in opened
       ? { sessionId: null, refusal: opened.refusal }
       : { sessionId: opened.sessionId, refusal: null }
-  } catch {
-    // Opening the workspace without the chat beats not opening it.
-    return { sessionId: null, refusal: null }
+  } catch (error) {
+    // A verified host can fail to start Chat and still open its workspace.
+    const unverified = error instanceof UnverifiedBotHomeError || botHostChanged(error)
+    return { sessionId: null, refusal: null, unverified }
   }
 }
 

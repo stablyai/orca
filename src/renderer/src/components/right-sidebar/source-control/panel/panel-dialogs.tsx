@@ -18,10 +18,10 @@ export function SourceControlPanelDialogs({
     cancelPendingDiscard,
     canUsePrimaryBaseRef,
     commitGenerationDialogOpen,
+    commitMessageGeneration,
     confirmPendingDiscard,
     getLaunchActionRecipe,
     handleConfirmDiffCommentsClear,
-    handleGenerate,
     handleGeneratePullRequestFields,
     handleSaveCommitMessageGenerationDefaults,
     handleSavePullRequestGenerationDefaults,
@@ -52,6 +52,7 @@ export function SourceControlPanelDialogs({
     updateRepo,
     updateWorktreeMeta
   } = model
+  const { handleGenerate } = commitMessageGeneration
 
   return (
     <SourceControlDialogLayer
@@ -70,6 +71,7 @@ export function SourceControlPanelDialogs({
       baseRefHostId={model.scope?.executionHostId ?? undefined}
       pickerBaseRef={pickerBaseRef}
       pickerBaseRefFromReview={reviewSetsBaseRef}
+      pickerBaseRefFromWorktree={baseRefOwnedByWorktree}
       onSelectBaseRef={(ref) => {
         if (pickedBaseRefSavesToWorktree && activeWorktreeId) {
           void updateWorktreeMeta(activeWorktreeId, { baseRef: ref })

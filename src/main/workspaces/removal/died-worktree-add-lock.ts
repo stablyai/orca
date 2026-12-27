@@ -1,7 +1,7 @@
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { gitExecOptions } from '../../git/worktrees/worktree-operation-options'
-import { isAlreadyRemovedWorktreePath } from '../../ipc/worktrees/removal/worktree-removal-filesystem'
+import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 import type { LocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import { preparationOwnerExitedHere } from '../creation/preparation/worktree-create-preparation-stale-cleanup'
 import type { WorktreeRemovalHomeAuthority } from './worktree-removal-home-guard'

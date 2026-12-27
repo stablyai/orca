@@ -139,7 +139,7 @@ export function ownerAbove<T extends string>(
     owner === options.except ? undefined : owner
   const anchor = membershipRoots.enclosingClaimAnchorByIdentity?.get(identity)
   const botHome = anchor ?? membershipRoots.botHomeByIdentity.get(identity)
-  // K1: a bot claim on the anchor itself beats any conflicting workspace claim on that home.
+  // A bot claim on the anchor itself beats any conflicting workspace claim on that home.
   const nestedOwner =
     (botHome && botHome !== identity ? allowed(botOwnerByHome.get(botHome)) : undefined) ??
     (anchor ? allowed(workspaceClaimsByIdentity.get(anchor)?.owner) : undefined)
@@ -182,7 +182,7 @@ export function resolveWorkspaceOwners<T extends string>(
       continue
     }
 
-    // K1: a bot's home always resolves to its bot window (never split by a workspace claim on the home).
+    // A bot's home always resolves to its bot window (never split by a workspace claim on the home).
     const directBotOwner = botOwnerByHome.get(identity)
     if (directBotOwner !== undefined) {
       desired.set(identity, directBotOwner)
@@ -222,7 +222,7 @@ export function resolveWorkspaceOwners<T extends string>(
   return desired
 }
 
-/** Ordering hint for P4 persistence: the enclosing workspace, bot, or project window of a nested workspace claim, else undefined. */
+/** Ordering hint for window-list persistence: the enclosing workspace, bot, or project window of a nested workspace claim, else undefined. */
 export function parentWindowKeyOfClaim(
   claim: WindowClaim,
   windowClaims: readonly WindowClaims[] | ClaimOwnerIndex,

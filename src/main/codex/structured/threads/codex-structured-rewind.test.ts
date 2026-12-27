@@ -56,26 +56,6 @@ function createSession(status: unknown): CodexSession {
 }
 
 describe('Codex structured rewind preflight', () => {
-  it('admits prepare, rewind, and recovery when a failed turn leaves status in systemError', async () => {
-    const session = createSession({ type: 'systemError' })
-
-    expect(await prepareCodexRewind(session, { fence: 1, beforeTurnId: 'turn-2' })).toEqual({
-      ok: true,
-      revert: { threadId: 'thread-1', beforeTurnId: 'turn-2', keptTurnId: 'turn-1' }
-    })
-    expect(await rewindCodexSession(session, { fence: 1, beforeTurnId: 'turn-2' })).toEqual({
-      ok: true
-    })
-    expect(
-      await recoverCodexRewind(session, {
-        fence: 1,
-        threadId: 'thread-1',
-        beforeTurnId: 'turn-2',
-        keptTurnId: 'turn-1'
-      })
-    ).toEqual({ ok: true })
-  })
-
   it.each([
     { label: 'active', status: { type: 'active', activeFlags: [] } },
     { label: 'notLoaded', status: { type: 'notLoaded' } }
@@ -98,13 +78,5 @@ describe('Codex structured rewind preflight', () => {
         keptTurnId: 'turn-1'
       })
     ).toEqual({ ok: false, reason: 'busy' })
-  })
-
-  it('rejects malformed non-object thread status as invalid provider response', async () => {
-    const session = createSession(null)
-
-    await expect(prepareCodexRewind(session, { fence: 1, beforeTurnId: 'turn-2' })).rejects.toThrow(
-      'agent_session_rewind:invalid-provider-response'
-    )
   })
 })

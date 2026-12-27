@@ -10,7 +10,7 @@ import {
   createSidebarDragPreview,
   updateSidebarDragPreviewPosition,
   type SidebarDragPreview
-} from './worktree-sidebar-pointer-drag-dom'
+} from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 
 type HeaderDrag = {
   readonly handleEl: HTMLElement

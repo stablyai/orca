@@ -1,9 +1,7 @@
+import type { IssueCommandReadResult } from '../../../../shared/rpc-contract/repo-rpc-results'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import {
-  readRuntimeIssueCommand,
-  type IssueCommandReadResult
-} from '@/runtime/repo-hooks/runtime-hooks-client'
+import { readRuntimeIssueCommand } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { hookRepoOwnerHostId } from './hook-owner-resolution'
 import { confirmScriptContent, type HookTrustContext } from './hook-script-confirmation'
 import { getIssueCommandTrustContent, isUserOwnedIssueCommand } from './issue-command-trust-content'

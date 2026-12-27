@@ -175,24 +175,6 @@ export class RemoteDesktopTerminalFloor {
     return true
   }
 
-  claimViewer(ptyId: string, subscriptionKey: string): Promise<boolean> {
-    const viewer = this.viewers.get(ptyId)?.get(subscriptionKey)
-    if (!viewer) {
-      return Promise.resolve(false)
-    }
-    if (this.owners.get(ptyId) === subscriptionKey) {
-      const size = this.dependencies.getTerminalSize(ptyId)
-      return size?.cols === viewer.cols && size.rows === viewer.rows
-        ? Promise.resolve(true)
-        : this.applyLayout(ptyId, true)
-    }
-    this.ensureHostReclaimTarget(ptyId)
-    viewer.activity = ++this.activity
-    this.setOwner(ptyId, subscriptionKey)
-    this.bumpRevision(ptyId)
-    return this.applyLayout(ptyId, true)
-  }
-
   claimHost(ptyId: string, cols: number, rows: number): Promise<boolean> {
     this.orphanedOwnerClientIds.delete(ptyId)
     if (!this.owners.has(ptyId)) {

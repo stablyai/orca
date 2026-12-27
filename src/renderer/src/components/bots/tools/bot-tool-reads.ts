@@ -1,20 +1,25 @@
 import { readHostBots } from '@/lib/bot-catalog'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../../shared/bot-tools'
-import { isBotAppTool } from '../../../../../shared/bots/bot-connector-entries'
+import {
+  sameBotToolSettings,
+  type BotToolProblem,
+  type BotTools,
+  type ListedBotOwnTool
+} from '#shared/bot-tools'
+import { isBotAppTool } from '../../../../../shared/bots/connectors/bot-connector-entries'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   botChangeConcerns,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../../../shared/bots/bot-change-scope'
-import { notifyToolReaders, toolsRevision } from './bot-tools-revision'
+} from '../../../../../shared/bots/core/bot-change-scope'
+import { notifyToolReaders, toolsRevision } from '@/lib/bots/settings/bot-tools-revision'
 
 type Problems = Record<string, BotToolProblem>
 
 /** What a check found, with the tools as listed when it started. */
-export type CheckAnswer = { own: readonly BotOwnTool[]; problems: Problems }
+export type CheckAnswer = { own: readonly ListedBotOwnTool[]; problems: Problems }
 
 /** all: every server, as Tools shows them; remote: the URL servers only, so no command starts. */
 export type CheckScope = 'all' | 'remote'
@@ -22,7 +27,7 @@ const CHECK_SCOPES: readonly CheckScope[] = ['all', 'remote']
 
 /** One check of the bot's servers, kept while some reader shows it; the last to go stops it. */
 type Check = {
-  own: readonly BotOwnTool[]
+  own: readonly ListedBotOwnTool[]
   problems: Promise<Problems>
   users: number
   done: boolean
@@ -183,23 +188,26 @@ function stopUnfinishedChecks(read: BotToolReads): void {
 }
 
 /** The tools whose state only the scope's check tells; a sign-in Orca holds or a missing key is known. */
-export const toolsToCheck = (own: readonly BotOwnTool[], scope: CheckScope): BotOwnTool[] =>
+export const toolsToCheck = (
+  own: readonly ListedBotOwnTool[],
+  scope: CheckScope
+): ListedBotOwnTool[] =>
   own.filter((tool) => !tool.signIn && !tool.keyMissing && (scope === 'all' || isBotAppTool(tool)))
 
 /** The tools added or edited since `before` was listed. */
 export function toolsChangedSince(
-  before: readonly BotOwnTool[],
-  own: readonly BotOwnTool[]
-): BotOwnTool[] {
+  before: readonly ListedBotOwnTool[],
+  own: readonly ListedBotOwnTool[]
+): ListedBotOwnTool[] {
   const listed = new Map(before.map((tool) => [tool.name, tool]))
   return own.filter((tool) => {
     const was = listed.get(tool.name)
-    return !was || was.detail !== tool.detail || was.remote !== tool.remote
+    return !was || !sameBotToolSettings(was, tool)
   })
 }
 
 /** An answer's problems, without those of a listed tool edited or removed since. */
-export function currentProblems(answer: CheckAnswer, own: readonly BotOwnTool[]): Problems {
+export function currentProblems(answer: CheckAnswer, own: readonly ListedBotOwnTool[]): Problems {
   // A problem for a tool its list lacked stays: the check itself read a newer configuration.
   const outdated = new Set(toolsChangedSince(own, answer.own).map((tool) => tool.name))
   return Object.fromEntries(Object.entries(answer.problems).filter(([name]) => !outdated.has(name)))
@@ -212,7 +220,7 @@ export function currentProblems(answer: CheckAnswer, own: readonly BotOwnTool[])
 export function holdCheck(
   read: BotToolReads,
   scope: CheckScope,
-  own: readonly BotOwnTool[]
+  own: readonly ListedBotOwnTool[]
 ): [Check, () => void] {
   let check = read.checks[scope]
   if (!check || (check.done && toolsToCheck(toolsChangedSince(check.own, own), scope).length > 0)) {

@@ -18,6 +18,7 @@ import { createPtyForegroundProcessTracker } from './foreground-process-tracker'
 import { PtyPreListenerEvents } from './pre-listener-events'
 import { ptyProcessNameIsSpawnFile } from './spawn-file-foreground-process'
 import { inspectSpawnFileWindowsChildProcesses } from './spawn-file-child-processes'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { runsOnWinpty, type ConptyStartupEvents } from './conpty-startup-input-reader'
 import { extractRustPtySubprocessMeta } from './rust-pty-subprocess-meta'
 
@@ -110,7 +111,7 @@ export function createDaemonPtySubprocessHandle(args: {
   nativeProc.on?.('error', (error) => {
     // node-pty's own handler ran first; only errors that retired the master are input loss.
     if (nativeProc._writable === false) {
-      masterError = error instanceof Error ? error.message : String(error)
+      masterError = errorMessage(error)
       retireMaster()
     }
   })
@@ -238,12 +239,11 @@ export function createDaemonPtySubprocessHandle(args: {
       }
     },
     resume: () => {
-      if (dead) {
-        return
+      if (!dead) {
+        try {
+          proc.resume()
+        } catch {}
       }
-      try {
-        proc.resume()
-      } catch {}
     },
     clear: () => {
       if (dead || ioFailed) {

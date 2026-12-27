@@ -39,7 +39,7 @@ export async function disableWslHostAutomations(
       turnedOff.push(id)
     }
   } catch (error) {
-    // A refused undo leaves the host as it found it (X1), as far as the host lets it.
+    // A refused undo leaves the host as it found it, as far as the host lets it.
     const leftOff = await turnOnEach(request, turnedOff)
     const message = errorMessage(error)
     throw leftOff.length > 0 ? new WslHostAutomationsLeftOffError(message, leftOff) : error

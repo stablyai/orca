@@ -6,7 +6,7 @@ import { recomputeOn } from '../../../../hooks/recompute-on'
 import { Text, View } from 'react-native'
 import { Bot } from 'lucide-react-native'
 import { isBotMascotId } from '../../../../../../src/shared/bot-avatar'
-import { botInitial } from '../../../../../../src/shared/bots/bot-avatar-fallback'
+import { botInitial } from '../../../../../../src/shared/bots/avatars/bot-avatar-fallback'
 import {
   type BotOfferAgentCheck,
   botCreateOfferAgent,
@@ -14,13 +14,13 @@ import {
   botCreateOfferTakenOver,
   botCreateOfferView,
   botProposalDetails
-} from '../../../../../../src/shared/bots/bot-create-offer-view'
-import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-text'
+} from '../../../../../../src/shared/bots/create/bot-create-offer-view'
+import { botTemplateText } from '../../../../../../src/shared/bots/create/bot-template-text'
 import {
   botCreateOfferState,
   proposalCreateParams,
   type BotCreateOfferRecord
-} from '../../../../../../src/shared/bots/bot-proposal'
+} from '../../../../../../src/shared/bots/create/bot-proposal'
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
 import { botCreate } from '../../../../bots/core/bot-sheet-operations'
 import {
@@ -178,11 +178,22 @@ function MobileSameHostBotOfferCard({
   const taken = useTakenOver(client, created?.folderWorkspaceId, offer.proposal.worktrees)
   // Only an open card that asks for an agent asks the computer whether it can run it.
   const asked = offer.proposal.agent
-  // Tapping a card that can't run its agent asks again (an agent installed, a computer back since).
-  const [askedAgain, setAskedAgain] = useState(0)
+  // Tapping a card asks again (its agent installed, removed or turned off, a computer back since).
+  // `ready` is the answer it could run on: a read that can't tell takes nothing back.
+  const [{ askedAgain, ready }, setRecheck] = useState<{
+    askedAgain: number
+    ready: { client: RpcClient; choices: NewBotAgentChoices } | null
+  }>({ askedAgain: 0, ready: null })
   const read = useMemo(
-    () => recomputeOn([askedAgain], () => (from: RpcClient) => readOfferAgentChoices(from)),
-    [askedAgain]
+    () =>
+      recomputeOn([askedAgain], () => async (from: RpcClient) => {
+        const readyHere = ready?.client === from ? ready.choices : null
+        const choices = await readOfferAgentChoices(from, readyHere !== null)
+        const couldNotTell =
+          choices.failed || (asked && choices.unavailable?.[asked] === 'check-failed')
+        return couldNotTell && readyHere ? readyHere : choices
+      }),
+    [asked, askedAgain, ready]
   )
   const choices = useNewBotAgentChoices(
     !teammate && asked && (state?.kind === 'open' || state?.kind === 'nameTaken') ? client : null,
@@ -277,11 +288,14 @@ function MobileSameHostBotOfferCard({
   )
   const more = () => {
     sheet.show()
-    if (runs?.create === 'unavailable') {
-      if (client && choices?.unavailable?.[runs.agent] === 'check-failed') {
+    if (client && choices && runs) {
+      if (choices.unavailable?.[runs.agent] === 'check-failed') {
         forgetOfferAgentChoices(client, choices)
       }
-      setAskedAgain(askedAgain + 1)
+      setRecheck({
+        askedAgain: askedAgain + 1,
+        ready: runs.create === 'ready' ? { client, choices } : null
+      })
     }
   }
   const settled = created ? (

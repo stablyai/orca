@@ -12,7 +12,7 @@ import {
 } from '../../../jj/jj-workspace-state-read'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
 
 type WorkspaceArgs = { worktreePath: string; connectionId?: string }

@@ -6,6 +6,7 @@ export const JJ_METHODS = [
     name: 'jj.workspaceState',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: JjWorkspaceParams,
     handler: async (params, { runtime, signal }) =>
       runtime.getRuntimeJjWorkspaceState(params.worktree, signal)
@@ -15,6 +16,7 @@ export const JJ_METHODS = [
     name: 'jj.refreshWorkspace',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: JjWorkspaceParams,
     handler: async (params, { runtime, signal }) =>
       runtime.refreshRuntimeJjWorkspace(params.worktree, signal)
