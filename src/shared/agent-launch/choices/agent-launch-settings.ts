@@ -70,7 +70,12 @@ export type AgentLaunchSettings = {
   /** With Auto on: the combined mode of agents Auto doesn't cover. Absent from older hosts. */
   nonAutoPermissionMode?: 'manual' | 'yolo' | 'mixed'
   /** Stored permission and user Arguments exclude Orca flags; agentDefaultArgs retains them for older clients. Absent on hosts storing permissions as text. */
-  agentChoices?: { defaults: AgentLaunchChoices; userArgs: Partial<Record<TuiAgent, string>> }
+  agentChoices?: {
+    defaults: AgentLaunchChoices
+    userArgs: Partial<Record<TuiAgent, string>>
+    /** Older hosts reject a model precondition on a launch choice. */
+    supportsExpectedModel?: true
+  }
   agentPermission?: {
     default: AgentPermissionChoice
     overrides: Partial<Record<TuiAgent, AgentPermissionChoice>>
@@ -104,7 +109,14 @@ export type AgentLaunchSettingsMutation =
   | { type: 'arguments'; agent: TuiAgent; value: string }
   /** Only the user's own text; a permission flag Orca recognizes in it becomes the choice. */
   | { type: 'user-arguments'; agent: TuiAgent; value: string }
-  | { type: 'launch-choices'; agent: TuiAgent; patch?: AgentChoicePatch; userArgs?: string }
+  | {
+      type: 'launch-choices'
+      agent: TuiAgent
+      patch?: AgentChoicePatch
+      userArgs?: string
+      /** Model visible when the editor chose an effort. Null means the agent default. */
+      expectedModel?: string | null
+    }
   | { type: 'environment-set'; agent: TuiAgent; name: string; value: string }
   | { type: 'environment-remove'; agent: TuiAgent; name: string }
 
@@ -147,6 +159,7 @@ export function projectAgentLaunchSettings(
       ? {
           agentChoices: {
             defaults: settings.agentLaunchChoices,
+            supportsExpectedModel: true,
             userArgs: normalizeTuiAgentArgsRecord(settings.agentDefaultArgs)
           }
         }
@@ -246,6 +259,13 @@ export function agentLaunchSettingsMutationUpdates(
       return { agentCmdOverrides: commands }
     }
     case 'launch-choices':
+      // Check inside the host's durable mutation, before applying any part of a stale edit.
+      if (
+        mutation.expectedModel !== undefined &&
+        mutation.expectedModel !== (settings.agentLaunchChoices?.[mutation.agent]?.model ?? null)
+      ) {
+        throw new Error('Agent model changed before saving launch choices')
+      }
       return agentLaunchChoiceUpdates(settings, mutation.agent, mutation)
     case 'arguments':
       if (settings.agentLaunchChoices !== undefined) {

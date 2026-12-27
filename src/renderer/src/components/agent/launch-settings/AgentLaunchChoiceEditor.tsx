@@ -4,6 +4,7 @@ import {
   type AgentModelOptionChoices,
   type AgentChoicePatch
 } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
+import type { AgentLaunchSettingsMutation } from '#shared/agent-launch/choices/agent-launch-settings'
 import { AgentDefaultArgsInput } from './AgentLaunchDefaultsEditor'
 import { AgentPermissionMenu } from './AgentPermissionMenu'
 import type { AgentPermissionChoiceRow } from './agent-permission-choice-row'
@@ -25,6 +26,7 @@ export function AgentLaunchChoiceEditor({
   permission,
   permissionControlRef,
   save,
+  supportsExpectedModel,
   catalogTarget,
   showArguments = true
 }: {
@@ -37,7 +39,10 @@ export function AgentLaunchChoiceEditor({
   userArgs: string
   permission: AgentPermissionChoiceRow | undefined
   permissionControlRef?: Ref<HTMLDivElement>
-  save: (patch: AgentChoicePatch | undefined, userArgs: string) => Promise<void>
+  supportsExpectedModel: boolean
+  save: (
+    mutation: Extract<AgentLaunchSettingsMutation, { type: 'launch-choices' }>
+  ) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const { catalog: liveCatalog, usesSeedModels } = useAgentSettingsModelCatalog(
@@ -56,7 +61,11 @@ export function AgentLaunchChoiceEditor({
     atDefault: text === ''
   })
   const writeArgs = (raw: string, onSaved?: () => void): void =>
-    write(JSON.stringify([null, raw]), () => save(undefined, raw), onSaved)
+    write(
+      JSON.stringify([null, raw]),
+      () => save({ type: 'launch-choices', agent, userArgs: raw }),
+      onSaved
+    )
   const saveArgs = (raw: string): void => {
     if (raw === userArgs.trim()) {
       setDraft(null)
@@ -90,9 +99,18 @@ export function AgentLaunchChoiceEditor({
       patch
     })
     setDraft(raw)
+    const mutation = {
+      type: 'launch-choices' as const,
+      agent,
+      patch,
+      userArgs: raw,
+      ...(agent === 'dsh' && patch.options?.effort !== undefined
+        ? { expectedModel: choices?.model ?? null }
+        : {})
+    }
     write(
-      JSON.stringify([patch, raw]),
-      () => save(patch, raw),
+      JSON.stringify(mutation),
+      () => save(mutation),
       () => setDraft((current) => (current === raw ? null : current))
     )
     return result.userArgs
@@ -127,7 +145,7 @@ export function AgentLaunchChoiceEditor({
           liveCatalog={liveCatalog}
           usesSeedModels={usesSeedModels}
           onOpenChange={onOpenChange}
-          optionIds={['effort']}
+          optionIds={agent === 'dsh' && !supportsExpectedModel ? [] : ['effort']}
           onSelect={(patch) => commit(patch)}
         />
         {permission ? (
