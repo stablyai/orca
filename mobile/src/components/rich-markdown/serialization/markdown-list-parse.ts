@@ -109,7 +109,7 @@ function leadingIndentWidth(line: string): number {
 }
 
 /** The column the marker's content starts at, or null when the line has no marker followed by a space or tab. */
-function markerContentColumn(line: string): number | null {
+export function markerContentColumn(line: string): number | null {
   const marker = line.match(/^(\s*)((?:[-*+]|\d+[.)])[ \t]+)/)
   // A tab after the marker reaches the next tab stop: `-\t` puts the content at column 4, not 5.
   const stop = (column: number, char: string) => column + (char === '\t' ? 4 - (column % 4) : 1)

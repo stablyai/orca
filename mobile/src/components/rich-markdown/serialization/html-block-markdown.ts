@@ -1,4 +1,4 @@
-import { isThematicBreak } from './markdown-list-parse'
+import { indentationWidth, isThematicBreak, markerContentColumn } from './markdown-list-parse'
 import { headingMarkdown } from './markdown-headings'
 import { codeBlockMarkdown } from './html-code-block-markdown'
 import { alignedSeparator, escapeTableCell } from './markdown-table-rows'
@@ -11,20 +11,38 @@ import type { BlockMarkdownCache } from './block-markdown-cache'
 
 const BLOCK = /^(h[1-6]|blockquote|pre|ul|ol|table|hr)$/i
 
+// A quote kept as text may hold a list. An indent within 4 columns of the open item's text continues it and is no code.
+function listIndentReader(): (above: string, indent: string) => boolean {
+  let column: number | null = null
+  return (above, indent) => {
+    for (const line of above.split('\n')) {
+      column = markerContentColumn(line) ?? (/^\S/.test(line) ? null : column)
+    }
+    return column !== null && indentationWidth(indent) < column + 4
+  }
+}
+
 // A line after a typed blank line opens a paragraph on reload, so its indent is spelled as an entity or it reads as code.
 function paragraphMarkdown(nodes: Iterable<Node>, escapeBlockStarts = true): string {
   const indentOffsets: number[] = []
   let shift = 0
+  let read = 0
+  const continuesItem = escapeBlockStarts ? null : listIndentReader()
   const text = inlineNodesMarkdown(nodes)
     .trim()
     .replace(/(\r\n|\r(?!\n)|\n)[ \t]+(?=\r|\n)/g, '$1')
     .replace(
-      /((?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n))([ \t])(?=[^\r\n]*\S)/g,
-      (_, gap: string, indent: string, offset: number) => {
-        const entity = indent === '\t' ? '&#9;' : '&#32;'
+      /((?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n))([ \t]+)(?=[^\r\n]*\S)/g,
+      (match, gap: string, indent: string, offset: number, source: string) => {
+        const above = source.slice(read, offset)
+        read = offset + gap.length
+        if (continuesItem?.(above, indent)) {
+          return match
+        }
+        const entity = indent[0] === '\t' ? '&#9;' : '&#32;'
         indentOffsets.push(offset + shift + gap.length)
         shift += entity.length - 1
-        return `${gap}${entity}`
+        return `${gap}${entity}${indent.slice(1)}`
       }
     )
   return escapeParagraphLines(text, escapeBlockStarts, indentOffsets)
