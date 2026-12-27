@@ -6,9 +6,11 @@ import {
   Plug,
   Settings,
   SlidersHorizontal,
-  Sparkles
+  Sparkles,
+  TriangleAlert
 } from 'lucide-react'
 import type { Bot } from '../../../../../shared/bot-types'
+import type { BotProjectInstructionsIssue } from '#shared/bots/workspaces/bot-project-instructions-issue'
 import { getProjectIdentityKey } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -20,13 +22,50 @@ import { BotProjectMark } from './BotProjectPicker'
 type BotProjectContextChipProps = {
   bot: Bot
   readOnly?: boolean
+  /** What the bot's host met reading the Project's instructions file for its last launch. */
+  instructionsIssue?: BotProjectInstructionsIssue | null
   onOpenBotSettings?: () => void
+}
+
+function useInstructionsIssueText(issue: BotProjectInstructionsIssue | null): string | null {
+  const t = useTranslate()
+  if (!issue) {
+    return null
+  }
+  switch (issue.issue) {
+    case 'truncated':
+      return t(
+        'bots.panel.contextInstructionsTruncated',
+        'Cut at 32 KB at the last launch. The bot did not get the rest.'
+      )
+    case 'notFound':
+      return t(
+        'bots.panel.contextInstructionsNotFound',
+        'Not found at the last launch. The bot got no project instructions.'
+      )
+    case 'notAllowed':
+      return t(
+        'bots.panel.contextInstructionsNotAllowed',
+        'Skipped at the last launch. The path must be relative to the project and name a regular file inside it, not a symlink.'
+      )
+    case 'unreadable':
+      return t(
+        'bots.panel.contextInstructionsUnreadable',
+        'Could not be read at the last launch. The bot got no project instructions.'
+      )
+    case 'noLocalCheckout':
+      return t(
+        'bots.panel.contextInstructionsNoLocalCheckout',
+        "Skipped at the last launch. The bot's computer has no checkout of the project."
+      )
+  }
 }
 
 /** Quiet Project section row in the Bot panel showing the bound Project and opening a context popover. */
 export function BotProjectContextChip({
   bot,
   readOnly,
+  instructionsIssue,
   onOpenBotSettings
 }: BotProjectContextChipProps): React.JSX.Element | null {
   const t = useTranslate()
@@ -83,6 +122,13 @@ export function BotProjectContextChip({
     }
   }, [bot.projectSecretGrants, project, projectHostSetups, repos])
 
+  // A status read for another path says nothing of the one shown.
+  const shownIssue =
+    instructionsIssue && instructionsIssue.path === contextSummary?.instructionsPath
+      ? instructionsIssue
+      : null
+  const issueText = useInstructionsIssueText(shownIssue)
+
   if (!project || !contextSummary) {
     return null
   }
@@ -106,6 +152,15 @@ export function BotProjectContextChip({
             <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-foreground">
               {project.displayName}
             </span>
+            {issueText ? (
+              <TriangleAlert
+                className="size-3 shrink-0 text-status-warning"
+                aria-label={t(
+                  'bots.panel.contextInstructionsIssue',
+                  'Project instructions need attention'
+                )}
+              />
+            ) : null}
             {contextSummary.memberItems.length > 1 ? (
               <span className="shrink-0 whitespace-nowrap text-xs leading-5 tabular-nums text-muted-foreground">
                 {t('bots.panel.projectRepoCount', '{{count}} repos', {
@@ -217,14 +272,22 @@ export function BotProjectContextChip({
             ) : null}
 
             {contextSummary.instructionsPath ? (
-              <div className="flex items-center justify-between gap-2 text-2xs">
-                <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
-                  <FileText className="size-3 shrink-0" />
-                  <span>{t('bots.panel.contextInstructions', 'Instructions')}</span>
-                </span>
-                <span className="truncate font-mono text-foreground">
-                  {contextSummary.instructionsPath}
-                </span>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-2xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
+                    <FileText className="size-3 shrink-0" />
+                    <span>{t('bots.panel.contextInstructions', 'Instructions')}</span>
+                  </span>
+                  <span className="truncate font-mono text-foreground">
+                    {contextSummary.instructionsPath}
+                  </span>
+                </div>
+                {issueText ? (
+                  <div className="flex items-start gap-1.5 text-2xs text-status-warning-text">
+                    <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
+                    <span>{issueText}</span>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 

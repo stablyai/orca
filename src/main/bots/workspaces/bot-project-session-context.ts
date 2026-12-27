@@ -1,6 +1,12 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import {
+  PROJECT_INSTRUCTIONS_MAX_BYTES,
+  type BotProjectInstructionsIssue,
+  type BotProjectInstructionsIssueKind
+} from '#shared/bots/workspaces/bot-project-instructions-issue'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -10,8 +16,6 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { isCanonicalPathContained } from '../../runtime/workspaces/task-folder/task-folder-symlink'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
-
-const MAX_PROJECT_INSTRUCTIONS_BYTES = 32_768
 
 function findBoundProject(
   bot: Pick<Bot, 'projectId'>,
@@ -176,46 +180,101 @@ function isLocalMemberSource(member: { sourcePath?: string; sourceHostId?: strin
   )
 }
 
+type ProjectInstructionsRead = {
+  content: string | null
+  issue: BotProjectInstructionsIssueKind | null
+}
+
 async function readBoundedProjectInstructions(
   primaryRootPath: string,
   instructionsPath: string
-): Promise<string | null> {
+): Promise<ProjectInstructionsRead> {
+  const failed = (issue: BotProjectInstructionsIssueKind): ProjectInstructionsRead => ({
+    content: null,
+    issue
+  })
   const trimmed = instructionsPath.trim()
-  if (!trimmed || path.isAbsolute(trimmed)) {
-    return null
+  if (!trimmed) {
+    return { content: null, issue: null }
   }
-  const canonicalRoot = await fs.realpath(primaryRootPath).catch(() => null)
-  if (!canonicalRoot) {
-    return null
-  }
-  const candidatePath = path.resolve(canonicalRoot, trimmed)
-  const stat = await fs.lstat(candidatePath).catch(() => null)
-  if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
-    return null
-  }
-  const canonicalCandidate = await fs.realpath(candidatePath).catch(() => null)
-  if (!canonicalCandidate || !isCanonicalPathContained(canonicalCandidate, canonicalRoot)) {
-    return null
-  }
-  const fh = await fs.open(canonicalCandidate, 'r').catch(() => null)
-  if (!fh) {
-    return null
+  if (path.isAbsolute(trimmed)) {
+    return failed('notAllowed')
   }
   try {
-    const buffer = Buffer.allocUnsafe(MAX_PROJECT_INSTRUCTIONS_BYTES)
-    const { bytesRead } = await fh.read(buffer, 0, MAX_PROJECT_INSTRUCTIONS_BYTES, 0)
-    const text = buffer.subarray(0, bytesRead).toString('utf8').trim()
-    return text.length > 0 ? text : null
-  } catch {
-    return null
-  } finally {
-    await fh.close().catch(() => undefined)
+    const canonicalRoot = await fs.realpath(primaryRootPath)
+    const candidatePath = path.resolve(canonicalRoot, trimmed)
+    const stat = await fs.lstat(candidatePath)
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      return failed('notAllowed')
+    }
+    const canonicalCandidate = await fs.realpath(candidatePath)
+    if (!isCanonicalPathContained(canonicalCandidate, canonicalRoot)) {
+      return failed('notAllowed')
+    }
+    const fh = await fs.open(canonicalCandidate, 'r')
+    try {
+      // One byte past the cap tells a cut file from one that fits, with no second filesystem call.
+      const buffer = Buffer.allocUnsafe(PROJECT_INSTRUCTIONS_MAX_BYTES + 1)
+      const { bytesRead } = await fh.read(buffer, 0, buffer.length, 0)
+      const truncated = bytesRead > PROJECT_INSTRUCTIONS_MAX_BYTES
+      const text = buffer
+        .subarray(0, Math.min(bytesRead, PROJECT_INSTRUCTIONS_MAX_BYTES))
+        .toString('utf8')
+        .trim()
+      return { content: text.length > 0 ? text : null, issue: truncated ? 'truncated' : null }
+    } finally {
+      await fh.close().catch(() => undefined)
+    }
+  } catch (error) {
+    return failed(isDefinitiveAbsence(error) ? 'notFound' : 'unreadable')
   }
+}
+
+type RecordedInstructionsIssue = BotProjectInstructionsIssue & { projectId: string }
+
+// By bot id: what that bot's last launch met, kept for its owner's panel (no re-read).
+const botInstructionsIssues = new Map<string, RecordedInstructionsIssue>()
+
+function noteBotInstructionsIssue(
+  botId: string | undefined,
+  project: Pick<Project, 'id' | 'displayName'>,
+  instructionsPath: string | undefined,
+  issue: BotProjectInstructionsIssueKind | null
+): void {
+  if (!botId) {
+    return
+  }
+  if (!instructionsPath || !issue) {
+    botInstructionsIssues.delete(botId)
+    return
+  }
+  const previous = botInstructionsIssues.get(botId)
+  if (
+    previous?.projectId === project.id &&
+    previous.path === instructionsPath &&
+    previous.issue === issue
+  ) {
+    return
+  }
+  botInstructionsIssues.set(botId, { projectId: project.id, path: instructionsPath, issue })
+  console.warn(
+    `[bots] project instructions ${issue}: ${JSON.stringify(instructionsPath)} of project ${JSON.stringify(project.displayName)}`
+  )
+}
+
+/** The issue the bound Project's instructions file had at the bot's own last launch, if any. */
+export function getBotProjectInstructionsIssue(
+  bot: Pick<Bot, 'id' | 'projectId'>
+): BotProjectInstructionsIssue | undefined {
+  const recorded = botInstructionsIssues.get(bot.id)
+  return recorded && recorded.projectId === bot.projectId
+    ? { path: recorded.path, issue: recorded.issue }
+    : undefined
 }
 
 /** Builds a concise Bound Project section (+ optional fenced instructionsPath content) for a bot session's instructions. */
 export async function buildBotBoundProjectInstructions(
-  bot: Pick<Bot, 'projectId'>,
+  bot: Pick<Bot, 'projectId'> & Partial<Pick<Bot, 'id'>>,
   store: BotProjectRuntimeEnvStore | undefined
 ): Promise<string | null> {
   const project = findBoundProject(bot, store)
@@ -258,13 +317,16 @@ export async function buildBotBoundProjectInstructions(
     localRepos[0]?.path ??
     project.members?.find((member) => isLocalMemberSource(member))?.sourcePath ??
     null
-  if (instructionsPath && primaryRoot) {
-    const content = await readBoundedProjectInstructions(primaryRoot, instructionsPath)
-    if (content) {
-      sections.push(
-        `### Project Instructions (\`${instructionsPath}\`)\n<project-instructions>\n${content}\n</project-instructions>`
-      )
-    }
+  const read = !instructionsPath
+    ? null
+    : primaryRoot
+      ? await readBoundedProjectInstructions(primaryRoot, instructionsPath)
+      : { content: null, issue: 'noLocalCheckout' as const }
+  noteBotInstructionsIssue(bot.id, project, instructionsPath, read?.issue ?? null)
+  if (read?.content) {
+    sections.push(
+      `### Project Instructions (\`${instructionsPath}\`)\n<project-instructions>\n${read.content}\n</project-instructions>`
+    )
   }
 
   return sections.join('\n\n')
@@ -272,7 +334,7 @@ export async function buildBotBoundProjectInstructions(
 
 export async function appendBotBoundProjectInstructions(
   base: string | null,
-  bot: Pick<Bot, 'projectId'> | null,
+  bot: (Pick<Bot, 'projectId'> & Partial<Pick<Bot, 'id'>>) | null,
   store: BotProjectRuntimeEnvStore | undefined
 ): Promise<string | null> {
   if (!base || !bot?.projectId) {

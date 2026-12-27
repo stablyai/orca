@@ -40,7 +40,7 @@ export async function readBotShareActivity(
 }
 
 /** The owner's Activity host with the teammate's chats as the bot's only sessions, and none of the
- *  owner's automations, threads, handed workspaces or Up next. */
+ *  owner's automations, threads, handed workspaces, Up next or project files. */
 export function botShareActivityHost(
   base: BotActivityHost,
   bot: Bot,
@@ -57,6 +57,7 @@ export function botShareActivityHost(
     automationChats: undefined,
     handedWorktreeIds: undefined,
     pairedHandedAgents: undefined,
-    upNext: undefined
+    upNext: undefined,
+    projectInstructions: undefined
   }
 }

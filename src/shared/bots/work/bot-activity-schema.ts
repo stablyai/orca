@@ -14,6 +14,7 @@ import {
 import type { BotActivity } from './bot-activity-model'
 import type { BotAutomationTrigger } from '../automations/bot-automation-rows'
 import { SUGGESTION_SOURCES } from '../look-around/bot-look-around'
+import { BOT_PROJECT_INSTRUCTIONS_ISSUE_KINDS } from '../workspaces/bot-project-instructions-issue'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 const DOT_STATES = hostUnionArms<AgentDotState>({
@@ -166,7 +167,12 @@ export const BotActivityViewSchema = lazyZodSchema(() =>
     automations: salvagingArray(automationRowSchema),
     waits: salvagingArray(automationRowSchema),
     readAt: salvagedOptional('readAt', z.number()),
-    upNext: salvagedOptional('upNext', upNextSchema)
+    upNext: salvagedOptional('upNext', upNextSchema),
+    // A newer host's unknown issue drops the field, so the panel says nothing of the file.
+    projectInstructions: salvagedOptional(
+      'projectInstructions',
+      z.looseObject({ path: z.string(), issue: z.enum(BOT_PROJECT_INSTRUCTIONS_ISSUE_KINDS) })
+    )
   })
 )
 
