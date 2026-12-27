@@ -224,18 +224,6 @@ export function buildBotPackageContent(input: {
     return true
   })
 
-  // One automation can suggest several events, and names repeat: each line is listed once.
-  notIncluded.push(
-    ...new Set([
-      ...input.bot.schedules
-        .filter((entry) => entry.checkNotShared)
-        .map((entry) => `Check command in ${withoutHiddenCharacters(entry.name)}`),
-      ...input.bot.eventSuggestions
-        .filter((entry) => entry.scheduleNotShared)
-        .map((entry) => `Schedule in ${withoutHiddenCharacters(entry.name)}`)
-    ])
-  )
-
   let avatarBase64: string | null = null
   const image = input.bot.avatar && 'image' in input.bot.avatar
   if (image) {

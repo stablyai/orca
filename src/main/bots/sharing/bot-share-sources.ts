@@ -109,7 +109,7 @@ function readAutomations(
   const eventSuggestions: BotShareable['eventSuggestions'] = []
   for (const automation of own) {
     const results = botPackageResults(automation.bot?.resultsTo ?? 'chat')
-    if (!automation.on?.length) {
+    if (hasAutomationSchedule(automation)) {
       schedules.push({
         automationId: automation.id,
         id: `s${schedules.length + 1}`,
@@ -117,12 +117,10 @@ function readAutomations(
         prompt: automation.prompt,
         rrule: automation.rrule,
         ...(automation.timezoneExplicit ? { timezone: automation.timezone } : {}),
-        ...(automation.precheck ? { checkNotShared: true as const } : {}),
         results: results === 'thread' ? 'chat' : results
       })
-      continue
     }
-    for (const trigger of automation.on) {
+    for (const trigger of automation.on ?? []) {
       if (!isConnectorTrigger(trigger) && !isGoogleTrigger(trigger)) {
         leftOut.push({ kind: 'automation', name: automation.name, why: 'webhook' })
         continue
@@ -136,7 +134,6 @@ function readAutomations(
         source: trigger.source,
         event: trigger.event,
         ...(textContains ? { textContains } : {}),
-        ...(hasAutomationSchedule(automation) ? { scheduleNotShared: true as const } : {}),
         results
       })
     }

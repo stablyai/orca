@@ -52,8 +52,6 @@ const EventSuggestionSchema = lazyZodSchema(() =>
       source: z.enum(EVENT_SOURCES),
       event: z.string().min(1).max(64),
       textContains: z.string().min(1).max(200).optional(),
-      /** Its automation also ran on a schedule. */
-      scheduleNotShared: z.literal(true).optional(),
       results: z.enum(BOT_PACKAGE_EVENT_RESULTS)
     })
     .refine((suggestion) => {
@@ -101,8 +99,6 @@ export const BotPackageV1Schema = lazyZodSchema(() =>
           prompt: Prompt,
           rrule: z.string().min(1).max(512),
           timezone: z.string().min(1).max(64).optional(),
-          /** It ran a check command first; the command itself is never shared. */
-          checkNotShared: z.literal(true).optional(),
           results: z.enum(BOT_PACKAGE_RESULTS)
         })
       )
