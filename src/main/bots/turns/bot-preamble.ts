@@ -16,7 +16,7 @@ import {
 import {
   describeEffortRange,
   type BotAgentEffortRange
-} from '../../../shared/bots/settings/bot-agent-effort-range'
+} from '#shared/bots/settings/bot-agent-effort-range'
 import { botNameLine } from '../../../shared/bots/turns/bot-rules-update-text'
 import { renderBotBlockWithChatApps } from '../connectors/bot-preamble-chat-apps'
 
