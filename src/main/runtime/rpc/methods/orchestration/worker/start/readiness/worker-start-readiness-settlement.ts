@@ -318,8 +318,7 @@ function observedWorkerLaunch(
       effort: confirmed.effort ?? null
     }
   }
-  recordWorkerLaunchObservation(db, dispatchId, launch)
-  return launch
+  return recordWorkerLaunchObservation(db, dispatchId, launch) ? launch : receipt
 }
 
 /** A worker whose agent turned its first-start Auto down on this account runs in Ask. */

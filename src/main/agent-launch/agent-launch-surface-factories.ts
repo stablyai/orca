@@ -160,14 +160,14 @@ export function assertTerminalLaunchAdmissible(
   intent: AgentLaunchIntent | AgentLaunchParams,
   mode: AgentLaunchMode
 ): void {
-  if (mode === 'terminal' && hasExplicitModelOrEffortOption(intent.sessionOptions)) {
-    const message = terminalModelLaunchRefusal(intent.agent, intent.sessionOptions?.effort)
+  const options = mode === 'terminal' ? terminalLaunchOptions(intent) : intent.sessionOptions
+  if (mode === 'terminal' && hasExplicitModelOrEffortOption(options)) {
+    const message = terminalModelLaunchRefusal(intent.agent, options?.effort)
     if (message) {
       throw new OrchestrationError('capability_unsupported', message)
     }
   }
   if (intent.reuseTerminal || intent.target.kind === 'create-worktree') {
-    const options = mode === 'terminal' ? terminalLaunchOptions(intent) : intent.sessionOptions
     const preferences = toAgentLaunchPreferences(options, intent.agent)
     assertOpenCodeModelLaunchPreferencesAbsent(intent.agent, preferences)
   }
