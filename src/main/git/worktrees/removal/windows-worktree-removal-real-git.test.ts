@@ -61,7 +61,7 @@ afterEach(async () => {
   await removeTree(scratch)
 })
 
-// Windows repeats a failed deletion for about 6 seconds, with several Git starts in each pass.
+// Each step starts Git several times, which is slow on Windows runners.
 it(
   'restores the tracked files after a failed deletion, so the next one finishes',
   { timeout: 60_000 },
@@ -77,7 +77,7 @@ it(
   }
 )
 
-// Windows repeats a failed deletion for about 6 seconds, with several Git starts in each pass.
+// Each step starts Git several times, which is slow on Windows runners.
 it(
   'keeps what the user saved while the deletion was failing and refuses the next one',
   { timeout: 60_000 },
@@ -98,5 +98,20 @@ it(
     )
     expect(readFileSync(join(checkout, 'a.txt'), 'utf8')).toBe('edited meanwhile\n')
     expect(readFileSync(join(checkout, 'new.txt'), 'utf8')).toBe('new\n')
+  }
+)
+
+// Each step starts Git several times, which is slow on Windows runners.
+it(
+  'does not pass the committed version off as an edit that Git was told to ignore',
+  { timeout: 60_000 },
+  async () => {
+    git(checkout, 'update-index', '--assume-unchanged', 'a.txt')
+    writeFileSync(join(checkout, 'a.txt'), 'local edit\n')
+
+    await expect(removeWindowsCheckout(repo, checkout, false, {})).rejects.toThrow('addon.node')
+
+    expect(existsSync(join(checkout, 'a.txt'))).toBe(false)
+    expect(existsSync(join(checkout, 'src', 'b.txt'))).toBe(true)
   }
 )
