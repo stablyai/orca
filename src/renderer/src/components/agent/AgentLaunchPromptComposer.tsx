@@ -1,5 +1,10 @@
-import { useMemo, useRef, type Ref } from 'react'
-import { useAppStore } from '@/store'
+import { useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getNativeChatStagedFilePaths } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { stagedInputPaths } from '@/store/native-chat/drafts/native-chat-staged-upload-queue'
+import { uploadLaunchPromptFiles } from './launch-prompt-attachments'
 import { formatNativeChatFileReference } from '../../../../shared/native-chat/input/composer/agent-image-paste'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -9,7 +14,10 @@ import type { NativeChatStructuredComposerTransport } from '../native-chat/compo
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { NativeChatComposerNotice } from '../native-chat/composer/controls/native-chat-composer-notice'
 import { useNativeChatComposerError } from '../native-chat/composer/controls/use-native-chat-composer-notice'
-import { nativeChatLaunchPromptDraftScopeKey } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import {
+  currentDraftScope,
+  nativeChatLaunchPromptDraftScopeKey
+} from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import {
   readNativeChatComposerDraft,
   clearNativeChatComposerDraftIfUnchanged
@@ -58,6 +66,7 @@ export function LaunchPromptComposer({
   scopeKey,
   agent,
   worktreeId,
+  hostId,
   holdsFiles = false,
   placeholder,
   toolbar,
@@ -71,16 +80,40 @@ export function LaunchPromptComposer({
   worktreeId: string | undefined
   /** Attaches files to the draft while no workspace on this machine is known yet. */
   holdsFiles?: boolean
+  hostId?: ExecutionHostId | null
   placeholder: string
   toolbar?: NativeChatLaunchToolbar
 }): React.JSX.Element {
-  const runtimeEnvironmentId = useAppStore((state) =>
+  const ownerEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (state) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   )
+  const host = parseExecutionHostId(hostId)
+  const runtimeEnvironmentId = host
+    ? host.kind === 'runtime'
+      ? host.environmentId
+      : null
+    : ownerEnvironmentId
+  const remote = Boolean(runtimeEnvironmentId || host?.kind === 'ssh')
+  const [uploading, setUploading] = useState(false)
+  const destination = useMemo(
+    () => ({ worktreeId, runtimeEnvironmentId, hostId, agent, scopeKey }),
+    [worktreeId, runtimeEnvironmentId, hostId, agent, scopeKey]
+  )
+  const active = useRef<typeof destination | null>(null)
+  useLayoutEffect(() => {
+    active.current = destination
+    return () => {
+      active.current = null
+    }
+  }, [destination])
   const { composerError, reportComposerError } = useNativeChatComposerError(NO_COMMAND_CAUSES)
   // A page keeps its box and says itself what is missing, so the box adds no refusal of its own.
   const keptByPage = useRef(false)
   const onPage = toolbar !== undefined
+  const stagingScope =
+    holdsFiles || runtimeEnvironmentId || (onPage && hostId === 'local' && worktreeId)
+      ? currentDraftScope(scopeKey)
+      : undefined
   const transport = useMemo(
     (): NativeChatStructuredComposerTransport => ({
       capturePresentation: () => () => true,
@@ -95,23 +128,48 @@ export function LaunchPromptComposer({
               .map(({ name, path }) => `${name}: ${formatNativeChatFileReference(path)}`)
               .join('\n')}`
           : text
-        const result = onLaunch(
-          prompt,
-          attachments.map(({ id, path, connectionId }) => ({
-            id,
-            path,
-            ...(connectionId ? { connectionId } : {})
-          }))
+        const input = { text: prompt, attachments }
+        const launch = ({ text, attachments: images }: typeof input) => {
+          const result = onLaunch(
+            text,
+            images.map(({ id, path, connectionId }) => ({
+              id,
+              path,
+              ...(connectionId ? { connectionId } : {})
+            }))
+          )
+          keptByPage.current = onPage && result === false
+          return result instanceof Promise ? result : result !== false
+        }
+        if (!remote) {
+          return launch(input)
+        }
+        const staged = getNativeChatStagedFilePaths(currentDraftScope(scopeKey))
+        if (!staged.length) {
+          return launch(input)
+        }
+        const paths = stagedInputPaths(new Set(staged), input)
+        if (!paths.length) {
+          return launch(input)
+        }
+        setUploading(true)
+        return uploadLaunchPromptFiles(
+          input,
+          paths,
+          worktreeId,
+          runtimeEnvironmentId,
+          () => active.current === destination
         )
-        keptByPage.current = onPage && result === false
-        return result instanceof Promise ? result : result !== false
+          .then(launch)
+          .finally(() => setUploading(false))
       },
       optionsSurface: NO_OPTIONS_SURFACE,
       optionSnapshot: [],
       // A launch card carries text: an attached image goes by its path, as for agents without image input.
       acceptsImages: onPage,
       ...(worktreeId ? { worktreeId } : {}),
-      ...(holdsFiles ? { attachmentStagingScope: scopeKey } : {}),
+      keepDraftUntilAccepted: remote,
+      attachmentStagingScope: stagingScope,
       onError: (message, detail) => {
         if (keptByPage.current) {
           keptByPage.current = false
@@ -121,11 +179,19 @@ export function LaunchPromptComposer({
       },
       runtime: runtimeEnvironmentId ? 'remote' : 'local',
       sessionId: scopeKey,
-      runtimeEnvironmentId,
-      // A paired server holds no session for this prompt to upload a file into yet.
-      ...(runtimeEnvironmentId ? { sessionPending: true } : {})
+      runtimeEnvironmentId
     }),
-    [holdsFiles, onLaunch, onPage, reportComposerError, runtimeEnvironmentId, scopeKey, worktreeId]
+    [
+      destination,
+      remote,
+      stagingScope,
+      onLaunch,
+      onPage,
+      reportComposerError,
+      runtimeEnvironmentId,
+      scopeKey,
+      worktreeId
+    ]
   )
   const notices = useMemo(
     (): NativeChatComposerNotice[] =>
@@ -153,7 +219,7 @@ export function LaunchPromptComposer({
       draftScopeKey={scopeKey}
       targetPtyId={null}
       agent={agent}
-      canSend={!disabled}
+      canSend={!disabled && !uploading}
       structuredTransport={transport}
       notices={notices}
       launchPrompt={launchPrompt}
@@ -173,6 +239,7 @@ export function AgentLaunchPromptComposer({
       scopeKey={agentLaunchPromptScopeKey(entry)}
       agent={entry.agent}
       worktreeId={entry.worktreeId}
+      hostId={entry.rows[0]?.executionHostId}
       placeholder={
         getNativeChatAgentProfile(entry.agent)
           ? t(

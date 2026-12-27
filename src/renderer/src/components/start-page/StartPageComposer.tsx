@@ -245,6 +245,7 @@ export function StartPageComposer({
           task.render({
             agent: quickAgent,
             worktreeId: task.worktreeId,
+            hostId: task.holdsFiles ? 'local' : props.selectedRepoExecutionHostId,
             holdsFiles: task.holdsFiles,
             handle: task.box,
             agentPicker,
