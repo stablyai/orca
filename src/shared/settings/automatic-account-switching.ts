@@ -25,10 +25,6 @@ export function isAutomaticSwitchingOn(
   return !provider || choices?.[provider] !== false
 }
 
-export type UsageLimitPreferences = AutomaticSwitchPreferences & {
-  nativeChatAutoContinueAfterUsageLimit?: boolean
-}
-
 export function normalizeSwitchingByProvider(
   raw: AutomaticSwitchPreferences['automaticAccountSwitchingByProvider']
 ): NonNullable<AutomaticSwitchPreferences['automaticAccountSwitchingByProvider']> {
