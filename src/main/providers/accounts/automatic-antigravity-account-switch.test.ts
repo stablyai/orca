@@ -137,6 +137,14 @@ it('rolls back pendingAutomaticSelection, cooldowns, and handled cuts on pre-pub
 })
 
 const MODEL = 'gemini-4-neon-high'
+it('moves past a spent selection without charging it for the late chat', async () => {
+  const h = await createAgyHarness({ selectedAccountId: 'b' })
+  const cut = await h.makeCut(THREAD, 'a', MODEL)
+  await h.runSwitch([{ ...cut, spentHost: () => true }])
+  expect(h.vault().selectedAccountId).toBe('c')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.gemini': RESET })
+})
+
 type ReplacementInput = Parameters<typeof restoreReplacementModel>[0]
 
 function failReplacementModelOnB(mode: 'missing' | 'timeout') {

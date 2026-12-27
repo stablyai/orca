@@ -38,6 +38,12 @@ export function resolveUsageLimitReadState(args: {
     cut,
     // Keep the stored reset on published state: the one unnamed early try never frees queued sends.
     hold: holds.verdict(id, { ...cut, chain: Math.max(cut.chain, 1) }, now),
+    spentHost:
+      holds.spentHost(id, cut, now) &&
+      !!record &&
+      cut.turnEndedAt >
+        (deps.host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)?.after() ??
+          Infinity),
     cancel: record?.usageLimitContinueCancel,
     attempt: attempts.get(id),
     isEligible: () => eligible(id, cut),
@@ -137,7 +143,8 @@ export async function runUsageLimitContinueSweep(args: {
   const automatic = deps.accountSwitch?.begin(
     (id, cut) => continuable(id, cut) && holds.movedAndDue(id, cut, deps.now()),
     attributionCurrent,
-    scopedIds
+    scopedIds,
+    (id, cut) => continuable(id, cut) && holds.spentHost(id, cut, deps.now())
   )
   const due: send.UsageLimitDueEntry[] = []
   for (const id of candidates) {

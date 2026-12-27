@@ -63,6 +63,25 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
+it.each(['claude', 'codex'] as const)(
+  'continues a late %s stop once past a spent selection',
+  async (provider) => {
+    const t = await start(provider, ['a', 'b', 'c'], 'b', {})
+    const thread = t.thread()
+    t.readLive(100, UNTIL)
+    t.readInactive('c', 5, UNTIL)
+    await t.stop(SESSION, NOW + HOUR, NOW + 10)
+    t.enable()
+    await t.sweep()
+    await eventually(() => expect(t.sends()).toBe(1))
+    await t.sweep()
+    expect(t.moves).toEqual(['c'])
+    expect(t.thread()).toBe(thread)
+    expect(t.sends()).toBe(1)
+    expect(t.marks()).toEqual({ 'v1:m:a:all': NOW + HOUR })
+  }
+)
+
 it('continues after a full reading taken after the refusal goes stale', async () => {
   const key = 'v1:m:b:all'
   const t = await start('codex', ['a', 'b'], 'a', { [key]: NOW + 5 * DAY })

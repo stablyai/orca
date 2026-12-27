@@ -156,7 +156,7 @@ export async function switchAccountAfterLimit(
     return stop?.(!first ? 'source_unknown' : !launch ? 'could-not-check' : 'person_or_newer_work')
   }
   const affected = pending.filter(
-    (c) => (onward || sameAccountHome(c.home, launch)) && isCurrent(c)
+    (c) => (onward || c.spentHost?.() || sameAccountHome(c.home, launch)) && isCurrent(c)
   )
   const trigger = affected[0]
   const active = accounts.find((account) => account.id === id)
@@ -205,6 +205,7 @@ export async function switchAccountAfterLimit(
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const current = () =>
     sameAutomaticSwitchSettings(provider, settings, deps.settings(), deps.lane) &&
+    (!trigger.spentHost || trigger.spentHost()) &&
     isCurrent(trigger)
   const preparing = () => deps.canPrepare() && current()
   const assertCurrent = () => {
@@ -285,7 +286,7 @@ export async function switchAccountAfterLimit(
         next.renewed,
         () => provenManagedSwitchCooldown(provider, affected, handled, onward, now, payer, deps),
         handledIds,
-        onward
+        onward || !!trigger.spentHost
       )
       let [moved, settled] = [false, false]
       const sameHost = () => deps.lane.hostId(deps.settings()) === id

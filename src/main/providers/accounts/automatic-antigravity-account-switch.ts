@@ -144,7 +144,8 @@ export async function switchAntigravityAfterLimit(
     }
     for (const entry of run.due) {
       const entryDeadlineAt = deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS
-      const { trigger, cutId, source, handle, group } = entry
+      const { trigger, cutId, handle, group } = entry
+      const source = trigger.spentHost?.() ? selected : entry.source
       const { cut, home, onward } = trigger
       if (
         source !== snapshot.selectedAccountId ||
@@ -187,7 +188,8 @@ export async function switchAntigravityAfterLimit(
         continue
       }
       const { candidate } = resolution
-      const current = () => stillValid() && input.isCurrent(trigger)
+      const current = () =>
+        stillValid() && input.isCurrent(trigger) && (!trigger.spentHost || trigger.spentHost())
       if (handle && (onward ? onwardState.cause !== 'quota' : cut.switchOnly)) {
         const transcript = await bound(
           findAntigravitySessionTranscript({
@@ -227,7 +229,7 @@ export async function switchAntigravityAfterLimit(
         source,
         group,
         cutId,
-        triggerResetAt,
+        trigger.spentHost ? entryDeadlineAt : triggerResetAt,
         now,
         {
           isCurrent: input.isCurrent,
@@ -235,7 +237,7 @@ export async function switchAntigravityAfterLimit(
           reasons,
           accountCount: snapshot.accountCount,
           triggerHop: onwardState.hop,
-          chargeTrigger: isProvenChargeCut(trigger),
+          chargeTrigger: !trigger.spentHost && isProvenChargeCut(trigger),
           candidateAccountId: candidate.accountId
         }
       )
