@@ -26,7 +26,6 @@ import { CommitMessageComposer } from './commit-message-composer'
 import { CommitNotices } from './commit-notices'
 import { getCommitMessageTextareaRows } from './commit-message-rows'
 import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
-import { getSourceControlRecoveryFailureKindLabel } from '../sync/push-recovery'
 
 // Omit Pull's icon because a down arrow reads as download/save; hoist the map to avoid render allocations.
 const PRIMARY_ICONS: Partial<
@@ -115,13 +114,6 @@ export function CommitArea({
   const commitFailureSummary = useMemo(
     () => (commitError ? summarizeCommitFailure(commitError) : null),
     [commitError]
-  )
-  const commitFailureKindLabel = useMemo(
-    () =>
-      commitFailureSummary
-        ? getSourceControlRecoveryFailureKindLabel(commitFailureSummary, t)
-        : null,
-    [commitFailureSummary, t]
   )
   const hasCommitFailureDetails = useMemo(
     () =>
@@ -276,7 +268,6 @@ export function CommitArea({
         launchPlatform={launchPlatform}
         commitError={commitError}
         commitFailureSummary={commitFailureSummary}
-        commitFailureKindLabel={commitFailureKindLabel}
         hasCommitFailureDetails={hasCommitFailureDetails}
         commitFailureRecoveryPrompt={commitFailureRecoveryPrompt}
         pushRecovery={pushRecovery}

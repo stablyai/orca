@@ -124,6 +124,9 @@ export class InPlacePaneRestarts {
         )
         releaseRestart = stop.release
         attempt.stopped = stop.stopped
+        if (stop.stopped) {
+          restoredPanes.forgetRestoredPaneStart(ptyId)
+        }
         if (!stop.ok) {
           attempt.settleFailure(false)
           return stop.stopped ? await leaveSlept() : attempt.stopRefused(stop.refusal)
