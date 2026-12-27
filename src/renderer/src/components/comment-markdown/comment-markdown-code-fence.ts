@@ -56,7 +56,9 @@ export function createClosingFenceCheck(authored: string, drawn: string): Closin
     const drawnEnd = position.end.offset + drawnBomLength
     unchanged ??= authored === drawn
     if (unchanged) {
-      return authored[drawnEnd] === '\n' || authored[drawnEnd] === '\r'
+      // A reply may end right after the closer: end-of-string is closed like a line break is.
+      const next = drawn[drawnEnd]
+      return next === undefined || next === '\n' || next === '\r'
     }
 
     // Repairs can change offsets or trim a break. Share one forward scan across this block.
