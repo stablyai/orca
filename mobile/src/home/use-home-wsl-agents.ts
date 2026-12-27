@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from 'react'
 import { useQueries, type QueryObserverResult } from '@tanstack/react-query'
-import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { hostObserverOptions } from '../query/host-query'
 import { useDirectPairingInstallations } from '../host-descriptors/direct-pairing-installations'
@@ -12,7 +11,12 @@ import {
   type HomeWorktreeCounts
 } from '../worktree/catalog/home-host-worktree-fetch'
 import { homeWorktreeRead } from './home-worktree-read'
-import { pickHomeWslHosts, withWslHostAgents, type HomeWslHostRows } from './home-wsl-host-agents'
+import {
+  pickHomeWslHosts,
+  withWslHostAgents,
+  type HomeWslHostList,
+  type HomeWslHostRows
+} from './home-wsl-host-agents'
 import { homeWslHostRowsQuery, homeWslHostsQuery } from './home-wsl-host-queries'
 
 type HomeHost = { hostId: string; client: RpcClient | null }
@@ -78,8 +82,8 @@ export function useHomeWslAgents(
   )
   // Only a read on the desktop's current connection lists its hosts.
   const combineHosts = useCallback(
-    (results: QueryObserverResult<readonly MobileRelayHost[]>[]) => {
-      const byDesktop: Record<string, readonly MobileRelayHost[] | undefined> = {}
+    (results: QueryObserverResult<HomeWslHostList>[]) => {
+      const byDesktop: Record<string, HomeWslHostList | undefined> = {}
       homeHosts.forEach(({ hostId }, at) => {
         const result = results[at]
         byDesktop[hostId] =

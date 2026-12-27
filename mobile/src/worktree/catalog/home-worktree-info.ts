@@ -4,6 +4,7 @@ import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/rela
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
+import type { MobileLineageStores } from '../agent-lineage/mobile-workspace-lineage'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import type { WorktreeCatalogSnapshot } from './worktree-catalog-snapshot-client'
 
@@ -54,9 +55,9 @@ export type HostWorktreeInfo = {
   /** This connection's rows and folder records from its latest list read, for its bots' workers. */
   rows?: readonly Worktree[]
   botHomeWorktreeIds?: readonly string[]
+  lineageStores?: MobileLineageStores
   wslWorkspaces?: readonly {
     hostId: MobileRelayHost['hostId']
-    installationId?: string
     rows: readonly Worktree[]
   }[]
   workspaceLineage?: Readonly<Record<string, WorkspaceLineage>>
