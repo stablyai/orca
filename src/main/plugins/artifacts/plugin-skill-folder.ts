@@ -65,6 +65,15 @@ export type PluginSkill = {
 
 async function hasSkillFile(directory: string): Promise<boolean> {
   try {
+    const names = await readdir(directory)
+    if (!names.includes(SKILL_FILE)) {
+      // Why by name: APFS and NTFS open `skill.md` as `SKILL.md`, but packaging needs the exact name.
+      const misspelled = names.find((name) => name.toLowerCase() === SKILL_FILE.toLowerCase())
+      if (misspelled !== undefined) {
+        throw new Error(`holds "${misspelled}"; the skill file must be spelled ${SKILL_FILE}`)
+      }
+      return false
+    }
     return (await lstat(join(directory, SKILL_FILE))).isFile()
   } catch (error) {
     // Why only these: a folder that can't be read now must fail as a read error, which keeps

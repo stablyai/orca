@@ -45,6 +45,17 @@ describe('resolvePluginSkills', () => {
     expect(isTransientReadError(error)).toBe(true)
   })
 
+  it('refuses a skill file not spelled exactly SKILL.md, which packaging would refuse', async () => {
+    await mkdir(join(plugin, 'lower', 'notes'), { recursive: true })
+    await writeFile(
+      join(plugin, 'lower', 'notes', 'skill.md'),
+      '---\nname: notes\ndescription: Notes.\n---\n'
+    )
+    await expect(resolvePluginSkills(plugin, [{ path: 'lower/notes' }])).rejects.toThrow(
+      'skill lower/notes: holds "skill.md"; the skill file must be spelled SKILL.md'
+    )
+  })
+
   it('still finds the skill when nothing fails', async () => {
     const skills = await resolvePluginSkills(plugin, [{ path: 'skills' }])
     expect(skills.map((skill) => skill.name)).toEqual(['review'])
