@@ -26,6 +26,7 @@ import {
   hasGoogleAccount,
   listGoogleAccounts,
   readGoogleAccount,
+  readGoogleGrantForRevocation,
   removeGoogleAccount,
   resolveGoogleClient,
   resolveGoogleDefaultAccount,
@@ -308,14 +309,13 @@ export class GoogleConnect {
     if (!(await hasGoogleAccount(email))) {
       throw new Error(`${email} isn't connected on this computer.`)
     }
-    // An account this host can't read is still removed; there is no token here to revoke.
-    const record = await readGoogleAccount(email)
     let revoked: boolean | null = null
     if (revoke) {
-      const token = record?.refreshToken ?? record?.accessToken
-      revoked = token
-        ? await revokeGoogleToken(this.deps.http, token).catch(() => false)
-        : record !== null
+      const grant = await readGoogleGrantForRevocation(email)
+      revoked =
+        'token' in grant
+          ? await revokeGoogleToken(this.deps.http, grant.token).catch(() => false)
+          : grant.ended
     }
     await removeGoogleAccount(email)
     return { removed: email.toLowerCase(), revoked, defaultAccount: await this.defaultAccount() }

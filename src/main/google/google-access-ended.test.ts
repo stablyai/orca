@@ -67,6 +67,30 @@ describe('a Google account whose access ended', () => {
     })
   })
 
+  it('can revoke a saved grant even when its Gmail access is too broad to use', async () => {
+    await saveGoogleAccount({
+      ...OLD_RECORD,
+      choices: ['gmail-readonly']
+    })
+    const grants = new Set(['refresh'])
+    const connect = new GoogleConnect({
+      http: async (url, init) => {
+        const token = new URLSearchParams(String(init?.body)).get('token')
+        if (
+          String(url) === 'https://oauth2.googleapis.com/revoke' &&
+          token &&
+          grants.delete(token)
+        ) {
+          return json(200, {})
+        }
+        return json(400, { error: 'invalid_request' })
+      }
+    })
+    expect((await connect.disconnect(EMAIL, true)).revoked).toBe(true)
+    expect(grants.has('refresh')).toBe(false)
+    expect(await readGoogleAccount(EMAIL)).toBeNull()
+  })
+
   it('discards a refreshed token with broader Gmail access than the read-only connection', async () => {
     await saveGoogleAccount({
       ...OLD_RECORD,
@@ -88,6 +112,8 @@ describe('a Google account whose access ended', () => {
       choices: ['gmail-readonly'],
       grantedScopes: ['https://www.googleapis.com/auth/gmail.readonly']
     })
+    const connect = new GoogleConnect({ http: async () => json(503, {}) })
+    expect((await connect.disconnect(EMAIL, true)).revoked).toBe(false)
   })
 
   it('does not leave Gmail ready when a refresh drops its read-only grant', async () => {

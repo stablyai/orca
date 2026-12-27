@@ -43,55 +43,57 @@ export const READ_ONLY_GMAIL_RECONNECT = {
   refreshToken: null
 } as const
 
+const StoredGoogleAccountSchema = lazyZodSchema(() =>
+  z.object({
+    /** The account's key here (`--account`, and later a trigger rule's account). */
+    email: z.string().min(1),
+    /** Google's stable id for the account, which outlives an address change. */
+    sub: z.string().min(1).optional(),
+    /** The client this grant belongs to: a refresh must use it, whatever client is saved now. */
+    client: z.object({ clientId: z.string().min(1), clientSecret: z.string().min(1) }),
+    projectId: z.string().optional(),
+    /** Null once Google ended the grant; the account stays listed for Reconnect. */
+    refreshToken: z.string().min(1).nullable(),
+    accessToken: z.string().min(1).nullable(),
+    expiresAt: z.number(),
+    grantedScopes: z.array(z.string()),
+    /** What the person picked at Connect; a picked service Google didn't grant shows Needs permission. */
+    choices: z.array(z.enum(GOOGLE_SERVICE_CHOICES)).optional(),
+    status: z.enum(['connected', 'reconnect']),
+    reason: z.string().optional(),
+    /** Google's own words when it ended the grant. */
+    googleError: z
+      .object({
+        error: z.string(),
+        subtype: z.string().optional(),
+        description: z.string().optional()
+      })
+      .optional(),
+    services: z.array(ServiceReadinessSchema),
+    checkedAt: z.number().optional(),
+    connectedAt: z.number(),
+    gmailReadOnly: z.literal(true).optional()
+  })
+)
+
 export const GoogleAccountRecordSchema = lazyZodSchema(() =>
-  z
-    .object({
-      /** The account's key here (`--account`, and later a trigger rule's account). */
-      email: z.string().min(1),
-      /** Google's stable id for the account, which outlives an address change. */
-      sub: z.string().min(1).optional(),
-      /** The client this grant belongs to: a refresh must use it, whatever client is saved now. */
-      client: z.object({ clientId: z.string().min(1), clientSecret: z.string().min(1) }),
-      projectId: z.string().optional(),
-      /** Null once Google ended the grant; the account stays listed for Reconnect. */
-      refreshToken: z.string().min(1).nullable(),
-      accessToken: z.string().min(1).nullable(),
-      expiresAt: z.number(),
-      grantedScopes: z.array(z.string()),
-      /** What the person picked at Connect; a picked service Google didn't grant shows Needs permission. */
-      choices: z.array(z.enum(GOOGLE_SERVICE_CHOICES)).optional(),
-      status: z.enum(['connected', 'reconnect']),
-      reason: z.string().optional(),
-      /** Google's own words when it ended the grant. */
-      googleError: z
-        .object({
-          error: z.string(),
-          subtype: z.string().optional(),
-          description: z.string().optional()
-        })
-        .optional(),
-      services: z.array(ServiceReadinessSchema),
-      checkedAt: z.number().optional(),
-      connectedAt: z.number(),
-      gmailReadOnly: z.literal(true).optional()
-    })
-    .transform(({ gmailReadOnly, ...record }) => {
-      const choices = record.choices
-      const inferred = grantedGoogleChoices(record.grantedScopes)
-      const readOnly =
-        gmailReadOnly ||
-        choices?.includes('gmail-readonly') ||
-        (!choices?.includes('gmail') && inferred.includes('gmail-readonly'))
-      if (!readOnly) {
-        return record
-      }
-      // An older host may have renewed the token without checking its Gmail access.
-      return {
-        ...record,
-        choices: googleChoices(['gmail-readonly', ...(choices ?? inferred)]),
-        ...(hasGmailWriteScope(record.grantedScopes) ? READ_ONLY_GMAIL_RECONNECT : {})
-      }
-    })
+  StoredGoogleAccountSchema.transform(({ gmailReadOnly, ...record }) => {
+    const choices = record.choices
+    const inferred = grantedGoogleChoices(record.grantedScopes)
+    const readOnly =
+      gmailReadOnly ||
+      choices?.includes('gmail-readonly') ||
+      (!choices?.includes('gmail') && inferred.includes('gmail-readonly'))
+    if (!readOnly) {
+      return record
+    }
+    // An older host may have renewed the token without checking its Gmail access.
+    return {
+      ...record,
+      choices: googleChoices(['gmail-readonly', ...(choices ?? inferred)]),
+      ...(hasGmailWriteScope(record.grantedScopes) ? READ_ONLY_GMAIL_RECONNECT : {})
+    }
+  })
 )
 
 export type GoogleAccountRecord = z.infer<typeof GoogleAccountRecordSchema>
@@ -220,6 +222,17 @@ export async function readGoogleAccount(email: string): Promise<GoogleAccountRec
   return inCredentialFileOrder(`${accountsDir()}.mutation`, async () =>
     valueOf(await readJson(accountPath(email), GoogleAccountRecordSchema))
   )
+}
+
+/** A grant too broad to use is still revocable. Only a provider refusal confirms an ended grant. */
+export async function readGoogleGrantForRevocation(
+  email: string
+): Promise<{ token: string } | { ended: boolean }> {
+  return inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
+    const record = valueOf(await readJson(accountPath(email), StoredGoogleAccountSchema))
+    const token = record?.refreshToken ?? record?.accessToken
+    return token ? { token } : { ended: !!record?.googleError }
+  })
 }
 
 /** Each saved account, or why this host can't read it (named from its file). */
