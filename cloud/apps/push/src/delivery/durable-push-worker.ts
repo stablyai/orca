@@ -6,6 +6,8 @@ import { WORKER_DRAINS } from './push-worker-concurrency.js'
 export const SAVE_WINDOW_MS = 60_000
 const SAVE_RETRY_MS = 200
 const SAVE_RETRY_MAX_MS = 1000
+// An idle gateway claims within its one-second poll, so waits this long mean delivery is behind.
+export const LATE_CLAIM_MS = 10_000
 
 // A delay means another attempt; without one the delivery is over.
 type DeliveryResult = { retryAfterMs?: number; recipient?: string | undefined }
@@ -18,7 +20,11 @@ export class DurablePushWorker {
   constructor(
     private readonly store: DurablePushStore,
     private readonly dispatcher: PushDispatcher,
-    private readonly options: { now?: () => number; onRetry?: () => void } = {}
+    private readonly options: {
+      now?: () => number
+      onRetry?: () => void
+      onLate?: () => void
+    } = {}
   ) {}
 
   start(): void {
@@ -79,6 +85,9 @@ export class DurablePushWorker {
       const queued = await this.store.claim(() => !this.stopped)
       if (!queued) {
         return
+      }
+      if (queued.waitedMs > LATE_CLAIM_MS) {
+        this.options.onLate?.()
       }
       if ((this.options.now ?? Date.now)() >= queued.expiresAt) {
         await this.store.finish(queued)

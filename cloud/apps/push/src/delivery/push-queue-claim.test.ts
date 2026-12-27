@@ -35,6 +35,23 @@ it('sends a promoted row at once, though it was queued before the last scan', as
   expect((await store.claim())?.notification.notificationSeq).toBe(2)
 })
 
+it('counts a wait from when the phone could first be served, not from when the row was queued', async () => {
+  const { store, advance } = await fixture()
+  await store.accept('host', 'phone', notification(1))
+  await store.accept('host', 'phone', notification(2))
+  advance(4000)
+  const first = (await store.claim())!
+  expect(first.waitedMs).toBe(4000)
+  advance(20_000)
+  await store.finish(first)
+  advance(200)
+  const second = (await store.claim())!
+  expect(second.waitedMs).toBe(200)
+  await store.finish(second, 5000)
+  advance(5000 + 300)
+  expect(await store.claim()).toMatchObject({ id: second.id, waitedMs: 300 })
+})
+
 it('starts scans at the oldest waiting row, and sweeps the whole window once a second', async () => {
   const { db, clock, advance } = await fixture()
   const starts: number[] = []
