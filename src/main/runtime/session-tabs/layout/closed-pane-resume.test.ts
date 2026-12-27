@@ -17,7 +17,9 @@ async function splitAgentPanes() {
     retireUserClosedPaneResume
   })
   const sibling = terminals[0]!
-  const split = await runtime.splitTerminal(sibling.handle, { direction: 'horizontal' })
+  const split = await runtime.parts.launches.splitTerminal(sibling.handle, {
+    direction: 'horizontal'
+  })
   await showInWindow(split.tabId)
   const leafId = split.leafId!
   const paneKey = `${split.tabId}:${leafId}`
@@ -154,7 +156,9 @@ it("a stale close of a moved pane's old address keeps the moved agent's status",
     () => ({})
   )
   const { runtime, terminals } = await setupTerminals(1, deps)
-  const split = await runtime.splitTerminal(terminals[0]!.handle, { direction: 'horizontal' })
+  const split = await runtime.parts.launches.splitTerminal(terminals[0]!.handle, {
+    direction: 'horizontal'
+  })
   const pane = { workspace: WORKTREE_ID, tabId: split.tabId, leafId: split.leafId! }
   const paneKey = `${pane.tabId}:${pane.leafId}`
   agentHookServer.ingestTerminalStatus({

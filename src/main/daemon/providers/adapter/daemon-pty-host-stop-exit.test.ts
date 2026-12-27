@@ -78,7 +78,7 @@ describe('terminals ending as their host goes down', () => {
     const exits: DaemonPtyRouterExitEvent[] = []
     adapter.onExit((exit: DaemonPtyRouterExitEvent) => {
       exits.push(exit)
-      void runtime.onPtyExit(exit.id, exit.code, undefined, {
+      void runtime.parts.exits.onPtyExit(exit.id, exit.code, undefined, {
         providerExitObserved: true,
         cause: exit.cause,
         hostLost: exit.hostLost

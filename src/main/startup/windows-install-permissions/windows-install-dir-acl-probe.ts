@@ -86,8 +86,8 @@ function collectAclFacts(dacl: WindowsDacl | null): AclFacts | null {
 }
 
 function resolveTargets(installDir: string, fileExists: (path: string) => boolean): string[] {
-  const moduleFile = MODULE_SHORTLIST.map((name) => join(installDir, name)).find(fileExists)
-  return moduleFile ? [installDir, moduleFile] : [installDir]
+  const moduleFiles = MODULE_SHORTLIST.map((name) => join(installDir, name)).filter(fileExists)
+  return [installDir, ...moduleFiles]
 }
 
 function runProbe(options: WindowsInstallDirAclProbeOptions): void {

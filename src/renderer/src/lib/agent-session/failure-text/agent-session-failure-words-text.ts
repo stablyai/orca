@@ -270,6 +270,13 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         COPY.commandAfterAnswer,
         values
       ),
+    contextFull: () =>
+      translate('components.native-chat.failureWords.contextFull', COPY.contextFull),
+    contextFullNotFreed: () =>
+      translate(
+        'components.native-chat.failureWords.contextFullNotFreed',
+        COPY.contextFullNotFreed
+      ),
     compactionFailed: () =>
       translate('components.native-chat.failureWords.compactionFailed', COPY.compactionFailed),
     compactionFailedQuoted: (values) =>
@@ -277,6 +284,21 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         'components.native-chat.failureWords.compactionFailedQuoted',
         COPY.compactionFailedQuoted,
         values
+      ),
+    compactionTooFewMessages: () =>
+      translate(
+        'components.native-chat.failureWords.compactionTooFewMessages',
+        COPY.compactionTooFewMessages
+      ),
+    compactionNotEnoughFreed: () =>
+      translate(
+        'components.native-chat.failureWords.compactionNotEnoughFreed',
+        COPY.compactionNotEnoughFreed
+      ),
+    compactionMediaTooLarge: () =>
+      translate(
+        'components.native-chat.failureWords.compactionMediaTooLarge',
+        COPY.compactionMediaTooLarge
       ),
     compactionUnconfirmed: () =>
       translate(

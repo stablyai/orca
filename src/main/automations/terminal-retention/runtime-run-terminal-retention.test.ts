@@ -59,7 +59,7 @@ async function finishedRunBesideAnotherTerminal({
       }
       live.delete(id)
       rows.length = 0
-      await runtime.onPtyExit(id, 0)
+      await runtime.parts.exits.onPtyExit(id, 0)
       return true
     }
   })

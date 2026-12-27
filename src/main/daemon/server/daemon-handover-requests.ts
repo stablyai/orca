@@ -5,6 +5,7 @@ import {
   isDetachedRustPtyHostOwnedByAnotherDaemon
 } from '../../pty/rust-pty-host/pty-backend'
 import type { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
+import { DaemonConnectionError } from '../protocol/daemon-connection-error'
 import type { ImportHandoverStateRequest } from '../protocol/daemon-handover-protocol'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import {
@@ -78,7 +79,7 @@ export class DaemonHandoverController {
   answer(request: DaemonRequest, clientId: string, ctx: DaemonHandoverContext) {
     // Like attach, a launch change must not be acknowledged after its snapshot is sealed.
     if (request.type === 'setLaunchNote' && !this.acceptsNewWork) {
-      return Promise.reject(new Error('Daemon temporarily unavailable; reconnect'))
+      return Promise.reject(new DaemonConnectionError('daemon_unavailable'))
     }
     if (request.type === 'canImportHandover') {
       const reason =

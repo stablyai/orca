@@ -29,12 +29,7 @@ export async function removeBotGroupHomeFolder(
 ): Promise<boolean> {
   const target = resolveBotGroupHomeFolder(deps.botsRoot(), folder)
   const store = target ? (deps.getStore?.() ?? null) : null
-  if (
-    !target ||
-    !store?.getFolderWorkspaces ||
-    !store.getRepos ||
-    (await deps.filesystem.readText(join(target, 'bot.json'))) !== null
-  ) {
+  if (!target || !store || (await deps.filesystem.readText(join(target, 'bot.json'))) !== null) {
     return false
   }
   const isUsed = (p?: string) => (p ? isPathInsideOrEqual(target, p) : false)

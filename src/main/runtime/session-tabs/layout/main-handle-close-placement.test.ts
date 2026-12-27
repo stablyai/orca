@@ -17,7 +17,7 @@ describe('placement during a main-owned terminal close', () => {
         canRecoverPersistentLocalPtys: () => true
       })
       let incarnationId = 'worker-pty-incarnation'
-      runtime.registerPty(PTY_A, WORKTREE_ID, null, {
+      runtime.parts.registry.registerPty(PTY_A, WORKTREE_ID, null, {
         tabId: TAB_ID,
         leafId: LEAF_A,
         incarnationId
@@ -48,7 +48,7 @@ describe('placement during a main-owned terminal close', () => {
         }
       })
 
-      const close = runtime.closeTerminal(handleOf(PTY_A))
+      const close = runtime.parts.tabClose.closeTerminal(handleOf(PTY_A))
       try {
         await Promise.race([stopStarted.promise, close])
         const placement = await runtime.placeUnshownLiveTerminals(WORKTREE_ID)
