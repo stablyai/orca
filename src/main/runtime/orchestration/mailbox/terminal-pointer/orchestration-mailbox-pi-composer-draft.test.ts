@@ -57,7 +57,7 @@ describe('orchestration mail to a Pi terminal with a reported draft', () => {
         launchAgent: 'pi',
         getAgentStatusSnapshot: () => hooks.getStatusSnapshot()
       })
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       // Pi's screen shows no draft here; only its own report says one is typed.
       // A cancelled turn refuses later posts for a while, but not what they say of the input box.
       await postPi({ hook_event_name: 'agent_end', interrupted: true, composer_draft: false })

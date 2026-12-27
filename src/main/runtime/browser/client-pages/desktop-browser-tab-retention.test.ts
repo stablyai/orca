@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserTabClientHost } from '../../../../shared/browser/client-hosting/browser-tab-client-host'
+import type { BrowserTabClientHost } from '#shared/browser/client-hosting/browser-tab-client-host'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   closeTrackedTopologyStores,

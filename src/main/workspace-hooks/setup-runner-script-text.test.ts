@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { assert, describe, expect, it } from 'vitest'
-import { inspectCopilotSetupStepsConfig } from '../../shared/workspace-setup/setup-script-import-copilot-setup-steps'
+import { inspectCopilotSetupStepsConfig } from '#shared/workspace-setup/setup-script-import-copilot-setup-steps'
 import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
 const HEADER =

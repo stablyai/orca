@@ -32,6 +32,10 @@ import {
   sessionCallerOf
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { activeCreatorDispatch } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import {
+  currentCoordinatorAddress,
+  type CoordinatorLivenessRuntime
+} from '../runs/displaced-coordinator'
 import type { AgentWorkersPart } from '../../../../orchestration/workers/agent-workers-part'
 import type { RpcContext } from '../../../core'
 import { isCallerUnverified } from '../messaging/sender-proof'
@@ -78,7 +82,10 @@ type ApprovalAnswerRuntime = Pick<
   | 'verifyOrchestrationCompatibilityCaller'
   | 'getTerminalProcessIncarnation'
   | 'resolveTerminalHandleByProcessIncarnation'
-> & { parts: { workers: Pick<AgentWorkersPart, 'terminalWorkerApprovals'> } }
+> &
+  CoordinatorLivenessRuntime & {
+    parts: { workers: Pick<AgentWorkersPart, 'terminalWorkerApprovals'> }
+  }
 
 /** Answers a worker's open approval as Orca, and closes the card at once when the prompt is already
  *  gone; the access check decided who may answer and with what reason. */
@@ -104,6 +111,7 @@ export async function answerWorkerApproval(
   }
   const notify = (handle: string, type: string): void => runtime.notifyMessageArrived(handle, type)
   const selfAnswered = isReportMailboxCaller(
+    runtime,
     db,
     dispatch,
     params.from,
@@ -293,6 +301,7 @@ function mailApprovalReason(
 
 /** True only when the answering caller owns the mailbox that receives this approval's close note. */
 function isReportMailboxCaller(
+  runtime: CoordinatorLivenessRuntime,
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
   from: string | undefined,
@@ -321,12 +330,16 @@ function isReportMailboxCaller(
   if (!run || run.legacy === 1) {
     return false
   }
+  if (sessionCaller && runBoundToCoordinator(run, sessionCaller)) {
+    return true
+  }
+  // The stored handle stays a valid name after a restart: run-show still prints it.
+  const coordinatorNames = [run.coordinator_handle, currentCoordinatorAddress(runtime, db, run)]
   if (sessionCaller) {
     return (
-      runBoundToCoordinator(run, sessionCaller) ||
-      run.coordinator_handle === sessionCaller.address ||
+      coordinatorNames.includes(sessionCaller.address) ||
       (sessionCaller.terminalHandle !== null &&
-        run.coordinator_handle === sessionCaller.terminalHandle)
+        coordinatorNames.includes(sessionCaller.terminalHandle))
     )
   }
   if (!from) {
@@ -335,6 +348,6 @@ function isReportMailboxCaller(
   const fromSession = parseOrcaSessionAddress(from)
   return (
     (fromSession !== null && currentRunCoordinatorOrcaSessionId(run) === fromSession) ||
-    run.coordinator_handle === from
+    coordinatorNames.includes(from)
   )
 }

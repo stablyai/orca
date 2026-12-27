@@ -34,8 +34,8 @@ async function phoneRowsAfterRotate(
       onResize = listener
       return () => {}
     },
-    getPtyOutputSequence: () => outputSeq,
     parts: {
+      output: { getPtyOutputSequence: () => outputSeq },
       screens: {
         isTerminalAlternateScreen: () => false,
         // A provider or renderer capture answers after an IPC round trip.

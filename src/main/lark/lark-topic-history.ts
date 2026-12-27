@@ -1,7 +1,7 @@
 // Bounded Feishu/Lark group-topic history reader.
 import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { localSenderRole } from '../local-connectors/sender-role'
+import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { formatLarkTopicAttachmentLines } from './lark-attachments'
 import { clearLarkChatMembers, larkChatMembersWithin } from './lark-chat-members'
 import { formatLarkListedMessage } from './lark-message-text'
@@ -242,10 +242,13 @@ async function fetchHistory(
       const botName = id ? (deps.resolveLocalBotName?.(id) ?? names.get(id)) : undefined
       items.push({ kind: 'bot', ...(botName && botName !== id ? { name: botName } : {}), text })
     } else {
-      const role = id ? localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, id) : null
+      const mayAsk = Boolean(
+        id &&
+        canIncludeLocalGroupAttachments(bot, 'lark', app.appId, app.ownerOpenId, event.chatId, id)
+      )
       const name = id ? (names.get(id) ?? id) : undefined
       items.push({
-        kind: role ? 'earlier' : 'no_access',
+        kind: mayAsk ? 'earlier' : 'no_access',
         userId: id || 'unknown',
         ...(name ? { name } : {}),
         text

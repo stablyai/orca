@@ -1,10 +1,10 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { redactPtyIdForDiagnostics } from '#shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import {
   isTerminalInputTooLarge,
   TERMINAL_INPUT_MAX_BYTES
-} from '../../../../shared/terminal/input/terminal-input'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/terminal/input/terminal-input'
+import { errorMessage } from '#shared/errors/error-message'
 import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-input-admission'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 import type { PtyIpcSession } from '../session'

@@ -4,13 +4,13 @@
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   botItemMailOwner,
   isBotItemMailSource,
   readBotItemOwner,
   type BotItemOwner
-} from '../../../../shared/bots/items/bot-item-owner'
+} from '#shared/bots/items/bot-item-owner'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 
 function parseStoredOwnerJson(ownerJson: unknown): BotItemOwner | null {
