@@ -84,8 +84,8 @@ function createDust(direction: 1 | -1) {
     const lane = (i + (Math.random() - 0.5) * 0.35) / (count - 1) - 0.5
     return {
       left: `${50 + lane * (up ? 70 : 42)}%`,
-      '--size': `${0.24 + Math.random() * 0.09}em`,
-      '--alpha': (up ? 0.46 : 0.36) * (0.7 + Math.random() * 0.3),
+      '--size': `${0.216 + Math.random() * 0.081}em`,
+      '--alpha': (up ? 0.414 : 0.324) * (0.7 + Math.random() * 0.3),
       animationDelay: `${48 + Math.random() * 56}ms`,
       animationDuration: `${145 + Math.random() * 41}ms`,
       '--dx': `${(1.35 * lane + Math.random() - 0.5) * (up ? 0.45 : 0.08)}em`,
