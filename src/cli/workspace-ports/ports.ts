@@ -1,7 +1,6 @@
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { WORKSPACE_SELECTOR_FOLDER_MATCH_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { WorkspacePortHostScanResult } from '#shared/workspace/ports/workspace-ports'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -29,9 +28,7 @@ async function listFoldersAtPath(
   folderPath: string
 ): Promise<FolderWorkspace[]> {
   try {
-    const { result } = await client.call<{ folderWorkspaces: FolderWorkspace[] }>(
-      'folderWorkspace.list'
-    )
+    const { result } = await client.call('folderWorkspace.list')
     const target = normalizeRuntimePathForComparison(folderPath)
     return result.folderWorkspaces.filter(
       (row) => normalizeRuntimePathForComparison(row.folderPath) === target
@@ -49,7 +46,7 @@ async function worktreeIdAtSelector(
   selector: string
 ): Promise<string | null> {
   try {
-    const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+    const shown = await client.call('worktree.show', {
       worktree: selector
     })
     return shown.result.worktree.id
@@ -125,10 +122,11 @@ async function resolvePortsTarget(
       `Orca does not tie ports to native folder workspaces yet. Run \`orca ports --all --worktree ${quoteCliCommandArgument(selector)}${serverFlag ? ` ${serverFlag}` : ''}\` to list every listener on the host.`
     )
   }
-  const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+  const shown = await client.call('worktree.show', {
     worktree: selector
   })
-  return { selector, worktreePath: shown.result.worktree.git.path }
+  // The reply type leaves `git` optional, but every host the CLI accepts sends it.
+  return { selector, worktreePath: shown.result.worktree.git!.path }
 }
 
 // Why: an older runtime has no host-scoped scan; its raw method_not_found reads as a CLI bug.
