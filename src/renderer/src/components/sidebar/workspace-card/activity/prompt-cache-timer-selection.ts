@@ -2,12 +2,12 @@ import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboar
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { mainAgentDoneAt } from '../../../../../../shared/agent-status/lifecycle/main-agent-status'
 
-/** When a Claude row's last turn ended; null when it has nothing cached. Undefined means no row, or one without
- * a main agent that is not done (hooks off, an older host), which leaves the pane to its title timer. */
+/** When a Claude row's last turn ended; null when it has nothing cached. Undefined means no row, or one that names
+ * neither a main agent nor a finished prompt (hooks off, a quit on a paired host): the title timer decides. */
 export function getRowPromptCacheStartedAt(
   entry: AgentStatusEntry | undefined
 ): number | null | undefined {
-  if (!entry || (!entry.mainAgent && entry.state !== 'done')) {
+  if (!entry || (!entry.mainAgent && (entry.state !== 'done' || !entry.prompt))) {
     return undefined
   }
   if (
