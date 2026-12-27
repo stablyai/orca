@@ -13,12 +13,16 @@ export type SleepingAgentWakeRequest = {
 }
 
 /** A host that runs part of a workspace: this desktop's main, or a paired server. */
-export type WorkspaceSleepHost = { kind: 'self' } | { kind: 'environment'; environmentId: string }
+export type WorkspaceSleepHost =
+  /** `hostId` picks one of this computer's same-id copies (its own disk, or an SSH place it dials). */
+  { kind: 'self'; hostId?: ExecutionHostId } | { kind: 'environment'; environmentId: string }
 
 /** A workspace and the terminal/chat hosts resolved by its window. */
 export type WorkspaceSleepTarget = {
   worktreeId: string
   terminalHost: WorkspaceSleepHost
+  /** The hosts of the same-id copies the user agreed to sleep too; all must stop their terminals. */
+  twinTerminalHosts?: WorkspaceSleepHost[]
   /** Every host whose chats this workspace may run; none for a directly dialed SSH place. */
   chatHosts: WorkspaceSleepHost[]
 }
@@ -58,7 +62,7 @@ export type WorkspaceSleepNotice =
       worktreeId: string
       phase: 'ended'
       projectMovePauseId?: string
-      /** The terminals main proved stopped, as the window's PTY ids; null when the stop failed. */
+      /** The terminals main proved stopped, as the window's PTY ids; null when unknown. */
       stoppedPtyIds: string[] | null
       slept: boolean
       /** The agents main recorded for wake, which the window reads; null when another host keeps them. */

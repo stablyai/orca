@@ -289,7 +289,8 @@ export class WorkspaceSleepCoordinator {
     const platform = runtime.workspaceSleepPlatform
     return {
       notify: (notice) => runtime.notifyWorkspaceSleep(notice),
-      sleepOwnTerminals: (id) => stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease }),
+      sleepOwnTerminals: (id, hostId) =>
+        stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease, hostId }),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),
       stopOwnChats: async (worktreeId, markAsleep, admit, projectMove) => {
         await runtime.ensureStructuredAgentSessionHost()
@@ -322,7 +323,7 @@ export class WorkspaceSleepCoordinator {
         const key =
           host.kind === 'environment'
             ? environmentKey(host.environmentId, target.worktreeId)
-            : explicitKey(runtime.listRepos(), `id:${target.worktreeId}`)
+            : explicitKey(runtime.listRepos(), `id:${target.worktreeId}`, host.hostId)
         return key !== null && runtime.workspaceLifecycle?.pausedKeys().includes(key) === true
       },
       submit: (target, command) => {
@@ -345,10 +346,11 @@ export class WorkspaceSleepCoordinator {
             }
           })
         }
-        return queueTerminalWorkspaceCommand(runtime, selector, {
-          ...command,
-          observe: observeTerminals(runtime, selector)
-        })
+        const own = { ...command, observe: observeTerminals(runtime, selector) }
+        const key = host.hostId && explicitKey(runtime.listRepos(), selector, host.hostId)
+        return key
+          ? runWorkspaceLifecycleCommand(runtime.workspaceLifecycle, key, own)
+          : queueTerminalWorkspaceCommand(runtime, selector, own)
       }
     }
   }

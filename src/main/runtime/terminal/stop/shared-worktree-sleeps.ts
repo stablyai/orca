@@ -4,11 +4,15 @@ import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree
 import type { HostScopedWorktreeKey } from '#shared/worktree/host-qualified-identity'
 import type { RuntimeWorktreeTerminalSleepResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { ChatWorkerRelease, PtyList } from '../records/runtime-terminal-state-records'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveSleepScope } from './worktree-terminal-sleep-key'
 
 export type SharedWorktreeSleepsHost = {
   getRepos(): readonly LaunchHostRepo[]
-  resolveWorkspaceSelector(selector: string): Promise<ResolvedWorktree>
+  resolveWorkspaceSelector(
+    selector: string,
+    options?: { requiredHostId?: ExecutionHostId }
+  ): Promise<ResolvedWorktree>
 }
 /** Joins concurrent sleep requests for one host's copy of a worktree. */
 export class SharedWorktreeSleeps {
@@ -24,12 +28,19 @@ export class SharedWorktreeSleeps {
   ) {}
 
   /** With `soleLivePtyId`, stops nothing unless that PTY is the worktree's only live terminal.
-   *  `list`: whose terminals (the host list's by default). */
+   *  `list`: whose terminals (the host list's by default). `hostId`: which same-id copy. */
   async sleep(
     worktreeSelector: string,
-    options: { soleLivePtyId?: string; workerRelease?: ChatWorkerRelease; list?: PtyList } = {}
+    options: {
+      soleLivePtyId?: string
+      workerRelease?: ChatWorkerRelease
+      list?: PtyList
+      hostId?: ExecutionHostId
+    } = {}
   ): Promise<RuntimeWorktreeTerminalSleepResult> {
-    const worktree = await this.host.resolveWorkspaceSelector(worktreeSelector)
+    const worktree = await this.host.resolveWorkspaceSelector(worktreeSelector, {
+      requiredHostId: options.hostId
+    })
     const scope = resolveSleepScope(this.host.getRepos(), worktree, options.list)
     const existing = this.inFlight.get(scope.key)
     if (existing) {

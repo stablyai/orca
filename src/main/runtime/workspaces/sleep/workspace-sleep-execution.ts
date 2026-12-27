@@ -29,7 +29,10 @@ import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-sess
 export type WorkspaceSleepDeps = {
   /** The window follows: it hides the workspace's browsers and panes before any terminal stops. */
   notify: (notice: WorkspaceSleepNotice) => void
-  sleepOwnTerminals: (worktreeId: string) => Promise<RuntimeWorktreeTerminalSleepResult>
+  sleepOwnTerminals: (
+    worktreeId: string,
+    hostId?: ExecutionHostId
+  ) => Promise<RuntimeWorktreeTerminalSleepResult>
   callEnvironment: (environmentId: string) => RemoteWorkspaceCall
   stopOwnChats: (
     worktreeId: string,
@@ -87,21 +90,54 @@ function terminalLostContact(host: WorkspaceSleepHost, error: unknown): boolean 
   return !hasCode(error) && !ANSWERED_ENVIRONMENT_FAILURES.has(errorMessage(error))
 }
 
-/** The terminal PTY ids the window binds, proven stopped; throws when the host cannot prove it. */
-async function sleepTerminals(deps: WorkspaceSleepDeps, target: WorkspaceSleepTarget) {
-  const host = target.terminalHost
+/** One host's terminal PTY ids as the window binds them, proven stopped; throws when it cannot prove it. */
+async function sleepHostTerminals(
+  deps: WorkspaceSleepDeps,
+  worktreeId: string,
+  host: WorkspaceSleepHost
+): Promise<string[]> {
   if (host.kind === 'environment') {
     const handles = await requestRemoteWorktreeSleep(
       deps.callEnvironment(host.environmentId),
-      target.worktreeId
+      worktreeId
     )
     return handles.map((handle) => toRemoteRuntimePtyId(handle, host.environmentId))
   }
-  const result = await deps.sleepOwnTerminals(target.worktreeId)
+  const result = await deps.sleepOwnTerminals(worktreeId, host.hostId)
   if (result.postStopVerified !== true) {
     throw Object.assign(new Error(result.postStopFailure), { stoppedPtyIds: result.stoppedPtyIds })
   }
   return result.stoppedPtyIds
+}
+
+type TerminalStops = { stoppedPtyIds: string[]; failure?: string; lostContact: boolean }
+
+/** Every copy's host stops its own terminals; one that cannot prove it fails the whole sleep. */
+async function sleepTerminals(
+  deps: WorkspaceSleepDeps,
+  { worktreeId, terminalHost, twinTerminalHosts = [] }: WorkspaceSleepTarget
+): Promise<TerminalStops> {
+  const stops: TerminalStops = { stoppedPtyIds: [], lostContact: false }
+  await Promise.all(
+    [terminalHost, ...twinTerminalHosts].map(async (host) => {
+      try {
+        stops.stoppedPtyIds.push(...(await sleepHostTerminals(deps, worktreeId, host)))
+      } catch (error) {
+        stops.failure ??= errorMessage(error)
+        stops.lostContact ||= terminalLostContact(host, error)
+        if (
+          error instanceof Error &&
+          'stoppedPtyIds' in error &&
+          Array.isArray(error.stoppedPtyIds)
+        ) {
+          stops.stoppedPtyIds.push(
+            ...error.stoppedPtyIds.filter((id): id is string => typeof id === 'string')
+          )
+        }
+      }
+    })
+  )
+  return stops
 }
 
 /** A paired server's chat stop. An older server refuses the Sleep mark, so it is asked without. */
@@ -212,32 +248,22 @@ export async function sleepWorkspace(
   const move = projectMovePauseId ? { projectMovePauseId } : {}
   await deps.vmWakeSettled(worktreeId)
   deps.notify({ worktreeId, phase: 'started', ...move })
-  let failure: string | undefined
   let vmSuspendFailure: string | undefined
-  let unverifiable = false
-  let stoppedPtyIds: string[] | null = null
+  let terminals: TerminalStops
   let chats = noChatStops()
   // A refused chat stays awake, so the workspace is not asleep and the window keeps it open.
   let refused = false
   const gate: WorkspaceChatStopAdmission | undefined =
     admit && ((sessionId, work) => admit(sessionId, work) || ((refused = true), false))
   try {
-    try {
-      stoppedPtyIds = await sleepTerminals(deps, target)
-    } catch (error) {
-      failure = errorMessage(error)
-      unverifiable = terminalLostContact(target.terminalHost, error)
-      stoppedPtyIds =
-        error instanceof Error && 'stoppedPtyIds' in error && Array.isArray(error.stoppedPtyIds)
-          ? error.stoppedPtyIds.filter((id): id is string => typeof id === 'string')
-          : null
-    }
+    terminals = await sleepTerminals(deps, target)
     if (teardownStops('sleep', 'structured-chat')) {
       chats = await stopChats(deps, target, markAsleep, gate, projectMovePauseId !== undefined)
     }
   } finally {
     batch.chatsSettled()
   }
+  const { failure, stoppedPtyIds } = terminals
   // A VM may carry another workspace's host: the whole batch's chats settle before any suspends.
   if (!failure && !refused && deps.suspendVm) {
     await batch.batchChatsSettled
@@ -266,6 +292,6 @@ export async function sleepWorkspace(
     chatFailed: chats.failed,
     ...(chats.moveRefusals.length > 0 ? { chatMoveRefusals: chats.moveRefusals } : {}),
     receipts: chats.receipts,
-    unverifiable: unverifiable || chats.lostContact
+    unverifiable: terminals.lostContact || chats.lostContact
   }
 }
