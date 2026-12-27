@@ -63,7 +63,7 @@ export const ResolveTerminalPath = lazyZodSchema(() =>
       .unknown()
       .transform((v) => v === true)
       .optional(),
-    ...ReadForSave,
+    ...ReadForSave.shape,
     nativeChatContext: z
       .object({
         tabId: z.string().min(1),

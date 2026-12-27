@@ -17,7 +17,7 @@ export const TerminalArtifactFile = lazyZodSchema(() =>
 )
 
 export const TerminalArtifactFileRead = lazyZodSchema(() =>
-  TerminalArtifactFile.extend(ReadForSave)
+  TerminalArtifactFile.extend(ReadForSave.shape)
 )
 
 export const TerminalArtifactFileWrite = lazyZodSchema(() =>
