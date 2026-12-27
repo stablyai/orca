@@ -72,7 +72,7 @@ export class TerminalShellRecoveryBarrier {
 
   /** The barrier scans every byte before any consumer, so this is the host's view of ?1004. */
   get focusReportingArming(): number | null {
-    return this.scanner.focusReportingArming
+    return this.disposed || !this.isAlive() ? null : this.scanner.focusReportingArming
   }
 
   getOwner(): TerminalOwner | undefined {
@@ -140,6 +140,14 @@ export class TerminalShellRecoveryBarrier {
       return Promise.resolve()
     }
     return new Promise((resolve) => this.idleWaiters.push(resolve))
+  }
+
+  /** A nested exit can start a second check for the same program. Each idle wait has its own timer. */
+  async awaitFocusRecovery(arming: number): Promise<void> {
+    const deadline = performance.now() + 2 * this.maxPendingMs
+    while (this.pending && this.focusReportingArming === arming && performance.now() < deadline) {
+      await this.idle()
+    }
   }
 
   /** Bound waits for recovery and clean-exit proofs; a newer generation makes the requested proof stale. */
