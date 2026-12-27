@@ -15,7 +15,10 @@ import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-
 import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
+  BOT_TELEGRAM_NOT_CONNECTED,
   BOT_TELEGRAM_OFF,
+  BOT_TELEGRAM_TOKEN_IN_USE,
+  BOT_TELEGRAM_TOKEN_REJECTED,
   type ConnectorTelegramState
 } from '#shared/connector-bot-telegram-contract'
 import {
@@ -219,15 +222,21 @@ const ERROR_CODES: ReadonlySet<string> = new Set([
   BOT_LARK_OFF,
   BOT_TELEGRAM_OFF,
   BOT_TELEGRAM_LINK_LIMIT,
+  BOT_TELEGRAM_NOT_CONNECTED,
+  BOT_TELEGRAM_TOKEN_IN_USE,
+  BOT_TELEGRAM_TOKEN_REJECTED,
   LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
   LOCAL_CONNECTOR_HOST_START_FAILED,
   'app_already_linked',
+  'app_id_mismatch',
+  'app_not_found',
+  'bot_not_found',
   'denied',
   'invalid_credentials',
   'invalid_token',
   'pairing_expired',
-  'signed_out',
-  'unauthorized'
+  'region_mismatch',
+  'signed_out'
 ])
 
 /** Only a code Orca knows passes; other words are the host's, Telegram's or the SDK's own. */

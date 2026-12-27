@@ -394,6 +394,12 @@ it('answers a teammate’s Check again without Lark’s own words when Lark fail
   Reflect.set(runtime.larkHost!, 'getRestClient', () => ({ probeAccess }))
   const answer = { ok: false, error: 'connect_failed' }
   expect(await call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })).toEqual(answer)
+  // Orca's own code stays: the setup window stops asking on it.
+  probeAccess.mockRejectedValueOnce(new Error('not_connected'))
+  expect(await call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })).toEqual({
+    ok: false,
+    error: 'not_connected'
+  })
   // A code nobody at Orca gave, too.
   probeAccess.mockRejectedValue(new Error('secret_proxy_7'))
   expect(await call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })).toEqual(answer)
