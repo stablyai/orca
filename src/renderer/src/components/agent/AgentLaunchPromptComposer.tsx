@@ -4,7 +4,11 @@ import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-o
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { getNativeChatStagedFilePaths } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { stagedInputPaths } from '@/store/native-chat/drafts/native-chat-staged-upload-queue'
-import { launchPromptText, uploadLaunchPromptFiles } from './launch-prompt-attachments'
+import {
+  launchPromptFileStaging,
+  launchPromptText,
+  uploadLaunchPromptFiles
+} from './launch-prompt-attachments'
 import { formatNativeChatFileReference } from '../../../../shared/native-chat/input/composer/agent-image-paste'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -139,7 +143,7 @@ export function AgentLaunchPromptComposer({
       sessionId: scopeKey,
       runtimeEnvironmentId,
       keepDraftUntilAccepted: remote,
-      attachmentStagingScope: runtimeEnvironmentId ? currentDraftScope(scopeKey) : undefined
+      ...launchPromptFileStaging(runtimeEnvironmentId, scopeKey)
     }),
     [destination, remote, onLaunch, reportComposerError, runtimeEnvironmentId, scopeKey, worktreeId]
   )

@@ -8,12 +8,14 @@ import type {
   TerminalSubscriptionArgs
 } from './terminal-subscribe-types'
 
-/** Sends the current screen as an in-place `resized` snapshot; resolves its output seq, or undefined when none was sent. */
+export type TerminalRecoveryPoint = { seq: number; escapeTail?: string }
+
+/** Send the current screen as an in-place resized snapshot. */
 export async function sendTerminalSubscribeRecoverySnapshot(
   args: TerminalSubscriptionArgs,
   state: TerminalSubscribeBinaryState,
   reason: 'pending-output-overflow' | 'output-credit-overflow'
-): Promise<number | undefined> {
+): Promise<TerminalRecoveryPoint | undefined> {
   const { params, runtime, ptyId } = args
   // Use the recovery's actual resized frame for its budget.
   const recoveryFrame = { kind: 'resized', reason } as const
@@ -46,19 +48,18 @@ export async function sendTerminalSubscribeRecoverySnapshot(
     scrollbackRows: recovery.scrollbackRows,
     truncatedByByteBudget: recovery.truncatedByByteBudget === true
   })
-  return recovery.seq
+  return {
+    seq: recovery.seq,
+    escapeTail: args.isMobile && recovery.data ? recovery.pendingEscapeTailAnsi : undefined
+  }
 }
 
 /** Credit overflow recovery: the snapshot also covers what the batcher still holds, so flush it into the held queue. */
 export async function sendTerminalCreditRecoverySnapshot(
   args: TerminalSubscriptionArgs,
   state: TerminalSubscribeBinaryState
-): Promise<number | undefined> {
-  const snapshotSeq = await sendTerminalSubscribeRecoverySnapshot(
-    args,
-    state,
-    'output-credit-overflow'
-  )
+): Promise<TerminalRecoveryPoint | undefined> {
+  const point = await sendTerminalSubscribeRecoverySnapshot(args, state, 'output-credit-overflow')
   state.outputBatcher.flush()
-  return snapshotSeq
+  return point
 }
