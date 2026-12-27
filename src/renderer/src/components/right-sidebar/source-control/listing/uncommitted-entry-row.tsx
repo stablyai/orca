@@ -1,7 +1,6 @@
 import React from 'react'
 import { ChevronDown, MessageSquare, Minus, Plus, Trash, Undo2 } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
-import { Badge } from '@/components/ui/badge'
 import { basename, dirname, joinGitFilePath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
@@ -210,11 +209,6 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
             </div>
           )}
         </div>
-        {entry.stagedInSubmodule && (
-          <Badge variant="referenceLabel">
-            {t('auto.components.right.sidebar.SourceControl.48a003c1b1', 'Staged')}
-          </Badge>
-        )}
         {commentCount > 0 && (
           <span
             className="flex shrink-0 items-center gap-0.5 text-[10px] text-muted-foreground"
