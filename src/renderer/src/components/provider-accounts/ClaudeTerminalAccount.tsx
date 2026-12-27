@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useProviderAccountList } from '../status-bar/accounts/use-provider-account-list'
 import { getClaudeAccountRosterSyncKey } from '../status-bar/accounts/provider-account-sync-key'
+import { useRemoteClaudeAccounts } from './use-remote-claude-accounts'
 import { emptyClaudeAccountsState } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeTargetSupportsCapability } from '@/runtime/rpc/compatibility/runtime-target-capability'
@@ -27,10 +28,12 @@ import { CLAUDE_SESSION_ACCOUNT_ID_ENV } from '../../../../shared/agent-accounts
 const EMPTY = emptyClaudeAccountsState()
 
 function useAccounts(target: RuntimeClientTarget) {
+  const remote = useRemoteClaudeAccounts(target)
   const syncKey = useAppStoreKey('settings', (settings) =>
     target.kind === 'local' ? getClaudeAccountRosterSyncKey(settings) : ''
   )
-  const { accounts } = useProviderAccountList('claude', target, syncKey, EMPTY)
+  const local = useProviderAccountList('claude', target, syncKey, EMPTY, target.kind === 'local')
+  const accounts = target.kind === 'local' ? local.accounts : (remote ?? EMPTY)
   return useMemo(
     () =>
       accounts.accounts

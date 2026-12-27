@@ -3,6 +3,8 @@ import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-
 import type { TerminalCreateOptions } from './terminal-create-options'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import { prepareClaudeTerminalAccount } from '../../../claude-accounts/profiles/routing/claude-terminal-account'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import {
   CLAUDE_PINNED_CONFIG_DIR_ENV,
   CLAUDE_SESSION_ACCOUNT_ID_ENV
@@ -16,7 +18,11 @@ export async function prepareHostAgentTerminalLaunch(
 ): Promise<TerminalCreateOptions> {
   if (
     resolvedLaunch.env?.[CLAUDE_PINNED_CONFIG_DIR_ENV] &&
-    (workspace.connectionId || resolvedLaunch.launchRuntime?.pty.terminalWindowsWslDistro)
+    (workspace.connectionId ||
+      resolvedLaunch.launchRuntime?.pty.terminalWindowsWslDistro ||
+      parseWslUncPath(
+        resolveTerminalStartupCwd(workspace.path, resolvedLaunch.cwd ?? opts.cwd) ?? workspace.path
+      ))
   ) {
     throw new Error('The selected Claude account is not available on this execution host.')
   }

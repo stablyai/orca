@@ -1,9 +1,15 @@
 import { getClaudeProfileRouter } from './claude-profile-installed-router'
 import { checkClaudeTarget } from '../../../claude/structured/launch/claude-launch-account'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
-import { claudeUsesNonSubscriptionAuth } from '../../../rate-limits/providers/claude/claude-non-subscription-auth'
+import {
+  claudeUsesNonSubscriptionAuth,
+  readClaudeAuthSources
+} from '../../../rate-limits/providers/claude/claude-non-subscription-auth'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
-import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '../../../../shared/shell/launch/environment-overlay'
 
 import {
   CLAUDE_PINNED_CONFIG_DIR_ENV,
@@ -35,12 +41,16 @@ export async function prepareClaudeTerminalAccount(
       (entry): entry is [string, string] => entry[1] !== undefined
     )
   )
-  if (
-    await claudeUsesNonSubscriptionAuth(
-      home,
-      overlayEnvironmentVariables(inherited, launchEnv, process.platform)
-    )
-  ) {
+  const effectiveEnv = overlayEnvironmentVariables(
+    overlayEnvironmentVariables(inherited, launchEnv, process.platform),
+    { CLAUDE_CONFIG_DIR: home },
+    process.platform
+  )
+  const { user, managed } = await readClaudeAuthSources(home, effectiveEnv)
+  const settingsToken = [user, managed].some((settings) =>
+    readEnvironmentVariable(settings.env, 'CLAUDE_CODE_OAUTH_TOKEN')?.trim()
+  )
+  if (settingsToken || (await claudeUsesNonSubscriptionAuth(home, effectiveEnv))) {
     throw new Error('A session account cannot override external Anthropic credentials.')
   }
   return {

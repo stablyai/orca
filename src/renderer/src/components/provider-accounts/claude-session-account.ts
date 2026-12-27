@@ -4,6 +4,7 @@ import { runtimeTargetSupportsCapability } from '@/runtime/rpc/compatibility/run
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getClaudeAccountRosterSyncKey } from '../status-bar/accounts/provider-account-sync-key'
+import { useRemoteClaudeAccounts } from './use-remote-claude-accounts'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   CLAUDE_SESSION_ACCOUNT_CAPABILITY,
@@ -122,6 +123,8 @@ function accountResource(target: RuntimeClientTarget, sessionId: string) {
 const resources = new Map<string, ReturnType<typeof accountResource>>()
 
 export function useClaudeSessionAccount(target: RuntimeClientTarget, sessionId: string) {
+  const remote = useRemoteClaudeAccounts(target)
+  const remoteKey = useMemo(() => JSON.stringify(remote), [remote])
   const key = `${target.kind === 'local' ? 'local' : `environment:${target.environmentId}`}:${sessionId}`
   const resource = useMemo(() => {
     let current = resources.get(key)
@@ -143,7 +146,7 @@ export function useClaudeSessionAccount(target: RuntimeClientTarget, sessionId: 
   )
   useEffect(() => {
     void resource.load()
-  }, [resource, syncKey])
+  }, [resource, syncKey, remoteKey])
   const subscribe = useCallback((listener: () => void) => resource.subscribe(listener), [resource])
   const account = useSyncExternalStore(subscribe, resource.read, resource.read)
   return { account, choose: resource.choose, refresh: resource.load }

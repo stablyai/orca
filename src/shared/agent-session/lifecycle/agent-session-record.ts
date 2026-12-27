@@ -62,6 +62,7 @@ export { isAgentSessionOptions }
 export type { AgentSessionForkedFrom, AgentSessionProviderConversationTitle }
 
 export const AGENT_SESSION_RECORD_SCHEMA_VERSION = 2 as const
+export const CLAUDE_PINNED_RECORD_SCHEMA_VERSION = 3 as const
 
 export type AgentSessionWorkspaceKind = 'git-worktree' | 'folder'
 
@@ -309,7 +310,9 @@ export function isPersistedAgentSessionObservationRecord(
   }
   const record = value
   if (!(
-    record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
+    (record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION ||
+      (record.schemaVersion === CLAUDE_PINNED_RECORD_SCHEMA_VERSION &&
+        record.claudeAccount !== undefined)) &&
     isAgentSessionId(record.sessionId) &&
     isAgentSessionExecutionLocation(record.location) &&
     isStructuredAgentId(record.provider) &&
@@ -317,7 +320,8 @@ export function isPersistedAgentSessionObservationRecord(
     isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
     (record.launchDirectory === undefined ||
       isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
-    (record.claudeAccount === undefined || isClaudeSessionAccount(record.claudeAccount)) &&
+    (record.claudeAccount === undefined ||
+      (record.provider === 'claude' && isClaudeSessionAccount(record.claudeAccount))) &&
     (record.options === undefined || isAgentSessionOptions(record.options)) &&
     (record.permissionMode === undefined ||
       isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&

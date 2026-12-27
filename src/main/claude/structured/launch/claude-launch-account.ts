@@ -147,8 +147,7 @@ export async function claudeSessionPinnedHome(
   if (!router) {
     throw claudeProfileMissing()
   }
-  const configDir =
-    readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR')?.trim() || router.userConfigDir() || null
+  const configDir = readUserClaudeConfigDirAsSet(env)?.trim() || router.userConfigDir() || null
   const managedId = await claudeTargetId(router, accountId, configDir)
   return managedId === null
     ? (configDir ?? router.systemDefaultHome())

@@ -18,6 +18,7 @@ import {
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import { claudeStructuredLaunchPart } from '../../../claude/structured/launch/claude-structured-launch-resolution'
 import { claudeSessionPinnedHome } from '../../../claude/structured/launch/claude-launch-account'
+import { checkClaudeAcquiredTarget } from '../../../claude/structured/launch/claude-acquired-account-proof'
 import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 
@@ -114,7 +115,44 @@ it('starts and resumes the saved account despite a different selection, refusing
       })
     }
     accounts.select('a')
+    expect(
+      await claudeSessionPinnedHome(null, {
+        CLAUDE_CONFIG_DIR: accounts.homeA.path,
+        ORCA_CLAUDE_INJECTED_CONFIG_DIR: accounts.homeA.path
+      })
+    ).toBe(accounts.systemHome.path)
     const record = rig.store.requireWritableRecord(SESSION)
+    const process = record.lease.ownerProcess
+    if (!process) {
+      throw new Error('The started session has no owner')
+    }
+    const kept = {
+      process,
+      acquisitionGeneration: 'kept-generation',
+      launchAccount: { kind: 'kept' as const, accountAcquisitionGeneration: 'kept-generation' }
+    }
+    const target = { accountId: 'b', current: () => true }
+    await expect(checkClaudeAcquiredTarget(target, record, kept)).rejects.toThrow()
+    const relayed = {
+      ...record,
+      lastRunPlacement: {
+        kind: 'relayed' as const,
+        fence: record.lease.runtimeFence,
+        relayId: 'kept-relay',
+        daemon: { instance: 'daemon-start', pid: 123, startedAtMs: 1 },
+        agent: process
+      }
+    }
+    await expect(checkClaudeAcquiredTarget(target, relayed, kept)).resolves.toBeUndefined()
+    await expect(
+      checkClaudeAcquiredTarget(target, relayed, {
+        ...kept,
+        process: { ...process, spawnToken: 'another-process' }
+      })
+    ).rejects.toThrow()
+    await expect(
+      checkClaudeAcquiredTarget(target, { ...relayed, acquiredAccount: undefined }, kept)
+    ).rejects.toThrow()
     const catalog = await resolve.read({
       sessionId: SESSION,
       workspaceId: record.location.workspaceId,

@@ -7,6 +7,7 @@ import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/ra
 import { normalizeRuntimePathForLocalPlatform } from '../../../../../../shared/file-access/cross-platform-path'
 import { nativeChatShellEnvironmentPolicy } from '../../../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { getClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { checkClaudeTarget } from '../../../../../claude/structured/launch/claude-launch-account'
 import {
   claudeStateFileAsync,
   readClaudeFolderLoginAsync
@@ -79,6 +80,20 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   const custom =
     normalizeRuntimePathForLocalPlatform(configDir, process.platform) !==
     normalizeRuntimePathForLocalPlatform(preparation.configDir, process.platform)
+  if (record.claudeAccount && custom) {
+    try {
+      await checkClaudeTarget(
+        {
+          accountId: record.claudeAccount.accountId,
+          current: () => router === getClaudeProfileRouter()
+        },
+        router,
+        { route: 'system', home: configDir, configDir }
+      )
+    } catch {
+      return { status: 'failed' }
+    }
+  }
   const authPreparation = custom
     ? {
         configDir,
@@ -93,6 +108,9 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
     { inheritedEnv: withoutInheritedClaudeConfigDir(process.env) }
   )
   if (await claudeUsesNonSubscriptionAuth(configDir, childEnv)) {
+    if (record.claudeAccount) {
+      return { status: 'failed' }
+    }
     return {
       status: 'ok',
       account: { kind: 'billing', method: 'apiKey' },

@@ -1,6 +1,5 @@
 import { claudeSessionAccountTarget } from '../../../runtime/agent-session/records/claude-session-account-choice'
-import { checkClaudeTarget } from '../../../claude/structured/launch/claude-launch-account'
-import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { checkClaudeAcquiredTarget } from '../../../claude/structured/launch/claude-acquired-account-proof'
 import { isStructuredAgentSessionStartupExpired } from '../startup/structured-agent-session-startup-attempt-contract'
 import {
   heldStructuredAgentSessionAttachLock,
@@ -182,25 +181,10 @@ export async function acquireOwner(
         throw new Error('agent_session_ownership_unknown')
       }
     } else if (target) {
-      const proof = acquired.launchAccount
-      const recipe = proof.kind === 'fresh' ? proof.accountAcquisition?.recipe : undefined
-      if (!recipe) {
-        throw new Error('agent_session_ownership_unknown')
-      }
       try {
-        await checkClaudeTarget(target, getClaudeProfileRouter(), recipe)
+        await checkClaudeAcquiredTarget(target, record, acquired)
         input.acquireSignal?.throwIfAborted()
       } catch {
-        throw new Error('agent_session_ownership_unknown')
-      }
-      if (
-        proof.kind !== 'fresh' ||
-        !target.current() ||
-        proof.route !== recipe.route ||
-        !proof.accountHome ||
-        !('path' in proof.accountHome) ||
-        proof.accountHome.path !== recipe.home
-      ) {
         throw new Error('agent_session_ownership_unknown')
       }
     }

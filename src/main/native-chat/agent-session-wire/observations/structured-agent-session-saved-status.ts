@@ -51,6 +51,7 @@ export function savedStructuredAgentSessionStatus(
     status: turn || markerAt !== undefined ? 'idle' : null,
     latestPrompt: turn?.prompt ?? '',
     runtimePermission: null,
+    ...(record.claudeAccount ? { claudeAccount: record.claudeAccount } : {}),
     ...(reply ? { lastAssistantMessage: reply } : {}),
     ...(outcome ? { turnOutcome: outcome } : {}),
     ...(at !== undefined ? { statusStartedAt: at } : {}),
@@ -178,7 +179,11 @@ export function createSavedStructuredStatusGroup(
     publisher?: StructuredAgentSessionStatusPublisher
   ): void => {
     const deps = readDeps()
-    if (deps.sessions.has(record.sessionId) || published.has(record.sessionId)) {
+    const previous = published.get(record.sessionId)
+    if (
+      deps.sessions.has(record.sessionId) ||
+      (previous && previous.summary.claudeAccount?.accountId === record.claudeAccount?.accountId)
+    ) {
       return
     }
     const summary = savedStructuredAgentSessionStatus(

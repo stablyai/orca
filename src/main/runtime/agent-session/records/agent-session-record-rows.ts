@@ -5,6 +5,7 @@ import { agentSessionLeaseMayBeHeld } from '../../../../shared/agent-session/lif
 
 import {
   AGENT_SESSION_RECORD_SCHEMA_VERSION,
+  CLAUDE_PINNED_RECORD_SCHEMA_VERSION,
   isPersistedAgentSessionRecord,
   isPersistedAgentSessionObservationRecord,
   type AgentSessionLease
@@ -76,7 +77,8 @@ function unreadableRecordReason(value: unknown): string {
     typeof value === 'object' && value !== null && 'schemaVersion' in value
       ? value.schemaVersion
       : undefined
-  return schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION
+  return schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION ||
+    schemaVersion === CLAUDE_PINNED_RECORD_SCHEMA_VERSION
     ? 'current_shape_invalid'
     : 'unsupported_schema'
 }

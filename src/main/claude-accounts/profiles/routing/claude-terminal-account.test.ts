@@ -37,6 +37,7 @@ it('retains a terminal pin on resume and refuses removed or externally overridde
       claudeStateFile(accounts.homeB.path),
       JSON.stringify({ oauthAccount: { emailAddress: 'b@example.test' } })
     )
+    await writeFile(join(root, '.claude.json'), JSON.stringify({ primaryApiKey: 'unrelated-key' }))
     const env = await prepareClaudeTerminalAccount('a')
     const launch = {
       command: 'claude --resume',
@@ -67,6 +68,19 @@ it('retains a terminal pin on resume and refuses removed or externally overridde
       [CLAUDE_PINNED_CONFIG_DIR_ENV]: accounts.homeA.path,
       [CLAUDE_SESSION_ACCOUNT_ID_ENV]: 'a'
     })
+    const accountSettings = join(accounts.homeA.path, 'settings.json')
+    await writeFile(
+      accountSettings,
+      JSON.stringify({ env: { CLAUDE_CODE_OAUTH_TOKEN: 'settings-credential' } })
+    )
+    await expect(prepareHostAgentTerminalLaunch(workspace, saved, saved, host)).rejects.toThrow(
+      'external Anthropic credentials'
+    )
+    await rm(accountSettings)
+    const wsl = { ...saved, cwd: String.raw`\\wsl$\Ubuntu\home\dev` }
+    await expect(prepareHostAgentTerminalLaunch(workspace, wsl, wsl, host)).rejects.toThrow(
+      'not available on this execution host'
+    )
     const overridden = { ...saved, env: { ...env, ANTHROPIC_AUTH_TOKEN: 'external' } }
     await expect(
       prepareHostAgentTerminalLaunch(workspace, overridden, overridden, host)

@@ -1,4 +1,4 @@
-/** Decode stored Claude/Codex typed handles and legacy leases without changing what older builds can read. */
+/** Decode stored handles and legacy leases; explicit account pins require a compatible reader. */
 
 import {
   leaseCarriesLegacyHandoffValues,
@@ -13,6 +13,10 @@ import {
 import { isAgentSessionLastTurn } from './agent-session-last-turn'
 import type { AgentSessionDeathEvidence } from '../leases/agent-session-death-evidence'
 import type { AgentSessionBotContextKeys, AgentSessionRecord } from '../agent-session-record'
+import {
+  AGENT_SESSION_RECORD_SCHEMA_VERSION,
+  CLAUDE_PINNED_RECORD_SCHEMA_VERSION
+} from '../agent-session-record'
 
 // Older builds accept only exit-observed, pid-absent and identity-mismatch and set aside any other
 // row, so a delivered kill is stored as the absent pid their restart probe would itself record.
@@ -97,6 +101,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   return {
     record: {
       ...rest,
+      schemaVersion: AGENT_SESSION_RECORD_SCHEMA_VERSION,
       ...(validSleep ? { sleptAt } : {}),
       ...(validReopen ? { reopenedAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
@@ -108,6 +113,8 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       lease: { ...lease, deathEvidence: decodeDeathEvidence(lease.deathEvidence) }
     },
     normalized:
+      (record.claudeAccount !== undefined &&
+        record.schemaVersion !== CLAUDE_PINNED_RECORD_SCHEMA_VERSION) ||
       leaseCarriesLegacyHandoffValues(record.lease) ||
       (sleptAt !== undefined && !validSleep) ||
       (reopenedAt !== undefined && !validReopen) ||
@@ -118,10 +125,14 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   }
 }
 
-/** The record as a row stores it; Claude and Codex handles and death evidence keep the forms older builds read. */
+/** Keep legacy encodings; explicit Claude pins fence out readers that cannot enforce them. */
 export function encodeAgentSessionRecord(record: AgentSessionRecord): PersistedAgentSessionRecord {
   return {
     ...record,
+    // Old readers refuse this row instead of silently ignoring its account requirement.
+    schemaVersion: record.claudeAccount
+      ? CLAUDE_PINNED_RECORD_SCHEMA_VERSION
+      : record.schemaVersion,
     lease: { ...record.lease, deathEvidence: encodeDeathEvidence(record.lease.deathEvidence) },
     providerHandleChain: encodePersistedAgentSessionProviderHandleChain(record.providerHandleChain)
   }

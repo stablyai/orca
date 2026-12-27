@@ -179,6 +179,7 @@ export function notifyAgentSessionStoreCacheChanges(
         !next ||
         previous.lease.claimStatus !== next.lease.claimStatus ||
         previous.provider !== next.provider ||
+        previous.claudeAccount?.accountId !== next.claudeAccount?.accountId ||
         !isDeepStrictEqual(previous.location, next.location) ||
         !isDeepStrictEqual(previous.conversationCommand, next.conversationCommand)
       )

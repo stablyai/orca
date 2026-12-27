@@ -216,6 +216,7 @@ export function renamedStructuredStatusSummary(
     serviceTier: prevServiceTier,
     interactionMode: prevInteractionMode,
     stagedTargetSelection: prevStagedTargetSelection,
+    claudeAccount: prevClaudeAccount,
     ...rest
   } = previous
   const model = record
@@ -230,8 +231,10 @@ export function renamedStructuredStatusSummary(
       : undefined
     : prevInteractionMode
   const stagedTargetSelection = record ? record.stagedTargetSelection : prevStagedTargetSelection
+  const claudeAccount = record ? record.claudeAccount : prevClaudeAccount
   const summary: AgentSessionStatusSummary = {
     ...rest,
+    ...(claudeAccount ? { claudeAccount } : {}),
     ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId)),
     ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
     ...(model ? { model } : {}),
