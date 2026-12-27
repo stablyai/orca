@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   botDraftImagesPicking,
@@ -16,6 +16,8 @@ import {
   mobileNativeChatDraftInputScopes,
   readMobileNativeChatDraftInputs,
   subscribeMobileNativeChatDraftInputs,
+  updateMobileNativeChatDraftInputs,
+  type MobileNativeChatDraftInputs,
   useMobileNativeChatDraftInputs
 } from '../../composer/drafts/mobile-native-chat-draft-inputs'
 
@@ -58,15 +60,24 @@ function draftKey(
     : NO_SCOPE
 }
 
-type HeldFiles = { count: number; uploading: boolean }
+type HeldFiles = {
+  count: number
+  uploading: boolean
+  notice?: MobileNativeChatDraftInputs['notice']
+}
 
 function heldFiles(key: string): HeldFiles {
-  const { images, files, pending = 0 } = readMobileNativeChatDraftInputs(key)
+  const { images, files, pending = 0, notice } = readMobileNativeChatDraftInputs(key)
   const held = [...images, ...files]
   return {
     count: held.length,
-    uploading: pending > 0 || botDraftImagesPicking(key) || held.some(({ path }) => !path)
+    uploading: pending > 0 || botDraftImagesPicking(key) || held.some(({ path }) => !path),
+    notice
   }
+}
+
+function setNotice(key: string, notice: MobileNativeChatDraftInputs['notice']): void {
+  updateMobileNativeChatDraftInputs(key, (held) => ({ ...held, notice }))
 }
 
 /** The step on screen's photos and files, uploaded as the composer's are, with its two controls. */
@@ -76,14 +87,8 @@ export function useMobileNativeChatAskAttachments(
   questionCount: number
 ) {
   const key = draftKey(attachTo, question)
-  const shownKey = useRef(key)
-  useLayoutEffect(() => {
-    shownKey.current = key
-  }, [key])
-  // Kept with its question; one that comes after the user moved on shows on every step, or the photo is lost unseen.
-  const [notice, setNotice] = useState<{ key: string; text: string; late: boolean } | null>(null)
-  const showNotice = (text: string): void =>
-    setNotice({ key, text, late: shownKey.current !== key })
+  // Kept with its question's files: an upload can fail after the user moved on or left the page.
+  const showNotice = (text: string): void => setNotice(key, { text, seen: false })
   // Photos alone go in one comment; adding them past its limit says so.
   const max = attachTo?.photosOnly
     ? AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
@@ -140,6 +145,15 @@ export function useMobileNativeChatAskAttachments(
   const held: HeldFiles[] = JSON.parse(
     useSyncExternalStore(watchSteps, () => JSON.stringify(readSteps()))
   )
+  const ownNotice = held[question]?.notice
+  const unseenText = ownNotice?.seen === false ? ownNotice.text : null
+  useEffect(() => {
+    if (unseenText !== null) {
+      setNotice(key, { text: unseenText, seen: true })
+    }
+  }, [key, unseenText])
+  // A photo that failed out of sight says so on every step, or the answer goes without it unnoticed.
+  const unseenStep = held.findIndex(({ notice }, at) => at !== question && notice?.seen === false)
   const holds = (files: HeldFiles[]): boolean =>
     files.some(({ count, uploading }) => uploading || (count > 0 && !attachTo?.client))
   const clear = useCallback(
@@ -149,22 +163,29 @@ export function useMobileNativeChatAskAttachments(
   if (!attachTo) {
     return null
   }
-  const stepKeys: string[] = JSON.parse(steps)
-  const noticeStep = notice ? stepKeys.indexOf(notice.key) : -1
+  /** `step` is set when it is about a question other than the one on screen. */
+  const notice: { text: string; step?: number } | null =
+    ownNotice ??
+    (held[unseenStep]?.notice ? { ...held[unseenStep].notice, step: unseenStep } : null)
   const uploading = photos.uploading || files.files.some((file) => !file.path) || filesPicking > 0
+  const clearNotice = (): void => {
+    if (ownNotice) {
+      setNotice(key, undefined)
+    }
+  }
   const attachPhotos = (): void => {
-    setNotice(null)
+    clearNotice()
     attachTo.onAttach?.()
     void photos.attach()
   }
   const attachFiles = (): void => {
-    setNotice(null)
+    clearNotice()
     void files.attachFiles()
   }
   const removing =
     (remove: (id: string) => void) =>
     (id: string): void => {
-      setNotice(null)
+      clearNotice()
       remove(id)
     }
   return {
@@ -175,13 +196,7 @@ export function useMobileNativeChatAskAttachments(
     holdsSend: holds(held),
     holdsSendNow: () => holds(readSteps()),
     clear,
-    /** `step` is set when it is about a question other than the one on screen. */
-    notice:
-      notice?.key === key
-        ? { text: notice.text }
-        : notice?.late && noticeStep !== -1
-          ? { text: notice.text, step: noticeStep }
-          : null,
+    notice,
     button: (disabled: boolean) =>
       attachTo.client && (
         <MobileNativeChatAskAttachButton

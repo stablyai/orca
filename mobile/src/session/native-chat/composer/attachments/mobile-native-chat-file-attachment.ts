@@ -49,7 +49,8 @@ export async function uploadPickedNativeChatFiles(args: {
   nextId: () => string
   onPicked: (file: PendingNativeChatFile) => void
   onStored: (id: string, stored: AgentSessionAttachmentUploadCommitResult) => void
-  onFailed: (id: string) => void
+  /** Drops the file; false when the user had already removed it, so its failure goes unsaid. */
+  onFailed: (id: string) => boolean
   onError: (message: string) => void
 }): Promise<void> {
   try {
@@ -71,8 +72,9 @@ export async function uploadPickedNativeChatFiles(args: {
       try {
         args.onStored(id, await args.upload(file))
       } catch (error) {
-        args.onFailed(id)
-        args.onError(nativeChatFileAttachFailureMessage(error, file.name))
+        if (args.onFailed(id)) {
+          args.onError(nativeChatFileAttachFailureMessage(error, file.name))
+        }
       }
       if (args.canContinue?.() === false) {
         break
