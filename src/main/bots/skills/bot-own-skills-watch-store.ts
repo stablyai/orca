@@ -1,6 +1,6 @@
 // Bounded LRU registry and pure state helpers for per-bot own-skills watchers.
 import type { FSWatcher } from 'node:fs'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 
 export type SkillsWatchMode = 'attaching' | 'watching' | 'missing-skills-dir' | 'fallback'
 export type SkillsDirIdentity = { dev: bigint; ino: bigint }

@@ -25,6 +25,10 @@ import {
   writeDistroWorktreeMove,
   type DistroWorktreeMove
 } from './distro-worktree-move-journal'
+import {
+  dismissDistroWorktreeMoveNotice,
+  listDistroWorktreeMoveNotices
+} from './distro-worktree-move-notices'
 import type * as renames from '#shared/file-write/windows-retry-file-operations'
 import { shouldShowWorktree } from '#shared/worktree/visibility/worktree-visibility-resolution'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
@@ -173,6 +177,55 @@ afterEach(() => {
   rmSync(userDataPath, { recursive: true, force: true })
 })
 
+// Before the project is on Git for Windows, only WSL Git could still read them.
+it('switches the worktrees on the drive only once the project is on Git for Windows', async () => {
+  const record = 'C:\\app\\.git\\worktrees\\drive\\gitdir'
+  const gitFile = 'C:\\ws\\drive\\.git'
+  const links = {
+    record: { file: record, from: '/mnt/c/ws/drive/.git', to: 'C:/ws/drive/.git' },
+    worktree: {
+      file: gitFile,
+      from: '/mnt/c/app/.git/worktrees/drive',
+      to: '../../app/.git/worktrees/drive'
+    }
+  }
+  const files = new Map([
+    [record, `${links.record.from}\n`],
+    [gitFile, `gitdir: ${links.worktree.from}\n`]
+  ])
+  const original = new Map(files)
+  const start = () =>
+    finishDistroWorktreeMoves({
+      userDataPath,
+      profileUserDataPath: userDataPath,
+      profileId: 'p1',
+      git: vi.fn(),
+      stores: [],
+      worktreeLinkIo: {
+        read: async (file) => files.get(file) ?? '',
+        write: async (file, text) => void files.set(file, text),
+        driveRootExists: async () => true
+      }
+    })
+  writeDistroWorktreeMove(userDataPath, { ...move, phase: 'prepared', driveLinks: [links] })
+  isMoved.mockResolvedValue(false)
+  putBack.mockResolvedValue('put-back')
+  await start()
+  expect(files).toEqual(original)
+
+  writeDistroWorktreeMove(userDataPath, { ...move, driveLinks: [links] })
+  profile.failAfterCommit = true
+  await start()
+  expect(files).toEqual(original)
+  profile.failAfterCommit = false
+  await start()
+  expect(gitOfProject()).toBe('windows-host')
+  expect([...files.values()]).toEqual([
+    'C:/ws/drive/.git\n',
+    'gitdir: ../../app/.git/worktrees/drive\n'
+  ])
+})
+
 it('lets saved state follow the branch, hides the old folder and frees the project', async () => {
   writeDistroWorktreeMove(userDataPath, move)
   expect(isFenced()).toBe(true)
@@ -271,6 +324,23 @@ it('shows the new folder also after a crash right behind the commit', async () =
   expect(saved().repos[0]?.forgottenWorktreePaths).toEqual([OLD_SHARE, '/home/dev/feat'])
 })
 
+it('tells what a finished move left behind until it is dismissed, also after the next store', async () => {
+  const owner = { profileId: 'p1', projectId: 'p' }
+  writeDistroWorktreeMove(userDataPath, move)
+  expect(listDistroWorktreeMoveNotices(userDataPath, owner)).toEqual([])
+  await nextStart()
+  expect(listDistroWorktreeMoveNotices(userDataPath, { ...owner, projectId: 'q' })).toEqual([])
+  expect(listDistroWorktreeMoveNotices(userDataPath, owner)).toMatchObject([
+    {
+      migrationId: 'm1',
+      worktrees: [{ path: '/home/dev/feat', targetPath: TARGET, onlyInOldFolder: { total: 1 } }]
+    }
+  ])
+  dismissDistroWorktreeMoveNotice(userDataPath, 'm1')
+  recordDistroWorktreeWindowStore(userDataPath, { migrationId: 'm1', storeId: WINDOW_STORES[0]! })
+  expect(listDistroWorktreeMoveNotices(userDataPath, owner)).toEqual([])
+})
+
 it('leaves only the store that failed for the next start', async () => {
   writeDistroWorktreeMove(userDataPath, move)
   await nextStart((id) => {
@@ -307,6 +377,15 @@ it('keeps the project on WSL Git when the worktrees went back', async () => {
   expect(saved()).toEqual(before())
   expect(journal()).toBeUndefined()
   expect(isFenced()).toBe(false)
+})
+
+it('changes nothing saved for a move that was taken back but left a folder', async () => {
+  writeDistroWorktreeMove(userDataPath, { ...move, phase: 'left' })
+  const ran: string[] = []
+  await nextStart((id) => ran.push(id))
+  expect(ran).toEqual([])
+  expect(saved()).toEqual(before())
+  expect(journal()?.phase).toBe('left')
 })
 
 it('opens no terminal in the old or the new folder until saved state follows', () => {

@@ -3,8 +3,8 @@
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
-import { relativePathInsideRoot } from '../../shared/file-access/cross-platform-path'
+import type { AgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 
 const NPM_LOGS_DIR_ENV = /^npm_config_logs[-_]dir$/i
