@@ -3,7 +3,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { feedback, pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
+import { feedback, pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import {
   chatMetaType,
   chatRowType,
@@ -25,8 +25,8 @@ export const MobileNativeChatListedTimeContext = createContext<{
 export type MobileNativeChatNotificationRowProps = {
   /** A logo, a face or a glyph at NOTIFICATION_MARK size, in the glyph slot. */
   leading: ReactNode
-  /** How many messages the row stands for, as a badge on the glyph; 1 or less draws none. */
-  count?: number
+  /** How many messages the row stands for ("12 messages"), after a one-line preview. A list leaves it out. */
+  countLabel?: string
   title: string
   preview?: string | null
   /** What went wrong in it, after the preview: the only colour a line has besides its glyph. */
@@ -49,7 +49,7 @@ export type MobileNativeChatNotificationRowProps = {
 
 export function MobileNativeChatNotificationRow({
   leading,
-  count = 0,
+  countLabel,
   title,
   preview,
   warning,
@@ -74,9 +74,7 @@ export function MobileNativeChatNotificationRow({
     // A warning drawn by a component is read out as drawn.
     (warning && typeof warning !== 'string'
       ? undefined
-      : [title, count > 1 ? String(count) : null, preview, warning, trailing]
-          .filter(Boolean)
-          .join(', '))
+      : [title, countLabel, preview, warning, trailing].filter(Boolean).join(', '))
   return (
     <View style={[styles.line, wraps && Boolean(action) && styles.lineWrapping]} testID={testID}>
       <Pressable
@@ -104,7 +102,6 @@ export function MobileNativeChatNotificationRow({
           wraps && Boolean(action) && styles.rowWithAction,
           listed && styles.listed,
           listed && !trailing && !preview && !warning && styles.listedOneLine,
-          dimmed && !listed && styles.dimmed,
           pressed && onPress && pressedStyle
         ]}
       >
@@ -112,21 +109,10 @@ export function MobileNativeChatNotificationRow({
           style={[
             styles.glyph,
             (wraps || listed) && { height: rowType.lineHeight },
-            dimmed && listed && styles.dimmed
+            dimmed && styles.dimmed
           ]}
         >
           {leading}
-          {count > 1 ? (
-            <View
-              style={[
-                styles.badge,
-                // On the mark, which is centred in a taller slot here, and clear of the title.
-                listed && { right: -5, bottom: (rowType.lineHeight - NOTIFICATION_MARK) / 2 - 3 }
-              ]}
-            >
-              <Text style={styles.badgeText}>{count > 99 ? '99+' : count}</Text>
-            </View>
-          ) : null}
         </View>
         {listed ? (
           <ListedWords
@@ -140,12 +126,14 @@ export function MobileNativeChatNotificationRow({
             dimmed={dimmed}
             fontScale={fontScale}
           />
+        ) : countLabel ? (
+          <CountedWords {...{ title, preview, countLabel, dimmed, fontScale }} />
         ) : (
           <Text
             numberOfLines={wraps ? (onPress ? 3 : undefined) : 1}
             style={[styles.words, rowType]}
           >
-            <Text style={styles.title}>{title}</Text>
+            <Text style={dimmed ? undefined : styles.title}>{title}</Text>
             {preview ? `${WORD_GAP}${preview}` : null}
             {warning ? (
               <>
@@ -191,6 +179,44 @@ export function MobileNativeChatNotificationRow({
   )
 }
 
+/** One line of who, a preview and how many. Words that don't fit wrap below the line, which clips
+ *  them: the count goes first, then the preview, so neither ever cuts the name. */
+function CountedWords({
+  title,
+  preview,
+  countLabel,
+  dimmed,
+  fontScale
+}: Pick<
+  MobileNativeChatNotificationRowProps,
+  'title' | 'preview' | 'countLabel' | 'dimmed' | 'fontScale'
+>): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const rowType = chatRowType(fontScale)
+  return (
+    <View style={styles.counted}>
+      {/* Holds one line's height at any text size, the system's included. */}
+      <Text style={rowType} selectable={false} aria-hidden>
+        {'\u200b'}
+      </Text>
+      <View style={styles.countedLine}>
+        <Text
+          numberOfLines={1}
+          style={[dimmed ? styles.listedDetail : styles.title, styles.countedTitle, rowType]}
+        >
+          {title}
+        </Text>
+        <View style={styles.countedPreview}>
+          <Text numberOfLines={1} style={[styles.listedDetail, rowType]}>
+            {preview}
+          </Text>
+        </View>
+        <Text style={[styles.trailing, chatMetaType(fontScale)]}>{countLabel}</Text>
+      </View>
+    </View>
+  )
+}
+
 /** A listed row's words: its title, then a state such as "Not taken yet", then its detail. */
 function ListedWords({
   styles,
@@ -213,7 +239,7 @@ function ListedWords({
 }): React.JSX.Element {
   return (
     <View style={styles.listedWords}>
-      <Text numberOfLines={2} style={[styles.title, rowType, dimmed && styles.dimmed]}>
+      <Text numberOfLines={2} style={[dimmed ? styles.listedDetail : styles.title, rowType]}>
         {title}
       </Text>
       {state ? <Text style={[styles.listedDetail, chatMetaType(fontScale)]}>{state}</Text> : null}
@@ -236,6 +262,8 @@ export const WORD_GAP = '\u00a0 '
 
 /** What a row's leading logo, face or glyph is drawn at, inside the transcript's glyph slot. */
 export const NOTIFICATION_MARK = 16
+
+const COUNTED_PREVIEW_MIN = 72
 
 const stylesSheet = themedStyleSheet((colors) => ({
   line: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -271,20 +299,20 @@ const stylesSheet = themedStyleSheet((colors) => ({
   listedDetail: { color: colors.textMuted },
   dimmed: { opacity: feedback.pressedOpacity },
   glyph: { width: TRANSCRIPT_GLYPH_SLOT, alignItems: 'center', justifyContent: 'center' },
-  badge: {
-    position: 'absolute',
-    right: -8,
-    bottom: -3,
-    minWidth: 14,
-    height: 14,
-    paddingHorizontal: 3,
-    borderRadius: radii.pill,
-    backgroundColor: colors.textSecondary,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  badgeText: { color: colors.bgBase, fontSize: 9, lineHeight: 14, fontWeight: '700' },
   words: { flex: 1, minWidth: 0, color: colors.textMuted },
+  counted: { flex: 1, minWidth: 0, flexDirection: 'row', overflow: 'hidden' },
+  // No height of its own, so words that wrap fall outside the line.
+  countedLine: {
+    flex: 1,
+    height: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: spacing.sm
+  },
+  countedTitle: { flexShrink: 1, maxWidth: '100%' },
+  // Shown only with room for a few words, and then it fills the line.
+  countedPreview: { width: 0, minWidth: COUNTED_PREVIEW_MIN, flexGrow: 1 },
   title: { color: colors.chatForegroundStrong },
   warning: { color: colors.statusAmberText },
   trailing: { color: colors.textMuted, fontVariant: ['tabular-nums'] },

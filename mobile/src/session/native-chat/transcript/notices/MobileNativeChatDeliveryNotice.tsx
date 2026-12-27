@@ -4,7 +4,8 @@ import { Pressable, Text, View } from 'react-native'
 import { CircleAlert, Clock } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../../../theme/mobile-theme'
+import { spacing } from '../../../../theme/mobile-theme'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import {
@@ -13,7 +14,13 @@ import {
 } from './mobile-native-chat-delivery'
 
 /** The word under a sent message the chat's view holds one for (`MobileNativeChatDeliveryContext`). */
-export function MobileNativeChatMessageDelivery({ message }: { message: NativeChatMessage }) {
+export function MobileNativeChatMessageDelivery({
+  message,
+  fontScale
+}: {
+  message: NativeChatMessage
+  fontScale: number
+}) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const held = useContext(MobileNativeChatDeliveryContext)?.notices.get(message.id)
@@ -21,7 +28,7 @@ export function MobileNativeChatMessageDelivery({ message }: { message: NativeCh
     // A quiet word, never the red Not sent state: the agent has this message.
     return (
       <View style={styles.under}>
-        <Text style={styles.text}>
+        <Text style={[styles.text, chatMetaType(fontScale)]}>
           {message.notAnswered === 'stop'
             ? t('components.native-chat.steer.notAnsweredStop', 'Not answered before Stop')
             : t('components.native-chat.steer.notAnswered', 'Not answered')}
@@ -37,26 +44,35 @@ export function MobileNativeChatMessageDelivery({ message }: { message: NativeCh
     : held
   return notice ? (
     <View style={styles.under}>
-      <MobileNativeChatDeliveryNotice notice={notice} />
+      <MobileNativeChatDeliveryNotice notice={notice} fontScale={fontScale} />
     </View>
   ) : null
 }
 
-export function MobileNativeChatDeliveryNotice({ notice }: { notice: Notice }) {
+export function MobileNativeChatDeliveryNotice({
+  notice,
+  fontScale = 1
+}: {
+  notice: Notice
+  /** The chat's text scale; 1 in a list outside it. */
+  fontScale?: number
+}) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const [sending, setSending] = useState(false)
   const { onSendAgain } = notice
+  const type = chatMetaType(fontScale)
+  const glyph = type.fontSize
   return (
     <View style={styles.row}>
       <View style={styles.pill}>
         {notice.waiting ? (
-          <Clock size={13} color={colors.textMuted} />
+          <Clock size={glyph} color={colors.textMuted} />
         ) : (
-          <CircleAlert size={13} color={colors.statusRed} />
+          <CircleAlert size={glyph} color={colors.statusRed} />
         )}
-        <Text style={styles.text}>{notice.text}</Text>
+        <Text style={[styles.text, type]}>{notice.text}</Text>
       </View>
       {onSendAgain ? (
         <Pressable
@@ -68,7 +84,7 @@ export function MobileNativeChatDeliveryNotice({ notice }: { notice: Notice }) {
             void onSendAgain().finally(() => setSending(false))
           }}
         >
-          <Text style={styles.action}>{t('chat.sharedHeld.sendAgain', 'Send again')}</Text>
+          <Text style={[styles.action, type]}>{t('chat.sharedHeld.sendAgain', 'Send again')}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -87,6 +103,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.sm,
     paddingVertical: 2
   },
-  text: { fontSize: typography.metaSize, color: colors.textSecondary },
-  action: { fontSize: typography.metaSize, color: colors.accentBlue }
+  text: { color: colors.textSecondary },
+  action: { color: colors.textPrimary, fontWeight: '500' }
 }))
