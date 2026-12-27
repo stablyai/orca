@@ -11799,7 +11799,7 @@
             "d16378a88f": "minimax",
             "b2c4e7f1a8": "endpoint, punto de acceso, punto final",
             "3a9b6d2c4e": "clave API, clave de API",
-            "5d8f1a3b7c": "porcelana",
+            "5d8f1a3b7c": "China",
             "7e2a4b8c1d": "exterior",
             "zcodePlan": {
               "description": "Elige Z.AI o Zhipu (BigModel) e introduce tu clave de API de GLM Coding Plan.",
@@ -11807,7 +11807,7 @@
                 "glm": "glm",
                 "zai": "zai",
                 "zhipu": "zhipu",
-                "bigmodel": "modelo grande",
+                "bigmodel": "BigModel",
                 "codingPlan": "plan de codificación",
                 "rateLimit": "límite de tasa"
               },
@@ -11956,7 +11956,7 @@
             "58f4e22fa2": "automatización",
             "b186f3cefb": "automatizaciones",
             "ae13a0d340": "Muestra el botón Automatizaciones en la parte superior de la barra lateral izquierda.",
-            "6b846424cc": "lineal",
+            "6b846424cc": "linear",
             "2ee4810f38": "github",
             "0d5a74b606": "tareas",
             "9a248333c7": "Muestra el botón Tareas en la parte superior de la barra lateral izquierda.",
@@ -12226,7 +12226,7 @@
             "5164c47e31": "en blanco",
             "4fda4fb066": "URL",
             "0dbb1eaf4e": "página principal",
-            "291f480a5e": "hogar",
+            "291f480a5e": "inicio",
             "a942905148": "Déjalo vacío para abrir una pestaña en blanco.",
             "4e0fdf0a3f": "Asigna URL localhost propias a cada worktree para distinguir las pestañas.",
             "terminalLinkActions": {
@@ -12247,12 +12247,12 @@
               "remote": "remoto",
               "client": "cliente",
               "host": "host",
-              "desktop": "de oficina",
+              "desktop": "escritorio",
               "placement": "colocación"
             },
             "sshWorkspaceRouting": {
               "ssh": "ssh",
-              "proxy": "apoderado",
+              "proxy": "proxy",
               "tunnel": "túnel",
               "routing": "enrutamiento",
               "network": "red"
@@ -12273,9 +12273,9 @@
           },
           "use": {
             "search": {
-              "3f4c559deb": "perfil de arco",
-              "d5afa54d21": "perfil de borde",
-              "22fb801af8": "perfil cromado",
+              "3f4c559deb": "perfil de Arc",
+              "d5afa54d21": "perfil de Edge",
+              "22fb801af8": "perfil de Chrome",
               "59968bb9b4": "navegador autenticado",
               "62e2a790c0": "sesión existente",
               "63a66da648": "navegador del sistema",
@@ -12291,7 +12291,7 @@
               "ba4eb53b72": "uso del navegador",
               "2fb24d17db": "Importa cookies de Chrome, Edge u otros navegadores para que los agentes puedan reutilizar tus inicios de sesión.",
               "cee44fb442": "automatización",
-              "a57c2172dc": "navegador-agente",
+              "a57c2172dc": "agent-browser",
               "f5b8fdddf5": "orca-cli",
               "e5a784bc54": "instalar",
               "9d97446873": "agent",
@@ -12380,7 +12380,7 @@
               "08f8039ca9": "accesibilidad",
               "3cd51d18a1": "grabación de pantalla",
               "2e5d98ab56": "Permite capturas de pantalla, inspección de pantalla, pulsaciones de teclas y automatización de ventanas.",
-              "00e954319e": "susurro",
+              "00e954319e": "whisper",
               "1e6e27b202": "ffmpeg",
               "f061f08b7b": "sox",
               "a765112513": "video",
@@ -12437,7 +12437,7 @@
               "agent": "agente",
               "kanban": "Kanban",
               "popout": "ventana emergente",
-              "board": "junta",
+              "board": "tablero",
               "inWindow": "en la ventana",
               "worktrees": "árboles de trabajo",
               "eaf17a7214": "Panel de agentes"
@@ -12699,7 +12699,7 @@
             "defaultBranch": "rama predeterminada",
             "repositoryDefault": "predeterminada del repositorio",
             "branchUpstream": "upstream de la rama",
-            "diffBase": "base diferencial",
+            "diffBase": "base del diff",
             "jiraIssueKeyCasingDescription": "Elige PROJ-123 o proj-123 en los nombres sugeridos de espacios de trabajo y ramas. Los nombres existentes e introducidos manualmente no cambian.",
             "jira": "jira",
             "issueKey": "clave de incidencia",
@@ -12800,7 +12800,7 @@
             "search": {
               "2348045036": "Elige qué dispositivo emulado abre Orca de forma predeterminada.",
               "2bb2e09225": "skill móvil",
-              "bbe4267416": "tipo de emulador",
+              "bbe4267416": "escribir en el emulador",
               "64494f03c3": "adjuntar emulador",
               "6f728f1456": "tap del emulador",
               "f8b871d655": "CLI de agente",
@@ -12901,7 +12901,7 @@
               "5bff6a2ef0": "barra lateral",
               "6cf5f54ce1": "botón",
               "648eeada79": "esconder",
-              "ac79fe4a04": "espectáculo",
+              "ac79fe4a04": "mostrar",
               "b305668a18": "Mostrar botón de Orca Mobile"
             }
           }
@@ -13145,9 +13145,9 @@
             "external": "externo",
             "visibility": "visibilidad",
             "sidebar": "barra lateral",
-            "fork": "tenedor",
+            "fork": "bifurcación",
             "upstream": "upstream",
-            "syncFork": "bifurcación de sincronización",
+            "syncFork": "sincronizar fork",
             "fastForward": "avance rápido",
             "behindUpstream": "por detrás de upstream, aguas arriba",
             "origin": "origen",
@@ -13218,7 +13218,7 @@
             "7e3fc707aa": "terminal",
             "0ecba9aa5f": "teclado",
             "ebd7d81e1d": "Elige quién gestiona un atajo cuando Orca y el terminal lo usan.",
-            "groupShortcut": "{{value0}} atajo",
+            "groupShortcut": "Atajo de {{value0}}",
             "d6b5c7dd6d": "Atajos del terminal"
           }
         },
@@ -13591,7 +13591,7 @@
               "dcc7846641": "Configura la clave de API de OpenAI utilizada para los modelos de voz a texto en la nube.",
               "microphoneTitle": "Micrófono",
               "microphoneDescription": "Elige qué dispositivo de entrada usa el dictado por voz.",
-              "micInput": "aporte",
+              "micInput": "entrada",
               "micDevice": "dispositivo",
               "micAirpods": "airpods",
               "micDefault": "valor predeterminado del sistema",
@@ -14070,7 +14070,7 @@
             "description": "Aprende cómo las recetas del repositorio dan a cada espacio de trabajo su propio entorno desechable bajo demanda.",
             "cloudVmTitle": "VM en la nube",
             "keywordVm": "vm",
-            "keywordSandbox": "salvadera",
+            "keywordSandbox": "sandbox",
             "keywordCloud": "nube",
             "keywordRecipe": "receta",
             "keywordEphemeral": "efímero"
@@ -14131,11 +14131,11 @@
               "search": {
                 "title": "Linear",
                 "description": "Estado de la habilidad de Linear, ejemplos de uso y enlaces a la configuración de Fuentes de tareas.",
-                "linear": "lineal",
-                "tickets": "entradas",
-                "issues": "asuntos",
+                "linear": "linear",
+                "tickets": "tickets",
+                "issues": "incidencias",
                 "skill": "habilidad",
-                "orcaLinear": "orca-lineal"
+                "orcaLinear": "orca-linear"
               }
             }
           }
@@ -14879,9 +14879,9 @@
           "showButton": "Mostrar botón de Habilidades",
           "showButtonDescription": "Muestra el acceso directo a Habilidades en la barra lateral.",
           "keywordSkills": "habilidades",
-          "keywordBundle": "manojo",
+          "keywordBundle": "paquete",
           "keywordLink": "enlace",
-          "keywordUnlisted": "no estante en la lista",
+          "keywordUnlisted": "no listado",
           "keywordRevoke": "revocar",
           "ca754fefa1": "Compartir skills",
           "57e360b791": "Gestionar en Habilidades",
