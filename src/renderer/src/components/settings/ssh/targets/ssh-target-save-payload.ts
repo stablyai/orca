@@ -19,7 +19,10 @@ type SshTargetSavePayloadResult =
   | { ok: true; payload: SshTargetSavePayload }
   | { ok: false; field: 'host' | 'port'; error: string }
 
-export function buildSshTargetSavePayload(form: EditingTarget): SshTargetSavePayloadResult {
+export function buildSshTargetSavePayload(
+  form: EditingTarget,
+  openedForm?: EditingTarget
+): SshTargetSavePayloadResult {
   const { host, configHost, username, port } = getSshTargetDraftConnectionFields(form)
   if (!host) {
     return {
@@ -67,12 +70,17 @@ export function buildSshTargetSavePayload(form: EditingTarget): SshTargetSavePay
     allowRemoteCliControl: form.allowRemoteCliControl
   }
 
+  const { port: _port, ...updatesWithoutPort } = target
+  const portEdited = !openedForm || port !== getSshTargetDraftConnectionFields(openedForm).port
+
   return {
     ok: true,
     payload: {
       target,
       updates: {
-        ...target,
+        ...updatesWithoutPort,
+        // A config sync can change the saved port while the form is open.
+        ...(portEdited ? { port } : {}),
         // Partial updates need explicit undefined to clear fields inherited from SSH config.
         identityFile,
         gssapiAuthentication: form.gssapiAuthentication || undefined,

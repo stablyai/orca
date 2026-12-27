@@ -6,7 +6,7 @@ import { ProducerRevision } from '../producer-revision'
 import { environmentStoreWriteCount } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { describePairedServerHosts } from '../../../../shared/remote-runtime/host-catalog/paired-server-hosts'
-import type { MobileRelayServerWorktreeRow } from '../../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { FetchedServerWorktreeRows } from '../../mobile-desktop-relay/server-worktree-fetch'
 import type { PairedServerRowsSnapshot } from '../../../../shared/sidebar-list/feed-facts/paired-server-rows'
 import type {
   MobileDesktopRelayListing,
@@ -231,7 +231,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
         entry.confirmed = false
         entry.catalogStale ||= inContact
         this.revision.bump()
-        if (inContact && entry.rows !== null) {
+        if (inContact && entry.fetched !== null) {
           entry.refreshAgain ||= entry.refreshing !== null
           void this.refresh(entry.environmentId)
         }
@@ -266,20 +266,9 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     return entry.published.promise
   }
 
-  /** The server's raw rows as last fetched under this pairing; null when none were. */
-  rows(environmentId: string, fence: string): readonly MobileRelayServerWorktreeRow[] | null {
+  cached(environmentId: string, fence: string): FetchedServerWorktreeRows | null {
     const entry = this.servers.get(environmentId)
-    return entry && entry.fence === fence ? entry.rows : null
-  }
-
-  sentAt(environmentId: string, fence: string): number | null {
-    const entry = this.servers.get(environmentId)
-    return entry && entry.fence === fence ? entry.rowsSentAt : null
-  }
-
-  receivedAt(environmentId: string, fence: string): number | null {
-    const entry = this.servers.get(environmentId)
-    return entry && entry.fence === fence ? entry.rowsReceivedAt : null
+    return entry?.fence === fence ? entry.fetched : null
   }
 
   private snapshotFromListing(listing: MobileDesktopRelayListing | null): PairedServerRowsSnapshot {

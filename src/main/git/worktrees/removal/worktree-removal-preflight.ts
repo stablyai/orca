@@ -300,13 +300,13 @@ async function hasSubmoduleCheckoutLocalWork(
     return true
   }
   if (hasHiddenFiles) {
-    const edits = await listHiddenTrackedEdits(
+    const { paths } = await listHiddenTrackedEdits(
       checkout,
       execution,
       WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS,
       'require-complete'
     )
-    if (edits.length) {
+    if (paths.length) {
       return true
     }
   }
