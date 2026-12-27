@@ -7,7 +7,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { WebContents } from 'electron'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import {
   registerRuntimeEnvironmentConnectivityHandlers,
@@ -15,6 +15,11 @@ import {
 } from '../connectivity/runtime-environment-connectivity-handlers'
 import { registerRuntimeEnvironmentSubscriptionHandlers } from '../subscriptions/runtime-environment-subscription-handlers'
 import { setTeammateViewHost } from '../../../runtime/environments/teammate-view/teammate-view-channel'
+import { registerRuntimeEnvironmentHandlers } from '../runtime-environments'
+import { noteRuntimeEnvironmentTransportPublished } from '../../../runtime/environments/connections/runtime-environment-transport-publication'
+import { closePairedRuntimeBrowserClientHostEnvironment } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
+import { clientHostRouteIdentities } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { NO_SHARED_HOSTS, setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { subscribeRuntimeEnvironmentFromPreload } from '../../../../preload/runtime/runtime-environment-subscriptions'
 import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../../runtime/rpc/methods/eager-rpc-method-registry'
@@ -309,6 +314,42 @@ it('keeps a view through a dropped server, and refuses it once the user disconne
   const gone = await subscribe()
   expect(gone.frames).toMatchObject([{ ok: false, error: { message: 'unknown_tab_list_person' } }])
   expect(gone.closed()).toBe(true)
+})
+
+it('keeps a view this computer answers, and its browser host, when removed servers are cleaned up', async () => {
+  const r = await rig()
+  const view = openView(r)
+  setSharedHosts(NO_SHARED_HOSTS)
+  await registerRuntimeEnvironmentHandlers(r.profile, () => null)
+  const open = await view.subscribe('session.tabs.subscribe', { worktree: view.worktree })
+  await vi.waitFor(() => expect(open.frames[0]).toMatchObject({ ok: true }), { timeout: 10_000 })
+  const removed = 'removed-server'
+  onTestFinished(async () => {
+    await closePairedRuntimeBrowserClientHostEnvironment(view.selector)
+    setSharedHosts(null)
+  })
+  for (const held of [view.selector, removed]) {
+    clientHostRouteIdentities.set(held, {
+      authorityConnectionIdentity: held,
+      pairingAuthorityConnectionIdentity: held,
+      legacyAuthorityConnectionIdentity: held,
+      executionHostIdentity: held,
+      legacyExecutionHostIdentity: held,
+      orcaProfileId: 'profile',
+      storageScope: held
+    })
+  }
+
+  noteRuntimeEnvironmentTransportPublished(removed)
+  await vi.waitFor(() => expect(clientHostRouteIdentities.has(removed)).toBe(false))
+
+  expect(open.closed()).toBe(false)
+  expect(clientHostRouteIdentities.has(view.selector)).toBe(true)
+
+  // The same view reached through a paired server goes with that server.
+  bindPairedTeammateView(view.K, removed)
+  noteRuntimeEnvironmentTransportPublished(removed)
+  await vi.waitFor(() => expect(clientHostRouteIdentities.has(view.selector)).toBe(false))
 })
 
 it('stamps what the owner types in a teammate’s workspace as his own', () => {

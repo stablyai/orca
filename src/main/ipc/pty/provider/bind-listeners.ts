@@ -105,7 +105,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       if (
         payload.hostLost &&
         !payload.incarnationId &&
-        session.runtime?.isPtyRegistrationPending(payload.id)
+        session.runtime?.parts.registry.isPtyRegistrationPending(payload.id)
       ) {
         return
       }
@@ -132,7 +132,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           if (syntheticExit) {
             session.runtime?.markPtyStopRequested(payload.id)
           }
-          session.runtime?.onPtyExit(payload.id, payload.code, payload.incarnationId, {
+          session.runtime?.parts.exits.onPtyExit(payload.id, payload.code, payload.incarnationId, {
             providerExitObserved: true,
             ...(viewShown ? { viewShown } : {}),
             ...(payload.cause ? { cause: payload.cause } : {}),

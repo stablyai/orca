@@ -9,6 +9,7 @@ import {
   dropRemovedWorktreeProcessState,
   pruneRemovedWorktreeSnapshots
 } from '../../../workspaces/removal/worktree-removal-process-cleanup'
+import { worktreesNotProvenRemoved } from '../../../workspaces/removal/unlisted-worktree-proof'
 import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
@@ -112,12 +113,21 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
       return { stoppedWorktreeIds: [] }
     }
     const detectedIds = detected.worktrees.map((worktree) => worktree.id)
-    return await stopMissingWorktreeTerminals(repo, knownWorktreeIds, detectedIds, {
-      runtime: host.service,
-      getLocalProvider: () => host.getLocalProvider(),
-      onPtyStopped: host.inputs.onPtyStopped ?? undefined,
-      stopPty: (ptyId, stop) => this.stopMissingWorktreePty(ptyId, stop)
-    })
+    const keptIds = await worktreesNotProvenRemoved(
+      repo,
+      knownWorktreeIds.filter((id) => !detectedIds.includes(id))
+    )
+    return await stopMissingWorktreeTerminals(
+      repo,
+      knownWorktreeIds,
+      [...detectedIds, ...keptIds],
+      {
+        runtime: host.service,
+        getLocalProvider: () => host.getLocalProvider(),
+        onPtyStopped: host.inputs.onPtyStopped ?? undefined,
+        stopPty: (ptyId, stop) => this.stopMissingWorktreePty(ptyId, stop)
+      }
+    )
   }
 
   // The directory's id can name a recreated workspace next, so nothing kept under it may survive.

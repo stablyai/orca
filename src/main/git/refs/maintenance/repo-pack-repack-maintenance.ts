@@ -36,6 +36,7 @@ import {
   refreshPromisorMultiPackIndex,
   runAdmittedGeometricRepack
 } from './repo-pack-repack-promisor-midx'
+import { reclaimOrphanedMaintenanceLock } from './orphaned-maintenance-lock'
 
 // Consolidate fragmented packfiles once MIDX alone leaves directory scans growing unboundedly.
 export const PACK_REPACK_THRESHOLD = 128
@@ -179,6 +180,9 @@ export async function repackRepoPacks(
     }
     if (await hasActiveGcPid(commonDir)) {
       return blocked('deferred', 'gc_pid')
+    }
+    if (!deferred() && (await reclaimOrphanedMaintenanceLock(commonDir))) {
+      span.setAttribute('git.orphaned_maintenance_lock_removed', true)
     }
     if (await hasActiveMaintenanceLock(commonDir, facts)) {
       return blocked('deferred', 'maintenance_lock')

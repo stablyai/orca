@@ -184,6 +184,7 @@ export function applyJournalForkStagePage(
     const claims =
       item.body.kind === 'message' ||
       item.body.kind === 'tool-call' ||
+      item.body.kind === 'status' ||
       item.body.kind === 'question'
         ? [
             ...agentSessionAttachmentReferences(
