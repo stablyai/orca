@@ -48,13 +48,14 @@ describe('secret lines left out of bot text', () => {
       'HTTPCookie=c',
       'DBPin: d',
       'APIKey: e',
+      'My APIkey is e',
       'PINs: 12',
       'PASSWORDs: f'
     ]
     const prose = ['Key APIs: billing', 'Two CLIs: gh and jq', 'HTMLParser: v2']
     expect(redactBotText([...secrets, ...prose].join('\n'))).toEqual({
       text: [...secrets.map(() => BOT_TEXT_LEFT_OUT), ...prose].join('\n'),
-      leftOut: 7
+      leftOut: 8
     })
   })
 
@@ -110,6 +111,7 @@ describe('flags on bot text', () => {
     ])
     expect(kindsOn('MCP at https://mcp.example.com/mcp?api%5fkey=abcd')).toEqual([['secret', 2]])
     expect(kindsOn('MCP at https://mcp.example.com/mcp?JWTToken=abc123')).toEqual([['secret', 2]])
+    expect(kindsOn('MCP at https://mcp.example.com/mcp?APIkey=abc123')).toEqual([['secret', 2]])
   })
 
   // Joined at run time, so no secret scanner takes this file for a leak.
