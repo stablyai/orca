@@ -48,7 +48,12 @@ import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatBotCard } from '../bot-cards/mobile-native-chat-bot-cards'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
-import { chatMetaType, MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import {
+  chatMetaType,
+  chatRowType,
+  MONO_SIZE,
+  scaledType
+} from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatUsageLimitCard } from './MobileNativeChatUsageLimitStatus'
@@ -302,7 +307,7 @@ export function MobileNativeChatNoticeRow({
       )
       return (
         <View style={styles.card}>
-          <Text style={styles.planTitle}>{copy.plan}</Text>
+          <Text style={[styles.planTitle, chatRowType(fontScale)]}>{copy.plan}</Text>
           {checklist ? (
             <MobileNativeChatChecklist
               list={checklist}
