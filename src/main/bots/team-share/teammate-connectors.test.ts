@@ -351,7 +351,7 @@ it('shows a teammate every connector the shared agent has, so a new one can’t 
   }
 })
 
-it('reads the shared agent’s Telegram and Lark links alone, with no key, code or error words', async () => {
+it('reads the shared agent’s Telegram and Lark links alone, with no key or error words', async () => {
   twoLinkedAgents()
   const telegram = await call(TEAMMATE, 'bots.telegram.state', null)
   const lark = await call(TEAMMATE, 'bots.lark.state', null)
