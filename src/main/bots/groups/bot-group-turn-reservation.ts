@@ -49,7 +49,13 @@ export async function reserveGroupTurns(
       return []
     }
     const operationId = operationIdOf(botId) ?? mintAgentSessionOperationId(Date.now())
-    contexts.set(operationId, botGroupContext(history, completed, member, neverReached))
+    contexts.set(
+      operationId,
+      botGroupContext(history, completed, member, {
+        neverReached,
+        briefHistory: group.briefHistory
+      })
+    )
     const { name: botName, avatar, avatarColor, avatarOutfit, agent } = bot
     return [
       {

@@ -1,10 +1,14 @@
 // A member's reply that names other members as @Name wakes them under the same person's post.
 import {
-  BOT_GROUP_CONTEXT_MAX,
+  botGroupContextLimit,
   fitBotGroupContext,
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../../shared/bots/groups/bot-group'
+import {
+  sliceAtCodeUnitLimit,
+  sliceFromCodeUnitStart
+} from '#shared/text/surrogate-safe-text-slice'
 import { botGroupReplyMentions } from '../../../shared/bots/groups/bot-group-mentions'
 import { startsBotGroupRequest } from '../../../shared/bots/groups/bot-group-schema'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
@@ -91,7 +95,10 @@ export async function handOffGroupMentions(
       const start = named.find(({ id }) => id === woken.botId)?.start ?? 0
       const context = contexts.get(woken.operationId)
       if (context !== undefined) {
-        contexts.set(woken.operationId, withNamingReply(context, turn, reply, start))
+        contexts.set(
+          woken.operationId,
+          withNamingReply(context, turn, reply, start, room.briefHistory)
+        )
       }
     }
     const place = { groupId, ...(threadId ? { threadId } : {}), rootRequestId, rootSequence }
@@ -197,7 +204,8 @@ function withNamingReply(
   context: string,
   speaker: BotGroupTurn,
   reply: GroupMemberReply,
-  mentionAt: number
+  mentionAt: number,
+  briefHistory?: boolean
 ): string {
   const lines: unknown[] = JSON.parse(context)
   const author = { kind: 'bot', id: speaker.botId, name: speaker.botName }
@@ -208,9 +216,12 @@ function withNamingReply(
   let before = inSaved ? at : EXCERPT_BEFORE
   let after = inSaved ? source.length - at : EXCERPT_AFTER
   let text = excerpt(source, at, before, after)
-  while (JSON.stringify([{ author, text }]).length > BOT_GROUP_CONTEXT_MAX) {
-    before = Math.floor(before / 2)
-    after = Math.floor(after / 2)
+  const limit = botGroupContextLimit(briefHistory)
+  while ((before || after) && JSON.stringify([{ author, text }]).length > limit) {
+    // Keep a name near the end intact when it is the text before it that needs cutting.
+    const radius = Math.floor(Math.max(before, after) / 2)
+    before = Math.min(before, radius)
+    after = Math.min(after, radius)
     text = excerpt(source, at, before, after)
   }
   const index = lines.findIndex(
@@ -222,14 +233,13 @@ function withNamingReply(
       'author' in line &&
       JSON.stringify(line.author) === JSON.stringify(author)
   )
-  return index === -1
-    ? fitBotGroupContext([...lines, { author, text }], 1)
-    : fitBotGroupContext(lines, lines.length - index)
+  return index === -1 ? fitBotGroupContext([...lines, { author, text }], 1, briefHistory) : context
 }
 
 /** `source` from `before` units ahead of `at` to `after` units past it, marked where cut. */
 function excerpt(source: string, at: number, before: number, after: number): string {
   const from = Math.max(0, at - before)
   const to = Math.min(source.length, at + after)
-  return `${from > 0 ? '…' : ''}${source.slice(from, to)}${to < source.length ? '…' : ''}`
+  const text = sliceFromCodeUnitStart(sliceAtCodeUnitLimit(source, to), from)
+  return `${from > 0 ? '…' : ''}${text}${to < source.length ? '…' : ''}`
 }

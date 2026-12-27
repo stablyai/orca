@@ -19,7 +19,7 @@ import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-s
  *  is sent with, fixed now as a local member's are. Every such post carries its (maybe empty) asks,
  *  which marks it as posted where those members could be asked. */
 export function remoteAsksFor(
-  group: Pick<BotGroup, 'remoteMembers'>,
+  group: Pick<BotGroup, 'remoteMembers' | 'briefHistory'>,
   audience: readonly string[],
   history: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
@@ -42,7 +42,10 @@ export function remoteAsksFor(
         { ...ask, state: 'failed', ...refusedAsk(new BotFailureError('groupRemoteCompact', names)) }
       ]
     }
-    bodies.set(requestId, remoteQuestionBody(groupName, member, post, history, completed))
+    bodies.set(
+      requestId,
+      remoteQuestionBody(groupName, member, post, history, completed, group.briefHistory)
+    )
     return [ask]
   })
   return { asks, bodies }
@@ -56,14 +59,18 @@ function remoteQuestionBody(
   member: BotGroupRemoteMember,
   post: Pick<BotGroupMessage, 'id' | 'text' | 'images'>,
   history: readonly BotGroupMessage[],
-  completed: ReadonlyMap<string, string>
+  completed: ReadonlyMap<string, string>,
+  briefHistory?: boolean
 ): string {
-  const context = maskLocalReferences(
-    botGroupContext(
-      remoteVisibleHistory(history, member).map(({ images: _images, ...message }) => message),
-      completed,
-      { remoteKey: botGroupRemoteKey(member) }
-    )
+  const quoted = botGroupContext(
+    remoteVisibleHistory(history, member).map(({ images: _images, ...message }) => message),
+    completed,
+    { remoteKey: botGroupRemoteKey(member) },
+    { briefHistory }
+  )
+  // Mask only retained values. A path in escaped quotes can swallow the closing quote's backslash.
+  const context = JSON.stringify(JSON.parse(quoted), (_key, value: unknown) =>
+    typeof value === 'string' ? maskLocalReferences(value) : value
   )
   const images = post.images?.length ?? 0
   const words = maskLocalReferences(post.text)

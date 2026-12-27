@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { BotGroup, BotGroupMessage } from '../../../shared/bots/groups/bot-group'
+import {
+  botGroupRemoteKey,
+  type BotGroup,
+  type BotGroupMessage
+} from '#shared/bots/groups/bot-group'
 import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { remoteRoomMailArrived } from './bot-group-remote-answers'
+import { remoteAsksFor } from './bot-group-remote-question'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
 
@@ -94,8 +99,9 @@ function room(question = 'q-1') {
 }
 
 describe('a rollback to a build that predates these fields', () => {
-  it('keeps the roster, remote answers and image refs an older build writes back without', () => {
+  it('keeps the history setting, roster, remote answers and images on an older write', () => {
     const { db, groups, group, posted, arrive } = room()
+    groups.store.put({ ...group, briefHistory: true })
     arrive('q-1', 'Green on main.')
     remoteRoomMailArrived(groups, group.id)
     const image = { path: '/attachments/a.png', name: 'a.png', bytes: 3 }
@@ -115,7 +121,7 @@ describe('a rollback to a build that predates these fields', () => {
     const groupRecord = db.prepare('SELECT record FROM bot_groups WHERE id = ?').get(group.id)!
     db.prepare(
       'INSERT INTO bot_groups(id, record) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET record = excluded.record'
-    ).run(group.id, strip(groupRecord.record, 'remoteMembers'))
+    ).run(group.id, strip(groupRecord.record, 'remoteMembers', 'briefHistory'))
     const record = db.prepare('SELECT record FROM bot_group_messages WHERE id = ?').get(posted.id)!
     db.prepare('UPDATE bot_group_messages SET record = ? WHERE id = ?').run(
       strip(record.record, 'remoteAsks', 'images'),
@@ -123,10 +129,32 @@ describe('a rollback to a build that predates these fields', () => {
     )
 
     expect(groups.store.get(group.id).remoteMembers).toEqual([ATLAS])
+    expect(groups.store.get(group.id).briefHistory).toBe(true)
+    groups.store.put({ ...group, briefHistory: false })
+    expect(groups.store.get(group.id).briefHistory).toBe(false)
     expect(groups.store.message(posted.id)).toEqual(answered)
     expect(answered.images).toEqual([image])
     expect(answered.remoteAsks![0].reply).toEqual({ kind: 'answer', text: 'Green on main.' })
   })
+})
+
+it('keeps remote history valid JSON when masking a quoted attachment path', () => {
+  const { group, posted } = room()
+  const path =
+    '/Users/A B/.orca/agent-session-attachments/0b5c6f0e-8e8e-4f0e-9a9a-0123456789ab/a.png'
+  const request = remoteAsksFor(
+    { ...group, briefHistory: true },
+    [botGroupRemoteKey(ATLAS)],
+    [{ ...posted, sequence: 1, text: `See "${path}" for details`, remoteAsks: [] }],
+    new Map(),
+    { id: 'post-2', text: '@Atlas status?' },
+    group.name
+  )!
+  const body = request.bodies.get(request.asks[0].requestId)!
+  const history = body.split('<quoted_room_history>\n')[1].split('\n</quoted_room_history>')[0]
+  expect(JSON.parse(history)).toEqual([
+    { author: { kind: 'owner' }, text: 'See "[image]" for details' }
+  ])
 })
 
 describe('a remote answer arriving', () => {

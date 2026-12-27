@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -38,8 +39,8 @@ export function BotGroupReplyPicker({
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const mode = group.replyMode
-  const choose = async (replyMode: BotGroupReplyMode) => {
-    if (saving || replyModeValue(replyMode) === replyModeValue(mode)) {
+  const update = async (change: { replyMode?: BotGroupReplyMode; briefHistory?: boolean }) => {
+    if (saving || (change.replyMode && replyModeValue(change.replyMode) === replyModeValue(mode))) {
       return
     }
     setSaving(true)
@@ -47,10 +48,18 @@ export function BotGroupReplyPicker({
       const result = await callBotGroupRpc<{ group: BotGroup }>(group, 'bots.groups.update', {
         groupId: group.id,
         revision: group.revision,
-        replyMode
+        ...change
       })
       // The host's bots-changed refreshes the catalog; the room takes the result now so its next send carries the new revision.
       onChange(result.group)
+      if (change.briefHistory && !result.group.briefHistory) {
+        toast.error(
+          t(
+            'bots.groups.briefHistoryUnsupported',
+            'Update Orca on the group host to limit unread history.'
+          )
+        )
+      }
     } catch (error) {
       toast.error(botErrorText(error))
     }
@@ -97,7 +106,7 @@ export function BotGroupReplyPicker({
           <DropdownMenuRadioItem
             value="all"
             indicator="check"
-            onSelect={() => void choose({ kind: 'all' })}
+            onSelect={() => void update({ replyMode: { kind: 'all' } })}
           >
             <Users className="size-5 p-0.5 text-muted-foreground" />
             {t('bots.groups.allBots', 'All bots')}
@@ -105,7 +114,7 @@ export function BotGroupReplyPicker({
           <DropdownMenuRadioItem
             value="mentions"
             indicator="check"
-            onSelect={() => void choose({ kind: 'mentions' })}
+            onSelect={() => void update({ replyMode: { kind: 'mentions' } })}
           >
             <AtSign className="size-5 p-0.5 text-muted-foreground" />
             {t('bots.groups.onlyWhenMentioned', 'Only when mentioned')}
@@ -117,7 +126,7 @@ export function BotGroupReplyPicker({
               value={`bot:${bot.id}`}
               textValue={bot.name}
               indicator="check"
-              onSelect={() => void choose({ kind: 'bot', botId: bot.id })}
+              onSelect={() => void update({ replyMode: { kind: 'bot', botId: bot.id } })}
             >
               <BotAvatar bot={bot} className="size-5" />
               <span className="truncate" title={bot.name}>
@@ -126,6 +135,21 @@ export function BotGroupReplyPicker({
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem
+          checked={group.briefHistory ?? false}
+          onCheckedChange={(checked) => void update({ briefHistory: checked === true })}
+        >
+          <span>
+            {t('bots.groups.briefHistory', 'Limit unread history')}
+            <span className="block text-2xs text-muted-foreground">
+              {t(
+                'bots.groups.briefHistoryHint',
+                'Each bot in this group gets up to 8 recent messages, capped at 4,000 characters.'
+              )}
+            </span>
+          </span>
+        </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -186,7 +186,10 @@ export function botGroupContext(
   posts: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
   member: Pick<BotGroupMember, 'botId' | 'sessionId'> | { remoteKey: string },
-  neverReached?: ReadonlySet<string>
+  {
+    neverReached,
+    briefHistory
+  }: { neverReached?: ReadonlySet<string>; briefHistory?: boolean } = {}
 ): string {
   const local = 'sessionId' in member ? member : null
   const remoteKey = 'remoteKey' in member ? member.remoteKey : null
@@ -222,20 +225,30 @@ export function botGroupContext(
     }),
     ...remoteAnswerLines(message, remoteKey)
   ])
-  return fitBotGroupContext(lines)
+  return fitBotGroupContext(lines, 0, briefHistory)
 }
 
-/** The serialized room history a member turn quotes, at most. */
-export const BOT_GROUP_CONTEXT_MAX = 24_000
+const BRIEF_HISTORY_LINES = 8
+const OMITTED_HISTORY = JSON.stringify({ omitted: 'Earlier room messages' })
+
+/** Leave room for the omission notice and its comma even when a hand-off fills the budget. */
+export function botGroupContextLimit(briefHistory?: boolean): number {
+  return briefHistory ? 4_000 - OMITTED_HISTORY.length - 1 : 24_000
+}
 
 /** Room history lines serialized under the context budget: the oldest go first, never the last
  *  `kept` (lines a turn must see, such as the reply that handed it the turn). */
-export function fitBotGroupContext(lines: readonly unknown[], kept = 0): string {
-  // Try the whole history and one trim before encoding individual lines.
+export function fitBotGroupContext(
+  lines: readonly unknown[],
+  kept = 0,
+  briefHistory = false
+): string {
+  const limit = botGroupContextLimit(briefHistory)
+  // A brief catch-up only needs the last few lines. Skip encoding the full backlog.
   let start = 0
-  while (start < 2) {
+  while (!briefHistory && start < 2) {
     const context = JSON.stringify(lines.slice(start))
-    if (context.length <= BOT_GROUP_CONTEXT_MAX || start >= lines.length - kept) {
+    if (context.length <= limit || start >= lines.length - kept) {
       return context
     }
     start++
@@ -246,7 +259,13 @@ export function fitBotGroupContext(lines: readonly unknown[], kept = 0): string 
   for (let index = lines.length - 1; index >= start; index--) {
     const encoded = JSON.stringify(lines[index]) ?? 'null'
     length += encoded.length + 1
-    if (length > BOT_GROUP_CONTEXT_MAX && index < lines.length - kept) {
+    if (
+      (length > limit || (briefHistory && tail.length >= BRIEF_HISTORY_LINES)) &&
+      index < lines.length - kept
+    ) {
+      if (briefHistory) {
+        tail.push(OMITTED_HISTORY)
+      }
       break
     }
     tail.push(encoded)
