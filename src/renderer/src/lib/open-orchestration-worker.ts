@@ -122,7 +122,15 @@ export async function openOrchestrationWorker(
       const send = agentActionSender(
         worker.worktreeId,
         LOCAL_EXECUTION_HOST_ID,
-        worker.chatSessionId
+        worker.chatSessionId,
+        (detail) => {
+          if (!signal?.aborted) {
+            structuredSessionOpenFeedback.unavailable(undefined, {
+              detail,
+              retry: () => void openOrchestrationWorker(worker, target)
+            })
+          }
+        }
       )
       if (send) {
         return send({ action: 'view-worker', sessionId: worker.chatSessionId })

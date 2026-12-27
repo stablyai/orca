@@ -1,5 +1,6 @@
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import { useAppStore } from '@/store/index'
 import type { PendingExplorerReveal } from '@/store/slices/editor/explorer/explorer-dir-state'
 import type { UiActivateWorktreePayload } from '../../../../preload/api/window-ui/ui-activate-worktree-payload'
@@ -61,13 +62,16 @@ let cancelPendingReveal: (() => void) | null = null
 function trySelectRevealedTab(worktreeId: string, tabId: string, leafId?: string): boolean {
   const state = useAppStore.getState()
   const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-    (candidate) => candidate.id === tabId
+    (candidate) =>
+      candidate.id === tabId ||
+      (candidate.contentType === 'agent-session' &&
+        structuredAgentSessionHostTabId(candidate.entityId) === tabId)
   )
   if (!tab) {
     return false
   }
   if (tab.contentType === 'agent-session') {
-    return activateStructuredAgentSessionTab({ worktreeId, tabId })
+    return activateStructuredAgentSessionTab({ worktreeId, tabId: tab.id })
   }
   state.focusGroup(worktreeId, tab.groupId)
   state.activateTab(tab.id, { worktreeId })
