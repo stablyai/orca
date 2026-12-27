@@ -1,3 +1,4 @@
+import { terminalDisplayWidth } from '#shared/terminal/display-width/terminal-display-width'
 import { parseJsonWithoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
@@ -56,6 +57,72 @@ const DISPLAY_MIME_ORDER = [
 const CPP_KERNEL_LANGUAGE = /^c\+\+\d*$/
 // Why: the bash kernel reports `bash` and VS Code tags shell cells `shellscript`; Monaco's id is `shell`.
 const SHELL_KERNEL_LANGUAGES = new Set(['bash', 'sh', 'zsh', 'shellscript'])
+
+// oxlint-disable-next-line no-control-regex -- matches the backspace byte spinners step back with.
+const BACKSPACED_LINE_PATTERN = /(?<![^\n])[^\n\x08]*\x08[^\n]*/g
+// Backspaces, whole escape sequences, and the text between them.
+const BACKSPACED_TOKEN_PATTERN =
+  // oxlint-disable-next-line no-control-regex -- matches the control bytes that take no column.
+  /\x08+|\x1b(?:\][^\x07\x08\x1b]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~]|[ -/]*[0-~])|[^\x08\r\x1b]+/g
+// oxlint-disable-next-line no-control-regex -- matches the bytes that end a line's leading plain text.
+const LEADING_TEXT_END_PATTERN = /[\x08\x1b]/
+// oxlint-disable-next-line no-control-regex -- matches the ESC byte of a color sequence.
+const COLOR_RESET_PATTERN = /^\x1b\[0*[;m]/
+
+function switchColor(from: string, to: string): string {
+  if (to.startsWith(from)) {
+    return to.slice(from.length)
+  }
+  return COLOR_RESET_PATTERN.test(to) ? to : `\u001b[0m${to}`
+}
+
+/** As in a terminal, a backspace only moves the cursor and later text overwrites what is there. */
+function overwriteBackspacedText(line: string): string {
+  // Why: text no backspace can reach (each crosses at most one emoji, two code units) is copied whole.
+  const plainEnd = line.search(LEADING_TEXT_END_PATTERN) - 2 * (line.split('\b').length - 1)
+  const splitsEmoji = /[\udc00-\udfff]/.test(line.charAt(plainEnd))
+  const untouched = Math.max(0, splitsEmoji ? plainEnd - 1 : plainEnd)
+  const columns: string[] = []
+  const colors: string[] = []
+  let cursor = 0
+  let color = ''
+  for (const token of line.slice(untouched).match(BACKSPACED_TOKEN_PATTERN) ?? []) {
+    if (token.startsWith('\b')) {
+      cursor = Math.max(0, cursor - token.length)
+    } else if (token === '\u001b[K' || token === '\u001b[0K') {
+      columns.length = cursor
+    } else if (token.startsWith('\u001b')) {
+      if (token.endsWith('m') && token.length <= 64) {
+        // Why: colors are written again at each change, so uncapped ones cost quadratic time and space.
+        color = COLOR_RESET_PATTERN.test(token) || color.length > 64 ? token : color + token
+      }
+    } else {
+      // A wide character takes two columns, the second one empty; spinners step back over it by one or two.
+      if (columns[cursor] === '') {
+        cursor -= 1
+      }
+      for (const char of token) {
+        colors[cursor] = color
+        columns[cursor++] = char
+        if (char > '\u10ff' && terminalDisplayWidth(char) === 2) {
+          colors[cursor] = color
+          columns[cursor++] = ''
+        }
+      }
+      if (columns[cursor] === '') {
+        columns[cursor] = ' '
+      }
+    }
+  }
+  let shown = ''
+  for (let i = 0; i < columns.length; i += 1) {
+    if (colors[i] !== shown) {
+      columns[i] = switchColor(shown, colors[i]) + columns[i]
+      shown = colors[i]
+    }
+  }
+  return line.slice(0, untouched) + columns.join('') + switchColor(shown, color)
+}
 
 /** Applies terminal-style `\r` rewrites (progress bars), keeping a trailing `\r` for the next chunk. */
 export function collapseCarriageReturns(text: string): string {
@@ -158,10 +225,14 @@ export function parseIpynbOutput(rawOutput: unknown): IpynbOutput | null {
   }
 
   if (rawOutput.output_type === 'stream') {
+    const text = collapseCarriageReturns(concatIpynbMultilineString(rawOutput.text))
     return {
       kind: 'stream',
       name: typeof rawOutput.name === 'string' ? rawOutput.name : 'stdout',
-      text: collapseCarriageReturns(concatIpynbMultilineString(rawOutput.text))
+      // Saved text keeps its backspaces; only what is drawn applies them.
+      text: text.includes('\b')
+        ? text.replace(BACKSPACED_LINE_PATTERN, overwriteBackspacedText)
+        : text
     }
   }
 

@@ -25,7 +25,7 @@ export function openUncommittedEntry(
     entry.area !== 'staged' &&
     (entry.status === 'added' || entry.status === 'untracked')
   ) {
-    state.openFile(
+    void state.openFile(
       {
         filePath,
         relativePath: entry.path,
@@ -38,7 +38,9 @@ export function openUncommittedEntry(
     )
     return
   }
-  const oldPath = stagedRenameSource(entry)
+  // An expanded submodule can show a committed rename under an unstaged gitlink.
+  const oldPath =
+    entry.submoduleRoot && entry.status === 'renamed' ? entry.oldPath : stagedRenameSource(entry)
   state.openDiff(worktreeId, filePath, entry.path, language, entry.area === 'staged', {
     ...options,
     ...(oldPath === undefined ? {} : { oldPath })
