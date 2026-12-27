@@ -212,6 +212,25 @@ const cases = {
     const r = await notCounted(o)
     return { ...r, version: now.version, same: now.pid === d.pid }
   },
+  /** A crash found only after an update belongs to the old version: the new one stays on Bun. */
+  async updatecrash(o) {
+    const { d } = await live(o)
+    await o.quit()
+    await end(d.pid)
+    put(SETUP_B, '1.4.326', ['--updated', '/S'])
+    await o.open()
+    await o.create()
+    const now = o.daemon()
+    const m = marker(o)
+    need(now.kind === 'bun' && now.version === '1.4.326', `next daemon ${j(now)} ${j(m)}`)
+    need(
+      m.length === 1 &&
+        m[0][0] === '1.4.325.windows-daemon-v4.marker' &&
+        m[0][1] === 'jit_daemon_crashed',
+      j(m)
+    )
+    return { next: now.kind, version: now.version, marker: m }
+  },
   /** From the published 1.4.324 on Bun, whose daemon has nothing of this change. */
   async updatepublished(o) {
     const { d, ts } = await live(o, true)
@@ -243,8 +262,14 @@ const cases = {
   }
 }
 setInterval(() => {}, 1000)
-const watch = await L.watcher('crash')
 const names = process.argv.slice(2)
+if (names[0] === 'joborder') {
+  put(SETUP_NEW, '1.4.324')
+  const { jobOrder } = await import('./job-order.mjs')
+  await check('job order', () => jobOrder(APP, say, need))
+  process.exit(L.tally.bad ? 1 : 0)
+}
+const watch = await L.watcher('crash')
 const PUBLISHED = ['control', 'updatepublished', 'host324bun', 'host324node']
 for (const name of names) {
   const control = name === 'control',

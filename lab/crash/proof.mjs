@@ -259,6 +259,26 @@ const cases = {
     n.version = sh(`tr '\\0' ' ' < /proc/${x.pid}/cmdline | grep -o 'app-version [^ ]*'`)
     must(n.version.endsWith('1.4.326'), n.version)
   },
+  /** A crash found only after an update belongs to the old version: the new one stays on Bun. */
+  updatecrash: async (n) => {
+    await live(n)
+    await d.quit()
+    await kill(n, 'SIGKILL')
+    await sleep(3000)
+    d.setApp(APP_B)
+    await open()
+    await usable()
+    const x = one()
+    n.next = `${x.kind}:${x.pid}`
+    n.marker = d.markers()
+    must(x.kind === 'bun', `next daemon is ${n.next}`)
+    must(
+      n.marker.includes('1.4.325.linux-daemon-v4.marker=jit_daemon_crashed'),
+      `marker: ${n.marker}`
+    )
+    must(!n.marker.includes('1.4.326.'), `marker: ${n.marker}`)
+    must(runs().length === 1 && runs()[0].pid === x.pid, 'run file')
+  },
   scopes: async (n) => {
     await live(n)
     await d.quit()

@@ -1,6 +1,6 @@
 {
-  "builds": false,
-  "reuse": 52095605020,
-  "linux": ["hung"],
-  "win": ["host324node host324bun host325node host325bun updatepublished", "switch"]
+  "builds": true,
+  "reuse": 0,
+  "linux": ["updatecrash kill update hung"],
+  "win": ["update updatenode", "updatecrash kill switch"]
 }
