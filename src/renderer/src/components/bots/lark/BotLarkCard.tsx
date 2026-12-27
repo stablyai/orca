@@ -12,6 +12,7 @@ import { refreshBotHost } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
+import { larkEndpoints } from '#shared/connector-bot-lark-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { copyConnectorDiagnostics } from '../connectors/bot-connector-diagnostics-copy'
@@ -305,6 +306,30 @@ export function BotLarkCard(p: {
           label={t('bots.lark.manual.copyPairingCode', 'Copy pairing message')}
         />
       </LarkCardCallout>
+    ) : face.overQuota ? (
+      <LarkCardCallout
+        title={t('bots.lark.connection.planLimitReached', '{{service}} plan limit reached', {
+          service
+        })}
+        detail={
+          <>
+            {t(
+              'bots.lark.connection.planLimitDetail',
+              'Your company’s {{service}} plan has no app usage left this month.',
+              { service }
+            )}{' '}
+            <Button
+              type="button"
+              variant="link"
+              size="inlineText"
+              onClick={() => openAppHttpLink(larkEndpoints(app.region).adminConsoleUrl)}
+            >
+              {t('bots.lark.connection.openAdmin', 'Open {{service}} admin', { service })}
+              <ExternalLink className="size-3" />
+            </Button>
+          </>
+        }
+      />
     ) : null
 
   return (

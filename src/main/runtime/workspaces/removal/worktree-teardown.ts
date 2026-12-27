@@ -40,6 +40,7 @@ import {
   resolveUnstoppedPtyVerdict,
   toPtySweepRefusal
 } from './unstopped-pty-verification'
+import { isWorkspaceSelectorNotFound } from '../catalog/workspace-selector-candidates'
 
 export type WorktreeTeardownRuntime = StructuredWorktreeSweepRuntime &
   Pick<OrcaRuntimeService, 'getPtyLivenessVerdict'> & {
@@ -156,8 +157,8 @@ export async function killAllProcessesForWorktree(
         deps.requirePhysicalStop ? deadlineError : undefined,
         (error) =>
           !(
-            error instanceof Error &&
-            (error.message === 'runtime_unavailable' || error.message === 'selector_not_found')
+            isWorkspaceSelectorNotFound(error) ||
+            (error instanceof Error && error.message === 'runtime_unavailable')
           )
       )
     : Promise.resolve({ stopped: 0 })

@@ -3,6 +3,8 @@ import { Pressable, Text, View } from 'react-native'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
+import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
+import { chatRowType } from '../../transcript/messages/mobile-native-chat-message-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 
 // A clipped message opens in place on tap, inside the queue's own capped scroller.
@@ -20,11 +22,12 @@ export function MobileQueuedCardText({
 }): React.JSX.Element {
   const queuedMessageStyles = useThemedStyles(queuedMessageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
+  const body = [queuedMessageStyles.bodyText, chatRowType(useNativeChatFontScale())]
   const t = useMobileTranslation()
   const [clipped, setClipped] = useState(false)
   const measure = (
     <Text
-      style={[queuedMessageStyles.bodyText, styles.measure]}
+      style={[body, styles.measure]}
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
@@ -34,7 +37,7 @@ export function MobileQueuedCardText({
     </Text>
   )
   const shown = (
-    <Text style={queuedMessageStyles.bodyText} numberOfLines={expanded ? undefined : lines}>
+    <Text style={body} numberOfLines={expanded ? undefined : lines}>
       {text}
     </Text>
   )

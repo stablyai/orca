@@ -288,7 +288,7 @@ describe('multi-window ownership write gates and writer attribution', () => {
         key === SHARED_BOT_FOLDER
           ? workspaceIdentityOf(SHARED_BOT_HOST, key)
           : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
-      closeTerminalSurfaceFromRenderer: closeSurfaceMock
+      parts: { tabClose: { closeTerminalSurfaceFromRenderer: closeSurfaceMock } }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
     registerSessionHandlers(

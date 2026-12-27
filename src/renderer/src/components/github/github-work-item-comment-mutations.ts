@@ -6,6 +6,7 @@ import { GITHUB_ACCOUNT_EXPECTATION_RUNTIME_CAPABILITY } from '../../../../share
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '@/web/runtime/client/web-runtime-request-registry'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
 import { emitGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
 import {
   getGitHubRuntimeRepoId,
@@ -25,7 +26,7 @@ export function addIssueCommentForRepo(args: {
 }): Promise<Awaited<ReturnType<typeof window.api.gh.addIssueComment>>> {
   const runtimeHost = getGitHubSourceRuntimeHost(args.sourceContext)
   if (runtimeHost) {
-    return callRuntimeRpc<RpcResultByMethod['github.addIssueComment']>(
+    return callRememberedRuntimeWrite<RpcResultByMethod['github.addIssueComment']>(
       { kind: 'environment', environmentId: runtimeHost.environmentId },
       'github.addIssueComment',
       {
@@ -77,7 +78,7 @@ export function addPRReviewCommentForRepo(args: {
 }): Promise<Awaited<ReturnType<typeof window.api.gh.addPRReviewComment>>> {
   const runtimeHost = getGitHubSourceRuntimeHost(args.sourceContext)
   if (runtimeHost) {
-    return callRuntimeRpc<RpcResultByMethod['github.addPRReviewComment']>(
+    return callRememberedRuntimeWrite<RpcResultByMethod['github.addPRReviewComment']>(
       { kind: 'environment', environmentId: runtimeHost.environmentId },
       'github.addPRReviewComment',
       {
@@ -135,7 +136,7 @@ export function addPRReviewCommentReplyForRepo(args: {
 }): Promise<Awaited<ReturnType<typeof window.api.gh.addPRReviewCommentReply>>> {
   const runtimeHost = getGitHubSourceRuntimeHost(args.sourceContext)
   if (runtimeHost) {
-    return callRuntimeRpc<RpcResultByMethod['github.addPRReviewCommentReply']>(
+    return callRememberedRuntimeWrite<RpcResultByMethod['github.addPRReviewCommentReply']>(
       { kind: 'environment', environmentId: runtimeHost.environmentId },
       'github.addPRReviewCommentReply',
       {
