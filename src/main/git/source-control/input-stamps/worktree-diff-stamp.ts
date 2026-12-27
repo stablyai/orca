@@ -151,6 +151,8 @@ async function readStamp(
   }
 }
 
+const MAX_SYMREF_DEPTH = 5
+
 /** Read loose ref content to detect commits without HEAD changes; packed/reftable/unborn tips use file stamps. */
 async function readHeadComponent(gitDir: string): Promise<StampComponent | null> {
   const [head, commonDir] = await Promise.all([
@@ -160,23 +162,43 @@ async function readHeadComponent(gitDir: string): Promise<StampComponent | null>
   if (!head) {
     return null
   }
-  const refName = head.match(/^ref:\s*(.+?)\s*$/)?.[1]
-  if (!refName || !isSafeRefName(refName)) {
+  const initialRefName = head.match(/^ref:\s*(.+?)\s*$/)?.[1]
+  if (!initialRefName || !isSafeRefName(initialRefName)) {
     // Detached HEAD already holds the object id; an unrecognized HEAD is covered by its own text.
     return { text: head, timestampMs: Number.NEGATIVE_INFINITY }
   }
-  // Per-worktree refs (`refs/bisect`, `refs/worktree`) live beside the checkout; branches are shared.
-  const [perWorktreeTip, sharedTip] = await Promise.all([
-    readTrimmedFile(path.join(gitDir, refName)),
-    commonDir === gitDir ? Promise.resolve(null) : readTrimmedFile(path.join(commonDir, refName))
-  ])
-  const looseTip = perWorktreeTip ?? sharedTip
-  if (looseTip) {
-    // A loose ref shadows any packed entry, so its bytes settle the tip on their own.
-    return {
-      text: JSON.stringify([head, 'loose', perWorktreeTip ? 'worktree' : 'common', looseTip]),
-      timestampMs: Number.NEGATIVE_INFINITY
+  const chain: string[] = [head]
+  let currentRef = initialRefName
+  let reachedTerminal = false
+  for (let depth = 0; depth < MAX_SYMREF_DEPTH; depth += 1) {
+    // Per-worktree refs (`refs/bisect`, `refs/worktree`) live beside the checkout; branches are shared.
+    const [perWorktreeTip, sharedTip] = await Promise.all([
+      readTrimmedFile(path.join(gitDir, currentRef)),
+      commonDir === gitDir
+        ? Promise.resolve(null)
+        : readTrimmedFile(path.join(commonDir, currentRef))
+    ])
+    const looseTip = perWorktreeTip ?? sharedTip
+    if (!looseTip) {
+      reachedTerminal = true
+      break
     }
+    const nextRef = looseTip.match(/^ref:\s*(.+?)\s*$/)?.[1]
+    if (!nextRef) {
+      // A loose ref shadows any packed entry, so its bytes settle the tip on their own.
+      return {
+        text: JSON.stringify([...chain, 'loose', perWorktreeTip ? 'worktree' : 'common', looseTip]),
+        timestampMs: Number.NEGATIVE_INFINITY
+      }
+    }
+    if (!isSafeRefName(nextRef)) {
+      return null
+    }
+    chain.push(perWorktreeTip ? 'worktree' : 'common', looseTip)
+    currentRef = nextRef
+  }
+  if (!reachedTerminal) {
+    return null
   }
   const [packedRefs, reftable, reftableTables] = await Promise.all([
     readWorkingTreeComponent(path.join(commonDir, 'packed-refs')),
@@ -185,7 +207,7 @@ async function readHeadComponent(gitDir: string): Promise<StampComponent | null>
   ])
   return {
     text: JSON.stringify([
-      head,
+      ...chain,
       'packed',
       packedRefs.text,
       reftable.text,
