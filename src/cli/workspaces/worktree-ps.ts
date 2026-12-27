@@ -6,7 +6,7 @@ import type { RuntimeClient } from '../runtime/client'
 import { callerChat } from '../automations/automation-caller-chat'
 import { getOptionalPositiveIntegerFlag } from '../arguments/flags'
 import { formatWorktreePs } from './worktree-ps-format'
-import { printResult } from '../output/command-result-output'
+import { printListingResult } from '../output/listing-result-output'
 import {
   annotateOmittedHostScope,
   type WithAnnotatedHostScope
@@ -44,7 +44,7 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
   const worktrees = annotate(listed.worktrees.map(projectWorktreePsTerminalVerdict))
   // Whose area a workspace may already be: the other bots, beside the work they might own.
   const otherBots = since === undefined ? [] : await otherBotsOf(client, json)
-  printResult(
+  printListingResult(
     { ...result, result: { ...listed, worktrees, ...(otherBots.length ? { otherBots } : {}) } },
     json,
     () =>
