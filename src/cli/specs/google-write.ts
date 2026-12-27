@@ -82,7 +82,8 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     valueFlags: ['remove'],
     notes: [
       AS_OWNER,
-      'Labels by name; --add makes a label that doesn’t exist yet. Starred, Important, Unread and Inbox work too.'
+      'Labels by name; --add makes a label that doesn’t exist yet. Starred, Important, Unread and Inbox work too.',
+      'Not spam: --add Inbox takes mail out of Spam.'
     ],
     examples: ['orca gmail label gmail:thread:18c2f0a1b2c3d4e5 --add Receipts --remove "To do"']
   },

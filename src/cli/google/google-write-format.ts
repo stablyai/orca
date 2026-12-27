@@ -42,6 +42,11 @@ export function formatGmailDraft(view: GmailDraftView, serverFlag?: string): str
   return [
     `${what} ${view.ref} ${view.updated ? 'updated' : 'saved'} for ${view.account} in ${view.threadRef}, not sent.`,
     mailContent(view),
+    ...(view.answersSpam
+      ? [
+          `The mail it answers is in Spam, so Gmail shows this draft like a new mail. Not spam: ${cli} gmail label ${view.answersSpam} --add Inbox${account}`
+        ]
+      : []),
     `Open: ${view.link}`,
     `Send: ${cli} gmail send ${view.ref}${account}   Revise: ${cli} gmail draft --draft ${view.ref}${account} …`
   ].join('\n')

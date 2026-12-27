@@ -28,7 +28,9 @@ import {
   attachmentPart,
   attachmentsOf,
   bodyParts,
+  DraftListSchema,
   header,
+  isDraft,
   MessageSchema,
   partText,
   sentAt,
@@ -46,6 +48,14 @@ export const GMAIL_CALLS_AT_ONCE = 10
 const AttachmentSchema = lazyZodSchema(() =>
   z.object({ data: z.string(), size: z.number().optional() })
 )
+
+// Quoted words and excluded groups name no place Gmail looks in.
+const NOT_A_PLACE = /"[^"]*"|-[({][^)}]*[)}]/g
+const SPAM_OR_TRASH = /(?:^|[\s({])(?:in|is|label):(?:anywhere|spam|trash)(?=$|[\s)}])/i
+
+/** Gmail leaves Spam and Trash out of a search that doesn't name them. */
+const looksInSpamOrTrash = (query: string): boolean =>
+  SPAM_OR_TRASH.test(query.replace(NOT_A_PLACE, ' '))
 
 export async function searchGmail(
   api: GoogleApi,
@@ -74,6 +84,7 @@ export async function searchGmail(
     account: api.email,
     ...(list.resultSizeEstimate !== undefined ? { estimate: list.resultSizeEstimate } : {}),
     ...(list.nextPageToken ? { nextPageToken: list.nextPageToken } : {}),
+    ...(looksInSpamOrTrash(args.query) ? {} : { spamAndTrashLeftOut: true }),
     threads: threads.flatMap((thread) => {
       const first = thread?.messages[0]
       const last = thread?.messages.at(-1)
@@ -141,6 +152,30 @@ export async function gmailBodyText(
   return options.preserveWhitespace ? text : text.trim()
 }
 
+/** Draft refs by message id; a message doesn't name its draft, so the drafts list is read until each is found. */
+async function draftRefs(api: GoogleApi, messages: Message[]): Promise<Map<string, string>> {
+  const wanted = new Set(messages.filter(isDraft).map((message) => message.id))
+  const refs = new Map<string, string>()
+  let pageToken: string | undefined
+  let more = wanted.size > 0
+  while (more) {
+    const url = new URL(`${GMAIL}/drafts`)
+    url.searchParams.set('maxResults', '500')
+    if (pageToken) {
+      url.searchParams.set('pageToken', pageToken)
+    }
+    const list = await api.get('gmail', url.toString(), parseGoogleJson(DraftListSchema))
+    for (const draft of list.drafts) {
+      if (wanted.has(draft.message.id)) {
+        refs.set(draft.message.id, `gmail:draft:${draft.id}`)
+      }
+    }
+    pageToken = list.nextPageToken
+    more = pageToken !== undefined && refs.size < wanted.size
+  }
+  return refs
+}
+
 /** A thread or message as text; `offset` pages through its bodies, oldest first. */
 export async function readGmail(
   api: GoogleApi,
@@ -169,6 +204,7 @@ export async function readGmail(
   let shown = 0
   let nextOffset: number | undefined
   const views: GmailMessageView[] = []
+  const drafts = await draftRefs(api, messages)
   for (const message of messages) {
     if (nextOffset !== undefined) {
       break
@@ -185,7 +221,7 @@ export async function readGmail(
       who.from.length +
       who.to.length +
       who.cc.length +
-      attachments.length * ATTACHMENT_LINE_CHARS
+      (attachments.length + (isDraft(message) ? 1 : 0)) * ATTACHMENT_LINE_CHARS
     const room = TOOL_TEXT_PAGE_CHARS - shown - framing
     // Once a message is shown, later ones start at their first character, so a full page stops
     // before fetching a body it would not show.
@@ -208,8 +244,11 @@ export async function readGmail(
     if (from + text.length < body.length) {
       nextOffset = before + from + text.length
     }
+    const draftRef = drafts.get(message.id)
     views.push({
       ref: `gmail:msg:${message.id}`,
+      ...(isDraft(message) ? { draft: true } : {}),
+      ...(draftRef ? { draftRef } : {}),
       from: who.from,
       to: who.to,
       ...(who.cc ? { cc: who.cc } : {}),

@@ -119,7 +119,12 @@ function replyReferences(parent: Message, messageId: string | undefined): string
   return [ancestry, messageId].filter(Boolean).join(' ') || undefined
 }
 
-export type Composed = { mime: MimeDraft; threadId?: string; kind: GmailDraftView['kind'] }
+export type Composed = {
+  mime: MimeDraft
+  threadId?: string
+  kind: GmailDraftView['kind']
+  answersSpam?: string
+}
 
 const hasNoRecipients = (args: GmailDraftArgs) =>
   args.to.length + args.cc.length + args.bcc.length === 0
@@ -152,6 +157,7 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
   const references = replyReferences(original, messageId)
   return {
     kind: 'reply',
+    ...(original.labelIds?.includes('SPAM') ? { answersSpam: `gmail:msg:${original.id}` } : {}),
     threadId: original.threadId,
     mime: {
       to,

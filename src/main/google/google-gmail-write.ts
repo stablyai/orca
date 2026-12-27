@@ -65,8 +65,9 @@ function multipartUpload(metadata: unknown, raw: string): { body: string; conten
   }
 }
 
+// Gmail answers /mail/u/<email>/ with a 404; authuser picks the account in any browser.
 const draftLink = (email: string, messageId: string) =>
-  `https://mail.google.com/mail/u/${encodeURIComponent(email)}/#drafts?compose=${messageId}`
+  `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#drafts?compose=${messageId}`
 
 /** Saves a new draft, or revises one with --draft; never sends. */
 export async function saveGmailDraft(
@@ -140,6 +141,7 @@ export async function saveGmailDraft(
     subject: mime.subject,
     kind: composed.kind,
     updated: draftId !== undefined,
+    ...(composed.answersSpam ? { answersSpam: composed.answersSpam } : {}),
     attachments: attachments.map((file) => file.name),
     link: draftLink(api.email, saved.message.id)
   }
@@ -243,6 +245,11 @@ export async function modifyGmail(
   }
   const targets = args.refs.map(parseGmailRef)
   const names = [...args.add, ...args.remove]
+  if (args.remove.some((name) => labelKey(name) === 'spam')) {
+    throw new GoogleToolError(
+      'To take mail out of Spam, use --add Inbox instead of --remove Spam: Gmail moves it to the inbox.'
+    )
+  }
   if (names.some((name) => ['trash', 'spam'].includes(labelKey(name)))) {
     throw new GoogleToolError("Orca doesn't move mail to Trash or Spam; archive it instead.")
   }

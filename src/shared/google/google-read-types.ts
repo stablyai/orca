@@ -16,6 +16,8 @@ export type GmailSearchView = {
   /** Gmail's own "about N" estimate. */
   estimate?: number
   nextPageToken?: string
+  /** The query named neither Spam, Trash nor in:anywhere, so Gmail didn't look there. */
+  spamAndTrashLeftOut?: boolean
   threads: GmailThreadSummary[]
 }
 
@@ -23,6 +25,9 @@ export type GmailAttachment = { ref: string; name: string; type?: string; size?:
 
 export type GmailMessageView = {
   ref: string
+  /** Not sent yet. `draftRef` is what draft and send take; missing when Gmail no longer lists it. */
+  draft?: boolean
+  draftRef?: string
   from: string
   to: string
   cc?: string

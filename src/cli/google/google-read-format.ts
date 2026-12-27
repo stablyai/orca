@@ -128,8 +128,11 @@ export function formatGmailSearch(
   limit?: number,
   serverFlag?: string
 ): string {
+  const leftOut = view.spamAndTrashLeftOut
+    ? ['Spam and Trash were not searched; add in:anywhere to include them.']
+    : []
   if (view.threads.length === 0) {
-    return `No mail for ${view.account} matches ${JSON.stringify(query)}.`
+    return [`No mail for ${view.account} matches ${JSON.stringify(query)}.`, ...leftOut].join('\n')
   }
   const about = view.estimate !== undefined ? ` (about ${view.estimate})` : ''
   const lines = view.threads.map((thread) =>
@@ -147,6 +150,7 @@ export function formatGmailSearch(
       lines.join('\n'),
       'Narrow the search or pass a smaller --limit.'
     ),
+    ...leftOut,
     ...(view.nextPageToken
       ? [
           `Next page: ${resolveInvokedCliCommand()} gmail search ${quoteCliCommandArgument(query)} ${pageFlags(view.nextPageToken, view.account, limit, serverFlag)}`
@@ -169,7 +173,15 @@ export function formatGmailRead(view: GmailReadView, ref: string, serverFlag?: s
           `[Orca: characters ${message.part.from}–${message.part.to} of ${message.part.of} in this message]`
         ]
       : []
+    const draft = message.draft
+      ? [
+          message.draftRef
+            ? `[Orca: ${message.ref} is a draft, not sent: ${message.draftRef}; revise it with ${resolveInvokedCliCommand()} gmail draft --draft ${message.draftRef}${accountFlag(view.account, serverFlag)}]`
+            : `[Orca: ${message.ref} is a draft, not sent]`
+        ]
+      : []
     return [
+      ...draft,
       untrustedContent(message.ref, [...headers, '', message.body || '(no text)'].join('\n')),
       ...part,
       ...message.attachments.map(
