@@ -1,11 +1,15 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  isRestoredLineage,
+  type AgentStatusOrchestrationContext
+} from '../../../../shared/agent-status/contracts/agent-status-types'
 import {
   AGENT_ACTIVITY_ORCHESTRATION_MAX_CONTEXTS,
   type AgentActivityOrchestrationResult
 } from '../../../../shared/rpc-contract/agent-activity/agent-activity-params'
 
 type Contexts = Record<string, AgentStatusOrchestrationContext>
+type PublishedContexts = { contexts: Contexts; restoredContexts?: Contexts }
 
 const DEFAULT_CACHE_TTL_MS = 1_000
 
@@ -17,6 +21,7 @@ const DEFAULT_CACHE_TTL_MS = 1_000
 export class AgentOrchestrationSnapshotRevision {
   private revision = 0
   private published: Contexts = {}
+  private reply: PublishedContexts = { contexts: {} }
   private dirty = true
   private builtAt = -Infinity
   private readonly maxContexts: number
@@ -44,6 +49,7 @@ export class AgentOrchestrationSnapshotRevision {
       if (this.revision === 0 || !isDeepStrictEqual(capped, this.published)) {
         this.revision += 1
         this.published = capped
+        this.reply = splitRestored(capped)
       }
       this.dirty = false
       this.builtAt = currentTime
@@ -51,6 +57,17 @@ export class AgentOrchestrationSnapshotRevision {
     if (sinceRevision !== undefined && sinceRevision === this.revision) {
       return { revision: this.revision, unchanged: true }
     }
-    return { revision: this.revision, contexts: this.published }
+    return { revision: this.revision, ...this.reply }
   }
+}
+
+function splitRestored(published: Contexts): PublishedContexts {
+  const entries = Object.entries(published)
+  const restored = entries.filter(([, context]) => isRestoredLineage(context))
+  return restored.length === 0
+    ? { contexts: published }
+    : {
+        contexts: Object.fromEntries(entries.filter(([, context]) => !isRestoredLineage(context))),
+        restoredContexts: Object.fromEntries(restored)
+      }
 }

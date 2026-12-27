@@ -12,7 +12,6 @@ import {
   terminalItemLinkRefusal,
   terminalWorkerTargetOfRef
 } from '../../../../../../shared/bots/items/bot-item-terminal-ref'
-import type { BotItemAskAdvice } from '../../../../../../shared/bots/items/bot-item-ask-advice'
 import { botNotFound } from '../../../../../bots/requests/bot-request-policy'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import type {
@@ -37,8 +36,8 @@ export type BotItemWriteResult = {
   eventId: string | null
   created?: boolean
   unchanged?: boolean
-  /** A Needs you ask that may be hard to read: why, and one tip for the bot. */
-  advice?: BotItemAskAdvice
+  /** A Needs you ask that may be hard to read, or one still open: why, and one tip for the bot. */
+  advice?: BotItemWriteOutcome['advice']
 }
 
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session

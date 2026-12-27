@@ -1,6 +1,6 @@
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { z } from 'zod'
-import { ConnectorErrorResponse } from '../../shared/connectors/connector-cloud-contract'
+import { ConnectorErrorResponse } from '#shared/connectors/connector-cloud-contract'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { chromiumNetError } from '../network/chromium-net-error'
 

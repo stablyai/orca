@@ -21,6 +21,9 @@ const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 const ENDS_WITH_OPERATOR_RE = /(?<!\\)(?:\\\\)*[|&;]$/
 const ENDS_WITH_BLOCK_OPENER_RE =
   /(?:^|(?<!\\)(?:\\\\)*[;&|(])\s*(?:then|do|[{(])$|\)\s*[{(]$|\$\($/
+// Longer forms of the rule above, such as `if ! {`. A word after `>&` or `>|` is a file name.
+const ENDS_WITH_KEYWORD_BLOCK_OPENER_RE =
+  /(?:^|(?<!\\)(?:\\\\)*(?:[;(]|(?<![<>])[&|]))\s*(?:(?:then|do|else|if|elif|while|until|time|!)\s+)*(?:then|do|if|elif|while|until|function\s+[^\s()]+\s+\{|[{(])$/
 const ENDS_WITH_ELSE_RE = /(?:^|(?<!\\)(?:\\\\)*[;&|(])\s*else$/
 const FISH_END_RE = /(?:^|[;&|(])[^\S\n]*end(?=[\s;&|)]|$)/m
 const ESAC_RE = /(?:^|[;&|()])[^\S\n]*esac(?=[\s;&|)`]|$)/m
@@ -338,6 +341,7 @@ export function joinShellLines(
       const rejectsSemicolon =
         ENDS_WITH_OPERATOR_RE.test(line) ||
         ENDS_WITH_BLOCK_OPENER_RE.test(line) ||
+        (!QUOTES.has(openSyntax[index]) && ENDS_WITH_KEYWORD_BLOCK_OPENER_RE.test(line)) ||
         (hasThen && ENDS_WITH_ELSE_RE.test(line)) ||
         openSyntax[index] === 'array' ||
         openSyntax[index] === '[[' ||

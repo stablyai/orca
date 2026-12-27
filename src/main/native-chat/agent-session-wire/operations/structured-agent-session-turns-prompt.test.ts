@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalPromptDeliveredInput } from '../../agent-session-journal/journal-store-contracts'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import { performPrompt } from './structured-agent-session-turns-prompt'

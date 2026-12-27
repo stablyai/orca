@@ -1,7 +1,7 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { structuredAgentSessionCommandTurnIdentity } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { structuredAgentSessionCommandTurnIdentity } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { stopRejectedCard } from '../connector-replies/journal-connector-stop-withdrawal'
 import {
   journalDomainQueueRow,

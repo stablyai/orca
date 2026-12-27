@@ -1,7 +1,7 @@
 import { setImmediate } from 'node:timers/promises'
 import { BrowserError } from '../../browser-error'
 import { unconfirmedBatchStep } from './agent-browser-offline'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   extractBatchSteps,
   resolveBatchOutcomeTokens

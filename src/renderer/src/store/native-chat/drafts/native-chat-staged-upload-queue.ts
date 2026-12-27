@@ -1,4 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { createHostUploadLimit } from '#shared/file-access/wsl-read-limit'
 import { AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY } from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
 import {
@@ -7,10 +10,10 @@ import {
 } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
 
-const envQueues = new Map<
-  string,
-  { active: number; waiting: { id: string; start: () => void; cancel: () => void }[] }
->()
+const limit = AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY
+// Allow one other distro and keep local transfers moving if both stall.
+const withHostSlot = createHostUploadLimit(limit + 2, limit, limit)
+const waiting = new Map<string, AbortController>()
 export const restoredDraftPaths = new Map<string, Set<string>>()
 export const restoredHeldPaths = new Map<string, Set<string>>()
 const EMPTY_STAGED_PATHS: ReadonlySet<string> = new Set()
@@ -77,39 +80,54 @@ export const adjustTrackedPath = (paths: Set<string>, p: string, add: boolean): 
 }
 export const hasTrackedStagedPath = (p: string): boolean => (stagedPathCounts.get(p) ?? 0) > 0
 
-export const runWithUploadSlot = <T>(envId: string, id: string, task: () => Promise<T>) => {
-  const q = envQueues.get(envId) ?? { active: 0, waiting: [] }
-  envQueues.set(envId, q)
-  const release = (): void => {
-    const next = q.waiting.shift()
-    if (next) {
-      next.start()
-    } else if ((q.active -= 1) === 0) {
-      envQueues.delete(envId)
+export async function stagedUploadDistroFor(paths: readonly string[]) {
+  if (!isWindowsDesktopClient()) {
+    return () => undefined
+  }
+  const drives = new Map<string, string>()
+  if (paths.some((path) => /^[a-z]:[\\/]/i.test(path))) {
+    // Match main's read lanes, including retained guesses. Never start a new classification.
+    const known = await globalThis.window?.api?.wslDriveProject
+      ?.mappedDrives?.([], { knownOnly: true, forReadLimit: true })
+      .catch(() => [])
+    for (const { letter, share } of known ?? []) {
+      const distro = share && parseWslUncPath(share)?.distro
+      if (distro) {
+        drives.set(letter.toUpperCase(), distro)
+      }
     }
   }
-  if (q.active < AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY) {
-    q.active += 1
-    return task().finally(release)
+  return (path: string) =>
+    path[1] === ':' ? drives.get(path[0].toUpperCase()) : parseWslUncPath(path)?.distro
+}
+
+export async function runWithUploadSlot<T>(
+  envId: string,
+  id: string,
+  distro: string | undefined,
+  task: () => Promise<T>
+): Promise<T> {
+  const controller = new AbortController()
+  waiting.set(id, controller)
+  try {
+    return await withHostSlot(
+      envId,
+      distro,
+      () => {
+        waiting.delete(id)
+        return task()
+      },
+      controller.signal
+    )
+  } finally {
+    waiting.delete(id)
   }
-  return new Promise<T>((resolve, reject) => {
-    q.waiting.push({
-      id,
-      start: () => void task().then(resolve, reject).finally(release),
-      cancel: () => reject(new Error('Upload cancelled.'))
-    })
-  })
 }
 
 export function abortQueuedStagedUpload(id: string): boolean {
-  for (const q of envQueues.values()) {
-    const i = q.waiting.findIndex((w) => w.id === id)
-    if (i !== -1) {
-      q.waiting.splice(i, 1)[0]?.cancel()
-      return true
-    }
-  }
-  return false
+  const queued = waiting.get(id)
+  queued?.abort(new Error('Upload cancelled.'))
+  return Boolean(queued)
 }
 
 export function abortStagedUploadRequests(
