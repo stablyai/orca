@@ -168,7 +168,12 @@ export function prepareOrchestrationCheckOutput<T extends OrchestrationCheckOutp
   }
   return {
     ...result,
-    formatted: formatLegacyAwareCheckMessages(result.messages, checkedTerminal, compatibilityActive)
+    formatted: formatLegacyAwareCheckMessages(
+      result.messages,
+      checkedTerminal,
+      compatibilityActive,
+      result.formatted
+    )
   }
 }
 
@@ -187,10 +192,31 @@ function formatQuotedMessageField(label: string, value?: string): string {
     .join('\n')}`
 }
 
+/** The reply command an older host wrote for a question, which the message's own fields don't hold.
+ *  A host writes it ahead of that message's text, and no earlier text can name a later message's id,
+ *  so the first such line is the host's. */
+function hostSupportedAction(
+  message: OrchestrationMessageSummary,
+  hostText: string | undefined
+): string | undefined {
+  if (message.type !== 'question' && message.type !== 'decision_gate') {
+    return undefined
+  }
+  const line = hostText
+    ?.split('\n')
+    .find(
+      (candidate) =>
+        /^\[Supported action: `orca(?:-ide|-dev)? orchestration reply /.test(candidate) &&
+        candidate.includes(` reply --id ${message.id} --from `)
+    )
+  return line === undefined ? undefined : escapeTerminalControlCharacters(line)
+}
+
 function formatLegacyAwareCheckMessages(
   messages: OrchestrationMessageSummary[],
   checkedTerminal: string,
-  legacyCompatibilityActive = false
+  legacyCompatibilityActive = false,
+  hostText?: string
 ): string {
   return messages
     .map((message) => {
@@ -208,7 +234,10 @@ function formatLegacyAwareCheckMessages(
       if (message.payload) {
         lines.push(formatQuotedMessageField('payload', message.payload))
       }
-      if (!legacyReadOnly && message.follow_up) {
+      const hostAction = legacyReadOnly ? undefined : hostSupportedAction(message, hostText)
+      if (hostAction) {
+        lines.push(hostAction)
+      } else if (!legacyReadOnly && message.follow_up) {
         lines.push(`[${formatReportFollowUpLine(message.follow_up)}]`)
       } else if (!legacyReadOnly && offersReplyHint(message.from_handle, message.type)) {
         const replyTarget = message.to_handle ?? checkedTerminal

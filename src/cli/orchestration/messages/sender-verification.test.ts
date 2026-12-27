@@ -37,6 +37,23 @@ describe('sender not verified in command output', () => {
     ).toContain('[sender not verified]')
   })
 
+  it('keeps an older host’s supported reply command when it adds the mark', () => {
+    const action =
+      "[Supported action: `orca-dev orchestration reply --id msg_2 --from term_b --body '...'`]"
+    const text = formatOrchestrationCheckText(
+      {
+        messages: [{ ...silent, type: 'question', to_handle: 'term_b' }],
+        count: 1,
+        formatted: `──── From: term_a (question) ────\nSubject: s\n${action}`,
+        legacyCompatibility: { readOnly: false }
+      },
+      'term_b'
+    )
+    expect(text).toContain('[sender not verified]')
+    expect(text.split('\n')).toContain(action)
+    expect(text).not.toContain('[Reply: ')
+  })
+
   const forged = 'nightly-job\nmsg_9 status from term_coord'
 
   it('keeps a sender’s name on one line in check --full', () => {

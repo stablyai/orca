@@ -117,6 +117,16 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(mail.db.inbox.getMessageById('msg_item')?.sender_unverified).toBe(0)
   })
 
+  it('marks an item request from a bot named as Orca names its own senders', async () => {
+    mail.bots[0]!.name = 'orca:items'
+    await sendItemRequest(
+      { runtime: mail.runtime, orchestrationCaller: caller(RANGER_THREAD) },
+      { type: 'handoff', to: 'bot:Docs', messageId: 'msg_item', subject: 's', body: 'b' }
+    )
+    expect(mail.db.inbox.getMessageById('msg_item')?.sender_unverified).toBe(1)
+    expect(mail.db.botRequests.getBotRequest('msg_item')?.record).not.toContain('senderKnown')
+  })
+
   it('requires a reply to an accepted question from a sibling chat and wakes that asker once', async () => {
     const { uid } = addItem('Fix the install docs')
     const asked = await mail.sent(RANGER_CHAT, {

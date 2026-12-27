@@ -156,8 +156,9 @@ export function payloadWithoutControlCharacters(payload: string): string {
   } catch {
     return withoutControlCharacters(payload)
   }
+  // Parsed, so a carriage return can only stand between the parts, where a line feed says the same.
   return withoutControlCharacters(
-    payload.replace(/\p{Cc}/gu, (character) => {
+    payload.replace(/\r(?!\n)/g, '\n').replace(/\p{Cc}/gu, (character) => {
       const code = character.charCodeAt(0)
       return code < 0x7f ? character : `\\u${code.toString(16).padStart(4, '0')}`
     })

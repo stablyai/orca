@@ -110,6 +110,14 @@ describe('mail with control characters counts as delivered whole', () => {
     expect(isWhole(row, body)).toBe(true)
   })
 
+  it('keeps a JSON payload laid out with carriage returns readable', () => {
+    const row = message({ payload: '{\r"a":1\r}' })
+    const { body, text, content } = pushedCard(row)
+    const [start, end] = content.payload!
+    expect(JSON.parse(text.slice(start, end))).toEqual({ a: 1 })
+    expect(isWhole(row, body)).toBe(true)
+  })
+
   it('writes out a payload that is not JSON', () => {
     const { text } = pushedCard(message({ payload: 'not json \u007f\u001b' }))
     expect(text).toContain('[Payload: not json \\x7f\\x1b]')
