@@ -900,6 +900,15 @@
   background: rgba(24, 24, 27, 0.85);
 }
 
+/* Always-visible mode: xterm only fades its scrollbar with .xterm-invisible, so undo that under the opt-in attribute. */
+[data-terminal-scrollbar-always-visible]
+  .xterm
+  .xterm-scrollable-element
+  > .xterm-scrollbar.xterm-invisible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .pane-link-tooltip[data-above-cursor] {
   top: var(--orca-pane-top-banner-height, 0px);
   right: 0;
