@@ -131,14 +131,21 @@ export async function moveOrcaChat(
         if (still?.workspaceId !== target.workspaceId) {
           return refused('unavailable')
         }
+        // A distro preference changed during the awaits keeps the workspace id but breaks the same-host rule.
+        if (
+          still.executionHostId !== target.executionHostId ||
+          still.wslDistro !== target.wslDistro
+        ) {
+          return refused('other-host')
+        }
         const chatMove = { sessionIds, at: Date.now() }
         const moved = await host.deps.store.rekeyWorkspaceLocations(
           [...fromWorkspaceIds].map((fromWorkspaceId) => ({
             fromWorkspaceId,
             toWorkspaceId: target.workspaceId,
-            toWorkspaceKind: target.workspaceKind,
-            executionHostId: target.executionHostId,
-            toWslDistro: target.wslDistro,
+            toWorkspaceKind: still.workspaceKind,
+            executionHostId: still.executionHostId,
+            toWslDistro: still.wslDistro,
             chatMove
           }))
         )
