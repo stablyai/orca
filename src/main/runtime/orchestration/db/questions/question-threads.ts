@@ -217,6 +217,7 @@ export class QuestionStore extends OrchestrationStore {
         const paired = this.orchestration.federatedDispatches.getFederatedDispatch(
           question.dispatch_id
         )
+        let unrelayedAnswerId: string | null = null
         if (question.status === 'answered') {
           const { inbox } = this.orchestration
           const answer = inbox.getMessageById(question.answer_message_id ?? '')
@@ -227,11 +228,18 @@ export class QuestionStore extends OrchestrationStore {
             inbox
               .getThreadMessagesFor(question.message_id, null, answer.sequence)
               .findLast((later) => later.reply_to === question.message_id) ?? answer
-          if (paired && message.id === answer.id) {
-            // Older homes could save the first answer even when its relay queue was full.
-            this.orchestration.relayQueue.enqueueQuestionReply(question, answer)
+          // Older homes could save an answer the relay refused. Only resend it on an exact retry.
+          if (
+            paired &&
+            message.id === answer.id &&
+            !this.orchestration.relayQueue.hasQuestionReply(question)
+          ) {
+            unrelayedAnswerId = answer.id
           }
           if (message.body === params.body) {
+            if (unrelayedAnswerId) {
+              this.orchestration.relayQueue.enqueueQuestionReply(question, message)
+            }
             return {
               question: exposeQuestionTimestamps(question),
               message,
@@ -258,25 +266,25 @@ export class QuestionStore extends OrchestrationStore {
           replyTo: question.message_id,
           runId: params.runId
         })
-        if (paired) {
-          // The worker reads its copy on the execution host. Commit the relay with the mail.
-          this.orchestration.relayQueue.enqueueQuestionReply(question, message)
-          this.orchestration.inbox.markAsReadAndDelivered([message.id], { kind: 'orca' })
-        }
-        // A later answer is only mail: the question keeps its first.
+        // Only a previously unsent answer can be replaced. Later replies are just mail.
         this.db
           .prepare(
             `UPDATE question_threads
          SET status = 'answered', answer_message_id = ?, answer_body = ?,
              answered_by_generation = ?, answered_at = datetime('now'), awaiting = NULL
-         WHERE message_id = ? AND status IN ('pending', 'closed')`
+         WHERE message_id = ? AND (status IN ('pending', 'closed') OR answer_message_id = ?)`
           )
-          .run(message.id, params.body, generation, question.message_id)
+          .run(message.id, params.body, generation, question.message_id, unrelayedAnswerId)
         if (continuesWorker) {
           // As the report's own settlement does, so a restart still continues the worker with it.
           this.orchestration.workerReports.markUnreadMailForFollowUp(question.dispatch_id)
         }
         const answered = this.getQuestionRaw(question.message_id) as QuestionRow
+        if (paired) {
+          // The worker reads its copy on the execution host. Commit the relay with the mail.
+          this.orchestration.relayQueue.enqueueQuestionReply(answered, message)
+          this.orchestration.inbox.markAsReadAndDelivered([message.id], { kind: 'orca' })
+        }
         const storedMessage = this.orchestration.inbox.getMessageById(message.id)!
         return {
           question: exposeQuestionTimestamps(answered),
