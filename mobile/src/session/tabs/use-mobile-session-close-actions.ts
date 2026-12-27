@@ -23,6 +23,11 @@ import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-r
 import { AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { normalizeAgentSessionConversationName } from '../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-name'
 
+/** A plain runtime refusal carries its stable code as the message of `runtime_error`. */
+function failedCloseCode(error: { code: string; message: string }): string {
+  return error.code === 'runtime_error' ? error.message : error.code
+}
+
 /** The tab to open when `closing` goes: the first one to its right outside `closingTogether`, else to its left. */
 export function mobileSessionCloseLanding(
   tabs: readonly MobileSessionTab[],
@@ -81,7 +86,12 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
             'session.useCloseActions.closeFailedDesktopNotReady',
             "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment."
           )
-        : translate('session.useCloseActions.closeFailed', "Couldn't close the tab. Try again."),
+        : code === 'session_tab_close_pinned'
+          ? translate(
+              'session.useCloseActions.closeFailedPinned',
+              'This tab is pinned on your computer. Unpin it there to close it from here.'
+            )
+          : translate('session.useCloseActions.closeFailed', "Couldn't close the tab. Try again."),
       2400
     )
   }
@@ -224,7 +234,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
       }
       const response = sessionTabClose.interpret(reply)
       if (!response.accepted || response.value.refused) {
-        keepTab(reply.ok ? undefined : reply.error.code)
+        keepTab(reply.ok ? undefined : failedCloseCode(reply.error))
       } else {
         const chatScope = mobileNativeChatScopeKey(hostId, worktreeId, tab.id)
         if (chatScope && response.value.retirementConfirmed) {
