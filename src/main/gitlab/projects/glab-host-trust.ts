@@ -41,8 +41,11 @@ export function normalizeValidGitLabHost(rawHost: string): string | null {
     return null
   }
   try {
-    const parsed = new URL(`https://${normalized}`)
-    return parsed.host.toLowerCase() === normalized ? normalized : null
+    // URL drops a scheme's default port, so `host:443` only survives as http and `host:80` as https.
+    const isHost = ['https', 'http'].some(
+      (scheme) => new URL(`${scheme}://${normalized}`).host === normalized
+    )
+    return isHost ? normalized : null
   } catch {
     return null
   }
