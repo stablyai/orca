@@ -1,5 +1,6 @@
 import type { AgentWorkingMode } from '../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
@@ -54,7 +55,7 @@ export type HostWorktreeInfo = {
   rows?: readonly Worktree[]
   botHomeWorktreeIds?: readonly string[]
   wslWorkspaces?: readonly {
-    hostId: ExecutionHostId
+    hostId: MobileRelayHost['hostId']
     installationId?: string
     rows: readonly Worktree[]
   }[]

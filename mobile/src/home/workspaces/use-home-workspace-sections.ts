@@ -8,6 +8,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../src/shared/execution-host/execution-host'
 import { resolveHostDisplay } from '../../../../src/shared/execution-host/host-display-resolution'
+import { isCrossStoreWorkspaceLineage } from '../../../../src/shared/worktree/lineage/cross-store-lineage-records'
 import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
 import { summarizeActiveWorkspaceFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -32,30 +33,21 @@ import type { HomeWorkspaceView } from './home-workspace-view'
 
 const NO_PINS = new Set<string>()
 
-function homeLineageScopeOf(
-  row: Worktree,
-  hostById: ReadonlyMap<string, HostProfile>,
-  worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
-): MobileLineageScope | undefined {
-  const separator = row.worktreeId.lastIndexOf('\u0000')
-  if (separator === -1) {
+/** A folder workspace's id is its lineage instance, so scoping the row's id scopes the instance too. */
+function scopeCrossStoreParent(
+  record: Worktree['crossStoreParent'],
+  scope: (id: string) => string
+): Worktree['crossStoreParent'] {
+  if (!isCrossStoreWorkspaceLineage(record)) {
     return undefined
   }
-  const hostId = row.worktreeId.slice(separator + 1)
-  const host = hostById.get(hostId)
-  const info = worktreeInfo[hostId]
-  if (!host || !info) {
-    return undefined
-  }
+  const scopeInstance = (key: string, id: string) => (key.startsWith('folder:') ? scope(id) : id)
+  const { childWorkspaceKey, childInstanceId, parent } = record
   return {
-    key: hostId,
-    stores: {
-      ownInstallationId: host.lastKnownInstallationId,
-      servers: (info.wslWorkspaces ?? []).map(({ hostId: serverHostId, installationId }) => ({
-        hostId: serverHostId,
-        installationId
-      }))
-    }
+    ...record,
+    childWorkspaceKey: workspaceKeyOfRow(scope(childWorkspaceKey)),
+    childInstanceId: scopeInstance(childWorkspaceKey, childInstanceId),
+    parent: { ...parent, instanceId: scopeInstance(parent.workspaceKey, parent.instanceId) }
   }
 }
 
@@ -137,14 +129,7 @@ export function useHomeWorkspaceSections(args: {
           ...row,
           worktreeId: scope(row.worktreeId),
           repoId: homeRepoKey(host.id, row.repoId),
-          ...(row.crossStoreParent
-            ? {
-                crossStoreParent: {
-                  ...row.crossStoreParent,
-                  childWorkspaceKey: workspaceKeyOfRow(scope(row.worktreeId))
-                }
-              }
-            : {}),
+          crossStoreParent: scopeCrossStoreParent(row.crossStoreParent, scope),
           ...(row.parentWorktreeId ? { parentWorktreeId: scope(row.parentWorktreeId) } : {}),
           ...(typeof edge?.parentWorkspaceKey === 'string' &&
           edge.parentWorkspaceKey.startsWith('folder:')
@@ -175,6 +160,20 @@ export function useHomeWorkspaceSections(args: {
       rowsByComputer: byComputer
     }
   }, [shown, worktreeInfo, catalogs])
+
+  const lineageScopeOf = useMemo(() => {
+    const scopes = new Map<string | undefined, MobileLineageScope>()
+    for (const { id, lastKnownInstallationId } of shown) {
+      scopes.set(id, {
+        key: id,
+        stores: {
+          ownInstallationId: lastKnownInstallationId,
+          servers: worktreeInfo[id]?.wslWorkspaces ?? []
+        }
+      })
+    }
+    return (row: Worktree) => scopes.get(computerOf.get(row))
+  }, [shown, worktreeInfo, computerOf])
 
   const allRepos = useMemo(
     () => Object.entries(catalogs).flatMap(([id, data]) => catalogRepos(id, data.catalog)),
@@ -216,8 +215,6 @@ export function useHomeWorkspaceSections(args: {
   const filters = useMemo(() => rowFiltersForView(view), [view])
 
   const rawSections = useMemo((): Section[] => {
-    const hostById = new Map(shown.map((host) => [host.id, host]))
-    const lineageScopeOf = (row: Worktree) => homeLineageScopeOf(row, hostById, worktreeInfo)
     const plan = (planned: Worktree[], groupMode: typeof view.groupBy) =>
       buildMobileWorkspacePlan({
         t,
@@ -270,6 +267,7 @@ export function useHomeWorkspaceSections(args: {
     search,
     projectCatalog,
     repoHostIdByRepoId,
+    lineageScopeOf,
     collapsedGroups,
     hostContextOf,
     groupByComputer
@@ -302,6 +300,7 @@ export function useHomeWorkspaceSections(args: {
     rawSections,
     rows,
     computerOf,
+    lineageScopeOf,
     collapsedGroups,
     uniqueRepos,
     repoById,

@@ -14,7 +14,8 @@ import {
 import { DEFAULT_WORKSPACE_STATUSES } from '../../../../src/shared/workspace/status/workspace-status-defaults'
 import {
   getMobileOccurrenceRows,
-  getMobileWorkspaceLineageChildren
+  getMobileWorkspaceLineageChildren,
+  type MobileLineageScope
 } from '../agent-lineage/mobile-workspace-lineage'
 import {
   getPRLaneKey,
@@ -96,7 +97,7 @@ type MobileWorkspacePlanOptions = {
   showPinnedInGroups?: boolean
   repoHostIdByRepoId?: ReadonlyMap<string, ExecutionHostId>
   lineageStores?: Parameters<typeof getMobileWorkspaceLineageChildren>[1]
-  lineageScopeOf?: Parameters<typeof getMobileWorkspaceLineageChildren>[4]
+  lineageScopeOf?: (row: Worktree) => MobileLineageScope | undefined
 }
 
 export function buildMobileWorkspacePlan({
