@@ -4,12 +4,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import type { ConnectorActionArgs } from '#shared/connector-action-contract'
+import { capAnswer } from '../connector-cloud/connector-snapshot'
 import { clipIMessage } from '../imessage/imessage-prompt'
 import { prepareAnswerDelivery } from '../lark/lark-cards'
 import { registerLocalChatActions } from '../local-connectors/chat-actions'
 import { prepareLocalOutboundFile } from '../local-connectors/outbound-files'
 import { dispatchLocalConnectorAction } from '../runtime/rpc/methods/connectors/connector-act-scope'
 import { chunkTelegramHtml, markdownToTelegramHtml } from '../telegram/telegram-format'
+import type { ConversationChat } from './external-conversation-chat'
+import { pendingChatPrompt } from './external-conversation-chat-prompts'
 import type { ConversationEvent, ConversationSnapshot } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
 import { asLocalBridge, WatchAudiences } from './external-conversation-watch-audiences'
@@ -43,6 +46,41 @@ it('takes a token out of an answer before any app cuts or splits it', async () =
   expect(larkText).not.toContain('FAKE')
 
   expect(clipIMessage(across(4050))).not.toContain('FAKE')
+})
+
+it('takes a token out before an answer or an approval is cut to what a connector takes', () => {
+  const capped = capAnswer(`${'x'.repeat(32_500)} ${TOKEN} ${'y'.repeat(9000)}`, 32 * 1024)
+  expect(capped).toContain(GONE)
+  expect(capped).not.toContain('FAKE')
+
+  const item = {
+    itemId: 'p-1',
+    body: {
+      kind: 'approval',
+      title: 'Write',
+      detail: `${'x'.repeat(1_400)} ${TOKEN} ${'y'.repeat(500)}`,
+      options: [{ id: 'allow', label: 'Allow' }]
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a pending prompt reads only the published item here.
+  const chat = {
+    publishedWork: () => ({ actionablePrompts: [item] })
+  } as unknown as ConversationChat
+  const prompt = pendingChatPrompt(chat, {
+    source: 'telegram',
+    externalId: 'telegram:1:2:dm',
+    sessionId: 's-1',
+    agent: 'claude',
+    paneKey: 'chat:s-1',
+    createdAt: 1
+  })
+  expect(prompt).toMatchObject({
+    promptId: 'p-1',
+    summary: expect.stringContaining(GONE),
+    options: [{ id: 'allow' }]
+  })
+  expect(JSON.stringify(prompt)).not.toContain('FAKE')
+  expect(item.body.detail).toContain(TOKEN)
 })
 
 it('takes a token out of questions, buttons and status lines, and keeps what answers them', () => {

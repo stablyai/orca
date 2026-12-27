@@ -41,6 +41,38 @@ describe('redactPostText', () => {
     expect(redactPostText(marker)).toBe(marker)
   })
 
+  it('counts "-", "_" and "~" as part of a Bearer token, also as its last character', () => {
+    for (const last of '-_~') {
+      const of = (length: number) => `Bearer ${'a1b2c3d4e5f6g7h8i9j0'.slice(0, length - 1)}${last}`
+      expect(redactPostText(of(19))).toBe(of(19))
+      expect(redactPostText(`${of(20)}.`)).toBe(`Bearer ${GONE}.`)
+      expect(redactPostText(`${of(21)}, ok`)).toBe(`Bearer ${GONE}, ok`)
+    }
+  })
+
+  it.each([
+    ['spaces at line ends', ' \n', '', '\n\nNext'],
+    ['a quote', '\n> ', '', '\n>\n> Next'],
+    ['written-out breaks', '\\n', '', '"}'],
+    ['a short last line', '\n', 'ABCD1234', '\n\nNext'],
+    ['a short last line in a code block', '\n', 'SHORT==', '\n```\nNext'],
+    ['a short last line cut with dots', '\n', 'ABCD1234', '…']
+  ])('takes out a cut-off private key with %s', (_what, lineEnd, last, after) => {
+    const begin = ['-----BEGIN', 'PRIVATE KEY-----'].join(' ')
+    const lines = [begin, 'MIIEfake'.repeat(8), 'FAKEbody'.repeat(8), ...(last ? [last] : [])]
+    expect(redactPostText(`Key: ${lines.join(lineEnd)}${after}`)).toBe(
+      `Key: [private key removed]${after}`
+    )
+  })
+
+  it('takes out the secret address of a webhook, also escaped or encoded', () => {
+    const url = `https://hooks.example.com/hooks/wh_a1B2c3D4e5F6g7H8/${'secret'.repeat(4)}`
+    for (const written of [url, url.replaceAll('/', '\\/'), encodeURIComponent(url)]) {
+      expect(redactPostText(`Call ${written}.`)).toBe('Call [orca webhook URL].')
+    }
+    expect(redactPostText('src/hooks/wh_handler/index.ts')).toBe('src/hooks/wh_handler/index.ts')
+  })
+
   it('takes out a private key that was cut off before its end', () => {
     const begin = ['-----BEGIN', 'PRIVATE KEY-----'].join(' ')
     const cut = `Key:\n${begin}\n${'MIIEfake'.repeat(8)}\n${'FAKEbody'.repeat(5)}\n\nInternationalization is next.`
