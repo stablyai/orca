@@ -3,7 +3,8 @@
 import { readFile } from 'node:fs/promises'
 import {
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
-  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
+  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
+  AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
 } from '#shared/agent-session/agent-session-attachments'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -42,6 +43,7 @@ export async function buildMspTurnInputParts(
 ): Promise<MspTurnInputPart[]> {
   const parts: MspTurnInputPart[] = []
   let imageCount = 0
+  let totalImageBytes = 0
   for (const block of body.blocks) {
     if (block.type === 'text') {
       if (block.text.length > 0) {
@@ -63,6 +65,10 @@ export async function buildMspTurnInputParts(
       const bytes = await readFile(block.path)
       if (bytes.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
         throw new Error('Image attachment exceeds maximum size for Muse')
+      }
+      totalImageBytes += bytes.byteLength
+      if (totalImageBytes > AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES) {
+        throw new Error('Image attachments exceed maximum total size for Muse')
       }
       parts.push({
         type: 'image',
