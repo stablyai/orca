@@ -109,7 +109,7 @@ export async function findSymlinkBelowRoot(
 ): Promise<string | null> {
   const root = resolve(rootPath)
   const target = resolve(targetPath)
-  if (root === target || !isDescendantOrEqualExact(target, root)) {
+  if (relative(root, target) === '' || !isDescendantOrEqualExact(target, root)) {
     return null
   }
   let current = root

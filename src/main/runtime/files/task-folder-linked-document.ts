@@ -119,7 +119,7 @@ export async function isTaskFolderLinkedDocument(
     targetPath !== entryPath &&
     !roots.some(
       (root) =>
-        root !== boundaryPath &&
+        relative(boundaryPath, root) !== '' &&
         isDescendantOrEqualExact(root, link) &&
         isDescendantOrEqualExact(targetPath, root)
     )
