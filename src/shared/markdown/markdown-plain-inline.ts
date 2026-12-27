@@ -6,6 +6,7 @@ import {
   matchAngleToken,
   matchDelimiters,
   resolveDelimiters,
+  scanBareUrl,
   type InlineToken
 } from './markdown-plain-delimiters'
 
@@ -13,7 +14,6 @@ import {
 const ESCAPABLE_ASCII_PUNCT = new Set('\\`*_{}[]()#+-.!~|<>$%&'.split(''))
 const WHITESPACE = /\s/
 const ASCII_ALNUM = /[A-Za-z0-9]/
-const BARE_URL = /https?:\/\/[^\s<>()[\]]+/iy
 const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
 const FLATTENED_FENCE_LANG = /^([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/i
@@ -48,7 +48,7 @@ function literalAt(text: string, index: number, prevCh: string): string {
     return trimTrailingEmphasisMarks(execAt(WINDOWS_PATH, text, index)?.[0] ?? '')
   }
   if ((ch === 'h' || ch === 'H') && !ASCII_ALNUM.test(prevCh)) {
-    return trimTrailingEmphasisMarks(execAt(BARE_URL, text, index)?.[0] ?? '')
+    return trimTrailingEmphasisMarks(scanBareUrl(text, index))
   }
   return ''
 }

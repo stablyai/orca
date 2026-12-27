@@ -1,3 +1,4 @@
+import { fromHtmlIsomorphic } from 'hast-util-from-html-isomorphic'
 import { decodeHtmlEntities } from '../text/html-entities'
 import { isHighSurrogate, isLowSurrogate } from '../text/surrogate-safe-text-slice'
 
@@ -236,8 +237,54 @@ function findOpener(
 const BR_TAG = /<br\s*\/?>/iy
 const AUTOLINK = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy
 const SLACK_LABELED_LINK = /<(?:https?:\/\/|mailto:)[^\s<>|]+\|([^<>]+)>/iy
+const BARE_URL_SCHEME = /https?:\/\//iy
 // Bounded to CommonMark entity lengths so malformed `&...` never rescans long suffixes.
-const HTML_ENTITY = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{1,32});/iy
+const HTML_ENTITY = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{0,31});/iy
+const HTML_ENTITY_GLOBAL = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{0,31});/gi
+const NAMED_ENTITY_CACHE = new Map<string, string>()
+
+function decodeMarkdownEntity(entity: string): string {
+  if (entity[1] === '#') {
+    return decodeHtmlEntities(entity)
+  }
+  const cached = NAMED_ENTITY_CACHE.get(entity)
+  if (cached !== undefined) {
+    return cached
+  }
+  const first = fromHtmlIsomorphic(entity, { fragment: true }).children[0]
+  const decoded = first?.type === 'text' ? first.value : ''
+  if (decoded && (entity === '&semi;' || !decoded.endsWith(';'))) {
+    NAMED_ENTITY_CACHE.set(entity, decoded)
+    return decoded
+  }
+  return entity
+}
+
+/** Scans a bare `http(s)://` URL at `index`, keeping balanced parentheses inside the URL. */
+export function scanBareUrl(text: string, index: number): string {
+  const scheme = execAt(BARE_URL_SCHEME, text, index)
+  if (!scheme) {
+    return ''
+  }
+  let end = index + scheme[0].length
+  let openParens = 0
+  while (end < text.length) {
+    const ch = text[end]
+    if (/[\s<>[\]]/.test(ch)) {
+      break
+    }
+    if (ch === '(') {
+      openParens += 1
+    } else if (ch === ')') {
+      if (openParens === 0) {
+        break
+      }
+      openParens -= 1
+    }
+    end += 1
+  }
+  return end > index + scheme[0].length ? text.slice(index, end) : ''
+}
 
 export function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
   regex.lastIndex = index
@@ -268,7 +315,7 @@ export function matchAngleToken(
   if (text[index] === '&') {
     const entity = execAt(HTML_ENTITY, text, index)
     return entity
-      ? { replacement: decodeHtmlEntities(entity[0]), end: index + entity[0].length }
+      ? { replacement: decodeMarkdownEntity(entity[0]), end: index + entity[0].length }
       : null
   }
   if (text.startsWith('<!--', index)) {
@@ -279,7 +326,8 @@ export function matchAngleToken(
   }
   const slack = execAt(SLACK_LABELED_LINK, text, index)
   if (slack) {
-    return { replacement: decodeHtmlEntities(slack[1].trim()), end: index + slack[0].length }
+    const label = slack[1].trim().replace(HTML_ENTITY_GLOBAL, decodeMarkdownEntity)
+    return { replacement: label, end: index + slack[0].length }
   }
   const match = execAt(BR_TAG, text, index) ?? execAt(AUTOLINK, text, index)
   return match

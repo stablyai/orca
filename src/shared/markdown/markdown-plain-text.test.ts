@@ -43,7 +43,9 @@ describe('markdownPlainText HTML entities', () => {
     ['<https://example.com|A &amp; B>', 'A & B'],
     ['| A &amp; B | Check |\n|---|---|\n| C &lt; D | Passed |', 'A & B Check C < D Passed'],
     ['**A &amp; B** and &#42;literal&#42;', 'A & B and *literal*'],
-    ['&amp;lt;tag&amp;gt;', '&lt;tag&gt;']
+    ['&amp;lt;tag&amp;gt;', '&lt;tag&gt;'],
+    ['caf&eacute; &alpha; &frac12; &AMP; &semi;', 'café α ½ & ;'],
+    ['<https://example.com|caf&eacute; &AMP; &Amp;>', 'café & &Amp;']
   ])('decodes HTML entities in %j', (markdown, expected) => {
     expect(markdownPlainText(markdown)).toBe(expected)
   })
@@ -53,8 +55,10 @@ describe('markdownPlainText HTML entities', () => {
     ['```html\nA &amp; B\n```', 'A &amp; B'],
     ['\\&amp;', '&amp;'],
     ['https://example.com/?a=1&copy=2', 'https://example.com/?a=1&copy=2'],
+    ['https://a.test/(x)&amp;y=2', 'https://a.test/(x)&amp;y=2'],
+    ['(see https://a.test/(x)&amp;y=2)', '(see https://a.test/(x)&amp;y=2)'],
     ['<https://example.com/?a=1&amp;b=2>', 'https://example.com/?a=1&amp;b=2'],
-    ['&notanentity; and a & b;', '&notanentity; and a & b;']
+    ['&notanentity; &Amp; and a & b;', '&notanentity; &Amp; and a & b;']
   ])('preserves literal entities in %j', (markdown, expected) => {
     expect(markdownPlainText(markdown)).toBe(expected)
   })
