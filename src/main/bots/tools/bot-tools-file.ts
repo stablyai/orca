@@ -3,7 +3,8 @@
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { writeFileAtomicallyIfUnchanged } from '../../filesystem/atomic-file-publication'
-import { botToolDetail, type BotOwnTool, type BotToolServer } from '../../../shared/bot-tools'
+import type { BotOwnTool, BotToolServer } from '#shared/bot-tools'
+import { redactedBotToolDetail } from './bot-tool-redaction'
 import {
   advanceBotToolsEpoch,
   botToolsEpoch,
@@ -329,7 +330,7 @@ function ownTool(
     : null
   return {
     name: server.name,
-    detail: botToolDetail(server),
+    detail: redactedBotToolDetail(server),
     // A tool with saved values or Orca's own sign-in goes through Orca's relay; its CLI never signs in.
     remote: 'url' in server && !server.credential,
     ...(signIn ? { signIn } : {}),

@@ -1,6 +1,6 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import { toLf } from '../../../shared/editor/saving/editor-line-endings'
-import type { GitHubDescriptionEdit } from '../../../shared/work-items/issue-mutation-types'
+import { toLf } from '#shared/editor/saving/editor-line-endings'
+import type { GitHubDescriptionEdit } from '#shared/work-items/issue-mutation-types'
 
 type LineEdit = { start: number; end: number; lines: string[] }
 

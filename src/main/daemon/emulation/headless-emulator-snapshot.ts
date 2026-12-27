@@ -3,8 +3,8 @@ import type { SerializeAddon } from '@xterm/addon-serialize'
 import {
   readSavedCursorRegister,
   serializeWithAbsoluteCursor
-} from '../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
-import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
+} from '#shared/terminal/replay/terminal-serialize-absolute-cursor'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import { collectHeadlessOscLinkRanges } from './headless-osc-link-ranges'
 import { readTerminalModes } from './headless-emulator-modes'

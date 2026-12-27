@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { invalidateHostedReviewBranchCache } from '../source-control/hosted-review-branch-cache'
 import { hostedReviewRepoScope } from '../source-control/hosted-review-scope-generations'
 import { getGiteaAuthConfig, getGiteaAuthSnapshot, type GiteaAuthConfig } from './auth-config'
