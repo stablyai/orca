@@ -1,6 +1,5 @@
 import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
 import { isWslShellName } from '../../../shared/shell/launch/local-windows-terminal-runtime'
-import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
 import type {
   HostProcessInspection,
   PtyChildProcessVerdict
@@ -32,6 +31,8 @@ import {
   type PtyProcessInspectionOptions
 } from '../../providers/pty/process-inspection'
 import { HostForeground, isGitBashLauncher } from './terminal-host-verified-foreground'
+import { applyWslHiddenAgentProcess } from '../../providers/foreground/foreground-agent-name'
+import { classifyForeground } from '../../providers/foreground/foreground-agent-name'
 
 const WINDOWS_FOREGROUND_REFRESH_SETTLE_MS = 1_000
 /** Longer than a cached census can lag: its 500 ms reuse window plus a slow scan. */
@@ -70,6 +71,7 @@ export async function inspectTerminalHostProcess(args: {
 }): Promise<TerminalHostProcessInspection> {
   args.signal?.throwIfAborted()
   const { sessionId, session, expectedIncarnationId, retiredIncarnation } = args
+  const isWslPane = Boolean(session?.wslDistro) || isWslShellName(session?.shellPath)
   if (!session || !session.isAlive) {
     if (
       retiredIncarnation &&
@@ -215,7 +217,9 @@ export async function inspectTerminalHostProcess(args: {
         proofEligible &&
         !session.startupInputQueued() &&
         paneActivity(session) === activity
-      await foreground.windows(foregroundProcess)
+      if (!args.steadyState || !isWslPane) {
+        await foreground.windows(foregroundProcess)
+      }
     }
     // Windows cannot provide this POSIX evidence; avoid spawning an MSYS ps.exe console.
     evidence = unverifiableRemoteForegroundEvidence(
@@ -304,16 +308,11 @@ export async function inspectTerminalHostProcess(args: {
     idleShellProven = false
     foregroundCommandLines = undefined
   }
-  const nonShellForeground = foregroundProcess !== null && !isShellProcess(foregroundProcess)
-  // Agent-only evidence must not erase an ordinary foreground command.
-  const ordinaryForeground =
-    nonShellForeground && !recognizeAgentProcess(foregroundProcess) ? foregroundProcess : null
+  const { nonShellForeground, ordinaryForeground } = classifyForeground(foregroundProcess)
+  const foregroundName =
+    evidence.verdict === 'live' ? (evidence.processName ?? ordinaryForeground) : foregroundProcess
   return {
-    foregroundProcess:
-      evidence.verdict === 'live'
-        ? (evidence.processName ?? ordinaryForeground)
-        : foregroundProcess,
-    ...foreground.result(),
+    ...applyWslHiddenAgentProcess(foregroundName, foreground.result(), isWslPane),
     hasChildProcesses:
       childProcessEvidence === undefined
         ? nonShellForeground

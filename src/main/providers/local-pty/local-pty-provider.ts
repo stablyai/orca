@@ -31,12 +31,15 @@ import {
   ptyIncarnations,
   ptyLoadGeneration,
   ptyProcesses,
+  ptyShellPath,
   ptyShutdownOperations,
   ptyTerminationMode,
   ptyWslDistroById,
   type DataCallback,
   type ExitCallback
 } from './local-pty-provider-state'
+import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
+import { revealWslHiddenAgentProcess } from '../foreground/foreground-agent-name'
 import { ptyShellProcessId } from '../../windows/windows-pty-job'
 import { resolveLocalPtyVerifiedForegroundAgent } from './local-pty-verified-foreground'
 import {
@@ -209,13 +212,19 @@ export class LocalPtyProvider implements IPtyProvider {
       options?.jobMembershipOnly === true ||
         steadyPollJudgesByJobMembership(options, foregroundProcess)
     )
-    const verifiedForegroundAgent = await resolveLocalPtyVerifiedForegroundAgent({
-      id,
-      foregroundProcess,
-      steadyState: options?.steadyState === true,
-      procPid: proc.pid,
-      shellPid: ptyShellProcessId(proc) ?? proc.pid
-    })
+    const isWslPane =
+      process.platform === 'win32' &&
+      (Boolean(ptyWslDistroById.get(id)) || isWslShellName(ptyShellPath.get(id)))
+    const verifiedForegroundAgent =
+      options?.steadyState === true && isWslPane
+        ? undefined
+        : await resolveLocalPtyVerifiedForegroundAgent({
+            id,
+            foregroundProcess,
+            steadyState: options?.steadyState === true,
+            procPid: proc.pid,
+            shellPid: ptyShellProcessId(proc) ?? proc.pid
+          })
     // Neither asynchronous inspection may publish a replacement pane's identity.
     if (ptyProcesses.get(id) !== proc || ptyIncarnations.get(id) !== incarnation) {
       return {
@@ -225,7 +234,11 @@ export class LocalPtyProvider implements IPtyProvider {
       }
     }
     return {
-      foregroundProcess,
+      foregroundProcess: revealWslHiddenAgentProcess(
+        foregroundProcess,
+        verifiedForegroundAgent,
+        isWslPane
+      ),
       ...(verifiedForegroundAgent !== undefined ? { verifiedForegroundAgent } : {}),
       hasChildProcesses: childProcessEvidence !== 'no-children',
       childProcessEvidence

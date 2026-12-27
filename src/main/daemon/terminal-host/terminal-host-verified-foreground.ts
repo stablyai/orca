@@ -1,13 +1,13 @@
 import { win32 as pathWin32 } from 'node:path'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   isAgentForegroundWrapperProcess,
   recognizeAgentProcess,
   requiresVerifiedForegroundAgent
-} from '../../../shared/agent-status/process/agent-process-recognition'
-import { isWslShellName } from '../../../shared/shell/launch/local-windows-terminal-runtime'
-import type { ProcessTableRow } from '../../../shared/process-observation/tables/process-table-snapshot'
-import type { RemoteForegroundEvidence } from '../../../shared/terminal/pty/foreground/foreground-process-evidence'
+} from '#shared/agent-status/process/agent-process-recognition'
+import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
+import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
+import type { RemoteForegroundEvidence } from '#shared/terminal/pty/foreground/foreground-process-evidence'
 import {
   resolveVerifiedPosixForegroundAgent,
   resolveVerifiedWindowsForegroundAgent
@@ -16,6 +16,8 @@ import {
   readWindowsProcessTable,
   readWindowsProcessTableFresh
 } from '../../windows/windows-process-table'
+import { resolveVerifiedWslForegroundAgent } from '../../providers/foreground/wsl-foreground-agent-identity'
+import { readSessionSpawnPaneKey } from './terminal-host-session-listing'
 import type { Session } from '../sessions/session'
 
 const MAY_BE_GIT_BASH_LAUNCHER = /(?:^|\\)bin\\bash\.exe$/i
@@ -77,11 +79,19 @@ export async function resolveTerminalHostVerifiedWindowsForeground(
   foregroundProcess: string | null,
   fresh: boolean
 ): Promise<TuiAgent | null | undefined> {
+  const isWslPane = Boolean(session.wslDistro) || isWslShellName(session.shellPath)
+  if (isWslPane) {
+    const guestForegroundHidden = foregroundProcess === null || isWslShellName(foregroundProcess)
+    if (!guestForegroundHidden && !foregroundNeedsExecutableVerification(foregroundProcess)) {
+      return undefined
+    }
+    return resolveVerifiedWslForegroundAgent({
+      distro: session.wslDistro,
+      paneKey: readSessionSpawnPaneKey(session)
+    })
+  }
   if (!foregroundNeedsExecutableVerification(foregroundProcess)) {
     return undefined
-  }
-  if (session.wslDistro || isWslShellName(session.shellPath)) {
-    return null
   }
   try {
     const rows = fresh ? await readWindowsProcessTableFresh() : await readWindowsProcessTable()
