@@ -647,6 +647,7 @@
 2 src/main/managed-server/activation/orcad-activation-fence-hold.ts
 15 src/main/managed-server/activation/orcad-activation-lock.ts
 1 src/main/managed-server/activation/orcad-activation-recovery.ts
+1 src/main/managed-server/activation/orcad-answering-update-finish.ts # one-shot: finishes one interrupted server update under withStaleOrcadActivationRecoveryLock, the lock orcad-activation-recovery.ts already takes
 3 src/main/managed-server/activation/orcad-exited-own-lock.ts
 5 src/main/managed-server/activation/orcad-held-fence-tokens.ts
 1 src/main/managed-server/activation/orcad-installed-activation.ts
