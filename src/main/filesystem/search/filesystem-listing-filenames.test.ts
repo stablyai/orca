@@ -1,26 +1,20 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { splitFileNameFilterTokens } from '#shared/file-listing/file-name-filter-tokens'
 import { createListingNameMatcher, readListingFilenameChunk } from './filesystem-listing-filenames'
 
-describe('listingNameMatcher', () => {
-  it('matches a final-sigma stem query against a path whose sigma precedes the extension', () => {
-    // Σ lowercases to final ς only at the end of a word, so the query 'ΟΔΗΓΙΕΣ' folds its ς to σ
-    // while the path's Σ precedes '.md' and lowercases to medial σ. Both sides must fold to agree.
-    const matcher = createListingNameMatcher(splitFileNameFilterTokens('ΟΔΗΓΙΕΣ'))
-    if (!matcher) {
-      throw new Error('matcher missing for a non-empty token list')
-    }
-    const stopsOnMatch = readListingFilenameChunk(
-      'docs/ΟΔΗΓΙΕΣ.md\0',
+// The host drops unmatched names from capped listings, so a miss here hides the file entirely.
+it.each([
+  ['docs/ΟΔΗΓΙΕΣ.md', 'ΟΔΗΓΙΕΣ', true],
+  ['docs/οδηγιες.md', 'οδηγιες', true],
+  ['docs/οδηγιες.md', 'ΟΔΗΓΙΕΣ', true],
+  ['src/notes.md', 'ΟΔΗΓΙΕΣ', false]
+])('filters %s by the Greek query %s', (path, query, expected) => {
+  const matcher = createListingNameMatcher(splitFileNameFilterTokens(query))
+  expect(
+    readListingFilenameChunk(
+      `${path}\0`,
       true,
-      (path, lower, composed) => matcher.matches(path, lower, composed)
+      (name, isLowercase, isComposed) => matcher?.matches(name, isLowercase, isComposed) === true
     )
-    expect(stopsOnMatch).toBe(true)
-    const skipsOtherNames = readListingFilenameChunk(
-      'src/notes.md\0',
-      true,
-      (path, lower, composed) => matcher.matches(path, lower, composed)
-    )
-    expect(skipsOtherNames).toBe(false)
-  })
+  ).toBe(expected)
 })

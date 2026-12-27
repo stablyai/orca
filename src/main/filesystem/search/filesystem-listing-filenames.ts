@@ -1,7 +1,7 @@
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import {
   createFileNameFilterMatcher,
-  lowerFileNameFilterText
+  foldFinalSigma
 } from '../../../shared/file-listing/file-name-filter-tokens'
 import { normalizeQuickOpenRgLine } from '../../../shared/quick-open/quick-open-filter'
 import { getQuickOpenRgOutputMode } from '../../../shared/quick-open/quick-open-ripgrep-output-mode'
@@ -14,7 +14,9 @@ export function createListingNameMatcher(tokens: readonly string[] | undefined) 
   return {
     usesUnicode: matcher.usesUnicode,
     matches(path: string, chunkIsLowercase: boolean, chunkIsComposed: boolean): boolean {
-      const lowerPath = chunkIsLowercase ? path : lowerFileNameFilterText(path)
+      const lower = chunkIsLowercase ? path : path.toLowerCase()
+      // ASCII tokens never contain sigma, so their listings skip the fold.
+      const lowerPath = matcher.usesUnicode ? foldFinalSigma(lower) : lower
       return matcher.matches(lowerPath, chunkIsComposed ? lowerPath : undefined)
     }
   }
