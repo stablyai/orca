@@ -381,4 +381,95 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     expect(received('oc_dm_mira')).toEqual(['photo', 'What is wrong here?'])
     expect(received('om_group_ask')).toEqual(['photo', 'What is wrong here?'])
   })
+
+  it.each([
+    [
+      234009,
+      'Lack of necessary permissions.',
+      "Could not read image: Feishu/Lark didn't allow the download in this external group. Paste its text instead.",
+      'Feishu/Lark did not allow the download in this external group'
+    ],
+    [
+      234038,
+      'Do not allow downloading of message resources in restricted mode.',
+      'Could not read image: downloads are restricted for this message or group.',
+      'downloads are restricted for this message or group'
+    ]
+  ])(
+    'says why Lark refused a picture (code %i), sent or forwarded, and still answers the text',
+    async (code, msg, notice, reason) => {
+      const forwarded = (id: string, imageKey: string) => ({
+        message_id: id,
+        upper_message_id: 'om_forward',
+        msg_type: 'image',
+        sender: { id: 'ou_teammate_dev', sender_type: 'user' },
+        body: { content: JSON.stringify({ image_key: imageKey }) }
+      })
+      const { server: srv, deliveries } = await boot({
+        messagesById: {
+          om_forward: [
+            { message_id: 'om_forward', msg_type: 'merge_forward' },
+            forwarded('om_child_refused', 'img_plan'),
+            forwarded('om_child_only', 'img_child')
+          ]
+        }
+      })
+      const refusal = {
+        status: 400,
+        bytes: Buffer.from(JSON.stringify({ code, msg })),
+        contentType: 'application/json'
+      }
+      srv.addResource('om_plan', 'img_plan', refusal)
+      srv.addResource('om_forward', 'img_plan', refusal)
+      srv.addResource('om_child_only', 'img_child', { bytes: PNG_A, contentType: 'image/png' })
+      const saidWhy = (messageId: string) =>
+        srv.ops.some(
+          (op) => op.kind === 'reply' && op.targetId === messageId && op.content?.includes(notice)
+        )
+      await srv.pushEvent(APP_ID, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_owner_mira' }, sender_type: 'user' },
+        message: {
+          message_id: 'om_plan',
+          chat_id: 'oc_allowed_grp',
+          chat_type: 'group',
+          message_type: 'post',
+          content: JSON.stringify({
+            title: '',
+            content: [
+              [
+                { tag: 'at', user_id: '@_user_1' },
+                { tag: 'text', text: ' check this plan' }
+              ],
+              [{ tag: 'img', image_key: 'img_plan' }]
+            ]
+          }),
+          mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
+        }
+      })
+      await vi.waitFor(() => expect(deliveries).toHaveLength(1))
+      expect(deliveries[0]!.text).toBe(`check this plan\n\n[file: image, not attached: ${reason}]`)
+      expect(saidWhy('om_plan')).toBe(true)
+
+      await srv.pushEvent(APP_ID, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_owner_mira' }, sender_type: 'user' },
+        message: {
+          message_id: 'om_forward',
+          chat_id: 'oc_dm_mira',
+          chat_type: 'p2p',
+          message_type: 'merge_forward',
+          content: 'Merged and Forwarded Message'
+        }
+      })
+      await vi.waitFor(() => expect(deliveries).toHaveLength(2))
+      expect(deliveries[1]!.text).toContain(`[file: image, not attached: ${reason}]`)
+      expect(deliveries[1]!.images).toHaveLength(1)
+      expect(saidWhy('om_forward')).toBe(true)
+      const triedIds = (fileKey: string) =>
+        srv.resourceRequests
+          .filter((r) => r.fileKey === fileKey && r.messageId !== 'om_plan')
+          .map((r) => r.messageId)
+      expect(triedIds('img_plan')).toEqual(['om_forward'])
+      expect(triedIds('img_child')).toEqual(['om_forward', 'om_child_only'])
+    }
+  )
 })

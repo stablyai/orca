@@ -3,7 +3,10 @@ import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { projectWorkerListFleet } from './worker/fleet/worker-list-projection'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
-import { orchestrationReader } from '../../../orchestration/db/reader-worker/orchestration-reader-client'
+import {
+  orchestrationReader,
+  readUntilAborted
+} from '../../../orchestration/db/reader-worker/orchestration-reader-client'
 import type { WorkerTerminalListRow } from '../../../orchestration/db/worker-terminal/worker-terminal-list-page-read'
 
 // Only an empty check sees the whole mailbox, so only it says to stop.
@@ -37,12 +40,7 @@ function reportWaitRows(db: OrchestrationDb, runId: string): Promise<WorkerTermi
   const deadline = AbortSignal.timeout(WORKER_REPORT_WAIT_READ_DEADLINE_MS)
   const read = orchestrationReader().read(db, 'workerReportWaitRows', { runId }, deadline)
   // A read already running at the deadline still finishes, but no check waits for it.
-  const bounded = Promise.race([
-    read,
-    new Promise<never>((_, reject) => {
-      deadline.addEventListener('abort', () => reject(deadline.reason), { once: true })
-    })
-  ])
+  const bounded = readUntilAborted(read, deadline)
   reads.set(runId, bounded)
   void read.finally(() => reads.delete(runId)).catch(() => {})
   return bounded

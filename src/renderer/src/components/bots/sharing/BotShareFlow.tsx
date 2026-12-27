@@ -10,7 +10,7 @@ import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/sharing/bot-share-e
 import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { botShareFlagPage } from './bot-share-flags'
 import {
-  botShareFlagSpot,
+  candidateFlagSpots,
   type BotShareFlagSpot
 } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
 import { openBotHomeFileAtLine } from './bot-share-go-to-line'
@@ -113,11 +113,13 @@ function ShareBody({
   const [nav, setNav] = useState<BotSharePage[]>([])
 
   const spots = useMemo(
-    () => (candidate ? candidate.flags.map((flag) => botShareFlagSpot(flag, candidate)) : []),
-    [candidate]
+    () => (candidate ? candidateFlagSpots(candidate, state.note, t) : []),
+    [candidate, state.note, t]
   )
   const secret = spots.find((spot) => spot.flag.kind === 'secret') ?? null
-  const open = (page: BotSharePage): void => setNav((current) => [...current, page])
+  // The note goes back to the front: editing it can empty the Safety check it was opened from.
+  const open = (page: BotSharePage): void =>
+    setNav((nav) => (page.kind === 'list' && page.list === 'note' ? [page] : [...nav, page]))
   const goToLine = (spot: BotShareFlagSpot): void => {
     if (spot.homePath && spot.flag.line !== null) {
       if (openBotHomeFileAtLine(bot, spot.homePath, spot.flag.line)) {
@@ -241,7 +243,7 @@ function ShareBody({
         <div className={BODY}>
           <BotShareDrillIn
             // Each page mounts fresh, so it takes focus as it opens.
-            key={nav.length}
+            key={`${nav.length} ${pageTitle(page, t)}`}
             page={page}
             ctx={ctx}
             backLabel={nav.length > 1 ? pageTitle(nav.at(-2)!, t) : bot.name}
