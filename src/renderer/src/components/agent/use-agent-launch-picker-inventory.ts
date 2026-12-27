@@ -1,4 +1,8 @@
 import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import {
+  INTERACTIVE_PICK_AGENTS,
+  remembersInteractiveChatPicks
+} from '../../../../shared/native-chat/input/native-chat-session-options'
 import { fingerprintString } from '../../../../shared/text/string-fingerprint'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
@@ -192,7 +196,11 @@ export function useAgentLaunchPickerInventorySource(
             agentLaunchChoices: settings.agentLaunchChoices,
             agentPermissionDefault: settings.agentPermissionDefault,
             agentPermissionOverrides: settings.agentPermissionOverrides,
-            chat: seedSource === 'chat' && settings.nativeChatSessionOptions?.codex?.interactive,
+            chat:
+              seedSource === 'chat' &&
+              INTERACTIVE_PICK_AGENTS.map(
+                (agent) => settings.nativeChatSessionOptions?.[agent]?.interactive
+              ),
             nativeChatPermissionMode: settings.nativeChatPermissionMode
           }
         ])
@@ -233,7 +241,8 @@ export function useAgentLaunchPickerInventorySource(
       : []
   // Remote createSupport returns the interactive chat seed, even in a settings picker.
   const needsChatSupport = (entry: AgentPickerEntry) =>
-    entry.surfaces.includes('chat') && (entry.agent !== 'codex' || seedSource === 'chat')
+    entry.surfaces.includes('chat') &&
+    (!remembersInteractiveChatPicks(entry.agent) || seedSource === 'chat')
   const fallback = useMemo(
     () =>
       target?.kind === 'environment'

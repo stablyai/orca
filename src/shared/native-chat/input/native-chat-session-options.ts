@@ -115,6 +115,15 @@ export type PersistedNativeChatSessionOptions = Partial<
   Record<string, SavedSessionOptions & { interactive?: SavedSessionOptions }>
 >
 
+/** Agents whose new interactive chats start on the last model and effort picked in a chat. */
+export const INTERACTIVE_PICK_AGENTS = ['codex', 'claude'] as const
+
+export function remembersInteractiveChatPicks(
+  agent: AgentType
+): agent is (typeof INTERACTIVE_PICK_AGENTS)[number] {
+  return INTERACTIVE_PICK_AGENTS.some((candidate) => candidate === agent)
+}
+
 export type NativeChatSessionOptionSettingsMutation =
   | {
       type: 'apply-picks'
