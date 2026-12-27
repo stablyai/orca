@@ -342,6 +342,9 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
 })
 
 it.each([
+  ['shared viewer', null, null, 'shared_session'],
+  ['team lead', null, null, 'team_lead'],
+  ['missing session', null, null, 'missing_session'],
   ['member exits', null, 'claude', 'foreground_retry_recovered'],
   ['member stays unreadable', null, null, 'foreground_unknown'],
   ['inside tmux', 'tmux', 'claude', 'foreground_tmux'],
@@ -354,9 +357,9 @@ it.each([
   ['launch replaced during holder check', 'claude', null, 'superseded'],
   ['launch replaced', null, 'claude', 'superseded']
 ] as const)(
-  'rechecks only inconclusive foreground ownership when %s',
+  'reports the terminal continuation outcome for %s',
   async (scenario, first, next, expected) => {
-    const pane = makePane('p1', 't1:l1', 's1')
+    const pane = makePane('p1', 't1:l1', scenario === 'missing session' ? null : 's1')
     let typed = false
     const facts = new TerminalRunFactsRegister()
     let current = pane.pty
@@ -385,7 +388,13 @@ it.each([
     }
     const runtime = makeMockRuntime(pane.pty, {
       ptyController: () => controller,
-      claudePaneOf: () => ({ pty: pane.pty, session: pane.session })
+      handleByPtyId: new Map([['p1', 'handle']]),
+      claudeAgentTeams: { holdsHandle: () => scenario === 'team lead' },
+      claudePaneOf: () => ({
+        pty: pane.pty,
+        session: pane.session,
+        ...(scenario === 'shared viewer' && { cannotFollow: true })
+      })
     })
     const adapter = createClaudeAutomaticTerminalAdapter(runtime)
     const mover = new AutomaticPaneMover({
@@ -420,7 +429,7 @@ it.each([
             panes: async () => [pane]
           }
         },
-        pane,
+        pane: adapter.paneForKey!(pane.paneKey)!,
         account: 'a',
         limit: {},
         mover,

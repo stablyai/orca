@@ -133,7 +133,9 @@ export class AutomaticPaneMover {
         return { moved: false, reason: 'disabled' }
       }
       if (!terminal.resumes || pane.cannotFollow || (options?.selected && !pane.session?.id)) {
-        options?.onHold?.(!pane.session ? 'missing_session' : 'team_lead')
+        options?.onHold?.(
+          pane.cannotFollowReason ?? (pane.session?.id ? 'restart_unavailable' : 'missing_session')
+        )
         return { moved: false, reason: 'cannot_follow' }
       }
       const account = terminal.paneAccount(pane)

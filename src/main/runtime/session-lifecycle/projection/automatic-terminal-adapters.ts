@@ -118,13 +118,23 @@ export function createClaudeAutomaticTerminalAdapter(
   }
   const isTeam = (ptyId: string) =>
     rt.handleByPtyId.has(ptyId) && rt.claudeAgentTeams.holdsHandle(rt.handleByPtyId.get(ptyId)!)
-  const toClaudePane = (pane: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => ({
-    agent: 'claude',
-    pty: pane.pty,
-    paneKey,
-    session: pane.session,
-    ...(!pane.session || pane.cannotFollow || isTeam(pane.pty.ptyId) ? { cannotFollow: true } : {})
-  })
+  const toClaudePane = (pane: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => {
+    const { pty, session } = pane
+    const cannotFollowReason = !session
+      ? 'missing_session'
+      : pane.cannotFollow
+        ? 'shared_session'
+        : isTeam(pty.ptyId)
+          ? 'team_lead'
+          : undefined
+    return {
+      agent: 'claude',
+      pty,
+      paneKey,
+      session,
+      ...(cannotFollowReason && { cannotFollow: true, cannotFollowReason })
+    }
+  }
   return {
     agents: ['claude'],
     resumes: true,
