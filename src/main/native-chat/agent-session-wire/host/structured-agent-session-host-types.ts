@@ -229,7 +229,12 @@ export type StructuredAgentSessionHostDeps = {
   readDetachedJobs?: (agentPid: number) => Promise<ProviderDetachedJobs>
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
-  idleCompaction?: { enabled: () => boolean }
+  idleCompaction?: {
+    enabled: () => boolean
+    thresholdTokens?: (provider: AgentSessionRecord['provider']) => number | null
+    /** Delay after turn completion before threshold compaction fires; defaults to 1.5s. */
+    thresholdDelayMs?: number
+  }
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
     isEnabled: () => boolean
     isAccountSwitchingEnabled?: () => boolean

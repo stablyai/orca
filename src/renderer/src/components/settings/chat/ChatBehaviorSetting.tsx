@@ -11,6 +11,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
+import { NativeChatAutoCompactSetting } from './NativeChatAutoCompactSetting'
 import { NativeChatSendShortcutSetting } from './NativeChatSendShortcutSetting'
 import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
@@ -68,6 +69,7 @@ export function ChatBehaviorSetting({
     entries.idleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
     entries.idleCompaction,
+    entries.autoCompactThresholds,
     entries.backgroundCompaction,
     entries.claudeArtifactTool,
     entries.sendShortcut,
@@ -185,6 +187,20 @@ export function ChatBehaviorSetting({
             'components.settings.nativeChat.idleCompactionToggleLabel',
             'Toggle compacting idle Claude chats'
           )}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.autoCompactThresholds}
+        id={entries.autoCompactThresholds.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatAutoCompactSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
+          title={entries.autoCompactThresholds.title}
+          description={entries.autoCompactThresholds.description}
         />
       </SearchableSetting>
       <SearchableSetting
