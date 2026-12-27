@@ -222,6 +222,30 @@ it.skipIf(!durablePushTestDatabaseUrl)(
 )
 
 it.skipIf(!durablePushTestDatabaseUrl)(
+  'keeps the receipt of an alert dismissed and saved as sent mid-claim',
+  async () => {
+    const { db, store, clock, advance } = await fixture()
+    await store.accept('host', 'phone', notification(1))
+    const slow = (await store.claim())!
+    advance(DELIVERY_LEASE_MS)
+    const paused = pauseAfter(db)
+    const claim = new DurablePushStore(paused.wrapped, clock).claim()
+    await paused.atCandidate
+    await previousRevision(db, clock).finishForReceipt(slow.id, slow.lease)
+    await db.query(
+      `INSERT INTO push_dismissed_events(host_fingerprint, notification_epoch, notification_id, notification_seq, created_at)
+      VALUES ('host', 'epoch', 'notification-1', 1, ?)`,
+      [clock()]
+    )
+    paused.release()
+    expect(await claim).toBeNull()
+    expect(await db.query('SELECT batch_id, state FROM push_delivery_batches')).toEqual([
+      { batch_id: slow.id, state: 'sent' }
+    ])
+  }
+)
+
+it.skipIf(!durablePushTestDatabaseUrl)(
   'does not send early a retry the previous revision postpones mid-claim',
   async () => {
     const { store, advance, claimed } = await savedMidClaim((previous, id, lease) =>

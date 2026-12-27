@@ -102,7 +102,11 @@ export class PushQueueClaims {
     const notification = parsePushDeliveryPayload(String(row.payload_json))
     const registrationId = String(row.registration_id)
     if (await isDismissedAlert(tx, String(row.host_fingerprint), notification)) {
-      await tx.query('DELETE FROM push_delivery_batches WHERE batch_id = ?', [row.batch_id])
+      // Not a row the previous revision has just sent: that one holds the alert's receipt.
+      await tx.query(
+        "DELETE FROM push_delivery_batches WHERE batch_id = ? AND state = 'pending' AND lease_until <= ?",
+        [row.batch_id, now]
+      )
       await seatHead(tx, registrationId, now)
       return null
     }
