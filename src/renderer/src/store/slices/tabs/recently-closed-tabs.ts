@@ -28,6 +28,50 @@ export function pushRecentlyClosedTabKind(
   }
 }
 
+type ClosedTabReopenState = Pick<
+  AppState,
+  | 'recentlyClosedTabKindsByWorktree'
+  | 'recentlyClosedTerminalTabsByWorktree'
+  | 'recentlyClosedBrowserTabsByWorktree'
+  | 'recentlyClosedEditorTabsByWorktree'
+  | 'recentlyClosedChatTabsByWorktree'
+  | 'unifiedTabsByWorktree'
+>
+
+/** Whether this window's own list still holds a tab to reopen; a paired server may hold others. */
+export function hasClosedTabToReopen(state: ClosedTabReopenState, worktreeId: string): boolean {
+  // Kind entries can outlive their snapshots, so each needs one behind it.
+  return (state.recentlyClosedTabKindsByWorktree[worktreeId] ?? []).some((kind) => {
+    switch (kind) {
+      case 'terminal':
+        return Boolean(state.recentlyClosedTerminalTabsByWorktree[worktreeId]?.length)
+      case 'browser':
+        return Boolean(state.recentlyClosedBrowserTabsByWorktree[worktreeId]?.length)
+      case 'editor':
+        return Boolean(state.recentlyClosedEditorTabsByWorktree[worktreeId]?.length)
+      case 'chat':
+        return Boolean(
+          state.recentlyClosedChatTabsByWorktree[worktreeId]?.some(
+            (chat) => !isChatOpen(state, worktreeId, chat.sessionId)
+          )
+        )
+    }
+  })
+}
+
+/** Session History, or a host that refused the close, may have brought it back already. */
+function isChatOpen(
+  state: Pick<AppState, 'unifiedTabsByWorktree'>,
+  worktreeId: string,
+  sessionId: string
+): boolean {
+  return Boolean(
+    state.unifiedTabsByWorktree[worktreeId]?.some(
+      (tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId
+    )
+  )
+}
+
 export type RecentlyClosedTabsSlice = {
   /** Newest-first close order across the terminal/browser/editor/chat reopen stacks
    *  so Cmd+Shift+T pops true cross-type MRU (Chrome/Ghostty semantics). */
@@ -82,11 +126,7 @@ export const createRecentlyClosedTabsSlice: StateCreator<
           [worktreeId]: (s.recentlyClosedTabKindsByWorktree[worktreeId] ?? []).slice(1)
         }
       }))
-      // Session History, or a host that refused the close, may have brought it back already.
-      const isOpen = get().unifiedTabsByWorktree[worktreeId]?.some(
-        (tab) => tab.contentType === 'agent-session' && tab.entityId === chat?.sessionId
-      )
-      if (chat && !isOpen) {
+      if (chat && !isChatOpen(get(), worktreeId, chat.sessionId)) {
         return chat
       }
     }
