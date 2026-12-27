@@ -122,7 +122,7 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
           pendingData += admitted
         }
       }
-      session.recordRendererOrderedSeq(chunk)
+      session.rendererSequence.record(chunk)
     }
     if (pendingData) {
       session.writePtyOutputToXterm(pendingData, true)
