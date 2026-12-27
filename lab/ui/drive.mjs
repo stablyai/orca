@@ -301,7 +301,6 @@ if (MODE.endsWith('-chat')) {
     },
     { fatal: true }
   )
-  let answers = 1
   for (const [name, target] of [
     ['to the new server', want],
     ['back to Node', 'node']
@@ -310,8 +309,13 @@ if (MODE.endsWith('-chat')) {
       if (name === 'back to Node' && bunMode) await toggle()
       await row(G)
       await say(`count-up ${name}`)
-      await until('a streaming answer', async () => (await look()).last >= 8, 30000)
-      n.before = await look()
+      const since = async (mark) => (await chat().innerText()).split(mark)[1] ?? ''
+      await until(
+        'a streaming answer',
+        async () => /Step 9:/.test(await since(`count-up ${name}`)),
+        30000
+      )
+      n.before = { ...(await look()), textSincePrompt: (await since(`count-up ${name}`)).length }
       const pid = hostState('h1').serverPid
       const t = Date.now()
       await ui.disconnect('h1')
@@ -337,9 +341,28 @@ if (MODE.endsWith('-chat')) {
       const now = await look()
       must(now.twice === 0, 'steps drawn twice')
       must(now.working !== 'true', 'it still says it is working')
-      await say('are you still there')
-      await until('an answer afterwards', async () => (await look()).replies > answers, 60000)
-      answers = (await look()).replies
+      await say(`still there after ${name}`)
+      await until(
+        'an answer afterwards',
+        async () => /Stub reply\./.test(await since(`still there after ${name}`)),
+        60000
+      )
+      await sleep(3000)
+      n.journal = hx(
+        'h1',
+        `python3 - <<'EOF'
+import glob, os, re, sqlite3
+for f in glob.glob(os.path.expanduser('~/.*/**/agent-session-domain.db'), recursive=True):
+    c = sqlite3.connect(f)
+    text = ' '.join(str(r) for r in c.execute('select * from journal_items'))
+    seen = [int(x) for x in re.findall(r'Step (\\d+): checking', text)]
+    want = [i for i in range(1, 300) if i % 25]
+    print('steps', len(seen), 'different', len(set(seen)), 'missing', [i for i in want if i not in seen][:10], 'per turn', min(seen.count(i) for i in want), max(seen.count(i) for i in want))
+EOF`,
+        { ok: false }
+      )
+      const turns = name === 'back to Node' ? 2 : 1
+      must(n.journal.includes(`missing [] per turn ${turns} ${turns}`), n.journal)
       n.after = await look()
       n.requests = hx('h1', 'cut -c1-200 ~/stub.jsonl | tail -n 6', { ok: false })
     })

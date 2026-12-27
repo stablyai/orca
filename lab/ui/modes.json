@@ -1,1 +1,1 @@
-["node-helpers", "bun-helpers", "bun-daemon-helpers"]
+["node-chat", "bun-chat", "bun-daemon-chat"]
