@@ -11,7 +11,7 @@ import { WslHostAccountChangedError } from '../orcad/wsl-orcad-account-facts'
 import type * as AccountMigration from './wsl-host-account-migration'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import { WslHostService } from './wsl-host-service'
-import { loadWslHostSetupFailures } from './wsl-host-setup-failures'
+import { loadWslHostSetupFailures, noteWslHostAddResult } from './wsl-host-setup-failures'
 
 vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
@@ -30,11 +30,12 @@ vi.mock('./wsl-host-account-migration', async (importOriginal) => ({
 }))
 
 let userData: string
+let holdsUbuntu: () => Promise<boolean>
 const saved = () => existsSync(join(userData, 'wsl-host-setup-failures.json'))
 
 beforeEach(() => {
   userData = mkdtempSync(join(tmpdir(), 'orca-setup-failures-'))
-  loadWslHostSetupFailures(userData, () => [])
+  holdsUbuntu = loadWslHostSetupFailures(userData, () => ['\\\\wsl$\\Ubuntu\\home\\u\\repo'])
 })
 afterEach(() => rmSync(userData, { recursive: true, force: true }))
 
@@ -119,6 +120,8 @@ it('waits for the second try with the paired account before it saves a failed co
   connect.mockResolvedValue({} as WslOrcadConnection)
   await service.connect('wsl:ubuntu')
   expect(connect).toHaveBeenCalledTimes(2)
-  await new Promise((resolve) => setImmediate(resolve))
-  expect(saved()).toBe(false)
+  // Another distro's save comes after anything the first try could have noted.
+  noteWslHostAddResult('Debian', { ok: false, kind: 'unsupported-wsl1', message: '' })
+  await vi.waitFor(() => expect(saved()).toBe(true))
+  expect(await holdsUbuntu()).toBe(false)
 })
