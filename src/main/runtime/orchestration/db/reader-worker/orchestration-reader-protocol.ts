@@ -58,6 +58,10 @@ export type OrchestrationReads = {
     args: { worktreeIds?: readonly string[] }
     value: Map<string, WorkerCreatedWorktree>
   }
+  guardedCleanupRows: {
+    args: { worktreeId: string }
+    value: { rows: BotOrchestrationRawRows | null; mailPending: boolean }
+  }
   botOrchestrationRows: {
     args: { worktreeIds: readonly string[] }
     value: BotOrchestrationRawRows | null

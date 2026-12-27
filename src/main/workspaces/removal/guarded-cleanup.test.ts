@@ -1,3 +1,8 @@
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import {
+  setupTerminals,
+  WORKTREE_ID
+} from '../../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -59,14 +64,16 @@ it('retains both desktop holds across restart and refuses sibling and stale rele
 })
 
 it('rejects missing instance evidence, same-path replacement and a later settled worker', async () => {
-  const { OrchestrationDb } = await import('../../runtime/orchestration/db/orchestration-db')
+  const { queryBotOrchestrationRows } =
+    await import('../cleanup/scan/workspace-cleanup-bot-orchestration-queries')
+  const rows = () => queryBotOrchestrationRows(db, [target.id])
   const { dispatchCleanupProof } = await import('./dispatch-cleanup-proof')
   const db = new OrchestrationDb(':memory:')
   try {
     db.db.exec(`INSERT INTO runs(id,objective) VALUES('r','probe');
  INSERT INTO dispatch_contexts(id,run_id,task_id,status) VALUES('a','r','t','failed'),('b','r','t2','completed');
  INSERT INTO worker_dispatches(dispatch_id,state,stage,worktree_id,effects) VALUES('a','failed','released','one','[]')`)
-    const check = () => dispatchCleanupProof(db, target, 'a')
+    const check = () => dispatchCleanupProof(rows(), target, 'a')
     expect(check()).toBe('ownership_unverifiable')
     const bind = db.db.prepare("UPDATE worker_dispatches SET effects=? WHERE dispatch_id='a'")
     const creation = {
@@ -84,15 +91,15 @@ it('rejects missing instance evidence, same-path replacement and a later settled
       .run(creation.hostScope)
     bind.run(JSON.stringify([creation, { kind: 'terminal', id: 'term_a', sessionId: 'chat-a' }]))
     const chats = new Map([['chat-a', Date.parse('2026-10-01T00:00:01Z')]])
-    expect(dispatchCleanupProof(db, target, 'a', [], chats)).toEqual({
+    expect(dispatchCleanupProof(rows(), target, 'a', [], chats)).toEqual({
       sessions: new Set(['chat-a'])
     })
     chats.set('unrelated', Date.parse('2026-10-01T00:00:02Z'))
-    expect(dispatchCleanupProof(db, target, 'a', [], chats)).toBe('attached_conversation')
+    expect(dispatchCleanupProof(rows(), target, 'a', [], chats)).toBe('attached_conversation')
     chats.delete('unrelated')
     chats.set('chat-a', Date.parse('2026-10-01T00:00:08Z'))
-    expect(dispatchCleanupProof(db, target, 'a', [], chats)).toBe('attached_conversation')
-    expect(dispatchCleanupProof(db, { ...target, instance: 'other' }, 'a')).toBe(
+    expect(dispatchCleanupProof(rows(), target, 'a', [], chats)).toBe('attached_conversation')
+    expect(dispatchCleanupProof(rows(), { ...target, instance: 'other' }, 'a')).toBe(
       'ownership_unverifiable'
     )
     db.db.exec(
@@ -144,7 +151,9 @@ it('rechecks Git changes after a clean local-only branch passed without refreshi
     await expect(guardedGitPreflight(repo, wt, '0'.repeat(40))).rejects.toThrow('head_mismatch')
     await writeFile(join(wt, 'new'), 'keep')
     await expect(verify()).rejects.toThrow(/uncommitted|changes|untracked/i)
-    expect(await readFile(index)).toEqual(before)
+    const after = await readFile(index)
+    expect(after.length).toBe(before.length)
+    expect(after.equals(before)).toBe(true)
     expect(git('-C', repo, 'rev-parse', 'topic')).toBe(head)
     expect(await readFile(join(wt, 'new'), 'utf8')).toBe('keep')
   } finally {
@@ -162,11 +171,11 @@ it('keeps missing legacy participants scoped to the roots a desktop saw, includi
     await stores.coverNew(other)
     const unlock = gate.reserve(target)
     try {
-      expect(() => stores.noteLegacyDesktop([target.id])).toThrow('removal_in_progress')
+      await expect(stores.noteLegacyDesktop([target.id])).rejects.toThrow('removal_in_progress')
     } finally {
       unlock()
     }
-    stores.noteLegacyDesktop([target.id])
+    await stores.noteLegacyDesktop([target.id])
     const reopened = new DraftHolds(dir, new CleanupGate())
     expect(await reopened.inspect(target)).toBe('unknown')
     expect(await reopened.inspect(other)).toBe('clear')
@@ -202,7 +211,6 @@ it('allows exactly the owning synchronous purge and rejects late and foreign cal
 })
 
 it('keeps corrupt mail wake evidence and fences a claim against cleanup', async () => {
-  const { OrchestrationDb } = await import('../../runtime/orchestration/db/orchestration-db')
   const { MailWakeAttempts } =
     await import('../../runtime/orchestration/mailbox/routing/mail-wake-attempts')
   const { cleanupGate } = await import('./cleanup-gate')
@@ -306,4 +314,22 @@ it('retains unconfirmed editor releases across a restart without restoring write
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+it('retires an exited terminal tab after the guarded close recheck without stopping a process', async () => {
+  const { runtime, terminals, store, showInWindow } = await setupTerminals(1)
+  const { ptyId, tabId } = terminals[0]!
+  await showInWindow(tabId!)
+  runtime.terminalRunFacts.recordSpawnCommit({ id: ptyId! })
+  await runtime.parts.exits.onPtyExit(ptyId!, 0)
+  const tabs = () =>
+    store.getWorkspaceSession().tabsByWorktree[WORKTREE_ID]?.map((tab) => tab.id) ?? []
+  expect(tabs()).toContain(tabId)
+  const result = await runtime.parts.stops.closeTerminalsForWorktree(`id:${WORKTREE_ID}`, {
+    recheckCleanup: async () => {
+      expect(tabs()).toContain(tabId)
+    }
+  })
+  expect(result).toMatchObject({ closed: 1, stopped: 0, retiredSurfaces: true })
+  expect(tabs()).not.toContain(tabId)
 })

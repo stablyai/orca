@@ -1,7 +1,9 @@
 import type { RpcContext } from '../../runtime/rpc/core'
 import { getLocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-path-blocked-distro'
-import { hasPersistedStructuredAgentSessionStore } from '../../runtime/agent-session/records/agent-session-record-store-slot'
+import { checkPersistedChatsExist } from '../cleanup/workspace-cleanup-bot-usage-limit'
+import { lstat } from 'node:fs/promises'
+import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { RuntimeTerminalSummary } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { CleanupConditions } from '#shared/rpc-contract/workspaces/cleanup-preconditions'
@@ -17,7 +19,7 @@ import { WorktreeStatusRefusal } from '../../git/worktrees/removal/worktree-remo
 import { listWorktreePtyIds } from '../cleanup/workspace-cleanup-terminal-activity'
 import { listClientUnsavedEditorWorktreeIds } from '../cleanup/workspace-cleanup-client-unsaved-editors'
 import {
-  readBotOrchestrationSnapshot,
+  botOrchestrationSnapshotOf,
   hasBotOrchestrationHold
 } from '../cleanup/scan/workspace-cleanup-bot-orchestration'
 import { cleanupGate, cleanupTarget, type CleanupTarget } from './cleanup-gate'
@@ -55,12 +57,24 @@ class CleanupRefusal extends Error {
   }
 }
 
-function checkSessions(
+async function readCleanupRows(path: string, worktreeId: string) {
+  try {
+    await lstat(path)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
+    throw error
+  }
+  return orchestrationReader().readFile(path, 'guardedCleanupRows', { worktreeId })
+}
+
+async function checkSessions(
   runtime: OrcaRuntimeService,
   target: CleanupTarget,
   attached: readonly RuntimeTerminalSummary[],
   dispatch?: string
-): Reason | null {
+): Promise<Reason | null> {
   const store = runtime.requireStore()
   const key = worktreeIdentityKey(target.id)
   if (listClientUnsavedEditorWorktreeIds(runtime).has(target.id)) {
@@ -87,26 +101,20 @@ function checkSessions(
       }
     }
   }
-  const db = runtime.getExistingOrchestrationDbForReceipts()
-  if (
-    db?.mailWakeAttempts
-      .listMailWakeAttempts('inspect')
-      .some((r) => !r.connectionId && worktreeIdentityKey(r.worktreeId) === key)
-  ) {
+  const evidence = await readCleanupRows(
+    runtime.parts.orchestration.orchestrationDbPath(),
+    target.id
+  )
+  if (evidence?.mailPending) {
     return 'session_active'
   }
-  const snapshot = readBotOrchestrationSnapshot({
-    getOrchestrationDb: () => db,
-    worktreeIds: [target.id],
-    bots: [],
-    records: null
-  })
+  const snapshot = botOrchestrationSnapshotOf(evidence?.rows ?? null, { bots: [], records: null })
   if (snapshot.status === 'unverified') {
     return 'ownership_unverifiable'
   }
   const updates = new Map<string, number>()
   const host = getStructuredAgentSessionHost()
-  if (!host && hasPersistedStructuredAgentSessionStore(getProfileUserDataPath())) {
+  if (!host && (await checkPersistedChatsExist(getProfileUserDataPath()))) {
     return 'ownership_unverifiable'
   }
   for (const record of host?.deps.store.listConversations() ?? []) {
@@ -126,10 +134,10 @@ function checkSessions(
     updates.set(record.sessionId, record.updatedAt)
   }
   if (dispatch) {
-    if (!db) {
+    if (!evidence) {
       return 'ownership_unverifiable'
     }
-    const proof = dispatchCleanupProof(db, target, dispatch, attached, updates)
+    const proof = dispatchCleanupProof(evidence.rows, target, dispatch, attached, updates)
     if (typeof proof === 'string') {
       return proof
     }
@@ -329,7 +337,7 @@ async function checkIdle(
   ) {
     return refuse('session_active')
   }
-  const blocker = checkSessions(runtime, target, attached, p.expectReleasedDispatch)
+  const blocker = await checkSessions(runtime, target, attached, p.expectReleasedDispatch)
   if (blocker) {
     return refuse(blocker)
   }

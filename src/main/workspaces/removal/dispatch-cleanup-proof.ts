@@ -4,17 +4,13 @@ import type { RuntimeTerminalSummary } from '#shared/terminal/runtime/runtime-te
 import { dispatchCompletionEpoch } from '../../runtime/orchestration/db/dispatch-context/dispatch-completion-epoch'
 import { z } from 'zod'
 import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
-import type { OrchestrationDbConnection } from '../../runtime/orchestration/db/orchestration-db'
 import { parseWorkerTerminalPriorOwnerIds } from '../../runtime/orchestration/db/pane-key-match'
 import {
   WORKER_SETTLED_STATE_SET,
   SETTLED_DISPATCH_CONTEXT_STATUSES
 } from '../../runtime/orchestration/terminal-authority/release/worker-terminal-ownership'
 import { sessionIdFromStructuredWorkerIncarnation } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
-import {
-  queryBotOrchestrationRows,
-  type BotOrchestrationRawRows
-} from '../cleanup/scan/workspace-cleanup-bot-orchestration-queries'
+import type { BotOrchestrationRawRows } from '../cleanup/scan/workspace-cleanup-bot-orchestration-queries'
 import type { CleanupTarget } from './cleanup-gate'
 
 const effects = lazyZodSchema(() =>
@@ -43,75 +39,54 @@ type DispatchProof =
   | { sessions: ReadonlySet<string> }
 
 export function dispatchCleanupProof(
-  db: OrchestrationDbConnection,
+  rows: BotOrchestrationRawRows | null,
   target: CleanupTarget,
   dispatch: string,
   attached: readonly RuntimeTerminalSummary[] = [],
   updates: ReadonlyMap<string, number> = new Map()
 ): DispatchProof {
-  db.db.exec('SAVEPOINT guarded_cleanup_read')
-  try {
-    const rows = queryBotOrchestrationRows(db, [target.id])
-    if (!rows || target.host !== 'local' || !target.instance) {
+  if (!rows || target.host !== 'local' || !target.instance) {
+    return 'ownership_unverifiable'
+  }
+  const proof = matchDispatch(rows, target, dispatch)
+  if (typeof proof === 'string') {
+    return proof
+  }
+  const links = rows.worktreeTerminals.filter((t) => t.owner_dispatch_id === dispatch)
+  for (const terminal of attached) {
+    if (terminal.executionHostId !== 'local' || !isTerminalLeafId(terminal.leafId)) {
       return 'ownership_unverifiable'
     }
-    const proof = matchDispatch(rows, target, dispatch)
-    if (typeof proof === 'string') {
-      return proof
+    const link = links.find(
+      (t) =>
+        t.terminal_handle === terminal.handle &&
+        t.pane_key === makePaneKey(terminal.tabId, terminal.leafId)
+    )
+    if (!link) {
+      return 'attached_conversation'
     }
-    const links = z
-      .array(
-        z.object({
-          terminal_handle: z.string(),
-          pane_key: z.string().nullable(),
-          process_incarnation: z.string().nullable(),
-          release_completed_at: z.string().nullable()
-        })
-      )
-      .parse(
-        db.db
-          .prepare(
-            'SELECT terminal_handle, pane_key, process_incarnation, release_completed_at FROM worker_terminal_resources WHERE worktree_id=? AND owner_dispatch_id=?'
-          )
-          .all(target.id, dispatch)
-      )
-    for (const terminal of attached) {
-      if (terminal.executionHostId !== 'local' || !isTerminalLeafId(terminal.leafId)) {
-        return 'ownership_unverifiable'
-      }
-      const link = links.find(
-        (t) =>
-          t.terminal_handle === terminal.handle &&
-          t.pane_key === makePaneKey(terminal.tabId, terminal.leafId)
-      )
-      if (!link) {
-        return 'attached_conversation'
-      }
-      if (!terminal.incarnationId || terminal.incarnationId !== link.process_incarnation) {
-        return 'ownership_unverifiable'
-      }
+    if (!terminal.incarnationId || terminal.incarnationId !== link.process_incarnation) {
+      return 'ownership_unverifiable'
     }
-    for (const [id, updated] of updates) {
-      if (!proof.sessions.has(id)) {
-        return 'attached_conversation'
-      }
-      const link = links.find(
-        (t) => sessionIdFromStructuredWorkerIncarnation(t.process_incarnation) === id
-      )
-      const released = dispatchCompletionEpoch(
-        link?.release_completed_at ?? rows.dispatchMetaById.get(dispatch)?.completed_at
-      )
-      if (released === null || !Number.isSafeInteger(updated)) {
-        return 'ownership_unverifiable'
-      }
-      if (updated > released) {
-        return 'attached_conversation'
-      }
-    }
-    return proof
-  } finally {
-    db.db.exec('RELEASE guarded_cleanup_read')
   }
+  for (const [id, updated] of updates) {
+    if (!proof.sessions.has(id)) {
+      return 'attached_conversation'
+    }
+    const link = links.find(
+      (t) => sessionIdFromStructuredWorkerIncarnation(t.process_incarnation) === id
+    )
+    const released = dispatchCompletionEpoch(
+      link?.release_completed_at ?? rows.dispatchMetaById.get(dispatch)?.completed_at
+    )
+    if (released === null || !Number.isSafeInteger(updated)) {
+      return 'ownership_unverifiable'
+    }
+    if (updated > released) {
+      return 'attached_conversation'
+    }
+  }
+  return proof
 }
 
 function matchDispatch(

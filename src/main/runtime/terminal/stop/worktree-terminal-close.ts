@@ -76,7 +76,11 @@ export class WorktreeTerminalClose {
         ]
         if (recheckCleanup) {
           await recheckCleanup()
-          if (mainBound.size) {
+          if (
+            [...mainBound].some(
+              (ptyId) => this.host.getPtyLivenessVerdict(ptyId)?.status !== 'exited'
+            )
+          ) {
             throw new Error('Terminal state changed during cleanup.')
           }
         }

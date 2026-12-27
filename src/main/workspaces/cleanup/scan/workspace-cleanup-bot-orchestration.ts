@@ -113,7 +113,7 @@ export async function readBotOrchestrationSnapshotOffThread(
       { worktreeIds: args.worktreeIds },
       args.signal
     )
-    return botOrchestrationSnapshotOf(raw, { ...args, bots: args.readBots() })
+    return botOrchestrationSnapshotOf(raw, { records: args.records, bots: args.readBots() })
   } catch (error) {
     throwIfWorkspaceCleanupScanAborted(args.signal)
     console.warn('[workspace-cleanup] Orchestration query failed; holding candidates', error)
@@ -139,9 +139,9 @@ function openForBotOrchestrationSnapshot(
     : { db }
 }
 
-function botOrchestrationSnapshotOf(
+export function botOrchestrationSnapshotOf(
   raw: BotOrchestrationRawRows | null,
-  args: BotOrchestrationSnapshotArgs
+  args: Pick<BotOrchestrationSnapshotArgs, 'bots' | 'records'>
 ): BotOrchestrationSnapshot {
   return {
     status: 'ok',

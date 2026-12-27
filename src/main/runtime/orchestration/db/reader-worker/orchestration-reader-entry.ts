@@ -1,6 +1,8 @@
 // The orchestration reader thread: read-only queries over the orchestration database, off the runtime's
 // thread. One request at a time (the client serializes them); each read's snapshot begins when it
 // arrives, so it sees every commit main finished before sending it.
+import { MailWakeAttemptStore } from '../messages/mail-wake-attempt-store'
+import { worktreeIdentityKey } from '#shared/worktree/id'
 import { parentPort } from 'node:worker_threads'
 import Database from '../../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../../sqlite/row-cache/sqlite-idle-shrink-timer'
@@ -114,6 +116,14 @@ function runRead(
       return readWorkerReportWaitRows(connection, request.args.runId)
     case 'workerCreatedWorktrees':
       return listWorkerCreatedWorktrees(connection, request.args.worktreeIds)
+    case 'guardedCleanupRows': {
+      const { worktreeId } = request.args
+      const key = worktreeIdentityKey(worktreeId)
+      const mailPending = new MailWakeAttemptStore(connection.db)
+        .listMailWakeAttempts('inspect')
+        .some((record) => !record.connectionId && worktreeIdentityKey(record.worktreeId) === key)
+      return { rows: queryBotOrchestrationRows(connection, [worktreeId]), mailPending }
+    }
     case 'botOrchestrationRows':
       return queryBotOrchestrationRows(connection, request.args.worktreeIds)
     case 'dispatchesCreatedByAny':

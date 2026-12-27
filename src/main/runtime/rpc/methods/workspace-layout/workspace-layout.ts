@@ -64,7 +64,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
     handler: async (params, context, emitFrame) => {
       const { runtime, connectionId, windowKey, signal, clientCapabilities, pairedDeviceId } =
         context
-      let beforeDelivery: ((ids: readonly string[]) => void) | undefined
+      let beforeDelivery: ((ids: readonly string[]) => Promise<void>) | undefined
       if (pairedDeviceId && context.clientKind !== 'mobile' && !params?.draftHolds) {
         const { profileDraftHolds } = await import('../../../../workspaces/removal/guarded-cleanup')
         const directory = runtime.requireStore().getProfileStorageDirectory()
@@ -90,12 +90,40 @@ export const WORKSPACE_LAYOUT_METHODS = [
         hiddenKinds.add('pull-request')
       }
       const project = hiddenKinds.size > 0 ? createGitGraphFrameProjection(hiddenKinds) : null
+      let delivery = Promise.resolve()
+      let failed = false
+      let failStream: ((error: unknown) => void) | undefined
       const emit = (frame: WorkspaceLayoutStreamFrame): void => {
-        if (beforeDelivery && frame.type !== 'end' && frame.type !== 'removed') {
-          const rows = frame.type === 'workspace' ? [frame] : frame.workspaces
-          beforeDelivery(rows.map((row) => normalizeWorkspaceSessionKeyToWorkspaceId(row.key)))
+        const outgoing = project ? project(frame) : frame
+        if (!beforeDelivery) {
+          emitFrame(outgoing)
+          return
         }
-        emitFrame(project ? project(frame) : frame)
+        if (failed) {
+          return
+        }
+        const rows =
+          frame.type === 'workspace'
+            ? [frame]
+            : frame.type === 'snapshot' || frame.type === 'records'
+              ? frame.workspaces
+              : []
+        const persist = beforeDelivery(
+          rows.map((row) => normalizeWorkspaceSessionKeyToWorkspaceId(row.key))
+        )
+        // Observe each write immediately, even when earlier frames are still queued.
+        delivery = Promise.all([delivery, persist])
+          .then(() => {
+            if (!failed && !signal?.aborted) {
+              emitFrame(outgoing)
+            }
+          })
+          .catch((error: unknown) => {
+            if (!failed) {
+              failed = true
+              failStream?.(error)
+            }
+          })
       }
       const keys = params?.workspaces
       const wanted = (key: string) => !Array.isArray(keys) || keys.includes(key)
@@ -169,10 +197,14 @@ export const WORKSPACE_LAYOUT_METHODS = [
       }
       // A workspace teammate's frames carry only the agent's workspaces, its home per person.
       const teammate = await openTeammateLayoutStream(context)
-      await new Promise<void>((resolve) => {
+      await new Promise<void>((resolve, reject) => {
         const subscriptionId = `layout-${connectionId ?? 'inproc'}-${++layoutSubscriptionSeq}`
         const cleanupKey = layoutCleanupKey(connectionId, subscriptionId)
         const release = (): void => runtime.cleanupSubscription(cleanupKey)
+        failStream = (error) => {
+          reject(error)
+          release()
+        }
         const forward = (event: WorkspaceLayoutStreamEvent): void => {
           if (event.type === 'records') {
             // Emit even unrelated events so subscriber positions stay gapless.
@@ -203,7 +235,11 @@ export const WORKSPACE_LAYOUT_METHODS = [
             teammate?.dispose()
             signal?.removeEventListener('abort', release)
             emit({ type: 'end' })
-            resolve()
+            if (beforeDelivery) {
+              void delivery.then(resolve, reject)
+            } else {
+              resolve()
+            }
           },
           connectionId
         )

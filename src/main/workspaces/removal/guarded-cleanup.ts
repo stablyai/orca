@@ -1,10 +1,9 @@
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { createHash, randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { writeFileDurable, writeFileDurableSync } from '../../filesystem/durable-file-write'
+import { writeFileDurable } from '../../filesystem/durable-file-write'
 
 import { cleanupTarget, cleanupGate, type CleanupGate, type CleanupTarget } from './cleanup-gate'
 const recordSchema = lazyZodSchema(() =>
@@ -68,45 +67,65 @@ export class DraftHolds {
   }
 
   private exposed?: Set<string>
-  private exposedKeys(): Set<string> {
+  private async exposedKeys(): Promise<Set<string>> {
     if (!this.exposed) {
       try {
-        const saved = readFileSync(join(this.directory, 'guarded-cleanup-legacy-desktop'), 'utf8')
-        this.exposed = new Set(z.array(z.string().regex(/^[a-f0-9]{64}$/)).parse(JSON.parse(saved)))
+        const saved = await readFile(join(this.directory, 'guarded-cleanup-legacy-desktop'), 'utf8')
+        this.exposed ??= new Set(
+          z.array(z.string().regex(/^[a-f0-9]{64}$/)).parse(JSON.parse(saved))
+        )
       } catch (error) {
         if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
           throw new Error('ownership_unverifiable')
         }
-        this.exposed = new Set()
+        this.exposed ??= new Set()
       }
     }
     return this.exposed
   }
-  // The layout stream is synchronous. Publish the whole batch before any old client can cache it.
-  noteLegacyDesktop(ids: readonly string[]): void {
-    const exposed = this.exposedKeys()
-    const added: string[] = []
-    for (const id of ids) {
-      const key = digest('local', id)
-      if (!exposed.has(key)) {
-        this.gate.assertWritable(cleanupTarget(id))
-        added.push(key)
+  // Claim the entire batch before any await. The subscriber only publishes after durability.
+  async noteLegacyDesktop(ids: readonly string[]): Promise<void> {
+    const keys = new Set(ids)
+    const release: (() => void)[] = []
+    try {
+      for (const id of keys) {
+        if (!this.exposed?.has(digest('local', id))) {
+          release.push(this.gate.admit(cleanupTarget(id)))
+        }
+      }
+      if (!release.length) {
+        return
+      }
+      const job = this.tail.then(async () => {
+        const exposed = await this.exposedKeys()
+        const next = new Set(exposed)
+        for (const id of keys) {
+          next.add(digest('local', id))
+        }
+        if (next.size === exposed.size) {
+          return
+        }
+        const file = join(this.directory, 'guarded-cleanup-legacy-desktop')
+        await writeFileDurable(`${file}.${randomUUID()}`, file, JSON.stringify([...next]), 0o600)
+        this.exposed = next
+      })
+      this.tail = job.then(
+        () => undefined,
+        () => undefined
+      )
+      await job
+    } finally {
+      for (const leave of release) {
+        leave()
       }
     }
-    if (!added.length) {
-      return
-    }
-    const file = join(this.directory, 'guarded-cleanup-legacy-desktop')
-    const next = new Set([...exposed, ...added])
-    writeFileDurableSync(`${file}.${randomUUID()}`, file, JSON.stringify([...next]), 0o600)
-    this.exposed = next
   }
   async inspect(target: CleanupTarget): Promise<'unknown' | 'held' | 'clear'> {
     const path = this.path(target)
     await this.tail
     const state = await this.read(path)
     if (
-      this.exposedKeys().has(digest(target.host, target.id)) ||
+      (await this.exposedKeys()).has(digest(target.host, target.id)) ||
       this.uncertain.has(path) ||
       !state ||
       state.instance !== target.instance
