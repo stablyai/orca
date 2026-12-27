@@ -34,7 +34,13 @@ function observedContext(row: unknown): ObservedContext | null {
   if (!isRecord(row) || row.pendingApproval) {
     return null
   }
-  const state = classifyCheckOutcome(normalizeRollupCheck(row))
+  const normalized = normalizeRollupCheck(row)
+  const outcome = classifyCheckOutcome(normalized)
+  // Why: skipped is not a real pass; saving it as passed hides a later success with the same run id.
+  const state =
+    outcome === 'passed' && (normalized.conclusion ?? '').toLowerCase() === 'skipped'
+      ? 'neutral'
+      : outcome
   if (row.__typename === 'CheckRun') {
     const { name, databaseId: runId } = row
     const suiteId = isRecord(row.checkSuite) ? row.checkSuite.databaseId : undefined
