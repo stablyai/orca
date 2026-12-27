@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   AiVaultAgent,
-  AiVaultSessionKind,
   AiVaultGroup,
   AiVaultScope
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -18,14 +17,12 @@ type AiVaultPanelHeaderProps = {
   searching?: boolean
   query: string
   loading: boolean
-  hasScanResult: boolean
   activeWorktreePath: string | null
   activeProjectKey: string | null
   scope: AiVaultScope
   executionHostScope: ExecutionHostScope
   hostScopeOptions: readonly AiVaultHostScopeOption[]
   agents: readonly AiVaultAgent[]
-  sessionKind: AiVaultSessionKind
   group: AiVaultGroup
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
@@ -39,7 +36,6 @@ type AiVaultPanelHeaderProps = {
   onExecutionHostScopeChange: (scope: ExecutionHostScope) => void
   onAgentEnabledChange: (agent: AiVaultAgent, enabled: boolean) => void
   onAllAgentsEnabledChange: (enabled: boolean) => void
-  onSessionKindChange: (kind: AiVaultSessionKind) => void
   onGroupChange: (group: AiVaultGroup) => void
   /** Omitted when the list ignores the empty-session setting. */
   onHideEmptySessionsChange?: (hideEmptySessions: boolean) => void
@@ -52,7 +48,6 @@ export function AiVaultPanelHeader({
   query,
   searching = false,
   loading,
-  hasScanResult,
   activeWorktreePath,
   activeProjectKey,
   scope,
@@ -71,8 +66,6 @@ export function AiVaultPanelHeader({
   onExecutionHostScopeChange,
   onAgentEnabledChange,
   onAllAgentsEnabledChange,
-  sessionKind,
-  onSessionKindChange,
   onGroupChange,
   onHideEmptySessionsChange,
   onSessionLimitChange,
@@ -83,27 +76,17 @@ export function AiVaultPanelHeader({
   return (
     <div className="shrink-0 border-b border-sidebar-border px-2.5 py-2">
       <div className="flex items-center gap-1.5">
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-xs font-semibold text-foreground">
-            {/* Why: below 300px the header competes with fixed controls, so compact copy prevents overlap. */}
-            <span className="@max-[300px]/ai-vault:hidden">
-              {t(
-                'auto.components.right.sidebar.AiVaultPanel.sessionHistory',
-                'Agent Session History'
-              )}
-            </span>
-            <span className="hidden @max-[300px]/ai-vault:inline">
-              {t('auto.components.right.sidebar.AiVaultPanel.agents', 'Agents')}
-            </span>
-          </div>
-          <div className="truncate text-[11px] text-muted-foreground">
-            {searching || hasScanResult
-              ? t('sessionSearch.panel.indexedHistory', 'Indexed history')
-              : t(
-                  'auto.components.right.sidebar.AiVaultPanel.resumePastSessions',
-                  'Resume past sessions'
-                )}
-          </div>
+        <div className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
+          {/* Why: below 300px the header competes with fixed controls, so compact copy prevents overlap. */}
+          <span className="@max-[300px]/ai-vault:hidden">
+            {t(
+              'auto.components.right.sidebar.AiVaultPanel.sessionHistory',
+              'Agent Session History'
+            )}
+          </span>
+          <span className="hidden @max-[300px]/ai-vault:inline">
+            {t('auto.components.right.sidebar.AiVaultPanel.agents', 'Agents')}
+          </span>
         </div>
         <div className="flex shrink-0 items-center gap-1 @max-[300px]/ai-vault:gap-0.5">
           <VaultHostScopeMenu
@@ -114,8 +97,6 @@ export function AiVaultPanelHeader({
           <VaultViewMenu
             searching={searching}
             agents={agents}
-            sessionKind={sessionKind}
-            onSessionKindChange={onSessionKindChange}
             group={group}
             hideEmptySessions={hideEmptySessions}
             sessionLimit={sessionLimit}

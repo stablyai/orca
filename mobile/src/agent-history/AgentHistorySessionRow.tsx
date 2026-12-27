@@ -17,7 +17,7 @@ import { useThemedStyles } from '../theme/themed-styles'
 type Props = {
   session: AiVaultSession
   activeWorktreePath: string | null
-  showCurrentWorktreeBadge: boolean
+  announceCurrentWorktree: boolean
   resumingSessionId: string | null
   onResume?: (session: AiVaultSession) => void | Promise<void>
   /** What a tap does: resume, or hand the session off while History picks one. */
@@ -28,7 +28,7 @@ type Props = {
 function SessionRow({
   activeWorktreePath,
   session,
-  showCurrentWorktreeBadge,
+  announceCurrentWorktree,
   resumingSessionId,
   onResume,
   primaryAction = 'resume',
@@ -57,7 +57,10 @@ function SessionRow({
   const title = card.forked ? mobileForkAccessibleName(card.title, t) : card.title
   const detail =
     card.lastMessage || (messages ? `${card.agentLabel} · ${messages}` : card.agentLabel)
-  const here = showCurrentWorktreeBadge && card.isCurrentWorktree
+  const here =
+    announceCurrentWorktree && card.isCurrentWorktree
+      ? t('agentHistory.sessionHistoryList.thisWorkspace', 'This workspace')
+      : null
   const busy = resumingSessionId === session.id
   const disabled = resumingSessionId !== null || !onResume
   const action =
@@ -86,7 +89,7 @@ function SessionRow({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled, busy }}
-      accessibilityLabel={source ? `${title}, ${source}` : title}
+      accessibilityLabel={[title, source, here].filter(Boolean).join(', ')}
       accessibilityHint={action}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
@@ -94,7 +97,7 @@ function SessionRow({
         <MobileAgentIcon agentId={card.agent} size={18} />
       </View>
       <View style={styles.main}>
-        <View style={styles.titleRow}>
+        <View style={styles.line}>
           <Text style={styles.title} numberOfLines={1}>
             {card.forked ? <MobileForkMarkedName name={card.title} /> : card.title}
           </Text>
@@ -104,16 +107,16 @@ function SessionRow({
             <SessionAge at={card.updatedAtMs} style={styles.timeAgo} t={t} />
           ) : null}
         </View>
-        <Text style={styles.detail} numberOfLines={1}>
-          {source ? `${source} · ` : null}
-          {here ? (
-            <Text style={styles.here}>
-              {t('agentHistory.sessionHistoryList.thisWorkspace', 'This workspace')}
-              {' · '}
+        <View style={styles.line}>
+          <Text style={styles.detail} numberOfLines={1}>
+            {detail}
+          </Text>
+          {source ? (
+            <Text style={styles.source} numberOfLines={1}>
+              {source}
             </Text>
           ) : null}
-          {detail}
-        </Text>
+        </View>
       </View>
     </Pressable>
   )
