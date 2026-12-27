@@ -21,7 +21,6 @@ import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-deploy'
 import { readdPendingWslHost } from './wsl-host-removal'
 import type { WslHostDistroCandidate } from './wsl-host-distro-list'
-import { wslConnectingStatus } from '../orcad/wsl-orcad-connection-status'
 
 export type WslHostAddRequest = {
   distro: string
@@ -137,7 +136,10 @@ async function startColdDistroForAdd(
     return null
   }
   const connector = context.wsl()
-  context.deps.publishAddProgress?.(distro.name, wslConnectingStatus(null, 'starting-distro'))
+  context.deps.publishAddProgress?.(distro.name, {
+    state: 'connecting',
+    addStage: 'starting-distro'
+  })
   try {
     await connector.startForAdd(distro.name)
     return null

@@ -17,6 +17,7 @@ import {
 import { moveWslHostOfferProject } from '../../../wsl-move/wsl-host-offer-move'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { useWslHostAddProgressText } from '@/runtime/hosts/wsl/use-wsl-host-add-progress-text'
 import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 /** Inline in the add-project flow: run the `\\wsl.localhost` path's distro as a host instead. */
@@ -34,6 +35,7 @@ export function AddRepoWslHostOffer({
 }): React.JSX.Element {
   const t = useTranslate()
   const [busy, setBusy] = useState<'accept' | 'decline' | null>(null)
+  const progress = useWslHostAddProgressText(busy === 'accept' ? offer.distro : null)
   const [error, setError] = useState<string | null>(null)
   const { distro } = offer
 
@@ -105,10 +107,11 @@ export function AddRepoWslHostOffer({
       </p>
       {busy === 'accept' ? (
         <p className="text-2xs text-muted-foreground" aria-live="polite">
-          {t(
-            'auto.components.sidebar.AddWslHostFormPanel.addingHint',
-            'Installing and starting the Orca server in the distro. The first time can take a minute.'
-          )}
+          {progress ??
+            t(
+              'auto.components.sidebar.AddWslHostFormPanel.addingHint',
+              'Installing and starting the Orca server in the distro. The first time can take a minute.'
+            )}
         </p>
       ) : null}
       {error ? (
