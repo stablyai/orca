@@ -303,10 +303,18 @@ it('uses journal_items_user_message without a point and matches public context e
       new JournalSqlScope(db, PREVIEW_TARGET.sessionId, PREVIEW_TARGET.epoch),
       null
     )
-  expect(await planOf('journal_items_user_message', noPoint)).toContain(
-    'journal_items_user_message (session_id=? AND epoch=?)'
-  )
+  // Single pass over journal_items: each user row is opened once (no second rowid lookup).
+  const noPointPlan = await planOf('journal_items', noPoint)
+  expect(noPointPlan.split('\n')).toEqual([
+    expect.stringContaining('journal_items_user_message (session_id=? AND epoch=?)')
+  ])
   expect(noPoint().places.map((p) => p.place)).toEqual(['Slack, Alice', 'Slack, Bob'])
+  expect(noPoint()).toEqual(
+    readJournalDomainBotMemorySources(
+      new JournalSqlScope(db, PREVIEW_TARGET.sessionId, PREVIEW_TARGET.epoch),
+      -1
+    )
+  )
 
   const beforeReplace = journalDomainContextHead(db, PREVIEW_TARGET)
   runJournalTransaction(db, () => {

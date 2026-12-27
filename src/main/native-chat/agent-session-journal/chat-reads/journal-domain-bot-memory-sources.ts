@@ -2,6 +2,8 @@ import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent
 import {
   type BotMemorySources,
   type BotMemoryAfter,
+  type BotMemoryRowSource,
+  botMemoryRowSource,
   gatherBotMemorySources
 } from '#shared/bots/turns/bot-memory-source'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
@@ -24,31 +26,38 @@ export function readJournalDomainBotMemorySources(
         : null
       : after
   if (from === null) {
-    const keys: { rowid: number; sequence: number; sequenceIndex: number; ordinal: number }[] = []
+    const sources: {
+      source: BotMemoryRowSource
+      sequence: number
+      sequenceIndex: number
+      ordinal: number
+    }[] = []
     for (const row of scope.db
-      .prepare(`SELECT rowid,sequence,sequence_index,ordinal
+      .prepare(`SELECT sequence,sequence_index,ordinal,payload_json
         FROM journal_items INDEXED BY journal_items_user_message
         WHERE session_id=? AND epoch=? AND hidden=0 AND kind='message' AND message_role='user'
         ORDER BY ordinal`)
       .iterate(...scope.prefix)) {
       const read = scope.examined(row)
-      keys.push({
-        rowid: Number(read.rowid),
+      const source = botMemoryRowSource(
+        scope.decode<AgentJournalRenderItem>(read.payload_json).body
+      )
+      if (!source) {
+        continue
+      }
+      sources.push({
+        source,
         sequence: Number(read.sequence),
         sequenceIndex: Number(read.sequence_index),
         ordinal: Number(read.ordinal)
       })
     }
-    keys.sort(
+    sources.sort(
       (a, b) =>
         a.sequence - b.sequence || a.sequenceIndex - b.sequenceIndex || a.ordinal - b.ordinal
     )
-    const body = scope.db.prepare('SELECT payload_json FROM journal_items WHERE rowid=?')
-    for (const key of keys) {
-      const row = body.get(key.rowid)
-      if (row) {
-        gathered.row(scope.decode<AgentJournalRenderItem>(row.payload_json).body)
-      }
+    for (const entry of sources) {
+      gathered.source(entry.source)
     }
     return gathered.read()
   }
