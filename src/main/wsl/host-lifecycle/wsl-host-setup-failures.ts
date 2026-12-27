@@ -6,11 +6,10 @@
 import { join } from 'node:path'
 import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
-import {
-  WSL_BRIDGE_HOLD_REASON_VALUES,
-  type WslBridgeHoldReason,
-  type WslMoveLeftReason,
-  type WslMoveStoppedReason
+import type {
+  WslBridgeHoldReason,
+  WslMoveLeftReason,
+  WslMoveStoppedReason
 } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
@@ -88,16 +87,6 @@ class WslHostSetupFailures {
   async holdBridge(): Promise<boolean> {
     await this.loaded
     return this.holds([...this.failed.keys()])
-  }
-
-  /** For telemetry: closed-list reasons only. */
-  holdReasons(): WslBridgeHoldReason[] {
-    const reasons = new Set(
-      [...this.failed].flatMap(([key, entry]) =>
-        this.projectDistros([key]).size > 0 ? reasonsOf(entry) : []
-      )
-    )
-    return WSL_BRIDGE_HOLD_REASON_VALUES.filter((reason) => reasons.has(reason))
   }
 
   async noteFailed(
@@ -311,10 +300,6 @@ export async function noteWslMoveStateLost(distro: string, lost: boolean): Promi
 
 export async function noteWslMovesRead(unread: ReadonlySet<string> | 'all'): Promise<void> {
   await failures?.noteMovesRead(unread)
-}
-
-export function wslBridgeHoldReasons(): WslBridgeHoldReason[] {
-  return failures?.holdReasons() ?? []
 }
 
 /** A connect's or an Add's final error, after its own second tries. */
