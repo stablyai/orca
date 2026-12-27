@@ -57,7 +57,7 @@ export function resolveRuntimeWorktreeSidebarStatus(
     if (source) {
       freshSources.push(source)
     }
-    if (row.state === 'done' && row.parentPaneKey) {
+    if (row.state === 'done' && row.parentPaneKey && !row.restoredParent) {
       finishedWorkerParents.add(row.parentPaneKey)
     }
   }

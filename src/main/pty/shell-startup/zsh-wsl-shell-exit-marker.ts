@@ -1,4 +1,4 @@
-import { wslShellExitMarkerPrintf } from '../../../shared/shell/wsl/wsl-shell-exit-marker'
+import { wslShellExitMarkerPrintf } from '#shared/shell/wsl/wsl-shell-exit-marker'
 
 /**
  * WSL: `exit` reports its status so the host can tell the shell's own exit from the distro
