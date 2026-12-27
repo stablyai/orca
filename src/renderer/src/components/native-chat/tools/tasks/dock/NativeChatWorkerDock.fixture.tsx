@@ -114,13 +114,9 @@ function composerChat(expanded: boolean, footer?: ReactNode) {
           Both fix workers are running in parallel; ORCA-20 needs your approval.
         </p>
       </div>
+      {dock(expanded, rows)}
+      {footer}
       <NativeChatComposerField
-        dock={
-          <>
-            {dock(expanded, rows)}
-            {footer}
-          </>
-        }
         draftScopeKey="fixture:worker-dock-composer"
         textareaRef={{ current: null }}
         draft="Ship both fixes once ORCA-20 is approved"
