@@ -18,6 +18,7 @@ import type { RestoredHandlePanes } from '../surface/restored-handle-panes'
 import type { TerminalNames } from '../title/terminal-names'
 import { inspectTerminalProcess, type TerminalInspectionOptions } from './inspect-terminal-process'
 import { resolveTerminalPane } from './resolve-terminal-pane'
+import type { RuntimeTerminalListOptions } from './runtime-terminal-list'
 import { showTerminal } from './show-terminal'
 import { DEFAULT_TERMINAL_LIST_LIMIT } from './terminal-list-limit'
 import type { TerminalQueries, TerminalQueriesDeps } from './terminal-queries-contract'
@@ -49,13 +50,7 @@ export class TerminalQueriesPart implements TerminalQueries {
   async listTerminals(
     worktreeSelector?: string,
     limit = DEFAULT_TERMINAL_LIST_LIMIT,
-    opts: {
-      handles?: readonly string[]
-      requireFreshPtyLiveness?: boolean
-      includeVisualLayouts?: boolean
-      takes?: (filedIn: string) => boolean
-      alternateScreenGridPreviews?: boolean
-    } = {}
+    opts: RuntimeTerminalListOptions = {}
   ): Promise<RuntimeTerminalListResult> {
     return this.controls.terminalList.list(worktreeSelector, limit, opts)
   }

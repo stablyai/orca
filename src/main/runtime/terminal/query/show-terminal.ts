@@ -15,6 +15,9 @@ export async function showTerminal(
   if (live) {
     const { pty, record } = live
     const summary = summaries.ofPty(pty, await catalog.getResolvedWorktreeMap())
+    if (!summary) {
+      throw new Error('terminal_surface_ownership_unavailable')
+    }
     const preview = await screens.paintedReads.preview(pty.ptyId, summary.preview)
     records.assertLiveTerminalHandleTargetsPty(handle, pty.ptyId)
     const agentWait = await input.getTerminalInteractiveWait(handle)

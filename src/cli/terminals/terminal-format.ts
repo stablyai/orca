@@ -30,7 +30,10 @@ import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-comp
 export function formatTerminalList(
   result: WithAnnotatedHostScope<RuntimeTerminalListResult>
 ): string {
-  const scope = formatListingHostScope(result.hostScope)
+  const hosts = formatListingHostScope(result.hostScope)
+  const scope = result.unresolvedCount
+    ? `Incomplete list. Awaiting pane ownership for ${result.unresolvedCount} more ${result.unresolvedCount === 1 ? 'terminal' : 'terminals'}.\n${hosts}`
+    : hosts
   if (result.terminals.length === 0) {
     return `No terminals listed.\n${scope}`
   }

@@ -41,6 +41,11 @@ export const TERMINAL_QUERY_METHODS = [
       }
       const includePreview = params.includePreview !== false
       const result = await runtime.listTerminals(params.worktree, params.limit, {
+        // Teammate workspace filtering happens after listing and cannot scope an omitted count.
+        allowPartial:
+          params.allowPartial &&
+          callerScope?.kind !== 'bot-share' &&
+          !params.placeUnshownLiveTerminals,
         handles: params.handles,
         requireFreshPtyLiveness: params.requireFreshPtyLiveness,
         includeVisualLayouts: params.includeVisualLayouts,

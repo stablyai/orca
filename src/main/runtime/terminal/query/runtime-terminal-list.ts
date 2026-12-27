@@ -41,7 +41,7 @@ type RuntimeTerminalListDependencies = {
   buildPtySummary(
     pty: RuntimePtyWorktreeRecord,
     worktrees: Map<string, ResolvedWorktree>
-  ): RuntimeTerminalSummary
+  ): RuntimeTerminalSummary | null
   alternateScreenGridPreview(ptyId: string | null, preview: string): string
   getSnapshots(): ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>
   getTabTitle(tabId: string): string | null
@@ -63,21 +63,31 @@ type RuntimeTerminalListDependencies = {
   ) => Iterable<RuntimeLeafRecord>
 }
 
+export type RuntimeTerminalListOptions = {
+  allowPartial?: boolean
+  handles?: readonly string[]
+  requireFreshPtyLiveness?: boolean
+  includeVisualLayouts?: boolean
+  /** Whether the caller lists the terminals filed under a workspace: the host's own by default; a
+   *  teammate's own in their agent's Home, for them. */
+  takes?: (filedIn: string) => boolean
+  alternateScreenGridPreviews?: boolean
+}
+
+function allowsPartialFleetList(
+  worktree: string | undefined,
+  opts: RuntimeTerminalListOptions
+): boolean {
+  return opts.allowPartial === true && !worktree && !opts.handles && !opts.requireFreshPtyLiveness
+}
+
 export class RuntimeTerminalList {
   constructor(private readonly deps: RuntimeTerminalListDependencies) {}
 
   async list(
     worktreeSelector: string | undefined,
     limit: number,
-    opts: {
-      handles?: readonly string[]
-      requireFreshPtyLiveness?: boolean
-      includeVisualLayouts?: boolean
-      /** Whether the caller lists the terminals filed under a workspace: the host's own by default; a
-       *  teammate's own in their agent's Home, for them. */
-      takes?: (filedIn: string) => boolean
-      alternateScreenGridPreviews?: boolean
-    }
+    opts: RuntimeTerminalListOptions
   ): Promise<RuntimeTerminalListResult> {
     const takes = opts.takes ?? ((filedIn: string) => windowOwns(filedIn))
     const inTarget = (filedIn: string, targetId: string | null) =>
@@ -166,6 +176,7 @@ export class RuntimeTerminalList {
         }
       }
     }
+    let unresolvedCount = 0
     for (const pty of ptys) {
       if (!pty.connected || leafPtyIds.has(pty.ptyId)) {
         continue
@@ -176,7 +187,15 @@ export class RuntimeTerminalList {
       if (!inTarget(pty.worktreeId, targetId)) {
         continue
       }
-      terminals.push(this.deps.buildPtySummary(pty, worktreesById))
+      const summary = this.deps.buildPtySummary(pty, worktreesById)
+      if (!summary) {
+        if (!allowsPartialFleetList(worktreeSelector, opts)) {
+          throw new Error('terminal_surface_ownership_unavailable')
+        }
+        unresolvedCount++
+        continue
+      }
+      terminals.push(summary)
     }
     const requestedHandles = opts.handles ? new Set(opts.handles) : null
     const matching = requestedHandles
@@ -218,6 +237,7 @@ export class RuntimeTerminalList {
         ])
       ),
       totalCount: matching.length,
+      ...(unresolvedCount > 0 ? { unresolvedCount } : {}),
       truncated: matching.length > limit
     }
   }

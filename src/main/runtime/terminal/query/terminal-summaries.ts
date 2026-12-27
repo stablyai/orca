@@ -107,7 +107,7 @@ export class TerminalSummaries {
     }
   }
 
-  ofPty(pty: RuntimePtyWorktreeRecord, worktreesById: Worktrees): RuntimeTerminalSummary {
+  ofPty(pty: RuntimePtyWorktreeRecord, worktreesById: Worktrees): RuntimeTerminalSummary | null {
     const { host, records } = this.deps
     // A teammate's own terminal is named by the Home it runs in, as their devices address it.
     const worktreeId = physicalWorkspaceOf(pty.worktreeId)
@@ -115,6 +115,9 @@ export class TerminalSummaries {
     const recorded = records.paneOfPty(pty)
     const pane = parsePaneKey(recorded.paneKey ?? '')
     const orphaned = !ptyHoldsRecordedSurface(pty.ptyId, recorded, this.surfaceTopology())
+    if (orphaned && this.awaitsPane(pty)) {
+      return null
+    }
     const processTitle = getLatestPtyTitle(records.terminalTitles.ptyDisplayRecord(pty))
     const title = orphaned
       ? unshownPtyTitle(this.deps.sessions, pty, processTitle, host.store)
@@ -123,9 +126,6 @@ export class TerminalSummaries {
       orphaned || !recorded.tabId || !pane
         ? null
         : this.savedPaneTitle(pty.worktreeId, recorded.tabId, pane.leafId)
-    if (orphaned && this.awaitsPane(pty)) {
-      throw new Error('terminal_surface_ownership_unavailable')
-    }
     return {
       handle: records.issuePtyHandle(pty),
       ptyId: pty.ptyId,

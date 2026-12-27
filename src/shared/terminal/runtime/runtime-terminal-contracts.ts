@@ -105,6 +105,8 @@ export type RuntimeTerminalListHostScope = RuntimeListingHostScope
 
 export type RuntimeTerminalListResult = {
   terminals: RuntimeTerminalSummary[]
+  /** Live terminals omitted while pane ownership is unresolved. Separate from totalCount and the page limit. */
+  unresolvedCount?: number
   visualLayouts?: RuntimeTerminalVisualLayout[]
   topologyRevisions?: Record<string, number>
   totalCount: number
