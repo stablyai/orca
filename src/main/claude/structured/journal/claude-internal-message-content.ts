@@ -1,7 +1,7 @@
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { claudeMessageWithoutSyntheticText } from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 import type { ClaudeJournalTranslator } from './claude-journal-translator-contract'
-import { claudeText } from './claude-structured-item-translation'
+import { readClaudeFrameString } from '../startup/claude-structured-init-proof'
 import type { ClaudeSession } from '../claude-structured-session-state'
 
 export { claudeMessageWithoutSyntheticText }
@@ -21,14 +21,14 @@ export function claudeFrameAnswers(
   session: ClaudeSession
 ): ClaudeTurnAnswers | undefined {
   const inputs = claudeResultUserMessageUuids(frame)
-  const primary = claudeText(frame.user_message_uuid)
+  const primary = readClaudeFrameString(frame, 'user_message_uuid')
   if (primary && !inputs.includes(primary)) {
     inputs.push(primary)
   }
   if (inputs.length > 0) {
     return inputs
   }
-  const origin = claudeText(asRecord(frame.origin)?.kind)
+  const origin = readClaudeFrameString(asRecord(frame.origin) ?? {}, 'kind')
   return (origin && origin !== 'human') || holdsUnstartedCommand(session) ? 'none' : undefined
 }
 
