@@ -1,6 +1,9 @@
 /** Where the re-key of a project's saved state sends each path that names one of its folders. */
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
+import {
+  toWindowsWslUncPath,
+  wslUncDrivePathToWindows
+} from '../../../shared/file-access/wsl-paths'
 import {
   movedFolderInDistro,
   movedFolderPath,
@@ -16,8 +19,8 @@ export type RekeyPathMap = {
   owned: OrcadMigrationPathRewriter
   /** A path or file URL that names no owner. */
   bare: (value: string) => string
-  /** A path as the distro names it, for a field that can hold no other host's. */
-  inDistro?: (value: string) => string
+  /** A path as the distro names it, for a field that can hold no other host's. `drive`: as `C:\…`. */
+  inDistro?: (value: string, form?: 'drive') => string
 }
 
 /** The distro's `/mnt/<x>` folders as drive paths; a bare path only at or under one of `folders`. */
@@ -98,7 +101,10 @@ export function movedFolderPathMap(folders: MovedFolders): RekeyPathMap {
         form === 'relative' ? value : form === 'url' ? url(value) : path(value),
       worktree: (value) => movedWorktreePath(value, folders) ?? value
     },
-    inDistro: (value) => movedFolderInDistro(value, folders) ?? value,
+    inDistro: (value, form) =>
+      form === 'drive' && value.startsWith('/')
+        ? path(toWindowsWslUncPath(value, folders.distro))
+        : (movedFolderInDistro(value, folders) ?? value),
     bare: (value) => (/^file:/i.test(value) ? url(value) : path(value))
   }
 }

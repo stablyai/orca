@@ -21,7 +21,16 @@ import {
   type DraftSubmission
 } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
-import type { PendingQueuedChatMessage, PendingWorktreeCreation } from './pending-worktree-creation'
+import {
+  MAX_BLOCKS,
+  MAX_SKILL_REFS,
+  structuredAgentSessionBlocksTooLarge
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import {
+  pendingCreationHeldChatMessage,
+  type PendingQueuedChatMessage,
+  type PendingWorktreeCreation
+} from './pending-worktree-creation'
 
 const SLOT_POLL_MS = 200
 
@@ -34,7 +43,6 @@ type QueuedInput = {
 }
 
 export type PendingCreationQueuedChatDelivery = {
-  count: number
   /** Lets go of the staged files when the messages will not be delivered. */
   release: () => void
   /** The first message's images, as its send takes them. */
@@ -66,6 +74,44 @@ function sendAttachments(
     previewUri: '',
     ...(connectionId ? { connectionId } : {})
   }))
+}
+
+export function batchPendingChatMessages(
+  pending: PendingWorktreeCreation | undefined
+): PendingWorktreeCreation | undefined {
+  const queued = pending?.queuedChatMessages
+  if (!pending || !queued?.length) {
+    return pending
+  }
+  const first = pendingCreationHeldChatMessage(pending)
+  if (first === null) {
+    return pending
+  }
+  const text = [first, ...queued.map((message) => message.text)].filter(Boolean).join('\n\n')
+  const attachments = [
+    ...(pending.heldChatAttachments ?? []),
+    ...queued.flatMap((message) => message.attachments ?? [])
+  ]
+  const skills = [
+    ...(pending.heldChatSkills ?? []),
+    ...queued.flatMap((message) => message.skills ?? [])
+  ]
+  // Keep separate delivery when one send would exceed the host's limits.
+  const { blocks } = structuredAgentSessionSendBody(text, sendAttachments(attachments))
+  if (
+    skills.length > MAX_SKILL_REFS ||
+    blocks.length > MAX_BLOCKS ||
+    structuredAgentSessionBlocksTooLarge(blocks)
+  ) {
+    return pending
+  }
+  return {
+    ...pending,
+    heldChatMessage: text,
+    heldChatAttachments: attachments.length ? attachments : undefined,
+    heldChatSkills: skills.length ? skills : undefined,
+    queuedChatMessages: undefined
+  }
 }
 
 /** Whether the agent always takes a message mid-turn without cancelling that turn. Only Claude and
@@ -104,7 +150,6 @@ export function capturePendingCreationQueuedChatMessages(
   })
   const delivery: PendingCreationQueuedChatDelivery = {
     heldAttachments: pending?.heldChatAttachments && sendAttachments(pending.heldChatAttachments),
-    count: inputs.length,
     deliverToTab: (tabId, firstMessage) => {
       if (tabId === null) {
         // No chat opened: the pending creation keeps the messages and their files for Retry.
