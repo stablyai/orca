@@ -1,12 +1,12 @@
 import {
   isFinalAutomationRunStatus,
   type AutomationRun
-} from '../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import {
   assertAutomationOwnerFence,
   type AutomationOwnerPrecondition
-} from '../../../shared/automations/ownership/automation-owner-precondition'
+} from '#shared/automations/ownership/automation-owner-precondition'
 import { automationProjectionContext } from './automation-owner-projection'
 import type { AutomationDefinitionOperations } from './automation-definition-operations'
 
