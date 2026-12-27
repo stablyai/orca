@@ -1,7 +1,7 @@
 import { SquareTerminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import type { AgentConversationRow } from '#shared/agent-conversations/agent-conversation-contracts'
-import type { RuntimeTerminalSummary } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalSummaryWithoutPreview } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
@@ -25,7 +25,7 @@ export const NO_HOST_SESSION_MENTIONS: HostSessionMentions = Object.freeze({
 export type HostSessionLists = {
   hostKey: string
   agents: readonly AgentConversationRow[]
-  terminals: readonly RuntimeTerminalSummary[]
+  terminals: readonly RuntimeTerminalSummaryWithoutPreview[]
   /** A bot's home: the bot's row names its chats. */
   isBotHome: (worktreeId: string) => boolean
 }
