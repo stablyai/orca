@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useWslHostHold } from '@/runtime/hosts/wsl/use-wsl-host-hold'
+import { useSkillInstallHostBlock } from './use-skill-install-host-block'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
@@ -19,7 +19,7 @@ export function useSkillInstallDetectedAgents(target: {
   const lastListed = useAppStoreKey('runtimeDetectedAgentIds', (ids) =>
     isWslHost ? (ids[environmentId] ?? null) : null
   )
-  const askWslHost = useWslHostHold(environmentId) === null && isWslHost
+  const askWslHost = useSkillInstallHostBlock(environmentId) === null && isWslHost
 
   useEffect(() => {
     const generation = ++generationRef.current

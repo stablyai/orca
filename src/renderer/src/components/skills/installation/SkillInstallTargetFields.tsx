@@ -14,9 +14,9 @@ import {
   type PublicKnownRuntimeEnvironment
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { useWslHostsSettingOn } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
-import type { WslHostHold } from '@/runtime/hosts/wsl/use-wsl-host-hold'
 import { findWslHostForDistro } from '../../wsl-move/wsl-move-scope-rows'
-import { SkillInstallHostHold } from './SkillInstallHostHold'
+import { SkillInstallHostBlockNotice } from './SkillInstallHostBlockNotice'
+import type { SkillInstallHostBlock } from './use-skill-install-host-block'
 import { SkillInstallAgentPicker } from './SkillInstallAgentPicker'
 import { SkillInstallWorkspaceCombobox } from './SkillInstallWorkspaceCombobox'
 import type { SkillInstallWorkspaceChoice } from './skill-install-workspace-choices'
@@ -35,7 +35,8 @@ export function SkillInstallTargetFields(props: {
   onExecutionTargetChange(value: { kind: 'wsl'; distro: string } | null): void
   runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
   runtimeStatus: ReadonlyMap<string, { status: { capabilities?: string[] } | null }>
-  hostHold: WslHostHold | null
+  hostBlock: SkillInstallHostBlock | null
+  onLeave(): void
   workspaceChoices: readonly SkillInstallWorkspaceChoice[]
   requiredCapability?: string
   providers: ReadonlySet<SkillInstallProviderId>
@@ -132,7 +133,9 @@ export function SkillInstallTargetFields(props: {
           </Select>
         </div>
       </section>
-      {props.hostHold ? <SkillInstallHostHold hold={props.hostHold} /> : null}
+      {props.hostBlock ? (
+        <SkillInstallHostBlockNotice block={props.hostBlock} onLeave={props.onLeave} />
+      ) : null}
 
       {props.scope === 'global' && wslDistros.length > 0 ? (
         <section className="space-y-2">

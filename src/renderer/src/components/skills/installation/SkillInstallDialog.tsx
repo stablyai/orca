@@ -16,7 +16,7 @@ import {
   type ResolvedSkillShare
 } from '../sharing/skill-share-version-summary'
 import { SkillBundleInstallFlow } from './SkillBundleInstallFlow'
-import { useWslHostHold } from '@/runtime/hosts/wsl/use-wsl-host-hold'
+import { useSkillInstallHostBlock } from './use-skill-install-host-block'
 import { SkillInstallTargetFields } from './SkillInstallTargetFields'
 import { defaultSelectedSkillProviders } from './skill-install-provider-groups'
 import { useSkillInstallDetectedAgents } from './use-skill-install-detected-agents'
@@ -72,7 +72,7 @@ export function SkillInstallDialog({
   const [result, setResult] = useState<SkillInstallResult | null>(null)
   const [destinationPreview, setDestinationPreview] = useState<SkillInstallPreview | null>(null)
   const installProgress = useSkillInstallProgress(open)
-  const hostHold = useWslHostHold(environmentId)
+  const hostBlock = useSkillInstallHostBlock(environmentId)
   const detectedAgents = useSkillInstallDetectedAgents({
     environmentId,
     wslDistro: executionTarget?.distro ?? null
@@ -348,7 +348,8 @@ export function SkillInstallDialog({
               busy={busy}
               runtimeEnvironments={runtimeEnvironments}
               runtimeStatus={runtimeStatus}
-              hostHold={hostHold}
+              hostBlock={hostBlock}
+              onLeave={close}
               workspaceChoices={workspaceChoices}
             />
           </SkillInstallReview>
@@ -373,7 +374,7 @@ export function SkillInstallDialog({
           result={result}
           scope={scope}
           workspace={workspace}
-          hostHeld={hostHold !== null}
+          hostBlocked={hostBlock !== null}
           onCancelInstall={() => void cancelInstall()}
           onClose={close}
           onInspect={() => void inspect()}
