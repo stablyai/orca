@@ -268,7 +268,7 @@ it('stays online for a project a move left behind, until none is left', async ()
   await launch()
   notingLeftBehind('Ubuntu', leaving('mixed-locations'))
   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
-  expect(wslBridgeHoldReasons()).toEqual(['left_mixed_locations'])
+  expect(await wslBridgeHoldReasons()).toEqual(['left_mixed_locations'])
   // Neither a host that comes up nor a result for picked projects says nothing is left.
   await noteWslHostSetUp('Ubuntu')
   notingLeftBehind('Ubuntu', NOTHING_NEW, false)
@@ -276,7 +276,7 @@ it('stays online for a project a move left behind, until none is left', async ()
   expect(wslBridgeOfflineState()).toBe('setup_hold')
 
   notingLeftBehind('Ubuntu', leaving('folder-not-in-distro'))
-  await vi.waitFor(() => expect(wslBridgeHoldReasons()).toEqual([]))
+  await vi.waitFor(async () => expect(await wslBridgeHoldReasons()).toEqual([]))
   await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
   await launch()
   expect(wslBridgeOfflineState()).toBe('on')
@@ -337,7 +337,7 @@ it('stays online for projects given back for a new host, until the next check', 
     notingGivenBack('Ubuntu', { ...given, kind: 'released', remaining: null, automations: [] })
   expect(await stateWith([REPO], ['Ubuntu'])).toBe('on')
   notingGivenBack('Ubuntu', { ...given, kind: 'held' })
-  expect(wslBridgeHoldReasons()).toEqual([])
+  expect(await wslBridgeHoldReasons()).toEqual([])
   giveBack()
   await vi.waitFor(() => expect(savedFailures()).toContain('left_given_back'))
   expect(await stateWith([REPO], ['Debian'])).toBe('on')
@@ -393,7 +393,9 @@ it('stays online for a project the host already holds, also after an earlier hol
   await noteWslMoveStopped('Ubuntu', 'stuck')
   const heldByHost = [{ kind: 'repo' as const, id: 'r' }]
   notingLeftBehind('Ubuntu', { ...NOTHING_NEW, heldByHost })
-  await vi.waitFor(() => expect(wslBridgeHoldReasons()).toEqual(['stuck', 'left_held_by_host']))
+  await vi.waitFor(async () =>
+    expect(await wslBridgeHoldReasons()).toEqual(['stuck', 'left_held_by_host'])
+  )
   await launch()
   expect(wslBridgeOfflineState()).toBe('setup_hold')
 
@@ -441,7 +443,7 @@ it('stays online after a damaged file of moves, until the user declines', async 
     })
   )
   await orchestrator.trigger('Ubuntu', 'connect')
-  await vi.waitFor(() => expect(wslBridgeHoldReasons()).toEqual(['move_state_lost']))
+  await vi.waitFor(async () => expect(await wslBridgeHoldReasons()).toEqual(['move_state_lost']))
   await vi.waitFor(() => expect(savedFailures()).not.toContain('unreadable'))
   await launch()
   expect(wslBridgeOfflineState()).toBe('setup_hold')
@@ -509,7 +511,7 @@ it('holds for open work and for unreadable Git only until a newer check finds ne
   const work = (kind: WslMoveBlockerKind, ...actions: WslMoveBlockerAction[]) =>
     moves.save(moveIn({ kind: 'deferred', rechecks: 0, blockers: [{ kind, ids: ['a'], actions }] }))
   const reasons = (...expected: string[]) =>
-    vi.waitFor(() => expect(wslBridgeHoldReasons()).toEqual(expected))
+    vi.waitFor(async () => expect(await wslBridgeHoldReasons()).toEqual(expected))
   // A terminal that is still starting.
   work('unverifiable', 'wait')
   await noteWslMoveStopped('Debian', 'stuck')
@@ -543,8 +545,13 @@ it('stays offline for a stopped move of a distro that is not installed', async (
   await launch()
   await noteWslMoveStopped('Ubuntu', 'stuck')
   expect(wslBridgeOfflineState()).toBe('on')
-  await noteWslMoveStopped('Debian', 'stuck')
+  // Telemetry counts only what would hold.
+  expect(await wslBridgeHoldReasons()).toEqual([])
+  await noteWslMoveStopped('Debian', 'path_conflict')
   expect(wslBridgeOfflineState()).toBe('setup_hold')
+  expect(await wslBridgeHoldReasons()).toEqual(['path_conflict'])
+  wsl.registered = null
+  expect(await wslBridgeHoldReasons()).toEqual(['path_conflict', 'stuck'])
 })
 
 it('ignores an Add of a distro that is not installed', async () => {
@@ -599,7 +606,9 @@ it("stays online after the user's own move failed, until one leaves nothing", as
   projects = [REPO]
   await launch()
   const fail = (code: WslMoveRefusal['code'], hostFailure?: WslMoveRefusal['hostFailure']) =>
-    noteUserMoveResult('Ubuntu', { outcome: 'refused', code, hostFailure })
+    noteUserMoveResult('Ubuntu', { outcome: 'refused', code, hostFailure }, true)
+  const failCheck = (code: WslMoveRefusal['code']) =>
+    noteUserMoveResult('Ubuntu', { outcome: 'refused', code }, false)
   fail('wsl_move_cancelled')
   fail('wsl_move_already_running')
   fail('wsl_move_already_in_flight')
@@ -610,12 +619,25 @@ it("stays online after the user's own move failed, until one leaves nothing", as
   fail('wsl_move_host_unavailable', 'contact_lost')
   fail('wsl_move_host_unavailable', 'distro_unsupported')
   await noteWslMoveStopped('Debian', 'stuck')
-  expect(wslBridgeHoldReasons()).toEqual([])
+  expect(await wslBridgeHoldReasons()).toEqual([])
+  expect(wslBridgeOfflineState()).toBe('on')
+
+  // Too large to move: Move can't even be clicked. Only a check of the whole distro ends it.
+  failCheck('wsl_move_export_incomplete')
+  fail('wsl_move_manifest_too_large')
+  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+  notingLeftBehind('Ubuntu', ready('Ubuntu'), false)
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  await vi.waitFor(() => expect(savedFailures()).not.toContain('ubuntu'))
+  await launch()
   expect(wslBridgeOfflineState()).toBe('on')
 
   fail('wsl_move_pause_failed')
   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
-  expect(wslBridgeHoldReasons()).toEqual(['user_move_failed'])
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  expect(await wslBridgeHoldReasons()).toEqual(['user_move_failed'])
   notingLeftBehind('Ubuntu', moved('a'), false)
   await launch()
   expect(wslBridgeOfflineState()).toBe('setup_hold')
@@ -653,7 +675,7 @@ it('stays online for a drive project refused for good, until it is converted or 
 
   refuse(outside)
   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
-  expect(wslBridgeHoldReasons()).toEqual(['drive_not_convertible'])
+  expect(await wslBridgeHoldReasons()).toEqual(['drive_not_convertible'])
   // Neither a finished move nor a check that stopped earlier says it can be converted now.
   notingLeftBehind('Ubuntu', NOTHING_NEW)
   refuse({ kind: 'drive-mounts-unreadable' })

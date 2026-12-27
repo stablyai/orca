@@ -70,6 +70,7 @@ export type WslUsageSnapshotInput = {
   windowsDriveReposWithWslWorktrees: number
   wslHostsGateOpen: boolean
   wslHostsGateState?: WslHostsGateState
+  wslHostsSettingOn?: boolean
   /** The cached remote policy applied at launch; absent when the internal gate left it unread. */
   wslHostsPolicy?: WslHostsPolicyState | null
   /** What an applied block asks for moved projects; absent when nothing blocks. */
@@ -200,6 +201,9 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
     project_distros_used: bucketWslUsageCount(projectDistros.size),
     wsl_hosts_gate_open: input.wslHostsGateOpen,
     ...(input.wslHostsGateState ? { wsl_hosts_gate_state: input.wslHostsGateState } : {}),
+    ...(input.wslHostsSettingOn === undefined
+      ? {}
+      : { wsl_hosts_setting_on: input.wslHostsSettingOn }),
     ...(input.wslHostsPolicy ? { wsl_hosts_policy: input.wslHostsPolicy } : {}),
     ...(input.wslHostsMovedProjects
       ? { wsl_hosts_moved_projects: input.wslHostsMovedProjects }

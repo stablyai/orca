@@ -141,10 +141,9 @@ function registerWslMoveDriverHandlers(
         previewWslMove(driverDeps(), parsed)
       )
       currentWslMoveOrchestrator()?.userPreviewed(parsed.distro, preview)
-      return offerReplacedDistro(
-        parsed.distro,
-        notingLeftBehind(parsed.distro, preview, wholeDistro(parsed))
-      )
+      notingLeftBehind(parsed.distro, preview, wholeDistro(parsed))
+      noteUserMoveResult(parsed.distro, preview, false)
+      return offerReplacedDistro(parsed.distro, preview)
     }
   )
   ipcMain.handle(
@@ -159,7 +158,7 @@ function registerWslMoveDriverHandlers(
         moveProjectsToWslHost(deps, parsed)
       )
       notingLeftBehind(parsed.distro, result, wholeDistro(parsed))
-      noteUserMoveResult(parsed.distro, result)
+      noteUserMoveResult(parsed.distro, result, true)
       // A move from a project's menu bypasses the orchestrator, which must still watch for its distro being replaced.
       if (result.outcome === 'moved') {
         currentWslMoveOrchestrator()?.userMoveEnded(parsed.distro, 'moved')
