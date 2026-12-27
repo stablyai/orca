@@ -40,18 +40,8 @@ const OPENS_WORD = /^(?:[\s([{"']|$)/u
 const WORD_START = /^\\?[^\s!#$%&)*+,\-./:;<=>?@\\\]^_{|}~]/u
 const WORD_END = /[^\s#$%&(*+\-/<=>@[\\^_{|~]$/u
 const CLOSES_WORD = /^(?:[\s)\]}"']|[.,;:!?](?:[\s)\]}"']|$)|$)/u
-const DESTINATION = String.raw`\]\((?:<[^<>\n]{0,2000}>|(?:\\.|[^()\\\s]|\([^()\s]*\))*)(?:\s+(?:"[^"\n]{0,500}"|'[^'\n]{0,500}'))?\s*\)`
-// A link destination, an autolink or a bare URL. Why 31: a longer scheme name would rescan a long word at every letter.
-const LITERAL = new RegExp(
-  String.raw`${DESTINATION}|<[a-z][a-z0-9+.-]{0,31}:[^\s<>]*>|[a-z][a-z0-9+.-]{0,31}:\/\/[^\s<>]*`,
-  'giu'
-)
-const BRACKET = /\\.|[[\]]/gsu
-// Italic that holds bold may also pass a link destination whole: `*see **this** in [docs](a*b*c)*`.
-const ITALIC_PAST_LINKS = new RegExp(
-  String.raw`(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:\\[^\n\v]|[^*\\\s])(?:${DESTINATION}|\\[^\n\v]|[^*\\\n\v]|${ITALIC_HELD_BOLD})*?(?<!\s)(?!(?<=[([{])\*+[\p{L}\p{N}_])(?!${GLOB_DOUBLE_STAR_PATTERN}))\*`,
-  'suy'
-)
+// Why: a run holding a link, a URL or code stays as written; finding those inside a run again went wrong.
+const HOLDS_LITERAL = /[[\]<`]|:\/\//
 
 /** Decodes escapes in styled text, leaving code spans inside it as written. */
 function decodeInlineText(inner: string): string {
@@ -72,50 +62,6 @@ function decodeInlineText(inner: string): string {
   return text + inner.slice(last)
 }
 
-/** Links and URLs in a line, in order: they stay as written, so no mark may pair across or inside one. */
-function literalRanges(line: string): [number, number][] {
-  const ranges: [number, number][] = []
-  const brackets = line.matchAll(BRACKET)
-  let bracket = brackets.next()
-  // The last unescaped bracket before the destination opens its label when it is a `[`.
-  let open = -1
-  for (const { 0: whole, index } of line.matchAll(LITERAL)) {
-    let from = index
-    if (whole.startsWith('](')) {
-      for (; !bracket.done && bracket.value.index < index; bracket = brackets.next()) {
-        const mark = bracket.value[0]
-        open = mark === '[' ? bracket.value.index : mark === ']' ? -1 : open
-      }
-      if (open !== -1 && open < index - 1) {
-        from = line[open - 1] === '!' ? open - 1 : open
-      }
-      open = -1
-    }
-    const previous = ranges.at(-1)
-    if (previous && from < previous[1]) {
-      previous[1] = index + whole.length
-    } else {
-      ranges.push([from, index + whole.length])
-    }
-  }
-  return ranges
-}
-
-/** Whether one of the ordered `ranges` overlaps `[from, to)`. */
-function overlaps(ranges: [number, number][], from: number, to: number): boolean {
-  let low = 0
-  let high = ranges.length
-  while (low < high) {
-    const middle = (low + high) >> 1
-    if (ranges[middle][1] <= from) {
-      low = middle + 1
-    } else {
-      high = middle
-    }
-  }
-  return low < ranges.length && ranges[low][0] < to
-}
-
 /** Whether a code span that opens in `line[start, end)` is still open at `end`. */
 function endsInsideCode(
   line: string,
@@ -132,24 +78,62 @@ function endsInsideCode(
   return last > end
 }
 
-/** Whether a `**` in `line[start, end)` sits inside a code span. */
-function boldInsideCode(
-  line: string,
-  start: number,
-  end: number,
-  codeEnds: Map<number, number>
-): boolean {
-  let last = start
-  for (const { 1: escaped, index } of line.slice(start, end).matchAll(ESCAPE_OR_BACKTICKS)) {
-    const codeEnd = codeEnds.get(start + index)
-    if (escaped === undefined && start + index >= last && codeEnd !== undefined) {
-      if (line.slice(start + index, Math.min(codeEnd, end)).includes('**')) {
-        return true
+const WORD_CHAR = /[\p{L}\p{N}]/u
+
+/**
+ * The end of the italic run opened by the `*` at `open` when it holds bold next to links or code
+ * (`*see **this** in [docs](a*b*c)*`), else -1. One forward pass; anything unusual gives up.
+ */
+function italicPastLinksEnd(line: string, open: number, codeEnds: Map<number, number>): number {
+  let inBold = false
+  let heldBold = false
+  let label = false
+  for (let i = open + 1; i < line.length; i += 1) {
+    const char = line[i]
+    if (char === '\\') {
+      i += 1
+    } else if (char === '`') {
+      const end = codeEnds.get(i)
+      if (end === undefined) {
+        return -1
       }
-      last = codeEnd
+      i = end - 1
+    } else if (char === '[') {
+      if (label) {
+        return -1
+      }
+      label = true
+    } else if (char === ']') {
+      const link = label && line[i + 1] === '(' ? matchLinkDestination(line, i + 2) : undefined
+      if (!link || 'failedRunEnd' in link) {
+        return -1
+      }
+      label = false
+      i = link.end - 1
+    } else if (char === '*') {
+      const stars = line[i + 1] !== '*' ? 1 : line[i + 2] !== '*' ? 2 : 3
+      if (label || stars === 3 || (stars === 1 && inBold)) {
+        return -1
+      }
+      if (stars === 1) {
+        return heldBold ? i + 1 : -1
+      }
+      const sitsOnWord = inBold
+        ? WORD_CHAR.test(line[i - 1]) && CLOSES_WORD.test(line.slice(i + 2, i + 4))
+        : OPENS_WORD.test(line[i - 1]) && WORD_CHAR.test(line[i + 2] ?? '')
+      if (!sitsOnWord) {
+        return -1
+      }
+      heldBold ||= inBold
+      inBold = !inBold
+      i += 1
+    } else if (char === '\n' || char === '\v' || char === '<' || char === '_' || char === '~') {
+      return -1
+    } else if (char === ':' && line.startsWith('//', i + 1)) {
+      return -1
     }
   }
-  return false
+  return -1
 }
 
 /** Whether the marker at `index` opens an italic run of its own, as it did before bold could hold italic. */
@@ -171,12 +155,6 @@ function inline(
 ): { text: string; spans: Span[] } {
   const nested = outer !== undefined
   const codeEnds = codeSpanEnds(line)
-  let literals: [number, number][] | undefined
-  // Whether a run's own marks sit in a link or URL.
-  const marksInLiteral = (from: number, to: number, marker: number): boolean => {
-    literals ??= literalRanges(line)
-    return overlaps(literals, from, from + marker) || overlaps(literals, to - marker, to)
-  }
   let text = ''
   const spans: Span[] = []
   let last = 0
@@ -202,21 +180,21 @@ function inline(
       WORD_START.test(run) &&
       WORD_END.test(run) &&
       CLOSES_WORD.test((line.slice(end, end + 2) + around.after).slice(0, 2))
-    const heldBoldFits = (run: string, end: number): boolean =>
-      atWordEdges(run, end) &&
-      !endsInsideCode(line, match.index + 1, end - 1, codeEnds) &&
-      !boldInsideCode(line, match.index, end, codeEnds) &&
-      !marksInLiteral(match.index, end, 1)
-    if (holdsBold && !heldBoldFits(inner, matchEnd)) {
-      ITALIC_PAST_LINKS.lastIndex = match.index
-      const wider = nested ? null : ITALIC_PAST_LINKS.exec(line)
-      if (!wider || !heldBoldFits(wider[1], ITALIC_PAST_LINKS.lastIndex)) {
+    if (holdsBold && HOLDS_LITERAL.test(inner)) {
+      const end = nested ? -1 : italicPastLinksEnd(line, match.index, codeEnds)
+      if (end === -1) {
         marks.lastIndex = match.index + marker
         continue
       }
-      ;[whole, italic1] = wider
+      whole = line.slice(match.index, end)
+      italic1 = whole.slice(1, -1)
       inner = italic1
-      matchEnd = ITALIC_PAST_LINKS.lastIndex
+      matchEnd = end
+    }
+    // Why: a closing star that used to open a later run keeps doing so.
+    if (holdsBold && (!atWordEdges(inner, matchEnd) || opensItalic(line, matchEnd - 1))) {
+      marks.lastIndex = match.index + marker
+      continue
     }
     if (
       isEmphasis &&
@@ -232,8 +210,7 @@ function inline(
       nested &&
       ((marker === 2) === (outer === 'bold') ||
         bold2 !== undefined ||
-        !atWordEdges(inner, matchEnd) ||
-        marksInLiteral(match.index, matchEnd, marker))
+        !atWordEdges(inner, matchEnd))
     ) {
       marks.lastIndex = match.index + marker
       continue
@@ -276,10 +253,17 @@ function inline(
       continue
     }
     if (link && linkText !== undefined) {
-      const label = inline(linkText, start, LABEL_INLINE)
+      // Why: a mark at a label's edge sits against the text around the link.
+      const label = inline(linkText, start, LABEL_INLINE, undefined, {
+        before,
+        after: (line.slice(last, last + 2) + around.after).slice(0, 2)
+      })
       text += label.text
       const url = link.url.replace(ESCAPED_PUNCTUATION, '$1')
-      spans.push(...label.spans, { start, end: offset + text.length, link: url })
+      label.spans.push({ start, end: offset + text.length, link: url })
+      for (const span of label.spans) {
+        spans.push(span)
+      }
       continue
     }
     // Bold holds italic and italic holds bold (`***both***`, `**bold with *italic* inside**`).
@@ -287,7 +271,8 @@ function inline(
     const within = isBold ? 'bold' : 'italic'
     // Why one level: two styles need no more, and deeper marker runs would rescan the line each time.
     let styled: { text: string; spans: Span[] }
-    if (nested) {
+    const plain = !HOLDS_LITERAL.test(inner)
+    if (nested || (!plain && !holdsBold)) {
       styled = { text: decodeInlineText(inner), spans: [] }
     } else if (holdsBold) {
       // Why: its code, links and `_marks_` were styled before, so they keep their styles.
@@ -295,13 +280,14 @@ function inline(
       marks.lastIndex = last
     } else {
       styled = inline(inner, start, NESTED_INLINE, within, {
-        before: line.slice(Math.max(0, match.index - 1), match.index),
-        after: line.slice(last, last + 2)
+        before,
+        after: (line.slice(last, last + 2) + around.after).slice(0, 2)
       })
     }
     const next = line[last]
     if (
       !nested &&
+      plain &&
       isBold &&
       next === whole[0] &&
       line[last + 1] !== next &&
@@ -310,8 +296,8 @@ function inline(
     ) {
       // `**bold *both***` ends on its last two stars; `**bold***italic*` ends on its first two.
       const longer = inline(inner + next, start, NESTED_INLINE, within, {
-        before: line.slice(Math.max(0, match.index - 1), match.index),
-        after: line.slice(last + 1, last + 3)
+        before,
+        after: (line.slice(last + 1, last + 3) + around.after).slice(0, 2)
       })
       if (longer.spans.some((span) => span.end === start + longer.text.length)) {
         styled = longer
@@ -321,7 +307,10 @@ function inline(
     }
     text += styled.text
     const end = offset + text.length
-    spans.push(isBold ? { start, end, bold: true } : { start, end, italic: true }, ...styled.spans)
+    spans.push(isBold ? { start, end, bold: true } : { start, end, italic: true })
+    for (const span of styled.spans) {
+      spans.push(span)
+    }
   }
   return { text: text + line.slice(last), spans }
 }
@@ -380,7 +369,10 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     out.push(shown.text.replaceAll('\n', ' '))
     length = start + shown.text.length
     paragraphs.push({ start, end: length, ...style })
-    spans.push(...shown.spans)
+    // Why a loop: spreading over about 125,000 spans into one call throws.
+    for (const span of shown.spans) {
+      spans.push(span)
+    }
     if (raw) {
       spans.push({ start, end: length, code: true })
     }

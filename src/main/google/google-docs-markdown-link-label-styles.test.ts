@@ -79,6 +79,10 @@ it('adds the second style only where bold and italic meet, leaving other styled 
     'see [the *docs*](https://example.test/x)',
     'see <https://example.test/_a_/> or https://example.test/_b_/x*y*z',
     '.https://example.test/[*a* b',
+    'See [*docs* https://x.test](https://y.test)',
+    'See [*docs* <https://x.test>](https://y.test)',
+    'See [*docs* [x]](https://y.test)',
+    'See [*docs* `]`](https://y.test)',
     'call __init__ here',
     'src/*.ts and lib/*.ts',
     '2*3*4'
@@ -120,14 +124,44 @@ it('adds the second style only where bold and italic meet, leaving other styled 
   for (const text of ['Name: _____.', '*(**src/**/*.ts']) {
     expect(await markdownToDocText(text)).toMatchObject({ text, spans: [] })
   }
-  // Italic around bold keeps the code and `_italic_` it held before.
+  // Italic around bold that also holds `_italic_` stays as it was.
   expect(await markdownToDocText('*1. **Done** (`orca status`) _now_.*')).toMatchObject({
-    text: '1. Done (orca status) now.',
+    text: '*1. Done (orca status) now.*',
     spans: [
-      { start: 0, end: 26, italic: true },
-      { start: 3, end: 7, bold: true },
-      { start: 9, end: 20, code: true },
-      { start: 22, end: 25, italic: true }
+      { start: 4, end: 8, bold: true },
+      { start: 10, end: 21, code: true },
+      { start: 23, end: 26, italic: true }
     ]
   })
+  // A closing star that pairs with a later one still does.
+  expect(await markdownToDocText('*a **b** c*) d*')).toMatchObject({
+    text: '*a b c) d',
+    spans: [
+      { start: 3, end: 4, bold: true },
+      { start: 6, end: 9, italic: true }
+    ]
+  })
+  // A mark at a label's edge that touches the next word is no run.
+  expect(await markdownToDocText('[**_d_**](https://example.test)x')).toMatchObject({
+    text: '_d_x',
+    spans: [
+      { start: 0, end: 3, bold: true },
+      { start: 0, end: 3, link: 'https://example.test' }
+    ]
+  })
+})
+
+it('converts an unclosed italic before many links without hanging', async () => {
+  // Why: #85807 once took over 60 s on this line under Node (time doubled per link).
+  const line = `*a **b** [x](https://x.test/a*b) ${'[x](https://x.test) '.repeat(40)}`
+  const started = performance.now()
+  const { text } = await markdownToDocText(line)
+  expect(performance.now() - started).toBeLessThan(500)
+  expect(text).toBe(`*a b x ${'x '.repeat(40)}`.trimEnd())
+})
+
+it('converts a paragraph with more than 125,000 styled runs', async () => {
+  // Why: spreading that many spans into one call threw a RangeError.
+  const { spans } = await markdownToDocText('**a** '.repeat(130_000))
+  expect(spans).toHaveLength(130_000)
 })
