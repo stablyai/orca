@@ -167,9 +167,14 @@ export async function convertWslDriveProjectToWindowsGit(
   return { ok: true, preference, alignedLineEndingRepoIds }
 }
 
-/** The `windows` target's opt-in line-ending write, run after its runtime was saved. */
+type LineEndingDeps = Pick<
+  WslDriveProjectDeps,
+  'getProjects' | 'getRepos' | 'runWindowsGit' | 'driveMapsIntoWsl'
+>
+
+/** The opt-in line-ending write once the project's Git is saved; throws if a repo can't be read. */
 export async function alignWslDriveProjectLineEndings(
-  deps: WslDriveProjectDeps,
+  deps: LineEndingDeps,
   projectId: string
 ): Promise<string[]> {
   const project = deps.getProjects().find((entry) => entry.id === projectId)
@@ -179,18 +184,19 @@ export async function alignWslDriveProjectLineEndings(
   const repos = localWindowsDriveRepos(deps, project)
   const previews: WslDriveProjectPreview['repos'] = []
   for (const repo of repos) {
-    previews.push(await readRepoLineEndings(deps.runWindowsGit, repo))
+    previews.push(await readRepoLineEndings(deps.runWindowsGit, repo, true))
   }
   return alignRepoLineEndings(deps.runWindowsGit, previews)
 }
 
 async function readRepoLineEndings(
   run: WindowsGitRunner,
-  repo: Repo
+  repo: Repo,
+  strict = false
 ): Promise<WslDriveProjectPreview['repos'][number]> {
   const [windowsAutocrlf, localAutocrlf] = await Promise.all([
-    readConfig(run, repo.path, []),
-    readConfig(run, repo.path, ['--local'])
+    readConfig(run, repo.path, [], strict),
+    readConfig(run, repo.path, ['--local'], strict)
   ])
   return { repoId: repo.id, path: repo.path, windowsAutocrlf, localAutocrlf }
 }
@@ -232,7 +238,10 @@ async function linksLeftFromWsl(
   return found
 }
 
-function localWindowsDriveRepos(deps: WslDriveProjectDeps, project: Project): Repo[] {
+function localWindowsDriveRepos(
+  deps: Pick<WslDriveProjectDeps, 'getRepos' | 'driveMapsIntoWsl'>,
+  project: Project
+): Repo[] {
   return deps
     .getRepos()
     .filter(
@@ -294,13 +303,17 @@ export async function wslAuthoredWorktreePaths(
 async function readConfig(
   run: WindowsGitRunner,
   repoPath: string,
-  scope: string[]
+  scope: string[],
+  strict: boolean
 ): Promise<string | null> {
   try {
     const value = (await run(['config', ...scope, '--get', 'core.autocrlf'], repoPath)).trim()
     return value || null
-  } catch {
+  } catch (error) {
     // Exit 1 means unset.
+    if (strict && !(error instanceof Error && 'code' in error && error.code === 1)) {
+      throw error
+    }
     return null
   }
 }
