@@ -144,34 +144,74 @@ async function refreshAuthJsonToken(
   return refreshed.accessToken
 }
 
+function isUnauthorizedProjectError(error: unknown): boolean {
+  return error instanceof Error && error.message.includes('HTTP 401')
+}
+
+async function loadProjectIdWithRefresh(
+  accessToken: string,
+  refresh: () => Promise<string | null>,
+  fallbackProjectId: string,
+  canRefresh: boolean,
+  signal: AbortSignal | undefined
+): Promise<{ accessToken: string; projectId: string; refreshed: boolean }> {
+  try {
+    const projectId = await loadProjectId(accessToken, signal)
+    return { accessToken, projectId: projectId || fallbackProjectId, refreshed: false }
+  } catch (error) {
+    if (!canRefresh || !isUnauthorizedProjectError(error) || signal?.aborted) {
+      return { accessToken, projectId: fallbackProjectId, refreshed: false }
+    }
+    const retried = await refresh()
+    if (!retried || signal?.aborted) {
+      return { accessToken, projectId: fallbackProjectId, refreshed: false }
+    }
+    const projectId = await loadProjectId(retried, signal).catch(() => fallbackProjectId)
+    return { accessToken: retried, projectId: projectId || fallbackProjectId, refreshed: true }
+  }
+}
+
 async function fetchViaAuthJson(
   auth: GoogleAuthEntry,
   geminiCliOAuthEnabled: boolean,
   signal: AbortSignal | undefined
 ): Promise<ProviderRateLimits> {
   const refreshToken = (auth.refresh || '').split('|')[0] ?? ''
+  const refresh = () => refreshAuthJsonToken(refreshToken, geminiCliOAuthEnabled, signal)
   let accessToken: string | null = auth.access
+  let refreshed = false
   if (auth.expires < Date.now() || !accessToken) {
     const cached = authJsonRefreshed
-    accessToken =
-      cached?.refreshToken === refreshToken && cached.expiresAt > Date.now()
-        ? cached.accessToken
-        : await refreshAuthJsonToken(refreshToken, geminiCliOAuthEnabled, signal)
+    if (cached?.refreshToken === refreshToken && cached.expiresAt > Date.now()) {
+      accessToken = cached.accessToken
+    } else {
+      accessToken = await refresh()
+      refreshed = true
+    }
     if (!accessToken) {
       return tokenRefreshFailed()
     }
   }
   const fallbackProjectId =
     (auth.refresh || '').split('|')[1] || (auth.refresh || '').split('|')[2] || ''
-  const projectId = await loadProjectId(accessToken, signal).catch(() => fallbackProjectId)
+  const loaded = await loadProjectIdWithRefresh(
+    accessToken,
+    refresh,
+    fallbackProjectId,
+    !refreshed,
+    signal
+  )
+  accessToken = loaded.accessToken
+  refreshed ||= loaded.refreshed
+  const projectId = loaded.projectId
   if (!projectId) {
     return projectIdNotFound()
   }
   const result = await fetchQuota(accessToken, projectId, signal)
-  if (result.status !== 'error' || !result.error?.includes('401') || signal?.aborted) {
+  if (refreshed || result.status !== 'error' || !result.error?.includes('401') || signal?.aborted) {
     return result
   }
-  const retried = await refreshAuthJsonToken(refreshToken, geminiCliOAuthEnabled, signal)
+  const retried = await refresh()
   if (!retried) {
     return result
   }
@@ -204,18 +244,23 @@ async function fetchViaOauthCreds(
     return refreshed.accessToken
   }
   let accessToken: string | null = current.credentials.access_token
-  if (current.credentials.expiry_date < Date.now()) {
+  let refreshed = false
+  if (current.credentials.expiry_date < Date.now() || !accessToken) {
     accessToken = await refresh()
     if (!accessToken) {
       return tokenRefreshFailed()
     }
+    refreshed = true
   }
-  const projectId = await loadProjectId(accessToken, signal).catch(() => '')
+  const loaded = await loadProjectIdWithRefresh(accessToken, refresh, '', !refreshed, signal)
+  accessToken = loaded.accessToken
+  refreshed ||= loaded.refreshed
+  const projectId = loaded.projectId
   if (!projectId) {
     return projectIdNotFound()
   }
   const result = await fetchQuota(accessToken, projectId, signal)
-  if (result.status !== 'error' || !result.error?.includes('401') || signal?.aborted) {
+  if (refreshed || result.status !== 'error' || !result.error?.includes('401') || signal?.aborted) {
     return result
   }
   const retried = await refresh()
