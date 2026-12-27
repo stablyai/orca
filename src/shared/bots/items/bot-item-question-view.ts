@@ -1,4 +1,4 @@
-import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
+import { ellipsizeCodeUnits } from '../../text/surrogate-safe-text-slice'
 import {
   botItemAskText,
   botItemQuestionLine,
