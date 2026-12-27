@@ -121,11 +121,11 @@ function codeDecorations(
     const { from, to } = index.paragraph(number)
     decorations.push(Decoration.node(from, to, { class: `nc-md-code-line${fence}${first}${end}` }))
   }
-  // Float before the text so only the first line wraps around the picker.
+  // The button is placed in its fence line's frame, so without frames it stays out.
   if (lineStyles) {
     decorations.push(
-      Decoration.widget(index.paragraph(block.open).from + 1, () => languageButton(block), {
-        side: -1,
+      Decoration.widget(index.paragraph(block.open).to - 1, () => languageButton(block), {
+        side: 1,
         ignoreSelection: true,
         key: `language:${block.language}`
       })
@@ -153,7 +153,8 @@ function languageButton(block: CodeBlock): HTMLElement {
   const button = document.createElement('button')
   button.type = 'button'
   button.contentEditable = 'false'
-  button.className = 'nc-md-language'
+  button.className =
+    'nc-md-language absolute end-2 top-0 z-10 h-6 max-w-[min(60%,12rem)] truncate rounded-md border border-border bg-popover ps-2 pe-6 text-2xs font-medium text-popover-foreground shadow-xs select-none hover:bg-accent hover:text-accent-foreground'
   // Mouse only: from the keyboard, the fence's info string is the language, edited in place.
   button.tabIndex = -1
   button.dataset.ncMdLanguage = block.language
