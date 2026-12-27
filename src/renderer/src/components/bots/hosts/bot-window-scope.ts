@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore
+} from 'react'
 import { useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
 import { readBotListsRead, subscribeToBotLists } from '@/lib/bot-lists-read'
 import { useBotGroups } from '@/lib/bot-group-list'
@@ -170,8 +177,34 @@ export function useBotWindowScopedLists(
 
 export type BotWindowEntryWorkersHandler = (
   entryId: string,
-  workers: readonly Worktree[] | null
+  workers: readonly Worktree[] | null,
+  /** Sidebar rows, or the bot page once chats are no longer listed under the name. */
+  source?: 'sidebar' | 'page'
 ) => void
+
+const pageShortcutListeners = new Set<() => void>()
+let pageShortcutHandler: BotWindowEntryWorkersHandler | undefined
+
+export function getBotWindowPageShortcutHandler(): BotWindowEntryWorkersHandler | undefined {
+  return pageShortcutHandler
+}
+
+export function subscribeBotWindowPageShortcutHandler(listener: () => void): () => void {
+  pageShortcutListeners.add(listener)
+  return () => {
+    pageShortcutListeners.delete(listener)
+  }
+}
+
+function setBotWindowPageShortcutHandler(handler: BotWindowEntryWorkersHandler | undefined): void {
+  if (pageShortcutHandler === handler) {
+    return
+  }
+  pageShortcutHandler = handler
+  for (const listener of pageShortcutListeners) {
+    listener()
+  }
+}
 
 /** Keep Cmd+1..9 and prev/next workspace cycling aligned with the ordered rows a bot window renders. */
 export function useBotWindowShortcutTargetsSync(
@@ -179,15 +212,18 @@ export function useBotWindowShortcutTargetsSync(
   entries: readonly BotSidebarEntry<Bot, BotGroup, FolderWorkspace>[],
   collapsed: boolean
 ): BotWindowEntryWorkersHandler | undefined {
+  const chatsOnMain = useAppStoreKey('settings', (settings) => settings?.botChatsOnMain === true)
   const stateRef = useRef<{
     enabled: boolean
     entries: readonly BotSidebarEntry<Bot, BotGroup, FolderWorkspace>[]
     collapsed: boolean
+    chatsOnMain: boolean
     workersByEntryId: Map<string, readonly Worktree[]>
   }>({
     enabled,
     entries,
     collapsed,
+    chatsOnMain,
     workersByEntryId: new Map()
   })
 
@@ -210,8 +246,13 @@ export function useBotWindowShortcutTargetsSync(
   }, [])
 
   const onEntryWorkersChange = useCallback<BotWindowEntryWorkersHandler>(
-    (entryId, workers) => {
-      const { workersByEntryId } = stateRef.current
+    (entryId, workers, source = 'sidebar') => {
+      const state = stateRef.current
+      // The page lists the chats while the switch is on; the sidebar list does when it is off.
+      if ((state.chatsOnMain ? 'page' : 'sidebar') !== source) {
+        return
+      }
+      const { workersByEntryId } = state
       if (workers === null) {
         workersByEntryId.delete(entryId)
       } else {
@@ -222,21 +263,36 @@ export function useBotWindowShortcutTargetsSync(
     [publish]
   )
 
+  useLayoutEffect(() => {
+    const current = stateRef.current
+    // Before child effects, so the list that is mounting is the one allowed to publish.
+    if (current.chatsOnMain !== chatsOnMain) {
+      current.workersByEntryId.clear()
+    }
+    current.enabled = enabled
+    current.entries = entries
+    current.collapsed = collapsed
+    current.chatsOnMain = chatsOnMain
+  }, [chatsOnMain, enabled, entries, collapsed])
+
   useEffect(() => {
-    const state = stateRef.current
-    state.enabled = enabled
-    state.entries = entries
-    state.collapsed = collapsed
+    setBotWindowPageShortcutHandler(enabled ? onEntryWorkersChange : undefined)
+    return () => setBotWindowPageShortcutHandler(undefined)
+  }, [enabled, onEntryWorkersChange])
+
+  useEffect(() => {
+    const current = stateRef.current
+    current.enabled = enabled
     if (!enabled) {
-      state.workersByEntryId.clear()
+      current.workersByEntryId.clear()
       return
     }
     publish()
     return () => {
-      state.enabled = false
+      current.enabled = false
       setVisibleWorktreeShortcutTargets(null)
     }
-  }, [enabled, entries, collapsed, publish])
+  }, [enabled, entries, collapsed, chatsOnMain, publish])
 
   return enabled ? onEntryWorkersChange : undefined
 }

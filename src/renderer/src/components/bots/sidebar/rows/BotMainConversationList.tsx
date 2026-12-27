@@ -1,12 +1,21 @@
 // The sidebar's chat list, once, at the top of the bot's own page. Only while botChatsOnMain is on.
-import { useMemo } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useBotStatusWorkers } from '@/lib/bot-own-work'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
+import {
+  getBotWindowPageShortcutHandler,
+  subscribeBotWindowPageShortcutHandler,
+  useBotEntryShortcutWorkersLifecycle,
+  type BotWindowEntryWorkersHandler
+} from '../../hosts/bot-window-scope'
+import { setBotMainConversationListElement } from '../bots-sidebar-reveal'
 import { useBotLineLive, useLiveWorkspaceStatuses } from '../../work/use-bot-worker-statuses'
 import { BotSidebarList } from './BotSidebarEntry'
 import { useBotSidebarEntryWorkspaces } from './use-bot-sidebar-entry-workspaces'
@@ -22,15 +31,18 @@ export function BotMainConversationList({
   workspaceId: string
 }): React.JSX.Element | null {
   const enabled = useAppStoreKey('settings', (settings) => settings?.botChatsOnMain === true)
-  const bot = useBotForWorkspace(enabled ? workspaceId : null)
+  const activeHost = useAppStoreKey('activeWorkspaceExecutionHostId')
+  // Null is this computer. Dropping it makes the lookup take the first bot that shares the folder id.
+  const hostId = activeHost ? activeHost : LOCAL_EXECUTION_HOST_ID
+  const bot = useBotForWorkspace(enabled ? workspaceId : null, hostId)
   const folderId = bot?.folderWorkspaceId ?? null
-  const hostId = bot?.hostId ?? null
+  const homeHostId = bot?.hostId ?? null
   const selectHome = useMemo(
     () => (state: Parameters<typeof selectFolderWorkspaceOnHost>[0]) =>
-      folderId !== null && hostId !== null
-        ? (selectFolderWorkspaceOnHost(state, folderId, hostId) ?? null)
+      folderId !== null && homeHostId !== null
+        ? (selectFolderWorkspaceOnHost(state, folderId, homeHostId) ?? null)
         : null,
-    [folderId, hostId]
+    [folderId, homeHostId]
   )
   const home = useAppStoreFieldsWhen(bot !== null, homeFields, selectHome, null)
   if (!bot || !home) {
@@ -46,7 +58,24 @@ function BotMainConversationListBody({
   bot: Bot
   home: FolderWorkspace
 }): React.JSX.Element | null {
+  const setListElement = useCallback((element: HTMLDivElement | null) => {
+    setBotMainConversationListElement(element)
+  }, [])
+  const shortcutHandler = useSyncExternalStore(
+    subscribeBotWindowPageShortcutHandler,
+    getBotWindowPageShortcutHandler,
+    getBotWindowPageShortcutHandler
+  )
+  const onShortcutWorkersChange = useMemo<BotWindowEntryWorkersHandler | undefined>(() => {
+    if (!shortcutHandler) {
+      return undefined
+    }
+    return (entryId, workers) => {
+      shortcutHandler(entryId, workers, 'page')
+    }
+  }, [shortcutHandler])
   const offline = useBotHostOffline(bot.hostId)
+  useBotEntryShortcutWorkersLifecycle(onShortcutWorkersChange, botSidebarEntryKey(bot), !offline)
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home)
   const statusWorkspaces = useBotStatusWorkers(bot, workspaces)
@@ -60,7 +89,10 @@ function BotMainConversationListBody({
     return null
   }
   return (
-    <div className="empty:hidden max-h-64 shrink-0 overflow-y-auto border-b border-border px-2 py-1 [-webkit-app-region:no-drag]">
+    <div
+      ref={setListElement}
+      className="bot-sidebar-scrollbar empty:hidden max-h-64 shrink-0 overflow-y-auto border-b border-border px-2 py-1 [-webkit-app-region:no-drag]"
+    >
       <BotSidebarList
         bot={bot}
         workspaces={workspaces}
@@ -71,6 +103,7 @@ function BotMainConversationListBody({
         allowFold={false}
         onOpen={noop}
         onFrontRowShown={noop}
+        onShortcutWorkersChange={onShortcutWorkersChange}
       />
     </div>
   )
