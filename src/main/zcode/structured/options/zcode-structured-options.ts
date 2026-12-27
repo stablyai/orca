@@ -185,11 +185,12 @@ export class ZcodeStructuredOptions {
       // Preserve previously discovered catalog models when session/read returns modelAvailability: "current".
       if (parsedModels.length === 1 && this.models.length > 1) {
         const updated = parsedModels[0]!
-        const idx = this.models.findIndex((m) => m.id === updated.id)
+        const cleared = this.models.map((m) => (updated.isDefault ? { ...m, isDefault: false } : m))
+        const idx = cleared.findIndex((m) => m.id === updated.id)
         this.models =
           idx === -1
-            ? [...this.models, updated]
-            : this.models.map((m, i) => (i === idx ? { ...m, ...updated } : m))
+            ? [...cleared, updated]
+            : cleared.map((m, i) => (i === idx ? { ...m, ...updated } : m))
       } else {
         this.models = parsedModels
       }
@@ -251,10 +252,11 @@ export class ZcodeStructuredOptions {
     sessionId: string,
     key: string,
     value: string,
-    timeoutMs: number | null
+    timeoutMs: number | null,
+    signal?: AbortSignal
   ): Promise<Record<string, string>> {
     if (key === 'interactionMode' || key === 'permissionMode') {
-      return this.modes.write(connection, sessionId, key, value, timeoutMs)
+      return this.modes.write(connection, sessionId, key, value, timeoutMs, signal)
     }
     if (key === 'model') {
       const selection = this.buildModelSelection(value)
@@ -264,7 +266,7 @@ export class ZcodeStructuredOptions {
       const result = await connection.request(
         'session/setModel',
         { sessionId, model: selection },
-        { timeoutMs }
+        { timeoutMs, signal }
       )
       this.currentModel = formatZcodeModelId(selection)
       this.adoptSnapshot(result)
@@ -277,7 +279,7 @@ export class ZcodeStructuredOptions {
       const result = await connection.request(
         'session/setThoughtLevel',
         { sessionId, thoughtLevel: value },
-        { timeoutMs }
+        { timeoutMs, signal }
       )
       this.currentEffort = value
       this.adoptSnapshot(result)

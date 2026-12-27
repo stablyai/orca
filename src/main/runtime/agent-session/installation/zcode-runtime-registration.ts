@@ -1,22 +1,25 @@
+import { ZcodeAtRestCommands } from '../../../zcode/structured/catalog/zcode-at-rest-commands'
+import { ZCODE_STRUCTURED_AGENT } from '../../../zcode/structured/launch/zcode-structured-agent-definition'
+import {
+  zcodeStructuredLaunchPart,
+  type ZcodeStructuredResolvedLaunch
+} from '../../../zcode/structured/launch/zcode-structured-launch-resolution'
+import { ZcodeStructuredSessionAdapter } from '../../../zcode/structured/session-lifecycle/zcode-structured-session-adapter'
+import {
+  composeStructuredLaunch,
+  structuredAgentLaunchSources
+} from '../launch/structured-agent-launch-composition'
 import type {
   StructuredAgentAdapterContext,
   StructuredAgentRuntimeAdapter,
   StructuredAgentRuntimeRegistration
-} from '../../runtime/agent-session/installation/structured-agent-runtime-registration-types'
-import {
-  composeStructuredLaunch,
-  structuredAgentLaunchSources
-} from '../../runtime/agent-session/launch/structured-agent-launch-composition'
-import { ZcodeAtRestCommands } from './catalog/zcode-at-rest-commands'
-import { ZCODE_STRUCTURED_AGENT } from './launch/zcode-structured-agent-definition'
-import { zcodeStructuredLaunchPart } from './launch/zcode-structured-launch-resolution'
-import { ZcodeStructuredSessionAdapter } from './session-lifecycle/zcode-structured-session-adapter'
+} from './structured-agent-runtime-registration-types'
 import { ZCODE_RUNTIME_METADATA } from './zcode-runtime-metadata'
 
 function createZcodeAdapter(context: StructuredAgentAdapterContext): StructuredAgentRuntimeAdapter {
   const { deps, followUps, host } = context
   return new ZcodeStructuredSessionAdapter({
-    resolveLaunch: composeStructuredLaunch(
+    resolveLaunch: composeStructuredLaunch<ZcodeStructuredResolvedLaunch>(
       ZCODE_STRUCTURED_AGENT,
       structuredAgentLaunchSources(context),
       zcodeStructuredLaunchPart()

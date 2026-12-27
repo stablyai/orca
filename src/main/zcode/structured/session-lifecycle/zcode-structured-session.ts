@@ -355,7 +355,8 @@ export class ZcodeStructuredSession {
       this._providerSessionId,
       key,
       value,
-      signal ? null : OPTION_TIMEOUT_MS
+      signal ? null : OPTION_TIMEOUT_MS,
+      signal
     )
     this.deps.onLifecycle({
       type: 'options-reported',

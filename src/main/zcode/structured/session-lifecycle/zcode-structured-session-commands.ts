@@ -11,7 +11,11 @@ import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-s
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionDispatchInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection-types'
-import { isZcodeSessionNotFound } from '../../app-server/zcode-app-server-errors'
+import {
+  isZcodeSessionNotFound,
+  ZcodeAppServerExitError,
+  ZcodeAppServerTimeoutError
+} from '../../app-server/zcode-app-server-errors'
 import type { ZcodeStructuredResolvedLaunch } from '../launch/zcode-structured-launch-resolution'
 import { zcodeModeOfPermissionMode } from '../options/zcode-collaboration-modes'
 import {
@@ -478,6 +482,10 @@ export async function dispatchZcodeTurn(input: {
     }
     return { state: 'admitted' }
   } catch (error) {
+    // A timeout or transport drop after writing does not prove ZCode refused the message.
+    if (error instanceof ZcodeAppServerTimeoutError || error instanceof ZcodeAppServerExitError) {
+      return { state: 'unknown', reason: errorMessage(error) }
+    }
     lane.translator.forgetSend(dispatch.clientMessageId)
     return rejectedZcodeDispatch(errorMessage(error))
   }

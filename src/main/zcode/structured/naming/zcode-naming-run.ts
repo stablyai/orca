@@ -69,10 +69,14 @@ async function generateViaWorkspaceRpc(input: {
   selection: ZcodeModelRef
   prompt: string
   signal?: AbortSignal
+  shouldExecute?: () => boolean
 }): Promise<string | null> {
-  const { connection, workspace, selection, prompt, signal } = input
-  const tryGenerate = (sel: ZcodeModelRef & { options?: { reasoningLevel: string } }) =>
-    connection.request<unknown>(
+  const { connection, workspace, selection, prompt, signal, shouldExecute } = input
+  const tryGenerate = (sel: ZcodeModelRef & { options?: { reasoningLevel: string } }) => {
+    if (shouldExecute && !shouldExecute()) {
+      return Promise.resolve(null)
+    }
+    return connection.request<unknown>(
       'workspace/generateText',
       {
         workspace,
@@ -83,6 +87,7 @@ async function generateViaWorkspaceRpc(input: {
       },
       { timeoutMs: NAMING_TIMEOUT_MS, signal }
     )
+  }
   let raw: unknown
   try {
     raw = await tryGenerate(selection)
@@ -95,6 +100,9 @@ async function generateViaWorkspaceRpc(input: {
     } catch {
       raw = await tryGenerate({ ...selection, options: { reasoningLevel: 'low' } })
     }
+  }
+  if (raw === null) {
+    return null
   }
   const rec = asJsonRecord(raw)
   const text =
@@ -137,9 +145,21 @@ async function generateViaDeferredSession(input: {
   baseSelection: ZcodeModelRef | null
   prompt: string
   signal?: AbortSignal
+  shouldExecute?: () => boolean
   setNotificationHandler: (fn: ((method: string, params: unknown) => void) | null) => void
 }): Promise<string | null> {
-  const { connection, workspace, baseSelection, prompt, signal, setNotificationHandler } = input
+  const {
+    connection,
+    workspace,
+    baseSelection,
+    prompt,
+    signal,
+    shouldExecute,
+    setNotificationHandler
+  } = input
+  if (shouldExecute && !shouldExecute()) {
+    return null
+  }
   const created = asJsonRecord(
     await connection.request<unknown>(
       'session/create',
@@ -154,7 +174,7 @@ async function generateViaDeferredSession(input: {
   )
   const sid = readNonEmptyString(asJsonRecord(created?.session)?.sessionId)
   if (!sid) {
-    return null
+    throw new Error('ZCode naming session did not return a sessionId')
   }
   if (baseSelection) {
     const models = parseZcodeAvailableModels(created?.availableModels)
@@ -178,6 +198,9 @@ async function generateViaDeferredSession(input: {
     { sessionId: sid, deliveryKind: 'desktop-continuous' },
     { timeoutMs: 10_000 }
   )
+  if (shouldExecute && !shouldExecute()) {
+    return null
+  }
 
   return new Promise<string | null>((resolve, reject) => {
     const chunks: string[] = []
@@ -196,8 +219,15 @@ async function generateViaDeferredSession(input: {
         resolve(value)
       }
     }
-    const timer = setTimeout(() => finish(chunks.join('').trim() || null), NAMING_TIMEOUT_MS)
-    const onAbort = () => finish(null, new Error('Naming run aborted'))
+    const timer = setTimeout(() => {
+      const text = chunks.join('').trim()
+      if (text) {
+        finish(text)
+      } else {
+        finish(null, new Error('ZCode naming turn timed out'))
+      }
+    }, NAMING_TIMEOUT_MS)
+    const onAbort = () => finish(null)
     signal?.addEventListener('abort', onAbort, { once: true })
 
     setNotificationHandler((method, params) => {
@@ -222,10 +252,11 @@ async function generateViaDeferredSession(input: {
         }
         void connection
           .request<unknown>('session/messages', { sessionId: sid }, { timeoutMs: 10_000 })
-          .then((msgs) => finish(extractLastAssistantText(msgs)))
-          .catch(() => finish(null))
+          .then((msgs) => finish(extractLastAssistantText(msgs) ?? ''))
+          .catch((err) => finish(null, err))
       } else if (ev?.type === 'turn.failed') {
-        finish(null)
+        const detail = readNonEmptyString(payload?.error) ?? 'ZCode naming turn failed'
+        finish(null, new Error(detail))
       }
     })
 
@@ -310,7 +341,8 @@ export async function runZcodeGenerateText(input: {
           workspace,
           selection: baseSelection,
           prompt: input.prompt,
-          signal: input.signal
+          signal: input.signal,
+          shouldExecute: input.shouldExecute
         })
       } catch {
         // Fall through to deferred session default model below.
@@ -322,6 +354,7 @@ export async function runZcodeGenerateText(input: {
       baseSelection,
       prompt: input.prompt,
       signal: input.signal,
+      shouldExecute: input.shouldExecute,
       setNotificationHandler: (fn) => {
         onSessionNotification = fn
       }

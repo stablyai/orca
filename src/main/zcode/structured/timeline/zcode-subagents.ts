@@ -336,6 +336,7 @@ export class ZcodeSubagentTracker {
     const status = readString(payload.status)
     const isStopped =
       status !== undefined || payload.stoppedAt !== undefined || payload.result !== undefined
+    const wasKnown = this.children.has(childSessionId)
     const child = this.ensureChild({
       childSessionId,
       agentId,
@@ -345,6 +346,10 @@ export class ZcodeSubagentTracker {
       background: payload.background === true
     })
     if (isStopped) {
+      if (!wasKnown) {
+        // Publish live first so Orca records the child's metadata before settling it.
+        this.publishLive(child, at)
+      }
       this.markEnded(
         child,
         mapEndedStatus(status),

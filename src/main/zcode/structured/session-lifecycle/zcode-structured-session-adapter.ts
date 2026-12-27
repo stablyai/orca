@@ -12,6 +12,7 @@ import { providerTimelineSink } from '../../../native-chat/agent-session-timelin
 import type { StructuredAgentSessionChildWorkProducer } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import * as providerErrors from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { AgentSessionAcquisitionExitUnprovenError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import type {
   AgentSessionAcquisition,
   StructuredAgentSessionAcquireInput,
@@ -19,8 +20,6 @@ import type {
   StructuredAgentSessionLifecycleEvent
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionAtRestCommands } from '../../../native-chat/agent-session-wire/options/structured-agent-session-at-rest-commands'
-import type { StructuredAgentRuntimeAdapter } from '../../../runtime/agent-session/installation/structured-agent-runtime-registration-types'
-import type { StructuredAgentLaunchResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { createZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection'
 import {
@@ -32,7 +31,12 @@ import { runZcodeGenerateText } from '../naming/zcode-naming-run'
 import { ZcodeStructuredSession } from './zcode-structured-session'
 
 export type ZcodeStructuredSessionAdapterDeps = {
-  resolveLaunch: StructuredAgentLaunchResolver<ZcodeStructuredResolvedLaunch>
+  resolveLaunch: (input: {
+    identity: StructuredAgentSessionAcquireInput['identity']
+    spawnToken: string
+    accountFence?: StructuredAgentSessionAcquireInput['accountFence']
+    targetAccount?: StructuredAgentSessionAcquireInput['targetAccount']
+  }) => Promise<ZcodeStructuredResolvedLaunch>
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   resolveEnvironment: () => Promise<Record<string, string>>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
@@ -53,7 +57,7 @@ export type ZcodeStructuredSessionAdapterDeps = {
   logger?: StructuredAgentSessionLogger
 }
 
-export class ZcodeStructuredSessionAdapter implements StructuredAgentRuntimeAdapter {
+export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly sessions = new Map<string, ZcodeStructuredSession>()
   private readonly acquiring = new Set<string>()
   readonly atRestCommands: StructuredAgentSessionAtRestCommands | undefined
@@ -139,13 +143,17 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentRuntimeAdap
         launchAccount: { kind: 'untracked' }
       }
     } catch (error) {
-      if (session) {
-        this.sessions.delete(id)
-        await session.forceClose().catch(() => {})
+      if (!session) {
+        throw error instanceof providerErrors.AgentSessionPreSpawnError
+          ? error
+          : new providerErrors.AgentSessionPreSpawnError(error)
       }
-      throw error instanceof providerErrors.AgentSessionPreSpawnError
-        ? error
-        : new providerErrors.AgentSessionPreSpawnError(error)
+      const closed = await session.forceClose().catch(() => false)
+      if (closed) {
+        this.sessions.delete(id)
+        throw error
+      }
+      throw new AgentSessionAcquisitionExitUnprovenError(error)
     } finally {
       this.acquiring.delete(id)
     }
@@ -277,6 +285,11 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentRuntimeAdap
       resolveCommandSettings: this.deps.resolveCommandSettings
     })
 
+  hasOwnedAcquisition = (sessionId: string): boolean => this.sessions.has(sessionId)
+
+  releaseAcquisition = (input: { sessionId: string }): Promise<boolean> =>
+    this.closeSession(input.sessionId)
+
   closeSession = async (
     sessionId: string,
     _observeClose?: unknown,
@@ -286,8 +299,11 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentRuntimeAdap
     if (!session) {
       return true
     }
-    this.sessions.delete(sessionId)
-    return session.close(options)
+    const closed = await session.close(options).catch(() => false)
+    if (closed && this.sessions.get(sessionId) === session) {
+      this.sessions.delete(sessionId)
+    }
+    return closed
   }
 
   forceCloseSession = async (sessionId: string): Promise<boolean> => {
@@ -295,8 +311,11 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentRuntimeAdap
     if (!session) {
       return true
     }
-    this.sessions.delete(sessionId)
-    return session.forceClose()
+    const closed = await session.forceClose().catch(() => false)
+    if (closed && this.sessions.get(sessionId) === session) {
+      this.sessions.delete(sessionId)
+    }
+    return closed
   }
 
   disposeSession = (
@@ -313,8 +332,14 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentRuntimeAdap
   }
 
   closeAll = async (): Promise<void> => {
-    const all = [...this.sessions.values()]
-    this.sessions.clear()
-    await Promise.all(all.map((session) => session.close({ grace: 'brief' }).catch(() => false)))
+    const entries = [...this.sessions.entries()]
+    await Promise.all(
+      entries.map(async ([sessionId, session]) => {
+        const closed = await session.close({ grace: 'brief' }).catch(() => false)
+        if (closed && this.sessions.get(sessionId) === session) {
+          this.sessions.delete(sessionId)
+        }
+      })
+    )
   }
 }

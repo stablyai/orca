@@ -132,7 +132,7 @@ function sendJsonRpcRequest(
   params: unknown,
   requestOptions: ZcodeAppServerRequestOptions | undefined,
   pending: Map<string, PendingRequest>,
-  writeLine: (payload: Record<string, unknown>) => void
+  writeLine: (payload: Record<string, unknown>, signal?: AbortSignal) => Promise<void>
 ): Promise<unknown> {
   const key = requestKey(id)
   const timeoutMs =
@@ -142,6 +142,8 @@ function sendJsonRpcRequest(
 
   return new Promise<unknown>((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined
+    let settled = false
+    const writeAbort = new AbortController()
     const signal = requestOptions?.signal
     const cleanup = (): void => {
       if (timer !== undefined) {
@@ -150,14 +152,22 @@ function sendJsonRpcRequest(
       }
       signal?.removeEventListener('abort', onAbort)
     }
-    const onAbort = (): void => {
+    const rejectOnce = (error: Error): void => {
+      if (settled) {
+        return
+      }
+      settled = true
       cleanup()
       pending.delete(key)
-      reject(
+      reject(error)
+    }
+    const onAbort = (): void => {
+      const err =
         signal?.reason instanceof Error
           ? signal.reason
           : new Error(`zcode app-server request "${method}" aborted`)
-      )
+      writeAbort.abort(err)
+      rejectOnce(err)
     }
     if (signal?.aborted) {
       onAbort()
@@ -166,34 +176,34 @@ function sendJsonRpcRequest(
     signal?.addEventListener('abort', onAbort, { once: true })
     if (timeoutMs !== null) {
       timer = setTimeout(() => {
-        cleanup()
-        pending.delete(key)
-        reject(
-          withProviderRequestTimeout(new ZcodeAppServerTimeoutError(method, timeoutMs), {
-            method,
-            timeoutMs
-          })
-        )
+        const err = withProviderRequestTimeout(new ZcodeAppServerTimeoutError(method, timeoutMs), {
+          method,
+          timeoutMs
+        })
+        writeAbort.abort(err)
+        rejectOnce(err)
       }, timeoutMs)
     }
     pending.set(key, {
       method,
       resolve: (value) => {
+        if (settled) {
+          return
+        }
+        settled = true
         cleanup()
         resolve(value)
       },
       reject: (error) => {
-        cleanup()
-        reject(error)
+        rejectOnce(error)
       }
     })
-    try {
-      writeLine({ id, method, ...(params === undefined ? {} : { params }) })
-    } catch (error) {
-      cleanup()
-      pending.delete(key)
-      reject(error instanceof Error ? error : new Error(String(error)))
-    }
+    void writeLine(
+      { id, method, ...(params === undefined ? {} : { params }) },
+      writeAbort.signal
+    ).catch((error: unknown) => {
+      rejectOnce(error instanceof Error ? error : new Error(String(error)))
+    })
   })
 }
 
@@ -260,11 +270,11 @@ export function createZcodeAppServerConnection(
     }
   )
 
-  const writeLine = (payload: Record<string, unknown>): void => {
+  const writeLine = (payload: Record<string, unknown>, signal?: AbortSignal): Promise<void> => {
     if (terminalError || closing) {
-      throw terminalError ?? new Error('zcode app-server connection is closed')
+      return Promise.reject(terminalError ?? new Error('zcode app-server connection is closed'))
     }
-    writer.write(`${JSON.stringify(payload)}\n`)
+    return writer.write(`${JSON.stringify(payload)}\n`, signal)
   }
 
   child.on('error', (error) => handleEnd(error))
@@ -342,22 +352,22 @@ export function createZcodeAppServerConnection(
       if (terminalError || closing) {
         return
       }
-      writeLine({ method, ...(params === undefined ? {} : { params }) })
+      void writeLine({ method, ...(params === undefined ? {} : { params }) }).catch(() => {})
     },
     respond: (id, result) => {
       if (terminalError || closing) {
         return
       }
-      writeLine({ id, result })
+      void writeLine({ id, result }).catch(() => {})
     },
     respondWithError: (id, code, message, data) => {
       if (terminalError || closing) {
         return
       }
-      writeLine({
+      void writeLine({
         id,
         error: { code, message, ...(data === undefined ? {} : { data }) }
-      })
+      }).catch(() => {})
     },
     close: (closeOptions) => closeWith(true, closeOptions),
     forceClose: () => closeWith(false, { grace: 'brief' })

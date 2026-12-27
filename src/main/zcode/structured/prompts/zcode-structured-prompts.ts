@@ -158,10 +158,13 @@ export class ZcodeStructuredPrompts {
       throw error
     }
 
+    const delivered = !entry.withdrawn
     this.settleEntry(entry, reply, true)
     // Release the timeline hold; withdrawal keeps the committed answer intact.
     this.deps.applyEvent({ type: 'request.withdrawn', request: entry.key })
-    input.handedOff?.([input.itemId])
+    if (delivered) {
+      input.handedOff?.([input.itemId])
+    }
   }
 
   async dismiss(input: {

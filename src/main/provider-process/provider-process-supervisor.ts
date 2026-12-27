@@ -260,6 +260,10 @@ export function supervisedPosixLaunch(
       nodeEnv[key] = value
     }
   }
+  // Preserve explicit ELECTRON_RUN_AS_NODE requested by providers (e.g. bundled Electron runtimes).
+  if (childEnv.ELECTRON_RUN_AS_NODE !== undefined) {
+    nodeEnv.ELECTRON_RUN_AS_NODE = childEnv.ELECTRON_RUN_AS_NODE
+  }
   const supervisorSpec = Buffer.from(
     JSON.stringify({
       cwd,

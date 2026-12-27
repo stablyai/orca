@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
+import { errorMessage } from '#shared/errors/error-message'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
-const MAX_INLINE_IMAGE_BYTES = 16 * 1024 * 1024
+// Keep raw image bytes under 11 MiB so base64 JSON fits comfortably inside the 16 MiB write queue.
+const MAX_INLINE_IMAGE_BYTES = 11 * 1024 * 1024
 
 const MIME_BY_EXT: Record<string, string> = {
   '.png': 'image/png',
@@ -53,22 +55,28 @@ export async function formatZcodeUserMessage(body: AgentJournalMessageItem): Pro
         }
       }
       if (block.path) {
+        let data: Buffer
         try {
-          const data = await readFile(block.path)
-          if (data.byteLength <= MAX_INLINE_IMAGE_BYTES) {
-            const mimeType = MIME_BY_EXT[extname(block.path).toLowerCase()] ?? 'image/png'
-            attachments.push({
-              kind: 'image',
-              filename: block.alt || basename(block.path),
-              mimeType,
-              localPath: block.path,
-              dataBase64: data.toString('base64'),
-              sizeBytes: data.byteLength
-            })
-          }
-        } catch {
-          // Ignore unreadable image references rather than crashing the turn.
+          data = await readFile(block.path)
+        } catch (error) {
+          throw new Error(
+            `Could not read attached image "${block.alt || basename(block.path)}": ${errorMessage(error)}`
+          )
         }
+        if (data.byteLength > MAX_INLINE_IMAGE_BYTES) {
+          throw new Error(
+            `Attached image "${block.alt || basename(block.path)}" exceeds ZCode's ${MAX_INLINE_IMAGE_BYTES / (1024 * 1024)} MiB inline image limit.`
+          )
+        }
+        const mimeType = MIME_BY_EXT[extname(block.path).toLowerCase()] ?? 'image/png'
+        attachments.push({
+          kind: 'image',
+          filename: block.alt || basename(block.path),
+          mimeType,
+          localPath: block.path,
+          dataBase64: data.toString('base64'),
+          sizeBytes: data.byteLength
+        })
       }
     }
   }

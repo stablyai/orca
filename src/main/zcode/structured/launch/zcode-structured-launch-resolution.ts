@@ -4,16 +4,35 @@ import { join } from 'node:path'
 import type { ZcodePlanSite } from '#shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { agentSessionAccountHomePath } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { zcodeBotMcpServers, type ZcodeSessionMcpServer } from '../../../bots/tools/bot-tools-zcode'
-import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
+import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
+import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
   resolveZcodeRuntime,
   zcodeInheritedEnvToDelete,
   type ZcodeRuntimeKind
 } from './zcode-runtime-resolution'
-import { writeZcodeInstructions } from './zcode-structured-instructions'
+import { clearZcodeInstructions, writeZcodeInstructions } from './zcode-structured-instructions'
+
+type ZcodeLaunchBasis = {
+  record: AgentSessionRecord
+  permissionMode?: AgentChatPermissionChoice
+  readOnly: ReadOnlySessionMode | null
+  toolFree: boolean
+  launchDirectory: () => Promise<string>
+  environment: () => Promise<Record<string, string>>
+  commandSettings: () => StructuredAgentCommandSettings
+  instructions: () => Promise<string | null>
+  toolServers: (cachedOnly: boolean) => Promise<SessionMcpTools>
+}
+
+type ZcodeLaunchIdentity = {
+  providerHandle?: AgentSessionProviderHandle | null
+}
 
 export type ZcodeStructuredResolvedLaunch = {
   command: string
@@ -36,8 +55,8 @@ export type ZcodeStructuredResolvedLaunch = {
   release?: () => Promise<void>
 }
 
-export function zcodeStructuredLaunchPart(): StructuredAgentLaunchPartResolver<ZcodeStructuredResolvedLaunch> {
-  return async (basis, identity) => {
+export function zcodeStructuredLaunchPart() {
+  return async (basis: ZcodeLaunchBasis, identity: ZcodeLaunchIdentity) => {
     const cwd = await basis.launchDirectory()
     const environment = await basis.environment()
     const commandSettings = basis.commandSettings()
@@ -45,9 +64,7 @@ export function zcodeStructuredLaunchPart(): StructuredAgentLaunchPartResolver<Z
 
     // Standing instructions (e.g. Bot preamble) reach ZCode via AGENTS.md, re-read on start & compact.
     const instructions = await basis.instructions()
-    if (instructions) {
-      await writeZcodeInstructions(cwd, instructions)
-    }
+    await (instructions ? writeZcodeInstructions(cwd, instructions) : clearZcodeInstructions(cwd))
 
     const mcpServers = basis.readOnly ? [] : zcodeBotMcpServers(await basis.toolServers(false))
 

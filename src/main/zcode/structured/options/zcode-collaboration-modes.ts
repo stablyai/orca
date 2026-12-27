@@ -82,7 +82,8 @@ export class ZcodeCollaborationModes {
     sessionId: string,
     key: 'interactionMode' | 'permissionMode',
     value: string,
-    timeoutMs: number | null
+    timeoutMs: number | null,
+    signal?: AbortSignal
   ): Promise<Record<string, string>> {
     const mappedPermission = key === 'permissionMode' ? zcodeModeOfPermissionMode(value) : undefined
     if (key === 'permissionMode' && !mappedPermission) {
@@ -97,7 +98,11 @@ export class ZcodeCollaborationModes {
           ? 'plan'
           : (mappedPermission ?? this.nonPlanMode)
 
-    await connection.request('session/setMode', { sessionId, mode: targetMode }, { timeoutMs })
+    await connection.request(
+      'session/setMode',
+      { sessionId, mode: targetMode },
+      { timeoutMs, signal }
+    )
     const nextPlan = key === 'interactionMode' ? value === 'plan' : this.planEnabled
     if (nextPlan !== this.planEnabled || key === 'interactionMode') {
       this.pendingPlanSync = true

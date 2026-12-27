@@ -1,6 +1,9 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { writeFolderContextFile } from '../../../acp/launch/acp-folder-context-file'
+import {
+  removeFolderContextFile,
+  writeFolderContextFile
+} from '../../../acp/launch/acp-folder-context-file'
 
 // Verified in zai-org/ZCode `NodeContextSourceAdapter`: DEFAULT_MAX_BYTES = 100 * 1024.
 // ZCode silently truncates AGENTS.md past 100 KB, so fail closed before starting a chat.
@@ -20,4 +23,8 @@ export async function writeZcodeInstructions(cwd: string, text: string): Promise
       `ZCode reads only the first ${ZCODE_INSTRUCTIONS_FILE_MAX_BYTES / 1024} KB of AGENTS.md, and the one in ${cwd} is ${Math.ceil(info.size / 1024)} KB, so this chat's instructions would be cut off. Shorten that file; the chat did not start without them.`
     )
   }
+}
+
+export async function clearZcodeInstructions(cwd: string): Promise<void> {
+  await removeFolderContextFile(cwd, 'AGENTS.md', 'ZCode').catch(() => {})
 }
