@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { RotateCw } from 'lucide-react'
 import * as Att from '../../../../../../shared/agent-session/agent-session-attachments'
-import { nativeChatTextAttachmentParts } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { knownChatAttachmentParts } from '../../../../../../shared/native-chat/attachments/chat-attachment-tokens'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -13,7 +13,7 @@ import { NativeChatComposerHostOfflineContext } from '../../files/NativeChatFile
 import { nativeChatAttachFailedNotice } from '../intake/native-chat-attachment-notices'
 import * as Drafts from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import * as ComposerInput from '../../composer/editor/native-chat-composer-input'
-import { isNativeChatStagedUploadPath } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { getNativeChatStagedFilePaths } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import * as Staged from '@/store/native-chat/drafts/native-chat-staged-uploads'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
 import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
@@ -304,7 +304,7 @@ function removeTextRefs(
   const text = input?.value ?? Drafts.readNativeChatComposerDraft(scopeKey).text
   const changes: { from: number; to: number; text: string }[] = []
   let off = 0
-  for (const p of nativeChatTextAttachmentParts(text, true, (x) => targets.has(x))) {
+  for (const p of knownChatAttachmentParts(text, targets)) {
     if (p.path !== undefined) {
       const [from, to] = [off, off + p.text.length]
       const tr = text[to] === ' ' ? 1 : 0
@@ -345,11 +345,12 @@ export function useUploadNotices(
   const intakeRefusals = useSyncExternalStore(intakeSub, intakeSnap, () => EMPTY_REFUSALS)
   const pathsKey = useMemo(() => {
     const imgP = imgs.flatMap((i) => (i.path && !i.unavailableName ? [i.path] : []))
-    const txtP = nativeChatTextAttachmentParts(draft, true, isNativeChatStagedUploadPath).flatMap(
-      (p) => (p.path ? [p.path] : [])
-    )
+    const txtP = knownChatAttachmentParts(
+      draft,
+      new Set(getNativeChatStagedFilePaths(scopeKey))
+    ).flatMap((p) => (p.path ? [p.path] : []))
     return [...new Set([...imgP, ...txtP])].join('\0')
-  }, [draft, imgs])
+  }, [draft, imgs, scopeKey])
   const paths = useMemo(() => (pathsKey ? pathsKey.split('\0') : []), [pathsKey])
   const [envId, sid] = [session?.runtimeEnvironmentId, session?.sessionId]
   const sub = useCallback(

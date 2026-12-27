@@ -132,6 +132,29 @@ describe('native-chat staged remote uploads', () => {
     expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
   })
 
+  it('uploads a file whose reference gained punctuation or came back with undo', async () => {
+    uploadMocks.upload.mockImplementation(async ([sourcePath]: string[]) => ({
+      uploaded: [{ sourcePath, path: `/host${sourcePath}` }],
+      skipped: [],
+      failed: []
+    }))
+    stageNativeChatDraftFile(scope, '/tmp/a.txt')
+    stageNativeChatDraftFile(scope, '/tmp/a.txt.bak')
+    const text = '(@/tmp/a.txt), @/tmp/a.txt.bak.'
+    reconcileNativeChatStagedDraft(scope, { text, images: [] })
+    reconcileNativeChatStagedDraft(scope)
+    expect(isNativeChatStagedFileInScope(scope, '/tmp/a.txt')).toBe(false)
+    reconcileNativeChatStagedDraft(scope, { text, images: [] })
+
+    const captured = captureNativeChatStagedInput(scope, { text })
+    const sent = await captured.prepare(
+      { text },
+      { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' }
+    )
+    captured.release()
+    expect(sent.text).toBe('(@/host/tmp/a.txt), @/host/tmp/a.txt.bak.')
+  })
+
   it('stages restored files under the moved scope when the draft moves during restore resolution', async () => {
     const movedScope = 'draft:moved-session'
     const statGate = deferred<{ isDirectory: boolean; size: number }>()

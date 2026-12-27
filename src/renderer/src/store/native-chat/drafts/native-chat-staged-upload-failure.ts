@@ -4,7 +4,7 @@ import type { NativeChatRuntimeSessionAttachmentOwner } from '@/store/native-cha
 import type { NativeChatStagedUploadState } from './native-chat-staged-uploads'
 import type { AgentSessionAttachmentPathUploadResult as PathResult } from '../../../../../shared/agent-session/agent-session-attachments'
 import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
-import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { knownChatAttachmentParts } from '../../../../../shared/native-chat/attachments/chat-attachment-tokens'
 import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { StructuredAgentSessionUploadFailureReason as FailureReason } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
@@ -95,7 +95,7 @@ export const rewriteUploadedStagedInput = <
   uploaded: ReadonlyMap<string, string>
 ): T => ({
   ...input,
-  text: nativeChatTextAttachmentParts(input.text, true, (p) => uploaded.has(p))
+  text: knownChatAttachmentParts(input.text, uploaded)
     .map((p) => (p.path ? formatNativeChatFileReference(uploaded.get(p.path)!) : p.text))
     .join(''),
   attachments: input.attachments?.map((i) => ({ ...i, path: uploaded.get(i.path) ?? i.path }))
