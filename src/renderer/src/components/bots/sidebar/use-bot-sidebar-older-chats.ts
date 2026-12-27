@@ -32,6 +32,7 @@ import type { AppState } from '@/store/types'
 import { useShallow } from '@/store/shallow'
 import { createPendingFoldReader, type BotChatChanges } from './use-bot-chat-changes'
 import { createWatchedAttentionReader } from '../needs-you/bot-sidebar-attention'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** How often fold times are compared with the clock; a chat folds up to this late. */
 const OLDER_CHATS_CLOCK_MS = 5 * 60_000
@@ -75,7 +76,6 @@ export function useBotHomeFrontTab(folderWorkspaceId: string): BotHomeFrontTab |
   return front
 }
 
-const skipChanges = (): (() => void) => () => {}
 const noChange = (): boolean => false
 
 export function useBotSidebarOlderChats(input: {
@@ -275,7 +275,11 @@ export function useBotSidebarOlderChats(input: {
         : noChange,
     [changes, entryKey, foldTimes, now]
   )
-  const unread = useSyncExternalStore(changes?.subscribe ?? skipChanges, waitingToFold, noChange)
+  const unread = useSyncExternalStore(
+    changes?.subscribe ?? subscribeToNothing,
+    waitingToFold,
+    noChange
+  )
   const holdNewFolds = dueCount > 0 && (!fresh || input.held || unread)
   const split = useMemo(() => {
     const shown = olderByBot.get(entryKey)

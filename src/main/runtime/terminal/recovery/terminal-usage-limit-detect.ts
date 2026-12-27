@@ -155,11 +155,13 @@ export function noteTerminalLimitReached(args: {
   isTurnEnd: boolean
   isRemote: boolean
   switchingEnabled: boolean
+  repeatAccount?: () => boolean | undefined
 }): void {
   const turnEndedAt = args.row.mainAgent?.stateStartedAt ?? args.row.stateStartedAt
   if (args.isTurnEnd || turnEndedAt >= args.startedAt) {
     args.deduper.emitOnce(`terminal:${args.paneKey}:${turnEndedAt}`, {
       provider: args.provider,
+      repeatAccount: args.repeatAccount,
       surface: 'terminal',
       runtime: args.isRemote ? 'remote' : 'local',
       automaticSwitchingEnabled: args.switchingEnabled
@@ -215,7 +217,8 @@ export function noteLocalTerminalLimit(
   adapter: AutomaticSwitchAdapter | undefined,
   limit: AutomaticSwitchTerminalLimit | null,
   startedAt: number,
-  isTurnEnd: boolean
+  isTurnEnd: boolean,
+  repeatAccount?: () => boolean | undefined
 ): void {
   if (row && adapter && limit !== null && limit.cause !== 'prediction-denied') {
     noteTerminalLimitReached({
@@ -223,6 +226,7 @@ export function noteLocalTerminalLimit(
       paneKey,
       row,
       provider: adapter.provider,
+      repeatAccount,
       startedAt,
       isTurnEnd,
       isRemote: false,
@@ -270,14 +274,13 @@ export function terminalSwitchReasonOutcome(
 }
 
 export function terminalCut(turnEndedAt: number, limit: AutomaticSwitchTerminalLimit) {
+  const { group: _group, cause, ...facts } = limit
   return {
     chain: 0,
+    ...facts,
     turnItemId: String(turnEndedAt),
     turnEndedAt,
-    ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt }),
-    ...(limit.window && { window: limit.window }),
-    ...(limit.blockers && { blockers: limit.blockers }),
-    ...(limit.cause === 'prediction-denied' && { switchOnly: true as const })
+    ...(cause === 'prediction-denied' && { switchOnly: true as const })
   }
 }
 

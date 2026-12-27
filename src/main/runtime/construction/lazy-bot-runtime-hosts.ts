@@ -5,7 +5,7 @@ import {
   loadGroupMember
 } from '../../bots/groups/bot-group-runtime-registry'
 import { QueuedMessageAdmissionUnavailableError } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import type { PromptsWithdrawn } from '../integrations/automations/runtime-automation-delete'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'

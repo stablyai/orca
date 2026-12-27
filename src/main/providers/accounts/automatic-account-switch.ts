@@ -26,10 +26,12 @@ import {
 } from './account-recovery-history'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
+import { standingRefusals } from './account-refusals'
 import { resolveNextHostAccountLogged } from './next-account-resolution'
 import {
   MANAGED_ACCOUNT_LANES,
   provenManagedSwitchCooldown,
+  recoverySubject,
   type AutomaticAccountSwitchCut,
   type HostAutomaticAccountSwitchRequest,
   type AutomaticAccountSwitchResult
@@ -63,7 +65,7 @@ export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
   'accountCooldowns' | 'automaticAccountSwitchHandledCuts' | 'accountFallbackCooldowns'
 >
-export { MANAGED_ACCOUNT_LANES }
+export { MANAGED_ACCOUNT_LANES, createManagedRollbackRecorder }
 type Deps = {
   lane: ManagedAccountLane
   settings: () => AccountSwitchSettings
@@ -89,7 +91,7 @@ export const automaticSwitchCutIdentity = (
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
 export async function switchAccountAfterLimit(
-  { provider, cuts, isCurrent, commitAtCut, stop }: AutomaticAccountSwitchRequest,
+  { provider, cuts, isCurrent, hasRoom, commitAtCut, stop }: AutomaticAccountSwitchRequest,
   deps: Deps
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   let settings = deps.settings()
@@ -130,7 +132,8 @@ export async function switchAccountAfterLimit(
     handled,
     cutIdOf,
     cdCodec.effectiveCutCooldownResetAt,
-    isCurrent
+    isCurrent,
+    hasRoom
   )
   const first = pending[0]
   const launchP = first?.record
@@ -210,24 +213,29 @@ export async function switchAccountAfterLimit(
       active && router && !('managedHomePath' in active)
         ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
         : false
-    const next = await bound(
+    const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
+    const lists = affected.map((c) =>
+      standingRefusals(onward ? undefined : c.cut.refused, now, provider, settings, obs)
+    )
+    const pick = (mode: 'some' | 'every') =>
       resolveNextHostAccountLogged({
         provider,
         settings: deps.settings(),
-        observations: deps.rateLimits?.cachedAccountUsage(provider, true),
+        refused: (account) => lists[mode]((list) => list.has(account)),
+        observations: obs,
         cooldowns: settings.accountCooldowns?.[provider],
         launchEnv,
         activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
-        affectedChats: affected.map((c) =>
-          c.record
-            ? { record: c.record }
-            : { accountHome: c.home, ...(c.subject?.model ? { model: c.subject.model } : {}) }
-        ),
+        affectedChats: affected.map(recoverySubject),
         skipHistoryCheck: true,
+        recordsRenewed: true,
         now,
         assertCurrent
       })
-    )
+    let next = await bound(pick('some'))
+    if ('reason' in next && lists.length > 1 && lists.some((list) => list.size)) {
+      next = await bound(pick('every'))
+    }
     if (!preparing()) {
       return stop?.('person_or_newer_work')
     }
@@ -235,28 +243,23 @@ export async function switchAccountAfterLimit(
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : cutIdOf(entry)
     )
     if ('reason' in next) {
-      return reasonResult(next.reason)
+      const res = reasonResult(next.reason)
+      return next.cooldownRoom ? { ...res, cooldownRoom: next.cooldownRoom } : res
     }
     return await commitAtCut(trigger, async () => {
       if (!current() || deps.now() >= deadlineAt) {
         return stop?.(deps.now() >= deadlineAt ? 'timeout' : 'person_or_newer_work')
       }
+      const payer = () => cdCodec.hostCooldownPayer(provider, id, covered)
       const rec = createManagedRollbackRecorder(
         provider,
-        () =>
-          provenManagedSwitchCooldown(
-            provider,
-            affected,
-            onward,
-            now,
-            () => cdCodec.hostCooldownPayer(provider, id, covered),
-            deps
-          ),
-        handledIds,
-        onward,
         deps,
         () => current() && deps.now() < deadlineAt,
-        superseded
+        superseded,
+        next.renewed,
+        () => provenManagedSwitchCooldown(provider, affected, handled, onward, now, payer, deps),
+        handledIds,
+        onward
       )
       let [moved, settled] = [false, false]
       const sameHost = () => deps.lane.hostId(deps.settings()) === id

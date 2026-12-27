@@ -15,7 +15,12 @@ import {
   type EmulatorRotateDirection
 } from './emulator-rotation'
 
-export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: () => void) {
+export function useEmulatorPaneControls(
+  worktreeId: string,
+  /** Named in every call, so a device switched from the CLI meanwhile is not the one acted on. */
+  deviceId: string | undefined,
+  onRotateSettled?: () => void
+) {
   /** The turn last requested here; null until the first one. */
   const orientationRef = useRef<EmulatorStreamOrientation | null>(null)
   const visualOrientationEpochRef = useRef(0)
@@ -27,30 +32,33 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
       await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.tap', {
         x,
         y,
+        device: deviceId,
         worktree: worktreeId
       })
     },
-    [worktreeId]
+    [deviceId, worktreeId]
   )
 
   const sendButton = useCallback(
     async (name: string) => {
       await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.button', {
         name,
+        device: deviceId,
         worktree: worktreeId
       })
     },
-    [worktreeId]
+    [deviceId, worktreeId]
   )
 
   const sendGesture = useCallback(
     async (points: EmulatorGesturePoint[]) => {
       await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.gesture', {
         points,
+        device: deviceId,
         worktree: worktreeId
       })
     },
-    [worktreeId]
+    [deviceId, worktreeId]
   )
 
   const sendRotate = useCallback(
@@ -70,6 +78,7 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
       const epoch = visualOrientationEpochRef.current
       await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.rotate', {
         orientation,
+        device: deviceId,
         worktree: worktreeId
       })
       if (visualOrientationEpochRef.current !== epoch) {
@@ -81,7 +90,7 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
       onRotateSettled?.()
       return nextVisualOrientation
     },
-    [onRotateSettled, worktreeId]
+    [deviceId, onRotateSettled, worktreeId]
   )
 
   /** Returns an undo for a device switch the host refuses. */

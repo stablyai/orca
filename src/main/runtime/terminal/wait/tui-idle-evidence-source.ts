@@ -13,7 +13,7 @@ import {
   isQuietReadyScreenBody
 } from './terminal-wait-detection'
 import { readScreenInputVeto, type RuledScreen } from './screen-input-veto'
-import { screenClearsBlockedTail } from './blocked-tail-screen-clear'
+import { liveTextClearingBlockedTail } from './blocked-tail-screen-clear'
 import {
   detectPaneAntigravityAnnouncement,
   isAntigravityProgramSigningIn
@@ -263,9 +263,7 @@ export function ptyTuiIdleEvidence(
         clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId, tail) ?? null
         if (clearingScreenText === null && !source.readScreenClearingBlockedTail) {
           const caughtUp = readCaughtUp()
-          if (caughtUp && screenClearsBlockedTail(agent, caughtUp, tail)) {
-            clearingScreenText = caughtUp.lines.join('\n')
-          }
+          clearingScreenText = caughtUp && liveTextClearingBlockedTail(agent, caughtUp, tail)
         }
         if (clearingScreenText === null) {
           return reason

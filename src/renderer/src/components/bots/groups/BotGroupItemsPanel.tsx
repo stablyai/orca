@@ -21,21 +21,18 @@ import { BotGroupItemsFilteredEmpty } from './BotGroupItemsFilteredEmpty'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
 import { shareGroupAvatarUploads } from '../avatars/bot-avatar-image'
 import { useBotGroupMembers } from './use-bot-group-members'
-import { BotItemsFilterButton } from '../items/BotItemsFilter'
-import { renderBotGroupItemsAllClear } from '../items/BotItemsAllClear'
-import { BotItemsList } from '../items/BotItemsList'
-import {
-  BotGroupFacePicturesContext,
-  useBotGroupFacePictures
-} from '../items/bot-group-face-pictures'
-import { BotItemsLoading } from '../items/BotItemsLoading'
-import { BotItemsReadFailed } from '../items/BotItemsReadFailed'
+import { BotItemsFilterButton } from '../items/list/BotItemsFilter'
+import { renderBotGroupItemsAllClear } from '../items/list/BotItemsAllClear'
+import { BotItemsList } from '../items/list/BotItemsList'
+import { BotGroupFacePicturesContext, useBotGroupFacePictures } from './bot-group-face-pictures'
+import { BotItemsLoading } from '../items/list/BotItemsLoading'
+import { BotItemsReadFailed } from '../items/list/BotItemsReadFailed'
 import { BotItemPane } from '../items/BotItemPane'
-import { BotItemRoomContext } from '../items/bot-item-link-context'
-import { BotItemOwnerCheck } from '../items/use-bot-item-view'
+import { BotItemRoomContext } from '../items/links/bot-item-link-context'
+import { BotItemOwnerCheck } from '../items/bot-item-owner-check'
 import { useGroupItemOwnerCheck, type GroupItemOwner } from './bot-group-items-scope'
-import { useBotItemsHeldView } from '../items/use-bot-items-held-view'
-import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/bot-item-open'
+import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
+import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
 import { loadedBotItemWalkList, useBotItemWalk } from '../items/use-bot-item-walk'
 import { useGroupOpenItemOwner } from '../items/bot-item-cold-restore'
@@ -134,7 +131,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       ownerBotId && ownerHostId ? botRefKey({ hostId: ownerHostId, id: ownerBotId }) : undefined
     )
   }
-  useBotItemOpenRequest(group, openItem)
+  useBotItemOpenRequest(group, (uid, ownerBotId) => openItem(uid, ownerBotId))
   const back = (): void => {
     facePictures.retryFailed()
     setOpenOwner(null)

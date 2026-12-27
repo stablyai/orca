@@ -12,10 +12,11 @@ import {
   refuseCredentialSealedElsewhere,
   savedCredentialUnreadable
 } from '../credentials/saved-credential-readability'
-import { refreshAfterCredentialChange } from '../ipc/accounts/credential-change-rate-limit-refresh'
-import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 
-type UsageRefresher = Pick<RateLimitService, 'refresh' | 'invalidateBf16CredentialState'>
+type UsageRefresher = {
+  refresh: () => Promise<unknown>
+  invalidateBf16CredentialState: () => void
+}
 
 export async function getBf16CredentialsStatus(): Promise<Bf16CredentialsStatus> {
   const apiKeyConfigured = await hasSavedBf16ApiKey()
@@ -39,11 +40,13 @@ export async function assertBf16ApiKeyOpensHere(): Promise<void> {
 }
 
 function refreshAfterChange(rateLimits: UsageRefresher | null, action: 'save' | 'clear'): void {
-  refreshAfterCredentialChange(
-    rateLimits,
-    (service) => service.invalidateBf16CredentialState(),
-    `[bf16] failed to trigger rate-limit refresh after ${action}:`
-  )
+  if (!rateLimits) {
+    return
+  }
+  rateLimits.invalidateBf16CredentialState()
+  void rateLimits.refresh().catch((error: unknown) => {
+    console.error(`[bf16] failed to trigger rate-limit refresh after ${action}:`, error)
+  })
 }
 
 export async function saveBf16ApiKeyCredential(

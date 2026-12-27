@@ -9,7 +9,7 @@ import {
   resolveDesktopAuthorizedPath,
   resolveLocalRenamePaths,
   resolveLocalRequestPath
-} from '../access/local-file-access-resolution'
+} from '../../../filesystem/access/local-file-access-resolution'
 import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
 import {
   FileWriteRefusedError,

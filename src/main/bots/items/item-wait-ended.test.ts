@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from '../../automations/automation-service'
 import { createBotAutomationDispatcher } from '../../automations/bot-automation-launch'
+import type { AutomationPrecheckResult } from '#shared/automations/history/automation-run'
 import { EVENT_ONLY_SCHEDULE } from '../../../shared/automation-event-triggers'
 import { WAIT_EXPIRY_MS } from '../../../shared/automation-once'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
@@ -30,6 +31,12 @@ vi.mock('electron', () => ({
     encryptString: (plaintext: string) => Buffer.from(`encrypted:${plaintext}`, 'utf-8'),
     decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8').slice('encrypted:'.length)
   }
+}))
+
+const precheck = vi.hoisted(() => ({ run: vi.fn() }))
+vi.mock('../../automations/dispatch/precheck-runner', async (actual) => ({
+  ...(await actual<object>()),
+  runAutomationPrecheck: precheck.run
 }))
 
 const TICK_MS = 60_000
@@ -365,6 +372,78 @@ describe('a linked automation ending', () => {
     service.once = waitEndEffects(runtime(), async () => undefined)
     return service
   }
+
+  it.each([
+    { removal: 'accepted', launches: 0, ending: 'Wait on PR #48061 was cancelled' },
+    {
+      removal: 'refused',
+      launches: 1,
+      ending: 'Wait on PR #48061 woke at its deadline · item-chat'
+    }
+  ])(
+    'launches $launches agents when a removal during the precheck is $removal',
+    async ({ removal, launches, ending }) => {
+      const passed: AutomationPrecheckResult = {
+        command: 'true',
+        exitCode: 0,
+        timedOut: false,
+        durationMs: 1,
+        stdout: '',
+        stderr: '',
+        stdoutTruncated: false,
+        stderrTruncated: false,
+        startedAt: 1,
+        completedAt: 2,
+        error: null
+      }
+      let pass = (): void => {}
+      precheck.run.mockReturnValue(
+        new Promise<AutomationPrecheckResult>((resolve) => (pass = () => resolve(passed)))
+      )
+      const automation = watch(Date.now() + TICK_MS)
+      store.updateAutomation(automation.id, { precheck: { command: 'true', timeoutSeconds: 3600 } })
+      const launch = vi.fn(async () => ({
+        sessionKind: 'chat' as const,
+        chatSessionId: 'item-chat',
+        workspaceId: 'f1',
+        terminalSessionId: null,
+        completion: Promise.resolve({ status: 'completed' as const, outputSnapshot: null })
+      }))
+      const service = botService(launch)
+      const base = runtime()
+      service.start()
+      try {
+        await vi.advanceTimersByTimeAsync(2 * TICK_MS)
+        await vi.waitFor(() => expect(precheck.run).toHaveBeenCalledTimes(1))
+
+        const removed = deleteAutomationRecordingCancelledWait(
+          {
+            ...base,
+            inAutomationLane: (id, operation) => service.runAutomationRemoval(id, operation),
+            deleteAutomation: async (id) => {
+              if (removal === 'refused') {
+                throw new Error('owner changed')
+              }
+              return await base.deleteAutomation(id)
+            }
+          },
+          automation.id,
+          undefined
+        ).catch(() => null)
+        pass()
+        await removed
+        await service.runInAutomationLane(automation.id, async () => undefined)
+        await vi.advanceTimersByTimeAsync(2 * TICK_MS)
+
+        await vi.waitFor(() => expect(lines().at(-1)).toBe(ending))
+        expect(launch).toHaveBeenCalledTimes(launches)
+        expect(lines()).toHaveLength(2)
+      } finally {
+        service.stop()
+        precheck.run.mockReset()
+      }
+    }
+  )
 
   it('preserves a wait and retries after a skipped refusal when an event send fails transiently before starting a turn', async () => {
     const automation = watch(Date.now() + 2 * HOUR)

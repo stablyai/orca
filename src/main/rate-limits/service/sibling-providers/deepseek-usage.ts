@@ -5,7 +5,7 @@ import {
   startDeepSeekUsageFetch
 } from '../service-deepseek-usage-fetch'
 import { settleSiblingProviderResult } from '../service-sibling-provider-result'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   DeepSeekConfigResolver,
   DeepSeekResolvedConfig,

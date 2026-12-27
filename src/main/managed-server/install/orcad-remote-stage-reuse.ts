@@ -11,6 +11,7 @@ import {
   markAbandonedInstallLock
 } from '../activation/orcad-abandoned-install-locks'
 import type { OrcadHostTransport } from './orcad-host-transport'
+import type { PackedSlotSource } from './orcad-packed-slot-upload'
 import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
 import { sweepReusedLocalInstall, type OrcadLocalInstallOptions } from './orcad-install-artifacts'
 import { sweepLockedRemotePosixStagesCommand } from './orcad-remote-stage-commands'
@@ -30,6 +31,8 @@ export type InstallOrcadBundleOptions = {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
   localOrcadDir: string
+  /** Sends the slot packed instead of uploading the files of `localOrcadDir`. */
+  packed?: PackedSlotSource
   target: NodeRuntimeTarget
   /** Lazily acquire verified runtime bytes only if the host needs them. */
   nodeRuntimeArchive: () => Promise<string>

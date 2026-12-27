@@ -23,6 +23,7 @@ import { createCliApi } from './preload-api/host-capabilities/web-cli-api'
 import { createWebDiagnosticsApi } from './preload-api/diagnostics/web-diagnostics-api'
 import { withFallback } from './preload-api/web-fallback-api'
 import { createFileApi } from './preload-api/filesystem/web-filesystem-api'
+import { createWebExportApi } from './preload-api/filesystem/web-export-api'
 import { createGitApi } from './preload-api/git/web-git-api'
 import { createWebGithubCacheApi } from './preload-api/github/web-github-cache-api'
 import { createGitHubApi } from './preload-api/github/web-github-api'
@@ -120,6 +121,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     workspaceCleanup: createWorkspaceCleanupApi(),
     workspaceSpace: createWebWorkspaceSpaceApi(),
     fs: createFileApi(),
+    export: createWebExportApi(),
     git: createGitApi(),
     browser: createBrowserApi(),
     emulator: createEmulatorApi(),
@@ -179,8 +181,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     pty: createPtyApi(),
     ssh: createSshApi(),
     wsl: {
-      isAvailable: () => callRuntimeResult<boolean>('host.wsl.isAvailable').catch(() => false),
-      listDistros: () => callRuntimeResult<string[]>('host.wsl.listDistros').catch(() => []),
       // A web client spawns no local wsl.exe, so it never sees the refusal.
       confirmUnregisteredDistro: () => Promise.resolve(false),
       // A web client picks no local Windows folders.
@@ -214,12 +214,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       convert: () => Promise.resolve({ outcome: 'refused', blockers: [] }),
       listPendingRendererRewrites: () => Promise.resolve([]),
       recordStoreRewritten: () => Promise.resolve({ recorded: false, reason: 'gated-off' })
-    },
-    pwsh: {
-      isAvailable: () => callRuntimeResult<boolean>('host.pwsh.isAvailable').catch(() => false)
-    },
-    gitBash: {
-      isAvailable: () => callRuntimeResult<boolean>('host.gitBash.isAvailable').catch(() => false)
     },
     ...createWebAgentStatusApi(),
     ...createWebMobileApi(),

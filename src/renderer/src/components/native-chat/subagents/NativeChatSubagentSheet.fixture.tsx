@@ -19,7 +19,7 @@ import { NativeChatSubagentTranscripts } from './NativeChatSubagentTranscripts'
 
 const T0 = Date.now() - 300_000
 const PROMPT =
-  'Read-only investigation, thoroughness: very thorough. Report file:line evidence; mark unverified claims.\n\nContext: the desktop app can show browser pages of a remote runtime as a streamed screencast; the page itself lives on the remote host. Locally, element-grab annotation uses main-process code.\n\nFind every place the annotate button decides whether it is enabled.'
+  '# Context you need (you have no other context)\n\nRead-only investigation, thoroughness: very thorough. Report file:line evidence; mark unverified claims.\n\nContext: the desktop app can show browser pages of a remote runtime as a streamed screencast; the page itself lives on the remote host. Locally, element-grab annotation uses main-process code.\n\n## What to find\n\n1. Every place the annotate button decides whether it is enabled.\n2. Which process answers for a remote page.\n3. Whether the grab hooks ever reach the remote host.\n\n## Report\n\nA short list of findings, most serious first, each with a file and line.'
 
 type State = NativeChatSubagentEntry['state']
 

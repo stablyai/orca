@@ -110,8 +110,8 @@ export function receiveBotHomeMail(
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([home.bot])
   vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-  vi.spyOn(runtime, 'publishStructuredAgentSessionTab').mockResolvedValue()
-  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.chats, 'publishStructuredAgentSessionTab').mockResolvedValue()
+  vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
   return notes
 }

@@ -37,6 +37,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.minimaxCredentialsStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, { runtime }) => {
       runtime.requireUsageRateLimits()
@@ -47,6 +48,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.minimaxSaveApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: UsageCredentialApiKeyParams,
     handler: async ({ apiKey }, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
@@ -58,6 +60,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.minimaxClearApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
@@ -68,6 +71,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.minimaxSaveSessionCookie',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: UsageCredentialSessionCookieParams,
     handler: async ({ cookie }, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
@@ -79,6 +83,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.minimaxClearSessionCookie',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
@@ -89,6 +94,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.zcodePlanCredentialsStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, { runtime }) => {
       runtime.requireUsageRateLimits()
@@ -99,6 +105,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.zcodePlanSaveApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: UsageCredentialApiKeyParams,
     handler: async ({ apiKey }, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
@@ -110,6 +117,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.zcodePlanClearApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
@@ -120,6 +128,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.deepseekCredentialsStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, { runtime }) => {
       runtime.requireUsageRateLimits()
@@ -130,6 +139,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.deepseekSaveApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: UsageCredentialApiKeyParams,
     handler: async ({ apiKey }, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
@@ -141,6 +151,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.deepseekClearApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
@@ -151,6 +162,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.bf16CredentialsStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, { runtime }) => {
       runtime.requireUsageRateLimits()
@@ -161,6 +173,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.bf16SaveApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: UsageCredentialApiKeyParams,
     handler: async ({ apiKey }, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
@@ -172,6 +185,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.bf16ClearApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()

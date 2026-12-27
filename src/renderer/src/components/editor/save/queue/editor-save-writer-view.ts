@@ -32,6 +32,18 @@ function hasCurrentProvenance(state: AppState, file: OpenFile): boolean {
   }
 }
 
+/** False once the host this save was captured for reconnected or moved: the save can only be refused. */
+export function isEditorSaveOwnerCurrent({ invocation }: EditorSaveRequest): boolean {
+  try {
+    if ('operation' in invocation) {
+      invocation.operation.assertAuthorityCurrent()
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function isEditorWritableView(view: OpenFile): boolean {
   return view.readOnly !== true && view.csvPreviewOnly !== true
 }
