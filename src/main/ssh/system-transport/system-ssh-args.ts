@@ -97,6 +97,17 @@ export function appendSshTargetDestinationArgs(
     appendUnclaimedAliasEndpoint(args, target)
   }
 
+  const storedHost = target.host.trim()
+  if (
+    !useConfigHost &&
+    !loopbackRoute &&
+    target.configHost &&
+    storedHost &&
+    storedHost !== target.configHost
+  ) {
+    args.push('-o', `Hostname=${escapeOpenSshHostname(storedHost)}`)
+  }
+
   if (!useConfigHost && !loopbackRoute && target.port !== 22) {
     args.push('-p', String(target.port))
   }
@@ -275,16 +286,17 @@ function hasEnabledControlPersist(value: string | undefined): boolean {
   )
 }
 
+function escapeOpenSshHostname(hostname: string): string {
+  // ssh percent-expands Hostname; escape a literal % (IPv6 zone) but keep %h/%% that older imports stored unexpanded.
+  return hostname.replace(/%[h%]?/g, (token) => (token === '%' ? '%%' : token))
+}
+
 /** Restore only Hostname/Port/User; matching still uses the original alias, preserving wildcard proxies and identities. */
 function appendUnclaimedAliasEndpoint(args: string[], target: SshTarget): void {
   const alias = target.configHost
   const storedHost = target.host.trim()
   if (storedHost && alias && storedHost !== alias) {
-    // ssh percent-expands Hostname; escape a literal % (IPv6 zone) but keep %h/%% that older imports stored unexpanded.
-    args.push(
-      '-o',
-      `Hostname=${storedHost.replace(/%[h%]?/g, (token) => (token === '%' ? '%%' : token))}`
-    )
+    args.push('-o', `Hostname=${escapeOpenSshHostname(storedHost)}`)
   }
   if (target.port && target.port !== 22) {
     args.push('-p', String(target.port))
