@@ -11,9 +11,9 @@ import {
   joinUnlessRefused,
   wslConnectFailureStatus
 } from './wsl-orcad-connection-errors'
-import type { WslHostUpdateIntent } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
-import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { WslHostUpdateIntent } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
+import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { StartedPortForward } from '../../ssh/port-forwarding/ssh-port-forward-provider'
 import {
   wslAddProgressReporter,

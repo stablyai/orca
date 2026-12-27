@@ -3,7 +3,7 @@ import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
 import { confirmsRunning } from './wsl-orcad-liveness-evidence'
 import { offersSetAsideLeftovers, WslSetAsideRefusedError } from './wsl-orcad-set-aside-leftovers'
-import { errorMessage } from '#shared/errors/error-message'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   wslConnectFailedStatus,
   type WslOrcadConnectionStatus
