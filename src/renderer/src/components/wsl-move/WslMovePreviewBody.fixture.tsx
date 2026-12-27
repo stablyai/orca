@@ -44,7 +44,10 @@ const PREVIEW_LEAVING_TWO: WslMovePreview = {
 
 export const longPathRefusal = defineFixture({
   width: DIALOG_CONTENT_WIDTH,
-  store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
+  store: {
+    settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' },
+    wslBridgeOffline: true
+  },
   render: () => (
     <WslMovePreviewBody
       distro="Ubuntu"
