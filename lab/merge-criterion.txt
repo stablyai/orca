@@ -1,0 +1,33 @@
+MERGE CRITERION FOR #85932 AND #85934. This is a CHANGE, made after two judged runs that missed the rule.
+Committed before the builds of the third run exist. It does not replace lab/paired-rule.txt (1e1329b481f): that verdict is
+reported first, literally, pass or miss, backward jumps included.
+
+Why the change: point 3c allows the patched build no higher count of backward jumps, without any margin. Two identical
+builds miss that about every second time on each server, and almost surely on one of three. Such a point can't decide.
+
+Criterion, each server alone (Node, Bun, Bun + Bun daemon), all three needed:
+  A. Every other point of the rule passes as written, from the rule's own jobs.
+  B. Backward jumps: the upper end of the 95% interval of with / without the PRs is at most 1.05.
+  C. No patched session of the extra jobs below ends on a lasting wrong screen or misses printed text.
+If the literal rule misses only on jumps and A, B and C hold, the coordinator decides. Nothing merges by itself.
+
+Measured in extra jobs, apart from the rule's own jobs, whose sessions don't count for B.
+  10 jobs a server, 6 sessions of 120 floods each on one runner: 2 with the PRs (N) and 2 + 2 without (A and B, the same
+  package). Orders, in turn: A N B B N A / N B A A B N / B A N N A B.
+  A session's value is the logarithm of its backward jumps on the layer the user sees.
+  Estimate: per job, mean of N minus mean of the 4 without; then the mean over the jobs.
+  Interval: Student's t on the variance pooled from (N - its job mean), (without - its job mean) and the spread of the job
+  differences; 49 degrees of freedom with 10 jobs.
+  A job without 6 complete sessions is void, is run again in full, and is reported.
+
+False alarms of this method, from the same run:
+  - A against B with the same formula: one interval per server for two identical builds.
+  - 2,000 random splits per server: in each job 2 of the 4 sessions without the PRs play "with". The share of splits whose
+    upper end is above 1.05 is the measured false-alarm rate. It is a little too high for the real test, which compares
+    with 4 sessions and not 2.
+
+Expected before the start, from 24 jobs of four earlier runs (old counter; a session varies by about 4.5% within its job,
+5% assumed for the new counter): interval about +-2.8%. If both builds are equal, B passes 93% of the time on one server and
+about 82% on all three. If the PRs really add 5%, it passes 3% of the time.
+With the rule's own 2 jobs only, the interval would be +-9%: equal builds would pass 21% of the time.
+The 1.05 is not widened if the interval comes out wider.
