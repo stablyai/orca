@@ -71,7 +71,7 @@ export const terminalCloseHandler: CommandHandler = async ({ flags, client, cwd,
         worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client),
         ...(preconditions ? { preconditions } : {})
       }
-      const result = await client.call<RuntimeWorktreeTerminalCloseResult>(
+      const result = await client.call(
         'terminal.closeAll',
         params,
         preconditions
@@ -117,11 +117,9 @@ export const terminalCloseHandler: CommandHandler = async ({ flags, client, cwd,
   }
   const method = flags.get('tab') === true ? 'terminal.closeTab' : 'terminal.close'
   const terminal = await getTerminalHandle(flags, cwd, client)
-  const result = await client
-    .call<{ close: RuntimeTerminalClose }>(method, { terminal })
-    .catch((error: unknown) => {
-      throw explainRuntimeRefusal(error, terminal)
-    })
+  const result = await client.call(method, { terminal }).catch((error: unknown) => {
+    throw explainRuntimeRefusal(error, terminal)
+  })
   // A successful RPC can leave a live or unverified PTY; retain the host receipt in error.data.
   const failure = terminalCloseFailure(result.result.close)
   if (failure) {

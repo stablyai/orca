@@ -1,5 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import { ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND } from '#shared/agent-session/failures/agent-session-failure'
 import { JOURNAL_PRODUCER_ORDINAL_INDEX } from './journal-producer-ordinal-index'
 
 /** The queued card a send carried, as the operation window reads it. */

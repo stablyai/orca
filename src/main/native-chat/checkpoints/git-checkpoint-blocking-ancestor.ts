@@ -6,7 +6,7 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 type AncestorKind = 'dir' | 'dirLink' | 'nonDir' | 'missing'
 

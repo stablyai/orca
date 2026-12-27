@@ -1,4 +1,4 @@
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** One subscriber's live text being delivered plus waiting; past it, that stream ends itself. */
 export const CHAT_LIVE_TEXT_SUBSCRIBER_BYTES = 8 * 2 ** 20
