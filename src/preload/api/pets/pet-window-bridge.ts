@@ -1,5 +1,5 @@
 import { ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { PetWindowAction, PetWindowPresentation } from '../../../shared/pets/pet-window-types'
+import type { PetWindowAction, PetWindowPresentation } from '#shared/pets/pet-window-types'
 import type { PreloadApi } from '../../api-types'
 
 export const petWindowApi = {

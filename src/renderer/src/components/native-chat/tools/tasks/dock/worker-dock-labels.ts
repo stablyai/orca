@@ -107,6 +107,11 @@ export function workerDockWorkflowAgentCount(t: Translate, done: number, total: 
   })
 }
 
+/** "5 done": agents that finished, however they were started. */
+export function workerDockDoneCount(t: Translate, count: number): string {
+  return t('components.native-chat.workerDock.doneCount', '{{count}} done', { count })
+}
+
 /** Both counts as one message, so a language can order and join them its own way. */
 export function workerDockMixedCount(
   t: Translate,

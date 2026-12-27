@@ -72,7 +72,7 @@ export function useMobileTasksRouteAndItemState() {
     desktopClient,
     desktopClient && connState === 'connected'
       ? async () => {
-          const reply = await newTabRepoListRead.request(desktopClient)
+          const reply = await newTabRepoListRead.request(desktopClient, { deferInlineIcons: true })
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
           return newTabRepoListRead.interpret(reply) as RepoSummary[]
         }
@@ -155,9 +155,10 @@ export function useMobileTasksRouteAndItemState() {
   const [taskSort, setTaskSort] = useState<TaskSort>('updated')
   const [selectedRepoIds, setSelectedRepoIds] = useState<Set<string>>(new Set())
   // Readers narrow saved ids without pruning; only user edits may drop temporarily absent server repos.
-  const effectiveRepoKey = [...reconcileRepoSelection(repos, [...selectedRepoIds])]
-    .sort()
-    .join('\n')
+  const effectiveRepoKey = useMemo(
+    () => [...reconcileRepoSelection(repos, [...selectedRepoIds])].sort().join('\n'),
+    [repos, selectedRepoIds]
+  )
   const effectiveRepoIds = useMemo(
     (): ReadonlySet<string> => new Set(effectiveRepoKey ? effectiveRepoKey.split('\n') : []),
     [effectiveRepoKey]

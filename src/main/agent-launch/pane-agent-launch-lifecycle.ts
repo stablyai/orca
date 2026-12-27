@@ -24,6 +24,7 @@ import { agentLaunchFailureCode } from '../runtime/rpc/methods/agent-launch/agen
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { TerminalCreateOptions } from '../runtime/terminal/launch/terminal-create-options'
 import type { Store } from '../persistence/loading-store/store'
+import { toError } from '#shared/errors/to-error'
 
 export type PaneAgentLaunch = {
   runtime: OrcaRuntimeService
@@ -201,13 +202,9 @@ export function endPaneAgentLaunch(
 function stopClosed(launch: PaneAgentLaunch): void {
   const handle = launch.runtime.getTerminalHandleForPaneKey(launch.paneKey)
   if (handle) {
-    void launch.runtime.closeTerminal(handle).catch(() => {})
+    void launch.runtime.parts.tabClose.closeTerminal(handle).catch(() => {})
   }
   launch.running.finish({ kind: 'withdrawn' })
-}
-
-function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }
 
 function diagnosticFields(failure: TerminalStartFailure | undefined): {

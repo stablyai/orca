@@ -93,8 +93,13 @@ export type AgentChildWorkStopAcknowledgedEvidence = {
   outcome?: AgentChildWorkOutcome
 }
 
-/** The next provider-accepted user send retires settled children, except owners of live descendants at any depth. Provider-initiated turns do not retire them. */
-export type AgentChildWorkTurnStartedEvidence = { type: 'turn-started'; observedAt: number }
+/** The next provider-accepted user send retires settled children, except owners of live descendants at any depth and the newest workflow runs. Provider-initiated turns do not retire them. */
+export type AgentChildWorkTurnStartedEvidence = {
+  type: 'turn-started'
+  observedAt: number
+  /** A cleared or rewound conversation keeps no earlier workflow run either. */
+  newConversation?: true
+}
 
 /** Session loss settles live children with unknown outcome; retain settled records until the next user turn or parent removal. */
 export type AgentChildWorkSessionEndedEvidence = { type: 'session-ended'; observedAt: number }

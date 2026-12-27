@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { Bot } from '../../../shared/bot-types'
-import { withAcceptedOffer } from '../../../shared/bots/bot-proposal'
-import { serializeOrcadMigrationValue } from '../../../shared/orcad-migration/orcad-migration-manifest'
+import type { Bot } from '#shared/bot-types'
+import { withAcceptedOffer } from '#shared/bots/create/bot-proposal'
+import { serializeOrcadMigrationValue } from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   botOfferSourceKey,
   type BotOfferDestinationState,
@@ -10,8 +10,8 @@ import {
   type BotRemoteOfferCreateParams,
   type BotRemoteOfferReceipt,
   type BotRemoteOfferReservation
-} from '../../../shared/rpc-contract/bot-remote-offer-params'
-import type { BotOfferStore } from '../bot-controller-store'
+} from '#shared/rpc-contract/bot-remote-offer-params'
+import type { BotStore } from '../core/bot-controller-store'
 
 export function botOfferCreateDigest(create: BotRemoteOfferCreateParams): string {
   return createHash('sha256').update(serializeOrcadMigrationValue(create)).digest('hex')
@@ -24,12 +24,12 @@ function sameReservation(
   return serializeOrcadMigrationValue(left) === serializeOrcadMigrationValue(right)
 }
 
-export function readBotOfferSource(store: BotOfferStore, offer: BotOfferKey) {
-  return store.getBotOfferRow('botOfferSource', botOfferSourceKey(offer)) ?? null
+export function readBotOfferSource(store: BotStore, offer: BotOfferKey) {
+  return store.parts.bots.getBotOfferRow('botOfferSource', botOfferSourceKey(offer)) ?? null
 }
 
 export function reserveBotOffer(
-  store: BotOfferStore,
+  store: BotStore,
   offer: BotOfferKey,
   sourceInstallationId: string,
   destinationInstallationId: string,
@@ -67,12 +67,12 @@ export function reserveBotOffer(
     ...proposer,
     acceptedOffers: withAcceptedOffer(proposer, offer.offerId, state.reservation.attemptId)
   })
-  store.saveBotOfferRow('botOfferSource', botOfferSourceKey(offer), state)
+  store.parts.bots.saveBotOfferRow('botOfferSource', botOfferSourceKey(offer), state)
   return { state, changed: true }
 }
 
 export function settleBotOffer(
-  store: BotOfferStore,
+  store: BotStore,
   { reservation, result }: BotRemoteOfferReceipt
 ): { state: BotOfferSourceState | null; changed: boolean } {
   const { offer } = reservation
@@ -97,7 +97,7 @@ export function settleBotOffer(
         )
       })
     }
-    store.saveBotOfferRow('botOfferSource', key)
+    store.parts.bots.saveBotOfferRow('botOfferSource', key)
     return { state: null, changed: true }
   }
   if (current.result) {
@@ -109,7 +109,7 @@ export function settleBotOffer(
     }
   }
   const settled = { reservation, result }
-  store.saveBotOfferRow('botOfferSource', key, settled)
+  store.parts.bots.saveBotOfferRow('botOfferSource', key, settled)
   return { state: settled, changed: true }
 }
 
@@ -121,11 +121,11 @@ export function botOfferDestinationKey({
   return JSON.stringify([sourceInstallationId, offer.botId, offer.offerId, attemptId])
 }
 
-export function readBotOfferDestination(
-  store: BotOfferStore,
-  reservation: BotRemoteOfferReservation
-) {
-  const current = store.getBotOfferRow('botOfferDestination', botOfferDestinationKey(reservation))
+export function readBotOfferDestination(store: BotStore, reservation: BotRemoteOfferReservation) {
+  const current = store.parts.bots.getBotOfferRow(
+    'botOfferDestination',
+    botOfferDestinationKey(reservation)
+  )
   if (current && !sameReservation(current.reservation, reservation)) {
     throw new Error('The request does not match the saved reservation.')
   }
@@ -133,16 +133,16 @@ export function readBotOfferDestination(
 }
 
 export function writeBotOfferDestination(
-  store: BotOfferStore,
+  store: BotStore,
   next: BotOfferDestinationState,
   draft?: Bot
 ): void {
   const key = botOfferDestinationKey(next.reservation)
-  const previous = store.getBotOfferRow('botOfferDestination', key)
+  const previous = store.parts.bots.getBotOfferRow('botOfferDestination', key)
   if (draft) {
     store.saveBotOfferDraft(draft)
   } else if (previous?.state === 'pending' && next.state !== 'pending') {
     store.saveBotOfferDraft(previous)
   }
-  store.saveBotOfferRow('botOfferDestination', key, next)
+  store.parts.bots.saveBotOfferRow('botOfferDestination', key, next)
 }

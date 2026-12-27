@@ -6,7 +6,7 @@ import {
   type ReadOnlySessionMode,
   REPLY_ONLY_REFUSAL
 } from '../../../bots/bot-look-around-policy'
-import { unwrapCodexPowerShell } from '../../../bots/bot-look-around-shell-syntax'
+import { unwrapCodexPowerShell } from '../../../bots/look-around/bot-look-around-shell-syntax'
 import type {
   CodexAppServerConnection,
   CodexAppServerServerRequest

@@ -18,7 +18,6 @@ export function useJiraIssueMutationState({
   displayed,
   editedFieldsRef,
   setFullIssue,
-  setTitleDraft,
   setLabelsDraft,
   setLabelsSource,
   onStatusSettled,
@@ -29,7 +28,6 @@ export function useJiraIssueMutationState({
   displayed: JiraIssue | null
   editedFieldsRef: RefObject<Set<EditableJiraIssueField>>
   setFullIssue: Dispatch<SetStateAction<JiraIssue | null>>
-  setTitleDraft: Dispatch<SetStateAction<string>>
   setLabelsDraft: Dispatch<SetStateAction<string>>
   setLabelsSource: Dispatch<SetStateAction<string>>
   onStatusSettled: () => void
@@ -50,10 +48,6 @@ export function useJiraIssueMutationState({
         editedFieldsRef.current.add(field)
       }
       setFullIssue((current) => (current ? { ...current, ...patch } : current))
-      const title = patch.title
-      if (title !== undefined) {
-        setTitleDraft((draft) => (draft === previous.title ? title : draft))
-      }
       const labels = patch.labels
       if (labels !== undefined && rollback) {
         // A refused save keeps the typed labels for a retry.

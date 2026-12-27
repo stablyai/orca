@@ -1,7 +1,7 @@
 import { readdir, readFile, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { claudeProjectBuckets } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { resolveClaudeGitTrustRoot } from './claude-git-trust-root'
 import { claudeManagedSettingsFile } from './claude-managed-settings-file'
@@ -48,12 +48,14 @@ export async function claudeAutoMemoryInUse(configDir: string, cwd: string): Pro
       join(dir, 'settings.local.json')
     ])
   ])
+  if ((await Promise.all([...settingsFiles].map(choosesAutoMemory))).includes(true)) {
+    return true
+  }
   const subagentMemoryDirs = [
     join(configDir, 'agent-memory'),
     ...projectDirs.flatMap((dir) => [join(dir, 'agent-memory'), join(dir, 'agent-memory-local')])
   ]
   const inUse = await Promise.all([
-    ...[...settingsFiles].map(choosesAutoMemory),
     ...[...claudeProjectBuckets(projectRoot)].map((bucket) =>
       holdsNotes(join(configDir, 'projects', bucket, 'memory'))
     ),

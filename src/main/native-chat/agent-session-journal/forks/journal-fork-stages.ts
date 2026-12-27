@@ -18,6 +18,7 @@ export type JournalForkStageBegin = {
   fingerprint: string
   source: JournalForkSourceProof
   historyOrigin?: NativeCopyOrigin
+  sourceKeepsSchedules?: true
 }
 export type JournalForkInstall = { token: string; count: number; lastItemId: string | null }
 export type JournalForkStageOperation =
@@ -149,7 +150,8 @@ export class JournalForkStages {
           : { kind: 'item' as const, itemId: stage.lastItemId },
       // New forks keep their source's name; the mark comes from this link, never a suffix.
       plainName: true as const,
-      ...(stage.source.capability === 'portable' ? { portable: true as const } : {})
+      ...(stage.source.capability === 'portable' ? { portable: true as const } : {}),
+      ...(stage.sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {})
     }
     let receipt = false
     const effects = command.effects?.map((effect) => {

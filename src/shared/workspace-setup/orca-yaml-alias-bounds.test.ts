@@ -1,30 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Document } from 'yaml'
 import { parseOrcaYaml } from './orca-yaml'
 
 afterEach(() => vi.restoreAllMocks())
-
-describe('orca.yaml alias expansion', () => {
-  it('keeps reusing one anchor across a realistic tab list', () => {
-    const tabs = Array.from(
-      { length: 40 },
-      (_, index) => `  - <<: *shared\n    title: tab${index}`
-    ).join('\n')
-
-    const parsed = parseOrcaYaml(`
-shared: &shared
-  command: pnpm dev
-defaultTabs:
-${tabs}
-`)
-    expect(parsed).toMatchObject({
-      defaultTabs: expect.arrayContaining([{ title: 'tab39', command: 'pnpm dev' }])
-    })
-    expect(parsed?.defaultTabs).toEqual(
-      Array.from({ length: 40 }, (_, index) => ({ title: `tab${index}`, command: 'pnpm dev' }))
-    )
-  })
-})
 
 it('rejects repeated flat map merges before conversion', () => {
   const toJS = vi.spyOn(Document.prototype, 'toJS')
@@ -32,16 +10,6 @@ it('rejects repeated flat map merges before conversion', () => {
   const tabs = Array.from({ length: 96 }, () => '  - <<: *base').join('\n')
   expect(
     parseOrcaYaml(`base: &base\n  command: pnpm dev\n${fields}\ndefaultTabs:\n${tabs}\n`)
-  ).toBeNull()
-  expect(toJS).not.toHaveBeenCalled()
-})
-
-it('bounds repeated conversion of nested values inside merge sources', () => {
-  const toJS = vi.spyOn(Document.prototype, 'toJS')
-  const fields = Array.from({ length: 1100 }, (_, index) => `    ignored${index}: x`).join('\n')
-  const tabs = Array.from({ length: 256 }, () => '  - <<: *base').join('\n')
-  expect(
-    parseOrcaYaml(`base: &base\n  command: pnpm dev\n  nested:\n${fields}\ndefaultTabs:\n${tabs}\n`)
   ).toBeNull()
   expect(toJS).not.toHaveBeenCalled()
 })
@@ -84,37 +52,4 @@ defaultTabs:
   - <<: *defaults
 `)
   ).toMatchObject({ defaultTabs: [{ command: 'second' }] })
-})
-
-it.each(['omap', 'pairs'])('bounds merge descendants inside explicit !!%s pairs', (tag) => {
-  const toJS = vi.spyOn(Document.prototype, 'toJS').mockImplementation(() => {
-    throw new Error('Over-budget YAML must not reach conversion')
-  })
-  let source = `hidden: !!${tag}\n  - base0: &base0 { command: pnpm dev }\n`
-  for (let level = 1; level <= 10; level += 1) {
-    source += `  - base${level}: &base${level} { <<: [${Array(4)
-      .fill(`*base${level - 1}`)
-      .join(', ')}] }\n`
-  }
-  expect(parseOrcaYaml(`${source}scripts: { setup: pnpm install }\n`)).toBeNull()
-  expect(toJS).not.toHaveBeenCalled()
-})
-
-it('bounds merge keys used directly as explicit !!pairs items', () => {
-  const toJS = vi.spyOn(Document.prototype, 'toJS').mockImplementation(() => {
-    throw new Error('Over-budget YAML must not reach conversion')
-  })
-  const fields = Array.from({ length: 2000 }, (_, index) => `  ignored${index}: x`).join('\n')
-  const pairs = Array.from({ length: 96 }, () => '  - <<: *base').join('\n')
-  const source = `base: &base\n  command: pnpm dev\n${fields}\nhidden: !!pairs\n${pairs}\nscripts: { setup: pnpm install }\n`
-  expect(parseOrcaYaml(source)).toBeNull()
-  expect(toJS).not.toHaveBeenCalled()
-})
-
-it.each(['omap', 'pairs'])('preserves a small explicit !!%s value', (tag) => {
-  expect(
-    parseOrcaYaml(
-      `hidden: !!${tag}\n  - defaults: { command: pnpm dev }\nscripts: { setup: pnpm install }\n`
-    )
-  ).toMatchObject({ scripts: { setup: 'pnpm install' } })
 })

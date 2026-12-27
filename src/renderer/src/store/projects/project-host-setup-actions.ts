@@ -251,7 +251,7 @@ export function createProjectHostSetupActions(
                 displayName: args.displayName
               })
             : (
-                await callRuntimeRpc<{ repo: Repo }>(
+                await callRuntimeRpc(
                   target,
                   'repo.clone',
                   {

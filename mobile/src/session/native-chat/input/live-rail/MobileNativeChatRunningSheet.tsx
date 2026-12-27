@@ -24,7 +24,7 @@ import {
   liveRailWorkerName
 } from './mobile-native-chat-live-rail-copy'
 import {
-  liveRailOnlyEndedWorkflows,
+  liveRailOnlyFinished,
   liveRailPlanDone,
   liveRailWorkerFailed,
   type LiveRailTask,
@@ -71,7 +71,7 @@ function useRunningSheet(): SheetContent {
   return sheet
 }
 
-/** Everything still running, in one sheet: the plan, each background task and each worker, every
+/** Everything running or just finished, in one sheet: the plan, each background task and each worker, every
  *  one with its time. Tasks stop here; a worker opens, and stops from its own chat on the desktop. */
 export function MobileNativeChatRunningSheet(props: Props): React.JSX.Element {
   const { now, hostNow } = props
@@ -124,11 +124,12 @@ function RunningSheetContent(): React.JSX.Element {
     <WorkerRow key={worker.id} worker={worker} settled={settled} onOpenWorker={onOpenWorker} />
   )
   const plan = work.plan
+  const onlyFinished = liveRailOnlyFinished(work)
   return (
     <>
       <SheetHeader
         title={
-          liveRailOnlyEndedWorkflows(work)
+          onlyFinished
             ? t('chat.liveRail.endedTitle', 'Finished')
             : t('chat.liveRail.title', 'Running now')
         }
@@ -199,6 +200,16 @@ function RunningSheetContent(): React.JSX.Element {
             <SectionHeader title={t('chat.liveRail.workersSection', 'Workers')} />
             <ListGroup separatorInset={ROW_PAD + SLOT + spacing.md}>
               {workers.map((worker) => workerRow(worker, false))}
+            </ListGroup>
+          </>
+        ) : null}
+        {work.finished.length ? (
+          <>
+            {onlyFinished && !work.workflows.length ? null : (
+              <SectionHeader title={t('chat.liveRail.endedTitle', 'Finished')} />
+            )}
+            <ListGroup separatorInset={ROW_PAD + SLOT + spacing.md}>
+              {work.finished.flatMap((task) => taskRow(task, 0))}
             </ListGroup>
           </>
         ) : null}
@@ -348,7 +359,12 @@ function Row({
       ) : (
         words
       )}
-      <Text style={styles.time} importantForAccessibility="no" accessibilityElementsHidden>
+      <Text
+        style={styles.time}
+        numberOfLines={1}
+        importantForAccessibility="no"
+        accessibilityElementsHidden
+      >
         {time ?? ''}
       </Text>
       <View style={styles.button}>{button}</View>
@@ -376,8 +392,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   detail: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
   amber: { color: colors.statusAmberText },
   red: { color: colors.statusRed },
+  // A floor, not a width: a clock past an hour, or larger text, takes what it needs on one line.
   time: {
-    width: TIME_WIDTH,
+    minWidth: TIME_WIDTH,
+    flexShrink: 0,
     textAlign: 'right',
     color: colors.textMuted,
     fontSize: 14,

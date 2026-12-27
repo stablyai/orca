@@ -3,7 +3,7 @@ import {
   providerDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { agentSessionProviderHandleLinkId } from '../../runtime/agent-session/ownership/agent-session-provider-handle-link-id'
 import type { AcpConversationBackend } from '../launch/acp-launch-contract'
@@ -39,12 +39,13 @@ export function assertAcpOpenModelList(
   spec: Pick<AcpStructuredLaunch['spec'], 'agent' | 'dialect'>,
   kept: boolean,
   options: Pick<AcpStructuredOptions, 'read'>,
-  sessionId?: string
+  child: Pick<AcpStructuredChild, 'sessionId' | 'hasActiveWorkerDispatch'>
 ): void {
   if (!kept && spec.dialect.needsModelList && options.read().models.length === 0) {
-    // A fresh agy usually lists them (#79101), and a group room keeps no message ready to resend.
+    // A fresh agy usually lists them (#79101), and nobody resends to a group room or a worker.
     const replayOnce =
-      spec.agent === 'antigravity' && isBotGroupMemberSession(sessionId)
+      spec.agent === 'antigravity' &&
+      (isBotGroupMemberSession(child.sessionId) || child.hasActiveWorkerDispatch?.())
         ? 'acp-empty-model-list'
         : undefined
     throw new AgentSessionStartFailure(
@@ -65,9 +66,9 @@ export async function completeAcpHandshakeLink(
     launch: AcpStructuredLaunch
     connection: AcpStructuredConnection
     options: AcpStructuredOptions
+    child: Parameters<typeof assertAcpOpenModelList>[3]
     acquire: {
       fence: number
-      identity?: { sessionId: string }
       options?: Readonly<Record<string, string>>
     }
     deps: Pick<
@@ -79,14 +80,14 @@ export async function completeAcpHandshakeLink(
   started: AcpSessionStarted,
   takeover: Parameters<typeof buildAcpHandshakeLink>[0]['takeover']
 ): Promise<ReturnType<typeof buildAcpHandshakeLink>> {
-  const { launch, connection, options, acquire, deps, signal } = input
+  const { launch, connection, options, child, acquire, deps, signal } = input
   const { spec } = launch
   const backend = spec.conversationBackend
   const kept = Boolean(connection.kept)
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
-  assertAcpOpenModelList(spec, kept, options, acquire.identity?.sessionId)
+  assertAcpOpenModelList(spec, kept, options, child)
   const bound = {
     agent: spec.agent,
     timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,

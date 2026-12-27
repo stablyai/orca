@@ -1,4 +1,4 @@
-import { createInterface } from 'node:readline'
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
@@ -83,11 +83,10 @@ export async function parseQoderSessionFile(
   messages?: TranscriptMessageSink
 ) {
   const stream = openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan')
-  const lines = createInterface({ input: stream, crlfDelay: Infinity })
+  const lines = readTranscriptLines(stream)
   try {
     return await parseLines(file, lines, platform, {}, messages)
   } finally {
-    lines.close()
     stream.destroy()
   }
 }

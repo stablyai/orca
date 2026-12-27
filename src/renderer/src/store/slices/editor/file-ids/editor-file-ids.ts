@@ -137,13 +137,27 @@ export function buildOwnedEditorFileId(
   return `editor:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(filePath)}`
 }
 
+/** A submodule's own staged edit and its parent's staged pointer are separate diffs of one path. */
+export function diffIdentitySource<Source extends DiffSource | undefined>(
+  diffSource: Source,
+  stagedInSubmodule: boolean | undefined
+): Source | 'submodule-index' {
+  return diffSource === 'staged' && stagedInSubmodule ? 'submodule-index' : diffSource
+}
+
 export function buildDiffEditorFileId(
   worktreeId: string,
   diffSource: DiffSource,
   relativePath: string,
-  runtimeEnvironmentId: string | null | undefined
+  runtimeEnvironmentId: string | null | undefined,
+  stagedInSubmodule?: boolean
 ): string {
-  return diffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId)
+  return diffEditorFileId(
+    worktreeId,
+    diffIdentitySource(diffSource, stagedInSubmodule),
+    relativePath,
+    runtimeEnvironmentId
+  )
 }
 
 export function withDiffContentReloadRequest(file: OpenFile): OpenFile {

@@ -7,9 +7,12 @@ import {
   buildBackgroundTaskGroupsFromViews
 } from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
 import {
+  finishedWorkCounts,
+  workflowRunFailureCount,
   workflowRunReason,
   workflowRunView
 } from '../../../../../../src/shared/agent-status/presentation/workflow-run-view'
+import type { StructuredSessionBackgroundTasksView } from '../../../../../../src/shared/agent-session/view/structured-session-background-tasks-view'
 import type { AgentChildWorkView } from '../../../../../../src/shared/agent-status/child-work/agent-status-child-work-view'
 import {
   compareWorkerDockEntries,
@@ -80,6 +83,7 @@ function MobileNativeChatLiveRailImpl(props: Props): React.JSX.Element {
     <Rail
       {...props}
       tasks={NO_TASKS}
+      finished={NO_TASKS}
       workflows={NO_WORKFLOWS}
       unlisted={false}
       hostClockOffsetMs={0}
@@ -114,9 +118,17 @@ function WithTaskStops(props: Props & { backgroundTasks: MobileStructuredBackgro
       .map((row) => ({ row, stopId: backgroundTaskRowStopId(row, view.supportsStop) }))
   }, [view, rowContext, say])
   const workflows = useMemo(
-    () => workflowRuns(view.show ? (view.children ?? []) : [], view.finishedRuns ?? [], tasks, t),
+    () => workflowRuns(view.show ? (view.children ?? []) : [], view, tasks, t),
     [view, tasks, t]
   )
+  const finished = useMemo((): readonly LiveRailTask[] => {
+    const agents = view.finishedRuns?.filter((each) => !each.workflow)
+    return agents?.length
+      ? buildBackgroundTaskGroupsFromViews(agents, rowContext).flatMap((group) =>
+          group.tasks.map(({ row }) => ({ row, stopId: null }))
+        )
+      : NO_TASKS
+  }, [view.finishedRuns, rowContext])
   const listed = useMemo(() => {
     const inTree = new Set(workflows.map((workflow) => workflow.id))
     return tasks.filter((task) => !inTree.has(task.row.id))
@@ -125,6 +137,7 @@ function WithTaskStops(props: Props & { backgroundTasks: MobileStructuredBackgro
     <Rail
       {...props}
       tasks={listed}
+      finished={finished}
       workflows={workflows}
       unlisted={view.show && view.incomplete}
       hostClockOffsetMs={rowContext.hostClockOffsetMs}
@@ -138,12 +151,14 @@ function Rail({
   workerDock,
   workerApprovals,
   tasks,
+  finished,
   workflows,
   unlisted,
   hostClockOffsetMs,
   stops
 }: Props & {
   tasks: readonly LiveRailTask[]
+  finished: readonly LiveRailTask[]
   workflows: readonly LiveRailWorkflow[]
   unlisted: boolean
   hostClockOffsetMs: number
@@ -165,8 +180,8 @@ function Rail({
     [workerDock, workerApprovals]
   )
   const work: LiveRailWork = useMemo(
-    () => ({ tasks, workflows, unlisted, workers, plan: taskList }),
-    [tasks, workflows, unlisted, workers, taskList]
+    () => ({ tasks, finished, workflows, unlisted, workers, plan: taskList }),
+    [tasks, finished, workflows, unlisted, workers, taskList]
   )
   const pills = useMemo(() => liveRailPills(work), [work])
   const ticks = open || pills.some((pill) => pill.startedAt !== null)
@@ -259,15 +274,17 @@ function Rail({
 /** Runs that carry a progress snapshot: the running ones keep their task row's Stop. */
 function workflowRuns(
   running: readonly AgentChildWorkView[],
-  ended: readonly AgentChildWorkView[],
+  { finishedRuns = [], lastSendAt }: StructuredSessionBackgroundTasksView,
   tasks: readonly LiveRailTask[],
   t: Translate
 ): LiveRailWorkflow[] {
   const rows = new Map(tasks.map((task) => [task.row.id, task]))
-  return [...running, ...ended].flatMap((view) => {
+  return [...running, ...finishedRuns].flatMap((view) => {
     const task = rows.get(view.id) ?? null
     // A running row that can no longer vouch for its run takes the tree's marks with it.
     const run = workflowRunView(view, { unverifiable: task?.row.displayState === 'unverifiable' })
+    const ended = view.membership === 'settled'
+    const finished = run && ended ? finishedWorkCounts(view, run, lastSendAt) : null
     return run
       ? [
           {
@@ -280,7 +297,9 @@ function workflowRuns(
                 : null,
             startedAt: view.firstObservedAt,
             waiting: task?.row.displayState === 'waiting',
-            ended: view.membership === 'settled',
+            ended,
+            done: finished?.done ?? 0,
+            failures: finished ? finished.failed : workflowRunFailureCount(run),
             task
           }
         ]

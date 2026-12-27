@@ -130,8 +130,8 @@ export function flushPendingData(session: PtyIpcSession): void {
       ) {
         session.pendingData.remove(selection)
         session.pendingOverflowMarkedPtys.delete(id)
-        session.updateProducerFlowControl(id)
         const drop = dropHiddenPendingPtyData(session, id, pending)
+        session.updateProducerFlowControl(id)
         warnIfDroppingHiddenBytesForVisiblePty(session, id, pendingPtyDataLength(pending))
         if (drop.shouldEmitRestoreMarker) {
           sendModelRestoreNeededMarker(

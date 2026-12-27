@@ -11,14 +11,15 @@ import {
   BotPackageV1Schema,
   type BotPackageV1,
   type BotShareCandidateSummary
-} from '../../../shared/bots/bot-package'
-import { botPackageName } from '../../../shared/bots/bot-share-status'
+} from '../../../shared/bots/sharing/bot-package'
+import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
+import { botPackageName } from '../../../shared/bots/sharing/bot-share-status'
 import {
   pickedSkillNames,
   type BotShareOutsidePick
-} from '../../../shared/bots/bot-share-skill-picks'
+} from '../../../shared/bots/sharing/bot-share-skill-picks'
 import { writeBotPackageArchive } from './bot-package-archive'
-import { scanBotText } from '../../../shared/bots/bot-text-scan'
+import { scanBotText } from '../../../shared/bots/sharing/bot-text-scan'
 import {
   buildBotPackageContent,
   withoutHiddenCharacters,
@@ -299,6 +300,9 @@ export class BotShareCandidates {
       }
     } catch (error) {
       await rm(directory, { recursive: true, force: true })
+      if (error instanceof Error && /^bot-package-(part-size|size-limit)$/.test(error.message)) {
+        throw new Error(BOT_SHARE_ERRORS.tooLarge, { cause: error })
+      }
       throw error
     }
   }

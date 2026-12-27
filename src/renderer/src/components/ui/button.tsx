@@ -128,10 +128,7 @@ const buttonVariants = cva(
         // Monochrome primary action inside the floating dock at rest (switches to `media-note` when active).
         'media-dock-cta':
           'bg-media-paper-foreground/10 text-media-paper-foreground hover:bg-media-paper-foreground/16 focus-visible:ring-media-note-ring aria-disabled:opacity-40',
-        // A secondary action on the viewer's notes panel.
-        'media-paper':
-          'border border-media-paper-border bg-media-paper text-media-paper-foreground hover:bg-media-paper-hover focus-visible:ring-media-note/50',
-        // A quiet action on the notes panel.
+        // A quiet action in a note's box.
         'media-paper-ghost':
           'text-media-paper-muted hover:bg-media-paper-hover hover:text-media-paper-foreground focus-visible:ring-media-note/50',
         // A pull request's Merge: the one solid green action, in both themes.
@@ -184,6 +181,9 @@ const buttonVariants = cva(
         // `toolbar` that collapses to a 28px square icon button below 480px.
         'toolbar-responsive':
           'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2 max-[480px]:size-7 max-[480px]:px-0 max-[480px]:has-[>svg]:px-0',
+        // 32px toolbar button matching `icon-sm` siblings; collapses to a 32px square icon at 600px and below.
+        'sm-toolbar-responsive':
+          'h-8 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2 max-[601px]:size-8 max-[601px]:px-0 max-[601px]:has-[>svg]:px-0',
         'responsive-sm':
           'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 @max-xs:gap-1 @max-xs:px-1.5 @max-xs:text-xs @max-xs:has-[>svg]:px-1.5',
         pill: "h-7 gap-1.5 rounded-full px-3 text-xs [&_svg:not([class*='size-'])]:size-3",

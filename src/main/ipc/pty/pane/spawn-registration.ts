@@ -3,6 +3,8 @@ import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/run
 import { PaneOwnerContentionError } from './pane-spawn-operation'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { PtyRegistry } from '../../../runtime/terminal/lifecycle/pty-registry-contract'
+import type { PtyRegistryPart } from '../../../runtime/terminal/lifecycle/pty-registry-part'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import {
@@ -20,14 +22,14 @@ import { retirePersistedStablePaneOwner } from './stable-owner'
 
 /** Track before saving; failed save/stop must not make a potentially live process disappear from ownership. */
 export function admitPtySpawnOwnership(
-  runtime: OrcaRuntimeService | undefined,
+  registry: Pick<PtyRegistryPart, 'assertPtyRegistrationAllowed'> | undefined,
   result: PtySpawnResult
 ): void {
   if (result.isReattach || result.agentSessionEnsure?.disposition === 'adopted') {
-    runtime?.assertPtyRegistrationAllowed?.(result.id, result.incarnationId)
+    registry?.assertPtyRegistrationAllowed(result.id, result.incarnationId)
     // A failed local save must not strand a live process already admitted by its host.
     setAdoptedPtyOwnership(result.id)
-  } else if (exitedBeforeAdmission(runtime, result)) {
+  } else if (exitedBeforeAdmission(registry, result)) {
     // Its exit listener already ran; tracking it now would resurrect it.
     return
   } else {
@@ -40,11 +42,11 @@ export function admitPtySpawnOwnership(
 
 /** Read incarnation-scoped early-exit proof without throwing; registration reports refusal itself. */
 function exitedBeforeAdmission(
-  runtime: OrcaRuntimeService | undefined,
+  registry: Pick<PtyRegistryPart, 'assertPtyRegistrationAllowed'> | undefined,
   result: PtySpawnResult
 ): boolean {
   try {
-    runtime?.assertPtyRegistrationAllowed?.(result.id, result.incarnationId)
+    registry?.assertPtyRegistrationAllowed(result.id, result.incarnationId)
     return false
   } catch (error) {
     if (error instanceof Error && error.message === 'agent_session_exited_during_start') {
@@ -117,13 +119,16 @@ export function registerPersistedPtySpawn(
   store: Store | undefined,
   claim: PtyRegistrationClaim | undefined,
   result: PtySpawnResult | undefined,
-  ...args: Parameters<OrcaRuntimeService['registerPty']>
+  ...args: Parameters<PtyRegistry['registerPty']>
 ): Promise<never> | undefined {
   try {
-    if (claim && !runtime?.narrowPtyRegistration(args[0], claim, args[3]?.incarnationId)) {
+    if (
+      claim &&
+      !runtime?.parts.ptyHost.ptyRegistrationClaims.narrow(args[0], claim, args[3]?.incarnationId)
+    ) {
       throw new PaneOwnerContentionError()
     }
-    runtime?.registerPty(...args)
+    runtime?.parts.registry.registerPty(...args)
   } catch (error) {
     const failure = classifyTerminalCreationFailure(error, result)
     const [ptyId, worktreeId, connectionId, binding] = args

@@ -16,8 +16,10 @@ import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { recoverRetiredMacDaemonOwner } from '../../executable-host/macos/macos-retired-daemon-recovery'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import * as probes from '../../launch/daemon-cleanup-probes'
-import { DaemonProtocolError } from '../../protocol/daemon-errors'
-import { DaemonHelloTimeoutError } from '../../transport/client/daemon-client-hello-handshake'
+import {
+  DaemonHelloTimeoutError,
+  readDaemonConnectionErrorCode
+} from '../../protocol/daemon-connection-error'
 import * as procInspect from '../../endpoint/identity/daemon-process-inspection'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import * as lazyRelay from '../../provider-relay/lazy-relay-daemon-host'
@@ -42,8 +44,8 @@ import {
 import { reclaimPreviousBootDaemonPid } from '../../launch/daemon-replacement-preflight'
 import { getDaemonPidPath, getDaemonSocketPath } from '../../launch/daemon-spawner'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
-import { hasErrorCode } from '../../../../shared/errors/errno-code'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { hasErrorCode } from '#shared/errors/errno-code'
+import { errorMessage } from '#shared/errors/error-message'
 
 export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
   if (client && relayChannel.providerRelayChannelBound(client)) {
@@ -85,9 +87,9 @@ export async function verifyRestartRelay(
   } catch (error) {
     if (
       error instanceof DaemonHelloTimeoutError ||
+      readDaemonConnectionErrorCode(error) === 'connect_timeout' ||
       probes.isIdleCleanupDisconnectError(error) ||
-      hasErrorCode(error, 'ETIMEDOUT') ||
-      (error instanceof DaemonProtocolError && error.message === 'Connection timed out')
+      hasErrorCode(error, 'ETIMEDOUT')
     ) {
       const current = currentRestartRelay()
       if (current && !sameEndpointIdentity(confirmed, current.identity)) {

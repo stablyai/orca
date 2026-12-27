@@ -35,8 +35,9 @@ type Inputs = {
   threadActions: ThreadActions
   selection: ActivityInboxSelection
   unreadsOnly: boolean
-  popoverItemKey: string | null
   openedKey: string | null
+  /** The opened item left Needs you: only its open reply keeps its row. */
+  openedItemLeft: boolean
   setOpened: (entry: ActivityInboxEntry | null) => void
   setPopoverItem: (item: null) => void
 }
@@ -79,14 +80,15 @@ export function useActivityInboxActions(inputs: Inputs) {
   }, [])
 
   const clear = useCallback((entries: readonly ActivityInboxEntry[]): boolean => {
-    const { openedKey, setOpened, itemsByBot } = ref.current
+    const { openedKey, setOpened, setPopoverItem, itemsByBot } = ref.current
     const cleared = entries.filter(isActivityInboxEntryClearable)
     if (clearActivityInboxEntries(cleared, itemsByBot) === 0) {
       return false
     }
-    // The opened row would otherwise come back as a kept, gone row.
+    // The opened row would otherwise come back as a kept, gone row, and new activity would reopen its reply.
     if (cleared.some((entry) => entry.key === openedKey)) {
       setOpened(null)
+      setPopoverItem(null)
     }
     return true
   }, [])
@@ -95,9 +97,10 @@ export function useActivityInboxActions(inputs: Inputs) {
     ref.current.shownEntries.find((entry) => entry.key === key)
 
   // Opening a row marks only that row read: an agent through its acknowledgement, a bot item through its own mark.
+  // Returns whether a row can leave the list with it.
   const openEntry = useCallback(
     (entry: ActivityInboxEntry) => {
-      const { setOpened, setPopoverItem, threadActions, unreadsOnly } = ref.current
+      const { setOpened, setPopoverItem, threadActions, unreadsOnly, openedItemLeft } = ref.current
       setOpened(entry)
       if (entry.kind !== 'item') {
         setPopoverItem(null)
@@ -107,7 +110,7 @@ export function useActivityInboxActions(inputs: Inputs) {
       } else if (entry.kind === 'item') {
         markRead([entry])
       }
-      return unreadsOnly && entry.kind !== 'access'
+      return unreadsOnly || openedItemLeft
     },
     [markRead]
   )
@@ -197,12 +200,12 @@ export function useActivityInboxActions(inputs: Inputs) {
         if (!entry || !isActivityInboxEntryNews(entry)) {
           return false
         }
-        const { unreadsOnly, popoverItemKey } = ref.current
+        const { unreadsOnly, openedKey } = ref.current
         const leaves =
           unreadsOnly &&
           entry.kind !== 'access' &&
           !entry.read &&
-          !isListedUnderUnreads({ ...entry, read: true }, popoverItemKey)
+          !isListedUnderUnreads({ ...entry, read: true }, openedKey)
         toggleRead(entry)
         return leaves
       },

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { CircleAlert, ListChecks } from 'lucide-react-native'
+import { CircleAlert, CircleCheck, ListChecks } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { ArrivalFade } from '../../../../components/motion/ArrivalFade'
 import { feedback } from '../../../../theme/mobile-theme'
@@ -92,6 +92,7 @@ export function MobileNativeChatLivePill({
               // Reticks every second; the label carries the state instead.
               <Text
                 style={[styles.time, chatMetaType(fontScale)]}
+                numberOfLines={1}
                 importantForAccessibility="no"
                 accessibilityElementsHidden
               >
@@ -118,6 +119,10 @@ function Glyph({ pill, color }: { pill: LiveRailPill; color: string }): ReactNod
   const styles = useThemedStyles(stylesSheet)
   if (pill.kind === 'failed') {
     return <CircleAlert size={GLYPH} color={color} strokeWidth={2} />
+  }
+  if (pill.kind === 'finished') {
+    const Mark = pill.failures ? CircleAlert : CircleCheck
+    return <Mark size={GLYPH} color={color} strokeWidth={2} />
   }
   if (pill.kind === 'plan') {
     return <ListChecks size={GLYPH} color={color} strokeWidth={2} />
@@ -156,7 +161,7 @@ const PILL_HEIGHT = 40
 const CAPPED_WIDTH = 240
 const FACE = 22
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   pill: {
     minHeight: PILL_HEIGHT,
     borderRadius: PILL_HEIGHT / 2,
@@ -172,7 +177,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Alone, it fills the row and shrinks inside it instead of widening past the edge.
   lone: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   amber: {
-    backgroundColor: `${colors.statusAmber}22`,
+    // Fainter in light, so its words keep 4.5:1 on it.
+    backgroundColor: `${colors.statusAmber}${scheme === 'dark' ? '22' : '14'}`,
     borderColor: `${colors.statusAmber}66`
   },
   red: {
@@ -192,7 +198,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   pressed: { opacity: feedback.pressedOpacity },
   words: { flexShrink: 1, minWidth: 0, color: colors.textPrimary, fontWeight: '500' },
   amberWords: { color: colors.statusAmberText },
-  redWords: { color: colors.statusRed },
+  redWords: { color: scheme === 'dark' ? colors.statusRed : colors.answerCardDestructiveText },
   detail: { flex: 1, minWidth: 0, color: colors.textMuted },
   time: {
     marginLeft: 'auto',
