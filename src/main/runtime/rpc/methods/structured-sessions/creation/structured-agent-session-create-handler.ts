@@ -15,6 +15,7 @@ import { agentSessionRefusalError } from '../../../../../../shared/agent-session
 import { agentSessionFingerprintConflict } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { RpcContext } from '../../../core'
+import { requirePersonForLaunchPermission } from '../../../callers/person-permission-gate'
 import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
 import {
   ensureStructuredHostInstalled as ensureHostInstalled,
@@ -91,6 +92,9 @@ export async function handleStructuredAgentSessionCreate(
   capture?: (surface: StructuredSessionSurface) => void
 ) {
   requireStructuredAgentAudience(ctx, params.agent)
+  if ('options' in params) {
+    requirePersonForLaunchPermission(ctx, [params.options])
+  }
   if (params.envelope.expectedRuntimeFence !== null) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
       reason: 'requestMalformed'

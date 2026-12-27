@@ -20,6 +20,7 @@ import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/access
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
 import { isHostOwnPhone } from '../../callers/host-own-phone'
 import { omitChatNamingForNonDesktopCaller } from '../../../client/settings/runtime-client-settings-shape'
+import { requirePersonInteractionCaller } from '../../callers/person-permission-gate'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import {
   NativeChatSessionOptionsMutation,
@@ -66,6 +67,8 @@ const projectSettingsForCaller = <T extends { chatNaming?: unknown }>(
   settings: T,
   ctx: RpcContext
 ): T => (isPairedDesktopPerson(ctx) ? settings : omitChatNamingForNonDesktopCaller(settings))
+
+const CHANGE_AGENT_LAUNCH = 'change the permission or arguments agents start with'
 
 export const CLIENT_UI_METHODS = [
   defineMethod({
@@ -129,9 +132,15 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentLaunchSettingsMutation,
-    handler: async (params, { runtime }) => ({
-      settings: await runtime.parts.commands.clientSettings.mutateAgentLaunch(params)
-    })
+    handler: async (params, context) => {
+      // A seed only replaces the untouched product default, which is already Full access.
+      if (!['default', 'availability', 'seed-permission'].includes(params.type)) {
+        requirePersonInteractionCaller(context, CHANGE_AGENT_LAUNCH)
+      }
+      return {
+        settings: await context.runtime.parts.commands.clientSettings.mutateAgentLaunch(params)
+      }
+    }
   }),
   defineMethod({
     name: 'settings.get',
@@ -176,6 +185,13 @@ export const CLIENT_UI_METHODS = [
       // Redirecting the workspace root changes where host worktrees live, so only a person may change it.
       if (params.workspaceDir !== undefined && (plugin || isAgentRpcCaller(caller))) {
         throw new InvalidArgumentError('Change the workspace folder from Orca Settings.')
+      }
+      if (
+        params.nativeChatPermissionMode !== undefined ||
+        params.agentDefaultArgs !== undefined ||
+        params.agentDefaultEnv !== undefined
+      ) {
+        requirePersonInteractionCaller(context, CHANGE_AGENT_LAUNCH)
       }
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()

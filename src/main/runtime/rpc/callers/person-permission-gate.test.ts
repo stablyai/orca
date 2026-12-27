@@ -5,6 +5,8 @@ import { RpcDispatcher } from '../dispatcher'
 import { AGENT_LAUNCH_METHODS } from '../methods/agent-launch/agent-launch'
 import { AUTOMATION_METHODS } from '../methods/automations/automations'
 import { AGENT_SESSION_METHODS } from '../methods/terminal/agent-session'
+import { CLIENT_UI_METHODS } from '../methods/client-state/client-ui'
+import { STRUCTURED_AGENT_SESSION_METHODS } from '../methods/structured-sessions/structured-agent-session'
 import { FOLDER_WORKSPACE_METHODS } from '../methods/workspaces/folder-workspace'
 import { WORKTREE_METHODS } from '../methods/workspaces/worktree'
 
@@ -25,7 +27,9 @@ async function call(method: string, params: object, caller: 'local-cli' | 'deskt
     createFolderWorkspace: start,
     createAutomation: start,
     updateAutomation: start,
+    updateClientSettings: start,
     parts: {
+      commands: { clientSettings: { mutateAgentLaunch: start, update: start } },
       layout: { answerLayoutWrite: (run: () => unknown) => run() },
       launches: { createAgentSession: start, ensureAgentSession: start },
       workspaceCreation: { dedupeWorktreeCreate: start }
@@ -38,7 +42,9 @@ async function call(method: string, params: object, caller: 'local-cli' | 'deskt
       ...AGENT_LAUNCH_METHODS,
       ...AGENT_SESSION_METHODS,
       ...AUTOMATION_METHODS,
+      ...CLIENT_UI_METHODS,
       ...FOLDER_WORKSPACE_METHODS,
+      ...STRUCTURED_AGENT_SESSION_METHODS,
       ...WORKTREE_METHODS
     ]
   })
@@ -145,4 +151,33 @@ it("changes an automation's permission or arguments only for a person", async ()
   for (const updates of [{ prompt: 'Again' }, { extraAgentArgs: '--model opus' }, terminal]) {
     expect(await call('automation.update', edit(updates))).toBe('started')
   }
+})
+
+it('raises the default permission or starts a chat above it only for a person', async () => {
+  const chosen: [string, object][] = [
+    ['settings.mutateAgentLaunch', { type: 'permission', choice: 'full-access' }],
+    ['settings.mutateAgentLaunch', { type: 'arguments', agent: 'claude', value: BYPASS }],
+    ['settings.update', { nativeChatPermissionMode: 'full-access' }],
+    ['settings.update', { agentDefaultArgs: { claude: BYPASS } }],
+    [
+      'agentSession.create',
+      {
+        worktree: 'id:w1',
+        agent: 'claude',
+        options: FULL,
+        envelope: {
+          sessionId: '00000000-0000-4000-8000-000000000001',
+          clientOperationId: operationId,
+          expectedRuntimeFence: null,
+          payloadFingerprint: '0'.repeat(64)
+        }
+      }
+    ]
+  ]
+  for (const [method, params] of chosen) {
+    expect(await call(method, params), JSON.stringify(params)).toMatch(REFUSED)
+    expect(await call(method, params, 'desktop'), method).not.toMatch(REFUSED)
+  }
+  const availability = { type: 'availability', agent: 'claude', enabled: true }
+  expect(await call('settings.mutateAgentLaunch', availability)).toBe('started')
 })
