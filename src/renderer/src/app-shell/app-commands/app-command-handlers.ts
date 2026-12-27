@@ -253,6 +253,7 @@ export function createAppCommandHandlers(
       'workspace.toggleUnread',
       () => {
         if (
+          input?.workspaceReplayBlocked ||
           !workspaceChromeActive ||
           floatingWorkspaceFocused ||
           !activeWorktreeId ||

@@ -1,9 +1,12 @@
 import type { ShortcutDispatchInput } from '@/lib/app-commands/app-command-input'
 
 /** Keeps the IME flags so a composing keydown never matches a shortcut by its physical key. */
-export function shortcutDispatchInputFromKeyDown(e: KeyboardEvent): ShortcutDispatchInput {
+export function shortcutDispatchInputFromKeyDown(
+  e: KeyboardEvent & { workspaceReplayBlocked?: boolean }
+): ShortcutDispatchInput {
   return {
     isComposing: e.isComposing,
+    workspaceReplayBlocked: e.workspaceReplayBlocked,
     keyCode: e.keyCode,
     altGraph: e.getModifierState('AltGraph'),
     key: e.key,

@@ -93,14 +93,13 @@ function workspaceUnreadSource({ ctx, input, keybindings, page }: GuestKeyPress)
   if (
     !page ||
     keybindings?.['workspace.toggleUnread'] === undefined ||
-    mayBeAltGraph(input) ||
     !keybindingMatchesAction('workspace.toggleUnread', input, process.platform, keybindings)
   ) {
     return undefined
   }
   const worktreeId = ctx.resolveWorktreeId?.(ctx.browserTabId)
   return worktreeId && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
-    ? { browserPageId: ctx.browserTabId, worktreeId }
+    ? { browserPageId: ctx.browserTabId, worktreeId, sentAt: Date.now() }
     : undefined
 }
 
