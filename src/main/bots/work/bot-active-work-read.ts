@@ -11,12 +11,7 @@ import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { BotAgent } from '../../../shared/bot-types'
 import type { BotWorkerSummary } from '../../../shared/bots/work/bot-work-list'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import {
-  BOT_ACTIVE_WORK,
-  type BotActiveWorkSection,
-  botActiveWorkSection
-} from '../chats/bot-active-work'
-import type { BotItemRecentComments } from '../items/bot-item-activity-note'
+import { type BotActiveWorkSection, botActiveWorkSection } from '../chats/bot-active-work'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { type BotItemAccess, botItemListScope } from '../items/bot-item-access'
 
@@ -25,7 +20,7 @@ const MAX_CACHE_ENTRIES = 128
 // Cursors are two numbers per scope; keep a wider bound so rotating scopes never starve Planned scans.
 const MAX_PLANNED_CURSORS = 2048
 /** Items in progress or waiting read, newest first; the block shows at most 12 rows anyway. */
-const WORKING_READ = BOT_ACTIVE_WORK.rows
+const WORKING_READ = 12
 /** Max Planned pages read per refresh while skipping open-work items; if hit, the next refresh resumes there. */
 const PLANNED_SCAN_PAGES = 4
 /** Needs you items are read whole, a page at a time, so the oldest ask is never the one cut. */
@@ -40,11 +35,11 @@ type Shown = Parameters<typeof botActiveWorkSection>[0][number]
 export type BotActiveWorkItemOptions = {
   order?: 'desc' | 'asc'
   activeAtMost?: number
-  unsnoozedAt?: number
   skipCounts?: boolean
 }
 
 export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
+  /** Only grows: a read begun at a lower one may miss a write. */
   revision: () => number
   items: (
     status: 'needs_you' | 'working' | 'waiting' | 'planned',
@@ -55,7 +50,6 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
     items: R[]
     counts: Partial<Record<BotItem['status'], number>>
     statusEvents?: Record<string, number>
-    recentComments?: BotItemRecentComments
   }>
   views: (items: readonly R[]) => Promise<Shown[]>
   workers: () => Promise<BotWorkerSummary[]>
@@ -78,11 +72,12 @@ const withinFresh = (now: number, at: number): boolean => now >= at && now - at 
 const isFresh = (entry: Cached, wallNow: number, monoNow: number): boolean =>
   withinFresh(wallNow, entry.wallAt) && (entry.explicitNow || withinFresh(monoNow, entry.monoAt))
 
-/** Concurrent or slow reads for the same bot coalesce onto the single in-flight read so a
+/** A reader of the section, which rejects on a failure so the turn keeps what it last had.
+ *  Concurrent or slow reads for the same bot coalesce onto the single in-flight read so a
  *  turn-note timeout never stacks overlapping scans. */
 export function createBotActiveWorkReader() {
   const cache = new Map<string, Cached>()
-  const inFlight = new Map<string, Pick<Cached, 'section' | 'revision'>>()
+  const inFlight = new Map<string, Pick<Cached, 'revision' | 'section'>>()
   const plannedCursors = new BoundedMap<string, PlannedCursor>({ maxEntries: MAX_PLANNED_CURSORS })
   let expiryTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -125,48 +120,45 @@ export function createBotActiveWorkReader() {
     expiryTimer.unref?.()
   }
 
-  return async function read<R extends Listed>(
+  return async <R extends Listed>(
     /** The bot and the scope its reads cover: one cache entry each. */
     key: string,
     reads: BotActiveWorkReads<R>,
     now?: number
-  ): Promise<BotActiveWorkSection> {
-    const revision = reads.revision()
-    const active = inFlight.get(key)
-    if (active) {
-      if (active.revision === revision) {
-        return active.section
-      }
-      // Wait out a pre-write scan without reusing its result or stacking another scan beside it.
+  ): Promise<BotActiveWorkSection> => {
+    const asked = reads.revision()
+    let active = inFlight.get(key)
+    while (active && active.revision < asked) {
+      // Begun before a write this turn must see: wait it out rather than stack a second scan.
       await active.section.catch(() => undefined)
-      return read(key, reads, now)
+      active = inFlight.get(key)
+    }
+    if (active) {
+      return active.section
     }
     const explicitNow = now !== undefined
     const startedAt = now ?? Date.now()
     const monoNow = monotonicNow()
     pruneAndCap(startedAt, monoNow, explicitNow)
     const hit = cache.get(key)
-    if (hit && hit.revision === revision && isFresh(hit, startedAt, monoNow)) {
+    if (hit && hit.revision >= asked && isFresh(hit, startedAt, monoNow)) {
       cache.delete(key)
       cache.set(key, hit)
       return hit.section
     }
     const resumePlannedCursor = plannedCursors.get(key)
     let nextPlannedCursor: PlannedCursor | undefined
+    const revision = reads.revision()
     const section = (async () => {
       const needsYou: R[] = []
-      const visible = { unsnoozedAt: startedAt }
-      let page = await reads.items('needs_you', PAGE, undefined, visible)
-      const needsYouComments = page.recentComments
+      let page = await reads.items('needs_you', PAGE)
       needsYou.push(...page.items)
       while (page.items.length === PAGE) {
         const last = page.items.at(-1)!
-        page = await reads.items(
-          'needs_you',
-          PAGE,
-          { at: last.lastActivityAt, number: last.number },
-          visible
-        )
+        page = await reads.items('needs_you', PAGE, {
+          at: last.lastActivityAt,
+          number: last.number
+        })
         needsYou.push(...page.items)
       }
       const staleDays =
@@ -277,14 +269,11 @@ export function createBotActiveWorkReader() {
         unreadPlanned: Math.max(0, plannedTotal - shownStalePlanned.length),
         now: startedAt,
         statusEvents: working.statusEvents,
-        recentComments: needsYouComments
-          ? { ...needsYouComments, ...working.recentComments, ...waiting.recentComments }
-          : undefined,
         staleDays,
         ...reads.turn
       })
     })()
-    inFlight.set(key, { section, revision })
+    inFlight.set(key, { revision, section })
     // Cache settled reads separately from in-flight deduplication; a failed read leaves no cache entry.
     void section.then(
       () => {
@@ -299,7 +288,7 @@ export function createBotActiveWorkReader() {
         const wallAt = explicitNow ? startedAt : Date.now()
         const monoAt = monotonicNow()
         cache.delete(key)
-        cache.set(key, { wallAt, monoAt, section, explicitNow, revision })
+        cache.set(key, { revision, wallAt, monoAt, section, explicitNow })
         pruneAndCap(wallAt, monoAt, explicitNow)
         if (!explicitNow && expiryTimer === null) {
           scheduleExpiry()
@@ -318,10 +307,10 @@ export function createBotActiveWorkReader() {
 const readers = new WeakMap<OrcaRuntimeService, ReturnType<typeof createBotActiveWorkReader>>()
 
 /** What a turn's live work holds: whose items, and whether the bot's workers too. */
-export type BotActiveWorkScope = { items: BotItemAccess; workers: boolean; owner?: boolean }
+export type BotActiveWorkScope = { items: BotItemAccess; workers: boolean }
 
-const scopeKey = ({ items, workers, owner }: BotActiveWorkScope): string =>
-  JSON.stringify([items.kind === 'everyone' ? '*' : items.accounts, workers, owner])
+const scopeKey = ({ items, workers }: BotActiveWorkScope): string =>
+  JSON.stringify([items.kind === 'everyone' ? '*' : items.accounts, workers])
 
 /** The runtime's reads for a turn of one of `botId`'s chats. */
 export function readBotActiveWork(
@@ -337,19 +326,12 @@ export function readBotActiveWork(
   const staleDays = botItemStaleDays(bot?.itemsStale)
   const turnKey = `${turn.agent ?? ''}\n${turn.cliCommand ?? ''}`
   return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${turnKey}`, {
-    revision: () => (scope.owner ? runtime.botItems.activeWorkRevision : 0),
+    revision: () => runtime.botItems.activeWorkRevision,
     items: (status, limit, cursor, options) =>
       runtime.botItems.store().list({
         botId,
         statuses: [status],
         ...(status === 'working' ? { withStatusEvents: true } : {}),
-        // The first page carries comment references, and the oldest asks are shown first.
-        ...(scope.owner && status === 'needs_you'
-          ? { order: 'asc', unsnoozedAt: options?.unsnoozedAt, skipCounts: true }
-          : {}),
-        ...(scope.owner && status !== 'planned' && !cursor
-          ? { recentCommentItems: BOT_ACTIVE_WORK.rows }
-          : {}),
         ...people,
         limit,
         ...(cursor ? { cursor } : {}),

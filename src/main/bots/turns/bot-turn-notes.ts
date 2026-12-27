@@ -4,7 +4,6 @@
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { type BotActiveWorkSection, NOTHING_LIVE_KEY } from '../chats/bot-active-work'
-import { BOT_OWNER_ITEM_CHECK } from '../items/bot-item-activity-note'
 import { botIdleItemsNote, type BotTurnNoteRead } from '../items/bot-idle-items-note'
 import { lookAroundIdleItemFacts } from '../look-around/bot-look-around-prompt'
 import type { BotActiveWorkScope, BotActiveWorkTurn } from '../work/bot-active-work-read'
@@ -65,7 +64,7 @@ const turnItems = (audience: BotTurnAudience): BotItemAccess =>
   botItemsOfPeople(botItemPeopleOfAudience(audience))
 
 export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
-  // A slow or failed read gives no evidence about which items still need attention.
+  // A slow or failed read keeps what the chat last got (undefined).
   const activeWorkSlot = (
     botId: string,
     audience: BotTurnAudience,
@@ -74,11 +73,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     withTimeout<BotActiveWorkSection | undefined>(
       sources.activeWork(
         botId,
-        {
-          items: turnItems(audience),
-          workers: botTurnScope(audience).ownerWork,
-          owner: audience.kind === 'owner'
-        },
+        { items: turnItems(audience), workers: botTurnScope(audience).ownerWork },
         turn
       ),
       BOT_WORK_NOTE_TIMEOUT_MS,
@@ -92,7 +87,6 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     recentChats: async (botId, sessionId) => {
       const audience = sources.audience(sessionId)
       const agent = sources.agent(botId, sessionId)
-      const cliCommand = botSessionCliCommand(sessionId)
       const [chats, work] = await Promise.all([
         botTurnScope(audience).ownerChats
           ? withTimeout(
@@ -101,22 +95,11 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
               undefined
             )
           : undefined,
-        activeWorkSlot(botId, audience, { agent, cliCommand })
+        activeWorkSlot(botId, audience, { agent, cliCommand: botSessionCliCommand(sessionId) })
       ])
-      let current = work?.key === NOTHING_LIVE_KEY ? null : work
-      // A quoted reminder can refer to a closed item, even in a chat with no previous work receipt.
-      if (audience.kind === 'owner' && !current) {
-        const status = work
-          ? 'No live work to show.'
-          : 'Current item and worker status unavailable.'
-        current = {
-          key: work ? 'owner-no-live-work' : 'work-unavailable',
-          text: `[Orca: ${status} ${BOT_OWNER_ITEM_CHECK}]`
-        }
-      }
       return {
         chats,
-        work: current,
+        work: work?.key === NOTHING_LIVE_KEY ? null : work,
         scope: botItemPeopleOfAudience(audience)?.toSorted()
       }
     },

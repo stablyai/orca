@@ -339,14 +339,14 @@ export class BotItemsHost {
   async events(uid: string, afterId: number, limit: number): Promise<BotItemEvent[]> {
     return (await this.store().events(uid, afterId, limit)).map(eventViewOf)
   }
-  /** Both counters advance independently: a linked worker can finish without an item write. */
+  /** Moves on every item or worker write a bot's live work can show; worker progress notes never move it. */
   get activeWorkRevision(): number {
     return this.itemWrites.value + this.workerWrites
   }
 
   /** A write to any Dispatch's rows (the database's notice), or a paired server's verdict on one. */
   workersWritten(dispatchIds: readonly string[] = [], deleted = false): void {
-    this.workerWrites++
+    this.workerWrites += 1
     this.join.workersWritten(dispatchIds, deleted)
   }
 

@@ -9,7 +9,6 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { botIdleItemsNote } from '../items/bot-idle-items-note'
-import { BotItemWriteRevisions } from '../items/bot-item-write-revisions'
 import { BotItemsStore } from '../items/bot-items-store'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botRecentChatsSection } from '../chats/bot-recent-chats'
@@ -76,12 +75,12 @@ afterEach(() => {
 })
 
 // The runtime members the live-work read uses: the real item store, and no workers.
-const runtime = (itemWrites = new BotItemWriteRevisions()) =>
+const runtime = (writes = { value: 0 }) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
   ({
     botItems: {
       get activeWorkRevision() {
-        return itemWrites.value
+        return writes.value
       },
       store: () => ({
         list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
@@ -164,33 +163,29 @@ async function turnText(
   return plan?.text ?? ''
 }
 
-it('keeps a read begun before an owner answer out of later turns and scopes its follow-up to the owner', async () => {
+it('never answers a turn after an item write from a cached or running read begun before it', async () => {
   const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
   const { uid } = items.byNumber(1)!
-  items.set(uid, { status: 'needs_you', comment: 'Proceed?' }, actor)
-  const writes = new BotItemWriteRevisions()
+  const writes = { value: 0 }
   const host = runtime(writes)
-  const read = (owner: boolean) =>
-    readBotActiveWork(host, BOT, {
-      items: { kind: 'people', accounts: null },
-      workers: true,
-      owner
-    })
-  const pending = read(true)
-  items.ownerComment(uid, 'Private decision', { kind: 'owner' }, [], Date.UTC(2026, 0, 1))
-  writes.bump()
-  const answered = await read(true)
-  expect((await pending).needsYou?.map((item) => item.number)).toEqual([1])
-  expect(answered.needsYou).toEqual([])
-  expect(answered.idle?.map((item) => item.number)).toEqual([1])
-  items.comment(uid, 'Private reply', actor, [], Date.UTC(2026, 0, 2))
-  writes.bump()
-  const replied = await read(true)
-  expect(replied.key).not.toBe(answered.key)
-  expect(replied.text).toContain('2026-01-01T00:00:00')
-  expect(replied.text).toContain('2026-01-02T00:00:00')
-  expect(replied.text).not.toContain('Private')
-  expect((await read(false)).text).not.toContain('2026-01-')
+  const scope = { items: { kind: 'people' as const, accounts: null }, workers: false }
+  const needsYou = async () =>
+    (await readBotActiveWork(host, BOT, scope)).needsYou?.map(({ number }) => number)
+  const write = (status: 'needs_you' | 'working') => {
+    items.set(uid, { status }, actor)
+    writes.value += 1
+  }
+
+  write('needs_you')
+  expect(await needsYou()).toEqual([1])
+  write('working')
+  expect(await needsYou()).toEqual([])
+
+  write('needs_you')
+  const running = needsYou()
+  write('working')
+  expect(await needsYou()).toEqual([])
+  expect(await running).toEqual([1])
 })
 
 it('keeps a saved idle reminder through later comments, until the item goes In progress again', async () => {
