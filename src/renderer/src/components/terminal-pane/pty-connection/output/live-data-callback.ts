@@ -5,7 +5,10 @@ import { recordAgentHibernationPaneOutput } from '@/lib/agent-session/hibernatio
 import { observeTerminalBracketedPasteModeOutput } from '../../input/paste/terminal-bracketed-paste'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import { sendTerminalOscColorQueryReplies } from '../../emulation/terminal-capability-replies'
-import { isDropSentinelMeta } from '../../pty-transport/delivery/terminal-stream-position'
+import {
+  cutsAtGround,
+  isDropSentinelMeta
+} from '../../pty-transport/delivery/terminal-stream-position'
 
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 import { hasHiddenGraphicsOutputGap } from './hidden-graphics-delivery'
@@ -227,13 +230,15 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       meta = reconciliation.meta
     }
     // Where these bytes sit in the stream. Main's boundary flags describe the arrival's first byte,
-    // so a chunk reconciliation cut down to a suffix starts at an unknown boundary.
-    const reconciledSuffix = data !== arrivedData
+    // so a chunk reconciliation cut down to a suffix starts at an unknown boundary unless the cut-off part proves it.
+    const boundaryUnknown =
+      data !== arrivedData &&
+      !cutsAtGround(data, { data: arrivedData, midEscape: arrivedMeta?.midEscape })
     const streamChunk = {
       data,
       seq: meta?.seq,
       rawLength: meta?.rawLength,
-      midEscape: reconciledSuffix ? ('unknown' as const) : arrivedMeta?.midEscape
+      midEscape: boundaryUnknown ? ('unknown' as const) : arrivedMeta?.midEscape
     }
     // Why: a hidden Codex query can split just before visibility flips; hand xterm the completed query while other bytes still follow restore.
     const pendingForegroundQuery = foreground

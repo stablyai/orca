@@ -4,6 +4,7 @@ import { TerminalStreamPosition } from '../../pty-transport/delivery/terminal-st
 import { bindModelRestoreNeededSubscription } from '../output/model-restore-needed-subscription'
 import { bindForegroundOutputRefresh } from '../output/foreground-output-refresh'
 import { bindLiveDataCallback } from '../output/live-data-callback'
+import { bindWritePtyOutputToXterm } from '../output/write-pty-output-to-xterm'
 import { ReattachLiveDataDeferral } from '../output/reattach-live-data-deferral'
 import { bindDeferredColdRestoreAndSnapshot } from '../deferred-cold-restore-and-snapshot'
 import { bindHiddenOutputFloodRepaint } from './hidden-output-flood-repaint'
@@ -79,7 +80,7 @@ function createRevealedPane(getMainBufferSnapshot: () => Promise<unknown>, ptyId
 
 /** The same pane on a remote host, which can also push images of its own. */
 function createRemotePane(getMainBufferSnapshot: () => Promise<unknown>) {
-  const { session, writes } = createRevealedPane(getMainBufferSnapshot)
+  const { session, writes } = createRevealedPane(getMainBufferSnapshot, 'remote:host@@terminal')
   const record = (data: string): void => {
     // oxlint-disable-next-line no-control-regex -- only the text matters here, not the resets around it.
     const text = data.replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*\x07|[ -/]*[0-~])|\x18/g, '')
@@ -96,6 +97,7 @@ function createRemotePane(getMainBufferSnapshot: () => Promise<unknown>) {
   bindDeferredColdRestoreAndSnapshot(session)
   bindHiddenOutputRestoreSnapshot(session)
   bindLiveDataCallback(session)
+  bindWritePtyOutputToXterm(session)
   Object.assign(session, {
     deps: { ...session.deps, isVisibleRef: { current: true } },
     paneStartup: null,
@@ -107,6 +109,7 @@ function createRemotePane(getMainBufferSnapshot: () => Promise<unknown>) {
     chooseReattachReplayReset: () => '',
     hasLiveAgentReattachStatusOrTitleSignal: () => false,
     kittyKeyboardModes: { isAlternateScreen: false, snapshotFlags: 0 },
+    skippedQueryCarry: null,
     writeReplayEpilogue: async () => {},
     writeReplayData: record,
     writeReplayDataAsync: async (data: string) => record(data),
@@ -241,4 +244,22 @@ it('still writes held output when a blank image wipes the one that showed it', a
   session.replayDataCallback('image at 200', { snapshotSeq: 200 })
   await vi.advanceTimersByTimeAsync(100)
   expect(writes.at(-1)).toBe('kept')
+})
+
+it.each([
+  ['shows the rest of a chunk that a repaint covers in part', 'done $ ', ['$ '], 1],
+  ['repaints instead of printing the rest of an escape a repaint cut', 'abc\x1b[31m', [], 2],
+  ['repaints instead of printing half of an emoji a repaint cut', 'done\u{1f600}$ ', [], 2]
+])('%s', async (_name, chunk, shown, repaints) => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.markHiddenOutputRestoreNeeded()
+  answer(0)
+  await vi.advanceTimersByTimeAsync(100)
+  writes.length = 0
+  // The repaint shows the stream up to 100, five characters into this chunk.
+  session.dataCallback(chunk, { seq: 95 + chunk.length, rawLength: chunk.length })
+  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+  expect(writes).toEqual(shown)
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(repaints)
 })
