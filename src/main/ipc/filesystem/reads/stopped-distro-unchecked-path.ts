@@ -5,8 +5,8 @@ import { recheckHeldWslDistros } from '../../../wsl/filesystem/wsl-stopped-distr
 import { stoppedDistroOfUncheckedPath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 
 /**
- * Authorizes a Windows path whose project's Git runs in a distro. A click looks again for a distro
- * started outside Orca, and a path only that distro can confirm is refused by naming the distro.
+ * Runs the path check. A click that it refuses looks again for a distro started outside Orca, and a
+ * refusal that only a stopped distro's Git could lift names that distro. It never allows more itself.
  */
 export async function authorizePastStoppedDistro(
   path: string,
@@ -15,15 +15,22 @@ export async function authorizePastStoppedDistro(
   options: { userAct: boolean }
 ): Promise<string> {
   try {
+    try {
+      return await authorize()
+    } catch (error) {
+      if (
+        !options.userAct ||
+        !isPathOutsideAllowedDirectoriesError(error) ||
+        !(await recheckHeldWslDistros())
+      ) {
+        throw error
+      }
+    }
     return await authorize()
   } catch (error) {
-    if (process.platform !== 'win32' || !isPathOutsideAllowedDirectoriesError(error)) {
-      throw error
-    }
-    if (options.userAct && (await recheckHeldWslDistros())) {
-      return authorize()
-    }
-    const distro = stoppedDistroOfUncheckedPath(path, store)
+    const distro = isPathOutsideAllowedDirectoriesError(error)
+      ? stoppedDistroOfUncheckedPath(path, store)
+      : null
     throw distro ? new WslDistroStoppedError(distro, { retryStartsIt: false }) : error
   }
 }

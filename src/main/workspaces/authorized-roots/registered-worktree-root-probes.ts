@@ -12,7 +12,6 @@ import {
   listWslMovedProjectWorktreePaths,
   WslMovedProjectCatalogError
 } from '../catalog/wsl-moved-project-worktrees'
-import { listDriveWorktreeRootsFromRecords } from './drive-worktree-roots-from-records'
 import { isTrueEmptyWorktreeListing } from '../../git/worktrees/catalog/worktree-listing'
 import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
 import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -34,8 +33,6 @@ type ListedRoots = {
   saved?: true
   /** Deferred because this distro is stopped. */
   stoppedDistro?: string
-  /** Deferred, but Git's records on a Windows drive still name these. */
-  driveRoots?: readonly string[]
 }
 
 /** List through project-runtime Git so WSL/host path spellings match catalog/removal; repair-pending runtimes retain host listing. */
@@ -76,7 +73,6 @@ export async function listWorktreeRootsWithConcurrency(
               listingFailed: true,
               wslDistro,
               deferred: true,
-              driveRoots: await listDriveWorktreeRootsFromRecords(repoPath, wslDistro),
               ...(blocked.state === 'stopped' ? { stoppedDistro: blocked.distro } : {})
             }
             continue
