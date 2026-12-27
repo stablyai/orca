@@ -18,9 +18,9 @@ import { HOST_DOCK_MIN_WIDTH } from '../../storage/preferences'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
 
 /** Minimum strip of the session card kept visible at the left edge while the sidebar is open. */
-export const SIDEBAR_PEEK = 80
+const SIDEBAR_PEEK = 80
 /** Maximum width of the undocked sliding sidebar on wider stages (matches widest portrait phones). */
-export const SIDEBAR_MAX_WIDTH = 360
+const SIDEBAR_MAX_WIDTH = 360
 /** The docked column's width on wide screens. */
 export const SIDEBAR_DOCKED_WIDTH = 320
 const DRAG_SLOP = 10
@@ -42,7 +42,7 @@ export function undockedSidebarWidth(stageWidth: number): number {
   return Math.max(Math.min(stageWidth - SIDEBAR_PEEK, SIDEBAR_MAX_WIDTH), 0)
 }
 
-export function undockedSidebarPeek(stageWidth: number): number {
+function undockedSidebarPeek(stageWidth: number): number {
   'worklet'
   return stageWidth > 0 ? stageWidth - undockedSidebarWidth(stageWidth) : SIDEBAR_PEEK
 }
