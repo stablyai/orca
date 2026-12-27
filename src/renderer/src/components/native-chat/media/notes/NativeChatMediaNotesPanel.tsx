@@ -1,25 +1,20 @@
 import { useEffect, useRef } from 'react'
-import { ChevronDown, PanelRightClose, X } from 'lucide-react'
-import { cn } from '@/lib/class-names'
+import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
-import { notesCloseHint } from './native-chat-notes-reasons'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   formatNativeChatNoteTime,
   type NativeChatMediaNote,
   type NativeChatNoteTimeDigits
 } from './native-chat-media-notes'
-import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
+import type { NativeChatNotesEditor, NativeChatNotesStatus } from './use-native-chat-notes-editor'
 
-/** The notes list, in the white card the viewer floats at the right (a bottom sheet when narrow). */
+/** The notes list, in a small card over the picture. Arrow keys go from note to note. */
 export function NativeChatMediaNotesPanel({
   editor,
   timeDigits,
-  narrow,
   videoContext,
-  compact = false,
-  placementReason,
   onHide,
   onOpenNote,
   onEditorClosed
@@ -27,11 +22,7 @@ export function NativeChatMediaNotesPanel({
   editor: NativeChatNotesEditor
   /** Digits after the second that keep every noted frame's time apart. */
   timeDigits: NativeChatNoteTimeDigits
-  narrow: boolean
   videoContext?: 'chat' | 'tab'
-  /** Slimmer, beside a video in a mid-width window. */
-  compact?: boolean
-  placementReason?: string
   onHide: () => void
   /** Closes the list and opens the note beside its number. */
   onOpenNote: (id: string) => void
@@ -40,13 +31,13 @@ export function NativeChatMediaNotesPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const { notes, pending, status } = editor
-  const HideIcon = videoContext === 'tab' ? (narrow ? ChevronDown : PanelRightClose) : X
   const closeHint =
     (notes.length || editor.hasUnadded) && videoContext !== 'tab'
       ? notesCloseHint(t, videoContext, status)
       : null
   const title = t('components.native-chat.notes.title', 'Notes')
-  const hint = narrow ? null : t('components.native-chat.notes.hint', 'Click to pin, drag to box')
+  const rows = useRef<HTMLDivElement>(null)
+  useEffect(() => rows.current?.querySelector('button')?.focus(), [])
   const timeOf = (note: NativeChatMediaNote): string | null =>
     note.time === undefined
       ? null
@@ -56,24 +47,22 @@ export function NativeChatMediaNotesPanel({
   return (
     <section
       aria-label={title}
-      className={cn(
-        'flex flex-col bg-media-paper text-media-paper-foreground',
-        // The sheet shrinks within its capped holder, so a long list scrolls within it.
-        narrow
-          ? 'min-h-0 rounded-t-xl border-t border-media-paper-border'
-          : cn('min-h-0 rounded-xl shadow-floating', compact ? 'w-[260px] rounded-r-none' : 'w-80')
-      )}
+      // Never taller than the room above the toolbar, which is below the middle of the window.
+      className="flex max-h-[min(18rem,42vh)] w-[280px] max-w-[calc(100vw-1.5rem)] flex-col rounded-xl border border-media-paper-border bg-media-paper text-media-paper-foreground shadow-floating"
     >
       <header className="flex shrink-0 items-center gap-1.5 border-b border-media-paper-border py-2 pr-2 pl-3.5">
         <h2 className="text-sm font-semibold">{title}</h2>
         <span className="text-sm text-media-paper-muted">{notes.length}</span>
         <span className="flex-1" />
-        {notes.length > 1 || (placementReason && notes.length > 0) ? (
+        {notes.length > 1 ? (
           <Button
             type="button"
             variant="media-paper-ghost"
             size="xs"
-            onClick={() => editor.clear()}
+            onClick={() => {
+              editor.clear()
+              onHide()
+            }}
           >
             {t('components.native-chat.notes.clear', 'Clear')}
           </Button>
@@ -88,11 +77,23 @@ export function NativeChatMediaNotesPanel({
           variant="media-paper-ghost"
           size="icon-xs"
         >
-          <HideIcon className="size-3.5" />
+          <X className="size-3.5" />
         </Button>
       </header>
-      <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-2 py-1.5 empty:hidden">
-        {notes.length === 0 && !pending && !placementReason ? (
+      <div
+        ref={rows}
+        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-2 py-1.5 empty:hidden"
+        onKeyDown={(event) => {
+          const to = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+          const all = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-note-row]')]
+          const at = event.target instanceof HTMLElement ? all.indexOf(event.target) : -1
+          if (to && at !== -1) {
+            event.preventDefault()
+            all[at + to]?.focus()
+          }
+        }}
+      >
+        {notes.length === 0 && !pending ? (
           <p className="px-1.5 py-1 text-sm leading-relaxed text-media-paper-muted">
             {t('components.native-chat.notes.emptyPin', 'Click to pin a spot')}
             <br />
@@ -110,10 +111,9 @@ export function NativeChatMediaNotesPanel({
         ))}
         {editor.confirmClear ? <ConfirmClear editor={editor} onCleared={onEditorClosed} /> : null}
       </div>
-      {placementReason || closeHint || (hint && (pending || notes.length > 0)) ? (
+      {closeHint ? (
         <p className="shrink-0 border-t border-media-paper-border px-3.5 py-2 text-xs text-media-paper-muted">
-          {placementReason ? <span role="status">{placementReason}</span> : hint}
-          {closeHint ? <span className="block">{closeHint}</span> : null}
+          {closeHint}
         </p>
       ) : null}
     </section>
@@ -138,6 +138,7 @@ function NoteRow({
       <div className="min-w-0 flex-1">
         <button
           type="button"
+          data-note-row=""
           onClick={onOpen}
           aria-label={t('components.native-chat.notes.editNote', 'Edit note {{number}}: {{text}}', {
             number: note.number,
@@ -229,4 +230,22 @@ function ConfirmClear({
       </div>
     </div>
   )
+}
+
+/** What closing does with the notes. */
+function notesCloseHint(
+  t: Translate,
+  videoContext?: 'chat',
+  status?: NativeChatNotesStatus | null
+): string {
+  if (status?.kind === 'error' && status.copy) {
+    return t(
+      'components.native-chat.notes.copyToRecover',
+      'Copy notes, paste them somewhere safe, then Discard to close.'
+    )
+  }
+  if (videoContext === 'chat') {
+    return t('components.native-chat.notes.draftOnly', 'Notes go to your draft. Nothing is sent.')
+  }
+  return t('components.native-chat.notes.closeAdds', 'Added to your message when you close')
 }

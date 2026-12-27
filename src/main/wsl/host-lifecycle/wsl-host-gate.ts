@@ -15,6 +15,7 @@ import type {
   WslHostsMovedProjects,
   WslHostsPolicyState
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import { noteWslHostFailure, wslHostAddFailureReason } from './wsl-host-failure-note'
 import { wslBridgeOffline } from './wsl-bridge-offline'
 import { adoptWslBridgeOffline } from './wsl-bridge-offline-rollout'
 import {
@@ -231,7 +232,10 @@ export function assertWslHostRunAllowed(
 ): void {
   const refusal = wslHostRunRefusal(gate)
   if (refusal || removing.has(environmentId)) {
-    throw new Error(refusal?.message ?? WSL_HOST_REMOVING_MESSAGE)
+    throw noteWslHostFailure(
+      new Error(refusal?.message ?? WSL_HOST_REMOVING_MESSAGE),
+      refusal ? wslHostAddFailureReason(refusal) : 'no_host'
+    )
   }
 }
 
@@ -239,7 +243,9 @@ export function wslHostRuntimeCallGuard(
   message: string,
   reason: 'parked' | 'unavailable' | 'idle'
 ): Error {
-  return reason === 'idle'
-    ? Object.assign(new Error(message), { code: RUNTIME_IDLE_STOPPED_ERROR_CODE })
-    : new Error(message)
+  const error = noteWslHostFailure(
+    new Error(message),
+    reason === 'parked' ? 'distro_stopped' : 'not_connected'
+  )
+  return reason === 'idle' ? Object.assign(error, { code: RUNTIME_IDLE_STOPPED_ERROR_CODE }) : error
 }
