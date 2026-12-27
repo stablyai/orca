@@ -129,6 +129,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     cleanups.push(() => client.dispose())
     return {
       client,
+      writerControls: writer.controls,
       readerControls: reader.controls,
       setWriterGate: (gate: Promise<void> | null) => {
         writerGate = gate
@@ -146,11 +147,32 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     }
   }
 
+  // #87572: opening Activity on an idle writer paid a second thread startup after every retirement.
+  it('uses the idle writer before reader startup and after reader retirement', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { client, writerControls, readerControls, writerOps } = createSplitClient()
+    const items = client.items(join(tempDir('bots-idle-'), 'items.sqlite'))
+    const { uid } = await items.add(itemInput('Idle'), AGENT)
+    const show = () => items.ownerShowRows(showQuery(uid))
+    expect((await show()).record.uid).toBe(uid)
+    expect(readerControls.spawned).toBe(0)
+
+    await Promise.all([items.newestNumber(), show()])
+    expect(readerControls.spawned).toBe(1)
+    await vi.advanceTimersByTimeAsync(40_000)
+    await items.newestNumber()
+    await vi.advanceTimersByTimeAsync(25_000)
+    expect((await show()).record.uid).toBe(uid)
+    expect(writerOps.filter((op) => op === 'ownerShowRows')).toHaveLength(2)
+    expect(writerControls.spawned).toBe(1)
+    expect(readerControls.spawned).toBe(1)
+  })
+
   it.each([8, 80])(
     'completes ownerShowRows, list, and viewRows immediately on the WAL reader while %i writes queue behind a blocked writer',
     async (queuedWrites) => {
       const path = join(tempDir('bots-wal-iso-'), 'bot-items.sqlite')
-      const { client, setWriterGate, counts, resetCounts, writerOps, readerOps } =
+      const { client, setWriterGate, counts, resetCounts, writerOps, readerOps, readerControls } =
         createSplitClient()
       const items = client.items(path)
       const { uid } = await items.add(itemInput('Initial title'), AGENT)
@@ -204,6 +226,8 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
 
       const after = await items.ownerShowRows(showQuery(uid, queuedWrites + 10))
       expect(after.events).toHaveLength(queuedWrites + 2)
+      expect(readerOps).toEqual(['ownerShowRows', 'list', 'viewRows', 'ownerShowRows'])
+      expect(readerControls.spawned).toBe(1)
     }
   )
 
@@ -212,6 +236,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     const { client, readerControls, setReaderGate } = createSplitClient()
     const { uid } = await client.items(path).add(itemInput('Abortable read'), AGENT)
 
+    const busy = client.items(path).newestNumber()
     const releaseFirst = Promise.withResolvers<void>()
     setReaderGate(releaseFirst.promise)
     const first = client.call('items', path, 'ownerShowRows', [showQuery(uid)])
@@ -221,7 +246,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
 
     await expect(queued).rejects.toThrow('left item')
     releaseFirst.resolve()
-    await first
+    await Promise.all([busy, first])
     expect(readerControls.spawned).toBe(1)
   })
 
@@ -298,27 +323,33 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     'reopens both handles after moving an open WAL database',
     async () => {
       const path = join(tempDir('bots-replace-'), 'items.sqlite')
-      const items = createSplitClient().client.items(path)
+      const { client, readerOps } = createSplitClient()
+      const items = client.items(path)
       await items.add(itemInput('Old'), AGENT)
-      await items.list(LIST_WORKING)
+      await Promise.all([items.newestNumber(), items.list(LIST_WORKING)])
       for (const suffix of ['', '-wal', '-shm']) {
         renameSync(`${path}${suffix}`, `${path}.old${suffix}`)
       }
       BotItemsStore.open(path).dispose()
       const { uid } = await items.add(itemInput('New'), AGENT)
       expect((await items.list(LIST_WORKING)).items.map((i) => i.uid)).toEqual([uid])
+      expect(readerOps).toEqual(['list', 'list'])
     }
   )
 
   it('retries on the writer when reader spawn fails', async () => {
     const writer = inProcessWorker<BotsDbWorkerRequest>((r) => handleBotsDbRequest(r))
+    let attempts = 0
     const client = new BotsDbWorkerClient(writer.factory, undefined, undefined, () => {
+      attempts++
       throw new Error('spawn failed')
     })
     cleanups.push(() => client.dispose())
     const items = client.items(join(tempDir('bots-spawn-'), 'items.sqlite'))
     const { uid } = await items.add(itemInput('Fallback'), AGENT)
-    expect((await items.list(LIST_WORKING)).items[0]?.uid).toBe(uid)
+    const [, listed] = await Promise.all([items.newestNumber(), items.list(LIST_WORKING)])
+    expect(listed.items[0]?.uid).toBe(uid)
+    expect(attempts).toBe(1)
   })
 
   it.each([8, 80])('opens no mail database for %i event pages or a failed lookup', async (n) => {
@@ -361,7 +392,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
 
       resetCounts()
       expect((await items.list(LIST_WORKING)).items).toEqual([])
-      expect(counts()).toEqual({ writerCalls: 0, readerCalls: 1 })
+      expect(counts()).toEqual({ writerCalls: 1, readerCalls: 0 })
     }
 
     for (const pragma of [
@@ -379,8 +410,8 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       await items.list(LIST_WORKING)
       expect(counts()).toEqual({ writerCalls: 1, readerCalls: 0 })
       resetCounts()
-      await items.list(LIST_WORKING)
-      expect(counts()).toEqual({ writerCalls: 0, readerCalls: 1 })
+      await Promise.all([items.newestNumber(), items.list(LIST_WORKING)])
+      expect(counts()).toEqual({ writerCalls: 1, readerCalls: 1 })
     }
 
     const newerPath = join(tempDir('bots-wal-newer-'), 'bot-items.sqlite')
@@ -393,10 +424,9 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       const { client, counts, resetCounts } = createSplitClient()
       const items = client.items(newerPath)
       await items.list(LIST_WORKING)
-      await items.list(LIST_WORKING)
       resetCounts()
-      await items.list(LIST_WORKING)
-      expect(counts()).toEqual({ writerCalls: 1, readerCalls: 0 })
+      await Promise.all([items.list(LIST_WORKING), items.list(LIST_WORKING)])
+      expect(counts()).toEqual({ writerCalls: 2, readerCalls: 0 })
     }
 
     {

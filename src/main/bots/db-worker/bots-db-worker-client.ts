@@ -129,7 +129,7 @@ export class BotsDbWorkerClient {
       store === 'items' && isBotItemsReadOnlyOp(op) ? this.writerOpenedInodes.get(path) : undefined
     let response: BotsDbWorkerResponse | undefined
     try {
-      if (this.readQueue && inodeKey) {
+      if (this.readQueue && inodeKey && (this.queue.isBusy || this.readQueue.isWarm)) {
         try {
           const read = await this.readQueue.dispatch(
             (id) => ({ ...buildRequest(id), inodeKey }),

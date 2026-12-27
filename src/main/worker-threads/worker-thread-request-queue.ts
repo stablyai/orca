@@ -136,6 +136,10 @@ export class WorkerThreadRequestQueue<
     return this.host.isRetiring
   }
 
+  get isWarm(): boolean {
+    return this.host.current !== null
+  }
+
   /** True when a request is currently running or queued on this worker. */
   get isBusy(): boolean {
     return this.active !== null || this.queue.length > 0
