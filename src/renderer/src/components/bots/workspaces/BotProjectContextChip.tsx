@@ -10,7 +10,7 @@ import {
   TriangleAlert
 } from 'lucide-react'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotProjectInstructionsIssue } from '../../../../../shared/bots/workspaces/bot-project-instructions-issue'
+import type { BotProjectInstructionsIssue } from '#shared/bots/workspaces/bot-project-instructions-issue'
 import { getProjectIdentityKey } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -29,7 +29,10 @@ type BotProjectContextChipProps = {
 
 function useInstructionsIssueText(issue: BotProjectInstructionsIssue | null): string | null {
   const t = useTranslate()
-  switch (issue?.issue) {
+  if (!issue) {
+    return null
+  }
+  switch (issue.issue) {
     case 'truncated':
       return t(
         'bots.panel.contextInstructionsTruncated',
@@ -55,8 +58,6 @@ function useInstructionsIssueText(issue: BotProjectInstructionsIssue | null): st
         'bots.panel.contextInstructionsNoLocalCheckout',
         "Skipped at the last launch. The bot's computer has no checkout of the project."
       )
-    default:
-      return null
   }
 }
 

@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import type { BotProjectInstructionsIssueKind } from '../../../../../shared/bots/workspaces/bot-project-instructions-issue'
-import type { Project } from '../../../../../shared/project/project-types'
+import type { BotProjectInstructionsIssueKind } from '#shared/bots/workspaces/bot-project-instructions-issue'
+import type { Project } from '#shared/project/project-types'
 import { BotProjectContextChip } from './BotProjectContextChip'
 
 const INSTRUCTIONS_PATH = '.orca/crew.md'

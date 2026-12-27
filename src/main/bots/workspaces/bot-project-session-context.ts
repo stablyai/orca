@@ -1,11 +1,12 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   PROJECT_INSTRUCTIONS_MAX_BYTES,
   type BotProjectInstructionsIssue,
   type BotProjectInstructionsIssueKind
-} from '../../../shared/bots/workspaces/bot-project-instructions-issue'
+} from '#shared/bots/workspaces/bot-project-instructions-issue'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -184,11 +185,6 @@ type ProjectInstructionsRead = {
   issue: BotProjectInstructionsIssueKind | null
 }
 
-function isMissingPathError(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | null)?.code
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
-
 async function readBoundedProjectInstructions(
   primaryRootPath: string,
   instructionsPath: string
@@ -226,7 +222,7 @@ async function readBoundedProjectInstructions(
       await fh.close().catch(() => undefined)
     }
   } catch (error) {
-    return failed(isMissingPathError(error) ? 'notFound' : 'unreadable')
+    return failed(isDefinitiveAbsence(error) ? 'notFound' : 'unreadable')
   }
 }
 
