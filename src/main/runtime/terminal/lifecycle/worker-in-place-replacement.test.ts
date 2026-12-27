@@ -1,6 +1,7 @@
 import { SESSION_ID, seedReadyWorker } from './worker-in-place-replacement.test-fixture'
-import { rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { IN_PLACE_RESTART_RESUME_WAIT_MS } from '../../orchestration/workers/restart-resume/terminal-worker-restart-resume'
@@ -15,6 +16,8 @@ import {
   TERMINAL_HANDLE,
   WORKTREE_ID
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { buildBody, postHookEvent } from '../../../agent-hooks/server/testing/server.test-fixtures'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
@@ -386,6 +389,57 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       db.close()
     }
   })
+
+  it.each([
+    { exit: 'the SessionEnd of its own process', proven: true, status: 'failed' },
+    { exit: 'only a command mark', proven: false, status: 'dispatched' }
+  ])(
+    'settles an exit recorded before its terminal was restored only when proven: $exit',
+    async ({ proven, status }) => {
+      const db = new OrchestrationDb(':memory:')
+      const userDataPath = mkdtempSync(join(tmpdir(), 'orca-unheard-exit-'))
+      temporaryDirectories.push(userDataPath)
+      const post = (payload: Record<string, unknown>) =>
+        postHookEvent(
+          agentHookServer,
+          buildBody(
+            { session_id: SESSION_ID, ...payload },
+            {
+              paneKey: PANE_KEY,
+              tabId: TAB_ID,
+              ...(proven
+                ? {
+                    agentProcess: JSON.stringify({
+                      pid: 4001,
+                      platform: process.platform,
+                      startTime: 'b'
+                    })
+                  }
+                : {})
+            }
+          )
+        )
+      try {
+        const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+        const dispatchId = seedReadyWorker(db, { presence: 'working' })
+        await agentHookServer.start({ env: 'production', userDataPath })
+        await post({ hook_event_name: 'UserPromptSubmit', prompt: 'task' })
+        if (proven) {
+          await post({ hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' })
+        } else {
+          agentHookServer.retireProcessAuthority(PANE_KEY, { confirmedExit: true })
+        }
+        expect(await agentHookServer.checkAgentPresenceSince(PANE_KEY, 0)).toBe('exited')
+
+        await runtime.parts.recovery.continueAfterStartupRestoration(Promise.resolve())
+        await runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
+        expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe(status)
+      } finally {
+        agentHookServer.stop()
+        db.close()
+      }
+    }
+  )
 
   it('refuses a worker assigned by a paired host before stopping', async () => {
     const db = new OrchestrationDb(':memory:')

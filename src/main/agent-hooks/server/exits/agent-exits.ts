@@ -33,6 +33,13 @@ export class AgentExits {
     recordAgentExit(this.exits, paneKeys, ended, exitedAt)
   }
 
+  markProven(paneKey: string): void {
+    const exit = this.of(paneKey)
+    if (exit) {
+      exit.proven = true
+    }
+  }
+
   /** A successor or worker attach invalidates the old agent's exit. */
   forget(paneKey: string): void {
     const forgotten = forgetAgentExit(this.exits, paneKey)
