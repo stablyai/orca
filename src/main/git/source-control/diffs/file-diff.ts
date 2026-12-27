@@ -31,7 +31,8 @@ import {
 import {
   readGitlinkOidFromIndex,
   readGitlinkOidFromTree,
-  readWorkingSubmoduleHead
+  readWorkingSubmoduleHead,
+  subprojectCommitText
 } from '../submodules/submodule-gitlink-oid'
 import { buildSubmoduleInnerDiff, buildSubmodulePointerDiff } from '../submodules/submodule-diff'
 
@@ -163,6 +164,16 @@ async function readTextconvInputsStamp(
 /** Submodule routes and failed blob reads cannot prove this repo's stamped state reusable. */
 type LoadedDiff = { result: GitDiffResult; reusable: boolean }
 
+// Removing a submodule also removes its .gitmodules entry, but HEAD still records the pointer.
+async function withStagedGitlink(
+  read: Promise<GitBlobReadResult>,
+  readOid: () => Promise<string>
+): Promise<GitBlobReadResult> {
+  const blob = await read
+  const oid = blob.failed ? await readOid() : ''
+  return oid ? { content: subprojectCommitText(oid), isBinary: false, exists: true } : blob
+}
+
 async function loadDiff(
   worktreePath: string,
   filePath: string,
@@ -242,11 +253,18 @@ async function loadDiff(
       // HEAD and index blobs are independent; read them concurrently.
       const readStagedSides = (
         stagedPath: string
-      ): Promise<[GitBlobReadResult, GitBlobReadResult]> =>
-        Promise.all([
-          readHeadBlob(options.oldPath ?? stagedPath),
-          readGitBlobAtIndexPath(worktreePath, stagedPath, options, conversion)
+      ): Promise<[GitBlobReadResult, GitBlobReadResult]> => {
+        const headPath = options.oldPath ?? stagedPath
+        return Promise.all([
+          withStagedGitlink(readHeadBlob(headPath), () =>
+            readGitlinkOidFromTree(worktreePath, 'HEAD', headPath, options)
+          ),
+          withStagedGitlink(
+            readGitBlobAtIndexPath(worktreePath, stagedPath, options, conversion),
+            () => readGitlinkOidFromIndex(worktreePath, stagedPath, options)
+          )
         ])
+      }
       blobs = await readStagedSides(filePath)
       // One missing side is a real add or delete; only a path Git spells differently misses both.
       if (blobs.every((blob) => !blob.exists && !blob.failed)) {

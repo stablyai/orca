@@ -16,26 +16,16 @@ import { RUNTIME_BROWSER_API } from '../browser/runtime-browser-contract'
 import { WORKSPACE_LAYOUTS_API } from '../workspace-layout/workspace-layouts-contract'
 import { SESSION_TAB_LISTS_API } from '../session-tabs/publication/session-tab-lists-contract'
 import { TERMINAL_QUERIES_API } from '../terminal/query/terminal-queries-contract'
-import { SESSION_TAB_EDITS_API } from '../session-tabs/session-tab-edits-contract'
 import { STRUCTURED_CHAT_HOST_API } from '../session-tabs/chat/structured-chat-host-contract'
 import { CHAT_TABS_API } from '../session-tabs/chat/chat-tabs-contract'
 import { SESSION_TAB_CLOSING_API } from '../session-lifecycle/close/session-tab-closing-contract'
-import { STARTUP_PROMPTS_API } from '../workspaces/startup/startup-prompts-contract'
 import { TERMINAL_LAUNCHES_API } from '../terminal/launch/terminal-launches-contract'
-import { AGENT_RESUME_API } from '../agent-session/lifecycle/agent-resume-contract'
-import { TERMINAL_STOPS_API } from '../terminal/stop/terminal-stops-contract'
 import { RUNTIME_COMMANDS_API } from '../construction/runtime-commands-contract'
 import { AGENT_WORKERS_API } from '../orchestration/workers/agent-workers-contract'
-import { AGENT_USAGE_LIMITS_API } from '../agent-session/agent-usage-limits-contract'
 import { CREW_ACTIVITY_API } from '../orchestration/crew/crew-activity-contract'
-import { RUNTIME_PROJECTS_API } from '../repositories/runtime-projects-contract'
 import { RUNTIME_WORKSPACES_API } from '../workspaces/runtime-workspaces-contract'
-import { SIDEBAR_INPUTS_API } from '../sidebar-inputs/sidebar-inputs-contract'
-import { WORKSPACE_CREATIONS_API } from '../workspaces/creation/workspace-creations-contract'
-import { PTY_OUTPUT_INGESTION_API } from '../terminal/output/pty-output-ingestion-contract'
 import { PTY_REGISTRY_API } from '../terminal/lifecycle/pty-registry-contract'
 import { PTY_EXITS_API } from '../terminal/lifecycle/pty-exits-contract'
-import { WINDOW_GRAPH_API } from '../session-graph/window-graph-contract'
 import type { RuntimeParts } from './runtime-part-list'
 
 /** What each part still offers by name on the service, for callers that do not name the part yet. */
@@ -58,26 +48,16 @@ export const RUNTIME_API = {
   layout: WORKSPACE_LAYOUTS_API,
   tabs: SESSION_TAB_LISTS_API,
   queries: TERMINAL_QUERIES_API,
-  tabEdits: SESSION_TAB_EDITS_API,
   chatHost: STRUCTURED_CHAT_HOST_API,
   chats: CHAT_TABS_API,
   tabClose: SESSION_TAB_CLOSING_API,
-  startupPrompts: STARTUP_PROMPTS_API,
   launches: TERMINAL_LAUNCHES_API,
-  resume: AGENT_RESUME_API,
-  stops: TERMINAL_STOPS_API,
   commands: RUNTIME_COMMANDS_API,
   workers: AGENT_WORKERS_API,
-  usageLimits: AGENT_USAGE_LIMITS_API,
   crew: CREW_ACTIVITY_API,
-  projects: RUNTIME_PROJECTS_API,
   workspaces: RUNTIME_WORKSPACES_API,
-  sidebar: SIDEBAR_INPUTS_API,
-  workspaceCreation: WORKSPACE_CREATIONS_API,
-  ingestion: PTY_OUTPUT_INGESTION_API,
   registry: PTY_REGISTRY_API,
-  exits: PTY_EXITS_API,
-  graph: WINDOW_GRAPH_API
+  exits: PTY_EXITS_API
 } as const satisfies { [Name in keyof RuntimeParts]?: readonly (keyof RuntimeParts[Name])[] }
 
 type Offered = {

@@ -13,6 +13,7 @@ export const FILESYSTEM_READ_CHANNELS = [
   'fs:grantRuntimeFilePreview',
   'fs:listMarkdownDocuments',
   'fs:stat',
+  'fs:canWatchLinkedFolder',
   'fs:findSymlinkBelowRoot',
   'fs:resolveSymlinkedFiles',
   'fs:pathsExist',

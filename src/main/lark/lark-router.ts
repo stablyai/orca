@@ -1,6 +1,6 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
 import { LocalConnectorAdmission } from '../local-connectors/admission'
-import { localSenderRole } from '../local-connectors/sender-role'
+import { localSenderRole, refusedText } from '../local-connectors/sender-role'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
 import { listLarkMessageAttachments } from './lark-attachments'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
@@ -231,7 +231,7 @@ export class LarkRouter {
     const role = localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.operatorOpenId)
     if (action === 'stop') {
       if (!role) {
-        return toast('warning', `Only authorized members can stop ${bot.name}.`)
+        return toast('warning', refusedText('stop this'))
       }
       const externalId = asLarkString(event.actionValue.externalId)
       const parsed = externalId ? parseLarkConversationExternalId(externalId) : null
@@ -255,7 +255,7 @@ export class LarkRouter {
       return toast('info', 'Action received.')
     }
     if (!role) {
-      return toast('warning', `Only authorized members can answer ${bot.name}.`)
+      return toast('warning', refusedText('answer'))
     }
     const mapKey = `${event.appId}:${event.openMessageId}`
     const prompt = this.promptCards.find(mapKey)

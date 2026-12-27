@@ -25,7 +25,6 @@ import {
   type MobileSessionLeaveDraftsSheetController
 } from './MobileSessionLeaveDraftsSheet'
 import { MobileNewTabSheet } from './tabs/MobileNewTabSheet'
-import { useMobileBrowserHomePage } from '../browser/tab-navigation/use-mobile-browser-home-page'
 import {
   MobileNewHomeChatConfirm,
   type MobileNewHomeChatConfirmController
@@ -99,7 +98,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
   const { confirmDiscardMarkdown } = controller.markdownActions
   const { handleDeleteCustomKey } = controller.keyboardState
   const { handleCreateTerminal, launchQuickCommand } = controller.terminalCreate
-  const { handleCreateMarkdownNote, handleCreateHomeBrowser } = controller.contentCreate
+  const { handleCreateMarkdownNote, handleCreateBrowser } = controller.contentCreate
   const { bulkCloseConfirm } = controller.bulkClose
   const { createTabAgentStatusRow, sendDiffNotesAgentActions } = controller.panelRoutes
   const { createTabAgentOptions, createTabAgentSurfaceChoice } = controller.attachments
@@ -114,10 +113,10 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
   const canCreateBrowser =
     !isFloatingWorkspaceRoute ||
     (browserHostSupport.floatingWorkspace && browserScreencastSupported === true)
-  const offersBrowserTab =
+  const browserProfile = useMobileNewBrowserProfile(
+    client,
     showCreateTabDrawer && canCreateBrowser && browserScreencastSupported === true
-  const browserProfile = useMobileNewBrowserProfile(client, offersBrowserTab)
-  const readBrowserHomePage = useMobileBrowserHomePage(client, offersBrowserTab)
+  )
   return (
     <>
       <MobileSessionBotItemsHost controller={controller} />
@@ -169,9 +168,8 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         onCreateTerminal={(shell) =>
           void handleCreateTerminal(undefined, shell ? { shell } : undefined)
         }
-        // Without a home page a blank tab opens with its address field focused, so there's no URL to ask for first.
         onCreateBrowser={() =>
-          void handleCreateHomeBrowser(readBrowserHomePage(), browserProfile.profileId ?? undefined)
+          void handleCreateBrowser(undefined, browserProfile.profileId ?? undefined)
         }
         onCreateMarkdownNote={() => void handleCreateMarkdownNote()}
       />
