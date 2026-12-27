@@ -1,0 +1,29 @@
+diff --git i/config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs w/config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs
+index 503376ecf3f..2e8d7111c33 100644
+--- i/config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs
++++ w/config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs
+@@ -298,11 +298,24 @@ if (targetPlatform === 'darwin') {
+   })
+ }
+ 
++// Marks our bundles as ready to run: Bun otherwise parses them again and caches the result in the user's ~/.bun.
++const BUN_READY_COMMONJS_WRAPPER = {
++  banner: {
++    js: [
++      '// @bun @bun-cjs',
++      '(function(exports, require, module, __filename, __dirname) {',
++      ORCAD_COMMONJS_MODULE_OPTIONS.banner.js
++    ].join('\n')
++  },
++  footer: { js: '})' }
++}
++
+ // 3. Build child worker scripts flat beside `orcad` and the bundled `orca` CLI entry.
+ await Promise.all([
+   ...Object.values(ORCAD_CHILD_ENTRY_POINTS).map((entry) =>
+     build({
+       ...ORCAD_COMMONJS_MODULE_OPTIONS,
++      ...BUN_READY_COMMONJS_WRAPPER,
+       entryPoints: [join(ROOT, entry)],
+       bundle: true,
+       platform: 'node',
