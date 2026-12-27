@@ -12,24 +12,26 @@ export function joinWorktreeRelativePath(rootPath: string, relativePath: string)
 }
 
 export function normalizeRuntimeRelativePath(relativePath: string, rootPath?: string): string {
-  const path =
-    rootPath !== undefined && !isWindowsAbsolutePathLike(rootPath)
-      ? relativePath
-      : relativePath.replace(/\\/g, '/')
-  const normalized = path.replace(/\/+$/, '')
-  if (normalized === '') {
+  const windowsSemantics = rootPath === undefined || isWindowsAbsolutePathLike(rootPath)
+  const path = windowsSemantics ? relativePath.replace(/\\/g, '/') : relativePath
+  if (path === '') {
     return ''
   }
-  if (!isSafeRuntimeRelativePath(normalized)) {
+  if (
+    path.includes('\0') ||
+    path.startsWith('/') ||
+    (windowsSemantics ? /^[a-zA-Z]:/.test(path) : /^[a-zA-Z]:[\\/]/.test(path))
+  ) {
+    throw new Error('invalid_relative_path')
+  }
+  const normalized = path.replace(/\/+$/, '')
+  if (!normalized || !isSafeRuntimeRelativePath(normalized)) {
     throw new Error('invalid_relative_path')
   }
   return normalized
 }
 
 function isSafeRuntimeRelativePath(relativePath: string): boolean {
-  if (relativePath.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(relativePath)) {
-    return false
-  }
   const parts = relativePath.split('/')
   return parts.every((part) => part !== '' && part !== '.' && part !== '..')
 }
