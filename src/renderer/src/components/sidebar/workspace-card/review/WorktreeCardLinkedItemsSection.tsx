@@ -5,7 +5,7 @@ import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/wor
 import {
   workspaceAttachmentLabel,
   workspaceAttachmentProviderLabel
-} from '../metadata/worktree-attachment-editing'
+} from '@/lib/workspace/references/worktree-attachment-editing'
 import { getWorkspaceAttachmentSourceLabel } from './workspace-attachment-source-label'
 import { WorktreeCardDetailSection } from '../details/WorktreeCardDetailSection'
 import { DetailHeader } from '../metadata/WorktreeCardMetadataControls'
@@ -21,7 +21,7 @@ import type { WorktreeCardTaskActionHandlers } from './worktree-card-task-action
 import type {
   WorkspaceReferenceDetails,
   WorkspaceReferenceDetailsMap
-} from './workspace-reference-details'
+} from '@/lib/workspace/references/workspace-reference-details'
 import {
   getUnstoredLiveReviewRow,
   getWorkspaceLinkedItemRows,
@@ -33,7 +33,7 @@ import type {
   WorktreeCardLinearIssueDisplay,
   WorktreeCardJiraIssueDisplay
 } from '../metadata/worktree-card-meta-types'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 function getLinkedTaskState(

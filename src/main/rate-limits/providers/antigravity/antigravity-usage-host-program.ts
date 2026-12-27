@@ -10,7 +10,7 @@ import {
 } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import { windowsLocalAppDataBinDirectories } from '../../../acp/launch/acp-windows-install-directories'
-import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import {
   resolveHiddenProbeCwdAsync,
   withHiddenProbeCwdRecovery

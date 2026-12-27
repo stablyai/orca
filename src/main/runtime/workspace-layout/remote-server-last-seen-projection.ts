@@ -23,6 +23,7 @@ import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace
 import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { fileBaseName } from '../files/file-paths'
+import { lastSeenTabSelection } from './last-seen-tab-selection'
 import { mergeDesktopOverlayIntoSession } from './remote-server-desktop-overlay-merge'
 
 export { mergeDesktopOverlayIntoSession }
@@ -121,6 +122,8 @@ export function projectLastSeenWorkspaceSessionResult(
   const groupsView: DesktopLayoutView['groups'] = {}
   const activeTabIdByWorktree: Record<string, string | null> = {}
   const activeGroupIdByWorktree: Record<string, string> = {}
+  const activeFileIdByWorktree: Record<string, string | null> = {}
+  const activeBrowserTabIdByWorktree: Record<string, string | null> = {}
   const activeTabTypeByWorktree: WorkspaceSessionState['activeTabTypeByWorktree'] = {}
   let incomplete = false
 
@@ -169,39 +172,27 @@ export function projectLastSeenWorkspaceSessionResult(
           labels[tab.id] = tab.customTitle?.trim() || (path ? fileBaseName(path) : 'Editor')
         }
       }
-      const knownTabIds = new Set(layout.tabs.map((tab) => tab.id))
-      const wsGroups: DesktopLayoutView['groups'][string] = {}
-      for (const group of layout.groups) {
-        const firstTabId = group.tabIds.find((id) => knownTabIds.has(id)) ?? null
-        wsGroups[group.id] = {
-          activeTabId: firstTabId,
-          recentTabIds: firstTabId ? [firstTabId] : []
-        }
-      }
-      const firstGroup = layout.groups[0]
-      const firstTabId =
-        firstGroup?.tabIds.find((id) => knownTabIds.has(id)) ?? layout.tabs[0]?.id ?? null
-      const firstTab = layout.tabs.find((t) => t.id === firstTabId)
+      const { groups, activeGroupId, shown } = lastSeenTabSelection(
+        layout,
+        desktopOverlay?.tabSelectionByWorktree?.[key]
+      )
 
       workspaces[key] = workspaceLayout
       Object.assign(terminalRows, wsTerminalRows)
       if (Object.keys(labels).length > 0) {
         tabLabels[key] = labels
       }
-      if (Object.keys(wsGroups).length > 0) {
-        groupsView[key] = wsGroups
+      if (Object.keys(groups).length > 0) {
+        groupsView[key] = groups
       }
-      if (firstGroup) {
-        activeGroupIdByWorktree[key] = firstGroup.id
+      if (activeGroupId) {
+        activeGroupIdByWorktree[key] = activeGroupId
       }
-      if (firstTab) {
-        activeTabIdByWorktree[key] = firstTab.kind === 'terminal' ? firstTab.entityId : firstTab.id
-        activeTabTypeByWorktree[key] =
-          firstTab.kind === 'browser'
-            ? 'browser'
-            : firstTab.kind === 'terminal'
-              ? 'terminal'
-              : 'editor'
+      if (shown) {
+        activeTabIdByWorktree[key] = shown.tabId
+        activeTabTypeByWorktree[key] = shown.type
+        activeFileIdByWorktree[key] = shown.fileId ?? null
+        activeBrowserTabIdByWorktree[key] = shown.browserTabId ?? null
       }
     } catch (error) {
       incomplete = true
@@ -225,6 +216,8 @@ export function projectLastSeenWorkspaceSessionResult(
     activeTabIdByWorktree,
     activeGroupIdByWorktree,
     activeTabTypeByWorktree,
+    activeFileIdByWorktree,
+    activeBrowserTabIdByWorktree,
     groups: groupsView,
     lastFocusedAt: {},
     panes: {},

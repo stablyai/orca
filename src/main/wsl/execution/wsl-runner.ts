@@ -10,7 +10,7 @@ import { getWslGuestEnvironment, type WslGuestEnvironment } from './wsl-guest-en
 import { resolveWslExecutablePath } from './wsl-executable-path'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 
-/** Shared WSL argv/environment/payload rules; see docs/reference/wsl-command-execution.md. */
+/** Shared WSL argv/environment/payload rules; argv goes through buildWslExecArgs. */
 
 /** Choose login PATH needs explicitly; separating this from failure handling avoids contradictory lane/opt-out flags. */
 export type WslLoginPath =
@@ -49,6 +49,8 @@ export type WslSpec = WslCommand & {
   timeoutMs?: number
   maxOutputBytes?: number
   signal?: AbortSignal
+  /** Every raw stdout chunk as it arrives. */
+  onStdout?: (chunk: Buffer | string) => void
   /** Guest stdin, so secrets stay off the command line; the command must fit argv delivery. */
   input?: string
 }
@@ -249,6 +251,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     timeoutMs: remainingMs,
     maxOutputBytes: spec.maxOutputBytes,
     signal: spec.signal,
+    onStdout: spec.onStdout,
     // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
     terminationBarrier: true
   })

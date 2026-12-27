@@ -232,7 +232,7 @@ export function PaletteFilterFieldOptions({
         data-cmdk-input-wrapper=""
       >
         <SearchIcon
-          className="mr-2 size-3.5 shrink-0 text-muted-foreground/60"
+          className="mr-2 size-3.5 shrink-0 text-muted-foreground opacity-60 forced-colors:opacity-100"
           aria-hidden="true"
         />
         <ImeInput

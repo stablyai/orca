@@ -1,5 +1,5 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { BotImportDone } from '../../../../shared/bots/bot-import-cards'
+import type { BotImportDone } from '../../../../shared/bots/create/bot-import-cards'
 import { NativeChatImportDoneCard } from './NativeChatImportDoneCard'
 
 const done: BotImportDone = {

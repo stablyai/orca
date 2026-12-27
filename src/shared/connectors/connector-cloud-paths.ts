@@ -14,6 +14,7 @@ export const CONNECTOR_PATHS = {
   // `${bots}/<bot id>/slack`: GET its state, DELETE its install; POST `…/apps`; GET `…/members?q=` (`&includeBots=1` adds other Orca bots).
   // POST `${bots}/<bot id>/posts` posts as the bot; POST `…/linear/comments` comments on an issue.
   // `${bots}/<bot id>/shares/<share id>`: PUT `…/offer`; PUT and DELETE `…/devices/<device id>`.
+  // `${bots}/<bot id>/teams`: GET its state in each company; POST `…/setup`; DELETE `…/<company id>`.
   bots: '/v1/connector/bots',
   // PUT one page of this machine's bots, to a cloud listing `bots.pages`; its hello names them all.
   botPages: '/v1/connector/bot-pages',
@@ -37,5 +38,7 @@ export const CONNECTOR_PATHS = {
   // GET lists the account's linked Slack, GitHub and Linear people; DELETE `…/<source>/<workspace id>/<user id>`.
   links: '/v1/connector/links',
   // GET `${shares}/mine`; POST `…/<share id>/accept`; POST and GET `…/<share id>/messages` (share-messages.ts).
-  shares: '/v1/shares'
+  shares: '/v1/shares',
+  // The account's computers, for its signed-in phones (connector-computer-contract.ts).
+  computers: '/v1/computers'
 } as const

@@ -15,17 +15,14 @@ export function getAgentCliUpdateCheckDescription(t: Translate = translate): str
 
 export function getAgentCliUpdateCheckSearchKeywords(): string[] {
   return searchKeywords([
-    { key: 'agentCliUpdate.allMachines', fallback: 'All connected machines' },
-    {
-      key: 'settings.agents.cliUpdateCheck.keywordCheckForUpdates',
-      fallback: 'Check for agent CLI updates'
-    },
-    { key: 'agentCliUpdate.remind', fallback: 'Update reminder' },
-    { key: 'agentCliUpdate.auto', fallback: 'Auto-update' },
-    { key: 'settings.agents.cliUpdateCheck.keywordCli', fallback: 'cli' },
-    { key: 'settings.agents.cliUpdateCheck.keywordUpdate', fallback: 'update' },
-    { key: 'settings.agents.cliUpdateCheck.keywordUpdates', fallback: 'updates' },
-    { key: 'settings.agents.cliUpdateCheck.keywordCheck', fallback: 'check' },
-    { key: 'settings.agents.cliUpdateCheck.keywordVersion', fallback: 'version' }
+    ['agentCliUpdate.allMachines', 'All connected machines'],
+    ['settings.agents.cliUpdateCheck.keywordCheckForUpdates', 'Check for agent CLI updates'],
+    ['agentCliUpdate.remind', 'Update reminder'],
+    ['agentCliUpdate.auto', 'Auto-update'],
+    ['settings.agents.cliUpdateCheck.keywordCli', 'cli'],
+    ['settings.agents.cliUpdateCheck.keywordUpdate', 'update'],
+    ['settings.agents.cliUpdateCheck.keywordUpdates', 'updates'],
+    ['settings.agents.cliUpdateCheck.keywordCheck', 'check'],
+    ['settings.agents.cliUpdateCheck.keywordVersion', 'version']
   ])
 }

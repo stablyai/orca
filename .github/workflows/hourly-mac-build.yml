@@ -792,7 +792,7 @@ jobs:
       tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
       wait_for_mac_job: build-hourly-mac
 
-  # Retrying either publication must still run Linux against the Mac job's published output.
+  # The first publisher's bounded wait can expire while the Mac job is queued; a live tag must still get Linux.
   retry-hourly-linux:
     needs:
       - prepare-hourly-mac-release
@@ -800,7 +800,7 @@ jobs:
       - build-hourly-mac
       - publish-hourly-linux
     if: >-
-      !cancelled() && github.run_attempt > 1 &&
+      !cancelled() &&
       needs.publish-hourly-linux.result != 'success' &&
       needs.build-hourly-linux.result == 'success' &&
       needs.build-hourly-mac.outputs.published == 'true'

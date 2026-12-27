@@ -51,7 +51,8 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
     {
       id: 'opencode2',
       label: translate('auto.lib.agent.catalog.opencode2_label', 'OpenCode 2'),
-      cmd: 'opencode2',
+      cmd: getTuiAgentLaunchCommand(TUI_AGENT_CONFIG.opencode2, getCatalogPlatform()),
+      searchCmd: TUI_AGENT_CONFIG.opencode2.detectCmd,
       homepageUrl: 'https://opencode.ai/v2/docs/'
     },
     {

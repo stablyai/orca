@@ -21,17 +21,17 @@ import { getRuntimeOwnedSshTargetId } from '../ssh/targets/ssh-target-runtime-ow
 import { sshUserDisconnectCount } from '../ssh/connection/ssh-user-disconnect'
 import type { VmWakeRequest } from '../runtime/workspaces/sleep/workspace-sleep-platform'
 import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm/ephemeral-vm-recipe-context'
-import { invalidateRuntimeEnvironmentTransport } from '../ipc/runtime-environments/runtime-environments'
+import { invalidateRuntimeEnvironmentTransport } from '../runtime/environments/saved-runtime-environments'
 import {
   getRemoteRuntimeSharedControlDiagnostics,
   getRuntimeEnvironmentStatusOwner,
   reconnectRemoteRuntimeSharedControlConnection
-} from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
+} from '../runtime/environments/connections/runtime-environment-request-connections'
 import {
   clearRuntimeEnvironmentContactLoss,
   isRuntimeEnvironmentContactLost
-} from '../ipc/runtime-environments/status/runtime-environment-contact-loss'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+} from '../runtime/environments/status/runtime-environment-contact-loss'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { getRegisteredSshState } from '../ssh/targets/ssh-target-registry'
 import { isRecipeVmLostContact } from './recipe-vm-lost-contact'
 
@@ -178,7 +178,7 @@ export async function resumeEphemeralVmWorkspace(
   return result.runtime
 }
 
-export const RECIPE_VM_UNREACHABLE_WITHOUT_RESUME_MESSAGE =
+const RECIPE_VM_UNREACHABLE_WITHOUT_RESUME_MESSAGE =
   "Orca hasn't reached this workspace's VM for several minutes, and its recipe has no resume " +
   'step to restart it. If the VM is gone, delete this workspace and create it again.'
 
@@ -206,5 +206,3 @@ function reestablishWokenServer(userDataPath: string, environmentId: string): vo
     }
   }, 0)
 }
-
-export { acceptEphemeralVmWorkspaceWake } from './workspace-resume-wake'

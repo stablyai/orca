@@ -19,10 +19,6 @@ export function publishMobileProjectSections(
   return changed
 }
 
-export function readMobileProjectSections(): MobileProjectSectionsResult {
-  return { catalog: latestCatalog }
-}
-
 export function readMobileProjectSectionsWithWindow(): MobileProjectSectionsResult & {
   windowId: number | null
 } {

@@ -31,6 +31,7 @@ export async function startDesktopBrowserHub(options: {
       await hub.initializeBrowserSessionsForApp({
         orcaProfileId,
         profileDirectory,
+        allowUnreadKeychain: state.isServeMode,
         routeMaintenance: await routeMaintenance,
         // Sweep against current SSH targets or live target cookie jars look orphaned.
         listLocalSshTargetIds: () => {

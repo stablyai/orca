@@ -138,6 +138,8 @@ export function ShortcutRecorderButton({
     onCapture(actionId, {
       key: event.key,
       code: event.code,
+      isComposing: event.nativeEvent.isComposing,
+      keyCode: event.keyCode,
       alt: event.altKey,
       meta: event.metaKey,
       control: event.ctrlKey,

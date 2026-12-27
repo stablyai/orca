@@ -18,7 +18,7 @@ import {
   computeWorktreePathAsync,
   getWorktreePathSettings,
   hasRepoWorktreeBasePath
-} from '../../../ipc/worktrees/paths/worktree-logic'
+} from '../../paths/worktree-logic'
 import { worktreePathComparisonKey } from '../../catalog/worktree-path-comparison-key'
 import {
   retirementHostIdentity,
@@ -76,8 +76,6 @@ function withMirrorDistro(
   const distro = getWorktreeMirrorDistro(store, repo)
   return distro ? { ...settings, wslMirrorDistro: distro } : settings
 }
-
-export { normalizeRetirableGeneratedName } from './retirable-generated-name'
 
 /** Failed sparse rollback can leave the rejected create's path occupied. */
 export function failedWorktreeCreationNeedsRetirement(error: unknown): boolean {
@@ -193,7 +191,7 @@ export async function getRetiredNameRegistryForRepo(
   repo: Repo,
   repos: readonly Repo[],
   settings: RetirementPathSettings,
-  /** A listing (the new-workspace dialog) is no user act: it never probes a stopped distro's home (E9). */
+  /** A listing (the new-workspace dialog) is no user act: it never probes a stopped distro's home. */
   options: { passive?: boolean } = {}
 ): Promise<RetiredNameRegistry> {
   if (isFolderRepo(repo)) {
@@ -238,7 +236,7 @@ export async function getRetiredNameRegistryForRepo(
         candidate,
         withMirrorDistro(store, candidate, settings),
         lookup,
-        // A peer's distro is no part of this act: never start it to compare keys (E9).
+        // A peer's distro is no part of this act: never start it to compare keys.
         wslHomeUnlessStopped
       )) !== collisionKey
     ) {
@@ -284,7 +282,7 @@ function parentPath(path: string): string {
 }
 
 /** Resolve WSL homes asynchronously to avoid blocking the composer and warm later sync callers' cache. */
-export async function ensureRetiredWorktreeNamesBackfilled(
+async function ensureRetiredWorktreeNamesBackfilled(
   store: RetirementBackfillStore,
   repo: Repo,
   settings: RetirementPathSettings,

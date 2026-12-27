@@ -1,0 +1,31 @@
+{
+  "name": "@xterm/xterm",
+  "version": "6.1.0-beta.340",
+  "private": true,
+  "description": "Orca's copy of xterm.js",
+  "license": "MIT",
+  "style": "css/xterm.css",
+  "main": "lib/xterm.js",
+  "module": "lib/xterm.mjs",
+  "types": "typings/xterm.d.ts",
+  "scripts": {
+    "build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build.mjs",
+    "test": "vitest run --config vitest.config.mts && vitest run --config vitest.config.mts --mode headless src/common",
+    "check:upstream-build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-upstream-build.mjs",
+    "upstream": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/upstream-status.mjs",
+    "merge-upstream": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/merge-upstream.mjs"
+  },
+  "devDependencies": {
+    "@orca/process-host": "workspace:*",
+    "@types/opentype.js": "1.3.9",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
+    "lru-cache": "11.5.0",
+    "opentype.js": "2.0.0",
+    "sixel": "0.16.0",
+    "typescript": "^7.0.2",
+    "vitest": "5.1.2",
+    "webpack": "5.107.0",
+    "xterm-wasm-parts": "0.4.1"
+  }
+}

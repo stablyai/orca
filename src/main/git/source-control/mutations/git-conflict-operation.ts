@@ -33,7 +33,12 @@ export async function readOperationInProgress(
   worktreePath: string,
   options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
 ): Promise<Exclude<GitConflictOperation, 'unknown'> | 'git am' | null> {
-  const gitDir = await resolveGitDir(worktreePath, options)
+  return readOperationInGitDir(await resolveGitDir(worktreePath, options))
+}
+
+export async function readOperationInGitDir(
+  gitDir: string
+): ReturnType<typeof readOperationInProgress> {
   const mergeHead = path.join(gitDir, 'MERGE_HEAD')
   const cherryPickHead = path.join(gitDir, 'CHERRY_PICK_HEAD')
   const revertHead = path.join(gitDir, 'REVERT_HEAD')

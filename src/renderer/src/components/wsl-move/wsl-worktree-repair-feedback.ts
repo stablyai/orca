@@ -40,6 +40,16 @@ export function reportWslWorktreeRepair(
     )
     return false
   }
+  if (result.outcome === 'records-unreadable') {
+    toast.error(
+      t(
+        'wslMove.repair.recordsUnreadable',
+        'Orca could not read this repository’s worktree records at {{path}}. Check that the folder is reachable, then choose Repair again.',
+        { path: result.path }
+      )
+    )
+    return false
+  }
   if (result.outcome === 'failed') {
     console.warn('[wsl-worktree-repair] failed:', result.detail)
     reportWslWorktreeRepairThrew(t)
@@ -51,6 +61,16 @@ export function reportWslWorktreeRepair(
       duration: 20_000
     })
     return false
+  }
+  if (result.remaining?.length) {
+    toast.warning(
+      t(
+        'wslMove.repair.partial',
+        'Some worktree links were repaired, but these weren’t: {{paths}}. Choose Repair again.',
+        { paths: result.remaining.join(', ') }
+      )
+    )
+    return true
   }
   if (result.repaired > 0) {
     toast.success(t('wslMove.repair.done', 'Worktree links repaired.'))

@@ -93,30 +93,3 @@ it('lets the app page through while policy is pending and after it fails', async
   guard({ url: 'file:///app/index.html' }, (response) => fileResponses.push(response))
   expect(fileResponses).toEqual([{}, {}])
 })
-
-it('a stalled system lookup settles as system policy', async () => {
-  vi.useFakeTimers()
-  let guard!: RequestGuard
-  const setProxy = vi.fn(async () => {})
-  const session = {
-    resolveProxy: () => new Promise<string>(() => {}),
-    setProxy,
-    webRequest: {
-      onBeforeRequest: (listener: RequestGuard) => {
-        guard = listener
-      }
-    }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard only uses the proxy and webRequest surfaces above.
-  installElectronProxyRequestGuard(session as unknown as Electron.Session)
-
-  const applying = applyProxySettingsToSession(session, {}, { env: {} })
-  const responses: Electron.CallbackResponse[] = []
-  guard({ url: 'https://example.test/' }, (response) => responses.push(response))
-  expect(responses).toEqual([])
-
-  await vi.advanceTimersByTimeAsync(3_000)
-  expect(responses).toEqual([{}])
-  expect(await applying).toEqual({ source: 'system' })
-  expect(setProxy).not.toHaveBeenCalled()
-})

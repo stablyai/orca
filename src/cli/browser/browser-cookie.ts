@@ -80,7 +80,7 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, () =>
       set ? `Cookie "${name}" set` : `Failed to set cookie "${name}"`
     )
-    // A reported failure should stop shell chains like `orca cookie set ... && next`.
+    // A reported failure should stop shell chains like `orca browser cookie set ... && next`.
     if (!set) {
       process.exitCode = 1
     }

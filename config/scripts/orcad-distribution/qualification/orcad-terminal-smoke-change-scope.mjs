@@ -5,6 +5,7 @@ import {
   collectNodeServerInputs
 } from '../../node-server/qualification/node-server-change-scope.mjs'
 import {
+  ORCAD_BOOT_ENTRY_POINT,
   ORCAD_CHILD_ENTRY_POINTS,
   ORCAD_ENTRY_POINT,
   ORCAD_LAUNCHER_ENTRY_POINT
@@ -13,6 +14,7 @@ import {
 const ENTRY_POINTS = [
   ORCAD_ENTRY_POINT,
   ORCAD_LAUNCHER_ENTRY_POINT,
+  ORCAD_BOOT_ENTRY_POINT,
   ...Object.values(ORCAD_CHILD_ENTRY_POINTS),
   'src/cli/index.ts',
   'config/scripts/orcad-distribution/prebuilds/build-orcad-node.mjs',
@@ -24,6 +26,7 @@ const ENTRY_POINTS = [
   'config/scripts/development/setup/install-dev-cli.mjs',
   'config/scripts/development/launch/orca-dev.mjs',
   'config/scripts/runtime-verification/daemon-lifecycle/runtime-serve-terminal-smoke.mjs',
+  'config/scripts/runtime-verification/packaged-main/smoke-helper-entries.mjs',
   'config/scripts/orcad-distribution/qualification/orcad-terminal-smoke-change-scope.mjs'
 ]
 

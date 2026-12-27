@@ -1,7 +1,10 @@
 // Electron-free: shared by the bots DB worker and its client. Requests are namespaced by store, so
 // another bot store joins by adding its name and op table.
 
-import type { BotItemCommitted, ItemReminderScope } from '../../../shared/bots/bot-item-committed'
+import type {
+  BotItemCommitted,
+  ItemReminderScope
+} from '../../../shared/bots/items/bot-item-committed'
 
 export const BOTS_DB_STORES = ['items', 'work'] as const
 

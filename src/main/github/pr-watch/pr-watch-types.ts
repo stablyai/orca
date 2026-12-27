@@ -4,7 +4,7 @@ import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-t
 import { pullRequestKey } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import type { RepoKind } from '../../../shared/repository/repo-types'
 import type { PRWatchStorage } from './pr-watch-storage'
-import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/store/journal-store'
 
 /** A git checkout a watch reads through. Folder workspaces have none, so their chats get no lines. */
 export type PRWatchWorkspace = {

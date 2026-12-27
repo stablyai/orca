@@ -1,6 +1,3 @@
-import * as z from 'zod'
-import { lazyZodSchema } from './schema/lazy-zod-schema'
-
 export const BOT_TELEGRAM_OFF = 'telegram_off'
 /** The bot already has as many Telegram bots as a record keeps. */
 export const BOT_TELEGRAM_LINK_LIMIT = 'telegram_link_limit'
@@ -24,8 +21,6 @@ export const TELEGRAM_POLL_STATES = [
   'failed'
 ] as const
 export type TelegramPollState = (typeof TELEGRAM_POLL_STATES)[number]
-
-export const TelegramPollStateSchema = lazyZodSchema(() => z.enum(TELEGRAM_POLL_STATES))
 
 export function isValidTelegramBotToken(token: string): boolean {
   return TELEGRAM_BOT_TOKEN_PATTERN.test(token.trim())
@@ -58,11 +53,6 @@ export type ConnectorTelegramBotStatus = {
 
 export type ConnectorTelegramState = {
   bots: ConnectorTelegramBotStatus[]
-}
-
-/** Contract with `orca-cloud-connector` `POST /v1/telegram/pairings`. */
-export type TelegramPairingStartRequest = {
-  botName: string
 }
 
 export type TelegramPairingStartResponse = {

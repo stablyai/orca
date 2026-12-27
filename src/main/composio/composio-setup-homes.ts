@@ -5,7 +5,7 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import type { BotHomeOf } from '../../shared/bots/bot-home-of'
+import type { BotHomeOf } from '../../shared/bots/chats/bot-home-of'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { writePluginFileAtomically } from '../plugins/installation/plugin-atomic-file-write'
 import { getDataFile } from '../persistence/loading-store/user-data-path'

@@ -5,6 +5,7 @@ import {
   botItemCommittedPayloadSchema,
   PLUGIN_EVENT_PAYLOAD_SCHEMAS
 } from '../../../shared/plugins/events/plugin-events'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
@@ -111,9 +112,7 @@ export function deliverPluginEvent(
     const logWarning = options.logWarning(plugin.pluginKey)
     void deliverPluginEventToWorker(plugin, options.event, projected.data, options).catch(
       (error) => {
-        logWarning(
-          `event ${options.event} dropped: ${error instanceof Error ? error.message : String(error)}`
-        )
+        logWarning(`event ${options.event} dropped: ${errorMessage(error)}`)
       }
     )
   }

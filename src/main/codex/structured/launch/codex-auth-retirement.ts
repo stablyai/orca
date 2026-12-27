@@ -1,3 +1,5 @@
+import { codexAuthEpochForHome, advanceCodexAuthEpochForHome } from './codex-auth-epoch'
+export { codexAuthEpochForHome } from './codex-auth-epoch'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isCodexRelayReplay } from '../../app-server/codex-app-server-relay'
 import { retireSharedCodexServersForAuth } from '../../app-server/shared-servers/codex-shared-server-pool'
@@ -6,9 +8,6 @@ import type {
   CodexSession
 } from '../session-lifecycle/codex-structured-session-state'
 
-// Per-CODEX_HOME monotonic counter bumped on notSignedIn failure or managed-account reauth so
-// idle/next-turn sessions recycle stale app-servers holding revoked OAuth tokens in memory.
-const authEpochByHome = new Map<string, number>()
 // Homes currently known to be signed out: prevents repeat failures before re-login from thrashing
 // unrelated idle servers on every failed turn until a fresh turn succeeds or reauth completes.
 const signedOutHomes = new Set<string>()
@@ -18,7 +17,7 @@ function homeKey(codexHome: string | null | undefined): string | null {
   return codexHome ? normalizeRuntimePathForComparison(codexHome) : null
 }
 
-function isHistoricalReplay(session: Pick<CodexSession, 'connection'>): boolean {
+export function isCodexHistoricalReplay(session: Pick<CodexSession, 'connection'>): boolean {
   return (
     historicalReplaySessions.has(session) ||
     session.connection.relay?.replaying?.() === true ||
@@ -66,18 +65,13 @@ export function recordCodexAttemptAuthLaunch(
 ): void {
   const key = homeKey(codexHome)
   attempt.auth = {
-    epoch: key ? (authEpochByHome.get(key) ?? 0) : 0,
+    epoch: key ? codexAuthEpochForHome(key) : 0,
     ...(key !== null && signedOutHomes.has(key) ? { unverified: true } : {})
   }
 }
 
 export function resetKeptCodexAttemptAuth(attempt: Pick<CodexAcquisitionAttempt, 'auth'>): void {
   attempt.auth = { epoch: 0 }
-}
-
-export function codexAuthEpochForHome(codexHome: string | null | undefined): number {
-  const key = homeKey(codexHome)
-  return key ? (authEpochByHome.get(key) ?? 0) : 0
 }
 
 export function isCodexHomeAuthRetired(
@@ -88,7 +82,7 @@ export function isCodexHomeAuthRetired(
     return false
   }
   const key = homeKey(codexHome)
-  return key !== null && (authEpochByHome.get(key) ?? 0) > launchedEpoch
+  return key !== null && codexAuthEpochForHome(key) > launchedEpoch
 }
 
 export function retireCodexAuthForHome(
@@ -98,7 +92,7 @@ export function retireCodexAuthForHome(
   const key = homeKey(codexHome)
   if (key && codexHome) {
     signedOutHomes.delete(key)
-    authEpochByHome.set(key, (authEpochByHome.get(key) ?? 0) + 1)
+    advanceCodexAuthEpochForHome(key)
     retireSharedCodexServersForAuth(codexHome, accountId)
   }
 }
@@ -106,7 +100,7 @@ export function retireCodexAuthForHome(
 export function noteCodexSessionTurnSucceeded(
   session: Pick<CodexSession, 'ended' | 'connection' | 'codexHome' | 'auth'>
 ): void {
-  if (isHistoricalReplay(session) || isCodexSessionAuthRetired(session)) {
+  if (isCodexHistoricalReplay(session) || isCodexSessionAuthRetired(session)) {
     return
   }
   if (session.auth) {
@@ -125,7 +119,7 @@ export function noteCodexSessionAuthFailure(
   session.connection.markAuthRetired?.()
   const auth = session.auth ?? (session.auth = { epoch: 0 })
   auth.retired = true
-  if (alreadyRetired || auth.unverified === true || isHistoricalReplay(session)) {
+  if (alreadyRetired || auth.unverified === true || isCodexHistoricalReplay(session)) {
     return
   }
   const key = homeKey(session.codexHome)
@@ -138,7 +132,7 @@ export function noteCodexSessionAuthFailure(
     !isCodexHomeAuthRetired(session.codexHome, auth.epoch)
   ) {
     signedOutHomes.add(key)
-    authEpochByHome.set(key, (authEpochByHome.get(key) ?? 0) + 1)
+    advanceCodexAuthEpochForHome(key)
     retireSharedCodexServersForAuth(session.codexHome)
   }
 }

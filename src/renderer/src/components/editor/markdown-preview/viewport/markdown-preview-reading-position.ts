@@ -169,17 +169,16 @@ function findPassage<T>(
   const shift = candidate - index
   const delta = rows.length - blockCount
   // Edits on opposite sides can cancel out. Require two intact neighbors on each side then.
-  if (shift < Math.min(0, delta) || shift > Math.max(0, delta)) {
-    if (
-      candidate < 2 ||
+  if (
+    (shift < Math.min(0, delta) || shift > Math.max(0, delta)) &&
+    (candidate < 2 ||
       candidate + 2 >= rows.length ||
       !passage.twoBefore ||
       !passage.twoAfter ||
       signatureOf(rows[candidate - 2]) !== passage.twoBefore ||
-      signatureOf(rows[candidate + 2]) !== passage.twoAfter
-    ) {
-      return null
-    }
+      signatureOf(rows[candidate + 2]) !== passage.twoAfter)
+  ) {
+    return null
   }
   return signatures.every((key, i) => signatureOf(rows[start + i]) === key) ? candidate : null
 }

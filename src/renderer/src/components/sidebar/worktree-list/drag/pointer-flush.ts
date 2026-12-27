@@ -5,17 +5,22 @@ import {
   hasWorkspaceKanbanSidebarDropBoard,
   updateWorkspaceKanbanSidebarDropTargetVisual
 } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
-import { updateSidebarDragPreviewPosition } from './worktree-sidebar-pointer-drag-dom'
-import { getPointerDropStatusTarget, shouldPreferSidebarStatusDropTarget } from './status-target'
+import { updateSidebarDragPreviewPosition } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
+import {
+  getPointerDragTarget,
+  isMultiCardDrag,
+  shouldPreferSidebarStatusDropTarget
+} from './status-target'
+import { isBackAtDragStart } from './worktree-sidebar-drag-autoscroll'
 import type {
   ShouldShowWorkspaceBoardDropIndicator,
   WorktreeDropCommitContext
 } from './drop-commit-context'
+import type { WorktreeLift } from './lifted-workspace-rows'
 import {
   applyWorktreeDropPreview,
   applyWorktreeLineageDropPreview,
   clearWorktreeDropPreview,
-  NO_WORKTREE_SIDEBAR_DROP_TARGET,
   updateLatestWorktreeStatusDropTarget,
   type WorktreePointerDrag,
   type WorktreeRowDragState,
@@ -31,8 +36,25 @@ export type WorktreePointerDragFrameArgs = {
   onWorkspaceBoardDragPreviewStart: () => void
   shouldShowWorkspaceBoardDropIndicator: ShouldShowWorkspaceBoardDropIndicator
   setWorktreeDragState: React.Dispatch<React.SetStateAction<WorktreeRowDragState>>
+  setWorktreeLift: React.Dispatch<React.SetStateAction<WorktreeLift | null>>
   setDragOverStatus: (status: WorkspaceStatus | null) => void
   setPinDragOver: (pinDragOver: boolean) => void
+  onPlaced?: () => void
+}
+
+/** Take the cards this target moves out of the list. A single card only ever leaves its slot empty. */
+function liftMovingCards(
+  { drag, setWorktreeLift }: WorktreePointerDragFrameArgs,
+  moving: 'group' | 'all' | 'all-and-slot'
+): void {
+  if (!isMultiCardDrag(drag)) {
+    return
+  }
+  const identities = moving === 'group' ? drag.reorderUnitDraggedKeys : drag.reorderDraggedKeys
+  const slot = moving === 'all-and-slot' ? null : drag.worktreeKey
+  setWorktreeLift((shown) =>
+    shown?.identities === identities && shown.slot === slot ? shown : { identities, slot }
+  )
 }
 
 function showStatusHoverWithoutInsertionLine(
@@ -48,6 +70,7 @@ function showStatusHoverWithoutInsertionLine(
       })
     : null
   updateLatestWorktreeStatusDropTarget(drag, target, statusDrop)
+  liftMovingCards(args, target.isPinDrop ? 'all-and-slot' : target.status ? 'all' : 'group')
   if (statusDrop) {
     clearWorkspaceKanbanSidebarDropTargetVisual()
     args.setDragOverStatus(null)
@@ -75,7 +98,27 @@ function clearInsertionLine(args: WorktreePointerDragFrameArgs): void {
   )
 }
 
+/** A card that changed group mid-drag has no slot to go back to, but can still leave this window. */
+function loseListPlace(args: WorktreePointerDragFrameArgs): void {
+  const { drag, ctx } = args
+  const listed = ctx
+    .getWorktreeDragGroups()
+    .some(({ worktreeIds }) => worktreeIds.includes(drag.worktreeKey))
+  if (!listed || !window.api?.ownership?.dropTarget) {
+    ctx.clearWorktreeDrag()
+    return
+  }
+  drag.windowOnly = true
+  clearWorkspaceKanbanSidebarDropTargetVisual()
+  clearInsertionLine(args)
+}
+
 export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs): void {
+  placeWorktreePointerDrag(args)
+  args.onPlaced?.()
+}
+
+function placeWorktreePointerDrag(args: WorktreePointerDragFrameArgs): void {
   const { drag, ctx } = args
   drag.frameId = null
   if (!drag.active || !drag.preview) {
@@ -89,11 +132,19 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     offsetX: drag.previewOffsetX,
     offsetY: drag.previewOffsetY
   })
+  if (drag.outside) {
+    drag.reorderIntent = null
+    drag.latestStatusDropTarget = null
+    drag.latestBoardDropTarget = null
+    clearWorkspaceKanbanSidebarDropTargetVisual()
+    clearInsertionLine(args)
+    return
+  }
   if (drag.windowOnly) {
     return
   }
   if (!ctx.refreshWorktreeDragSession()) {
-    ctx.clearWorktreeDrag()
+    loseListPlace(args)
     return
   }
   // Expose the board drop target when dragging starts, before the pointer reaches the sidebar edge.
@@ -127,23 +178,23 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     drag.reorderIntent = null
     drag.latestStatusDropTarget = null
     clearInsertionLine(args)
+    liftMovingCards(args, 'all')
     return
   }
 
-  const sidebarContainer = ctx.scrollRef.current
-  const preferredStatusTarget = ctx.getEligibleLineageDropTarget(
-    sidebarContainer
-      ? getPointerDropStatusTarget({
-          container: sidebarContainer,
-          x: drag.currentX,
-          y: drag.currentY
-        })
-      : NO_WORKTREE_SIDEBAR_DROP_TARGET,
-    drag.pickedCopies
-  )
+  if (isBackAtDragStart(drag.start, drag.currentY, ctx.scrollRef.current)) {
+    drag.reorderIntent = null
+    drag.latestStatusDropTarget = null
+    clearInsertionLine(args)
+    args.setWorktreeLift(null)
+    return
+  }
+
+  const preferredStatusTarget = getPointerDragTarget(drag, ctx, drag.currentX, drag.currentY)
   const lineageParentIdentity = preferredStatusTarget.lineageParentIdentity
   if (lineageParentIdentity) {
     drag.reorderIntent = null
+    liftMovingCards(args, 'all')
     updateLatestWorktreeStatusDropTarget(drag, preferredStatusTarget, null)
     clearWorkspaceKanbanSidebarDropTargetVisual()
     drag.preview.dataset.worktreeSidebarNesting = 'true'
@@ -205,6 +256,7 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     return
   }
   drag.latestStatusDropTarget = null
+  liftMovingCards(args, 'group')
   clearWorkspaceKanbanSidebarDropTargetVisual()
   args.setDragOverStatus(null)
   args.setPinDragOver(false)

@@ -1,6 +1,6 @@
 // The runtime's one bots DB worker: started on first use, released when idle. A crash fails the calls
 // it caught (items' with items_unavailable); the next call starts a new worker. Bot stores reach their SQL only through it.
-import type { BotItemCommitted } from '../../../shared/bots/bot-item-committed'
+import type { BotItemCommitted } from '../../../shared/bots/items/bot-item-committed'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -11,10 +11,11 @@ import type {
   WorkerRequestTransport,
   WorkerThreadFactory
 } from '../../worker-threads/worker-thread-transport'
-import { BOT_ITEM_ERROR_CODES, type BotItemErrorCode } from '../../../shared/bots/bot-items'
-import { BotItemError } from '../bot-item-error'
-import { BOT_ITEMS_OPS, type BotItemsCallWrap, type BotItemsRemote } from '../bot-items-ops'
-import { BOT_WORK_OPS, type BotWorkRemote } from '../bot-work-ops'
+import { BOT_ITEM_ERROR_CODES, type BotItemErrorCode } from '../../../shared/bots/items/bot-items'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { BotItemError } from '../items/bot-item-error'
+import { BOT_ITEMS_OPS, type BotItemsCallWrap, type BotItemsRemote } from '../items/bot-items-ops'
+import { BOT_WORK_OPS, type BotWorkRemote } from '../work/bot-work-ops'
 import type {
   BotsDbStoreName,
   BotsDbWorkerRequest,
@@ -110,7 +111,7 @@ export class BotsDbWorkerClient {
       if (reminderScope?.threads.size) {
         this.recoverReminders?.()
       }
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       if (store !== 'items') {
         // Items' retry advice names an items write; any other store's failure says only what failed.
         throw new Error(`The bots DB worker didn't answer ${store}.${op}: ${message}`)

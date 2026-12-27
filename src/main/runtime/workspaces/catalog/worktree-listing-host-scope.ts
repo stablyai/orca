@@ -6,7 +6,7 @@ import {
 import { selectHostBalancedPage } from '../../../../shared/execution-host/host-balanced-listing-page'
 import type { RuntimeListingHostScope } from '../../../../shared/execution-host/runtime-listing-host-scope'
 
-/** Balance capped pages across hosts; otherwise late-sorting SSH rows vanish and absence looks like an empty host (#18104; ssh-execution-boundary.md). */
+/** Balance capped pages across hosts; otherwise late-sorting SSH rows vanish and absence looks like an empty host (#18104; docs/agents-md-refs/ssh-execution-boundary.md). */
 export function buildWorktreeListingPage<TRow extends { hostId?: ExecutionHostId }>(
   rows: readonly TRow[],
   limit: number,

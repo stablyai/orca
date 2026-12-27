@@ -9,6 +9,9 @@ import {
   setRepoRefMaintenanceBusyProbe
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { isMissingRemoteRefGitError } from '../../../shared/git/refs/git-missing-remote-ref'
+import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
+import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
 import { setBoundedMapEntry } from './remote-fetch-cache'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import { probeExactCommitRef } from '../../git/worktrees/creation/worktree-base-ref-probe'
@@ -16,7 +19,7 @@ import { resolveRemoteTrackingBase } from './remote-tracking-base-resolution'
 
 export type RemoteFetchResult =
   | { ok: true; cached?: boolean }
-  | { ok: false; errorKind: 'git_error' }
+  | { ok: false; errorKind: 'git_error' | 'missing_remote_ref' }
 
 export type RemoteTrackingBase = {
   remote: string
@@ -28,9 +31,16 @@ export type RemoteTrackingBase = {
 // Why: reuse recent fetches across create and drift probes without hiding remote changes for long.
 const FETCH_FRESHNESS_MS = 30_000
 // Why: a credential-manager prompt must not wedge worktree creation indefinitely.
-const REMOTE_FETCH_TIMEOUT_MS = 60_000
+export const REMOTE_FETCH_TIMEOUT_MS = 60_000
 const PREVIEW_FETCH_BUDGET_MS = 10_000
 const REMOTE_FETCH_CACHE_MAX = 512
+
+function failedFetchResult(error: unknown): RemoteFetchResult {
+  return {
+    ok: false,
+    errorKind: isMissingRemoteRefGitError(error) ? 'missing_remote_ref' : 'git_error'
+  }
+}
 
 export class RuntimeRemoteFetchController {
   private readonly fetchInflight = new Map<string, Promise<RemoteFetchResult>>()
@@ -126,11 +136,14 @@ export class RuntimeRemoteFetchController {
         gitOptions,
         { family: 'fetch', reason: 'remote-fetch', cache: 'miss' },
         () =>
-          gitExecFileAsync(['fetch', remote], {
-            cwd: repoPath,
-            ...gitOptions,
-            timeout: REMOTE_FETCH_TIMEOUT_MS
-          })
+          fetchDespiteSubmoduleFailure(['fetch', remote], (args) =>
+            gitExecFileAsync(args, {
+              cwd: repoPath,
+              ...gitOptions,
+              timeout: REMOTE_FETCH_TIMEOUT_MS,
+              admissionSignal: AbortSignal.timeout(REMOTE_FETCH_TIMEOUT_MS)
+            })
+          )
       )
         .then((): RemoteFetchResult => {
           this.rememberFreshFetchCompletedAt(key)
@@ -138,7 +151,7 @@ export class RuntimeRemoteFetchController {
         })
         .catch((err): RemoteFetchResult => {
           console.warn(`[fetchRemoteWithCache] ${remote} fetch failed for ${repoPath}:`, err)
-          return { ok: false, errorKind: 'git_error' }
+          return failedFetchResult(err)
         })
     ).finally(() => {
       this.fetchInflight.delete(key)
@@ -238,7 +251,9 @@ export class RuntimeRemoteFetchController {
     gitOptions: LocalGitExecOptions & Pick<GitExecOptions, 'signal' | 'canStart'>,
     timeout = REMOTE_FETCH_TIMEOUT_MS
   ): Promise<RemoteFetchResult> {
-    return runRemoteTrackingBaseFetch(repoPath, base, gitOptions, timeout)
+    // `timeout` starts at spawn; a stalled lock holder must not block the remote's queue forever.
+    const admissionSignal = abortSignalWithTimeout(gitOptions.signal, timeout)
+    return runRemoteTrackingBaseFetch(repoPath, base, { ...gitOptions, admissionSignal }, timeout)
       .then((): RemoteFetchResult => {
         this.rememberFreshFetchCompletedAt(key)
         return { ok: true }
@@ -248,7 +263,7 @@ export class RuntimeRemoteFetchController {
           `[refreshRemoteTrackingBase] ${base.base} refresh failed for ${repoPath}:`,
           err
         )
-        return { ok: false, errorKind: 'git_error' }
+        return failedFetchResult(err)
       })
   }
 

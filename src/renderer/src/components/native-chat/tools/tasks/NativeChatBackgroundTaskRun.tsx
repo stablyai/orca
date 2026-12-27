@@ -1,5 +1,4 @@
 import { useContext } from 'react'
-import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
@@ -8,13 +7,14 @@ import type { NativeChatBackgroundTaskBlock } from '../../../../../../shared/nat
 import { nativeChatBackgroundTaskRun } from '../../../../../../shared/native-chat/transcript/turns/native-chat-background-task-run'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import { NativeChatTimelineRightSlot } from '../../messages/events/native-chat-timeline-row'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { NativeChatToolRunIcon } from '../lines/NativeChatToolIcon'
 import {
   nativeChatLooksLikeCommand,
   nativeChatTidyCommand
 } from '../../../../../../shared/native-chat/tools/native-chat-tidy-command'
-import { sayBackgroundTaskTranslated } from './background-task-words-text'
+import { sayBackgroundTaskTranslated } from '@/lib/agent-status/presentation/background-task-words-text'
 
 /** Mounted only while open, so collapsed rows never lay out captured output. */
 function CommandOutputPanel({
@@ -154,16 +154,10 @@ export function NativeChatBackgroundTaskRun({
             }
             disclosure.setOpen(!open)
           }}
-          className="flex min-h-6 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="group/timeline-row flex min-h-6 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           {header}
-          <ChevronRight
-            aria-hidden="true"
-            className={cn(
-              'size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
-              open && 'rotate-90'
-            )}
-          />
+          <NativeChatTimelineRightSlot kind="chevron" open={open} className="ms-0 size-3.5" />
         </button>
       )}
       {/* A sentence that only says how the command exited repeats the exit code beside it. */}

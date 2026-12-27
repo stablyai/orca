@@ -2,6 +2,7 @@ import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { createTimedLruCache } from './definition-candidate-ranking'
 import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-paths'
 import type { LanguageImportMatch } from './language-import-resolvers'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export type ComposerPsr4Rule = {
   namespacePrefix: string
@@ -87,7 +88,7 @@ export async function loadWorktreeComposerPsr4(
       return rules
     } catch (error) {
       // Negative-cache ENOENT so repos without composer.json do not hit disk/RPC on every hover.
-      const msg = error instanceof Error ? error.message : String(error)
+      const msg = errorMessage(error)
       if (/ENOENT|no such file|not found/i.test(msg)) {
         composerCache.set(key, [])
       }

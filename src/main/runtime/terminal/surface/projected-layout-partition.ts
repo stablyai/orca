@@ -28,7 +28,6 @@ export function runtimeLayoutLoadContext(
   store: Pick<RuntimeStore, 'getPtyBindingGeneration' | 'getHeldLayouts'> | null,
   hostId: WorkspaceSessionPartitionId
 ): WorkspaceLayoutLoadContext {
-  // Window-owned builds retain name-based loading without views or generations.
   if (!store) {
     return nameBasedLoadContext()
   }
@@ -54,12 +53,12 @@ export type ProjectionStore = Pick<
   RuntimeStore,
   | 'getWorkspaceSession'
   | 'getWorkspaceSessionHostIds'
+  | 'getAllWorkspaceSessionPartitionIds'
   | 'getPtyBindingGeneration'
   | 'getPtyBindingGenerations'
   | 'getPtyBindingGenerationVersion'
   | 'getHeldLayouts'
-> &
-  Partial<Pick<RuntimeStore, 'getAllWorkspaceSessionPartitionIds'>>
+>
 
 export function publishProjectedLayout(
   workspace: WorkspaceLayout,
@@ -217,14 +216,14 @@ export function projectFreshStorePartitions(
   homeOf: (key: string, unroutable: Set<string>) => WorkspaceSessionPartitionId | null,
   isExcludedPartition?: (hostId: WorkspaceSessionPartitionId) => boolean
 ): Map<string, ProjectedLayout> {
-  const allHostIds = store?.getWorkspaceSessionHostIds?.() ?? []
+  const allHostIds = store?.getWorkspaceSessionHostIds() ?? []
   const hostIds = isExcludedPartition
     ? allHostIds.filter((hostId) => !isExcludedPartition(hostId))
     : allHostIds
   const projected = new Map<string, ProjectedLayout>()
   const unroutable = new Set<string>()
   for (const hostId of hostIds) {
-    const session = store?.getWorkspaceSession?.(hostId)
+    const session = store?.getWorkspaceSession(hostId)
     if (!session) {
       continue
     }

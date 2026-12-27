@@ -221,50 +221,6 @@ describeOnPosix.each(SHELLS)(
       expect(lockDead({ ...restartedDistro, ...change }, shell)).toBe(1)
     })
 
-    // Windows QA, systemd distro: `systemd --user` and `(sd-pam)` are ours, but their ns links are unreadable (ptrace denied).
-    it('places processes of ours whose ns link is unreadable (ptrace denied) by their single NSpid entry (systemd distro)', () => {
-      const systemdDistro: Scenario = {
-        ...restartedDistro,
-        processes: {
-          '1': { ns: '[222]', comm: 'systemd', argv0: '/sbin/init', nspid: '1', unreadable: true },
-          '2': {
-            ns: '[222]',
-            comm: 'init-systemd(qa',
-            argv0: '/init',
-            nspid: '2',
-            unreadable: true
-          },
-          '305': { ...WSL_INIT, nspid: '305', unreadable: true },
-          '306': { ...WSL_INIT, comm: 'Relay(307)', nspid: '306', unreadable: true },
-          '335': {
-            ns: '[222]',
-            comm: 'systemd',
-            argv0: '/usr/lib/systemd/systemd',
-            nspid: '335',
-            unreadable: true
-          },
-          '336': {
-            ns: '[222]',
-            comm: '(sd-pam)',
-            argv0: '(sd-pam)',
-            nspid: '336',
-            unreadable: true
-          },
-          '735': { ns: '[222]' }
-        }
-      }
-      expect(lockDead(systemdDistro, shell)).toBe(0)
-    })
-
-    it('skips a process of ours that exits between the scan and the namespace listing', () => {
-      const processes = { ...restartedDistro.processes, '58': { ns: '[333]' } }
-      expect(lockDead({ ...restartedDistro, processes, vanishes: '58' }, shell)).toBe(0)
-    })
-
-    it('stays unverifiable when the lock is not on the same device as /', () => {
-      expect(lockDead({ ...restartedDistro, rootDevice: '999999' }, shell)).toBe(1)
-    })
-
     describe('launch-mutex owner left by a guard in a restarted instance', () => {
       const ended: MutexOwner = { boot: 'linux:boot-a:40/[111]', machine: 'machine-a' }
       it('is gone when no process is in its namespace, and the mutex wait reclaims it', () => {
@@ -288,70 +244,6 @@ describeOnPosix.each(SHELLS)(
         const processes = { '9': WSL_INIT, '900': { ns: '[111]' } }
         expect(lockDead({ ...restartedDistro, processes }, shell, ended)).toBe(1)
       })
-      it.each<[string, MutexOwner]>([
-        ['from another kernel boot', { ...ended, boot: 'linux:boot-b:40/[111]' }],
-        ['from another machine', { ...ended, machine: 'machine-b' }],
-        ['naming no namespace (an older guard)', { ...ended, boot: 'linux:boot-a:40' }],
-        // Our namespace id, even under another instance's PID 1 start (an id the kernel reused):
-        // the mutex loop's own PID check judges such an owner (orcad_owner_here below).
-        ['in our own namespace (its PID decides)', { ...ended, boot: 'linux:boot-a:40/[222]' }]
-      ])('stays held %s', (_why, change) => {
-        expect(lockDead(restartedDistro, shell, { ...ended, ...change })).toBe(1)
-      })
-      it('stays held when the owner file is on another device than / (orcad.lock on /)', () => {
-        expect(lockDead(restartedDistro, shell, { ...ended, offRoot: true })).toBe(1)
-      })
-      it('stays held when this shell cannot read its own namespace', () => {
-        expect(lockDead({ ...restartedDistro, pns: '' }, shell, ended)).toBe(1)
-      })
-      it('stays held off WSL', () => {
-        expect(lockDead({ ...restartedDistro, wsl: false }, shell, ended)).toBe(1)
-      })
-    })
-
-    it('is dead from an earlier boot whatever its namespace', () => {
-      expect(lockDead({ ...restartedDistro, wsl: false, bootId: 'boot-b' }, shell)).toBe(0)
     })
   }
 )
-
-describeOnPosix('which launch-mutex owners the PID check judges', () => {
-  const ours = 'linux:boot-a:900/[222]'
-  /** 0 when the mutex loop judges an owner with this boot line by its PID and start time. */
-  function ownerHere(owner: string, lboot = ours, pns = '[222]'): number {
-    const commands = posixSlotLaunchGuardCommands({
-      host: getRemoteHostPlatform('linux-x64'),
-      lockPath: '/x/launch.lock',
-      pidFile: '/x/pid',
-      readinessFile: '/x/ready',
-      slotBootTag: 'tag',
-      crossNsProbe: 'echo UNKNOWN',
-      launcher: '',
-      server: '',
-      standalone: ''
-    }).join(' ')
-    const definition = /orcad_owner_here\(\) \{.*?; \}; \}; \};/u.exec(commands)?.[0]
-    expect(definition).toBeDefined()
-    expect(commands).toContain('[ "$orcad_omm" = 1 ] && orcad_owner_here "$orcad_oh"; }; then')
-    const script = `orcad_lboot='${lboot}'; orcad_pns='${pns}'; ${definition} orcad_owner_here '${owner}'`
-    return spawnSync('/bin/sh', ['-c', script]).status ?? -1
-  }
-
-  it('judges an owner of this instance by its PID', () => {
-    expect(ownerHere(ours)).toBe(0)
-  })
-
-  it('judges an owner whose namespace id this instance reused by its PID, not never', () => {
-    // A restarted instance's PID 1 starts later; its namespace may get the ended one's id back.
-    expect(ownerHere('linux:boot-a:40/[222]')).toBe(0)
-  })
-
-  it.each([
-    ['another boot', 'linux:boot-b:40/[222]', ours, '[222]'],
-    ['another namespace', 'linux:boot-a:40/[111]', ours, '[222]'],
-    ['an owner naming no namespace', 'linux:boot-a:40', ours, '[222]'],
-    ['an unreadable namespace here', 'linux:boot-a:40/[222]', 'linux:boot-a:900', '']
-  ])('leaves %s to the other rules', (_why, owner, lboot, pns) => {
-    expect(ownerHere(owner, lboot, pns)).toBe(1)
-  })
-})

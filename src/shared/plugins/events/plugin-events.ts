@@ -1,4 +1,4 @@
-import { BOT_ITEM_SIGNAL_STATUSES } from '../../bots/bot-item-committed'
+import { BOT_ITEM_SIGNAL_STATUSES } from '../../bots/items/bot-item-committed'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { AGENT_STATUS_STATES } from '../../agent-status/contracts/agent-status-types'
@@ -37,7 +37,7 @@ const workspaceIdentity = () => ({
   kind: z.enum(['worktree', 'folder'])
 })
 
-export const workspaceCreatedPayloadSchema = lazyZodSchema(() =>
+const workspaceCreatedPayloadSchema = lazyZodSchema(() =>
   z.object({
     ...workspaceIdentity(),
     path: z
@@ -48,7 +48,7 @@ export const workspaceCreatedPayloadSchema = lazyZodSchema(() =>
   })
 )
 
-export const workspaceRemovedPayloadSchema = lazyZodSchema(() =>
+const workspaceRemovedPayloadSchema = lazyZodSchema(() =>
   z.object({
     ...workspaceIdentity(),
     path: z
@@ -58,7 +58,7 @@ export const workspaceRemovedPayloadSchema = lazyZodSchema(() =>
   })
 )
 
-export const agentStatusChangedPayloadSchema = lazyZodSchema(() =>
+const agentStatusChangedPayloadSchema = lazyZodSchema(() =>
   z.object({
     workspaceId: z.string().min(1).max(2048).nullable(),
     /** Absent too while `workspaceId` is null. */
@@ -147,8 +147,5 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
     'An Item status record committed for a Slack thread. Worker only, with an exact bot, workspace and Slack team scope.'
 }
 
-export type PluginEventPayload<E extends PluginEventName> = z.infer<
-  (typeof PLUGIN_EVENT_PAYLOAD_SCHEMAS)[E]
->
-
+export type PluginBotItemCommittedPayload = z.infer<typeof botItemCommittedPayloadSchema>
 export type PluginAgentStatusChangedPayload = z.infer<typeof agentStatusChangedPayloadSchema>
