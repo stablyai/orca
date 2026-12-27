@@ -262,4 +262,51 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
       }
     }
   )
+
+  it.each([
+    { label: 'launch pre-paste', inputKind: 'launch', workerBrief: undefined, beforePaste: true },
+    {
+      label: 'worker brief pre-Enter',
+      inputKind: 'orchestration',
+      workerBrief: true,
+      beforePaste: false
+    }
+  ] as const)(
+    'refuses $label when the recipient is replaced during permission catch-up',
+    async ({ inputKind, workerBrief, beforePaste }) => {
+      const ctx = await createSeededRuntime()
+      try {
+        let recipient = 'step-1'
+        let armed = false
+        let caughtUp = false
+        await expect(
+          ctx.runtime.parts.input.sendTerminalAgentPrompt(ctx.handle, 'Carry out the task.', {
+            inputKind,
+            workerBrief,
+            beforeWrite: () => {
+              if (recipient !== 'step-1') {
+                throw new Error('agent_not_in_foreground')
+              }
+              if (armed || (beforePaste ? ctx.writes.length > 0 : ctx.writes.length === 0)) {
+                return
+              }
+              armed = true
+              const release = holdHeadlessWriteChain(ctx.runtime, 'pty-agy')
+              ctx.feed(beforePaste ? PASTE_ECHO : HEADER_REDRAW)
+              interceptNextWaitScreenRead(ctx.runtime, () => {
+                caughtUp = true
+                recipient = 'step-2'
+                release()
+              })
+            }
+          })
+        ).rejects.toThrow('agent_not_in_foreground')
+        expect(caughtUp).toBe(true)
+        expect(ctx.writes).toHaveLength(beforePaste ? 0 : 1)
+        expect(ctx.writes.includes('\r')).toBe(false)
+      } finally {
+        await ctx.runtime.parts.exits.onPtyExit('pty-agy', 0)
+      }
+    }
+  )
 })

@@ -96,7 +96,9 @@ export class AgentPromptAttempt {
   checkPermission(): Promise<void> | null {
     const { prePasteSignal } = this.signals
     this.guard.assertWritable(prePasteSignal)
-    const catchUp = this.permission.checkSafe()
+    const catchUp = this.afterPermissionCatchUp(this.permission.checkSafe(), () =>
+      this.checkProcessBeforePaste()
+    )
     return (
       catchUp?.then(() => {
         this.guard.assertWritable(prePasteSignal)
@@ -187,7 +189,10 @@ export class AgentPromptAttempt {
       assertWritable: () => this.guard.assertWritable(deliverySignal),
       readActivity: this.readActivity,
       catchUpPermissionIfLagging: (current) =>
-        permission.catchUpIfLagging(current, deliverySignal, this.waitTextCache),
+        this.afterPermissionCatchUp(
+          permission.catchUpIfLagging(current, deliverySignal, this.waitTextCache),
+          () => this.checkProcessBeforeEnter()
+        ),
       assertSubmitSafe: (current) => permission.assertSubmitSafe(current),
       classifyAntigravityComposer: (current, screen) =>
         controls.submitHolds.classifyAntigravityComposer(
@@ -247,6 +252,22 @@ export class AgentPromptAttempt {
 
   disposeRenderGate(): void {
     this.renderGate?.dispose()
+  }
+
+  /** A permission catch-up is a real wait: re-run the write's own process admission after it,
+   *  since the guarded Step instance may have been replaced while the screen caught up. */
+  private afterPermissionCatchUp(
+    catchUp: Promise<void> | null,
+    checkProcess: () => Promise<void>
+  ): Promise<void> | null {
+    return catchUp && this.rechecksProcessAfterPermissionWait
+      ? catchUp.then(() => checkProcess())
+      : catchUp
+  }
+
+  private get rechecksProcessAfterPermissionWait(): boolean {
+    const { beforeWrite, inputKind, workerBrief } = this.options
+    return beforeWrite !== undefined && (inputKind === 'launch' || workerBrief === true)
   }
 
   private checkProcessBeforeEnter(): Promise<void> {
