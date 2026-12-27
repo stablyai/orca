@@ -24,7 +24,7 @@ const TEXT_CHARS = 300
 const URL_CHARS = 2_000
 const LIST_ITEMS = 5
 
-// A failed reload can still commit later. Headers alone do not mean the new DOM is ready.
+// A navigation can still commit after the action finishes. Headers alone do not mean the new DOM is ready.
 const unfinishedLoads = new WeakMap<WebContents, { committed: boolean; clear: () => void }>()
 
 function stillWaitingForDocument(guest: WebContents): boolean {
@@ -117,9 +117,6 @@ export async function runWithActionEffects<T>(
     const effects = await settle(host, watch, events, start, startTabs)
     return isPlainRecord(result) ? { ...result, effects: withoutStated(effects, result) } : result
   } catch (error) {
-    if (watch.waitingForCommit()) {
-      followUnfinishedLoad(guest)
-    }
     // A rejected action that left the page in place can reuse the original reading.
     if (
       actionReturned ||
@@ -131,6 +128,9 @@ export async function runWithActionEffects<T>(
     }
     throw error
   } finally {
+    if (watch.waitingForCommit()) {
+      followUnfinishedLoad(guest)
+    }
     watch.stop()
     unobserve()
   }
@@ -189,29 +189,31 @@ async function settle(
 
   let quiet = false
   const settling = liveGuest()
-  const previousLoad = start.pendingNavigation && watch.navigations() === 0
-  if (settling && !loading && !previousLoad) {
-    const navigations = watch.navigations()
+  const previousLoad = () => start.pendingNavigation && watch.navigations() === 0
+  const beforeTabs = watch.navigations()
+  if (settling && !loading && !previousLoad()) {
     // A slow tab registration must not eat the page's own quiet window.
     ;[quiet] = await Promise.all([
       waitForDomQuiet(settling, quietDeadline - Date.now()),
       waitForRequestedTabs()
     ])
-    // A script can start a navigation after the grace window; the new document needs its own quiet.
-    loading = !(await watch.navigationSettled(navigationDeadline))
-    const renavigated = liveGuest()
-    if (!loading && renavigated && watch.navigations() !== navigations) {
-      quiet = await waitForDomQuiet(renavigated, QUIET_BUDGET_MS)
-    }
   } else {
     await waitForRequestedTabs()
+  }
+  // A script can start a navigation while the new tab registers, even during an earlier load.
+  if (watch.navigations() !== beforeTabs) {
+    loading = !(await watch.navigationSettled(navigationDeadline))
+    const renavigated = liveGuest()
+    if (!loading && renavigated) {
+      quiet = await waitForDomQuiet(renavigated, QUIET_BUDGET_MS)
+    }
   }
   const effects: BrowserActionEffects = { settled: false }
   // The read can wait its turn behind other pages' reads, so the page is described only after it.
   let reply: unknown
   const navigations = watch.navigations()
   // A previous load has no reliable baseline. A replacement guest was never admitted.
-  if (!previousLoad && liveGuest()?.id === start.guestId && !(await host.withholdsPageText())) {
+  if (!previousLoad() && liveGuest()?.id === start.guestId && !(await host.withholdsPageText())) {
     if (liveGuest()?.id === start.guestId && watch.navigations() === navigations) {
       host.admit(start.guestId)
       // Unread: no `page`, so the agent snapshots.
@@ -231,7 +233,7 @@ async function settle(
     const url = current.getURL()
     const title = current.getTitle()
     // A route change on the same document still belongs to the current action.
-    const lateCommit = previousLoad && watch.committedNavigations() > 0
+    const lateCommit = previousLoad() && watch.committedNavigations() > 0
     if (!lateCommit && url !== start.url) {
       effects.url = clip(redactKagiSessionToken(url), URL_CHARS)
     }
@@ -242,7 +244,7 @@ async function settle(
     const stillLoading =
       loading ||
       (replaced && isLoadingMainFrame(current)) ||
-      (previousLoad && stillWaitingForDocument(current))
+      (previousLoad() && stillWaitingForDocument(current))
     // An unfinished navigation would show the outgoing document; a guest replaced or a page
     // withheld since the read began is not the one read.
     if (!replaced && !stillLoading && !(await host.withholdsPageText())) {
@@ -259,7 +261,7 @@ async function settle(
     effects.passkeyRequest = getBrowserPasskeyRequest(current.id)
     const crossDocumentNavigated = watch.committedNavigations() > 0 || replaced
     const urlChanged = url !== start.url
-    if (!stillLoading && (crossDocumentNavigated || urlChanged)) {
+    if (!lateCommit && !stillLoading && (crossDocumentNavigated || urlChanged)) {
       await applyActionAuthEffects({
         effects,
         guest: current,
