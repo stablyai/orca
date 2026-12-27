@@ -4917,7 +4917,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Arbeitsbereich-Ports sind für diesen Ausführungs-Host nicht verfügbar."
+        "targetUnavailable": "Arbeitsbereich-Ports sind für diesen Ausführungs-Host nicht verfügbar.",
+        "managementUnsupported": "Die verbundene Laufzeitumgebung unterstützt noch keine Arbeitsbereich-Portverwaltung."
       }
     },
     "hooks": {
@@ -8678,6 +8679,7 @@
           "placementsChecked_other": "{{count}} Installationsorte geprüft."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "Host {{distro}}",
           "8e6a972229": "Auf diesem Rechner sind keine Arbeitsbereiche bekannt.",
           "7a366323e7": "Ordner",
           "d628c416a2": "Git-Worktree",
@@ -9008,6 +9010,7 @@
           "incomplete": "Installation nicht abgeschlossen."
         },
         "managedRemoval": {
+          "hostOwns": "Der Host {{distro}} verwaltet diesen Skill jetzt. Entferne ihn dort.",
           "removed": "{{removed}} entfernt.",
           "removedPreserved_one": "{{removed}} entfernt · {{count}} geänderter Skill beibehalten.",
           "removedPreserved_other": "{{removed}} entfernt · {{count}} geänderte Skills beibehalten."
@@ -28227,7 +28230,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Orca kann Codex unter Windows mit gemeinsam genutztem Verlauf nicht sicher neu starten. Wähle erneut „Neu starten“ oder öffne einen neuen Codex-Bereich mit dem ausgewählten Konto.",
+      "sharedWindowsHistory": "Orca kann Codex nicht sicher mit dem ausgewählten Konto neu starten. Wähle erneut „Neu starten“ oder öffne einen neuen Codex-Bereich.",
       "title": "Codex-Konto gewechselt",
       "keepOld": "Altes behalten",
       "cancel": "Abbrechen",
@@ -31317,7 +31320,9 @@
       "listDevicesFailed": "Emulator-Geräte konnten nicht aufgelistet werden.",
       "noDevices": "Keine Emulator-Geräte gefunden. In Xcode einen iOS Simulator oder in Android Studio ein Android Virtual Device hinzufügen.",
       "startFailed": "Emulator konnte nicht gestartet werden. Sicherstellen, dass Xcode (iOS) oder Android Studio (Android) eingerichtet ist, dann ein anderes Gerät ausprobieren.",
-      "shutdownFailed": "Emulator konnte nicht heruntergefahren werden. Erneut versuchen oder im Emulator-Manager stoppen."
+      "shutdownFailed": "Emulator konnte nicht heruntergefahren werden. Erneut versuchen oder im Emulator-Manager stoppen.",
+      "retry": "Erneut versuchen",
+      "loading": "Wird geladen…"
     },
     "settings": {
       "availabilityCheckFailed": "Emulator-Verfügbarkeit konnte nicht geprüft werden."
@@ -31335,9 +31340,7 @@
       "missing": "Das gespeicherte Gerät befindet sich nicht mehr auf diesem Computer. Wähle ein anderes Gerät.",
       "unavailable": "Die Laufzeit des gespeicherten Geräts ist nicht verfügbar. Wähle ein anderes Gerät oder installiere dessen Laufzeit.",
       "askPrompt": "Wähle ein Gerät zum Öffnen.",
-      "firstUse": "Wähle dein erstes Gerät. Orca merkt sich erfolgreiche Auswahlen auf diesem Computer.",
-      "missingOnServer": "Das gespeicherte Gerät ist auf {{host}} nicht mehr vorhanden. Wähle ein anderes Gerät aus.",
-      "firstUseOnServer": "Wähle dein erstes Gerät aus. Orca merkt sich erfolgreiche Auswahlen auf {{host}}."
+      "missingOnServer": "Das gespeicherte Gerät ist auf {{host}} nicht mehr vorhanden. Wähle ein anderes Gerät aus."
     },
     "menu": {
       "chooseDevice": "Emulator-Gerät auswählen…"
@@ -35650,6 +35653,10 @@
       "activity": "Aktivität anzeigen",
       "loadFailed": "Ausstehende Entscheidungen konnten nicht geladen werden."
     },
+    "offlineSkills": {
+      "inWsl": "Skills wurden nicht aus Offline-WSL-Projekten geladen: {{projects}}. Kopiere zum Verwenden ihre Skill-Ordner in die eigenen Skills von {{bot}} in dessen Einstellungen.",
+      "onDrive": "Skills wurden nicht aus Offline-Projekten auf einem Windows-Laufwerk geladen: {{projects}}. Sieh dir jedes Projekt in der Seitenleiste an, um zu erfahren, wie du es öffnest, und starte dann einen neuen Chat."
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "Nur dieser Chat",
       "defaultStays": "Der Standard von {{name}} bleibt {{agent}}. Wechsle im Home-Chat, um ihn zu ändern."
@@ -36665,6 +36672,9 @@
     "orcaAccountCertificateFailed": "Orca konnte das Zertifikat des Anmeldeservers nicht überprüfen ({{code}}). Prüfe deine Netzwerk- oder Proxy-Einstellungen.",
     "orcaAccountOrgPolicyInvalid": "Dieses Gerät hat eine ungültige Organisationsrichtlinie ({{error}}). Wende dich an deinen IT-Administrator.",
     "orcaAccountOrgNotApproved": "Dieses Gerät wird von deiner Organisation verwaltet. Melde dich mit einem Konto an, das zu einer genehmigten Organisation gehört.",
+    "claudeLoginAlreadyUsed": "Du hast dich als {{login}} angemeldet, aber diese Anmeldung wird bereits von einem anderen Claude-Konto verwendet. Melde dich erneut als {{account}} an.",
+    "claudeLoginMismatch": "Du hast dich als {{login}} angemeldet, nicht als {{account}}. Melde dich erneut als {{account}} an oder füge dieses Konto als neues Konto hinzu.",
+    "claudeAccountAlreadyAdded": "Dieses Claude-Konto ist bereits hinzugefügt.",
     "gitAmInProgress": "Schließe das laufende git am ab oder brich es ab, bevor du committest.",
     "noMergeInProgress": "Es läuft kein Merge.",
     "rebaseStateChanged": "Der Rebase-Status hat sich während der Prüfung geändert.",
@@ -36693,7 +36703,17 @@
     "googleReadinessUnreachable": "Google konnte nicht erreicht werden.",
     "claudeUnrenderableContent": "Claude hat Inhalte gesendet, die Orca noch nicht anzeigen kann",
     "commandNotStarted": "Der Befehl wurde noch nicht gestartet.",
-    "piDialogTooLarge": "Pi hat einen Dialog angefordert, der zu groß war oder das Limit für offene Dialoge überschritt, daher hat Orca ihn abgebrochen."
+    "piDialogTooLarge": "Pi hat einen Dialog angefordert, der zu groß war oder das Limit für offene Dialoge überschritt, daher hat Orca ihn abgebrochen.",
+    "workspacePortInvalidTarget": "Ungültiger Prozess oder Port.",
+    "workspacePortCannotStopSelf": "Orca kann seinen eigenen Prozess nicht stoppen.",
+    "workspacePortOwnershipTimeout": "Bei der Prüfung der Port-Zugehörigkeit ist eine Zeitüberschreitung aufgetreten. Scanne erneut und versuche es noch einmal.",
+    "workspacePortNotListening": "An diesem Port lauscht kein Prozess mehr.",
+    "workspacePortLocalOwnedOnly": "Hier können nur lokale Prozesse gestoppt werden, die dem Arbeitsbereich gehören.",
+    "workspacePortOwnershipChanged": "Die Zuordnung zum Arbeitsbereich hat sich geändert. Scanne erneut, bevor du den Prozess stoppst.",
+    "workspacePortStopFailed": "Der Prozess konnte nicht gestoppt werden.",
+    "workspacePortHostMismatch": "Dieser Port wurde auf einem anderen Host gefunden als dem, auf dem der Arbeitsbereich läuft. Scanne zuerst erneut.",
+    "workspacePortSshStopUnsupported": "Das Stoppen von Prozessen auf einem SSH-Host wird noch nicht unterstützt.",
+    "workspacePortNotOnServer": "Dieser Arbeitsbereich läuft nicht auf diesem Server."
   },
   "ports": {
     "relayedForwards": {
@@ -36903,7 +36923,8 @@
       "pathTooLong": "Der neue Pfad wäre zu lang für Windows: {{path}}.",
       "targetNotOnDrive": "Neue Arbeitsbereiche dieses Projekts werden nicht auf einem Windows-Laufwerk angelegt. Ändere zuerst den Ordner in den Projekteinstellungen.",
       "noFreeFolder": "Orca hat keinen freien Ordnernamen dafür gefunden.",
-      "checkFailed": "Orca konnte die Prüfung nicht abschließen."
+      "checkFailed": "Orca konnte die Prüfung nicht abschließen.",
+      "checkFailedGit": "Orca konnte die Prüfung nicht abschließen. Meldung von Git: {{detail}}"
     },
     "closeChatsFirst": "Schließe zuerst diese Chats: {{names}}.",
     "untitledChat": "Unbenannter Chat",
