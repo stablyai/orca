@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeTerminalWriteOptions } from './runtime-terminal-writer'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 
 export type TerminalInputSource = 'desktop' | 'programmatic' | 'mobile' | 'legacy'
 export class TerminalInputPausedError extends Error {}

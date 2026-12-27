@@ -13,13 +13,15 @@ export type NativeChatAgentProfile = {
   skillSourceOwner: AgentType
   /** The agent reports and invokes each skill under this prefix, e.g. Pi's `skill:<name>`. */
   skillNamePrefix?: string
+  /** OpenCode 2 invokes the folder ID and uses the frontmatter name only for display. */
+  skillIdFromDirectory?: true
   /** Other agents whose own skill folders, though not their plugins, this agent also reads. */
   readsSkillFoldersOf?: readonly AgentType[]
   /** Other agents whose project skill folders, but not home ones, this agent also reads. */
   readsProjectSkillFoldersOf?: readonly AgentType[]
   /** The agent never reads the shared `.agents/skills` roots (owner null). */
   skipsSharedSkillFolders?: true
-  /** OpenCode 1.x reports some skills as commands; 2.x reports none. Keep folder scans for running chats. */
+  /** Keep folder scans when a session omits skills or reports them as commands. */
   keepsScannedSkills?: true
   /** The agent's own harness expands a slash command out of the message text, so
    *  the chat host claims only the commands it implements itself. */
@@ -31,7 +33,7 @@ export type NativeChatAgentProfile = {
   resumesOwnGoal?: true
 }
 
-// Both lines read `.claude/skills` beside their own folders, and 2.x reports no skill as a command.
+// Both lines read `.claude/skills` beside their own folders.
 const OPENCODE_PROFILE: NativeChatAgentProfile = {
   skillPrefix: '/',
   skillSourceOwner: 'opencode',
@@ -69,7 +71,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillSourceOwner: 'cursor',
     readsSkillFoldersOf: ['claude', 'codex', 'grok']
   },
-  opencode2: OPENCODE_PROFILE,
+  opencode2: { ...OPENCODE_PROFILE, skillIdFromDirectory: true },
   // agy reports its skills as commands; installed skills stay listed as skills beside them.
   // agy also reads Gemini CLI's `~/.gemini/skills` (its chat homes link it).
   antigravity: {

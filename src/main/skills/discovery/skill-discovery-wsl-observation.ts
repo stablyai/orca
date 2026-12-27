@@ -16,6 +16,7 @@ import {
 import { claudeSyncedCopyKey, mergeClaudeSyncedCopies } from './claude-synced-skill-copies'
 import { MAX_MARKDOWN_BYTES } from './skill-discovery-summary'
 import { wslFolderDigests } from '../filesystem/skill-folder-digest'
+import { loadableSkillFolders, skillFoldersCopy } from './skill-loadable-folders'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { rootMayContainSourceKind } from './skill-discovery-source-filter'
 import { bundledSkillDiscoveryName } from './bundled-skill-discovery-name'
@@ -122,6 +123,18 @@ export function readWslSkillDiscoveryObservation(
     })
   }
 
+  for (const root of roots) {
+    const skills = rows.map((row) => row.skill).filter((skill) => skill.rootPath === root.path)
+    const loadable = loadableSkillFolders(
+      root.path,
+      skills.map((skill) => skill.directoryPath),
+      pathPosix
+    )
+    for (const skill of skills.filter(({ directoryPath }) => loadable.has(directoryPath))) {
+      skill.skillFolders = [{ rootPath: root.path, name: pathPosix.basename(skill.directoryPath) }]
+    }
+  }
+
   const digests = wslFolderDigests(
     rows.filter((row) => row.syncedCopyKey).map((row) => row.skill.directoryPath),
     syncedFiles,
@@ -183,6 +196,7 @@ export function projectWslSkillDiscovery(
         existing.directoryPath = skill.directoryPath
         existing.skillFilePath = skill.skillFilePath
       }
+      existing.skillFolders?.push(...(skill.skillFolders ?? []))
       const existingRoots = (existing.rootPaths ??= [existing.rootPath])
       for (const rootPath of skill.rootPaths ?? [skill.rootPath]) {
         if (!existingRoots.includes(rootPath)) {
@@ -202,15 +216,19 @@ export function projectWslSkillDiscovery(
     skillsByCanonicalPath.set(canonicalSkillFilePath, {
       ...skill,
       providers: [...skill.providers],
-      rootPaths: [...(skill.rootPaths ?? [skill.rootPath])]
+      rootPaths: [...(skill.rootPaths ?? [skill.rootPath])],
+      skillFolders: [...(skill.skillFolders ?? [])]
     })
   }
   return {
     skills: sortDiscoveredSkills(
-      mergeClaudeSyncedCopies(skillsByCanonicalPath, copyKeyByPath).map((skill) => ({
-        ...skill,
-        name: requestedBundledSkillName(skill.name, names)
-      }))
+      mergeClaudeSyncedCopies(skillsByCanonicalPath, copyKeyByPath).map(
+        ({ skillFolders, ...skill }) => ({
+          ...skill,
+          ...skillFoldersCopy(skill.name, skillFolders),
+          name: requestedBundledSkillName(skill.name, names)
+        })
+      )
     ),
     sources: observation.sources
       .filter((source) => rootMayContainSourceKind(source, sourceKinds))
