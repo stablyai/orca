@@ -1,3 +1,5 @@
+import { LINEAR_BLOCKING_RELATIONS } from '../issues/linear-blocking-relations'
+
 // Why: agent listings read every page, so they skip the heavy fields they never return.
 const ORCA_PROJECT_SUMMARY_FIELDS = `
   id
@@ -131,6 +133,7 @@ export const ORCA_ISSUE_FIELDS = `
     displayName
     avatarUrl
   }
+  ${LINEAR_BLOCKING_RELATIONS}
   labels(first: 50) {
     nodes {
       id

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { FolderOpen, ArrowRight, ExternalLink } from 'lucide-react'
 import { LinearStateCell } from './task-page-linear-state-cell'
+import { LinearBlockingIndicator } from './LinearBlockingIndicator'
 import { LinearIssueDueDate } from './linear-issue-due-date'
 import { formatRelativeTime } from '../../task-page-source-context'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -174,6 +175,7 @@ const LinearIssueCardContent = memo(function LinearIssueCardContent({
               <LinearPriorityIcon priority={issue.priority} className="size-3.5" />
             ) : null}
             <span className="truncate">{issue.identifier}</span>
+            <LinearBlockingIndicator issue={issue} />
           </div>
           <h3 className="mt-1 line-clamp-2 text-[13px] font-medium leading-snug text-foreground">
             {issue.title}

@@ -1,3 +1,5 @@
+import type { LinearRelationFields } from '../issues/linear-blocking-relations'
+
 export type LinearRawVariables = Record<string, unknown>
 
 export type PageInfoNode = {
@@ -72,7 +74,7 @@ export type LinearProjectNode = {
   } | null
 }
 
-export type LinearIssueNode = {
+export type LinearIssueNode = LinearRelationFields & {
   id: string
   identifier: string
   title: string

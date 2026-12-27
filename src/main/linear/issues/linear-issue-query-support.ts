@@ -1,4 +1,5 @@
 import { sortByUpdatedAtDescending } from '../../../shared/collections/updated-at-order'
+import { linearBlockingRelations } from './linear-blocking-relations'
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
 import { buildLinearListIssueFilter } from './issue-list-filter'
@@ -38,6 +39,7 @@ export function mapRawIssueForWorkspace(
   return {
     id: issue.id,
     identifier: issue.identifier,
+    blockingRelations: linearBlockingRelations(issue),
     title: issue.title,
     branchName: issue.branchName ?? undefined,
     description: issue.description ?? undefined,

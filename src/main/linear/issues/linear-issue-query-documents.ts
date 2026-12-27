@@ -1,3 +1,4 @@
+import { LINEAR_BLOCKING_RELATIONS, type LinearRelationFields } from './linear-blocking-relations'
 import type { LinearIssueAttributeFilter } from '../../../shared/linear/issue-attribute-filter'
 import type { LinearIssueWriteRecord } from './linear-issue-write-support'
 
@@ -10,7 +11,7 @@ export type LinearIssueListOptions = {
   signal?: AbortSignal
 }
 
-export type LinearIssueNode = {
+export type LinearIssueNode = LinearRelationFields & {
   id: string
   identifier: string
   title: string
@@ -111,6 +112,7 @@ const LINEAR_ISSUE_EXTRA_FIELDS = `
   branchName
   description
   labelIds
+  ${LINEAR_BLOCKING_RELATIONS}
   labels(first: 50) {
     nodes {
       id
