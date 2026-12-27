@@ -104,7 +104,7 @@ export function listKind(item: ParsedListItem): 'task' | 'ol' | 'ul' {
   return item.ordered ? 'ol' : 'ul'
 }
 
-function leadingIndentWidth(line: string): number {
+export function leadingIndentWidth(line: string): number {
   return indentationWidth(line.match(/^[ \t]*/)?.[0] ?? '')
 }
 
@@ -152,6 +152,10 @@ export const HTML_BLOCK_OPEN = new RegExp(
   `^<(?:(?:script|pre|style|textarea)(?:[ \\t>]|$)|!--|\\?|![A-Za-z]|!\\[CDATA\\[|/?(?:${HTML_BLOCK_TAG})(?:[ \\t>]|/>|$))`,
   'i'
 )
+
+function opensHtmlBlock(content: string): boolean {
+  return leadingIndentWidth(content) < 4 && HTML_BLOCK_OPEN.test(content.trimStart())
+}
 
 // Whether a line starts a block, so it cannot continue the paragraph above it as a wrapped or lazy line.
 function interruptsParagraph(line: string, next: string, width = Infinity): boolean {
@@ -225,7 +229,8 @@ function readItemBlocks(
     const startsBlock = !fence && !lazy && startsItemBlock(content, next, true)
     table = !fence && content.includes('|') && (table || isTableSeparator(content, next))
     // After a nested list, an HTML line has no text above it to join.
-    hasBlocks ||= !first && !fence && !lazy && HTML_BLOCK_OPEN.test(content.trimStart())
+    const htmlBlock = !fence && opensHtmlBlock(content)
+    hasBlocks ||= !first && htmlBlock
     hasBlocks ||= startsBlock || (!fence && !(lines[index - 1] ?? '').trim())
     body.push(lazy && SETEXT_UNDERLINE.test(content) ? { literal: content } : content)
     const inFence = fence !== null
@@ -241,6 +246,7 @@ function readItemBlocks(
       !inFence &&
       !fence &&
       !table &&
+      !htmlBlock &&
       (paragraphOpen || indent < width + 4) &&
       (!startsBlock || (content.trimStart().startsWith('>') && !followsQuote(index + 1)))
     index += 1

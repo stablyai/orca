@@ -95,7 +95,7 @@ const CORPUS: readonly string[] = [
   '- [ ] ```js\n  - [x] flights\n\n  Renew passport first.\n- [ ] Groceries'
 ]
 
-const reference = new MarkdownIt()
+const reference = new MarkdownIt({ html: true })
 
 // The reader is looser than CommonMark on purpose (raw hrefs, literal escapes), but its code blocks and tables are not.
 function codeAndTables(html: string, editor: boolean) {
@@ -190,7 +190,8 @@ it.each([
   '-\tone\n\n \t    code',
   // §4.6: an HTML line indented to an item's content stays in it, and the steps below keep their level
   '1. a\n   - b\n     <!-- c -->\n   - d\n2. e',
-  '- [ ] a\n  <details>\n  t\n  </details>\n- [x] b'
+  '- [ ] a\n  <details>\n  t\n  </details>\n- [x] b',
+  '- a\n\n  <!-- c -->\noutside'
 ])('saves %j so CommonMark reads the same list items', (markdown) => {
   expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
 })
