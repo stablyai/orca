@@ -172,7 +172,7 @@ export function useNativeChatTranscriptSlots(
     forkOffer,
     timedRows
   } = input
-  const { tailRow, stopping = false, activityText, retry = null, waitingFor, delivering } = line
+  const { tailRow, activityText, retry = null, waitingFor, delivering } = line
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
   const structureRows = structureMessages?.length === messages.length ? structureMessages : messages
@@ -193,10 +193,13 @@ export function useNativeChatTranscriptSlots(
     liveTurnKey,
     journalItems: input.journalItems,
     hostClockOffsetMs: input.hostClockOffsetMs,
-    heldUp: retry !== null || Boolean(activityText)
+    heldUp: retry !== null || Boolean(activityText),
+    watching: input.watching
   })
   const { startedAt, shownPauses } = liveStep
   const pause = liveTail.kind === 'quiet' ? liveTail.thoughts : NO_THOUGHTS
+  // The turn's own record of the Stop holds until it ends; the host's status can clear first.
+  const stopping = line.stopping || (liveTail.kind === 'quiet' && liveTail.stopped)
   const thinking = pause.length > 0 && structureRows[pause.at(-1)!]!.state !== 'completed'
   const draws = tailRow === 'activity' && !nativeChatLiveLineYields({ ...line, thinking }, liveTail)
   // Their words can grow between saves; nothing else of the transcript is read here.

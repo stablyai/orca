@@ -1,7 +1,6 @@
 import type { ReactNode, Ref } from 'react'
 import { cn } from '@/lib/class-names'
 import { NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS } from './appearance/native-chat-appearance-style'
-
 import {
   NativeChatLiveStepScope,
   type NativeChatLiveStep

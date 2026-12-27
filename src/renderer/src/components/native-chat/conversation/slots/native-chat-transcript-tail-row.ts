@@ -22,11 +22,7 @@ import type { useNativeChatTurnStatus } from '../turns/use-native-chat-turn-stat
 type TurnStatuses = ReturnType<typeof useNativeChatTurnStatus>
 
 /** Holds the live turn's bar place for the line that stands there until the first output. */
-const WAITING_BAR: TurnStatuses['active'] = {
-  startedAt: null,
-  thinking: false,
-  workedSeconds: null
-}
+const NO_CLOCK: TurnStatuses['active'] = { startedAt: null, thinking: false, workedSeconds: null }
 
 function waitingTargetAgent(
   id: string,
@@ -146,7 +142,7 @@ export function useNativeChatTranscriptTail(
   const waitingFor = tail.waitingFor ?? (selfBegun ? structuredAgentLabel(input.agent) : null)
   const lineAlone = waitingFor !== null && turnStatuses.active?.workedSeconds == null
   const turnBars = useMemo(
-    () => (lineAlone ? { ...turnStatuses, active: WAITING_BAR } : turnStatuses),
+    () => (lineAlone ? { ...turnStatuses, active: NO_CLOCK } : turnStatuses),
     [lineAlone, turnStatuses]
   )
   return { ...tail, waitingFor, turnBars }
@@ -161,6 +157,8 @@ type LiveStepSource = {
   hostClockOffsetMs?: number
   /** A retry, compaction or other named activity takes the quiet line, whose clock starts after it. */
   heldUp: boolean
+  /** The turn runs and this chat is caught up with it. */
+  watching: boolean
 }
 
 /** The host's time for the step on the turn's latched clock, else when this chat first saw it. Outside
@@ -168,16 +166,18 @@ type LiveStepSource = {
 function seeStep(
   seen: SeenStep | null,
   tail: NativeChatLiveTail,
-  { transcriptKey, liveTurnKey, journalItems, hostClockOffsetMs, heldUp }: LiveStepSource
+  { transcriptKey, liveTurnKey, journalItems, hostClockOffsetMs, heldUp, watching }: LiveStepSource
 ): SeenStep {
   const turnKey = `${transcriptKey}:${liveTurnKey ?? ''}`
   const holdKey = `${turnKey}:held`
-  const id = tail.kind === 'reply' ? '' : (tail.id ?? '')
+  const id = tail.kind === 'reply' ? '' : (tail.id ?? (watching ? 'watched' : ''))
   const key = tail.kind === 'quiet' && heldUp ? holdKey : `${turnKey}:${tail.kind}:${id}`
   if (seen?.key === key) {
     return seen
   }
-  let hostStart = tail.kind === 'quiet' && seen?.key !== holdKey ? tail.startedAt : undefined
+  // A first thought shows well after its host start, so whoever watched the wait counts from now.
+  const waited = seen?.key === holdKey || seen?.key === `${turnKey}:quiet:watched`
+  let hostStart = tail.kind === 'quiet' && !waited ? tail.startedAt : undefined
   if (tail.kind === 'running') {
     hostStart = journalItems?.findLast(
       (item) =>
