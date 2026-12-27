@@ -1846,12 +1846,12 @@
       "tasksSection": "Im Hintergrund",
       "workersSection": "Worker",
       "stopAll": "Alle stoppen",
-      "asks": "Antwort erforderlich: {{value0}}",
+      "asks": "Braucht dich: {{value0}}",
       "working": "Arbeitet",
       "failed": "Fehlgeschlagen",
       "failedCount": "{{count}} fehlgeschlagen",
-      "needsYou": "Eingabe erforderlich",
-      "needYouCount": "Eingabe erforderlich: {{count}}",
+      "needsYou": "Braucht dich",
+      "needYouCount": "Braucht dich: {{count}}",
       "running": "Läuft",
       "commandCount_one": "{{count}} Befehl",
       "commandCount_other": "{{count}} Befehle",
@@ -5095,7 +5095,7 @@
       "yes": "Ja"
     },
     "tabsSheet": {
-      "needsYou": "Benötigt dich",
+      "needsYou": "Braucht dich",
       "working": "In Arbeit",
       "everythingElse": "Alles andere",
       "closeTab": "{{title}} schließen",
@@ -5131,7 +5131,7 @@
     },
     "sidebar": {
       "backTo": "Zurück zu {{title}}",
-      "needsYou": "Benötigt dich",
+      "needsYou": "Braucht dich",
       "files": "Dateien",
       "otherWorkspaces": "Andere Arbeitsbereiche"
     },
@@ -7545,7 +7545,7 @@
       "more": "Mehr"
     },
     "sections": {
-      "needsYou": "Benötigt dich",
+      "needsYou": "Braucht dich",
       "failed": "Fehlgeschlagen",
       "working": "In Arbeit",
       "done": "Erledigt",
@@ -7557,8 +7557,8 @@
       "clearAll": "Alle entfernen",
       "idle": "Inaktiv",
       "results": "Ergebnisse",
-      "needYouCount_one": "{{count}} benötigt dich",
-      "needYouCount_other": "{{count}} benötigen dich"
+      "needYouCount_one": "{{count}} braucht dich",
+      "needYouCount_other": "{{count}} brauchen dich"
     },
     "swipe": {
       "read": "Gelesen",
@@ -9229,7 +9229,7 @@
       "moreRuns_other": "{{count}} weitere Läufe",
       "readFailedTitle": "Chats konnten nicht geladen werden",
       "runningCount": "{{count}} laufend",
-      "needsYouCount": "{{count}} mit Rückfrage",
+      "needsYouCount": "Braucht dich: {{count}}",
       "open": "Öffnen",
       "delete": "Chat löschen",
       "noMessages": "Noch keine Nachrichten",
@@ -10226,7 +10226,7 @@
     },
     "section": {
       "title": "Bots",
-      "summary": "{{title}}, Bots insgesamt: {{total}}, Hilfe nötig: {{attention}}, ungelesen: {{unread}}, in Arbeit: {{working}}",
+      "summary": "{{title}}, Bots insgesamt: {{total}}, Braucht dich: {{attention}}, ungelesen: {{unread}}, in Arbeit: {{working}}",
       "loadingStatus": "Bots werden geladen…",
       "loadingShort": "Wird geladen…",
       "newBot": "Neuer Bot",
