@@ -12,7 +12,12 @@ export function columnAfter(text: string, startColumn = 0): number {
 
 /** Where the line holding `offset` starts; Markdown ends a line at CRLF, CR or LF. */
 export function lineStartBefore(source: string, offset: number): number {
-  return Math.max(source.lastIndexOf('\n', offset - 1), source.lastIndexOf('\r', offset - 1)) + 1
+  // One scan to the nearest ending: a lastIndexOf per ending runs to the start when one is absent.
+  let start = offset
+  while (start > 0 && source[start - 1] !== '\n' && source[start - 1] !== '\r') {
+    start--
+  }
+  return start
 }
 
 // CommonMark: up to three columns of indent may sit before `>`. With four or more, the line
