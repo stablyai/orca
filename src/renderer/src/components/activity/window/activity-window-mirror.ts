@@ -241,6 +241,8 @@ export function receiveActivityWindowMirror(onFirstUpdate: () => void): () => vo
       rowsByWindow.delete(windowKey)
       apply(changesBetween(rows, new Map()))
     }
+    // A reloaded successor's resend may have come before this notice, on the other channel.
+    post({ type: 'request' })
   })
   const onPageHide = (): void => post({ type: 'activity-closed' })
   window.addEventListener('pagehide', onPageHide)
