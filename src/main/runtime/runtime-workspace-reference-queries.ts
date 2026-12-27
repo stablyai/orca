@@ -1,8 +1,8 @@
 // The runtime's `references list` / `references find`: which workspaces to read, from the warm worktree cache.
-import { getRepoExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { Repo } from '../../shared/repository/repo-types'
-import type { RuntimeReferenceFindParams } from '../../shared/workspace-attachments/runtime-reference-contracts'
-import type { Worktree } from '../../shared/worktree/types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RuntimeReferenceFindParams } from '#shared/workspace-attachments/runtime-reference-contracts'
+import type { Worktree } from '#shared/worktree/types'
 import {
   listWarmedReferenceWorkspaces,
   listWorkspaceReferences,

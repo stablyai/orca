@@ -1,9 +1,6 @@
 /** Relay PTYs cannot move to orcad: prove host-wide exit or retain possible survivors in the legacy bridge. Lost contact and unaccounted leases never prove exit. */
 import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
-import {
-  isLiveSshPtyLease,
-  type SshRemotePtyLease
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+import { isLiveSshPtyLease, type SshRemotePtyLease } from '#shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { PtyExitProof } from '../../pty/process-retirement/pty-exit-proof'
 
