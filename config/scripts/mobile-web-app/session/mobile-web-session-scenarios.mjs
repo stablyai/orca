@@ -186,7 +186,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
     }
   },
   {
-    // A chat opened from another chat replaces it in place, so only a saved step leads Back to the first.
+    // A chat or link opened from a chat replaces it in place, so only a saved step leads Back to it.
     id: 'session-chat-to-chat-back',
     routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]'],
     initialRoute: { pathname: '/h/mock-host' },
@@ -220,6 +220,25 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       // The app's edge swipe and Android Back both reach the page as this frame.
       await post({ type: 'back' })
       await shows('chat-fork', 'chat-unnamed-fork')
+
+      const linkTab = visible(page.getByText('Showing on Mock Laptop', { exact: true }))
+      const openLink = async () => {
+        await visible(page.getByText('Pull request 12', { exact: true })).click()
+        await linkTab.waitFor()
+        await chat('chat-fork').waitFor({ state: 'detached' })
+        await ctx.settle()
+      }
+      const showsChatAgain = async () => {
+        await chat('chat-fork').waitFor()
+        await linkTab.waitFor({ state: 'detached' })
+        await ctx.settle()
+      }
+      await openLink()
+      await visible(page.getByRole('button', { name: /^Back( to worktrees)?$/ })).click()
+      await showsChatAgain()
+      await openLink()
+      await post({ type: 'back' })
+      await showsChatAgain()
 
       await post({ type: 'back' })
       await visible(page.getByText('forks', { exact: true })).waitFor()
