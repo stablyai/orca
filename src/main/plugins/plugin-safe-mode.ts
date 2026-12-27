@@ -3,6 +3,7 @@ import {
   PluginCliError
 } from '#shared/plugins/approval/plugin-cli-approval'
 import { isPluginSafeModeLaunch } from '#shared/plugins/plugin-safe-mode'
+import type { Automation } from '#shared/automations/automation-definition'
 
 let safeMode: boolean | undefined
 
@@ -15,6 +16,15 @@ export function isPluginSafeMode(): boolean {
 /** The backend core takes main's answer: `--safe-mode` reaches main's argv, not the child's. */
 export function adoptPluginSafeMode(): void {
   safeMode = true
+}
+
+/** A plugin's automations do not start in safe mode; skipped in memory, so their saved state stays. */
+export function isHeldBySafeMode(automation: Pick<Automation, 'createdBy'>): boolean {
+  return (
+    automation.createdBy?.kind === 'plugin' &&
+    automation.createdBy.endedAt === undefined &&
+    isPluginSafeMode()
+  )
 }
 
 /** Why: safe mode promises to leave saved plugin choices alone, so on/off and approval writes
