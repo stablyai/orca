@@ -17,6 +17,7 @@ import { abortableDelay } from './telegram-abortable-delay'
 import { formatTelegramMessageRef } from './telegram-action-refs'
 import {
   telegramReplyAccount,
+  type TelegramBotRef,
   type TelegramConversationTarget,
   type TelegramRoutedMessage
 } from './telegram-addressing'
@@ -275,9 +276,9 @@ export function sendReplyDocument(
 /** Whether the sender's own words @mention the assistant. Narrower than isBotAddressed, which admits
  *  messages: only what Telegram marked as a mention or a command to it, outside quotes, forwards and
  *  inline results. */
-function senderMentionsTelegramBot(
+export function senderMentionsTelegramBot(
   msg: TelegramMessage,
-  { telegramBotId, botUsername }: TelegramRoutedMessage['botRef']
+  { telegramBotId, botUsername }: Pick<TelegramBotRef, 'telegramBotId' | 'botUsername'>
 ): boolean {
   const target = `@${botUsername.toLowerCase()}`
   return (msg.album ?? [msg]).some((item) => {
@@ -285,7 +286,6 @@ function senderMentionsTelegramBot(
     const entities = item.entities ?? item.caption_entities ?? []
     const quotes = entities.filter((e) => e.type.endsWith('blockquote'))
     return (
-      !item.from?.is_bot &&
       !item.forward_origin &&
       !item.via_bot &&
       entities.some((e) => {
@@ -310,6 +310,7 @@ export function buildTelegramStartInput(
     userId: routed.senderId,
     name: routed.senderName,
     role: routed.role,
+    ...(routed.message.from?.is_bot ? { app: true as const } : {}),
     place: {
       kind: routed.isDm ? 'direct_message' : 'group_message',
       id: routed.message.chat.title ?? `@${routed.botRef.botUsername}`
