@@ -83,6 +83,25 @@ describe('re-owning a moved chat draft', () => {
     expect(readNativeChatComposerDraft(scope).text).toBe('half a thought')
   })
 
+  it('saves the new owner of a draft not loaded yet, before the load lands', async () => {
+    const storage = createMemoryNativeChatComposerDraftStorage()
+    storage.drafts.set(scope, { text: 'half a thought', images: [], savedAt: 1, owner: OLD })
+    storage.loadAll = () => new Promise(() => {})
+    setNativeChatComposerDraftStorageForTests(storage)
+    void hydrateNativeChatComposerDrafts()
+
+    // The window may close before the load lands; storage must already name the new owner.
+    reownNativeChatComposerDraft(scope, NEW)
+    await Promise.resolve()
+
+    expect(storage.drafts.get(scope)).toEqual({
+      text: 'half a thought',
+      images: [],
+      savedAt: 1,
+      owner: NEW
+    })
+  })
+
   it('keeps saved text the load has not brought in when a chat with appended text moves', async () => {
     const storage = createMemoryNativeChatComposerDraftStorage()
     storage.drafts.set(scope, { text: 'saved', images: [], savedAt: 1, owner: OLD })

@@ -24,7 +24,14 @@ export function reownNativeChatComposerDraft(
     load.reownsBeforeLoad.set(scopeKey, owner)
   }
   const current = records.get(scopeKey)
-  if (!current || sameDraftOwner(current.owner, owner)) {
+  if (!current) {
+    // A saved draft not loaded yet keeps its new owner even if the window closes before the load.
+    if (!load.hydrated && !isNativeChatMemoryOnlyDraft(scopeKey)) {
+      reownSavedNativeChatComposerDraft(scopeKey, owner)
+    }
+    return
+  }
+  if (sameDraftOwner(current.owner, owner)) {
     return
   }
   installNativeChatDraftRecord(scopeKey, { ...current, owner })
