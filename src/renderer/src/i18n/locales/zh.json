@@ -2760,6 +2760,20 @@
           "localBaseRefNotUpdatedDirty": "{{value0}} 有未提交的更改",
           "localBaseRefNotUpdatedNotFastForward": "{{value0}} 有仅存在于本地的提交",
           "localBaseRefNotUpdatedError": "Git 错误",
+          "staleBaseTitle": "无法获取 {{value0}}",
+          "staleBaseTimedOutTitle": "获取 {{value0}} 超时",
+          "staleBaseMissingTitle": "{{value0}} 已不存在",
+          "staleBaseImpact": "此工作区可能不是最新的。",
+          "staleBaseCheckNetwork": "请检查网络连接。",
+          "staleBaseCheckCredentials": "请检查 {{value0}} 的 Git 凭据。",
+          "staleBaseCheckNetworkAndCredentials": "请检查网络和 Git 凭据。",
+          "staleBaseChooseAnother": "下次请选择其他基础分支。",
+          "staleBaseTryAgain": "重试",
+          "staleBaseFetching": "正在获取…",
+          "staleBaseUpdated": "已更新到最新的 {{value0}}",
+          "staleBaseFetched": "已获取 {{value0}}",
+          "staleBaseNotMoved": "此工作区未更改。",
+          "staleBaseRebase": "要更新它，请在源代码管理中从 {{value0}} 变基。",
           "localBaseRefShallowHistoryTitle": "本地 {{value0}} 未更新：浅克隆",
           "localBaseRefShallowHistoryNamed": "“{{value0}}”由 {{value1}} 创建，不受影响。Orca 无法同时更新你的本地 {{value2}} 分支：此克隆只包含较近的历史，Git 无法确认本地 {{value2}} 只是落后。要为之后每个新工作区解决此问题，请运行一次：",
           "localBaseRefShallowHistory": "你的工作区由 {{value0}} 创建，不受影响。Orca 无法同时更新你的本地 {{value1}} 分支：此克隆只包含较近的历史，Git 无法确认本地 {{value1}} 只是落后。要为之后每个新工作区解决此问题，请运行一次：",
@@ -3265,7 +3279,7 @@
         "wslDefault": "WSL"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "唤醒临时虚拟机工作区失败"
+        "wakeEphemeralVmFailed": "无法唤醒虚拟机"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "在运行时上注册环境模板创建的项目根目录失败",
@@ -16205,7 +16219,6 @@
             "476b77745b": "更改基础引用",
             "ed34038d0d": "刷新分支比较",
             "a9bf7c171a": "提交失败",
-            "011f9713fc": "提交被阻止",
             "cc199ccc5f": "更多提交和远程操作",
             "4d6e1fd7f3": "更多操作",
             "37a81f29ad": "正在生成提交信息，单击停止",
@@ -16355,14 +16368,11 @@
               "9e5ccd00aa": "推送失败上下文不可用",
               "054ead86b1": "使用 AI 修复推送失败",
               "15b7f210d7": "选择智能体并在启动前编辑完整命令输入",
-              "011f9713fc": "推送已阻止",
               "60bd988f0b": "AI 修复",
               "03d238218c": "详情",
               "a9bf7c171a": "推送失败",
               "834cb3f23d": "使用 AI 修复",
-              "783a808870": "关闭",
-              "kindLint": "Lint",
-              "kindHook": "钩子"
+              "783a808870": "关闭"
             },
             "97e7124eac": "无法刷新源代码管理，请重试！",
             "b8c2e1a904": "{{value0}} → {{value1}}",
@@ -22388,6 +22398,7 @@
         "permissionAsk": "请求批准",
         "permissionAskDescription": "在设置未允许的编辑和命令前询问",
         "permissionAskSharedDescription": "在执行尚未获准的编辑或命令前询问",
+        "permissionAskMiniMaxDescription": "直接编辑项目文件而不询问；在进行其他编辑和执行风险较高的命令前会询问",
         "permissionAcceptEdits": "接受编辑",
         "permissionAcceptEditsDescription": "批准文件编辑和文件命令，其余操作会询问",
         "permissionAcceptEditsAntigravityDescription": "批准文件编辑，其余操作会询问",
@@ -22649,6 +22660,7 @@
         "copied": "已复制",
         "copy": "复制消息"
       },
+      "scrollMessageToTop": "将此消息滚动到顶部",
       "loadingEarlier": "正在加载…",
       "loadEarlier": "加载更早的消息",
       "loadEarlierFailed": "无法加载更早的消息",
@@ -24085,6 +24097,9 @@
           "other": "事件",
           "lark": {
             "message": "消息"
+          },
+          "telegram": {
+            "message": "消息"
           }
         },
         "afterThirtyDays": "已过 30 天",
@@ -24108,7 +24123,8 @@
         "updatedAutomation": "已更新自动化",
         "waiting": "等待中",
         "waitsFor": "等待条件",
-        "lark": "飞书 / Lark"
+        "lark": "飞书 / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "同时发布到你与 {{bot}} 的私信",
@@ -24304,7 +24320,9 @@
       "htmlViewPreview": "预览",
       "htmlViewPreviewWaiting": "此代码块完成后即可预览",
       "notes": {
-        "add": "添加",
+        "saveNote": "保存备注",
+        "keep": "保留",
+        "discardAll": "丢弃备注？",
         "addNote": "添加备注",
         "annotate": "标注",
         "annotateUnavailable": "无法在这张图片上绘制备注。",
@@ -24313,7 +24331,6 @@
         "captureFailed": "无法截取此帧。请重新标记以重试。",
         "clear": "清除",
         "close": "关闭",
-        "closeEditor": "关闭编辑器",
         "copied": "已复制为 PNG",
         "copy": "复制图片",
         "discard": "丢弃",
@@ -30947,12 +30964,17 @@
         "larkGroup_one": "一个飞书 / Lark 群组",
         "larkApp_one": "一个飞书 / Lark 应用",
         "larkGroup_other": "{{count}} 个飞书 / Lark 群组",
-        "larkApp_other": "{{count}} 个飞书 / Lark 应用"
+        "larkApp_other": "{{count}} 个飞书 / Lark 应用",
+        "telegramGroup_one": "一个 Telegram 群组",
+        "telegramBot_one": "一个 Telegram 机器人",
+        "telegramGroup_other": "{{count}} 个 Telegram 群组",
+        "telegramBot_other": "{{count}} 个 Telegram 机器人"
       },
       "newDraft": "设置一个自动化，在以下情况运行： ",
       "addDraft": "修改自动化“{{name}}”，让它在以下情况也运行： ",
       "editDraft": "修改自动化“{{name}}”： ",
       "nextRun": "由事件触发运行",
+      "telegramTopic": "在 {{group}} 的话题中",
       "except": "{{people}} 除外",
       "project": "在项目 {{projects}} 中"
     },
@@ -33558,7 +33580,8 @@
         "webhookCall": "其 Webhook 被调用时",
         "gmailNewEmail": "收到新邮件时",
         "calendarStartingSoon": "会议开始前",
-        "larkMessage": "收到飞书 / Lark 消息时"
+        "larkMessage": "收到飞书 / Lark 消息时",
+        "telegramMessage": "收到 Telegram 消息时"
       },
       "google": {
         "minutesBefore": "提前 {{count}} 分钟",
@@ -35420,7 +35443,10 @@
         "appNotEnabledDetail": "{{org}} 的管理员需要先启用 {{name}}，私聊或 <code>@{{name}}</code> 提及才能生效。",
         "cantSendReplies": "无法发送回复",
         "cantSendRepliesDetail": "启用“以应用的身份发消息”（Send messages as an app）权限并发布应用后，{{name}} 才能在 {{service}} 中回复。",
-        "openPermissions": "打开 {{service}} 权限设置"
+        "openPermissions": "打开 {{service}} 权限设置",
+        "planLimitReached": "已达到 {{service}} 套餐上限",
+        "planLimitDetail": "贵公司的 {{service}} 套餐本月已没有剩余的应用用量。",
+        "openAdmin": "打开 {{service}} 管理后台"
       }
     },
     "toolOauth": {

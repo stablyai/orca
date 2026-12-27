@@ -3880,6 +3880,20 @@
           "localBaseRefNotUpdatedDirty": "{{value0}} 有未提交的變更。",
           "localBaseRefNotUpdatedNotFastForward": "{{value0}} 有僅存在於本機的提交。",
           "localBaseRefNotUpdatedError": "Git 錯誤。",
+          "staleBaseTitle": "無法擷取 {{value0}}",
+          "staleBaseTimedOutTitle": "擷取 {{value0}} 逾時",
+          "staleBaseMissingTitle": "{{value0}} 已不存在",
+          "staleBaseImpact": "此工作區可能不是最新的。",
+          "staleBaseCheckNetwork": "請檢查網路連線。",
+          "staleBaseCheckCredentials": "請檢查 {{value0}} 的 Git 憑證。",
+          "staleBaseCheckNetworkAndCredentials": "請檢查網路和 Git 憑證。",
+          "staleBaseChooseAnother": "下次請選擇其他基礎分支。",
+          "staleBaseTryAgain": "重試",
+          "staleBaseFetching": "正在擷取…",
+          "staleBaseUpdated": "已更新至最新的 {{value0}}",
+          "staleBaseFetched": "已擷取 {{value0}}",
+          "staleBaseNotMoved": "此工作區未變更。",
+          "staleBaseRebase": "若要更新，請在原始檔控制中從 {{value0}} 重定基底。",
           "localBaseRefShallowHistoryTitle": "本機 {{value0}} 未更新：淺層複製",
           "localBaseRefShallowHistoryNamed": "「{{value0}}」已從 {{value1}} 建立，不受影響。Orca 無法同時更新本機 {{value2}} 分支，因為此複製僅包含近期的歷史記錄，Git 無法確認本機 {{value2}} 是否只是落後。若要避免之後建立工作區時再發生此問題，請執行一次：",
           "localBaseRefShallowHistory": "工作區已從 {{value0}} 建立，不受影響。Orca 無法同時更新本機 {{value1}} 分支，因為此複製僅包含近期的歷史記錄，Git 無法確認本機 {{value1}} 是否只是落後。若要避免之後建立工作區時再發生此問題，請執行一次：",
@@ -4392,7 +4406,7 @@
         "wslDefault": "WSL 預設"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "喚醒臨時虛擬機器工作區失敗"
+        "wakeEphemeralVmFailed": "無法喚醒虛擬機器"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "在執行環境中註冊由環境範本建立的專案根目錄失敗。",
@@ -17339,7 +17353,6 @@
             "476b77745b": "變更基礎參考",
             "ed34038d0d": "重新整理分支比較",
             "a9bf7c171a": "提交失敗",
-            "011f9713fc": "提交被阻止",
             "cc199ccc5f": "更多提交和遠端操作",
             "4d6e1fd7f3": "更多操作",
             "37a81f29ad": "正在產生提交訊息。按一下停止。",
@@ -17489,14 +17502,11 @@
               "9e5ccd00aa": "無法取得推送失敗的上下文",
               "054ead86b1": "使用 AI 修復推送失敗",
               "15b7f210d7": "選擇代理程式並在啟動前編輯完整命令輸入。",
-              "011f9713fc": "推送受阻",
               "60bd988f0b": "AI 修復",
               "03d238218c": "詳情",
               "a9bf7c171a": "推送失敗",
               "834cb3f23d": "使用 AI 修復",
-              "783a808870": "關閉",
-              "kindLint": "Lint",
-              "kindHook": "鉤子"
+              "783a808870": "關閉"
             },
             "97e7124eac": "無法重新整理原始碼控制。請重試。",
             "b8c2e1a904": "{{value0}} → {{value1}}",
@@ -23723,6 +23733,7 @@
         "permissionAsk": "請求核准",
         "permissionAskDescription": "在設定未允許的編輯和命令前詢問",
         "permissionAskSharedDescription": "在執行尚未獲准的編輯或命令前詢問",
+        "permissionAskMiniMaxDescription": "直接編輯專案檔案而不詢問；在進行其他編輯和執行風險較高的命令前會先詢問",
         "permissionAcceptEdits": "接受編輯",
         "permissionAcceptEditsDescription": "核准檔案編輯和檔案命令；其餘操作會詢問",
         "permissionAcceptEditsAntigravityDescription": "允許編輯檔案；其餘操作會先詢問",
@@ -24034,6 +24045,7 @@
         "copied": "已複製",
         "copy": "複製訊息"
       },
+      "scrollMessageToTop": "將此訊息捲動到頂端",
       "loadingEarlier": "正在載入…",
       "loadEarlier": "載入更早的訊息",
       "loadEarlierFailed": "無法載入較早的訊息。",
@@ -25087,6 +25099,9 @@
           "other": "事件",
           "lark": {
             "message": "訊息"
+          },
+          "telegram": {
+            "message": "訊息"
           }
         },
         "afterThirtyDays": "30 天後",
@@ -25110,7 +25125,8 @@
         "updatedAutomation": "已更新自動化",
         "waiting": "等待中",
         "waitsFor": "等待",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "同時張貼到你與 {{bot}} 的私訊",
@@ -25539,7 +25555,9 @@
         "replyingToYouName": "正在回覆<name>你的訊息</name>"
       },
       "notes": {
-        "add": "新增",
+        "saveNote": "儲存備註",
+        "keep": "保留",
+        "discardAll": "捨棄備註？",
         "addNote": "新增備註",
         "annotate": "標註",
         "annotateUnavailable": "無法在這張圖片上繪製備註。",
@@ -25547,7 +25565,6 @@
         "captureFailed": "無法擷取此畫面。請重新標記以重試。",
         "clear": "清除",
         "close": "關閉",
-        "closeEditor": "關閉編輯器",
         "copied": "已複製為 PNG",
         "copy": "複製圖片",
         "discard": "捨棄",
@@ -31010,12 +31027,17 @@
         "larkGroup_other": "{{count}} 個 Feishu / Lark 群組",
         "larkApp_other": "{{count}} 個 Feishu / Lark 應用程式",
         "larkGroup_one": "一個 Feishu / Lark 群組",
-        "larkApp_one": "一個 Feishu / Lark 應用程式"
+        "larkApp_one": "一個 Feishu / Lark 應用程式",
+        "telegramGroup_other": "{{count}} 個 Telegram 群組",
+        "telegramBot_other": "{{count}} 個 Telegram 機器人",
+        "telegramGroup_one": "一個 Telegram 群組",
+        "telegramBot_one": "一個 Telegram 機器人"
       },
       "newDraft": "請設定自動化，觸發條件是 ",
       "addDraft": "請修改自動化「{{name}}」，新增的觸發條件是 ",
       "editDraft": "修改自動化「{{name}}」： ",
       "nextRun": "由事件觸發執行",
+      "telegramTopic": "在 {{group}} 的主題中",
       "except": "{{people}} 除外",
       "project": "在專案 {{projects}} 中",
       "orMore_one": "{{names}} 或另外 {{count}} 人"
@@ -33513,7 +33535,8 @@
         "webhookCall": "當其 Webhook 被呼叫時",
         "gmailNewEmail": "收到新郵件時",
         "calendarStartingSoon": "會議開始前",
-        "larkMessage": "收到 Feishu / Lark 訊息時"
+        "larkMessage": "收到 Feishu / Lark 訊息時",
+        "telegramMessage": "收到 Telegram 訊息時"
       },
       "google": {
         "minutesBefore": "{{count}} 分鐘前",
@@ -35433,7 +35456,10 @@
         "appNotEnabledDetail": "{{org}} 的組織管理員必須先啟用 {{name}}，私訊或 <code>@{{name}}</code> 提及才能生效。",
         "cantSendReplies": "無法傳送回覆",
         "cantSendRepliesDetail": "{{name}} 目前無法在 {{service}} 中回覆。請先開啟「以應用的身份發消息」（Send messages as an app）權限並發布應用程式。",
-        "openPermissions": "開啟 {{service}} 權限設定"
+        "openPermissions": "開啟 {{service}} 權限設定",
+        "planLimitReached": "已達到 {{service}} 方案上限",
+        "planLimitDetail": "貴公司的 {{service}} 方案本月已沒有剩餘的應用程式用量。",
+        "openAdmin": "開啟 {{service}} 管理後台"
       }
     },
     "toolOauth": {

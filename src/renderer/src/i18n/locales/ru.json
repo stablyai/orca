@@ -4092,6 +4092,20 @@
           "localBaseRefNotUpdatedDirty": "Незакоммиченные изменения в {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Только локальные коммиты в {{value0}}.",
           "localBaseRefNotUpdatedError": "Ошибка Git.",
+          "staleBaseTitle": "Не удалось получить {{value0}}",
+          "staleBaseTimedOutTitle": "Время получения {{value0}} истекло",
+          "staleBaseMissingTitle": "{{value0}} больше не существует",
+          "staleBaseImpact": "Это рабочее пространство может быть устаревшим.",
+          "staleBaseCheckNetwork": "Проверьте подключение к сети.",
+          "staleBaseCheckCredentials": "Проверьте учётные данные Git для {{value0}}.",
+          "staleBaseCheckNetworkAndCredentials": "Проверьте сеть и учётные данные Git.",
+          "staleBaseChooseAnother": "В следующий раз выберите другую базовую ветку.",
+          "staleBaseTryAgain": "Повторить",
+          "staleBaseFetching": "Получение…",
+          "staleBaseUpdated": "Обновлено до последней версии {{value0}}",
+          "staleBaseFetched": "Ветка {{value0}} получена",
+          "staleBaseNotMoved": "Это рабочее пространство не изменено.",
+          "staleBaseRebase": "Чтобы обновить его, выполните rebase от {{value0}} в системе управления версиями.",
           "localBaseRefShallowHistoryTitle": "Локальная ветка {{value0}} не обновлена: неполная история",
           "localBaseRefShallowHistoryNamed": "Рабочее пространство «{{value0}}» создано из {{value1}} и работает как обычно. Orca не смогла дополнительно обновить локальную ветку {{value2}}: клон содержит только недавнюю историю, и Git не может подтвердить, что {{value2}} просто отстаёт. Чтобы исправить это для всех новых рабочих пространств, выполните один раз:",
           "localBaseRefShallowHistory": "Рабочее пространство создано из {{value0}} и работает как обычно. Orca не смогла дополнительно обновить локальную ветку {{value1}}: клон содержит только недавнюю историю, и Git не может подтвердить, что {{value1}} просто отстаёт. Чтобы исправить это для всех новых рабочих пространств, выполните один раз:",
@@ -4610,7 +4624,7 @@
         "wslDefault": "WSL по умолчанию"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Не удалось пробудить рабочее пространство временной ВМ"
+        "wakeEphemeralVmFailed": "Не удалось пробудить ВМ"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Не удалось зарегистрировать корень проекта, созданный по рецепту, в среде выполнения.",
@@ -17897,7 +17911,6 @@
             "476b77745b": "Изменить базовую ссылку",
             "ed34038d0d": "Обновить сравнение веток",
             "a9bf7c171a": "Не удалось создать коммит",
-            "011f9713fc": "Создание коммита заблокировано",
             "cc199ccc5f": "Другие действия с коммитами и удалённым репозиторием",
             "4d6e1fd7f3": "Другие действия",
             "37a81f29ad": "Создание сообщения коммита. Нажмите, чтобы остановить.",
@@ -18045,14 +18058,11 @@
               "9e5ccd00aa": "Контекст ошибки отправки недоступен",
               "054ead86b1": "Исправить ошибку отправки с ИИ",
               "15b7f210d7": "Выберите агента и отредактируйте полный текст команды перед запуском.",
-              "011f9713fc": "Отправка заблокирована",
               "60bd988f0b": "Исправление с ИИ",
               "03d238218c": "Подробности",
               "a9bf7c171a": "Не удалось отправить изменения",
               "834cb3f23d": "Исправить с ИИ",
-              "783a808870": "Закрыть",
-              "kindLint": "Линтер",
-              "kindHook": "Хук"
+              "783a808870": "Закрыть"
             },
             "97e7124eac": "Не удалось обновить управление версиями. Попробуйте снова.",
             "b8c2e1a904": "{{value0}} → {{value1}}",
@@ -24519,6 +24529,7 @@
         "permissionAsk": "Запрашивать разрешение",
         "permissionAskDescription": "Спрашивает перед правками и командами, которые не разрешены настройками",
         "permissionAskSharedDescription": "Спрашивает перед правками и командами, на которые ещё нет разрешения",
+        "permissionAskMiniMaxDescription": "Правит файлы проекта без запроса; спрашивает перед другими правками и более рискованными командами",
         "permissionAcceptEdits": "Разрешать правки",
         "permissionAcceptEditsDescription": "Разрешает правки и команды для работы с файлами; для остального спрашивает",
         "permissionAcceptEditsAntigravityDescription": "Разрешает правки файлов; для остального спрашивает",
@@ -24878,6 +24889,7 @@
         "copied": "Скопировано",
         "copy": "Копировать сообщение"
       },
+      "scrollMessageToTop": "Прокрутить к началу сообщения",
       "loadingEarlier": "Загрузка…",
       "loadEarlier": "Загрузить предыдущие сообщения",
       "loadEarlierFailed": "Не удалось загрузить предыдущие сообщения.",
@@ -25938,6 +25950,9 @@
           "other": "Событие",
           "lark": {
             "message": "Сообщение"
+          },
+          "telegram": {
+            "message": "Сообщение"
           }
         },
         "afterThirtyDays": "Через 30 дней",
@@ -25961,7 +25976,8 @@
         "updatedAutomation": "Автоматизация обновлена",
         "waiting": "Ожидание",
         "waitsFor": "Ожидает",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "Также публикуется в ваших личных сообщениях с {{bot}}",
@@ -26430,7 +26446,9 @@
       },
       "tookOver": "Взял на себя {{workspace}}",
       "notes": {
-        "add": "Добавить",
+        "saveNote": "Сохранить заметку",
+        "keep": "Оставить",
+        "discardAll": "Удалить заметки?",
         "addNote": "Добавить заметку",
         "annotate": "Отметить",
         "annotateUnavailable": "На этом изображении нельзя рисовать заметки.",
@@ -26439,7 +26457,6 @@
         "captureFailed": "Не удалось захватить кадр. Отметьте снова, чтобы повторить.",
         "clear": "Очистить",
         "close": "Закрыть",
-        "closeEditor": "Закрыть редактор",
         "copied": "Скопировано как PNG",
         "copy": "Копировать изображение",
         "discard": "Удалить",
@@ -32193,12 +32210,21 @@
         "larkGroup_few": "{{count}} группах Feishu / Lark",
         "larkApp_few": "{{count}} приложениях Feishu / Lark",
         "larkGroup_many": "{{count}} группах Feishu / Lark",
-        "larkApp_many": "{{count}} приложениях Feishu / Lark"
+        "larkApp_many": "{{count}} приложениях Feishu / Lark",
+        "telegramGroup_one": "{{count}} группе Telegram",
+        "telegramBot_one": "{{count}} боте Telegram",
+        "telegramGroup_other": "{{count}} группах Telegram",
+        "telegramBot_other": "{{count}} ботах Telegram",
+        "telegramGroup_few": "{{count}} группах Telegram",
+        "telegramBot_few": "{{count}} ботах Telegram",
+        "telegramGroup_many": "{{count}} группах Telegram",
+        "telegramBot_many": "{{count}} ботах Telegram"
       },
       "newDraft": "Настрой автоматизацию, которая запускается, когда ",
       "addDraft": "Измени автоматизацию «{{name}}», чтобы она также запускалась, когда ",
       "editDraft": "Измени автоматизацию «{{name}}»: ",
       "nextRun": "Запускается по событиям",
+      "telegramTopic": "в теме группы {{group}}",
       "except": "кроме {{people}}",
       "project": "в проекте {{projects}}"
     },
@@ -34148,7 +34174,8 @@
         "webhookCall": "При вызове вебхука",
         "gmailNewEmail": "При новом письме",
         "calendarStartingSoon": "Перед началом встречи",
-        "larkMessage": "При сообщении в Feishu / Lark"
+        "larkMessage": "При сообщении в Feishu / Lark",
+        "telegramMessage": "При сообщении в Telegram"
       },
       "google": {
         "minutesBefore": "за {{count}} мин",
@@ -36672,7 +36699,10 @@
         "appNotEnabledDetail": "Администратор организации {{org}} должен включить {{name}}, прежде чем заработают личные сообщения или упоминания <code>@{{name}}</code>.",
         "cantSendReplies": "Не удаётся отправлять ответы",
         "cantSendRepliesDetail": "Бот {{name}} сможет отвечать в {{service}}, только когда вы включите разрешение «Send messages as an app» и опубликуете изменения.",
-        "openPermissions": "Открыть разрешения {{service}}"
+        "openPermissions": "Открыть разрешения {{service}}",
+        "planLimitReached": "Достигнут лимит тарифа {{service}}",
+        "planLimitDetail": "В тарифе {{service}} вашей компании на этот месяц не осталось доступного использования приложений.",
+        "openAdmin": "Открыть панель администратора {{service}}"
       }
     },
     "toolOauth": {

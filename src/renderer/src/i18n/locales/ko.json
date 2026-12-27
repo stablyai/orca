@@ -2747,6 +2747,20 @@
           "localBaseRefNotUpdatedDirty": "{{value0}}에 커밋되지 않은 변경 사항이 있습니다.",
           "localBaseRefNotUpdatedNotFastForward": "{{value0}}에 로컬 전용 커밋이 있습니다.",
           "localBaseRefNotUpdatedError": "Git 오류입니다.",
+          "staleBaseTitle": "{{value0}}을(를) 가져오지 못했습니다",
+          "staleBaseTimedOutTitle": "{{value0}} 가져오기 시간이 초과되었습니다",
+          "staleBaseMissingTitle": "{{value0}}이(가) 더 이상 없습니다",
+          "staleBaseImpact": "이 워크스페이스는 최신 상태가 아닐 수 있습니다.",
+          "staleBaseCheckNetwork": "네트워크 연결을 확인하세요.",
+          "staleBaseCheckCredentials": "{{value0}}의 Git 자격 증명을 확인하세요.",
+          "staleBaseCheckNetworkAndCredentials": "네트워크와 Git 자격 증명을 확인하세요.",
+          "staleBaseChooseAnother": "다음에는 다른 기준 브랜치를 선택하세요.",
+          "staleBaseTryAgain": "다시 시도",
+          "staleBaseFetching": "가져오는 중…",
+          "staleBaseUpdated": "최신 {{value0}}(으)로 업데이트했습니다",
+          "staleBaseFetched": "{{value0}}을(를) 가져왔습니다",
+          "staleBaseNotMoved": "이 워크스페이스는 변경되지 않았습니다.",
+          "staleBaseRebase": "업데이트하려면 소스 제어에서 {{value0}} 기준으로 리베이스하세요.",
           "5366d13eec": "워크스페이스가 삭제되었고 브랜치는 유지되었습니다",
           "2e17f825d4": "워크트리가 삭제되었고 브랜치는 유지되었습니다",
           "runtimeScopeForbiddenTitle": "이 연결은 제한된(모바일) 액세스입니다",
@@ -3259,7 +3273,7 @@
         "wslDefault": "WSL 기본값"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "임시 VM 워크스페이스 활성화 실패"
+        "wakeEphemeralVmFailed": "VM을 깨우지 못했습니다"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "레시피로 생성된 프로젝트 루트를 런타임에 등록하지 못했습니다.",
@@ -16189,7 +16203,6 @@
             "476b77745b": "기준 참조 변경",
             "ed34038d0d": "브랜치 비교 새로고침",
             "a9bf7c171a": "커밋 실패",
-            "011f9713fc": "커밋이 차단되었습니다.",
             "cc199ccc5f": "더 많은 커밋 및 원격 작업",
             "4d6e1fd7f3": "추가 작업",
             "37a81f29ad": "커밋 메시지를 생성하는 중입니다. 중지하려면 클릭하세요.",
@@ -16339,7 +16352,6 @@
               "9e5ccd00aa": "푸시 실패 컨텍스트를 사용할 수 없음",
               "054ead86b1": "AI로 푸시 실패 수정",
               "15b7f210d7": "에이전트를 선택하고 시작 전에 전체 명령 입력을 편집하세요.",
-              "011f9713fc": "푸시 차단됨",
               "60bd988f0b": "AI로 수정",
               "03d238218c": "세부 정보",
               "a9bf7c171a": "푸시 실패",
@@ -22459,6 +22471,7 @@
         "permissionAsk": "승인 요청",
         "permissionAskDescription": "설정에서 허용하지 않은 편집과 명령 전에 묻습니다",
         "permissionAskSharedDescription": "아직 허용되지 않은 편집이나 명령 전에 묻습니다",
+        "permissionAskMiniMaxDescription": "프로젝트 파일은 묻지 않고 편집하며, 그 밖의 편집과 더 위험한 명령 전에는 묻습니다",
         "permissionAcceptEdits": "편집 허용",
         "permissionAcceptEditsDescription": "파일 편집과 파일 명령은 승인하고, 나머지는 묻습니다",
         "permissionAcceptEditsAntigravityDescription": "파일 편집은 승인하고, 나머지는 묻습니다",
@@ -22740,6 +22753,7 @@
         "copied": "복사됨",
         "copy": "메시지 복사"
       },
+      "scrollMessageToTop": "이 메시지를 맨 위로 스크롤",
       "loadingEarlier": "로드 중…",
       "loadEarlier": "이전 메시지 로드",
       "loadEarlierFailed": "이전 메시지를 불러올 수 없습니다.",
@@ -23968,6 +23982,9 @@
           "other": "이벤트",
           "lark": {
             "message": "메시지"
+          },
+          "telegram": {
+            "message": "메시지"
           }
         },
         "afterThirtyDays": "30일 후",
@@ -23991,7 +24008,8 @@
         "updatedAutomation": "자동화 업데이트됨",
         "waiting": "대기 중",
         "waitsFor": "대기 대상",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "{{bot}}과(와)의 내 DM에도 게시",
@@ -24355,7 +24373,9 @@
         "replyingToYouName": "<name>내 메시지</name>에 답장 중"
       },
       "notes": {
-        "add": "추가",
+        "saveNote": "메모 저장",
+        "keep": "유지",
+        "discardAll": "메모를 버릴까요?",
         "addNote": "메모 추가",
         "annotate": "주석",
         "annotateUnavailable": "이 이미지에는 메모를 그릴 수 없습니다.",
@@ -24364,7 +24384,6 @@
         "captureFailed": "이 프레임을 캡처하지 못했습니다. 다시 표시해 재시도하세요.",
         "clear": "지우기",
         "close": "닫기",
-        "closeEditor": "편집기 닫기",
         "copied": "PNG로 복사됨",
         "copy": "이미지 복사",
         "discard": "버리기",
@@ -30988,12 +31007,17 @@
         "larkGroup_other": "Feishu / Lark 그룹 {{count}}개",
         "larkApp_other": "Feishu / Lark 앱 {{count}}개",
         "larkGroup_one": "Feishu / Lark 그룹",
-        "larkApp_one": "Feishu / Lark 앱"
+        "larkApp_one": "Feishu / Lark 앱",
+        "telegramGroup_other": "Telegram 그룹 {{count}}개",
+        "telegramBot_other": "Telegram 봇 {{count}}개",
+        "telegramGroup_one": "Telegram 그룹",
+        "telegramBot_one": "Telegram 봇"
       },
       "newDraft": "다음 경우에 실행되는 자동화를 설정해 주세요: ",
       "addDraft": "“{{name}}” 자동화가 다음 경우에도 실행되도록 바꿔 주세요: ",
       "editDraft": "“{{name}}” 자동화를 이렇게 바꿔 주세요: ",
       "nextRun": "이벤트 발생 시 실행",
+      "telegramTopic": "{{group}}의 토픽에서",
       "except": "{{people}} 제외",
       "project": "{{projects}} 프로젝트에서",
       "orMore_one": "{{names}} 외 {{count}}개"
@@ -33667,7 +33691,8 @@
         "webhookCall": "웹훅이 호출될 때",
         "gmailNewEmail": "새 메일이 올 때",
         "calendarStartingSoon": "회의가 시작되기 전",
-        "larkMessage": "Feishu / Lark 메시지가 올 때"
+        "larkMessage": "Feishu / Lark 메시지가 올 때",
+        "telegramMessage": "Telegram 메시지가 올 때"
       },
       "google": {
         "minutesBefore": "{{count}}분 전",
@@ -35453,7 +35478,10 @@
         "appNotEnabledDetail": "다이렉트 메시지나 <code>@{{name}}</code> 멘션이 작동하려면 {{org}}의 조직 관리자가 {{name}}을(를) 활성화해야 합니다.",
         "cantSendReplies": "답장을 보낼 수 없음",
         "cantSendRepliesDetail": "“Send messages as an app” 권한을 켜고 게시하기 전에는 {{service}}에서 {{name}}의 답장을 보낼 수 없습니다.",
-        "openPermissions": "{{service}} 권한 열기"
+        "openPermissions": "{{service}} 권한 열기",
+        "planLimitReached": "{{service}} 요금제 한도 도달",
+        "planLimitDetail": "회사의 {{service}} 요금제에 이번 달 남은 앱 사용량이 없습니다.",
+        "openAdmin": "{{service}} 관리자 페이지 열기"
       }
     },
     "toolOauth": {

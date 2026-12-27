@@ -44,10 +44,11 @@ export function buildHeadlessTerminalSnapshot(
     { scrollback: opts.scrollbackRows },
     readSavedCursorRegister(terminal)
   )
+  const buffers = splitTerminalSnapshotAnsi(serializedAnsi, modes)
   return {
-    ...splitTerminalSnapshotAnsi(serializedAnsi, modes),
+    ...buffers,
     oscLinks: collectHeadlessOscLinkRanges(terminal, opts.scrollbackRows, restoredOscLinks),
-    rehydrateSequences: buildRehydrateSequences(modes),
+    rehydrateSequences: buildRehydrateSequences(modes, buffers.scrollbackAnsi),
     ...buildFrameRestoreSnapshotFields(serializer, terminal, modes),
     ...metadata,
     scrollbackLines: terminal.buffer.normal.length - terminal.rows,

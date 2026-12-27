@@ -272,7 +272,7 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
   /** A main-written workspace's live browser pages (client-hosted, offscreen), which its layout
    *  never lists. A workspace main holds no rows for starts from none, so its only pages still show. */
   refreshRuntimeBrowserPages(worktreeId: string): boolean {
-    const instanceId = this.deps.host.store?.getWorktreeMeta?.(worktreeId)?.instanceId
+    const instanceId = this.deps.host.store?.getWorktreeMeta(worktreeId)?.instanceId
     const tabs = this.deps.tabs()
     const stored =
       tabs.mobileSessionTabsByWorktree.get(worktreeId) ??
