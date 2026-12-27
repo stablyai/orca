@@ -1,4 +1,4 @@
-import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
 import { getHistoryRoot, listWslHistoryRootsAsync } from '../../pty/history/terminal-history-paths'
@@ -44,9 +44,20 @@ export async function rekeyWindowsSeparatorWorktreesAtStartup(
     return moved
   }
   for (const root of await shellHistoryRoots()) {
+    // Listed once: prior ids are kept forever, so a stat for each would slow every launch.
+    const folders = new Set(await readdir(root).catch(() => []))
+    if (folders.size === 0) {
+      continue
+    }
     for (const [oldId, newId] of histories) {
+      const oldFolder = hashWorktreeId(oldId)
+      if (!folders.has(oldFolder)) {
+        continue
+      }
+      const newFolder = hashWorktreeId(newId)
       try {
-        await moveShellHistory(root, oldId, newId)
+        await moveShellHistory(join(root, oldFolder), join(root, newFolder), oldId, newId)
+        folders.add(newFolder)
       } catch (error) {
         // A locked folder keeps its history under the old hash; the ids have still moved.
         console.warn('[worktrees] could not move shell history for a re-keyed worktree:', error)
@@ -88,19 +99,20 @@ function renamedDistroRepoHistories(store: Store): [string, string][] {
   })
 }
 
-async function moveShellHistory(root: string, oldId: string, newId: string): Promise<void> {
-  const from = join(root, hashWorktreeId(oldId))
-  const to = join(root, hashWorktreeId(newId))
-  if (!(await exists(from))) {
-    return
-  }
+async function moveShellHistory(
+  from: string,
+  to: string,
+  oldId: string,
+  newId: string
+): Promise<void> {
+  const left = await readdir(from)
   if (await exists(to)) {
-    await prependShellHistory(from, to)
+    await prependShellHistory(from, to, left)
     return
   }
   // The merged folder is gone: what a crash left taken belongs back in front of its own file.
   for (const name of HISTORY_FILES) {
-    if (!(await prependTakenHistory(takenPath(join(from, name)), join(from, name)))) {
+    if (!(await prependTakenHistory(takenPaths(from, name, left), join(from, name)))) {
       return
     }
   }
@@ -114,42 +126,71 @@ async function moveShellHistory(root: string, oldId: string, newId: string): Pro
 }
 
 const HISTORY_FILES = ['bash_history', 'zsh_history']
-const takenPath = (source: string): string => `${source}.merging`
+const TAKEN = '.merging'
+
+/** What unfinished merges took, oldest first: `.merging`, `.merging1`, `.merging2`… */
+function takenPaths(folder: string, name: string, left: readonly string[]): string[] {
+  const order = (file: string): number => Number(file.slice(name.length + TAKEN.length))
+  return left
+    .filter((file) => file.startsWith(name + TAKEN))
+    .toSorted((a, b) => order(a) - order(b))
+    .map((file) => join(folder, file))
+}
 
 /** The old folder stays: a terminal that outlived the last run still writes its history there. */
-async function prependShellHistory(from: string, to: string): Promise<void> {
+async function prependShellHistory(
+  from: string,
+  to: string,
+  left: readonly string[]
+): Promise<void> {
   for (const name of HISTORY_FILES) {
-    const [source, target] = [join(from, name), join(to, name)]
-    const taken = takenPath(source)
-    // What an unfinished merge took goes first; taking more now would overwrite it.
-    if (!(await prependTakenHistory(taken, target)) || !(await exists(source))) {
-      continue
+    const taken = takenPaths(from, name, left)
+    if (left.includes(name)) {
+      const source = join(from, name)
+      const last = taken.at(-1)
+      const next = last ? Number(last.slice(source.length + TAKEN.length)) + 1 : ''
+      // Taken before it is read: a line written from here on starts a new file, merged at the next start.
+      await rename(source, `${source}${TAKEN}${next}`)
+      taken.push(`${source}${TAKEN}${next}`)
     }
-    // Taken before it is read: a line written from here on starts a new file, merged at the next start.
-    await rename(source, taken)
-    await prependTakenHistory(taken, target)
+    await prependTakenHistory(taken, join(to, name))
   }
 }
 
-/** False when `taken` has to wait for the next start. */
-async function prependTakenHistory(taken: string, target: string): Promise<boolean> {
-  if (!(await exists(taken))) {
+/** Puts every batch in `taken` in front of `target`, oldest first. False when they have to wait for the next start. */
+async function prependTakenHistory(taken: readonly string[], target: string): Promise<boolean> {
+  const waiting = [...taken]
+  if (waiting.length > 0 && !(await exists(target))) {
+    // The newest: the rest still goes in front of it.
+    await rename(waiting.pop()!, target)
+  }
+  if (waiting.length === 0) {
     return true
   }
-  if (!(await exists(target))) {
-    await rename(taken, target)
-    return true
+  const batches: Buffer[] = []
+  for (const path of waiting) {
+    const lines = await readFile(path)
+    batches.push(
+      lines.length > 0 && lines.at(-1) !== 0x0a ? Buffer.concat([lines, Buffer.from('\n')]) : lines
+    )
   }
-  const lines = await readFile(taken)
-  const older =
-    lines.length > 0 && lines.at(-1) !== 0x0a ? Buffer.concat([lines, Buffer.from('\n')]) : lines
   const before = await stat(target)
   const newer = await readFile(target)
-  // A crash before the removal below leaves the older lines already in front.
-  if (!newer.subarray(0, older.length).equals(older)) {
+  // A crash before the removal below leaves the oldest batches already in front.
+  let merged = batches.length
+  let end = Buffer.concat(batches).length
+  while (!newer.subarray(0, end).equals(Buffer.concat(batches.slice(0, merged)))) {
+    merged--
+    end -= batches[merged].length
+  }
+  if (merged < batches.length) {
     const temp = durableWriteTempPath(target)
     try {
-      await writeTempFileDurable(temp, Buffer.concat([older, newer]), 0o600)
+      await writeTempFileDurable(
+        temp,
+        Buffer.concat([newer.subarray(0, end), ...batches.slice(merged), newer.subarray(end)]),
+        0o600
+      )
       const now = await stat(target)
       if (now.size !== before.size || now.mtimeMs !== before.mtimeMs) {
         // A live shell wrote meanwhile; the next start tries again.
@@ -160,7 +201,10 @@ async function prependTakenHistory(taken: string, target: string): Promise<boole
       await rm(temp, { force: true }).catch(() => {})
     }
   }
-  await rm(taken, { force: true })
+  // Newest first: a crash part way leaves only batches that are still in front.
+  for (const path of waiting.toReversed()) {
+    await rm(path, { force: true })
+  }
   return true
 }
 

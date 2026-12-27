@@ -129,8 +129,7 @@ it('keeps every history line a surviving shell or a crash leaves beside the merg
   appendFileSync(history(backslashId), 'later\n')
   duringMerge.run = () => {}
   await start()
-  const lines = readFileSync(history(forwardId), 'utf8').trim().split('\n')
-  expect(lines.toSorted()).toEqual(['late', 'later', 'new', 'old'])
+  expect(readFileSync(history(forwardId), 'utf8')).toBe('late\nlater\nold\nnew\n')
   expect(existsSync(history(backslashId))).toBe(false)
 })
 
