@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import {
   isTasksGitHubUpdateRefusal,
   TasksGitHubUpdateNotice
@@ -18,6 +18,7 @@ import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileColorScheme, useMobileColors } from '../theme/use-mobile-color-scheme'
+import { RouteBackActiveContext } from '../navigation/route-shown'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { stylesSheet } from './mobile-tasks-legacy-styles'
 import {
@@ -92,6 +93,9 @@ export function MobileTasksLegacySurface({
     toggleGitHubStatus,
     toggleGitLabStatus
   } = model
+  // A finished create may open its session over a sheet; sheets are drawn above every screen, so hide it until Back.
+  const isTopRoute = useContext(RouteBackActiveContext)
+  const workspaceSheetsModel = isTopRoute ? model : { ...model, taskUiReady: false }
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <MobileTasksItemDetailPush model={model} workspaceCreation={workspaceCreation}>
@@ -212,14 +216,14 @@ export function MobileTasksLegacySurface({
         {renderMobileTasksJiraConnectDrawer(model)}
 
         <WorkspaceCreationSheets
-          screen={model}
+          screen={workspaceSheetsModel}
           workspaceCreation={workspaceCreation}
           colorScheme={colorScheme}
         />
 
         {renderMobileTasksProjectMissingRepoDrawer(model, addProject)}
 
-        {renderMobileTasksProjectDetailDrawer(model, workspaceCreation.creatingKey)}
+        {renderMobileTasksProjectDetailDrawer(workspaceSheetsModel, workspaceCreation.creatingKey)}
 
         <ActionSheetModal
           visible={taskUiReady && mergeMethodProjectRow != null}

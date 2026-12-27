@@ -256,9 +256,10 @@ export function useMobileTasksWorkspaceCreateActions(
           )
         }
         triggerSuccess()
-        setActionItem(null)
-        updateForm({ target: null })
-        setSetupPrompt(null)
+        // Cancel lets another item open while this runs, so close only what belongs to this one.
+        setActionItem((opened) => (opened?.key === item.key ? null : opened))
+        updateForm(({ target }) => (target?.item.key === item.key ? { target: null } : {}))
+        setSetupPrompt((prompt) => (prompt?.request.item.key === item.key ? null : prompt))
         const open = (notice?: CreatedWorkspaceWarning) => {
           // Use the shared route builder so special characters in host ids are encoded for bridge validation.
           router.push(
@@ -297,7 +298,7 @@ export function useMobileTasksWorkspaceCreateActions(
             : translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
         )
       } finally {
-        setCreatingKey(null)
+        setCreatingKey((key) => (key === item.key ? null : key))
       }
     },
     [

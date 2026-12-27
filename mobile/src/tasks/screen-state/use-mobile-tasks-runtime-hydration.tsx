@@ -26,12 +26,9 @@ import { EMPTY_GITHUB_PROJECT_SETTINGS } from '../task-list/mobile-tasks-options
 
 export function useMobileTasksRuntimeHydration(
   model: ClientSettingsActionsModel,
-  workspaceCreation: Pick<
-    WorkspaceCreationState,
-    'closeOrcaYamlTrustPrompt' | 'closeWorkspaceCreation'
-  >
+  workspaceCreation: Pick<WorkspaceCreationState, 'closeWorkspaceCreation'>
 ) {
-  const { closeOrcaYamlTrustPrompt, closeWorkspaceCreation } = workspaceCreation
+  const { closeWorkspaceCreation } = workspaceCreation
   const {
     client,
     connState,
@@ -174,8 +171,6 @@ export function useMobileTasksRuntimeHydration(
       taskResumeRef.current = {}
       setRuntimeTaskSettings({})
       setTrustedOrcaHooks({})
-      // The form and its other sheets stay open for the reconnect.
-      closeOrcaYamlTrustPrompt()
       setGithubProjectHiddenFieldIdsByView({})
       setTaskStateHydrated(false)
       setTasksSupportState({ kind: 'unknown', client: null })

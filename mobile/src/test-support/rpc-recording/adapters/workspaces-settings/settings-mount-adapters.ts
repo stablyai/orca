@@ -187,7 +187,6 @@ export function settingsMountAdapters(
         repos: [],
         requestedTaskSource: undefined,
         resetGitHubItemsState: () => context.effect('reset-items', null),
-        closeOrcaYamlTrustPrompt: () => context.effect('orcaYamlTrustPrompt', null),
         closeWorkspaceCreation: () => context.effect('reset-workspace', null),
         visibleProviders: ['github']
       })
