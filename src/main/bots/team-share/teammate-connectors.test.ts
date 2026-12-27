@@ -42,7 +42,7 @@ vi.mock('../../composio/composio-setup-homes', async (importOriginal) => {
   }
 })
 // What reached each chat: a turn by whose Home it went to, a line or card by its session.
-const reached = vi.hoisted(() => ({ list: [] as string[] }))
+const reached = vi.hoisted((): { list: string[] } => ({ list: [] }))
 vi.mock('../chats/bot-chat-session', async (importOriginal) => ({
   ...(await importOriginal<typeof BotChatSession>()),
   runtimeBotChats: () => ({
