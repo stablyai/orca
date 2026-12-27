@@ -85,7 +85,7 @@ export function BotGroupMessageList({
   sessions: ReadonlyMap<string, BotGroupSession>
   onStop: (botId?: string) => void
   onReply: (botId: string) => void
-  /** Scrolls to a loaded message's row, drawn or not; false when it is not loaded. */
+  /** Scrolls to a loaded message's row, or its turn's, drawn or not; false when it is not loaded. */
   revealRef: React.Ref<(messageId: string) => boolean>
   scrollMessageToTop: (row: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
   /** Owner posts whose stored turns and remote asks are both empty. */
@@ -264,7 +264,10 @@ export function BotGroupMessageList({
   useImperativeHandle(
     revealRef,
     () => (messageId: string) => {
-      const index = messages.findIndex((message) => message.id === messageId)
+      const index = messages.findIndex(
+        ({ id, turns }) =>
+          id === messageId || turns.some(({ operationId }) => operationId === messageId)
+      )
       if (index === -1) {
         return false
       }

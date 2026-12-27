@@ -7,28 +7,35 @@ import {
 } from '#shared/bots/groups/bot-group'
 import type { BotGroupPeerScope } from '#shared/bots/groups/bot-group-schema'
 import { isBotGroupPersonPost } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
+import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { botGroupMessageSummary } from './bot-group-attachments'
 import { rootOf } from './bot-group-mail-root'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
-const QUESTION_WORDS_LIMIT = 200
+// More than one line of any window holds; the screen cuts it where its space ends.
+const QUOTED_LIMIT = 500
 
-/** The request a line continues, with the first words of the person's post that made it when
- *  `named`. */
+/** A message's first words as one plain line. */
+export const quotedWords = (markdown: string): string =>
+  sliceAtCodeUnitLimit(markdownPlainText(markdown.slice(0, QUOTED_LIMIT * 8)), QUOTED_LIMIT)
+
+/** The request a line continues, with what it answers: `source`'s own words when a person posted it,
+ *  else whatever `source` answers. A source that is not known, or was asked by mail, names none. */
 export function continuedRequest(
-  groups: Pick<BotGroupRuntime, 'store'>,
-  root: Pick<BotGroupPeerScope, 'rootRequestId' | 'rootSequence'>,
-  named = true
+  { rootRequestId, rootSequence }: Pick<BotGroupPeerScope, 'rootRequestId' | 'rootSequence'>,
+  source: BotGroupMessage | null
 ): Required<Pick<BotGroupMessage, 'rootRequestId' | 'rootSequence' | 'serves'>> {
-  const { rootRequestId, rootSequence } = root
-  const post = named ? groups.store.message(rootRequestId) : null
-  const words =
-    post?.author.kind === 'owner' ? post.text.trim() || post.images?.[0]?.name || '' : ''
-  const text = sliceAtCodeUnitLimit(words.replace(/\s+/g, ' '), QUESTION_WORDS_LIMIT)
+  const text =
+    source?.author.kind === 'owner'
+      ? quotedWords(stripSentImagePromptMarkers(source.text, source.images?.length ?? 0)) ||
+        botGroupMessageSummary(source)
+      : ''
   return {
     rootRequestId,
     rootSequence,
-    serves: { id: rootRequestId, ...(text ? { text } : {}) }
+    serves: source?.serves ?? { id: rootRequestId, ...(text ? { text } : {}) }
   }
 }
 
@@ -97,7 +104,7 @@ function moveToEnd(
   const { store } = groups
   const { operationId, botId, botName, avatar, agent, sessionId, mailbox } = turn
   const { groupId, threadId, requester, answeredBy, parentOperationIds } = message
-  const line = { createdAt: at, ...continuedRequest(groups, rootOf(message)) }
+  const line = { createdAt: at, ...continuedRequest(rootOf(message), message) }
   // Mail marks nothing its member had read, so its line moves whole; members who read the line
   // before do not read it again, only the cause of a request of its own.
   if (message.author.kind === 'bot' && message.turns.every((other) => other.mailbox)) {

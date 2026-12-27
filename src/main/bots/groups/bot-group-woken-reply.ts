@@ -201,7 +201,7 @@ export async function postWokenGroupReply(
         id,
         groupId,
         ...(threadId ? { threadId } : {}),
-        ...continuedRequest(groups, rootOf(request), work?.recorded),
+        ...continuedRequest(rootOf(request), work?.recorded ? request : null),
         author: { kind: 'bot', id: botId, name: botName },
         text: '',
         createdAt: Date.now(),

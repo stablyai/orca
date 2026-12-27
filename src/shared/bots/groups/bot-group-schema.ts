@@ -146,9 +146,17 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     rootRequestId: z.string().optional(),
     rootSequence: z.number().optional(),
-    /** On a line that stands where it was posted: the request it continues, by its first words. A room
-     *  page carries this in place of the two root fields, which older lines are grouped by. */
-    serves: z.object({ id: z.string(), text: z.string().optional() }).optional().catch(undefined),
+    /** On a line that stands where it was posted: the request it continues, and the words it answers
+     *  when the room shows them: that post's, or `from`'s answer. A room page carries this in place of
+     *  the two root fields, which older lines are grouped by. */
+    serves: z
+      .object({
+        id: z.string(),
+        text: z.string().optional(),
+        from: z.object({ id: z.string(), name: z.string(), operationId: z.string() }).optional()
+      })
+      .optional()
+      .catch(undefined),
     /** A person's post was answered here, below newer lines; its turn still takes over as theirs. */
     answersPerson: z.literal(true).optional().catch(undefined),
     /** The turns that asked for, handed off or started what this line reads: it follows their replies. */

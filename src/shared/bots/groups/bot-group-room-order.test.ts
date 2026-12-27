@@ -148,3 +148,56 @@ it('dates the end of a turn whose row could not prove one', () => {
   expect(botGroupTurnEndFields(row).endedAt).toBe(10)
   expect(botGroupTurnEndFields({ ...row, body: { ...row.body, state: 'running' } })).toEqual({})
 })
+
+it('names the question of an answer only where another request stands between them', () => {
+  const answer = (id: string, sequence: number, serves: BotGroupMessage['serves']) => ({
+    ...line(id, sequence, []),
+    rootRequestId: undefined,
+    serves
+  })
+  const from = { id: 'juno', name: 'Juno', operationId: 'late' }
+  const rows = [
+    line('post', 1),
+    answer('below', 2, { id: 'post', text: 'post?' }),
+    line('other', 3),
+    answer('late', 4, { id: 'post', text: 'post?' }),
+    // Asked by the answer right above, then by the same one with a line between.
+    answer('asked', 5, { id: 'post', text: 'late?', from }),
+    answer('asked too', 6, { id: 'post', text: 'late?', from }),
+    answer('last', 7, { id: 'other', text: 'other?' }),
+    answer('gone', 8, { id: 'deleted', text: 'deleted?' })
+  ]
+  const quotes = (hasEarlier: boolean) =>
+    botGroupRoomTimeline(rows, [], hasEarlier).flatMap(({ id, question }) =>
+      question ? [`${id}: ${question.text}`] : []
+    )
+  const found = ['late: post?', 'asked too: late?', 'last: other?']
+  expect(quotes(false)).toEqual(found)
+  // Its question may stand on a page not loaded yet.
+  expect(quotes(true)).toEqual([...found, 'gone: deleted?'])
+  // An unchanged line stays the same row, so a new message draws none again.
+  expect(botGroupRoomTimeline(rows)[3]).toBe(botGroupRoomTimeline([...rows, line('new', 9)])[3])
+})
+
+it('counts an answer from another computer as standing between a question and its answer', () => {
+  const at = { groupId: 'room', createdAt: 1, turns: [] }
+  const rows = botGroupRoomTimeline([
+    { ...at, id: 'q', sequence: 1, author: { kind: 'owner' }, text: 'q?' },
+    {
+      ...at,
+      id: 'remote:m',
+      sequence: 2,
+      author: { kind: 'bot', id: 'atlas', name: 'Atlas' },
+      text: ''
+    },
+    {
+      ...at,
+      id: 'reply:q-juno',
+      sequence: 3,
+      author: { kind: 'bot', id: 'juno', name: 'juno' },
+      text: '',
+      serves: { id: 'q', text: 'q?' }
+    }
+  ])
+  expect(rows.at(-1)?.question?.id).toBe('q')
+})

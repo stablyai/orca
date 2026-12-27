@@ -191,13 +191,15 @@ function room(threadId?: string) {
           at().read({ groupId: group.id, ...(threadId ? { threadId } : {}), ...query }),
         null
       )
-      return botGroupRoomTimeline(page.messages, page.replies).flatMap((row) => [
+      return botGroupRoomTimeline(page.messages, page.replies, page.hasEarlier).flatMap((row) => [
         ...(row.requester ? [`${row.requester.name} asks`] : []),
         ...(row.detached || row.author.kind === 'bot' ? [] : [row.id]),
         ...row.turns.flatMap(({ reply, outcome }) =>
           reply === undefined && !outcome
             ? []
-            : [`${reply ?? outcome}${row.question ? ` ^${row.question.id}` : ''}`]
+            : [
+                `${reply ?? outcome}${row.question ? ` ^${row.question.from?.operationId ?? row.question.id}` : ''}`
+              ]
         )
       ])
     },
@@ -580,7 +582,7 @@ it.each([
   expect(await cafe.shown()).toEqual(['photos', 'Started.', ...shown])
 })
 
-it('puts a report last, with its request, when the release before wrote its line', async () => {
+it('puts a report last, naming no request it did not save, when the release before wrote its line', async () => {
   const cafe = room()
   const { sequence } = cafe.post('photos', ['juno'])
   cafe.mail('juno', { mailFollowUp: true, rootRequestId: 'photos', rootSequence: sequence })
@@ -591,17 +593,19 @@ it('puts a report last, with its request, when the release before wrote its line
   // A read of the room between the end and its saving keeps nothing in the old place.
   await cafe.read('milo')
   await cafe.ended('juno', 'j1')
-  expect(await cafe.shown()).toEqual(['photos', 'later', 'ask', 'Report done. ^photos'])
+  expect(await cafe.shown()).toEqual(['photos', 'later', 'ask', 'Report done.'])
   // Its line was read before; only the report is new.
   expect(await cafe.read('milo')).toEqual(['Report done.'])
 })
 
-it('names who asked right above a late answer to a hand-off or to mail, and nowhere else', async () => {
+it('quotes what the member that asked wrote, and never the post of a person for its question', async () => {
   const cafe = room()
   const { sequence } = cafe.post('photos', ['juno'])
-  turn('juno', 'j1', 'photos-juno', '@milo please check.')
+  const words = '- Coffee is planned.\n- @milo please\n  check **Northbean**.'
+  turn('juno', 'j1', 'photos-juno', words)
   await cafe.ended('juno', 'j1')
   const asked = cafe.groups.store.message('handoff:photos-juno:milo')!.turns[0]!.operationId
+  // As a release before saved one, too: it kept no words.
   cafe.mail('milo', {
     rootRequestId: 'photos',
     rootSequence: sequence,
@@ -612,18 +616,27 @@ it('names who asked right above a late answer to a hand-off or to mail, and nowh
   await cafe.ended('milo', 'm1')
   turn('milo', 'm2', 'mail-milo', 'Mailed.')
   await cafe.ended('milo', 'm2')
+  // Work it went on with by itself still answers the same question.
+  turn('milo', 'm3', null, 'And ordered.', { originTurnItemId: 'm1' })
+  await cafe.ended('milo', 'm3')
+  const quoted = {
+    id: 'photos',
+    text: 'Coffee is planned. @milo please check Northbean.',
+    from: { id: 'juno', name: 'juno', operationId: 'photos-juno' }
+  }
   const rows = botGroupRoomTimeline(cafe.groups.read({ groupId: 'room' }).messages)
   expect(
     rows.map((row) => [
       row.author.kind === 'owner' ? row.id : botGroupPeerLine(row),
       row.turns.map(({ reply }) => reply),
-      row.question?.id
+      row.question
     ])
   ).toEqual([
-    ['photos', ['@milo please check.'], undefined],
+    ['photos', [words], undefined],
     ['later', [], undefined],
-    [{ kind: 'asked', from: 'juno', to: 'milo' }, ['Verified.'], 'photos'],
-    [{ kind: 'asked', from: 'juno', to: 'milo' }, ['Mailed.'], 'photos']
+    [{ kind: 'asked', from: 'juno', to: 'milo' }, ['Verified.'], quoted],
+    [{ kind: 'asked', from: 'juno', to: 'milo' }, ['Mailed.'], undefined],
+    [{ kind: 'followed', bot: 'milo' }, ['And ordered.'], quoted]
   ])
   // What milo had read when it was asked still holds.
   expect(await cafe.read('milo')).toEqual(['later?'])
@@ -738,29 +751,6 @@ it('keeps the link of a report that a restart cut and Orca carried on', async ()
   turn('juno', 'j3', 'go-on', 'The photos are ready.', { orca: true })
   await cafe.ended('juno', 'j3')
   expect((await cafe.shown()).at(-1)).toBe('The photos are ready. ^photos')
-})
-
-it('counts an answer from another computer as standing between a question and its answer', () => {
-  const at = { groupId: 'room', createdAt: 1, turns: [] }
-  const rows = botGroupRoomTimeline([
-    { ...at, id: 'q', sequence: 1, author: { kind: 'owner' }, text: 'q?' },
-    {
-      ...at,
-      id: 'remote:m',
-      sequence: 2,
-      author: { kind: 'bot', id: 'atlas', name: 'Atlas' },
-      text: ''
-    },
-    {
-      ...at,
-      id: 'reply:q-juno',
-      sequence: 3,
-      author: { kind: 'bot', id: 'juno', name: 'juno' },
-      text: '',
-      serves: { id: 'q', text: 'q?' }
-    }
-  ])
-  expect(rows.at(-1)?.question?.id).toBe('q')
 })
 
 /** A room whose rows main wrote at 42167aa0258c, when a late answer's place was kept beside its

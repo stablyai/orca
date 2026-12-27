@@ -10,7 +10,7 @@ import { startsBotGroupRequest } from '../../../shared/bots/groups/bot-group-sch
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { blankMarkdown } from '../../../shared/markdown/blank-markdown'
 import { deliverTurn } from './bot-group-delivery'
-import { continuedRequest } from './bot-group-late-answer'
+import { quotedWords } from './bot-group-late-answer'
 import { rootOf } from './bot-group-mail-root'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -98,7 +98,13 @@ export async function handOffGroupMentions(
     const place = {
       groupId,
       ...(threadId ? { threadId } : {}),
-      ...continuedRequest(groups, { rootRequestId, rootSequence })
+      rootRequestId,
+      rootSequence,
+      serves: {
+        id: rootRequestId,
+        text: quotedWords(reply.full),
+        from: { id: turn.botId, name: turn.botName, operationId: turn.operationId }
+      }
     }
     const speaker = { kind: 'bot' as const, id: turn.botId, name: turn.botName }
     const stored: BotGroupMessage[] = []

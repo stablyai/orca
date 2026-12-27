@@ -252,7 +252,12 @@ export function reserveGroupMailTurn(
     ...(mailFollowUp ? { mailFollowUp: true as const } : {}),
     ...(ownRequest === 'reports' ? { fromReports: true as const } : {}),
     ...(ownRequest === 'chat' ? { fromChat: true as const } : {}),
-    ...(ownRequest ? {} : continuedRequest(groups, first)),
+    ...(ownRequest
+      ? {}
+      : continuedRequest(
+          first,
+          asker && first.operationId ? groups.store.operationMessage(first.operationId) : null
+        )),
     ...(parentOperationIds.length ? { parentOperationIds } : {}),
     ...(requester
       ? { requester: { id: requester.id, name: requester.name, ...(told ? { told: true } : {}) } }

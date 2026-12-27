@@ -30,10 +30,12 @@ export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
   ]
 }
 
+export type BotGroupQuestion = NonNullable<BotGroupMessage['serves']>
+
 export type BotGroupRoomRow = BotGroupMessage & {
   detached?: true
-  /** The post an answer serves, when something else stands between them. */
-  question?: { id: string; text: string }
+  /** What an answer replies to, when something else stands between them. */
+  question?: BotGroupQuestion
 }
 
 /** Each turn on its newest line only: an answer posted below leaves its mark on the post, or a page
@@ -71,33 +73,55 @@ const drawsNothing = (message: BotGroupMessage) =>
     ({ reply, outcome, answer }) => reply === null && outcome === 'success' && answer === undefined
   )
 
-/** Names an answer's post where a line of another request stands between the two. */
-function withNeededQuestions(rows: readonly BotGroupRoomRow[]): BotGroupRoomRow[] {
+// A late answer's row stays the same object while its line does.
+const withQuestion = new WeakMap<BotGroupMessage, BotGroupRoomRow>()
+
+/** Names what an answer replies to where a line of another request stands between the two. */
+function withNeededQuestions(
+  rows: readonly BotGroupRoomRow[],
+  hasEarlier: boolean
+): BotGroupRoomRow[] {
   let above: string | undefined
+  let last: BotGroupRoomRow | undefined
+  let loaded: Set<string> | undefined
   return rows.map((row) => {
     if (drawsNothing(row)) {
       return row
     }
+    const before = last
+    last = row
     const request = row.serves?.id ?? row.rootRequestId ?? row.id
     if (request === row.id || request === above) {
       above = request
       return row
     }
     above = undefined
-    const { id, text = '' } = row.serves ?? {}
-    // Who answers is named beside it already.
-    const mention = `@${row.turns[0]?.botName} `
-    const words = text.startsWith(mention) ? text.slice(mention.length) : text
-    return id && words ? { ...row, question: { id, text: words } } : row
+    const question = row.serves
+    const from = question?.from?.operationId
+    if (!question?.text || (from && before?.turns.some((turn) => turn.operationId === from))) {
+      return row
+    }
+    if (!hasEarlier) {
+      loaded ??= new Set(
+        rows.flatMap(({ id, turns }) => [id, ...turns.map((turn) => turn.operationId)])
+      )
+      if (!loaded.has(from ?? question.id)) {
+        return row
+      }
+    }
+    const known = withQuestion.get(row) ?? { ...row, question }
+    withQuestion.set(row, known)
+    return known
   })
 }
 
 /** A room page as it is read: every line where it was posted, older lines under their post. */
 export function botGroupRoomTimeline(
   messages: readonly BotGroupMessage[],
-  replies: readonly BotGroupPostedReply[] = []
+  replies: readonly BotGroupPostedReply[] = [],
+  hasEarlier = false
 ): BotGroupRoomRow[] {
-  return withNeededQuestions(withPostedReplies(withoutMovedTurns(messages), replies))
+  return withNeededQuestions(withPostedReplies(withoutMovedTurns(messages), replies), hasEarlier)
 }
 
 function parentsOf(message: BotGroupMessage, posted: ReadonlySet<string>): string[] {

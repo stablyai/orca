@@ -1,0 +1,60 @@
+import { createElement, type ComponentProps } from 'react'
+import type { HostInstance, ScrollViewInstance } from 'react-native'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { expect, it, vi } from 'vitest'
+import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
+import { useMobileBotGroupQuestionJump } from './use-mobile-bot-group-question-jump'
+
+const page = (hasEarlier: boolean): BotGroupTranscript => ({
+  group: {
+    id: 'room',
+    hostId: 'local',
+    name: 'Cafe',
+    folder: 'cafe',
+    folderWorkspaceId: 'cafe',
+    replyMode: { kind: 'all' },
+    revision: 1,
+    members: [],
+    createdAt: 1
+  },
+  messages: [],
+  hasEarlier
+})
+
+it('loads earlier pages until the question is drawn, goes there once, and stops when the reader scrolls', () => {
+  const load = vi.fn()
+  const release = vi.fn()
+  const scrollTo = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the jump uses only these two members.
+  const scroll = { getInnerViewRef: () => ({}), scrollTo } as unknown as ScrollViewInstance
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the jump only measures the row.
+  const row = {
+    measureLayout: (_content: unknown, done: (x: number, y: number) => void) => done(0, 320)
+  } as unknown as HostInstance
+  const scrollRef = { current: scroll }
+  let room!: ReturnType<typeof useMobileBotGroupQuestionJump>
+  function Room({ data }: { data: BotGroupTranscript }) {
+    room = useMobileBotGroupQuestionJump(scrollRef, data, load, release)
+    return null
+  }
+  const at = (props: ComponentProps<typeof Room>) => createElement(Room, props)
+  let view!: ReactTestRenderer
+  act(() => {
+    view = create(at({ data: page(true) }))
+  })
+  act(() => room.jump.open('slow'))
+  expect(load).toHaveBeenCalledTimes(1)
+  act(() => view.update(at({ data: page(true) })))
+  expect(load).toHaveBeenCalledTimes(2)
+  room.jump.drawn('slow', row)
+  act(() => view.update(at({ data: page(true) })))
+  act(() => view.update(at({ data: page(true) })))
+  expect(scrollTo.mock.calls).toEqual([[{ y: 320, animated: false }]])
+  expect(release).toHaveBeenCalledTimes(1)
+  act(() => room.jump.open('older'))
+  expect(load).toHaveBeenCalledTimes(3)
+  room.cancel()
+  act(() => view.update(at({ data: page(true) })))
+  expect(load).toHaveBeenCalledTimes(3)
+  act(() => view.unmount())
+})

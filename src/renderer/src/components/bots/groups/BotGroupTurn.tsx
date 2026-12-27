@@ -31,7 +31,7 @@ import {
   withBotGroupTurnAnswer
 } from '../../../../../shared/bots/groups/bot-group'
 import { isOwnLine, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
-import { BotGroupQuestionLink } from './BotGroupQuestionLink'
+import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
@@ -331,15 +331,21 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       tabId={tabId}
       isVisible={isVisible}
     >
-      {line ? <BotGroupPeerRequestLine message={line} /> : null}
+      {line && (!line.question || line.answeredBy) ? (
+        <BotGroupPeerRequestLine message={line} />
+      ) : null}
       {agentSwitch ? <NativeChatHarnessSwitchedRow look={agentSwitch} /> : null}
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section
           data-group-turn={turn.operationId}
+          data-native-chat-message-id={turn.operationId}
           data-group-bot={turn.botId}
           className="space-y-4"
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
         >
+          {line?.question && roomLinks.openQuestion ? (
+            <BotGroupQuotedQuestion question={line.question} onOpen={roomLinks.openQuestion} />
+          ) : null}
           <NativeChatWorkingStatus
             bot={{ name: turn.botName, src, outfit, fallback: botFallback(bot), showName: true }}
             {...status}
@@ -350,11 +356,6 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
             expanded={expanded}
             onToggleExpanded={
               lifecycle || savedStatus || (turn.revoked && groupId) ? toggleExpanded : undefined
-            }
-            link={
-              line?.question && roomLinks.openQuestion ? (
-                <BotGroupQuestionLink question={line.question} onOpen={roomLinks.openQuestion} />
-              ) : null
             }
             actions={
               <>

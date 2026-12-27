@@ -22,6 +22,10 @@ import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import type { Translate } from '../i18n/mobile-i18n'
+import {
+  useMobileBotGroupQuestionJump,
+  type MobileBotGroupQuestionJump
+} from './use-mobile-bot-group-question-jump'
 import { useThemedStyles } from '../theme/themed-styles'
 
 const READER_SCROLL_MS = 300
@@ -57,7 +61,7 @@ export function MobileBotGroupTranscript({
   /** Who is in the room, for its empty state. */
   members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
   onLoadEarlier?: () => void
-  children: (fontScale: number) => ReactNode
+  children: (fontScale: number, jump: MobileBotGroupQuestionJump) => ReactNode
 }) {
   const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
@@ -67,11 +71,20 @@ export function MobileBotGroupTranscript({
   const attach = tail.listProps.ref
   // The page's ScrollView reports no drags, so a scroll right after the reader's touch is theirs.
   const readerAt = useRef(0)
+  const scrollRef = useRef<ScrollViewInstance | null>(null)
+  const { jump, cancel } = useMobileBotGroupQuestionJump(
+    scrollRef,
+    data,
+    onLoadEarlier,
+    tail.releaseFollow
+  )
   const noteReader = () => {
     readerAt.current = Date.now()
+    cancel()
   }
   const ref = useCallback(
-    (scroll: ScrollViewInstance | null) =>
+    (scroll: ScrollViewInstance | null) => {
+      scrollRef.current = scroll
       attach(
         scroll
           ? {
@@ -79,7 +92,8 @@ export function MobileBotGroupTranscript({
               scrollToOffset: ({ offset, animated }) => scroll.scrollTo({ y: offset, animated })
             }
           : null
-      ),
+      )
+    },
     [attach]
   )
   const folderId = data?.group.folderWorkspaceId
@@ -89,7 +103,7 @@ export function MobileBotGroupTranscript({
     [client, folderId]
   )
   // Memoized so local tail-follow state changes on scroll never rebuild loaded posts.
-  const renderedPosts = useMemo(() => children(fontScale), [children, fontScale])
+  const renderedPosts = useMemo(() => children(fontScale, jump), [children, fontScale, jump])
   // A loaded room with no messages yet: who is in it, its name, and their names, as an empty chat shows.
   if (data?.messages.length === 0) {
     return (
