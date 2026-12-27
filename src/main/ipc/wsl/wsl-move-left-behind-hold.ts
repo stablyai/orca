@@ -8,8 +8,9 @@ import type { WslMoveNewHostRelease } from '../../persistence/moving-wsl-project
 import type { WslMoveScopeRefusal } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
 import {
   noteWslMoveFinished,
-  noteWslMoveGitReadable,
-  noteWslMoveLeftBehind
+  noteWslMoveGivenBack,
+  noteWslMoveLeftBehind,
+  noteWslMoveReady
 } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
 
 /** A missing folder loses nothing offline, a Windows drive opens at its own path, and the last isn't here. */
@@ -46,18 +47,18 @@ export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
   } else if (ended) {
     void noteWslMoveFinished(distro, whole)
   } else if (result.outcome === 'ready' && whole) {
-    void noteWslMoveGitReadable(distro)
+    void noteWslMoveReady(distro)
   }
   return result
 }
 
-/** Projects given back for a new host are on the bridge again; the move that takes them ends this. */
+/** Projects given back for a new host are on the bridge again; the next check or move ends this. */
 export function notingGivenBack(
   distro: string,
   release: WslMoveNewHostRelease
 ): WslMoveNewHostRelease {
   if (release.kind === 'released') {
-    void noteWslMoveLeftBehind(distro, ['left_other'])
+    void noteWslMoveGivenBack(distro)
   }
   return release
 }

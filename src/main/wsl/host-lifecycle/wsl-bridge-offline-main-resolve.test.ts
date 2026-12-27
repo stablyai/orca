@@ -297,21 +297,36 @@ it("ends every hold once the user's own moves or a removal leave no project", as
 })
 
 // The app may close before the move that takes them again starts.
-it('stays online for projects given back for a new host, until they moved', async () => {
-  projects = [REPO]
-  await launch()
+it('stays online for projects given back for a new host, until the next check', async () => {
+  const stateWith = async (roots: string[], registered: string[]) => {
+    projects = roots
+    wsl.registered = registered
+    await launch()
+    return wslBridgeOfflineState()
+  }
   const given = { distroGuid: 'g', left: [] }
+  const giveBack = () =>
+    notingGivenBack('Ubuntu', { ...given, kind: 'released', remaining: null, automations: [] })
+  expect(await stateWith([REPO], ['Ubuntu'])).toBe('on')
   notingGivenBack('Ubuntu', { ...given, kind: 'held' })
   expect(wslBridgeHoldReasons()).toEqual([])
-  notingGivenBack('Ubuntu', { ...given, kind: 'released', remaining: null, automations: [] })
-  await vi.waitFor(() => expect(savedFailures()).toContain('left:ubuntu'))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  giveBack()
+  await vi.waitFor(() => expect(savedFailures()).toContain('left_given_back'))
+  expect(await stateWith([REPO], ['Debian'])).toBe('on')
+  expect(await stateWith([], ['Ubuntu'])).toBe('on')
+  expect(await stateWith([REPO], ['Ubuntu'])).toBe('setup_hold')
 
-  notingLeftBehind('Ubuntu', moved('b'))
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
   await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await stateWith([REPO], ['Ubuntu'])).toBe('on')
+
+  // What an earlier move left isn't ended with it.
+  notingLeftBehind('Ubuntu', leaving('saved-state-blocked'))
+  giveBack()
+  await vi.waitFor(() => expect(savedFailures()).toContain('left_given_back'))
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  await vi.waitFor(() => expect(savedFailures()).not.toContain('left_given_back'))
+  expect(await stateWith([REPO], ['Ubuntu'])).toBe('setup_hold')
 })
 
 // Offline from the next launch, a mapped drive's project would show offline once Windows answers.
