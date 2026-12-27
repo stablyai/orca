@@ -191,8 +191,10 @@ export function BotLarkCard(p: {
     </Button>
   )
   const pairingCode = face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
+  // Setting up again replaces every agent's saved credentials, so only the owner may.
+  const unreadable = face.kind === 'credentials-unreadable'
   const lead =
-    face.kind === 'credentials-unreadable' ? (
+    unreadable && bot.shareViewer ? null : unreadable ? (
       <LarkCardCallout
         title={t('bots.connector.credentialsUnreadable', 'Couldn’t read credentials')}
         detail={t(

@@ -98,7 +98,9 @@ export const ACCOUNT_CONNECTORS = BOT_CONNECTORS.filter((connector) => connector
 
 /** Whether an account connector can be added now on the host: Linear, GitHub and Discord also wait for its cloud. */
 export function useBotConnectorAvailable(
-  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
+  /** For a teammate: only the owner sets one up over credentials this computer can't read. */
+  teammate = false
 ): (connector: BotConnector) => boolean {
   const linear = useBotLinear(hostId)
   const github = useBotGitHub(hostId)
@@ -110,8 +112,8 @@ export function useBotConnectorAvailable(
     github: cloudHasIt(github.status),
     // A teammate on a shared bot, or a blocked account, can't set Discord up.
     discord: cloudHasIt(discord.status) && (discord.status !== 'ready' || discord.discord.allowed),
-    telegram: localConnectorAvailable(telegram),
-    lark: localConnectorAvailable(lark)
+    telegram: teammate ? telegram.status === 'ready' : localConnectorAvailable(telegram),
+    lark: teammate ? lark.status === 'ready' : localConnectorAvailable(lark)
   }
   return (connector) =>
     connector.available &&
@@ -179,7 +181,7 @@ export function useBotConnectorState(bot: Bot): {
         }
       ]
     : BOT_CONNECTORS
-  const accountAvailable = useBotConnectorAvailable(bot.hostId)
+  const accountAvailable = useBotConnectorAvailable(bot.hostId, Boolean(bot.shareViewer))
   const webhooks = useWebhooksConnector(bot)
   // Slack, Linear and GitHub set up on the bot's host; an older one can't from here.
   const setUpHere = useBotHostHas(bot.hostId, BOTS_CONNECTORS_RUNTIME_CAPABILITY)

@@ -171,11 +171,21 @@ function RowWithActions(props: {
 export function MobileWhoCanAskPersonRow(props: {
   member: BotMember
   busy: boolean
-  onRemove: () => void
+  /** Absent for a teammate, who can't change the list. */
+  onRemove?: () => void
 }) {
   const t = useMobileTranslation()
   const { member } = props
   const name = whoCanAskName(member)
+  const row = {
+    leading: <MobileWhoCanAskMemberFace member={member} />,
+    title: name,
+    wrapTitle: member.kind === 'group',
+    busy: props.busy
+  }
+  if (!props.onRemove) {
+    return <ListRow {...row} />
+  }
   return (
     <RowWithActions
       busy={props.busy}
@@ -189,15 +199,7 @@ export function MobileWhoCanAskPersonRow(props: {
         }
       ]}
     >
-      {(press) => (
-        <ListRow
-          {...press}
-          leading={<MobileWhoCanAskMemberFace member={member} />}
-          title={name}
-          wrapTitle={member.kind === 'group'}
-          busy={props.busy}
-        />
-      )}
+      {(press) => <ListRow {...press} {...row} />}
     </RowWithActions>
   )
 }

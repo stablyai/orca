@@ -123,8 +123,10 @@ export function BotTelegramCard({
     { handle: face.handle, ...HOW_TO_ASK_ESCAPED }
   )
 
+  // Setting up again replaces every agent's saved credentials, so only the owner may.
+  const unreadable = face.kind === 'credentials-unreadable'
   const lead =
-    face.kind === 'credentials-unreadable' ? (
+    unreadable && bot.shareViewer ? null : unreadable ? (
       <BotConnectorNotice
         actionLabel={t('bots.telegram.card.setUpAgain', 'Set up again')}
         disabled={busy}

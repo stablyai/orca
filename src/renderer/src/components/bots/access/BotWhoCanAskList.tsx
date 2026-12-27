@@ -151,6 +151,7 @@ export function BotWhoCanAskList({
   const compact = compactCaption !== undefined
   const {
     owner,
+    canChange,
     listed,
     scopeNote,
     requests,
@@ -187,7 +188,7 @@ export function BotWhoCanAskList({
     setConfirmOnlyMe(false)
     keepOnlyMe()
   }
-  const addPeople = (
+  const addPeople = canChange ? (
     <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
       <PopoverTrigger asChild>
         <Button
@@ -224,7 +225,7 @@ export function BotWhoCanAskList({
         ) : null}
       </PopoverContent>
     </Popover>
-  )
+  ) : undefined
   return (
     <>
       {requests.length > 0 ? (
@@ -267,7 +268,7 @@ export function BotWhoCanAskList({
             : t('bots.access.whoCanAsk', BOT_ACCESS_COPY.whoCanAsk, { name: bot.name })
         }
         action={
-          !compact && listed.length > 0 && !showConfirmOnlyMe ? (
+          canChange && !compact && listed.length > 0 && !showConfirmOnlyMe ? (
             <Button
               size="xs"
               variant="ghost"
@@ -292,10 +293,14 @@ export function BotWhoCanAskList({
         <BotPeopleChips
           owner={owner}
           members={listed}
-          onRemove={(member) => {
-            setConfirmOnlyMe(false)
-            remove(member)
-          }}
+          onRemove={
+            canChange
+              ? (member) => {
+                  setConfirmOnlyMe(false)
+                  remove(member)
+                }
+              : undefined
+          }
           ownerTag={!compact}
           roleMeta={service.roleMeta}
           add={compact ? undefined : addPeople}

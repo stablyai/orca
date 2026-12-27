@@ -79,7 +79,7 @@ export function useConnectorPeople(props: {
   const deciding = access?.deciding === true || !props.online
   const section = (
     <>
-      {props.requests.length > 0 && access ? (
+      {props.requests.length > 0 && access && !bot.shareViewer ? (
         <SettingsSection title={mobileBotAccessCopy(t, 'heading')} separatorInset={WHO_FACE_INSET}>
           {props.requests.map((request) => (
             <MobileWhoCanAskRequestRow
@@ -106,7 +106,7 @@ export function useConnectorPeople(props: {
             key={`${member.id}:${member.workspaceId ?? ''}`}
             member={member}
             busy={!props.online}
-            onRemove={() => setRemoving(member)}
+            onRemove={bot.shareViewer ? undefined : () => setRemoving(member)}
           />
         ))}
       </SettingsSection>
