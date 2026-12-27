@@ -106,8 +106,17 @@ export class GraphLeafTerminals {
     ptyId: string | null,
     ptyGeneration: number
   ): void {
-    const { sleptLeafHandles, terminalHandleRetirement } = this.deps.records
+    const { sleptLeafHandles, terminalHandleRetirement, terminalIdentity } = this.deps.records
     if (!sleptLeafHandles.retain(nextLeaf, previousPtyId, ptyId, ptyGeneration)) {
+      // Certified exit clears the pane pty; keep the finished command's handle.
+      if (previousPtyId && ptyId === null && this.hasExited(previousPtyId)) {
+        const handle = terminalIdentity.leafHandles.get(leafKey)
+        const record = handle ? terminalIdentity.handles.get(handle) : undefined
+        if (handle && record?.ptyId === previousPtyId && record.ptyGeneration !== ptyGeneration) {
+          terminalIdentity.setHandle(handle, { ...record, ptyGeneration })
+        }
+        return
+      }
       terminalHandleRetirement.retireLeaf(leafKey)
     }
   }

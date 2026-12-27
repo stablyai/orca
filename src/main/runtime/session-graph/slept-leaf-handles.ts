@@ -144,13 +144,13 @@ export class SleptLeafHandles {
   private sleptBoundPtyId(
     leaf: Pick<RuntimeLeafRecord, 'tabId' | 'leafId'>,
     handle: string,
-    leafPtyId: string | null
+    _leafPtyId: string | null
   ) {
     const ptyId = this.identity.handles.get(handle)?.ptyId
     return ptyId &&
       isTerminalLeafId(leaf.leafId) &&
       this.identity.ptys.get(ptyId)?.connected !== true &&
-      (leafPtyId === null || this.isAgentSleepStop(makePaneKey(leaf.tabId, leaf.leafId), ptyId))
+      this.isAgentSleepStop(makePaneKey(leaf.tabId, leaf.leafId), ptyId)
       ? ptyId
       : null
   }
