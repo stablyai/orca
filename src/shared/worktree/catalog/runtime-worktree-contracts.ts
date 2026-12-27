@@ -35,6 +35,8 @@ export type RuntimeWorktreeAgentRow = {
   /** The host's Orca id for this agent's conversation (a chat's /clear root); old hosts omit it. */
   orcaSessionId?: string
   parentPaneKey: string | null
+  /** Nesting from a past assignment: this row's news is still yours, and the parent's title stands. */
+  restoredParent?: true
   state: AgentStatusState
   workingMode?: AgentWorkingMode
   agentType: AgentType | null

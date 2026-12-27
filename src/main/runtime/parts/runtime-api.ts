@@ -7,7 +7,6 @@ import { PTY_HOST_API } from '../terminal/lifecycle/pty-host-contract'
 import { TERMINAL_OUTPUT_API } from '../terminal/output/terminal-output-contract'
 import { PANE_AGENTS_API } from '../agent-session/status/pane-agents-contract'
 import { TERMINAL_VIEWS_API } from '../terminal/view/terminal-views-contract'
-import { TERMINAL_INPUT_API } from '../terminal/input/terminal-input-contract'
 import { RUNTIME_BOTS_API } from '../agent-session/runtime-bots-contract'
 import { AGENT_MAIL_API } from '../orchestration/mailbox/agent-mail-contract'
 import { RUNTIME_BROWSER_API } from '../browser/runtime-browser-contract'
@@ -29,7 +28,6 @@ export const RUNTIME_API = {
   output: TERMINAL_OUTPUT_API,
   agents: PANE_AGENTS_API,
   views: TERMINAL_VIEWS_API,
-  input: TERMINAL_INPUT_API,
   bots: RUNTIME_BOTS_API,
   mail: AGENT_MAIL_API,
   browser: RUNTIME_BROWSER_API,
