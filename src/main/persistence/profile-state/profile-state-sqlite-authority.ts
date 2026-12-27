@@ -14,8 +14,7 @@ import {
 import { readProfileStateRevision } from './database/profile-state-revision'
 import {
   openWritableProfileStateDatabase,
-  openProfileStateDatabaseReadOnly,
-  type OpenWritableProfileStateDatabaseOptions
+  openProfileStateDatabaseReadOnly
 } from './database/profile-state-database'
 import { ProfileStateDatabaseOpenError } from './database/profile-state-database-errors'
 import {
@@ -44,6 +43,7 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
   private retired = false
   private observedRevision: number | undefined
   private writableDatabase: ReturnType<typeof openWritableProfileStateDatabase> | undefined
+  private completedWritableOpen = false
   private backupRotation: ProfileStateBackupRotation | undefined
   private backupsStopped = false
 
@@ -251,7 +251,7 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
   }
 
   get openDatabase() {
-    return this.writableDatabase?.db
+    return this.writableDatabase?.readOnly ? undefined : this.writableDatabase?.db
   }
 
   close(): void {
@@ -259,6 +259,7 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     this.backupRotation?.stop()
     this.writableDatabase?.db.close()
     this.writableDatabase = undefined
+    this.completedWritableOpen = false
   }
 
   async pauseForMaintenance(): Promise<ProfileStateMaintenance> {
@@ -328,7 +329,7 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
       stale.db.close()
       let reopened: NonNullable<ProfileStateSqliteAuthority['writableDatabase']>
       try {
-        reopened = this.openWritableDatabase({ probeWrite: true })
+        reopened = this.openWritableDatabase(true)
       } catch (reopenError) {
         if (
           reopenError instanceof ProfileStateDatabaseOpenError &&
@@ -343,16 +344,35 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
   }
 
   private openWritableDatabase(
-    options?: OpenWritableProfileStateDatabaseOptions
+    retrying = false
   ): NonNullable<ProfileStateSqliteAuthority['writableDatabase']> {
     this.assertActive()
     if (!this.writableDatabase) {
-      const opened = openWritableProfileStateDatabase(this.databasePath, this.profileId, options)
+      const probeWrite = retrying || this.completedWritableOpen
       try {
-        ensureProfileStateAuthorityMarker(this.databasePath)
-        this.writableDatabase = opened
+        const opened = openWritableProfileStateDatabase(
+          this.databasePath,
+          this.profileId,
+          probeWrite ? { probeWrite: true } : undefined
+        )
+        try {
+          ensureProfileStateAuthorityMarker(this.databasePath)
+          this.writableDatabase = opened
+          this.completedWritableOpen = true
+        } catch (error) {
+          opened.db.close()
+          throw error
+        }
       } catch (error) {
-        opened.db.close()
+        if (
+          !retrying &&
+          probeWrite &&
+          error instanceof ProfileStateDatabaseOpenError &&
+          isSqliteReadOnly(error.cause)
+        ) {
+          this.writableDatabase = this.openReadOnly(false)
+          return this.writableDatabase
+        }
         throw error
       }
     }
