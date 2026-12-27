@@ -147,24 +147,13 @@ export function claudeListingRows<
   const addAliases = (aliases: readonly T[]) => {
     for (const entry of aliases) {
       if (!rows.some((row) => row.id === entry.id)) {
-        // When the CLI displays the raw route, derive a name without taking another alias's explicit label.
-        const raw = entry.label === entry.resolvedModel
-        const label = raw ? claudeListedModelLabel(entry.id) : entry.label
-        const reserved = raw
-          ? [
-              ...rows,
-              ...choices.filter(
-                ({ id, label, resolvedModel }) =>
-                  id !== entry.id &&
-                  label !== resolvedModel &&
-                  claudeListedRowId(id, resolvedModel) !== id
-              )
-            ]
-          : rows
+        // A gateway CLI can name an alias by the raw route it runs, which doesn't identify it.
+        const label =
+          entry.label === entry.resolvedModel ? claudeListedModelLabel(entry.id) : entry.label
         rows.push({
           entry,
           id: entry.id,
-          label: claudeAliasLabel(entry.id, label, reserved),
+          label: claudeAliasLabel(entry.id, label, rows),
           isDefault: false
         })
       }
