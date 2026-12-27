@@ -56,7 +56,10 @@ export function MobileNativeChatMessageMeta({
     <View style={styles.metaActions}>
       <MobileNativeChatResponseActions
         message={message}
-        copyText={mobileNativeChatDisplayCopyText(message)}
+        copyText={mobileNativeChatDisplayCopyText(
+          message,
+          t('bots.chat.nothingToReport', 'Nothing to report')
+        )}
       />
       {effects ? <MobileNativeChatTurnEffects effects={effects} fontScale={fontScale} /> : null}
     </View>

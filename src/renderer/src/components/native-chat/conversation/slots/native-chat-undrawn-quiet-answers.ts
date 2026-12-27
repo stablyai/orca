@@ -3,7 +3,7 @@ import {
   drawsOnlyQuietMarker,
   nativeChatUndrawnQuietAnswers
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
-import type { NativeChatQuietAnswers } from '../../../../../../shared/native-chat/transcript/turns/native-chat-acting-turns'
+import type { NativeChatQuietAnswers } from '#shared/native-chat/transcript/turns/native-chat-acting-turns'
 import type { NativeChatLeavingTurns } from '../turns/use-native-chat-quiet-turn-leave'
 import {
   nativeChatSideChatForkPoint,
