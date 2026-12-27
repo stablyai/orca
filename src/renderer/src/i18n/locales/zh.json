@@ -8792,7 +8792,8 @@
               "unstoppedPtyLive": "此工作区仍有正在运行的终端，因此 Orca 在删除任何文件前已停止，强制删除会终止这些终端并丢弃其中未提交的工作，",
               "runningAgentSession": "Orca 无法确认此工作区中的智能体会话是否已全部关闭。如仍要删除此工作区，请选择“强制删除”。",
               "runningAgentSessionLive": "此工作区仍有正在运行且 Orca 无法关闭的智能体会话。“强制删除”会丢弃这些会话持有的所有工作。",
-              "submodules": "此工作区包含子模块，Git 只能通过强制删除来移除它，强制删除还会永久删除这些子模块中从未推送的内容：提交、本地分支和贮藏"
+              "submodules": "此工作区包含子模块，Git 只能通过强制删除来移除它，强制删除还会永久删除这些子模块中从未推送的内容：提交、本地分支和贮藏",
+              "unchecked": "Orca 无法检查此工作区是否有未提交的更改或子模块。强制删除会永久移除其文件夹中的所有内容，包括未提交的更改和从未推送的子模块工作。"
             },
             "failure": {
               "archive": {
@@ -26090,7 +26091,8 @@
         "adoptedTitle": "要重启正在运行的终端服务吗？",
         "adoptedDescription": "Orca 已连接到现有的终端服务。重启该服务会终止其所有终端和智能体，包括没有打开标签页的终端和智能体。未保存的工作将会丢失。",
         "killAllSessionsDescription": "结束所有终端会话及其智能体，包括没有打开标签页的会话。未保存的工作将会丢失",
-        "someSessionsUnchecked": "无法检查部分会话。"
+        "someSessionsUnchecked": "无法检查部分会话。",
+        "restartDescription": "重启会结束已打开终端中正在运行的所有内容，包括智能体。未保存的工作将会丢失。远程主机上的终端不会受到影响。"
       }
     },
     "ui": {
@@ -27084,6 +27086,7 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} 已是主机",
         "distroStopped": "读取列表后，{{distro}} 已停止。选择“启动并添加”以启动它",
+        "distroStoppedInSetUp": "{{distro}} 在 Orca 设置期间停止了。再次添加即可启动它。",
         "distroUnverifiable": "WSL 没有回应 {{distro}} 是否正在运行。请刷新列表，或从对话框添加，系统会按需启动它",
         "distroListUnavailable": "Windows 没有向 Orca 提供已安装的 WSL 发行版列表。请稍后重试。",
         "wsl1": "{{distro}} 使用 WSL 1，Orca 已不再支持。请在 Windows 终端中使用以下命令将其转换为 WSL 2：{{command}}",
@@ -28880,6 +28883,12 @@
       "runHere": "立即在当前终端中运行。",
       "insertHere": "插入当前终端，按 Enter 键后运行。",
       "newTabRun": "从标签栏执行此命令时，始终在新终端中运行。"
+    },
+    "unkeptTerminalsBanner": {
+      "title": "退出 Orca 时，新终端也会结束",
+      "body": "这台计算机上的终端服务无法让它们继续运行。重启服务即可修复。重启还会结束已打开的终端和智能体。",
+      "restart": "重启服务",
+      "dismiss": "关闭"
     }
   },
   "fileSearch": {
@@ -29038,7 +29047,8 @@
       "lockedWithReason": "已被 Git 锁定（{{reason}}）。请运行 git worktree unlock <worktree-path> 后重试。",
       "lockedNoReason": "已被 Git 锁定。请运行 git worktree unlock <worktree-path> 后重试。",
       "reason": {
-        "submodulesNoForce": "此工作区包含子模块。"
+        "submodulesNoForce": "此工作区包含子模块。",
+        "uncheckedNoForce": "Orca 无法检查此工作区是否有未提交的更改或子模块。"
       },
       "notCheckedCount": "{{count}} 个未检查",
       "notDeletedChildrenChanged": "工作区未删除：打开此对话框期间其子工作区发生了变化。请重试。",
