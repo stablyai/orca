@@ -31,7 +31,10 @@ export function NativeChatLiveSweep({ words }: { words: string }): React.JSX.Ele
 
 /** What "Thinking for" last showed while each thought was the newest, and the start it counted from,
  *  by thought. Written as the clock moves and read once the pause is over, so it redraws nothing. */
-export type NativeChatShownPauses = Map<string, { startedAt: number | null; seconds: number }>
+export type NativeChatShownPauses = Map<
+  string,
+  Pick<NativeChatLiveStep, 'startedAt' | 'hostStartedAt'> & { seconds: number }
+>
 
 /** Whether the live line counted both without starting over: a retry or a limit between them does. */
 export function nativeChatSharesPause(
@@ -48,6 +51,8 @@ export type NativeChatLiveStep = {
   call: NativeChatToolCallBlock | undefined
   /** This client's time for the step's start. */
   startedAt: number | null
+  /** The same moment on the host's clock, when it sent one. */
+  hostStartedAt?: number
   shownPauses: NativeChatShownPauses
 }
 
@@ -112,14 +117,14 @@ export function NativeChatThinkingLabel({
 }): React.JSX.Element {
   const t = useTranslate()
   const seconds = useNativeChatElapsedSeconds(startedAt, true)
-  const shownPauses = useContext(NativeChatShownPausesContext)
+  const { hostStartedAt, shownPauses } = useContext(NativeChatLiveStepContext)
   useEffect(() => {
     const before = thoughtId === undefined ? undefined : shownPauses.get(thoughtId)
     // A clock that started over counts for the thoughts after it.
     if (thoughtId !== undefined && (!before || before.startedAt === startedAt)) {
-      shownPauses.set(thoughtId, { startedAt, seconds })
+      shownPauses.set(thoughtId, { hostStartedAt, ...before, startedAt, seconds })
     }
-  }, [thoughtId, seconds, shownPauses, startedAt])
+  }, [thoughtId, seconds, shownPauses, startedAt, hostStartedAt])
   const words = t('components.native-chat.status.thinkingFor', 'Thinking for {{duration}}', {
     duration: formatNativeChatDuration(seconds, t)
   })
