@@ -9,13 +9,46 @@ const MAX_PENDING_MS = 750
 // Keep the reset’s indivisible source span small enough for relay delivery.
 const MAX_HELD_MARK_CHARS = 4096
 
+// Bash and zsh emit D then A. A nested program's D alone is insufficient after handover.
+const PROMPT_BEL = '\x1b]133;A\x07'
+const PROMPT_ST = '\x1b]133;A\x1b\\'
+
+class InheritedScreenGuard {
+  private readonly scanner = new TerminalShellLifecycleScanner()
+  private prefix = ''
+
+  constructor(private readonly atShell: () => boolean) {
+    this.scanner.seedOwner(undefined, { alternateScreen: true })
+  }
+
+  get canRecover(): boolean {
+    return this.promptComplete && this.atShell()
+  }
+
+  private get promptComplete(): boolean {
+    return this.prefix.startsWith(PROMPT_BEL) || this.prefix === PROMPT_ST
+  }
+
+  accepts(data: string): boolean {
+    this.prefix += data.slice(0, PROMPT_ST.length - this.prefix.length)
+    if (!this.atShell() || (!this.promptComplete && !PROMPT_ST.startsWith(this.prefix))) {
+      return false
+    }
+    // A new command, screen switch or focus enable must take effect without waiting for proof.
+    const generation = this.scanner.generation
+    this.scanner.scan(data)
+    return this.scanner.generation === generation && this.scanner.isAlternateScreenActive
+  }
+}
+
 export type TerminalShellRecoveryBarrierOptions = {
   /** Fresh execution-host proof that the spawned shell owns the PTY foreground. */
-  confirmShellForeground: () => Promise<boolean>
+  confirmShellForeground: (context?: 'idle') => Promise<boolean>
   /** Ordered downstream sink (emulator write + record + client broadcast). */
   release: (emission: PtyIngressEmission) => void
   isAlive: () => boolean
   shellMarkHistoryUnknown?: boolean
+  inheritedScreenAtShell?: () => boolean
   maxQueuedBytes?: number
   maxPendingMs?: number
 }
@@ -23,7 +56,7 @@ export type TerminalShellRecoveryBarrierOptions = {
 /** Hold suspected-death output for foreground proof; attach resets to a raw marker so relay credit and snapshot dedup retain them. */
 export class TerminalShellRecoveryBarrier {
   private readonly scanner: TerminalShellLifecycleScanner
-  private readonly confirmShellForeground: () => Promise<boolean>
+  private readonly confirmShellForeground: (context?: 'idle') => Promise<boolean>
   private readonly releaseDownstream: (emission: PtyIngressEmission) => void
   private readonly isAlive: () => boolean
   private readonly maxQueuedBytes: number
@@ -32,6 +65,7 @@ export class TerminalShellRecoveryBarrier {
   private queue: PtyIngressEmission[] = []
   private queuedBytes = 0
   private pending = false
+  private inheritedScreenGuard?: InheritedScreenGuard
   private pendingGeneration = 0
   private pendingEpisode = 0
   private bailTimer: ReturnType<typeof setTimeout> | null = null
@@ -40,7 +74,10 @@ export class TerminalShellRecoveryBarrier {
   private disposed = false
 
   constructor(opts: TerminalShellRecoveryBarrierOptions) {
-    this.scanner = new TerminalShellLifecycleScanner(opts.shellMarkHistoryUnknown)
+    this.scanner = new TerminalShellLifecycleScanner(
+      opts.shellMarkHistoryUnknown,
+      opts.inheritedScreenAtShell
+    )
     this.confirmShellForeground = opts.confirmShellForeground
     this.releaseDownstream = opts.release
     this.isAlive = opts.isAlive
@@ -68,6 +105,10 @@ export class TerminalShellRecoveryBarrier {
 
   get hasHeldOutput(): boolean {
     return this.pending
+  }
+
+  get canRecoverScreenAfterHandover(): boolean {
+    return this.scanner.canRecoverScreenAfterHandover
   }
 
   /** The barrier scans every byte before any consumer, so this is the host's view of ?1004. */
@@ -168,6 +209,7 @@ export class TerminalShellRecoveryBarrier {
 
   dispose(): void {
     this.disposed = true
+    this.inheritedScreenGuard = undefined
     if (this.bailTimer) {
       clearTimeout(this.bailTimer)
       this.bailTimer = null
@@ -192,6 +234,7 @@ export class TerminalShellRecoveryBarrier {
     }
     const splittable =
       end >= 1 &&
+      this.maxQueuedBytes >= 1 &&
       !emission.transformed &&
       emission.rawEndSeq - emission.rawStartSeq === emission.data.length
     if (!splittable) {
@@ -204,7 +247,11 @@ export class TerminalShellRecoveryBarrier {
       this.consumeForStateOnly(emission.data.slice(end))
       return
     }
-    const start = Math.max(events.uncleanDeathTriggerStart ?? 0, end - MAX_HELD_MARK_CHARS)
+    // The mark alone must fit: entering and draining before queuing its suffix reorders output.
+    const start = Math.max(
+      events.uncleanDeathTriggerStart ?? 0,
+      end - Math.min(MAX_HELD_MARK_CHARS, this.maxQueuedBytes)
+    )
     const markSeq = emission.rawStartSeq + start
     const splitSeq = emission.rawStartSeq + end
     if (start > 0) {
@@ -219,12 +266,15 @@ export class TerminalShellRecoveryBarrier {
         // A client failure must not prevent recovery of the remaining prompt.
       }
     }
-    this.enterPending({
-      data: emission.data.slice(start, end),
-      rawStartSeq: markSeq,
-      rawEndSeq: splitSeq,
-      transformed: false
-    })
+    this.enterPending(
+      {
+        data: emission.data.slice(start, end),
+        rawStartSeq: markSeq,
+        rawEndSeq: splitSeq,
+        transformed: false
+      },
+      events.inheritedScreenAtShell
+    )
     if (end < emission.data.length) {
       this.enqueue({
         data: emission.data.slice(end),
@@ -249,7 +299,7 @@ export class TerminalShellRecoveryBarrier {
     }
   }
 
-  private enterPending(mark: PtyIngressEmission): void {
+  private enterPending(mark: PtyIngressEmission, inheritedScreenAtShell?: () => boolean): void {
     this.pending = true
     this.pendingEpisode += 1
     this.pendingGeneration = this.scanner.generation
@@ -257,10 +307,15 @@ export class TerminalShellRecoveryBarrier {
     this.bailTimer = setTimeout(() => this.finishPending(episode, false), this.maxPendingMs)
     this.bailTimer.unref?.()
     this.enqueue(mark)
+    if (inheritedScreenAtShell) {
+      this.inheritedScreenGuard = new InheritedScreenGuard(inheritedScreenAtShell)
+    }
     // Injected callbacks may throw synchronously; still settle the recovery episode.
     let proof: Promise<boolean>
     try {
-      proof = this.confirmShellForeground()
+      proof = inheritedScreenAtShell
+        ? this.confirmShellForeground('idle')
+        : this.confirmShellForeground()
     } catch {
       proof = Promise.resolve(false)
     }
@@ -282,13 +337,15 @@ export class TerminalShellRecoveryBarrier {
       clearTimeout(this.bailTimer)
       this.bailTimer = null
     }
+    const guard = this.inheritedScreenGuard
+    this.inheritedScreenGuard = undefined
     const queued = this.queue
     this.queue = []
     this.queuedBytes = 0
     try {
       const mark = queued.shift()
       if (mark) {
-        this.releaseMark(mark, confirmed && this.isAlive())
+        this.releaseMark(mark, confirmed && this.isAlive(), guard)
       }
       for (let index = 0; index < queued.length; index += 1) {
         if (this.disposed) {
@@ -310,7 +367,12 @@ export class TerminalShellRecoveryBarrier {
     }
   }
 
-  private releaseMark(mark: PtyIngressEmission, grounded: boolean): void {
+  private releaseMark(
+    mark: PtyIngressEmission,
+    confirmed: boolean,
+    guard?: InheritedScreenGuard
+  ): void {
+    const grounded = confirmed && (!guard || guard.canRecover)
     try {
       this.releaseDownstream(
         grounded
@@ -325,7 +387,8 @@ export class TerminalShellRecoveryBarrier {
     } catch {
       // A downstream failure must not strand the remaining prompt bytes.
     }
-    if (grounded) {
+    // Recover only the screen. An inherited exit must not grant cached shell ownership.
+    if (grounded && !guard) {
       this.scanner.trySetOwner(this.pendingGeneration)
     }
   }
@@ -334,6 +397,10 @@ export class TerminalShellRecoveryBarrier {
     this.queue.push(emission)
     this.queuedBytes += emission.data.length
     if (this.queuedBytes > this.maxQueuedBytes) {
+      this.finishPending(this.pendingEpisode, false)
+      return
+    }
+    if (this.inheritedScreenGuard && !this.inheritedScreenGuard.accepts(emission.data)) {
       this.finishPending(this.pendingEpisode, false)
     }
   }

@@ -43,6 +43,7 @@ const MAY_CHANGE_STATE = lifecyclePattern(/(?:\x1b\[|\x9b)\?(?!2026[hl]|25[hl])/
 export type ShellLifecycleScanEvents = {
   /** Chunk index after a suspected-death OSC 133;D; the caller must refeed the unconsumed remainder. */
   uncleanDeathTriggerEnd?: number
+  inheritedScreenAtShell?: () => boolean
   /** Where that OSC 133;D begins in the chunk; 0 when it began in an earlier one. */
   uncleanDeathTriggerStart?: number
   /** An OSC 133;D closed a command that had entered the alternate screen and left it cleanly. */
@@ -52,6 +53,7 @@ export type ShellLifecycleScanEvents = {
 /** Feed terminal bytes in order; generation checks reject ownership proofs invalidated by later output. */
 export class TerminalShellLifecycleScanner {
   private scanTail = ''
+  private shellMarksSeenState = false
   private ownerState: TerminalOwner | undefined
   private generationState = 0
   private altActive = false
@@ -60,11 +62,24 @@ export class TerminalShellLifecycleScanner {
   private readonly promptPhase = new TerminalShellPromptPhase()
   private readonly inputModes = new TerminalArmedInputModes()
 
-  constructor(private shellMarksSeenState = false) {}
+  constructor(
+    private readonly shellHistoryUnknown = false,
+    private inheritedScreenAtShell?: () => boolean
+  ) {}
+
+  get canRecoverScreenAfterHandover(): boolean {
+    return (
+      // An earlier adoption may have forgotten a shell-owned focus enable.
+      ((!this.shellHistoryUnknown && this.altActive) || !!this.inheritedScreenAtShell) &&
+      !this.scanTail &&
+      this.adjacentMarkers !== 'BC' &&
+      !this.inputModes.hostOwnsFocusReporting
+    )
+  }
 
   /** Any OSC 133 mark, ever: this scanner's own D handling covers that shell. */
   get shellMarksSeen(): boolean {
-    return this.shellMarksSeenState
+    return this.shellHistoryUnknown || this.shellMarksSeenState
   }
 
   get owner(): TerminalOwner | undefined {
@@ -156,6 +171,7 @@ export class TerminalShellLifecycleScanner {
       if (match[0] === '\x1bc') {
         this.revoke()
         this.inputModes.reset()
+        this.inheritedScreenAtShell = undefined
         this.promptPhase.reset()
         this.altActive = false
         this.commandEnteredAlternateScreen = false
@@ -167,6 +183,7 @@ export class TerminalShellLifecycleScanner {
         this.promptPhase.observe(oscPayload, markersBefore)
         if (marker === 'C') {
           this.revoke()
+          this.inheritedScreenAtShell = undefined
           this.inputModes.markCommandStart()
           this.commandEnteredAlternateScreen = false
           continue
@@ -178,12 +195,7 @@ export class TerminalShellLifecycleScanner {
         if (marker !== 'D' || closesAppOsc133Zone(markersBefore, oscPayload)) {
           continue
         }
-        // Armed modes suggest unclean death, but each D needs proof because nested shells also emit it.
-        const uncleanDeath = this.inputModes.markCommandEnd() || this.altActive
-        const cleanExit = !uncleanDeath && this.commandEnteredAlternateScreen && !this.altActive
-        this.revoke()
-        this.commandEnteredAlternateScreen = false
-        if (uncleanDeath) {
+        if (this.needsExitCheck(oscPayload, events)) {
           this.scanTail = ''
           // Clamp the chunk-relative boundary defensively; carried tails contain only incomplete sequences.
           events.uncleanDeathTriggerEnd = Math.max(
@@ -192,9 +204,6 @@ export class TerminalShellLifecycleScanner {
           )
           events.uncleanDeathTriggerStart = Math.max(0, match.index - previousTailLength)
           return events
-        }
-        if (cleanExit) {
-          events.cleanExitCandidate = { generation: this.generationState }
         }
         continue
       }
@@ -229,9 +238,13 @@ export class TerminalShellLifecycleScanner {
         }
         if (enabled && TUI_MODE_ENABLES.has(param)) {
           this.revoke()
+          if (param === 1004) {
+            this.inheritedScreenAtShell = undefined
+          }
         }
         this.inputModes.applyPrivateMode(param, enabled)
         if (ALTERNATE_SCREEN_MODES.has(param)) {
+          this.inheritedScreenAtShell = undefined
           this.inputModes.switchScreen(enabled)
           this.altActive = enabled
           if (enabled) {
@@ -249,6 +262,30 @@ export class TerminalShellLifecycleScanner {
       )
     }
     return events
+  }
+
+  private needsExitCheck(payload: string, events: ShellLifecycleScanEvents): boolean {
+    const uncleanDeath = this.inputModes.markCommandEnd() || this.altActive
+    const cleanExit = !uncleanDeath && this.commandEnteredAlternateScreen && !this.altActive
+    this.revoke()
+    this.commandEnteredAlternateScreen = false
+    if (uncleanDeath) {
+      this.inheritedScreenAtShell = undefined
+      return true
+    }
+    if (
+      this.inheritedScreenAtShell &&
+      /^D;[0-9]{1,3}$/.test(payload) &&
+      this.inheritedScreenAtShell()
+    ) {
+      events.inheritedScreenAtShell = this.inheritedScreenAtShell
+      this.inheritedScreenAtShell = undefined
+      return true
+    }
+    if (cleanExit) {
+      events.cleanExitCandidate = { generation: this.generationState }
+    }
+    return false
   }
 
   private revoke(): void {

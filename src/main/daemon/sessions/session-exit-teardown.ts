@@ -104,19 +104,19 @@ export async function exportSessionHandoverRecord(
     readonly ownerBackend?: PtyOwnerBackend
   },
   meta: RustPtySubprocessMeta | undefined,
-  isDisposed: boolean,
-  outputPlane: SessionOutputPlane
+  canExport: () => boolean,
+  outputPlane: SessionOutputPlane,
+  recoveryBarrier: TerminalShellRecoveryBarrier
 ): Promise<HandoverSessionRecord | null> {
-  if (
-    !meta ||
-    !session.isAlive ||
-    isDisposed ||
-    session.isTerminating ||
-    session.shellState === 'pending'
-  ) {
+  const ready = () =>
+    session.isAlive && !session.isTerminating && session.shellState !== 'pending' && canExport()
+  if (!meta || !ready()) {
     return null
   }
   await outputPlane.flushParsedWrites()
+  if (!ready()) {
+    return null
+  }
   const output = outputPlane.exportHandoverState()
   return output
     ? buildHandoverSessionRecord({
@@ -127,6 +127,7 @@ export async function exportSessionHandoverRecord(
         launchNote: session.launchNote.forHandover,
         wslDistro: session.wslDistro,
         ownerBackend: session.ownerBackend,
+        recoverAlternateScreen: recoveryBarrier.canRecoverScreenAfterHandover,
         appliedSize: outputPlane.getAppliedSize(),
         output,
         meta

@@ -1,5 +1,6 @@
 import '../emulation/xterm-env-polyfill'
 import { describe, expect, it } from 'vitest'
+import { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import { SessionOutputPlane } from './session-output-plane'
 import { hydrateOutputPlaneHandoverState } from './session-handover-state'
 import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
@@ -11,6 +12,49 @@ function emitChunk(plane: SessionOutputPlane, data: string, seq: { n: number }):
 }
 
 describe('idle emulator checkpoint suspension', () => {
+  it.each([
+    { foreground: 'shell', visible: 'history', alternate: false },
+    { foreground: 'new job', visible: 'fullscreen', alternate: true }
+  ])(
+    'preserves the $foreground screen if it owns the PTY when exit proof returns',
+    async ({ foreground, visible, alternate }) => {
+      const options = { cols: 32, rows: 4, idleSuspendMs: null }
+      const live = new SessionOutputPlane(options)
+      let adopted: SessionOutputPlane | undefined
+      try {
+        emitChunk(live, 'history\r\n\x1b]133;C\x07\x1b[?1049h\x1b[Hfullscreen', { n: 0 })
+        const record = live.exportHandoverState()
+        if (!record) {
+          throw new Error('Missing handover checkpoint')
+        }
+        const output = new SessionOutputPlane({
+          ...options,
+          handoverState: hydrateOutputPlaneHandoverState(record)
+        })
+        adopted = output
+        let atShell = true
+        const barrier = new TerminalShellRecoveryBarrier({
+          inheritedScreenAtShell: () => atShell,
+          confirmShellForeground: async () => true,
+          isAlive: () => true,
+          release: (emission) => output.emit(emission)
+        })
+        const data = '\x1b]133;D;137\x07\x1b]133;A\x07prompt$ '
+        barrier.accept({ data, rawStartSeq: 0, rawEndSeq: data.length, transformed: false })
+        atShell = foreground === 'shell'
+        await barrier.idle()
+        barrier.dispose()
+        const snapshot = output.getSnapshot()
+        expect(snapshot?.snapshotAnsi).toContain(visible)
+        expect(snapshot?.snapshotAnsi).toContain('prompt$')
+        expect(snapshot?.modes.alternateScreen).toBe(alternate)
+      } finally {
+        adopted?.disposeEmulator()
+        live.disposeEmulator()
+      }
+    }
+  )
+
   it('keeps the PTY bytes but withholds an incomplete screen from handover', () => {
     const live = new SessionOutputPlane({ cols: 32, rows: 4, idleSuspendMs: null })
     const seq = { n: 0 }
