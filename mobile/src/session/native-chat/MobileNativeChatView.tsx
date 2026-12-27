@@ -81,6 +81,7 @@ export function MobileNativeChatView({
   workingStartedAt,
   settledTurns,
   turnJournal = null,
+  showsTurnDiffs = true,
   transcriptLoading = false,
   receipts = null,
   actionablePromptIds,
@@ -250,7 +251,7 @@ export function MobileNativeChatView({
     lineYields: chatHasPrompt,
     receipts,
     scopeKey: sendSurfaceId,
-    showsTurnDiffs: turnBot === null
+    showsTurnDiffs: showsTurnDiffs && turnBot === null
   })
 
   const workerReceipts = useMobileWorkerApprovalReceiptPlacement(turns, workerApprovals?.receipts)
