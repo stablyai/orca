@@ -47,7 +47,7 @@ async function writeCli(path: string, name: string, signedIn: boolean): Promise<
 }
 
 it.skipIf(process.platform === 'win32')(
-  'rechecks a carried-forward GitHub login after Keychain unlock and rate-limit recovery',
+  'keeps locked retries but forgets stale logins across integration resets and rate limits',
   async () => {
     const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-locked-'))
     onTestFinished(() => rm(binPath, { recursive: true, force: true }))
@@ -83,12 +83,6 @@ it.skipIf(process.platform === 'win32')(
         glab: { authenticated: true }
       })
       status.mockImplementation(exec)
-      // Other providers can connect and disconnect before the user retries GitHub.
-      _resetPreflightCache('integrations')
-      _resetPreflightCache('integrations')
-      await expect(runPreflightCheck(true)).resolves.toMatchObject({
-        gh: { authenticated: true, authUnconfirmed: true }
-      })
       // Another GitHub request can trip the breaker while the Keychain is still locked.
       recordGhPrimaryRateLimit('core', 10_000)
       await expect(runPreflightCheck(true)).resolves.toMatchObject({
@@ -99,6 +93,12 @@ it.skipIf(process.platform === 'win32')(
       expect(retry.gh.authRetryAt).toBeUndefined()
       expect(retry).toMatchObject({
         gh: { authenticated: true, authUnconfirmed: true }
+      })
+      // Other providers can connect and disconnect before the user retries GitHub.
+      _resetPreflightCache('integrations')
+      _resetPreflightCache('integrations')
+      await expect(runPreflightCheck(true)).resolves.toMatchObject({
+        gh: { authenticated: false, authUnconfirmed: true }
       })
     } finally {
       status.mockRestore()
@@ -111,11 +111,14 @@ it.skipIf(process.platform === 'win32')(
     )
     vi.setSystemTime(40_000)
     const limited = await runPreflightCheck()
-    expect(limited.gh).toMatchObject({ authenticated: true, authUnconfirmed: true })
+    expect(limited.gh).toMatchObject({ authenticated: false, authUnconfirmed: true })
     expect(limited.gh.authRetryAt).toBeGreaterThan(Date.now())
     await writeCli(binPath, 'gh', false)
     vi.setSystemTime(70_000)
-    await expect(runPreflightCheck()).resolves.toMatchObject(ready)
+    await expect(runPreflightCheck()).resolves.toMatchObject({
+      gh: { authenticated: false, authUnconfirmed: true },
+      glab: { authenticated: true }
+    })
     vi.setSystemTime(360_000)
     await expect(runPreflightCheck()).resolves.toMatchObject({
       gh: { authenticated: false },

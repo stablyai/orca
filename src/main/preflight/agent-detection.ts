@@ -48,7 +48,7 @@ export type { PreflightStatus }
 const LOCAL_UNREADY_PREFLIGHT_TTL_MS = 30_000
 let cachedLocal: LocalPreflightCache | null = null
 // Resetting another integration must not send a locked retry back through gh auth status.
-let lastLocalGh: ProviderCliStatus | undefined
+let lastLocalGh: Pick<ProviderCliStatus, 'authenticated' | 'authUnconfirmed'> | undefined
 // Statuses whose native probe found no CLI at all, as opposed to one that failed to run.
 const nativeAbsentClis = new WeakMap<PreflightStatus, Record<'gh' | 'glab', boolean>>()
 const MAX_WSL_PREFLIGHT_DISTRO_ENTRIES = 128
@@ -67,9 +67,11 @@ function preflightCacheKey(wslTarget: WslPreflightTarget | null): string {
 }
 
 export function _resetPreflightCache(scope: 'all' | 'integrations' = 'all'): void {
-  if (scope === 'all') {
-    lastLocalGh = undefined
-  }
+  // Keep the prompt guard across provider changes, but discard the old login verdict.
+  lastLocalGh =
+    scope === 'integrations' && lastLocalGh?.authUnconfirmed
+      ? { authenticated: false, authUnconfirmed: true }
+      : undefined
   cachedLocal = null
   cachedByWslDistro.clear()
   _resetHostedCliOnlyCache()

@@ -62,13 +62,12 @@ async function hasStoredToken(
   }
 }
 
-async function keychainLocked(): Promise<boolean> {
-  const lock = await withTimeout(
+function keychainLockState(): ReturnType<typeof readMacOSKeychainLock> {
+  return withTimeout(
     readMacOSKeychainLock(undefined, AbortSignal.timeout(GH_LOCK_CHECK_TIMEOUT_MS)),
     GH_LOCK_CHECK_TIMEOUT_MS,
     'timeout'
   )
-  return lock === 'locked'
 }
 
 const UNAVAILABLE_GH_TOKEN = 'orca:unavailable'
@@ -87,10 +86,11 @@ function missingGhTokenEnv(): Record<string, string> | undefined {
   }
 }
 
-async function readGhToken(binary: string): Promise<boolean | undefined> {
+async function readGhToken(binary: string, hadLogin: boolean): Promise<boolean | undefined> {
   const deadline = performance.now() + STORED_TOKEN_READ_TIMEOUT_MS
   const missing = missingGhTokenEnv()
-  const extraEnv = missing && (await keychainLocked()) ? missing : undefined
+  const lock = missing ? await keychainLockState() : undefined
+  const extraEnv = lock === 'locked' ? missing : undefined
   const timeoutMs = Math.ceil(deadline - performance.now())
   if (timeoutMs <= 0) {
     return undefined
@@ -102,7 +102,12 @@ async function readGhToken(binary: string): Promise<boolean | undefined> {
     extraEnv ? UNAVAILABLE_GH_TOKEN : undefined
   )
   // A guarded lookup cannot rule out a credential in the locked store.
-  return extraEnv && !stored ? undefined : stored
+  if (extraEnv) {
+    return stored || undefined
+  }
+  // Defer setup only for a possible Keychain block or an earlier positive login.
+  const mayBeLocked = process.platform === 'darwin' && missing && lock !== 'unlocked'
+  return stored ?? (hadLogin || mayBeLocked ? undefined : false)
 }
 
 /** Preserve the optimistic fallback separately from a verified sign-in. */
@@ -136,7 +141,8 @@ export async function probeGhAuthentication(
     authenticated: previousAuthenticated ?? false,
     authUnconfirmed: true
   } as const
-  const lockedRetry = !probe.wslTarget && previous?.authUnconfirmed && (await keychainLocked())
+  const lockedRetry =
+    !probe.wslTarget && previous?.authUnconfirmed && (await keychainLockState()) === 'locked'
   // Local auth must use the verified binary, bypassing dead PATH shims; WSL resolves inside its guest (#22975).
   const binary = probe.binary ?? 'gh'
   const launcherScope = ghRateLimitScopeKey(`locked-preflight:${binary}`, ghHost)
@@ -192,7 +198,7 @@ export async function probeGhAuthentication(
         return false
       }
       // gh 2.17+; only an expiring token makes it call out, as auth status does.
-      const stored = await readGhToken(binary)
+      const stored = await readGhToken(binary, previousAuthenticated === true)
       return stored ?? unconfirmed
     }
     // Some nonzero auth results retain success markers; preserve compatibility with partial output.
