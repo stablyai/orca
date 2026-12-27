@@ -186,6 +186,7 @@ export type RuntimeStore = {
     nativeChatProviders?: GlobalSettings['nativeChatProviders']
     antigravityChatAuth?: GlobalSettings['antigravityChatAuth']
     botsEnabled?: GlobalSettings['botsEnabled']
+    allowCliBotCreate?: GlobalSettings['allowCliBotCreate']
     terminalQuickCommands?: GlobalSettings['terminalQuickCommands']
     gitlabProjects?: GlobalSettings['gitlabProjects']
     mobileAutoRestoreFitMs?: number | null

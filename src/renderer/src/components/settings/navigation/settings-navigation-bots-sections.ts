@@ -46,6 +46,13 @@ export function buildBotsPageSettingsSections({
           ),
           keywords: botsSearchKeywords()
         },
+        {
+          title: translate('settings.bots.allowCliCreate', 'Allow local CLI to create bots'),
+          description: translate(
+            'settings.bots.allowCliCreateDescription',
+            'Lets `orca bot create` on this computer create bots directly without a confirmation card. Off by default; any terminal or agent running on this computer can then create bots.'
+          )
+        },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'
