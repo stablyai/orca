@@ -86,10 +86,15 @@ export function observeWorker(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
   observation: WorkerObservation,
-  deps: WorkerTurnStopReportDeps
+  deps: WorkerTurnStopReportDeps,
+  onlyIfWorking = false
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
   const current = readWorkerPresence(db, dispatchId)
+  // A delayed restart observation must not replace a rest or exit already seen live.
+  if (onlyIfWorking && current?.presence !== 'working') {
+    return false
+  }
   if (observation.presence === 'working') {
     observeWorkerWorking(db, target, observation.newTurn === true)
     return false

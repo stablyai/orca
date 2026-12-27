@@ -1,13 +1,13 @@
 import * as path from 'node:path'
 import { lstat } from 'node:fs/promises'
-import type { GitStatusEntry } from '../../../../shared/git/status/git-status-types'
-import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { StatusPorcelainParser } from '#shared/git/status/git-status-porcelain-parser'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import {
   findCoveringLocalWatchRoot,
   observeLocalWatcherEvents
-} from '../../../ipc/filesystem/watchers/local-watcher-event-observers'
+} from '../../../filesystem/local-watchers/local-watcher-event-observers'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { usesHostGitForWslLinkedWorktree } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import {

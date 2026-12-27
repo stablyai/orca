@@ -67,8 +67,8 @@ it.each(['acknowledged', 'lost reply', 'new user close', 'overlapping user close
     const { db, runtime, id } = await start()
     const ssh = 'ssh:other@@shell'
     const paired = 'remote:server@@shell'
-    runtime.registerPty(ssh, WORKTREE_ID, 'other')
-    runtime.registerPty(paired, WORKTREE_ID)
+    runtime.parts.registry.registerPty(ssh, WORKTREE_ID, 'other')
+    runtime.parts.registry.registerPty(paired, WORKTREE_ID)
     const pending: string[] = []
     Object.assign(runtime.parts.ptyHost.ptyController!, {
       stopAndWait: (ptyId: string) => {
@@ -96,7 +96,7 @@ it.each(['acknowledged', 'lost reply', 'new user close', 'overlapping user close
       if (outcome === 'new user close') {
         runtime.markPtyStopRequested(ptyId)
       }
-      await runtime.onPtyExit(ptyId, 1, 'mailbox-incarnation', {
+      await runtime.parts.exits.onPtyExit(ptyId, 1, 'mailbox-incarnation', {
         cause: { kind: 'operator_close' },
         hostExitConfirmed: true
       })
@@ -131,14 +131,14 @@ it.each([
   db.db
     .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
     .run(session, dispatch.id)
-  const failure = runtime
+  const failure = runtime.parts.input
     .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle' })
     .catch((error: unknown) => error)
   if (replaced) {
     runtime.intentionalPtyStops.mark(PTY_ID, 'replaced', 'mailbox-incarnation')
   }
   runtime.markPtyStopRequested(PTY_ID)
-  await runtime.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
+  await runtime.parts.exits.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
   await failWorkerStartWithReceipt({
     runtime,
     structuredSession: null,

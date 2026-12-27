@@ -15,6 +15,7 @@ export const ORCHESTRATION_PEER_RUN_METHODS = [
     access: { kind: 'writes', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PeerRunCancelParams,
     /** The paired Orca reset its Run: close it here, then run the ordinary stop on each live worker. */
     handler: async (_params, { runtime, orchestrationCaller }) => {

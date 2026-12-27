@@ -2,12 +2,12 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { withBotShareAnswer, type BotShare } from '../../../shared/bots/sharing/bot-team-shares'
+import { withBotShareAnswer, type BotShare } from '#shared/bots/sharing/bot-team-shares'
 import {
   openBotTeamShareOffer,
   type BotTeamShareOffer
-} from '../../../shared/bots/sharing/bot-team-share-seal'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+} from '#shared/bots/sharing/bot-team-share-seal'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import {
   acceptBotShare,
   resolveBotShareInvite,

@@ -26,11 +26,21 @@ export function splitFileNameFilterTokens(query: string): string[] {
       continue
     }
     if (tokenStart !== -1) {
-      tokens.push(query.slice(tokenStart, index).toLowerCase())
+      tokens.push(lowerFileNameFilterText(query.slice(tokenStart, index)))
       tokenStart = -1
     }
   }
   return tokens
+}
+
+// Why: toLowerCase picks ς or σ by position in the word; fold both to σ so query and path agree.
+export function foldFinalSigma(text: string): string {
+  // The guard keeps names without ς, nearly all of them, about three times cheaper.
+  return text.includes('\u03c2') ? text.replaceAll('\u03c2', '\u03c3') : text
+}
+
+export function lowerFileNameFilterText(text: string): string {
+  return foldFinalSigma(text.toLowerCase())
 }
 
 export function prepareFileNameFilterPaths(paths: readonly string[]): {
@@ -39,7 +49,7 @@ export function prepareFileNameFilterPaths(paths: readonly string[]): {
   composedPath: string
 }[] {
   return paths.map((path) => {
-    const lowerPath = path.toLowerCase()
+    const lowerPath = lowerFileNameFilterText(path)
     return { path, lowerPath, composedPath: composeQuickOpenText(lowerPath) }
   })
 }

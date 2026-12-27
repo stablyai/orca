@@ -4,18 +4,15 @@
 // this host: any other agent would lose a working server, so it keeps its copy.
 import { homedir } from 'node:os'
 import { basename } from 'node:path'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { botToolDetail, type BotToolServer } from '../../../shared/bot-tools'
-import type {
-  DiscoveredMcpServer,
-  McpServerWorkspaces
-} from '../../../shared/mcp-servers/mcp-servers'
-import { agentMcpServerMergeKey } from '../../../shared/mcp/agent-mcp-config-entry'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { botToolDetail, type BotToolServer } from '#shared/bot-tools'
+import type { DiscoveredMcpServer, McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
+import { agentMcpServerMergeKey } from '#shared/mcp/agent-mcp-config-entry'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../shared/file-access/cross-platform-path'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/file-access/cross-platform-path'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
 import { getOrcaUserDataPath } from '../../codex/configuration/homes/codex-home-paths'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'

@@ -67,7 +67,7 @@ function folderMetaWriter(
 
 export function listFolderWorkspaces(store: Store, repo: Repo, persist = true): Worktree[] {
   const writeMeta = folderMetaWriter(store, repo, persist)
-  const ownerCount = store.getRepoRegistrations?.(repo.id).length ?? 1
+  const ownerCount = store.getRepoRegistrations(repo.id).length
   const { ids, metadata } = readFolderWorkspaceListing(store, repo, ownerCount)
   ids.push(...listPerforceCopyRowIds(repo, metadata))
   const ownership = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)

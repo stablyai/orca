@@ -1,9 +1,9 @@
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
-import { rebindLocalProviderListeners } from '../../../ipc/pty/provider/listener-lifecycle'
+import { rebindLocalProviderListeners } from '../../../providers/pty/local-provider-listeners'
 import {
   isStartupDiagnosticsEnabled,
   logStartupDiagnostic
-} from '../../../startup/diagnostics/startup-diagnostics'
+} from '../../../diagnostics/startup-diagnostics'
 import { getHostDaemonLaunchSignal } from '../../../host/host-shutdown-state'
 import { checkDaemonHealth } from '../../health/daemon-health'
 import {
