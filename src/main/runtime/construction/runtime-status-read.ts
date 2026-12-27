@@ -36,7 +36,7 @@ export function readRuntimeStatus(host: StatusHost, deps: RuntimeHostDeps): Runt
   })
   const degradations = buildRuntimeStatusDegradations(
     service,
-    hostBrowserUnavailableCause(service, hasRenderer || hasOffscreen),
+    hostBrowserUnavailableCause(service, deps.browser().hostLeases, hasRenderer || hasOffscreen),
     inputs.canRecoverPersistentLocalPtys,
     // A window on the same process brings WSL hosts with it.
     window.headlessServer && !hasRenderer ? serveWslProjectsDegradation(host.store) : null
