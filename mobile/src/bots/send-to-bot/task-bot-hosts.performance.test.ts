@@ -86,7 +86,10 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
   const { holdLists, unreadable, botsEnabled = true } = scenario
   onTestFinished(() => forgetHostBots(id))
   const cache = new query.QueryClient()
-  const calls = { rosters: [] as string[], probes: [] as string[], lists: [] as string[] }
+  const rosters: string[] = []
+  const probes: string[] = []
+  const lists: string[] = []
+  const calls = { rosters, probes, lists }
   let picker: ReturnType<typeof useSendTaskToBot>
   let sheet: ReactElement<{ onClose(): void }> | null
   type Drawer = { sheet: SendTaskTarget | null; children(t: SendTaskTarget): typeof sheet }
@@ -138,8 +141,10 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
     const model = { ...source, desktopClient: client, actionItem: null, projectRowItem }
     return open(function Project() {
       renders++
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes only the model fields read by useSendTaskToBot.
       picker = useSendTaskToBot(model as unknown as Parameters<typeof useSendTaskToBot>[0])
-      const { sheet: target, children } = (picker.drawer as ReactElement<Drawer>).props
+      const drawer: ReactElement<Drawer> = picker.drawer
+      const { sheet: target, children } = drawer.props
       sheet = target && children(target)
       return createElement(query.QueryClientProvider, { client: cache }, sheet)
     })
@@ -171,14 +176,14 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
     async showLocal(length: number) {
       onTestFinished(project('ISSUE'))
       await this.release()
-      const bots = Array.from({ length }, (_, i) => ({ ...triage, id: String(i) }) as PhoneBot)
+      const bots: PhoneBot[] = Array.from({ length }, (_, i) => ({ ...triage, id: String(i) }))
       act(() => publishHostBots(id + '\nlocal', { bots, hideBotCreated: false }))
       await this.show()
     },
     hide: () => act(() => sheet?.props.onClose()),
     publish: (host: string, name?: string, paused = false) =>
       publishHostBots(id + '\n' + host, {
-        bots: name ? [{ id: triage.id, name, paused, avatarOutfit: 'tie' } as PhoneBot] : [],
+        bots: name ? [{ ...triage, name, paused, avatarOutfit: 'tie' }] : [],
         hideBotCreated: false
       }),
     offered: () => result.offered,

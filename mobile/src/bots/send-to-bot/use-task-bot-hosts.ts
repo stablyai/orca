@@ -22,18 +22,23 @@ export function useTaskBotHosts(
   const [available, publish] = useState<boolean>()
   const reads = useRef<TaskReads>(new Map())
   const previous = useRef(new Map<string, TaskBotHost>())
-  const [state] = useState(() => ({
-    keys: [] as readonly string[],
-    ready: new Map<string, string | null>(),
-    populated: new Set<string>(),
-    tree: new Map<number, number>(),
-    ranks: new Map<string, number>(),
-    open: false,
-    first: null as string | null,
-    sole: null as Picked,
-    offered: undefined as boolean | undefined,
-    update: (_key?: string | null) => {}
-  }))
+  const [state] = useState(() => {
+    const empty: {
+      keys: readonly string[]
+      first: string | null
+      sole: Picked
+      offered?: boolean
+    } = { keys: [], first: null, sole: null }
+    return {
+      ...empty,
+      ready: new Map<string, string | null>(),
+      populated: new Set<string>(),
+      tree: new Map<number, number>(),
+      ranks: new Map<string, number>(),
+      open: false,
+      update: (_key?: string | null) => {}
+    }
+  })
   const [heading] = useState(() => ({
     ...createKeyedUpdateListeners(),
     hostMeta: { ...createKeyedUpdateListeners(), get: (k: string) => previous.current.get(k) },

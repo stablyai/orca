@@ -1,4 +1,6 @@
-export const triage = {
+import type { PhoneBot } from '../core/host-bots-operations'
+
+export const triage: PhoneBot = {
   id: 'b1',
   name: 'Triage',
   folder: 'triage',

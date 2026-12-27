@@ -33,6 +33,7 @@ export function SendToBotMenuButton({ attachedTo, onSend }: MenuProps) {
         aria-expanded={open}
         onPress={() => setOpen(true)}
         style={({ pressed }) => [
+          styles.center,
           onButton ? styles.button : styles.row,
           pressed && (onButton ? styles.buttonPressed : styles.rowOpen),
           open && !onButton && styles.rowOpen
@@ -40,7 +41,7 @@ export function SendToBotMenuButton({ attachedTo, onSend }: MenuProps) {
       >
         {onButton && open ? <View style={styles.buttonOpen} /> : null}
         {onButton || !open ? (
-          <View style={onButton ? styles.buttonDivider : styles.rowDivider} />
+          <View style={[styles.divider, onButton ? styles.buttonDivider : styles.rowDivider]} />
         ) : null}
         <ChevronDown size={17} strokeWidth={2.2} color={color} />
       </Pressable>
@@ -49,11 +50,10 @@ export function SendToBotMenuButton({ attachedTo, onSend }: MenuProps) {
   )
 }
 const stylesSheet = themedStyleSheet((colors) => ({
+  center: { alignItems: 'center', justifyContent: 'center' },
   button: {
     width: 48,
     height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
     overflow: 'hidden',
     borderTopRightRadius: radii.control,
     borderBottomRightRadius: radii.control,
@@ -61,23 +61,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   buttonPressed: { opacity: feedback.pressedOpacity },
   buttonOpen: { ...StyleSheet.absoluteFill, backgroundColor: colors.bgBase, opacity: 0.2 },
-  buttonDivider: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 1,
-    backgroundColor: colors.bgBase,
-    opacity: 0.35
-  },
-  row: { width: 52, alignItems: 'center', justifyContent: 'center' },
+  divider: { position: 'absolute', left: 0, width: 1 },
+  buttonDivider: { top: 0, bottom: 0, backgroundColor: colors.bgBase, opacity: 0.35 },
+  row: { width: 52 },
   rowOpen: { backgroundColor: colors.translucentFill },
-  rowDivider: {
-    position: 'absolute',
-    left: 0,
-    top: 10,
-    bottom: 10,
-    width: 1,
-    backgroundColor: colors.separator
-  }
+  rowDivider: { top: 10, bottom: 10, backgroundColor: colors.separator }
 }))
