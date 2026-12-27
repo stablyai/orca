@@ -1,5 +1,11 @@
 import { ipcRenderer } from 'electron'
 import type {
+  DistroWorktreeMoveNotice,
+  DistroWorktreeMovePlan,
+  DistroWorktreeMoveRequest,
+  DistroWorktreeMoveResult
+} from '#shared/wsl-move/distro-worktree-move-types'
+import type {
   WslDriveProjectConversionResult,
   WslDriveProjectPreview,
   WslDriveProjectTarget
@@ -23,6 +29,18 @@ export type WslDriveProjectApi = {
   repairWorktrees: (
     request: WslDriveProjectWorktreeRepairRequest
   ) => Promise<WslWorktreeRepairResult>
+  /**
+   * Reads what the project has inside its distro. `startDistro` is a user's click; without it a
+   * stopped distro is reported and stays stopped.
+   */
+  checkWorktreeMoves: (request: {
+    projectId: string
+    startDistro: boolean
+  }) => Promise<DistroWorktreeMovePlan>
+  /** The user's confirmed move; Orca restarts when it worked. */
+  moveWorktrees: (request: DistroWorktreeMoveRequest) => Promise<DistroWorktreeMoveResult>
+  worktreeMoveNotices: (projectId: string) => Promise<DistroWorktreeMoveNotice[]>
+  dismissWorktreeMoveNotice: (migrationId: string) => Promise<void>
   /** After a `windows` conversion is saved: the opt-in `core.autocrlf` write; returns aligned repo ids. */
   alignLineEndings: (projectId: string) => Promise<string[]>
   /**
@@ -41,6 +59,13 @@ export const wslDriveProjectApi: WslDriveProjectApi = {
   preview: (projectId, target) => ipcRenderer.invoke('wslDriveProject:preview', projectId, target),
   convert: (request) => ipcRenderer.invoke('wslDriveProject:convert', request),
   repairWorktrees: (request) => ipcRenderer.invoke('wslDriveProject:repairWorktrees', request),
+  checkWorktreeMoves: (request) =>
+    ipcRenderer.invoke('wslDriveProject:checkWorktreeMoves', request),
+  moveWorktrees: (request) => ipcRenderer.invoke('wslDriveProject:moveWorktrees', request),
+  worktreeMoveNotices: (projectId) =>
+    ipcRenderer.invoke('wslDriveProject:worktreeMoveNotices', projectId),
+  dismissWorktreeMoveNotice: (migrationId) =>
+    ipcRenderer.invoke('wslDriveProject:dismissWorktreeMoveNotice', migrationId),
   alignLineEndings: (projectId) =>
     ipcRenderer.invoke('wslDriveProject:alignLineEndings', projectId),
   mappedDrives: (letters, options) =>
