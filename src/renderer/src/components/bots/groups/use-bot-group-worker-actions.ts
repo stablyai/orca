@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { AgentSessionCancelResult } from '#shared/agent-session/agent-session-wire'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { workerDockClearable } from '#shared/orchestration/dock/worker-dock'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
@@ -51,23 +52,37 @@ function collectClearAllBatches(members: readonly BotGroupMemberWorkerData[]): {
   return { batches, ids }
 }
 
-function collectStopAllTasks(
-  members: readonly BotGroupMemberWorkerData[]
-): (() => Promise<unknown>)[] {
+/** Converts a mutation-adapter `null` failure into a rejection so group failure tracking and Retry catch it. */
+export async function runProviderStop(
+  stop: (taskId?: string) => Promise<AgentSessionCancelResult | null>,
+  failureMessage: string,
+  taskId?: string
+): Promise<AgentSessionCancelResult> {
+  const result = await stop(taskId)
+  if (result === null) {
+    throw new Error(failureMessage)
+  }
+  return result
+}
+
+export function collectStopAllTasks(
+  members: readonly BotGroupMemberWorkerData[],
+  failureMessage: string
+): (() => Promise<AgentSessionCancelResult>)[] {
   return members.flatMap((member) => {
     const stop = member.stopBackgroundTask
     if (!stop) {
       return []
     }
     if (member.offersStopAll) {
-      return [() => stop()]
+      return [() => runProviderStop(stop, failureMessage)]
     }
     const ids = new Set(
       member.providerRows.flatMap((row) =>
         row.providerId && workerDockCanStop(row) ? [row.providerId] : []
       )
     )
-    return Array.from(ids, (id) => () => stop(id))
+    return Array.from(ids, (id) => () => runProviderStop(stop, failureMessage, id))
   })
 }
 
@@ -158,7 +173,8 @@ export function useBotGroupWorkerActions(
         }
         const stopTask = owner.stopBackgroundTask
         const taskId = row.providerId
-        track(new Set([row.id]), () => stopTask(taskId))
+        const failureMessage = t('components.native-chat.workerDock.cantStop', "Can't stop now")
+        track(new Set([row.id]), () => runProviderStop(stopTask, failureMessage, taskId))
         return
       }
       const party = owner.party
@@ -212,7 +228,8 @@ export function useBotGroupWorkerActions(
   }, [acknowledge, getMembers, track])
 
   const onStopAll = useCallback(() => {
-    const tasks = collectStopAllTasks(getMembers())
+    const failureMessage = t('components.native-chat.workerDock.cantStop', "Can't stop now")
+    const tasks = collectStopAllTasks(getMembers(), failureMessage)
     if (tasks.length === 0) {
       return
     }
@@ -226,7 +243,7 @@ export function useBotGroupWorkerActions(
       setStoppingAll(true)
       void Promise.allSettled(current.map((run) => run()))
         .then((results) => {
-          const rejected: { run: () => Promise<unknown>; reason: unknown }[] = []
+          const rejected: { run: () => Promise<AgentSessionCancelResult>; reason: unknown }[] = []
           for (let index = 0; index < results.length; index++) {
             const result = results[index]
             if (result?.status === 'rejected') {
@@ -243,7 +260,7 @@ export function useBotGroupWorkerActions(
         .finally(() => setStoppingAll(false))
     }
     attempt()
-  }, [getMembers, setKept])
+  }, [getMembers, setKept, t])
 
   return {
     pending,

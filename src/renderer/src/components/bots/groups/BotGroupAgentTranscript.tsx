@@ -90,6 +90,7 @@ export default function BotGroupAgentTranscript({
         >
           {workflow !== null ? (
             <NativeChatWorkflowAgentTranscript
+              key={workflow}
               agentId={workflow}
               paneKey={chatPaneKey(sessionId)}
               source={{ sessionId, target, views: [...(children ?? []), ...(finishedRuns ?? [])] }}
@@ -101,6 +102,7 @@ export default function BotGroupAgentTranscript({
             />
           ) : (
             <NativeChatMessageList
+              key={shown}
               session={session}
               journalItems={controller.journalItems}
               journalSubmissions={controller.submissions}
