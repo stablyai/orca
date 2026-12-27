@@ -72,6 +72,8 @@ export function drawMathInPieces(createView: NodeViewRenderer): NodeViewRenderer
       draw: () => {
         const drawn = createView(props).dom
         if (drawn instanceof HTMLElement) {
+          // Highlights added while the formula was waiting are classes on `dom`.
+          drawn.classList.add(...dom.classList)
           for (const { name, value } of drawn.attributes) {
             dom.setAttribute(name, value)
           }
