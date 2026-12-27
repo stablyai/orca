@@ -17,13 +17,13 @@ import { tailscaleLabel, useTailscale } from './use-tailscale'
 export default function TailscaleScreen() {
   const t = useMobileTranslation()
   const router = useRouter()
-  const { mode, state, ip, busy } = useTailscale()
+  const { mode, state, ip, busy, failedAction } = useTailscale()
   const [forget, setForget] = useState(false)
   const title = t('tailscale.title', 'Tailscale')
   const remove = t('tailscale.forget', 'Forget this device')
   const connected = state === 'connected'
   const forgetting = mode === 'forgetting'
-  const pauseFailed = mode === 'paused' && state === 'error'
+  const pauseFailed = failedAction === 'stop'
   const enabled = mode === 'on' || mode === 'pending'
   if (!hasTailscale()) {
     return (
@@ -61,13 +61,12 @@ export default function TailscaleScreen() {
         )}
       >
         <ListRow title={tailscaleLabel(state, t)} subtitle={ip} subtitleMono accessible wrapTitle />
-        {forgetting || pauseFailed ? (
+        {forgetting ? (
           <ListRow
-            destructive={forgetting}
-            accent={!forgetting}
+            destructive
             busy={busy}
-            title={forgetting ? remove : t('tailscale.retryDisconnect', 'Retry disconnect')}
-            onPress={() => void disconnectTailscale(forgetting)}
+            title={remove}
+            onPress={() => void disconnectTailscale(true)}
           />
         ) : state === 'off' || state === 'login' || state === 'error' ? (
           <ListRow
@@ -84,20 +83,25 @@ export default function TailscaleScreen() {
         ) : null}
         {enabled ? (
           <ListRow
-            title={t('tailscale.disconnect', 'Disconnect')}
+            title={
+              pauseFailed
+                ? t('tailscale.retryDisconnect', 'Retry disconnect')
+                : t('tailscale.disconnect', 'Disconnect')
+            }
+            busy={state === 'disconnecting'}
             subtitle={t('tailscale.pauseHint', 'Stop automatic connections until you reconnect.')}
             onPress={() => void disconnectTailscale(false)}
           />
         ) : null}
       </SettingsSection>
-      {state === 'error' ? (
+      {state === 'error' || failedAction ? (
         <SettingsNote error>
           {pauseFailed
             ? t(
                 'tailscale.pauseFailed',
-                'Couldn’t save the disconnected state. Orca may reconnect when you reopen it.'
+                'Couldn’t save the pause. Tailscale is still enabled. Try disconnecting again.'
               )
-            : forgetting
+            : forgetting || failedAction === 'forget'
               ? t(
                   'tailscale.forgetFailed',
                   'Couldn’t remove the Tailscale identity. Try forgetting this device again.'

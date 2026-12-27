@@ -5,7 +5,13 @@ import { pairedPeerFingerprint } from '../transport/encryption/paired-peer-finge
 type Mode = 'ask' | 'off' | 'on' | 'paused' | 'pending' | 'forgetting'
 type Action = 'resume' | 'status' | 'login' | 'stop' | 'forget'
 type Status = 'off' | 'connecting' | 'connected' | 'disconnecting' | 'login' | 'approval' | 'error'
-type Snapshot = { mode: Mode; state: Status; ip?: string; busy?: boolean }
+type Snapshot = {
+  mode: Mode
+  state: Status
+  ip?: string
+  busy?: boolean
+  failedAction?: 'stop' | 'forget'
+}
 type NativeTailscale = {
   mode(): Mode
   setMode(mode: Mode): void
@@ -64,15 +70,30 @@ export function setSystemRoute(peer: string, enabled: boolean): Promise<void> {
 
 export class TailscaleRouteError extends Error {}
 
+function usesEmbeddedRoute(peer: string | undefined): boolean {
+  return snapshot.mode === 'on' && (!peer || !systemRoutes.has(peer))
+}
+
+export function watchDirectRoute(endpoint: string, publicKeyB64: string, onChange: () => void) {
+  if (!native || !isTailscaleEndpoint(endpoint)) {
+    return
+  }
+  const peer = pairedPeerFingerprint(publicKeyB64)
+  const embedded = usesEmbeddedRoute(peer)
+  return subscribeTailscale(() => {
+    if (embedded !== usesEmbeddedRoute(peer)) {
+      onChange()
+    }
+  })
+}
+
 export function directSocketUrl(endpoint: string, publicKeyB64?: string): string {
-  if (!native || snapshot.mode !== 'on' || !isTailscaleEndpoint(endpoint)) {
+  if (!native || !isTailscaleEndpoint(endpoint)) {
     return endpoint
   }
-  if (publicKeyB64 && systemRoutes.size) {
-    const peer = pairedPeerFingerprint(publicKeyB64)
-    if (peer && systemRoutes.has(peer)) {
-      return endpoint
-    }
+  const peer = publicKeyB64 && systemRoutes.size ? pairedPeerFingerprint(publicKeyB64) : undefined
+  if (!usesEmbeddedRoute(peer)) {
+    return endpoint
   }
   try {
     const route = native.route(endpoint)
@@ -131,7 +152,7 @@ function publishStatus(mode: 'on' | 'pending', state: Status, ip?: string): void
     snapshot.state !== state ||
     snapshot.ip !== ip
   ) {
-    publish({ mode: nextMode, state, ip })
+    publish({ mode: nextMode, state, ip, failedAction: snapshot.failedAction })
   }
   if (foreground && current === revision) {
     let delay = 30_000
@@ -231,18 +252,29 @@ export async function disconnectTailscale(forget: boolean): Promise<void> {
     return
   }
   const current = cancelPending()
-  fastPollUntil = 0
+  const previous = snapshot
   const mode = forget ? 'forgetting' : 'paused'
+  const action = forget ? 'forget' : 'stop'
   try {
     native?.setMode(mode)
-    setSnapshot({ mode, state: 'disconnecting', busy: true })
-    const { state } = await update(forget ? 'forget' : 'stop')
+    setSnapshot({ mode: forget ? 'forgetting' : previous.mode, state: 'disconnecting', busy: true })
+    const { state } = await update(action)
     if (current === revision) {
-      publish({ mode: forget && state === 'off' ? 'off' : mode, state })
+      fastPollUntil = 0
+      if (forget) {
+        publish({ mode: state === 'off' ? 'off' : 'forgetting', state })
+      } else {
+        setSnapshot({ mode: 'paused', state })
+      }
     }
   } catch {
     if (current === revision) {
-      setSnapshot({ mode, state: 'error' })
+      if (snapshot.mode === 'forgetting') {
+        setSnapshot({ mode: 'forgetting', state: 'error' })
+      } else {
+        setSnapshot({ ...previous, busy: false, failedAction: action })
+        void refresh('status')
+      }
     }
   }
 }

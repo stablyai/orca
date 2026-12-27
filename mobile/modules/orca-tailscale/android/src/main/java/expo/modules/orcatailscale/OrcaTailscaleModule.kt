@@ -24,9 +24,11 @@ class OrcaTailscaleModule : Module() {
       if (forgetMarker.exists()) "forgetting" else preferences.getString("mode", "ask")
     }
     Function("setMode") { mode: String ->
-      if (mode == "forgetting") forgetMarker.createNewFile()
-      // Stop commits the pause on the async worker before reporting success.
-      if (mode != "paused") preferences.edit().putString("mode", mode).apply()
+      if (mode == "forgetting") {
+        forgetMarker.createNewFile()
+      } else if (mode != "paused") {
+        preferences.edit().putString("mode", mode).apply()
+      }
     }
     Function("systemRoutes") {
       preferences.getStringSet("systemRoutes", emptySet()).orEmpty().toList()
@@ -43,10 +45,18 @@ class OrcaTailscaleModule : Module() {
       Tailnet.invoke("route", endpoint)
     }
     AsyncFunction("update") { action: String ->
-      val saved = action != "stop" || preferences.edit().putString("mode", "paused").commit()
-      val result = Tailnet.invoke(action, File(context.noBackupFilesDir, "OrcaTailnet").absolutePath)
-      check(saved) { "Could not save the Tailscale disconnect preference" }
-      result
+      if (action == "stop" || action == "forget") {
+        val previous = preferences.getString("mode", null)
+        val mode = if (action == "stop") "paused" else "forgetting"
+        if (!preferences.edit().putString("mode", mode).commit()) {
+          preferences.edit().putString("mode", previous).apply()
+          // Forget already has a durable marker, so stop even if cleanup must wait.
+          if (action == "forget") Tailnet.invoke("stop", "")
+          error("Could not save the Tailscale disconnect preference")
+        }
+      }
+      val path = if (action == "stop") "" else File(context.noBackupFilesDir, "OrcaTailnet").absolutePath
+      Tailnet.invoke(action, path)
     }
   }
 }

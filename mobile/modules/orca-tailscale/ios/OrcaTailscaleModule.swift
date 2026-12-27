@@ -49,9 +49,13 @@ public class OrcaTailscaleModule: Module {
     }
     Function("setMode") { (mode: String) throws in
       if mode == "forgetting" {
-        try Data().write(to: storageURL("OrcaTailnet.forget"), options: .atomic)
+        let marker = try storageURL("OrcaTailnet.forget")
+        if !FileManager.default.fileExists(atPath: marker.path) {
+          try Data().write(to: marker, options: .atomic)
+        }
+      } else if mode != "paused" {
+        try saveMode(mode)
       }
-      if mode != "paused" { try saveMode(mode) }
     }
     Function("systemRoutes") { () -> [String] in
       guard let data = try? Data(contentsOf: storageURL("OrcaTailnet.routes")) else { return [] }
@@ -64,9 +68,21 @@ public class OrcaTailscaleModule: Module {
       invoke("route", endpoint)
     }
     AsyncFunction("update") { (action: String) throws -> String in
-      let result = invoke(action, try stateDirectory())
-      if action == "stop" { try saveMode("paused") }
-      return result
+      if action == "stop" {
+        try saveMode("paused")
+        return invoke("stop", "")
+      }
+      if action == "forget" {
+        do {
+          try saveMode("forgetting")
+          return invoke("forget", try storageURL("OrcaTailnet").path)
+        } catch {
+          // The durable removal marker blocks reuse even if cleanup must wait.
+          _ = invoke("stop", "")
+          throw error
+        }
+      }
+      return invoke(action, try stateDirectory())
     }
   }
 }

@@ -10711,7 +10711,7 @@
     "systemHint": "Turn this on for computers reached through another VPN. Changing the network restarts that computer’s direct connection.",
     "systemFor": "Use system network for {{name}}",
     "routeFailed": "Couldn’t save the network choice. Try again.",
-    "pauseFailed": "Couldn’t save the disconnected state. Orca may reconnect when you reopen it.",
+    "pauseFailed": "Couldn’t save the pause. Tailscale is still enabled. Try disconnecting again.",
     "failed": "Couldn’t update the Tailscale connection. Check your network and try again.",
     "forgetFailed": "Couldn’t remove the Tailscale identity. Try forgetting this device again.",
     "approve": "Ask your tailnet administrator to approve orca-mobile.",

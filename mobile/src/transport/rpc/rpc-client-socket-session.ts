@@ -12,7 +12,7 @@ import {
 } from '../../diagnostics/connection/socket-event-debug'
 import { RpcSocketDeadlineTimers } from './rpc-socket-deadline-timers'
 import { receiveBinaryAsBase64 } from '../encryption/websocket-payload-bytes'
-import { directSocketUrl } from '../../tailscale/tailscale'
+import { directSocketUrl, watchDirectRoute } from '../../tailscale/tailscale'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
 import type { ConnectionState } from '../connection/connection-state'
 import type { RpcRequest, RpcResponse } from './rpc-wire-types'
@@ -56,10 +56,15 @@ export class RpcClientSocketSession {
   private authenticated = false
   private lastInboundAt: number | null = null
   private readonly deadlines: RpcSocketDeadlineTimers
+  private readonly stopWatchingRoute?: () => void
 
   constructor(private readonly options: SocketSessionOptions) {
     const url = directSocketUrl(options.endpoint, options.serverPublicKeyB64)
     this.socket = receiveBinaryAsBase64(new WebSocket(url))
+    // A direct probe can still be authenticating behind a live Relay session.
+    this.stopWatchingRoute = watchDirectRoute(options.endpoint, options.serverPublicKeyB64, () =>
+      options.onForcedClose(this)
+    )
     this.deadlines = new RpcSocketDeadlineTimers({
       isPending: (kind) =>
         this.options.getCurrentSocket() === this.socket &&
@@ -121,6 +126,7 @@ export class RpcClientSocketSession {
   }
 
   close(): void {
+    this.stopWatchingRoute?.()
     this.socket.close()
   }
 
@@ -154,6 +160,7 @@ export class RpcClientSocketSession {
       this.framing?.handleInbound(event.data)
     }
     this.socket.onclose = (event) => {
+      this.stopWatchingRoute?.()
       const closeCode = logRpcSocketClose({
         event,
         state: this.options.getState(),

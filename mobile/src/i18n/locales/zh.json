@@ -10711,7 +10711,7 @@
     "systemHint": "如果某台电脑需要通过其他 VPN 访问，请打开对应的开关。切换时，Orca 会重新建立与这台电脑的直连。",
     "systemFor": "使用系统网络连接 {{name}}",
     "routeFailed": "未能保存网络选择，请重试。",
-    "pauseFailed": "未能保存断开状态。再次打开 Orca 时可能会自动重连。",
+    "pauseFailed": "未能保存暂停设置，Tailscale 仍处于启用状态。请重试断开连接。",
     "failed": "无法更新 Tailscale 连接，请检查网络后重试。",
     "forgetFailed": "未能移除 Tailscale 身份，请再次点按“忘记此设备”。",
     "approve": "请让 Tailscale 网络管理员批准 orca-mobile 加入。",
