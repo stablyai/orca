@@ -95,7 +95,7 @@ export function bindBotAutomations(
 ): void {
   service.once = runtimeBotWaits(runtime)
   runtime.inAutomationLane = (automationId, operation) =>
-    service.runInAutomationLane(automationId, operation)
+    service.runAutomationRemoval(automationId, operation)
   bindLookAroundToAutomations(service, runtime)
   bindGoogleTriggersToAutomations(service, store, runtime)
 }
