@@ -32,7 +32,7 @@ export type QueuedPushDelivery = {
 // Reads a page of runnable rows and locks the first registration nobody else holds. Claims that run
 // together all start at the same oldest rows, so trying one lock per round trip made each wait out
 // the others. `free` must not sort: it stops at the first lock it gets only while reading in order.
-// A row whose text another instance holds is skipped at first.
+// A row whose text another instance holds is skipped at first, unless it could expire meanwhile.
 function scanSql(tx: PushDatabase): string {
   const lock =
     tx.dialect === 'postgres'
@@ -41,7 +41,7 @@ function scanSql(tx: PushDatabase): string {
   return `WITH ready AS MATERIALIZED (
     SELECT registration_id, runnable_at, batch_id FROM push_delivery_batches
     WHERE runnable_at IS NOT NULL AND (runnable_at, batch_id) > (?, ?) AND runnable_at <= ? AND lease_until <= ? AND expires_at > ?
-      AND (lease_until > 0 OR lease_token IS NULL OR lease_token = ? OR runnable_at <= ?)
+      AND (lease_until > 0 OR lease_token IS NULL OR lease_token = ? OR runnable_at <= ? OR expires_at <= ?)
     ORDER BY runnable_at, batch_id LIMIT ${CANDIDATES_PER_PAGE}
   ), free AS MATERIALIZED (SELECT batch_id FROM ready WHERE ${lock} LIMIT 1)
   SELECT ready.*, free.batch_id AS locked_id FROM ready LEFT JOIN free ON TRUE ORDER BY runnable_at, batch_id`
@@ -72,7 +72,8 @@ export class PushQueueClaims {
         now,
         now,
         this.texts?.holder ?? '',
-        now - TEXT_HOLDER_FIRST_MS
+        now - TEXT_HOLDER_FIRST_MS,
+        now + TEXT_HOLDER_FIRST_MS
       ])
       // Another scan moving the floor meanwhile may know of older rows than this one read.
       if (scan === 0 && (sweep || this.floor === floor)) {
@@ -112,7 +113,9 @@ export class PushQueueClaims {
       await seatHead(tx, registrationId, now)
     }
     // Again, since this may not be the row the scan saw.
-    const early = Number(first?.runnable_at ?? now) > now - TEXT_HOLDER_FIRST_MS
+    const early =
+      Number(first?.runnable_at ?? now) > now - TEXT_HOLDER_FIRST_MS &&
+      Number(first?.expires_at) > now + TEXT_HOLDER_FIRST_MS
     const left = due && early && otherTextHolder(first, this.texts?.holder)
     return due && !left ? first : null
   }

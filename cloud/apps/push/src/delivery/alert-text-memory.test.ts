@@ -186,6 +186,13 @@ it('waits for a lost holder once per phone, and loses no old alert to it', async
   expect((await holder.claim())?.notification).toMatchObject(words(4))
 })
 
+it('leaves no alert to a holder for longer than it lives', async () => {
+  const f = await fixture()
+  const expiresAt = f.clock() + TEXT_HOLDER_FIRST_MS - 1
+  await instance(f).accept('host', 'phone', alert(1, { expiresAt }))
+  expect((await instance(f).claim())?.notification).toMatchObject(GENERAL)
+})
+
 it('gives a retry back to the instance with the text, not to the one that stepped in', async () => {
   const f = await fixture()
   const [holder, other] = [instance(f), instance(f)]
