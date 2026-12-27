@@ -162,6 +162,9 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(reading).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(reading).toBeHidden()
+  // Focus is on its number, without its words opening over the picture.
+  await expect(row(1, 'First changed')).toBeFocused()
+  await expect(viewer.getByText('First changed', { exact: true })).toBeHidden()
   await expect(row(1, 'First changed')).toBeVisible()
 
   // A saved note's trash, and Undo brings it back with the words just typed.
@@ -174,7 +177,7 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(row(2, 'Second edited')).toBeVisible()
 
   // Esc closes only the note.
-  await pin(0.6, 0.2)
+  await pin(0.665, 0.5)
   await page.keyboard.type('Third')
   await page.keyboard.press('Escape')
   await expect(row(3, 'Third')).toBeVisible()
@@ -211,20 +214,25 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await page.keyboard.press('Enter')
 
   // Zoomed in, a note picked in the list comes into view, wide and narrow.
+  // The third sits where it is in view beside the list, but not once the list has closed.
   const stage = viewer.locator('[data-native-chat-media-viewport]')
   for (const width of [1280, 480]) {
     await page.setViewportSize({ width, height: 800 })
-    await stage.focus()
-    await page.keyboard.press('0')
-    for (let step = 0; step < 6; step += 1) {
-      await page.keyboard.press('+')
+    for (const [number, text] of [
+      [1, 'First changed'],
+      [3, 'Third']
+    ] as const) {
+      await stage.focus()
+      await page.keyboard.press('0')
+      for (let step = 0; step < 6; step += 1) {
+        await page.keyboard.press('+')
+      }
+      await button('Show notes (4)').click()
+      await listed(number, text).click()
+      await expect(listed(number, text)).toBeHidden()
+      await expect(row(number, text)).toBeInViewport({ ratio: 1 })
+      await page.keyboard.press('Enter')
     }
-    await expect(row(1, 'First changed')).not.toBeInViewport()
-    await button('Show notes (4)').click()
-    await listed(1, 'First changed').click()
-    await expect(listed(1, 'First changed')).toBeHidden()
-    await expect(row(1, 'First changed')).toBeInViewport({ ratio: 1 })
-    await page.keyboard.press('Enter')
   }
   await page.setViewportSize({ width: 1280, height: 800 })
   await stage.focus()
@@ -307,12 +315,37 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(listed(7, 'Eighth')).toBeHidden()
   const seventh = viewer.getByRole('group', { name: 'Note 7', exact: true })
   await expect(seventh).toBeInViewport({ ratio: 1 })
+
+  // Two notes on nearly one spot: neither number covers the other, and both can be clicked.
+  await pin(0.2, 0.21)
+  await page.keyboard.type('Ninth')
+  await page.keyboard.press('Enter')
+  const upper = (await row(7, 'Eighth').boundingBox())!
+  const lower = (await row(8, 'Ninth').boundingBox())!
+  expect(Math.hypot(upper.x - lower.x, upper.y - lower.y)).toBeGreaterThanOrEqual(upper.height)
+  await row(7, 'Eighth').click()
+  await expect(seventh).toBeVisible()
+  await page.keyboard.press('Enter')
+
+  // A note can be made inside another one's box.
+  const area = (await picture.boundingBox())!
+  await page.mouse.move(area.x + area.width * 0.3, area.y + area.height * 0.4)
+  await page.mouse.down()
+  await page.mouse.move(area.x + area.width * 0.8, area.y + area.height * 0.8, { steps: 5 })
+  await page.mouse.up()
+  await expect(newNote).toBeFocused()
+  await page.keyboard.type('Around')
+  await page.keyboard.press('Enter')
+  await pin(0.55, 0.6)
+  await page.keyboard.type('Inside')
   await button('Done').click()
   await expect(discard).toBeVisible(SLOW)
   await allowImageSaves(electronApp)
   await button('Done').click()
   await expect(viewer).toBeHidden(SLOW)
-  await expect(messageBox).toContainText('Eighth')
+  for (const text of ['Eighth', 'Ninth', 'Around', 'Inside']) {
+    await expect(messageBox).toContainText(text)
+  }
 })
 
 test('@golden half-typed video notes survive seek and play', async ({
@@ -358,7 +391,11 @@ test('@golden half-typed video notes survive seek and play', async ({
   await page.keyboard.type('Before play')
   await button('Play').click()
   await expect(button('Pause')).toBeVisible()
+  // Pinned while it plays, a note starts on the frame it stopped at.
+  await pin(0.8, 0.6)
+  await page.keyboard.type('While playing')
   await button('Show notes (2)').click()
+  await expect(row(3, 'While playing')).toBeVisible()
   await expect(row(2, 'Before play')).toBeVisible()
   await expect(newNote).toBeHidden()
 })
