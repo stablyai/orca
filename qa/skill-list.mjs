@@ -18,7 +18,7 @@ const inside = (c) => q.wsl('-d', D, '-u', 'u', '--', 'bash', '-c', c)
 /** writes down the skill calls of the window, with their answers */
 export const watchCalls = () => q.mainJs(`const m=require('electron').ipcMain._invokeHandlers;if(!m)return 'NO HANDLER MAP';globalThis.__sk??=[];let n=0;for(const [k,f] of [...m]){if(!/^skills:/.test(k)||f.__qa)continue;n++;const g=async(...a)=>{const c={t:Date.now(),k,a:JSON.stringify(a.slice(1))?.slice(0,600)};globalThis.__sk.push(c);try{const r=await f(...a);c.r=JSON.stringify(r)?.slice(0,900);return r}catch(e){c.e=String(e.message).slice(0,300);throw e}};g.__qa=true;m.set(k,g)}return 'watched '+n`)
 export const calls = async (t, re) => (await q.mainJs(`return globalThis.__sk.filter(c=>c.t>=${t})`)).filter((c) => re.test(c.k))
-export const dialog = () => js(`return [...document.querySelectorAll('[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\s*\\n+\\s*/g,' | ').slice(0,900))`)
+export const dialog = () => js(`return [...document.querySelectorAll('[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\s*\\n+\\s*/g,' | ').slice(0,2000))`)
 const menuItem = (re) => q.rect(`[...document.querySelectorAll('[role=menuitem]')].find(e=>e.getClientRects().length&&${re}.test(e.innerText.trim()))`)
 export const close = async () => { for (let i = 0; i < 3 && (await dialog()).length; i++) { await q.esc(); await sleep(1200) } }
 async function stop(t) { q.wsl('--terminate', D); log(`${t}: ${await q.stopDistro(D)}`); if (up()) throw new Error('SETUP: the distro does not stay stopped') }
