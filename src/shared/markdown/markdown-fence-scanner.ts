@@ -13,7 +13,7 @@ export function hasClosingFenceSuffix(content: string, start: number, end: numbe
   let sawWhitespace = false
   for (let index = start; index < end; index += 1) {
     const character = content.charCodeAt(index)
-    if (character === 32) {
+    if (character === 32 || character === 9) {
       sawWhitespace = true
       continue
     }
