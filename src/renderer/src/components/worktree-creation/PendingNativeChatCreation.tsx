@@ -126,7 +126,7 @@ export default function PendingNativeChatCreation({
         if (accepted) {
           await options.surface.setOption('interactionMode', mode)
         }
-        return { handled: true, accepted, error: null }
+        return { handled: true, accepted, error: accepted ? null : (sendBlockedReason ?? null) }
       },
       send: (text, attachments, request) => {
         const store = useAppStore.getState()
