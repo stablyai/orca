@@ -2,11 +2,11 @@ import { isDeepStrictEqual } from 'node:util'
 import {
   isRestoredLineage,
   type AgentStatusOrchestrationContext
-} from '../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/contracts/agent-status-types'
 import {
   AGENT_ACTIVITY_ORCHESTRATION_MAX_CONTEXTS,
   type AgentActivityOrchestrationResult
-} from '../../../../shared/rpc-contract/agent-activity/agent-activity-params'
+} from '#shared/rpc-contract/agent-activity/agent-activity-params'
 
 type Contexts = Record<string, AgentStatusOrchestrationContext>
 type PublishedContexts = { contexts: Contexts; restoredContexts?: Contexts }

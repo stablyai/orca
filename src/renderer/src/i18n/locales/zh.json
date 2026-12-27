@@ -20485,7 +20485,6 @@
               "280ccd2701": "每天 {{time}}",
               "3f1422adc1": "工作日 {{time}}",
               "cc71e252ba": "每{{day}} {{time}}",
-              "ba20c92073": "自定义日程",
               "086a5a9fe2": "无效日程"
             }
           },
@@ -26090,7 +26089,8 @@
         "adoptedTitle": "要重启正在运行的终端服务吗？",
         "adoptedDescription": "Orca 已连接到现有的终端服务。重启该服务会终止其所有终端和智能体，包括没有打开标签页的终端和智能体。未保存的工作将会丢失。",
         "killAllSessionsDescription": "结束所有终端会话及其智能体，包括没有打开标签页的会话。未保存的工作将会丢失",
-        "someSessionsUnchecked": "无法检查部分会话。"
+        "someSessionsUnchecked": "无法检查部分会话。",
+        "restartDescription": "重启会结束已打开终端中正在运行的所有内容，包括智能体。未保存的工作将会丢失。远程主机上的终端不会受到影响。"
       }
     },
     "ui": {
@@ -28881,6 +28881,12 @@
       "runHere": "立即在当前终端中运行。",
       "insertHere": "插入当前终端，按 Enter 键后运行。",
       "newTabRun": "从标签栏执行此命令时，始终在新终端中运行。"
+    },
+    "unkeptTerminalsBanner": {
+      "title": "退出 Orca 时，新终端也会结束",
+      "body": "这台计算机上的终端服务无法让它们继续运行。重启服务即可修复。重启还会结束已打开的终端和智能体。",
+      "restart": "重启服务",
+      "dismiss": "关闭"
     }
   },
   "fileSearch": {
@@ -36878,6 +36884,7 @@
       "copied": "路径已复制",
       "copyFailed": "无法复制路径",
       "moved": "{{count}} 个工作区现已位于 Windows 驱动器上，此项目使用 Git for Windows",
+      "lineEndingsNotSet": "Orca 无法在此项目的仓库中设置 core.autocrlf，因此 WSL 终端中的 Git 可能会将所有文件显示为已更改。要解决此问题，请在该仓库中运行 git config core.autocrlf true。",
       "oldFolders": "旧文件夹仍在 {{distro}} 中。这些分支现在仅在新文件夹中检出",
       "ignoredFilesEnv": "部分被忽略的文件仅存在于旧文件夹中。请复制你需要的文件，例如 .env",
       "ignoredFiles": "部分被忽略的文件仅存在于旧文件夹中。请复制你需要的文件",

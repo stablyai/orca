@@ -1,8 +1,8 @@
 // Perf contract guarding PR #62534: turn-end and sweep teammate-tab checks must not scan
 // unrelated workspace snapshots or re-scan unchanged saved teammate lists.
 import { describe, expect, it, vi } from 'vitest'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { PersonChatTabs } from './person-chat-tabs'
 
 const HOME = 'folder:home'

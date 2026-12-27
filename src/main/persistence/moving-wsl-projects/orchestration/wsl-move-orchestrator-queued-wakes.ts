@@ -1,9 +1,9 @@
 /** Wakes that arrived while their distro was busy, each run once the current step ends. */
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 
 /** The offer to move to a replaced distro's host: `shown` when a plain Retry came while it stood. */

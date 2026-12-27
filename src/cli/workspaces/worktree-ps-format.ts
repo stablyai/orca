@@ -79,10 +79,11 @@ export function worktreePsOpenAgent(row: RuntimeWorktreePsSummary | undefined) {
     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
 }
 
-/** When anything last happened there: the workspace's own clock (hosts up to v1.4.134 send only `lastOutputAt`) or an agent's latest update. */
+/** Hosts through v1.4.134 report only terminal output. Newer hosts track workspace activity separately. */
 export function worktreePsLastActive(row: RuntimeWorktreePsSummary): number {
   return Math.max(
-    row.lastActivityAt ?? row.lastOutputAt ?? 0,
+    row.lastActivityAt ?? 0,
+    row.lastOutputAt ?? 0,
     ...worktreePsAgents(row).map((agent) => agent.updatedAt ?? 0)
   )
 }
