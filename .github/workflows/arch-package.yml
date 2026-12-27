@@ -1,0 +1,50 @@
+name: Arch Package Check
+
+# Builds the Arch packages from the latest stable release and installs the x86_64 one.
+# release-cut.yml (publish-arch-package) attaches the real packages to each stable release.
+
+on:
+  pull_request:
+    paths:
+      - 'packaging/arch/**'
+      - '.github/workflows/arch-package.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-install:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 30
+    defaults:
+      run:
+        # Why: container jobs default to `sh`.
+        shell: bash
+    steps:
+      # Why first: without git, actions/checkout falls back to a REST tarball.
+      - name: Install tools
+        run: pacman -Syu --noconfirm --needed git github-cli
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$(gh api repos/stablyai/orca/releases/latest --jq .tag_name)"
+          useradd -m builder
+          runuser -u builder -- env -u GH_TOKEN HOME=/home/builder \
+            packaging/arch/build.sh "${tag#v}" /home/builder/out
+
+      - name: Install and run
+        run: |
+          set -euo pipefail
+          ls -l /home/builder/out
+          pacman -U --noconfirm /home/builder/out/*-x86_64.pkg.tar.zst
+          test -u /opt/Orca/chrome-sandbox
+          orca-ide --version

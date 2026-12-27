@@ -1,0 +1,48 @@
+# Repackages Orca's release .deb as a native Arch package. Not an AUR recipe: build.sh runs it with
+# ORCA_VERSION and ORCA_DEB set, and release-cut.yml attaches the result to the GitHub release.
+
+pkgname=orca-ide
+pkgver=${ORCA_VERSION:?run packaging/arch/build.sh instead of makepkg}
+pkgrel=1
+pkgdesc='Next-gen IDE for parallel agentic development'
+arch=('x86_64' 'aarch64')
+url='https://github.com/stablyai/orca'
+license=('MIT')
+# Keep in step with deb.depends in config/electron-builder.config.cjs.
+depends=(
+  'alsa-lib'
+  'at-spi2-core'
+  'dbus'
+  'glib2'
+  'gtk3'
+  'libnotify'
+  'libsecret'
+  'libxss'
+  'libxtst'
+  'mesa'
+  'nss'
+  'python'
+  'python-gobject'
+  'util-linux-libs'
+  'xclip'
+  'xdg-utils'
+  'xdotool'
+  'xorg-server-xvfb'
+)
+optdepends=('libappindicator: tray icon support on desktops that need it')
+# Why: Electron ships prebuilt, already-stripped binaries; stripping again can break them.
+options=('!strip' '!debug')
+
+package() {
+  bsdtar -xOf "$ORCA_DEB" 'data.tar*' | bsdtar -xpf - -C "$pkgdir"
+
+  # The .deb's after-install.sh does these two at install time; here the package owns them.
+  chmod 4755 "$pkgdir/opt/Orca/chrome-sandbox"
+  test -x "$pkgdir/opt/Orca/resources/bin/orca-ide"
+  install -dm755 "$pkgdir/usr/bin"
+  ln -s /opt/Orca/resources/bin/orca-ide "$pkgdir/usr/bin/orca-ide"
+
+  install -Dm644 "$ORCA_LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  # Debian changelog only.
+  rm -rf "$pkgdir/usr/share/doc"
+}

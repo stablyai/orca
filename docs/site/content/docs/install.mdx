@@ -36,7 +36,8 @@ import { Callout } from '@/components/docs/prose'
     [x64](https://github.com/stablyai/orca/releases/latest/download/orca-linux.AppImage) ·
     [arm64](https://github.com/stablyai/orca/releases/latest/download/orca-linux-arm64.AppImage) ·
     [.deb](https://github.com/stablyai/orca/releases) ·
-    [.rpm](https://github.com/stablyai/orca/releases) — see [Linux](#linux) for which to pick
+    [.rpm](https://github.com/stablyai/orca/releases) ·
+    [.pkg.tar.zst](https://github.com/stablyai/orca/releases) (Arch) — see [Linux](#linux) for which to pick
   </li>
   <li>Older versions: [GitHub Releases](https://github.com/stablyai/orca/releases).</li>
 </ul>
@@ -109,13 +110,14 @@ Orca still keeps its settings, update downloads, and a copy of its terminal host
 
 ### Linux
 
-Each published release ships three Linux packages — an **AppImage**, a **`.deb`**, and an **`.rpm`** — for both x64 and arm64. They contain the same app. What differs is how updates reach you, so pick on that.
+Each stable release ships four Linux packages — an **AppImage**, a **`.deb`**, an **`.rpm`**, and an Arch **`.pkg.tar.zst`** — for both x64 and arm64. They contain the same app. What differs is how updates reach you, so pick on that.
 
-| Package      | Pick it when                                              | Updates                                                           |
-| ------------ | --------------------------------------------------------- | ----------------------------------------------------------------- |
-| **AppImage** | You want Orca to update itself, like on macOS and Windows | Orca downloads and applies the update in place                    |
-| **`.deb`**   | You manage software with `apt` on Debian or Ubuntu        | Orca tells you a version is out and hands you the install command |
-| **`.rpm`**   | You manage software with `dnf`, `yum`, or `zypper`        | Same as `.deb`                                                    |
+| Package            | Pick it when                                              | Updates                                                           |
+| ------------------ | --------------------------------------------------------- | ----------------------------------------------------------------- |
+| **AppImage**       | You want Orca to update itself, like on macOS and Windows | Orca downloads and applies the update in place                    |
+| **`.deb`**         | You manage software with `apt` on Debian or Ubuntu        | Orca tells you a version is out and hands you the install command |
+| **`.rpm`**         | You manage software with `dnf`, `yum`, or `zypper`        | Same as `.deb`                                                    |
+| **`.pkg.tar.zst`** | You run Arch Linux or a distro based on it                | Download the new package and run `pacman -U` again                |
 
 The AppImage has a stable download link per architecture — [`orca-linux.AppImage`](https://github.com/stablyai/orca/releases/latest/download/orca-linux.AppImage) for x64 and [`orca-linux-arm64.AppImage`](https://github.com/stablyai/orca/releases/latest/download/orca-linux-arm64.AppImage) for arm64 — and needs `chmod +x` before its first run, because GitHub release assets carry no permission bits. The `.deb` and `.rpm` filenames carry the version and architecture, and the two formats spell architecture differently (`orca-ide_<version>_amd64.deb` or `_arm64.deb`; `orca-ide-<version>.x86_64.rpm` or `.aarch64.rpm`), so take those from the [Releases page](https://github.com/stablyai/orca/releases) rather than a fixed URL.
 
@@ -133,7 +135,13 @@ Which package manager appears depends on what your system actually has: `apt`, e
 
 **Quit Orca before you run the command**, then reopen it once the install finishes. You are replacing the files of a running application, and the package manager cannot swap them safely underneath a live process. Orca deliberately never escalates privileges to do this for you: installing a system package needs root, `orca serve` runs as an unprivileged user, and a headless machine has no authentication agent to prompt. VS Code and Signal make the same call on `.deb`.
 
-**A distro-managed build is left alone.** If you are running a repackaged Orca — an AUR build, a Nix derivation — Orca sees that no package manager it can drive owns this install and stops offering a download it could never apply. It still reports that a new version exists, so you can update the way you normally would.
+**A distro-managed build is left alone.** If you are running a repackaged Orca — the Arch package, an AUR build, a Nix derivation — Orca sees that no package manager it can drive owns this install and stops offering a download it could never apply. It still reports that a new version exists, so you can update the way you normally would.
+
+**On Arch Linux**, download `orca-ide-<version>-1-x86_64.pkg.tar.zst` (or `-aarch64`) from the [Releases page](https://github.com/stablyai/orca/releases) and install it. Repeat this for each update:
+
+```
+sudo pacman -U ./orca-ide-<version>-1-x86_64.pkg.tar.zst
+```
 
 <Callout title="Planned: a signed apt/yum repository">
   [#18086](https://github.com/stablyai/orca/issues/18086) tracks publishing a signed repository so
@@ -145,7 +153,7 @@ Which package manager appears depends on what your system actually has: `apt`, e
 
 On Linux the [Orca CLI](/docs/cli/reference) installs as **`orca-ide`**, not `orca`. GNOME Orca — the screen reader that ships by default on Ubuntu and other GNOME desktops — already owns `/usr/bin/orca`, and Orca will not shadow it. The `.deb` and `.rpm` packages are named `orca-ide` for the same reason.
 
-- The `.deb` and `.rpm` put `orca-ide` on your `PATH` at install time, as `/usr/bin/orca-ide`.
+- The `.deb`, `.rpm`, and Arch package put `orca-ide` on your `PATH` at install time, as `/usr/bin/orca-ide`.
 - With the AppImage, register the CLI from [Settings → General → Orca CLI](/docs/settings). That installs `~/.local/bin/orca-ide`.
 - Inside Orca's own terminals, bare `orca` works. Orca puts a shim on the `PATH` of the terminals it manages, so agents and scripts running there use the same command as on macOS and Windows.
 - On a headless host, a packaged `orca serve` writes a bare `orca` into `~/.local/bin` as it starts, unless a file it does not own already holds that name. It writes that _during_ startup, so it is never what starts the server — the first launch is always [`orca-ide serve`](/docs/remote-servers).
