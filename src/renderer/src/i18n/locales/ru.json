@@ -4092,6 +4092,20 @@
           "localBaseRefNotUpdatedDirty": "Незакоммиченные изменения в {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Только локальные коммиты в {{value0}}.",
           "localBaseRefNotUpdatedError": "Ошибка Git.",
+          "staleBaseTitle": "Не удалось получить {{value0}}",
+          "staleBaseTimedOutTitle": "Время получения {{value0}} истекло",
+          "staleBaseMissingTitle": "{{value0}} больше не существует",
+          "staleBaseImpact": "Это рабочее пространство может быть устаревшим.",
+          "staleBaseCheckNetwork": "Проверьте подключение к сети.",
+          "staleBaseCheckCredentials": "Проверьте учётные данные Git для {{value0}}.",
+          "staleBaseCheckNetworkAndCredentials": "Проверьте сеть и учётные данные Git.",
+          "staleBaseChooseAnother": "В следующий раз выберите другую базовую ветку.",
+          "staleBaseTryAgain": "Повторить",
+          "staleBaseFetching": "Получение…",
+          "staleBaseUpdated": "Обновлено до последней версии {{value0}}",
+          "staleBaseFetched": "Ветка {{value0}} получена",
+          "staleBaseNotMoved": "Это рабочее пространство не изменено.",
+          "staleBaseRebase": "Чтобы обновить его, выполните rebase от {{value0}} в системе управления версиями.",
           "localBaseRefShallowHistoryTitle": "Локальная ветка {{value0}} не обновлена: неполная история",
           "localBaseRefShallowHistoryNamed": "Рабочее пространство «{{value0}}» создано из {{value1}} и работает как обычно. Orca не смогла дополнительно обновить локальную ветку {{value2}}: клон содержит только недавнюю историю, и Git не может подтвердить, что {{value2}} просто отстаёт. Чтобы исправить это для всех новых рабочих пространств, выполните один раз:",
           "localBaseRefShallowHistory": "Рабочее пространство создано из {{value0}} и работает как обычно. Orca не смогла дополнительно обновить локальную ветку {{value1}}: клон содержит только недавнюю историю, и Git не может подтвердить, что {{value1}} просто отстаёт. Чтобы исправить это для всех новых рабочих пространств, выполните один раз:",
@@ -25938,6 +25952,9 @@
           "other": "Событие",
           "lark": {
             "message": "Сообщение"
+          },
+          "telegram": {
+            "message": "Сообщение"
           }
         },
         "afterThirtyDays": "Через 30 дней",
@@ -25961,7 +25978,8 @@
         "updatedAutomation": "Автоматизация обновлена",
         "waiting": "Ожидание",
         "waitsFor": "Ожидает",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "Также публикуется в ваших личных сообщениях с {{bot}}",
@@ -32193,12 +32211,21 @@
         "larkGroup_few": "{{count}} группах Feishu / Lark",
         "larkApp_few": "{{count}} приложениях Feishu / Lark",
         "larkGroup_many": "{{count}} группах Feishu / Lark",
-        "larkApp_many": "{{count}} приложениях Feishu / Lark"
+        "larkApp_many": "{{count}} приложениях Feishu / Lark",
+        "telegramGroup_one": "{{count}} группе Telegram",
+        "telegramBot_one": "{{count}} боте Telegram",
+        "telegramGroup_other": "{{count}} группах Telegram",
+        "telegramBot_other": "{{count}} ботах Telegram",
+        "telegramGroup_few": "{{count}} группах Telegram",
+        "telegramBot_few": "{{count}} ботах Telegram",
+        "telegramGroup_many": "{{count}} группах Telegram",
+        "telegramBot_many": "{{count}} ботах Telegram"
       },
       "newDraft": "Настрой автоматизацию, которая запускается, когда ",
       "addDraft": "Измени автоматизацию «{{name}}», чтобы она также запускалась, когда ",
       "editDraft": "Измени автоматизацию «{{name}}»: ",
       "nextRun": "Запускается по событиям",
+      "telegramTopic": "в теме группы {{group}}",
       "except": "кроме {{people}}",
       "project": "в проекте {{projects}}"
     },
@@ -34148,7 +34175,8 @@
         "webhookCall": "При вызове вебхука",
         "gmailNewEmail": "При новом письме",
         "calendarStartingSoon": "Перед началом встречи",
-        "larkMessage": "При сообщении в Feishu / Lark"
+        "larkMessage": "При сообщении в Feishu / Lark",
+        "telegramMessage": "При сообщении в Telegram"
       },
       "google": {
         "minutesBefore": "за {{count}} мин",
