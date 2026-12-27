@@ -291,6 +291,7 @@ export function ListRow({
       }
       // The page reads only the aria form.
       aria-checked={selected ?? checked}
+      aria-busy={busy}
       testID={testID}
       style={({ pressed }) => [...rowStyle, pressed && listRowStyles.pressed]}
     >

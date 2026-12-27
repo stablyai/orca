@@ -15,7 +15,7 @@ export function openBotChatTab(
   chat: { chatId: string | null; home: boolean },
   scope: BotChatTabScope,
   options?: OpenMobileNativeSessionOptions
-): void {
+): Promise<void> | undefined {
   const { client, routeBot, sessionTabs, worktreeId } = scope
   const homeChatId = routeBot?.bot.chatSessionId
   const homeTab = homeChatId
@@ -33,10 +33,13 @@ export function openBotChatTab(
   })
   const sessionId = chat.home ? (homeChatId ?? chat.chatId) : chat.chatId
   if (sessionId) {
-    void scope.openNativeSession(sourceOf(sessionId), options)
-  } else if (chat.home && client && routeBot) {
+    return scope.openNativeSession(sourceOf(sessionId), options)
+  } else if (chat.home && routeBot) {
     // A bot whose Home Chat never started has none to open until its host starts one.
-    void scope.openNativeSession(async (hostUpdate) => {
+    return scope.openNativeSession(async (hostUpdate) => {
+      if (!client) {
+        return { refusal: null }
+      }
       const started = await ensureBotHomeChat(
         client,
         routeBot.bot.id,

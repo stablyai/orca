@@ -72,8 +72,13 @@ export function useMobileStructuredSessionOpening(
     ) => {
       const page = options?.page
       const say = page?.showToast ?? showToast
-      if (!client || connState !== 'connected' || client.getState() !== 'connected') {
+      const sayUnreachable = () =>
+        !options?.isCancelled?.() &&
         page?.showToast(mobileStructuredSessionOpenMessage('unreachable'), 3_000)
+      // A newer open drops this one quietly; a lost connection says so.
+      const sayIfLost = () => live.current !== owner && sayUnreachable()
+      if (!client || connState !== 'connected' || client.getState() !== 'connected') {
+        sayUnreachable()
         return
       }
       const ticket = ++attempt.current
@@ -116,6 +121,7 @@ export function useMobileStructuredSessionOpening(
           : scope.tabState.selectedSessionTabIdRef.current === selected)
       const source = typeof opening === 'function' ? await opening(hostUpdate.message) : opening
       if (!current()) {
+        sayIfLost()
         return
       }
       if ('refusal' in source) {
@@ -136,6 +142,7 @@ export function useMobileStructuredSessionOpening(
         }
       })
       if (!current()) {
+        sayIfLost()
         return
       }
       if (result.kind === 'opened') {
@@ -179,6 +186,8 @@ export function useMobileStructuredSessionOpening(
           },
           3_000
         )
+      } else if (result.kind === 'superseded') {
+        sayUnreachable()
       }
     },
     [

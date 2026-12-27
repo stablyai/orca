@@ -99,7 +99,7 @@ export function MobileBotPanel(props: {
       /** The page moved on before the chat was ready. */
       isCancelled: () => boolean
     }
-  ) => void
+  ) => void | Promise<void>
   /** Opens a file an item links or comments on; Links chips and shared-bot teammates stay confined. */
   onOpenFile: BotPanelOpenFile
   home: Parameters<typeof MobileBotSettingsTab>[0]['home']
