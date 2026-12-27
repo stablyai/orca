@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AutomationDispatchResult,
   AutomationRun
-} from '../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import type { AgentTurnStatusRow } from '../../runtime/agent-state-rules/agent-turn-idle-verdict'
 import { AutomationRunCompletionWatcher } from './run-completion-watcher'
 import {

@@ -20,7 +20,7 @@ import { runtimeBotChats, startBotSession, type botChatSessions } from '../chats
 import { botMessageBody, type BotRunFields } from './bot-run-message-body'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatIsIdle, stopChat } from '../../external-conversations/external-conversation-chat'
-import { botChatTakingMail } from '../../runtime/rpc/methods/bots-chats'
+import { botChatTakingMail } from '../../runtime/rpc/methods/bots/chats/chat-reach'
 import { botChatGone } from '../../runtime/integrations/automations/runtime-automation-target'
 import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { botHomes } from '../../../shared/bots/chats/bot-home-of'

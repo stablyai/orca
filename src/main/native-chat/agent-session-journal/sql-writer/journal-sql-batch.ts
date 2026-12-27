@@ -1,7 +1,12 @@
 import type Database from '../../../sqlite/sync-database'
 import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
-import { isSqliteDriverError } from '../../../sqlite/sqlite-read-failure'
+import {
+  isSqliteDriverError,
+  isTransientSqliteContention
+} from '../../../sqlite/sqlite-read-failure'
 import { settleJournalLazyOutputs } from '../output/journal-stored-output'
+
+const JOURNAL_BEGIN_RETRIES = 2
 
 export type JournalSqlBatchOutcome<Value> =
   | { committed: true; value: Value }
@@ -36,23 +41,49 @@ function batchFailureMessage(cause: unknown): string {
 /** The worker passes a fixed drain boundary; callbacks and decoded state end with each SAVEPOINT. */
 export class JournalSqlBatch {
   private failure: unknown
+  private beginRetries = JOURNAL_BEGIN_RETRIES
 
   constructor(
     private readonly db: Database.Database,
     private readonly checkpoint?: {
       afterCommit(): void
-    }
+    },
+    private readonly shuttingDown?: Int32Array<SharedArrayBuffer>
   ) {}
 
   get fault(): unknown {
     return this.failure
   }
 
+  // Queued batches share the extra busy timeouts until the writer next acquires the lock.
+  private begin(onBusy: 'retry' | 'fail'): void {
+    for (;;) {
+      try {
+        this.db.exec('BEGIN IMMEDIATE')
+        this.beginRetries = JOURNAL_BEGIN_RETRIES
+        return
+      } catch (error) {
+        if (
+          onBusy === 'fail' ||
+          this.beginRetries === 0 ||
+          (this.shuttingDown && Atomics.load(this.shuttingDown, 0)) ||
+          this.db.isTransaction ||
+          !isSqliteDriverError(error) ||
+          !isTransientSqliteContention(error)
+        ) {
+          throw error
+        }
+        this.beginRetries--
+      }
+    }
+  }
+
   /** Commands may await only microtasks: the worker owns the connection while one is open. */
   async run<Command, Value>(
     commands: readonly Command[],
     apply: (command: Command) => Value | Promise<Value>,
-    durability: 'normal' | 'full' | 'retirement' = 'normal'
+    durability: 'normal' | 'full' | 'retirement' = 'normal',
+    onBusy: 'retry' | 'fail' = 'fail'
   ): Promise<JournalSqlBatchResult<Value>> {
     if (this.failure) {
       throw new JournalSqlBatchError('not-dispatched', this.failure)
@@ -80,7 +111,7 @@ export class JournalSqlBatch {
           this.db.pragma('checkpoint_fullfsync=ON')
         }
       }
-      this.db.exec('BEGIN IMMEDIATE')
+      this.begin(onBusy)
       began = true
       for (const command of drain) {
         this.db.exec('SAVEPOINT journal_command')

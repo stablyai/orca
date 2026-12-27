@@ -7,7 +7,11 @@ import {
 } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { AgentSessionLatestTurn } from '../../../agent-session/agent-session-wire'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
+import { readWholeAgentSessionFailureFact } from '../../../agent-session/failures/agent-session-failure'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnLifecycle } from '../../../agent-session/journal/agent-journal-turn-lifecycle'
 import {
   agentJournalCardReturnedItemIds,
@@ -58,6 +62,22 @@ export type NativeChatOrcaStopCut = {
   cause: AgentSessionOrcaStopCause
 }
 
+export function refusedUsageLimitContinue(
+  send: Pick<AgentJournalSubmission, 'origin' | 'dispatchState' | 'handoverRecorded' | 'rejection'>
+): boolean {
+  // Only a host continuation positively refused before delivery can leave the old cut open.
+  if (send.origin !== 'host' || send.dispatchState !== 'rejected' || !send.handoverRecorded) {
+    return false
+  }
+  const failure = readWholeAgentSessionFailureFact(send.rejection)
+  return (
+    (failure?.kind === 'notDelivered' || failure?.kind === 'accountSwitchInProgress') &&
+    failure.neverReachedAgent === true &&
+    failure.refusal?.code === 'agent_session_operation_invalid' &&
+    failure.refusal.details?.reason === 'continuationSuperseded'
+  )
+}
+
 /** Latest root turn only if no later request or in-flight send exists; steers, conversation commands and sends a queued card took back do not count as new requests.
  *  When `ignoreUnconfirmedPending` is true, pending/unknown write-ahead submissions do not supersede
  *  the turn until confirmed accepted or a newer turn appears in the journal. */
@@ -86,11 +106,13 @@ export function latestNativeChatTurnSinceRequest(
   }
   const commandTurns = options?.countCommandTurns ? null : commandTurnsOf(items, bodyOf)
   const ignoredSubmissionIds = agentJournalCardReturnedItemIds(submissions)
-  if (ignoreUnconfirmedPending) {
-    for (const submission of submissions) {
-      if (submission.dispatchState === 'pending' || submission.dispatchState === 'unknown') {
-        ignoredSubmissionIds.add(agentJournalSubmissionKey(submission.clientMessageId))
-      }
+  for (const submission of submissions) {
+    if (
+      refusedUsageLimitContinue(submission) ||
+      (ignoreUnconfirmedPending &&
+        (submission.dispatchState === 'pending' || submission.dispatchState === 'unknown'))
+    ) {
+      ignoredSubmissionIds.add(agentJournalSubmissionKey(submission.clientMessageId))
     }
   }
   let workedTurns: ReturnType<typeof workedTurnsAfter> | undefined

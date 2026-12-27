@@ -25,6 +25,7 @@ export function PRFilesCombinedDiffBody({
   prUrl,
   repoPath,
   repoId,
+  draftScope,
   prNumber,
   fileTreeCollapsed,
   allSectionsCollapsed,
@@ -61,6 +62,7 @@ export function PRFilesCombinedDiffBody({
   prUrl: string
   repoPath: string
   repoId: string
+  draftScope: string
   prNumber: number
   fileTreeCollapsed: boolean
   allSectionsCollapsed: boolean
@@ -165,6 +167,7 @@ export function PRFilesCombinedDiffBody({
                     )}
                     renderHeaderTrailingContent={renderViewedCheckbox}
                     imageUploadAddress={imageUploadAddress}
+                    draftScope={draftScope}
                     onAddLineComment={handleAddLineComment}
                     addLineCommentLabel={t(
                       'auto.components.GitHubItemDialog.bf43425540',

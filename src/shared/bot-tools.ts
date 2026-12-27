@@ -187,7 +187,7 @@ export function botToolProblemText(
 
 export type BotOwnTool = {
   name: string
-  /** The URL, or the command line that starts it. */
+  /** The URL, or the command line that starts it with its credentials redacted. */
   detail: string
   /** Signs in in a browser through its agent's CLI (a remote server); a command never does. */
   remote: boolean
