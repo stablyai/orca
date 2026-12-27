@@ -110,6 +110,20 @@ export function NativeChatImageTile({
   )
 }
 
+/** What to draw instead of the tile, or null. Kept until a preview shows, so scrolling away and back
+ *  never swaps it for a tile. */
+function useUnavailableFallback(
+  unavailable: ReactNode,
+  { hasSource, hasPreview, failed }: { hasSource: boolean; hasPreview: boolean; failed: boolean }
+): ReactNode {
+  const [fellBack, setFellBack] = useState(false)
+  const next = !hasPreview && (failed || fellBack)
+  if (next !== fellBack) {
+    setFellBack(next)
+  }
+  return !hasPreview && (!hasSource || next) ? unavailable : null
+}
+
 function NativeChatImageTileContent({
   block,
   runtimeContext,
@@ -135,7 +149,6 @@ function NativeChatImageTileContent({
   const t = useTranslate()
   const paneVisible = useNativeChatPaneVisible()
   const [near, setNear] = useState(false)
-  const [fellBack, setFellBack] = useState(false)
   const [thumbnailErrorSrc, setThumbnailErrorSrc] = useState<string | null>(null)
   const [fallbackToOriginalSrc, setFallbackToOriginalSrc] = useState<string | null>(null)
   const [measuredTileSize, setMeasuredTileSize] = useState<{
@@ -235,6 +248,11 @@ function NativeChatImageTileContent({
   // A failed read may just be cache pressure. The viewer gets its own attempt when selected.
   const rejected = thumbnail.blocked || displaySrc === thumbnailErrorSrc
   const verdict = rejected ? null : showPreview ? displaySrc : undefined
+  const fallback = useUnavailableFallback(unavailable, {
+    hasSource: Boolean(source),
+    hasPreview: Boolean(showPreview),
+    failed: failed || rejected
+  })
   useLayoutEffect(() => {
     if (register && key && verdict !== undefined) {
       return register(key, verdict)
@@ -242,18 +260,10 @@ function NativeChatImageTileContent({
     return undefined
   }, [key, register, verdict])
 
-  // Kept until a preview shows, so scrolling away and back never swaps the card for a tile.
-  if (showPreview) {
-    if (fellBack) {
-      setFellBack(false)
-    }
-  } else if ((failed || rejected) && !fellBack) {
-    setFellBack(true)
-  }
-  if (unavailable && !showPreview && (!source || fellBack)) {
+  if (fallback) {
     return (
       <div ref={ref} className="min-w-0 max-w-full">
-        {unavailable}
+        {fallback}
       </div>
     )
   }
