@@ -8,7 +8,7 @@ type Contexts = Record<string, AgentStatusOrchestrationContext>
 type ParentPaneOf = (row: SettledAssignment, pane: string) => string | undefined
 type Snapshot = {
   inputs: readonly unknown[]
-  /** Workers under a terminal, which can rebind without a dispatch or conversation write. */
+  /** Workers created by or under a terminal, which can rebind without a dispatch or conversation write. */
   terminals: ReadonlyMap<string, SettledAssignment>
   terminalRevisions: readonly unknown[]
   presented: Contexts
@@ -108,7 +108,8 @@ function readHistory(
   const terminals = new Map<string, SettledAssignment>()
   for (const [pane, row] of latest) {
     const parent = parentPaneOf(row, pane)
-    if (!parent || !chatPaneKeySessionId(parent)) {
+    const terminalCreated = row.created_by_pane_key && !row.creator_orca_session_id
+    if (!parent || terminalCreated || !chatPaneKeySessionId(parent)) {
       terminals.set(pane, row)
     }
     nest(presented, pane, row, parent)
