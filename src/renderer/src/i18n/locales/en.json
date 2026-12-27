@@ -9061,6 +9061,7 @@
           "incomplete": "Installation did not complete."
         },
         "managedRemoval": {
+          "hostOwns": "The {{distro}} host manages this skill now. Remove it there.",
           "removed": "{{removed}} removed.",
           "removedPreserved_one": "{{removed}} removed · {{count}} modified skill preserved.",
           "removedPreserved_other": "{{removed}} removed · {{count}} modified skills preserved."
