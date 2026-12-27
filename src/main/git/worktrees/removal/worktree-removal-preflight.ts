@@ -200,8 +200,17 @@ function removalCheckExecution(
   }
 }
 
+// A minimal stat check can miss a same-size replacement with a preserved mtime before deletion.
+export const REMOVAL_STAT_ARGS = [
+  '-c',
+  'core.checkStat=default',
+  '-c',
+  'core.trustctime=true'
+] as const
+
 function cleanStatusArgs(nullTerminated: boolean): string[] {
   return [
+    ...REMOVAL_STAT_ARGS,
     '-c',
     'core.quotePath=false',
     'status',
@@ -215,6 +224,7 @@ function cleanStatusArgs(nullTerminated: boolean): string[] {
 
 function booleanCleanStatusArgs(): string[] {
   return [
+    ...REMOVAL_STAT_ARGS,
     'status',
     '--porcelain',
     '--untracked-files=normal',

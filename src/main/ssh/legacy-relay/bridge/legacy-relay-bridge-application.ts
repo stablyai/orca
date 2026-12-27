@@ -66,9 +66,9 @@ export function installLegacyRelayBridgeApplication(args: {
         ...(code < 0 ? { cause: { kind: 'unknown', reason: 'cause_unreported' } as const } : {})
       }
       try {
-        void Promise.resolve(args.runtime?.()?.onPtyExit(ptyId, code, undefined, options)).catch(
-          (error: unknown) => console.warn('[legacy-relay] runtime exit failed:', error)
-        )
+        void Promise.resolve(
+          args.runtime?.()?.parts.exits.onPtyExit(ptyId, code, undefined, options)
+        ).catch((error: unknown) => console.warn('[legacy-relay] runtime exit failed:', error))
       } catch (error) {
         // The bridge still retires the pane and re-lists.
         console.warn('[legacy-relay] runtime exit failed:', error)

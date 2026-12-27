@@ -191,7 +191,7 @@ describe.skipIf(process.platform === 'win32')(
     afterEach(async () => {
       setPtyHostBindings({})
       clearProviderPtyState(ptyId, { exitProven: true })
-      await runtime.onPtyExit(ptyId, 0)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
       adapter.dispose()
       await server.shutdown()
       rmSync(dir, { recursive: true, force: true })
@@ -205,7 +205,11 @@ describe.skipIf(process.platform === 'win32')(
       })
 
       const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
-      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+      runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
+        ptyId,
+        initial.providerSequence!,
+        0
+      )
 
       sub.emitOutput('hello-initial\r\n') // 15 chars
       await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
@@ -296,7 +300,11 @@ describe.skipIf(process.platform === 'win32')(
         writeUnavailableCount++
       })
       const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
-      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+      runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
+        ptyId,
+        initial.providerSequence!,
+        0
+      )
       sub.emitOutput('hello-initial\r\n') // 15 chars
       await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
       return () => writeUnavailableCount
