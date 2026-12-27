@@ -175,7 +175,7 @@ it.each([
     expect(mail).toEqual([
       {
         subject: "Worker's brief may not have been submitted",
-        body: expect.stringContaining('Orca restarted while worker term_opened was starting')
+        body: expect.stringContaining('Orca never saw worker term_opened start task')
       }
     ])
     // Text in its prompt may be a person's draft, so nothing tells the coordinator to submit it.

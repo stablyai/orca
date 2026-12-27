@@ -9,11 +9,7 @@ import { observeWorker } from './worker-presence-report'
 import { START_BLOCKED_FENCE } from './awaiting-worker-start-report'
 import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from '../../db/worker-dispatch/restart-cut-worker-start'
-import {
-  RESTART_CUT_BEFORE_BRIEF_STAGES,
-  SUBMIT_WITHHELD_STAGE,
-  type UnconfirmedStartEvidence
-} from './unconfirmed-start-evidence'
+import { SUBMIT_WITHHELD_STAGE, type UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import { confirmUnknownWorkerStart } from './worker-working-observation'
 import {
   workerTurnStopDispatchId,
@@ -40,6 +36,15 @@ const BRIEF_HANDED_OVER_STAGES: ReadonlySet<string> = new Set([
   WORKER_AGENT_STARTING_STAGE
 ])
 
+/** Stages between the agent's terminal or chat opening and its brief: only a restart leaves a start unknown here. */
+export const RESTART_CUT_BEFORE_BRIEF_STAGES: ReadonlySet<string> = new Set([
+  'worktree_creating',
+  'worktree_created',
+  'terminal_readying',
+  'setup_settled',
+  'authority_attached'
+])
+
 export type UnconfirmedWorkerStart =
   | {
       surface: 'terminal'
@@ -47,7 +52,7 @@ export type UnconfirmedWorkerStart =
       /** How the brief went in and what followed; see describeUnconfirmedStartEvidence. */
       evidence?: UnconfirmedStartEvidence
     }
-  | { surface: 'chat'; evidence?: UnconfirmedStartEvidence }
+  | { surface: 'chat' }
 
 /** A start Orca could not see begin is told to its coordinator once; a turn seen later supersedes it. */
 export function observeUnconfirmedWorkerStart(
@@ -63,18 +68,18 @@ export function observeUnconfirmedWorkerStart(
     chat && isOrcaSessionId(chat)
       ? formatOrcaSessionAddress(canonicalOrcaSessionId(chat))
       : (dispatch?.assignee_handle ?? worker?.agent_terminal_handle)
-  const retainedChat =
-    start.surface === 'chat' && worker?.stage === RETAINED_CHAT_BEFORE_BRIEF_STAGE
+  // The brief may still have arrived: a launch can carry it, and older binaries sent it unrecorded.
+  const cutBeforeBrief =
+    start.surface === 'chat' &&
+    worker !== undefined &&
+    (RESTART_CUT_BEFORE_BRIEF_STAGES.has(worker.stage) ||
+      worker.stage === RETAINED_CHAT_BEFORE_BRIEF_STAGE)
   if (
     !dispatch ||
     !from ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
     worker?.state !== 'start_unknown' ||
-    !(
-      retainedChat ||
-      BRIEF_HANDED_OVER_STAGES.has(worker.stage) ||
-      RESTART_CUT_BEFORE_BRIEF_STAGES.has(worker.stage)
-    ) ||
+    !(cutBeforeBrief || BRIEF_HANDED_OVER_STAGES.has(worker.stage)) ||
     db.federatedDispatches.getFederatedDispatch(dispatchId)
   ) {
     return
@@ -101,7 +106,7 @@ export function observeUnconfirmedWorkerStart(
         reason: 'start-unconfirmed',
         startSurface: start.surface,
         lastOutput: start.surface === 'terminal' ? start.screen : undefined,
-        ...(start.evidence ? { startEvidence: start.evidence } : {})
+        ...(start.surface === 'terminal' && start.evidence ? { startEvidence: start.evidence } : {})
       }
     },
     deps
