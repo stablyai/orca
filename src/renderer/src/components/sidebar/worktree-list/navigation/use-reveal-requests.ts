@@ -13,6 +13,9 @@ import {
 } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ProjectGroupingModel } from '#shared/sidebar-list/sections/project-section-grouping'
+import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -71,6 +74,9 @@ export function useSidebarRevealRequests(args: {
   projectStatusFilter?: SidebarProjectStatusFilter
   revealProjectStatus: (worktree: Worktree) => void
   revealWorkspaceFilters: (worktree: Worktree) => void
+  repos: readonly Repo[]
+  projectGrouping: ProjectGroupingModel
+  workspaceStatuses: readonly WorkspaceStatusDefinition[]
 }): void {
   const {
     groupBy,
@@ -84,7 +90,10 @@ export function useSidebarRevealRequests(args: {
     folderWorkspaces,
     hasFilters,
     projectStatusFilter,
-    revealWorkspaceFilters
+    revealWorkspaceFilters,
+    repos,
+    projectGrouping,
+    workspaceStatuses
   } = args
   const { setGroupBy, revealSidebarRow, revealWorktreeInSidebar } = appStoreActions
   const pendingRevealSidebarRow = useAppStoreKey('pendingRevealSidebarRow')
@@ -227,17 +236,10 @@ export function useSidebarRevealRequests(args: {
         ) {
           if (latest.projectStatusFilter?.(target) === false) {
             // Clear the project status preference so the worktree stays revealed.
-            const state = useAppStore.getState()
-            const repoMap = new Map(state.repos.map((r) => [r.id, r]))
-            const projectIndex = buildProjectGroupingIndex({
-              projects: state.projects,
-              projectHostSetups: state.projectHostSetups,
-              groupingSettings: {}
-            })
+            const repoMap = new Map(repos.map((r) => [r.id, r]))
+            const projectIndex = buildProjectGroupingIndex(projectGrouping)
             const projectKey = getProjectGroupingForRepo(target.repoId, repoMap, projectIndex).key
-            const hostStatuses = state.hostWorkspaceStatuses[target.hostId ?? 'local']
-            const statuses = hostStatuses?.length ? hostStatuses : state.workspaceStatuses
-            const statusId = getWorkspaceStatus(target, statuses)
+            const statusId = getWorkspaceStatus(target, workspaceStatuses)
             if (statusId) {
               setProjectStatusVisibility(projectKey, { id: statusId, visible: true })
             }
@@ -267,6 +269,7 @@ export function useSidebarRevealRequests(args: {
       currentSidebarExecutionHostId,
       folderWorkspaces,
       revealSidebarRow,
+      setGroupBy,
       visibleWorktrees,
       visibleFolderWorkspaces,
       revealWorktreeInSidebar,

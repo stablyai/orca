@@ -72,6 +72,7 @@ export function useProjectStatusFilter(
     [repoMap, grouping, groupBy, statusesForWorktree, preferences]
   )
   const [revealed, revealProjectStatus] = useState<Worktree | null>(null)
+  // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- transient reveal expires on navigation
   useEffect(() => {
     revealProjectStatus(null)
   }, [currentWorktreeId, currentHostId, groupBy, preferences])
