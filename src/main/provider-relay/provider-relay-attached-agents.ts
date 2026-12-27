@@ -23,7 +23,6 @@ import {
 } from './provider-relay-shared-agents'
 import {
   pooledProviderRelayChat,
-  pooledProviderRelayChatsPresent,
   providerRelayQuitWorkSettled,
   runProviderRelayQuitListeners
 } from './provider-relay-pooled-chats'
@@ -99,11 +98,8 @@ export function providerRelayRunOutlivesQuit(placement: 'direct' | 'relayed'): b
   return quitting && placement === 'relayed'
 }
 
-/** Resolves when chat shutdown finished its detaches, at once when no chat is relayed. */
+/** Resolves when chat shutdown finished its detaches; a chat still starting may attach after quit begins. */
 export function providerRelayDetachesSettled(shutdown: Promise<unknown>): Promise<void> {
-  if (attached.size === 0 && !pooledProviderRelayChatsPresent()) {
-    return Promise.resolve()
-  }
   return withTimeout(
     shutdown.then(providerRelayQuitWorkSettled, providerRelayQuitWorkSettled),
     QUIT_DETACH_WAIT_MS,
