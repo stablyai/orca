@@ -63,7 +63,7 @@ export function useUsageRosterSwitch({
     if (!body || isLoading) {
       return
     }
-    const from = drawn.current?.height
+    const from = drawn.current?.mode === mode ? drawn.current.height : undefined
     drawn.current = null
     body.style.minHeight = ''
     const to = body.offsetHeight
@@ -80,16 +80,20 @@ export function useUsageRosterSwitch({
     }
   }, [isLoading, machineKey, mode, order.length])
 
-  // Why every render: each partial answer can grow the roster, and only the last one may shrink it.
+  // Why every render: partial answers grow the floor, and settled refreshes can change row height.
   useLayoutEffect(() => {
     const body = bodyRef.current
-    if (!body || !isLoading) {
+    if (!body) {
       return
     }
-    // Compact and Detailed rows differ in height, so a layout change starts over.
-    const floor = drawn.current ?? settledRef.current
-    body.style.minHeight = floor?.mode === mode ? `${floor.height}px` : ''
-    drawn.current = { height: body.offsetHeight, mode }
+    if (isLoading) {
+      // Compact and Detailed rows differ in height, so a layout change starts over.
+      const floor = drawn.current ?? settledRef.current
+      body.style.minHeight = floor?.mode === mode ? `${floor.height}px` : ''
+      drawn.current = { height: body.offsetHeight, mode }
+    } else if (!body.getAnimations?.().length) {
+      settledRef.current = { height: body.offsetHeight, mode }
+    }
   })
 
   // An answer or a layout change since the pick makes its heights wrong.
