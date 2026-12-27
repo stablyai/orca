@@ -6,7 +6,8 @@ vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
 }))
 
 import { _resetKnownHostsCache } from './gitlab-known-host-probe'
-import { resolveAuthorizedGlabHost } from './glab-host-trust'
+import { resolveAuthorizedGlabHost, resolveAuthorizedGlabProjectRef } from './glab-host-trust'
+import { glabHostnameArgs } from './gitlab-project-ref-resolution'
 import { getWorkItemByProjectRef } from '../work-items/work-item-queries'
 
 describe('glab host trust', () => {
@@ -24,6 +25,7 @@ describe('glab host trust', () => {
     } else {
       process.env.GITLAB_HOST = originalGitLabHost
     }
+    vi.restoreAllMocks()
     _resetKnownHostsCache()
   })
 
@@ -113,5 +115,47 @@ describe('glab host trust', () => {
     expect(await resolveAuthorizedGlabHost('gitlab.com')).toBe('gitlab.com')
     expect(await resolveAuthorizedGlabHost('ported.example:8443')).toBe('ported.example:8443')
     expect(await resolveAuthorizedGlabHost('ported.example:9999')).toBeNull()
+    // Naming the host in a distro would send it that distro's own environment token.
+    const project = { host: 'gitlab.com', path: 'team/repo' }
+    const pinned = ['--hostname', 'gitlab.com']
+    expect(glabHostnameArgs(project, 'C:\\repo', null, {})).toEqual(pinned)
+    expect(glabHostnameArgs(project, 'C:\\repo', null, { wslDistro: 'Ubuntu' })).toEqual([])
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const wslRepo = '\\\\wsl.localhost\\Ubuntu\\home\\alice\\repo'
+    expect(glabHostnameArgs(project, wslRepo, null, {})).toEqual([])
+    expect(await resolveAuthorizedGlabProjectRef(wslRepo, project)).toBeNull()
+    expect(await resolveAuthorizedGlabProjectRef('C:\\repo', project)).toEqual(project)
+  })
+
+  it('does not restore a login that a reset cleared while glab was still answering', async () => {
+    const answers: (() => void)[] = []
+    let loggedIn = true
+    glabMock.mockImplementation(async (args: string[]) => {
+      const command = args.join(' ')
+      if (command === 'auth status --hostname=ported.example:8443') {
+        return { stdout: '  ✓ Logged in to ported.example:8443 as alice (config)\n', stderr: '' }
+      }
+      if (command !== 'auth status --hostname=gitlab.com') {
+        return { stdout: command === 'auth status' ? 'gitlab.corp\n' : '', stderr: '' }
+      }
+      const stdout = loggedIn ? '  ✓ Logged in to gitlab.com as alice (config)\n' : 'gitlab.com\n'
+      await new Promise<void>((resolve) => answers.push(resolve))
+      return { stdout, stderr: '' }
+    })
+
+    expect(await resolveAuthorizedGlabHost('ported.example:8443')).toBe('ported.example:8443')
+    const authorized = resolveAuthorizedGlabHost('gitlab.com')
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+    loggedIn = false
+    _resetKnownHostsCache()
+    // A call that was already allowed must still name its host, or glab writes to its default host.
+    expect(glabHostnameArgs({ host: 'ported.example:8443' }, '/repo', null, {})).toEqual([
+      '--hostname',
+      'ported.example:8443'
+    ])
+    answers[0]()
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+    answers[1]()
+    expect(await authorized).toBeNull()
   })
 })

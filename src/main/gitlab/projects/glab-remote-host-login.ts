@@ -2,34 +2,47 @@ import {
   glabExecFileAsync,
   type GlabExecOptions
 } from '../../git/command-runner/hosted-cli/glab-exec-file'
-import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
+import { runCoalescedProbe } from '../../git/remotes/coalesced-probe'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
-import { parseGlabAuthenticatedHosts } from './glab-auth-status-parsing'
-import { pinGlabHost } from './ssh-aliased-glab-hosts'
+import { parseGlabAuthenticatedHosts, parseGlabHostWebLocations } from './glab-auth-status-parsing'
+import {
+  isStoredGlabLogin,
+  rememberStoredGlabLogin,
+  stopNamingGitLabCom
+} from './ssh-aliased-glab-hosts'
 import {
   getGlabConfiguredHosts,
+  glabRunKey,
   isGlabHostKnownUnauthenticated,
   knownHostsExecutionKey,
   parseGlabAuthStatusHosts,
-  rememberGlabConfiguredHost,
   rememberGlabHostUnauthenticated,
   rememberGlabHostWebLocations,
+  storedLoginProbes,
   type LocalGitExecOptions
 } from './gitlab-known-host-probe'
 import { normalizeGitLabHost, type ProjectRef } from './project-ref-parser'
 
 const GLAB_LOGIN_PROBE_TIMEOUT_MS = 10_000
-const storedLoginProbes: CoalescedProbes<boolean> = new Map()
 
 /** Whether glab stores a login for this exact host[:port] besides its default host; if so, later calls name it. */
 export async function hasStoredGlabLogin(
   rawHost: string,
+  repoPath: string | undefined,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
   options: { ignoreCachedMiss?: boolean } = {}
 ): Promise<boolean> {
   const host = normalizeGitLabHost(rawHost)
-  if (getGlabConfiguredHosts(connectionId, localGitOptions).includes(host)) {
+  const runKey = glabRunKey(repoPath, connectionId, localGitOptions)
+  // This check would ask the Windows glab, but the repository's calls run in its distro.
+  if (runKey !== knownHostsExecutionKey(connectionId, localGitOptions)) {
+    return false
+  }
+  if (
+    getGlabConfiguredHosts(connectionId, localGitOptions).includes(host) ||
+    isStoredGlabLogin(host, runKey)
+  ) {
     return true
   }
   // Kept apart from the repository probe's misses, which also accept an expired login.
@@ -40,23 +53,30 @@ export async function hasStoredGlabLogin(
   ) {
     return false
   }
-  const key = `${knownHostsExecutionKey(connectionId, localGitOptions)}\0${host}`
-  return runCoalescedProbe(storedLoginProbes, key, async () => {
-    const loggedIn = await probeStoredGlabLogin(host, {
+  return runCoalescedProbe(storedLoginProbes, `${runKey}\0${host}`, async (ownsKey) => {
+    const authStatus = await readStoredGlabLogin(host, runKey, {
       timeout: GLAB_LOGIN_PROBE_TIMEOUT_MS,
       ...(connectionId ? {} : { allowDefaultWslFallback: false, ...localGitOptions })
     })
-    if (loggedIn) {
-      rememberGlabConfiguredHost(host, connectionId, localGitOptions)
-      pinGlabHost(host)
-    } else {
-      rememberGlabHostUnauthenticated(missKey, connectionId, localGitOptions)
+    if (!ownsKey()) {
+      // A preflight refresh cleared the logins meanwhile, so this answer may be outdated.
+      return hasStoredGlabLogin(host, repoPath, connectionId, localGitOptions, options)
     }
-    return loggedIn
+    if (authStatus === null) {
+      rememberGlabHostUnauthenticated(missKey, connectionId, localGitOptions)
+      return false
+    }
+    rememberStoredGlabLogin(host, runKey, parseGlabHostWebLocations(authStatus).get(host))
+    return true
   })
 }
 
-async function probeStoredGlabLogin(host: string, execOptions: GlabExecOptions): Promise<boolean> {
+/** glab's `auth status` output for this host, or null without a stored login. */
+async function readStoredGlabLogin(
+  host: string,
+  runKey: string,
+  execOptions: GlabExecOptions
+): Promise<string | null> {
   try {
     // glab sends an environment token to every host; asking for an unconfigured one reveals it.
     const envToken = await glabExecFileAsync(
@@ -64,10 +84,11 @@ async function probeStoredGlabLogin(host: string, execOptions: GlabExecOptions):
       execOptions
     )
     if (envToken.stdout.trim()) {
-      return false
+      stopNamingGitLabCom(runKey)
+      return null
     }
   } catch {
-    return false
+    return null
   }
   let output: string
   try {
@@ -81,7 +102,7 @@ async function probeStoredGlabLogin(host: string, execOptions: GlabExecOptions):
     const { stdout, stderr } = extractExecError(error)
     output = `${stdout}\n${stderr}`
   }
-  return parseGlabAuthenticatedHosts(output).includes(host)
+  return parseGlabAuthenticatedHosts(output).includes(host) ? output : null
 }
 
 /** Whether glab has a login for this host, even one its plain `auth status` omits. */
@@ -93,7 +114,7 @@ export async function isGlabConfiguredForRemoteHost(
 ): Promise<boolean> {
   // Ported hosts rewrite `--hostname` to GITLAB_HOST, which would send env tokens to untrusted remotes.
   if (/:\d+$/.test(normalizeGitLabHost(projectRef.host))) {
-    return hasStoredGlabLogin(projectRef.host, connectionId, localGitOptions)
+    return hasStoredGlabLogin(projectRef.host, execOptions.cwd, connectionId, localGitOptions)
   }
   // Share negative auth results per host across all repository identity misses.
   if (isGlabHostKnownUnauthenticated(projectRef.host, connectionId, localGitOptions)) {

@@ -123,7 +123,7 @@ export async function resolveAuthorizedGlabHost(
   rawHost: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  options: { refreshOnMiss?: boolean } = {}
+  options: { refreshOnMiss?: boolean; repoPath?: string } = {}
 ): Promise<string | null> {
   const normalizedHost = normalizeValidGitLabHost(rawHost)
   if (!normalizedHost) {
@@ -142,7 +142,7 @@ export async function resolveAuthorizedGlabHost(
   }
 
   if (
-    await hasStoredGlabLogin(normalizedHost, connectionId, localGitOptions, {
+    await hasStoredGlabLogin(normalizedHost, options.repoPath, connectionId, localGitOptions, {
       ignoreCachedMiss: options.refreshOnMiss
     })
   ) {
@@ -158,6 +158,7 @@ export async function resolveAuthorizedGlabHost(
 }
 
 export async function resolveAuthorizedGlabProjectRef(
+  repoPath: string,
   projectRef: ProjectRef,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
@@ -167,7 +168,7 @@ export async function resolveAuthorizedGlabProjectRef(
     projectRef.host,
     connectionId,
     localGitOptions,
-    options
+    { ...options, repoPath }
   )
   return authorizedHost ? { ...projectRef, host: authorizedHost } : null
 }

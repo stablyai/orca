@@ -11,7 +11,7 @@ import { resolveGitLabRemoteProjectPath } from './glab-remote-web-origin'
 import { resolveSshProject } from './glab-ssh-project-ref'
 import {
   isGitLabSshAlias,
-  isSshAliasedGlabHost,
+  isPinnedGlabHost,
   rememberGitLabSshAlias,
   rememberSshAliasedGlabHost
 } from './ssh-aliased-glab-hosts'
@@ -22,6 +22,7 @@ import {
   getGlabHostsForSshHost,
   getGlabHostWebLocation,
   getGlabPartialHosts,
+  glabRunKey,
   knownHostsExecutionKey,
   rememberGlabKnownHosts,
   type LocalGitExecOptions
@@ -141,6 +142,7 @@ async function resolveProjectRefForRemote(
       const resolved = resolveGitLabRemoteProjectPath(
         project,
         stdout,
+        repoPath,
         connectionId,
         localGitOptions
       )
@@ -183,7 +185,7 @@ async function resolveProjectRefForRemote(
       if (known) {
         // gitlab.com is always known; when glab defaults to another host, reads must name it too.
         if (!connectionId && getGlabConfiguredHosts(connectionId, localGitOptions).length > 0) {
-          await hasStoredGlabLogin(known.host, connectionId, localGitOptions)
+          await hasStoredGlabLogin(known.host, repoPath, connectionId, localGitOptions)
         }
         return acceptProject(known)
       }
@@ -191,7 +193,10 @@ async function resolveProjectRefForRemote(
       if (
         await isGlabConfiguredForRemoteHost(execOptions, candidate, connectionId, localGitOptions)
       ) {
-        rememberGlabKnownHosts([candidate.host], connectionId, localGitOptions)
+        // Ported hosts passed a stored-login check, which holds only where this repository's glab runs.
+        if (!/:\d+$/.test(candidate.host)) {
+          rememberGlabKnownHosts([candidate.host], connectionId, localGitOptions)
+        }
         return acceptProject(candidate)
       }
       const mappedHosts = /^(?:https?|git):\/\//i.test(stdout.trim())
@@ -262,9 +267,13 @@ export function glabRepoExecOptions(
 
 export function glabHostnameArgs(
   projectRef: Pick<ProjectRef, 'host'> | null | undefined,
-  connectionId?: string | null
+  repoPath: string | undefined,
+  connectionId: string | null | undefined,
+  localGitOptions: LocalGitExecOptions
 ): string[] {
-  return projectRef?.host && (connectionId || isSshAliasedGlabHost(projectRef.host))
+  return projectRef?.host &&
+    (connectionId ||
+      isPinnedGlabHost(projectRef.host, glabRunKey(repoPath, connectionId, localGitOptions)))
     ? ['--hostname', projectRef.host]
     : []
 }
