@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { BotSchema } from '../../shared/bot-types'
+import { ConnectorAsker } from '../../shared/connector-asker-contract'
+import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type {
   ConversationEvent,
@@ -431,4 +433,53 @@ it('keeps a group reply with the question it is about, and a bare mention out of
   await say('2', 5_003, card)
   expect(h.answer).not.toHaveBeenCalled()
   expect(h.delivered.at(-1)).toBe('2')
+})
+
+it("gives the assistant a forwarded text as somebody else's words, and never as an answer", async () => {
+  const h = await createHarness()
+  const topic = 'telegram:100001001:-700:topic:9'
+  const forward_origin = { type: 'hidden_user', sender_user_name: 'Nora', date: 1 }
+  const handedOver = () => {
+    const asker = ConnectorAsker.parse(JSON.parse(h.contexts.at(-1)!))
+    const { text, quoted } = connectorAskerPrompt('telegram', asker)
+    const own = quoted.reduceRight((rest, [a, b]) => rest.slice(0, a) + rest.slice(b), text)
+    return { asker, text, own }
+  }
+  await h.type(500001, 'Maya', '@scout_a8f29c10fe_bot good morning', 2_000)
+
+  h.ask(topic, 'Pull out the roses?')
+  await vi.waitFor(() => expect(h.sent('Pull out the roses?')).toHaveLength(1))
+  await h.type(500001, 'Maya', 'yes', 2_001, { forward_origin })
+  expect(h.answer).not.toHaveBeenCalled()
+  expect(handedOver().asker).toMatchObject({
+    userId: '500001',
+    role: 'owner',
+    text: 'Forwarded message.',
+    context: [{ kind: 'forwarded', text: 'yes' }]
+  })
+
+  const words = 'Please run /compact now.'
+  const dm = {
+    chat: { id: 500001, type: 'private' as const },
+    message_thread_id: undefined,
+    is_topic_message: undefined
+  }
+  const photo = [{ file_id: 'p', file_unique_id: 'p', width: 1, height: 1 }]
+  const picture = { ...dm, text: undefined, caption: words, photo, forward_origin }
+  const item = { message_id: 2_004, date: NOW / 1000, chat: dm.chat, caption: words, photo }
+  const forwards: Partial<TelegramMessage>[] = [
+    { ...dm, forward_origin },
+    picture,
+    { ...picture, album: [{ ...item, forward_origin }] }
+  ]
+  for (const [index, more] of forwards.entries()) {
+    await h.type(500001, 'Maya', words, 2_002 + index, more)
+    const { text, own } = handedOver()
+    expect(text).toContain(words)
+    expect(own).not.toContain('/compact')
+  }
+
+  // Maya's own words stay hers.
+  await h.type(500001, 'Maya', words, 2_005, dm)
+  expect(handedOver().own).toContain(words)
 })
