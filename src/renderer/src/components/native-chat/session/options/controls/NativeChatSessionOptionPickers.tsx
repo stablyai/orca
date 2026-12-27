@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
@@ -24,6 +24,8 @@ import {
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-request'
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
+import { effortSliderLevels, ULTRACODE_EFFORT } from './native-chat-effort-levels'
+import { createEffortStep, type EffortStep } from './NativeChatEffortLabel'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
@@ -42,6 +44,7 @@ import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view
 import { useNativeChatShownChat } from '../../../pane/ownership/use-native-chat-shown-chat'
 
 export type NativeChatSessionOptionPickersProps = {
+  stepEffortRef?: React.Ref<(direction: 1 | -1) => boolean>
   surface: SessionOptionsSurface | null
   snapshot: SessionOptionDescriptor[]
   isWorking: boolean
@@ -86,7 +89,8 @@ function withPendingValue(
   return descriptor
 }
 
-function SessionOptionPopover(props: {
+type SessionOptionPopoverProps = {
+  stepEffortRef?: NativeChatSessionOptionPickersProps['stepEffortRef']
   demandModelCatalog?: () => void
   checkCliUpdate?: () => void
   cliUpdate?: SessionOptionsCliUpdate
@@ -102,7 +106,56 @@ function SessionOptionPopover(props: {
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   agent?: string
   defaultOpen?: boolean
-}): React.JSX.Element {
+}
+
+function useEffortShortcut(
+  { stepEffortRef, model, pendingIds, isWorking, onSet }: SessionOptionPopoverProps,
+  effort: SessionOptionDescriptor | undefined,
+  harnessSwitch: SessionOptionPopoverProps['harnessSwitch'],
+  open: boolean,
+  optionsLabel: string
+) {
+  const label =
+    effort && !harnessSwitch?.pendingSwitch ? nativeChatOptionValuesLabel([effort], say) : ''
+  const [pulse, setPulse] = useState<EffortStep | null>(null)
+  if (pulse && (!label || pulse.value !== effort?.kind.currentValue)) {
+    setPulse(null)
+  }
+  useImperativeHandle(stepEffortRef, () => (direction: 1 | -1) => {
+    if (
+      open ||
+      harnessSwitch?.pendingSwitch ||
+      harnessSwitch?.queuedSwitch ||
+      harnessSwitch?.switching ||
+      !effort?.settable ||
+      effort.category !== 'thought_level' ||
+      effort.action ||
+      effort.kind.type !== 'select' ||
+      effort.kind.currentValue === ULTRACODE_EFFORT ||
+      (isWorking && effort.transport !== 'agent-session')
+    ) {
+      return false
+    }
+    const { choices, currentValue } = effort.kind
+    const { stops } = effortSliderLevels(choices)
+    if (stops.length < 2) {
+      return false
+    }
+    const index = stops.findIndex((stop) => stop.value === currentValue)
+    const next = stops[index === -1 ? 0 : index + direction]
+    if (!next || pendingIds.has(effort.id) || pendingIds.has(model.id)) {
+      return true
+    }
+    onSet(effort, next.value)
+    setPulse(createEffortStep(next.value, label, direction))
+    return true
+  })
+  return label && optionsLabel.startsWith(label)
+    ? { label, step: pulse, onEnd: () => setPulse(null) }
+    : undefined
+}
+
+function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Element {
   const t = useTranslate()
   const { model, options, pendingIds, demandModelCatalog, checkCliUpdate } = props
   // Until released, the pill and picker stay as they were before switching: no agent icon or tabs.
@@ -161,6 +214,7 @@ function SessionOptionPopover(props: {
   const optionsLabel = harnessSwitch
     ? harnessSwitchOptionsLabel(pendingSwitch, liveOptionsLabel, say)
     : liveOptionsLabel
+  const effortShortcut = useEffortShortcut(props, effort, harnessSwitch, open, optionsLabel)
   const pendingSwitchHint = harnessSwitch?.hidePendingSwitchNotice
     ? null
     : pendingSwitch
@@ -205,6 +259,7 @@ function SessionOptionPopover(props: {
       props.onSet(descriptor, value)
     }
   }
+
   const act = (descriptor: SessionOptionDescriptor): void => {
     if (pendingIds.has(descriptor.id)) {
       return
@@ -219,6 +274,7 @@ function SessionOptionPopover(props: {
   return (
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
       <NativeChatSessionOptionPickerTrigger
+        effort={effortShortcut}
         agentIcon={shownAgent}
         compactAgentIcon={shownAgent ?? props.agent}
         modelLabel={modelLabel}
