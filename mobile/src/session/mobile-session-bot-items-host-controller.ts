@@ -17,5 +17,6 @@ export type MobileSessionBotItemsHostController = Pick<
   | 'tabSwitching'
   | 'bot'
   | 'nativeSessions'
+  | 'fileActions'
 > &
   MobileConnectSignInController
