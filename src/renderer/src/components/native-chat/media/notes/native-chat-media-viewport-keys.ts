@@ -139,11 +139,7 @@ export function handleNativeChatMediaEscape(
   }: {
     editor: Pick<
       NativeChatNotesEditor,
-      | 'status'
-      | 'setStatus'
-      | 'pending'
-      | 'editing'
-      | 'keepDraft'
+      'status' | 'setStatus' | 'pending' | 'editing' | 'keepDraft'
     >
     annotating: boolean
     /** Null while the notes list isn't open. */
