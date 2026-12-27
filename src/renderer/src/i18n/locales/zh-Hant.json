@@ -28778,10 +28778,12 @@
     },
     "automaticSwitch": {
       "saveFailed": "無法儲存自動切換帳戶設定",
-      "title": "自動切換帳戶"
+      "title": "自動切換帳戶",
+      "codexSystemDefaultNote": "自動切換只會切換至儲存在 Orca 中的帳戶。"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用完。你只儲存了一個 {{agent}} 帳戶，因此沒有可切換的其他帳戶。",
+      "noOtherCodexAccount": "{{agent}} 用量已用完，且沒有其他已儲存的 {{agent}} 帳戶可切換。自動切換只會切換至儲存在 Orca 中的帳戶，不會切換至「系統預設」。",
       "allCoolingDown": "所有已儲存的 {{agent}} 帳戶用量皆已用完。任一帳戶重設後，此對話會繼續。",
       "allCoolingDownModel": "所有已儲存的 {{agent}} 帳戶都已達到 {{model}} 的用量上限。任一帳戶的用量重設後，此聊天就會繼續。",
       "allCoolingDownUnnamedModel": "所有已儲存的 {{agent}} 帳戶都已達到此模型的用量上限。任一帳戶的用量重設後，此聊天就會繼續。",

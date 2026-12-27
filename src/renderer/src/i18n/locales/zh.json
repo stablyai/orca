@@ -28526,10 +28526,12 @@
     },
     "automaticSwitch": {
       "saveFailed": "无法保存自动切换账户设置",
-      "title": "自动切换账户"
+      "title": "自动切换账户",
+      "codexSystemDefaultNote": "自动切换只会切换到保存在 Orca 中的账户。"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用尽。你只保存了一个 {{agent}} 账户，因此没有可切换的其他账户",
+      "noOtherCodexAccount": "{{agent}} 用量已用尽，且没有其他已保存的 {{agent}} 账户可切换。自动切换只会切换到保存在 Orca 中的账户，不会切换到“系统默认”。",
       "allCoolingDown": "所有已保存的 {{agent}} 账户用量均已用尽。任一账户重置后，此对话将继续",
       "allCoolingDownModel": "所有已保存的 {{agent}} 账户的 {{model}} 用量均已用尽。任一账户重置后，此对话将继续。",
       "allCoolingDownUnnamedModel": "所有已保存的 {{agent}} 账户的此模型用量均已用尽。任一账户重置后，此对话将继续。",
