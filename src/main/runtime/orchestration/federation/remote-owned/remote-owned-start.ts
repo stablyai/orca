@@ -21,6 +21,7 @@ import {
   withRemoteStartWarning
 } from '../../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
 import {
+  droppedEffortRangeWarning,
   withEffortForOlderServer,
   workerStartEffortRange
 } from '../../../rpc/methods/orchestration/worker/start/launch/worker-effort-range'
@@ -281,7 +282,11 @@ export async function startRemoteOwnedWorker(
   }
   const answer = withRemoteStartWarning(
     inServerTerms(receipt, { server: server.name, forward }),
-    joinWorkerStartWarnings(retryWarning, ranged.warning)
+    joinWorkerStartWarnings(
+      retryWarning,
+      // A retry warning means the model and effort were dropped, fitted or not.
+      retryWarning && !takesRange ? droppedEffortRangeWarning(range, server.name) : ranged.warning
+    )
   )
   const placed = withRun(
     answer && typeof answer === 'object'

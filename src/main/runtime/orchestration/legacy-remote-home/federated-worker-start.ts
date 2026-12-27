@@ -16,7 +16,11 @@ import {
   resolveFederatedWorkerLaunchPreferences,
   resolveFederatedWorkerLaunchReceipt
 } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
-import { withEffortForOlderServer } from '../../rpc/methods/orchestration/worker/start/launch/worker-effort-range'
+import {
+  droppedEffortRangeWarning,
+  withEffortForOlderServer,
+  workerStartEffortRange
+} from '../../rpc/methods/orchestration/worker/start/launch/worker-effort-range'
 import { callRemoteStartWithRetryLaunchFallback } from '../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
 import { validateFederatedWorkerStartPlacement } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
 import { resolveFederatedWorkerStartBudgets } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
@@ -171,7 +175,13 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   })
   const notifyArrival = (h: string, t: string) => runtime.notifyMessageArrived(h, t)
   const childWarning = childParent && 'warning' in childParent ? childParent.warning : undefined
-  let warning = joinWorkerStartWarnings(launchPlan.warning, ranged.warning, childWarning)
+  const { agentEffortRange } = params
+  const range = workerStartEffortRange(runtime, { agentEffortRange }, args.callerSession)
+  const droppedWarning = (dropped: string) =>
+    joinWorkerStartWarnings(dropped, droppedEffortRangeWarning(range, server.name), childWarning)
+  let warning = launchPlan.warning
+    ? droppedWarning(launchPlan.warning)
+    : joinWorkerStartWarnings(ranged.warning, childWarning)
   let readyResult: unknown
   let launch = requestedLaunch
   try {
@@ -181,7 +191,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       retryWorktree: { ...params, effectsApplied: true },
       onFallback: (dropped) => {
         launch = dropped.requestedLaunch
-        warning = joinWorkerStartWarnings(dropped.warning, ranged.warning, childWarning)
+        warning = droppedWarning(dropped.warning)
       },
       send: ({ model, effort }) =>
         runtime.callOrchestrationWorkerServer(

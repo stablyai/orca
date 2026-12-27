@@ -140,6 +140,14 @@ export function withEffortForOlderServer<
     : { params: { ...params, effort }, warning: movedEffortWarning(asked!, effort, range) }
 }
 
+/** Instead of the warning above, for a start there that dropped its model and effort. */
+export const droppedEffortRangeWarning = (
+  range: BotAgentEffortRange | undefined,
+  serverName: string
+): string | undefined =>
+  range &&
+  `This bot's effort range (${describeEffortRange(range)}) was not applied: ${serverName} runs an older Orca that can't take one, so the worker started as it would without a range. Update Orca there.`
+
 /** A name that is no strength can't be placed in a range, so it counts as leaving the effort to the model. */
 const startingEffort = (named: string | undefined, offered: OfferedEfforts): string =>
   [named, offered.standard].find((level) => level !== undefined && effortIsRanked(level)) ??
