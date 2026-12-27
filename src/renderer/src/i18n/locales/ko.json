@@ -27988,6 +27988,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "Orca 다시 시작",
+    "restartDetail": "다시 시도해도 문제가 해결되지 않으면 Orca를 다시 시작하세요. 다시 시작하면 모든 Orca 창이 닫힙니다.",
+    "restartFailed": "Orca를 다시 시작하지 못했습니다. 다시 시도하거나 Orca를 종료한 후 다시 여세요.",
     "reload": "새로고침",
     "copyCommands": "명령 복사",
     "quit": "종료",

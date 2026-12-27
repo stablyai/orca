@@ -28654,6 +28654,9 @@
     "workspaceChangeNotSaved": "No se pudo guardar el cambio. Inténtalo de nuevo."
   },
   "rendererRecovery": {
+    "restart": "Reiniciar Orca",
+    "restartDetail": "Si el problema persiste, reinicia Orca. Se cerrarán todas las ventanas de Orca.",
+    "restartFailed": "No se pudo reiniciar Orca. Inténtalo de nuevo o sal de Orca y vuelve a abrirlo.",
     "reload": "Recargar",
     "copyCommands": "Copiar comandos",
     "quit": "Salir",
