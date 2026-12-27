@@ -27,11 +27,16 @@ import { isActionableStructuredAgentSessionPrompt } from '../../../../../../shar
 import { NativeChatNewRowsMarker } from '../../viewport/new-rows/NativeChatNewRowsMarker'
 import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/native-chat-new-rows-marker'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
+import { NativeChatBotFaceLine } from '../../bot-items/NativeChatBotFace'
+import { NativeChatBotItemCard } from '../../bot-items/NativeChatBotItemCard'
+import { NativeChatRowSpeaker } from '../../bot-items/NativeChatRowSpeaker'
 import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
   turnBot?: BotChatIdentity | null
+  /** Each side says who speaks: the bot by name, the person by their mark. */
+  namesSpeakers?: boolean
   agentName?: string
   /** The agent's English name as its host writes it, for matching host words. */
   hostAgentName?: string
@@ -71,6 +76,19 @@ function newRowsMarkerSpacing(
 ): string {
   // A turn with no prompt opens on its bar, which needs the deeper trim too.
   return place === 'above-row' && !(slot.statusAbove && slot.status) ? '-mb-0.5' : '-mb-1'
+}
+
+/** The bot's face beside its turn bar, when no row of the turn has it. */
+function besideTurnBotFace(
+  { botFace }: Extract<NativeChatTranscriptSlot, { kind: 'message' }>,
+  { turnBot }: NativeChatTranscriptRowContext,
+  bar: React.JSX.Element | null
+): React.JSX.Element | null {
+  return botFace === 'bar' ? (
+    <NativeChatBotFaceLine bot={turnBot}>{bar}</NativeChatBotFaceLine>
+  ) : (
+    bar
+  )
 }
 
 /** Wrap message, status and rollup for one virtualized measurement; internal spacing is the row’s, inter-row gaps the window’s. */
@@ -158,14 +176,18 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       }
     />
   ) : null
+  const facedBar = besideTurnBotFace(slot, context, bar)
   const statusRow =
     bar && slot.leaving === 'bar' && !leavesWhole ? (
       <NativeChatQuietTurnLeave gap={slot.statusAbove ? 'below' : 'above'}>
-        {bar}
+        {facedBar}
       </NativeChatQuietTurnLeave>
     ) : (
-      bar
+      facedBar
     )
+  const markerAbove = newRowsMarker?.place === 'above-row' ? marker : null
+  // A turn with no user bubble carries its bar above its first row.
+  const statusAbove = slot.statusAbove ? statusRow : null
   const row = (
     // The negative margin shortens the measured row, which is what moves the next one up: the
     // agent's next step sits the small gap (8px) below. A row that holds its response's actions
@@ -178,93 +200,95 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           !slot.endsBlock &&
           !(slot.endsResponse && !slot.activeTurnIsWorking) &&
           !newRowsMarkerBelow &&
+          !slot.itemCard &&
           '-mb-2',
         // Into the row gap (gap-4) all but the one-line rows' own gap (gap-1.5,
         // NATIVE_CHAT_ACTIVITY_ROW_GAP_PX).
         joinsActivityAbove && '-mt-2.5'
       )}
     >
-      {newRowsMarker?.place === 'above-row' ? marker : null}
-      {/* A turn with no user bubble carries its bar above its first row. */}
-      {slot.statusAbove ? statusRow : null}
-      {!slot.drawsMessage ? null : updates ? (
-        <NativeChatBotUpdateFold
-          updates={updates}
-          foldKey={slot.botUpdateKey}
-          revealedMember={revealedMember}
-          renderUpdate={renderUpdate}
-        />
-      ) : needsYou ? (
-        <NativeChatBotNeedsYouCards
-          items={needsYou}
-          ownerBotId={message.botItemNote?.owner?.botId}
-        />
-      ) : itemNotes ? (
-        <div className="flex flex-col gap-1.5">
-          {itemNotes.map((note) => (
-            <MessageRow
-              key={note.id}
-              message={note}
-              expandSignal={context.expandSignal}
-              onScrollMessageToTop={context.onScrollMessageToTop}
-            />
-          ))}
-        </div>
-      ) : receipt ? (
-        <NativeChatResolutionReceipt
-          body={receipt}
-          disclosureId={message.id}
-          runtimeContext={context.runtimeContext}
-          awaiting={isActionableStructuredAgentSessionPrompt(
-            message.id,
-            context.actionablePromptIds
-          )}
-        />
-      ) : (
-        <MessageRow
-          message={message}
-          agentName={context.agentName}
-          hostAgentName={context.hostAgentName}
-          previousTodoWrite={predecessors?.todowrite}
-          previousUpdatePlan={predecessors?.update_plan}
-          revealedDiff={
-            context.revealedDiff &&
-            (workRun ?? [message]).some((member) => member.id === context.revealedDiff?.messageId)
-              ? (context.revealedDiff ?? undefined)
-              : undefined
-          }
-          expandSignal={context.expandSignal}
-          activeTurnIsWorking={slot.activeTurnIsWorking}
-          trailingRun={slot.trailingRun}
-          continuesTurn={slot.continuesTurn}
-          inAutomationTurn={slot.inAutomationTurn === true}
-          inActingTurn={slot.inActingTurn === true}
-          endsResponse={slot.endsResponse}
-          latestResponse={slot.latestResponse === true}
-          onScrollMessageToTop={context.onScrollMessageToTop}
-          deliveryNotice={deliveryNotice}
-          onOpenSubagent={context.onOpenSubagent}
-          runtimeContext={context.runtimeContext}
-          structuredAttachments={context.structuredAttachments}
-          rewind={
-            nativeChatRowOffersRewind(
-              message,
-              { depth: 0, turnKey },
-              deliveryNotice !== undefined
-            ) &&
-            (!rewind?.eligibleItemIds || rewind.eligibleItemIds.has(message.id))
-              ? rewind
-              : undefined
-          }
-          fork={
-            fork &&
-            nativeChatSlotOffersFork(slot, { chat: fork, latestTurnKey: context.latestTurnKey })
-              ? fork.rowAction
-              : undefined
-          }
-          workRun={workRun}
-        />
-      )}
+      {slot.itemCard ? null : markerAbove}
+      {slot.itemCard ? null : statusAbove}
+      <NativeChatRowSpeaker slot={slot} context={context}>
+        {!slot.drawsMessage ? null : updates ? (
+          <NativeChatBotUpdateFold
+            updates={updates}
+            foldKey={slot.botUpdateKey}
+            revealedMember={revealedMember}
+            renderUpdate={renderUpdate}
+          />
+        ) : needsYou ? (
+          <NativeChatBotNeedsYouCards
+            items={needsYou}
+            ownerBotId={message.botItemNote?.owner?.botId}
+          />
+        ) : itemNotes ? (
+          <div className="flex flex-col gap-1.5">
+            {itemNotes.map((note) => (
+              <MessageRow
+                key={note.id}
+                message={note}
+                expandSignal={context.expandSignal}
+                onScrollMessageToTop={context.onScrollMessageToTop}
+              />
+            ))}
+          </div>
+        ) : receipt ? (
+          <NativeChatResolutionReceipt
+            body={receipt}
+            disclosureId={message.id}
+            runtimeContext={context.runtimeContext}
+            awaiting={isActionableStructuredAgentSessionPrompt(
+              message.id,
+              context.actionablePromptIds
+            )}
+          />
+        ) : (
+          <MessageRow
+            message={message}
+            agentName={context.agentName}
+            hostAgentName={context.hostAgentName}
+            previousTodoWrite={predecessors?.todowrite}
+            previousUpdatePlan={predecessors?.update_plan}
+            revealedDiff={
+              context.revealedDiff &&
+              (workRun ?? [message]).some((member) => member.id === context.revealedDiff?.messageId)
+                ? (context.revealedDiff ?? undefined)
+                : undefined
+            }
+            expandSignal={context.expandSignal}
+            activeTurnIsWorking={slot.activeTurnIsWorking}
+            trailingRun={slot.trailingRun}
+            continuesTurn={slot.continuesTurn}
+            inAutomationTurn={slot.inAutomationTurn === true}
+            inActingTurn={slot.inActingTurn === true}
+            endsResponse={slot.endsResponse}
+            latestResponse={slot.latestResponse === true}
+            onScrollMessageToTop={context.onScrollMessageToTop}
+            deliveryNotice={deliveryNotice}
+            onOpenSubagent={context.onOpenSubagent}
+            runtimeContext={context.runtimeContext}
+            structuredAttachments={context.structuredAttachments}
+            rewind={
+              nativeChatRowOffersRewind(
+                message,
+                { depth: 0, turnKey },
+                deliveryNotice !== undefined
+              ) &&
+              (!rewind?.eligibleItemIds || rewind.eligibleItemIds.has(message.id))
+                ? rewind
+                : undefined
+            }
+            fork={
+              fork &&
+              nativeChatSlotOffersFork(slot, { chat: fork, latestTurnKey: context.latestTurnKey })
+                ? fork.rowAction
+                : undefined
+            }
+            workRun={workRun}
+          />
+        )}
+      </NativeChatRowSpeaker>
       {newRowsMarker?.place === 'above-turn-bar' ? marker : null}
       {slot.statusAbove ? null : statusRow}
       {turnDiff ? <NativeChatTurnDiffRollup diff={turnDiff} /> : null}
@@ -281,5 +305,23 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       )}
     </div>
   )
-  return leavesWhole ? <NativeChatQuietTurnLeave gap="row">{row}</NativeChatQuietTurnLeave> : row
+  const drawn = slot.itemCard ? (
+    <NativeChatBotItemCard
+      card={slot.itemCard}
+      bot={context.turnBot}
+      markerAbove={markerAbove}
+      statusAbove={statusAbove}
+      continuesTurn={slot.continuesTurn === true}
+      endsOnActions={slot.endsResponse === true}
+    >
+      {row}
+    </NativeChatBotItemCard>
+  ) : (
+    row
+  )
+  return leavesWhole ? (
+    <NativeChatQuietTurnLeave gap="row">{drawn}</NativeChatQuietTurnLeave>
+  ) : (
+    drawn
+  )
 })

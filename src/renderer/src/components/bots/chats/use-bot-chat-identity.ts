@@ -8,7 +8,9 @@ import { botFallback } from '../../../../../shared/bots/avatars/bot-avatar-fallb
 import { useNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identity/use-native-chat-tab-owner'
 import type { NativeChatStructuredViewProps } from '../../native-chat/native-chat-view-types'
 import { useBotsEnabled } from '@/lib/bot-catalog'
-import { useBotsForHome } from '@/lib/bots/workspaces/bot-workspace'
+import { useBotForChat, useBotsForHome } from '@/lib/bots/workspaces/bot-workspace'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import type { Bot } from '#shared/bot-types'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -17,6 +19,8 @@ import { selectFolderWorkspaceOnHost } from '../../../store/folder-workspaces/fo
 
 export type BotChatIdentity = {
   showName?: boolean
+  /** Its face stands beside its messages, so its turn bar draws none. */
+  faceBeside?: boolean
   name: string
   src: string | null
   /** The outfit's art, drawn over `src`. */
@@ -63,14 +67,32 @@ export function useBotChatOwner(
 ) {
   const ownerWorktreeId = useNativeChatTabOwnerWorktreeId(props.tabId)
   const turnBot = useBotChatIdentity(ownerWorktreeId, props.sessionId, props.target)
-  const { src, outfit } = useBotAvatarLook(turnBot ?? NO_BOT_AVATAR)
+  return { ownerWorktreeId, turnBot: useBotFace(turnBot), bot: turnBot }
+}
+
+/** How `bot` shows in a chat. */
+function useBotFace(bot: Bot | null): BotChatIdentity | null {
+  const { src, outfit } = useBotAvatarLook(bot ?? NO_BOT_AVATAR)
   // Keyed on what it shows, not the Bot object: a re-read bot is a new object, and a new identity here
   // would re-render every mounted row of the chat.
-  const name = turnBot?.name ?? null
-  const fallback = turnBot ? botFallback(turnBot) : null
-  const identity = useMemo<BotChatIdentity | null>(
+  const name = bot?.name ?? null
+  const fallback = bot ? botFallback(bot) : null
+  return useMemo<BotChatIdentity | null>(
     () => (name !== null && fallback !== null ? { name, src, outfit, fallback } : null),
     [name, src, outfit, fallback]
   )
-  return { ownerWorktreeId, turnBot: identity, bot: turnBot }
+}
+
+/** The bot speaking in any chat of its home; `turnBot` names it only in its Home Chat and linked ones. */
+export function useBotChatSpeaker(
+  turnBot: BotChatIdentity | null | undefined,
+  named: boolean
+): BotChatIdentity | null | undefined {
+  const home = useNativeChatVisualOwner()
+  const speaker = useBotFace(useBotForChat(named && !turnBot ? home : null))
+  const bot = turnBot ?? speaker
+  return useMemo(
+    () => (bot && named ? { ...bot, showName: true, faceBeside: true } : turnBot),
+    [bot, named, turnBot]
+  )
 }

@@ -24475,7 +24475,28 @@
       "movedProjectChat": {
         "text": "此项目已移到 {{distro}} 主机，因此新聊天会在那里开始",
         "open": "在那里新建聊天"
-      }
+      },
+      "itemCard": {
+        "more": "另外 {{count}} 件",
+        "fromChat": "来自对话：",
+        "fromSender": "来自：",
+        "moreSources": "另外 {{count}} 个",
+        "created": "已创建 · {{status}}",
+        "movedTo": "已改为{{status}}"
+      },
+      "itemPlace": {
+        "label": "这条对话里的事项",
+        "next": "下一个事项",
+        "none": "不属于任何事项",
+        "previous": "上一个事项",
+        "open": "在侧边栏打开",
+        "runs": "{{count}} 段",
+        "owned": "{{count}} 件事项",
+        "unsaid": "暂无消息",
+        "thisChat": "当前对话",
+        "unread": "没读到其他对话的事项，点此重试"
+      },
+      "ownerMark": "你"
     },
     "tab": {
       "bar": {
@@ -25087,7 +25108,12 @@
         "bareGitHubReferencesCopy": "打开项目的议题和拉取请求。owner/repo#123 和完整 URL 始终会保留链接",
         "bareGitHubReferencesSearchNumber": "议题编号",
         "bareGitHubReferencesSearchAutolink": "自动链接",
-        "bareGitHubReferencesSearchPreview": "预览"
+        "bareGitHubReferencesSearchPreview": "预览",
+        "botChatsTitle": "Bot 对话",
+        "botItemCardsTitle": "事项卡片",
+        "botItemCardsCopy": "bot 和你各在一侧，bot 的回复顶部写明在说哪件事项，还能在事项之间切换。",
+        "botItemCardsSearchBot": "bot",
+        "botItemCardsSearchItem": "事项"
       },
       "voice": {
         "dictationLanguage": {

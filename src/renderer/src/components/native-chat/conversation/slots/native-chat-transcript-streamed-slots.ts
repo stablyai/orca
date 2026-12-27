@@ -131,7 +131,9 @@ function streamedSlotHeight(
   const pull =
     (slot.followsActivity
       ? (NATIVE_CHAT_ROW_GAP_PX - NATIVE_CHAT_ACTIVITY_ROW_GAP_PX) * scale
-      : 0) + (slot.barJoinsBelow ? NATIVE_CHAT_TURN_BAR_JOIN_PULL_PX * scale : 0)
+      : 0) +
+    (slot.barJoinsBelow ? NATIVE_CHAT_TURN_BAR_JOIN_PULL_PX * scale : 0) -
+    (slot.cardPx ?? 0)
   const own = nativeChatMessageSlotHeight(before, slot, typography)
   const grown = nativeChatMessageSlotHeight(current, slot, typography)
   // Each reading of the built estimate (with controls or without) that matches it.

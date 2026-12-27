@@ -55,6 +55,8 @@ export type NativeChatTranscriptSlotsInput = {
   /** Ask messages whose live items no longer wait on that ask, so they fold with updates. */
   resolvedAskMessageIds?: ReadonlySet<string>
   timedRows?: readonly { key: string; at: number }[]
+  /** Heads a bot's replies with the items they are about; absent leaves every row as it is. */
+  itemCards?: boolean
 }
 
 export function parentQueueSendsNext(subagentId: string | null, queueSendsNext?: boolean): boolean {

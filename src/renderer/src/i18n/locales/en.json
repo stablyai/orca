@@ -25740,7 +25740,28 @@
       "movedProjectChat": {
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
-      }
+      },
+      "itemCard": {
+        "more": "{{count}} more",
+        "fromChat": "From chat",
+        "fromSender": "From",
+        "moreSources": "{{count}} more",
+        "created": "Created · {{status}}",
+        "movedTo": "Moved to {{status}}"
+      },
+      "itemPlace": {
+        "label": "Items in this chat",
+        "next": "Next item",
+        "none": "Not about an item",
+        "previous": "Previous item",
+        "open": "Open in the sidebar",
+        "runs": "{{count}} places",
+        "owned": "Items: {{count}}",
+        "unsaid": "No messages yet",
+        "thisChat": "This chat",
+        "unread": "Couldn’t read the other chats’ items. Retry"
+      },
+      "ownerMark": "You"
     },
     "tab": {
       "bar": {
@@ -26230,7 +26251,12 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "botChatsTitle": "Bot chats",
+        "botItemCardsTitle": "Item cards",
+        "botItemCardsCopy": "Give the bot and you a side each, head its replies with the item they are about, and switch between items.",
+        "botItemCardsSearchBot": "bot",
+        "botItemCardsSearchItem": "item"
       },
       "voice": {
         "dictationLanguage": {

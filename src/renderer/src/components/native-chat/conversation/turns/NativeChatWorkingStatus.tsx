@@ -86,16 +86,17 @@ export function NativeChatWorkingStatus({
     'components.native-chat.status.toggleDetails',
     NATIVE_CHAT_TURN_STATUS_COPY.toggleDetails
   )
-  const identity = bot ? (
-    <span role="img" aria-label={bot.name} className={cn('shrink-0', !bot.showName && 'mr-1')}>
-      <BotAvatarTile
-        src={bot.src}
-        outfit={bot.outfit}
-        fallback={bot.fallback}
-        className="size-6 text-xs @max-[18em]/turn:size-5"
-      />
-    </span>
-  ) : null
+  const identity =
+    bot && !bot.faceBeside ? (
+      <span role="img" aria-label={bot.name} className={cn('shrink-0', !bot.showName && 'mr-1')}>
+        <BotAvatarTile
+          src={bot.src}
+          outfit={bot.outfit}
+          fallback={bot.fallback}
+          className="size-6 text-xs @max-[18em]/turn:size-5"
+        />
+      </span>
+    ) : null
   const hasHeader = bot?.showName || actions
   // `tabular-nums`: the live clock reflows its own label every second otherwise.
   const className = cn(
@@ -182,6 +183,8 @@ export function NativeChatWorkingStatus({
     <div
       className={cn(
         '@container/turn grid grid-cols-[minmax(0,1fr)_auto] items-center text-sm',
+        // It heads the message right below, whose face is beside it.
+        bot?.faceBeside && '-mb-1.5',
         joinsBelow && '-mb-2'
       )}
     >

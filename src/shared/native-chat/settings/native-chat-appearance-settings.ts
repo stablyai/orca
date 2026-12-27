@@ -43,6 +43,8 @@ export type NativeChatGlobalSettings = {
   nativeChatCiResultLines?: boolean
   /** Bare `#123` in chat text links to the project's GitHub repo. Absent means on. */
   nativeChatLinkBareGitHubReferences?: boolean
+  /** A bot chat in two lanes, its replies in cards headed by the items they are about. Absent means off. */
+  nativeChatBotItemCards?: boolean
   /** A "New" line above what arrived while the reader was away. Absent follows the default below. */
   nativeChatMarkNewMessages?: boolean
   /** Markdown styled as it is typed in the chat composer; the text sent is unchanged. Absent means on. */
@@ -95,6 +97,13 @@ export function nativeChatLinksBareGitHubReferences(
   settings: { readonly nativeChatLinkBareGitHubReferences?: unknown } | null | undefined
 ): boolean {
   return settings?.nativeChatLinkBareGitHubReferences !== false
+}
+
+/** Opt-in: only explicit ON changes how a bot's chat is drawn. */
+export function nativeChatShowsBotItemCards(
+  settings: { readonly nativeChatBotItemCards?: unknown } | null | undefined
+): boolean {
+  return settings?.nativeChatBotItemCards === true
 }
 
 export const MIN_NATIVE_CHAT_FONT_SIZE = 12

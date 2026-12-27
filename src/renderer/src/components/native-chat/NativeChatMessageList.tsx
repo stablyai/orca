@@ -16,16 +16,9 @@ import { useNativeChatTaskListPredecessors } from './tools/use-native-chat-task-
 import { NativeChatDockedTaskList } from './tools/tasks/NativeChatDockedTaskList'
 import { useNativeChatTurnStatus } from './conversation/turns/use-native-chat-turn-status'
 import { useNativeChatTranscriptThinking } from './conversation/turns/use-native-chat-transcript-thinking'
-import { NativeChatAwaitingInputRow } from './prompts/NativeChatAwaitingInputRow'
-import { NativeChatTurnActivityLine } from './messages/reasoning/NativeChatTurnActivityLine'
-import {
-  NativeChatSwitchingAccountsLine,
-  useNativeChatHeldSettledTurns
-} from './messages/reasoning/NativeChatSwitchingAccountsLine'
-import {
-  NativeChatTranscriptItems,
-  NativeChatWaitingTranscriptItems
-} from './viewport/virtualization/NativeChatTranscriptItems'
+import { NativeChatTranscriptTail } from './NativeChatTranscriptTail'
+import { useNativeChatHeldSettledTurns } from './messages/reasoning/NativeChatSwitchingAccountsLine'
+import { NativeChatTranscriptItems } from './viewport/virtualization/NativeChatTranscriptItems'
 import { useNativeChatTranscriptRowContext } from './conversation/slots/use-native-chat-transcript-row-context'
 import { splitNativeChatSlotsWaitingBehindLiveTurn } from './conversation/slots/native-chat-transcript-slot-selection'
 import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
@@ -44,11 +37,12 @@ import { useNativeChatOlderHistoryAutoload } from './viewport/history/use-native
 import { NativeChatOlderHistoryRow } from './viewport/history/NativeChatOlderHistoryRow'
 import { useNativeChatMessageRail } from './viewport/rail/use-native-chat-message-rail'
 import { NativeChatMessageRail } from './viewport/rail/NativeChatMessageRail'
+import { useNativeChatBotLanes } from './viewport/item-place/use-native-chat-bot-lanes'
 import {
   useNativeChatNavigation,
   useNativeChatNavigationRequest
 } from './viewport/navigation/use-native-chat-transcript-navigation'
-import { useNativeChatReaderScrollInput } from './viewport/scroll/native-chat-reader-scroll-input'
+import { useNativeChatTranscriptReaderInput } from './viewport/scroll/use-native-chat-transcript-reader-input'
 import { useNativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
 import { NativeChatBotFindUnfoldedContext } from './viewport/find/native-chat-find-query'
 
@@ -176,7 +170,8 @@ export function NativeChatMessageList({
     liveLine,
     forkPoint,
     botChat,
-    unfoldedForFind
+    unfoldedForFind,
+    itemCards
   } = useNativeChatTranscriptSlots({
     timedRows,
     typography,
@@ -312,16 +307,11 @@ export function NativeChatMessageList({
       return true
     }
   })
-  const onReaderScroll = useCallback(() => {
-    navigation.beginNavigation()
-    transcriptScroll.recordReaderScroll()
-  }, [navigation, transcriptScroll])
-  const readerInput = useNativeChatReaderScrollInput(scrollRef, {
-    onReaderScroll,
-    onTakeScroll: transcriptWindow.cancelAlign,
-    onReaderAct: transcriptWindow.releaseEndPin,
-    onLeaveEnd: readerLeavesEnd,
-    onScrollGesture: transcriptScroll.forwardedGesture
+  const readerInput = useNativeChatTranscriptReaderInput({
+    scrollRef,
+    navigation,
+    transcriptScroll,
+    transcriptWindow
   })
   useNativeChatMessageListHandle(ref, {
     readerAtEnd,
@@ -335,6 +325,7 @@ export function NativeChatMessageList({
   const rowContext = useNativeChatTranscriptRowContext({
     session,
     turnBot,
+    namesSpeakers: itemCards,
     hostWork,
     structuredAttachments,
     expandSignal,
@@ -349,11 +340,20 @@ export function NativeChatMessageList({
     onScrollMessageToTop: scrollMessageToTop,
     onRevealDiff: navigation.revealDiff
   })
+  const lanes = useNativeChatBotLanes(itemCards, {
+    bot: rowContext.turnBot,
+    scrollRef,
+    slots,
+    virtualItems: transcriptWindow.virtualItems,
+    request: navigationRequest,
+    beginNavigation: navigation.beginNavigation,
+    readerLeavesEnd
+  })
 
   return (
     <NativeChatBotHomeScope kickoff={botHome} isVisible={isVisible}>
       <NativeChatPullRequestChangeContext.Provider value={openedPullRequests.latestChangeKey}>
-        <div className="relative flex min-h-0 flex-1 flex-col bg-chat-pane">
+        <div className="relative flex min-h-0 flex-1 flex-col bg-chat-pane" {...lanes.root}>
           {scope.header}
           <NativeChatTranscriptViewport
             scrollRef={scrollRef}
@@ -382,6 +382,7 @@ export function NativeChatMessageList({
               <NativeChatOlderHistoryRow olderHistory={olderHistory} loadingEarlier={paging} />
             )}
             <div className={nativeChatTranscriptOuterClass(scope.inSheet)}>
+              {lanes.heldHeader}
               <NativeChatTranscriptColumn
                 ref={measureContent}
                 botFindUnfolded={botChat ? unfoldedForFind : undefined}
@@ -399,19 +400,19 @@ export function NativeChatMessageList({
                     isFollowingEnd={transcriptScroll.isFollowingEnd}
                     newRowsMarker={newRows.marker}
                   />
-                  {liveLine ? (
-                    <NativeChatTurnActivityLine line={liveLine} context={rowContext} />
-                  ) : tailRow === 'awaiting-input' ? (
-                    <NativeChatAwaitingInputRow subject={null} pending />
-                  ) : subagentId === null ? (
-                    <NativeChatSwitchingAccountsLine agent={session.agent} />
-                  ) : null}
-                  <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
+                  <NativeChatTranscriptTail
+                    liveLine={liveLine}
+                    tailRow={tailRow}
+                    context={rowContext}
+                    agent={subagentId === null ? session.agent : null}
+                    waitingSlots={waitingSlots}
+                  />
                 </NativeChatBotFindUnfoldedContext>
               </NativeChatTranscriptColumn>
             </div>
           </NativeChatTranscriptViewport>
           {workerChip}
+          {lanes.switcher}
           <NativeChatDockedTaskList
             key={session.sessionId}
             messages={turnRows.structureMessages ?? turnRows.messages}

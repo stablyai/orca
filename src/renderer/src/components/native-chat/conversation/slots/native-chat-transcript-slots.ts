@@ -50,6 +50,11 @@ import { chargeNativeChatResponseControls } from './native-chat-response-control
 import { markNativeChatTurnBarJoins } from './native-chat-turn-bar-joins'
 import { nativeChatBotIntroTurn, nativeChatShownRows } from './native-chat-quiet-turn-rows'
 import { nativeChatUndrawnAnswerSlots } from './native-chat-undrawn-quiet-answers'
+import {
+  chargeNativeChatBotItemCards,
+  placeNativeChatBotItemCards,
+  type NativeChatItemCardFields
+} from './native-chat-bot-item-cards'
 import type { Translate } from '../../../../i18n/use-translate'
 
 export type NativeChatTranscriptSlot = NativeChatMessageSlot | NativeChatSubagentHeadSlot
@@ -113,7 +118,8 @@ export type NativeChatMessageSlot = {
   itemNotes?: readonly NativeChatMessage[]
   /** Opens on an activity row right below the slot before's: drawn 4 px below it, not a row gap below. */
   followsActivity?: boolean
-} & BotChatSlotFields
+} & BotChatSlotFields &
+  NativeChatItemCardFields
 
 const NO_SUBAGENT_HEADS: readonly NativeChatSubagentHead[] = []
 
@@ -276,7 +282,10 @@ export function buildNativeChatTranscript(
   }
   pushHeadsBefore(undefined)
   // Item notes cluster; a bot's chat folds its background updates instead.
-  const drawn = nativeChatGroupedSlots(nativeChatTranscriptWorkRuns(slots, typography), input)
+  const drawn = placeNativeChatBotItemCards(
+    nativeChatGroupedSlots(nativeChatTranscriptWorkRuns(slots, typography), input),
+    input
+  )
   // One action holder per turn: its last drawn response with words, else (when folding hid them)
   // its last drawn image response. Tools and thoughts never hold them.
   const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()
@@ -336,6 +345,7 @@ export function buildNativeChatTranscript(
   }
   markNativeChatActivityJoins(drawn, typography)
   markNativeChatTurnBarJoins(drawn, typography)
+  chargeNativeChatBotItemCards(drawn, typography)
   return {
     slots: drawn,
     quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,

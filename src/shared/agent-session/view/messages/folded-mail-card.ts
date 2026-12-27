@@ -163,6 +163,17 @@ function extractMailItemFields(
   }
 }
 
+/** One mail's raw payload, read from the exact range its host wrote; null where it wrote none. */
+export function agentMailPayload(
+  blocks: readonly NativeChatBlock[],
+  member: OrchestrationMailMessage
+): string | null {
+  const block = blocks.find((each) => each.type === 'text')
+  return block?.type === 'text'
+    ? sliceRange(block.text, member.content?.payload, block.text.length, false)
+    : null
+}
+
 function fallbackSender(address: string): AgentMessageSender {
   return {
     party: {

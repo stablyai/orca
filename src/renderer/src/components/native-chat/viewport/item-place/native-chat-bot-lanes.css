@@ -1,0 +1,199 @@
+/* A bot's chat drawn as a messenger does: the bot at the left edge, the owner at the right, each
+   no wider than the chat width set in Settings. Past the stage's width the two stay together in the
+   middle; the scroller keeps the whole pane, so a wheel at its sides still scrolls. */
+[data-native-chat-bot-chat] {
+  --chat-lane-max: var(--chat-content-max-width);
+  --chat-stage: 1360px;
+}
+
+/* Each side's faces have a column of their own at its edge, the same width on both. */
+[data-native-chat-bot-lanes] {
+  --chat-face: 2rem;
+  --chat-face-gap: 0.5rem;
+  --chat-face-room: calc(var(--chat-face) + var(--chat-face-gap));
+}
+
+@container (width < 460px) {
+  [data-native-chat-bot-lanes] {
+    --chat-face: 1.5rem;
+    --chat-face-gap: 0.375rem;
+  }
+}
+
+@container (width < 340px) {
+  [data-native-chat-bot-lanes] {
+    --chat-face-room: 0px;
+  }
+
+  :is([data-native-chat-bot-face], [data-native-chat-owner-face]) {
+    display: none;
+  }
+}
+
+[data-native-chat-bot-face] {
+  position: absolute;
+  top: 0;
+  right: calc(100% + var(--chat-face-gap));
+  width: var(--chat-face);
+  height: var(--chat-face);
+}
+
+/* Level with the card's outer edge, not the inside of its border. */
+[data-bot-item-card] > [data-native-chat-bot-face] {
+  top: -1px;
+  right: calc(100% + var(--chat-face-gap) + 1px);
+}
+
+/* A one-line row starts where its text is level with the face's middle. */
+[data-native-chat-bot-face-line]:has(> [data-native-chat-bot-face]) {
+  min-height: var(--chat-face);
+  padding-top: calc((var(--chat-face) - 1.5rem) / 2);
+}
+
+[data-native-chat-transcript-column] > [data-native-chat-bot-face-line] {
+  margin-left: var(--chat-face-room);
+}
+
+[data-native-chat-bot-lanes] [data-native-chat-row-key] [data-native-chat-new-rows-marker] {
+  margin-left: calc(var(--chat-face-room) * -1);
+}
+
+[data-native-chat-bot-face-line]:empty {
+  display: none;
+}
+
+[data-native-chat-bot-lanes],
+[data-native-chat-bot-chat] [data-native-chat-dock] {
+  --chat-content-max-width: 100%;
+}
+
+[data-native-chat-bot-lanes] .native-chat-transcript-inset {
+  margin-inline: max(0px, calc((var(--native-chat-scroll-outer) - var(--chat-stage)) / 2));
+}
+
+/* The rail's clearance on both sides, so each side's faces sit as far from their edge. */
+@container native-chat-scroll (width >= 512px) {
+  [data-native-chat-bot-lanes] .native-chat-transcript-inset {
+    padding-left: max(calc(var(--spacing) * 9), var(--chat-lane-half));
+  }
+}
+
+[data-native-chat-bot-chat] [data-native-chat-dock] {
+  --chat-stage-side: max(0px, calc((100% - var(--chat-stage)) / 2));
+  padding-inline: var(--chat-stage-side);
+}
+
+[data-native-chat-bot-lanes] [data-native-chat-row-key] {
+  max-width: calc(var(--chat-lane-max) + var(--chat-face-room));
+  padding-left: var(--chat-face-room);
+}
+
+[data-native-chat-bot-lanes] [data-native-chat-row-key]:has([data-native-chat-owner-message]) {
+  max-width: none;
+}
+
+[data-native-chat-bot-lanes] [data-native-chat-user-bubble] {
+  max-width: min(80%, calc(var(--chat-lane-max) * 0.8));
+}
+
+/* The message box spans both sides' faces, short of the message rail. */
+@container (width >= 512px) {
+  [data-native-chat-bot-chat] [data-native-chat-dock] {
+    padding-inline: calc(var(--chat-stage-side) + var(--spacing) * 5);
+  }
+}
+
+/* The rail stays beside the owner's messages. */
+[data-native-chat-bot-lanes] [data-native-chat-rail] {
+  right: calc(max(0px, (100cqw - var(--chat-stage)) / 2) + var(--spacing) * 2.5);
+}
+
+/* The switcher sits right of the worker chip, the two centred as one; alone, it is centred itself. */
+[data-native-chat-bot-lanes] {
+  anchor-scope: --native-chat-worker-chip, --native-chat-transcript-view;
+  --item-switcher-width: 5.75rem;
+}
+
+@container (width >= 460px) {
+  [data-native-chat-bot-lanes] {
+    --item-switcher-width: 13rem;
+  }
+}
+
+@container (width >= 640px) {
+  [data-native-chat-bot-lanes] {
+    --item-switcher-width: 18rem;
+  }
+}
+
+/* A count of items has no name to fit. */
+[data-native-chat-bot-lanes='count'] {
+  --item-switcher-width: 6rem;
+}
+
+/* The chip writes these itself while it shows; alone, the switcher takes the same room. */
+[data-native-chat-bot-lanes='items'],
+[data-native-chat-bot-lanes='count'] {
+  --native-chat-worker-chip-room: 26px;
+  --native-chat-worker-jump-lift: 38px;
+}
+
+[data-native-chat-bot-lanes] [data-native-chat-scroll] {
+  anchor-name: --native-chat-transcript-view;
+}
+
+[data-native-chat-bot-lanes='items'] [data-worker-dock-chip],
+[data-native-chat-bot-lanes='count'] [data-worker-dock-chip] {
+  anchor-name: --native-chat-worker-chip;
+  margin-right: calc(var(--item-switcher-width) + 8px);
+  max-width: calc(100% - var(--item-switcher-width) - 8px);
+}
+
+[data-native-chat-item-switcher] {
+  position: absolute;
+  /* The scroller reaches this far past the transcript's end, over the message box's top gap. */
+  bottom: calc(anchor(--native-chat-transcript-view bottom) + var(--spacing) * 2);
+  left: anchor(--native-chat-worker-chip right, calc(50% - var(--item-switcher-width) / 2 - 8px));
+  margin-left: 8px;
+  width: var(--item-switcher-width);
+}
+
+[data-native-chat-item-place-dash] {
+  display: none;
+}
+
+/* Narrow panes keep the arrows and the item's status icon. */
+@container (width < 460px) {
+  [data-native-chat-item-place] > :not(:first-child) {
+    display: none;
+  }
+
+  [data-native-chat-item-place-dash] {
+    display: inline;
+  }
+}
+
+[data-native-chat-held-item-track] {
+  top: var(--held-top);
+  left: var(--held-left);
+  width: var(--held-width);
+  height: var(--held-height);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+
+  > * {
+    grid-area: 1 / 1;
+    align-self: start;
+  }
+
+  /* Covers what has scrolled past the header, the card's own face with it. */
+  > [data-native-chat-held-item-band] {
+    top: 0;
+    height: var(--held-clearance);
+    margin-left: calc(var(--chat-face-room) * -1);
+  }
+
+  > [data-native-chat-held-item-header] {
+    top: var(--held-clearance);
+  }
+}

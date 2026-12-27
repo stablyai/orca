@@ -11,6 +11,8 @@ import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-
 
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getChatAppearanceSearchEntries } from '../appearance/chat/chat-appearance-search'
+import { ChatBotChatsSetting } from './ChatBotChatsSetting'
+import { getChatBotChatsTitle } from './chat-bot-chats-search'
 import { ChatTurnActivitySetting } from './ChatTurnActivitySetting'
 import { getChatTurnActivityTitle } from './chat-turn-activity-search'
 import { getChatBehaviorTitle } from './chat-behavior-search'
@@ -106,6 +108,14 @@ export function ChatSettingsSection({
             forceVisible={matchesSettingsSearch(query, [
               { title },
               { title: getChatTurnActivityTitle(t) }
+            ])}
+          />
+          <ChatBotChatsSetting
+            settings={settings}
+            updateSettings={updateSettings}
+            forceVisible={matchesSettingsSearch(query, [
+              { title },
+              { title: getChatBotChatsTitle(t) }
             ])}
           />
           {showDesktopOnlySettings ? (

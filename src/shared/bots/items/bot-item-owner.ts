@@ -108,6 +108,26 @@ export function parseBotItemMailOwnerSourced(payload: string | null | undefined)
   return parsed !== null && 'ownerSourced' in parsed && parsed.ownerSourced === true
 }
 
+/** The items an item-mail JSON payload changed, in the order they were written. */
+export function parseBotItemMailItems(
+  payload: string | null | undefined
+): { uid: string; number: number }[] {
+  const parsed = botItemMailPayload(payload, 'botItems')
+  const items: unknown = parsed && 'botItems' in parsed ? parsed.botItems : null
+  return Array.isArray(items)
+    ? items.flatMap((item: unknown) =>
+        item &&
+        typeof item === 'object' &&
+        'uid' in item &&
+        typeof item.uid === 'string' &&
+        'number' in item &&
+        typeof item.number === 'number'
+          ? [{ uid: item.uid, number: item.number }]
+          : []
+      )
+    : []
+}
+
 /** The uids of the items an item-mail JSON payload changed. */
 export function parseBotItemMailUids(payload: string | null | undefined): string[] {
   const parsed = botItemMailPayload(payload, 'botItems')

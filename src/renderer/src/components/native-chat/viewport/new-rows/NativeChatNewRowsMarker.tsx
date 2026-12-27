@@ -34,6 +34,7 @@ export function NativeChatNewRowsMarker({
     <div
       ref={ref}
       role="separator"
+      data-native-chat-new-rows-marker=""
       aria-label={label}
       // Nothing to click; pulled up over your bubble's copy button, it must not take its clicks or hover.
       className={cn(
