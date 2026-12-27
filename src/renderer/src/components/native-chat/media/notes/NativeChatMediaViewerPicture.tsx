@@ -40,6 +40,7 @@ export function NativeChatMediaViewerPicture({
   onShownFrame,
   editor,
   annotating,
+  movable,
   onPlace,
   onOpenNote,
   imageLoadedSrc,
@@ -68,6 +69,7 @@ export function NativeChatMediaViewerPicture({
   onShownFrame: <T extends NativeChatMediaNote>(list: readonly T[]) => T[]
   editor: NativeChatNotesEditor
   annotating: boolean
+  movable: boolean
   onPlace: (mark: NativeChatNoteMark) => void
   onOpenNote: (id: string) => void
   /** The image source already read, so it isn't loaded again. */
@@ -126,6 +128,7 @@ export function NativeChatMediaViewerPicture({
                 }}
                 selectedId={editor.editing?.id ?? pending?.id ?? null}
                 annotating={annotating}
+                movable={movable}
                 onPlace={onPlace}
                 onOpen={onOpenNote}
                 onMove={editor.move}
