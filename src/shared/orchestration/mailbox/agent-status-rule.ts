@@ -1,5 +1,5 @@
 export const WORKER_ASK_ANSWER_RULE =
-  "A worker's orchestration ask takes one answer. For a later result use orchestration send --to dispatch:<dispatchId> --subject 'Result' --body '...'."
+  "A worker's ask takes one answer. Send later results with orchestration send --to dispatch:<dispatchId> --subject 'Result' --body '...'. If the worker finished on a paired server, continuing requires a new worker there."
 
 export const AGENT_MAIL_ANSWER_RULE = `Answer only what agent mail asks. You can reply again to a direct bot question or handoff. ${WORKER_ASK_ANSWER_RULE} Never send acknowledgements or thanks. Write plain sentences with normal spacing.`
 
