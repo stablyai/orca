@@ -29,11 +29,9 @@ import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/setti
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getSettingOwnershipSummary } from '../page/setting-ownership'
 import { useTranslate } from '@/i18n/use-translate'
-import { useServerSettingValue } from '../host-scope/use-host-setting'
-import {
-  readRemoteTextActionHostAgents,
-  remoteTextActionHostAgentProps
-} from './remote-text-action-host-agents'
+import { useServerSettingValue, type HostSettingsReply } from '../host-scope/use-host-setting'
+import { normalizeDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { HostedReviewCreationDefaults } from './HostedReviewCreationDefaults'
 import {
   getHostedReviewCreationDefaultsSearchEntry,
@@ -55,6 +53,10 @@ function readSettings(settings: GlobalSettings): SourceControlAiSettings {
   return normalizeSourceControlAiSettings(settings.sourceControlAi, settings.commitMessageAi)
 }
 
+function readHostDisabledTuiAgents(reply: HostSettingsReply): TuiAgent[] | undefined {
+  return reply.disabledTuiAgents && normalizeDisabledTuiAgents(reply.disabledTuiAgents)
+}
+
 export function CommitMessageAiPane({
   settings,
   updateSettings,
@@ -71,16 +73,11 @@ export function CommitMessageAiPane({
   const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
   const config = readSettings(settings)
-  const remoteHostAgents = useServerSettingValue({
-    environmentId:
-      config.enabled && hostScope?.available && remoteEnvironmentId ? remoteEnvironmentId : null,
-    read: readRemoteTextActionHostAgents,
-    updateFailedMessage: 'Could not update the selected host.'
-  })
-  const hostAgents =
-    remoteEnvironmentId && remoteHostAgents.setting.state === 'ready'
-      ? remoteHostAgents.setting.value
-      : undefined
+  const hostDisabledTuiAgents = useServerSettingValue({
+    environmentId: config.enabled && hostScope?.available ? (remoteEnvironmentId ?? null) : null,
+    read: readHostDisabledTuiAgents,
+    updateFailedMessage: ''
+  }).setting
   const ownership = getSettingOwnershipSummary('sourceControlAiDefaults', t)
   const settingsWriteQueueRef = useRef<Promise<void>>(RESOLVED_WRITE_QUEUE)
 
@@ -209,7 +206,9 @@ export function CommitMessageAiPane({
       searchQuery={searchQuery}
       writeConfig={writeConfig}
       remoteEnvironmentId={remoteEnvironmentId}
-      {...remoteTextActionHostAgentProps(remoteEnvironmentId, hostAgents)}
+      hostDisabledTuiAgents={
+        hostDisabledTuiAgents.state === 'ready' ? hostDisabledTuiAgents.value : undefined
+      }
     />
   )
 
