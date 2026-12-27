@@ -17,7 +17,7 @@ import type {
   OrchestrationEntryCaller,
   OrchestrationSessionCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import type { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import type { CheckParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import type { z } from 'zod'
 import {
   asRecoveredAssignee,

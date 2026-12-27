@@ -1,9 +1,9 @@
-import { agentSessionRowId } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
-import { hostSnapshotAffirmsAgentSessions } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { agentSessionRowId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
+import { hostSnapshotAffirmsAgentSessions } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import type {
   RuntimeMobileSessionTabCloseResult,
   RuntimeMobileSessionTabsResult
-} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { runsForBot } from '../../../../bots/chats/bot-session-tabs'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredSessionCloseSettled } from '../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'

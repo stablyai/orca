@@ -1,15 +1,15 @@
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import { executionRuntimePlatform } from '../../../../../../../../shared/agent-launch/startup/agent-launch-runtime'
-import { agentPromptRidesLaunchCommand } from '../../../../../../../../shared/agent-launch/startup/tui-agent-startup'
-import { getRepoSshConnectionId } from '../../../../../../../../shared/execution-host/execution-host'
-import { buildWindowsDispatchBriefPointer } from '../../../../../../../../shared/orchestration/workers/dispatch-brief-pointer'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
+import { executionRuntimePlatform } from '#shared/agent-launch/startup/agent-launch-runtime'
+import { agentPromptRidesLaunchCommand } from '#shared/agent-launch/startup/tui-agent-startup'
+import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
+import { buildWindowsDispatchBriefPointer } from '#shared/orchestration/workers/dispatch-brief-pointer'
 import {
   isWslShellName,
   resolveLocalWindowsTerminalRuntimeOptions
-} from '../../../../../../../../shared/shell/launch/local-windows-terminal-runtime'
-import { parseWorkspaceKey } from '../../../../../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeIdForFilesystem } from '../../../../../../../../shared/worktree/id'
+} from '#shared/shell/launch/local-windows-terminal-runtime'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { localOrchestrationCliCommand } from '../../../../../../orchestration/workers/launch/orchestration-cli-command'
 import {
