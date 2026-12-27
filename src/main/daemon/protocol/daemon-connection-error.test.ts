@@ -1,11 +1,19 @@
-import { Socket } from 'node:net'
+import { once } from 'node:events'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createServer, Socket } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { isDaemonGoneError } from '../endpoint/identity/daemon-endpoint-errors'
+import { cleanupDaemonForProtocol } from '../launch/daemon-protocol-cleanup'
+import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from '../launch/daemon-spawner'
+import { verifyRestartPrimary } from '../providers/lifecycle/daemon-provider-deferred-restart'
 import { answerDaemonControlRequest } from '../server/daemon-control-request'
 import { retryableHelloRefusal } from '../server/daemon-hello-fence'
 import { sendDaemonHello } from '../transport/client/daemon-client-hello-handshake'
 import { DaemonPendingRequests } from '../transport/client/daemon-client-pending-requests'
 import { DaemonConnectionError, readDaemonConnectionErrorCode } from './daemon-connection-error'
+import { PROTOCOL_VERSION } from './daemon-protocol-version'
 
 const UNAVAILABLE = 'Daemon temporarily unavailable; reconnect'
 const REFUSALS = [
@@ -72,5 +80,30 @@ it('reads a refused hello from released and current daemons', async () => {
 it('keeps the running daemon after any other error reply', async () => {
   for (const message of ['Session not found: s', 'Unknown request type: x', `${UNAVAILABLE}.`]) {
     expect(isDaemonGoneError(await appError(await daemonReply(new Error(message))))).toBe(false)
+  }
+})
+
+// Only a daemon that never answered may be stopped by pid; this one did answer.
+it('does not treat a refusal that mentions a timeout as a hung daemon', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-refusal-'))
+  const refusal = `${JSON.stringify({ type: 'hello', ok: false, error: 'Hello response timed out' })}\n`
+  const server = createServer((socket) => {
+    socket.on('error', () => {})
+    socket.once('data', () => socket.end(refusal))
+  })
+  const owner = { pid: process.pid, startedAtMs: 1, launchNonce: 'own' }
+  try {
+    await writeFile(getDaemonTokenPath(dir), 'token')
+    await writeFile(getDaemonPidPath(dir), JSON.stringify(owner))
+    await once(server.listen(getDaemonSocketPath(dir)), 'listening')
+    await expect(verifyRestartPrimary(dir, owner, false, 'own')).rejects.toThrow(
+      'Hello response timed out'
+    )
+    await expect(
+      cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, owner, { ownedLaunchNonce: 'own' })
+    ).rejects.toThrow('the expected daemon could not be verified')
+  } finally {
+    server.close()
+    await rm(dir, { recursive: true, force: true })
   }
 })
