@@ -123,7 +123,7 @@ export function useRepositoryIssueCommand({
       toast.error(message)
     }
   }, [issueCommandDraft, repoId, selectedHostId, updateIssueCommandDraft])
-  useSaveBeforeWindowClose(commitIssueCommand)
+  useSaveBeforeWindowClose(issueCommandDraft, commitIssueCommand)
 
   return {
     issueCommandDraft,

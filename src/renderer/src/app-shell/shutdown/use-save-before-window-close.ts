@@ -6,7 +6,11 @@ import { registerWindowCloseGuard } from './window-close-request-coordinator'
 const CLOSE_SAVE_WAIT_MS = 2_000
 
 /** A keyboard quit never blurs a field that saves on blur. Only a save that resolves false keeps the window open. */
-export function useSaveBeforeWindowClose(save: () => Promise<boolean | void>): void {
+export function useSaveBeforeWindowClose(
+  draft: unknown,
+  save: () => Promise<boolean | void>
+): void {
+  const latestDraft = useEffectEvent(() => draft)
   const saveLatest = useEffectEvent(save)
   useEffect(
     () =>
@@ -15,11 +19,24 @@ export function useSaveBeforeWindowClose(save: () => Promise<boolean | void>): v
           return true
         }
         let timer: ReturnType<typeof setTimeout> | undefined
+        let timedOut = false
         const timeout = new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, CLOSE_SAVE_WAIT_MS)
+          timer = setTimeout(() => {
+            timedOut = true
+            resolve()
+          }, CLOSE_SAVE_WAIT_MS)
         })
-        const saved = saveLatest().catch(() => undefined)
-        const outcome = await Promise.race([saved, timeout])
+        const saveAll = async (): Promise<boolean | void> => {
+          for (;;) {
+            const saving = latestDraft()
+            const outcome = await saveLatest().catch(() => undefined)
+            // The field stays editable meanwhile, so text typed during a save needs its own.
+            if (outcome === false || timedOut || latestDraft() === saving) {
+              return outcome
+            }
+          }
+        }
+        const outcome = await Promise.race([saveAll(), timeout])
         clearTimeout(timer)
         return outcome !== false
       }),

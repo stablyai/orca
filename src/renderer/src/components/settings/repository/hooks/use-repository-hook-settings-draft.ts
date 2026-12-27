@@ -92,7 +92,7 @@ export function useRepositoryHookSettingsDraft({
   )
 
   const commitScriptDraft = useCallback(() => flushScriptDraft(), [flushScriptDraft])
-  useSaveBeforeWindowClose(async () => {
+  useSaveBeforeWindowClose(hookSettingsDraft, async () => {
     flushScriptDraft()
     await lastPersistRef.current
   })

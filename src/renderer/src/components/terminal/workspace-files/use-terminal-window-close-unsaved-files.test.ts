@@ -240,9 +240,15 @@ it.each(['finishes', 'hangs'])(
       expect.objectContaining({ repoId: 'repo-1', content: 'typed' })
     )
     expect(nativeAnswers).toEqual([])
+    await act(async () => result.current.setIssueCommandDraft('typed meanwhile'))
 
     await settled(() => save === 'finishes' && written.resolve())
     expect(nativeAnswers).toEqual(['close'])
+    if (save === 'finishes') {
+      expect(writeIssueCommand).toHaveBeenLastCalledWith(
+        expect.objectContaining({ content: 'typed meanwhile' })
+      )
+    }
     written.resolve()
   }
 )

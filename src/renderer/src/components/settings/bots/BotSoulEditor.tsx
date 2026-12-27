@@ -66,7 +66,7 @@ export function BotSoulEditor({
       conflictStoppedClose.current = false
     }
   }, [changedOnDisk])
-  useSaveBeforeWindowClose(async () => {
+  useSaveBeforeWindowClose(draft, async () => {
     if (!dirty && !unsaved) {
       return true
     }
