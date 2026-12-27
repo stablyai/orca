@@ -1,3 +1,4 @@
+import { createListenerSet } from '#shared/collections/listener-set'
 import type { UpdateStatus } from '../../shared/updater/update-status-types'
 import { memoizeSuccessfulLoad } from '../../shared/concurrency/memoize-successful-load'
 
@@ -8,6 +9,8 @@ export type RegisteredUpdaterService = {
   applyTeamPolicyBeforeQuit: () => void
   applyAutomaticUpdatesSetting: () => void
 }
+
+export const deferredMacQuitCancelled = createListenerSet()
 
 let registered: RegisteredUpdaterService | null = null
 let startupUpdateInstallInProgress = false

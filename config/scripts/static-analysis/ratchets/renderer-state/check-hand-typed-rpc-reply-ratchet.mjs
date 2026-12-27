@@ -19,15 +19,40 @@ export function collectTypedReplyDomains(root) {
   return new Set([...maps.matchAll(/^ {2}'(\w+)\./gm)].map(([, domain]) => domain))
 }
 
-const methodNames = (text) =>
-  [...text.matchAll(/'(\w+(?:\.\w+)+)'/g)]
-    .map(([, name]) => name)
-    .sort()
-    .join()
+/** Method names a type or expression can be; `undefined` stands for one that is not written out. */
+function methodNames(node) {
+  if (ts.isConditionalExpression(node)) {
+    return [...methodNames(node.whenTrue), ...methodNames(node.whenFalse)]
+  }
+  if (ts.isUnionTypeNode(node)) {
+    return node.types.flatMap(methodNames)
+  }
+  if (ts.isParenthesizedTypeNode(node)) {
+    return methodNames(node.type)
+  }
+  if (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node)
+  ) {
+    return methodNames(node.expression)
+  }
+  const literal = ts.isLiteralTypeNode(node) ? node.literal : node
+  return [ts.isStringLiteralLike(literal) ? literal.text : undefined]
+}
 
 /** `RpcResultByMethod['git.status']` on a `git.status` call: checked, unlike a hand-written type. */
 function takesReplyFromMap(type, method) {
-  return /^RpcResultByMethod\[[^\]]*\]$/.test(type) && methodNames(type) === methodNames(method)
+  if (
+    !ts.isIndexedAccessTypeNode(type) ||
+    !ts.isTypeReferenceNode(type.objectType) ||
+    type.objectType.typeName.text !== 'RpcResultByMethod'
+  ) {
+    return false
+  }
+  const typed = new Set(methodNames(type.indexType))
+  const called = new Set(methodNames(method))
+  return !called.has(undefined) && typed.size === called.size && typed.isSubsetOf(called)
 }
 
 /** Calls with a hand-written reply type; `<unknown>` claims nothing about the reply. */
@@ -43,10 +68,13 @@ export function countHandTypedReplies(text, file, domains) {
       node.typeArguments &&
       node.typeArguments[0].kind !== ts.SyntaxKind.UnknownKeyword
     ) {
-      const method = node.arguments[1]?.getText(source) ?? ''
+      const method = node.arguments[1]
       if (
-        !takesReplyFromMap(node.typeArguments[0].getText(source), method) &&
-        [...method.matchAll(/['"`](\w+)\./g)].some(([, domain]) => domains.has(domain))
+        method &&
+        !takesReplyFromMap(node.typeArguments[0], method) &&
+        [...method.getText(source).matchAll(/['"`](\w+)\./g)].some(([, domain]) =>
+          domains.has(domain)
+        )
       ) {
         count += 1
       }

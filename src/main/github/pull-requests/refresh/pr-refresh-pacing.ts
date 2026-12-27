@@ -3,7 +3,8 @@ import type { PRRefreshQueueEntry } from './pr-refresh-queue'
 
 const BACKGROUND_BUDGET_WINDOW_MS = 5 * 60_000
 const MIN_BACKGROUND_SPACING_MS = 10_000
-const BACKGROUND_BUDGET_MAX = 20
+// Rows, not requests: rows of one repository share requests, and the spacing bounds the rest.
+const BACKGROUND_BUDGET_MAX = 60
 const ACTIVE_BURST_WINDOW_MS = 30_000
 const ACTIVE_BURST_MAX = 3
 

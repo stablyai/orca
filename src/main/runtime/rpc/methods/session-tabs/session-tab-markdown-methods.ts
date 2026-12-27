@@ -10,6 +10,10 @@ export const SESSION_TAB_MARKDOWN_METHODS = [
     name: 'markdown.readTab',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: ReadMarkdownTab,
     handler: async (params, context) => {
       const tabTarget = await resolveSessionTabTarget(params, context)
@@ -20,6 +24,10 @@ export const SESSION_TAB_MARKDOWN_METHODS = [
     name: 'markdown.saveTab',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: SaveMarkdownTab,
     handler: async (params, context) => {
       const tabTarget = await resolveSessionTabTarget(params, context)

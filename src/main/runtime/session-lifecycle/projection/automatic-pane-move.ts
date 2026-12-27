@@ -43,6 +43,7 @@ type MoveOptions = {
   now?: () => number
   isCurrent?: () => boolean
   canContinue?: () => boolean
+  beforeFollowup?: (ptyId: string) => void
 }
 
 export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
@@ -190,9 +191,10 @@ export class AutomaticPaneMover {
                 throw new Error('startup_followup_expired')
               }
             },
-            ...(terminal.continueBeforePaste && {
-              followupBeforePaste: (ptyId) => terminal.continueBeforePaste!(pane, ptyId)
-            })
+            followupBeforePaste: async (ptyId) => {
+              options?.beforeFollowup?.(ptyId)
+              return terminal.continueBeforePaste?.(pane, ptyId)
+            }
           })
         },
         async () => {

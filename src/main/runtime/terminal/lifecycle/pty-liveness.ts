@@ -7,6 +7,8 @@ export type PtyLivenessHost = {
   hasPane(ptyId: string): boolean
   /** Contact is back: ask again whether the agent a hook reported still runs. */
   recheckAgentPresence(ptyId: string): Promise<unknown>
+  /** Called while the exit verdict still stands: a new process now runs under this id. */
+  exitedPtyReplaced(ptyId: string): void
   /** The verdict changed kind, such as live to unverifiable. */
   statusChanged(ptyId: string): void
 }
@@ -51,6 +53,9 @@ export class PtyLiveness {
     }
     if (tracked?.verdict.status === 'unverifiable') {
       void this.host.recheckAgentPresence(ptyId)
+    }
+    if (tracked?.verdict.status === 'exited') {
+      this.host.exitedPtyReplaced(ptyId)
     }
     this.remember(ptyId, { status: 'live', ptyIds: [ptyId] })
   }
@@ -108,6 +113,9 @@ export class PtyLiveness {
 
   /** A new process under this id: what was known of the last one says nothing about it. */
   forget(ptyId: string): void {
+    if (this.verdict(ptyId)?.status === 'exited') {
+      this.host.exitedPtyReplaced(ptyId)
+    }
     if (this.verdicts.delete(ptyId)) {
       this.identity.handleTouches.touchPty(ptyId)
     }

@@ -14,6 +14,7 @@ export const GITHUB_ISSUE_METHODS = [
     name: 'github.uploadAttachment',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: UploadGitHubAttachment,
     handler: (params, ctx) =>
       ctx.runtime.uploadGitHubAttachment(
@@ -26,6 +27,7 @@ export const GITHUB_ISSUE_METHODS = [
     name: 'github.issue',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: Issue,
     handler: async (params, { runtime }) =>
       runtime.getRepoIssue(params.repo, params.number, params.ownerRepo)
@@ -34,6 +36,7 @@ export const GITHUB_ISSUE_METHODS = [
     name: 'github.createIssue',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CreateIssue,
     handler: (params, context) =>
       rememberClientWrite('github.createIssue', params.clientWriteId, context, async () => {
@@ -51,6 +54,7 @@ export const GITHUB_ISSUE_METHODS = [
     name: 'github.updateIssue',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: UpdateIssue,
     handler: async (params, { runtime }) =>
       runtime.updateRepoIssue(
@@ -64,6 +68,7 @@ export const GITHUB_ISSUE_METHODS = [
     name: 'github.addIssueComment',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: IssueComment,
     handler: async (params, { runtime }) =>
       params.type

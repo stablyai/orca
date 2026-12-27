@@ -15,14 +15,16 @@ export const SIDEBAR_INPUT_METHODS = [
     name: 'sidebarInputs.activityFacts',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) =>
-      requireSwitchedOn(runtime.sidebarFacts).getWorkspaceActivityFacts()
+      requireSwitchedOn(runtime.parts.sidebar.sidebarFacts).getWorkspaceActivityFacts()
   }),
   defineMethod({
     name: 'sidebarInputs.desktopFacts',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) =>
       readRuntimeDesktopSidebarFacts(
@@ -34,16 +36,19 @@ export const SIDEBAR_INPUT_METHODS = [
     name: 'sidebarInputs.pairedServerRows',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_params, { runtime }) => requireSwitchedOn(runtime.pairedServerRows).snapshot()
+    handler: async (_params, { runtime }) =>
+      requireSwitchedOn(runtime.parts.sidebar.pairedServerRows).snapshot()
   }),
   defineMethod({
     name: 'sidebarInputs.workspaceRows',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => {
-      const rows = requireSwitchedOn(runtime.workspaceRows)
+      const rows = requireSwitchedOn(runtime.parts.sidebar.workspaceRows)
       // A one-shot read covers every scan asked for before it, as the fresh listing it replaced did.
       await rows.settled()
       return rows.snapshot() ?? { revision: rows.revision.value, rows: {} }
@@ -53,26 +58,29 @@ export const SIDEBAR_INPUT_METHODS = [
     name: 'sidebarInputs.reviewFacts',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) =>
-      requireSwitchedOn(runtime.sidebarFacts).getWorkspaceReviewFacts()
+      requireSwitchedOn(runtime.parts.sidebar.sidebarFacts).getWorkspaceReviewFacts()
   }),
   defineMethod({
     name: 'sidebarInputs.temporal',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) =>
-      requireSwitchedOn(runtime.sidebarFacts).getSidebarTemporalSnapshot()
+      requireSwitchedOn(runtime.parts.sidebar.sidebarFacts).getSidebarTemporalSnapshot()
   }),
   defineMethod({
     name: 'sidebarInputs.read',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: SidebarInputsReadParams,
     // Serve only this host's window/own phone; delegated phones use their desktop feed, while other desktops/web build their own.
     handler: async (params, context) => {
-      const feed = requireSwitchedOn(context.runtime.sidebarInputsFeed)
+      const feed = requireSwitchedOn(context.runtime.parts.sidebar.sidebarInputsFeed)
       const { connectionId } = context
       const ownView = isHostOwnPhone(context) || context.caller?.kind === 'desktop'
       if (!ownView || connectionId === undefined) {
@@ -102,9 +110,10 @@ export const SIDEBAR_INPUT_METHODS = [
     name: 'sidebarSession.begin',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SidebarSessionBeginParams,
     handler: async ({ sessionId }, { runtime }) => {
-      requireSwitchedOn(runtime.sidebarFacts).beginSidebarListSession(sessionId)
+      requireSwitchedOn(runtime.parts.sidebar.sidebarFacts).beginSidebarListSession(sessionId)
       return { ok: true }
     }
   }),
@@ -112,6 +121,7 @@ export const SIDEBAR_INPUT_METHODS = [
     name: 'sidebarInputs.workspaceCreations',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) =>
       requireSwitchedOn(runtime.workspaceLifecycle).creationsSnapshot()
@@ -120,10 +130,11 @@ export const SIDEBAR_INPUT_METHODS = [
     name: 'sidebarInputs.reportView',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ClientWorkspaceViewParams,
     // What a client window shows, so this host raises no unread flag on it; held until it closes.
     handler: async (params, { runtime, connectionId, windowKey, signal }) => {
-      const viewers = requireSwitchedOn(runtime.sidebarFacts).workspaceViewers
+      const viewers = requireSwitchedOn(runtime.parts.sidebar.sidebarFacts).workspaceViewers
       // A view outlives the call, so it needs a connection whose close drops it.
       if (connectionId === undefined || signal?.aborted) {
         throw new Error('client_disconnected')
@@ -142,9 +153,14 @@ export const SIDEBAR_INPUT_METHODS = [
     name: 'ui.setCollapsed',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: SetCollapsedParams,
     // Match ui.set callers because collapsedGroups is a shared-view preference.
     handler: (params, { runtime }) =>
-      setCollapsedSection(runtime, requireSwitchedOn(runtime.collapseWriteOrder), params)
+      setCollapsedSection(
+        runtime,
+        requireSwitchedOn(runtime.parts.sidebar.collapseWriteOrder),
+        params
+      )
   })
 ]

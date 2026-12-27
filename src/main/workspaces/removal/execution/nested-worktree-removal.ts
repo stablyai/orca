@@ -1,0 +1,68 @@
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
+import { getLocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
+import { resolveWorktreeRemovalHomeForHost } from '../worktree-removal-execution-host-route'
+import {
+  getNestedWorktreeRemovalPlan,
+  assertNestedWorktreeRemovalApproval,
+  removeNestedWorktreePlanChildren,
+  type NestedWorktreeChildrenRemovalResult
+} from '../nested-worktree-removal-plan'
+import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
+import { assertLocalWorktreeRemovalServed } from '../local-worktree-removal-admission'
+
+export async function previewNestedWorktreeRemoval(
+  context: WorktreeRemovalContext,
+  repo: Repo,
+  worktreePath: string,
+  hostId: ExecutionHostId
+): Promise<GitWorktreeInfo[]> {
+  if (isFolderRepo(repo)) {
+    throw new Error('Nested worktree deletion is only available for Git workspaces.')
+  }
+  assertLocalWorktreeRemovalServed(repo, repo.id, hostId)
+  const worktrees = await listWorktreesStrict(
+    repo.path,
+    getLocalProjectWorktreeGitOptions(context.store, repo)
+  )
+  return getNestedWorktreeRemovalPlan({
+    repoPath: repo.path,
+    worktreePath,
+    worktrees,
+    home: resolveWorktreeRemovalHomeForHost(hostId)
+  })
+}
+
+export async function removeApprovedNestedWorktrees(args: {
+  context: WorktreeRemovalContext
+  repo: Repo
+  worktreePath: string
+  hostId: ExecutionHostId
+  removalArgs: RemoveWorktreeArgs
+  remove: (args: RemoveWorktreeArgs) => Promise<RemoveWorktreeResult>
+}): Promise<NestedWorktreeChildrenRemovalResult> {
+  const { context, repo, worktreePath, hostId, removalArgs, remove } = args
+  if (!removalArgs.force || !removalArgs.approvedNestedWorktrees) {
+    throw new Error('Deleting nested worktrees requires an explicit confirmation.')
+  }
+  const plan = await previewNestedWorktreeRemoval(context, repo, worktreePath, hostId)
+  assertNestedWorktreeRemovalApproval(plan, removalArgs.approvedNestedWorktrees)
+  context.runtime.assertNoLiveChildWorker(
+    plan.map((entry) => composeWorktreeId(repo.id, entry.path)),
+    hostId
+  )
+  return removeNestedWorktreePlanChildren(repo.id, plan, (worktreeId, child) =>
+    remove({
+      ...removalArgs,
+      hostId,
+      worktreeId,
+      approvedNestedWorktrees: undefined,
+      expectedCheckout: child
+    })
+  )
+}

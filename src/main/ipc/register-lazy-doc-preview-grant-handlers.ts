@@ -3,6 +3,7 @@ import {
   DOC_PREVIEW_AUTHORIZE_DIRECTORY_CHANNEL,
   DOC_PREVIEW_LINK_CLICK_CHANNEL,
   DOC_PREVIEW_MINT_GRANT_CHANNEL,
+  DOC_PREVIEW_NETWORK_BLOCKED_CHANNEL,
   DOC_PREVIEW_REVOKE_GRANT_CHANNEL
 } from '../../shared/document-preview/doc-preview-scheme'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
@@ -33,6 +34,17 @@ export function registerLazyDocPreviewGrantHandlers(): void {
       .then(({ reportDocPreviewLinkClick }) => {
         if (!sender.isDestroyed()) {
           reportDocPreviewLinkClick(sender, url, modifiers)
+        }
+      })
+      .catch(() => {})
+  })
+  // Guest senders are untrusted; the notice checks a live bound grant and web URL.
+  ipcMain.on(DOC_PREVIEW_NETWORK_BLOCKED_CHANNEL, (event, blockedUrl: unknown) => {
+    const sender = event.sender
+    void import('../browser/document-preview/doc-preview-network-block-notice')
+      .then(({ noticeDocPreviewNetworkBlocked }) => {
+        if (!sender.isDestroyed()) {
+          noticeDocPreviewNetworkBlocked(sender, blockedUrl)
         }
       })
       .catch(() => {})

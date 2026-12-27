@@ -2,6 +2,7 @@
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   WSL_MOVE_FINISH_PENDING_DETAIL,
+  WSL_MOVE_THREW_AFTER_PAUSE,
   type WslMovePreview,
   type WslMoveRefusalCode,
   type WslMoveRefusedProject,
@@ -34,10 +35,12 @@ export type WslMoveOutcome =
   /** This process already runs the move; a run marked here goes back to waiting. */
   | { next: 'stay' }
   | { next: 'deferred'; blockers: Blockers }
-  | { next: 'transient'; reason: string; error?: string; detail?: string }
+  /** `undone`: the refusal proves the pause was undone, so a first failure may retry soon. */
+  | { next: 'transient'; reason: string; error?: string; detail?: string; undone?: true }
   | { next: 'parked'; reason: WslMoveOrchestratorParkReason; conflictPath?: string }
   | ({ next: 'waiting'; migrationId: string } & WslMoveOutcomeSkipped)
   | ({ next: 'done'; migrationId: string } & WslMoveOutcomeSkipped)
+  | { next: 'distro-replaced' }
 
 /** The projects a move left on this computer, as its notice keeps them. */
 type WslMoveOutcomeSkipped = { skipped?: WslMoveNoticeSkipped[]; skippedMore?: number }
@@ -97,9 +100,15 @@ function refusalOutcome(
           : {})
       }
     case 'wsl_move_scope_changed':
-      return { next: 'transient', reason: code, ...refusalDetail(preview) }
-    case 'wsl_move_pause_failed':
+      return { next: 'transient', reason: code, undone: true, ...refusalDetail(preview) }
+    case 'wsl_move_distro_replaced':
+      return { next: 'distro-replaced' }
+    case 'wsl_move_distro_unverified':
       return { next: 'transient', reason: code }
+    case 'wsl_move_pause_failed':
+      return refusalDetail(preview).detail === WSL_MOVE_THREW_AFTER_PAUSE
+        ? { next: 'transient', reason: code }
+        : { next: 'transient', reason: code, undone: true }
   }
 }
 
