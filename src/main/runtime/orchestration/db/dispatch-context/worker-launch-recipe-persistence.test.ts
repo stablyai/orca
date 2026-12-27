@@ -30,7 +30,7 @@ async function launchedWorker(agent: 'antigravity' | 'grok', agentArgs: string) 
     launchAgent: null,
     getPublicAgentStatusSnapshotForPane: () => statuses
   })
-  runtime.registerPty(PTY_ID, WORKTREE_ID, null, {
+  runtime.parts.registry.registerPty(PTY_ID, WORKTREE_ID, null, {
     tabId: TAB_ID,
     leafId: LEAF_ID,
     incarnationId: 'mailbox-incarnation',

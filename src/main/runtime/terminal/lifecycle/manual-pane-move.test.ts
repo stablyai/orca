@@ -140,7 +140,9 @@ it.each([
       if (scenario === 'late stop') {
         vi.setSystemTime(1_800_000_005_000)
       }
-      await runtime.onPtyExit(ptyId, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+      await runtime.parts.exits.onPtyExit(ptyId, 0, 'mailbox-incarnation', {
+        hostExitConfirmed: true
+      })
       if (scenario === 'superseded') {
         current = false
       }

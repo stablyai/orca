@@ -95,7 +95,7 @@ export async function inspectWorkerTerminal(
   // Dropped relays clear connected without proving death; reuse showTerminal's host verdict and prompt scan.
   // Exact identity is required so another process's prompt cannot become this worker's blocker.
   const agentWait = terminal.agentWait
-  const verdict = runtime.getTerminalLivenessVerdict?.(effectiveHandle) ?? null
+  const verdict = runtime.parts.registry.getTerminalLivenessVerdict(effectiveHandle) ?? null
   if (verdict?.status === 'unverifiable') {
     return {
       terminal,
