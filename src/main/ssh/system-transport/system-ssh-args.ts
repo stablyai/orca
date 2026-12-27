@@ -101,7 +101,7 @@ export function appendSshTargetDestinationArgs(
     appendStoredHostname(args, target)
   }
 
-  if (!useConfigHost && !loopbackRoute && target.port !== 22) {
+  if (!useConfigHost && !loopbackRoute && (target.port !== 22 || target.portPinned)) {
     args.push('-p', String(target.port))
   }
 
