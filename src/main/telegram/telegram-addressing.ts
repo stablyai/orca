@@ -283,15 +283,17 @@ export const telegramGroupBinding = (
   topicId: number | undefined,
   bound: { conversationId: string; rootMessageId?: number } | null,
   now: number,
-  /** Its own reply chain, though it is in a topic. */
+  /** A new one is its own reply chain, though it is in a topic. */
   asChain = false
 ) => {
   const itemIds = (msg.album ?? [msg]).map((m) => m.message_id)
   const rootMessageId = bound?.rootMessageId ?? msg.message_id
+  // An existing thread keeps its id, and so its chat, whatever topic this message reports.
   const target: TelegramConversationTarget =
-    topicId !== undefined && !asChain
+    (bound && parseTelegramConversationExternalId(bound.conversationId)) ??
+    (topicId !== undefined && !asChain
       ? { telegramBotId, chatId: msg.chat.id, kind: 'topic', threadId: topicId }
-      : { telegramBotId, chatId: msg.chat.id, kind: 'chain', rootMessageId, threadId: topicId }
+      : { telegramBotId, chatId: msg.chat.id, kind: 'chain', rootMessageId, threadId: topicId })
   const externalId = telegramConversationExternalId(target)
   const { id: chatId } = msg.chat
   return {

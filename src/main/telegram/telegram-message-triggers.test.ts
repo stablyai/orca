@@ -8,6 +8,7 @@ import type { AutomationEventTrigger, AutomationRunEvent } from '#shared/automat
 import { BotSchema } from '#shared/bot-types'
 import type { EventStartGate } from '../automations/automation-trigger-runs'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { installLocalThreadMute } from '../local-connectors/admission'
 import { registerLocalChatActions } from '../local-connectors/chat-actions'
 import { withLocalTriggerRefs } from '../local-connectors/message-trigger-refs'
 import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
@@ -232,14 +233,46 @@ describe('Telegram messages that start automations', () => {
   })
 
   it.each([
-    ['drops the message when the owner was never there', 'PARTICIPANT_ID_INVALID', 0],
-    ['asks again when Telegram will not say', 'member list is inaccessible', 1]
-  ])('%s', async (_, answer, runs) => {
+    ['drops the message at a lasting refusal', 400, 'Bad Request: member list is inaccessible', 0],
+    ['asks again when Telegram gives no answer', 503, 'Service Unavailable', 1]
+  ])('%s', async (_, status, description, runs) => {
     const { fake, say, settled } = await setUp()
-    const description = `Bad Request: ${answer}`
-    fake.injectNextError(TOKEN, 'getChatMember', { status: 400, errorCode: 400, description })
+    fake.injectNextError(TOKEN, 'getChatMember', { status, errorCode: status, description })
     say('anyone there?')
     expect(await settled()).toHaveLength(runs)
+    const asked = fake.recordedCalls.filter(({ method }) => method === 'getChatMember')
+    expect(asked).toHaveLength(runs + 1)
+  })
+
+  it('keeps a chain its chat, and left, when its topic number comes or goes', async () => {
+    const { host, say, settled, sent } = await setUp({ subject: `telegram:800101:${GROUP}:40:40` })
+    const chat = { id: GROUP, type: 'supergroup' as const, is_forum: true }
+    const inTopic = { chat, is_topic_message: true, message_thread_id: 40 }
+    const replyTo = (id: number) => ({
+      from: ADA,
+      reply_to_message: { message_id: id, date: 1, chat, from: LIN }
+    })
+    const old = `telegram:800101:${GROUP}:chain:50`
+    await host.stateStore.bindThread('800101', {
+      conversationId: old,
+      botId: 'bot-scout',
+      chatId: GROUP,
+      kind: 'chain',
+      rootMessageId: 50,
+      messageIds: [50],
+      updatedAt: NOW
+    })
+    const root = say('first', inTopic)
+    say('topics are off', replyTo(root))
+    say('topics are on', { ...inTopic, ...replyTo(50) })
+    await settled()
+    const chain = `telegram:800101:${GROUP}:chain:${root}:40`
+    expect(sent).toEqual([chain, old])
+    installLocalThreadMute('telegram', { isMuted: (id) => id === chain, unmute: async () => {} })
+    cleanups.push(async () => installLocalThreadMute('telegram', null))
+    say('still there?', replyTo(root))
+    say('and here?', replyTo(50))
+    await vi.waitFor(() => expect(sent).toEqual([chain, old, old]))
   })
 
   it('tells the run of a file, with its command only from someone who may ask', async () => {

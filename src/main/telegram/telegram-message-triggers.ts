@@ -53,14 +53,16 @@ async function isGroupMember(
       ? member.is_member === true
       : member.status !== 'left' && member.status !== 'kicked'
   } catch (error) {
-    // Someone who was never in a small group, then a supergroup; any other refusal says nothing.
-    if (
-      error instanceof TelegramApiError &&
-      /member not found|PARTICIPANT_ID_INVALID/.test(error.description)
-    ) {
-      return false
+    const status = error instanceof TelegramApiError ? error.httpStatus : 0
+    // Without an answer the message is tried again, holding up the ones after it; a refusal stays.
+    if (!(error instanceof TelegramApiError) || status < 400 || status === 429 || status >= 500) {
+      throw error
     }
-    throw error
+    // Someone who was never in a small group, then a supergroup.
+    if (!/member not found|PARTICIPANT_ID_INVALID/.test(error.message)) {
+      console.warn('[telegram] no automation run, the owner check was refused:', error.message)
+    }
+    return false
   }
 }
 
@@ -215,7 +217,7 @@ const linksOf = (host: TelegramActionHost, bot: Bot): Link[] =>
 
 // A message link in a private group's topic: t.me/c/<group>/<topic>/<message>, or <message>?thread=<topic>.
 const TOPIC_LINK =
-  /^(?:https:\/\/)?t\.me\/c\/(\d+)\/(?:(\d+)\/\d+(?:\?single)?|\d+\?(?:single&)?thread=(\d+))$/
+  /^(?:https:\/\/)?t\.me\/c\/(\d+)\/(?:(\d+)\/\d+(?:\?single)?|\d+\?(?:single&)?thread=(\d+)(?:&single)?)$/
 
 async function topicOf(links: readonly Link[], written: string): Promise<LocalTriggerRef> {
   const [, linkGroup, topic, threadParam] = TOPIC_LINK.exec(written) ?? []
@@ -297,7 +299,8 @@ export async function telegramHearingNote(
   const host = await resolveTelegramHost(runtime)
   const links = host ? linksOf(host, bot) : []
   // A rule listens through one connection: the one its places name, or the only one.
-  const link = links.find(({ id }) => places[0]?.startsWith(`telegram:${id}:`)) ?? links[0]
+  const [first] = places
+  const link = first ? links.find(({ id }) => first.startsWith(`telegram:${id}:`)) : links[0]
   // The rule is saved already: a slow answer must not hold its reply back.
   const signal = AbortSignal.timeout(2_000)
   const me = await link?.client.getMe(signal)
