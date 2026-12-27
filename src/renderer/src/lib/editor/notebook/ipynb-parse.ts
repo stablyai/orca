@@ -60,18 +60,33 @@ const SHELL_KERNEL_LANGUAGES = new Set(['bash', 'sh', 'zsh', 'shellscript'])
 // oxlint-disable-next-line no-control-regex -- matches the backspace byte spinners erase their last frame with.
 const BACKSPACED_LINE_PATTERN = /(?<![^\n])[^\n\x08]*\x08[^\n]*/g
 
+// Backspaces, carriage returns, whole escape sequences (colors), and the text between them.
+const STREAM_TOKEN_PATTERN =
+  // oxlint-disable-next-line no-control-regex -- matches the control bytes a backspace must not split.
+  /\x08+|\r+|\x1b(?:\[[0-?]*[ -/]*[@-~]|[ -/]*[0-~])|[^\x08\r\x1b]+|\x1b/g
+
 /** Like Jupyter, a backspace erases the character before it on its line (conda and pip spinners). */
 function eraseBackspacedCharacters(line: string): string {
   const kept: string[] = []
-  for (const character of line) {
-    if (character !== '\b') {
-      kept.push(character)
-    } else if (kept.at(-1) !== '\r') {
-      // A carriage return already put the cursor at the line start, where a backspace does nothing.
-      kept.pop()
+  let pending = 0
+  // Why: from the end, each run of text is cut once, however many backspaces follow it.
+  for (const token of (line.match(STREAM_TOKEN_PATTERN) ?? []).toReversed()) {
+    let end = token.length
+    if (token.startsWith('\b')) {
+      pending += end
+      continue
     }
+    if (token.startsWith('\r')) {
+      // A carriage return already put the cursor at the line start, where a backspace does nothing.
+      pending = 0
+    } else if (!token.startsWith('\u001b')) {
+      for (; pending > 0 && end > 0; pending -= 1) {
+        end -= (token.codePointAt(end - 2) ?? 0) > 0xffff ? 2 : 1
+      }
+    }
+    kept.push(token.slice(0, end))
   }
-  return kept.join('')
+  return kept.toReversed().join('')
 }
 
 /** Applies terminal-style `\b` and `\r` rewrites (spinners, progress bars), keeping a trailing `\r` for the next chunk. */
