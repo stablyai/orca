@@ -9734,6 +9734,7 @@
     "whoCanAsk": {
       "cap": "此处最多 {{count}} 人",
       "addPeople": "添加人员",
+      "ownerOnly": "只有所有者可以提问",
       "addFailed": "无法添加 {{names}}",
       "fullBot": "未添加任何人：添加 {{names}} 将超过每个 bot 最多 {{count}} 人的上限",
       "fullWorkspace": "未添加任何人：添加 {{names}} 将超过此工作区最多 {{count}} 人的上限",

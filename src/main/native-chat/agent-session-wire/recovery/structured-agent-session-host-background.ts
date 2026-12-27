@@ -11,6 +11,9 @@ import {
   readUsageLimitCandidateSessions,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
+import { AUTO_CONTINUE_GRACE_MS } from '#shared/bots/core/bot-usage-limit-stop'
+import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { eligibleAccountSwitchCut } from './structured-agent-session-switch-eligibility'
 import { usageLimitAttributionBindingHolds } from './structured-agent-session-usage-limit-relaunch'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import {
@@ -159,20 +162,50 @@ export function start(
       const key = attemptIdentity(cut)
       const manualDeps = { host: context.deps, now: context.now }
       const current = (sweep = false) => {
+        const now = context.now()
+        const record = store.getRecord(id)
+        const live = attempts.get(id)
+        const attempt = live?.identity === key ? live : undefined
+        // An unconfirmed final send may already have started the continuation.
+        const guardsClear = () =>
+          !attempt?.unconfirmed &&
+          record?.location.executionHostId === store.hostId &&
+          isUsageLimitChatOpen(store, id) &&
+          !usageLimitAsleep(auto, record) &&
+          usageLimitAttributionBindingHolds(id, context.deps, binding)
+        const { turnEndedAt, resetsAt = 0 } = cut
+        // No continue comes for a limit that names no reset or ended over a day ago: its mail gets one
+        // try a while after the turn.
+        if (
+          now - resetsAt > NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
+          !holds.schedulable(id, cut, now)
+        ) {
+          return (
+            record !== null &&
+            turnEndedAt !== undefined &&
+            now > Math.max(turnEndedAt, resetsAt) + AUTO_CONTINUE_GRACE_MS &&
+            guardsClear() &&
+            !holds.readsSpent(id, now) &&
+            (!eligibleAccountSwitchCut(
+              context.deps,
+              id,
+              cut,
+              auto?.isAutomaticAccountSwitchingOn?.() === true,
+              () => false
+            ) ||
+              (auto?.earliestSwitchResetAt?.(record, now, turnEndedAt) === undefined &&
+                auto?.automaticSwitchAdapters?.get(record.provider)?.idle() !== false))
+          )
+        }
         if (cut.resetsAt === undefined) {
           return false
         }
         // Queued mail never spends the one early try: its turn would start a new chain.
         const wait = { ...cut, resetsAt: cut.resetsAt, chain: Math.max(cut.chain, 1) }
-        if (groupWaitOver(id, wait, holds, context.now())) {
+        if (groupWaitOver(id, wait, holds, now)) {
           return true
         }
-        const record = store.getRecord(id)
-        const live = attempts.get(id)
-        const attempt = live?.identity === key ? live : undefined
-        // An unconfirmed final send may already have started the continuation.
         const eligible =
-          !attempt?.unconfirmed &&
           (usageLimitCutDisposition({
             cut,
             turnItemId: cut.turnItemId,
@@ -182,14 +215,10 @@ export function start(
           }) === 'ended' ||
             (auto?.isAutomaticAccountSwitchingOn?.() !== true &&
               waitingForManualContinue(manualDeps, holds, id, cut))) &&
-          record?.location.executionHostId === store.hostId &&
-          isUsageLimitChatOpen(store, id) &&
-          !usageLimitAsleep(auto, record) &&
-          usageLimitAttributionBindingHolds(id, context.deps, binding)
+          guardsClear()
         if (!eligible) {
           return false
         }
-        const now = context.now()
         if (sweep) {
           holds.askForRelaunchRoom(id, cut, now)
         }
@@ -233,17 +262,17 @@ export function start(
         }
       }
       try {
-        const resetsAt = cut.resetsAt
+        const resetsAt = cut.resetsAt ?? cut.turnEndedAt ?? 0
         const session = context.sessions.get(id)
         if (!session) {
-          if (resetsAt === undefined || emptyCuts.has(saved) || !current(true)) {
+          if (emptyCuts.has(saved) || !current(true)) {
             return undefined
           }
           return { resetsAt, wake }
         }
         const queue = session.journal.queuedMessages
         const previous = queue.releasedMailTurn
-        if (resetsAt === undefined || !current(true)) {
+        if (!current(true)) {
           queue.mailRelease = undefined
           if (previous !== undefined && queue.waitingCount() !== 0) {
             host.queued.refresh(id)

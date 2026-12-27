@@ -9,6 +9,73 @@ import { normalizeAntigravityEvent } from './antigravity-events'
 import { AntigravityHookTranscriptPrefetcher } from './antigravity-hook-transcript-prefetch'
 import { withPrefetchedAntigravityTranscriptReads } from './antigravity-transcript-prefetch-scope'
 
+it('lets a resumed process announce its same conversation against a retained ended row (#87239)', () => {
+  const paneKey = 'tab-resume:22222222-2222-4222-8222-222222222222'
+  const state = createHookListenerState()
+  const conversationId = '22222222-2222-4222-8222-222222222222'
+
+  // After agy exited, EndedAgentReconciliation kept only its resume identity.
+  admitLegacyAgentStatus(
+    state,
+    'main-status-hydration',
+    {
+      paneKey,
+      connectionId: null,
+      source: 'antigravity',
+      providerSession: { key: 'conversation_id', id: conversationId },
+      providerSessionOnly: true,
+      agentPresence: { agent: 'antigravity', ended: true },
+      payload: { state: 'done', prompt: '', agentType: 'antigravity', sessionBoundary: true }
+    },
+    AGENT_STATUS_PERSISTED_HYDRATION_MODE
+  )
+
+  // The resumed agy's TUI reports the same conversation at idle: it must re-establish the row.
+  expect(
+    normalizeAntigravityEvent(state, 'TuiConversationChanged', '', paneKey, {
+      agent_state: 'idle',
+      conversationId
+    })
+  ).toMatchObject({
+    agentType: 'antigravity',
+    state: 'done',
+    sessionBoundary: true
+  })
+})
+
+it('keeps suppressing a same-conversation TUI report while the owner is still live (#87239)', () => {
+  const paneKey = 'tab-live:33333333-3333-4333-8333-333333333333'
+  const state = createHookListenerState()
+  const conversationId = '33333333-3333-4333-8333-333333333333'
+
+  admitLegacyAgentStatus(
+    state,
+    'main-status-hydration',
+    {
+      paneKey,
+      connectionId: null,
+      source: 'antigravity',
+      providerSession: { key: 'conversation_id', id: conversationId },
+      payload: {
+        state: 'done',
+        prompt: 'First turn',
+        agentType: 'antigravity',
+        sessionBoundary: true,
+        lastAssistantMessage: 'Answer'
+      }
+    },
+    AGENT_STATUS_PERSISTED_HYDRATION_MODE
+  )
+
+  // A live row's /btw-style TUI report is a no-op: prompt and last message stay intact.
+  expect(
+    normalizeAntigravityEvent(state, 'TuiConversationChanged', '', paneKey, {
+      agent_state: 'idle',
+      conversationId
+    })
+  ).toBeNull()
+})
+
 it('recovers subagentParent across restarts from a restored helper-held row or child hook (#54976)', () => {
   const paneKey = 'tab-restart:11111111-1111-4111-8111-111111111111'
   const state = createHookListenerState()
