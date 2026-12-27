@@ -20,6 +20,16 @@ export class RipgrepLaunchFailureError extends Error {
   }
 }
 
+/** Files inside a WSL distro: rg on Windows never searches them, whether or not the project is offline. */
+export class WslSearchUnavailableError extends Error {
+  constructor(distro: string) {
+    super(
+      `Search isn't available for this project from Windows, because its files are inside WSL (${distro}). To search it, use a terminal in ${distro}.`
+    )
+    this.name = 'WslSearchUnavailableError'
+  }
+}
+
 // Why: fork/exec pressure (out of processes, fds, or memory) is not evidence that ripgrep is missing.
 const TRANSIENT_SPAWN_ERROR_CODES: ReadonlySet<string> = new Set([
   'EAGAIN',
@@ -86,11 +96,12 @@ export async function classifySynchronousRipgrepSpawnFailure(
   error: unknown,
   cwd: string
 ): Promise<Error> {
-  // Preserve caller diagnoses; cwd probing only interprets raw spawn errnos. An offline bridge
+  // Preserve caller diagnoses; cwd probing only interprets raw spawn errnos. A WSL
   // refusal is typed already, and a probe of its share would boot or stall on the distro.
   if (
     error instanceof RipgrepUnavailableError ||
     error instanceof RipgrepLaunchFailureError ||
+    error instanceof WslSearchUnavailableError ||
     (error instanceof Error && wslBridgeOfflineRefusalDistro(error) !== null)
   ) {
     return error

@@ -2,40 +2,43 @@ import { wslAwareSpawn } from '../git/command-runner/host-routing/wsl-aware-spaw
 import { parseWslPath } from '../wsl/filesystem/unc-path-access'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import {
-  WslBridgeOfflineError,
+  assertWslBridgePathOnline,
   wslBridgeDistroOfPath
 } from '../wsl/host-lifecycle/wsl-bridge-offline'
+import { WslSearchUnavailableError } from '#shared/ripgrep/ripgrep-process-availability'
 import { bundledRipgrepCommand } from './bundled-ripgrep-path'
 
 type WslAwareSpawnOptions = Parameters<typeof wslAwareSpawn>[2]
 
 export type BundledRipgrepSpawnOptions = Omit<
   WslAwareSpawnOptions,
-  'wslDistro' | 'wslShellCommand' | 'useWslLoginShell' | 'cwdFailureExitCode'
+  'wslDistro' | 'wslShellCommand' | 'useWslLoginShell'
 > & {
   cwd: string
 }
 
 /**
  * The folder host rg reads for `rootPath`. rg never runs in a WSL distro: a project opened through
- * the retired bridge (a `\\wsl.localhost` folder, or a drive letter mapped to one) is offline, and
- * is refused before any probe of its share, which over 9P boots a stopped distro. A distro's drive
- * mount (`\\wsl.localhost\<d>\mnt\c\x`) is a Windows folder: host rg reads it as `C:\x`.
- * rg runs with a relative search root, so its output keeps the caller's spelling.
+ * the bridge (a `\\wsl.localhost` folder, or a drive letter mapped to one) is refused before any
+ * probe of its share, which over 9P boots a stopped distro. Only an offline one is told how to
+ * leave the bridge. A distro's drive mount (`\\wsl.localhost\<d>\mnt\c\x`) is a Windows folder:
+ * host rg reads it as `C:\x`. rg runs with a relative search root, so its output keeps the
+ * caller's spelling.
  */
 export function bundledRipgrepHostRoot(rootPath: string): string {
   if (process.platform !== 'win32') {
     return rootPath
   }
+  assertWslBridgePathOnline(rootPath)
   const bridgeDistro = wslBridgeDistroOfPath(rootPath)
   if (bridgeDistro) {
-    throw new WslBridgeOfflineError(bridgeDistro)
+    throw new WslSearchUnavailableError(bridgeDistro)
   }
   const hostRoot = windowsFsPath(driveMountLetterFolded(rootPath))
   // A share path no drive maps would still route rg into the distro.
   const unmapped = parseWslPath(hostRoot)?.distro
   if (unmapped) {
-    throw new WslBridgeOfflineError(unmapped)
+    throw new WslSearchUnavailableError(unmapped)
   }
   return hostRoot
 }
