@@ -11,8 +11,8 @@ import {
   cancelPairingVerification,
   cancelPairingVerificationOnSenderDestroyed
 } from './runtime-environment-pairing-cancellation'
-import { verifyAndAddRuntimeEnvironmentFromPairingCode } from './runtime-environment-pairing-verification'
-import { publishVerifiedPairing } from './runtime-environment-verified-pairing-publish'
+import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../../../runtime/environments/pairing/runtime-environment-pairing-verification'
+import { publishVerifiedPairing } from '../../../runtime/environments/pairing/runtime-environment-verified-pairing-publish'
 
 export function registerRuntimeEnvironmentPairingVerificationHandlers({
   getUserDataPath,

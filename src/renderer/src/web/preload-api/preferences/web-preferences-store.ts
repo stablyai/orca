@@ -20,6 +20,7 @@ import {
 import { zcodePlanSiteOwner, settingsForZcodePlanSiteOwner } from './web-zcode-plan-site'
 import * as cardPreferences from '../workspaces/web-worktree-card-style-sync'
 import { seedBrowserCohortDefaults } from './web-defaults-cohort'
+import { republishWebKeybindingsForSettings } from '../keybindings/web-keybindings-api'
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
 let skillsPageOwner: string | null = null
@@ -59,6 +60,7 @@ export function getStoredSettings(): GlobalSettings {
       stored.experimentalWorktreeCardV2 !== migratedStored.experimentalWorktreeCardV2 ||
       stored.worktreeCardStyleInSettings !== migratedStored.worktreeCardStyleInSettings ||
       stored.nativeChatComposerDetails !== migratedStored.nativeChatComposerDetails ||
+      stored.nativeChatMarkNewMessages !== migratedStored.nativeChatMarkNewMessages ||
       prefNorm.needsChatUiChoiceCarry(stored) ||
       stored.uiLanguagePortugueseMigrationApplied !== true)
   ) {
@@ -105,6 +107,7 @@ export function writeStoredSettings(
     delete durable.activeRuntimeEnvironmentId
   }
   writeJson(SETTINGS_STORAGE_KEY, durable)
+  republishWebKeybindingsForSettings(durable)
 }
 
 function settleRuntimeSettings(patch: Partial<GlobalSettings>): GlobalSettings {

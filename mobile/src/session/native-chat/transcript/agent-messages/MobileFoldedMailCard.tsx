@@ -1,4 +1,4 @@
-import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
 import { useMobileAgentMessageBotAvatar } from './mobile-agent-message-bot-avatar'
 import { memo, useContext, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'

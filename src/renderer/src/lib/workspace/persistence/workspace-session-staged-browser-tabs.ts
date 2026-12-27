@@ -1,6 +1,7 @@
+import { ownWorkspaceValues } from '../ownership/own-workspace-entries'
 import type { WorkspaceSessionSnapshot } from './workspace-session'
 
-type StagedBrowserTabSnapshotFields = Pick<
+type BrowserTabSnapshotFields = Pick<
   WorkspaceSessionSnapshot,
   | 'activeBrowserTabIdByWorktree'
   | 'browserPagesByWorkspace'
@@ -14,21 +15,34 @@ function keepWhenUnfiltered<T>(source: T[], filtered: T[]): T[] {
   return filtered.length === source.length ? source : filtered
 }
 
-/** Drop unpublished optimistic browser tabs on restore; their page IDs have no host owner and would resurrect invalid workspaces. */
-export function withoutStagedBrowserTabs<T extends StagedBrowserTabSnapshotFields>(snapshot: T): T {
+/** Drop the browser tabs a restore can't own: unpublished optimistic ones, whose pages have no host yet, and
+ *  another desktop's, which that desktop's next frame lists again (#77165). */
+export function withoutUnsavedBrowserTabs<T extends BrowserTabSnapshotFields>(
+  snapshot: T,
+  options?: { keepsPairedDesktopTabs?: boolean }
+): T {
   const handles = snapshot.remoteBrowserPageHandlesByPageId ?? {}
-  const stagedWorkspaceIds = new Set<string>()
+  const unsavedWorkspaceIds = new Set<string>()
   for (const [workspaceId, pages] of Object.entries(snapshot.browserPagesByWorkspace)) {
     if (pages.some((page) => handles[page.id]?.staged === true)) {
-      stagedWorkspaceIds.add(workspaceId)
+      unsavedWorkspaceIds.add(workspaceId)
     }
   }
-  if (stagedWorkspaceIds.size === 0) {
+  if (!options?.keepsPairedDesktopTabs) {
+    for (const tabs of ownWorkspaceValues(snapshot.browserTabsByWorktree)) {
+      for (const tab of tabs) {
+        if (tab.isPairedDesktopPage) {
+          unsavedWorkspaceIds.add(tab.id)
+        }
+      }
+    }
+  }
+  if (unsavedWorkspaceIds.size === 0) {
     return snapshot
   }
 
   const browserPagesByWorkspace = { ...snapshot.browserPagesByWorkspace }
-  for (const workspaceId of stagedWorkspaceIds) {
+  for (const workspaceId of unsavedWorkspaceIds) {
     delete browserPagesByWorkspace[workspaceId]
   }
 
@@ -39,7 +53,7 @@ export function withoutStagedBrowserTabs<T extends StagedBrowserTabSnapshotField
         worktreeId,
         keepWhenUnfiltered(
           workspaces,
-          workspaces.filter((workspace) => !stagedWorkspaceIds.has(workspace.id))
+          workspaces.filter((workspace) => !unsavedWorkspaceIds.has(workspace.id))
         )
       ])
     ),
@@ -47,17 +61,17 @@ export function withoutStagedBrowserTabs<T extends StagedBrowserTabSnapshotField
     activeBrowserTabIdByWorktree: Object.fromEntries(
       Object.entries(snapshot.activeBrowserTabIdByWorktree).map(([worktreeId, workspaceId]) => [
         worktreeId,
-        workspaceId && stagedWorkspaceIds.has(workspaceId) ? null : workspaceId
+        workspaceId && unsavedWorkspaceIds.has(workspaceId) ? null : workspaceId
       ])
     ),
-    // Drop unified tabs too so persisted group order/focus cannot retain staged slots.
+    // Drop unified tabs too so persisted group order/focus cannot retain their slots.
     unifiedTabsByWorktree: Object.fromEntries(
       Object.entries(snapshot.unifiedTabsByWorktree).map(([worktreeId, tabs]) => [
         worktreeId,
         keepWhenUnfiltered(
           tabs,
           tabs.filter(
-            (tab) => !(tab.contentType === 'browser' && stagedWorkspaceIds.has(tab.entityId))
+            (tab) => !(tab.contentType === 'browser' && unsavedWorkspaceIds.has(tab.entityId))
           )
         )
       ])

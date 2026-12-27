@@ -9,7 +9,7 @@ import {
   resolvePtyExecutionHost,
   tryGetProviderForPty,
   type ResolvedPtyHost
-} from '../provider/registry'
+} from '../../../providers/pty/registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
@@ -21,7 +21,7 @@ import {
 } from '../../../../shared/concurrency/deadline-settle-notifier'
 import { installPtySessionListingIpcHandler } from './session-listing'
 import { ptySizes } from '../delivery/visibility-state'
-import { isValidPaneKey } from '../pane/key-state'
+import { isValidPaneKey } from '../../../pty/pane/key-state'
 import {
   declarePendingPaneSerializer,
   deletePendingPtyIdIfUnowned,
@@ -242,6 +242,16 @@ export function installPtyInspectIpcHandlers(deps: {
       const provider = getProviderForPty(args.id)
       // Cached foreground identity cannot authorize a command-boundary decision.
       return provider.confirmForegroundProcess?.(args.id) ?? null
+    }
+  )
+
+  ipcMain.handle(
+    'pty:confirmMouseTrackingStale',
+    async (_event, args: { id: string }): Promise<boolean> => {
+      if (typeof args?.id !== 'string' || !hasPtyProviderForInspection(args.id)) {
+        return false
+      }
+      return (await getProviderForPty(args.id).confirmMouseTrackingStale?.(args.id)) ?? false
     }
   )
 

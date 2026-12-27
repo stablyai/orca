@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
 import { Ellipsis, Plus } from 'lucide-react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithLocalRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -30,7 +30,7 @@ import {
   type ResolvedProjectWindowEntry
 } from './RepoHeaderWindowMenuItems'
 
-const LazyRepoHeaderProjectActionsMenuContent = lazyWithRetry(
+const LazyRepoHeaderProjectActionsMenuContent = lazyWithLocalRetry(
   () =>
     import('./RepoHeaderProjectActionsMenuContent').then((module) => ({
       default: module.RepoHeaderProjectActionsMenuContent
@@ -40,7 +40,7 @@ const LazyRepoHeaderProjectActionsMenuContent = lazyWithRetry(
 
 export type RepoHeaderProjectActions = {
   getWorktreeVisibilityDefaults: (repo: Repo) => WorktreeVisibilityDefaults | undefined
-  onOpenRepoSettings: (projectId: string, sectionId?: string) => void
+  onOpenRepoSettings: (repo: Repo, sectionId?: string) => void
   onOpenWorktreeVisibility: (repo: Repo) => void
   onCreateGroupFromRepo: (repo: Repo) => void
   onMoveProjectToGroup: (repo: Repo, groupId: string) => void
@@ -60,6 +60,7 @@ const RepoHeaderMenuContext = createContext<RepoHeaderMenuContextValue | null>(n
 
 export function RepoHeaderMenuScope({
   repo,
+  iconRepo,
   hostRepos,
   label,
   projectGroups,
@@ -67,6 +68,7 @@ export function RepoHeaderMenuScope({
   children
 }: {
   repo: Repo | null
+  iconRepo?: Repo
   hostRepos?: ReadonlyMap<string, Repo>
   label: string
   projectGroups: readonly ProjectGroup[]
@@ -146,18 +148,18 @@ export function RepoHeaderMenuScope({
           <DropdownMenu modal={false} open={open} onOpenChange={handleOpenChange}>
             <DropdownMenuPointAnchor {...anchorPoint} />
             {hasOpenedContextMenu ? (
-              <React.Suspense fallback={null}>
-                <LazyRepoHeaderProjectActionsMenuContent
-                  repo={repo}
-                  hostRepos={hostRepos}
-                  label={label}
-                  projectGroups={projectGroups}
-                  actions={actions}
-                  resolvedWindowEntries={resolvedWindowEntries}
-                  align="start"
-                  sideOffset={0}
-                />
-              </React.Suspense>
+              <LazyRepoHeaderProjectActionsMenuContent
+                fallback={null}
+                repo={repo}
+                iconRepo={iconRepo}
+                hostRepos={hostRepos}
+                label={label}
+                projectGroups={projectGroups}
+                actions={actions}
+                resolvedWindowEntries={resolvedWindowEntries}
+                align="start"
+                sideOffset={0}
+              />
             ) : null}
           </DropdownMenu>
         ) : null}
@@ -169,12 +171,15 @@ export function RepoHeaderMenuScope({
 // Memoized: the sidebar re-renders every header row when the active workspace changes.
 export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjectActionsMenu({
   repo,
+  iconRepo,
   hostRepos,
   label,
   projectGroups,
   actions
 }: {
   repo: Repo
+  /** The checkout the header's icon comes from; only Change Project Icon opens on it. */
+  iconRepo?: Repo
   /** A header spanning hosts: every copy it shows, which Hide hides together. */
   hostRepos?: ReadonlyMap<string, Repo>
   label: string
@@ -233,16 +238,16 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
         </TooltipContent>
       </Tooltip>
       {hasOpened ? (
-        <React.Suspense fallback={null}>
-          <LazyRepoHeaderProjectActionsMenuContent
-            repo={repo}
-            hostRepos={hostRepos}
-            label={label}
-            projectGroups={projectGroups}
-            actions={actions}
-            resolvedWindowEntries={resolvedWindowEntries}
-          />
-        </React.Suspense>
+        <LazyRepoHeaderProjectActionsMenuContent
+          fallback={null}
+          repo={repo}
+          iconRepo={iconRepo}
+          hostRepos={hostRepos}
+          label={label}
+          projectGroups={projectGroups}
+          actions={actions}
+          resolvedWindowEntries={resolvedWindowEntries}
+        />
       ) : null}
     </DropdownMenu>
   )
@@ -250,6 +255,7 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
 
 export function RepoHeaderRepoButtons({
   repo,
+  iconRepo,
   hostRepos,
   label,
   pinHost,
@@ -258,6 +264,7 @@ export function RepoHeaderRepoButtons({
   actions
 }: {
   repo: Repo
+  iconRepo?: Repo
   hostRepos?: ReadonlyMap<string, Repo>
   label: string
   pinHost: boolean
@@ -269,6 +276,7 @@ export function RepoHeaderRepoButtons({
     <>
       <RepoHeaderProjectActionsMenu
         repo={repo}
+        iconRepo={iconRepo}
         hostRepos={hostRepos}
         label={label}
         projectGroups={projectGroups}

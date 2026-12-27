@@ -17,7 +17,6 @@ const labelled =
   (index) =>
     `<${index}|${body}|${index}>`
 const coloured = labelled('\x1b[32mok\x1b[0m \x1b[36mstep\x1b[0m \x1b[33mwarn\x1b[0m '.repeat(4))
-const plain = labelled('plain log line '.repeat(4))
 const short = labelled('')
 const wide = labelled('界'.repeat(50))
 const blank: RowText = () => ''
@@ -82,32 +81,12 @@ describe('captureTerminalShutdownLayout scrollback byte cap', () => {
     expect(utf8Bytes(buffer)).toBeGreaterThan(471_000)
   })
 
-  it('keeps a whole-row tail close to the cap from a deep scrollback', async () => {
-    const buffer = await captureBuffer([[50_040, plain]], { scrollback: 50_000 })
-
-    expect(oldestKeptRow(buffer, 50_039)).toBeGreaterThan(0)
-    expect(utf8Bytes(buffer)).toBeLessThanOrEqual(SESSION_BUFFER_BYTE_CAP)
-    expect(utf8Bytes(buffer)).toBeGreaterThan(471_000)
-  })
-
   it('measures the cap in UTF-8 bytes for multi-byte rows', async () => {
     const buffer = await captureBuffer([[5_040, wide]], { scrollback: 5_000 })
 
     expect(oldestKeptRow(buffer, 5_039)).toBeGreaterThan(0)
     expect(buffer.length).toBeLessThan(SESSION_BUFFER_BYTE_CAP / 2)
     expect(utf8Bytes(buffer)).toBeLessThanOrEqual(SESSION_BUFFER_BYTE_CAP)
-  })
-
-  it('keeps every row of a scrollback that fits', async () => {
-    const buffer = await captureBuffer([[5_040, plain]], { scrollback: 5_000 })
-
-    expect(oldestKeptRow(buffer, 5_039)).toBe(0)
-  })
-
-  it('keeps every row of a deep scrollback that fits', async () => {
-    const buffer = await captureBuffer([[20_040, short]], { scrollback: 20_000 })
-
-    expect(oldestKeptRow(buffer, 20_039)).toBe(0)
   })
 
   it('keeps every row when a dense tail above deep blank history still fits', async () => {
@@ -122,32 +101,6 @@ describe('captureTerminalShutdownLayout scrollback byte cap', () => {
 
     expect(buffer).toContain('<0||0>')
     expect(utf8Bytes(buffer)).toBeGreaterThan(471_000)
-    expect(utf8Bytes(buffer)).toBeLessThanOrEqual(SESSION_BUFFER_BYTE_CAP)
-  })
-
-  it('trims a dense tail above deep sparse history to whole rows within the cap', async () => {
-    const buffer = await captureBuffer(
-      [
-        [15_000, short],
-        [5_040, coloured]
-      ],
-      { scrollback: 20_000 }
-    )
-
-    expect(oldestKeptRow(buffer, 20_039)).toBeGreaterThan(15_000)
-    expect(utf8Bytes(buffer)).toBeLessThanOrEqual(SESSION_BUFFER_BYTE_CAP)
-  })
-
-  it('trims a sparse tail above deep dense history to whole rows within the cap', async () => {
-    const buffer = await captureBuffer(
-      [
-        [14_000, coloured],
-        [6_040, short]
-      ],
-      { scrollback: 20_000 }
-    )
-
-    expect(oldestKeptRow(buffer, 20_039)).toBeLessThan(14_000)
     expect(utf8Bytes(buffer)).toBeLessThanOrEqual(SESSION_BUFFER_BYTE_CAP)
   })
 

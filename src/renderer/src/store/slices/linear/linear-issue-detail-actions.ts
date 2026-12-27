@@ -12,7 +12,6 @@ import {
   canPublishLinearScopeCache
 } from './linear-slice-scope'
 import { openStoreLinearIssueRead } from './linear-issue-read-actions'
-import './linear-issue-read'
 import { mapLinearIssueRead, invalidateLinearIssueReads } from './linear-issue-read-lifecycle'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'

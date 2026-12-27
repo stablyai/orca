@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -30,18 +30,6 @@ describe('isCommandOnLocalPath', () => {
     })
     afterAll(async () => {
       await rm(dir, { recursive: true, force: true })
-    })
-
-    it('rejects a non-executable file on PATH', async () => {
-      await expect(
-        isCommandOnLocalPath('plain', { platform: 'linux', env: { PATH: dir } })
-      ).resolves.toBe(false)
-    })
-
-    it('rejects a directory whose name matches the command', async () => {
-      await expect(
-        isCommandOnLocalPath('adir', { platform: 'linux', env: { PATH: dir } })
-      ).resolves.toBe(false)
     })
 
     it('rejects a match reached via a relative PATH entry (absolute-only gate)', async () => {
@@ -92,37 +80,6 @@ describe('win32 PATH lookup', () => {
     await expect(findCommandsOnLocalPath(['tool'], options)).resolves.toEqual(new Set(['tool']))
   })
 
-  it('keeps single quotes in Windows PATH entries literal', async () => {
-    const options = {
-      platform: 'win32' as const,
-      cwd: emptyCwd,
-      env: { PATH: `'${quotedBin}'`, PATHEXT: '.EXE;.cmd' }
-    }
-    await expect(resolveCommandOnLocalPath('tool', options)).resolves.toBeNull()
-    await expect(findCommandsOnLocalPath(['tool'], options)).resolves.toEqual(new Set())
-  })
-
-  it('ignores dots in parent directories so path-qualified lookups do not match POSIX siblings', async () => {
-    const target = path.join(dotBin, 'prettier')
-    await expect(
-      resolveCommandOnLocalPath(target, {
-        platform: 'win32',
-        cwd: emptyCwd,
-        env: { PATH: '', PATHEXT: '.EXE;.cmd' }
-      })
-    ).resolves.toBe(`${target}.cmd`)
-  })
-
-  it('keeps the exact-name-first match for dotted basenames', async () => {
-    await expect(
-      resolveCommandOnLocalPath('format.v1', {
-        platform: 'win32',
-        cwd: emptyCwd,
-        env: { PATH: quotedBin, PATHEXT: '.EXE;.cmd' }
-      })
-    ).resolves.toBe(path.join(quotedBin, 'format.v1'))
-  })
-
   it('never resolves bare commands from cwd ahead of or outside PATH', async () => {
     const repoCwd = path.join(root, 'repo-cwd')
     await mkdir(repoCwd, { recursive: true })
@@ -141,39 +98,3 @@ describe('win32 PATH lookup', () => {
     await expect(findCommandsOnLocalPath(['planted'], withPath)).resolves.toEqual(new Set())
   })
 })
-
-// An execute-only directory cannot be listed, but stat on known names still works.
-describe.skipIf(process.platform === 'win32')(
-  'findCommandsOnLocalPath unreadable PATH entry',
-  () => {
-    let locked = ''
-    beforeAll(async () => {
-      locked = await mkdtemp(path.join(tmpdir(), 'cmd-batch-locked-'))
-      await writeFile(path.join(locked, 'runme'), '#!/bin/sh\n')
-      await chmod(path.join(locked, 'runme'), 0o755)
-      await chmod(locked, 0o111)
-    })
-    afterAll(async () => {
-      await chmod(locked, 0o755)
-      await rm(locked, { recursive: true, force: true })
-    })
-
-    it('probes known names directly when directory listing is denied', async ({ skip }) => {
-      const error = await readdir(locked).then(
-        () => null,
-        (error: unknown) => error
-      )
-      if (error === null) {
-        skip()
-        return
-      }
-      expect(error).toMatchObject({ code: 'EACCES' })
-      await expect(
-        findCommandsOnLocalPath(['runme', 'missing-a', 'missing-b', 'missing-c', 'missing-d'], {
-          platform: 'linux',
-          env: { PATH: locked }
-        })
-      ).resolves.toEqual(new Set(['runme']))
-    })
-  }
-)

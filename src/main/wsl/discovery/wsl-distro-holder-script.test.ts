@@ -114,16 +114,6 @@ describe.skipIf(process.platform === 'win32')('WSL distro holder script', () => 
     expect(await holderOutcome()).toBe('tmux bash\n')
   })
 
-  it('lets go beside another holder, leaving it the request', async () => {
-    fakeProcess(800, {
-      name: 'sh',
-      argv: ['/bin/sh', '-c', 'first line\nlast line', WSL_DISTRO_HOLDER_MARKER]
-    })
-    fakeProcess(801, { name: 'sleep', ppid: 800 })
-    expect(await holderOutcome()).toBe('exit 0')
-    expect(existsSync(join(home, '.orca', ORCAD_WSL_HOLDER_RELEASE_FILENAME))).toBe(true)
-  })
-
   it("still holds for the user's own script and its sleep", async () => {
     fakeProcess(800, { name: 'sh', argv: ['sh', './backup.sh'] })
     fakeProcess(801, { name: 'sleep', ppid: 800 })

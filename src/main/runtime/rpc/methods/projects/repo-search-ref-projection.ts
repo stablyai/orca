@@ -1,4 +1,3 @@
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   REPO_SEARCH_CANONICAL_REFS_RUNTIME_CAPABILITY,
   REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY

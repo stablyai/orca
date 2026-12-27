@@ -152,7 +152,7 @@ function mergeRuntimeLayoutField<K extends keyof WorkspaceSessionPatch>(
 
 /**
  * Merge shared multi-window fields (history, frontmatter, shutdown worktrees, close intents, and
- * workspace-keyed layout maps across all partitions) for every sender while secondary claims exist (R2).
+ * workspace-keyed layout maps across all partitions) for every sender while secondary claims exist.
  */
 export function fenceSharedGlobalAndRuntimeFields(params: {
   readonly stored: WorkspaceSessionState
@@ -300,7 +300,7 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
   }
 }
 
-/** Preserve runtime-owned global fields that a non-main window must never overwrite (F4). */
+/** Preserve runtime-owned global fields that a non-main window must never overwrite. */
 export function fenceSecondaryPreservedGlobalFields(params: {
   readonly stored: WorkspaceSessionState
   readonly next: WorkspaceSessionPatch

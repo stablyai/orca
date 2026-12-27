@@ -38,7 +38,6 @@ import {
   probeRestorableTerminalHistoryAsync,
   type RestorableHistoryProbe
 } from './terminal-history-probe'
-export type { RestorableHistoryProbe } from './terminal-history-probe'
 
 // Serialize restore replays so parallel pane mounts cannot multiply main-process work per turn.
 const coldRestoreReplaySemaphore = new PrioritySemaphore(1)

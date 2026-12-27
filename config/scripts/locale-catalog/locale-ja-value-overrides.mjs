@@ -155,7 +155,7 @@ const JA_AUDIT_OVERRIDES = {
   'Choose parent folder...': '親フォルダーを選択...',
   'Check for stuck work, stale generated files, failing validation, and anything that needs human attention. Report only actionable issues.':
     'スタックした作業、古い生成ファイル、検証の失敗、および人間の対応が必要なものがないか確認してください。対応が必要なイシューのみを報告してください。',
-  // Round 6 repairs everyday-word mistranslations of UI terms found in full ja.json audit.
+  // Repairs everyday-word mistranslations of UI terms found in full ja.json audit.
   Smart: 'スマート',
   Jobs: 'ジョブ',
   Bold: '太字',
@@ -264,8 +264,8 @@ const JA_AUDIT_OVERRIDES = {
   High: '高',
   Medium: '中',
   Low: '低',
-  'Split Terminal Down': 'ターミナルを下に分割',
-  'Split Terminal Right': 'ターミナルを右に分割',
+  'Split Pane Down': 'ターミナルを下に分割',
+  'Split Pane Right': 'ターミナルを右に分割',
   'Split Up': '上に分割',
   'Split Down': '下に分割',
   "Install the Browser Use skill so agents can operate Orca's browser.":

@@ -154,7 +154,6 @@ export function createTerminalPaneClosedHandler(
       clearTerminalFontSizeOverride(leafId)
     }
     replayingPanesRef.current.delete(paneId)
-    refs.restoredViewportBlankingPanesRef.current.delete(paneId)
     setPaneTitles((current) => {
       if (!(paneId in current)) {
         return current

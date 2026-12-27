@@ -46,6 +46,10 @@ function isEditorTabView(value: unknown): value is EditorTabView {
 export const EditorViewRecord = lazyZodSchema(() =>
   z.object({
     view: z.custom<EditorTabView>(isEditorTabView, 'Invalid editor tab view'),
-    file: z.object(baseEditorFileFields())
+    file: z.object({
+      ...baseEditorFileFields(),
+      // Why: a folder workspace shows its child repos' files; without it the file loses its repo.
+      worktreeId: z.string().min(1).optional()
+    })
   })
 )

@@ -1,4 +1,6 @@
+import type { RuntimeKey } from '../../../../construction/runtime-key'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentResumePart } from '../../../../agent-session/lifecycle/agent-resume-part'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -19,13 +21,14 @@ import type { SendRecipientWarning } from './recipient-routing'
 const isScheduledUsageLimit = (hold: MailboxDeliveryHold | undefined) =>
   hold?.kind === 'failed-turn' && hold.usageLimit?.state === 'scheduled'
 
-type HoldRuntime = Pick<
-  OrcaRuntimeService,
-  'readTerminalMailHold' | 'waitForMailHoldVerdict' | 'getTerminalOrchestrationCliTarget'
-> &
-  Partial<
-    Pick<OrcaRuntimeService, 'readSleepingMailHold' | 'notifyMessageArrived' | 'getOrchestrationDb'>
-  >
+type HoldRuntime = RuntimeKey &
+  Pick<
+    OrcaRuntimeService,
+    'getTerminalOrchestrationCliTarget' | 'readTerminalMailHold' | 'waitForMailHoldVerdict'
+  > &
+  Partial<Pick<OrcaRuntimeService, 'notifyMessageArrived' | 'getOrchestrationDb'>> & {
+    parts: { resume: Pick<AgentResumePart, 'readSleepingMailHold'> }
+  }
 
 /** The receipt line for mail the delivery gate would hold right now; null when it would deliver.
  *  Never throws: the mail is already stored, so a failed read must not fail the send. */
@@ -53,13 +56,13 @@ async function readDeliveryHoldWithWarning(
     return null
   }
   if (recipient.startsWith('dispatch:')) {
-    const dispatch = db.getDispatchContextById(recipient.slice('dispatch:'.length))
+    const dispatch = db.dispatches.getDispatchContextById(recipient.slice('dispatch:'.length))
     // Mail to a Dispatch not running now follows its Task, not a terminal's note.
     if (dispatch?.status !== 'dispatched') {
       return null
     }
   }
-  const sleeping = await runtime.readSleepingMailHold?.(recipient)
+  const sleeping = await runtime.parts.resume.readSleepingMailHold(recipient)
   if (signal?.aborted) {
     return null
   }

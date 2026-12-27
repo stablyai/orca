@@ -13,8 +13,9 @@ import {
   writeTerminalPastePtyInputBatch
 } from '../../input/paste/terminal-pty-paste-writer'
 import { findColdRestoreResumeSource } from './cold-restore-resume-startup'
-import { paneHasStartupWork } from '../pane-transport-options'
+import { paneHasStartupWork, type PaneHasStartupWorkSession } from '../pane-transport-options'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneStartupDraft } from '../pane-session-field-groups'
 import { appendTypedDraftText } from '../../input/draft/typed-draft-text'
 
 type DraftPhase = 'capturing' | 'delivering' | 'closed'
@@ -25,7 +26,18 @@ export type AgentPreReadyTypedDraft = {
   discardAgentPreReadyDraft: () => void
 }
 
-export function installAgentPreReadyTypedDraft(session: ConnectPanePtySession): void {
+type AgentPreReadyTypedDraftSession = PaneHasStartupWorkSession &
+  AgentPreReadyTypedDraft &
+  PaneStartupDraft &
+  Pick<
+    ConnectPanePtySession,
+    | 'transportOptions'
+    | 'resolveExpectedLaunchTuiAgent'
+    | 'requestRecoveryForUndeliverableInput'
+    | 'startupDraftPasteAttempted'
+  >
+
+export function installAgentPreReadyTypedDraft(session: AgentPreReadyTypedDraftSession): void {
   let phase: DraftPhase = 'capturing'
   let draft = ''
   let liveInputSinceBind = false

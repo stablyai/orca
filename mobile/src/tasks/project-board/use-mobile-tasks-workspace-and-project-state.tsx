@@ -269,7 +269,7 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
     setSetupPrompt,
     // A created workspace's review, including its approved run, keeps its item busy until it settles.
     creatingKey:
-      creatingKey ?? (orcaYamlTrustPrompt?.created ? orcaYamlTrustPrompt.item.key : null),
+      creatingKey ?? (orcaYamlTrustPrompt?.created ? orcaYamlTrustPrompt.request.item.key : null),
     setCreatingKey,
     mutatingStatus,
     tryBeginMutation,

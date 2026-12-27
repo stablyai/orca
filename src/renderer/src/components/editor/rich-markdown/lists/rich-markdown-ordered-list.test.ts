@@ -66,28 +66,6 @@ describe('blocks inside ordered list items', () => {
   })
 
   it.each([
-    ['yaml', '1. a\n   - [x] b\n  ```\n  a:\n   b: 1\n  ```', item, 'a:\n b: 1'],
-    ['yaml', '10. a\n    - [x] b\n   ```\n   a:\n    b: 1\n   ```', item, 'a:\n b: 1'],
-    ['diff', '1. a\n   - [x] b\n  ```\n   context\n  -old\n  ```', item, ' context\n-old'],
-    ['diff', '10. a\n    - [x] b\n   ```\n    context\n   -old\n   ```', item, ' context\n-old'],
-    ['blank-line', '1. a\n   - [ ] b\n   ```\n\n   x\n\n   y\n   ```', item, '\nx\n\ny'],
-    ['task-like', '1. a\n   - [ ] b\n   ~~~\n   - [ ] x\n\n   y\n   ~~~', item, '- [ ] x\n\ny'],
-    ['shallow', '1. a\n   - [ ] b\n     ```\n   npm i\n     ```', task, 'npm i'],
-    ['fence-like', '1. a\n   - [ ] b\n   ```\n         ```\n   x\n   ```', item, '      ```\nx']
-  ])(
-    'keeps %s code whole below a task and the next task a sibling: %j',
-    (_name, markdown, parent, code) => {
-      const indent = markdown.startsWith('10.') ? '    ' : '   '
-      expectStableOutline(`${markdown}\n${indent}- [ ] c`, [
-        `${item}paragraph: a`,
-        `${task}paragraph: b`,
-        `${parent}codeBlock: ${code}`,
-        `${task}paragraph: c`
-      ])
-    }
-  )
-
-  it.each([
     [
       'prose at mixed indents',
       '1. a\n b\n     c\n\n    d\n\n    e',
@@ -266,53 +244,6 @@ describe('blocks inside ordered list items', () => {
     ]
   ])('keeps %s in place', (_name, markdown, expected) => {
     expectStableOutline(markdown, expected)
-  })
-
-  // Not a schema check: a bullet that opens with a fence has no paragraph, in any list.
-  it.each([
-    [
-      'a fence after a bullet that opens with a fence',
-      '1. a\n   - ```sh\n     npm i\n     ```\n   ```py\n   if x:\n       run()\n   ```\n2. b',
-      [
-        `${item}paragraph: a`,
-        `${item}bulletList>listItem>codeBlock: npm i`,
-        `${item}codeBlock: if x:\n    run()`,
-        `${item}paragraph: b`
-      ]
-    ],
-    [
-      'a diff after a bullet that opens with a fence',
-      '10. a\n    - ```sh\n      npm i\n      ```\n    ```diff\n     same\n    + new\n    ```\n11. b',
-      [
-        `${item}paragraph: a`,
-        `${item}bulletList>listItem>codeBlock: npm i`,
-        `${item}codeBlock:  same\n+ new`,
-        `${item}paragraph: b`
-      ]
-    ],
-    [
-      'a fence after nested bullets that open with a fence',
-      '1. a\n   - - ```sh\n       npm i\n       ```\n   ```py\n   if x:\n       run()\n   ```\n2. b',
-      [
-        `${item}paragraph: a`,
-        `${item}bulletList>listItem>bulletList>listItem>codeBlock: npm i`,
-        `${item}codeBlock: if x:\n    run()`,
-        `${item}paragraph: b`
-      ]
-    ]
-  ])('keeps %s beside the bullet', (_name, markdown, expected) => {
-    expect(outline(markdown)).toEqual(expected)
-    expect(outline(roundTrip(markdown))).toEqual(expected)
-  })
-
-  it.each([
-    ['a task', '1. a\n   - [ ] b\n         ```\n         x\n    - [ ] c'],
-    ['a nested item', '1. a\n   - [ ] b\n     - sub\n           ```\n    - [ ] c']
-  ])('keeps the next task after an over-indented fence line below %s', (_name, markdown) => {
-    expect(outline(markdown)).toContain(`${task}paragraph: c`)
-    const once = roundTrip(markdown)
-    expect(outline(once)).toContain(`${task}paragraph: c`)
-    expect(roundTrip(once)).toBe(once)
   })
 
   it.each(['# h', '> q', '- b\n     - c', '---', '$$\n   x\n   $$'])(

@@ -4,7 +4,7 @@ import type { StoreObserverHost } from '../../store-observer-installers'
 import { findCopyRows } from './worktree-diff-comments-selector'
 import { findOwnedFolder, type DiffCommentOwner } from './diff-comment-owner'
 import { readDiffCommentsFromHost } from './diff-comment-host-write'
-import { diffCommentSendKey } from '@/components/notes/delivery/notes-send-in-flight'
+import { diffCommentSendKey } from '@/store/slices/diff-comments/notes-send-in-flight'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import {
   selectDetectedWorktreesByRepo,

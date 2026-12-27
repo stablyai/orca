@@ -4,7 +4,7 @@ import {
   didFinishLoadWebContents,
   setDidFinishLoadHandler
 } from '../provider/listener-lifecycle'
-import { tryGetProviderForPty } from '../provider/registry'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { settleSerializeRequest } from '../ipc/serialize-buffer'
 import { clearDeliveryResyncProbeForSlot } from './accounting'
 import { mainDeliveryBreadcrumbs } from './debug'

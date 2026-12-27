@@ -95,7 +95,7 @@ export async function resolveRepoSlug(repo: Repo): Promise<string | null> {
     try {
       const result =
         target.kind === 'environment'
-          ? await callRuntimeRpc<{ owner: string; repo: string; host?: string } | null>(
+          ? await callRuntimeRpc(
               target,
               'github.repoSlug',
               { repo: repo.id },

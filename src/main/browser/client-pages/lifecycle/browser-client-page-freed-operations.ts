@@ -80,7 +80,6 @@ export async function recreateFreedBrowserClientPage(input: {
         ...input.authority,
         selectRenderer: () =>
           pickPageRenderer(deps.selectRenderer, freed.rendererWebContentsId, targetId),
-        initialMetadataRevision: freed.metadataRevision,
         restoresHistory: input.restoresHistory,
         retireSupersededExecutionHostPages: input.retireSupersededExecutionHostPages
       },
@@ -143,7 +142,6 @@ export function commitFreedLivePage(input: {
     inventory: Object.freeze({ ...page.inventory, currentUrl }),
     createEvent: page.createEvent,
     ...(input.history ? { history: input.history } : {}),
-    ...(page.metadataRevision ? { metadataRevision: page.metadataRevision } : {}),
     rendererWebContentsId: page.renderer.rendererWebContentsId,
     retiring: input.cleanupPage(page)
   }

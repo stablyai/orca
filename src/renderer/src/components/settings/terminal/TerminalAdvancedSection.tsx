@@ -1,8 +1,12 @@
 import { TerminalLimitSetting } from './session-management/TerminalLimitSetting'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../../shared/terminal/input/terminal-word-separator'
+import {
+  TERMINAL_DEFAULT_WORD_SEPARATOR,
+  formatTerminalWordSeparatorForEditing,
+  parseTerminalWordSeparatorDraft
+} from '../../../../../shared/terminal/input/terminal-word-separator'
 import {
   DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX,
   DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN,
@@ -21,6 +25,7 @@ import { TerminalMacKeyboardSection } from './platform/TerminalMacKeyboardSectio
 import { TerminalShellHistorySetting } from './TerminalShellHistorySetting'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
+import { useResetUndo } from '@/lib/notifications/reset-undo'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
@@ -41,7 +46,8 @@ function formatScrollbackRowsLabel(rows: number): string {
 }
 
 function toWordSeparatorSetting(draft: string): string | undefined {
-  return draft && draft !== TERMINAL_DEFAULT_WORD_SEPARATOR ? draft : undefined
+  const parsed = parseTerminalWordSeparatorDraft(draft)
+  return parsed && parsed !== TERMINAL_DEFAULT_WORD_SEPARATOR ? parsed : undefined
 }
 
 export function TerminalAdvancedSection({
@@ -72,15 +78,17 @@ export function TerminalAdvancedSection({
   const scrollbackToggleValue =
     scrollbackMode === 'custom' ? 'custom' : isPreset ? `${scrollbackRows}` : 'custom'
   const wordSeparator = settings.terminalWordSeparator
-  const [wordSeparatorDraft, setWordSeparatorDraft] = useState(
-    wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR
+  const [wordSeparatorDraft, setWordSeparatorDraft] = useState(() =>
+    formatTerminalWordSeparatorForEditing(wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR)
   )
   const [prevWordSeparator, setPrevWordSeparator] = useState(wordSeparator)
   if (wordSeparator !== prevWordSeparator) {
     setPrevWordSeparator(wordSeparator)
     // Why: an emptied field stays empty while editing instead of snapping back to the default.
     if (wordSeparator !== toWordSeparatorSetting(wordSeparatorDraft)) {
-      setWordSeparatorDraft(wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR)
+      setWordSeparatorDraft(
+        formatTerminalWordSeparatorForEditing(wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR)
+      )
     }
   }
   const commitWordSeparatorDraft = (draft: string): void => {
@@ -91,6 +99,10 @@ export function TerminalAdvancedSection({
     'auto.components.settings.TerminalPane.8abcfcf8d3',
     'Word separators'
   )
+  const offerWordSeparatorUndo = useResetUndo({
+    label: wordSeparatorsLabel,
+    atDefault: wordSeparatorDraft === TERMINAL_DEFAULT_WORD_SEPARATOR
+  })
   const powerShellImplementation = settings.terminalWindowsPowerShellImplementation ?? 'auto'
   const commitScrollbackRowsDraft = (): void => {
     const trimmed = scrollbackRowsDraft.trim()
@@ -239,7 +251,12 @@ export function TerminalAdvancedSection({
                     type="button"
                     variant="ghost"
                     size="xs"
-                    onClick={() => commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)}
+                    onClick={() => {
+                      commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)
+                      if (wordSeparatorDraft) {
+                        offerWordSeparatorUndo(() => commitWordSeparatorDraft(wordSeparatorDraft))
+                      }
+                    }}
                   >
                     {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
                   </Button>

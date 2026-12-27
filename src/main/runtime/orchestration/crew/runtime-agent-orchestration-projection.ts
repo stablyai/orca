@@ -1,6 +1,9 @@
 import type { OrchestrationTerminalCandidates } from './orchestration-terminal-candidates'
 import { composeOrchestrationDispatch } from './orchestration-dispatch-context'
-import { orchestrationProjectionFacts } from './orchestration-projection-facts'
+import {
+  orchestrationProjectionFacts,
+  type OrchestrationProjectionSource
+} from './orchestration-projection-facts'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { FleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -68,7 +71,10 @@ export class RuntimeAgentOrchestrationProjection {
       return undefined
     }
     const db = source?.view ?? raw
-    if (!db || (source ? source.rows().next().done : db.hasAnyDispatchContexts?.() === false)) {
+    if (
+      !db ||
+      (source ? source.rows().next().done : raw?.dispatchLookup.hasAnyDispatchContexts() === false)
+    ) {
       return undefined
     }
     const scope = createOrchestrationProjectionScope(db, deps)
@@ -118,7 +124,8 @@ export class RuntimeAgentOrchestrationProjection {
     )
     const sessions = createDispatchSessionLivenessReader(db, statuses, scope.records)
     const observeSession = sessions.observe
-    const batchAttention = typeof db.getWorkerAttentionFactsForDispatches === 'function'
+    const batchAttention =
+      typeof db.terminalListing.getWorkerAttentionFactsForDispatches === 'function'
     for (const [paneKey, handles] of terminals) {
       for (const handle of handles) {
         const context = this.getForHandle(
@@ -162,7 +169,7 @@ export class RuntimeAgentOrchestrationProjection {
     }
     if (batchAttention) {
       const now = scope.now
-      const factsByDispatch = db.getWorkerAttentionFactsForDispatches(
+      const factsByDispatch = db.terminalListing.getWorkerAttentionFactsForDispatches(
         entries.map(([, context]) => context.dispatchId),
         now
       )
@@ -253,7 +260,7 @@ export class RuntimeAgentOrchestrationProjection {
 
   getForHandle(
     handle: string,
-    db = this.deps.getDb(),
+    db: OrchestrationProjectionSource | null = this.deps.getDb(),
     options: DispatchProjectionOptions = {},
     scope = createOrchestrationProjectionScope(db, this.deps),
     deps = this.deps
@@ -268,7 +275,8 @@ export class RuntimeAgentOrchestrationProjection {
     }
     const { paneKey } = options
     const dispatch =
-      db?.getActiveDispatchForTerminal?.(handle, paneKey) ?? this.getRecent(handle, db, scope.now)
+      db?.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey) ??
+      this.getRecent(handle, db, scope.now)
     if (!dispatch) {
       return undefined
     }
@@ -279,7 +287,7 @@ export class RuntimeAgentOrchestrationProjection {
   private projectDispatch(
     dispatch: DispatchContextRow,
     handle: string,
-    db: OrchestrationDb | null,
+    db: OrchestrationProjectionSource | null,
     options: DispatchProjectionOptions,
     scope: ReturnType<typeof createOrchestrationProjectionScope>,
     deps = this.deps
@@ -295,8 +303,8 @@ export class RuntimeAgentOrchestrationProjection {
       : composeOrchestrationDispatch(deps, dispatch, handle, db, options, scope)
   }
 
-  private getRecent(handle: string, db: OrchestrationDb | null, now: number) {
-    const dispatch = db?.getLatestDispatchForTerminal?.(handle)
+  private getRecent(handle: string, db: OrchestrationProjectionSource | null, now: number) {
+    const dispatch = db?.dispatchLookup.getLatestDispatchForTerminal(handle)
     return dispatch && isRecentPresentationDispatch(dispatch, now) ? dispatch : undefined
   }
 }

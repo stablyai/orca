@@ -1,4 +1,4 @@
-// Join holder layout with PTY registry into mirror-shaped tab/leaf records (census U15).
+// Join holder layout with PTY registry into mirror-shaped tab/leaf records.
 // Write mutations to fact owners—PTY connection/output/tail or title/status tracker—then reproject.
 
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'

@@ -34,7 +34,7 @@ import {
   diffCommentSendKey,
   holdNotesForSend,
   isNoteInFlight
-} from '@/components/notes/delivery/notes-send-in-flight'
+} from '@/store/slices/diff-comments/notes-send-in-flight'
 import { useNotesInFlightVersion } from '@/components/notes/delivery/use-notes-in-flight-version'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'

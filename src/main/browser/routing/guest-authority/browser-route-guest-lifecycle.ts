@@ -10,7 +10,6 @@ import {
   isSameExtensionNavigation,
   parseChromeExtensionUrl
 } from '../../../../shared/browser/extensions/browser-extension-url'
-import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import type { WebContents } from 'electron'
 import {
@@ -84,6 +83,7 @@ export function installBrowserRouteGuestQuarantine(
     dependencies: {
       getPartitionForSession: (routeSession) => dependencies.getPartitionForSession(routeSession),
       reportBlockedPopup: (blocked) => dependencies.reportBlockedPopup?.(blocked),
+      recordOpenedPopup: (opened) => dependencies.recordOpenedPopup?.(opened),
       popupReleased: (opener) => dependencies.popupReleased?.(opener),
       openNewTabPopup: dependencies.openNewTabPopup,
       releaseAgentLead: dependencies.releaseAgentLead,

@@ -3,22 +3,19 @@ import { join } from 'node:path'
 import { codexDaemonSocketPath } from './codex-daemon-socket-path-guard'
 import { probeLocalSocket, type LocalSocketState } from '../../../network/local-socket-probe'
 import { readWindowsProcessCreationTime } from '../../../windows/windows-process-table'
+import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 export type CodexSharedServerState = LocalSocketState
 
 // Codex's FILETIME epoch (1601) sits this far before the Unix epoch.
 const FILETIME_UNIX_EPOCH_OFFSET_MS = 11_644_473_600_000n
 
-function errorCode(error: unknown): unknown {
-  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-}
-
 async function probeWindowsRecord(path: string): Promise<CodexSharedServerState> {
   let text: string
   try {
     text = await readFile(path, 'utf8')
   } catch (error) {
-    return errorCode(error) === 'ENOENT' ? 'absent' : 'unknown'
+    return isFileMissing(error) ? 'absent' : 'unknown'
   }
   let record: unknown
   try {
@@ -40,7 +37,7 @@ async function probeWindowsRecord(path: string): Promise<CodexSharedServerState>
     process.kill(record.pid, 0)
   } catch (error) {
     // Only ESRCH proves absence; EPERM still permits a live process.
-    return errorCode(error) === 'ESRCH' ? 'absent' : 'unknown'
+    return hasErrorCode(error, 'ESRCH') ? 'absent' : 'unknown'
   }
   const createdAtMs = readWindowsProcessCreationTime(record.pid)
   if (

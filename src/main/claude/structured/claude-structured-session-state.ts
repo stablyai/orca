@@ -1,5 +1,5 @@
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
-import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
+import type { PublishChildWorkEvidence } from '../../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
 import type { ClaudeStartupOutcome } from './startup/claude-structured-startup-outcome'
 import type {
   ClaudeCliFlagCheck,
@@ -19,7 +19,6 @@ import type { ClaudePromptRegistry } from './permissions/claude-prompt-registry'
 import { ClaudeJournalBoundDelivery } from './journal/claude-journal-bound-delivery'
 import { cancelProcessAcquisition } from '@orca/process-host/cancel-process-acquisition'
 import type { AgentSessionFastModeState } from '../../../shared/agent-session/agent-session-wire'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ClaudeBackgroundTaskTracker } from '../background-tasks/claude-background-task-tracker'
 import type { ClaudeChildWorkDecoder } from '../child-work/claude-child-work-decoder'
 import type { ClaudeLiveSchedules } from '../child-work/claude-live-schedules'
@@ -39,6 +38,7 @@ import type { ClaudeMcpSkills } from './mcp-skills/claude-mcp-skills'
 
 import type {
   ClaudeDispatchWaiter,
+  ClaudeHeldSendState,
   ClaudeLateDispatchOutcome
 } from './claude-structured-dispatch-state'
 
@@ -67,12 +67,10 @@ export type ClaudeStructuredSessionAdapterDeps = {
   onUserRenamed?: (sessionId: string, name: string) => void
   /** Direct settlement path for provider-proven late dispatch outcomes. */
   onDispatchSettledLate?: (input: { sessionId: string } & ClaudeLateDispatchOutcome) => void
+  /** The sends the child holds changed; told after the frame that changed them. */
+  onHeldSendsChanged?: (input: { sessionId: string }) => void
   /** Delivered after journaling; producer writes corrections to the reporting child's rows. */
-  onChildWorkEvidence?: (
-    sessionId: string,
-    evidence: AgentChildWorkEvidence[],
-    producer?: StructuredAgentSessionChildWorkProducer
-  ) => void
+  onChildWorkEvidence?: PublishChildWorkEvidence
   openConnection?: typeof openClaudeStreamJsonConnection
   readProcessStartTime?: (pid: number) => Promise<number | null>
   mintLinkId?: () => string
@@ -97,7 +95,7 @@ export type ClaudeStructuredSessionAdapterDeps = {
   }) => Promise<void>
 }
 
-export type ClaudeSession = {
+export type ClaudeSession = ClaudeHeldSendState & {
   historyCatchUp?: AbortController
   connection: ClaudeStreamJsonConnection
   providerSessionId: string
@@ -108,9 +106,6 @@ export type ClaudeSession = {
   fence: number
   acquisitionGeneration: string
   prompts: ClaudePromptRegistry
-  dispatchWaiters: ClaudeDispatchWaiter[]
-  /** Sends the frame being handled settled, until their settlements reach the host. */
-  unreportedSettlements?: ReadonlySet<string>
   /** Bounded identities for dispatches settled without an echo; a late replay still accepts one. */
   retiredDispatchWaiters: ClaudeDispatchWaiter[]
   /** Once a retired waiter is evicted, legacy content-only replay matching is unsafe. */
@@ -181,6 +176,9 @@ export type ClaudeSession = {
   backgroundCompactionSync?: Promise<void>
   /** Value for which `applyFlagSettings` last failed, preventing per-turn retry stalls until toggled. */
   backgroundCompactionFailedFor?: boolean
+  /** The uploads whose folders this process was last given, once its writes so far settle; null
+   *  until one has read the chat's claims. */
+  attachmentGrant?: Promise<ReadonlySet<string> | null>
   /** Claude is compacting the conversation: set by a root `compacting` status, cleared by the
    *  next root status, a result or idle. */
   compacting?: boolean

@@ -11,6 +11,7 @@ import {
   subscribeWorkerApprovalStreams
 } from './worker-approval-stream-store'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 
 /** What went wrong ('' when the send said so itself); null once the host took it. */
 export type NeedsYouSend = () => Promise<string | null>
@@ -136,7 +137,7 @@ function commit(entryKey: string, entry: Entry): void {
   deliverDeferredFailure()
   const sending = entry
     .send()
-    .catch((error: unknown) => (error instanceof Error ? error.message : String(error)))
+    .catch((error: unknown) => errorMessage(error))
     .then((failure) => {
       if (failure === null) {
         entry.timer = setTimeout(() => drop(entryKey, entry), SENT_HIDE_MS)

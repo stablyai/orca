@@ -17,6 +17,7 @@ it('keeps project defaults out of other users and workers in the same checkout',
   const { projects, setups } = projectHostSetupProjectionFromRepos([repo])
   const store = partialRuntimeStore({
     getRepo: () => repo,
+    getRepos: () => [repo],
     getProjects: () =>
       projects.map((project) => ({ ...project, config: { envVars: { API_TOKEN: 'fixture' } } })),
     getProjectHostSetups: () => [...setups]
@@ -45,7 +46,7 @@ it('keeps project defaults out of other users and workers in the same checkout',
   } finally {
     structuredWorkerIdentities.forget(handle)
   }
-  db.recordBotConversationActsFor(sessionId, {
+  db.botConversationActsFor.recordBotConversationActsFor(sessionId, {
     actsFor: [
       { kind: 'person', source: 'orca', userId: 'teammate', role: 'member', workspaceId: null }
     ]

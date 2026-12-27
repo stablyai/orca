@@ -10,7 +10,7 @@ import {
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { PortalContainerContext } from '../../ui/portal-container-context'
-import { base } from '../connectors/bot-connectors-host-fixture'
+import { base, clickWhenShown } from '../connectors/bot-connectors-host-fixture'
 import { BotLarkSetupDialog } from './BotLarkSetupDialog'
 import type { LarkSetupStep } from './lark-setup-step'
 
@@ -61,7 +61,7 @@ function Stage({ step, height, bot = BOT }: { step: LarkSetupStep; height: numbe
   )
 }
 
-async function fillAndConnectManual(frame: HTMLElement): Promise<void> {
+async function submitManual(frame: HTMLElement): Promise<void> {
   const setInput = (selector: string, value: string) => {
     const field = frame.querySelector<HTMLInputElement>(selector)
     if (!field) {
@@ -79,12 +79,32 @@ async function fillAndConnectManual(frame: HTMLElement): Promise<void> {
   }
   connect.click()
   await new Promise((resolve) => setTimeout(resolve, 30))
+}
+
+async function fillAndConnectManual(frame: HTMLElement): Promise<void> {
+  await submitManual(frame)
   if (
     !frame.querySelector('[role="alert"]') ||
     frame.querySelector('#lark-app-id')?.getAttribute('aria-invalid') !== 'true'
   ) {
     throw new Error('Duplicate App ID must show alert and mark App ID invalid')
   }
+}
+
+function stubInvalidEndpointSetting(): void {
+  publishBots([BOT], undefined, LOCAL_EXECUTION_HOST_ID)
+  publishBots([], undefined, MAC_STUDIO_HOST)
+  Reflect.set(window.api, 'runtime', {
+    ...window.api.runtime,
+    call: async () => ({
+      ok: true,
+      result: {
+        ok: false,
+        error: 'invalid_endpoint_setting',
+        detail: 'Invalid ORCA_LARK_API_BASE_URL: value must not be empty or whitespace-only.'
+      }
+    })
+  })
 }
 
 function seedCrossHostDuplicate(holderHostId: ExecutionHostId): () => void {
@@ -213,4 +233,17 @@ export const manualDuplicateLocal = defineFixture({
       step={{ kind: 'manual', region: 'feishu', error: null }}
     />
   )
+})
+export const manualInvalidEndpointSetting = defineFixture({
+  width: 560,
+  setup: stubInvalidEndpointSetting,
+  interact: submitManual,
+  render: () => <Stage height={660} step={{ kind: 'manual', region: 'feishu', error: null }} />
+})
+export const qrInvalidEndpointSetting = defineFixture({
+  width: 560,
+  setup: stubInvalidEndpointSetting,
+  interact: async () =>
+    clickWhenShown((button) => button.textContent?.startsWith('Show QR code') ?? false),
+  render: () => <Stage height={440} step={{ kind: 'region', region: 'feishu', error: null }} />
 })

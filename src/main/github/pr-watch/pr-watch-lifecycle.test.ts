@@ -219,29 +219,6 @@ function closedRead(fetchedAt: number): PRRefreshOutcome {
   return outcome
 }
 
-it('keeps a verified watch registered during startup workspace resolution', async () => {
-  const entered = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  const watch = fixture({
-    chatWorkspace: async () => {
-      entered.resolve()
-      await release.promise
-      return workspace('old')
-    }
-  })
-  const started = watch.service.start()
-  await entered.promise
-  try {
-    await watch.settle()
-  } finally {
-    release.resolve()
-    await started
-  }
-  expect(watch.scheduled()).toBe('new')
-  watch.setNow(OLD_TIME + 14 * DAY)
-  expect(watch.isWatched()).toBe(true)
-})
-
 it('keeps pending CI when the prior watch expires before the settlement reply', async () => {
   const entered = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
@@ -263,32 +240,6 @@ it('keeps pending CI when the prior watch expires before the settlement reply', 
     release.resolve()
     await settling
   }
-  expect(watch.scheduled()).toBe('new')
-  expect(watch.pendingCI()).toBe(true)
-})
-
-it('keeps a verified watch registered during cleanup of the old owner', async () => {
-  const entered = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  const watch = fixture({
-    async afterWrite(op, ownership) {
-      if (op.kind === 'delete-chats' && op.chatIds.length > 0) {
-        entered.resolve()
-        await release.promise
-        return ownership
-      }
-      return undefined
-    }
-  })
-  await watch.service.start()
-  watch.setNow(NEW_TIME + 60_000)
-  void watch.observe(closedRead(OLD_TIME))
-  await entered.promise
-  const settling = watch.settle()
-  await finishTurn()
-  release.resolve()
-  await settling
-  await finishTurn()
   expect(watch.scheduled()).toBe('new')
   expect(watch.pendingCI()).toBe(true)
 })

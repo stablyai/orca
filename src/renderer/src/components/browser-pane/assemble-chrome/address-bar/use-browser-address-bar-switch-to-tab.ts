@@ -12,7 +12,7 @@ import {
 } from '@/lib/browser/palette/browser-page-palette-activation'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { normalizeBrowserNavigationUrl } from '../../../../../../shared/browser/navigation/browser-url'
-import { requestBrowserFocus } from '../../host-guest/input/browser-focus'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import type { BrowserAddressBarSuggestion } from './browser-address-bar-suggestions'
 

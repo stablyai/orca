@@ -2,6 +2,7 @@
 // per attemptId, shares pending backoff timers across subscribers, recovers on `online`, resets the
 // failure budget only when a live stage promotes, and releases idle entries when subscribers hit 0.
 import { useCallback, useSyncExternalStore } from 'react'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type SheetRetryPhase = 'active' | 'backoff' | 'exhausted'
 
@@ -196,7 +197,6 @@ export function reportMascotAssetLoaded(url: string): void {
   }
 }
 
-const NOOP_SUBSCRIBE = (): (() => void) => () => {}
 const NO_ATTEMPT = (): number | null => null
 
 /** Returns: `null` when `url` is null; `0` before the entry subscribes (do not stage yet, not failed);
@@ -247,7 +247,7 @@ export function useOutfitSheetAttempt(
     return entry.phase === 'active' ? entry.attemptId : -1
   }, [url])
   return useSyncExternalStore(
-    url ? subscribe : NOOP_SUBSCRIBE,
+    url ? subscribe : subscribeToNothing,
     url ? getSnapshot : NO_ATTEMPT,
     NO_ATTEMPT
   )

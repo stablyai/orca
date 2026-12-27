@@ -1,4 +1,4 @@
-// Desktop deployment template ships JS/addons for every target, with no Node runtime (D2); SSH/managed deployments materialize its slots.
+// Desktop deployment template ships JS/addons for every target, with no Node runtime; SSH/managed deployments materialize its slots.
 // Reseal SignPath-modified binaries: node config/scripts/orcad-distribution/template/packaged-orcad-template.cjs --reseal-signed <appDir> <signedListFile>.
 const { createHash } = require('node:crypto')
 const {

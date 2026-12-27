@@ -5,7 +5,6 @@ import {
   PROFILE_STATE_DOCUMENT_VERSION,
   PROFILE_STATE_META_REVISION
 } from '../database/profile-state-database-schema'
-import './profile-state-documents'
 import {
   ProfileStateRevisionConflictError,
   validateProfileStateDocumentRow

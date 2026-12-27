@@ -1,6 +1,5 @@
 import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
 import { readUtf8CodePointAt } from '../../../../../../shared/text/utf8-byte-limits'
-import '@/components/terminal-pane/input/paste/terminal-bracketed-paste'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START,
@@ -13,7 +12,7 @@ import {
   iterateAgentDraftPasteContentChunks,
   measureSanitizedUtf8ByteLength
 } from '../../../../../../shared/terminal/input/agent-draft-paste-chunks'
-import { runTerminalPtyInputTransaction } from '@/components/terminal-pane/input/paste/terminal-pty-input-transaction'
+import { runTerminalPtyInputTransaction } from '@/lib/terminal/input/terminal-pty-input-transaction'
 import { getRemoteRuntimePtyOwner } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import {
   sendRuntimePtyInputBatchVerified,

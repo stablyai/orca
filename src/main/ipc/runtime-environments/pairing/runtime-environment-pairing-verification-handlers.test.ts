@@ -16,10 +16,10 @@ vi.mock('electron', () => ({
     }
   }
 }))
-vi.mock('./runtime-environment-pairing-verification', () => ({
+vi.mock('../../../runtime/environments/pairing/runtime-environment-pairing-verification', () => ({
   verifyAndAddRuntimeEnvironmentFromPairingCode: mocks.verify
 }))
-vi.mock('./runtime-environment-verified-pairing-publish', () => ({
+vi.mock('../../../runtime/environments/pairing/runtime-environment-verified-pairing-publish', () => ({
   publishVerifiedPairing: mocks.publish
 }))
 

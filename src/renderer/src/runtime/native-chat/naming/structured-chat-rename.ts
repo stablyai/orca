@@ -26,8 +26,6 @@ import {
   type StructuredChatRenameStop
 } from './structured-chat-rename-action'
 
-type RenameResult = { name: string | null; applied: boolean }
-
 type RenameOutcome =
   | 'success'
   | StructuredChatRenameStop
@@ -150,7 +148,7 @@ async function submitRename(
     get().recordFeatureInteraction?.('terminal-tabs')
   }
   try {
-    await callRuntimeRpc<RenameResult>(target, 'agentSession.rename', {
+    await callRuntimeRpc(target, 'agentSession.rename', {
       sessionId: tab.entityId,
       name
     })
@@ -233,7 +231,7 @@ export async function uploadLegacyStructuredChatRename(
     return false
   }
   try {
-    await callRuntimeRpc<RenameResult>(target, 'agentSession.rename', {
+    await callRuntimeRpc(target, 'agentSession.rename', {
       sessionId: tab.entityId,
       name,
       legacyAlias: true

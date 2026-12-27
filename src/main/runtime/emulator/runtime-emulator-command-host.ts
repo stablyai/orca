@@ -2,6 +2,8 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
 import type { RuntimeNotifier } from '../client/events/runtime-notifier-contract'
+import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
+import type { EmulatorTabsHost } from './emulator-tabs'
 import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 
 export type EmulatorHostSettings = Pick<
@@ -11,6 +13,7 @@ export type EmulatorHostSettings = Pick<
   | 'androidSdkPath'
   | 'mobileEmulatorOpeningMode'
   | 'mobileEmulatorRecentDevices'
+  | 'mobileEmulatorAndroidGpu'
 >
 
 export type RuntimeEmulatorCommandHost = {
@@ -23,7 +26,8 @@ export type RuntimeEmulatorCommandHost = {
   notifyEmulatorAutoAttach?(
     worktreeId: string,
     info: EmulatorSessionInfo,
-    openTab?: boolean
+    openTab?: boolean,
+    split?: EmulatorTabSplit
   ): boolean
   notifyEmulatorPaneFocus?(worktreeId: string): boolean
   notifyEmulatorSessionEnded?(
@@ -31,6 +35,7 @@ export type RuntimeEmulatorCommandHost = {
     deviceUdid: string,
     deviceStopped: boolean
   ): boolean
+  getEmulatorTabs?(): EmulatorTabsHost
   getSettings(): EmulatorHostSettings
   updateEmulatorSettings?(updates: Pick<GlobalSettings, 'mobileEmulatorRecentDevices'>): void
   /** Runs `cleanup` when that socket closes. */
@@ -45,6 +50,7 @@ type EmulatorCommandHostDeps = {
   getAuthoritativeWindowId: () => number
   ownerWindowKeyForWorkspace: (worktreeId: string) => string | null
   getNotifier: () => RuntimeNotifier | null
+  getEmulatorTabs: () => EmulatorTabsHost
   onConnectionClosed?: (key: string, cleanup: () => void, connectionId: string) => void
   getStore: () => {
     getSettings: () => EmulatorHostSettings
@@ -65,12 +71,13 @@ export function createRuntimeEmulatorCommandHost(
     resolveEmulatorCleanupWorkspaceId: deps.resolveEmulatorCleanupWorkspaceId,
     getAuthoritativeWindowId: deps.getAuthoritativeWindowId,
     ownerWindowKeyForWorkspace: deps.ownerWindowKeyForWorkspace,
-    notifyEmulatorAutoAttach: (worktreeId, info, openTab) => {
+    getEmulatorTabs: deps.getEmulatorTabs,
+    notifyEmulatorAutoAttach: (worktreeId, info, openTab, split) => {
       const notify = deps.getNotifier()?.emulatorAutoAttach
       if (!notify) {
         return false
       }
-      notify(worktreeId, info, openTab)
+      notify(worktreeId, info, openTab, split)
       return true
     },
     ...(deps.onConnectionClosed ? { onConnectionClosed: deps.onConnectionClosed } : {}),

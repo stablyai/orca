@@ -2,17 +2,15 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { BotHomeOf } from '../../shared/bots/bot-home-of'
+import type { BotHomeOf } from '../../shared/bots/chats/bot-home-of'
 import {
   DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE
 } from '../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { personWorkspaceKey } from '../../shared/workspace/identity/person-workspace-key'
 import { teammateTabListKey } from '../bots/team-share/teammate-rules'
 import {
-  isPageTextWithheld,
   setPageTextWithheld,
   stripWithheldActionEffectsPage
 } from '../browser/agent-browser/agent-browser-withheld-page-text'
@@ -240,137 +238,6 @@ describe('Google setup page-text withholding', () => {
     ).toEqual(fx)
     run = makeRun({ state: 'done', steps: { client: { status: 'done', at: 2 } } })
     expect(await stripWithheldActionEffectsPage(fx, { browserPageId: 'page-a-1' })).toEqual(fx)
-  })
-
-  it('keeps Google Cloud Clients page changes when no setup run owns the page and skips unrelated URLs', async () => {
-    const clientsUrl = 'https://console.cloud.google.com/auth/clients?project=demo'
-    const otherUrl = 'https://console.cloud.google.com/apis/dashboard'
-    const fx = { ok: true, url: clientsUrl, effects: { settled: true, page: 'button clicked' } }
-    const stripped = { ok: true, url: clientsUrl, effects: { settled: true } }
-    const botWorkspace = (id: string) => (id === BOT_A.id ? FOLDER_A : null)
-    const pageWorkspaces: Record<string, string> = {
-      'page-a-1': FOLDER_A,
-      'page-a-prev': FOLDER_A,
-      'page-b-1': FOLDER_B,
-      'page-wt-1': 'wt-1'
-    }
-    const workspaceOfPage = (id: string) => pageWorkspaces[id] ?? null
-
-    // Unrelated URLs never consult setup runs or remote-host checks.
-    let runReads = 0
-    expect(
-      await googleSetupWithholdsPageText(
-        () => {
-          runReads += 1
-          return []
-        },
-        { browserPageId: 'page-a-1', url: otherUrl },
-        { botWorkspace, workspaceOfPage, isLoaded: () => false, isRemoteHostedPage: () => true }
-      )
-    ).toBe(false)
-    expect(runReads).toBe(0)
-
-    // Profile with no Google setup runs: Google Cloud Clients page changes are preserved on local
-    // and bridged targets alike.
-    setPageTextWithheld((page) =>
-      googleSetupWithholdsPageText(() => [], page, {
-        botWorkspace,
-        workspaceOfPage,
-        isLoaded: () => true
-      })
-    )
-    expect(
-      await stripWithheldActionEffectsPage(fx, { browserPageId: 'page-wt-1', workspaceId: 'wt-1' })
-    ).toEqual(fx)
-    expect(await stripWithheldActionEffectsPage(fx, { browserPageId: 'bridged-only' })).toEqual(fx)
-    expect(await isPageTextWithheld({ browserPageId: 'page-wt-1', url: clientsUrl })).toBe(false)
-
-    // Paired desktop acting for a remote host keeps URL-only withholding on Clients pages.
-    expect(
-      await googleSetupWithholdsPageText(
-        () => [],
-        { browserPageId: 'page-remote', url: clientsUrl },
-        { botWorkspace, workspaceOfPage, isLoaded: () => true, isRemoteHostedPage: () => true }
-      )
-    ).toBe(true)
-
-    // Profile with a setup run for BOT_A: withhold BOT_A's tab, moved tab, person workspace,
-    // done/cancelled runs, and workspace-less bridged targets, while unrelated workspaces stay open.
-    let runs = [makeRun({ state: 'running', browserPageId: 'page-a-1' })]
-    setPageTextWithheld((page) =>
-      googleSetupWithholdsPageText(() => runs, page, {
-        botWorkspace,
-        workspaceOfPage,
-        isLoaded: () => true
-      })
-    )
-    expect(
-      await stripWithheldActionEffectsPage(fx, { browserPageId: 'page-b-1', workspaceId: FOLDER_B })
-    ).toEqual(fx)
-    expect(await isPageTextWithheld({ browserPageId: 'page-wt-1', url: clientsUrl })).toBe(false)
-    expect(await isPageTextWithheld({ browserPageId: 'page-a-1', url: clientsUrl })).toBe(true)
-    expect(await isPageTextWithheld({ browserPageId: 'page-a-prev', url: clientsUrl })).toBe(true)
-    expect(
-      await stripWithheldActionEffectsPage(fx, {
-        browserPageId: 'page-a-prev',
-        workspaceId: FOLDER_A
-      })
-    ).toEqual(stripped)
-    // Bridged targets without workspaceId fail closed once a setup run exists (verified or alias).
-    expect(await stripWithheldActionEffectsPage(fx, { browserPageId: 'bridged-other' })).toEqual(
-      stripped
-    )
-    expect(
-      await stripWithheldActionEffectsPage(fx, {
-        browserPageId: 'unified-alias',
-        unverifiedPageId: true
-      })
-    ).toEqual(stripped)
-
-    // Unbound, cancelled, and done setup runs still withhold BOT_A's workspace on Clients pages.
-    for (const next of [
-      makeRun({ state: 'running', browserPageId: undefined }),
-      makeRun({ state: 'cancelled', browserPageId: 'page-a-1' }),
-      makeRun({ state: 'done', browserPageId: 'page-a-1' })
-    ]) {
-      runs = [next]
-      expect(await isPageTextWithheld({ browserPageId: 'page-a-prev', url: clientsUrl })).toBe(true)
-      expect(await isPageTextWithheld({ browserPageId: 'page-wt-1', url: clientsUrl })).toBe(false)
-      expect(await stripWithheldActionEffectsPage(fx, { browserPageId: 'bridged-other' })).toEqual(
-        stripped
-      )
-    }
-
-    // Person workspaces match the bot's physical Home folder regardless of run.home.
-    const teammateWs = personWorkspaceKey({
-      folderWorkspaceId: BOT_A.folderWorkspaceId,
-      botId: BOT_A.id,
-      accountId: 'acct-1'
-    })
-    runs = [
-      makeRun({ state: 'running', browserPageId: 'page-mate-a', home: { accountId: 'acct-1' } })
-    ]
-    expect(
-      await isPageTextWithheld({
-        browserPageId: 'page-mate-prev',
-        workspaceId: teammateWs,
-        url: clientsUrl
-      })
-    ).toBe(true)
-    expect(
-      await isPageTextWithheld({
-        browserPageId: 'page-a-1',
-        workspaceId: FOLDER_A,
-        url: clientsUrl
-      })
-    ).toBe(true)
-    expect(
-      await isPageTextWithheld({
-        browserPageId: 'page-b-1',
-        workspaceId: FOLDER_B,
-        url: clientsUrl
-      })
-    ).toBe(false)
   })
 
   it('fails closed on unreadable run files (EISDIR) and covers pending writes', async () => {

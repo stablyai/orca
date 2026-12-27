@@ -53,6 +53,8 @@ function showCodexTerminalServerIsolationNotice(): void {
           store.openSettingsTarget({
             pane: 'agents',
             repoId: null,
+            // The notice describes this machine's setting, whatever host the Settings picker last showed.
+            hostScope: { kind: 'local' },
             sectionId: CODEX_TERMINAL_SERVER_ISOLATION_SETTINGS_TARGET_ID
           })
         }

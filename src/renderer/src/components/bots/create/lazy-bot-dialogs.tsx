@@ -18,8 +18,9 @@ import {
   groupDialogLayout,
   type BotDialogDismissRef
 } from './bot-dialog-layout'
+import type { Bot } from '#shared/bot-types'
 import type { BotAppsStep } from '../apps/BotAppsCatalog'
-import type { BotGroupMembersDialog } from '../BotGroupMembersDialog'
+import type { BotGroupMembersDialog } from '../groups/BotGroupMembersDialog'
 import type { AddConnectorDialogBody } from '../connectors/AddConnectorDialog'
 
 const NewBot = lazyWithPreload(
@@ -32,7 +33,7 @@ const ImportBot = lazyWithPreload(
 )
 const GroupMembers = lazyWithPreload(
   () =>
-    import('../BotGroupMembersDialog').then((module) => ({
+    import('../groups/BotGroupMembersDialog').then((module) => ({
       default: module.BotGroupMembersDialog
     })),
   { reloadKey: 'bot-group-members-dialog' }
@@ -141,13 +142,17 @@ function BotDialogShell({
 export function LazyBotCreationDialog({
   mode,
   onClose,
+  onOpened,
   onCreated,
-  onImport
+  onImport,
+  onTemplates
 }: {
   mode: 'new' | 'import'
   onClose: () => void
-  onCreated: () => void
+  onOpened: () => void
+  onCreated?: (bot: Bot) => void
   onImport: () => void
+  onTemplates?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const created = useRef(false)
@@ -181,9 +186,10 @@ export function LazyBotCreationDialog({
             dismissRef={dismissRef}
             open
             onOpenChange={onClose}
-            onCreated={() => {
+            onCreated={onCreated}
+            onOpened={() => {
               created.current = true
-              onCreated()
+              onOpened()
             }}
           />
         ) : (
@@ -193,10 +199,14 @@ export function LazyBotCreationDialog({
             open
             onOpenChange={(_open, made) => {
               created.current = Boolean(made)
+              if (made) {
+                onCreated?.(made)
+              }
               onClose()
             }}
-            onCreated={onCreated}
+            onCreated={onOpened}
             onImport={onImport}
+            onTemplates={onTemplates}
           />
         )
       }

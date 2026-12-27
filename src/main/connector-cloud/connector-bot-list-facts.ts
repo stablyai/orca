@@ -1,5 +1,5 @@
 // What `bots.list` says of this host's connector: the cloud's features the bot UI offers, and its status.
-import type { ConnectorCloudStatus } from '../../shared/bots/connector-cloud-status'
+import type { ConnectorCloudStatus } from '../../shared/bots/connectors/connector-cloud-status'
 import type { ConnectorCloudFeature } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorCloud } from './connector-cloud'
 

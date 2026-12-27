@@ -1,8 +1,8 @@
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { parseIpynb, type ParsedIpynb, type IpynbCellKind } from './ipynb-parse'
+import { parseIpynb, type ParsedIpynb, type IpynbCellKind } from '@/lib/editor/notebook/ipynb-parse'
 import { editIpynbJson, type CellEdits } from './ipynb-json-edit'
 
-export type NotebookSource = string | ParsedIpynb
+type NotebookSource = string | ParsedIpynb
 
 function readNotebook(source: NotebookSource): ParsedIpynb {
   return typeof source === 'string' ? parseIpynb(source) : source
@@ -103,7 +103,39 @@ export function insertIpynbCell(
   })
 }
 
-export function deleteIpynbCell(content: NotebookSource, index: number): string {
+/** Where a cell of an earlier version is now; null when it is gone or has no id of its own. */
+export function findIpynbCellIndex(
+  earlier: ParsedIpynb,
+  index: number,
+  latest: ParsedIpynb
+): number | null {
+  if (index === earlier.cells.length) {
+    return latest.cells.length
+  }
+  const id = earlier.cells[index]?.id
+  const matches = latest.cells.flatMap((cell, at) => (cell.id === id ? [at] : []))
+  return id && matches.length === 1 ? matches[0] : null
+}
+
+/** A cell taken out of a notebook, with what is needed to put it back. */
+export type DeletedIpynbCell = {
+  /** Its exact text in the file, so that numbers and outputs come back unchanged. */
+  text: string
+  /** Null when nothing tells the cell apart from the others. */
+  id: string | null
+  /** Raw positions, as they are once the cell is gone. */
+  at: number
+  neighbors: { id: string; at: number }[]
+  /** The empty cell that replaced the only one. */
+  standIn: string | undefined
+  nbformatMinor: number
+}
+
+export function deleteIpynbCell(
+  content: NotebookSource,
+  index: number,
+  onDeleted?: (cell: DeletedIpynbCell) => void
+): string {
   const notebook = readNotebook(content)
   const at = notebook.visibleIndices[index]
   if (at === undefined) {
@@ -113,13 +145,57 @@ export function deleteIpynbCell(content: NotebookSource, index: number): string 
   if (notebook.cells[index]?.deletable === false) {
     return notebook.sourceText
   }
-  return editIpynbJson(notebook, [], (cells, format) => {
+  let text: string | undefined
+  let standIn: string | undefined
+  const next = editIpynbJson(notebook, [], (cells, format) => {
+    text = cells[at]
     if (notebook.cells.length === 1 && at < cells.length) {
-      cells[at] = format(newCell(notebook, 'code'))
+      standIn = format(newCell(notebook, 'code'))
+      cells[at] = standIn
     } else {
       cells.splice(at, 1)
     }
   })
+  if (text !== undefined) {
+    const { cells, visibleIndices, nbformatMinor } = notebook
+    const id = cells[index].id
+    const neighbors = [index - 1, index + 1].flatMap((i) => {
+      const neighborId = cells[i]?.id
+      return neighborId ? [{ id: neighborId, at: visibleIndices[i] - (i > index ? 1 : 0) }] : []
+    })
+    const unique = cells.filter((cell) => cell.id === id).length === 1
+    onDeleted?.({ text, id: unique ? id : null, at, neighbors, standIn, nbformatMinor })
+  }
+  return next
+}
+
+/** Puts a deleted cell back beside its old neighbor, or at its old position when both are gone. */
+export function restoreIpynbCell(content: NotebookSource, deleted: DeletedIpynbCell): string {
+  const notebook = readNotebook(content)
+  const positionOf = (id: string): number | undefined =>
+    notebook.visibleIndices[notebook.cells.findIndex((cell) => cell.id === id)]
+  // Why: the file may have been reloaded since, with the cell still in it.
+  if (deleted.id !== null && positionOf(deleted.id) !== undefined) {
+    return notebook.sourceText
+  }
+  let at = deleted.at
+  for (const neighbor of deleted.neighbors) {
+    const position = positionOf(neighbor.id)
+    if (position !== undefined) {
+      at = Math.max(0, at + position - neighbor.at)
+      break
+    }
+  }
+  const next = editIpynbJson(notebook, [], (cells) => {
+    const standInAt = deleted.standIn === undefined ? -1 : cells.indexOf(deleted.standIn)
+    if (standInAt === -1) {
+      cells.splice(at, 0, deleted.text)
+    } else {
+      cells[standInAt] = deleted.text
+    }
+  })
+  // Why: a run meanwhile moves an older notebook to 4.5, where every cell needs an id.
+  return deleted.nbformatMinor < 5 && notebook.nbformatMinor >= 5 ? withIpynbCellIds(next) : next
 }
 
 export function moveIpynbCell(content: NotebookSource, index: number, direction: -1 | 1): string {
@@ -195,13 +271,16 @@ export function clearIpynbOutputs(content: NotebookSource): string {
   return edits.length ? editIpynbJson(notebook, edits) : notebook.sourceText
 }
 
-/** Gives every supported cell an nbformat 4.5 id, as Jupyter does when it upgrades a 4.4 notebook. */
+/** Gives every supported cell its own nbformat 4.5 id, as Jupyter does; a repeated id keeps its first cell. */
 export function withIpynbCellIds(content: NotebookSource): string {
   const notebook = readNotebook(content)
+  const seen = new Set<string>()
   const edits: CellEdits = []
   for (const [i, cell] of notebook.cells.entries()) {
-    if (cell.id === null) {
+    if (cell.id === null || seen.has(cell.id)) {
       edits[notebook.visibleIndices[i]] = { id: createBrowserUuid() }
+    } else {
+      seen.add(cell.id)
     }
   }
   return edits.length
