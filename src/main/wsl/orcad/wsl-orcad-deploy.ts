@@ -89,7 +89,7 @@ async function launchOverTransport(
   transport: OrcadHostTransport,
   options: WslOrcadDeployOptions
 ): Promise<WslOrcadLaunch> {
-  const { signal } = options
+  const { signal, onStep = () => {} } = options
   const ownBuildVersions = new Set<string>()
   // Set by the serving probe; readyLaunch reads the pid itself for any other version.
   let probed: { fullVersion: string; pid: number | null } | null = null
@@ -102,11 +102,13 @@ async function launchOverTransport(
     : readWslDistroRegistryIdShared
   let distroId = (options.readRegistryId ?? readId)(name).catch(() => null)
   // No starting-distro stage: the Add boots a cold distro and says so before this; holding one never boots it.
+  onStep('host-facts')
   const first = await holdWslDistroWithContext(name, target, conn, holder, options, distroId)
   const { connectState, launchIdentity } = first
   let context = first.context
   const hints = wslOrcadConnectStateHints(connectState, context.activationRecord)
   const slot = managedOrcadSlot(context, ORCAD_MANAGED_REMOTE_PORT, signal)
+  onStep('recovery')
   const recovery = await recoverInterruptedOrcadActivation(slot, connectState ?? undefined)
   if (recovery.outcome === 'pending' || recovery.outcome === 'refused') {
     // A guard refusal keeps its verdict, so a lasting one ends the retry ladder.
@@ -131,6 +133,7 @@ async function launchOverTransport(
   }
   await refuseUninstalled(name, options, holder, launchIdentity, context)
   options.onStage?.('installing-server')
+  onStep('install-check')
   const localOrcadDir = await materializeOrcadArtifact(context.serverTarget, {
     signal,
     trustVerificationRecord: true,
@@ -191,7 +194,10 @@ async function launchOverTransport(
       appVersion,
       recordedNodeRuntimeProbe: true,
       localWslHost: true,
-      nodeRuntimeDownload: WSL_NODE_RUNTIME_DOWNLOAD_BUDGET,
+      nodeRuntimeDownload: {
+        ...WSL_NODE_RUNTIME_DOWNLOAD_BUDGET,
+        onDownload: options.onNodeDownload
+      },
       onInstallLockWait: options.onInstallLockWait,
       ...extra
     }
@@ -205,6 +211,7 @@ async function launchOverTransport(
       throw error
     })
   }
+  onStep('launch')
   const { deployed, woken } =
     (await wakeWslBunServer(slot, target, choice, incumbentVersion)) ??
     (await deployWslOrcadWithOneFence(
@@ -254,6 +261,7 @@ async function launchOverTransport(
   }
   clearOrcadUpdateFailedThisLaunch(failureHost)
   options.onStage?.('connecting')
+  onStep('readiness')
   const buildHash =
     deployed.fullVersion === choice.bundled
       ? computeLocalOrcadBuildHash(localOrcadDir)
@@ -285,6 +293,7 @@ async function launchOverTransport(
     return { outcome: 'deferred', distro: name, ...relaunch.deferredUpdate }
   }
   const readiness = relaunch?.readiness ?? served.readiness
+  onStep('prune')
   await pruneWslOrcadVersionsUntilClean(target.id, {
     slot,
     serverTarget: context.serverTarget,

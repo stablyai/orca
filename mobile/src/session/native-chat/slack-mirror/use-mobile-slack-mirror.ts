@@ -70,7 +70,6 @@ export function useMobileSlackMirror(
         .catch(() => {})
     }
     readRef.current = read
-    read()
     const stop = startHostBotRefresh({
       client,
       appState: AppState,

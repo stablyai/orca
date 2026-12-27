@@ -1,3 +1,4 @@
+import type { FleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { WorkerObservationRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
@@ -9,9 +10,10 @@ export function projectWorkerShowCustody(
   runtime: WorkerObservationRuntime,
   db: OrchestrationDb,
   dispatchId: string,
-  owned: WorkerTerminalResourceRow | undefined
+  owned: WorkerTerminalResourceRow | undefined,
+  statuses: readonly FleetAgentStatusEvidence[]
 ) {
-  const fleet = projectFleetWorkerPage(runtime, db, dispatchId, { forShow: true })
+  const fleet = projectFleetWorkerPage(runtime, db, dispatchId, { forShow: true, statuses })
   const handedOn = fleet?.durable.get(dispatchId)?.handedOn ?? null
   const shown =
     owned ??

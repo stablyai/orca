@@ -1,10 +1,23 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { BotGroup, BotGroupMessage } from '../../../shared/bots/groups/bot-group'
+import {
+  botGroupContext,
+  botGroupRemoteKey,
+  type BotGroup,
+  type BotGroupMessage
+} from '../../../shared/bots/groups/bot-group'
 import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
+import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { remoteRoomMailArrived } from './bot-group-remote-answers'
+import {
+  placeRemoteAnswers,
+  remoteRoomMailArrived,
+  settleStoredRoomMail
+} from './bot-group-remote-answers'
+import { remoteVisibleHistory } from './bot-group-remote-question'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
+import { reserveGroupTurns } from './bot-group-turn-reservation'
+import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 
 // What keeps a group's paired roster, remote answers and image refs through a rollback, and how a
 // remote answer's mail finds its post without reading the group's rooms.
@@ -72,12 +85,12 @@ function room(question = 'q-1') {
     return message
   }
   /** What the relay leaves here: the bot's answer, threaded on the question's id. */
-  const arrive = (requestId: string, answer: string) =>
+  const arrive = (requestId: string, answer: string, id = `msg_${requestId}`) =>
     orchestration.peerMail.insertPeerMailMessage({
       conversationId: conversation.conversation_id,
       remoteParty: 'orca_session_id:atlas',
       message: {
-        id: `msg_${requestId}`,
+        id,
         from: 'Atlas on Build Box',
         to: botGroupRoomMailAddress(group.id),
         subject: 'Re: question',
@@ -154,5 +167,123 @@ describe('a remote answer arriving', () => {
     remoteRoomMailArrived(groups, group.id)
     expect(reply('post-1')).toEqual({ kind: 'answer', text: 'Green on main.' })
     expect(unread()).toEqual([])
+  })
+})
+
+describe('answers from another computer', () => {
+  const words = (groups: BotGroupRuntime, group: BotGroup) =>
+    botGroupRoomTimeline(groups.store.messages(group.id).map(presentBotGroupPageMessage)).map(
+      ({ id, remoteAsks, question }) => [
+        id,
+        remoteAsks
+          ?.map(({ reply }) => (reply?.kind === 'answer' ? reply.text : reply?.kind))
+          .join(),
+        question?.text
+      ]
+    )
+
+  it('shows each once, late ones below newer messages with their question, also after a restart', () => {
+    const { db, orchestration, groups, group, ask, arrive, unread } = room()
+    arrive('q-1', 'On it.')
+    remoteRoomMailArrived(groups, group.id)
+    remoteRoomMailArrived(groups, group.id)
+    ask('post-2', 'q-2')
+    ask('post-3', 'q-3')
+    // Atlas has left and the app restarted before these came.
+    groups.store.put({ ...group, remoteMembers: undefined })
+    const post = groups.store.message('post-2')!
+    const marked = { ...post.remoteAsks![0], stopped: true as const, error: 'Timed out' }
+    groups.store.update({ ...post, remoteAsks: [marked] })
+    arrive('q-1', 'Halfway.', 'a')
+    arrive('q-2', 'Late first.', 'b')
+    arrive('q-1', 'Green on main.', 'c')
+    settleStoredRoomMail(groupsOn(orchestration, new BotGroupStore(db)))
+    settleStoredRoomMail(groupsOn(orchestration, new BotGroupStore(db)))
+    placeRemoteAnswers(groups, groups.store.messages(group.id))
+    expect(words(groups, group)).toEqual([
+      ['post-1', 'On it.', undefined],
+      ['post-2', '', undefined],
+      ['post-3', '', undefined],
+      ['reply:a', 'Halfway.', '@Atlas status?'],
+      ['reply:q-2', 'Late first.', '@Atlas status?'],
+      ['reply:c', 'Green on main.', '@Atlas status?']
+    ])
+    const late = groups.store.message('reply:q-2')!.remoteAsks![0]
+    expect([late.stopped, late.error]).toEqual([undefined, undefined])
+    expect(unread()).toEqual([])
+  })
+
+  it('does not bring back later answers an earlier release marked read', () => {
+    const { groups, group, orchestration, arrive } = room()
+    arrive('q-1', 'On it.')
+    arrive('q-1', 'Lost.', 'lost')
+    orchestration.inbox.markAsRead(['msg_q-1', 'lost'], { kind: 'orca' })
+    placeRemoteAnswers(groups, groups.store.messages(group.id))
+    settleStoredRoomMail(groups)
+    expect(words(groups, group)).toEqual([['post-1', 'On it.', undefined]])
+  })
+
+  it('keeps mail that could not be saved for the next arrival', () => {
+    const { db, groups, group, ask, arrive, unread } = room()
+    ask('post-2', 'q-2')
+    db.exec(`CREATE TRIGGER reject BEFORE INSERT ON bot_group_messages
+      BEGIN SELECT RAISE(ABORT, 'busy'); END;`)
+    arrive('q-1', 'Green on main.')
+    remoteRoomMailArrived(groups, group.id)
+    expect(unread()).toHaveLength(1)
+    db.exec('DROP TRIGGER reject')
+    remoteRoomMailArrived(groups, group.id)
+    expect(words(groups, group).at(-1)).toEqual(['reply:q-1', 'Green on main.', '@Atlas status?'])
+    expect(unread()).toEqual([])
+  })
+
+  it('reports no change when the mail of a placed answer could not be marked read', () => {
+    const { db, groups, group, arrive, reply } = room()
+    db.exec(`CREATE TRIGGER reject BEFORE UPDATE ON messages
+      BEGIN SELECT RAISE(ABORT, 'busy'); END;`)
+    arrive('q-1', 'Green on main.')
+    expect(placeRemoteAnswers(groups, groups.store.messages(group.id)).outdated).toBe(false)
+    expect(reply('post-1')).toBeUndefined()
+  })
+
+  it('gives the others an answer to an old question, and its author what came before it', () => {
+    const { groups, group, ask, arrive } = room()
+    for (let index = 2; index <= 42; index += 1) {
+      const id = `post-${index}`
+      ask(id, `q-${index}`)
+      groups.store.update({ ...groups.store.message(id)!, text: `Note ${index}.`, remoteAsks: [] })
+    }
+    arrive('q-1', 'Green on main.')
+    remoteRoomMailArrived(groups, group.id)
+    const history = remoteVisibleHistory(groups.store.messages(group.id), ATLAS, (id) =>
+      groups.store.message(id)
+    )
+    const contextOf = (botId: string) =>
+      botGroupContext(history, new Map(), { remoteKey: botGroupRemoteKey({ ...ATLAS, botId }) })
+    expect(contextOf('bot-1')).toContain('Green on main.')
+    expect(contextOf(ATLAS.botId)).toContain('Note 42.')
+  })
+
+  it('is read by the next member asked when it arrives during a send, far below its question', async () => {
+    const { groups, group, arrive } = room()
+    for (let index = 1; index <= 40; index += 1) {
+      const author = { kind: 'bot' as const, id: 'juno', name: 'Juno' }
+      const text = `Report ${index}.`
+      groups.store.append({
+        id: `own-${index}`,
+        groupId: group.id,
+        author,
+        text,
+        createdAt: 3,
+        turns: []
+      })
+    }
+    // Asked right after the wait for the members' chats.
+    const { history } = await reserveGroupTurns(groups, group, undefined, [], [], undefined, () => {
+      arrive('q-1', 'Green on main.')
+      remoteRoomMailArrived(groups, group.id)
+      return true
+    })
+    expect(history.at(-1)?.id).toBe('reply:q-1')
   })
 })

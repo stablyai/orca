@@ -18,6 +18,7 @@ import type { SparsePreset } from '../../../../shared/worktree/create-types'
 import { useRetiredWorktreeNames } from '@/hooks/composer-state/workspace-identity/useRetiredWorktreeNames'
 import { getSuggestedCreatureName } from '@/lib/workspace/creation/worktree-name-suggestions'
 import { useTranslate } from '@/i18n/use-translate'
+import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
 const EMPTY_SPARSE_PRESETS: SparsePreset[] = []
 
 export function useDerivedComposerState(
@@ -38,6 +39,7 @@ export function useDerivedComposerState(
     isProjectGroupTarget,
     repoId,
     selectedRepo,
+    selectedRepoExecutionHostId,
     selectedRepoHookContextKey,
     selectedRepoIsGit
   } = groups.runtimeTargetSelection
@@ -55,7 +57,9 @@ export function useDerivedComposerState(
 
   const groupSetup = useProjectGroupSetup(isProjectGroupTarget ? selectedProjectGroup : null)
 
-  const sparsePresetsForRepo = sparsePresetsByRepo[repoId]
+  const sparsePresetsForRepo = selectedRepoExecutionHostId
+    ? sparsePresetsByRepo[sparsePresetCacheKey(repoId, selectedRepoExecutionHostId)]
+    : undefined
 
   const sparsePresets = sparsePresetsForRepo ?? EMPTY_SPARSE_PRESETS
 

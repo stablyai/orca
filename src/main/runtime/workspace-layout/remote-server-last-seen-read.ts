@@ -1,6 +1,6 @@
 // What a window reads for a paired server: its last-seen tabs, else the saved session, each with this desktop's unsaved texts.
 
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
 import {
   mergeDesktopOverlayIntoSession,

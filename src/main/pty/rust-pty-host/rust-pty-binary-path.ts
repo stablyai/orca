@@ -2,8 +2,8 @@ import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import { appImageEphemeralRootOf } from '#shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
 import {
   isRunningAppImageGenerationReady,
   runningAppImageGeneration
