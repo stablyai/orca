@@ -90,8 +90,16 @@ export function MobileBotPanel(props: {
   treeActions: BotChatTreeActions
   /** Opens the room a group member's chat is answered in, over the page. */
   onOpenRoom: (room: MobileGroupRoomTarget) => void
-  /** Opens an item's chat, or another chat of its agent by id; the panel closes first. */
-  onOpenItemChat: (item: BotItem, chatId?: string) => void
+  /** Opens an item's chat, or another chat of its agent by id, over the page (docked, beside it). */
+  onOpenItemChat: (
+    item: BotItem,
+    chatId: string | undefined,
+    from: {
+      showToast: ReturnType<typeof useTransientToast>['showToast']
+      /** The page moved on before the chat was ready. */
+      isCancelled: () => boolean
+    }
+  ) => void
   /** Opens a file an item links or comments on; Links chips and shared-bot teammates stay confined. */
   onOpenFile: BotPanelOpenFile
   home: Parameters<typeof MobileBotSettingsTab>[0]['home']
@@ -341,8 +349,11 @@ export function MobileBotPanel(props: {
   useEffect(() => {
     frontRef.current = front
   })
+  const stillInFront = () => shownRef.current && frontRef.current === front
   const fileOpener: BotItemFileOpener = (path, options) =>
-    props.onOpenFile(path, showToast, () => shownRef.current && frontRef.current === front, options)
+    props.onOpenFile(path, showToast, stillInFront, options)
+  const openItemChat = (item: BotItem, chatId?: string) =>
+    props.onOpenItemChat(item, chatId, { showToast, isCancelled: () => !stillInFront() })
   const pageNode =
     page === 'settings' ? (
       <SheetPageScroll style={styles.scroll}>
@@ -386,7 +397,7 @@ export function MobileBotPanel(props: {
         direct={direct}
         onBack={pager.close}
         setSheet={setSheet}
-        onOpenChat={props.onOpenItemChat}
+        onOpenChat={openItemChat}
         onOpenWorker={openWorker}
         onOpenFile={fileOpener}
         onCommentBoxHeight={setBoxHeight}
@@ -417,7 +428,7 @@ export function MobileBotPanel(props: {
           onSelect={
             tab === 'items' && !shownItem ? (item) => setSelected(new Set([item.uid])) : null
           }
-          onOpenChat={props.onOpenItemChat}
+          onOpenChat={openItemChat}
           move={async (moved, to, reason) => clearOnWrite(await moves.move(moved, to, reason))}
           snooze={async (snoozed, until) => clearOnWrite(await moves.snooze(snoozed, until))}
         />

@@ -1,4 +1,5 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
+import type { ToastContent } from '../components/feedback/toast-content'
 import { hostRouteWithNotice } from '../host-route-notice'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
@@ -26,6 +27,8 @@ export type OpenMobileNativeSessionOptions = {
   failedTabId?: string
   /** Returns true when a newer pane navigation request supersedes this open. */
   isCancelled?: () => boolean
+  /** Opens the chat over the page in front, so Back returns there; that page says why it couldn't. */
+  page?: { showToast: (toast: string | ToastContent, duration?: number) => void }
 }
 
 /** Starts the chat to open; a tab picked before it settles wins over it. `refusal`: why the host
@@ -67,7 +70,10 @@ export function useMobileStructuredSessionOpening(
       opening: StructuredSessionOpenSource | MobileNativeSessionStart,
       options?: OpenMobileNativeSessionOptions
     ) => {
+      const page = options?.page
+      const say = page?.showToast ?? showToast
       if (!client || connState !== 'connected' || client.getState() !== 'connected') {
+        page?.showToast(mobileStructuredSessionOpenMessage('unreachable'), 3_000)
         return
       }
       const ticket = ++attempt.current
@@ -113,10 +119,7 @@ export function useMobileStructuredSessionOpening(
         return
       }
       if ('refusal' in source) {
-        showToast(
-          source.refusal ?? translate('bots.chatStartFailed', 'Couldn’t start the chat'),
-          3_000
-        )
+        say(source.refusal ?? translate('bots.chatStartFailed', 'Couldn’t start the chat'), 3_000)
         return
       }
       const result = await openMobileStructuredSession({
@@ -136,7 +139,7 @@ export function useMobileStructuredSessionOpening(
         return
       }
       if (result.kind === 'opened') {
-        if (!worktreeIdsEqual(result.target.worktreeId, worktreeId)) {
+        if (page || !worktreeIdsEqual(result.target.worktreeId, worktreeId)) {
           router.push(mobileStructuredSessionHref(hostId, result.target))
         } else if (isStructuredAgentId(result.tab.agent)) {
           const existing = scope.tabState.sessionTabsRef.current.find(
@@ -155,10 +158,14 @@ export function useMobileStructuredSessionOpening(
       } else if (result.kind === 'room') {
         // The workspace router adds this route's server, so the room opens on the same computer.
         router.push(botGroupRouteHref(hostId, result.groupId, undefined, result.threadId))
-      } else if (result.kind === 'failed' && result.failure.reason === 'workspace-missing') {
+      } else if (
+        !page &&
+        result.kind === 'failed' &&
+        result.failure.reason === 'workspace-missing'
+      ) {
         router.replace(hostRouteWithNotice(hostId, 'worktree-missing'))
       } else if (result.kind === 'failed') {
-        showToast(
+        say(
           {
             message: mobileStructuredSessionOpenMessage(
               result.failure.reason,

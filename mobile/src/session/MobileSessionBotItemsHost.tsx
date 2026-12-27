@@ -3,7 +3,15 @@ import { itemChatTarget } from '../bots/items/item-chat-target'
 import { openBotChatTab } from './bot-chat-tab-open'
 import { setMobileNativeChatDraftText } from './native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
-import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  type ComponentProps
+} from 'react'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { loadMobileNativeChatDrafts } from './native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 import { MobileBotPanel } from '../bots/panel/MobileBotPanel'
@@ -274,6 +282,15 @@ export function MobileSessionBotItemsHost({
     },
     []
   )
+  // Over the page, so Back returns to the item.
+  const openItemChatPage = useCallback<ComponentProps<typeof MobileBotPanel>['onOpenItemChat']>(
+    (item, chatId, { showToast: say, isCancelled }) =>
+      openBotChatTab(itemChatTarget(item, chatId), actionsRef.current, {
+        isCancelled,
+        page: { showToast: say }
+      }),
+    []
+  )
   const onOpenFile = useCallback(
     (
       path: string,
@@ -329,7 +346,7 @@ export function MobileSessionBotItemsHost({
             listNeedsYou={routeBot.needsYou}
             treeActions={treeActions}
             onOpenRoom={openRoom}
-            onOpenItemChat={onOpenItemChat}
+            onOpenItemChat={docked ? onOpenItemChat : openItemChatPage}
             onOpenFile={onOpenFile}
             onStartSuggestion={startSuggestion}
             onNewAutomation={newAutomation}
@@ -364,6 +381,7 @@ export function MobileSessionBotItemsHost({
     treeActions,
     openRoom,
     onOpenItemChat,
+    openItemChatPage,
     onOpenFile,
     startSuggestion,
     newAutomation,

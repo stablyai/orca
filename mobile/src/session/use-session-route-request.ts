@@ -11,6 +11,14 @@ import { useLocalSearchParams, useNavigation } from 'expo-router'
 import { firstParam } from '../navigation/route-param-reader'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
 import type { BridgeClearableRouteParam } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import { BackClaimScopeContext } from '../navigation/route-shown'
+import { HOST_SESSION_ROUTE } from '../navigation/host-stack-navigation'
+import { isSameScreen } from '../navigation/host-stack-route-match'
+import {
+  hostStackOf,
+  stringParams,
+  type StackNavigation
+} from './agent-launch/launched-agent-opener'
 import { useOwnsShellRequest } from './session-shell-request'
 import { BotHomeEntry } from './bot-home-entry'
 
@@ -26,6 +34,24 @@ function routeRequest(param: BridgeClearableRouteParam, value: string, params?: 
   }
 }
 
+/** Whether this screen is its workspace's top one. A chat opened over its bot's item leaves two, and a
+ *  request the shell sends must act once. */
+export function isTopSessionScreen(
+  stack: ReturnType<typeof hostStackOf>['stack'],
+  key: string | null
+): boolean {
+  const own = stack.find((entry) => entry.key === key)
+  const session = own && { name: HOST_SESSION_ROUTE, params: stringParams(own) }
+  return (
+    !session ||
+    stack.findLast(
+      (entry) =>
+        entry.name === HOST_SESSION_ROUTE &&
+        isSameScreen({ name: entry.name, params: stringParams(entry) }, session)
+    )?.key === key
+  )
+}
+
 /** Keep an arrival after its route acknowledgement, until the consumer applies it. With
  *  `intentParam`, each new intent delivers its own `param`, or an empty request when it has none,
  *  ending an earlier one; acknowledgements and echoes carry the same intent and change nothing. A
@@ -39,7 +65,10 @@ export function useSessionRouteRequest(
   const client = usePageBridgeClient()
   const entry = useContext(BotHomeEntry)
   const admitted = admittedIntent ?? entry?.intent
-  const navigation = useNavigation<{ setParams: (params: Record<string, undefined>) => void }>()
+  const navigation = useNavigation<
+    StackNavigation & { setParams: (params: Record<string, undefined>) => void }
+  >()
+  const screenKey = useContext(BackClaimScopeContext)
   const search = useLocalSearchParams<Record<string, string | string[]>>()
   const urlValue = firstParam(search[param]) || null
   const fromUrl = useEffectEvent((value: string) => routeRequest(param, value, search))
@@ -110,6 +139,13 @@ export function useSessionRouteRequest(
       const value = route?.params?.[param] ?? ''
       const routeIntent = (intentParam && route?.params?.[intentParam]) || null
       const routePane = (paneParam && route?.params?.[paneParam]) || null
+      if (!isTopSessionScreen(hostStackOf(navigation).stack, screenKey)) {
+        // Seen, so uncovering this screen doesn't act on it either.
+        pane.current = routePane
+        intent.current = routeIntent ?? intent.current
+        applied.current = value || null
+        return
+      }
       // Without an intent, a changed pane request is new; clearing or repeating it is not.
       const paneChanged = routePane !== null && routePane !== pane.current
       pane.current = routePane
@@ -129,7 +165,17 @@ export function useSessionRouteRequest(
       }
       record(next)
     })
-  }, [client, intentParam, ownsShellRequest, paneParam, param, record, startsIntent])
+  }, [
+    client,
+    intentParam,
+    navigation,
+    ownsShellRequest,
+    paneParam,
+    param,
+    record,
+    screenKey,
+    startsIntent
+  ])
   // Keep the route for a replacement document until admission and the requested pane have settled.
   useEffect(() => {
     if (
