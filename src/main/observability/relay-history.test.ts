@@ -112,7 +112,7 @@ it('lets shutdown finish after 500 ms even with history still opening', async ()
   vi.resetModules()
   const gate = Promise.withResolvers<void>()
   vi.doMock('node:fs/promises', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('node:fs/promises')>()),
+    ...(await importOriginal<object>()),
     rm: () => gate.promise
   }))
   try {
@@ -142,7 +142,7 @@ it('does no history file work on shutdown without local consent', async () => {
   vi.stubEnv('ORCA_DIAGNOSTICS_DISABLED', '1')
   const access = vi.fn()
   vi.doMock('node:fs/promises', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('node:fs/promises')>()),
+    ...(await importOriginal<object>()),
     rm: access,
     stat: access,
     readFile: access,
