@@ -45,7 +45,7 @@ import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent
 import { hasPairedServerCards } from '../../runtime/orchestration/db/federation/paired-server-asks-store'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botNewChatOptions, findReusableEmptyBotChat } from '../chats/bot-start-options'
-import type { BotNewChatOptions } from '../chats/bot-start-options'
+import type { ReusableBotChatOptions } from '../chats/bot-start-options'
 
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */
@@ -100,7 +100,7 @@ async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
 /** The bot's newest empty side chat on its agent that is still open (its tab, or none for a
  *  teammate's), so New chat opens it again; `reusable` narrows it to the chats the asker may have. */
 export async function openEmptyBotChat(
-  host: BotChatTreeHost & BotNewChatOptions,
+  host: BotChatTreeHost & ReusableBotChatOptions,
   bot: Bot,
   reusable: (chatId: string) => boolean = () => true
 ): Promise<string | null> {
@@ -286,7 +286,7 @@ export function readSharedBotChatTreeParts(
 
 export function runtimeBotChatTreeHost(
   runtime: OrcaRuntimeService
-): BotChatTreeHost & BotNewChatOptions {
+): BotChatTreeHost & ReusableBotChatOptions {
   return {
     ...runtimeBotActivityHost(runtime),
     sessionRecords: async () => {
@@ -307,7 +307,9 @@ export function runtimeBotChatTreeHost(
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,
-    ...botNewChatOptions(() => runtime.requireStore().getSettings())
+    ...botNewChatOptions(() => runtime.requireStore().getSettings()),
+    fellBackToAsk: (chatId) =>
+      getStructuredAgentSessionHost()?.firstStartFellBackToAsk(chatId) ?? false
   }
 }
 
