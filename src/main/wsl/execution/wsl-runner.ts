@@ -4,6 +4,7 @@ import {
   MAX_COMMAND_LINE_CHARS
 } from '../../../shared/shell/launch/windows-command-line-budget'
 import { runProcess } from '@orca/process-host'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
 import { resolveWslInteropSpawnCwdAsync } from './wsl-interop-spawn-directory'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { getWslGuestEnvironment, type WslGuestEnvironment } from './wsl-guest-environment'
@@ -186,6 +187,17 @@ async function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Prom
   }
 }
 
+function notStartedResult(environmentResolved: boolean, timedOut = false): WslResult {
+  return {
+    environmentResolved,
+    code: null,
+    stdout: '',
+    stderr: '',
+    timedOut,
+    outputTruncated: false
+  }
+}
+
 /** Missing preferred login PATH is nonfatal: use distro defaults and return environmentResolved=false. */
 export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   if (spec.program !== undefined) {
@@ -196,16 +208,23 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   }
   const wantsEnvironment = spec.loginPath === 'preferred'
   if (spec.signal?.aborted) {
-    return {
-      environmentResolved: !wantsEnvironment,
-      code: null,
-      stdout: '',
-      stderr: '',
-      timedOut: false,
-      outputTruncated: false
-    }
+    return notStartedResult(!wantsEnvironment)
   }
   const deadline = Date.now() + (spec.timeoutMs ?? DEFAULT_WSL_TIMEOUT_MS)
+  // Neither lookup has a limit of its own; run before the PATH probe, which then finds both cached.
+  const lookups = await raceWithAbort(
+    awaitWithinDeadline(
+      Promise.all([resolveWslExecutablePathAsync(), resolveWslInteropSpawnCwdAsync()]),
+      deadline,
+      Date.now
+    ),
+    spec.signal
+  )
+  if (spec.signal?.aborted || !lookups?.ok) {
+    return notStartedResult(!wantsEnvironment, !spec.signal?.aborted)
+  }
+  // Use stable Windows cwd: inherited worktrees can disappear and break all later spawns (#16463). Guest cd stays inside.
+  const [program, hostCwd] = lookups.value
 
   // Reserve at least half the remaining budget for the actual command; cap probing at 4s.
   const remainingForProbe = deadline - Date.now()
@@ -213,19 +232,9 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   const environment = wantsEnvironment
     ? await raceWithAbort(getWslGuestEnvironment(spec.distro, probeBudgetMs), spec.signal)
     : null
-  const program = await resolveWslExecutablePathAsync()
-  // Use stable Windows cwd: inherited worktrees can disappear and break all later spawns (#16463). Guest cd stays inside.
-  const hostCwd = await resolveWslInteropSpawnCwdAsync()
   const mayStart = spec.signal?.aborted || !spec.canStart || (await spec.canStart())
   if (spec.signal?.aborted || !mayStart) {
-    return {
-      environmentResolved: !wantsEnvironment || environment !== null,
-      code: null,
-      stdout: '',
-      stderr: '',
-      timedOut: false,
-      outputTruncated: false
-    }
+    return notStartedResult(!wantsEnvironment || environment !== null)
   }
 
   // Never fall back to a blocking login shell after probe failure (#14288); use default PATH. Measure the complete argv including env before choosing transport.

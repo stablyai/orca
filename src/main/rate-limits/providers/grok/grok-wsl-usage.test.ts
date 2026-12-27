@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,8 +12,10 @@ afterEach(() => {
   }
 })
 
+const USAGE_OK = `echo '{"status":"ok","plan":"Free","period":null,"usedPercent":1.5,"resetsAt":null}'`
+
 // The fake CLI records any call that is not --help or `usage --json`, as a prompt would be.
-function readUsage(auth: string, commands: string) {
+function readUsage(auth: string, commands: string, usageCommand = USAGE_OK) {
   const home = mkdtempSync(join(tmpdir(), 'grok-wsl-'))
   homes.push(home)
   mkdirSync(join(home, '.grok', 'bin'), { recursive: true })
@@ -24,19 +26,20 @@ function readUsage(auth: string, commands: string) {
 case "$*" in
   --help) printf 'Usage: grok [PROMPT]\\n  usage of this tool\\n\\nCommands:\\n${commands}' ;;
   'usage --json') touch "$HOME/usage-ran"
-    echo '{"status":"ok","plan":"Free","period":null,"usedPercent":1.5,"resetsAt":null}' ;;
+    ${usageCommand} ;;
 esac
 `,
     { mode: 0o755 }
   )
-  const stdout = execFileSync('/bin/sh', ['-c', GROK_WSL_USAGE_SCRIPT], {
+  const { status, stdout, stderr } = spawnSync('/bin/sh', ['-c', GROK_WSL_USAGE_SCRIPT], {
     encoding: 'utf8',
     env: { HOME: home, PATH: '/usr/bin:/bin' }
   })
   return {
     reading: parseGrokWslUsage({
-      code: 0,
+      code: status,
       stdout,
+      stderr,
       timedOut: false,
       environmentResolved: true
     }),
@@ -56,6 +59,19 @@ describe.skipIf(process.platform === 'win32')('Grok usage in a WSL distro', () =
   it('never runs usage on a CLI that does not list it', () => {
     const { reading, usageRan } = readUsage(SIGNED_IN, '  models  List\\n')
     expect(usageRan).toBe(false)
+    expect(reading).toMatchObject({
+      status: 'unavailable',
+      usageMetadata: { unsupportedUsage: true }
+    })
+  })
+
+  // A CLI can list `usage` and still refuse the account's plan; an error would show Grok and retry every few minutes.
+  it('hides Grok when its CLI refuses usage for the plan', () => {
+    const { reading } = readUsage(
+      SIGNED_IN,
+      '  usage   Print usage\\n',
+      `echo "Error: can't show your plan's usage here yet. Run /usage inside grok instead." >&2; exit 1`
+    )
     expect(reading).toMatchObject({
       status: 'unavailable',
       usageMetadata: { unsupportedUsage: true }

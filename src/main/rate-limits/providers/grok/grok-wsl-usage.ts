@@ -7,7 +7,11 @@ import { readWslDistroRunningState } from '../../../wsl/discovery/wsl-background
 import { peekWslGuestEnvironment } from '../../../wsl/execution/wsl-guest-environment'
 import { runWslProcess, type WslResult } from '../../../wsl/execution/wsl-runner'
 import { fetchGrokRateLimits } from './grok-fetcher'
-import { grokUsageResult, parseGrokCliUsageStdout } from './grok-usage-result'
+import {
+  grokRejectedUsageCommand,
+  grokUsageResult,
+  parseGrokCliUsageStdout
+} from './grok-usage-result'
 
 const SIGNED_OUT = 'signed-out'
 const SIGNED_IN = 'signed-in'
@@ -15,6 +19,8 @@ const NO_CLI = 'no-cli'
 const NO_USAGE_COMMAND = 'no-usage-command'
 const WSL_USAGE_TIMEOUT_MS = 25_000
 const MAX_OUTPUT_BYTES = 64 * 1024
+// Depends on the account's plan, not on the CLI's version.
+const PLAN_USAGE_REFUSAL = /can['’]?t show your plan['’]?s usage here/i
 
 // Why check --help first: a Grok CLI without `usage` would take the word as a prompt and start a session.
 // Why skip /mnt/<drive>: a Windows Grok on the interop PATH would report the Windows account.
@@ -65,7 +71,7 @@ limit 15 "$grok" usage --json </dev/null
 
 /** Maps the script's output; null when it ended before it could tell whether the distro is signed in. */
 export function parseGrokWslUsage(
-  result: Pick<WslResult, 'code' | 'stdout' | 'timedOut' | 'environmentResolved'>
+  result: Pick<WslResult, 'code' | 'stdout' | 'stderr' | 'timedOut' | 'environmentResolved'>
 ): ProviderRateLimits | null {
   const [signIn, ...rest] = result.stdout.trimStart().split('\n')
   const output = rest.join('\n').trim()
@@ -83,6 +89,12 @@ export function parseGrokWslUsage(
   }
   if (result.environmentResolved && output === NO_USAGE_COMMAND) {
     return grokUsageResult('unavailable', null, { unsupportedUsage: true })
+  }
+  if (result.code && !result.timedOut) {
+    const failure = `${result.stderr}\n${output}`
+    if (PLAN_USAGE_REFUSAL.test(failure) || grokRejectedUsageCommand(failure)) {
+      return grokUsageResult('unavailable', null, { unsupportedUsage: true })
+    }
   }
   const limits =
     result.code === 0 && !result.timedOut
