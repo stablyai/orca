@@ -35,6 +35,7 @@ vi.mock('../../../filesystem/asar-transparent-fs', () => ({
   lstat: stat,
   lstatBigInt: statBigInt,
   readdir: names,
+  rename: async () => {},
   rm: removeChild,
   unlink,
   rmdir

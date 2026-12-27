@@ -248,6 +248,8 @@ export type GitPushTarget = {
   remoteCreated?: boolean
   /** Local branch that owns this push target; guards untargeted remote operations after external checkouts. */
   localBranchName?: string
+  /** The checked-out branch was renamed from `branchName`, whose remote tip was this; never stored, and the host verifies it before use. */
+  formerBranchTip?: string
 }
 
 export type GitHubPrStartPoint = {

@@ -46,6 +46,8 @@ export function SourceControlCommitSurface({
     isCommitting,
     isCreatePrIntentInFlight,
     isCreatingPr,
+    isExecutingBulk,
+    isStaging,
     isGenerating,
     isLaunchingCommitFailureAgent,
     isLaunchingPushFailureAgent,
@@ -163,6 +165,7 @@ export function SourceControlCommitSurface({
       divergedTwinsNotice={divergedTwinsNotice}
       createPrIntentNotice={createPrIntentNotice}
       isCommitting={isCommitting}
+      isStaging={isStaging}
       isFixingCommitFailureWithAI={isLaunchingCommitFailureAgent}
       isFixingPushFailureWithAI={isLaunchingPushFailureAgent}
       isCreatingPr={isCreatingPr || isCreatePrIntentInFlight}
@@ -178,7 +181,11 @@ export function SourceControlCommitSurface({
       hasUnresolvedConflicts={unresolvedConflicts.length > 0}
       isRemoteOperationActive={isRemoteOperationActive || isAbortingOperation}
       inFlightRemoteOpKind={inFlightRemoteOpKind}
-      primaryAction={primaryAction}
+      primaryAction={
+        isExecutingBulk && primaryAction.kind === 'stage'
+          ? { ...primaryAction, disabled: true }
+          : primaryAction
+      }
       dropdownItems={dropdownItems}
       fixCommitFailureRecipe={getLaunchActionRecipe('fixCommitFailure')}
       fixPushFailureRecipe={getLaunchActionRecipe('fixPushFailure')}

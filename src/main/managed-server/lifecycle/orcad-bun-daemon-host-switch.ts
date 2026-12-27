@@ -8,7 +8,7 @@ import {
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-bun-daemon-switch'
 import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { linuxServerTerminalSelection } from '../../runtime/linux-server-selection'
+import { linuxServerTerminalSelection } from '../../bun-runtime/linux-server-selection'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { removeRemoteFileCommand } from '../../ssh/remote-exec/ssh-remote-commands'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'

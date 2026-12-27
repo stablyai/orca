@@ -1,7 +1,7 @@
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { deleteOrcaChat } from '../../../../../native-chat/chat-deletion/orca-chat-delete'
-import { ownerOnly } from '../../bots-caller-gates'
+import { ownerOnly } from '../../bots/access/caller-gates'
 import { requireStructuredCapability } from '../creation/structured-agent-session-gate'
 
 export const STRUCTURED_AGENT_SESSION_DELETE_METHOD = defineLayoutWriteMethod({

@@ -48,8 +48,8 @@ import { STATUS_METHODS } from '../methods/host-management/status'
 import { STRUCTURED_AGENT_SESSION_STATUS_METHODS } from '../methods/structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { makeTestBot } from '../../../bots/core/bot.test-fixture'
-import { BOT_ITEMS_METHODS } from '../methods/bots-items'
-import { BOT_ITEMS_OWNER_METHODS } from '../methods/bots-items-owner-methods'
+import { BOT_ITEMS_METHODS } from '../methods/bots/items/bots-items'
+import { BOT_ITEMS_OWNER_METHODS } from '../methods/bots/items/owner-methods'
 
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
@@ -162,7 +162,7 @@ beforeEach(() => {
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only the folder's path and host.
       return { worktree: { path }, executionHostId: 'local' } as Awaited<
-        ReturnType<OrcaRuntimeService['resolveRuntimeFileTarget']>
+        ReturnType<OrcaRuntimeService['parts']['commands']['resolveRuntimeFileTarget']>
       >
     }
   )

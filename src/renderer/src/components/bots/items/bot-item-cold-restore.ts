@@ -16,7 +16,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { GroupItemOwner } from '../groups/bot-group-items-scope'
 import { groupMemberKeys } from '../groups/bot-group-members-dialog-roster'
 import type { BotGroupItems } from '../groups/use-bot-group-items'
-import { parseBotRefKey } from './bot-item-open-storage'
+import { parseBotRefKey } from './opening/bot-item-open-storage'
 import type { BotItemViewRead } from './use-bot-item-view'
 import type { BotItemWalkController } from './use-bot-item-walk'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'

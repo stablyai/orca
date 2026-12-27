@@ -46,7 +46,7 @@ function handoverFixture<T>(value: unknown): T {
   return value as T
 }
 
-async function exporting(importFirst = false) {
+async function exporting(importFirst = false, bundlePath = 'bundle') {
   const controller = new DaemonHandoverController(73)
   const client = { hostPid: 123, isClosed: false }
   vi.spyOn(backend, 'getActiveRustPtyHostClient').mockReturnValue(
@@ -57,7 +57,7 @@ async function exporting(importFirst = false) {
   vi.spyOn(terminal, 'exportTerminalHostHandover').mockResolvedValue({
     ok: true,
     exportedCount: 1,
-    bundlePath: 'bundle',
+    bundlePath,
     rustHostEndpoint
   })
   const sessions = new Map([['s', { detachForHandover: () => {} }]])
@@ -105,7 +105,8 @@ async function exporting(importFirst = false) {
   )
   const complete = () =>
     controller.answer({ type: 'completeHandoverRetirement', id: 'finish' }, 'caller', ctx)
-  const f = { importBundle, controller, client, lifecycle, complete, detach, sessions }
+  const abort = () => controller.answer({ type: 'abortHandoverState', id: 'abort' }, 'caller', ctx)
+  const f = { importBundle, controller, client, lifecycle, complete, abort, detach, sessions }
   return { ...f, drain: () => void (idle = true), exited: () => exited }
 }
 
@@ -156,6 +157,18 @@ it('keeps a concurrent completion when the lease expires during an ownership che
   expect(f.controller.isDrainingForRelays).toBe(true)
   expect(f.exited()).toBe(false)
   expect(f.detach).not.toHaveBeenCalled()
+})
+
+it('deletes the bundle when its claimant never confirmed the import', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-ho-bundle-'))
+  onTestFinished(() => rm(dir, { recursive: true, force: true }))
+  const bundlePath = join(dir, '.ho-bundle-1.json')
+  await writeFile(bundlePath, 'launch environment')
+  const f = await exporting(false, bundlePath)
+  f.client.isClosed = true
+  vi.spyOn(backend, 'isDetachedRustPtyHostOwnedByAnotherDaemon').mockResolvedValue(true)
+  await f.abort()
+  await expect(access(bundlePath)).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
 afterEach(async () => {

@@ -286,11 +286,13 @@ export type BrowserViewportResetResult = { reset: true }
 export type BrowserGeolocationResult = {
   latitude: number
   longitude: number
-  accuracy: number
+  /** The browser helper answers only the coordinates. */
+  accuracy?: number
 }
 
 export type BrowserInterceptedRequest = {
-  id: string
+  /** Older hosts omit it. */
+  id?: string
   url: string
   method: string
   headers: Record<string, string>
@@ -298,6 +300,7 @@ export type BrowserInterceptedRequest = {
 }
 
 export type BrowserInterceptEnableResult = { enabled: boolean; patterns: string[] }
+export type BrowserInterceptListResult = { requests: BrowserInterceptedRequest[] }
 export type BrowserInterceptDisableResult = { disabled: boolean }
 
 export type BrowserConsoleEntry = {
@@ -311,8 +314,8 @@ export type BrowserConsoleEntry = {
 export type BrowserConsoleResult = { entries: BrowserConsoleEntry[]; truncated: boolean }
 
 export type { BrowserNetworkEntry, BrowserNetworkLogResult } from './browser-network-log-contracts'
-export type BrowserCaptureStartResult = { capturing: boolean }
-export type BrowserCaptureStopResult = { stopped: boolean }
+export type BrowserCaptureStartResult = { started: boolean }
+export type BrowserCaptureStopResult = { path: string; requestCount: number }
 export type BrowserTabCreateResult = {
   browserPageId: string
   /** Layout owner: the frame that shows the created tab; older hosts omit it. */

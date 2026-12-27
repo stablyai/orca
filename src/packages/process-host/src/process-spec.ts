@@ -57,7 +57,7 @@ export type LaunchedProcess = {
 }
 
 export type PipedProcessSpec = Omit<ProcessSpec, 'stdio'> & {
-  stdio?: 'pipe' | ['pipe', 'pipe', 'pipe', ...Exclude<StdioOptions, string>]
+  stdio?: 'pipe' | ['pipe', 'pipe', 'pipe' | 'overlapped', ...Exclude<StdioOptions, string>]
 }
 
 export type PipedProcessSpawner = (spec: PipedProcessSpec) => ChildProcessWithoutNullStreams

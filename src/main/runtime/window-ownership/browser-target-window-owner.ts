@@ -23,8 +23,8 @@ import type { BrowserOwnerWindowTarget } from '../browser/commands/browser-comma
 import type { WindowOwnershipService } from './window-ownership'
 
 export type BrowserTargetWindowOwnerStore = {
-  getRepo?(repoId: string): unknown
-  getFolderWorkspace?(folderWorkspaceId: string): unknown
+  getRepo(repoId: string): unknown
+  getFolderWorkspace(folderWorkspaceId: string): unknown
 }
 
 export type BrowserTargetWindowOwnerRuntime = {
@@ -85,10 +85,8 @@ function isKnownStoreWorkspace(
   return Boolean(
     store &&
     (scope?.type === 'folder'
-      ? store.getFolderWorkspace?.(scope.folderWorkspaceId)
-      : store.getRepo?.(
-          getRepoIdFromWorktreeId(scope?.type === 'worktree' ? scope.worktreeId : wt)
-        ))
+      ? store.getFolderWorkspace(scope.folderWorkspaceId)
+      : store.getRepo(getRepoIdFromWorktreeId(scope?.type === 'worktree' ? scope.worktreeId : wt)))
   )
 }
 

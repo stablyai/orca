@@ -15,7 +15,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
 /** Set when the read's own fresh, fenced observation named exactly the agent asked about. */
-export type ExactAgentName = { named: boolean }
+export type ExactAgentName = { named: boolean; foregroundPgid?: number }
 
 export type LaunchedAgentHost = {
   remote: boolean
@@ -131,6 +131,7 @@ export async function readLaunchedAgentForeground(
         if (exact) {
           exact.named =
             agent !== null && recognizeAgentProcess(observation.processName)?.agent === agent
+          exact.foregroundPgid = observation.foregroundPgid
         }
         // Local policy has always admitted any non-shell, including user wrappers.
         if (!host.remote) {

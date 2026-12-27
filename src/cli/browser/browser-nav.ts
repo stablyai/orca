@@ -1,14 +1,4 @@
 import type { BrowserSnapshotOptions } from '../../shared/rpc-contract/browser/browser-observation-params'
-import type {
-  BrowserBackResult,
-  BrowserGotoResult,
-  BrowserPdfResult,
-  BrowserReloadResult,
-  BrowserScreenshotResult,
-  BrowserScrollResult,
-  BrowserSnapshotResult,
-  BrowserWaitResult
-} from '../../shared/browser/runtime/runtime-browser-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   formatScreenshot,
@@ -39,7 +29,7 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
       full: flags.has('full') || undefined
     }
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserSnapshotResult>('browser.snapshot', {
+    const result = await client.call('browser.snapshot', {
       ...options,
       ...target
     })
@@ -48,7 +38,7 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
   screenshot: async ({ flags, client, cwd, json }) => {
     const format = getOptionalImageFormatFlag(flags, 'format')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserScreenshotResult>('browser.screenshot', {
+    const result = await client.call('browser.screenshot', {
       format,
       ifChanged: flags.has('if-changed') || undefined,
       annotate: flags.has('annotate') || undefined,
@@ -60,30 +50,27 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     const url = getRequiredStringFlag(flags, 'url')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     // Why: navigation waits for network idle which can exceed the default 15s RPC timeout
-    const result = await client.call<BrowserGotoResult>(
-      'browser.goto',
-      { url, ...target },
-      { timeoutMs: 60_000 }
-    )
+    const result = await client.call('browser.goto', { url, ...target }, { timeoutMs: 60_000 })
     printResult(result, json, (v) => `Navigated to ${v.url} — ${v.title}`)
   },
   back: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserBackResult>('browser.back', target)
+    const result = await client.call('browser.back', target)
     printResult(result, json, (v) => `Back to ${v.url} — ${v.title}`)
   },
   reload: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserReloadResult>('browser.reload', target, {
+    const result = await client.call('browser.reload', target, {
       timeoutMs: 60_000
     })
     printResult(result, json, (v) => `Reloaded ${v.url} — ${v.title}`)
   },
   forward: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<unknown>('browser.forward', target)
+    const result = await client.call('browser.forward', target)
     printResult(result, json, (v) => {
-      const url = (v as { url?: string } | null | undefined)?.url
+      // Older hosts pass on their browser helper's answer unchecked, so it may have no url.
+      const url = v?.url
       return url ? `Navigated forward to ${url}` : 'Navigated forward'
     })
   },
@@ -91,7 +78,7 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     const expression = getRequiredStringFlag(flags, 'expression')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     // Why: server-hosted Chromium returns native JSON values; only Electron pre-serializes them.
-    const result = await client.call<{ result: unknown }>('browser.eval', { expression, ...target })
+    const result = await client.call('browser.eval', { expression, ...target })
     printResult(result, json, (v) =>
       typeof v.result === 'object' && v.result !== null
         ? JSON.stringify(v.result)
@@ -105,7 +92,7 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     }
     const amount = getOptionalPositiveIntegerFlag(flags, 'amount')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserScrollResult>('browser.scroll', {
+    const result = await client.call('browser.scroll', {
       direction,
       amount,
       ...target
@@ -121,7 +108,7 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     const fn = getPresentStringFlag(flags, 'fn')
     const state = getPresentStringFlag(flags, 'state')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserWaitResult>(
+    const result = await client.call(
       'browser.wait',
       {
         selector,
@@ -139,13 +126,13 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
   },
   pdf: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserPdfResult>('browser.pdf', target)
+    const result = await client.call('browser.pdf', target)
     printResult(saveBrowserPdf(result), json, (v) => `PDF saved to ${v.path}`)
   },
   'full-screenshot': async ({ flags, client, cwd, json }) => {
     const format = getOptionalImageFormatFlag(flags, 'format') ?? 'png'
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserScreenshotResult>('browser.fullScreenshot', {
+    const result = await client.call('browser.fullScreenshot', {
       format,
       ...target
     })

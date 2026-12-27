@@ -37,7 +37,8 @@ export async function reconcileWorkerStartTimeout(
     typeof data !== 'object' ||
     !('orchestrationRequestId' in data) ||
     typeof data.orchestrationRequestId !== 'string' ||
-    !data.orchestrationRequestId
+    !data.orchestrationRequestId ||
+    ('startSent' in data && data.startSent === false)
   ) {
     return undefined
   }

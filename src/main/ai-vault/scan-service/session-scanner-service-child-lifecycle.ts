@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import type { AiVaultSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-types'
-import { recordScannerBunAotPreReadyFault } from '../../runtime/bun-aot-circuit-breaker'
-import { clearBunAotStartupChild } from '../../runtime/bun-aot-runtime-health'
+import { recordScannerBunAotPreReadyFault } from '../../bun-runtime/bun-aot-circuit-breaker'
+import { clearBunAotStartupChild } from '../../bun-runtime/bun-aot-runtime-health'
 import {
   AI_VAULT_SERVICE_READY_TIMEOUT_MS,
   attachAiVaultServiceChild,

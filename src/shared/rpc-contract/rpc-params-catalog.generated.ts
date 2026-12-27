@@ -234,6 +234,9 @@ import {
   BotSlackSetUp,
   BotSlackSetUpForAccount,
   BotSlackTeam,
+  BotTeamsBot,
+  BotTeamsCompany,
+  BotTeamsSetUp,
   BotTelegramConnectToken,
   BotTelegramDisconnect,
   BotTelegramId,
@@ -507,6 +510,7 @@ import {
   PermissionsParams,
   ReadCaptureParams,
   RotateParams,
+  ScreenshotParams,
   ShutdownParams,
   TapParams,
   TypeParams
@@ -676,8 +680,8 @@ import {
   CalendarSuggestTimeParams,
   CalendarUpdateParams,
   GmailDraftParams,
-  GmailModifyParams,
-  GmailSendParams
+  GmailDraftRefParams,
+  GmailModifyParams
 } from './google-write-params'
 import {
   AgentCliAutoPlanParams,
@@ -1030,6 +1034,7 @@ import {
   GitRebaseFromBase,
   GitRemoteCommitUrl,
   GitRemoteFileUrl,
+  GitRetryStaleBase,
   GitSwitchBranch,
   GitTargetedRemote,
   GitUpstreamStatusParams
@@ -1683,6 +1688,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesRemove,
+  'bots.teams.disconnect': BotTeamsCompany,
+  'bots.teams.setUp': BotTeamsSetUp,
+  'bots.teams.state': BotTeamsBot,
   'bots.telegram.cancelPairing': BotTelegramPairingId,
   'bots.telegram.checkPrivacy': BotTelegramId,
   'bots.telegram.claimState': BotTelegramId,
@@ -1919,7 +1927,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.readCapture': ReadCaptureParams,
   'emulator.repairInput': EmulatorRepairInputParams,
   'emulator.rotate': RotateParams,
-  'emulator.screenshot': AxParams,
+  'emulator.screenshot': ScreenshotParams,
   'emulator.shutdown': ShutdownParams,
   'emulator.syncKeyboardLayout': ListParams,
   'emulator.tap': TapParams,
@@ -2018,6 +2026,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.remoteCommitUrl': GitRemoteCommitUrl,
   'git.remoteFileUrl': GitRemoteFileUrl,
   'git.resolveConflict': GitResolveConflict,
+  'git.retryStaleBase': GitRetryStaleBase,
   'git.revert': GitCommitAction,
   'git.sequencerAbort': GitSequencer,
   'git.sequencerContinue': GitSequencer,
@@ -2147,7 +2156,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'google.gmail.modify': GmailModifyParams,
   'google.gmail.read': GmailReadParams,
   'google.gmail.search': GmailSearchParams,
-  'google.gmail.send': GmailSendParams,
+  'google.gmail.send': GmailDraftRefParams,
+  'google.gmail.trashDraft': GmailDraftRefParams,
   'google.readDownload': GoogleDownloadPartParams,
   'google.sheets.append': SheetsAppendParams,
   'google.sheets.create': SheetsCreateParams,
