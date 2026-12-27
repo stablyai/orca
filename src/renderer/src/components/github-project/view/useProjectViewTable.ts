@@ -2,6 +2,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useGitHubTaskProjectTable } from '@/lib/work-items/github/useGitHubTaskItems'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
@@ -31,6 +32,91 @@ import {
 import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
 import { appStoreActions } from '@/store/actions'
 
+type ProjectViewErrorState = {
+  key: string | null
+  error: GitHubProjectViewError
+  totalCount?: number
+}
+
+function resolveTargetCacheKey(
+  selection: ResolvedProjectSelection,
+  sourceScope: string,
+  fallbackCacheKey: string | null,
+  queryOverride?: string
+): string | null {
+  return selection.viewId
+    ? projectViewCacheKey(
+        selection.ownerType,
+        selection.owner,
+        selection.projectNumber,
+        selection.viewId,
+        queryOverride,
+        sourceScope,
+        selection.host
+      )
+    : fallbackCacheKey
+}
+
+async function runProjectViewTableFetch(args: {
+  sourceTarget: RuntimeClientTarget
+  currentCacheKey: string | null
+  selection: ResolvedProjectSelection
+  force: boolean
+  queryOverride?: string
+  fetchProjectViewTable: (typeof appStoreActions)['fetchProjectViewTable']
+  mountedRef: { current: boolean }
+  fetchRunIdRef: { current: number }
+  inFlightCacheKeyRef: { current: string | null }
+  setLoadingKey: (key: string | null) => void
+  setErrorState: (
+    updater:
+      | ProjectViewErrorState
+      | null
+      | ((previous: ProjectViewErrorState | null) => ProjectViewErrorState | null)
+  ) => void
+}): Promise<void> {
+  const sourceScope = projectViewSourceScope(args.sourceTarget)
+  const targetCacheKey = resolveTargetCacheKey(
+    args.selection,
+    sourceScope,
+    args.currentCacheKey,
+    args.queryOverride
+  )
+  const runId = ++args.fetchRunIdRef.current
+  args.inFlightCacheKeyRef.current = targetCacheKey
+  args.setLoadingKey(targetCacheKey)
+  args.setErrorState((previous) => (previous?.key === targetCacheKey ? null : previous))
+  try {
+    const result: GetProjectViewTableResult = await args.fetchProjectViewTable(
+      args.sourceTarget,
+      {
+        owner: args.selection.owner,
+        ownerType: args.selection.ownerType,
+        projectNumber: args.selection.projectNumber,
+        host: githubProjectHost(args.selection.host),
+        ...(args.selection.viewId ? { viewId: args.selection.viewId } : {}),
+        ...(args.queryOverride !== undefined ? { queryOverride: args.queryOverride } : {})
+      },
+      { force: args.force }
+    )
+    if (!args.mountedRef.current || args.fetchRunIdRef.current !== runId) {
+      return
+    }
+    if (!result.ok) {
+      args.setErrorState({
+        key: targetCacheKey,
+        error: result.error,
+        totalCount: result.totalCount
+      })
+    }
+  } finally {
+    if (args.mountedRef.current && args.fetchRunIdRef.current === runId) {
+      args.inFlightCacheKeyRef.current = null
+      args.setLoadingKey(null)
+    }
+  }
+}
+
 export function useProjectViewTable(
   selectedRepoIds: ReadonlySet<string>,
   sourceTarget: RuntimeClientTarget
@@ -43,49 +129,15 @@ export function useProjectViewTable(
   const { lookupSlugMatches, ready: slugIndexReady } = useRepoSlugIndex()
   const mountedRef = useMountedRef()
   const sourceScope = projectViewSourceScope(sourceTarget)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<{ error: GitHubProjectViewError; totalCount?: number } | null>(
-    null
-  )
+  const [loadingKey, setLoadingKey] = useState<string | null>(null)
+  const [errorState, setErrorState] = useState<ProjectViewErrorState | null>(null)
   const [viewListByProject, setViewListByProject] = useState<
     Record<string, GitHubProjectViewSummary[]>
   >({})
   const [appliedQueryByView, setAppliedQueryByView] = useState<Record<string, string>>({})
   const parentDroppedToastedRef = useRef<Set<string>>(new Set())
   const fetchRunIdRef = useRef(0)
-
-  const doFetch = useCallback(
-    async (selection: ResolvedProjectSelection, force = false, queryOverride?: string) => {
-      const runId = ++fetchRunIdRef.current
-      setLoading(true)
-      setError(null)
-      try {
-        const result: GetProjectViewTableResult = await fetchProjectViewTable(
-          sourceTarget,
-          {
-            owner: selection.owner,
-            ownerType: selection.ownerType,
-            projectNumber: selection.projectNumber,
-            host: githubProjectHost(selection.host),
-            ...(selection.viewId ? { viewId: selection.viewId } : {}),
-            ...(queryOverride !== undefined ? { queryOverride } : {})
-          },
-          { force }
-        )
-        if (!mountedRef.current || fetchRunIdRef.current !== runId) {
-          return
-        }
-        if (!result.ok) {
-          setError({ error: result.error, totalCount: result.totalCount })
-        }
-      } finally {
-        if (mountedRef.current && fetchRunIdRef.current === runId) {
-          setLoading(false)
-        }
-      }
-    },
-    [fetchProjectViewTable, mountedRef, sourceTarget]
-  )
+  const inFlightCacheKeyRef = useRef<string | null>(null)
 
   const projectIdentity = activeProject ? githubProjectIdentityKey(activeProject) : null
   const viewId = projectIdentity ? lastViewByProject[projectIdentity]?.viewId : undefined
@@ -106,6 +158,38 @@ export function useProjectViewTable(
           activeProject.host
         )
       : null
+
+  const doFetch = useLatestHandler(
+    async (selection: ResolvedProjectSelection, force?: boolean, queryOverride?: string) => {
+      await runProjectViewTableFetch({
+        sourceTarget,
+        currentCacheKey,
+        selection,
+        force: force ?? false,
+        queryOverride,
+        fetchProjectViewTable,
+        mountedRef,
+        fetchRunIdRef,
+        inFlightCacheKeyRef,
+        setLoadingKey,
+        setErrorState
+      })
+    }
+  )
+
+  const loading = loadingKey !== null && loadingKey === currentCacheKey
+  const error =
+    errorState && errorState.key === currentCacheKey
+      ? { error: errorState.error, totalCount: errorState.totalCount }
+      : null
+
+  // Invalidate any in-flight fetch from a previous host/view so it cannot settle over this view.
+  useEffect(() => {
+    if (inFlightCacheKeyRef.current !== null && inFlightCacheKeyRef.current !== currentCacheKey) {
+      fetchRunIdRef.current += 1
+      inFlightCacheKeyRef.current = null
+    }
+  }, [currentCacheKey])
   const table = useGitHubTaskProjectTable(
     currentCacheKey ? (projectViewCache[currentCacheKey]?.data ?? null) : null,
     sourceTarget
