@@ -302,7 +302,7 @@ export function MobileSessionBotItemsHost({
           ? (chat) => {
               // The screen may have widened while opening, and Back would replace the docked editor.
               if (back.only || !actionsRef.current.canDockItems) {
-                cur.itemReturn.rememberItemChat(chat, back)
+                void chat
               }
             }
           : undefined
