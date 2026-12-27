@@ -62,6 +62,9 @@ export function handleMultiplexInputFrame(
       return 'applied'
     }
     const claimed = await inputClaimTail
+    if (stream.exitDrainTimer) {
+      return 'refused'
+    }
     if (isInputLocked(runtime, stream)) {
       return 'applied'
     }

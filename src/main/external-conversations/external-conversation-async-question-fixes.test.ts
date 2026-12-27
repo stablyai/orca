@@ -6,18 +6,18 @@ import type { AgentPaneChange } from '../agent-hooks/observations/agent-transiti
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { codexProviderHandle } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   newestOpenStructuredAgentSessionAsyncQuestion,
   structuredAgentSessionAwaitsAnswer
-} from '../../shared/agent-session/view/structured-agent-session-async-questions'
-import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
+} from '#shared/agent-session/view/structured-agent-session-async-questions'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import { SqlAgentSessionJournal } from '../native-chat/agent-session-journal/store/journal-sql-store'
 import {
   closeTestAgentSessionDatabase,
@@ -189,18 +189,23 @@ function createRig(options?: { conversation?: ConversationKey; localBridge?: boo
       journal: { queuedMessages: { returned: async () => [] } }
     }),
     currentWork: async () => ({ actionablePrompts: () => actionablePrompts }),
-    respondToPrompt: async () => {
-      respondCalls += 1
-      if (holdRespond) {
-        const gate = holdRespond
-        holdRespond = null
-        await gate
+    mutations: {
+      respondToPrompt: async () => {
+        respondCalls += 1
+        if (holdRespond) {
+          const gate = holdRespond
+          holdRespond = null
+          await gate
+        }
+        if (actionablePrompts.length === 0) {
+          return {
+            ok: false as const,
+            refusal: { code: 'agent_session_already_resolved' as const }
+          }
+        }
+        actionablePrompts = []
+        return { ok: true as const }
       }
-      if (actionablePrompts.length === 0) {
-        return { ok: false as const, refusal: { code: 'agent_session_already_resolved' as const } }
-      }
-      actionablePrompts = []
-      return { ok: true as const }
     },
     send: async (
       _caller: unknown,

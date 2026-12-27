@@ -154,11 +154,12 @@ export function WorkspaceSpaceManagerTable({
                           getWorkspaceSpaceWorktreeIdentity(inspectedWorktree) === identity
                         }
                         decisionDetails={decisionDetails}
-                        changedFiles={gitStatusByWorktreeIdentity.get(identity)}
+                        changedFiles={gitStatusByWorktreeIdentity.get(identity)?.entries}
                         gitRefreshState={gitRefreshStateByWorktreeId[identity]}
                         deleteState={getDeleteStateForWorktree(worktree)}
                         onToggleSelected={() => toggleSelection(worktree)}
                         onInspect={() => setInspectedWorktreeId(identity)}
+                        onInspectGitStatus={(open) => model.inspectGitStatus(worktree, open)}
                         onOpenWorkspace={() =>
                           window.location.pathname.endsWith('/space.html')
                             ? void window.api.workspaceSpace.revealWorktree?.(

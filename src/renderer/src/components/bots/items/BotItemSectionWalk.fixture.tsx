@@ -13,10 +13,10 @@ import {
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
 import { BotItemPaneFrame, type BotItemPaneSlots } from './BotItemPane'
 import { BotItemBody } from './BotItemView'
-import { BotItemsList } from './BotItemsList'
+import { BotItemsList } from './list/BotItemsList'
 import { useBotItemBackFocus } from './use-bot-item-back-focus'
 import { useBotItemWalk } from './use-bot-item-walk'
-import type { BotItemsClosedPage } from './use-bot-items-shown-list'
+import type { BotItemsClosedPage } from './list/use-bot-items-shown-list'
 
 // A live walk: the real list, grouping and walk hook over seeded items, the pane on top when one is open.
 // Needs you 3, In progress 4, Waiting 1, Snoozed 2, Stale 2, Closed 5 loaded of 40 (6 in the Design chat).

@@ -33,7 +33,11 @@ export type TerminalRpcResults = {
   'terminal.isRunningAgent': { isRunningAgent: boolean }
   'terminal.list': RuntimeTerminalListResultWithoutPreview
   'terminal.readKittyFile': TerminalKittyFileResult
-  'terminal.resolvePane': { terminal: RuntimeTerminalResolvePane }
+  'terminal.resolvePane': {
+    terminal: RuntimeTerminalResolvePane
+    /** Only when asked with a `conversationId`; older hosts never send it. */
+    conversationCameFromPane?: boolean
+  }
   'terminal.restoreFit': { restored: boolean }
   'terminal.send': { send: RuntimeTerminalSend }
   'terminal.stopExact': ExactTerminalStopResult

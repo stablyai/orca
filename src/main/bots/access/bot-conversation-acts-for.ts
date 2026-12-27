@@ -1,18 +1,18 @@
 // Whom a bot conversation acts for, as every check reads it: Orca's record, less the unknown causer an
 // event run recorded before runs acted for their creator alone, when its automation proves that safe.
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { actsForOwner, type BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { actsForOwner, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import type { Bot } from '../../../shared/bot-types'
-import type { AutomationBotTarget } from '../../../shared/automation-bot-target'
+import type { Bot } from '#shared/bot-types'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import {
   automationHomeOf,
   botHomeOpenable,
   botHomePlaceholderAccount,
   type BotHomeOf
-} from '../../../shared/bots/chats/bot-home-of'
+} from '#shared/bots/chats/bot-home-of'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { chatWorkPerson } from '../team-share/chat-work-person'
 

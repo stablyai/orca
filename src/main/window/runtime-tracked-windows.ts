@@ -1,6 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { PtyRendererDelivery } from '../ipc/pty/session'
+import type { PtyRendererDelivery } from '../runtime/terminal/pty/pty-host-bindings'
 import { fullAppWindows, onAppWindowsChanged } from './app-window-registry'
 import { createRuntimeRendererNotificationSender } from './renderer-relays/runtime-renderer-notification-sender'
 import { registerRendererDocumentNavigation } from './security/renderer-document-navigation'
@@ -54,12 +54,14 @@ export function getRuntimeTrackedWindowSet(runtime: OrcaRuntimeService): Runtime
     if (already) {
       return already
     }
-    runtime.attachWindow(window.id)
+    const { graph } = runtime.parts
+    const { graphLifecycle } = graph
+    graph.attachWindow(window.id)
     const contents = window.webContents
     const notifications = createRuntimeRendererNotificationSender({
       isWindowDestroyed: () => window.isDestroyed(),
       webContents: contents,
-      onFailure: (reason) => runtime.graphLifecycle.markGraphReloadFailed(window.id, reason)
+      onFailure: (reason) => graphLifecycle.markGraphReloadFailed(window.id, reason)
     })
     const tracked: TrackedRuntimeWindow = { window, notifications }
     trackedById.set(window.id, tracked)
@@ -68,9 +70,9 @@ export function getRuntimeTrackedWindowSet(runtime: OrcaRuntimeService): Runtime
     if (!isMain) {
       registerRendererDocumentNavigation(contents, () => {
         notifications.onMainFrameReloadStarted()
-        const fence = runtime.graphLifecycle.markRendererReloading(window.id)
+        const fence = graphLifecycle.markRendererReloading(window.id)
         return () => {
-          if (fence && runtime.graphLifecycle.markRendererReloadCancelled(window.id, fence)) {
+          if (fence && graphLifecycle.markRendererReloadCancelled(window.id, fence)) {
             notifications.onMainFrameReloadCancelled()
           }
         }
@@ -80,7 +82,7 @@ export function getRuntimeTrackedWindowSet(runtime: OrcaRuntimeService): Runtime
       window.on('closed', () => {
         trackedById.delete(window.id)
         notifications.close()
-        runtime.graphLifecycle.markGraphUnavailable(window.id)
+        graphLifecycle.markGraphUnavailable(window.id)
         notifyIfEmpty()
       })
     }
