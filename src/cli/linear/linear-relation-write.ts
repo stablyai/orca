@@ -2,7 +2,7 @@ import type {
   LinearIssueRelationship,
   LinearIssueRelationWriteRequest,
   LinearIssueRelationWriteResult
-} from '../../shared/linear/issue-relation-write'
+} from '#shared/linear/issue-relation-write'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'

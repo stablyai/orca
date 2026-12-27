@@ -5,12 +5,12 @@
  * since the gate, a fence that failed) counts, and one before it (the gate, panes that changed)
  * does not.
  */
-import type { WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
+import {
+  WSL_MOVE_THREW_AFTER_PAUSE,
+  type WslMoveResult
+} from '../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import type { WslMoveStartResult } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
-
-/** The failure a run that threw after its sleep reads as: a failed attempt like any other. */
-const THREW = 'threw-after-pause'
 
 type Sleeps = { quiesce: Pick<WslMoveDriverDeps['quiesce'], 'sleepWorkspaces'> }
 
@@ -25,10 +25,10 @@ export async function runWslMoveNotingPause<D extends Sleeps>(
       ...deps,
       quiesce: {
         ...deps.quiesce,
-        sleepWorkspaces: (workspaceIds) => {
+        sleepWorkspaces: (workspaceIds, pausedIds) => {
           // Marked before the call, so a sleep that throws midway still counts.
           paused = true
-          return deps.quiesce.sleepWorkspaces(workspaceIds)
+          return deps.quiesce.sleepWorkspaces(workspaceIds, pausedIds)
         }
       }
     })
@@ -38,7 +38,12 @@ export async function runWslMoveNotingPause<D extends Sleeps>(
     }
     // The run's own telemetry has the throw; what counts here is that it came after the sleep.
     console.warn("[wsl-move] Orca's move failed after pausing terminals:", error)
-    return { outcome: 'refused', code: 'wsl_move_pause_failed', detail: THREW, paused: true }
+    return {
+      outcome: 'refused',
+      code: 'wsl_move_pause_failed',
+      detail: WSL_MOVE_THREW_AFTER_PAUSE,
+      paused: true
+    }
   }
   return paused ? { ...result, paused: true } : result
 }

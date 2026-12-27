@@ -19,7 +19,12 @@ export function updateTerminalCounts(
   return {
     countFirst: () => count(release),
     recountCensus: (admissionFenceId) =>
-      count({ ...release, closeAdmissionForMs: ORCAD_UPDATE_ADMISSION_FENCE_MS, admissionFenceId }),
+      count({
+        ...release,
+        closeAdmissionForMs: ORCAD_UPDATE_ADMISSION_FENCE_MS,
+        admissionFenceId,
+        pauseChatSends: true
+      }),
     releaseIncumbentAdmission: async (admissionFenceId) => {
       await count({ closeAdmissionForMs: 0, admissionFenceId })
     }

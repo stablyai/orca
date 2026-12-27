@@ -1,7 +1,8 @@
 import { win32 } from 'node:path'
 import {
   isBareWindowsExecutable,
-  resolveWindowsPathExecutableIfPresent
+  resolveWindowsPathExecutableIfPresent,
+  resolveWindowsPathExecutableIfPresentAsync
 } from '@orca/process-host/windows-path-executable'
 import { windowsSystemRoot } from '@orca/process-host/windows-system-binary'
 
@@ -37,6 +38,26 @@ export function resolveWindowsCommand(
     resolveWindowsPathExecutableIfPresent(command, env, platform, isFile) ??
     resolveWindowsPathExecutableIfPresent(`${command}.cmd`, env, platform, isFile) ??
     resolveWindowsPathExecutableIfPresent(`${command}.bat`, env, platform, isFile) ??
+    command
+  )
+}
+
+export async function resolveWindowsCommandAsync(
+  command: string,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  isFile?: (filePath: string) => Promise<boolean>
+): Promise<string> {
+  if (platform !== 'win32') {
+    return command
+  }
+  if (!isBareWindowsExecutable(command) || /\.[a-z0-9]+$/i.test(command)) {
+    return command
+  }
+  return (
+    (await resolveWindowsPathExecutableIfPresentAsync(command, env, platform, isFile)) ??
+    (await resolveWindowsPathExecutableIfPresentAsync(`${command}.cmd`, env, platform, isFile)) ??
+    (await resolveWindowsPathExecutableIfPresentAsync(`${command}.bat`, env, platform, isFile)) ??
     command
   )
 }

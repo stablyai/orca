@@ -1,7 +1,6 @@
 import { CLAUDE_STRUCTURED_AGENT } from '../../../../claude/structured/claude-structured-agent-definition'
 import { CODEX_STRUCTURED_AGENT } from '../../../../codex/structured/launch/codex-structured-agent-definition'
 import type { StructuredAgentSessionAdapter } from '../structured-agent-session-adapter'
-import { StructuredAgentSessionAdapterRouter } from '../structured-agent-session-adapter-router'
 import type { StructuredAgentDefinition } from '../structured-agent-definition'
 import { StructuredAgentRegistry } from '../structured-agent-registry'
 
@@ -74,13 +73,6 @@ export function claudeAndCodexDeclared(): StructuredAgentRegistry {
     recoverRewind: unused,
     copyConversation: unused
   })
-}
-
-export function claudeAndCodexRouter(
-  adapters: { claude: StructuredAgentSessionAdapter; codex: StructuredAgentSessionAdapter },
-  closeAdapters: () => Promise<void>
-): StructuredAgentSessionAdapterRouter {
-  return new StructuredAgentSessionAdapterRouter(claudeAndCodexAgents(adapters), closeAdapters)
 }
 
 function implementedBy(

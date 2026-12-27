@@ -1,4 +1,4 @@
-// Close removes the pane before exit; resolve it by PTY and incarnation in closed-pane records, then retire that entry (L80 Q2).
+// Close removes the pane before exit; resolve it by PTY and incarnation in closed-pane records, then retire that entry.
 import { closedTerminalPaneOf } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-panes'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -18,11 +18,11 @@ export function closedPaneOfExitedPty(
   pty: { ptyId: string; worktreeId: string },
   incarnationId: string | null | undefined
 ): ClosedPaneOfExit | null {
-  if (!incarnationId || !store?.getWorkspaceSession) {
+  if (!incarnationId || !store) {
     return null
   }
   const session = store.getWorkspaceSession(hostId ?? undefined)
-  const pane = closedTerminalPaneOf(session?.closedTerminalPanesByPaneKey, pty.ptyId, incarnationId)
+  const pane = closedTerminalPaneOf(session.closedTerminalPanesByPaneKey, pty.ptyId, incarnationId)
   const separator = pane?.paneKey.lastIndexOf(':') ?? -1
   if (!pane || separator < 1 || !worktreeIdsEqual(pane.worktreeId, pty.worktreeId)) {
     return null

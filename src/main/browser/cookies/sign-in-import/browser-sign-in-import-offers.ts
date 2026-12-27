@@ -138,7 +138,7 @@ function stillOfferable(guest: WebContents, site: string, generation: number): b
     generationByGuestId.get(guest.id) === generation &&
     suggestionsEnabled() &&
     isVisible(guest) &&
-    !browserManager.isAgentLeadingGuest(guest.id) &&
+    !browserManager.control.isAgentLeadingGuest(guest.id) &&
     signInPageMatch(guest.getURL())?.site === site
   )
 }
@@ -157,7 +157,7 @@ async function evaluate(guest: WebContents): Promise<void> {
   // Never on pages an agent drives or drove since the person last touched them.
   if (
     !context ||
-    browserManager.isAgentLeadingGuest(guest.id) ||
+    browserManager.control.isAgentLeadingGuest(guest.id) ||
     hasOffer(context.browserPageId, site)
   ) {
     return
@@ -288,7 +288,7 @@ export function listBrowserSignInImportOffers(
     withdrawAll()
     return []
   }
-  withdrawMatching((published) => browserManager.isAgentLeadingGuest(published.guestId))
+  withdrawMatching((published) => browserManager.control.isAgentLeadingGuest(published.guestId))
   return [...publishedByPageId]
     .filter(([, published]) => published.renderer.id === renderer.id)
     .map(([browserPageId, published]) => ({ browserPageId, offer: published.offer }))
@@ -306,7 +306,7 @@ export function respondToBrowserSignInImportOffer(
   }
   const stillPublished = publishedByPageId.delete(browserPageId)
   importedByPageId.delete(browserPageId)
-  if (!suggestionsEnabled() || browserManager.isAgentLeadingGuest(published.guestId)) {
+  if (!suggestionsEnabled() || browserManager.control.isAgentLeadingGuest(published.guestId)) {
     if (stillPublished) {
       send(published.renderer, { browserPageId, offer: null })
     }

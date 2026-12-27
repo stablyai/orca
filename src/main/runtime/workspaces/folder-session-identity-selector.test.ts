@@ -39,6 +39,8 @@ it('resolves the identity selector reference.list reports for a folder-project s
   }
   const runtime = new OrcaRuntimeService(
     partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
       getRepos: () => [REPO],
       getRepo: (id) => (id === REPO.id ? REPO : undefined),
       getAllWorktreeMeta: () => rows,
@@ -56,4 +58,30 @@ it('resolves the identity selector reference.list reports for a folder-project s
   )
 
   expect(rows[SESSION_ID].comment).toBe('note')
+})
+
+it('reads model settings from the registered task folder of only the selected instance', async () => {
+  const instance = '11111111-1111-4111-8111-111111111111'
+  const id = `repo::/proj::workspace:${instance}`
+  const rows: Record<string, WorktreeMeta> = {
+    'repo::/proj': meta('root'),
+    [id]: { ...meta(instance), taskFolderRoot: '/tasks/one' }
+  }
+  const runtime = new OrcaRuntimeService(
+    partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
+      getRepos: () => [REPO, { ...REPO, executionHostId: 'runtime:paired' }],
+      getRepo: (key) => (key === REPO.id ? REPO : undefined),
+      getAllWorktreeMeta: () => rows,
+      getWorktreeMeta: (key) => rows[key]
+    })
+  )
+  expect((await runtime.showManagedWorktree(`id:${id}`)).path).toBe('/tasks/one')
+  expect(await runtime.modelCatalogWorkspaceFolder.resolve(`id:${id}`)).toBe('/tasks/one')
+  expect(
+    await runtime.modelCatalogWorkspaceFolder.resolve(
+      'id:repo::/proj::workspace:22222222-2222-4222-8222-222222222222'
+    )
+  ).toBeNull()
 })

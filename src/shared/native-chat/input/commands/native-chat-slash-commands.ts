@@ -208,7 +208,7 @@ export function sessionSlashCommandSuggestions(
 
 export type NativeChatSessionSkill = Pick<
   AgentSessionSlashCommand,
-  'name' | 'description' | 'path' | 'argumentHint' | 'unavailableReason' | 'mcp'
+  'name' | 'description' | 'displayName' | 'path' | 'argumentHint' | 'unavailableReason' | 'mcp'
 >
 
 function isSessionSkill(entry: AgentSessionSlashCommand, agent?: AgentType): boolean {
@@ -228,6 +228,7 @@ export function sessionReportedSkills(
           {
             name: entry.name,
             ...(entry.description ? { description: entry.description } : {}),
+            ...(entry.displayName ? { displayName: entry.displayName } : {}),
             ...(entry.path ? { path: entry.path } : {}),
             ...(entry.argumentHint ? { argumentHint: entry.argumentHint } : {}),
             ...(entry.unavailableReason ? { unavailableReason: entry.unavailableReason } : {}),
@@ -241,28 +242,6 @@ export function sessionReportedSkills(
 /** Slash drafts are TUI controls; suppress optimistic user bubbles for them. */
 export function isSlashCommandDraft(draft: string): boolean {
   return draft.trimStart().startsWith('/')
-}
-
-/** Case-insensitive prefix matching; empty query opens the full command list. */
-export function filterSlashCommands(
-  commands: readonly SlashCommandSuggestion[],
-  query: string
-): SlashCommandSuggestion[] {
-  const normalized = query.toLowerCase()
-  if (normalized === '') {
-    return [...commands]
-  }
-  return commands.filter((command) => command.name.toLowerCase().startsWith(normalized))
-}
-
-/** Tab completion keeps a trailing argument space. */
-export function applySlashSuggestion(command: SlashCommandSuggestion): string {
-  return `/${command.name} `
-}
-
-/** Enter dispatch omits the trailing completion space. */
-export function slashCommandDispatchText(command: SlashCommandSuggestion): string {
-  return `/${command.name}`
 }
 
 export type NativeChatSendClassification = 'chat' | 'command' | 'unknown-token'

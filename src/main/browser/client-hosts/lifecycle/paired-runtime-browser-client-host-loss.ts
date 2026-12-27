@@ -9,7 +9,7 @@ import { browserHostIdleStopRefusal } from '../leases/browser-host-lease-idle-st
 
 /** A host that failed has no contact edge to bring it back while the link stays up, so its windows reclaim it (#70299). */
 export function publishClientHostLost(environmentId: string, error: Error): void {
-  // A WSL host stopped idle stays down until a person asks for it (E9), so nothing reclaims it.
+  // A WSL host stopped idle stays down until a person asks for it, so nothing reclaims it.
   if (
     toRemoteRuntimeClientErrorLike(error).code === RUNTIME_IDLE_STOPPED_ERROR_CODE ||
     browserHostIdleStopRefusal(environmentId) !== null

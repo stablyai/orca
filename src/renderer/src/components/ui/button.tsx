@@ -31,6 +31,12 @@ const buttonVariants = cva(
         'composer-secondary': `bg-secondary text-secondary-foreground hover:bg-secondary/80 ${composerDisabledButtonClasses}`,
         destructive:
           'bg-destructive text-white hover:bg-destructive/90 focus-visible:border-destructive focus-visible:ring-destructive/40 dark:bg-destructive/60 dark:focus-visible:ring-destructive/50',
+        // A solid affirmative action; the green flips with the theme, so take the surface ink.
+        success:
+          'bg-status-success text-background hover:bg-status-success/90 focus-visible:border-status-success focus-visible:ring-status-success/40',
+        // A solid caution; amber stays light in both themes, so black text keeps it readable.
+        warning:
+          'bg-status-warning text-black hover:bg-status-warning/90 focus-visible:border-status-warning focus-visible:ring-status-warning/40',
         outline: outlineButtonClasses,
         'orchestration-tab': `${outlineButtonClasses} border-(--crew-border) bg-(--crew-surface) text-card-foreground shadow-floating dark:border-(--crew-border) dark:bg-(--crew-surface) dark:hover:bg-accent dark:hover:text-accent-foreground`,
         // An outline that must read as a control on a card: its border reaches 3:1 in both themes.
@@ -39,6 +45,8 @@ const buttonVariants = cva(
         // A tonal pill in dense app/connector rows: slightly higher contrast and a 1px inset hairline than shared `secondary`.
         'secondary-pill':
           'bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_4.5%)] text-secondary-foreground outline-solid outline-1 -outline-offset-1 outline-black/12 hover:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_10.5%)] dark:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_6.5%)] dark:outline-white/12 dark:hover:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_11.5%)]',
+        // A borderless secondary answer on a raised card, where `secondary` would barely show.
+        'quiet-fill': 'bg-foreground/7 text-foreground hover:bg-foreground/12',
         // A notice's one solid call to action, filled with the theme's accent (its link colour, which
         // each theme sets) and the label derived for it; the built-in accent when no label reads on
         // the theme's. Hover moves 12% toward the neutral opposite of that label (see main.css), so
@@ -47,6 +55,8 @@ const buttonVariants = cva(
           'bg-theme-accent-fill text-theme-accent-foreground hover:bg-theme-accent-fill-hover',
         'notice-primary': 'bg-popover-foreground text-popover transition-none hover:underline',
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
+        'chat-ghost':
+          'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-1 forced-colors:focus-visible:outline-[Highlight]',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
         // `ghost-muted` at the edge of a clipped pane, where an outset focus ring would lose a side.
@@ -56,6 +66,8 @@ const buttonVariants = cva(
           'text-muted-foreground hover:bg-accent hover:text-destructive dark:hover:bg-accent/50',
         // `ghost-muted` for a Details toggle that stays filled while its list is open.
         'ghost-muted-disclosure': `${mutedGhostButtonClasses} aria-expanded:bg-accent aria-expanded:text-accent-foreground`,
+        // `outline` for a toggle that stays filled while its panel is open.
+        'outline-disclosure': `${outlineButtonClasses} aria-expanded:bg-accent dark:aria-expanded:bg-accent`,
         // A row action over its hovered row's accent fill, where ghost's accent hover would not show.
         'ghost-on-accent': `text-accent-foreground hover:bg-foreground/10 ${disabledOnAccentButtonClasses}`,
         // `ghost-on-accent` at a clipped list's edge, where an outset ring would lose a side.
@@ -127,6 +139,11 @@ const buttonVariants = cva(
         // A small red failure chip the user can open, e.g. a failed rebase.
         'destructive-chip':
           'border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive',
+        // `destructive-chip` in the status colours a plugin's tone names.
+        'success-chip':
+          'border border-status-success-border bg-status-success-background text-status-success hover:bg-status-success/15 hover:text-status-success',
+        'warning-chip':
+          'border border-status-warning-border bg-status-warning-background text-status-warning-text hover:bg-status-warning/15 hover:text-status-warning-text',
         // A sidebar card details-row chip (e.g. agent mark stack): no background fill, subtle text emphasis on hover or while expanded.
         'sidebar-chip':
           'text-muted-foreground hover:text-worktree-sidebar-foreground aria-expanded:text-worktree-sidebar-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
@@ -167,6 +184,9 @@ const buttonVariants = cva(
         // `toolbar` that collapses to a 28px square icon button below 480px.
         'toolbar-responsive':
           'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2 max-[480px]:size-7 max-[480px]:px-0 max-[480px]:has-[>svg]:px-0',
+        // 32px toolbar button matching `icon-sm` siblings; collapses to a 32px square icon at 600px and below.
+        'sm-toolbar-responsive':
+          'h-8 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2 max-[601px]:size-8 max-[601px]:px-0 max-[601px]:has-[>svg]:px-0',
         'responsive-sm':
           'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 @max-xs:gap-1 @max-xs:px-1.5 @max-xs:text-xs @max-xs:has-[>svg]:px-1.5',
         pill: "h-7 gap-1.5 rounded-full px-3 text-xs [&_svg:not([class*='size-'])]:size-3",

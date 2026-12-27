@@ -12,6 +12,7 @@ export {
 export const WINDOW_MENU_MOVE_WORKSPACE_ID = 'window.moveWorkspaceToNewWindow'
 export const WINDOW_MENU_MOVE_TAB_ID = 'window.moveTabToNewWindow'
 export const WINDOW_MENU_MOVE_BACK_ID = 'window.moveBackToMainWindow'
+export const WINDOW_MENU_MOVE_BACK_ELSEWHERE_ID = 'window.moveBack'
 
 export function windowMenuEntryId(windowKey: string): string {
   return `window.entry.${windowKey}`
@@ -30,6 +31,7 @@ export type AppWindowMenuState = {
   readonly canMoveTabToNewWindow: boolean
   readonly onMoveTabToNewWindow: () => void
   readonly canMoveBackToMainWindow: boolean
+  readonly moveBackLandsOnlyInMain: boolean
   readonly onMoveBackToMainWindow: () => void
   readonly mainWindowFocused: boolean
   readonly onFocusMainWindow: () => void
@@ -67,8 +69,17 @@ export function createAppWindowMenu(
       },
       {
         id: WINDOW_MENU_MOVE_BACK_ID,
-        label: translateMain('menu.moveBackToMainWindow', 'Move Back to Main Window'),
+        label: translateMain('menu.moveBackToMainWindow', 'Move to Main Window'),
         enabled: state.canMoveBackToMainWindow,
+        visible: state.moveBackLandsOnlyInMain,
+        click: () => state.onMoveBackToMainWindow()
+      },
+      // Why: a native label can't change in place on focus, so the two labels take turns being visible.
+      {
+        id: WINDOW_MENU_MOVE_BACK_ELSEWHERE_ID,
+        label: translateMain('tabWindow.moveBack', 'Move Back'),
+        enabled: state.canMoveBackToMainWindow,
+        visible: !state.moveBackLandsOnlyInMain,
         click: () => state.onMoveBackToMainWindow()
       },
       { type: 'separator' },
@@ -114,6 +125,7 @@ export function syncAppWindowMenuFocusState(params: {
   readonly canMoveWorkspaceToNewWindow: boolean
   readonly canMoveTabToNewWindow: boolean
   readonly canMoveBackToMainWindow: boolean
+  readonly moveBackLandsOnlyInMain: boolean
 }): void {
   const menu = Menu.getApplicationMenu()
   if (!menu) {
@@ -130,6 +142,12 @@ export function syncAppWindowMenuFocusState(params: {
   const moveBackItem = menu.getMenuItemById(WINDOW_MENU_MOVE_BACK_ID)
   if (moveBackItem) {
     moveBackItem.enabled = params.canMoveBackToMainWindow
+    moveBackItem.visible = params.moveBackLandsOnlyInMain
+  }
+  const moveBackElsewhereItem = menu.getMenuItemById(WINDOW_MENU_MOVE_BACK_ELSEWHERE_ID)
+  if (moveBackElsewhereItem) {
+    moveBackElsewhereItem.enabled = params.canMoveBackToMainWindow
+    moveBackElsewhereItem.visible = !params.moveBackLandsOnlyInMain
   }
   if (params.focusedWindowKey !== null) {
     const focusedItem = menu.getMenuItemById(windowMenuEntryId(params.focusedWindowKey))

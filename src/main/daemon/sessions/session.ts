@@ -5,7 +5,6 @@ import { normalizeResizePtySize } from '../protocol/daemon-pty-size'
 import type { SessionOutputPlane, AttachedClient } from './session-output-plane'
 import { createSessionOutputPipeline, createSessionShellReady } from './session-output-pipeline'
 import { SessionProducerPause, type StreamStallHandler } from './session-producer-pause'
-import { SessionFocusReport } from './session-focus-report'
 import type { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import { SessionTerminationController } from './session-termination-controller'
@@ -51,7 +50,6 @@ export class Session extends SessionProcessInspection {
   private readonly termination: SessionTerminationController
   readonly startupIngress: PtyStartupIngress
   protected readonly recoveryBarrier: TerminalShellRecoveryBarrier
-  private readonly focusReport = new SessionFocusReport()
   private readonly wslShellExit: WslShellExitMarkerScanner | null
 
   constructor(opts: SessionOptions) {
@@ -87,6 +85,14 @@ export class Session extends SessionProcessInspection {
       this.shellReady = shellReady
       this.subprocess.onData((data) => {
         this.noteOutput()
+        // Only the startup command has been written. Under a login wrapper the shell names its own PID.
+        const shellPid = this.shellIsRootChild ? this.shellReady.startupShellPid : this.pid
+        if (this.launchAgent && this.inputWrites === 1 && shellPid) {
+          this.launchNote.observeStartupOutput(
+            this.subprocess.rustPtyMeta?.getForegroundProcessGroup(),
+            shellPid
+          )
+        }
         this.wslShellExit?.observe(data)
         if (!this._disposed) {
           this.shellReady.ingestSubprocessData(data)
@@ -137,6 +143,9 @@ export class Session extends SessionProcessInspection {
   write(data: string): void {
     // Human input must reach rc-file readers while automatic startup commands wait for readiness.
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
+      if (this.launchAgent) {
+        this.launchNote.beforeInput()
+      }
       this.output.noteActivity()
       this.recoveryBarrier.forgetIdlePromptOnInput()
       this.focusReport.observeInput(data, this.recoveryBarrier.focusReportingArming)
@@ -300,6 +309,7 @@ export class Session extends SessionProcessInspection {
   }
 
   private drainStartupOutput(): void {
+    this.focusReport.finishGain()
     this.shellReady.releaseDeviceAttributes()
     this.shellReady.releaseHeldBytes()
     this.startupIngress.drainAndClose()
@@ -314,6 +324,7 @@ export class Session extends SessionProcessInspection {
     exportSessionHandoverRecord(this, this.subprocess.rustPtyMeta, this._disposed, this.output)
 
   detachForHandover = (): void => {
+    this.focusReport.finishGain()
     if (this._disposed) {
       return
     }

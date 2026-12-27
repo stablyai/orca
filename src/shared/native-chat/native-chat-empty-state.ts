@@ -26,15 +26,3 @@ export const NATIVE_CHAT_EMPTY_STATE_COPY = {
     subtitle: 'This terminal is not running a recognized coding agent.'
   }
 } as const satisfies Record<string, NativeChatEmptyStateCopy>
-
-/** Substitute the agent label on platforms without i18n (mobile). */
-export function formatNativeChatEmptyStateCopy(
-  kind: keyof typeof NATIVE_CHAT_EMPTY_STATE_COPY,
-  agentLabel: string
-): NativeChatEmptyStateCopy {
-  const copy = NATIVE_CHAT_EMPTY_STATE_COPY[kind]
-  return {
-    title: copy.title.replaceAll('{{value0}}', agentLabel),
-    subtitle: copy.subtitle.replaceAll('{{value0}}', agentLabel)
-  }
-}

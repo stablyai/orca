@@ -61,9 +61,13 @@ export async function fillMonorepoReleaseImages(
   return {
     entry: { ...entry, releases: [{ ...newest, images }, ...older] },
     // Why the size check: a pinned blob larger than `maxBytes` reads as null, as readBlob would.
-    readBlob: async (path, maxBytes) => {
+    readBlob: async (path, maxBytes, expectedSha256) => {
       const bytes = read.get(path)
-      return bytes ? (bytes.byteLength <= maxBytes ? bytes : null) : readBlob(path, maxBytes)
+      return bytes
+        ? bytes.byteLength <= maxBytes
+          ? bytes
+          : null
+        : readBlob(path, maxBytes, expectedSha256)
     }
   }
 }

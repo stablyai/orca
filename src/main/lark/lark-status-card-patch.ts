@@ -1,9 +1,14 @@
 // In-place Card JSON 2.0 patching, activity-patch serialization, and recall fallback for status cards.
 import type { LarkCard2 } from './lark-cards'
-import { isLarkQuotaExceededError, isLarkTransientError } from './lark-http-transport'
+import {
+  isLarkQuotaExceededError,
+  isLarkRateLimitError,
+  isLarkTransientError
+} from './lark-http-transport'
 import type { LarkRestClient } from './lark-rest-client'
 import { pairKey, type LarkPendingStatusCard } from './lark-state-codec'
 import type { LarkStateStore } from './lark-state-store'
+import { findKeptCard } from './lark-unsent-cards'
 
 // Coordinate DELETE and final PATCH ownership per card across concurrent inbound, activity, and drain paths.
 const recallsInFlight = new WeakMap<LarkStateStore, Set<string>>()
@@ -66,7 +71,11 @@ export function acquireStatusCardUpdate(
   }
 }
 
-export type LarkLivePatchOutcome = 'sent' | 'rejected' | 'skipped'
+export type LarkLivePatchOutcome =
+  | 'sent'
+  | 'rejected'
+  | 'skipped'
+  | { rateLimited: true; retryAfterSec: number | null }
 
 /** Serializes intermediate activity patches per card so a final answer patch can wait for them. */
 export async function patchLiveStatusCard(
@@ -91,10 +100,15 @@ export async function patchLiveStatusCard(
     ) {
       return
     }
-    outcome = await client.patchCardMessage(messageId, card).then(
-      () => 'sent' as const,
-      () => 'rejected' as const
-    )
+    try {
+      // Sleeping out a rate limit in here would hold up the answer that waits for this patch.
+      await client.patchCardMessage(messageId, card, { maxRateLimitRetries: 0 })
+      outcome = 'sent'
+    } catch (error) {
+      outcome = isLarkRateLimitError(error)
+        ? { rateLimited: true, retryAfterSec: error.retryAfterSec }
+        : 'rejected'
+    }
   })
   active.set(key, run)
   try {
@@ -227,6 +241,20 @@ export async function updateOrRecallStatusCard(
   return false
 }
 
+/** The answer is dropped, so its card says Done over nothing: a recall may take that card back. */
+export function releaseFoldedCard(
+  stateStore: LarkStateStore,
+  appId: string,
+  externalId: string,
+  answerDeliveryId: string
+): void {
+  for (const card of stateStore.listPendingStatusCards(appId, externalId)) {
+    if (card.patchFolded && card.patchedAnswerDeliveryId === answerDeliveryId) {
+      writeCardPatchStateInMemory(stateStore, appId, card.messageId, {})
+    }
+  }
+}
+
 /** Leave transient failures for the next orphan sweep without blocking answer delivery. */
 export async function deletePendingStatusCard(
   client: LarkRestClient,
@@ -250,8 +278,12 @@ export async function deletePendingStatusCard(
     return
   }
   inFlight.add(key)
+  let shownId: string | null = messageId
   try {
-    await client.deleteMessage(messageId)
+    shownId = await findKeptCard(client, stateStore, existing)
+    if (shownId) {
+      await client.deleteMessage(shownId)
+    }
   } catch (error) {
     if (isLarkTransientError(error)) {
       return
@@ -259,5 +291,5 @@ export async function deletePendingStatusCard(
   } finally {
     inFlight.delete(key)
   }
-  stateStore.removePendingStatusCard(appId, messageId)
+  stateStore.removePendingStatusCard(appId, shownId ?? messageId)
 }

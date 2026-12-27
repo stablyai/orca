@@ -121,9 +121,9 @@ export function useAutomationRunsDashboard({
     setState((current) =>
       loadingMore ? { ...current, loading: true } : { ...EMPTY_STATE, loading: true, loadMore }
     )
-    const failures: AutomationRunsDashboardFailure[] = loadingMore
-      ? [...stateRef.current.failures]
-      : []
+    const failures = new Map(
+      (loadingMore ? stateRef.current.failures : []).map((failure) => [failure.row.key, failure])
+    )
     let nextIndex = 0
     const fetchNext = async (): Promise<void> => {
       while (!cancelled && nextIndex < input.rows.length) {
@@ -146,6 +146,7 @@ export function useAutomationRunsDashboard({
           input.authorityForRow(row)
         )
         if (result.ok) {
+          failures.delete(row.key)
           const current = runsByRowKey.get(row.key) ?? []
           const seen = new Set(current.map((run) => run.id))
           runsByRowKey.set(row.key, [
@@ -162,7 +163,7 @@ export function useAutomationRunsDashboard({
           if (cursor) {
             nextCursors.set(row.key, cursor)
           }
-          failures.push({ row, scope: getAutomationRunsScope(row), notice: result.notice })
+          failures.set(row.key, { row, scope: getAutomationRunsScope(row), notice: result.notice })
         }
       }
     }
@@ -172,7 +173,7 @@ export function useAutomationRunsDashboard({
       if (!cancelled) {
         setState({
           entries: buildAutomationRunsDashboardEntries(input.rows, runsByRowKey),
-          failures,
+          failures: [...failures.values()],
           loading: false,
           nextCursors,
           hasMore: nextCursors.size > 0,

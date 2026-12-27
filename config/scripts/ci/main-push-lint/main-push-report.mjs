@@ -1,5 +1,7 @@
 // Render main-push lint results as one-line log text and bounded Markdown; paths and tool output are untrusted.
 // GitHub rejects step summaries over 1 MiB, so each section has a byte budget and says what it left out.
+import { createHash } from 'node:crypto'
+
 const FAILURE_TABLE_BYTES = 384 * 1024
 const ATTRIBUTION_TABLE_BYTES = 192 * 1024
 const MAX_CELL_CHARS = 500
@@ -8,6 +10,41 @@ export const MAX_LOG_LINE_CHARS = 1_000
 const MAX_INCOMPLETE_SHOWN = 5
 const MAX_PATHS_SHOWN = 10
 const MAX_LISTED = 10
+const MAX_PATH_CHARS = 128
+const MAX_ATTRIBUTION_PATH_CHARS = 2_000
+
+// The same raw name gets the same label in the log, the diagnostics and the attribution table.
+function pathId(file) {
+  return createHash('sha256').update(file).digest('hex').slice(0, 12)
+}
+
+export function clipMiddle(text, limit) {
+  if (text.length <= limit) {
+    return text
+  }
+  const tail = Math.floor((limit - 1) / 2)
+  const start = text.slice(0, limit - tail - 1)
+  const end = text.slice(-tail)
+  // A cut through a surrogate pair should not leave an invalid code unit in the report.
+  return `${start.isWellFormed() ? start : start.slice(0, -1)}…${end.isWellFormed() ? end : end.slice(1)}`
+}
+
+export function reportPath(file, limit = MAX_PATH_CHARS) {
+  if (file.length <= limit) {
+    return file
+  }
+  const id = ` [${pathId(file)}]`
+  return clipMiddle(file, limit - id.length) + id
+}
+
+// A path gets a larger field here, where it cannot crowd out a diagnostic or its coordinates.
+function attributionPath(file) {
+  if (file.length <= MAX_PATH_CHARS) {
+    return markdownCode(file)
+  }
+  const label = clipMiddle(`[${pathId(file)}] ${file}`, MAX_ATTRIBUTION_PATH_CHARS)
+  return `<code>${markdownText(label, MAX_ATTRIBUTION_PATH_CHARS)}</code>`
+}
 
 export function truncate(value, maxChars) {
   return value.length > maxChars
@@ -24,8 +61,8 @@ export function visibleText(value) {
 }
 
 // ASCII punctuation becomes numeric entities, so no character can open Markdown, HTML or a table cell.
-export function markdownText(value) {
-  return visibleText(truncate(String(value), MAX_CELL_CHARS)).replace(
+export function markdownText(value, limit = MAX_CELL_CHARS) {
+  return visibleText(truncate(String(value), limit)).replace(
     /[!-,:-@[-`{-~]/g,
     (char) => `&#${char.charCodeAt(0)};`
   )
@@ -45,7 +82,7 @@ export function describeLocation(diagnostic) {
   if (!diagnostic.file) {
     return '(no file)'
   }
-  const where = `${diagnostic.file}:${diagnostic.line}:${diagnostic.col}`
+  const where = `${reportPath(diagnostic.file)}:${diagnostic.line}:${diagnostic.col}`
   // The notice comes first, so a long path or message cut later never takes it with it.
   const notice = pathNotice(diagnostic)
   return notice ? `${notice} ${where}` : where
@@ -55,8 +92,9 @@ export function describeLocation(diagnostic) {
 // have produced, or the tracked files could not be read to check it.
 export function pathNotice(diagnostic) {
   if (diagnostic.ambiguous) {
-    const candidates = diagnostic.ambiguous.join(' or ')
-    return `[path uncertain: ${candidates.length > 300 ? `${candidates.slice(0, 299)}…` : candidates}]`
+    const candidates = diagnostic.ambiguous.slice(0, 2).map((file) => reportPath(file))
+    const more = diagnostic.ambiguous.length - candidates.length
+    return `[path uncertain: ${candidates.join(' or ')}${more > 0 ? ` or ${more} more` : ''}]`
   }
   return diagnostic.unverified ? '[path unverified: tracked files could not be read]' : ''
 }
@@ -140,7 +178,9 @@ export function countCaveat({ overlap = [], repeatsUncertain = false }) {
 
 function coverageLine({ candidates, dirs, linted, incomplete, overlap, repeatsUncertain }) {
   const walked =
-    dirs.length > 0 ? `, plus every lintable file under ${listed(dirs, markdownCode)}` : ''
+    dirs.length > 0
+      ? `, plus every lintable file under ${listed(dirs, (dir) => markdownCode(reportPath(dir)))}`
+      : ''
   const count = (ran) =>
     incomplete
       .filter((batch) => (batch.ran !== false) === ran)
@@ -163,11 +203,11 @@ function coverageLine({ candidates, dirs, linted, incomplete, overlap, repeatsUn
 
 function policyLine(policies) {
   return policies.length > 0
-    ? `Lint policy changed, so the whole scope it governs is linted: ${listed(
+    ? `Lint policy changed, so the plan includes its whole scope: ${listed(
         policies,
         // The unreadable status leads each cause, which markdownText may cut.
         (policy) =>
-          `${policy.unreadable?.length > 0 ? markdownText(`[${policy.unreadable.length} unreadable input(s)] `) : ''}${markdownText(policy.why)}`
+          `${policy.unreadable?.length > 0 ? markdownText(`[${policy.unreadable.length} unreadable input(s)] `) : ''}${markdownText(clipMiddle(policy.why, MAX_CELL_CHARS))}`
       )}.`
     : ''
 }
@@ -222,7 +262,10 @@ export function renderLintSummary({
     }
   }
   for (const batch of incomplete.slice(0, MAX_INCOMPLETE_SHOWN)) {
-    const paths = batch.files.slice(0, MAX_PATHS_SHOWN).map(markdownCode).join(', ')
+    const paths = batch.files
+      .slice(0, MAX_PATHS_SHOWN)
+      .map((file) => markdownCode(reportPath(file)))
+      .join(', ')
     const more =
       batch.files.length > MAX_PATHS_SHOWN
         ? ` and ${batch.files.length - MAX_PATHS_SHOWN} more`
@@ -246,7 +289,7 @@ export function renderLintSummary({
 export function renderAttributionSummary(rows, { noun = 'this push', logged = rows.length } = {}) {
   const { shown, omitted } = boundedRows(
     rows,
-    ({ file, description }) => `| ${markdownCode(file)} | ${markdownText(description)} |`,
+    ({ file, description }) => `| ${attributionPath(file)} | ${markdownText(description)} |`,
     ATTRIBUTION_TABLE_BYTES
   )
   return [

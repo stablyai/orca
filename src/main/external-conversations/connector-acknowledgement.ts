@@ -202,7 +202,13 @@ export function connectorDeliveryReply(
   later: readonly SendDelivery[],
   slackPlace?: SlackPlace | null
 ): Pick<ConnectorMessage, 'reply'> {
-  if (!account || (delivery.kind !== 'start' && delivery.kind !== 'send')) {
+  if (!account) {
+    return {}
+  }
+  if (delivery.kind === 'answer') {
+    return { reply: { account } }
+  }
+  if (delivery.kind !== 'start' && delivery.kind !== 'send') {
     return {}
   }
   const directedSlack = [delivery, ...later].flatMap((entry) =>

@@ -1,14 +1,14 @@
 import type { WebContents } from 'electron'
-import { isWatcherProcessFailure } from '../watcher-process/parcel-watcher-process-failure'
-import type { WatchedRoot } from './filesystem-watcher-wsl'
+import { isWatcherProcessFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
+import type { WatchedRoot } from '../../../filesystem/local-watchers/watched-root'
 import {
   type CancelledInstallWaiter,
   type CancelledInstallWaiters,
   type LocalWatcherInstallToken,
   UNWATCHABLE_ROOT_CACHE_MAX,
   watcherLifecycleState
-} from './filesystem-watcher-lifecycle-state'
-import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
+} from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
+import { cancelLocalBatchFlush } from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
 import { captureWatcherSenderLifetime } from './filesystem-watcher-sender-lifetime'
 
 export function rememberUnwatchableRoot(rootKey: string): void {

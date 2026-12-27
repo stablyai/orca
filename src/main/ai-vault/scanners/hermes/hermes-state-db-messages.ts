@@ -16,7 +16,7 @@ const MULTIMODAL = `substr(CAST(m.content AS BLOB), 1, 6) = x'006a736f6e3a'`
 const PARTS = 'CAST(substr(CAST(m.content AS BLOB), 7) AS TEXT)'
 // Inline images are base64 no reader shows: each becomes a bare image part inside SQLite, so a
 // screenshot-heavy conversation never carries them into JS.
-const MULTIMODAL_CONTENT = `char(0) || 'json:' || (SELECT json_group_array(CASE WHEN p.type = 'object' AND json_extract(p.value, '$.type') = 'image_url' THEN json_object('type', 'image_url') ELSE p.value END ORDER BY p.key) FROM json_each(${PARTS}) p)`
+const MULTIMODAL_CONTENT = `char(0) || 'json:' || (SELECT json_group_array(CASE WHEN p.type = 'object' AND json_extract(p.value, '$.type') = 'image_url' THEN json_object('type', 'image_url') ELSE p.value END) FROM json_each(${PARTS}) p)`
 // Rows whose parts don't parse are read as plain text, so a cut preview of one still shows nothing.
 const MULTIMODAL_ARRAY = `CASE WHEN ${MULTIMODAL} AND json_valid(${PARTS}) THEN json_type(${PARTS}) = 'array' ELSE 0 END`
 
