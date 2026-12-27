@@ -1,15 +1,13 @@
 import type { JSX, ReactNode } from 'react'
 import { Files, GitBranch, ListChecks, PanelRight } from 'lucide-react'
-import {
-  AI_VAULT_AGENT_LABELS,
-  AI_VAULT_AGENTS
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { AI_VAULT_AGENTS } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   getLocalExecutionHostLabel,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
 import { AgentSessionHistoryIcon } from '@/components/right-sidebar/activity-bar/agent-session-history-icon'
 import { AiVaultPanelHeader } from '@/components/right-sidebar/ai-vault/panel/AiVaultPanelHeader'
+import { SessionMessageCount } from '@/components/right-sidebar/ai-vault/session-list/ai-vault-session-row-display'
 import { highlightedSearchSnippet } from '@/components/right-sidebar/ai-vault/search/AiVaultSearchEvidence'
 import { DEFAULT_AI_VAULT_SESSION_LIMIT } from '@/lib/agent-session/history/ai-vault-session-limit'
 import {
@@ -17,7 +15,6 @@ import {
   DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
 } from '@/components/right-sidebar/ai-vault/scope/ai-vault-view-defaults'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { useTranslate } from '@/i18n/use-translate'
 import type { SessionSearchDemoRow } from './session-search-feature-tip-demo'
 
 const ROW_STAGGER_MS = 90
@@ -138,7 +135,6 @@ export function DemoSessionRow({
   index: number
   children?: ReactNode
 }): JSX.Element {
-  const t = useTranslate()
   return (
     <div
       data-focused={focused}
@@ -152,14 +148,9 @@ export function DemoSessionRow({
         <span className="font-medium text-foreground/80">{row.role}</span>
         <span>: {isHit ? highlightedSearchSnippet(row.text) : row.text}</span>
       </div>
-      <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
+      <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-2xs leading-4 text-muted-foreground">
         <AgentIcon agent={row.agent} size={14} />
-        <span className="truncate">{AI_VAULT_AGENT_LABELS[row.agent]}</span>
-        <span className="shrink-0 tabular-nums">
-          {t('auto.components.right.sidebar.AiVaultSessionRow.messageCount', '{{value0}} msgs', {
-            value0: row.messages
-          })}
-        </span>
+        <SessionMessageCount count={row.messages} className="ml-1" />
         <span className="shrink-0 text-muted-foreground/55">·</span>
         <span className="shrink-0">{row.age}</span>
       </div>

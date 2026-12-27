@@ -1283,9 +1283,6 @@
   "auto.components.right.sidebar.AiVaultSessionRow.copySessionId": {
     "ko": "세션 ID 복사"
   },
-  "auto.components.right.sidebar.AiVaultSessionRow.messageCount": {
-    "ko": "메시지 {{value0}}개"
-  },
   "auto.components.right.sidebar.AiVaultSessionRow.openLog": {
     "ko": "로그 열기"
   },
