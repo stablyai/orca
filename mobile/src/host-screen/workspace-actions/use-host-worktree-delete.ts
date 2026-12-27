@@ -15,7 +15,10 @@ export function removeHostErrorMessage(unavailable: boolean): string {
       )
 }
 import type { OrcaHookTrustPrompt } from '../../components/hook-trust/OrcaHookTrustDrawer'
-import { persistOrcaHookTrustApproval } from '../../new-workspace/creation/setup-hook-trust'
+import {
+  HookTrustUnansweredError,
+  persistOrcaHookTrustApproval
+} from '../../new-workspace/creation/setup-hook-trust'
 import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
@@ -45,6 +48,27 @@ function unreachableError(): Error {
   )
 }
 
+/** The computer may be connected while the row's own server is not. */
+function rowUnreachableError(desktopClient: RpcClient): Error {
+  return desktopClient.getState() === 'connected'
+    ? new Error(translate('hostMutation.serverUnreachable', "Its server can't be reached."))
+    : unreachableError()
+}
+
+// A lost reply stays marked, so the list decides whether the workspace is gone.
+function removalFailure(error: unknown): Error {
+  return error instanceof Error && isRpcDeliveryUnknown(error) ? error : unreachableError()
+}
+
+function trustSaveMessage(error: unknown): string {
+  return error instanceof Error
+    ? error.message
+    : translate(
+        'hostScreen.worktreeDelete.trustArchiveScriptFailed',
+        'Failed to trust archive script.'
+      )
+}
+
 function refuseUnless(sameConnection: () => boolean): () => void {
   return () => {
     if (!sameConnection()) {
@@ -57,9 +81,9 @@ function useUnreachableReport(
   report: ReturnType<typeof useWorktreeDeleteFailure>['reportDeleteFailure']
 ) {
   return useCallback(
-    (item: Worktree, clients: RowClients) => {
+    (item: Worktree, clients: Pick<RowClients, 'desktopClient'>, error = unreachableError()) => {
       triggerError()
-      report(clients.desktopClient, item, unreachableError())
+      report(clients.desktopClient, item, error)
     },
     [report]
   )
@@ -169,12 +193,7 @@ export function useHostWorktreeDelete(args: {
       } catch (error) {
         triggerError()
         restoreRow(item, clients)
-        reportDeleteFailure(
-          clients.desktopClient,
-          item,
-          // Any other rejection means the request never left the phone.
-          error instanceof Error && isRpcDeliveryUnknown(error) ? error : unreachableError()
-        )
+        reportDeleteFailure(clients.desktopClient, item, removalFailure(error))
       } finally {
         void fetchWorktrees()
       }
@@ -255,15 +274,20 @@ export function useHostWorktreeDelete(args: {
   const handleDeleteWorktree = useCallback(
     async (item: Worktree) => {
       const rowClient = clientForRow(item)
-      if (client && rowClient) {
-        // The confirm press; the row hides at once, so a later success would buzz on nothing.
-        triggerMediumImpact()
-        await deleteWithArchiveTrust(item, { rowClient, desktopClient: client }, {})
-      } else {
+      if (!client) {
+        triggerError()
         setActionError(unreachableError().message)
+      } else if (!rowClient) {
+        reportUnreachable(item, { desktopClient: client }, rowUnreachableError(client))
+      } else {
+        // The confirm press; the row hides at once, so a later success would buzz on nothing.
+        if (sameConnectionCheck(client)()) {
+          triggerMediumImpact()
+        }
+        await deleteWithArchiveTrust(item, { rowClient, desktopClient: client }, {})
       }
     },
-    [client, clientForRow, deleteWithArchiveTrust, setActionError]
+    [client, clientForRow, deleteWithArchiveTrust, reportUnreachable, setActionError]
   )
 
   // Taken synchronously so a second tap on the drawer finds nothing to act on.
@@ -293,18 +317,16 @@ export function useHostWorktreeDelete(args: {
           repoId: request.prompt.repoId,
           contentHash: request.prompt.contentHash,
           alwaysTrust,
-          kind: 'archive'
+          kind: 'archive',
+          guard: { failWhenDisconnected: true, beforeSend: refuseUnless(sameConnection) }
         })
       } catch (error) {
         restoreRow(request.item, request)
-        setActionError(
-          error instanceof Error
-            ? error.message
-            : translate(
-                'hostScreen.worktreeDelete.trustArchiveScriptFailed',
-                'Failed to trust archive script.'
-              )
-        )
+        if (error instanceof HookTrustUnansweredError) {
+          reportUnreachable(request.item, request)
+        } else {
+          setActionError(trustSaveMessage(error))
+        }
         return
       }
       await removeWorktree(

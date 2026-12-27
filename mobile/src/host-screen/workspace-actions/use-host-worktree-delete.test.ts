@@ -122,6 +122,29 @@ it('does not delete when the connection was replaced while a script answer was s
   expectNothingDeleted()
 })
 
+it.each([
+  ['its reply was lost', () => fake.requests[2].reject(new Error('Connection closed'))],
+  // Older computers refuse the first request, and the save goes on with others.
+  [
+    'an older computer needed more requests',
+    () =>
+      fake.requests[2].resolve({
+        id: '2',
+        ok: false,
+        error: { code: 'method_not_found', message: 'Unknown method' }
+      })
+  ]
+])('neither saves nor deletes on a new connection when %s', async (_case, answer) => {
+  await pressDelete()
+  await reply(0, SCRIPT)
+  await reply(1, { ui: { trustedOrcaHooks: {} } })
+  await settle(() => void deletes.approveArchiveTrust(true))
+  connectedAt = 2
+  await settle(answer)
+  expect(sent()).toEqual(['repo.hooks', 'ui.get', 'ui.mutateOrcaHookTrust'])
+  expectNothingDeleted()
+})
+
 it('does not delete when the connection was replaced during Delete Anyway', async () => {
   await pressDelete()
   await reply(0, { archiveTrust: null })

@@ -304,8 +304,13 @@ export function handleRequest(
     }
 
     case 'worktree.rm': {
-      const id = terminalListWorktreeId(request.params?.worktree)
-      fakeWorktrees = fakeWorktrees.filter((worktree) => worktree.worktreeId !== id)
+      // No default: a delete that names no workspace must fail here, not take the active one.
+      const selector = request.params?.worktree
+      if (!fakeWorktrees.some((worktree) => `id:${worktree.worktreeId}` === selector)) {
+        respond(error(request.id, 'selector_not_found', 'No such workspace'))
+        break
+      }
+      fakeWorktrees = fakeWorktrees.filter((worktree) => `id:${worktree.worktreeId}` !== selector)
       respond(success(request.id, { removed: true }))
       break
     }
