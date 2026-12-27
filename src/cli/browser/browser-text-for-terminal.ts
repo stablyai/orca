@@ -1,4 +1,4 @@
-import { redactKagiSessionTokensInText } from '#shared/browser/navigation/kagi-token-text'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { terminalSafe } from '#shared/terminal/output/terminal-safe-text'
 
 const JSON_CONTROLS = /[\u007f-\u009f]/g
@@ -26,13 +26,17 @@ function isJson(text: string): boolean {
   }
 }
 
-/** Pages choose much of what browser commands print, which can carry terminal controls and Orca's Kagi token. */
+/** Pages choose much of what browser commands print, which can carry terminal controls. */
 export function browserTextForTerminal(text: string): string {
   // Line by line, so that a control string left open in one line cannot swallow the next ones.
   // A bare carriage return would let a line overwrite itself, so it becomes a line break.
-  const safeText = text
+  return text
     .split(/\n|\r(?!\n)/)
     .map(terminalSafe)
     .join('\n')
-  return redactKagiSessionTokensInText(safeText)
+}
+
+/** For a field that holds one URL, not for text around URLs. Hosts do not validate every field. */
+export function browserUrlForDisplay<T extends string | undefined>(url: T): T | string {
+  return typeof url === 'string' ? redactKagiSessionToken(url) : url
 }

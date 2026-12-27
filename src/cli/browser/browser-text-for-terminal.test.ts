@@ -21,32 +21,15 @@ describe('browser text for the terminal', () => {
   })
 
   it.each([
-    [`went to (${TOKEN_URL}&a=it's).`, `went to (https://kagi.com/search?q=cats&a=it's).`],
-    [
-      '{"url":"https://kagi.com/search?q=dogs&token=secret"}',
-      '{"url":"https://kagi.com/search?q=dogs"}'
-    ],
-    // JSON kept as a string and printed as JSON again.
-    [
-      String.raw`"{\"u\":\"https:\\/\\/kagi.com\\/search?q=a\\u0026token=secret\"}"`,
-      String.raw`"{\"u\":\"https://kagi.com/search?q=a\"}"`
-    ],
-    // Inside the query of a Kagi URL the token is Kagi's; the next URL of a list has its own.
-    [
-      'https://kagi.com/search?q=https://example.com/?x=1&token=secret',
-      'https://kagi.com/search?q=https://example.com/?x=1'
-    ],
-    [
-      'https://kagi.com/search?q=cats&token=secret,https://example.com/?x=1&token=keep',
-      'https://kagi.com/search?q=cats,https://example.com/?x=1&token=keep'
-    ],
-    // Inside another site's query a Kagi URL ends at the next `&`.
-    [
-      'https://example.org/go?next=https://kagi.com/search?token=secret&token=keep',
-      'https://example.org/go?next=https://kagi.com/search&token=keep'
-    ]
-  ])('drops only the Kagi token from %s', (text, printed) => {
-    expect(browserTextForTerminal(text)).toBe(printed)
+    [TOKEN_URL, 'https://kagi.com/search?q=cats'],
+    // Only the host decides whose token it is.
+    ...[
+      'https://example.org/preview;host=kagi.com?token=keep&lang=en',
+      'https://example.org/go?next=https://kagi.com/search?q=cats&token=keep'
+    ].map((url) => [url, url])
+  ])('drops only the Kagi token from the request URL %s', (url, printed) => {
+    const reply = { entries: [{ url, method: 'GET' }], truncated: false }
+    expect(readNetworkEntries(reply, undefined)).toEqual([{ url: printed, method: 'GET' }])
   })
 
   it('covers the lines printed after an action, and leaves --json as sent', () => {
@@ -66,11 +49,5 @@ describe('browser text for the terminal', () => {
     const result = '{"label":"A\u009b"}'
     printBrowserResult({ id: '1', ok: true, result, _meta: { runtimeId: 'r' } }, false, String)
     expect(log.mock.calls).toEqual([[String.raw`{"label":"A\u009b"}`]])
-  })
-
-  it('finds the token in URLs that older hosts send with line breaks', () => {
-    const url = `https://ka${CLEAR}gi\n.com/search?q=cats&token=secret`
-    const [entry] = readNetworkEntries({ requests: [{ url, method: 'GET' }] }, undefined)
-    expect(browserTextForTerminal(entry!.url)).toBe('https://kagi.com/search?q=cats')
   })
 })

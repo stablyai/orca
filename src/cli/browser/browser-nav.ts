@@ -7,6 +7,7 @@ import {
   saveBrowserScreenshot
 } from './browser-format'
 import { printBrowserResult } from './browser-result-output'
+import { browserUrlForDisplay } from './browser-text-for-terminal'
 import {
   getOptionalImageFormatFlag,
   getOptionalPositiveIntegerFlag,
@@ -51,26 +52,30 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     // Why: navigation waits for network idle which can exceed the default 15s RPC timeout
     const result = await client.call('browser.goto', { url, ...target }, { timeoutMs: 60_000 })
-    printBrowserResult(result, json, (v) => `Navigated to ${v.url} — ${v.title}`)
+    printBrowserResult(
+      result,
+      json,
+      (v) => `Navigated to ${browserUrlForDisplay(v.url)} — ${v.title}`
+    )
   },
   back: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.back', target)
-    printBrowserResult(result, json, (v) => `Back to ${v.url} — ${v.title}`)
+    printBrowserResult(result, json, (v) => `Back to ${browserUrlForDisplay(v.url)} — ${v.title}`)
   },
   reload: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.reload', target, {
       timeoutMs: 60_000
     })
-    printBrowserResult(result, json, (v) => `Reloaded ${v.url} — ${v.title}`)
+    printBrowserResult(result, json, (v) => `Reloaded ${browserUrlForDisplay(v.url)} — ${v.title}`)
   },
   forward: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.forward', target)
     printBrowserResult(result, json, (v) => {
       // Older hosts pass on their browser helper's answer unchecked, so it may have no url.
-      const url = v?.url
+      const url = browserUrlForDisplay(v?.url)
       return url ? `Navigated forward to ${url}` : 'Navigated forward'
     })
   },
