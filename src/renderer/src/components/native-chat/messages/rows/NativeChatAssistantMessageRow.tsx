@@ -140,6 +140,11 @@ export function NativeChatAssistantMessageRow({
           markdown={words}
           messageId={message.role === 'assistant' ? message.id : undefined}
           timestamp={message.timestamp}
+          onScrollToTop={() => {
+            if (rowRef.current) {
+              props.onScrollMessageToTop(rowRef.current)
+            }
+          }}
           action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
           botChat={inBotChat}
           revealActions={!latestResponse && fork?.pendingItemId !== message.id}

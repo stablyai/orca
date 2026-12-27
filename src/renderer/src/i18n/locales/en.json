@@ -4420,7 +4420,7 @@
         "wslDefault": "WSL default"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Failed to wake ephemeral VM workspace"
+        "wakeEphemeralVmFailed": "Couldn't wake the VM"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Failed to register the recipe-created project root on the runtime.",
@@ -9745,7 +9745,7 @@
           "checksStatus": "Checks: {{status}}"
         },
         "WorktreeCardPorts": {
-          "3240f320d7": "Live Ports",
+          "3240f320d7": "Live ports",
           "2f854442ff": "Stop Process",
           "c8067a829a": "Copy {{value0}}",
           "33bc7d7495": "Open in Browser",
@@ -24059,6 +24059,7 @@
         "copied": "Copied",
         "copy": "Copy message"
       },
+      "scrollMessageToTop": "Scroll this message to top",
       "loadingEarlier": "Loading…",
       "loadEarlier": "Load earlier messages",
       "loadEarlierFailed": "Couldn't load earlier messages.",
@@ -25628,14 +25629,15 @@
         "loading": "Loading attachment…"
       },
       "notes": {
-        "add": "Add",
+        "saveNote": "Save note",
+        "keep": "Keep",
+        "discardAll": "Discard your notes?",
         "addNote": "Add note",
         "annotate": "Annotate",
         "annotateUnavailable": "Notes can’t be drawn on this image.",
         "atTime": "at {{time}}",
         "clear": "Clear",
         "close": "Close",
-        "closeEditor": "Close editor",
         "controls": "Image controls",
         "copied": "Copied as PNG",
         "copy": "Copy image",
