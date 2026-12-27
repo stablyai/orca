@@ -57,4 +57,16 @@ describe.skipIf(process.platform === 'win32')('the SSH connect state snapshot', 
     )
     expect(await snapshot()).toMatchObject({ transactionAbsent: false, fenceOpen: false })
   })
+
+  it('never reads zero-filled files, as a power cut leaves them, as absent', async () => {
+    const remoteDir = join(home, '.orca-remote')
+    const transactionDir = join(remoteDir, '.orcad-activation-transaction')
+    mkdirSync(transactionDir, { recursive: true })
+    writeFileSync(join(remoteDir, 'orcad-active.json'), Buffer.alloc(64))
+    writeFileSync(join(transactionDir, 'transaction.json'), Buffer.alloc(64))
+    expect(await snapshot()).toMatchObject({
+      activation: { state: 'unreadable' },
+      transactionAbsent: false
+    })
+  })
 })

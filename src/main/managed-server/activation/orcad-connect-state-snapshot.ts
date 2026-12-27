@@ -64,7 +64,8 @@ export function parseOrcadStateFileSection(text: string): StateFileSection | nul
   if (text === 'ABSENT') {
     return { state: 'absent' }
   }
-  if (text === 'UNREADABLE') {
+  // `$(cat)` drops NULs too, so an empty body may be a zero-filled file: the full read must judge it.
+  if (text === 'UNREADABLE' || text === 'PRESENT\n') {
     return { state: 'unreadable' }
   }
   return text.startsWith('PRESENT\n') ? { state: 'present', raw: text.slice(8) } : null
