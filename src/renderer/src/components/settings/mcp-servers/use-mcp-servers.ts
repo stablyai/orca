@@ -191,7 +191,8 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
         if (prev.hostId !== hostId || !prev.problems[id]) {
           return prev
         }
-        const { [id]: _forgotten, ...problems } = prev.problems
+        const problems = { ...prev.problems }
+        delete problems[id]
         return { ...prev, problems }
       })
     },
