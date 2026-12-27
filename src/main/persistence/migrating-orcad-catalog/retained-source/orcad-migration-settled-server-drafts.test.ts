@@ -98,7 +98,7 @@ function saysEditsShowAfterRestart(): boolean {
 const windowRuntime = (): OrcaRuntimeService =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one window, which owns everything it reads.
   ({
-    remoteServerLayouts: { partitions },
+    parts: { layout: { remoteServerLayouts: { partitions } } },
     windowOwnership: {
       ownerOf: () => 'main',
       hasSecondaryClaims: () => false,
