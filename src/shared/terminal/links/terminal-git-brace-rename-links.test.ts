@@ -42,4 +42,9 @@ it('reads the path on git lines that name one file from the repo root', () => {
   ])
   expect(renamed(' mode change 100644 => 100755 bin/run')).toEqual([['bin/run', 30, 37]])
   expect(renamed(' .../components/button.ts | 2 +-')).toEqual([])
+  expect(renamed('12\t3\tpackages/web/app.ts')).toEqual([['packages/web/app.ts', 5, 24]])
+  // `cksum`, `sum` and `wc -lc` rows name a file in the cwd.
+  expect(renamed('3915528286 1234 package.json')).toEqual([])
+  expect(renamed('12345 3 package.json')).toEqual([])
+  expect(renamed('123 4567 package.json')).toEqual([])
 })
