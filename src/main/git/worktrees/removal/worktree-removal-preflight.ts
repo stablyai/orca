@@ -24,11 +24,13 @@ import {
 import { hasWorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { listHiddenTrackedEdits } from './hidden-tracked-edits'
 import { readWorktreeAtRiskLocalFiles } from './worktree-at-risk-local-files'
 import {
   SUBMODULE_CHECK_CONCURRENCY,
+  type SubmoduleCheckout,
   hasUnpushedLocalCommits,
-  readGitlinkPaths,
+  readCheckoutIndex,
   readWorktreeSubmodules
 } from './worktree-submodule-repositories'
 
@@ -198,8 +200,17 @@ function removalCheckExecution(
   }
 }
 
+// A minimal stat check can miss a same-size replacement with a preserved mtime before deletion.
+export const REMOVAL_STAT_ARGS = [
+  '-c',
+  'core.checkStat=default',
+  '-c',
+  'core.trustctime=true'
+] as const
+
 function cleanStatusArgs(nullTerminated: boolean): string[] {
   return [
+    ...REMOVAL_STAT_ARGS,
     '-c',
     'core.quotePath=false',
     'status',
@@ -213,6 +224,7 @@ function cleanStatusArgs(nullTerminated: boolean): string[] {
 
 function booleanCleanStatusArgs(): string[] {
   return [
+    ...REMOVAL_STAT_ARGS,
     'status',
     '--porcelain',
     '--untracked-files=normal',
@@ -271,7 +283,7 @@ async function canForceRemoveWorktreeSubmodules(
 
 /** Parent status defers to each submodule's own ignore and untracked-files config, so check it directly. */
 async function hasSubmoduleCheckoutLocalWork(
-  checkout: string,
+  { path: checkout, hasHiddenFiles }: SubmoduleCheckout,
   execution: GitExecOptions
 ): Promise<boolean> {
   const { stdout } = await gitExecFileAsync(booleanCleanStatusArgs(), {
@@ -280,6 +292,17 @@ async function hasSubmoduleCheckoutLocalWork(
   })
   if (stdout.trim()) {
     return true
+  }
+  if (hasHiddenFiles) {
+    const edits = await listHiddenTrackedEdits(
+      checkout,
+      execution,
+      WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS,
+      'require-complete'
+    )
+    if (edits.length) {
+      return true
+    }
   }
   // Git never deleted ignored files inside submodules (it refused the removal), so refuse rather than lose them.
   const ignoredFiles = await readWorktreeAtRiskLocalFiles({
@@ -303,7 +326,8 @@ async function containsSubmoduleCheckout(
   if (adminDirectory && !(await isWorktreePathMissing(join(adminDirectory, 'modules')))) {
     return true
   }
-  for (const gitlink of await readGitlinkPaths(execution)) {
+  const { gitlinks } = await readCheckoutIndex(execution)
+  for (const gitlink of gitlinks) {
     if (!(await isWorktreePathMissing(join(hostWorktreePath, gitlink, '.git')))) {
       return true
     }

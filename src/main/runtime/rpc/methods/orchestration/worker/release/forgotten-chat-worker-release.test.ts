@@ -64,7 +64,7 @@ function settledChatWorkerWithoutRecord() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: release reads only these host and store members.
     setStructuredAgentSessionHost({
       hasSession: () => false,
-      isSessionTabVisible: () => false,
+      tabs: { isSessionTabVisible: () => false },
       publishBackgroundTasks: () => {},
       reads: { agentStarting: () => false },
       deps: {

@@ -30,6 +30,7 @@ import {
 } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import type { WorkspaceKanbanDrawerProps } from './WorkspaceKanbanDrawer'
 import { appStoreActions } from '@/store/actions'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 
 export default function WorkspaceKanbanDrawerContent({
   leftSidebarStyle,
@@ -146,15 +147,15 @@ export default function WorkspaceKanbanDrawerContent({
         : selectedWorktrees,
     [matchingWorktreeIds, selectedWorktrees]
   )
+  const onSelectionGesture = useLatestHandler(updateSelectionForGesture)
   // Narrow the context-menu payload because its selection callback closes over unfiltered cards.
-  const selectRenderedForContextMenu = useCallback(
+  const selectRenderedForContextMenu = useLatestHandler(
     (event: React.MouseEvent<HTMLElement>, worktree: Worktree): readonly Worktree[] => {
       const selection = selectForContextMenu(event, worktree)
       return matchingWorktreeIds
         ? selection.filter((item) => matchingWorktreeIds.has(getWorktreeHostIdentity(item)))
         : selection
-    },
-    [matchingWorktreeIds, selectForContextMenu]
+    }
   )
   const {
     dragOverStatus,
@@ -281,7 +282,7 @@ export default function WorkspaceKanbanDrawerContent({
         onDragLeave: handleDragLeave,
         onDrop: handleDrop,
         onActivate: handleWorktreeActivate,
-        onSelectionGesture: updateSelectionForGesture,
+        onSelectionGesture,
         onContextMenuSelect: selectRenderedForContextMenu,
         onAssignWorkspaceStatus: moveWorktreesToStatus,
         onCreateWorktree: createWorktreeForStatus,

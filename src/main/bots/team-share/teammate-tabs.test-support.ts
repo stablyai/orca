@@ -298,7 +298,7 @@ export async function rig(
     /** A teammate's close of their chat's tab, at the runtime's close entry (`session.tabs.close`
      *  past its read of the caller's list). */
     closeMine: (sessionId: string, options: { expectedTerminalHandle?: string } = {}) =>
-      opened.runtime.closeMobileSessionTab(worktree, `agent-session:${sessionId}`, {
+      opened.runtime.parts.tabClose.closeMobileSessionTab(worktree, `agent-session:${sessionId}`, {
         person: teammateTabListKey(TEAMMATE),
         reason: 'user',
         clientNavigationId: 'mate-desk',
@@ -322,7 +322,7 @@ export async function rig(
         phone: await list('owner-phone'),
         host: await opened.runtime.listMobileSessionTabs(opened.workspace),
         saved: savedIds(opened),
-        visible: [B, C, O].filter((id) => opened.host.isSessionTabVisible(id))
+        visible: [B, C, O].filter((id) => opened.host.tabs.isSessionTabVisible(id))
       }),
     reveal: async (deviceId: string, sessionId: string) =>
       expect(

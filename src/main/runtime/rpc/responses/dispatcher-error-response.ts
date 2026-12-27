@@ -12,6 +12,8 @@ import {
 import { computerUseErrorRecoveryData } from '../../../../shared/computer/computer-use-error-recovery'
 import { errorResponse, mapEmulatorError, mapRuntimeError } from './rpc-response'
 import { PluginHookDeniedError } from '../../../plugins/hooks/plugin-hook-dispatch'
+import { toldClientWriteRefusals } from '../methods/client-writes/client-write-answers'
+import { CLIENT_WRITE_REFUSED } from '#shared/rpc-contract/client-writes/client-write-params'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { withEffectFreeRefusal } from './effect-free-refusal'
 import { retiredBranchCleanupErrors } from '../../repositories/runtime-preserved-branch-cleanup'
@@ -51,6 +53,15 @@ export function mapDispatcherError(
   ) {
     const data = reply.error.data
     reply.error.data = { ...(typeof data === 'object' ? data : {}), branchCleanupRetired: true }
+  }
+  if (
+    !reply.ok &&
+    request.method === 'clientWrite.answer' &&
+    error instanceof Error &&
+    toldClientWriteRefusals.has(error)
+  ) {
+    const data = reply.error.data
+    reply.error.data = { ...(typeof data === 'object' ? data : {}), [CLIENT_WRITE_REFUSED]: true }
   }
   return reply
 }

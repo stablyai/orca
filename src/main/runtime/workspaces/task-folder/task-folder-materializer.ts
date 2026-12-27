@@ -7,6 +7,7 @@ import type {
   TaskFolderMemberInput,
   TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
+import { REMOVAL_STAT_ARGS } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import { planTaskFolderLayout } from '../../../../shared/project/task-folder/task-folder-layout-plan'
 import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
@@ -273,7 +274,7 @@ export async function detachTaskFolderMember(
     }
     const removeArgs = options.force
       ? ['worktree', 'remove', '--force', member.checkoutPath]
-      : ['worktree', 'remove', member.checkoutPath]
+      : [...REMOVAL_STAT_ARGS, 'worktree', 'remove', member.checkoutPath]
     await runTaskFolderGit(member.sourcePath, removeArgs)
   } else if (member.checkoutPath !== member.sourcePath) {
     try {
@@ -312,7 +313,7 @@ export async function removeTaskFolderWorkspace(
     if (member.kind === 'git') {
       const removeArgs = options.force
         ? ['worktree', 'remove', '--force', member.checkoutPath]
-        : ['worktree', 'remove', member.checkoutPath]
+        : [...REMOVAL_STAT_ARGS, 'worktree', 'remove', member.checkoutPath]
       await runTaskFolderGit(member.sourcePath, removeArgs)
     } else if (member.checkoutPath !== member.sourcePath) {
       try {

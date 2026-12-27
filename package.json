@@ -279,18 +279,18 @@
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
-    "@tiptap/extension-code-block": "3.31.3",
-    "@tiptap/extension-details": "3.31.3",
-    "@tiptap/extension-image": "3.31.3",
-    "@tiptap/extension-link": "3.31.3",
-    "@tiptap/extension-list": "3.31.3",
-    "@tiptap/extension-mathematics": "3.31.3",
-    "@tiptap/extension-placeholder": "3.31.3",
-    "@tiptap/extension-table": "3.31.3",
-    "@tiptap/markdown": "3.31.3",
-    "@tiptap/pm": "3.31.3",
-    "@tiptap/react": "3.31.3",
-    "@tiptap/starter-kit": "3.31.3",
+    "@tiptap/extension-code-block": "3.35.3",
+    "@tiptap/extension-details": "3.35.3",
+    "@tiptap/extension-image": "3.35.3",
+    "@tiptap/extension-link": "3.35.3",
+    "@tiptap/extension-list": "3.35.3",
+    "@tiptap/extension-mathematics": "3.35.3",
+    "@tiptap/extension-placeholder": "3.35.3",
+    "@tiptap/extension-table": "3.35.3",
+    "@tiptap/markdown": "3.35.3",
+    "@tiptap/pm": "3.35.3",
+    "@tiptap/react": "3.35.3",
+    "@tiptap/starter-kit": "3.35.3",
     "@types/chrome": "0.0.287",
     "@types/hast": "^3.0.5",
     "@types/mdast": "^4.0.4",
@@ -345,9 +345,9 @@
     "linkifyjs": "^4.3.3",
     "lint-staged": "^16.4.0",
     "lucide-react": "^0.577.0",
-    "marked": "^17.0.1",
+    "marked": "17.0.6",
     "mdast-util-gfm": "^3.1.0",
-    "micromark-core-commonmark": "^2.0.3",
+    "micromark-core-commonmark": "^2.0.4",
     "micromark-extension-gfm": "^3.0.0",
     "mime-types": "3.0.2",
     "monaco-editor": "^0.55.1",
@@ -441,7 +441,8 @@
       "overrides": [
         {
           "files": [
-            "resources/plugins/declarative/*.mjs"
+            "resources/plugins/declarative/*.mjs",
+            "src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts"
           ],
           "rules": [
             "eslint/max-lines"

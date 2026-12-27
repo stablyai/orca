@@ -249,7 +249,7 @@ async function uploadRemoteDropPaths(
   }
 }
 
-function reportUnpastedDropUploads(
+export function reportUnpastedDropUploads(
   { tabId, pane }: Pick<NativeDropFlowArgs, 'tabId' | 'pane'>,
   paths: string[]
 ): void {

@@ -1,8 +1,4 @@
-import {
-  claimHostMallocTunables,
-  dropInheritedOrcaIdentityEnv,
-  withHostProcessBootstrap
-} from '../pty/host-env/host-process-bootstrap'
+import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
@@ -53,10 +49,7 @@ import { ORCAD_STARTUP_FAILURE_PREFIX } from '../../shared/remote-runtime/orcad-
 
 function bootstrapOrcadHostProcess(): void {
   // Claim malloc tunables and clear inherited pane/agent identity before any mode can spawn.
-  withHostProcessBootstrap('orcad-main', (host) => {
-    claimHostMallocTunables(host)
-    dropInheritedOrcaIdentityEnv(host)
-  })
+  bootstrapHostProcess('orcad-main')
 }
 
 // A fatal V8 trap must crash, never spin on a JS fault-signal listener.

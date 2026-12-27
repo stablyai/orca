@@ -39,15 +39,15 @@ export function splitWslHostDropPaths(
 export async function openWslHostDropInPlace(
   {
     target,
-    connectionId,
+    expectedExecutionHostId,
     worktreePath
-  }: Pick<RuntimeFileOperationArgs, 'target' | 'connectionId' | 'worktreePath'>,
+  }: Pick<RuntimeFileOperationArgs, 'target' | 'expectedExecutionHostId' | 'worktreePath'>,
   paths: readonly string[],
   openHostPaths: (hostPaths: string[], onFolder: (hostPath: string) => void) => Promise<void>
 ): Promise<string[]> {
   // An SSH target behind a host is another machine, so only a WSL host itself reads these paths.
   const access =
-    target.kind === 'environment' && !connectionId
+    target.kind === 'environment' && expectedExecutionHostId === 'local'
       ? getWindowsPathAccess(toRuntimeExecutionHostId(target.environmentId))
       : null
   const { inPlace, upload } = splitWslHostDropPaths(paths, access, worktreePath)

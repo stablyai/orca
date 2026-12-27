@@ -44,6 +44,14 @@ export function isAuthError(err: Error): boolean {
   )
 }
 
+// Matches the end of the message: a jump host's denial is followed by the closed proxy.
+const GSSAPI_ONLY_DENIAL = /Permission denied \(gssapi-[a-z-]+(?:,gssapi-[a-z-]+)*\)\.$/
+
+/** OpenSSH was refused by a host that accepts nothing but Kerberos. */
+export function isGssapiOnlyDenial(err: unknown): boolean {
+  return err instanceof Error && GSSAPI_ONLY_DENIAL.test(err.message)
+}
+
 export function isAgentFallbackError(err: Error): boolean {
   return isAuthError(err) || sshErrorLevel(err) === 'agent'
 }
@@ -102,7 +110,10 @@ const DEFINITE_HOST_FAILURE_CODES = new Set(['EHOSTUNREACH', 'ENETUNREACH', 'EAI
 const OPENSSH_HOST_CONNECT_FAILURE =
   /\bconnect to host .+? port \d+: (?:connection (?:timed out|refused|reset(?: by peer)?)|operation timed out)\b/i
 
-const EMPTY_SYSTEM_SSH_PROBE_EXIT_255 = /^system ssh probe failed \(exit 255\)\.$/
+/** Under LogLevel QUIET a local failure, such as one to share the login, looks just like a lost network. */
+export function isUnexplainedSshProbeError(err: Error): boolean {
+  return err.message === 'System SSH probe failed (exit 255).'
+}
 
 // ssh2 reports errnos where OpenSSH prints "could not resolve hostname", "network is down" or "host is down".
 const RECONNECT_ONLY_ERRNO_CODES = new Set(['ENOTFOUND', 'ENETDOWN', 'EHOSTDOWN'])
@@ -122,7 +133,7 @@ export function isTransientReconnectError(err: Error): boolean {
   }
   const message = err.message.toLowerCase()
   return (
-    EMPTY_SYSTEM_SSH_PROBE_EXIT_255.test(message) ||
+    isUnexplainedSshProbeError(err) ||
     SSH_NETWORK_LIKE_FAILURE_FRAGMENTS.some((fragment) => message.includes(fragment))
   )
 }

@@ -6,7 +6,7 @@
 //        'back'        the viewing row's Back button
 //        'escape'      Esc while a teammate's workspace is active
 //        'agent-row'   the agent's row in the left sidebar
-//        'list-gone'   the host refused or ended their list (access removed, an older host)
+//        'list-gone'   the host refused their list (access removed, an older host)
 // Restart: none. Viewing is never persisted; `teammateViewReturnTarget` lives in memory only and
 // session serialization rewrites active selection back to the owner's workspace.
 // The workspace runs on its view environment (teammateViewHostId): the paired paths draw and act on it.
@@ -215,9 +215,9 @@ export function endTeammateView(
   const target = state.teammateViewReturnTarget
   const useHome = (exit === 'agent-row' || exit === 'pick-self') && activeHome !== null
   const worktreeId = useHome ? activeHome : (target?.worktreeId ?? activeHome)
-  // A teammate's Home runs on the agent's host, the owner's here: back there with no return target too.
+  // A Home runs on its own agent's host: Back and Forward select it without one, and a view can lack a return target.
   const executionHostId =
-    worktreeId === activeHome && target?.worktreeId !== activeHome
+    worktreeId === activeHome && (target?.worktreeId !== activeHome || !target?.executionHostId)
       ? activeHome
         ? agentHomeOwnerHostId(activeHome, { rows: selectFolderWorkspaces(state) })
         : LOCAL_EXECUTION_HOST_ID

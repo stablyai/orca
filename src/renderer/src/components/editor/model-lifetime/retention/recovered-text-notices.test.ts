@@ -114,7 +114,11 @@ const connect = () => {
   useAppStore.setState({
     runtimeStatusByEnvironmentId: new Map([['server', runtimeStatusEntry('r1', true)]])
   })
-  serverFrames = trackAwaitedServerFrames('server', () => false)
+  serverFrames = trackAwaitedServerFrames(
+    'server',
+    () => false,
+    () => true
+  )
   serverFrames.noteDrawn([])
 }
 const shown = () => [...notices.values()]

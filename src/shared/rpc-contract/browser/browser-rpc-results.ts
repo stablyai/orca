@@ -42,7 +42,7 @@ export type BrowserRpcResults = {
   'browser.setSiteColorScheme': BrowserPageSiteDisplay | null
   'browser.setSiteFitWidth': BrowserPageSiteDisplay | null
   'browser.siteDisplay': BrowserPageSiteDisplay | null
-  'browser.tabCreate': { browserPageId: string }
+  'browser.tabCreate': { browserPageId: string; homePageUsed?: boolean }
   'browser.tabSetProfile': BrowserTabSetProfileResult
   'browser.zoom': BrowserPageSiteDisplay | null
 }

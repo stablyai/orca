@@ -179,7 +179,6 @@ export function restartMainStartedPane(
 
 async function connectMainStartedPane(session: MainPaneAttachSession): Promise<boolean> {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH MAIN-STARTED PANE`)
-  session.allowInitialIdleCacheSeed = true
   // Main judged this terminal at its start: the reattach result never asks main to start it again.
   const mainStartAttach = {}
   session.mainStartAttach = mainStartAttach
@@ -199,14 +198,14 @@ async function connectMainStartedPane(session: MainPaneAttachSession): Promise<b
     toProcessExitStartup(session.paneStartup),
     null
   )
-  session.beginReattachLiveDataDeferral(outputCallbacks.generation)
+  session.reattachDeferral.begin(outputCallbacks.generation)
   session.transportConnectInFlightSince = Date.now()
   const isCurrent = (): boolean =>
     !session.disposed &&
     session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&
     outputCallbacks.generation === session.transportStreamGeneration
   const abandon = async (): Promise<void> => {
-    session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+    session.reattachDeferral.finish(false, outputCallbacks.generation)
     const gen = await preSignalPromise
     if (typeof gen === 'number') {
       void window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})
@@ -267,7 +266,7 @@ async function connectMainStartedPane(session: MainPaneAttachSession): Promise<b
         session.applyInitialAgentStatus()
       }
     }
-    session.finishReattachLiveDataDeferral(accepted, outputCallbacks.generation)
+    session.reattachDeferral.finish(accepted, outputCallbacks.generation)
     const gen = await preSignalPromise
     if (typeof gen === 'number') {
       if (!accepted) {

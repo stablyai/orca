@@ -68,6 +68,7 @@ import {
 import { ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE } from '../../../../shared/agent-launch/startup/host-account-launch-env'
 import { withReleasedPaneOwnerCode } from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { stripRequestSentData } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 
 export function successResponse(id: string, meta: RpcEnvelopeMeta, result: unknown): RpcSuccess {
   return { id, ok: true, result, _meta: meta }
@@ -83,10 +84,12 @@ export function errorResponse(
   message: string,
   data?: unknown
 ): RpcFailure {
+  // Answering over RPC proves this runtime received the call; downstream hop custody never proves the caller unsent.
+  const sanitized = stripRequestSentData(data)
   return {
     id,
     ok: false,
-    error: data === undefined ? { code, message } : { code, message, data },
+    error: sanitized === undefined ? { code, message } : { code, message, data: sanitized },
     _meta: meta
   }
 }
