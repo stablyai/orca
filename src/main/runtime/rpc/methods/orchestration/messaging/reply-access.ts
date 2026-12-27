@@ -32,7 +32,7 @@ export function replyAccess({
 }: OrchestrationAccessRuleInput<z.infer<typeof ReplyParams>>): ReplyAccess {
   const { runtime, legacyCoordinatorRunId } = ctx
   const db = runtime.getOrchestrationDb()
-  const original = db.getMessageById(params.id)
+  const original = db.inbox.getMessageById(params.id)
   if (!original) {
     throw new Error(`Message not found: ${params.id}`)
   }
@@ -58,7 +58,7 @@ export function replyAccess({
       { effectsApplied: false }
     )
   }
-  const question = db.getQuestion(params.id)
+  const question = db.questions.getQuestion(params.id)
   const remote = question ? undefined : getRemoteOwnedQuestion(db, params.id)
   if (remote) {
     // Answered by its Run's coordinator, as a question from a worker here is.

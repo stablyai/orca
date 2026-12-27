@@ -14,24 +14,21 @@ import {
 import {
   usageLimitFromBlockers,
   usageLimitResetsAt,
-  type AgentSessionUsageLimit,
-  type AgentSessionUsageLimitBlocker
+  type AgentSessionUsageLimit
 } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentTurnFailure } from '../../../../shared/agent-status/lifecycle/main-agent-status'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
-import { claudeLimitLine } from './claude-limit-line'
-
-type ClaudeScope = Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>['scope']
-const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
-  ['five_hour', '5h'],
-  ['seven_day', '7d'],
-  ['seven_day_opus', 'ordinaryWeekly'],
-  ['seven_day_sonnet', 'ordinaryWeekly'],
-  ['seven_day_overage_included', 'fableWeekly'],
-  ['overage', 'credits']
-])
+import {
+  CLAUDE_LIMIT_SCOPES,
+  claudeLimitLine,
+  claudeLimitLineMeter,
+  claudePooledUsageLimit,
+  unscopedLineLimit,
+  type UnscopedLimitLine
+} from './claude-limit-line'
+import { claudeAssistantText } from './claude-auth-error-classification'
 
 const UNTRACKED_REJECTION = Symbol('untracked Claude rejection')
 const MAX_TRACKED_REJECTIONS = 16
@@ -39,21 +36,6 @@ type RejectionKey = string | typeof UNTRACKED_REJECTION
 type Rejections = Map<RejectionKey, number | undefined>
 
 const LIMIT_TERMINAL_REASONS = ['api_error']
-
-// A pool of Claude accounts answers 429 in prose once all of them are spent; no rate_limit_event or
-// typed api_error comes with it.
-const POOLED_LIMIT = /all available accounts have exhausted a shared session or weekly usage limit/i
-const POOLED_RESET = /earliest reset at (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z)/i
-
-/** The limit a pooled-accounts 429 names, with its earliest reset when given; null for other text. */
-export function claudePooledUsageLimit(text: string, now: number): AgentSessionUsageLimit | null {
-  if (!POOLED_LIMIT.test(text)) {
-    return null
-  }
-  const at = POOLED_RESET.exec(text)?.[1]
-  const resetsAt = at ? usageLimitResetsAt(Date.parse(at), now) : undefined
-  return resetsAt ? { resetsAt } : {}
-}
 
 /** A terminal Claude's StopFailure `rate_limit`: a usage limit when its message is the CLI's own
  *  limit line, else a failed response. Other errors are not worded here. */
@@ -81,22 +63,11 @@ export type ClaudeUsageLimitRow = AgentSessionFailureRowWords & {
   tone: 'warning'
 }
 
-function messageText(message: Record<string, unknown>): string {
-  const content = claudeRecord(message.message)?.content
-  return Array.isArray(content)
-    ? content
-        .flatMap((part) => {
-          const value = claudeRecord(part)
-          return value?.type === 'text' && typeof value.text === 'string' ? [value.text] : []
-        })
-        .join('\n')
-    : ''
-}
-
 export type ClaudeUsageLimitEvidence = {
   cause: 'quota' | 'other' | 'untyped'
   refusal?: ClaudeUsageLimitRow
-  general?: AgentSessionUsageLimit
+  pooled?: AgentSessionUsageLimit
+  unscopedLine?: UnscopedLimitLine
   admitted?: AgentSessionUsageLimit
 }
 
@@ -168,15 +139,15 @@ export class ClaudeUsageLimits {
       return null
     }
     const typed = claudeText(message.api_error)
-    const text = messageText(message)
-    const pooled = message.error ? claudePooledUsageLimit(text, at) : null
+    const text = claudeAssistantText(message)
+    const namedPool = message.error ? claudePooledUsageLimit(text, at) : null
     const line = message.error === 'rate_limit' && !typed ? claudeLimitLine(text, at) : null
     const cause =
       typed === 'usage_limit_reached'
         ? 'quota'
         : typed || message.error === 'authentication_failed'
           ? 'other'
-          : pooled || line
+          : namedPool || line
             ? 'quota'
             : 'untyped'
     const root = isRootClaudeFrame(message)
@@ -186,25 +157,30 @@ export class ClaudeUsageLimits {
       !typed && (previous === 'other' || cause === 'untyped') ? (previous ?? cause) : cause
     const rejections = this.rejections(root ? turn?.usageLimitAttempt : undefined)
     const refused = message.error === 'rate_limit' || cause === 'quota'
-    if (decision !== 'other' && refused && !pooled) {
+    const refusing = refused && decision !== 'other'
+    if (refusing && !namedPool) {
       this.record(
         rejections,
         claudeRecord(claudeRecord(message.api_error_params)?.rate_limit_info),
         at
       )
     }
-    const general = pooled ?? evidence?.general ?? (line && !line.blockers ? line : undefined)
-    const limit =
-      decision === 'other' || !refused
-        ? null
-        : (general ?? this.limit(rejections, at, line) ?? (decision === 'quota' ? {} : null))
+    const pooled = namedPool ?? evidence?.pooled
+    const unscopedLine = evidence?.unscopedLine ?? (line && !line.blockers ? { text, at } : null)
+    const tracked =
+      refusing && !pooled
+        ? this.limit(rejections, at, line && claudeLimitLineMeter(text), line?.resetsAt)
+        : null
+    const read = unscopedLine ? unscopedLineLimit(unscopedLine, tracked) : tracked
+    const limit = refusing ? (pooled ?? read ?? (decision === 'quota' ? {} : null)) : null
     const row = limit ? this.row(text, limit) : null
     if (root && turn?.isOpen && (cause !== 'untyped' || refused)) {
       turn.usageLimitEvidence = {
         cause: row ? 'quota' : decision,
         ...(row ? { refusal: row } : {}),
         ...(evidence?.admitted ? { admitted: evidence.admitted } : {}),
-        ...(row && general ? { general } : {})
+        ...(row && pooled ? { pooled } : {}),
+        ...(row && unscopedLine ? { unscopedLine } : {})
       }
     }
     return row
@@ -225,23 +201,29 @@ export class ClaudeUsageLimits {
     const resultText = claudeText(message.result) ?? ''
     const answered = status == null || status === 429
     const line = answered ? claudeLimitLine(resultText, at) : null
-    const general = (answered && claudePooledUsageLimit(resultText, at)) || evidence?.general
-    if (general) {
-      return this.row(resultText, general)
+    const pooled = (answered && claudePooledUsageLimit(resultText, at)) || evidence?.pooled
+    if (pooled) {
+      return this.row(resultText, pooled)
     }
-    const limit = line && !line.blockers ? line : this.limit(this.rejections(attempt), at, line)
+    const tracked = this.limit(
+      this.rejections(attempt),
+      at,
+      line && claudeLimitLineMeter(resultText),
+      line?.resetsAt
+    )
     const reason = claudeText(message.terminal_reason)
     const ambiguous = answered && (reason === null || LIMIT_TERMINAL_REASONS.includes(reason))
     const limited =
       line ||
       evidence?.cause === 'quota' ||
       (evidence?.cause === 'untyped' && ambiguous) ||
-      (compactionFailure && limit && (ambiguous || (answered && reason === 'blocking_limit')))
-    const usageLimit =
-      limit ??
-      line ??
-      evidence?.refusal?.failure.usageLimit ??
-      (evidence?.cause === 'quota' ? {} : null)
+      (compactionFailure && tracked && (ambiguous || (answered && reason === 'blocking_limit')))
+    const unscopedLine =
+      evidence?.unscopedLine ?? (line && !line.blockers ? { text: resultText, at } : null)
+    const known = tracked ?? evidence?.refusal?.failure.usageLimit
+    const usageLimit = unscopedLine
+      ? unscopedLineLimit(unscopedLine, known)
+      : (known ?? (evidence?.cause === 'quota' ? {} : null))
     return limited && usageLimit
       ? this.row(compactionFailure?.detail?.text ?? resultText, usageLimit)
       : null
@@ -279,16 +261,19 @@ export class ClaudeUsageLimits {
     }
   }
 
-  private limit(rejections: Rejections, at: number, line: AgentSessionUsageLimit | null) {
+  private limit(
+    rejections: Rejections,
+    at: number,
+    lineMeter: string | null | undefined,
+    lineResetsAt: number | undefined
+  ) {
     for (const [key, reset] of rejections) {
       if (reset !== undefined && reset <= at) {
         rejections.delete(key)
       }
     }
-    const scope = line?.blockers?.[0]?.scope
-    if (scope === '5h' || scope === '7d') {
-      const key = scope === '5h' ? 'five_hour' : 'seven_day'
-      rejections.set(key, rejections.get(key) ?? line?.resetsAt)
+    if (lineMeter) {
+      rejections.set(lineMeter, rejections.get(lineMeter) ?? lineResetsAt)
     }
     if (rejections.size === 0) {
       return null

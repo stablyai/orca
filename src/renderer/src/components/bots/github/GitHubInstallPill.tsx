@@ -11,7 +11,7 @@ import {
   type GitHubInstallRecord
 } from '@/lib/bot-github-install-record'
 import { useConnectorConnect } from '@/lib/connector-connect-state'
-import { ConnectorSetupPill } from '../connector-setup-surface'
+import { ConnectorSetupPill } from '../connectors/connector-setup-surface'
 import { addedOnGitHub } from './github-install-trip'
 
 const GITHUB = { id: 'github', Icon: GitHubIcon } as const

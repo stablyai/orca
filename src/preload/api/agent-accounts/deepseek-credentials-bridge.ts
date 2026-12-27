@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron'
 import type { PreloadApi } from '../../api-types'
-import type { DeepSeekCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
+import type { DeepSeekCredentialsStatus } from '#shared/agent-accounts/usage-credentials/deepseek-credentials-status'
 
 export const deepseekCredentialsApi = {
   getStatus: (): Promise<DeepSeekCredentialsStatus> =>

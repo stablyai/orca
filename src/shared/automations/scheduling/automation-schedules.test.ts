@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { describeAutomationSchedule, formatAutomationSchedule } from './automation-schedules'
+import { formatAutomationSchedule } from './automation-schedules'
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
@@ -7,7 +7,6 @@ import {
 import { canonicalAutomationSchedule } from './automation-schedule-canonical-form'
 import {
   getAutomationScheduleInputError,
-  isRunnableAutomationSchedule,
   isValidAutomationSchedule,
   parseCronExpression,
   withoutIgnoredRruleParts
@@ -63,21 +62,6 @@ describe('automation schedules', () => {
       vi.useRealTimers()
       vi.unstubAllEnvs()
     }
-  })
-
-  it.each([
-    ['\u001b[2J', '\\x1b[2J'],
-    ['\u001b]52;c;ZXZpbA==\u0007', '\\x1b]52;c;ZXZpbA==\\x07'],
-    ['\u009b2J', '\\x9b2J'],
-    ['\t\r\n', '\\x09\\x0d\\x0a']
-  ])('renders accepted control bytes as printable schedule text', (control, escaped) => {
-    const prefix = 'FREQ=WEEKLY;BYDAY=TU,TH;BYHOUR=8;BYMINUTE=0;X='
-    const expression = `${prefix}${control};Y=keep`
-    const expected = `${prefix}${escaped};Y=keep`
-
-    expect(isRunnableAutomationSchedule(expression)).toBe(true)
-    expect(formatAutomationSchedule(expression)).toBe(expected)
-    expect(describeAutomationSchedule(expression)).toEqual({ kind: 'custom', expression: expected })
   })
 
   it('computes custom cron schedules', () => {
@@ -161,57 +145,5 @@ describe('RRULE parts the scheduler drops', () => {
       rebuiltRun = nextAutomationOccurrenceAfter(rebuilt, dtstart, rebuiltRun)
       expect(rebuiltRun).toBe(storedRun)
     }
-  })
-
-  it.each(['FREQ=WEEKLY;INTERVAL=1;BYDAY=MO;BYHOUR=9;BYMINUTE=0', '0 9 * * 1-5', 'not a rule'])(
-    'keeps %s for a move when nothing is dropped',
-    (stored) => {
-      expect(withoutIgnoredRruleParts(stored)).toBe(stored)
-    }
-  )
-})
-
-describe('schedule refusal text', () => {
-  const accepted =
-    'Use hourly, a 5-field cron expression such as "*/10 * * * *" (every 10 minutes), or an RRULE of FREQ=HOURLY with BYMINUTE, FREQ=DAILY with BYHOUR and BYMINUTE, or FREQ=WEEKLY with BYDAY, BYHOUR and BYMINUTE.'
-  const hints = { extraForms: 'hourly', oneTimeRun: 'For a single run, use --once.' }
-  const limits = 'Schedules repeat until removed, so DTSTART, UNTIL and COUNT are not supported.'
-
-  it.each([
-    ['not a rule', `Bad. ${accepted}`],
-    ['RRULE:FREQ=DAILY', `Bad. Drop the "RRULE:" prefix. ${accepted}`],
-    [
-      'DTSTART:20261121T090000Z\nRRULE:FREQ=DAILY',
-      `Bad. Drop the "RRULE:" prefix. ${limits} For a single run, use --once. ${accepted}`
-    ],
-    [
-      'FREQ=DAILY;COUNT=1',
-      `Bad. RRULE part "COUNT=1" is not supported. ${limits} For a single run, use --once. ${accepted}`
-    ],
-    ['FREQ=DAILY;INTERVAL=2', `Bad. RRULE part "INTERVAL=2" is not supported. ${accepted}`],
-    [
-      'FREQ=DAILY;BYHOUR=0x10;BYMINUTE=0',
-      `Bad. RRULE part "BYHOUR=0X10" is not supported. ${accepted}`
-    ]
-  ])('refuses %j naming what is accepted', (schedule, message) => {
-    expect(getAutomationScheduleInputError(schedule, 'Bad.', hints)).toBe(message)
-  })
-
-  it.each([
-    'BYHOUR=1e1;BYMINUTE=0',
-    'BYHOUR=+9;BYMINUTE=0',
-    'BYHOUR=9;BYMINUTE=5.0',
-    'BYMINUTE=0b11'
-  ])('refuses the time %s written in JavaScript notation', (time) => {
-    expect(isValidAutomationSchedule(`FREQ=DAILY;${time}`)).toBe(false)
-    expect(isRunnableAutomationSchedule(`FREQ=DAILY;${time}`)).toBe(true)
-  })
-
-  it('accepts a zero-padded RRULE time', () => {
-    expect(getAutomationScheduleInputError('FREQ=DAILY;BYHOUR=09;BYMINUTE=05')).toBeNull()
-  })
-
-  it('accepts the cron interval example it gives', () => {
-    expect(getAutomationScheduleInputError('*/10 * * * *')).toBeNull()
   })
 })

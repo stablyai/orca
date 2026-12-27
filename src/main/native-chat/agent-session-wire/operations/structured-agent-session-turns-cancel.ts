@@ -165,8 +165,8 @@ async function cancelAndNote(
     runningCommand &&
     (input.acceptedStop?.previouslyStopped ??
       (await structuredAgentSessionCommandWasStopped(ctx.journal, liveTurnId)))
-  // One rule for every agent: a chat's Stop ends its session, background work included; the next
-  // send resumes the conversation. A task row's Stop has its own targeted path.
+  // A chat's Stop ends its session, background work included, unless it came from a task strip and
+  // the agent's interrupt spares the tasks listed there; the next send resumes the conversation.
   const endsSession = input.endSession !== undefined
   const stoppedAt = Date.now()
   const noteIdentity = structuredAgentSessionStopNoteIdentity(

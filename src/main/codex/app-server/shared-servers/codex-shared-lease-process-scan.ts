@@ -1,11 +1,8 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { spawnTokenFromEnvironBlock } from '../../../runtime/agent-session/ownership/agent-session-spawn-token-readback'
-import {
-  childrenByParent,
-  descendants
-} from '../../../../shared/process-observation/tables/process-tree-walk'
+import { childrenByParent, descendants } from '#shared/process-observation/tables/process-tree-walk'
 import { coalescedReading } from './codex-shared-host-process-reading'
 
 /** Bounds the /proc reads in flight, so one walk can't monopolize the fs thread pool. */
@@ -13,6 +10,8 @@ const PROC_READ_BATCH = 128
 const UNREADABLE_TAG = Symbol('unreadable')
 const PS_TIMEOUT_MS = 5_000
 const PS_MAX_OUTPUT_BYTES = 64 * 1024 * 1024
+// One -o per column: procps-ng 3.3.10 (CentOS 7) reads `-o pid=,ppid=` as pid titled ",ppid=".
+const PS_COLUMNS = ['-o', 'pid=', '-o', 'ppid=', '-o', 'comm=']
 
 /** This user's processes by their lease tag. `unreadable`: own processes whose environment
  *  couldn't be read, so a scan with any is no proof that a lease's commands are gone.
@@ -101,7 +100,7 @@ async function readOwnLinuxProcessesWithPs(): Promise<Map<number, LinuxProcess> 
   const uid = process.getuid?.()
   const result = await runProcess({
     program: 'ps',
-    args: [...(uid === undefined ? ['-e'] : ['-u', String(uid)]), '-o', 'pid=,ppid=,comm='],
+    args: [...(uid === undefined ? ['-e'] : ['-u', String(uid)]), ...PS_COLUMNS],
     timeoutMs: PS_TIMEOUT_MS,
     maxOutputBytes: PS_MAX_OUTPUT_BYTES,
     env: { ...process.env, LC_ALL: 'C', LANG: 'C' }

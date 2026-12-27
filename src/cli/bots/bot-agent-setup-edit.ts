@@ -1,6 +1,6 @@
 import type { BotAgent } from '../../shared/bot-types'
-import type { BotAgentSetup } from '../../shared/bots/bot-agent-setup'
-import { BotLaunchSchema, botLaunchFromChoices } from '../../shared/bots/bot-launch'
+import type { BotAgentSetup } from '../../shared/bots/settings/bot-agent-setup'
+import { BotLaunchSchema, botLaunchFromChoices } from '../../shared/bots/chats/bot-launch'
 import { piModelOptionIdRefusal } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { RuntimeClientError } from '../runtime/connection/types'
 

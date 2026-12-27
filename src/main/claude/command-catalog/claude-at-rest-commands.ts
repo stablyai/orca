@@ -47,8 +47,18 @@ export class ClaudeAtRestCommandCatalog extends AtRestCommandCatalog {
         isLegacyAgentSessionAccountHome(record.accountHome),
       resolveWorkspacePath: deps.resolveWorkspacePath,
       ...(deps.resolveAccountHome ? { resolveAccountHome: deps.resolveAccountHome } : {}),
-      scan: (record, cwd, isCurrent, _generation, signal, admitted, demand) =>
-        scanClaudeAtRest(deps, probes, record, cwd, isCurrent, signal, admitted, demand),
+      scan: (record, cwd, isCurrent, _generation, signal, admitted, demand, _stale, listedEarly) =>
+        scanClaudeAtRest(
+          deps,
+          probes,
+          record,
+          cwd,
+          isCurrent,
+          signal,
+          admitted,
+          demand,
+          listedEarly
+        ),
       ...(deps.now ? { now: deps.now } : {})
     })
   }
@@ -62,7 +72,8 @@ async function scanClaudeAtRest(
   isCurrent: () => boolean,
   signal: AbortSignal,
   admitted: () => void,
-  demand: AtRestCommandDemand
+  demand: AtRestCommandDemand,
+  listedEarly: (commands: AgentSessionSlashCommand[]) => void
 ): Promise<AtRestCommandScan> {
   const account = requireLegacyAgentSessionAccountHome(record.accountHome).path
   const { discovery } = deps
@@ -79,6 +90,9 @@ async function scanClaudeAtRest(
           accountHomePath: account,
           isCurrent,
           signal,
+          // Older clients list every chat they show; only an opened menu needs the prompts.
+          mayContactMcpServers: () => demand.independent,
+          listedEarly,
           ...(discovery
             ? { discovery: (launch: ClaudeCliLaunch) => discovery(record, launch) }
             : {})

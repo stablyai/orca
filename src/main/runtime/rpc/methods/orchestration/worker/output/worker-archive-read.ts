@@ -3,6 +3,8 @@ import type {
   OrchestrationWorkerReadSource
 } from '../../../../../../../shared/orchestration/workers/orchestration-worker-output'
 import type { PtyLivenessVerdict } from '../../../../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type {
@@ -10,11 +12,14 @@ import type {
   WorkerTerminalResourceRow
 } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import {
+  deriveWorkerOutputReferenceFromSavedState,
   isWorkerOutputReference,
+  readWorkerOutputReference,
   type WorkerTerminalTailArchive,
   type WorkerTranscriptSnapshotArchive
 } from '../../../../../orchestration/workers/archives/worker-output-archive'
-import { readReleasedWorkerOriginal } from './worker-original-read'
+import { inspectWorkerTerminal } from '../observation/worker-observation'
+import { readWorkerOutputFromReference, type ReleasedWorkerReadArgs } from './worker-original-read'
 import { pageWorkerTranscriptMessages } from '../../../../../orchestration/workers/transcripts/worker-transcript-payload'
 import {
   createWorkerOutputSourceIdentity,
@@ -25,6 +30,58 @@ import type { WorkerStructuredJournalArchive } from '../../../../../orchestratio
 import { readArchivedStructuredJournal } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 
 const ARCHIVED_TERMINAL_PAGE_LINES = 2_000
+
+type WorkerArchiveReadRequest = Omit<ReleasedWorkerReadArgs, 'resource' | 'liveness'> & {
+  resource: WorkerTerminalResourceRow
+}
+
+export async function readReleasingOrReleasedWorkerOutput(
+  args: WorkerArchiveReadRequest & { runtime: OrcaRuntimeService }
+): Promise<OrchestrationWorkerReadResult> {
+  const { runtime, ...request } = args
+  const { resource } = request
+  // Archive capture is not close evidence; recheck the execution host while releasing.
+  let liveness: 'live' | 'unverifiable' | 'exited' =
+    resource.release_state === 'released' ? 'exited' : 'unverifiable'
+  if (resource.release_state === 'releasing') {
+    const observed = await inspectWorkerTerminal(runtime, request.db, request.dispatchId)
+    liveness =
+      observed.status === 'live' ? 'live' : observed.status === 'exited' ? 'exited' : 'unverifiable'
+  }
+  if (isStructuredWorkerHandle(resource.terminal_handle)) {
+    // A released chat's history is read from its closed session, which needs the host after a restart.
+    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  }
+  return readArchivedWorkerOutput({ ...request, liveness })
+}
+
+/** Reads output for a settled PTY worker whose terminal disappeared without mutating its custody row. */
+export async function readSettledMissingWorkerOutput(
+  request: WorkerArchiveReadRequest
+): Promise<OrchestrationWorkerReadResult | null> {
+  const archive = request.db.terminalArchives.getWorkerTerminalArchive(request.dispatchId)
+  if (archive) {
+    if (
+      request.source === 'terminal' &&
+      (archive.kind !== 'terminal_tail' || isWorkerOutputReference(archive))
+    ) {
+      return null
+    }
+    return readArchivedWorkerOutput({ ...request, liveness: 'unverifiable' })
+  }
+  if (request.source === 'terminal') {
+    return null
+  }
+  const saved = deriveWorkerOutputReferenceFromSavedState({ resource: request.resource })
+  if (saved.status !== 'captured') {
+    return null
+  }
+  return readWorkerOutputFromReference(
+    { ...request, liveness: 'unverifiable' },
+    saved.kind,
+    saved.content
+  )
+}
 
 // Serve frozen transcript/redacted-tail output after PTY exit; preserve Dispatch-scoped, source-pinned cursors.
 export async function readArchivedWorkerOutput(args: {
@@ -38,7 +95,7 @@ export async function readArchivedWorkerOutput(args: {
   /** Process evidence is separate from the fact that output was archived. */
   liveness?: PtyLivenessVerdict['status']
 }): Promise<OrchestrationWorkerReadResult> {
-  const archive = args.db.getWorkerTerminalArchive(args.dispatchId)
+  const archive = args.db.terminalArchives.getWorkerTerminalArchive(args.dispatchId)
   if (!archive) {
     throw new OrchestrationError(
       'archive_unavailable',
@@ -47,7 +104,7 @@ export async function readArchivedWorkerOutput(args: {
   }
   // Releases now record where the original lives; rows from before keep the copy read below.
   if (isWorkerOutputReference(archive)) {
-    return readReleasedWorkerOriginal(args, archive)
+    return readWorkerOutputFromReference(args, archive.kind, readWorkerOutputReference(archive))
   }
   if (archive.kind === 'structured_journal') {
     if (args.source === 'terminal') {

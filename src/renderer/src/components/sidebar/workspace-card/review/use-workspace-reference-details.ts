@@ -9,20 +9,19 @@ import {
   getReadonlyWorkspaceAttachments,
   hasWorkspaceAttachments
 } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
-import { canReadWorkspaceReferenceReview } from './workspace-reference-review-source'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
+import { findReviewReferenceRequest } from './worktree-card-current-review'
 import { useWslHostOffForRepo } from './use-wsl-host-off-review'
 import {
   getWorkspaceReferenceRequest,
   getWorkspaceReferenceRuntimeVersion,
-  matchWorkspaceReferenceReview,
   type WorkspaceReferenceDetailsMap
-} from './workspace-reference-details'
+} from '@/lib/workspace/references/workspace-reference-details'
 import {
   getWorkspaceReferenceLookup,
   readWorkspaceReferenceDetails,
   WORKSPACE_REFERENCE_CACHES
-} from './workspace-reference-detail-read'
+} from '@/lib/workspace/references/workspace-reference-detail-read'
 
 type ReferenceRequest = ReturnType<typeof getWorkspaceReferenceRequest> & {
   knownProvider: WorktreeCardPrDisplay['provider'] | undefined
@@ -83,36 +82,22 @@ export function useWorkspaceReferenceDetails(
   if (requests.length === 0) {
     return EMPTY_REFERENCE_DETAILS
   }
-  let singleMatch: ReferenceRequest | undefined
-  if (review?.url && review.state) {
-    let matchCount = 0
-    for (const request of requests) {
-      if (
-        matchWorkspaceReferenceReview(request.item, review) &&
-        canReadWorkspaceReferenceReview(request, review.provider)
-      ) {
-        matchCount += 1
-        singleMatch = matchCount === 1 ? request : undefined
-        if (matchCount > 1) {
-          break
-        }
-      }
-    }
-  }
+  const reviewRequest = findReviewReferenceRequest(requests, review)
   const result: Record<string, WorkspaceReferenceDetailsMap[string]> = {}
   for (const [index, request] of requests.entries()) {
     const entry = cacheValues[index]
       ? getWorkspaceReferenceLookup(request, getAppStoreState())?.getEntry()
       : undefined
-    const primary =
-      singleMatch === request && review?.url && review.state
-        ? { title: review.title, url: review.url, review, stale: true }
+    // `review` is already the most current read of its PR, so its link shows the same one.
+    const current =
+      reviewRequest === request && review?.url
+        ? { title: review.title, url: review.url, review }
         : undefined
     result[getWorkspaceAttachmentKey(request.item)] = entry
       ? entry.data
-        ? { ...entry.data, stale: entry.stale || hostOff }
+        ? { ...(current ?? entry.data), stale: entry.stale || hostOff }
         : undefined
-      : primary
+      : current && { ...current, stale: true }
   }
   return result
 }

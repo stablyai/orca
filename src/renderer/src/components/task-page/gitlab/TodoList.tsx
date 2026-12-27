@@ -1,18 +1,19 @@
+import type { TaskPageGroups } from '../task-page-groups'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function TaskPageGitLabTodoList({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'repoScope' | 'gitlabTodoList'>
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { primaryRepo, gitlabTodos, gitlabTodosLoading } = model
+  const { primaryRepo } = groups.repoScope
+  const { gitlabTodos, gitlabTodosLoading, gitlabTodosError } = groups.gitlabTodoList
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
       <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scroll-pt-8 scrollbar-sleek">
@@ -29,6 +30,11 @@ export function TaskPageGitLabTodoList({
           <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
           <span />
         </div>
+        {gitlabTodosError ? (
+          <div className="border-b border-border px-4 py-4 text-sm text-destructive wrap-anywhere">
+            {gitlabTodosError}
+          </div>
+        ) : null}
         {gitlabTodosLoading && gitlabTodos.length === 0 ? (
           <div className="divide-y divide-border/50">
             {Array.from({
@@ -52,7 +58,7 @@ export function TaskPageGitLabTodoList({
             ))}
           </div>
         ) : null}
-        {!gitlabTodosLoading && gitlabTodos.length === 0 ? (
+        {!gitlabTodosLoading && !gitlabTodosError && gitlabTodos.length === 0 ? (
           <div className="px-4 py-12 text-center text-sm text-muted-foreground">
             {primaryRepo
               ? t('auto.components.TaskPage.d591aac6ae', 'No pending todos. You’re all caught up!')

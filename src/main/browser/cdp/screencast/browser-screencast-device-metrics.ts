@@ -1,12 +1,19 @@
+import {
+  clearGuestCdpInputScale,
+  guestOwner,
+  ownsGuestCdpMetrics,
+  recoverGuestCdpScale,
+  type Owner
+} from '../debugger/guest-cdp-input-scale'
 import type { Debugger, WebContents } from 'electron'
 import {
   DEBUGGER_COMMAND_TIMEOUT_MS,
   runDebuggerCommandWithTimeout,
   sendDebuggerCommand
 } from './browser-screencast-debugger-command'
-import { changeOffscreenPageViewport } from '../../backends/offscreen-page-viewport-capture-gate'
 import {
   readGuestDeviceMetricsEpoch,
+  clearGuestViewportMetrics,
   sendGuestViewportMetricsCommands
 } from '../debugger/guest-cdp-command'
 import { waitForOffscreenCaptureBeforeViewportChange } from './browser-screencast-offscreen-capture'
@@ -15,6 +22,10 @@ import type {
   BrowserScreencastViewport
 } from './browser-screencast-stream-types'
 import { positiveInteger, positiveNumber } from './browser-screencast-viewport-fit'
+import {
+  screencastHostViewportScale,
+  screencastHostViewportSize
+} from './browser-screencast-guest-view-limit'
 
 export type BrowserScreencastDeviceMetricsApplyOptions = {
   deadlineAt?: number
@@ -26,7 +37,7 @@ export type BrowserScreencastDeviceMetrics = {
   apply: (opts?: BrowserScreencastDeviceMetricsApplyOptions) => Promise<boolean>
   enablePageAndApply: (applyMetrics?: () => Promise<boolean>) => Promise<void>
   clear: (deadlineAt?: number) => Promise<void>
-  /** Invalidates the local applied-metrics skip cache without rejecting an in-flight healthy resize. */
+  /** Invalidates the local applied-metrics cache and an in-flight confirmation. */
   invalidate: () => void
   /** Invalidates both the local cache and any in-flight viewport confirm after navigation or renderer loss. */
   invalidateForNavigation: () => void
@@ -36,9 +47,12 @@ export type BrowserScreencastDeviceMetrics = {
   isApplied: (viewport: BrowserScreencastViewport) => boolean
   /** Chromium's mobile emulation cancels page zoom, so frames must not report it. */
   emulatesMobile: () => boolean
+  hostViewportScale: () => number
 }
 
 type AppliedDeviceMetrics = {
+  hostViewportScale: number
+  hostDeviceScaleFactor: number
   width: number
   height: number
   deviceScaleFactor: number
@@ -50,7 +64,29 @@ export function createBrowserScreencastDeviceMetrics(
   dbg: Debugger,
   options: BrowserScreencastOptions
 ): BrowserScreencastDeviceMetrics {
-  let deviceMetricsOverridden = false
+  const owner: Owner = {
+    recover: function recover(isCurrent, sharedReset) {
+      let firstClear = false
+      const clear = (): Promise<void> =>
+        clearGuestViewportMetrics(
+          webContents,
+          undefined,
+          isCurrent,
+          owner,
+          sharedReset,
+          () => (firstClear = true)
+        )
+      void waitForOffscreenCaptureBeforeViewportChange(webContents)
+        .then((settled) => (settled ? clear() : undefined))
+        .catch(() => {})
+        .finally(() => {
+          if (firstClear) {
+            owner.recover = recover
+            recoverGuestCdpScale(webContents)
+          }
+        })
+    }
+  }
   let mobileEmulated = false
   let appliedMetrics: AppliedDeviceMetrics | null = null
   let appliedEpoch = -1
@@ -92,6 +128,11 @@ export function createBrowserScreencastDeviceMetrics(
 
   const dispose = (): void => {
     invalidateForNavigation()
+    owner.disposed = true
+    recoverGuestCdpScale(webContents)
+    if (!dbg.isAttached()) {
+      clearGuestCdpInputScale(webContents)
+    }
     if (canListen && !webContents.isDestroyed()) {
       webContents.removeListener('did-start-navigation', onStartNavigation)
       webContents.removeListener('did-navigate', onDidNavigate)
@@ -107,9 +148,9 @@ export function createBrowserScreencastDeviceMetrics(
   const clearDeviceMetricsOverride = async (
     opts?: BrowserScreencastDeviceMetricsApplyOptions
   ): Promise<boolean> => {
+    const ownsAtClear = (): boolean => guestOwner(webContents) === owner
     clearAppliedMetrics()
     if (webContents.isDestroyed() || !dbg.isAttached()) {
-      deviceMetricsOverridden = false
       mobileEmulated = false
       return true
     }
@@ -125,33 +166,18 @@ export function createBrowserScreencastDeviceMetrics(
       throw new Error('Timed out while running Emulation.clearDeviceMetricsOverride.')
     }
     if (webContents.isDestroyed() || !dbg.isAttached()) {
-      deviceMetricsOverridden = false
       mobileEmulated = false
       return true
     }
     const deadlineAt = opts?.deadlineAt
-    if (deadlineAt === undefined) {
-      await changeOffscreenPageViewport(webContents, () =>
-        sendDebuggerCommand(dbg, 'Emulation.clearDeviceMetricsOverride')
-      )
-    } else {
-      const commandTimeoutMs = commandTimeoutMsFor(deadlineAt)
-      await runDebuggerCommandWithTimeout(
-        'Emulation.clearDeviceMetricsOverride',
-        () =>
-          changeOffscreenPageViewport(webContents, () => {
-            if (Date.now() >= deadlineAt) {
-              throw new Error('Timed out while running Emulation.clearDeviceMetricsOverride.')
-            }
-            return dbg.sendCommand('Emulation.clearDeviceMetricsOverride')
-          }),
-        commandTimeoutMs
-      )
-    }
+    await runDebuggerCommandWithTimeout(
+      'Emulation.clearDeviceMetricsOverride',
+      () => clearGuestViewportMetrics(webContents, deadlineAt, ownsAtClear, owner),
+      commandTimeoutMsFor(deadlineAt)
+    )
     if (readGuestDeviceMetricsEpoch(webContents) !== epochBefore) {
       return false
     }
-    deviceMetricsOverridden = false
     mobileEmulated = false
     return true
   }
@@ -165,11 +191,12 @@ export function createBrowserScreencastDeviceMetrics(
     const deviceScaleFactor = positiveNumber(viewport.deviceScaleFactor) ?? 1
     const mobile = viewport.mobile === true
     return (
-      deviceMetricsOverridden &&
+      guestOwner(webContents) === owner &&
       appliedMetrics !== null &&
       appliedEpoch === readGuestDeviceMetricsEpoch(webContents) &&
       appliedMetrics.width === viewportWidth &&
       appliedMetrics.height === viewportHeight &&
+      appliedMetrics.hostDeviceScaleFactor === (options.readHostDeviceScaleFactor?.() ?? 1) &&
       appliedMetrics.deviceScaleFactor === deviceScaleFactor &&
       appliedMetrics.mobile === mobile
     )
@@ -181,7 +208,7 @@ export function createBrowserScreencastDeviceMetrics(
     const viewportWidth = positiveInteger(options.viewportWidth)
     const viewportHeight = positiveInteger(options.viewportHeight)
     if (!viewportWidth || !viewportHeight) {
-      if (deviceMetricsOverridden) {
+      if (ownsGuestCdpMetrics(webContents, owner)) {
         return clearDeviceMetricsOverride(opts)
       }
       return true
@@ -205,6 +232,10 @@ export function createBrowserScreencastDeviceMetrics(
     if (commandTimeoutMs !== undefined && commandTimeoutMs <= 0) {
       throw new Error('Timed out while running Emulation.setDeviceMetricsOverride.')
     }
+    const hostDeviceScaleFactor = options.readHostDeviceScaleFactor?.() ?? 1
+    const viewport = { viewportWidth, viewportHeight, deviceScaleFactor, mobile }
+    const hostViewportScale = screencastHostViewportScale(viewport, hostDeviceScaleFactor)
+    const hostViewportSize = screencastHostViewportSize(viewport, hostDeviceScaleFactor)!
     const localNavigationEpoch = navigationInvalidationEpoch
     const localGeneration = metricsGeneration
     const epochBefore = readGuestDeviceMetricsEpoch(webContents)
@@ -218,18 +249,17 @@ export function createBrowserScreencastDeviceMetrics(
             width: viewportWidth,
             height: viewportHeight,
             deviceScaleFactor,
-            mobile
+            mobile,
+            // Scale the view without pinning its viewport to the document origin.
+            scale: hostViewportScale
           },
-          {
-            width: viewportWidth,
-            height: viewportHeight
-          },
-          opts?.deadlineAt
+          hostViewportSize,
+          opts?.deadlineAt,
+          owner
         ),
       commandTimeoutMs
     )
     mobileEmulated = mobile
-    deviceMetricsOverridden = true
     const epochAfter = readGuestDeviceMetricsEpoch(webContents)
     const noConcurrentWriter = epochAfter === epochBefore + 1
     const noNavigationInvalidation =
@@ -237,11 +267,17 @@ export function createBrowserScreencastDeviceMetrics(
       !webContents.isDestroyed() &&
       !webContents.isCrashed?.() &&
       dbg.isAttached()
-    const confirmed = noConcurrentWriter && noNavigationInvalidation
+    const confirmed =
+      noConcurrentWriter &&
+      noNavigationInvalidation &&
+      localGeneration === metricsGeneration &&
+      hostDeviceScaleFactor === (options.readHostDeviceScaleFactor?.() ?? 1)
     // The viewport batch bumps the epoch once; any higher delta means another writer intervened.
-    if (localGeneration === metricsGeneration && confirmed) {
+    if (confirmed) {
       appliedEpoch = epochAfter
       appliedMetrics = {
+        hostViewportScale,
+        hostDeviceScaleFactor,
         width: viewportWidth,
         height: viewportHeight,
         deviceScaleFactor,
@@ -274,8 +310,9 @@ export function createBrowserScreencastDeviceMetrics(
     invalidate,
     invalidateForNavigation,
     dispose,
-    isOverridden: () => deviceMetricsOverridden,
+    isOverridden: () => ownsGuestCdpMetrics(webContents, owner),
     isApplied,
-    emulatesMobile: () => mobileEmulated
+    emulatesMobile: () => mobileEmulated,
+    hostViewportScale: () => appliedMetrics?.hostViewportScale ?? 1
   }
 }

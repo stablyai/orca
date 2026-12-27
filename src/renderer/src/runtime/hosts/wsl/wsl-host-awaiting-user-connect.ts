@@ -1,42 +1,44 @@
 import type { AppState } from '@/store/types'
-import type { WslHostConnectionState } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { runtimeEnvironmentById } from '../runtime-environment-catalog-index'
 import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
-type WslHostSlice = Pick<AppState, 'settings' | 'runtimeEnvironments' | 'wslHostStatuses'>
+export const wslHostConnectKeys = ['settings', 'runtimeEnvironments', 'wslHostStatuses'] as const
+type WslHostSlice = Pick<AppState, (typeof wslHostConnectKeys)[number]>
 
 // Why: live, failed, or stopped statuses explain themselves; only a never-dialed or idle host needs this hint.
 const NOT_DIALED_STATES = new Set(['idle', 'closed'])
 
-/** The host's state when it is a saved WSL host and the setting is off; null otherwise. */
-function switchOffWslHostState(
-  state: WslHostSlice,
-  environmentId: string | null | undefined
-): { hostState: WslHostConnectionState | undefined } | null {
-  if (!environmentId || isWslHostsSettingOn(state.settings)) {
-    return null
-  }
-  const environment = state.runtimeEnvironments.find((entry) => entry.id === environmentId)
-  if (!environment || !isWslHostRuntimeEnvironment(environment)) {
-    return null
-  }
-  return { hostState: state.wslHostStatuses[environment.id]?.state }
-}
-
-/** A saved WSL host not dialed while the setting is off: only the user's Connect connects it. */
-export function selectWslHostAwaitingUserConnect(
-  state: WslHostSlice,
-  environmentId: string | null | undefined
-): boolean {
-  const host = switchOffWslHostState(state, environmentId)
-  return host !== null && (!host.hostState || NOT_DIALED_STATES.has(host.hostState))
-}
-
-/** Setting off and not Ready: main may refuse this host's calls (connecting and failed too), so its panes wait for Ready. */
+// Only a saved WSL host with the switch off can refuse the pane until Ready.
 export function selectWslHostRefusingUntilReady(
   state: WslHostSlice,
   environmentId: string | null | undefined
 ): boolean {
-  const host = switchOffWslHostState(state, environmentId)
-  return host !== null && host.hostState !== 'ready'
+  if (!environmentId || isWslHostsSettingOn(state.settings)) {
+    return false
+  }
+  const environment = runtimeEnvironmentById(state.runtimeEnvironments, environmentId)
+  return (
+    !!environment &&
+    isWslHostRuntimeEnvironment(environment) &&
+    state.wslHostStatuses[environmentId]?.state !== 'ready'
+  )
+}
+
+export function selectWslHostWait(
+  state: WslHostSlice,
+  environmentId: string | null | undefined
+): 'connect' | 'ready' | null {
+  if (!environmentId || !selectWslHostRefusingUntilReady(state, environmentId)) {
+    return null
+  }
+  const hostState = state.wslHostStatuses[environmentId]?.state
+  return !hostState || NOT_DIALED_STATES.has(hostState) ? 'connect' : 'ready'
+}
+
+export function selectWslHostAwaitingUserConnect(
+  state: WslHostSlice,
+  environmentId: string | null | undefined
+): boolean {
+  return selectWslHostWait(state, environmentId) === 'connect'
 }

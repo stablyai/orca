@@ -175,7 +175,9 @@ export class DesktopRelayService {
       if (params.resumeConfirmReqId) {
         if (
           context.transport.transport !== 'relay' ||
-          context.transport.credentialKind !== 'resume'
+          context.transport.credentialKind !== 'resume' ||
+          // Its connection is another share's, whose credential this would renew instead.
+          context.transport.carrier
         ) {
           throw new Error('resume_confirmation_unavailable')
         }

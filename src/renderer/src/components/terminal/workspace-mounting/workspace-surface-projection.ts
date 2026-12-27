@@ -6,8 +6,6 @@ import {
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import '../../../lib/workspace/ownership/worktree-runtime-owner-index'
-import '../../../lib/workspace/ownership/workspace-catalog-owner-index'
 
 export type WorkspaceSurface = { id: string; path: string }
 
@@ -31,7 +29,8 @@ export function projectWorkspaceSurfaces({
   worktreesById,
   folderWorkspaces,
   activeWorkspaceId,
-  activeWorkspaceResolvedHostId
+  activeWorkspaceResolvedHostId,
+  awaitedFolderId = null
 }: {
   worktreesById: ReadonlyMap<string, Pick<Worktree, 'path'>>
   folderWorkspaces: readonly FolderWorkspaceSurfaceRow[]
@@ -39,6 +38,7 @@ export function projectWorkspaceSurfaces({
   activeWorkspaceId: string | null
   /** Resolved (not user-selected) host of the active workspace; the folder tie-break. */
   activeWorkspaceResolvedHostId: ExecutionHostId | null
+  awaitedFolderId?: string | null
 }): WorkspaceSurface[] {
   const surfaces: WorkspaceSurface[] = []
   for (const [worktreeId, worktree] of worktreesById) {
@@ -69,6 +69,15 @@ export function projectWorkspaceSurfaces({
         dropped: surface.path,
         droppedHost: getRepoExecutionHostId(workspace)
       })
+    }
+  }
+  if (awaitedFolderId) {
+    const surface = { id: awaitedFolderId, path: '' }
+    const existingIndex = folderSurfaceIndexById.get(awaitedFolderId)
+    if (existingIndex !== undefined) {
+      surfaces[existingIndex] = surface
+    } else {
+      surfaces.push(surface)
     }
   }
   return surfaces

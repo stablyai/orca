@@ -1,12 +1,17 @@
 // Lark inbound attachment adapter on the shared connector attachment pipeline.
+import type { Bot } from '../../shared/bot-types'
+import { formatConnectorFileLines } from '../../shared/connectors/connector-file-line'
 import { FetchResponseBodyTooLargeError } from '../../shared/network/fetch-response-body'
 import {
   formatInboundPromptWithAttachments,
   InboundAttachmentError,
   MAX_INBOUND_ATTACHMENTS,
   resolveInboundAttachments,
+  type InboundAttachmentErrorKind,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
+import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
+import { formatLarkMessageRef } from './lark-action-refs'
 import { replyLarkNote } from './lark-bridge-delivery'
 import {
   asLarkRecord,
@@ -15,10 +20,16 @@ import {
   LarkApiError
 } from './lark-http-transport'
 import { ATTACHMENT_ONLY_MSG_TYPES } from './lark-message-text'
-import type { LarkRestClient } from './lark-rest-client'
+import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
+import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
-const LARK_FILE_TOO_LARGE_CODE = 234037
+const LARK_DOWNLOAD_REFUSALS = new Map<number | null, InboundAttachmentErrorKind>([
+  [234037, 'too_large'],
+  // Worded as missing permissions, but Lark's docs tie it to external groups.
+  [234009, 'external_group'],
+  [234038, 'restricted']
+])
 const LARK_FILE_DEFAULTS = {
   file: { name: 'file', kind: 'file' as const },
   audio: { name: 'audio.opus', mimeType: 'audio/ogg', kind: 'audio' as const },
@@ -63,17 +74,78 @@ export function listLarkMessageAttachments(
 export const hasLarkMessageAttachments = (msgType: string, content: string): boolean =>
   listLarkMessageAttachments(msgType, content).length > 0
 
+/** Admits attachments only from human senders already allowed to ask this bot in the chat. */
+export function canIncludeLarkMessageAttachments(
+  msg: Pick<LarkListedMessage, 'senderType' | 'senderId'>,
+  scope: {
+    bot: Partial<Pick<Bot, 'members'>>
+    appId: string
+    ownerOpenId?: string
+    chatId: string
+  }
+): boolean {
+  if (msg.senderType !== 'user' || !msg.senderId) {
+    return false
+  }
+  const bot = { members: scope.bot.members ?? [] }
+  return canIncludeLocalGroupAttachments(
+    bot,
+    'lark',
+    scope.appId,
+    scope.ownerOpenId,
+    scope.chatId,
+    msg.senderId
+  )
+}
+
+/** Formats attachment placeholder lines for a topic-history message (admitted senders get `--download`). */
+export function formatLarkTopicAttachmentLines(
+  msg: LarkListedMessage,
+  routed: LarkRoutedMessage
+): string {
+  const attachments = listLarkMessageAttachments(msg.msgType, msg.bodyContent ?? '')
+  if (attachments.length === 0) {
+    return ''
+  }
+  const { app, bot, event } = routed
+  const chatId = msg.chatId ?? event.chatId
+  const downloadable = canIncludeLarkMessageAttachments(msg, {
+    bot,
+    appId: app.appId,
+    ownerOpenId: app.ownerOpenId,
+    chatId
+  })
+  const ref = downloadable
+    ? formatLarkMessageRef(app.appId, chatId, msg.messageId, msg.threadId ?? event.threadId)
+    : null
+  return formatConnectorFileLines(
+    attachments.map((item) =>
+      item.kind === 'unsupported'
+        ? { kind: item.name === 'sticker' ? 'sticker' : 'attachment' }
+        : {
+            id: item.key,
+            kind: item.kind,
+            name: item.name !== item.kind ? item.name : undefined,
+            type: item.mimeType
+          }
+    ),
+    ref,
+    'lark'
+  )
+}
+
 export function mapLarkDownloadError(error: unknown): InboundAttachmentError {
   if (error instanceof FetchResponseBodyTooLargeError) {
     return new InboundAttachmentError('too_large', error.message)
   }
   if (error instanceof LarkApiError) {
     const kind =
-      error.code === LARK_FILE_TOO_LARGE_CODE || error.httpStatus === 413
+      LARK_DOWNLOAD_REFUSALS.get(error.code) ??
+      (error.httpStatus === 413
         ? 'too_large'
         : error.httpStatus === 403 || isLarkPermissionPendingError(error)
           ? 'permission'
-          : 'failed'
+          : 'failed')
     return new InboundAttachmentError(kind, error.message)
   }
   return new InboundAttachmentError('failed')
