@@ -1,4 +1,5 @@
 import { stopHelperAfterStart } from './worker-stop'
+import { assertClaudeLaunchAccountCaller } from '../../../../../agent-launch/agent-launch-claude-account'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
 import { notShared, type RpcContext } from '../../../core'
@@ -72,6 +73,7 @@ export async function startWorker(
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
   refuseLocalOnlyFlagsWithOn(startParams)
+  assertClaudeLaunchAccountCaller(startParams.account, ctx)
   // A permission switch during preflight must not change the choice this start inherits.
   const parentPermission =
     startParams.on || startParams.terminal

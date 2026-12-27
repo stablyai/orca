@@ -5,6 +5,8 @@ import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { pinnedClaudeAccountState } from '../claude-accounts/profiles/routing/claude-profile-pinned-launch'
 import type { ClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-router'
+import { botShareScopeOf } from '../bots/team-share/bot-share-chats'
+import type { RpcContext } from '../runtime/rpc/core'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
 
 export const CLAUDE_LAUNCH_ACCOUNT_AGENT_REFUSAL =
@@ -12,6 +14,19 @@ export const CLAUDE_LAUNCH_ACCOUNT_AGENT_REFUSAL =
 
 export const CLAUDE_LAUNCH_ACCOUNT_TERMINAL_REFUSAL =
   '--account starts Claude as a chat, and this launch would start a terminal, which follows the host account selection instead. Start it as a chat (--surface chat where the command offers it, or Chat for Claude in Settings), or omit --account.'
+
+/** A teammate the bot is shared with never picks which of the owner's accounts pays. */
+export function assertClaudeLaunchAccountCaller(
+  accountId: string | undefined,
+  context: Pick<RpcContext, 'callerScope'>
+): void {
+  if (accountId && botShareScopeOf(context)) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      "Only the bot's owner starts Claude on a chosen account. Omit --account."
+    )
+  }
+}
 
 /** A new chat's caller-minted id and tab, and its chosen account, as the structured create takes them. */
 export function structuredSessionCreateIdentity(intent: {
