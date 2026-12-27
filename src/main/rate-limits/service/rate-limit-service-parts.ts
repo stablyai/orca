@@ -176,6 +176,7 @@ export function createRateLimitServiceParts(host: {
     antigravity,
     preparation,
     queue,
+    plan,
     inactiveClaude,
     inactiveCodex,
     polling,

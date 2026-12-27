@@ -332,3 +332,21 @@ describe('codebuddy lane stop handling', () => {
     }
   })
 })
+
+describe('codebuddy in shared refresh plans', () => {
+  it('keeps a due CodeBuddy refetch off the shared full plan', async () => {
+    writeCredential('ONE')
+    const service = createService()
+    try {
+      httpFetch.mockResolvedValueOnce(okResponse(7))
+      await service.codebuddy.fetch()
+      vi.setSystemTime(NOW + 6 * 60 * 1000)
+      expect(service.plan.next(Date.now())).toEqual({
+        kind: 'providers',
+        providers: ['codebuddy']
+      })
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+})

@@ -199,7 +199,8 @@ export function resolveProviderRefreshScope(args: {
   failureRetryDue: boolean
 }): 'none' | 'provider' | 'full' {
   const { provider, limits, now } = args
-  const scope = provider === 'kimi' ? 'provider' : 'full'
+  // Kimi and CodeBuddy run dedicated lanes; their due-ness alone must not plan a shared full cycle.
+  const scope = provider === 'kimi' || provider === 'codebuddy' ? 'provider' : 'full'
   if (!limits || limits.status === 'idle' || limits.status === 'fetching') {
     return scope
   }
