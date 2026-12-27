@@ -1,10 +1,43 @@
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { flushSync } from 'react-dom'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+
+// Check the rendered names only when a preview is requested. A live title can change without a strip render.
+function hasMatchingTab(trigger: HTMLElement | null): boolean {
+  const strip = trigger?.closest('[data-tab-strip-scroller]')
+  const name = trigger?.querySelector('.tab-label')?.textContent
+  if (!strip || !name) {
+    return false
+  }
+  for (const other of strip.querySelectorAll('[data-tab-id]')) {
+    if (other !== trigger && other.querySelector('.tab-label')?.textContent === name) {
+      return true
+    }
+  }
+  return false
+}
+
+const MAX_DATE_MS = 8.64e15
+const openedTimeOptions: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'medium' }
+
+function TabOpenedAt({ timestamp }: { timestamp: number }): React.JSX.Element {
+  const t = useTranslate()
+  const locale = useIntlLocale()
+  return (
+    <div className="text-muted-foreground">
+      {t('tabHoverCard.openedAt', 'Opened {{time}}', {
+        time: uiDateTimeFormat(openedTimeOptions, locale).format(timestamp)
+      })}
+    </div>
+  )
+}
 
 export function TabHoverCard({
   children,
   title,
+  openedAt,
   icon,
   programName,
   description,
@@ -14,6 +47,7 @@ export function TabHoverCard({
 }: {
   children: ReactNode
   title: string
+  openedAt?: number
   icon: ReactNode
   programName: string
   /** A function is read only while the card is open. */
@@ -31,9 +65,16 @@ export function TabHoverCard({
   // Remove the portal before navigation can start rendering a slower destination.
   const dismiss = () => flushSync(() => setOpen(false))
   const interactive = alert !== undefined && alert !== null
+  const timestamp =
+    openedAt !== undefined && openedAt > 0 && openedAt <= MAX_DATE_MS ? openedAt : null
   const canOpen = (): boolean => {
     const label = triggerRef.current?.querySelector<HTMLElement>('.tab-label')
-    return interactive || showWhenUnclipped || !!(label && label.scrollWidth > label.clientWidth)
+    return (
+      interactive ||
+      showWhenUnclipped ||
+      !!(label && label.scrollWidth > label.clientWidth) ||
+      (timestamp !== null && hasMatchingTab(triggerRef.current))
+    )
   }
 
   useEffect(() => {
@@ -45,13 +86,16 @@ export function TabHoverCard({
       return
     }
     const observer = new ResizeObserver(() => {
-      if (label.scrollWidth <= label.clientWidth) {
+      if (
+        label.scrollWidth <= label.clientWidth &&
+        !(timestamp !== null && hasMatchingTab(triggerRef.current))
+      ) {
         setOpen(false)
       }
     })
     observer.observe(label)
     return () => observer.disconnect()
-  }, [open, interactive, showWhenUnclipped, title])
+  }, [open, interactive, showWhenUnclipped, title, timestamp])
 
   return (
     <Tooltip
@@ -93,6 +137,7 @@ export function TabHoverCard({
               {title}
             </div>
             <TabHoverCardDescription description={description} />
+            {timestamp !== null ? <TabOpenedAt timestamp={timestamp} /> : null}
           </div>
           <div
             className="flex items-center gap-2 text-muted-foreground"

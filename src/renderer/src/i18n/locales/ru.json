@@ -30388,6 +30388,7 @@
     }
   },
   "tabHoverCard": {
+    "openedAt": "Открыто {{time}}",
     "browser": "Браузер",
     "editor": "Редактор",
     "terminal": "Терминал",

@@ -29353,6 +29353,7 @@
     }
   },
   "tabHoverCard": {
+    "openedAt": "Opened {{time}}",
     "browser": "Browser",
     "editor": "Editor",
     "terminal": "Terminal",

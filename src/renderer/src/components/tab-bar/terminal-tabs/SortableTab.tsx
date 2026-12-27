@@ -330,6 +330,7 @@ export default function SortableTab({
           ) : (
             <TabHoverCard
               title={displayTitle}
+              openedAt={tab.createdAt}
               showWhenUnclipped={identityDetail !== undefined}
               programNameIsProse={identityDetail !== undefined}
               {...(fork && { description: fork.describeSource, showWhenUnclipped: true })}

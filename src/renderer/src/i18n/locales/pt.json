@@ -29648,6 +29648,7 @@
     }
   },
   "tabHoverCard": {
+    "openedAt": "Aberta em {{time}}",
     "browser": "Navegador",
     "editor": "Editor",
     "terminal": "Terminal",

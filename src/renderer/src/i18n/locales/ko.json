@@ -29256,6 +29256,7 @@
     }
   },
   "tabHoverCard": {
+    "openedAt": "{{time}}에 열림",
     "browser": "브라우저",
     "editor": "편집기",
     "terminal": "터미널",
