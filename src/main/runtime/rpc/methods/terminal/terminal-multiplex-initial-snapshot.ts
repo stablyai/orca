@@ -16,7 +16,6 @@ import {
   type MultiplexSubscribeRequest,
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
-import { armSnapshotLead } from './terminal-multiplex-snapshot-lead'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import {
   discardPendingMultiplexOutput,
@@ -157,6 +156,5 @@ export async function publishMultiplexInitialSnapshot(
   stream.pendingOutputBytes = 0
   stream.pendingOutputOverflowed = false
   stream.outputBatcher.flush()
-  armSnapshotLead(state, stream, snapshotOutputSeq, serialized?.pendingEscapeTailAnsi)
   return { isMobile, size, displayMode }
 }

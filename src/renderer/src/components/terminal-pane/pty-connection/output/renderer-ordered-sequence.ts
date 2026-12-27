@@ -1,98 +1,85 @@
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import type { PaneStreamAdmission } from '../pane-session-field-groups'
 
-export type RendererOrderedSequence = {
-  rendererOrderedPtyId: string | null
-  rendererOrderedSeq: number | null
-  rendererChannelSeqPtyId: string | null
-  rendererChannelSeq: number | null
-  resetRendererOrderedSeqForPtyExit: (exitedPtyId: string) => void
-  recordRendererOrderedSeq: (meta?: Pick<PtyDataMeta, 'seq'>) => void
-  observeRendererOrderedSeqRegression: (meta: PtyDataMeta | undefined) => void
-  getHiddenRendererDataAfterOrderedSeq: (
-    data: string,
-    meta: PtyDataMeta | undefined
-  ) => string | null
-}
+type RendererOrderedSequenceSession = Pick<
+  ConnectPanePtySession,
+  | 'transport'
+  | 'restoredSnapshot'
+  | 'streamPosition'
+  | 'skippedQueryCarry'
+  | 'getChunkDataAfterSnapshot'
+>
 
-type RendererOrderedSequenceSession = RendererOrderedSequence &
-  PaneStreamAdmission &
-  Pick<ConnectPanePtySession, 'transport' | 'restoredSnapshot' | 'getChunkDataAfterSnapshot'>
+type PtySeqMark = { ptyId: string; seq: number }
 
-export function bindRendererOrderedSequence(session: RendererOrderedSequenceSession): void {
-  session.recordRendererOrderedSeq = function (meta?: Pick<PtyDataMeta, 'seq'>): void {
+/** How far the pane has got in its PTY's output seq domain, and when that domain restarts. */
+export class RendererOrderedSequence {
+  // Highest seq already painted, covered by a snapshot, or consumed.
+  private ordered: PtySeqMark | null = null
+  // Seq of the last delivery, painted or not.
+  private channel: PtySeqMark | null = null
+
+  constructor(private readonly session: RendererOrderedSequenceSession) {}
+
+  seqFor(ptyId: string): number | null {
+    return this.ordered?.ptyId === ptyId ? this.ordered.seq : null
+  }
+
+  record(meta?: Pick<PtyDataMeta, 'seq'>): void {
     if (typeof meta?.seq !== 'number') {
       return
     }
-    const ptyId = session.transport.getPtyId()
+    const ptyId = this.session.transport.getPtyId()
     if (!ptyId) {
       return
     }
-    if (session.rendererOrderedPtyId !== ptyId) {
-      session.rendererOrderedPtyId = ptyId
-      session.rendererOrderedSeq = meta.seq
-      return
-    }
-    session.rendererOrderedSeq = Math.max(session.rendererOrderedSeq ?? 0, meta.seq)
+    this.ordered = { ptyId, seq: Math.max(this.seqFor(ptyId) ?? meta.seq, meta.seq) }
   }
 
-  session.resetRendererOrderedSeqForPtyExit = (exitedPtyId: string): void => {
+  resetForPtyExit(exitedPtyId: string): void {
+    const { restoredSnapshot } = this.session
     // Why: an exit ends this ptyId's seq domain; a revived id restarts main's counter, so both seq high-water marks (ordered + restored baseline) must reset here or they drop revived bytes as duplicates.
-    if (session.restoredSnapshot.belongsTo(exitedPtyId)) {
-      session.restoredSnapshot.clear()
+    if (restoredSnapshot.belongsTo(exitedPtyId)) {
+      restoredSnapshot.clear()
     }
-    if (session.rendererOrderedPtyId === exitedPtyId) {
-      session.rendererOrderedPtyId = null
-      session.rendererOrderedSeq = null
+    if (this.channel?.ptyId === exitedPtyId) {
+      this.channel = null
     }
-    if (session.rendererChannelSeqPtyId === exitedPtyId) {
-      session.rendererChannelSeqPtyId = null
-      session.rendererChannelSeq = null
-    }
-    session.streamPosition.reset(exitedPtyId)
-    session.skippedQueryCarry = null
+    this.forgetPosition(exitedPtyId)
   }
 
-  session.observeRendererOrderedSeqRegression = function (meta: PtyDataMeta | undefined): void {
+  observeRegression(meta: PtyDataMeta | undefined): void {
     if (typeof meta?.seq !== 'number') {
       return
     }
-    const ptyId = session.transport.getPtyId()
+    const ptyId = this.session.transport.getPtyId()
     if (!ptyId) {
       return
     }
-    if (session.rendererChannelSeqPtyId !== ptyId) {
-      session.rendererChannelSeqPtyId = ptyId
-      session.rendererChannelSeq = meta.seq
-      return
-    }
-    if (session.rendererChannelSeq !== null && meta.seq < session.rendererChannelSeq) {
+    if (this.channel?.ptyId === ptyId && meta.seq < this.channel.seq) {
       // Why: pty:data is FIFO, so seq regresses only when a session revived without an observed exit and restarted its counter; drop the stale baseline.
-      if (session.rendererOrderedPtyId === ptyId) {
-        session.rendererOrderedPtyId = null
-        session.rendererOrderedSeq = null
-      }
-      session.streamPosition.reset(ptyId)
-      session.skippedQueryCarry = null
+      this.forgetPosition(ptyId)
     }
-    session.rendererChannelSeq = meta.seq
+    this.channel = { ptyId, seq: meta.seq }
   }
 
-  session.getHiddenRendererDataAfterOrderedSeq = function (
-    data: string,
-    meta: PtyDataMeta | undefined
-  ): string | null {
-    if (
-      session.rendererOrderedPtyId === null ||
-      session.rendererOrderedSeq === null ||
-      session.transport.getPtyId() !== session.rendererOrderedPtyId
-    ) {
+  /** The part of a hidden delivery past the ordered seq; null when it cannot be cut out. */
+  dataAfterOrdered(data: string, meta: PtyDataMeta | undefined): string | null {
+    const { ordered, session } = this
+    if (ordered === null || session.transport.getPtyId() !== ordered.ptyId) {
       return data
     }
     return session.getChunkDataAfterSnapshot(
       { data, seq: meta?.seq, rawLength: meta?.rawLength },
-      session.rendererOrderedSeq
+      ordered.seq
     )
+  }
+
+  private forgetPosition(ptyId: string): void {
+    if (this.ordered?.ptyId === ptyId) {
+      this.ordered = null
+    }
+    this.session.streamPosition.reset(ptyId)
+    this.session.skippedQueryCarry = null
   }
 }

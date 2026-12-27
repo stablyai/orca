@@ -236,6 +236,7 @@ describe('WindowOwnershipService project-window invariants', () => {
     const relay = new PairedServerRelay({
       runtime,
       sidebar: runtime.parts.sidebar,
+      workers: runtime.parts.workers,
       userDataPath: tmpdir(),
       identity: { deviceRegistry: null },
       nativeChatDefault: () => false,
