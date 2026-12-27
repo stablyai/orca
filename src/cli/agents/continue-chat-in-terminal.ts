@@ -6,14 +6,17 @@ import { agentForksConversations } from '#shared/agent-launch/startup/agent-resu
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { SESSION_TABS_CHAT_FORK_CLI_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
   RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsResult
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { CLIENT_WRITE_REFUSED } from '#shared/rpc-contract/client-writes/client-write-params'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { isRequestUnsent, rewordClientError } from '../runtime/connection/client-error-recovery'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 
 const ForkHostStatus = lazyZodSchema(() =>
   z.object({
@@ -58,6 +61,7 @@ export async function continueChatInTerminal(
     select: false,
     activate: false
   }
+  let dispatched = false
   const response = await client
     .call<RuntimeMobileSessionCreateTerminalResult>('session.tabs.createTerminal', params, {
       timeoutMs: 120_000,
@@ -66,6 +70,9 @@ export async function continueChatInTerminal(
         // Older hosts ignore sourceChatFork and can open an empty shell. Check on the create socket.
         separateSocketRefusal:
           'Run this command inside the paired WSL host or pair directly with it.',
+        onDispatch() {
+          dispatched = true
+        },
         paramsForStatus(raw) {
           const status = ForkHostStatus.safeParse(raw)
           if (
@@ -88,22 +95,89 @@ export async function continueChatInTerminal(
       }
     })
     .catch((error: unknown) => {
-      if (error instanceof RuntimeClientError) {
-        if (error.code === 'chat_fork_source_unavailable') {
-          throw new RuntimeClientError(
-            error.code,
-            'This chat has no conversation available to fork. Keep the chat open and wait for a saved reply.'
-          )
-        }
-        if (error.code === 'chat_fork_runtime_incompatible') {
-          throw new RuntimeClientError(
-            error.code,
-            'The chat and terminal must run on the same supported host and shell.'
-          )
-        }
+      if (dispatched && !(error instanceof RuntimeRpcFailureError) && !isRequestUnsent(error)) {
+        return readForkReceipt(client, params.clientMutationId, _meta.runtimeId)
       }
-      throw error
+      throw forkError(error)
     })
+  await printFork(client, json, response, params.clientMutationId, {
+    sourceSessionId: chat.orcaSessionId,
+    worktreeId: place.worktreeId
+  })
+}
+
+function forkError(error: unknown): unknown {
+  if (error instanceof RuntimeClientError) {
+    if (error.code === 'chat_fork_source_unavailable') {
+      return rewordClientError(
+        error,
+        'This chat has no conversation available to fork. Keep the chat open and wait for a saved reply.',
+        error.data
+      )
+    }
+    if (error.code === 'chat_fork_runtime_incompatible') {
+      return rewordClientError(
+        error,
+        'The chat and terminal must run on the same supported host and shell.',
+        error.data
+      )
+    }
+  }
+  return error
+}
+
+export async function recoverChatTerminal(
+  { client, json }: HandlerContext,
+  requestId: string
+): Promise<void> {
+  if (!z.uuid().safeParse(requestId).success) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Use the request ID from the lost reply with --recover.'
+    )
+  }
+  await printFork(client, json, await readForkReceipt(client, requestId), requestId)
+}
+
+async function readForkReceipt(
+  client: HandlerContext['client'],
+  requestId: string,
+  preflightRuntimeId?: string
+): Promise<RuntimeRpcSuccess<RuntimeMobileSessionCreateTerminalResult>> {
+  try {
+    const answer = await client.call<RuntimeMobileSessionCreateTerminalResult>(
+      'clientWrite.answer',
+      { method: 'session.tabs.createTerminal', clientWriteId: requestId },
+      { timeoutMs: 5000, preflightRuntimeId }
+    )
+    if (!preflightRuntimeId || answer._meta.runtimeId === preflightRuntimeId) {
+      return answer
+    }
+  } catch (error) {
+    const data = error instanceof RuntimeClientError ? error.data : null
+    if (
+      data &&
+      typeof data === 'object' &&
+      CLIENT_WRITE_REFUSED in data &&
+      data[CLIENT_WRITE_REFUSED] === true
+    ) {
+      throw forkError(error)
+    }
+  }
+  throw new RuntimeClientError(
+    'chat_fork_outcome_unknown',
+    `The host may have opened the terminal. Run \`orca chat continue-in-terminal --recover ${requestId}\` on the same host before opening another copy.`,
+    { requestId }
+  )
+}
+
+async function printFork(
+  client: HandlerContext['client'],
+  json: boolean,
+  response: RuntimeRpcSuccess<RuntimeMobileSessionCreateTerminalResult>,
+  requestId: string,
+  source?: { sourceSessionId: string; worktreeId: string }
+): Promise<void> {
   const tab = response.result?.tab
   if (
     tab?.type !== 'terminal' ||
@@ -114,14 +188,16 @@ export async function continueChatInTerminal(
   ) {
     throw new RuntimeClientError(
       'invalid_runtime_response',
-      'The host returned no usable terminal. Check `orca terminal list` on the same host before retrying.'
+      'The host returned no usable terminal. Check `orca terminal list` on the same host before retrying.',
+      { requestId }
     )
   }
   const { warning, startupCwdFallback, forkedProviderSessionId } = response.result
   const result = {
-    sourceSessionId: chat.orcaSessionId,
-    worktreeId: place.worktreeId,
-    handle: await readTerminalHandle(client, tab, worktree, _meta.runtimeId),
+    ...(source ?? { requestId }),
+    handle: source
+      ? await readTerminalHandle(client, tab, `id:${source.worktreeId}`, response._meta.runtimeId)
+      : tab.terminal,
     tabId: tab.parentTabId,
     // A later session in the same shell can have the same agent, pane and PTY incarnation.
     providerSessionId:
@@ -133,9 +209,11 @@ export async function continueChatInTerminal(
   }
   printResult({ ...response, result }, json, ({ handle, tabId, providerSessionId }) =>
     [
-      handle
-        ? `Opened terminal ${handle}.`
-        : `Created tab ${tabId}. Its terminal handle is pending.`,
+      !source
+        ? `Original tab ${tabId}.${handle ? ` Terminal ${handle}.` : ''}`
+        : handle
+          ? `Opened terminal ${handle}.`
+          : `Created tab ${tabId}. Its terminal handle is pending.`,
       providerSessionId
         ? `Provider session ${providerSessionId}`
         : 'The host did not provide a confirmed copy ID.',

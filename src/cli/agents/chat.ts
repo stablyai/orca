@@ -1,4 +1,4 @@
-import { continueChatInTerminal } from './continue-chat-in-terminal'
+import { continueChatInTerminal, recoverChatTerminal } from './continue-chat-in-terminal'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -27,7 +27,16 @@ function chatReference({ flags, client }: Pick<HandlerContext, 'flags' | 'client
 }
 
 export const CHAT_HANDLERS: Record<string, CommandHandler> = {
-  'chat continue-in-terminal': async (ctx) => continueChatInTerminal(ctx, chatReference(ctx)),
+  'chat continue-in-terminal': async (ctx) => {
+    const recovery = getPresentNonBlankStringFlag(ctx.flags, 'recover')
+    if (recovery) {
+      if (ctx.flags.has('session')) {
+        throw new RuntimeClientError('invalid_argument', 'Use --recover without --session.')
+      }
+      return recoverChatTerminal(ctx, recovery)
+    }
+    return continueChatInTerminal(ctx, chatReference(ctx))
+  },
   'chat rename': async ({ flags, client, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     const reference = chatReference({ flags, client })

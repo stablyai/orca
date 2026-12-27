@@ -16,6 +16,7 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
   share: 'not-shared',
   callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: CreateTerminalTab,
+  agentWriteId: (params) => (params.sourceChatFork ? params.clientMutationId : undefined),
   handler: async (params, context) => {
     const { runtime, signal, clientKind, clientCapabilities } = context
     const tabTarget = await resolveSessionTabTarget(params, context)

@@ -249,7 +249,11 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     agent:
       '--agent <id>           Agent ID from orca agent installed (omit to list all installed agents)'
   },
-  'chat continue-in-terminal': { session: CHAT_SESSION_HELP },
+  'chat continue-in-terminal': {
+    session: CHAT_SESSION_HELP,
+    recover:
+      '--recover <requestId>   Read the result of a previous fork without opening a new terminal'
+  },
   'chat rename': {
     session: CHAT_SESSION_HELP,
     name: '--name <text>         New name for the chat'
