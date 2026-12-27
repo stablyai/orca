@@ -1,13 +1,13 @@
 import { beforeJournalRequestWrite } from '../request-failures/journal-writer-request-events'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { refreshJournalDomainStopNotes } from '../stops/journal-domain-stop-notes'
 import { refreshJournalDomainQueueFailureReports } from '../queued-messages/journal-domain-queue-failures'
 import { observeJournalDomainTurnScope } from '../chat-reads/journal-domain-turn-scope'

@@ -1,4 +1,4 @@
-import { formatFileSize } from '../../../shared/text/format-bytes'
+import { formatFileSize } from '#shared/text/format-bytes'
 
 // Counted from the capacity column, as a file system name can hold spaces.
 const DF_AVAILABLE = /\s\d+\s+\d+\s+(\d+)\s+(?:\d+%|-)(?:\s|$)/u

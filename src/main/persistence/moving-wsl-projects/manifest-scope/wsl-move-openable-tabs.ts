@@ -5,25 +5,25 @@
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   composeWorktreeId,
   repoCatalogCoversWorktree,
   splitWorktreeIdForFilesystem
-} from '../../../../shared/worktree/id'
-import { isLegacyRepoForExternalWorktreeVisibility } from '../../../../shared/worktree/visibility/external-worktree-visibility'
+} from '#shared/worktree/id'
+import { isLegacyRepoForExternalWorktreeVisibility } from '#shared/worktree/visibility/external-worktree-visibility'
 import {
   areRuntimePathsEqual,
   buildKnownOrcaWorkspaceLayouts,
   classifyWorktreeOwnership
-} from '../../../../shared/worktree/visibility/ownership'
+} from '#shared/worktree/visibility/ownership'
 import {
   createWorktreeVisibilitySourceMatcher,
   resolveCustomWorktreeVisibilitySources
-} from '../../../../shared/worktree/visibility/visibility-sources'
-import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
-import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
+} from '#shared/worktree/visibility/visibility-sources'
+import { resolveConfiguredWorktreeBasePaths } from '#shared/worktree/paths/configured-worktree-base-path'
+import { shouldShowWorktree } from '#shared/worktree/visibility/worktree-visibility-resolution'
 import type { Store } from '../../loading-store/store'
 import { getPersistedWorktreeOwnerId } from '../../restoring-sessions/session-worktree-ownership'
 import type { WslMoveSessionTabs } from './wsl-move-drive-workspaces'
