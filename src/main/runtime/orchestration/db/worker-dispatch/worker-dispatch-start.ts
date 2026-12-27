@@ -190,7 +190,7 @@ export class WorkerStartStore extends OrchestrationStore {
         const earlierLink = earlierDispatches.find((row) => row.for_message_id)
         const questionInferred = params.forMessageId
           ? params.questionInferred === true
-          : earlierLink !== undefined && isQuestionLinkInferred(this.db, earlierLink.id)
+          : earlierLink !== undefined && isQuestionLinkInferred(this.orchestration, earlierLink.id)
         const retryRemoteEarlier =
           params.retryOf && !retryEarlier
             ? getProvenRemoteDispatchCreator(this.orchestration, params.retryOf, task.run_id)

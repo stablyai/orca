@@ -205,7 +205,7 @@ export class QuestionReconciler {
         this.changed(`dispatch:${edge.id}`)
         return this.requestAwaiting(() => [
           ...takersLinkedTo(this.db, edge.id),
-          ...(edge.formerTaker ? [edge.formerTaker] : [])
+          ...(edge.relinked ? this.awaiting : [])
         ])
       case 'rebound':
         return this.workerRebound(`terminal:${edge.from}`, `terminal:${edge.to}`)
