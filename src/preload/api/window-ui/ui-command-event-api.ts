@@ -270,6 +270,8 @@ export type UiCommandEventApi = {
       userInitiated?: boolean
       /** The host selects a chat in its own worktree without showing that worktree. */
       inPlace?: boolean
+      /** This group member's chat opens as its room, even when it has a tab. */
+      roomMemberSessionId?: string
     }) => void
   ) => () => void
   onCloseSessionTab: (callback: (data: { tabId: string; worktreeId: string }) => void) => () => void

@@ -7,7 +7,7 @@ import {
   ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
   SHARED_TOOL_PROCESS_BOT_FIELD,
   SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD
-} from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 const MAX_SESSION_FILE_BYTES = 64 * 1024
 const CLOSED_BOT_MARK_MS = 7 * 86_400_000

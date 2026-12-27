@@ -1,7 +1,3 @@
-import type {
-  BrowserExtensionSummaryListResult,
-  BrowserExtensionReloadResult
-} from '../../shared/browser/extensions/browser-extension-types'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -11,7 +7,7 @@ import { withClientHostedPagesNote } from './browser-format'
 export const BROWSER_EXTENSION_HANDLERS: Record<string, CommandHandler> = {
   'extension list': async ({ flags, client, json }) => {
     const profileId = getPresentStringFlag(flags, 'profile')
-    const result = await client.call<BrowserExtensionSummaryListResult>(
+    const result = await client.call(
       'browser.extensionList',
       profileId !== undefined ? { profileId } : {}
     )
@@ -34,7 +30,7 @@ export const BROWSER_EXTENSION_HANDLERS: Record<string, CommandHandler> = {
   'extension reload': async ({ flags, client, cwd, json }) => {
     const extensionId = getPresentStringFlag(flags, 'extension-id')
     const path = getPresentStringFlag(flags, 'path')
-    const result = await client.call<BrowserExtensionReloadResult>('browser.extensionReload', {
+    const result = await client.call('browser.extensionReload', {
       ...(extensionId !== undefined ? { extensionId } : {}),
       ...(path !== undefined
         ? {

@@ -1,5 +1,4 @@
 import type { ZodType } from 'zod'
-import type { DeclaresCallers } from '../../../callers/rpc-method-callers'
 import { defineMethod, type RpcTypedMethod } from '../../../core'
 
 /**
@@ -11,7 +10,7 @@ export function defineGitUserActMethod<
   TSchema extends ZodType<{ worktree: string }>,
   TResult
 >(
-  spec: RpcTypedMethod<TName, TSchema, Promise<TResult>> & DeclaresCallers<TName>
+  spec: RpcTypedMethod<TName, TSchema, Promise<TResult>>
 ): RpcTypedMethod<TName, TSchema, Promise<TResult>> {
   return defineMethod({
     ...spec,
