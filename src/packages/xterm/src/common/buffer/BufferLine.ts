@@ -165,10 +165,11 @@ export class BufferLine implements IBufferLine {
   protected _compactPalette: Uint32Array | null = null;
   public _compactFg = 0;
   public _compactBg = 0;
+  // Orca: set both fields at creation, or the built code adds them later and lines get two layouts.
   /** Sparse cache; lazily allocated and only read when `IS_COMBINED_MASK` is set in `_data`. */
-  public _combined: SparseCells<string> | undefined;
+  public _combined: SparseCells<string> | undefined = undefined;
   /** Sparse cache; lazily allocated and only read when `HAS_EXTENDED` is set in `_data`. */
-  public _extendedAttrs: SparseCells<IExtendedAttrs> | undefined;
+  public _extendedAttrs: SparseCells<IExtendedAttrs> | undefined = undefined;
   public length: number;
 
   // INTERNAL - if modifying, use Buffer.setWrapped.
