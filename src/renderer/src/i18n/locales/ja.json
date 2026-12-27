@@ -27943,6 +27943,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "Orca を再起動",
+    "restartDetail": "再試行しても解決しない場合は、Orca を再起動してください。再起動すると、Orca のすべてのウィンドウが閉じます。",
+    "restartFailed": "Orca を再起動できませんでした。もう一度試すか、Orca を終了してから開き直してください。",
     "reload": "リロード",
     "copyCommands": "コピーコマンド",
     "quit": "やめる",

@@ -27988,6 +27988,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "Orca neu starten",
+    "restartDetail": "Wenn ein weiterer Versuch nicht hilft, starte Orca neu. Dabei werden alle Orca-Fenster geschlossen.",
+    "restartFailed": "Orca konnte nicht neu gestartet werden. Versuche es erneut oder beende Orca und öffne es wieder.",
     "reload": "Neu laden",
     "copyCommands": "Befehle kopieren",
     "quit": "Beenden",

@@ -1219,6 +1219,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "Reiniciar Orca",
+    "restartDetail": "Se o problema persistir, reinicie o Orca. Todas as janelas do Orca serão fechadas.",
+    "restartFailed": "Não foi possível reiniciar o Orca. Tente novamente ou feche o Orca e abra-o de novo.",
     "reload": "Recarregar",
     "copyCommands": "Copiar Comandos",
     "quit": "Sair",

@@ -27963,6 +27963,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "重启 Orca",
+    "restartDetail": "如果重试后仍未解决问题，请重启 Orca。重启会关闭所有 Orca 窗口。",
+    "restartFailed": "Orca 无法重启。请重试，或退出 Orca 后重新打开。",
     "reload": "重新加载",
     "copyCommands": "复制命令",
     "quit": "退出",

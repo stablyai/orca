@@ -28464,6 +28464,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "Redémarrer Orca",
+    "restartDetail": "Si le problème persiste, redémarrez Orca. Toutes les fenêtres d’Orca se fermeront.",
+    "restartFailed": "Orca n’a pas pu redémarrer. Réessayez ou quittez Orca et ouvrez-le à nouveau.",
     "reload": "Recharger",
     "copyCommands": "Copier les commandes",
     "quit": "Quitter",
