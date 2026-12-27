@@ -135,6 +135,7 @@ export function registerHostCatalogHandlers(
         if (parsedHost.kind === 'runtime') {
           store.parts.remoteLayoutSnapshots.forgetWorkspaceThroughScan(
             parsedHost.environmentId,
+            repo.id,
             worktreeId,
             args.remoteLayoutScanRevision
           )

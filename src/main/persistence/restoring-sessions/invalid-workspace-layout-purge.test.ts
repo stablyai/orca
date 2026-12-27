@@ -231,7 +231,19 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     }
     const store = createInMemoryStore(state)
     const snapshots = store.parts.remoteLayoutSnapshots
-    const scanRevision = snapshots.scanRevision
+    const scanRevision = snapshots.beginWorktreeScan()
+    snapshots.forgetWorkspaceThroughScan('one', 'repo', removed, scanRevision)
+    expect(snapshots.getRemoteLayoutSnapshotWorkspace('one', removed)).toEqual(layout(removed))
+    expect(
+      snapshots.recordWorktreeScan('one', scanRevision, {
+        repoId: 'repo',
+        authoritative: true,
+        source: 'git',
+        worktrees: [{ id: kept }]
+      })
+    ).toBe(true)
+    snapshots.forgetWorkspaceThroughScan('one', 'repo', kept, scanRevision)
+    expect(snapshots.getRemoteLayoutSnapshotWorkspace('one', kept)).toEqual(layout(kept))
     const replacement = {
       ...layout(recreated),
       publicationEpoch: 'replacement',

@@ -1,3 +1,4 @@
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type {
   RemoteLayoutSnapshot,
   RemoteLayoutSnapshotWorkspace
@@ -38,6 +39,10 @@ function cloneSnapshotRecord<T>(
 export class RemoteLayoutSnapshotPersistence {
   private revision = 0
   private readonly workspaceRevisions = new WeakMap<RemoteLayoutSnapshotWorkspace, number>()
+  private readonly scanEvidence = new Map<
+    string,
+    { revision: number; absentWorktreeIds: ReadonlySet<string> }
+  >()
   private coalesceTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor(
@@ -45,20 +50,62 @@ export class RemoteLayoutSnapshotPersistence {
     private readonly scheduling: WriteSchedulingOperations
   ) {}
 
-  get scanRevision(): number {
-    return this.revision
+  beginWorktreeScan(): number {
+    return ++this.revision
+  }
+
+  recordWorktreeScan(environmentId: string, scanRevision: number, result: unknown): boolean {
+    if (
+      !result ||
+      typeof result !== 'object' ||
+      !('repoId' in result) ||
+      typeof result.repoId !== 'string' ||
+      ('repoKind' in result && result.repoKind !== undefined && result.repoKind !== 'git') ||
+      !('authoritative' in result) ||
+      result.authoritative !== true ||
+      !('source' in result) ||
+      result.source !== 'git' ||
+      !('worktrees' in result) ||
+      !Array.isArray(result.worktrees)
+    ) {
+      return false
+    }
+    const { repoId, worktrees } = result
+    const present = new Set<string>()
+    for (const row of worktrees) {
+      if (!row || typeof row.id !== 'string') {
+        return false
+      }
+      present.add(row.id)
+    }
+    const key = JSON.stringify([environmentId, repoId])
+    if ((this.scanEvidence.get(key)?.revision ?? 0) >= scanRevision) {
+      return false
+    }
+    const snapshot = this.getRemoteLayoutSnapshot(environmentId)
+    if (!snapshot) {
+      return false
+    }
+    const absentWorktreeIds = new Set(
+      Object.keys(snapshot.workspaces).filter(
+        (id) => getRepoIdFromWorktreeId(id) === repoId && !present.has(id)
+      )
+    )
+    this.scanEvidence.set(key, { revision: scanRevision, absentWorktreeIds })
+    return true
   }
 
   forgetWorkspaceThroughScan(
     environmentId: string,
+    repoId: string,
     worktreeId: string,
     scanRevision: number | undefined
   ): void {
+    const evidence = this.scanEvidence.get(JSON.stringify([environmentId, repoId]))
     if (
       scanRevision === undefined ||
-      !Number.isSafeInteger(scanRevision) ||
-      scanRevision < 0 ||
-      scanRevision > this.revision
+      evidence?.revision !== scanRevision ||
+      !evidence.absentWorktreeIds.has(worktreeId)
     ) {
       return
     }
