@@ -22,7 +22,7 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { removeRemoteTreeCommand } from '../../ssh/remote-exec/ssh-remote-commands'
-import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
+import { RELAY_INSTALL_LOCK_NAME } from '#shared/remote-runtime/relay/relay-install-lock-name'
 import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
 import { isLocalInstallGateError } from './remote-install-local-gate'
 import { installLockBusyError } from './remote-install-lock-errors'
