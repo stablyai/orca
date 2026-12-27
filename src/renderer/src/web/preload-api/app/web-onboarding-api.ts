@@ -10,7 +10,7 @@ export function getStoredOnboarding(): OnboardingState {
   const storedRaw = window.localStorage.getItem(ONBOARDING_STORAGE_KEY)
   if (storedRaw) {
     const stored = readJson(ONBOARDING_STORAGE_KEY, getDefaultOnboardingState())
-    // Not saved: this tab or another may still have the flow open.
+    // Not saved: a read must not replace how the last run ended.
     return stored.checklist.dismissed ? stored : closeWebOnboarding(stored)
   }
   const closed = closeWebOnboarding(getDefaultOnboardingState())
@@ -33,25 +33,36 @@ export function closeWebOnboarding(base: OnboardingState): OnboardingState {
 }
 
 export function createWebOnboardingApi(): Partial<PreloadApi> {
+  // Not stored: tabs share storage, so one tab's close would end another tab's flow.
+  let openRun: OnboardingState | null = null
   return {
     onboarding: {
       get: () => Promise.resolve(getStoredOnboarding()),
       update: async (updates) => {
-        // Not getStoredOnboarding: it reports an open flow as closed, so saving a step would end it.
-        const current = readJson(
+        const raw = readJson(
           ONBOARDING_STORAGE_KEY,
           closeWebOnboarding(getDefaultOnboardingState())
         )
+        // Only an open record from an older build is closed here; a real ending stays as saved.
+        const stored = raw.closedAt === null ? closeWebOnboarding(raw) : raw
+        const { dismissed } = stored.checklist
         const next: OnboardingState = {
-          ...current,
+          ...stored,
+          ...openRun,
           ...updates,
           flowVersion: ONBOARDING_FLOW_VERSION,
           checklist: {
-            ...current.checklist,
+            ...stored.checklist,
+            dismissed: openRun ? false : dismissed,
             ...updates.checklist
           }
         }
-        writeJson(ONBOARDING_STORAGE_KEY, next)
+        const open = next.closedAt === null
+        writeJson(
+          ONBOARDING_STORAGE_KEY,
+          open ? { ...stored, checklist: { ...next.checklist, dismissed } } : next
+        )
+        openRun = open ? next : null
         return next
       },
       // Why: the browser client has no profile from before Chat UI left Experimental.
