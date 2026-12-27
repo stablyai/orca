@@ -4,6 +4,7 @@ import { basename, dirname, join } from 'node:path'
 import { isPluginSourceModulePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
 import { parsePluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { pluginAppRoot } from './plugin-test-runner'
 
 /** Plugin-relative folder `orca plugin types` owns; dev hashing and loading skip it. */
 export const PLUGIN_TYPES_DIR = '.orca/types'
@@ -53,7 +54,7 @@ const GENERATED_NOTE =
 
 /** Packaged apps ship typings as extraResources at <Resources>/plugins; dev: resources/plugins. */
 function defaultTypingsRoot(): string {
-  const appRoot = join(__dirname, '..', '..', '..', '..')
+  const appRoot = pluginAppRoot()
   return basename(appRoot) === 'app.asar.unpacked'
     ? join(dirname(appRoot), 'plugins')
     : join(appRoot, 'resources', 'plugins')

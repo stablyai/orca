@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -10,7 +11,8 @@ import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-ch
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { configureSshSigning } from '../../ssh-signing-real-git.test-fixture'
 
-import { applyCommit } from './commit-actions'
+import { readOperationInProgress } from '../../source-control/mutations/git-conflict-operation'
+import { applyCommit, recoverSequencer } from './commit-actions'
 
 const execFileAsync = promisify(execFile)
 
@@ -48,17 +50,104 @@ afterEach(async () => {
   await removeTree(scratchDir)
 })
 
-describe('applyCommit against the real Git binary', () => {
-  it('reverts a signed commit while log.showSignature is on', async () => {
-    const base = await commitFile('one.txt', 'one\n', 'one')
-    const signed = await commitFile('two.txt', 'two\n', 'two')
-    expect(await git(['cat-file', '-p', signed])).toContain('BEGIN SSH SIGNATURE')
+describe('applyCommit empty revert against the real Git binary', () => {
+  it('refuses a revert retried while a multi-commit revert is paused at that commit', async () => {
+    await commitFile('one.txt', 'one\n', 'one')
+    const target = await commitFile('two.txt', 'two\n', 'two')
+    const second = await commitFile('three.txt', 'three\n', 'three')
+    const third = await commitFile('four.txt', 'four\n', 'four')
+    await git(['revert', '--no-edit', target])
+    await expect(git(['revert', '--no-edit', second, target, third])).rejects.toThrow()
+    const head = await git(['rev-parse', 'HEAD'])
 
-    const result = await applyCommit(repoPath, 'revert', signed)
+    const result = await applyCommit(repoPath, 'revert', target)
 
-    expect(result.outcome).toBe('landed')
-    expect(await git(['rev-parse', 'HEAD'])).toBe(result.commitId)
-    expect(await git(['rev-parse', 'HEAD~1'])).toBe(signed)
-    expect(await git(['rev-parse', 'HEAD~2'])).toBe(base)
+    expect(result).toEqual({
+      outcome: 'refused',
+      message: 'Finish or abort the revert in progress before trying again.'
+    })
+    expect(await git(['rev-parse', 'HEAD'])).toBe(head)
+    expect(await readFile(join(repoPath, '.git', 'sequencer', 'todo'), 'utf8')).toContain('two')
+  })
+})
+
+describe('paused cherry-pick sequence against the real Git binary', () => {
+  it('refuses a Continue that would drop the step Git refused over local changes', async () => {
+    await commitFile('a.txt', 'base\n', 'base a')
+    await commitFile('b.txt', 'base\n', 'base b')
+    await git(['checkout', '-q', '-b', 'side'])
+    await commitFile('a.txt', 'side\n', 'side a')
+    await commitFile('b.txt', 'side\n', 'side b')
+    await git(['checkout', '-q', '-'])
+    await writeFile(join(repoPath, 'b.txt'), 'local\n')
+    await expect(git(['cherry-pick', 'HEAD..side'])).rejects.toThrow()
+    const head = await git(['rev-parse', 'HEAD'])
+
+    expect(await readOperationInProgress(repoPath)).toBe('cherry-pick')
+    await expect(recoverSequencer(repoPath, 'cherry-pick', 'continue')).rejects.toThrow(
+      /would skip it/
+    )
+    expect(await git(['rev-parse', 'HEAD'])).toBe(head)
+    expect(await readFile(join(repoPath, '.git', 'sequencer', 'todo'), 'utf8')).toMatch(
+      /^pick \S+ side b\n/
+    )
+  })
+})
+
+describe('shallow-clone boundary revert guard against the real Git binary', () => {
+  it('refuses reverting a shallow-clone boundary commit whose real parent is missing', async () => {
+    await commitFile('keep.txt', 'v1\n', 'initial')
+    await commitFile('edit.txt', 'v2\n', 'second')
+
+    const shallowPath = join(repoPath, '..', 'shallow-clone')
+    await execFileAsync('git', ['clone', '--depth=1', pathToFileURL(repoPath).href, shallowPath])
+    const shallowHead = (
+      await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: shallowPath })
+    ).stdout.trim()
+
+    const result = await applyCommit(shallowPath, 'revert', shallowHead)
+
+    expect(result).toEqual({
+      outcome: 'refused',
+      message:
+        "Can't revert a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first."
+    })
+    const headAfter = (
+      await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: shallowPath })
+    ).stdout.trim()
+    expect(headAfter).toBe(shallowHead)
+  })
+
+  it('refuses cherry-picking a shallow-clone boundary commit while still allowing a true root commit', async () => {
+    await commitFile('keep.txt', 'v1\n', 'initial')
+    await commitFile('edit.txt', 'v2\n', 'second')
+
+    const shallowPath = join(repoPath, '..', 'shallow-cherry-pick')
+    await git(['clone', '--depth=1', pathToFileURL(repoPath).href, shallowPath], scratchDir)
+    await git(['config', 'user.email', 'commit-actions@example.invalid'], shallowPath)
+    await git(['config', 'user.name', 'Commit Actions'], shallowPath)
+    const shallowHead = await git(['rev-parse', 'HEAD'], shallowPath)
+    await git(['rm', '-q', 'keep.txt'], shallowPath)
+    await git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'delete keep'], shallowPath)
+    const afterDelete = await git(['rev-parse', 'HEAD'], shallowPath)
+
+    const refused = await applyCommit(shallowPath, 'cherry-pick', shallowHead)
+
+    expect(refused.outcome).toBe('refused')
+    expect(await git(['rev-parse', 'HEAD'], shallowPath)).toBe(afterDelete)
+    await expect(readFile(join(shallowPath, 'keep.txt'), 'utf8')).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+
+    const defaultBranch = await git(['branch', '--show-current'])
+    await git(['checkout', '-q', '--orphan', 'independent'])
+    await git(['rm', '-rf', '-q', '.'])
+    const trueRoot = await commitFile('root-only.txt', 'root\n', 'true root')
+    await git(['checkout', '-q', defaultBranch])
+
+    const landed = await applyCommit(repoPath, 'cherry-pick', trueRoot)
+
+    expect(landed.outcome).toBe('landed')
+    expect(await git(['show', 'HEAD:root-only.txt'])).toBe('root')
   })
 })

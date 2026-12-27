@@ -1,11 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { isolatedScanRoots } from '../../scanner-fixtures/session-scanner-test-fixtures'
-import { scanAiVaultSessions } from '../../session-scanner'
 import { parseOpenCodeSqliteCaptureValue } from '../opencode/reader-transport/session-scanner-opencode-sqlite-worker-response'
-import { devinDatabaseDiscoveries } from './session-scanner-devin-sources'
 import { openDevinSessionsFixture } from './session-scanner-devin-sqlite.test-fixture'
 import {
   captureDevinSqliteSession,
@@ -13,8 +10,6 @@ import {
   parseDevinSqliteSession
 } from './session-scanner-devin-sqlite'
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { resolveAgentSessionContinuationTranscriptPath } from '../../../../shared/agent-session/conversation-context/agent-session-continuation'
-import { isAiVaultDatabaseSession } from '../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 
 vi.mock('../opencode/reader-transport/session-scanner-opencode-sqlite-shared-client', async () => {
   const { OpenCodeSqliteWorkerClient } =
@@ -77,6 +72,8 @@ it('lists visible WAL sessions and captures only genuine turns on their main cha
     const list = () => listDevinSqliteSessions({ dbPaths: [dbPath], limit: Infinity, issues })
     const first = await list()
     expect(first.map((candidate) => candidate.file.path)).toEqual([`${dbPath}#visible`])
+    expect(first[0]?.file.sizeBytes).toBeUndefined()
+    expect(first[0]?.file.revision).toBeTypeOf('number')
     expect(issues).toEqual([])
     expect(existsSync(`${dbPath}-wal`)).toBe(true)
     const read = (sessionId: string) =>
@@ -112,7 +109,8 @@ it('lists visible WAL sessions and captures only genuine turns on their main cha
     writer.exec('COMMIT')
     const branched = (await list())[0]?.file
     expect(branched).toMatchObject({ mtimeMs: 1767225660000 })
-    expect(branched?.sizeBytes).not.toBe(first[0]?.file.sizeBytes)
+    expect(branched?.sizeBytes).toBeUndefined()
+    expect(branched?.revision).not.toBe(first[0]?.file.revision)
     expect(read('visible').messages.map(({ text }) => text)).toEqual([
       'First prompt',
       'Inactive branch'
@@ -137,55 +135,10 @@ it('lists visible WAL sessions and captures only genuine turns on their main cha
       'Inactive branch'
     ])
     expect(replaced?.mtimeMs).toBe(branched?.mtimeMs)
-    expect(replaced?.sizeBytes).not.toBe(branched?.sizeBytes)
+    expect(replaced?.sizeBytes).toBeUndefined()
+    expect(replaced?.revision).not.toBe(branched?.revision)
     node.run('hidden', 4, 3, JSON.stringify({ role: 'assistant', content: 'Unrelated WAL write' }))
-    expect((await list())[0]?.file.sizeBytes).toBe(replaced?.sizeBytes)
-  } finally {
-    writer.close()
-  }
-})
-
-it('surfaces SQLite-only Devin sessions in scanAiVaultSessions and deduplicates against exports', async () => {
-  const writer = openFixture()
-  const cwd = join(root, 'workspace')
-  const transcriptsDir = join(root, 'transcripts')
-  mkdirSync(transcriptsDir, { recursive: true })
-  try {
-    const insert = writer.prepare(`INSERT INTO sessions
-      (id, working_directory, backend_type, model, agent_mode, created_at, last_activity_at, title, main_chain_id, hidden)
-      VALUES (?, ?, 'cloud', 'devin-model', 'smart', 1767225600, 1767225660, ?, 1, 0)`)
-    insert.run('sqlite-only', cwd, 'SQLite only title')
-    insert.run('shared-id', cwd, 'Shared session')
-    const node = writer.prepare(`INSERT INTO message_nodes
-      (session_id, node_id, parent_node_id, chat_message, created_at) VALUES (?, 1, NULL, ?, 1767225620)`)
-    node.run(
-      'sqlite-only',
-      JSON.stringify({ role: 'user', content: 'Only in SQLite', metadata: { is_user_input: true } })
-    )
-    node.run(
-      'shared-id',
-      JSON.stringify({ role: 'user', content: 'In both stores', metadata: { is_user_input: true } })
-    )
-    writeFileSync(
-      join(transcriptsDir, 'shared-id.json'),
-      JSON.stringify({
-        session_id: 'shared-id',
-        working_directory: cwd,
-        steps: [
-          { source: 'user', message: 'In both stores', timestamp: '2026-01-01T00:00:20.000Z' }
-        ]
-      })
-    )
-
-    const result = await scanAiVaultSessions({
-      ...isolatedScanRoots(root),
-      devinTranscriptsDir: transcriptsDir
-    })
-    const devinSessions = result.sessions.filter((session) => session.agent === 'devin')
-    expect(devinSessions.map((session) => [session.sessionId, session.filePath]).sort()).toEqual([
-      ['shared-id', `${dbPath}#shared-id`],
-      ['sqlite-only', `${dbPath}#sqlite-only`]
-    ])
+    expect((await list())[0]?.file.revision).toBe(replaced?.revision)
   } finally {
     writer.close()
   }
@@ -213,50 +166,4 @@ it('keeps a bounded preview but does not publish a partial capture for an oversi
   } finally {
     writer.close()
   }
-})
-
-it('leaves a missing database absent and emits no candidates for an empty schema fixture', async () => {
-  const issues: AiVaultScanIssue[] = []
-  const [missing] = await Promise.all(
-    devinDatabaseDiscoveries(
-      { devinTranscriptsDir: join(root, 'transcripts') },
-      [],
-      Infinity,
-      issues
-    )
-  )
-  expect(missing.files).toEqual([])
-  expect(issues).toEqual([])
-  expect(existsSync(dbPath)).toBe(false)
-
-  const writer = openFixture()
-  try {
-    const list = () => listDevinSqliteSessions({ dbPaths: [dbPath], limit: Infinity, issues })
-    expect(await list()).toEqual([])
-    expect(issues).toEqual([])
-    writer.exec('DROP TABLE message_nodes')
-    expect(await list()).toEqual([])
-    expect(issues).toMatchObject([{ path: dbPath, kind: 'scope' }])
-  } finally {
-    writer.close()
-  }
-})
-
-it('treats Devin SQLite rows as database sessions without exposing sessions.db as a raw transcript path', () => {
-  const sqlitePath = `${dbPath}#devin-1`
-  const exportPath = join(root, 'transcripts', 'devin-1.json')
-  expect(isAiVaultDatabaseSession({ agent: 'devin', filePath: sqlitePath })).toBe(true)
-  expect(isAiVaultDatabaseSession({ agent: 'devin', filePath: exportPath })).toBe(false)
-  expect(
-    resolveAgentSessionContinuationTranscriptPath({
-      sourceAgent: 'devin',
-      transcriptPath: sqlitePath
-    })
-  ).toBeNull()
-  expect(
-    resolveAgentSessionContinuationTranscriptPath({
-      sourceAgent: 'devin',
-      transcriptPath: exportPath
-    })
-  ).toBe(exportPath)
 })

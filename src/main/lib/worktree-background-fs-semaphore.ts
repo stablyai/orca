@@ -48,10 +48,16 @@ export type BackgroundWorktreeFsSlotOptions = {
   signal?: AbortSignal
   scopeKey?: string
   stallReleaseMs?: number
+  boundStallReleases?: boolean
 }
+
+// Cap early stall permit releases so total in-flight native FS ops (2 active + 1 stalled <= 3) never exhaust Node's 4-thread libuv pool.
+const MAX_EARLY_STALL_RELEASES = 1
 
 const backgroundWorktreeFsSemaphore = new PrioritySemaphore(BACKGROUND_WORKTREE_FS_CONCURRENCY)
 const stalledScopes = new Map<string, ScopeStallState>()
+const deferredStallReleases = new Set<() => void>()
+let earlyReleasedStalls = 0
 
 function waitUntilScopeUnstalled(scopeKey: string, signal?: AbortSignal): Promise<void> {
   const state = stalledScopes.get(scopeKey)
@@ -125,12 +131,22 @@ export async function withBackgroundWorktreeFsSlot<T>(
 
   let released = false
   let markedStalled = false
+  let releasedEarly = false
   const releaseOnce = (): void => {
     if (released) {
       return
     }
     released = true
     release()
+  }
+  const grantEarlyRelease = (): void => {
+    if (released || releasedEarly) {
+      return
+    }
+    deferredStallReleases.delete(grantEarlyRelease)
+    earlyReleasedStalls += 1
+    releasedEarly = true
+    releaseOnce()
   }
 
   const stallTimer =
@@ -143,7 +159,13 @@ export async function withBackgroundWorktreeFsSlot<T>(
             markedStalled = true
             markScopeStalled(scopeKey)
           }
-          releaseOnce()
+          if (!options.boundStallReleases) {
+            releaseOnce()
+          } else if (earlyReleasedStalls < MAX_EARLY_STALL_RELEASES) {
+            grantEarlyRelease()
+          } else {
+            deferredStallReleases.add(grantEarlyRelease)
+          }
         }, stallReleaseMs)
       : null
   stallTimer?.unref()
@@ -153,6 +175,14 @@ export async function withBackgroundWorktreeFsSlot<T>(
   } finally {
     if (stallTimer !== null) {
       clearTimeout(stallTimer)
+    }
+    deferredStallReleases.delete(grantEarlyRelease)
+    if (releasedEarly) {
+      earlyReleasedStalls -= 1
+      const nextStalled = deferredStallReleases.values().next().value
+      if (nextStalled && earlyReleasedStalls < MAX_EARLY_STALL_RELEASES) {
+        nextStalled()
+      }
     }
     releaseOnce()
     if (markedStalled && scopeKey) {

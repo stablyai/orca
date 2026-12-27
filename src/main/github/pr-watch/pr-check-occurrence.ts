@@ -7,6 +7,7 @@ import {
   classifyCheckOutcome,
   type CheckOutcome
 } from '../../../shared/source-control/checks/provider-check-summary'
+import { isRecord } from '#shared/validation/record'
 
 /** One check context on one head as of the last occurrence recorded for it. */
 export type PRCheckContextState = {
@@ -27,10 +28,6 @@ export type PRCheckOccurrenceEvaluation = {
 }
 
 type ObservedContext = { context: string; state: CheckOutcome; runId: string | null }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object'
-}
 
 /** A check run reruns as a new run with a new id; a legacy status reruns under a new target URL. */
 function observedContext(row: unknown): ObservedContext | null {

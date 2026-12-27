@@ -4,7 +4,7 @@ import {
 } from './file-watcher-leases'
 import {
   requireLocalRuntimeFileRoute,
-  requireRuntimeFileProvider,
+  requireRuntimeReadFileProvider,
   runtimeFileSshTargetId,
   resolveFileExplorerPath
 } from '../file-target'
@@ -21,7 +21,7 @@ import { isPathOutsideAllowedDirectoriesError } from '../../../../shared/file-ac
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
-import { resolveAuthorizedPath } from '../../../ipc/filesystem/access/filesystem-auth'
+import { resolveAuthorizedPath } from '../../../filesystem/access/filesystem-auth'
 import { resolveRuntimeAuthorizedPath } from '../chat-scratch-file-root'
 import { WindowsRuntimeWatchPool } from './windows-runtime-watch-pool'
 import { beginWatcherInstall } from '../../../workspaces/removal/watcher-removal-gate'
@@ -29,6 +29,8 @@ import {
   closeFileExplorerWatcherInWatcherProcess,
   watchFileExplorerInWatcherProcess
 } from './file-watcher-host'
+import { createRootPathRewriter } from '../../../filesystem/watcher-process/watcher-event-root-path-rewrite'
+import { findWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 type RuntimeFileWatchHost = Pick<
   RuntimeFileCommandHost,
@@ -43,12 +45,14 @@ export class RuntimeFileWatches {
   async readFileExplorerDir(
     worktreeSelector: string,
     relativePath: string,
-    options: { followSymlinks?: boolean } = {}
+    options: { followSymlinks?: boolean; allowProjectFolderLinks?: boolean } = {}
   ): Promise<DirEntry[]> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     // Providers do not guarantee directory ordering.
     return sortDirEntries(
-      await requireRuntimeFileProvider(target, this.host).readDir(target.path, options)
+      await requireRuntimeReadFileProvider(target, this.host, {
+        allowProjectFolderLinks: options.allowProjectFolderLinks
+      }).readDir(target.path, { followSymlinks: options.followSymlinks })
     )
   }
 
@@ -73,14 +77,31 @@ export class RuntimeFileWatches {
         if (!rootStats.isDirectory()) {
           throw new Error('not_a_directory')
         }
+        // A WSL host's drvfs root: inotify misses edits made from Windows, and the delivery canary
+        // (it probes tmpdir) would still read healthy. Clients refresh this tree on window focus.
+        if (await findWslHostWindowsDrivePath(rootPath)) {
+          return { unsubscribe: async () => undefined, rootPaths: [target.path, rootPath] }
+        }
+        // Clients drop events outside the workspace's own spelling of its path.
+        const toTargetPath = createRootPathRewriter(target.path, rootPath)
+        const onEvents =
+          rootPath === target.path
+            ? callback
+            : (events: FsChangeEvent[]): void =>
+                callback(
+                  events.map((event) => ({
+                    ...event,
+                    absolutePath: toTargetPath(event.absolutePath)
+                  }))
+                )
         if (process.platform === 'win32') {
-          const close = await this.windowsWatches.watch(rootPath, callback, onTerminalError, signal)
+          const close = await this.windowsWatches.watch(rootPath, onEvents, onTerminalError, signal)
           return { unsubscribe: close, rootPaths: [target.path, rootPath] }
         }
         // #5308/#8212: isolate native faults and blocking crawls from main/serve.
         const dispose = await watchFileExplorerInWatcherProcess(
           rootPath,
-          callback,
+          onEvents,
           onTerminalError,
           signal
         )

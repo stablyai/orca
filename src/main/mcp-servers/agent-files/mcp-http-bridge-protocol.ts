@@ -1,6 +1,6 @@
 import type { McpServerConnection } from '../../../shared/mcp-servers/mcp-servers'
 import {
-  type StreamableHTTPClientTransport,
+  StreamableHTTPClientTransport,
   StreamableHTTPError
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
@@ -18,7 +18,13 @@ export type UpstreamTransport = Pick<
   | 'terminateSession'
   | 'close'
   | 'setProtocolVersion'
->
+> &
+  Partial<Pick<StreamableHTTPClientTransport, 'sessionId'>>
+
+export const createHttpTransport = (connection: HttpConnection): UpstreamTransport =>
+  new StreamableHTTPClientTransport(new URL(connection.url), {
+    requestInit: { headers: connection.headers }
+  })
 
 /** A replayed handshake that gets no answer fails the message instead of holding every later one. */
 export const HANDSHAKE_TIMEOUT_MS = 30_000
@@ -26,15 +32,28 @@ export const HANDSHAKE_TIMEOUT_MS = 30_000
 export const TERMINATE_SESSION_TIMEOUT_MS = 2_000
 export const RECONNECT_ID = 'orca-reconnect-'
 
+/**
+ * Rejects once `ms` have passed, until cancelled. Its rejection is already handled, so losing a
+ * race to it never leaves an unhandled rejection behind.
+ */
+export function deadline(ms: number, message: string): { expired: Promise<never>; cancel(): void } {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms)
+  })
+  void expired.catch(() => {})
+  return { expired, cancel: () => clearTimeout(timer) }
+}
+
 export async function terminateSessionWithTimeout(
-  upstream: UpstreamTransport,
+  terminate: () => Promise<void>,
   timeoutMs: number
 ): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
       Promise.resolve()
-        .then(() => upstream.terminateSession())
+        .then(terminate)
         .catch(() => {}),
       new Promise<void>((resolve) => {
         timer = setTimeout(resolve, timeoutMs)

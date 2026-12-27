@@ -20,6 +20,7 @@ import {
   SettingsSegmentedControl,
   SettingsSubsectionHeader
 } from '../form-controls/SettingsFormControls'
+import { appStoreActions } from '@/store/actions'
 
 type VocabularyScope = 'personal' | 'repo'
 
@@ -37,7 +38,7 @@ export function VoiceVocabularySetting({
   const t = useTranslate()
   // The repo you're working in; a folder workspace has none, so only personal terms show.
   const repo = useAppStore((s) => selectRepoByIdForActiveWorkspace(s, s.activeRepoId))
-  const updateRepo = useAppStore((s) => s.updateRepo)
+  const updateRepo = appStoreActions.updateRepo
   const [chosenScope, setScope] = useState<VocabularyScope>('personal')
   // A repo write is a round trip (RPC for a remote host); the next edit builds on it, not on the stored list.
   const [pending, setPending] = useState<{
@@ -85,7 +86,7 @@ export function VoiceVocabularySetting({
         title={t('components.settings.voice.vocabulary.title', 'Vocabulary')}
         description={t(
           'components.settings.voice.vocabulary.description',
-          'Names and code terms to spell your way. Add what the model mishears it as, if it keeps getting it wrong.'
+          'Add names and technical terms. Include common mishearings to improve spelling.'
         )}
       />
       <div className="flex flex-wrap items-center justify-between gap-3">

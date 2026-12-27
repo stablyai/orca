@@ -1,3 +1,4 @@
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
@@ -64,7 +65,7 @@ export function useGitLabPipelineActions(
         if (mountedRef.current) {
           finishLoad({
             loading: false,
-            error: error instanceof Error ? error.message : String(error)
+            error: readIpcErrorDetail(error) ?? String(error)
           })
         }
       }

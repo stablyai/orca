@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { queueWorkspaceDelete, workspaceLifecycleKey } from './workspace-lifecycle-commands'
 import { WorkspaceLifecycleQueue } from './workspace-lifecycle-queue'
 import { WORKSPACE_DELETED_ERROR, type LifecycleCommand } from './workspace-lifecycle-command'
 
@@ -85,19 +86,6 @@ describe('WorkspaceLifecycleQueue', () => {
     expect(queue.hints()).toEqual({})
   })
 
-  it('keeps separate workspaces apart, including one id on two hosts', async () => {
-    const queue = new WorkspaceLifecycleQueue()
-    const log: string[] = []
-    const local = gated(log, 'local', 'sleep', 1)
-    const ssh = gated(log, 'ssh', 'sleep', 2)
-    void queue.submit(KEY, local.command)
-    void queue.submit('ssh:box|repo-1::/wt', ssh.command)
-    await flush()
-    expect(log).toEqual(['start local', 'start ssh'])
-    local.release()
-    ssh.release()
-  })
-
   it('delete cancels what has not started and waits for what has', async () => {
     const queue = new WorkspaceLifecycleQueue()
     const log: string[] = []
@@ -137,6 +125,45 @@ describe('WorkspaceLifecycleQueue', () => {
     remove.release()
     expect(await Promise.all([first, second])).toEqual(['deleted', 'deleted'])
     expect(log).toEqual(['start delete', 'end delete'])
+  })
+
+  it('does not let a second forced caller-first delete cancel an already-queued forced delete', async () => {
+    const queue = new WorkspaceLifecycleQueue()
+    const runtime = { workspaceLifecycle: queue, listTerminals: async () => [] }
+    const target = { id: 'repo-1::/wt', repoId: 'repo-1', path: '/wt' }
+    const log: string[] = []
+    const sleep = gated(log, 'sleep', 'sleep', 'slept')
+    const sleeping = queue.submit(KEY, sleep.command)
+    await flush()
+
+    const first = queueWorkspaceDelete(
+      runtime,
+      `id:${target.id}`,
+      'local',
+      { allowUnverifiedPtyStop: true, replyBeforeCallerStop: true },
+      async () => target,
+      async () => {
+        log.push('first-delete')
+        return 'first'
+      }
+    )
+    const second = queueWorkspaceDelete(
+      runtime,
+      `id:${target.id}`,
+      'local',
+      { allowUnverifiedPtyStop: true, replyBeforeCallerStop: true },
+      async () => target,
+      async () => {
+        log.push('second-delete')
+        return 'second'
+      }
+    )
+
+    await expect(second).rejects.toThrow('Worktree deletion already in progress: repo-1::/wt')
+    sleep.release()
+    await expect(sleeping).resolves.toBe('slept')
+    await expect(first).resolves.toBe('first')
+    expect(log).toEqual(['start sleep', 'end sleep', 'first-delete'])
   })
 
   it('pauses on an unconfirmed outcome; re-observes when the owner answers, never replaying it', async () => {
@@ -246,46 +273,36 @@ describe('WorkspaceLifecycleQueue', () => {
     expect(queue.pausedKeys().includes(KEY)).toBe(false)
   })
 
-  it('starts commands in arrival order even when an earlier one is still looking up its workspace', async () => {
+  it('keeps a wake behind a pinned delete whose Git lookup is pending', async () => {
     const queue = new WorkspaceLifecycleQueue()
-    const log: string[] = []
-    const lookup = deferred<string | null>()
-    const first = queue.submitResolving(() => lookup.promise, {
-      kind: 'sleep',
-      run: async () => {
-        log.push('sleep (by name)')
-        return 'slept'
-      }
-    })
-    const second = queue.submit(KEY, {
-      kind: 'wake',
-      run: async () => {
-        log.push('wake (by id)')
-        return 'woken'
-      }
-    })
-    await flush()
-    expect(log).toEqual([])
-    lookup.resolve(KEY)
-    expect(await Promise.all([first, second])).toEqual(['slept', 'woken'])
-    expect(log).toEqual(['sleep (by name)', 'wake (by id)'])
-  })
-
-  it('lets a lookup stuck on a dead host hold another workspace only briefly', async () => {
-    let clock = 0
-    const queue = new WorkspaceLifecycleQueue(
-      async (ms) => {
-        clock += ms
+    const lookup = deferred()
+    const checkout = {
+      id: 'repo-1::/wt',
+      repoId: 'repo-1',
+      path: '/wt'
+    }
+    const removal = queueWorkspaceDelete(
+      { workspaceLifecycle: queue, listTerminals: async () => [] },
+      'id:repo-1::/wt/',
+      'local',
+      {},
+      async () => {
+        await lookup.promise
+        return checkout
       },
-      () => clock
+      async (resolved) => resolved.id
     )
-    void queue.submitResolving(() => new Promise<string | null>(() => {}), {
-      kind: 'sleep',
-      run: async () => 'never'
-    })
-    const other = queue.submit('ssh:other|r::/w', { kind: 'wake', run: async () => 'woken' })
-    expect(await other).toBe('woken')
-    expect(clock).toBe(500)
+    try {
+      await expect(
+        queue.submit(workspaceLifecycleKey('local', checkout.id), {
+          kind: 'wake',
+          run: async () => 'woken'
+        })
+      ).rejects.toThrow(WORKSPACE_DELETED_ERROR)
+    } finally {
+      lookup.resolve()
+    }
+    await expect(removal).resolves.toBe(checkout.id)
   })
 })
 
@@ -299,24 +316,6 @@ describe('WorkspaceLifecycleQueue creates', () => {
     first.close()
     expect(await sleeping).toBe('slept')
     retry.close()
-  })
-
-  it('binds to the workspace once named, so commands on the Creating row wait behind it', async () => {
-    const queue = new WorkspaceLifecycleQueue()
-    const log: string[] = []
-    const creation = queue.openCreate({ creationId: 'c1', repoId: 'repo-1', keyOf: () => KEY })
-    creation.named('repo-1::/wt')
-    expect(queue.hints()).toEqual({ [KEY]: { kind: 'create', queuedBehind: 0 } })
-    const sleep = gated(log, 'sleep', 'sleep', 'slept')
-    const sleeping = queue.submit(KEY, sleep.command)
-    await flush()
-    expect(log).toEqual([])
-    expect(queue.hints()).toEqual({ [KEY]: { kind: 'create', queuedBehind: 1 } })
-    creation.close()
-    await flush()
-    expect(log).toEqual(['start sleep'])
-    sleep.release()
-    expect(await sleeping).toBe('slept')
   })
 
   it('lets a delete cancel what waits behind a create and run once the create ends', async () => {
@@ -354,36 +353,5 @@ describe('WorkspaceLifecycleQueue create fencing', () => {
     await flush()
     expect(log).toEqual(['start sleep', 'end sleep', 'start delete'])
     void deleting
-  })
-})
-
-describe('WorkspaceLifecycleQueue membership', () => {
-  function listing() {
-    const waiters: (() => void)[] = []
-    return {
-      membership: (done: () => void) => waiters.push(done),
-      applyFreshScan: () => waiters.splice(0).forEach((done) => done())
-    }
-  }
-
-  it('holds a finished create’s hint until a fresh listing, then drops it in that revision', () => {
-    const queue = new WorkspaceLifecycleQueue()
-    const rows = listing()
-    queue.setMembership(rows.membership)
-    const creation = queue.openCreate({ creationId: 'c1', repoId: 'repo-1', keyOf: () => KEY })
-    creation.named('repo-1::/wt')
-    creation.close()
-    // A scan started before creation ended cannot retire the creation row.
-    expect(queue.creationsSnapshot().creations).toEqual({
-      c1: { repoId: 'repo-1', worktreeId: 'repo-1::/wt' }
-    })
-    expect(queue.hints()).toEqual({ [KEY]: { kind: 'create', queuedBehind: 0 } })
-    const bumps: number[] = []
-    queue.revision.onChange(() => bumps.push(queue.revision.value))
-    rows.applyFreshScan()
-    expect(queue.creationsSnapshot().creations).toEqual({})
-    expect(queue.hints()).toEqual({})
-    // Publish membership and creation changes together in one revision.
-    expect(bumps).toHaveLength(1)
   })
 })

@@ -101,6 +101,14 @@ export function initializeBrowserRouteGuest(
   })
 }
 
+// Same bounded hold as a local tab, so content scripts register before the page commits.
+// Main's 3 s bound: this runs in a command, holding one of the host's shared handler slots.
+export function whenRouteGuestExtensionsReady(
+  state: BrowserRouteGuestState | undefined
+): Promise<void> | null {
+  return state ? whenBrowserExtensionsReadyForPage(state.guest, FIRST_LOAD_WAIT_MS) : null
+}
+
 export function initializeClaimedBrowserRouteGuest(
   claim: BrowserRouteGuestLifecycleClaim,
   url: string,
@@ -120,9 +128,7 @@ export function initializeClaimedBrowserRouteGuest(
   if (!state || !isCurrent()) {
     return Promise.reject(new Error('browser_client_page_initialization_stale'))
   }
-  // Same bounded hold as a local tab, so content scripts register before the page commits.
-  // Main's 3 s bound: this runs in a command, holding one of the host's shared handler slots.
-  const extensionsReady = whenBrowserExtensionsReadyForPage(state.guest, FIRST_LOAD_WAIT_MS)
+  const extensionsReady = whenRouteGuestExtensionsReady(state)
   return extensionsReady
     ? extensionsReady.then(() => initializeBrowserRouteGuest(state.guest, url, signal, isCurrent))
     : initializeBrowserRouteGuest(state.guest, url, signal, isCurrent)

@@ -7,7 +7,9 @@ import {
 } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
 import type { HostAccountSignInTransport } from '../../../../src/shared/agent-accounts/host-account-sign-in-run'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../../src/shared/agent-accounts/codex/codex-auth-errors'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { translate } from '../../i18n/mobile-i18n'
+import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -34,7 +36,8 @@ const StatusSchema = z.looseObject({
     })
     .optional(),
   error: z.string().optional(),
-  errorCode: z.string().optional(),
+  errorCode: z.string().optional().catch(undefined),
+  errorParams: z.record(z.string(), z.string()).optional().catch(undefined),
   claude: AccountListSchema.optional(),
   codex: AccountListSchema.optional()
 })
@@ -73,7 +76,7 @@ async function answered<T>(
   interpret: (reply: RpcResponse) => T
 ): Promise<T> {
   const reply = await sent.catch((error: unknown) => {
-    throw new LostAnswer(error instanceof Error ? error.message : String(error))
+    throw new LostAnswer(errorMessage(error))
   })
   return interpret(reply)
 }
@@ -94,7 +97,9 @@ function failureText(status: { error?: string; errorCode?: string }): string {
     return FAILURE_COPY[status.errorCode]()
   }
   return (
-    status.error ?? translate('accounts.hostSignIn.errors.failed', 'Sign-in failed. Try again.')
+    hostCopyCodeText(status.errorCode, translate) ??
+    status.error ??
+    translate('accounts.hostSignIn.errors.failed', 'Sign-in failed. Try again.')
   )
 }
 

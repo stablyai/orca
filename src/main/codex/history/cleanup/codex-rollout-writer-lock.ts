@@ -14,6 +14,8 @@ const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 type HomeLockState = ThreadLockSweepResult | 'absent' | 'unreadable'
 type ResolvedHomeLocks = { state: HomeLockState; locksDir: string; dirKey?: string }
 
+export type CodexWriterLockStatus = 'free' | 'openInCodex' | 'noWriterLocks'
+
 export type CodexWriterLockSession = {
   /** Sweeps stale locks for the given candidate IDs per canonical lock folder. */
   prepare(
@@ -26,6 +28,12 @@ export type CodexWriterLockSession = {
    * Fail-safe for older Codex versions: keeps everything unless at least one home has a lock dir.
    */
   isOpen(homes: readonly string[], stem: string, signal?: AbortSignal): Promise<boolean>
+  /** Distinguishes an active/unreadable lock (`openInCodex`) from missing lock dirs (`noWriterLocks`). */
+  check?(
+    homes: readonly string[],
+    stem: string,
+    signal?: AbortSignal
+  ): Promise<CodexWriterLockStatus>
 }
 
 export type CodexWriterLockSessionDeps = {
@@ -168,6 +176,49 @@ export function createCodexWriterLockSession(
     return { state: state ?? 'swept', locksDir, dirKey }
   }
 
+  const check = async (
+    homes: readonly string[],
+    stem: string,
+    signal?: AbortSignal
+  ): Promise<CodexWriterLockStatus> => {
+    signal?.throwIfAborted()
+    const ids = extractCodexLockIds(stem)
+    if (ids.length === 0) {
+      return 'openInCodex'
+    }
+    let keepsLocks = false
+    for (const home of homes) {
+      signal?.throwIfAborted()
+      // Re-resolve per check (exact home path, no cached locksDir) so retargeted symlinks and
+      // distinct Unicode path forms always probe their live lock folder.
+      const resolved = await resolveHome(home, false)
+      if (resolved.state === 'unreadable') {
+        return 'openInCodex'
+      }
+      const prepared = preparedDirKeys.get(home)
+      if (prepared !== undefined && prepared !== null && resolved.dirKey !== prepared) {
+        return 'openInCodex'
+      }
+      if (resolved.state !== 'absent') {
+        keepsLocks = true
+      }
+      // Always check `<locksDir>/<id>.lock` even when `locksDir` was absent at sweep start:
+      // Codex may create the folder and open a thread mid-sweep.
+      for (const id of ids) {
+        try {
+          await lstat(join(resolved.locksDir, `${id}.lock`))
+          return 'openInCodex'
+        } catch (error) {
+          if (!isDefinitiveAbsence(error)) {
+            return 'openInCodex'
+          }
+        }
+      }
+    }
+    // Fail-safe for pre-lock Codex versions: delete only if some home has `thread-writer-locks/`.
+    return keepsLocks ? 'free' : 'noWriterLocks'
+  }
+
   return {
     prepare: async (homes, sweepThreadIds = [], signal) => {
       const uniqueIds = [...new Set(sweepThreadIds.map((id) => id.toLowerCase()))]
@@ -176,44 +227,8 @@ export function createCodexWriterLockSession(
         await prepareHome(home, uniqueIds, signal)
       }
     },
-    isOpen: async (homes, stem, signal) => {
-      signal?.throwIfAborted()
-      const ids = extractCodexLockIds(stem)
-      if (ids.length === 0) {
-        return true
-      }
-      let keepsLocks = false
-      for (const home of homes) {
-        signal?.throwIfAborted()
-        // Re-resolve per check (exact home path, no cached locksDir) so retargeted symlinks and
-        // distinct Unicode path forms always probe their live lock folder.
-        const resolved = await resolveHome(home, false)
-        if (resolved.state === 'unreadable') {
-          return true
-        }
-        const prepared = preparedDirKeys.get(home)
-        if (prepared !== undefined && prepared !== null && resolved.dirKey !== prepared) {
-          return true
-        }
-        if (resolved.state !== 'absent') {
-          keepsLocks = true
-        }
-        // Always check `<locksDir>/<id>.lock` even when `locksDir` was absent at sweep start:
-        // Codex may create the folder and open a thread mid-sweep.
-        for (const id of ids) {
-          try {
-            await lstat(join(resolved.locksDir, `${id}.lock`))
-            return true
-          } catch (error) {
-            if (!isDefinitiveAbsence(error)) {
-              return true
-            }
-          }
-        }
-      }
-      // Fail-safe for pre-lock Codex versions: delete only if some home has `thread-writer-locks/`.
-      return !keepsLocks
-    }
+    check,
+    isOpen: async (homes, stem, signal) => (await check(homes, stem, signal)) !== 'free'
   }
 }
 
@@ -241,6 +256,19 @@ export async function prepareCodexRolloutWriterLocks(
   if (homes.length > 0) {
     await writerLocks.prepare(homes, sweepIds, signal)
   }
+}
+
+/** Checks writer-lock status, falling back to `isOpen` for minimal custom session implementations. */
+export async function checkCodexWriterLockStatus(
+  writerLocks: CodexWriterLockSession,
+  homes: readonly string[],
+  stem: string,
+  signal?: AbortSignal
+): Promise<CodexWriterLockStatus> {
+  if (writerLocks.check) {
+    return writerLocks.check(homes, stem, signal)
+  }
+  return (await writerLocks.isOpen(homes, stem, signal)) ? 'openInCodex' : 'free'
 }
 
 /** Positive proof that some home currently holds this thread's writer lock. */

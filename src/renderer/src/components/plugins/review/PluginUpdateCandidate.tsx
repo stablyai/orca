@@ -17,8 +17,11 @@ import { Checkbox } from '../../ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
 import { PluginConsentProvenance } from './PluginConsentProvenance'
 import { pluginKeyOwner } from './PluginUpdateIdentity'
-import { pluginPointsFromManifest, pluginTrust } from '../presentation/plugin-access-profile'
-import { pluginTrustWarnings } from '../presentation/plugin-consent-copy'
+import {
+  pluginPointsFromManifest,
+  pluginTrust
+} from '@/store/plugins/installation/plugin-access-profile'
+import { pluginTrustWarnings } from '@/store/plugins/installation/plugin-consent-copy'
 import { pluginCapabilityDescription } from '../presentation/plugin-capability-presentation'
 import { editorGrowth, type EditorManifest } from './plugin-update-editor-growth'
 
@@ -103,7 +106,7 @@ function editorGrowthLines(
   // Why generic without the installed manifest: nothing to compare against yet.
   const growth = installed
     ? editorGrowth(installed, next)
-    : { files: [], defaults: [], other: true }
+    : { files: [], defaults: [], contentKinds: [], other: true }
   const lines = [
     ...(growth.files.length > 0
       ? [
@@ -122,8 +125,21 @@ function editorGrowthLines(
             { value0: growth.defaults.join(', ') }
           )
         ]
-      : [])
+      : []),
+    // Why its own line: the same file types reach the editor in a new form.
+    ...growth.contentKinds.map((kind) =>
+      kind === 'bytes'
+        ? t(
+            'auto.components.settings.PluginUpdateAllDialog.readsRawBytes',
+            'Can now read and change non-text files it opens, such as images'
+          )
+        : t(
+            'auto.components.settings.PluginUpdateAllDialog.changesContentKind',
+            'Now handles the files it opens differently'
+          )
+    )
   ]
+  // Why the generic line when nothing names it: main still found the editors reach further.
   return growth.other || lines.length === 0
     ? [...lines, contributionGrowthLabel('customEditors', t)]
     : lines
@@ -138,7 +154,7 @@ const replacementLine = (command: string, action: string, t: Translate): string 
 
 /** What main found the update adds over the installed version, as review lines. */
 export function updateChanges(
-  preview: PluginMarketplaceHostInstallPreview,
+  preview: Pick<PluginMarketplaceHostInstallPreview, 'manifest' | 'accessGrowth'>,
   t: Translate,
   /** The installed manifest, when loaded: names the file types a grown editor reaches. */
   installedManifest?: EditorManifest | null,

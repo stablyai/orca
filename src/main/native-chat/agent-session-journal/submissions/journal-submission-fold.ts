@@ -60,7 +60,8 @@ export function journalSubmissionFromRow(
     ...(row.usageLimitContinuation ? { usageLimitContinuation: row.usageLimitContinuation } : {}),
     // Preserve source presence: unknown/unreadable kinds must not become legacy user sends.
     ...(row.source !== undefined ? { source: { kind: storedSourceKind(row.source) } } : {}),
-    ...(options ? { options } : {})
+    ...(options ? { options } : {}),
+    ...(row.targetSelection ? { targetSelection: row.targetSelection } : {})
   }
 }
 

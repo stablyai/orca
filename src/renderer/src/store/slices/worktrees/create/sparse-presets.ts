@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import type { AppState } from '../../../types'
 import type { SparsePreset } from '../../../../../../shared/worktree/create-types'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { SparsePresetFailure } from '../../../../../../shared/worktree/creation/sparse-preset-failure'
 import {
   getRepoExecutionHostId,
@@ -139,7 +140,7 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
         sparsePresetsErrorByRepo: { ...s.sparsePresetsErrorByRepo, [repoId]: undefined }
       }))
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = readIpcErrorDetail(err) ?? String(err)
       set((s) => ({
         sparsePresetsLoadingByRepo: { ...s.sparsePresetsLoadingByRepo, [repoId]: false },
         sparsePresetsLoadStatusByRepo: { ...s.sparsePresetsLoadStatusByRepo, [repoId]: 'error' },
@@ -198,13 +199,12 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
       )
       return saved
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
       toast.error(
         args.id
           ? translate('auto.store.slices.sparse.presets.811be06b57', 'Failed to update preset')
           : translate('auto.store.slices.sparse.presets.c96b770172', 'Failed to save preset'),
         {
-          description: message,
+          description: readIpcErrorDetail(err) ?? String(err),
           duration: ERROR_TOAST_DURATION
         }
       )
@@ -229,11 +229,10 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
       set((s) => ({
         sparsePresetsByRepo: { ...s.sparsePresetsByRepo, [repoId]: previous }
       }))
-      const message = err instanceof Error ? err.message : String(err)
       toast.error(
         translate('auto.store.slices.sparse.presets.6ed7d6010a', 'Failed to remove preset'),
         {
-          description: message,
+          description: readIpcErrorDetail(err) ?? String(err),
           duration: ERROR_TOAST_DURATION
         }
       )

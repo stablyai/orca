@@ -10,21 +10,19 @@ import {
   botPackageRole,
   parseBotPackage,
   type BotPackageV1
-} from '../../../shared/bots/bot-package'
+} from '../../../shared/bots/sharing/bot-package'
 import {
   extractFile,
   readJsonEntry,
   requireArchiveEnd
 } from '../../skills/bundle-archive/skill-bundle-extraction'
-import { renameSkillPathWithWindowsRetry } from '../../skills/filesystem/skill-windows-rename-retry'
 import { observeSkillPackage } from '../../skills/package-archive/skill-package-identity'
 import {
   openSkillTarGzip,
-  parseSkillTarHeader,
+  readSkillTarFileHeader,
   writeSkillTarGzip,
   type SkillTarWriteEntry
 } from '../../skills/package-archive/skill-package-tar'
-import { USTAR_BLOCK_BYTES as SKILL_TAR_BLOCK_BYTES } from '../../archive/ustar-entry-header'
 import {
   BOT_TRANSPORT_MANIFEST_PATH,
   botPackageDigest,
@@ -34,6 +32,7 @@ import {
   type BotTransportFile,
   type BotTransportManifest
 } from './bot-package-transport'
+import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 
 /** The extracted files are exactly the inventory, each with the identity the digest was taken over;
  *  the avatar is a real avatar image, and each skill's SKILL.md names its folder. */
@@ -138,7 +137,7 @@ export async function readBotPackageArchive(input: {
       throw new Error('bot-package-identity-mismatch')
     }
     for (const file of transport.files) {
-      const header = parseSkillTarHeader(await archive.reader.readExact(SKILL_TAR_BLOCK_BYTES))
+      const header = await readSkillTarFileHeader(archive.reader, file.path)
       if (
         !header ||
         header.path !== file.path ||
@@ -268,7 +267,7 @@ export async function writeBotPackageArchive(input: {
       destinationDirectory: verification,
       expected: { botDigest: transport.botDigest, archiveSha256: identity.archiveSha256 }
     })
-    await renameSkillPathWithWindowsRetry(temporary, input.archivePath)
+    await renameWithWindowsRetry(temporary, input.archivePath)
     return { transport, archivePath: input.archivePath, ...identity }
   } finally {
     await rm(verification, { recursive: true, force: true })

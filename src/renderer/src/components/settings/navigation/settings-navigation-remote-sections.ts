@@ -4,28 +4,27 @@ import { getAdvancedPaneSearchEntries } from '@/components/settings/advanced/adv
 import { getDeveloperPermissionsPaneSearchEntries } from '@/components/settings/developer-permissions/developer-permissions-search'
 import { getExperimentalPaneSearchEntries } from '@/components/settings/advanced/experimental-search'
 import { getWslHostsSearchEntries } from '@/components/settings/wsl/hosts/wsl-hosts-search'
-import {
-  getPluginsPaneSearchEntries,
-  getPluginsSectionPresentation
-} from '@/components/settings/plugins/plugins-search'
+import { getPluginsPaneSearchEntries } from '@/components/settings/plugins/plugins-search'
 import { getPrivacyPaneSearchEntries } from '@/components/settings/privacy/privacy-search'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository/repository-search'
 import { buildSettingsProjectList } from '@/components/settings/navigation/settings-project-list'
-import {
-  getSettingsCheckoutsSearchEntry,
-  groupSettingsCheckoutsByHost
-} from './settings-checkout-list'
+import { getSettingsGroupSectionId } from '@/components/settings/navigation/settings-project-tree'
+import { groupSettingsCheckoutsByHost } from './settings-checkout-list'
 import { getSshPaneSearchEntries } from '@/components/settings/ssh/ssh-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
-import { getRepoKindLabel, isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import {
+  PROJECT_SETTINGS_SECTION_ID,
+  type SettingsNavSection
+} from '@/components/settings/navigation/settings-navigation-types'
+import { getRepoKindLabel } from '../../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   Blocks,
   Bug,
   Cable,
   FlaskConical,
+  Folders,
   Lock,
   Server,
   ShieldCheck,
@@ -154,12 +153,11 @@ export function buildRemoteSettingsSections(
             title: t('auto.hooks.useSettingsNavigationMetadata.pluginsTitle', 'Plugins'),
             description: t(
               'auto.hooks.useSettingsNavigationMetadata.pluginsDescription',
-              'Install and manage Orca plugins (Alpha).'
+              'Install and manage Orca plugins.'
             ),
             icon: Blocks,
             searchEntries: getPluginsPaneSearchEntries(),
-            group: 'experimental',
-            badge: getPluginsSectionPresentation(t).badge
+            group: 'experimental'
           }
         ]
       : [])
@@ -169,7 +167,7 @@ export function buildRemoteSettingsSections(
 /** One page per project, last in Settings as projects are last in the sidebar. */
 export function buildProjectSettingsSections(
   {
-    isWindowsTerminalHost,
+    isLocalWindowsHost,
     repos,
     projectGroups = [],
     projectGrouping
@@ -178,13 +176,31 @@ export function buildProjectSettingsSections(
   t: Translate = translate
 ): SettingsNavSection[] {
   // Collapse host-specific repo rows to one project entry using the same inputs as settings panes.
+  const projectSettingsTitle = t('settings.breadcrumb.projectSettings', 'Project Settings')
+  const projectSettingsDescription = t(
+    'settings.projects.overviewDescription',
+    'Choose a project to edit repositories, secrets, hooks and workspace defaults.'
+  )
   return [
+    {
+      id: PROJECT_SETTINGS_SECTION_ID,
+      title: projectSettingsTitle,
+      description: projectSettingsDescription,
+      icon: Folders,
+      searchEntries: [
+        {
+          title: projectSettingsTitle,
+          description: projectSettingsDescription
+        }
+      ],
+      group: 'repositories'
+    },
     ...projectGroups.flatMap((group) => {
       const owner = projectGroupHookOwner(group)
       return owner
         ? [
             {
-              id: `group-${encodeURIComponent(owner.id)}`,
+              id: getSettingsGroupSectionId(owner.id),
               title: group.settingsLabel ?? group.name,
               description: owner.path,
               icon: SlidersHorizontal,
@@ -208,12 +224,10 @@ export function buildProjectSettingsSections(
           : (setups[0]?.path ?? representativeRepo.path)
       const searchEntries = getRepositoryPaneSearchEntries(
         representativeRepo,
-        { windowsRuntimeSupported: isWindowsTerminalHost },
+        // Local projects live on this desktop, whichever host the Settings scope shows.
+        { windowsRuntimeSupported: isLocalWindowsHost },
         t
       )
-      if (!isFolderRepo(representativeRepo)) {
-        searchEntries.push(getSettingsCheckoutsSearchEntry(setups, t))
-      }
       return {
         id: `repo-${representativeRepoId}`,
         title: project.displayName,

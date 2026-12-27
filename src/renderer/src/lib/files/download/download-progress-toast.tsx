@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { Progress } from '@/components/ui/progress'
-import { formatBytes } from '../../../../../shared/text/format-bytes'
+import { formatBytes } from '#shared/text/format-bytes'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
   createDownloadTransferRate,

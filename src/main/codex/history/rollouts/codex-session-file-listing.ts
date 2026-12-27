@@ -1,7 +1,7 @@
-import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { openDirectory } from '../../../../shared/open-directory'
+import { sleep } from '#shared/timers/sleep'
 
 export type CodexSessionBridgeIncrementalOptions = {
   /** Directory entries to process before yielding back to the event loop. */
@@ -13,67 +13,14 @@ export type CodexSessionBridgeIncrementalOptions = {
 const INCREMENTAL_BRIDGE_BATCH_SIZE = 64
 const INCREMENTAL_BRIDGE_YIELD_MS = 10
 
-export function listCodexSessionJsonlFiles(rootPath: string): string[] {
-  const files: string[] = []
-  try {
-    for (const entry of readdirSync(rootPath, { withFileTypes: true })) {
-      const childPath = join(rootPath, entry.name)
-      if (entry.isDirectory()) {
-        appendSessionFilePaths(files, listCodexSessionJsonlFiles(childPath))
-        continue
-      }
-      if (entry.isFile() && entry.name.endsWith('.jsonl')) {
-        files.push(childPath)
-      }
-    }
-  } catch (error) {
-    warnUnlessAbsent(error)
-  }
-  return files.sort()
-}
-
-function appendSessionFilePaths(target: string[], source: readonly string[]): void {
-  // Large histories can exceed V8's argument limit if spread into push().
-  for (const filePath of source) {
-    target.push(filePath)
-  }
-}
-
-/** Yield between batches so large histories cannot monopolize startup. */
-export async function* listCodexSessionJsonlFilesIncrementally(
-  rootPath: string,
-  options: CodexSessionBridgeIncrementalOptions,
-  onDirectoryError?: (directoryPath: string, error: unknown) => void | Promise<void>
-): AsyncGenerator<string> {
-  yield* listCodexSessionFilesIncrementally(
-    rootPath,
-    options,
-    (fileName) => fileName.endsWith('.jsonl'),
-    onDirectoryError
-  )
-}
-
 export function isCodexSessionRolloutFileName(fileName: string): boolean {
   return fileName.endsWith('.jsonl') || fileName.endsWith('.jsonl.zst')
 }
 
+/** Yield between batches so large histories cannot monopolize startup. */
 export async function* listCodexSessionRolloutFilesIncrementally(
   rootPath: string,
   options: CodexSessionBridgeIncrementalOptions,
-  onDirectoryError?: (directoryPath: string, error: unknown) => void | Promise<void>
-): AsyncGenerator<string> {
-  yield* listCodexSessionFilesIncrementally(
-    rootPath,
-    options,
-    isCodexSessionRolloutFileName,
-    onDirectoryError
-  )
-}
-
-async function* listCodexSessionFilesIncrementally(
-  rootPath: string,
-  options: CodexSessionBridgeIncrementalOptions,
-  isSessionFile: (fileName: string) => boolean,
   onDirectoryError?: (directoryPath: string, error: unknown) => void | Promise<void>
 ): AsyncGenerator<string> {
   const batchSize = Math.max(1, options.batchSize ?? INCREMENTAL_BRIDGE_BATCH_SIZE)
@@ -92,13 +39,13 @@ async function* listCodexSessionFilesIncrementally(
         const childPath = join(currentDirectory, entry.name)
         if (entry.isDirectory()) {
           pendingDirectories.push(childPath)
-        } else if (entry.isFile() && isSessionFile(entry.name)) {
+        } else if (entry.isFile() && isCodexSessionRolloutFileName(entry.name)) {
           yield childPath
         }
         entriesSinceYield += 1
         if (entriesSinceYield >= batchSize) {
           entriesSinceYield = 0
-          await delayIncrementalBridge(yieldMs)
+          await sleep(yieldMs)
         }
       }
     } catch (error) {
@@ -113,10 +60,4 @@ function warnUnlessAbsent(error: unknown): void {
   if (!isDefinitiveAbsence(error)) {
     console.warn('[codex-session-bridge] Failed to list system Codex sessions:', error)
   }
-}
-
-function delayIncrementalBridge(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 }

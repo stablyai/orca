@@ -1,6 +1,52 @@
-import { IMAGE_VIEWER_ZOOM_STEP } from '@/components/editor/viewer-viewport/image-viewer-zoom'
-import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
+import { IMAGE_VIEWER_ZOOM_STEP } from '@/lib/editor/view-state/image-viewer-zoom'
+import type {
+  PanZoomCursor,
+  PanZoomViewport
+} from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keybindingMatchesInput } from '../../../../../../shared/keybindings/matching-input'
 import type { NativeChatNoteMark } from './native-chat-media-notes'
+import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
+
+export const MEDIA_VIEWER_CURSOR_CLASS: Record<PanZoomCursor, string> = {
+  'zoom-in': 'cursor-zoom-in',
+  'zoom-out': 'cursor-zoom-out',
+  grab: 'cursor-grab',
+  grabbing: 'cursor-grabbing'
+}
+
+export type NativeChatMediaViewerStep = {
+  previous: (() => void) | null
+  next: (() => void) | null
+  index: number
+  count: number
+  blockedReason: string | null
+}
+
+/** Builds gallery step actions; stepping waits while notes are in progress so none are dropped. */
+export function buildNativeChatMediaViewerStep({
+  position,
+  onPrevious,
+  onNext,
+  canStep,
+  blockedReason
+}: {
+  position?: { index: number; count: number }
+  onPrevious?: (() => void) | null
+  onNext?: (() => void) | null
+  canStep: boolean
+  blockedReason: string
+}): NativeChatMediaViewerStep | null {
+  if (!position || position.count <= 1 || (onPrevious === undefined && onNext === undefined)) {
+    return null
+  }
+  return {
+    previous: canStep ? (onPrevious ?? null) : null,
+    next: canStep ? (onNext ?? null) : null,
+    ...position,
+    blockedReason: canStep ? null : blockedReason
+  }
+}
 
 const PAN_STEP_PX = 60
 /** Shift+arrow pans this many ordinary steps at once. */
@@ -62,6 +108,140 @@ export function handleNativeChatMediaViewportKey(
   return false
 }
 
+/** Whether Escape would finish now: nothing below closes first. */
+export function nativeChatEscapeFinishes(
+  { confirmClear, status, pending, editing }: NativeChatNotesEditor,
+  listOpen: boolean
+): boolean {
+  const asking = confirmClear || (status?.kind === 'error' && status.asking)
+  return !asking && !pending && !editing && !listOpen
+}
+
+/** Dialog-level Escape unwind: a question (Clear's, Discard's) → open note (its words are kept) →
+ *  notes list → annotate mode → close viewer. */
+export function handleNativeChatMediaEscape(
+  event: KeyboardEvent,
+  {
+    editor,
+    annotating,
+    hideList,
+    focusMedia,
+    finishAnnotating,
+    close
+  }: {
+    editor: Pick<
+      NativeChatNotesEditor,
+      | 'confirmClear'
+      | 'setConfirmClear'
+      | 'status'
+      | 'setStatus'
+      | 'pending'
+      | 'editing'
+      | 'keepDraft'
+    >
+    annotating: boolean
+    /** Null while the notes list isn't open. */
+    hideList: (() => void) | null
+    focusMedia: () => void
+    finishAnnotating: () => void
+    close: () => void
+  }
+): void {
+  event.preventDefault()
+  if (editor.confirmClear) {
+    editor.setConfirmClear(false)
+  } else if (editor.status?.kind === 'error' && editor.status.asking) {
+    editor.setStatus({ ...editor.status, asking: false })
+  } else if (editor.pending || editor.editing) {
+    editor.keepDraft()
+    focusMedia()
+  } else if (hideList) {
+    hideList()
+    focusMedia()
+  } else if (annotating) {
+    finishAnnotating()
+  } else {
+    close()
+  }
+}
+
+/** Dialog-level shortcuts: undo/redo, C to annotate, ←/→ to step, Shift+C to hide/show notes. */
+export function handleNativeChatMediaDialogKey(
+  event: React.KeyboardEvent<HTMLDivElement>,
+  {
+    editor,
+    annotating,
+    canAnnotate,
+    step,
+    startAnnotating,
+    finishAnnotating,
+    togglePanel,
+    togglePlay = null
+  }: {
+    editor: Pick<NativeChatNotesEditor, 'undo' | 'redo'>
+    annotating: boolean
+    canAnnotate: boolean
+    step: { previous: (() => void) | null; next: (() => void) | null } | null
+    startAnnotating: () => void
+    finishAnnotating: () => void
+    togglePanel: () => void
+    /** A video's Play/Pause, for Space; null for an image. */
+    togglePlay?: (() => void) | null
+  }
+): void {
+  const typing =
+    event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
+  // A control inside already acted on this key (the playback bar's Space): acting again would undo it.
+  if (typing || event.defaultPrevented) {
+    return
+  }
+  // Space plays or pauses, except on a button, where it presses that button instead.
+  if (
+    event.key === ' ' &&
+    togglePlay &&
+    !(event.target instanceof HTMLButtonElement) &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey
+  ) {
+    event.preventDefault()
+    togglePlay()
+    return
+  }
+  // Shared matcher: exact modifiers, CapsLock-safe letters, and non-Latin Ctrl chords by physical key.
+  const platform = getShortcutPlatform()
+  const matches = (binding: string): boolean => keybindingMatchesInput(binding, event, platform)
+  if (matches('Mod+Z') || matches('Mod+Shift+Z')) {
+    const applied = event.shiftKey ? editor.redo() : editor.undo()
+    // Chromium can otherwise undo typing in a blurred note when history can't move.
+    if (applied || annotating) {
+      event.preventDefault()
+    }
+    return
+  }
+  if (matches('C') && canAnnotate) {
+    event.preventDefault()
+    if (annotating) {
+      finishAnnotating()
+    } else {
+      startAnnotating()
+    }
+    return
+  }
+  if (step && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    const go = event.key === 'ArrowLeft' ? step.previous : step.next
+    if (go && !event.altKey && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault()
+      go()
+    }
+    return
+  }
+  if (matches('Shift+C') && annotating) {
+    event.preventDefault()
+    togglePanel()
+  }
+}
+
 /** The middle of the viewport in media coordinates (0–1), clamped to the media. */
 function nativeChatVisibleMediaCenter(viewport: HTMLElement): { x: number; y: number } {
   const layer = viewport.querySelector('[data-native-chat-note-layer]')?.getBoundingClientRect()
@@ -85,4 +265,20 @@ export function focusNativeChatMediaViewportSoon(viewport: HTMLElement | null): 
       viewport?.focus({ preventScroll: true })
     }
   })
+}
+
+/** The viewport with zooming turned off (Fit still works): a video is annotated whole, since its
+ *  frame is captured as shown. */
+export function nativeChatFitOnlyPanZoom(panZoom: PanZoomViewport): PanZoomViewport {
+  return {
+    ...panZoom,
+    // A click on the picture places a mark, or does nothing while a frame is captured; it never
+    // zooms. Fitted and contained, there is nothing to drag to.
+    canvasHandlers: {},
+    cursor: null,
+    zoomBy: () => {},
+    showActualSize: () => {},
+    canZoomIn: false,
+    canZoomOut: false
+  }
 }

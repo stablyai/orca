@@ -4,6 +4,7 @@ import type {
 } from '../../../shared/worktree/branch-auto-rename-attempt'
 import {
   clearFirstWorkGenerationFailures,
+  pauseFirstWorkAutomaticAttempts,
   recordFirstWorkGenerationFailure,
   resetFirstWorkGenerationBackoff
 } from './first-work-generation-backoff'
@@ -14,6 +15,8 @@ export type FirstWorkRenameVerdict = {
   settles: boolean
   /** Counts toward the automatic backoff. */
   generationFailed?: true
+  /** No checked-out branch: pauses automatic attempts without counting as a failure. */
+  noBranch?: true
 }
 
 export type FirstWorkAttemptResult = {
@@ -24,6 +27,7 @@ export type FirstWorkAttemptResult = {
 
 export type FirstWorkAttempt = {
   readonly attemptId: number
+  readonly workspaceAgent: string | undefined
   /** False once the workspace was replaced, the lookup expired or a newer attempt superseded this one. */
   isCurrent: () => boolean
   expireLookup: () => void
@@ -62,12 +66,14 @@ export class FirstWorkWorkspaceReplacedError extends Error {
 // Cache only definitive verdicts, keyed by incarnation so a recreated workspace is not suppressed.
 const inFlight = new Map<string, AttemptEntry>()
 const settled = new Map<string, string>()
+const workspaceAgents = new Map<string, { incarnation: string; agent: string }>()
 let lastAttemptId = 0
 export const FIRST_WORK_BRANCH_RENAME_SETTLED_CACHE_LIMIT = 500
 
 export function resetFirstWorkBranchRenameState(): void {
   inFlight.clear()
   settled.clear()
+  workspaceAgents.clear()
   resetFirstWorkGenerationBackoff()
 }
 
@@ -117,12 +123,30 @@ function rememberSettled(worktreeId: string, incarnation: string): void {
   }
 }
 
+/** The agent of this incarnation's last attempt, for a retry that has no agent event. */
+export function lastFirstWorkAgent(worktreeId: string, incarnation: string): string | undefined {
+  const last = workspaceAgents.get(worktreeId)
+  return last?.incarnation === incarnation ? last.agent : undefined
+}
+
+function rememberWorkspaceAgent(worktreeId: string, incarnation: string, agent: string): void {
+  workspaceAgents.delete(worktreeId)
+  workspaceAgents.set(worktreeId, { incarnation, agent })
+  for (const oldest of workspaceAgents.keys()) {
+    if (workspaceAgents.size <= FIRST_WORK_BRANCH_RENAME_SETTLED_CACHE_LIMIT) {
+      return
+    }
+    workspaceAgents.delete(oldest)
+  }
+}
+
 /** Admits one attempt; a stale entry for another incarnation is superseded, never joined. */
 export function startFirstWorkAttempt(
   worktreeId: string,
   incarnation: string,
   run: (attempt: FirstWorkAttempt) => Promise<FirstWorkRenameVerdict>,
-  deps: FirstWorkAttemptDeps
+  deps: FirstWorkAttemptDeps,
+  workspaceAgent: string | undefined
 ): { attemptId: number; promise: Promise<FirstWorkAttemptResult> } {
   const attemptId = ++lastAttemptId
   const incarnationCurrent = () => deps.readIncarnation(worktreeId) === incarnation
@@ -134,6 +158,7 @@ export function startFirstWorkAttempt(
   }
   const attempt: FirstWorkAttempt = {
     attemptId,
+    workspaceAgent,
     isCurrent: () =>
       inFlight.get(worktreeId) === entry && !entry.lookupExpired && incarnationCurrent(),
     expireLookup: () => {
@@ -145,6 +170,9 @@ export function startFirstWorkAttempt(
         throw new FirstWorkWorkspaceReplacedError()
       }
     }
+  }
+  if (workspaceAgent) {
+    rememberWorkspaceAgent(worktreeId, incarnation, workspaceAgent)
   }
   inFlight.set(worktreeId, entry)
   notifyAttempt({ executionHostId: 'local', worktreeId, attemptId, phase: 'started' })
@@ -173,16 +201,20 @@ async function settleAttempt(
       settles: false
     }
   }
-  // A replaced workspace's verdict must not gate or back off its successor.
-  if (incarnationCurrent()) {
+  // A replaced or superseded attempt's verdict must not gate, pause or back off its successor.
+  const isEntry = inFlight.get(worktreeId) === entry
+  if (isEntry && incarnationCurrent()) {
     if (verdict.settles) {
       clearFirstWorkGenerationFailures(worktreeId)
       rememberSettled(worktreeId, entry.incarnation)
     } else if (verdict.generationFailed) {
       recordFirstWorkGenerationFailure(worktreeId, entry.incarnation)
+    } else if (verdict.noBranch && !isFirstWorkRenameSettled(worktreeId, entry.incarnation)) {
+      // A Dismiss that landed mid-attempt already settled the incarnation; leave no pause behind.
+      pauseFirstWorkAutomaticAttempts(worktreeId, entry.incarnation)
     }
   }
-  if (inFlight.get(worktreeId) === entry) {
+  if (isEntry) {
     inFlight.delete(worktreeId)
   }
   const result = { attemptId: entry.attemptId, outcome: verdict.outcome, finishedAt: Date.now() }

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { win32 } from 'node:path'
+import { windowsPowerShellPath, windowsSystemRoot } from '@orca/process-host/windows-system-binary'
 import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../../../../../shared/shell/launch/powershell-command-encoding'
 
 const POWERSHELL_TIMEOUT_MS = 3_000
@@ -15,7 +15,7 @@ export type WindowsDefaultRouteEnvironment = {
 export async function getWindowsDefaultRouteInterfaceNames(
   environment: WindowsDefaultRouteEnvironment = {
     platform: process.platform,
-    systemRoot: process.env.SystemRoot
+    systemRoot: windowsSystemRoot()
   }
 ): Promise<ReadonlySet<string> | null> {
   if (environment.platform !== 'win32') {
@@ -44,13 +44,9 @@ $names = @(Get-NetRoute -ErrorAction Stop | Where-Object { $_.State -eq 'Alive' 
 ConvertTo-Json -InputObject $names -Compress`
 }
 
-export function createPowerShellRunner(systemRoot = 'C:\\Windows'): PowerShellRunner {
-  const powershellPath = win32.join(
-    systemRoot,
-    'System32',
-    'WindowsPowerShell',
-    'v1.0',
-    'powershell.exe'
+export function createPowerShellRunner(systemRoot?: string): PowerShellRunner {
+  const powershellPath = windowsPowerShellPath(
+    systemRoot !== undefined ? { SystemRoot: systemRoot } : process.env
   )
   return (script, timeoutMs) =>
     new Promise((resolve, reject) => {

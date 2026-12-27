@@ -3,7 +3,7 @@ import {
   waitForAiVaultScan
 } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { noteAiVaultScanContentRead } from '../scan-lifecycle/ai-vault-scan-progress'
-import { createHash } from 'node:crypto'
+import { createPrefixHasher } from '../parse-cache/session-resume-points'
 import { readTranscriptSlice } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -13,7 +13,13 @@ import {
   noteTranscriptSourceFailure
 } from '../parsing/session-scanner-jsonl-reader'
 import { isZstdTranscriptPath } from '../../native-chat/transcript-streaming/transcript-zstd-decompression'
-import type { ResumableSessionParseState, SessionFileCandidate } from '../session-scanner-types'
+import { isAntigravityChunkTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import { readResumableAntigravityChunkTranscript } from '../scanners/antigravity/antigravity-chunk-resumable-reader'
+import {
+  fileVersionStamp,
+  type ResumableSessionParseState,
+  type SessionFileCandidate
+} from '../session-scanner-types'
 import {
   invalidateSessionParseCacheEntry,
   type SessionParseResumePoint
@@ -43,7 +49,7 @@ export type TranscriptReadStats = {
 
 export type ResumableTranscriptRead = {
   session: AiVaultSession | null
-  resume: SessionParseResumePoint
+  resume: SessionParseResumePoint | null
 }
 
 /** Drop the reader-owned resume point so lagging consumers can receive a full replacement stream. */
@@ -63,6 +69,9 @@ export async function readResumableTranscript(
   }
 ): Promise<ResumableTranscriptRead> {
   const { file } = args.candidate
+  if (args.candidate.agent === 'antigravity' && isAntigravityChunkTranscriptPath(file.path)) {
+    return readResumableAntigravityChunkTranscript(args)
+  }
   const resume = args.resume
   // Codex .jsonl.zst archives never grow; DSH v4 .jsonl.zstd appends standalone Zstandard frames at byte boundaries.
   const archived = isZstdTranscriptPath(file.path)
@@ -101,7 +110,7 @@ export async function readResumableTranscript(
   const prefixHash = canResume
     ? (resume.prefixHash?.copy() ?? null)
     : !archived && hasTranscriptConsumers()
-      ? createHash('sha256')
+      ? createPrefixHasher(args.candidate)
       : null
   const prefixOffsets =
     !canResume && prefixHash ? nonEmpty(transcriptResumableOffsets(args.candidate)) : undefined
@@ -198,6 +207,11 @@ export async function readResumableTranscript(
       }
       const committed = await state.finalize(args.platform, { signal: args.signal })
       if (committed) {
+        // The parse cache records its displayed session through this callback; the channel stays incomplete.
+        if (args.sessionForConsumers) {
+          await waitForAiVaultScan(args.sessionForConsumers(committed), args.signal)
+          throwIfAiVaultScanCancelled(args.signal)
+        }
         return {
           session: committed,
           resume: {
@@ -254,7 +268,7 @@ export async function readWholeTranscript(
     throwIfAiVaultScanCancelled(args.signal)
     channel.finishRead({
       session: consumerSession,
-      byteOffset: file.sizeBytes ?? 0,
+      byteOffset: fileVersionStamp(file) ?? 0,
       incomplete: false
     })
     return session

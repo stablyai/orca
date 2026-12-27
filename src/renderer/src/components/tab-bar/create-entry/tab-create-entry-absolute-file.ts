@@ -5,6 +5,7 @@ import {
 } from './tab-create-entry-copy'
 import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/terminal-links'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { isUncHostAccessCancelledError } from '../../../../../shared/file-access/local-file-access'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
@@ -56,7 +57,9 @@ export async function openAbsoluteTabEntryFile(args: {
       // Why: a project link out of the project keeps its absolute path, so it reads as user-named.
       relativePath: stat.escapesWorktree
         ? filePath
-        : toWorktreeRelativePath(filePath, args.worktreePath) || filePath,
+        : toWorktreeRelativePath(filePath, args.worktreePath, {
+            foldUnicode: worktreeHostFoldsUnicodeSpellings(args.worktreeId, args.worktreePath)
+          }) || filePath,
       worktreeId: args.worktreeId,
       language: detectLanguage(filePath),
       mode: 'edit'

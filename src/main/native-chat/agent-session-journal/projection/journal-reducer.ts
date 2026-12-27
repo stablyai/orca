@@ -1,7 +1,8 @@
-import type { JournalKeyedMap, JournalKeyedSet } from '../journal-keyed-storage'
-import type { JournalStateQueries } from '../journal-state-queries'
-import type { JournalIndexStorageFactory } from '../journal-index-storage'
-import { memoryJournalIndexStorage } from '../journal-memory-index-storage'
+import type { AgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { JournalKeyedMap, JournalKeyedSet } from '../in-memory/journal-keyed-storage'
+import type { JournalStateQueries } from '../in-memory/journal-state-queries'
+import type { JournalIndexStorageFactory } from '../input-order/journal-index-storage'
+import { memoryJournalIndexStorage } from '../in-memory/journal-memory-index-storage'
 import { journalDispatchRowApplies } from './journal-dispatch-settlement'
 import {
   createJournalInputObligations,
@@ -68,6 +69,8 @@ export type JournalReducerState = {
   itemFences: JournalKeyedMap<string, number>
   /** Later runs may explicitly assume execution of reusable child items. */
   itemExecutionOwners: JournalKeyedMap<string, number>
+  /** Immutable host-only launch account reference pinned at root turn creation. */
+  itemLaunchAccounts: JournalKeyedMap<string, AgentSessionLaunchedAccount>
   providerActivityAt: JournalKeyedMap<number, number>
   /** Retain removed revisions to prevent stale resurrection. */
   tombstones: JournalKeyedMap<string, number>
@@ -116,6 +119,7 @@ export function createJournalReducerState(
     items: storage.map('items'),
     itemFences: storage.map('itemFences'),
     itemExecutionOwners: storage.map('itemExecutionOwners'),
+    itemLaunchAccounts: storage.map('itemLaunchAccounts'),
     providerActivityAt: storage.map('providerActivityAt'),
     tombstones: storage.map('tombstones'),
     removedTurnIds: storage.set('removedTurnIds'),

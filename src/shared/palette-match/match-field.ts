@@ -4,10 +4,10 @@ import {
   paletteProfileAllowedQualities,
   type PaletteIndexedField
 } from './indexed-field'
-import { isLetterOnlyWord, type PaletteQueryToken } from './palette-query'
+import type { PaletteQueryToken } from './palette-query'
 import type { PaletteMatchQuality } from './match-quality'
 import type { PaletteAtom } from './text-segments'
-import { isPaletteTypoCandidate, isWithinOnePaletteEdit } from './typo-distance'
+import { isWithinOnePaletteEdit } from './typo-distance'
 
 export type PaletteFieldMatch = {
   quality: PaletteMatchQuality
@@ -52,8 +52,21 @@ function passesSigilGate(field: PaletteIndexedField, token: PaletteQueryToken): 
   return field.identifier ? field.identifier.sigil === leading : true
 }
 
-function isWordStart(field: PaletteIndexedField, index: number): boolean {
-  return field.words.some((word) => word.start === index) || index === 0
+function findBoundarySubstringIndex(
+  field: PaletteIndexedField,
+  text: string,
+  fromIndex: number
+): number {
+  if (fromIndex === 0) {
+    return 0
+  }
+  const normalized = field.text.normalized
+  for (const word of field.words) {
+    if (word.start >= fromIndex && normalized.startsWith(text, word.start)) {
+      return word.start
+    }
+  }
+  return -1
 }
 
 function matchAtomComponentRun(atom: PaletteAtom, compact: string): [number, number] | null {
@@ -88,6 +101,11 @@ function matchLiteral(
   if (qualities.includes('field-exact') && normalized === text) {
     return { quality: 'field-exact', ranges: toRanges(field, 0, normalized.length) }
   }
+  // Words and atoms are slices of normalized text. Compact and typo matching run separately.
+  const literalIndex = normalized.indexOf(text)
+  if (literalIndex === -1) {
+    return null
+  }
   if (qualities.includes('word-exact')) {
     const word = field.words.find((entry) => entry.text === text)
     if (word) {
@@ -110,14 +128,13 @@ function matchLiteral(
     }
   }
 
-  const literalIndex = normalized.indexOf(text)
-  if (literalIndex === -1) {
-    return null
-  }
-  if (qualities.includes('boundary-substring') && isWordStart(field, literalIndex)) {
-    return {
-      quality: 'boundary-substring',
-      ranges: toRanges(field, literalIndex, literalIndex + text.length)
+  if (qualities.includes('boundary-substring')) {
+    const boundaryIndex = findBoundarySubstringIndex(field, text, literalIndex)
+    if (boundaryIndex !== -1) {
+      return {
+        quality: 'boundary-substring',
+        ranges: toRanges(field, boundaryIndex, boundaryIndex + text.length)
+      }
     }
   }
   if (qualities.includes('literal-substring')) {
@@ -151,19 +168,11 @@ function matchTypo(
   token: PaletteQueryToken,
   qualities: readonly PaletteMatchQuality[]
 ): PaletteFieldMatch | null {
-  if (
-    token.isIdentifierLike ||
-    !qualities.includes('typo') ||
-    !token.isLetterOnly ||
-    !isPaletteTypoCandidate(token.text)
-  ) {
+  if (token.isIdentifierLike || !qualities.includes('typo') || !token.isTypoCandidate) {
     return null
   }
   for (const word of field.words) {
-    if (!isPaletteTypoCandidate(word.text) || !isLetterOnlyWord(word.text)) {
-      continue
-    }
-    if (isWithinOnePaletteEdit(token.text, word.text)) {
+    if (word.isTypoCandidate && isWithinOnePaletteEdit(token, word)) {
       return { quality: 'typo', ranges: toRanges(field, word.start, word.end) }
     }
   }

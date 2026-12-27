@@ -27,6 +27,10 @@ export class RelayedBinaryLanes {
   private readonly closedBySocket = new Map<string, Set<number>>()
   // One abort listener per link, however many lanes it carries.
   private readonly watchedLinks = new WeakSet<RelayLink>()
+  // Channels a relayed request names while it is still being admitted and routed, per socket.
+  private readonly expectedBySocket = new Map<string, Map<number, number>>()
+  // Expected channels the client closed before any lane held them: their claims are refused.
+  private readonly closedEarlyBySocket = new Map<string, Set<number>>()
 
   /** `endLink`: a frame the host socket refused (full queue, oversize) ends its link, as a
    *  refused request does, rather than dropping terminal input silently. */
@@ -52,16 +56,62 @@ export class RelayedBinaryLanes {
   /** Opens or joins the request's channel on its link; false (the client answered) when it may
    *  not. Phones' channels are left as they were: their frames never reach the host. */
   claim(link: RelayLink, request: LaneRequest): boolean {
+    // Its stream was dropped before the claim: like a Close before the link opened, never sent.
+    if (this.closedEarly(link, request)) {
+      return false
+    }
     const refusal = this.refuseClaim(link, request)
     if (refusal) {
-      link.phone.reply(refusal)
+      link.phone.reply(refusal, request.method)
     }
     return refusal === null
+  }
+
+  /** Marks a channel a relayed request will claim once routed; call the result when it is done.
+   *  Clients close a stream's channel as soon as they drop it, even before the claim. */
+  expect(connectionId: string, channel: unknown): () => void {
+    if (!isBinaryChannelNumber(channel)) {
+      return () => {}
+    }
+    const expected = this.expectedBySocket.get(connectionId) ?? new Map<number, number>()
+    expected.set(channel, (expected.get(channel) ?? 0) + 1)
+    this.expectedBySocket.set(connectionId, expected)
+    let done = false
+    return () => {
+      const current = this.expectedBySocket.get(connectionId)
+      if (done || !current) {
+        return
+      }
+      done = true
+      const left = (current.get(channel) ?? 1) - 1
+      if (left > 0) {
+        current.set(channel, left)
+        return
+      }
+      current.delete(channel)
+      this.closedEarlyBySocket.get(connectionId)?.delete(channel)
+      if (current.size === 0) {
+        this.expectedBySocket.delete(connectionId)
+        this.closedEarlyBySocket.delete(connectionId)
+      }
+    }
   }
 
   /** The client socket closed: nothing of it is left to drop frames for. */
   forgetSocket(connectionId: string): void {
     this.closedBySocket.delete(connectionId)
+    this.expectedBySocket.delete(connectionId)
+    this.closedEarlyBySocket.delete(connectionId)
+  }
+
+  private closedEarly(link: RelayLink, request: LaneRequest): boolean {
+    const channel = request.binaryChannel
+    return (
+      link.phone.delegatedScope === 'runtime' &&
+      isBinaryChannelNumber(channel) &&
+      !this.bySocket.get(link.phone.connectionId)?.has(channel) &&
+      this.closedEarlyBySocket.get(link.phone.connectionId)?.has(channel) === true
+    )
   }
 
   private refuseClaim(link: RelayLink, request: LaneRequest): string | null {
@@ -103,11 +153,16 @@ export class RelayedBinaryLanes {
   route(connectionId: string, bytes: Uint8Array<ArrayBufferLike>): boolean {
     const lanes = this.bySocket.get(connectionId)
     const closed = this.closedBySocket.get(connectionId)
-    if ((!lanes && !closed) || !isBinaryChannelKind(bytes)) {
+    const expected = this.expectedBySocket.get(connectionId)
+    if ((!lanes && !closed && !expected) || !isBinaryChannelKind(bytes)) {
       return false
     }
     const frame = decodeBinaryChannelFrame(bytes)
     const lane = frame ? lanes?.get(frame.channel) : undefined
+    // Also when a lane held it: a request still being routed must not reopen a closed stream.
+    if (frame?.opcode === BinaryChannelOpcode.Close) {
+      this.noteEarlyClose(connectionId, frame.channel)
+    }
     if (!frame || !lane) {
       return frame !== null && closed?.has(frame.channel) === true
     }
@@ -123,6 +178,15 @@ export class RelayedBinaryLanes {
       this.drop(connectionId, frame.channel)
     }
     return true
+  }
+
+  private noteEarlyClose(connectionId: string, channel: number): void {
+    if (!this.expectedBySocket.get(connectionId)?.has(channel)) {
+      return
+    }
+    const closedEarly = this.closedEarlyBySocket.get(connectionId) ?? new Set<number>()
+    closedEarly.add(channel)
+    this.closedEarlyBySocket.set(connectionId, closedEarly)
   }
 
   /** The request never reached the host (preflight answered it, or its link went stale). */

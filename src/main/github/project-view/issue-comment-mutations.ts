@@ -65,12 +65,17 @@ export async function addIssueCommentBySlug(
       'POST',
       ...githubBodyMediaHeaders(args.body),
       `repos/${args.owner}/${args.repo}/issues/${args.number}/comments`,
-      '--raw-field',
-      `body=${args.body}`
+      '-H',
+      'Content-Type: application/json; charset=utf-8',
+      '--input',
+      '-'
     ],
     undefined,
     'core',
-    projectGhExecOptions(args.host)
+    {
+      ...projectGhExecOptions(args.host),
+      stdin: JSON.stringify({ body: args.body })
+    }
   )
   return result.ok
     ? { ok: true, comment: await mapIssueComment(result.data, args.body) }
@@ -103,12 +108,17 @@ export async function updateIssueCommentBySlug(
       '-X',
       'PATCH',
       `repos/${args.owner}/${args.repo}/issues/comments/${args.commentId}`,
-      '--raw-field',
-      `body=${args.body}`
+      '-H',
+      'Content-Type: application/json; charset=utf-8',
+      '--input',
+      '-'
     ],
     undefined,
     'core',
-    projectGhExecOptions(args.host)
+    {
+      ...projectGhExecOptions(args.host),
+      stdin: JSON.stringify({ body: args.body })
+    }
   )
   return result.ok ? { ok: true } : { ok: false, error: result.error }
 }

@@ -1,6 +1,7 @@
 // Gmail refs as commands take them: Orca's gmail:thread:/gmail:msg: ids, a bare API id, or a Gmail
 // web link. Newer links end in a view token (FMfcgz…): the API id's decimal as "f:<n>" (thread) or
 // "msg-f:<n>", base64-encoded and rewritten as a base-40 number in consonants.
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { GoogleToolError } from './google-api-client'
 
 export type GmailRef = { kind: 'thread' | 'msg'; id: string }
@@ -45,7 +46,11 @@ export function parseGmailRef(ref: string): GmailRef {
   }
   if (trimmed.startsWith(GMAIL_LINK)) {
     // #inbox/<id>, #label/Work/<id>, #search/query/<id>?projector=1: the id is the last segment.
-    const last = new URL(trimmed).hash.replace(/\?.*$/, '').split('/').at(-1) ?? ''
+    const segments = new URL(trimmed).hash.replace(/\?.*$/, '').split('/')
+    if ((segments[0] === '#search' || segments[0] === '#label') && segments.length < 3) {
+      throw new GoogleToolError(UNREADABLE_LINK)
+    }
+    const last = segments.at(-1) ?? ''
     if (HEX_ID.test(last)) {
       return { kind: 'thread', id: last.toLowerCase() }
     }
@@ -59,7 +64,7 @@ export function parseGmailRef(ref: string): GmailRef {
     return { kind: 'thread', id: trimmed }
   }
   throw new GoogleToolError(
-    `"${trimmed.slice(0, 80)}" isn't a Gmail id. Use gmail:thread:… or gmail:msg:… from \`orca gmail search\`.`
+    `"${sliceAtCodeUnitLimit(trimmed, 80)}" isn't a Gmail id. Use gmail:thread:… or gmail:msg:… from \`orca gmail search\`.`
   )
 }
 

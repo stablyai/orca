@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import { SKILL_BUNDLE_INSTALL_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
 import type { SkillCloudVersion } from '../../../../../shared/skills/sharing/skill-cloud-contract'
@@ -54,10 +55,10 @@ export function SkillBundleInstallFlow(props: {
   onBusyChange(busy: boolean): void
 }): React.JSX.Element {
   const t = useTranslate()
-  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatus = useRuntimeStatusByEnvironmentId()
   const worktreesByRepo = useAppStore((state) => selectWorktreesByRepo(state))
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
   const allSkillIds = useMemo(
     () => props.version.manifest.skills.map((skill) => skill.id),
@@ -308,7 +309,7 @@ export function SkillBundleInstallFlow(props: {
         </SkillBundleInstallReview>
       )}
       {error ? (
-        <p className="text-xs text-destructive" role="alert">
+        <p className="text-xs text-destructive wrap-anywhere" role="alert">
           {error}
         </p>
       ) : null}

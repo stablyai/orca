@@ -15,7 +15,9 @@ import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 
+import { assertMacGuiLaunchAllowed } from '../../gui-launch/macos-gui-launch-preflight.mjs'
 import { prepareDevCliTerminalWrappers } from './dev-cli-terminal-wrapper.mjs'
+import { attachDevLauncherShutdown } from './dev-launcher-shutdown.mjs'
 import {
   collectDevBundles,
   DEV_BUNDLE_MARKER_FILENAME,
@@ -27,6 +29,7 @@ import {
 import { startDevStorageReclaim } from '../../worktree-storage/dev-storage-reclaim.mjs'
 import {
   announceDevInstance,
+  canonicalizeFilesystemPath,
   dropInheritedDevInstanceEnv,
   resolveDevInstancePorts,
   resolveDevProfile,
@@ -91,7 +94,11 @@ if (useStableElectronName) {
 }
 // Why: --help/--version exit immediately; binding probe sockets or printing instance lines is noise.
 const isHelpOrVersion = forwardedRaw.some((a) => a === '--help' || a === '-h' || a === '--version')
-dropInheritedDevInstanceEnv(process.env, repoRoot)
+// Only help exits early: `electron-vite dev --version` still launches Electron.
+if (!forwardedRaw.some((a) => a === '--help' || a === '-h')) {
+  assertMacGuiLaunchAllowed()
+}
+dropInheritedDevInstanceEnv(process.env, repoRoot, { mode: requestedProfileMode })
 
 function readGitValue(args) {
   try {
@@ -133,7 +140,9 @@ function seedDevInstanceIdentityEnv() {
   const identitySeed = process.env.ORCA_DEV_INSTANCE_KEY || repoRoot
   const dockTitle = process.env.ORCA_DEV_DOCK_TITLE || createDockTitle(branch, label)
 
-  process.env.ORCA_DEV_REPO_ROOT ||= repoRoot
+  process.env.ORCA_DEV_REPO_ROOT = canonicalizeFilesystemPath(
+    process.env.ORCA_DEV_REPO_ROOT || repoRoot
+  )
   process.env.ORCA_DEV_INSTANCE_KEY ||= identitySeed
   if (branch) {
     process.env.ORCA_DEV_BRANCH ||= branch
@@ -470,6 +479,8 @@ const devProfile = resolveDevProfile({
 })
 // Why: Electron main reads this; without it main falls back to the shared orca-dev profile.
 process.env.ORCA_DEV_USER_DATA_PATH = devProfile.userDataPath
+// Why: ORCA_DEV_PROFILE is a launch input; clear it so an overridden mode does not leak into dev terminals.
+delete process.env.ORCA_DEV_PROFILE
 if (!isHelpOrVersion) {
   await prepareDevProfile(devProfile)
 }
@@ -520,7 +531,7 @@ function prepareDevWebClient() {
       viteCli,
       'build',
       '--config',
-      path.join(repoRoot, 'vite.web.config.ts'),
+      path.join(repoRoot, 'config', 'vite.web.config.ts'),
       '--outDir',
       stagingDir,
       '--logLevel',
@@ -544,7 +555,7 @@ function prepareDevWebClient() {
   build.once('exit', (code, signal) => {
     webClientBuild = null
     if (code !== 0) {
-      if (!isShuttingDown) {
+      if (!shutdown.isShuttingDown()) {
         console.error(
           `[orca-dev] Web client build failed (${signal ?? code}); pairing serves the previous bundle`
         )
@@ -588,96 +599,15 @@ const child = spawn(process.execPath, [electronViteCli, ...forwardedArgs], {
 })
 
 let webClientBuild = null
-let isShuttingDown = false
+
+const shutdown = attachDevLauncherShutdown({
+  child,
+  getAuxChild: () => webClientBuild
+})
 
 child.once('spawn', () => {
   if (!isHelpOrVersion) {
     startDevStorageReclaim({ repoRoot })
   }
   prepareDevWebClient()
-})
-
-let forcedKillTimer = null
-
-function signalExitCode(signal) {
-  if (signal === 'SIGINT') {
-    return 130
-  }
-  if (signal === 'SIGTERM') {
-    return 143
-  }
-  return 1
-}
-
-function terminateChild(signal) {
-  if (!child.pid) {
-    return
-  }
-
-  if (process.platform === 'win32') {
-    const taskkill = spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
-      stdio: 'ignore',
-      windowsHide: true
-    })
-    taskkill.unref()
-    return
-  }
-
-  try {
-    process.kill(-child.pid, signal)
-  } catch (error) {
-    const code = error && typeof error === 'object' && 'code' in error ? error.code : null
-    if (code !== 'ESRCH') {
-      throw error
-    }
-  }
-}
-
-function beginShutdown(signal) {
-  if (isShuttingDown) {
-    return
-  }
-  isShuttingDown = true
-
-  webClientBuild?.kill()
-  terminateChild(signal)
-  forcedKillTimer = setTimeout(() => {
-    terminateChild('SIGKILL')
-  }, 5000)
-}
-
-process.on('SIGINT', () => {
-  beginShutdown('SIGINT')
-})
-
-process.on('SIGTERM', () => {
-  beginShutdown('SIGTERM')
-})
-
-child.on('error', (error) => {
-  if (forcedKillTimer) {
-    clearTimeout(forcedKillTimer)
-  }
-  console.error(error)
-  process.exit(1)
-})
-
-child.on('exit', (code, signal) => {
-  if (forcedKillTimer) {
-    clearTimeout(forcedKillTimer)
-  }
-  // A half-written out/web must not outlive the session that started it.
-  webClientBuild?.kill()
-
-  if (isShuttingDown) {
-    process.exit(signalExitCode(signal ?? 'SIGINT'))
-    return
-  }
-
-  if (signal) {
-    process.exit(signalExitCode(signal))
-    return
-  }
-
-  process.exit(code ?? 1)
 })

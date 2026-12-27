@@ -13,6 +13,15 @@ export type DirectoryHandle = {
 
 type OpenDirectoryOptions = Pick<OpenDirOptions, 'bufferSize'> & { encoding?: 'utf8' }
 
+const DEFAULT_LISTED_BATCH_SIZE = 32
+const MAX_LISTED_BATCH_SIZE = 4_096
+
+function listedBatchSize(bufferSize: number | undefined): number {
+  return bufferSize !== undefined && bufferSize >= 1
+    ? Math.min(MAX_LISTED_BATCH_SIZE, Math.trunc(bufferSize))
+    : DEFAULT_LISTED_BATCH_SIZE
+}
+
 // Windows opendir can report a failed open as success with a null handle, which crashes the
 // process (#50875); readdir reports the error. Elsewhere keep opendir's streaming reads.
 export async function openDirectory(
@@ -20,26 +29,33 @@ export async function openDirectory(
   options?: OpenDirectoryOptions
 ): Promise<DirectoryHandle> {
   if (process.platform === 'win32') {
-    return new ListedDirectory(path, await readdir(path, { withFileTypes: true }))
+    return new ListedDirectory(
+      path,
+      await readdir(path, { withFileTypes: true }),
+      listedBatchSize(options?.bufferSize)
+    )
   }
   return opendir(path, options)
 }
 
 export function openDirectorySync(path: string, options?: OpenDirectoryOptions): DirectoryHandle {
   if (process.platform === 'win32') {
-    return new ListedDirectory(path, readdirSync(path, { withFileTypes: true }))
+    return new ListedDirectory(
+      path,
+      readdirSync(path, { withFileTypes: true }),
+      listedBatchSize(options?.bufferSize)
+    )
   }
   return opendirSync(path, options)
 }
-
-const LISTED_BATCH_SIZE = 32
 
 class ListedDirectory implements DirectoryHandle {
   private next = 0
 
   constructor(
     readonly path: string,
-    private entries: Dirent[]
+    private entries: Dirent[],
+    private readonly batchSize: number
   ) {}
 
   readSync(): Dirent | null {
@@ -47,8 +63,8 @@ class ListedDirectory implements DirectoryHandle {
   }
 
   async read(): Promise<Dirent | null> {
-    // Dir refills its 32-entry buffer with real I/O; yield as often so long walks don't starve the loop.
-    if (this.next > 0 && this.next % LISTED_BATCH_SIZE === 0) {
+    // Dir refills its buffer with real I/O; yield at the same cadence so long walks don't starve the loop.
+    if (this.next > 0 && this.next % this.batchSize === 0) {
       await new Promise<void>((resolve) => setImmediate(resolve))
     }
     return this.readSync()

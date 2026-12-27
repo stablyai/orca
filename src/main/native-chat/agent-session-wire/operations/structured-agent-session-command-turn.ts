@@ -3,7 +3,7 @@ export {
   isStructuredAgentSessionStopNote,
   structuredAgentSessionStopNoteIdentity
 } from '../../../../shared/agent-session/view/structured-agent-session-stop-note-identity'
-import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
+import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
 // Delivery opens command turns; provider receipts settle sends and translator frames end turns.
 // Running commands block input; the host ends refused commands or recovers exited children.
 
@@ -30,7 +30,7 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { agentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type {
   AgentSessionCommandAdmission,
   StructuredAgentSessionAdapter
@@ -40,7 +40,11 @@ import {
   compactionChildWork,
   conversationCommandBlocked
 } from './structured-conversation-command-admission'
-import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import {
+  isStructuredAgentSessionCommandTurnId,
+  structuredAgentSessionCommandTurn
+} from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { refuseQueuedCommand } from '../delivery/structured-agent-session-queued-command-refusal'
 import {
   contextStructuredAgentSessionCurrentWork,
@@ -105,10 +109,6 @@ export function structuredAgentSessionCommandRunning(
   return turnId !== null && isStructuredAgentSessionCommandTurnId(turnId)
 }
 
-export function isStructuredAgentSessionCommandTurnId(turnId: string): boolean {
-  return turnId.startsWith('compact:')
-}
-
 /** Read Stop from the journal so cached state cannot outlive the command. */
 export async function structuredAgentSessionCommandWasStopped(
   journal: Pick<AgentSessionJournal, 'reads'>,
@@ -117,7 +117,7 @@ export async function structuredAgentSessionCommandWasStopped(
   const { itemId } = structuredAgentSessionCommandTurn(turnId.slice('compact:'.length))
   let stopped = false
   await journal.reads.visitItems(
-    { kinds: ['status'] },
+    { kinds: ['status'], outputs: 'preview' },
     (noteId, _sequence, _body, { turnScope }) => {
       stopped ||=
         turnScope?.kind === 'turn' &&
@@ -182,6 +182,7 @@ export async function handOverStructuredAgentSessionCommand(
     admission = await ctx.adapter.compact!({
       sessionId: ctx.sessionId,
       fence: ctx.fence,
+      executionOptions: submission.options,
       command: {
         clientMessageId,
         ...turn,
@@ -194,7 +195,7 @@ export async function handOverStructuredAgentSessionCommand(
     // Ready-child writes can lose replies after running; never infer non-delivery from throws.
     await settleUnsentCommand(ctx, clientMessageId, {
       state: 'unknown',
-      reason: error instanceof Error ? error.message : String(error)
+      reason: errorMessage(error)
     })
     return
   }

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 // Main's last report, kept by one relay listener for the window's lifetime: a view shown again reads
 // it at once, with no wait for an answer in which it would count as inactive. Null until main answers.
@@ -44,7 +45,23 @@ function subscribe(onChange: () => void): () => void {
   return () => listeners.delete(onChange)
 }
 
-const subscribeToNothing = (): (() => void) => () => {}
+// Test and web shells may lack window.api.ui; they never report inactive.
+const hasRelay = (): boolean =>
+  typeof window !== 'undefined' && typeof window.api?.ui?.onWindowActiveChanged === 'function'
+
+/** Main's last whole-window report (webview focus cannot fool it); null until main answers. */
+export function readWindowActive(): boolean | null {
+  if (hasRelay()) {
+    startRelay()
+  }
+  return active
+}
+
+/** Calls `onChange` whenever main reports the window becoming active or inactive. */
+export function onWindowActiveChange(onChange: () => void): () => void {
+  return hasRelay() ? subscribe(onChange) : () => {}
+}
+
 const readActive = (): boolean => active === true
 const inactive = (): boolean => false
 

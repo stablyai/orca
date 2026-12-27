@@ -1,3 +1,7 @@
+import {
+  getIndexedWorktreeRepoIdsByComparableLocalPath,
+  getIndexedWorktreeMetaIdsForRepoPrefix
+} from '../../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
@@ -6,19 +10,14 @@ import {
 } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { CommitMessageAgentRuntimeTarget } from '../../../text-generation/execution/commit-message-agent-environment'
 import type { CommitMessageGenerationTarget } from '../../../text-generation/source-control-text-generation-types'
-import { resolve } from 'node:path'
 import {
   isLocalPathInCurrentWorktreeCatalog,
   listRepoWorktreeGraph
 } from '../../../workspaces/catalog/repo-worktrees'
-import { resolveAuthorizedPath } from '../access/filesystem-auth'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
+import { resolveAuthorizedPath } from '../../../filesystem/access/filesystem-auth'
+import { comparableLocalPath } from '../../../filesystem/comparable-local-path'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
-
-function comparableLocalPath(value: string): string {
-  const normalized = resolve(value)
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
-}
 
 function getCandidateLocalWorktreePaths(
   worktreePath: string,
@@ -32,7 +31,14 @@ function hasRegisteredWorktreeMetaForRepo(
   repoId: string,
   candidatePaths: Set<string>
 ): boolean {
-  for (const worktreeId of Object.keys(store.getAllWorktreeMeta())) {
+  const meta = store.getAllWorktreeMeta()
+  const matches = Array.from(candidatePaths, (path) =>
+    getIndexedWorktreeRepoIdsByComparableLocalPath(meta, path)
+  )
+  if (matches.every((ids) => ids !== null)) {
+    return matches.some((ids) => ids.has(repoId))
+  }
+  for (const worktreeId of Object.keys(meta)) {
     const parsed = splitWorktreeId(worktreeId)
     if (parsed?.repoId === repoId && candidatePaths.has(comparableLocalPath(parsed.worktreePath))) {
       return true
@@ -51,7 +57,9 @@ function hasRegisteredRemoteWorktreeMetaForRepo(
   worktreePath: string
 ): boolean {
   const comparableWorktreePath = comparableRemotePath(worktreePath)
-  for (const worktreeId of Object.keys(store.getAllWorktreeMeta())) {
+  const meta = store.getAllWorktreeMeta()
+  const ids = repoId ? getIndexedWorktreeMetaIdsForRepoPrefix(meta, repoId) : null
+  for (const worktreeId of ids ?? Object.keys(meta)) {
     const parsed = splitWorktreeId(worktreeId)
     if (
       parsed?.repoId === repoId &&

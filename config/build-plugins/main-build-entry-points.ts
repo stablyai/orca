@@ -41,6 +41,7 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'agent-identity-worker-entry': resolve(
     'src/main/agent-hooks/identity/agent-identity-worker-entry.ts'
   ),
+  'imessage-worker-entry': resolve('src/main/imessage/imessage-worker-entry.ts'),
   'bots-db-worker-entry': resolve('src/main/bots/db-worker/bots-db-worker-entry.ts'),
   'orchestration-reader-entry': resolve(
     'src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts'
@@ -51,10 +52,13 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'wsl-transcript-fs-process-entry': resolve(
     'src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-entry.ts'
   ),
+  'page-metadata-worker-entry': resolve(
+    'src/main/network/page-metadata/page-metadata-worker-entry.ts'
+  ),
   // libuv spawns inline; run port probes on a worker to keep the UI loop free.
   'port-scan-command-worker-entry': resolve('src/main/ports/port-scan-command-worker-entry.ts'),
   'command-path-directory-worker-entry': resolve(
-    'src/main/ipc/command-path/command-path-directory-worker-entry.ts'
+    'src/main/command-path/command-path-directory-worker-entry.ts'
   ),
   // Focus-triggered usage probes must not block UI on cold CreateProcessW (#27362).
   'worker-thread-child-process-entry': resolve(
@@ -64,6 +68,10 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'usage-scan-worker-entry': resolve('src/main/usage/scan-worker/usage-scan-worker-entry.ts'),
   'codex-history-disk-usage-worker-entry': resolve(
     'src/main/codex/history/disk-usage/codex-history-disk-usage-worker-entry.ts'
+  ),
+  // Opening the GitHub cache and committing its rows can stall for seconds on a loaded disk.
+  'github-cache-writer-worker-entry': resolve(
+    'src/main/persistence/loading-store/github-cache/github-cache-writer-worker-entry.ts'
   ),
   'codex-account-copies-worker-entry': resolve(
     'src/main/codex/history/shared-store/codex-account-copies-worker-entry.ts'
@@ -83,6 +91,15 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   ),
   // A long PDF's text extraction would freeze the window on the main thread.
   'google-pdf-text-worker-entry': resolve('src/main/google/google-pdf-text-worker-entry.ts'),
+  // Tiled screenshot decoding, stitching, and PNG encoding would otherwise stall main.
+  'cdp-screenshot-stitch-worker-entry': resolve(
+    'src/main/browser/cdp/commands/cdp-screenshot-stitch-worker-entry.ts'
+  ),
+  // Copies and reads another browser's cookie store to list its sites.
+  'browser-cookie-source-sites-worker-entry': resolve(
+    'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts'
+  ),
+  'speech-migration-worker-entry': resolve('src/main/speech/speech-migration-worker-entry.ts'),
   // Why: a first account setup can merge a large history tree with sync fs calls.
   'claude-profile-setup-worker-entry': resolve(
     'src/main/claude-accounts/profiles/setup/claude-profile-setup-worker-entry.ts'
@@ -95,10 +112,10 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   ),
   // Isolate native @parcel/watcher faults from main (#7547).
   'parcel-watcher-process-entry': resolve(
-    'src/main/ipc/filesystem/watcher-process/parcel-watcher-process-entry.ts'
+    'src/main/filesystem/watcher-process/parcel-watcher-process-entry.ts'
   ),
   'worktree-stat-worker-entry': resolve(
-    'src/main/ipc/worktrees/stat-worker/worktree-stat-worker-entry.ts'
+    'src/main/workspaces/watchers/stat-worker/worktree-stat-worker-entry.ts'
   ),
   // Why: `orca serve` runs it under ELECTRON_RUN_AS_NODE so the CLI never bundles orcad prep.
   [ORCAD_LOCAL_SERVE_SELECTION_ENTRY]: resolve(

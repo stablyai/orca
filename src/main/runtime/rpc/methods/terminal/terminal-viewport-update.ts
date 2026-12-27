@@ -14,7 +14,7 @@ export async function updateViewportForClient(
 ): Promise<{ updated: boolean; applied: boolean }> {
   const type = client.type ?? defaultType
   if (type === 'mobile') {
-    return runtime.updateMobileViewport(ptyId, client.id, viewport)
+    return runtime.updateMobileViewport(ptyId, client.id, viewport, claim)
   }
   // Attachment observes geometry; later claims make it authoritative.
   const updated =

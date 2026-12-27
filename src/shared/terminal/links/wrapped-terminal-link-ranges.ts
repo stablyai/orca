@@ -2,9 +2,13 @@ import {
   canStartHardWrappedPath,
   getHardWrappedPathPrefix,
   getHardWrappedPathSuffix,
+  hardWrappedFragmentText,
+  isClosedPathWrapper,
+  isFileListing,
   isHardWrappedPathContinuation,
   isHardWrappedPathFragment,
   isIncompleteHardWrappedPathStart,
+  withHardWrappedLineHashFragment,
   type HardWrappedPathFragmentRow
 } from './hard-wrapped-terminal-path-fragments'
 import type {
@@ -13,14 +17,9 @@ import type {
   TerminalLinkBufferRange
 } from './terminal-link-buffer'
 
-type WrappedLogicalRow = {
+type WrappedLogicalRow = HardWrappedPathFragmentRow & {
   y: number
-  text: string
-  sourceText: string
-  columns: number[]
   startIndex: number
-  isWrapped: boolean
-  lineLength: number
 }
 
 export type WrappedLogicalLine = {
@@ -110,15 +109,7 @@ function toWrappedLogicalRow(
   y: number,
   startIndex: number
 ): WrappedLogicalRow {
-  return {
-    y,
-    text: row.text,
-    sourceText: row.sourceText,
-    columns: row.columns,
-    startIndex,
-    isWrapped: row.isWrapped,
-    lineLength: row.lineLength
-  }
+  return { ...row, y, startIndex }
 }
 
 function getWrappedRowsFingerprint(rows: WrappedLogicalRow[]): string {
@@ -168,22 +159,29 @@ export function buildWrappedLogicalLine(
     if (!line) {
       return null
     }
-    const translated = translateLineWithColumns(line)
+    const { text: sourceText, columns } = translateLineWithColumns(line)
+    const nextLine = rowY < endY ? buffer.getLine(rowY + 1) : undefined
+    // A wide glyph moved to the next row leaves an empty cell; an erased cell looks the same but is a real gap.
+    const trim =
+      sourceText.endsWith(' ') &&
+      nextLine?.getCell?.(0)?.getWidth?.() === 2 &&
+      line.getCell?.(line.length - 1)?.getChars?.() === ''
+    const rowText = trim ? sourceText.slice(0, -1) : sourceText
     // Why: terminal hover runs on the renderer interaction path; enormous
     // no-newline blobs are not useful file links and can freeze the window.
-    if (text.length + translated.text.length > MAX_SOFT_WRAPPED_LINK_CHARS) {
+    if (text.length + rowText.length > MAX_SOFT_WRAPPED_LINK_CHARS) {
       return null
     }
     rows.push({
       y: rowY,
-      text: translated.text,
-      sourceText: translated.text,
-      columns: translated.columns,
+      text: rowText,
+      sourceText,
+      columns: trim ? columns.slice(0, -1) : columns,
       startIndex: text.length,
       isWrapped: line.isWrapped,
       lineLength: line.length
     })
-    text += translated.text
+    text += rowText
   }
 
   return toWrappedLogicalLine(rows, text)
@@ -206,31 +204,29 @@ export function buildHardWrappedPathLogicalLineCandidates(
   for (let startY = currentY; startY >= minY; startY--) {
     const startLine = buffer.getLine(startY)
     const start = startLine ? trimHardWrappedPathRow(startLine) : null
-    if (!start) {
+    if (!start || isClosedPathWrapper(start.text)) {
       continue
     }
     const canStartWholeRow = canStartHardWrappedPath(start.text)
     const startSuffix = getHardWrappedPathSuffix(start)
-    const canStartBoundary = Boolean(
-      startSuffix &&
-      (canStartHardWrappedPath(startSuffix.text) ||
-        isIncompleteHardWrappedPathStart(startSuffix.text))
-    )
     // Why: hover calls this for every terminal row; reject non-path starts
     // before translating their possible continuation rows.
-    if (!canStartWholeRow && !canStartBoundary) {
+    if (!canStartWholeRow && !startSuffix) {
       continue
     }
 
-    const sourceRows: { row: HardWrappedPathFragmentRow; y: number }[] = [{ row: start, y: startY }]
-    for (let rowY = startY + 1; rowY < startY + maxRows; rowY++) {
+    const sourceRows = [{ row: start, y: startY, fragmentText: start.text }]
+    let previous = start.text
+    for (let rowY = startY + 1; rowY < startY + maxRows && !isFileListing(sourceRows); rowY++) {
       const line = buffer.getLine(rowY)
       const row = line ? trimHardWrappedPathRow(line) : null
       if (!row) {
         break
       }
-      sourceRows.push({ row, y: rowY })
-      if (!isHardWrappedPathContinuation(row.text)) {
+      const fragmentText = hardWrappedFragmentText(previous, row.text)
+      previous = row.text
+      sourceRows.push({ row, y: rowY, fragmentText })
+      if (!isHardWrappedPathContinuation(fragmentText)) {
         break
       }
     }
@@ -240,7 +236,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
       let text = ''
       const rows: WrappedLogicalRow[] = []
       for (const sourceRow of sourceRows) {
-        if (sourceRow.y > startY && !isHardWrappedPathFragment(sourceRow.row.text)) {
+        if (sourceRow.y > startY && !isHardWrappedPathFragment(sourceRow.fragmentText)) {
           break
         }
         rows.push(toWrappedLogicalRow(sourceRow.row, sourceRow.y, text.length))
@@ -249,10 +245,13 @@ export function buildHardWrappedPathLogicalLineCandidates(
           candidates.push(toWrappedLogicalLine(rows, text))
           lastWholeCandidateText = text
         }
+        if (isClosedPathWrapper(text)) {
+          break
+        }
       }
     }
 
-    if (!startSuffix || !canStartBoundary) {
+    if (!startSuffix) {
       continue
     }
     let boundaryText = startSuffix.text
@@ -260,18 +259,25 @@ export function buildHardWrappedPathLogicalLineCandidates(
     let reachedMixedContinuation = false
     for (let rowIndex = 1; rowIndex < sourceRows.length; rowIndex++) {
       const sourceRow = sourceRows[rowIndex]
-      if (isHardWrappedPathContinuation(sourceRow.row.text)) {
+      if (isHardWrappedPathContinuation(sourceRow.fragmentText)) {
         boundaryRows.push(toWrappedLogicalRow(sourceRow.row, sourceRow.y, boundaryText.length))
         boundaryText += sourceRow.row.text
+        if (isClosedPathWrapper(boundaryText)) {
+          break
+        }
         continue
       }
 
       reachedMixedContinuation = true
-      const finalPrefix = getHardWrappedPathPrefix(sourceRow.row)
+      const finalPrefix = getHardWrappedPathPrefix(sourceRow.row, sourceRow.fragmentText)
       if (finalPrefix && finalPrefix.text.length < sourceRow.row.text.length) {
-        boundaryRows.push(toWrappedLogicalRow(finalPrefix, sourceRow.y, boundaryText.length))
-        boundaryText += finalPrefix.text
-        if (sourceRow.y >= currentY && canStartHardWrappedPath(boundaryText)) {
+        const canClosePath = canStartHardWrappedPath(boundaryText + finalPrefix.text)
+        // Why: `#` ends a wrapped path's rows (`on.tsx#anchor`), but a closing `#L10` is still the path's line.
+        const nextLine = buffer.getLine(sourceRow.y + 1)
+        const closingRow = withHardWrappedLineHashFragment(sourceRow.row, finalPrefix, nextLine)
+        boundaryRows.push(toWrappedLogicalRow(closingRow, sourceRow.y, boundaryText.length))
+        boundaryText += closingRow.text
+        if (sourceRow.y >= currentY && canClosePath) {
           // Why: only the first mixed continuation can close a hard-wrapped path;
           // emitting more boundary combinations can merge sibling links.
           candidates.push(toWrappedLogicalLine(boundaryRows, boundaryText))

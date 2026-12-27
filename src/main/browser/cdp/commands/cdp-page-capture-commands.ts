@@ -1,10 +1,12 @@
 import type { WebSocket } from 'ws'
 import type { WebContents } from 'electron'
+import { captureOversizedViewportScreenshot } from './cdp-full-page-screenshot'
 import { captureScreenshot } from './cdp-screenshot'
 import type { CapturePaintHold } from '../debugger/guest-paint-hold'
 import { buildPrintToPdfOptions, CdpPdfStreamStore } from './cdp-print-to-pdf'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export class CdpPageCaptureCommands {
   private readonly pdfStreams = new CdpPdfStreamStore()
@@ -48,7 +50,7 @@ export class CdpPageCaptureCommands {
       }
       this.responder.sendResult(clientId, { data: buffer.toString('base64') }, client)
     } catch (err) {
-      this.responder.sendError(clientId, err instanceof Error ? err.message : String(err), client)
+      this.responder.sendError(clientId, errorMessage(err), client)
     }
   }
 
@@ -76,10 +78,15 @@ export class CdpPageCaptureCommands {
     params?: Record<string, unknown>
   ): Promise<void> {
     try {
-      const result = await captureScreenshot(this.webContents, params, this.holdPaint)
+      const result = await captureScreenshot(
+        this.webContents,
+        params,
+        () => this.holdPaint('screenshot'),
+        captureOversizedViewportScreenshot
+      )
       this.responder.sendResult(clientId, result, client)
     } catch (err) {
-      this.responder.sendError(clientId, err instanceof Error ? err.message : String(err), client)
+      this.responder.sendError(clientId, errorMessage(err), client)
     }
   }
 }

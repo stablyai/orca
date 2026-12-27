@@ -13,7 +13,6 @@ import {
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { resolveWorktreeFilesystemPath } from '../worktree-filesystem-path'
 import type { GetStatusOptions } from './get-status-options'
 
@@ -48,7 +47,6 @@ export function createBranchLineTotalInput(
             ...gitReadOptionsForWorktree(worktreePath, options),
             // The shared lease owns cancellation, not this individual caller.
             signal,
-            env: gitOptionalLocksDisabledEnv(),
             timeout: GIT_BRANCH_LINE_TOTAL_TIMEOUT_MS
           }).then((result) => result.stdout),
         ...(options.signal ? { signal: options.signal } : {})

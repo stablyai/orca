@@ -30,7 +30,8 @@ export const notification = (
 function scopeFixtureLocks(database: PushDatabase, scope: string): PushDatabase {
   return {
     dialect: database.dialect,
-    query: (sql, params) => database.query(sql, params),
+    query: (sql, params) =>
+      database.query(sql.replace("hashtext('", `hashtext('${scope}:`), params),
     transaction: (run) => database.transaction((tx) => run(scopeFixtureLocks(tx, scope))),
     lockQuotaScope: (key) => database.lockQuotaScope(`${scope}:${key}`),
     tryLockScope: (key) => database.tryLockScope(`${scope}:${key}`),
@@ -93,11 +94,25 @@ export async function fixture({ ownDatabase = false, poolMax = 4 } = {}) {
   }
 }
 
-export const CANDIDATE_SQL = "SELECT * FROM push_delivery_batches WHERE state = 'pending'"
-export const DEVICE_HEAD_SQL = 'SELECT (SELECT batch_id'
+export async function within<T>(operation: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<T>(
+        (_, reject) => (timer = setTimeout(() => reject(new Error('claim_blocked')), ms))
+      )
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
-// Parks the first claim transaction right after the matching statement, locks still held.
-export function pauseAfter(database: PushDatabase, prefix = CANDIDATE_SQL) {
+export const CANDIDATE_SQL = 'WITH ready AS'
+export const DEVICE_HEAD_SQL = 'SELECT queued.*'
+
+// Parks the first transaction to run a matching statement right after it, locks still held.
+export function pauseAfter(database: PushDatabase, prefix = DEVICE_HEAD_SQL) {
   let reached!: () => void
   const atCandidate = new Promise<void>((resolve) => (reached = resolve))
   let release!: () => void
@@ -106,22 +121,22 @@ export function pauseAfter(database: PushDatabase, prefix = CANDIDATE_SQL) {
   const wrapped: PushDatabase = {
     dialect: database.dialect,
     query: (sql, params) => database.query(sql, params),
+    afterCommit: (fn) => database.afterCommit(fn),
     close: () => database.close(),
     lockQuotaScope: (key) => database.lockQuotaScope(key),
     tryLockScope: (key) => database.tryLockScope(key),
     tryLockSharedScope: (key) => database.tryLockSharedScope(key),
-    afterCommit: (fn) => database.afterCommit(fn),
     transaction: (run) =>
       database.transaction((tx) =>
         run({
           ...tx,
           dialect: tx.dialect,
+          afterCommit: (fn) => tx.afterCommit(fn),
           close: () => tx.close(),
           transaction: (inner) => tx.transaction(inner),
           lockQuotaScope: (key) => tx.lockQuotaScope(key),
           tryLockScope: (key) => tx.tryLockScope(key),
           tryLockSharedScope: (key) => tx.tryLockSharedScope(key),
-          afterCommit: (fn) => tx.afterCommit(fn),
           query: async (sql, params) => {
             const rows = await tx.query(sql, params)
             if (!paused && sql.startsWith(prefix)) {
@@ -135,18 +150,4 @@ export function pauseAfter(database: PushDatabase, prefix = CANDIDATE_SQL) {
       )
   }
   return { wrapped, atCandidate, release }
-}
-
-export async function within<T>(operation: Promise<T>, ms: number): Promise<T> {
-  let timer: NodeJS.Timeout | undefined
-  try {
-    return await Promise.race([
-      operation,
-      new Promise<T>(
-        (_, reject) => (timer = setTimeout(() => reject(new Error('claim_blocked')), ms))
-      )
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
 }

@@ -63,10 +63,15 @@ const SIDEBAR_TABS: readonly {
 ]
 
 function SidebarTabs(props: { active: SidebarTabId; interactiveChecks?: boolean }): JSX.Element {
+  const t = useTranslate()
   const checksShortcutLabel = useShortcutLabel('sidebar.checks.toggle')
   const checksTooltip = isUnassignedShortcutLabel(checksShortcutLabel)
-    ? 'Checks'
-    : `Checks (${checksShortcutLabel})`
+    ? t('auto.components.feature.wall.ReviewPRViewAnimatedVisual.ab2901bce6', 'Checks')
+    : t(
+        'auto.components.feature.wall.reviewStoryboard.checksTooltipWithShortcut',
+        'Checks ({{shortcut}})',
+        { shortcut: checksShortcutLabel }
+      )
 
   return (
     <div className="ravpr-tabs">

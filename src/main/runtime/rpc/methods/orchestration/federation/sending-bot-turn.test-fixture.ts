@@ -7,7 +7,7 @@ import {
   agentSessionRecordFixture
 } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -97,6 +97,7 @@ export function receiveBotHomeMail(
       }
     },
     journalReads: runningTurnReads(opener),
+    publishBackgroundTasks: () => {},
     conversation: async () => ({
       journal: { queuedMessages: { failureHolds: async () => held } }
     }),
@@ -109,8 +110,8 @@ export function receiveBotHomeMail(
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([home.bot])
   vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-  vi.spyOn(runtime, 'publishStructuredAgentSessionTab').mockResolvedValue()
-  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.chats, 'publishStructuredAgentSessionTab').mockResolvedValue()
+  vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
   return notes
 }

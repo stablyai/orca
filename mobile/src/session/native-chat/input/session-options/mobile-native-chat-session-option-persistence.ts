@@ -4,30 +4,18 @@ import type { StructuredSessionOptionPick } from '../../../../../../src/shared/a
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { nativeChatSessionOptionsWrite } from './mobile-native-chat-options-operations'
 
-// Persist on the host that seeds future sessions; best-effort failure only loses that next-session default.
+// Forward session-scoped picks to the owning host so bot chats keep their model without altering global defaults.
 export function writeMobileNativeChatSessionOptions(
   client: RpcClient,
   mutation: NativeChatSessionOptionSettingsMutation
 ): Promise<void> {
-  const write = (next: NativeChatSessionOptionSettingsMutation) => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog names the five TUI agents and the two settable option shapes; the composer's own types are wider, and narrowing either here would change the bytes main put on the wire.
-    const params = next as Parameters<typeof nativeChatSessionOptionsWrite.request>[1]
-    return nativeChatSessionOptionsWrite.request(client, params)
+  if (mutation.type !== 'apply-picks' || !mutation.sessionId?.trim()) {
+    return Promise.resolve()
   }
-  return write(mutation)
-    .then((response) => {
-      // COMPAT: a host from before picks named their chat refuses the field; it keeps them as chat picks.
-      if (
-        mutation.type === 'apply-picks' &&
-        mutation.sessionId !== undefined &&
-        !response.ok &&
-        response.error.code === 'invalid_argument'
-      ) {
-        const { sessionId: _sessionId, ...withoutSession } = mutation
-        return write(withoutSession)
-      }
-      return response
-    })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog names the five TUI agents and the two settable option shapes; the composer's own types are wider, and narrowing either here would change the bytes main put on the wire.
+  const params = mutation as Parameters<typeof nativeChatSessionOptionsWrite.request>[1]
+  return nativeChatSessionOptionsWrite
+    .request(client, params)
     .then(() => undefined)
     .catch(() => undefined)
 }

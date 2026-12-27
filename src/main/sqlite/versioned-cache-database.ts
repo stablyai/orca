@@ -63,10 +63,10 @@ function openExisting(path: string, schema: VersionedCacheDatabaseSchema): SyncD
     }
     db.exec(schema.sql)
     schema.afterSchema?.(db)
-    db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)').run(
-      'schema_version',
-      String(schema.version)
-    )
+    db.prepare(
+      `INSERT INTO meta(key, value) VALUES (?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value <> excluded.value`
+    ).run('schema_version', String(schema.version))
     return db
   } catch (error) {
     db?.close()

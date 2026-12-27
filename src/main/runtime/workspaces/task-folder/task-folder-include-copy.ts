@@ -1,6 +1,9 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
+import { resolveWorktreeIncludePaths } from '../../../git/worktrees/content-paths/worktree-include-file'
+import { formatWorktreeIncludeCopyWarning } from '../../../workspaces/linked-paths/worktree-include-copy-budget'
+import { createWorktreeCopiedPaths } from '../../../workspaces/linked-paths/worktree-symlinks'
 
 export async function readWorktreeIncludeFromOrcaYaml(
   repoPath: string
@@ -15,7 +18,7 @@ export async function readWorktreeIncludeFromOrcaYaml(
 
 function isPathInsideRoot(rootDir: string, candidatePath: string): boolean {
   const rel = path.relative(rootDir, candidatePath)
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
 }
 
 /** Copy untracked files listed in `worktree.include` into a newly created worktree.
@@ -96,4 +99,28 @@ export async function copyWorktreeIncludedFiles(
   }
 
   return copied
+}
+
+/** Companion checkouts get the same `.worktreeinclude` copy as a regular workspace, plus the `orca.yaml` list. */
+export async function copyCompanionIncludedFiles(
+  sourceRepoPath: string,
+  checkoutPath: string
+): Promise<void> {
+  const worktreeIncludePaths = await resolveWorktreeIncludePaths(sourceRepoPath)
+  if (worktreeIncludePaths.length > 0) {
+    const skipped = await createWorktreeCopiedPaths(
+      sourceRepoPath,
+      checkoutPath,
+      worktreeIncludePaths
+    )
+    const warning = formatWorktreeIncludeCopyWarning(skipped)
+    if (warning) {
+      console.warn(`[worktree-include] ${warning}`)
+    }
+  }
+  await copyWorktreeIncludedFiles(
+    sourceRepoPath,
+    checkoutPath,
+    await readWorktreeIncludeFromOrcaYaml(sourceRepoPath)
+  )
 }

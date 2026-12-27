@@ -3,7 +3,7 @@ import {
   isMcpConfigInspectionNameWithinLimit,
   MCP_CONFIG_INSPECTION_MAX_ENV_FIELDS
 } from './mcp-config-inspection-limits'
-import type { McpServerSummary, McpServerTransport } from './mcp-config'
+import type { McpServerIssueCode, McpServerSummary, McpServerTransport } from './mcp-config'
 
 const SENSITIVE_ENV_KEY_PATTERN =
   /(api[_-]?key|auth|bearer|cookie|credential|password|private[_-]?key|secret|session|token)/i
@@ -15,7 +15,7 @@ type BoundedEnv = { value?: Record<string, string>; oversized: boolean }
 
 export function summarizeMcpServer(name: string, entry: unknown): McpServerSummary {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-    return invalidServer(name, 'Server entry must be an object.')
+    return invalidServer(name, 'Server entry must be an object.', 'entry-not-object')
   }
 
   const raw = entry as Record<string, unknown>
@@ -23,39 +23,43 @@ export function summarizeMcpServer(name: string, entry: unknown): McpServerSumma
   const url = readUrl(raw)
   const env = inspectMcpEnv(raw.env)
   if (command.oversized) {
-    return invalidServer(name, 'Command exceeds the MCP inspection field limit.')
+    return invalidServer(
+      name,
+      'Command exceeds the MCP inspection field limit.',
+      'command-too-long'
+    )
   }
   if (url.oversized) {
-    return invalidServer(name, 'URL exceeds the MCP inspection field limit.')
+    return invalidServer(name, 'URL exceeds the MCP inspection field limit.', 'url-too-long')
   }
   if (env.oversized) {
-    return invalidServer(name, 'Environment exceeds the MCP inspection field limits.')
+    return invalidServer(
+      name,
+      'Environment exceeds the MCP inspection field limits.',
+      'env-too-large'
+    )
   }
 
   const transport = resolveTransport(raw, command.value, url.value)
   const enabled = raw.enabled !== false && raw.disabled !== true
   if (transport === 'unknown') {
-    return invalidServer(name, 'Missing command or URL.', env.value)
+    return invalidServer(name, 'Missing command or URL.', 'missing-command-or-url', env.value)
   }
   if (transport === 'http' && !url.value) {
-    return invalidServer(name, 'Missing URL.', env.value, transport)
+    return invalidServer(name, 'Missing URL.', 'missing-url', env.value, transport)
   }
   if (transport === 'stdio' && !command.value) {
-    return invalidServer(name, 'Missing command.', env.value, transport)
+    return invalidServer(name, 'Missing command.', 'missing-command', env.value, transport)
   }
 
   return {
     name,
     transport,
     status: enabled ? 'enabled' : 'disabled',
-    command: command.value,
-    url: url.value,
+    command: transport === 'stdio' ? command.value : undefined,
+    url: transport === 'http' ? url.value : undefined,
     env: env.value
   }
-}
-
-export function maskMcpEnv(env: unknown): Record<string, string> | undefined {
-  return inspectMcpEnv(env).value
 }
 
 function inspectMcpEnv(env: unknown): BoundedEnv {
@@ -110,18 +114,20 @@ function readUrl(raw: Record<string, unknown>): BoundedString {
 }
 
 function boundedString(value: string | undefined): BoundedString {
-  return value === undefined || isMcpConfigInspectionFieldWithinLimit(value)
-    ? { value, oversized: false }
-    : { oversized: true }
+  if (value !== undefined && !isMcpConfigInspectionFieldWithinLimit(value)) {
+    return { oversized: true }
+  }
+  return { value: value?.trim() || undefined, oversized: false }
 }
 
 function invalidServer(
   name: string,
   issue: string,
+  issueCode: McpServerIssueCode,
   env?: Record<string, string>,
   transport: McpServerTransport = 'unknown'
 ): McpServerSummary {
-  return { name, transport, status: 'invalid', env, issue }
+  return { name, transport, status: 'invalid', env, issue, issueCode }
 }
 
 function resolveTransport(
@@ -129,11 +135,12 @@ function resolveTransport(
   command: string | undefined,
   url: string | undefined
 ): McpServerTransport {
-  if (raw.type === 'http' || raw.type === 'remote' || url) {
-    return 'http'
-  }
-  if (raw.type === 'local' || command) {
+  const { type } = raw
+  if (type === 'stdio' || type === 'local') {
     return 'stdio'
   }
-  return 'unknown'
+  if (type === 'http' || type === 'streamable-http' || type === 'sse' || type === 'remote' || url) {
+    return 'http'
+  }
+  return command ? 'stdio' : 'unknown'
 }
