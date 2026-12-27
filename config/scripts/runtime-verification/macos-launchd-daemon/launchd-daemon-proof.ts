@@ -224,6 +224,8 @@ async function main(): Promise<void> {
     await measureColdLaunch('node')
   } else if (phase === 'cold-bun-jit') {
     await measureColdLaunch('bun-jit')
+  } else if (phase === 'light') {
+    await lifecycle()
   } else if (phase === 'trust') {
     await proveTrust()
   } else if (phase === 'delivery') {

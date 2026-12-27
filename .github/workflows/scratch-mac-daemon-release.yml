@@ -12,10 +12,10 @@ jobs:
   check:
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 9
       matrix:
-        os: [macos-15, macos-15-intel]
-        part: [release, app, privacy]
+        os: [macos-15, macos-15-intel, macos-26]
+        part: [release, privacy, performance]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     steps:
@@ -42,4 +42,9 @@ jobs:
         run: rm -rf "$LAB/dl" "$LAB/apps" "$LAB/bun" "$LAB/assets" "$LAB/altered" "$LAB/privacy"
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: 'macd-${{ matrix.os }}-${{ matrix.part }}', path: '${{ runner.temp }}/lab', retention-days: 30 }
+        with:
+          {
+            name: 'macd-${{ matrix.os }}-${{ matrix.part }}',
+            path: '${{ runner.temp }}/lab',
+            retention-days: 30
+          }

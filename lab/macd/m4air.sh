@@ -1,0 +1,40 @@
+#!/bin/bash
+# SCRATCH: permission and function checks of the published Mac daemon on a real Mac, beside a normal Orca install that it must not touch.
+# m4air.sh <facts|setup|run|clean> [LAN host]. No sudo, no window, no prompt answered; everything is in one folder with its own HOME.
+set -u; W=$HOME/orca-daemon-check; REAL=$HOME; A=$W/r.noindex/app/Orca.app; LS=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+[ "$(id -un)" = m4air ] || exit 9; V=1.4.324; Z=orca-daemon-runtime-darwin-arm64.zst; B=https://github.com/stablyai/orca/releases/download/v$V
+RAW=https://raw.githubusercontent.com/stablyai/orca/nwparker/scratch-mac-daemon-release/lab/macd
+key() { printf %s "$1" | shasum -a 256 | cut -c1-16; }
+case $1 in
+facts) # what must not change
+  { echo "installed: $(defaults read /Applications/Orca.app/Contents/Info CFBundleShortVersionString) $(codesign -dvvv /Applications/Orca.app 2>&1 | grep -E '^CDHash')"
+    echo "daemon of the install: $(launchctl list | grep "terminal.$(key "$REAL/Library/Application Support/orca")" | tr '\n\t' '; ')"
+    echo "orca folder: $(ls -ld "$REAL/.orca" | awk '{print $1,$3}') host-settings $(find "$REAL/.orca/host-settings" -type f -exec stat -f '%m %z' {} + 2>/dev/null | shasum | cut -c1-12)"
+    echo "links to com.stablyai.orca open: $(swift - <<<'import AppKit; print(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.stablyai.orca")?.path ?? "none")' 2>/dev/null)"
+    echo "launch agents: $(ls "$REAL/Library/LaunchAgents" 2>/dev/null | shasum | cut -c1-12)"; } ;;
+setup) mkdir -p "$W/r.noindex/app" "$W/assets/good" "$W/home"; cd "$W" || exit 9
+  curl -fsSL -o app.zip "$B/Orca-$V-arm64-mac.zip" && ditto -x -k app.zip "$W/r.noindex/app" && rm app.zip
+  curl -fsSL -o "assets/good/$Z" "$B/$Z"; curl -fsSL -o "assets/good/$Z.sha256" "$B/$Z.sha256"; (cd assets/good && head -1 $Z.sha256 | shasum -a 256 -c)
+  for f in proof.cjs probe.swift; do curl -fsSL -o $f "$RAW/m4/$f"; done; swiftc -O -o probe probe.swift; codesign --verify --deep --strict "$A" && echo "app ok"; ls -l "$W" ;;
+labels) for n in "$REAL/Library/Application Support/orca" "$W/r.noindex/orca-proof-privacy-node-000000"; do echo "com.stablyai.orca.terminal.$(key "$n").v75  <- $n"; done ;;
+run) cd "$W" || exit 9; H=${2:-}
+  cat > extra.sh <<X
+for d in Desktop Documents Downloads; do ls "$REAL/\$d" > /dev/null 2>"$W/e" && echo "\$d read" || echo "\$d refused: \$(tail -c 60 "$W/e")"; done
+[ -n "$H" ] && for p in 22; do printf 'lan: '; /usr/bin/nc -G 5 -w 3 $H \$p < /dev/null 2>&1 | head -c 12; echo " exit \$?"; done
+X
+  for p in ${PHASES:-privacy-node privacy-bun-jit}; do
+    env -i HOME="$W/home" USER=m4air LOGNAME=m4air SHELL=/bin/sh PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$TMPDIR" LANG=en_US.UTF-8 ELECTRON_RUN_AS_NODE=1 ORCA_BACKGROUND_LAUNCH=1 ORCA_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 ORCA_DISABLE_MACOS_LOGIN_SHELL=1 \
+      RUNNER_TEMP="$W/r.noindex" ORCA_PROOF_ASSETS="$W/assets" ORCA_PRIVACY_PROBE="$W/probe" ORCA_PROOF_EXTRA="$W/extra.sh" "$A/Contents/MacOS/Orca" "$W/proof.cjs" "$A" "$p" "$W/$p.json" > "$W/$p.log" 2>&1; echo "$p exit $?"; grep -E 'ok:|FAILED|Error' "$W/$p.log" | cut -c1-170; done ;;
+sum) cd "$W" || exit 9; plutil -convert json -o /dev/null privacy-node.json 2>/dev/null; for p in privacy-node privacy-bun-jit; do echo "== $p"; /usr/bin/python3 - "$W/$p.json" <<'PY'
+import json,sys
+r=json.load(open(sys.argv[1])); a=r.get('askers',{})
+print('error',r.get('error')); t=a.get('terminal',{}); print('responsible',t.get('responsible','')[-120:]); print('resolves',t.get('resolvesTo')); print('decisions',json.dumps(t.get('decisions'),sort_keys=True)); print('extra',r.get('extra'))
+for l in r.get('privacyLog',{}).get('entries',[])[:4]: print('log',l[:420])
+print('identity',{k:v for k,v in r.items() if k.endswith('Identity')})
+PY
+  done ;;
+clean) for l in $(launchctl list | awk '{print $3}' | grep '^com.stablyai.orca.terminal.'); do for d in "$W"/r.noindex/orca-proof-*; do [ -d "$d" ] && case $l in com.stablyai.orca.terminal.$(key "$d").*) echo "removing my job $l"; launchctl bootout "gui/$(id -u)/$l";; esac; done; done
+  ps axww -o pid=,args= | grep "$W/" | grep -v -e grep -e m4air.sh | cut -c1-150
+  find "$W" -name '*.app' -maxdepth 6 -prune -print 2>/dev/null | while read -r b; do "$LS" -u "$b" 2>/dev/null; done
+  [ "$W" = "$REAL/orca-daemon-check" ] && rm -rf "$W"; ls -d "$W" 2>&1 ;;
+esac

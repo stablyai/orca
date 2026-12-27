@@ -66,11 +66,18 @@ export function quitApp(): void {
   }
 }
 
-Object.assign(process, {
+const appProcess = {
   resourcesPath,
   type: 'browser',
   getSystemVersion: () => run('/usr/bin/sw_vers', ['-productVersion'])
-})
+}
+for (const [key, value] of Object.entries(appProcess)) {
+  const present: unknown = Reflect.get(process, key)
+  // The released binary in Node mode already has its own, read-only.
+  if (present !== value && typeof present !== 'function' && !Reflect.set(process, key, value)) {
+    throw new Error(`process.${key} is ${String(present)}, wanted ${String(value)}`)
+  }
+}
 setAppEnvironment({
   getPath: (name) => (name === 'userData' ? profile.userData : homedir()),
   getAppPath: () => join(resourcesPath, 'app.asar'),
