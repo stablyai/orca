@@ -116,7 +116,9 @@ function buildBotGroupJournalIndex(
     return recorded
   }
   const continuationOwners = new Map<string, string>()
-  const answeredTurns = continues.length ? indexAnsweredTurns(turnAnchors, openers) : undefined
+  const answeredTurns = continues.length
+    ? indexAnsweredTurns(turnAnchors, openers, items)
+    : undefined
   for (const send of continues) {
     const { turnId } = readOperation(send.clientMessageId)
     const answered = turnId && answeredTurns?.get(turnId)
