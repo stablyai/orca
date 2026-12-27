@@ -20,7 +20,11 @@ import { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type * as Viewer from './native-chat-media-viewer-props'
 import { useNativeChatNotesDelivery } from './use-native-chat-notes-delivery'
 import { nativeChatAnnotateReason, notePlacement } from './native-chat-notes-reasons'
-import { useShowOpenNativeChatNote } from './native-chat-media-note-bubble-place'
+import { useNativeChatNotesStartZoom } from './use-native-chat-notes-start-zoom'
+import {
+  nativeChatNoteNumber,
+  useShowOpenNativeChatNote
+} from './native-chat-media-note-bubble-place'
 import { useNativeChatMediaViewerLayout } from './use-native-chat-media-viewer-narrow'
 import {
   useNativeChatVideoAnnotatingStill,
@@ -193,6 +197,12 @@ function ViewerBody({
   const notice = panelShown ? undefined : placementReason
   // Focus stays on the viewport for keyboard pan, zoom, stepping, and Escape.
   const focusMedia = useCallback(() => viewportRef.current?.focus({ preventScroll: true }), [])
+  /** After its box closes, to the note's number; with none, to the media. */
+  const focusNote = useCallback((id?: string): void => {
+    const viewport = viewportRef.current
+    const number = viewport && id ? nativeChatNoteNumber(viewport, id) : null
+    ;(number ?? viewport)?.focus({ preventScroll: true })
+  }, [])
   const { close, sendNotes } = useNativeChatNotesDelivery({
     opener,
     videoTab,
@@ -220,6 +230,7 @@ function ViewerBody({
     onClickOutsideContent: !loaded ? undefined : annotating ? NOOP : handleScrimClick
   })
   useShowOpenNativeChatNote(editor.pending ?? editor.editing, fullPanZoom)
+  useNativeChatNotesStartZoom(annotating && !isVideo, loaded, fullPanZoom)
   // While a video is annotated it holds still and fitted.
   const still = useNativeChatVideoAnnotatingStill(isVideo && annotating, fullPanZoom, video.player)
   const { panZoom } = still
@@ -279,7 +290,9 @@ function ViewerBody({
           editor,
           annotating,
           hideList: panelShown ? () => setPanelHidden(true) : null,
-          focusMedia,
+          // An empty new note goes, and its number with it.
+          focusMedia: () =>
+            focusNote(editor.draftText.trim() ? (editor.pending ?? editor.editing)?.id : undefined),
           finishAnnotating,
           close: () => void close()
         }),
@@ -374,7 +387,7 @@ function ViewerBody({
           view={view}
           viewport={panZoom.viewport}
           video={isVideo ? video : null}
-          onClosed={focusMedia}
+          onClosed={focusNote}
         />
         <NativeChatMediaViewerDock
           downloadName={imageDownloadName(title, source)}

@@ -1,8 +1,8 @@
 import type {
   BrowserClientHostCommandEvent,
   BrowserClientHostedPageInventory
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import type { BrowserClientRetainedPage } from '../lifecycle/browser-client-page-retained-state'
 import { assertBrowserClientPageCommandNotAborted } from './browser-client-page-command-admission'
 import type {

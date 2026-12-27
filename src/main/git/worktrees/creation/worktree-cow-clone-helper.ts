@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { access, constants, mkdir, rm, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { currentWorkerEntryLayout } from '../../../worker-threads/worker-thread-entry-path'
 import {
   hashMachineIdentityTag,

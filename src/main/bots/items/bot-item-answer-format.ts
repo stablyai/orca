@@ -3,11 +3,11 @@ import {
   botItemPicksText,
   botItemQuestionShape,
   botItemQuickReplyText
-} from '../../../shared/bots/items/bot-item-ask'
-import { botItemAnswersText } from '../../../shared/bots/items/bot-item-answer-lines'
-import { BOT_ITEM_LIMITS } from '../../../shared/bots/items/bot-items'
-import type { ConnectorItemAnswerPayload } from '../../../shared/connector-item-ask-contract'
-import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
+} from '#shared/bots/items/bot-item-ask'
+import { botItemAnswersText } from '#shared/bots/items/bot-item-answer-lines'
+import { BOT_ITEM_LIMITS } from '#shared/bots/items/bot-items'
+import type { ConnectorItemAnswerPayload } from '#shared/connector-item-ask-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import {
   knownHostInstallationId,

@@ -120,6 +120,10 @@ export function NativeChatMediaViewerPicture({
               <NativeChatMediaMarks
                 notes={isVideo ? onShownFrame(notes) : notes}
                 pending={shownPending}
+                size={{
+                  width: view ? view.size.width * view.scale : 0,
+                  height: view ? view.size.height * view.scale : 0
+                }}
                 selectedId={editor.editing?.id ?? pending?.id ?? null}
                 annotating={annotating}
                 onPlace={onPlace}
