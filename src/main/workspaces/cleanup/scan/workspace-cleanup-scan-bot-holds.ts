@@ -71,7 +71,7 @@ export function readManualScanBotHomeKeys(
   runtime: WorkspaceCleanupBotHoldsRuntime
 ): ReadonlySet<string> {
   const keys = new Set<string>()
-  for (const bot of store.getBots?.() ?? []) {
+  for (const bot of store.getBots()) {
     keys.add(folderWorkspaceKey(bot.folderWorkspaceId))
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: loadedBotGroupHomeFolderIds only performs a WeakMap lookup by runtime identity.

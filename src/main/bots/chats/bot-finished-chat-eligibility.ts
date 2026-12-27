@@ -153,9 +153,9 @@ function isDeletedBotOrphanChat(
   if (
     !store ||
     store.getFolderWorkspace(parsed.folderWorkspaceId) !== undefined ||
-    (store.getBotsIncludingPending?.() ?? store.getBots?.() ?? []).some(
-      (bot) => bot.folderWorkspaceId === parsed.folderWorkspaceId
-    )
+    store
+      .getBotsIncludingPending()
+      .some((bot) => bot.folderWorkspaceId === parsed.folderWorkspaceId)
   ) {
     return false
   }

@@ -2,7 +2,7 @@
 // and must not strand the screen when the computer refuses the tab it asks for under Items.
 import { createElement, useEffect, useRef, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   createFakeRpcClient,
   rpcSuccess,
@@ -10,12 +10,21 @@ import {
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
 import { openBotChatTab, type BotChatTabScope } from '../bot-chat-tab-open'
+import { useMobileStructuredSessionOpening } from '../use-mobile-structured-session-opening'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 import { MobileSessionTabsStreamHealth } from './mobile-session-tabs-stream-health'
 import type { PendingSessionSelection } from './pending-session-selection'
 import { settlePendingSelection } from './pending-session-tab-application'
 import { useItemChatReturn } from './use-item-chat-return'
 import { useMobileSessionTabSwitching } from './use-mobile-session-tab-switching'
+
+// Only its notice and pushes are stood in for; the opener itself runs.
+vi.mock('../../host-update-notice/HostUpdateNotice', () => ({
+  useHostUpdateToast: () => ({ message: '', action: null })
+}))
+vi.mock('../../navigation/workspace-route-handoff', () => ({
+  useWorkspaceRouteHandoff: () => ({ push: () => {}, replace: () => {} })
+}))
 
 const chat = (id: string, sessionId = id): MobileSessionTab => ({
   type: 'agent-session',
@@ -39,6 +48,7 @@ type Screen = ReturnType<typeof useItemChatReturn> & {
   setTabs: (tabs: MobileSessionTab[]) => void
   setFileChat: (tabId: string | null) => void
   health: MobileSessionTabsStreamHealth<SessionTabsResult, MobileSessionTab>
+  openNativeSession: ReturnType<typeof useMobileStructuredSessionOpening>
 }
 
 let renderer: ReactTestRenderer | undefined
@@ -50,8 +60,10 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
     const [active, setActive] = useState<string | null>('first')
     const [fileChat, setFileChat] = useState<string | null>(null)
     const activeRef = useRef(active)
+    const tabsRef = useRef(tabs)
     useEffect(() => {
       activeRef.current = active
+      tabsRef.current = tabs
     })
     const seq = useRef(0)
     const selected = useRef<string | null>('first')
@@ -85,6 +97,7 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
     )
     const tabState = mountFixture<Scope['tabState']>({
       sessionTabs: tabs,
+      sessionTabsRef: tabsRef,
       activeSessionTabId: active,
       setActiveSessionTabId: setActive,
       setActiveHandle: () => {},
@@ -117,6 +130,16 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
         tabReconciliation: { fetchSessionTabs: (source) => health.requestReconciliation(source) }
       })
     )
+    const openNativeSession = useMobileStructuredSessionOpening(
+      mountFixture<Parameters<typeof useMobileStructuredSessionOpening>[0]>({
+        route: { hostId: 'host', worktreeId: 'w1' },
+        connection: { client, connState: 'connected' },
+        tabState,
+        selection,
+        feedback: { showToast: () => {} },
+        tabSwitching
+      })
+    )
     const back = useItemChatReturn(
       { tabState, selection, tabSwitching },
       tabs.find((tab) => tab.id === fileChat) ?? null
@@ -135,7 +158,8 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
       list: setActive,
       setTabs,
       setFileChat,
-      health
+      health,
+      openNativeSession
     }
     return null
   }
@@ -163,6 +187,99 @@ function openChat(item: string, id: string): void {
 const back = (): void => {
   act(() => screen.returnToItem())
 }
+
+/** Taps another chat in the chat showing, through the real opener. */
+async function tapChat(sessionId: string): Promise<void> {
+  await act(async () => {
+    void screen.openNativeSession(
+      { kind: 'history', structuredSession: { sessionId, workspaceId: 'w1' } },
+      { onOpened: (opened) => screen.rememberItemChat(opened, null) }
+    )
+    await new Promise((resolve) => setImmediate(resolve))
+  })
+}
+/** The computer answers the newest request, which must be `method`. */
+async function answer(client: FakeRpcClient, method: string, result: unknown = {}): Promise<void> {
+  const request = client.requests.at(-1)!
+  expect(request.method).toBe(method)
+  await act(async () => {
+    request.resolve(rpcSuccess('1', result))
+    await new Promise((resolve) => setImmediate(resolve))
+  })
+}
+
+it('returns to the chat another was opened from, only while that chat is there', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  await tapChat('second')
+  // Still opening: nothing changes.
+  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+  await answer(client, 'session.tabs.activate')
+  expect([screen.active, screen.holdsBack]).toEqual(['second', true])
+  // The chat already showing adds no step, and docked Items hide no chat.
+  await tapChat('second')
+  await answer(client, 'session.tabs.activate')
+  act(() => screen.endDockedItemChats())
+  back()
+  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+
+  await tapChat('third')
+  await answer(client, 'session.tabs.activate')
+  expect(screen.canReturnToItem).toBe(true)
+  // Its earlier chat closed, Back would do nothing.
+  act(() => screen.setTabs([TABS[1]!, TABS[2]!]))
+  expect([screen.canReturnToItem, screen.holdsBack]).toEqual([false, false])
+})
+
+it('skips an earlier chat that was closed, but forgets none over a partial tab list', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  for (const id of ['second', 'third']) {
+    await tapChat(id)
+    await answer(client, 'session.tabs.activate')
+  }
+  // A reconnect's list may lack both earlier chats for a moment.
+  act(() => screen.setTabs([TABS[2]!]))
+  expect(screen.canReturnToItem).toBe(false)
+  act(() => screen.setTabs([TABS[0]!, TABS[2]!]))
+  expect(screen.holdsBack).toBe(true)
+  back()
+  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+
+  // With only the chat showing left to go back to, Back would do nothing.
+  act(() => screen.setTabs(TABS))
+  for (const id of ['second', 'first']) {
+    await tapChat(id)
+    await answer(client, 'session.tabs.activate')
+  }
+  expect(screen.canReturnToItem).toBe(true)
+  act(() => screen.setTabs([TABS[0]!, TABS[2]!]))
+  expect(screen.canReturnToItem).toBe(false)
+})
+
+it('returns from an opened chat the tab list lacks, holding native Back once it is drawn', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  act(() => screen.setTabs([TABS[0]!]))
+  await tapChat('second')
+  await answer(client, 'session.tabs.list', { tabs: TABS })
+  await answer(client, 'session.tabs.activate')
+  expect([screen.active, screen.canReturnToItem, screen.holdsBack]).toEqual(['second', true, false])
+  act(() => screen.setTabs(TABS))
+  expect(screen.holdsBack).toBe(true)
+})
+
+it('drops a chat still opening when Back reopens the item', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  reopened.length = 0
+  // The item's chat was already showing, so Back switches no tab.
+  openChat('item', 'first')
+  await tapChat('third')
+  back()
+  await answer(client, 'session.tabs.activate')
+  expect([reopened, screen.active, screen.canReturnToItem]).toEqual([['item'], 'first', false])
+})
 
 it('goes back through each round, keeping the last five', () => {
   mount()

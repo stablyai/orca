@@ -171,7 +171,7 @@ export class RuntimeCommandsPart implements RuntimeCommands {
         startRuntimePullRequestWatches(
           {
             legacySessionTabIds: host.inputs.legacyStructuredSessionTabIds,
-            teammateHomeBots: () => host.store?.getBots?.() ?? [],
+            teammateHomeBots: () => host.store?.getBots() ?? [],
             resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
             store: () => host.requireStore()
           },
