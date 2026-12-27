@@ -6,7 +6,7 @@ import { installPtyRuntimeController } from '../../../ipc/pty/runtime/controller
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import { mkdir, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as recordedOs from '#shared/agent-launch/startup/agent-resume-recorded-os'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -411,6 +411,27 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     expect(env.spawned.command).toContain(THREAD_ID)
   }
 
+  async function loseParentPath(env: Awaited<ReturnType<typeof switchingPane>>, mode: string) {
+    const session = env.saved().providerSession
+    if (mode === '/review') {
+      session.transcriptPath = session.transcriptPath!.replace(
+        THREAD_ID,
+        '00000000-0000-4000-8000-000000000999'
+      )
+      await writeFile(session.transcriptPath, '{"type":"session_meta"}\n')
+    } else {
+      delete session.transcriptPath
+    }
+    const original = sessionFileListing.listCodexSessionRolloutFilesIncrementally
+    const listedBeforeStop: boolean[] = []
+    vi.spyOn(sessionFileListing, 'listCodexSessionRolloutFilesIncrementally').mockImplementation(
+      (...args) => {
+        listedBeforeStop.push(env.stoppedAndWaited.length === 0)
+        return original(...args)
+      }
+    )
+    return listedBeforeStop
+  }
   const failedReply = { ok: false, code: CODEX_WINDOWS_RESTART_UNAVAILABLE }
   const keptReply = { ok: false, code: CODEX_WINDOWS_RESTART_KEPT_RUNNING }
   for (const p of ['linux', 'darwin'] as const) {
@@ -450,21 +471,26 @@ describe('main restarting a Codex pane after a manual account switch', () => {
         result: 'moved_without_screen'
       })
     })
-    posix.each([false, true])(`pathless resume on B (${p}, auto %s)`, async (automatic) => {
-      const env = await startOn(p, automatic)
-      delete env.saved().providerSession.transcriptPath
-      const listedBeforeStop: boolean[] = []
-      const original = sessionFileListing.listCodexSessionRolloutFilesIncrementally
-      const listing = vi
-        .spyOn(sessionFileListing, 'listCodexSessionRolloutFilesIncrementally')
-        .mockImplementation((...args) => {
-          listedBeforeStop.push(env.stoppedAndWaited.length === 0)
-          return original(...args)
-        })
-      await expectMoved(env)
-      expect(listing).toHaveBeenCalledTimes(1)
-      expect(listedBeforeStop).toEqual([true])
-    })
+    for (const mode of ['pathless', '/review']) {
+      posix.each([false, true])(`resumes on B (${mode}, ${p}, auto %s)`, async (automatic) => {
+        const env = await startOn(p, automatic)
+        const searches = await loseParentPath(env, mode)
+        await expectMoved(env)
+        expect(searches).toEqual([true])
+      })
+      posix(`recovers on A if B hits its limit during stop (${mode}, ${p})`, async () => {
+        const env = await startOn(p, true)
+        const searches = await loseParentPath(env, mode)
+        const controller = env.runtime.parts.ptyHost.ptyController!
+        const stop = controller.stopAndWait!
+        controller.stopAndWait = async (id) => {
+          env.settings.accountCooldowns = { codex: { 'acc-b': Date.now() + 60000 } }
+          return stop(id)
+        }
+        await expectMoved(env, env.homeA, true)
+        expect(searches).toEqual([true])
+      })
+    }
     posix.each([false, true])(
       `moves archived conversation from same home to B (${p}, auto %s)`,
       async (automatic) => {
@@ -494,22 +520,14 @@ describe('main restarting a Codex pane after a manual account switch', () => {
       expect(env.boundPtyId()).toBe(OLD_PTY)
       expect([env.killed, env.stoppedAndWaited, env.launches()]).toEqual([[], [], 0])
     })
-    posix.each([false, true])(
-      `keeps A before stop when saved file carries another ID (${p}, auto %s)`,
-      async (automatic) => {
-        const env = await startOn(p, automatic)
-        const session = env.saved().providerSession
-        const otherFile = join(
-          dirname(session.transcriptPath!),
-          'rollout-2026-12-16T00-00-00-00000000-0000-4000-8000-000000000999.jsonl'
-        )
-        await writeFile(otherFile, '{"type":"session_meta"}\n')
-        session.transcriptPath = otherFile
-        expect(await env.applyRestart()).toMatchObject(keptReply)
-        expect(env.boundPtyId()).toBe(OLD_PTY)
-        expect([env.killed, env.stoppedAndWaited, env.launches()]).toEqual([[], [], 0])
-      }
-    )
+    posix(`keeps A if the parent is missing after /review (${p})`, async () => {
+      const env = await startOn(p, true)
+      await rm(env.saved().providerSession.transcriptPath!)
+      const searches = await loseParentPath(env, '/review')
+      expect(await env.applyRestart()).toMatchObject(keptReply)
+      expect([env.stoppedAndWaited, env.launches()]).toEqual([[], 0])
+      expect(searches).toContain(true)
+    })
     posix.each([false, true])(
       `keeps A before stop for a pathless missing ID (${p}, auto %s)`,
       async (automatic) => {

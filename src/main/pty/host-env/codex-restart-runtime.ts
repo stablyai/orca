@@ -101,13 +101,14 @@ export async function prepareWindowsCodexAccountRestart(args: {
   ) {
     throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
   }
+  let fallbackSession = providerSession
   const prepareHome = (
     useSelectedAccount: boolean,
     accountRestart?: PrepareCodexResumeHomeArgs['accountRestart']
   ) =>
     args.prepareCodexResumeHome({
       launchAgent: 'codex',
-      providerSession,
+      providerSession: useSelectedAccount ? providerSession : fallbackSession,
       target: { runtime: 'host' },
       launchEnv: args.launchEnv,
       useSelectedAccount,
@@ -121,7 +122,10 @@ export async function prepareWindowsCodexAccountRestart(args: {
     homeRoute: owner.record?.homeRoute,
     pinDestination: args.pinDestination,
     allowIdlePreStopCheck: windowsFallbackLockProvenPtyIds.has(args.replacesPtyId),
-    stop: async () => {
+    stop: async (fallbackPath) => {
+      if (fallbackPath) {
+        fallbackSession = { ...providerSession, transcriptPath: fallbackPath }
+      }
       if (!owner.isCurrent()) {
         throw new Error('terminal_pane_owner_changed')
       }
