@@ -17,6 +17,7 @@ import {
   HostedReviewApiRequestError,
   requestHostedReviewJson
 } from '../source-control/hosted-review-api-request'
+import { hostedReviewCreateErrorText } from '../source-control/hosted-review-create-error-text'
 import { readHostedPullRequestTemplate } from '../source-control/pull-request-template'
 import {
   AZURE_DEVOPS_MAX_REQUEST_ATTEMPTS,
@@ -103,14 +104,15 @@ function classifyCreateError(error: unknown): CreateHostedReviewResult {
   if (message) {
     console.warn('createAzureDevOpsPullRequest failed:', message)
   }
-  const lower = message.toLowerCase()
+  const lower = hostedReviewCreateErrorText(message)
   const status = error instanceof HostedReviewApiRequestError ? error.status : null
   if (
     status === 401 ||
     status === 403 ||
-    lower.includes('unauthorized') ||
-    lower.includes('forbidden') ||
-    lower.includes('authentication')
+    (status === null &&
+      (lower.includes('unauthorized') ||
+        lower.includes('forbidden') ||
+        lower.includes('authentication')))
   ) {
     return {
       ok: false,
