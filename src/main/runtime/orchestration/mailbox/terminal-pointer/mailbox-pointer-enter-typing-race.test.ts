@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   createBoundRun,
   createDatabase,
@@ -95,7 +95,7 @@ describe('Mailbox pointer initial-Enter typing race', () => {
         })
 
         runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer(agent), seq)
-        await runtime.serializeMainTerminalBuffer(PTY_ID)
+        await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
         await vi.advanceTimersByTimeAsync(4_000)
 
         const run = createBoundRun(db, `Typing race ${agent}`)
@@ -116,7 +116,7 @@ describe('Mailbox pointer initial-Enter typing race', () => {
           paintAgentComposer(agent, `${staged} ${userText}`),
           ++seq
         )
-        await runtime.serializeMainTerminalBuffer(PTY_ID)
+        await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
 
         // At t = 500 ms (and t = 600 ms), Enter must NOT fire on the user's text.
         await vi.advanceTimersByTimeAsync(450)
@@ -136,7 +136,7 @@ describe('Mailbox pointer initial-Enter typing race', () => {
 
         // Once the user clears or submits their prompt, unread mail stages fresh and submits cleanly.
         runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer(agent, ''), ++seq)
-        await runtime.serializeMainTerminalBuffer(PTY_ID)
+        await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
         await vi.advanceTimersByTimeAsync(6_000)
 
         expect(pointerCount(write)).toBe(2)

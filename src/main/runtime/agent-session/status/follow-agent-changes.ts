@@ -31,7 +31,7 @@ export function followAgentChanges(parts: RuntimeParts): void {
   offerMailAtKimiTurnEnd(parts)
 
   const saveMovedWorkerSessions = watchMovedWorkerResumeSessions(
-    service,
+    workers,
     () => orchestration.openedDb
   )
   const saveWorkerSessions: typeof saveMovedWorkerSessions = (panes) => {

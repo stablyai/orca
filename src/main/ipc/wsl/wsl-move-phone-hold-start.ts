@@ -4,9 +4,9 @@
  */
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file-async-write'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const FILE_NAME = 'wsl-move-phone-hold.json'
 

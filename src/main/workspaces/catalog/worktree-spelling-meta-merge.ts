@@ -1,6 +1,6 @@
 /** How two metadata rows of one checkout, saved under two spellings of its path, become one. */
 import { isDeepStrictEqual } from 'node:util'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { mergeWorktreeMetaForWrite } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 
 // The base keeps its instance id (its lineage) and its place in the list; old ids merge (bothPriorIds).

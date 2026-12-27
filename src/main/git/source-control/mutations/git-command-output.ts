@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export function joinGitOutput(stdout: unknown, stderr: unknown): string {
   return [stdout, stderr]

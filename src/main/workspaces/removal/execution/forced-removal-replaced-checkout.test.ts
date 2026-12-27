@@ -6,7 +6,7 @@ import { setImmediate } from 'node:timers/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as Preflight from '../../../git/worktrees/removal/worktree-removal-preflight'
 import type * as GitdirIdentity from '../worktree-removal-gitdir-identity'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { prepareRegisteredLocalWorktreeRemoval } from '../registered-local-worktree-preflight'
 

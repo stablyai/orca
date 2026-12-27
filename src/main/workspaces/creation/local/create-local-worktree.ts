@@ -140,7 +140,7 @@ async function performLocalWorktreeCreate(
     base: startedBase.base,
     reusedBranch
   })
-  const { base, name, staleBaseWarning } = await settleLocalCreateBaseAndName(
+  const { base, name, staleBase } = await settleLocalCreateBaseAndName(
     create,
     startedBase,
     startedName,
@@ -260,7 +260,7 @@ async function performLocalWorktreeCreate(
     (repoId) => {
       notifyWorktreesChanged(request.mainWindow, repoId)
       // Paired clients otherwise hear of the new checkout only once its held watcher echoes flush.
-      runtime.notifyWorktreesChangedForRemoteClients(repoId)
+      runtime.parts.events.notifyWorktreesChangedForRemoteClients(repoId)
     },
     repo.id,
     lineage.lineage?.parentWorktreeId
@@ -270,7 +270,7 @@ async function performLocalWorktreeCreate(
     lineage,
     addResult: checkout.addResult,
     baseFallback: base.baseFallback,
-    staleBaseWarning,
+    staleBase,
     taskFolder,
     includeCopyWarning,
     preparedSetup,
