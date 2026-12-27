@@ -84,7 +84,7 @@ function collectBlockLines(markdown: string): BlockLine[] {
   let fenceQuoteDepth = 0
   let inHtmlComment = false
   let commentQuoteDepth = 0
-  let htmlBlockEnd: RegExp | undefined
+  const isInHtmlBlock = createHtmlBlockTracker()
   let isIndentedCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
   let nextLineStart = 0
   for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
@@ -114,14 +114,7 @@ function collectBlockLines(markdown: string): BlockLine[] {
       inHtmlComment = false
     }
     // Indented lines inside a raw HTML block are not code.
-    if ((!htmlBlockEnd || htmlBlockEnd === BLANK_LINE) && !fence.insideFence && !inHtmlComment) {
-      htmlBlockEnd = findHtmlBlockEnd(rawLines[lineIndex]) ?? htmlBlockEnd
-    }
-    const isHtmlBlock = htmlBlockEnd !== undefined
-    if (htmlBlockEnd?.test(rawLines[lineIndex])) {
-      // Another tag may still be open around the closed one, up to the next blank line.
-      htmlBlockEnd = htmlBlockEnd === BLANK_LINE ? undefined : BLANK_LINE
-    }
+    const isHtmlBlock = isInHtmlBlock(rawLines[lineIndex], !fence.insideFence && !inHtmlComment)
     if (inHtmlComment) {
       const close = line.indexOf('-->')
       if (close === -1) {
@@ -178,6 +171,22 @@ function collectBlockLines(markdown: string): BlockLine[] {
     }
   }
   return blocks
+}
+
+/** Reads lines in order and answers whether each is part of a raw HTML block. */
+function createHtmlBlockTracker(): (rawLine: string, canOpen: boolean) => boolean {
+  let end: RegExp | undefined
+  return (rawLine, canOpen) => {
+    if (canOpen && (!end || end === BLANK_LINE)) {
+      end = findHtmlBlockEnd(rawLine) ?? end
+    }
+    const isHtmlBlock = end !== undefined
+    if (end?.test(rawLine)) {
+      // Another tag may still be open around the closed one, up to the next blank line.
+      end = end === BLANK_LINE ? undefined : BLANK_LINE
+    }
+    return isHtmlBlock
+  }
 }
 
 /** The pattern that closes the raw HTML block opened by a line; most tags close at a blank line. */
