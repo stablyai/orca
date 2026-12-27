@@ -4499,7 +4499,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Les ports de l'espace de travail sont indisponibles pour cet hôte d'exécution."
+        "targetUnavailable": "Les ports de l'espace de travail sont indisponibles pour cet hôte d'exécution.",
+        "managementUnsupported": "L’environnement d’exécution connecté ne prend pas encore en charge la gestion des ports d’espace de travail."
       }
     },
     "hooks": {
@@ -29188,7 +29189,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Orca ne peut pas redémarrer Codex en toute sécurité sous Windows lorsque l’historique est partagé. Réessayez l’action « Redémarrer » ou ouvrez un nouveau volet Codex avec le compte sélectionné.",
+      "sharedWindowsHistory": "Orca ne peut pas redémarrer Codex en toute sécurité avec le compte sélectionné. Réessayez l’action « Redémarrer » ou ouvrez un nouveau volet Codex.",
       "title": "Compte Codex changé",
       "keepOld": "Garder l’ancien",
       "cancel": "Annuler",
@@ -36410,6 +36411,10 @@
       "activity": "Afficher l’activité",
       "loadFailed": "Impossible de charger les décisions en attente."
     },
+    "offlineSkills": {
+      "inWsl": "Skills non chargées depuis des projets WSL hors ligne : {{projects}}. Pour les utiliser, copiez leurs dossiers de skills dans les skills propres à {{bot}} dans ses paramètres.",
+      "onDrive": "Skills non chargées depuis des projets hors ligne sur un lecteur Windows : {{projects}}. Consultez chaque projet dans la barre latérale pour savoir comment l’ouvrir, puis démarrez un nouveau chat."
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "Ce chat uniquement",
       "defaultStays": "L’agent par défaut de {{name}} reste {{agent}}. Changez-le dans le Home Chat pour le modifier."
@@ -37318,6 +37323,9 @@
     "orcaAccountCertificateFailed": "Orca n’a pas pu vérifier le certificat du serveur de connexion ({{code}}). Vérifiez les paramètres réseau ou ceux du proxy.",
     "orcaAccountOrgPolicyInvalid": "Cet appareil dispose d'une politique d'organisation invalide ({{error}}). Contactez votre administrateur informatique.",
     "orcaAccountOrgNotApproved": "Cet appareil est géré par votre organisation. Connectez-vous avec un compte appartenant à une organisation approuvée.",
+    "claudeLoginAlreadyUsed": "Vous vous êtes connecté en tant que {{login}}, déjà utilisé par un autre compte Claude. Reconnectez-vous en tant que {{account}}.",
+    "claudeLoginMismatch": "Vous vous êtes connecté en tant que {{login}}, et non {{account}}. Reconnectez-vous en tant que {{account}}, ou ajoutez-le comme nouveau compte.",
+    "claudeAccountAlreadyAdded": "Ce compte Claude est déjà ajouté.",
     "gitAmInProgress": "Terminez ou annulez le git am en cours avant de commiter.",
     "noMergeInProgress": "Aucune fusion n'est en cours.",
     "rebaseStateChanged": "L'état du rebase a changé pendant la vérification.",
@@ -37346,7 +37354,17 @@
     "googleReadinessUnreachable": "Impossible de joindre Google.",
     "claudeUnrenderableContent": "Claude a envoyé du contenu qu'Orca ne peut pas encore afficher",
     "commandNotStarted": "La commande n'a pas encore démarré.",
-    "piDialogTooLarge": "Pi a demandé une boîte de dialogue trop grande ou dépassant la limite de boîtes de dialogue ouvertes ; Orca l'a donc annulée."
+    "piDialogTooLarge": "Pi a demandé une boîte de dialogue trop grande ou dépassant la limite de boîtes de dialogue ouvertes ; Orca l'a donc annulée.",
+    "workspacePortInvalidTarget": "Processus ou port non valide.",
+    "workspacePortCannotStopSelf": "Orca ne peut pas arrêter son propre processus.",
+    "workspacePortOwnershipTimeout": "La vérification de la propriété du port a expiré. Relancez l’analyse et réessayez.",
+    "workspacePortNotListening": "Le port n’écoute plus.",
+    "workspacePortLocalOwnedOnly": "Seuls les processus locaux propres à l’espace de travail peuvent être arrêtés ici.",
+    "workspacePortOwnershipChanged": "La propriété de l’espace de travail a changé. Relancez l’analyse avant d’arrêter le processus.",
+    "workspacePortStopFailed": "Impossible d’arrêter le processus.",
+    "workspacePortHostMismatch": "Ce port a été trouvé sur un autre hôte que celui où l’espace de travail s’exécute. Relancez d’abord l’analyse.",
+    "workspacePortSshStopUnsupported": "L’arrêt des processus sur un hôte SSH n’est pas encore pris en charge.",
+    "workspacePortNotOnServer": "Cet espace de travail ne s’exécute pas sur ce serveur."
   },
   "ports": {
     "relayedForwards": {
