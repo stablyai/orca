@@ -1,47 +1,46 @@
-import '#shared/remote-runtime/host-store/environment-store-worker-test-fixture'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
-import { getEnvironmentStorePath } from '#shared/remote-runtime/host-store/runtime-environment-store-records'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NO_SHARED_HOSTS, setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
-import { readSavedRuntimeEnvironmentIds } from './runtime-environment-saved-ids'
 import { readKnownRuntimeHostIds } from './runtime-known-host-ids'
 
+const saved = vi.hoisted(() => ({ ids: new Set<string>(), reads: 0 }))
+
+// Counts saved-list reads, so the test sees when one starts instead of guessing from file timing.
+vi.mock('./runtime-environment-saved-ids', () => ({
+  readSavedRuntimeEnvironmentIds: vi.fn(async () => {
+    saved.reads += 1
+    return new Set(saved.ids)
+  })
+}))
+
 describe('readKnownRuntimeHostIds', () => {
-  let userDataPath: string
-  // Rewrites the registry the way `orca environment rm` or re-pairing does from another process.
-  const save = (ids: string[]): void =>
-    writeFileSync(
-      getEnvironmentStorePath(userDataPath),
-      JSON.stringify({ version: 1, environments: ids.map((id) => ({ id, name: id })) })
-    )
   beforeEach(() => {
-    userDataPath = mkdtempSync(join(tmpdir(), 'orca-known-hosts-'))
+    saved.ids = new Set()
+    saved.reads = 0
     // Each case starts from a process that keeps no shares, whichever case runs first.
     setSharedHosts(NO_SHARED_HOSTS)
   })
-  afterEach(async () => {
+  afterEach(() => {
     setSharedHosts(NO_SHARED_HOSTS)
-    await removeTempDirs([userDataPath])
   })
 
   // A removal pass acts on this list, so a server missing from it has its connections closed.
-  it('lists a server saved while the kept shares were still loading', async () => {
-    save(['kept'])
+  it('reads the saved list only after the kept shares are ready', async () => {
+    saved.ids = new Set(['kept'])
     let sharesLoaded = (): void => {}
     const loading = new Promise<void>((resolve) => (sharesLoaded = resolve))
     try {
       setSharedHosts({ ...NO_SHARED_HOSTS, ready: () => loading })
 
-      const known = readKnownRuntimeHostIds(userDataPath)
-      // Reads are answered in order, so a saved list read at the start of the call is over by now.
-      expect(await readSavedRuntimeEnvironmentIds(userDataPath)).toEqual(new Set(['kept']))
-      save(['kept', 'saved-while-loading'])
+      const known = readKnownRuntimeHostIds('/unused')
+      // Pending work gets a turn first; the saved list must still be unread while shares load.
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(saved.reads).toBe(0)
+      // A save while the shares load, as `orca environment rm` or re-pairing would do.
+      saved.ids = new Set(['kept', 'saved-while-loading'])
       sharesLoaded()
 
-      expect((await known)?.has('saved-while-loading')).toBe(true)
+      expect(await known).toEqual(new Set(['kept', 'saved-while-loading']))
+      expect(saved.reads).toBe(1)
     } finally {
       // Released even when a step failed, so the read never outlives the test.
       sharesLoaded()
@@ -49,11 +48,9 @@ describe('readKnownRuntimeHostIds', () => {
   })
 
   it('cannot say while the kept shares are unreadable', async () => {
-    // A readable saved list, so only the shares can be why nothing is known.
-    save([])
-    await expect(readKnownRuntimeHostIds(userDataPath)).resolves.toEqual(new Set())
+    await expect(readKnownRuntimeHostIds('/unused')).resolves.toEqual(new Set())
     setSharedHosts({ ...NO_SHARED_HOSTS, keptEnvironmentIds: () => null })
 
-    await expect(readKnownRuntimeHostIds(userDataPath)).resolves.toBeNull()
+    await expect(readKnownRuntimeHostIds('/unused')).resolves.toBeNull()
   })
 })
