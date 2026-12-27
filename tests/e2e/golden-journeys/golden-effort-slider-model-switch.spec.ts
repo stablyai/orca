@@ -40,15 +40,18 @@ function readSpots(untilLevelCount: number | null): Promise<Record<string, numbe
   const slider = () => document.querySelector('[data-option-id="effort"] [role="slider"]')
   // A control missing on any frame reads as NaN, which fails the comparison.
   const box = (element: Element | null) =>
-    element?.getBoundingClientRect() ?? { left: Number.NaN, width: Number.NaN }
+    element?.getBoundingClientRect() ?? { left: Number.NaN, top: Number.NaN, width: Number.NaN }
   const read = () => {
     const thumb = box(document.querySelector('[data-effort-thumb]'))
     const fast = box(document.querySelector('[data-option-id="fastMode"] button'))
     return {
       thumbLeft: thumb.left,
+      thumbTop: thumb.top,
       thumbWidth: thumb.width,
       trackLeft: box(slider()).left,
+      trackTop: box(slider()).top,
       fastLeft: fast.left,
+      fastTop: fast.top,
       fastWidth: fast.width
     }
   }
