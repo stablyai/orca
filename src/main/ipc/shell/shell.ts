@@ -117,7 +117,7 @@ async function openInExternalTerminal(
   if (!target.ok) {
     return target
   }
-  const launchSpec = resolveExternalTerminalLaunchSpec(command, target.path)
+  const launchSpec = await resolveExternalTerminalLaunchSpec(command, target.path)
   if (!launchSpec) {
     return { ok: false, reason: 'launch-failed' }
   }

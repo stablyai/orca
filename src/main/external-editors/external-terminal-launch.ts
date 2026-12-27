@@ -1,6 +1,8 @@
 import type { ChildProcess } from 'node:child_process'
+import { stat } from 'node:fs/promises'
+import { posix, win32 } from 'node:path'
 import { EXTERNAL_TERMINAL_CWD_PLACEHOLDER } from '#shared/terminal/external-terminal-settings'
-import { getLauncherBaseName } from './editor-launcher-name'
+import { getLauncherBaseName, hasMatchingOuterQuotes } from './editor-launcher-name'
 import {
   buildShellCommandLaunchSpec,
   escapePathForShell,
@@ -23,13 +25,63 @@ function shouldHideWindowsTerminalConsole(
   return !WINDOWS_CONSOLE_TERMINALS.has(getLauncherBaseName(command, { shellCommand }))
 }
 
+async function isExistingFile(filePath: string): Promise<boolean> {
+  try {
+    return (await stat(filePath)).isFile()
+  } catch {
+    return false
+  }
+}
+
+function isWindowsExecutablePath(command: string): boolean {
+  return (
+    win32.isAbsolute(command) &&
+    /\.(?:cmd|exe|bat|com)$/i.test(command) &&
+    !/["<>|?*]/.test(command) &&
+    !/\.(?:cmd|exe|bat|com)\s/i.test(command)
+  )
+}
+
+async function isUnquotedDirectExecutablePath(
+  command: string,
+  platform: NodeJS.Platform,
+  fileExists: (path: string) => boolean | Promise<boolean>
+): Promise<boolean> {
+  if (hasMatchingOuterQuotes(command)) {
+    return false
+  }
+  const isAbsolutePath =
+    platform === 'win32' ? win32.isAbsolute(command) : posix.isAbsolute(command)
+  if (!isAbsolutePath) {
+    return false
+  }
+  if (platform === 'win32' && isWindowsExecutablePath(command)) {
+    return true
+  }
+  return await fileExists(command)
+}
+
+function isPlaceholderPrefixedAt(template: string, index: number, placeholder: string): boolean {
+  return (
+    template.startsWith(placeholder, index) ||
+    template.startsWith(`"${placeholder}`, index) ||
+    template.startsWith(`'${placeholder}`, index)
+  )
+}
+
 /**
  * Substitutes `{cwd}` only in unquoted positions or standalone `"{cwd}"` / `'{cwd}'` tokens.
- * Rejects `{cwd}` embedded inside an enclosing quote string (e.g. `"--dir={cwd}"`), where
- * POSIX single-quoting would stay literal inside double quotes and allow command substitution.
+ * Rejects `{cwd}` embedded inside quotes or unsafe POSIX shell contexts (backticks, escaped
+ * opening quotes, `$'...'` prefixes, arithmetic/nested double-quoted expansions) so a crafted
+ * workspace folder name cannot trigger shell command substitution.
  */
-function substituteCwdPlaceholderSafely(template: string, quotedPath: string): string | null {
+function substituteCwdPlaceholderSafely(
+  template: string,
+  quotedPath: string,
+  platform: NodeJS.Platform
+): string | null {
   const placeholder = EXTERNAL_TERMINAL_CWD_PLACEHOLDER
+  const isPosix = platform !== 'win32'
   let result = ''
   let quote: '"' | "'" | null = null
   let index = 0
@@ -37,6 +89,28 @@ function substituteCwdPlaceholderSafely(template: string, quotedPath: string): s
   while (index < template.length) {
     const ch = template[index]!
     if (quote === null) {
+      if (isPosix) {
+        if (ch === '`') {
+          return null
+        }
+        if (ch === '\\') {
+          if (isPlaceholderPrefixedAt(template, index + 1, placeholder)) {
+            return null
+          }
+          if (index + 1 < template.length) {
+            result += ch + template[index + 1]!
+            index += 2
+            continue
+          }
+        }
+        if (
+          ch === '$' &&
+          (template.startsWith('$((', index) ||
+            isPlaceholderPrefixedAt(template, index + 1, placeholder))
+        ) {
+          return null
+        }
+      }
       if (template.startsWith(`"${placeholder}"`, index)) {
         result += quotedPath
         index += placeholder.length + 2
@@ -52,7 +126,7 @@ function substituteCwdPlaceholderSafely(template: string, quotedPath: string): s
         index += placeholder.length
         continue
       }
-      if (ch === '"' || ch === "'") {
+      if (ch === '"' || (isPosix && ch === "'")) {
         quote = ch
       }
       result += ch
@@ -60,10 +134,18 @@ function substituteCwdPlaceholderSafely(template: string, quotedPath: string): s
       continue
     }
 
-    if (quote === '"' && ch === '\\' && index + 1 < template.length) {
-      result += ch + template[index + 1]!
-      index += 2
-      continue
+    if (quote === '"' && isPosix) {
+      if (ch === '\\' && index + 1 < template.length) {
+        const next = template[index + 1]!
+        if (next === '"' || next === '\\' || next === '`' || next === '$' || next === '\n') {
+          result += ch + next
+          index += 2
+          continue
+        }
+      }
+      if (ch === '`' || template.startsWith('$(', index) || template.startsWith('${', index)) {
+        return null
+      }
     }
     if (template.startsWith(placeholder, index)) {
       return null
@@ -79,25 +161,34 @@ function substituteCwdPlaceholderSafely(template: string, quotedPath: string): s
 }
 
 /** Resolves an external terminal command template (with optional `{cwd}`) into a launch spec. */
-export function resolveExternalTerminalLaunchSpec(
+export async function resolveExternalTerminalLaunchSpec(
   command: string | undefined,
   pathValue: string,
-  options: { platform?: NodeJS.Platform } = {}
-): ExternalEditorLaunchSpec | null {
+  options: {
+    platform?: NodeJS.Platform
+    fileExists?: (path: string) => boolean | Promise<boolean>
+  } = {}
+): Promise<ExternalEditorLaunchSpec | null> {
   const trimmed = command?.trim() ?? ''
   if (!trimmed) {
     return null
   }
   const platform = options.platform ?? process.platform
+  const fileExists = options.fileExists ?? isExistingFile
   const quotedPath = escapePathForShell(pathValue, platform)
-  const shellCommand = trimmed.includes(EXTERNAL_TERMINAL_CWD_PLACEHOLDER)
-    ? substituteCwdPlaceholderSafely(trimmed, quotedPath)
-    : `${trimmed} ${quotedPath}`
+  const hasPlaceholder = trimmed.includes(EXTERNAL_TERMINAL_CWD_PLACEHOLDER)
+  const commandPrefix =
+    !hasPlaceholder && (await isUnquotedDirectExecutablePath(trimmed, platform, fileExists))
+      ? escapePathForShell(trimmed, platform)
+      : trimmed
+  const shellCommand = hasPlaceholder
+    ? substituteCwdPlaceholderSafely(trimmed, quotedPath, platform)
+    : `${commandPrefix} ${quotedPath}`
   if (shellCommand === null) {
     return null
   }
   return buildShellCommandLaunchSpec(shellCommand, platform, {
-    hideWindowsConsole: shouldHideWindowsTerminalConsole(trimmed, platform, true)
+    hideWindowsConsole: shouldHideWindowsTerminalConsole(commandPrefix, platform, true)
   })
 }
 
