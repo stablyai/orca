@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 // Perf contract: a chat returned to reads no older page before its newest rows arrive (#70494).
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentSessionHistoryPage,
   AgentSessionSubscribeEvent
 } from '#shared/agent-session/agent-session-wire'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { countIo, expectIoAtScale, wrapIo } from '#shared/testing/operation-count.test-support'
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
 import { resetStructuredAgentSessionReadOwnersForTests } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import type { AppState } from '@/store/types'
@@ -15,21 +16,27 @@ import {
   useNativeChatHistoryJump,
   type NativeChatHistoryJumpTarget
 } from '../navigation/use-native-chat-history-jump'
+import { nativeChatCatchUp } from './native-chat-catch-up'
+import { useNativeChatHistoryRetention } from './use-native-chat-history-retention'
 import { useNativeChatOlderHistoryAutoload } from './use-native-chat-older-history-autoload'
 
 type BeforeRead = { direction: 'before'; cursor: { sequence: number }; limit: number }
 type Deliver = (event: AgentSessionSubscribeEvent) => void
+type Fail = (error: Error) => void
+type Owner = ReturnType<typeof getStructuredAgentSessionReadOwner>
 
 const host = vi.hoisted(() => ({ history: vi.fn(), subscribe: vi.fn() }))
 
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
   callStructuredAgentSession: async (_target: unknown, method: string, params: unknown) =>
-    method === 'agentSession.history' ? host.history(params) : { ok: true }
+    method === 'agentSession.history' ? readHistory(params) : { ok: true }
 }))
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-subscriptions', () => ({
-  subscribeStructuredAgentSession: host.subscribe
+  subscribeStructuredAgentSession: (...args: unknown[]) => subscribe(...args)
 }))
 
+const readHistory = wrapIo('rpc', (params: unknown) => host.history(params))
+const subscribe = wrapIo('rpc', (...args: unknown[]) => host.subscribe(...args))
 const TARGET = { kind: 'local' } as const
 const EFFECTS = {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: transport start only reads settings from AppState.
@@ -87,12 +94,9 @@ const missedRows = (from: number, to: number, hasNewer?: true): AgentSessionSubs
   ...(hasNewer ? { hasNewer } : {})
 })
 
-/** The sentinel of a page too short to scroll is always in view. */
+/** The top of the history is in view: a page too short to scroll, or a reader at its top. */
 class AlwaysInViewObserver {
-  static created = 0
-  constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {
-    AlwaysInViewObserver.created++
-  }
+  constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {}
   observe(): void {
     this.report([{ isIntersecting: true }])
   }
@@ -115,39 +119,84 @@ async function keptChat(oldest: number, newest: number) {
   return { owner, leave }
 }
 
-function stream(): { deliver: Deliver } {
-  const [, , deliver] = host.subscribe.mock.lastCall!
-  return { deliver }
+function stream(): { deliver: Deliver; fail: Fail } {
+  const [, , deliver, fail] = host.subscribe.mock.lastCall!
+  return { deliver, fail }
 }
 
-function showTranscript(owner: ReturnType<typeof getStructuredAgentSessionReadOwner>) {
+/** Older reads wait here until the test answers them. */
+function holdOlderReads(live: number): () => void {
+  const reads: { read: BeforeRead; resolve: (answer: unknown) => void }[] = []
+  host.history.mockImplementation(
+    (read: BeforeRead) => new Promise((resolve) => reads.push({ read, resolve }))
+  )
+  return () => reads.splice(0).forEach(({ read, resolve }) => resolve(beforePage(read, live)))
+}
+
+/** The transcript's own history hooks over a real read owner. */
+function showTranscript(owner: Owner) {
   const root = document.createElement('div')
+  Object.defineProperty(root, 'clientHeight', { value: 900 })
+  Object.defineProperty(root, 'scrollHeight', { value: 900 })
   const sentinel = document.createElement('div')
   const work = { commits: 0 }
-  renderHook(() => {
-    const snapshot = useSyncExternalStore(owner.subscribe, owner.getSnapshot)
-    const { sentinelRef } = useNativeChatOlderHistoryAutoload({
-      scrollRef: { current: root },
-      historyKey: `chat:${snapshot.olderHistoryGeneration}`,
-      isVisible: true,
-      hasMore: snapshot.state.hasOlder,
-      awaitsCurrent: !snapshot.current,
-      loadingEarlier: snapshot.loadingOlder,
-      loadEarlier: owner.loadOlder
-    })
-    useEffect(() => sentinelRef(sentinel), [sentinelRef])
-    useEffect(() => {
-      work.commits++
-    })
-  })
-  return { root, work }
+  const { result, rerender } = renderHook(
+    ({ isVisible }) => {
+      const scrollRef = useRef<HTMLElement | null>(root)
+      const { state, ...snapshot } = useSyncExternalStore(owner.subscribe, owner.getSnapshot)
+      const catchUp = nativeChatCatchUp({
+        readCurrent: snapshot.current,
+        readPhase: 'ready',
+        catchUpFailed: snapshot.catchUpFailed
+      })
+      const retention = useNativeChatHistoryRetention({
+        root: scrollRef,
+        sourceKey: 'chat',
+        isVisible,
+        catchUp,
+        retainHistory: owner.retainHistory,
+        trimHistory: owner.trimHistory,
+        initialHistoryAutoLoad: snapshot.initialHistoryAutoLoad
+      })
+      const history = useNativeChatOlderHistoryAutoload({
+        scrollRef,
+        historyKey: `chat:${snapshot.olderHistoryGeneration}`,
+        isVisible,
+        hasMore: state.hasOlder,
+        autoLoad: retention.autoLoadHistory,
+        catchUp: retention.autoLoadCatchUp,
+        loadingEarlier: snapshot.loadingOlder,
+        loadEarlier: owner.loadOlder
+      })
+      const jump = useNativeChatHistoryJump({
+        step: () => (state.items.some(({ itemId }) => itemId === JUMP_ROW) ? 'landed' : 'page'),
+        sessionKey: 'chat',
+        readCurrent: snapshot.current,
+        catchUp,
+        loadedRows: `${state.items[0]?.sequence}:${state.items.length}`,
+        isVisible,
+        holdHistory: retention.leaveEnd,
+        loadEarlier: owner.loadOlder
+      })
+      const { sentinelRef } = history
+      useEffect(() => sentinelRef(sentinel), [sentinelRef])
+      useEffect(() => {
+        work.commits++
+      })
+      return { history, jump, retention }
+    },
+    { initialProps: { isVisible: true } }
+  )
+  return { result, rerender, work }
 }
+
+const JUMP_ROW = 'item-100'
+const oldestRow = (owner: Owner): number => owner.getSnapshot().state.items[0]!.sequence
 
 describe('older history on return to a chat', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.stubGlobal('IntersectionObserver', AlwaysInViewObserver)
-    AlwaysInViewObserver.created = 0
     host.history.mockReset()
     host.subscribe.mockReset().mockResolvedValue({ unsubscribe: () => {} })
   })
@@ -161,12 +210,7 @@ describe('older history on return to a chat', () => {
 
   it('goes from the kept page to the newest rows in one change, and only then adds older rows', async () => {
     const { owner, leave } = await keptChat(261, 300)
-    const reads: { read: BeforeRead; resolve: (answer: unknown) => void }[] = []
-    host.history.mockImplementation(
-      (read: BeforeRead) => new Promise((resolve) => reads.push({ read, resolve }))
-    )
-    const answerOlderReads = (): void =>
-      reads.splice(0).forEach(({ read, resolve }) => resolve(beforePage(read, 340)))
+    const answerOlderReads = holdOlderReads(340)
     void owner.loadOlder()
     await settle(0)
     leave()
@@ -198,61 +242,145 @@ describe('older history on return to a chat', () => {
     ])
   })
 
-  it.each<NativeChatHistoryJumpTarget>([
-    { kind: 'item', id: 'row', budget: { pages: 3 } },
+  it('keeps a reader who left at the top waiting too, until they scroll up again', async () => {
+    const { owner, leave } = await keptChat(261, 300)
+    const answerOlderReads = holdOlderReads(300)
+    const { result, rerender } = showTranscript(owner)
+    act(() => result.current.retention.leaveEnd())
+    rerender({ isVisible: false })
+    leave()
+    await settle(0)
+    host.history.mockClear()
+
+    rerender({ isVisible: true })
+    owner.activate(EFFECTS)
+    await settle(5000)
+    expect(host.history).not.toHaveBeenCalled()
+
+    act(() => result.current.retention.askForOlder())
+    await settle(0)
+    answerOlderReads()
+    await settle(0)
+    expect(oldestRow(owner)).toBe(61)
+  })
+
+  it('offers a manual load only once catching up fails, and until it is current', async () => {
+    const { owner, leave } = await keptChat(261, 300)
+    leave()
+    const answerOlderReads = holdOlderReads(300)
+    const { result } = showTranscript(owner)
+    owner.activate(EFFECTS)
+    await settle(5000)
+    expect(result.current.history.isAutoLoadEnabled).toBe(true)
+
+    stream().fail(new Error('socket closed'))
+    await settle(0)
+    expect(result.current.history.isAutoLoadEnabled).toBe(false)
+    act(() => result.current.history.loadEarlierManually())
+    await settle(0)
+    answerOlderReads()
+    await settle(0)
+    expect(oldestRow(owner)).toBe(61)
+
+    await settle(1000)
+    stream().deliver(missedRows(301, 340))
+    await settle(100)
+    expect(result.current.history.isAutoLoadEnabled).toBe(true)
+  })
+
+  const returning = [
+    { kind: 'item', id: JUMP_ROW, budget: { pages: 3 } },
     { kind: 'subagent', agentId: 'agent' }
-  ])(
-    'neither holds nor reads history for a returning $kind before it is current',
+  ] as const satisfies readonly NativeChatHistoryJumpTarget[]
+  const jumpOnReturn = async (target: NativeChatHistoryJumpTarget) => {
+    const { owner, leave } = await keptChat(261, 300)
+    leave()
+    const answerOlderReads = holdOlderReads(340)
+    const { result } = showTranscript(owner)
+    owner.activate(EFFECTS)
+    const settled = vi.fn()
+    act(() => result.current.jump.start(target, settled))
+    await settle(5000)
+    return { owner, answerOlderReads, settled }
+  }
+
+  it.each(returning)(
+    'reads history for a returning $kind after the newest rows, and keeps what it read',
     async (target) => {
-      const holdHistory = vi.fn()
-      const loadEarlier = vi.fn(async () => 'exhausted' as const)
-      const settled = vi.fn()
-      const { result, rerender } = renderHook(
-        ({ readCurrent }) =>
-          useNativeChatHistoryJump({
-            step: () => 'page',
-            sessionKey: 'chat',
-            readCurrent,
-            isVisible: true,
-            holdHistory,
-            loadEarlier
-          }),
-        { initialProps: { readCurrent: false } }
-      )
-      act(() => result.current.start(target, settled))
-      await settle(5000)
-      expect(holdHistory).not.toHaveBeenCalled()
-      expect(loadEarlier).not.toHaveBeenCalled()
-      rerender({ readCurrent: true })
+      const { owner, answerOlderReads, settled } = await jumpOnReturn(target)
+      expect(host.history).not.toHaveBeenCalled()
+
+      stream().deliver(missedRows(301, 340))
+      await settle(100)
+      answerOlderReads()
       await settle(0)
-      expect(loadEarlier).toHaveBeenCalledTimes(1)
-      expect(settled).toHaveBeenLastCalledWith('missing')
+      expect(settled).toHaveBeenLastCalledWith('landed')
+      act(() => owner.trimHistory())
+      expect(oldestRow(owner)).toBe(61)
     }
   )
 
-  it.each([300, 3_000, 30_000])(
-    'sends no older read and adds no commit per scroll or publication while catching up over %i rows',
-    async (size) => {
-      const { owner, leave } = await keptChat(1_001, 1_000 + size)
-      leave()
-      host.history.mockReturnValue(new Promise(() => {}))
-      const { root, work } = showTranscript(owner)
-      owner.activate(EFFECTS)
-      await settle(5000)
-      const before = work.commits
-      for (let index = 1; index <= 20; index++) {
-        root.dispatchEvent(new Event('scroll'))
-        stream().deliver(missedRows(1_000 + size + index, 1_000 + size + index, true))
-        await settle(100)
-      }
-      expect(host.history).toHaveBeenCalledTimes(0)
-      expect(AlwaysInViewObserver.created).toBe(0)
-      expect(work.commits - before).toBe(20)
+  it.each(returning)('lands a waiting $kind as soon as its row loads', async (target) => {
+    const { owner, answerOlderReads, settled } = await jumpOnReturn(target)
+    void owner.loadOlder()
+    await settle(0)
+    answerOlderReads()
+    await settle(0)
+    expect(settled).toHaveBeenLastCalledWith('landed')
+    expect(owner.getSnapshot().current).toBe(false)
+  })
 
-      stream().deliver(missedRows(1_021 + size, 1_021 + size))
-      await settle(100)
-      expect(host.history).toHaveBeenCalledTimes(1)
-      expect(AlwaysInViewObserver.created).toBe(1)
+  it.each(returning)('releases a waiting $kind when catching up fails', async (target) => {
+    const { answerOlderReads, settled } = await jumpOnReturn(target)
+    stream().fail(new Error('socket closed'))
+    await settle(0)
+    answerOlderReads()
+    await settle(0)
+    expect(settled).toHaveBeenLastCalledWith('landed')
+  })
+
+  it('reads history at once for a subagent the reader opens', async () => {
+    const { answerOlderReads, settled } = await jumpOnReturn({ ...returning[1], opened: true })
+    answerOlderReads()
+    await settle(0)
+    expect(settled).toHaveBeenLastCalledWith('landed')
+  })
+
+  it.each([300, 3_000])(
+    'sends only its subscribe while catching up over %i rows and 10x',
+    async (n) => {
+      const io = countIo()
+      try {
+        await expectIoAtScale(
+          async (size) => {
+            const { owner, leave } = await keptChat(1_001, 1_000 + size)
+            leave()
+            holdOlderReads(0)
+            return { owner, work: showTranscript(owner).work }
+          },
+          async ({ owner, work }, size) => {
+            owner.activate(EFFECTS)
+            await settle(5000)
+            const before = work.commits
+            for (let row = 1_001 + size; row <= 1_020 + size; row++) {
+              stream().deliver(missedRows(row, row, true))
+              await settle(100)
+            }
+            expect(work.commits - before).toBe(20)
+          },
+          {
+            n,
+            io,
+            ceiling: { fs: 0, rpc: 1, sql: 0 },
+            cleanup: () => {
+              cleanup()
+              resetStructuredAgentSessionReadOwnersForTests()
+            }
+          }
+        )
+      } finally {
+        io.restore()
+      }
     }
   )
 })

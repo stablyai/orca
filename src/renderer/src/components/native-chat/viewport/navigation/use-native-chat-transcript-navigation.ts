@@ -9,6 +9,7 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 import type { NativeChatSubagentRow } from '../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
 import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
+import type { NativeChatCatchUp } from '../history/native-chat-catch-up'
 import type { NativeChatOlderHistoryAutoload } from '../history/use-native-chat-older-history-autoload'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { nativeChatSubagentHistoryStep } from '../../subagents/native-chat-subagent-history'
@@ -53,8 +54,10 @@ export function useNativeChatNavigation({
   roster,
   journalItems,
   subagentId,
+  subagentOpened = false,
   transcriptKey,
   session,
+  catchUp,
   isVisible,
   loadEarlier,
   offerManualPaging,
@@ -78,9 +81,11 @@ export function useNativeChatNavigation({
   journalItems: readonly AgentJournalRenderItem[] | undefined
   /** A subagent's view, which pages older history until the agent's spawn is loaded. */
   subagentId: string | null
+  subagentOpened?: boolean
   /** This transcript within its chat tab: session, subagent and conversation. */
   transcriptKey: string
   session: Pick<NativeChatLiveSession, 'sessionId' | 'readPhase' | 'readCurrent' | 'returnToLive'>
+  catchUp: NativeChatCatchUp
   isVisible: boolean
   loadEarlier: () => Promise<NativeChatOlderPageResult>
   offerManualPaging?: NativeChatOlderHistoryAutoload['offerManualPaging']
@@ -177,6 +182,8 @@ export function useNativeChatNavigation({
     },
     sessionKey: request.ownerKey,
     readCurrent: session.readCurrent,
+    catchUp,
+    loadedRows: `${journalItems?.[0]?.sequence}:${journalItems?.length}`,
     isVisible,
     holdHistory,
     loadEarlier
@@ -254,9 +261,17 @@ export function useNativeChatNavigation({
   useEffect(() => {
     // A pending bookmark gets first use of the shared history jump.
     if (subagentId !== null && isVisible && readPhase === 'ready' && !isRestoring()) {
-      startHistoryJump({ kind: 'subagent', agentId: subagentId })
+      startHistoryJump({ kind: 'subagent', agentId: subagentId, opened: subagentOpened })
     }
-  }, [isVisible, readPhase, isRestoring, startHistoryJump, subagentId, request.ownerKey])
+  }, [
+    isVisible,
+    readPhase,
+    isRestoring,
+    startHistoryJump,
+    subagentId,
+    subagentOpened,
+    request.ownerKey
+  ])
   useNativeChatBotLinkJump({
     isVisible,
     ready: readPhase === 'ready',

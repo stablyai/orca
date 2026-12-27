@@ -119,6 +119,13 @@ export function NativeChatSubagentTranscripts({
         : openNativeChatSubagentToPrompt(paneKey, agentId),
     [paneKey]
   )
+  const isVisible = props.isVisible ?? true
+  const [sheet, setSheet] = useState({ paneKey, openId, isVisible, opened: false })
+  let { opened } = sheet
+  if (sheet.paneKey !== paneKey || sheet.openId !== openId || sheet.isVisible !== isVisible) {
+    opened = isVisible && sheet.isVisible && sheet.paneKey === paneKey && openId !== null
+    setSheet({ paneKey, openId, isVisible, opened })
+  }
   const shown = useMemo<NativeChatSubagentView | null>(
     () =>
       openId === null
@@ -126,12 +133,12 @@ export function NativeChatSubagentTranscripts({
         : {
             agentId: openId,
             open,
+            opened,
             noteParent: (parentId) => noteNativeChatSubagentParent(paneKey, openId, parentId),
             sheet: { titleId, stop, waiting, showWaiting }
           },
-    [open, openId, paneKey, showWaiting, stop, titleId, waiting]
+    [open, opened, openId, paneKey, showWaiting, stop, titleId, waiting]
   )
-  const isVisible = props.isVisible ?? true
   // Paused under the sheet, the conversation keeps the rows and messages it last drew until they
   // change besides streamed text, so it projects nothing each live window and never rewinds text.
   const mainItems = useHeldWhileHidden(props.journalItems, shown !== null, rowsBesideStreamedText)
