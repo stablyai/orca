@@ -43,7 +43,9 @@ export function useAddRepoHostScopedReset({
         setAddProjectBusyLabel(null)
         resetLocalFolderFlow()
       }
-      resetServerPathFlow()
+      if (!change?.keepsHost) {
+        resetServerPathFlow()
+      }
       resetCloneFlow()
       resetCreateDefaultState()
       resetCreateState()
