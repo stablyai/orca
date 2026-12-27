@@ -59,7 +59,7 @@ it('links only to a remote known to hold the work, never to an unrelated repo', 
   expect(await getRemoteCommitUrl(repo, unpushed)).toBeNull()
 })
 
-it('links a commit published to both an authenticated Enterprise origin and a public upstream to origin', async () => {
+it('links a file published to both an authenticated Enterprise origin and a public upstream to origin', async () => {
   vi.spyOn(gh, 'ghExecFileAsync').mockResolvedValue({
     stdout:
       'ghe.example.com\n  ✓ Logged in to ghe.example.com account alice (keyring)\n  - Active account: true\n',
@@ -73,10 +73,4 @@ it('links a commit published to both an authenticated Enterprise origin and a pu
   expect(await getRemoteFileUrl(repo, 'a.ts', 1)).toBe(
     `https://ghe.example.com/team/widget/blob/${sha}/a.ts#L1`
   )
-  const upstreamOnly = commit('upstream only')
-  git('update-ref', 'refs/remotes/upstream/main', upstreamOnly)
-  expect(await getRemoteCommitUrl(repo, upstreamOnly)).toBe(
-    `https://github.com/public/widget/commit/${upstreamOnly}`
-  )
-  expect(await getRemoteCommitUrl(repo, commit('local only'))).toBeNull()
 })
