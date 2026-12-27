@@ -37,7 +37,11 @@ export type SshTarget = {
   /** Host alias to resolve through OpenSSH config (ssh -G). */
   configHost?: string
   host: string
+  /** The user changed Host from the alias's HostName, so it outranks that HostName. Unknown on older saves. */
+  hostPinned?: true
   port: number
+  /** Main-owned: an edited port of 22 must not inherit a different Port from ssh_config. */
+  portPinned?: true
   username: string
   /** Path to private key file, if using key-based auth. */
   identityFile?: string
@@ -108,6 +112,7 @@ export type SshTarget = {
 export type SshTargetCreateInput = Omit<
   SshTarget,
   | 'id'
+  | 'portPinned'
   | 'generation'
   | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'
@@ -118,7 +123,8 @@ export type SshTargetCreateInput = Omit<
   | 'managedServerUpdateFailure'
   | 'managedServerRemoved'
 >
-export type SshTargetUpdateInput = Partial<SshTargetCreateInput>
+/** Main works out `hostPinned` itself when an update changes Host. */
+export type SshTargetUpdateInput = Partial<Omit<SshTargetCreateInput, 'hostPinned'>>
 
 /** Public target identity and observed host metadata safe to mirror to a paired client. */
 export type SshTargetSummary = Pick<SshTarget, 'id' | 'label' | 'generation'> & {
@@ -257,6 +263,8 @@ export type SshConnectionState = {
   hostNodeRuntime?: boolean
   /** Which server this host runs; optional so older clients simply ignore it. */
   managedServer?: SshManagedServerStatus
+  /** The environment of that server while this computer still holds projects of the host no move took. */
+  unmovedProjectsServerId?: string
 }
 
 export const SSH_MANAGED_SERVER_PHASES = [
@@ -273,6 +281,7 @@ export const SSH_MANAGED_SERVER_UPDATE_STATES = [
   'deferred',
   'failed',
   'rolled-back',
+  'start-failed',
   'no-template',
   'migrating',
   'check-failed'

@@ -1,11 +1,11 @@
 import { stat } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
-import { stripAnsiEscapeSequences } from '../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'

@@ -91,6 +91,10 @@ export class StructuredAgentSessionHostRuntimeState {
     this.leaseRenewer = new StructuredAgentSessionLeaseRenewer({
       ...leaseBase,
       holdsLiveChild: heldProviderChildReader(sessions, deps.adapter),
+      hasExitedChild: (id, fence) => {
+        const child = sessions.get(id)?.child
+        return child?.fence === fence && child.exitObservation?.().rootExited === true
+      },
       // Ownership errors remain transient/visible; only sink I/O failure may force provider shutdown.
       logger: deps.logger
     })

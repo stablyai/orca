@@ -48,8 +48,7 @@ import { isOwnBotHome } from '../../../src/shared/bots/chats/bot-home-of'
 
 type Props = {
   controller: MobileSessionHeaderMoreMenuController
-  /** The bar's tab summaries: their agent states decide whether Close asks first. */
-  tabs: readonly MobileSessionTabSummary[]
+  active: MobileSessionTabSummary | undefined
   anchorRef: RefObject<HostInstance | null>
   align?: 'end' | 'center'
 }
@@ -73,14 +72,13 @@ export type MobileSessionHeaderMoreMenuController = Pick<
   | 'terminalCreate'
   | 'contentCreate'
   | 'bulkClose'
-  | 'closeActions'
   | 'panelRoutes'
   | 'bot'
 > &
   MobileTerminalChatContinuationScope
 
 /** The header's one menu, from ⋯ or the title: this tab's actions, the workspace's, then Close. */
-export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align }: Props) {
+export function MobileSessionHeaderMoreMenu({ controller, active, anchorRef, align }: Props) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const hostUpdateLine = useHostUpdateToast().message
@@ -96,7 +94,10 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
   const { canSplitTerminals, terminalSplitActive } = controller.terminalWebview
   const { activeSessionTab } = controller.selection
   const { activeSessionTabId, sessionTabs } = controller.tabState
-  const { connState } = controller.connection
+  const { client, connState } = controller.connection
+  const rows = active ? [active] : []
+  const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(client, rows)
+  const stopConfirm = useMobileSessionTabStopConfirm(controller, rows)
   const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
   const menu = resolveMobileSessionHeaderMenu({
     target: headerMoreActionsTarget,
@@ -313,41 +314,45 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
           : []
     }
   }
-  // Close asks first when it would stop an agent, as the sidebar's close does; bulk closes don't, as on desktop.
-  const { handleCloseSessionTab } = controller.closeActions
-  const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(controller.connection.client, tabs)
-  const stopConfirm = useMobileSessionTabStopConfirm(
-    handleCloseSessionTab,
-    tabs,
-    activeSessionTabId
-  )
-  const askBeforeClosing = (tab: MobileSessionTab) => {
-    const row = tabs.find((entry) => entry.tab.id === tab.id)
-    const stop = row ? mobileSessionTabStopPrompt([row], keepsRunningOnClose) : null
-    return stop ? () => stopConfirm.ask(stop) : null
+  const closeActions = (tab: MobileSessionTab) => {
+    if (
+      tab.type === 'agent-session' &&
+      isOwnBotHome(controller.bot.routeBot?.bot ?? null, tab.sessionId)
+    ) {
+      return controller.bulkClose.bulkCloseActions(tab.id)
+    }
+    const stop = active?.tab.id === tab.id ? mobileSessionTabStopPrompt(rows) : null
+    if (!stop) {
+      return controller.bulkClose.closeWithBulkActions(tab)
+    }
+    // The keep-running flag can change without redrawing the menu.
+    return controller.bulkClose.closeWithBulkActions(tab, () => {
+      if (keepsRunningOnClose(tab)) {
+        void controller.closeActions.handleCloseSessionTab(tab)
+      } else {
+        stopConfirm.ask(stop)
+      }
+    })
   }
-  // A bot's Home stays open, as desktop's tab menu keeps it; the others still close from it.
-  const closeActions = (tab: MobileSessionTab) =>
-    tab.type === 'agent-session' &&
-    isOwnBotHome(controller.bot.routeBot?.bot ?? null, tab.sessionId)
-      ? controller.bulkClose.bulkCloseActions(tab.id)
-      : controller.bulkClose.closeWithBulkActions(tab, askBeforeClosing(tab))
+  const pullDown = (
+    <PullDownMenu
+      visible={menu.visible}
+      anchorRef={anchorRef}
+      align={align}
+      footer={browserProfileFooter}
+      // A builder, so a closed menu scans no tabs on the header's renders.
+      groups={() => [
+        [...tabRows(), ...workerActions],
+        workspace,
+        menuTab ? closeActions(menuTab) : []
+      ]}
+      onClose={() => setHeaderMoreActionsTarget(null)}
+    />
+  )
   return (
     <>
+      {pullDown}
       {stopConfirm.confirm}
-      <PullDownMenu
-        visible={menu.visible}
-        anchorRef={anchorRef}
-        align={align}
-        footer={browserProfileFooter}
-        // A builder, so a closed menu scans no tabs on the header's renders.
-        groups={() => [
-          [...tabRows(), ...workerActions],
-          workspace,
-          menuTab ? closeActions(menuTab) : []
-        ]}
-        onClose={() => setHeaderMoreActionsTarget(null)}
-      />
     </>
   )
 }

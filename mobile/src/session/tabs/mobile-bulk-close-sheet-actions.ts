@@ -87,15 +87,14 @@ export function createCloseWithBulkActions(
   closeSessionTab: (tab: MobileSessionTab) => Promise<unknown>,
   bulkActions: ReturnType<typeof createBulkCloseSheetActions>
 ) {
-  // `askFirst` opens a confirm in place of the close, so it waits for the menu to go, as iOS needs.
-  return (target: MobileSessionTab, askFirst?: (() => void) | null): ActionSheetAction[] => [
+  return (target: MobileSessionTab, confirm?: () => void): ActionSheetAction[] => [
     {
       id: 'close',
       label: translate('session.tabMenu.closeTab', 'Close tab'),
       icon: X,
       destructive: true,
-      closeBeforePress: target.type === 'markdown' || Boolean(askFirst),
-      onPress: askFirst ?? (() => void closeSessionTab(target))
+      closeBeforePress: target.type === 'markdown' || !!confirm,
+      onPress: confirm ?? (() => void closeSessionTab(target))
     },
     ...bulkActions(target.id)
   ]

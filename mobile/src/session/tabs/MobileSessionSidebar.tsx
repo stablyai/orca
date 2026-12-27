@@ -94,11 +94,7 @@ export function MobileSessionSidebar({
   const { handleCloseSessionTab } = controller.closeActions
   const { handleOpenNewTab, createTabBusy } = controller.panelRoutes
   const { statusDot } = controller.presentation
-  const stopConfirm = useMobileSessionTabStopConfirm(
-    handleCloseSessionTab,
-    tabs,
-    activeSessionTabId
-  )
+  const stopConfirm = useMobileSessionTabStopConfirm(controller, tabs)
   const pick = (tab: MobileSessionTabSummary['tab']) => {
     const pending = controller.selection.pendingSelectionRef.current
     if (tab.id !== activeSessionTabId) {

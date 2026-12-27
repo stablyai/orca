@@ -47,7 +47,7 @@ export type MobileSessionHeaderController = Pick<
   | 'selection'
   | 'nativeChat'
   | 'subscriptions'
-  | 'markdownActions'
+  | 'fileActions'
   | 'tabSwitching'
   | 'terminalSend'
   | 'bulkClose'
@@ -77,7 +77,7 @@ export function MobileSessionHeader({
   const { forceReconnectHost, connState } = controller.connection
   const { worktreeName } = controller.workspace
   const { setHeaderMoreActionsTarget } = controller.sheets
-  const { requestLeaveSession } = controller.markdownActions
+  const { canReturnToChat, itemReturn, handleBack } = controller.fileActions
   const { showConnectionRetry, terminalSummary, statusDot } = controller.presentation
   const { routeBot, botStatus, itemsOnPhone, openBotPanel } = controller.bot
   const { activePanel } = controller.screenLayout
@@ -94,9 +94,9 @@ export function MobileSessionHeader({
   const titleRef = useRef<HostInstance>(null)
   // A bot's home trades ⋯ for its Items; the title still opens the menu, centred under it.
   const botItems = itemsOnPhone && routeBot ? routeBot : null
+  const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
   const openMenu = () => {
     const expectedTabId = activeSessionTab?.id ?? null
-    const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
     openAfterKeyboardDismiss(() => {
       if (expectedTabId !== null && activeSessionTabIdRef.current !== expectedTabId) {
         return
@@ -150,9 +150,15 @@ export function MobileSessionHeader({
         />
       ) : null}
       <NavBarButton
-        accessibilityLabel={t('session.header.backToWorktrees', 'Back to worktrees')}
+        accessibilityLabel={
+          canReturnToChat
+            ? t('session.header.backToChat', 'Back to chat')
+            : itemReturn.canReturnToItem
+              ? t('common.back', 'Back')
+              : t('session.header.backToWorktrees', 'Back to worktrees')
+        }
         icon={ChevronLeft}
-        onPress={press(requestLeaveSession)}
+        onPress={press(handleBack)}
       />
     </>
   )
@@ -251,8 +257,9 @@ export function MobileSessionHeader({
         </View>
       </GestureDetector>
       <MobileSessionHeaderMoreMenu
+        key={scopeKey}
         controller={controller}
-        tabs={tabs}
+        active={active}
         anchorRef={botItems ? titleRef : moreRef}
         align={botItems ? 'center' : 'end'}
       />

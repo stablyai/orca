@@ -14,6 +14,7 @@ import {
   wslHostConnectKeys
 } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
+import { useErrorBesideWslBridgeOfflineStrip } from '@/components/wsl-move/wsl-bridge-offline-strip-shown'
 import { paneHostConnectTarget } from './pane-host-connect-target'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
@@ -126,6 +127,10 @@ export function TerminalPaneLazyOverlays({
     },
     null
   )
+  const paneError = useErrorBesideWslBridgeOfflineStrip(
+    tabSurface.worktreeId,
+    visibleTerminalError?.error ?? null
+  )
   // Why an effect: the pane's server lives on its transport, a ref render can't read.
   const [connectTarget, setConnectTarget] = useState<string | null>(null)
   const activePaneId = activePane?.id
@@ -161,6 +166,7 @@ export function TerminalPaneLazyOverlays({
     <>
       {/* Let SSH recovery and a stopped WSL distro's Start own the pane instead of the raw error toast. */}
       {visibleTerminalError &&
+      paneError !== null &&
       isActive &&
       !showSshReconnectOverlay &&
       !errorReplacedByStartCard &&
@@ -168,7 +174,7 @@ export function TerminalPaneLazyOverlays({
         ? createPortal(
             <Suspense fallback={null}>
               <TerminalErrorToast
-                error={visibleTerminalError.error}
+                error={paneError}
                 sshReconnectOwned={visibleTerminalError.sshReconnectOwned}
                 agentId={activeAgentId}
                 paneOnClient={paneOnClient}

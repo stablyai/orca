@@ -1,7 +1,7 @@
 import type {
   PtyDeliveryWriteOff,
   PtyRendererDeliveryStateReport
-} from '../../../../shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
+} from '#shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { mainDeliveryBreadcrumbs } from './debug'
 import {
@@ -214,7 +214,7 @@ export function writeOffLostRendererDelivery(
       session.pendingOverflowMarkedPtys.delete(id)
       session.updateProducerFlowControl(id)
     }
-    const markerSeq = session.runtime?.getPtyOutputSequence(id)
+    const markerSeq = session.runtime?.parts.output.getPtyOutputSequence(id)
     writtenOff.push({
       id,
       ...(typeof markerSeq === 'number' ? { markerSeq } : {}),

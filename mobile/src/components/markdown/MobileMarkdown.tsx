@@ -135,6 +135,11 @@ function MobileMarkdownContent({
     onOpenFile !== undefined,
     streaming
   )
+  const detectedFileExists = useNativeChatFileLinkExistsFrom(
+    links?.detectedFileLinks ?? null,
+    onOpenFile !== undefined,
+    streaming
+  )
   const text = content?.trim() ?? ''
   const { root, directives, cards } = useMobileMarkdownTree(
     text,
@@ -169,6 +174,7 @@ function MobileMarkdownContent({
     onOpenItem: links?.openItem ?? undefined,
     onOpenLink,
     filePathsLinkedInTree: authoredFileLinksOnly || fileLinkExists !== undefined,
+    detectedFileExists,
     tone,
     styles,
     colors,

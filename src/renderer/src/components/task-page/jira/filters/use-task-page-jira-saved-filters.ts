@@ -155,9 +155,8 @@ export function useTaskPageJiraSavedFilters(
     } catch (reason) {
       if (lifetimeRef.current === lifetime) {
         setError(
-          reason instanceof Error
-            ? reason.message
-            : t('jira.savedFilters.saveFailed', 'Could not save Jira filters.')
+          readIpcErrorDetail(reason) ??
+            t('jira.savedFilters.saveFailed', 'Could not save Jira filters.')
         )
       }
       throw reason

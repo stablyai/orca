@@ -12,7 +12,6 @@ import { createCodexAtRestSkillCatalog } from '../../../codex/structured/catalog
 import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
-import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 import { createStructuredClaudeRuntimeAdapter } from './structured-claude-runtime-adapter'
 import {
@@ -165,7 +164,6 @@ function createClaudeAdapter(
           ...(deps.nativeChatClaudeArtifactTool
             ? { artifactTool: deps.nativeChatClaudeArtifactTool }
             : {}),
-          attachmentDirectory: agentSessionAttachmentStoreRoot(deps.stateDirectory),
           ...(deps.claudeCliFlags ? { cliFlags: deps.claudeCliFlags } : {}),
           ...(deps.nativeChatPromptSuggestions
             ? { promptSuggestions: deps.nativeChatPromptSuggestions }

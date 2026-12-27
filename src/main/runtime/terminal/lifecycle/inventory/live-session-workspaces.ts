@@ -119,7 +119,7 @@ export class LiveSessionWorkspaces {
     if (known) {
       return known
     }
-    const session = this.deps.host.store?.getWorkspaceSession?.(hostId)
+    const session = this.deps.host.store?.getWorkspaceSession(hostId)
     const bindings = {
       worktreeIdByPtyId: indexPersistedPtyWorktreeBindings(session),
       surfaceByPtyId: indexPersistedPtySurfaceBindings(session)

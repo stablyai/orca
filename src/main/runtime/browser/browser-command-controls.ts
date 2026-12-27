@@ -90,12 +90,12 @@ function createBrowserCommandHost(
       resolveRemoteCliBrowserScopeSelector(selector) ??
       catalog.workspaceSelection.resolveForBrowser(selector),
     getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(host.service),
-    getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(host.service),
+    getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(host.key),
     isSharedBrowserWorkspace: (readWorkspace) => isSharedBotWorkspace(host.store, readWorkspace),
     getPairedDeviceName: (pairedDeviceId) => host.pairedDeviceName(pairedDeviceId),
-    getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(host.service),
+    getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(host.key),
     getDesktopBrowserBridgeUnroutedReason: () =>
-      peekDesktopBrowserBridgeRegistry(host.service)?.unroutedReason() ?? null,
+      peekDesktopBrowserBridgeRegistry(host.key)?.unroutedReason() ?? null,
     resolveBrowserNetworkExecutionHost: (worktree) => browserNetworkHostForWorktree(host, worktree),
     getAuthoritativeWindowId: () => window.graphAuthority.requireLiveWindowId(),
     getAvailableAuthoritativeWindowId: () => window.graphAuthority.liveWindowId(),
@@ -104,6 +104,8 @@ function createBrowserCommandHost(
     markHeadlessBrowserSessionTabActive: (
       ...page: Parameters<CreatedBrowserTabSelection['select']>
     ) => tabEdits().markHeadlessBrowserSessionTabActive(...page),
+    notifyBrowserDefaultProfileSet: () =>
+      deps.events.emitClientEvent({ type: 'browserProfilesChanged', defaultProfileSet: true }),
     notifyHeadlessBrowserSessionTabsChanged: (worktreeId) =>
       tabs().notifyMobileSessionTabsChanged(worktreeId),
     notifyBrowserPageList: (page) => owner.notifyBrowserPageList(page),
@@ -147,7 +149,7 @@ function createRpcRouting(
     registryOwner: host.service,
     pageAliases: {
       getAgentBrowserBridge: () => browserHostBindings.agentBridge,
-      getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(host.service),
+      getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(host.key),
       ...tabBarReads(deps)
     },
     resolveWorkspace: (selector) => catalog.workspaceSelection.resolveForBrowser(selector),

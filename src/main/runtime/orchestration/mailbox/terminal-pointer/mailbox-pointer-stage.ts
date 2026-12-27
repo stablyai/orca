@@ -21,7 +21,7 @@ import {
 import {
   isSettledWrite,
   type WriteSettlement
-} from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 const DEFAULT_POINTER_ENTER_DELAY_MS = 500
 
@@ -189,6 +189,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           verifyDeferredPointerInComposer: args.deps.verifyDeferredPointerInComposer,
           armDeliveryRecheck: args.deps.armDeliveryRecheck,
           writePty: args.deps.writePty,
+          readSubmitInput: args.deps.readSubmitInput,
           armSubmitCheck: args.deps.armSubmitCheck,
           reportHeldNotice: args.deps.reportHeldNotice,
           settle: args.settle,

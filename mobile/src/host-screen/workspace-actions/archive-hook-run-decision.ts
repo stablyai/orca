@@ -9,18 +9,31 @@ import {
   usesVersionedOrcaHookTrust,
   wasOrcaHookPreviouslyApproved
 } from '../../new-workspace/creation/setup-hook-trust'
+import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { worktreeArchiveHookTrustRead } from '../host-screen-operations'
 import type { RowClients } from './use-host-worktree-delete'
 
 type ArchiveHookDecision =
-  | { kind: 'run' | 'skip' }
+  /** `unreachable`: a read got no reply, so whether a script must run first is unknown. */
+  | { kind: 'run' | 'skip' | 'unreachable' }
   | {
       kind: 'ask'
       prompt: OrcaHookTrustPrompt
       trust: PersistedTrustedOrcaHooks
       repos: readonly { id: string }[] | null
     }
+
+const READ_OPTIONS = { failWhenDisconnected: true } as const
+
+// Host refusals are replies; a request that throws or rejects got none.
+async function replyOrNull(send: () => Promise<RpcResponse>): Promise<RpcResponse | null> {
+  try {
+    return await send()
+  } catch {
+    return null
+  }
+}
 
 // Desktop's ensureHooksConfirmed('archive'): a script that cannot be inspected or checked against trust does not run.
 export async function decideArchiveHookRun(
@@ -37,9 +50,13 @@ export async function decideArchiveHookRun(
     ? projectGroupHookTrustKey({ id: groupId, executionHostId: args.item.hostId })
     : repoId
   try {
-    const hooks = worktreeArchiveHookTrustRead.interpret(
-      await worktreeArchiveHookTrustRead.request(args.rowClient, { repo: `id:${repoId}` })
+    const hooksReply = await replyOrNull(() =>
+      worktreeArchiveHookTrustRead.request(args.rowClient, { repo: `id:${repoId}` }, READ_OPTIONS)
     )
+    if (!hooksReply) {
+      return { kind: 'unreachable' }
+    }
+    const hooks = worktreeArchiveHookTrustRead.interpret(hooksReply)
     if (!hooks.accepted || hooks.value === undefined) {
       return { kind: 'skip' }
     }
@@ -48,9 +65,13 @@ export async function decideArchiveHookRun(
       return { kind: 'run' }
     }
     // Trust lives on the paired desktop, whichever host owns the workspace.
-    const ui = newWorkspaceUiStateRead.interpret(
-      await newWorkspaceUiStateRead.request(args.desktopClient)
+    const uiReply = await replyOrNull(() =>
+      newWorkspaceUiStateRead.request(args.desktopClient, undefined, READ_OPTIONS)
     )
+    if (!uiReply) {
+      return { kind: 'unreachable' }
+    }
+    const ui = newWorkspaceUiStateRead.interpret(uiReply)
     if (!ui.accepted) {
       return { kind: 'skip' }
     }

@@ -1,7 +1,7 @@
 import type { Stats } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { LedgerLease } from '../rollouts/codex-session-ledger-cache'
 import {
   COMPRESSED_ROLLOUT_SUFFIX,

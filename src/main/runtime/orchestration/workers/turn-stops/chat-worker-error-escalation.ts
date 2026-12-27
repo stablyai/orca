@@ -153,9 +153,9 @@ export async function escalateChatWorkerError(
         ? { sessionId: request.sessionId, ids: retries }
         : undefined
     const turnFailure =
-      request.kind === 'turn' &&
       request.outcome === 'failure' &&
-      (quotaTurn || endsWorkerAttempt(baseRequestError))
+      ((request.kind === 'turn' && (quotaTurn || endsWorkerAttempt(baseRequestError))) ||
+        (kind === 'hostStopped' && request.undeliveredTaskDispatchId))
         ? { turnKey: `${request.sessionId}:${request.id}`, requestError: baseRequestError }
         : null
     if (remote) {

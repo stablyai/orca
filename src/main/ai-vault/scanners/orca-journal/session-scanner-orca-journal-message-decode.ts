@@ -1,5 +1,5 @@
 import type SyncDatabase from '../../../sqlite/sync-database'
-import { journalRowReplyText } from '../../../../shared/agent-session/view/messages/antigravity-invented-user-turn'
+import { journalRowReplyText } from '#shared/agent-session/view/messages/antigravity-invented-user-turn'
 import { asRecord } from '../../parsing/session-record-fields'
 import { timestampIso } from '../../parsing/session-scanner-accumulator'
 import type {

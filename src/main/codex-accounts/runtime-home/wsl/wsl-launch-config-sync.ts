@@ -1,5 +1,5 @@
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { syncWslCodexConfigInDistro } from '../../../codex/configuration/settings/wsl-codex-config-sync'
 import { getDefaultWslDistro } from '../../../wsl/discovery/distro-catalog'
 import { getWslSystemCodexHomePath } from './wsl-codex-home-paths'

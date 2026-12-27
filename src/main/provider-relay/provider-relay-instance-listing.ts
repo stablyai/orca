@@ -3,7 +3,7 @@ import type {
   ProviderRelayInfo,
   ProviderRelayListResult
 } from '../daemon/protocol/daemon-provider-relay-protocol'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
 import { forgetProviderRelayOutputEnded } from './provider-relay-agent-capabilities'
 import { keepListedProviderRelays } from './provider-relay-listing-cleanup'

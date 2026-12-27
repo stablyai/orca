@@ -1,4 +1,4 @@
-import type { OrcadProfileStateAuthoritySelection } from '../../../shared/remote-runtime/orcad-distribution/orcad-health-types'
+import type { OrcadProfileStateAuthoritySelection } from '#shared/remote-runtime/orcad-distribution/orcad-health-types'
 
 /** Exclude paths, profile IDs and serialized state from fleet telemetry. */
 export type { OrcadProfileStateAuthoritySelection }
