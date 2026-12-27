@@ -10,7 +10,14 @@ import { BotAvatar } from '../avatars/BotAvatar'
 
 /** A bot on another computer, asked by mail: its answer as text when it arrives, else where the
  *  question stands. No live work, tools or approvals show here; they stay on that computer. */
-export function BotGroupRemoteAsk({ ask }: { ask: RemoteAsk }): React.JSX.Element {
+export function BotGroupRemoteAsk({
+  ask,
+  children
+}: {
+  ask: RemoteAsk
+  /** What it replies to, over its name. */
+  children?: React.ReactNode
+}): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
   const { answer, status, problem, detail, shortened } = botGroupRemoteAskLines(ask, t)
@@ -30,6 +37,7 @@ export function BotGroupRemoteAsk({ ask }: { ask: RemoteAsk }): React.JSX.Elemen
       data-group-bot={`${ask.environmentId}:${ask.botId}`}
       className="space-y-2"
     >
+      {children}
       <div className="flex min-w-0 items-center gap-2">
         <BotAvatar
           bot={{
