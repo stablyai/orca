@@ -192,6 +192,14 @@ await step('a second terminal with a running counter', async (n) => {
   await ui.see(/tick-3/)
   n.tabs = await ui.tabs().count()
 })
+const HOST_ROOT = '/home/tester/orca/made-up-root'
+const hostRoot = async () => (await rpc(ui.id('h1'), 'settings.get')).settings.workspaceDir
+await step('a setting kept on the host: workspace folder', async (n) => {
+  n.was = await hostRoot()
+  await rpc(ui.id('h1'), 'settings.update', { workspaceDir: HOST_ROOT })
+  n.now = await hostRoot()
+  must(n.now === HOST_ROOT, `it is ${n.now}`)
+})
 await step('open a file and leave an unsaved edit', async () => {
   await openFile('rows.txt')
   await p().locator('.monaco-editor:visible .view-lines').first().click()
@@ -266,6 +274,7 @@ await step('after the switch: same shell, counter still drawn, unsaved edit kept
   n.t1 = t1
   n.t2 = t2
   must(t2 > t1, 'the screen stands still')
+  must((await hostRoot()) === HOST_ROOT, 'the host setting is lost')
   await p().keyboard.press('Control+c')
   await ui.fileTab('rows.txt').click()
   const text = await p().locator('.monaco-editor:visible .view-lines').first().innerText()
@@ -318,6 +327,32 @@ await step(
   },
   { fatal: true }
 )
+if (MODE.endsWith('-drop')) {
+  await row(G)
+  await ui.newTerminal()
+  await step('network drops of different lengths', async (n) => {
+    n.back = []
+    for (const s of [35, 42, 49, 56, 60, 63, 70, 77, 84, 60, 60]) {
+      const a = await ui.run('h1', 'true')
+      drop('h1', true)
+      await sleep(s * 1000)
+      drop('h1', false)
+      const t = Date.now()
+      await until('the host answers', () => rpc(ui.id('h1'), 'status.get', {}, 4000), 120000, 250)
+      const ms = Date.now() - t
+      const b = await ui.run('h1', 'true', 60000)
+      n.back.push([s, ms, a === b])
+      log('drop', s, ms, a === b)
+      await sleep(5000)
+    }
+    must(
+      n.back.every((x) => x[2]),
+      'another shell'
+    )
+  })
+  await quit()
+  process.exit(0)
+}
 if (FLOOD) {
   await row(G)
   await ui.newTerminal()
@@ -657,22 +692,45 @@ await step('browser: a page on the host in the desktop browser pane', async (n) 
     .catch(() => 'none')
   await ui.fileTab('Lab page').waitFor({ timeout: 30000 })
 })
-await step("browser: the host's own Chromium", async (n) => {
+const made = () => JSON.parse(hx('h1', 'cat /tmp/tab.json'))
+await step('browser: an agent command in the host terminal opens a page', async (n) => {
   await ui.tabs().first().click()
   await ui.newTerminal()
   await ui.type(
-    'which orca orca-ide > /tmp/which; orca browser tab create --url http://127.0.0.1:8123/ --json > /tmp/tab.json 2>&1; echo made-$((1+1))'
+    'orca browser tab create --url http://127.0.0.1:8123/ --json > /tmp/tab.json 2>&1; orca browser snapshot > /tmp/snap.txt 2>&1; echo made-$((1+1))'
   )
   await ui.see(/made-2/, 90000)
-  n.created = hx('h1', 'cat /tmp/tab.json').replace(/\s+/g, ' ').slice(0, 300)
-  n.which = hx('h1', 'cat /tmp/which')
-  must(/"ok": ?true/.test(n.created), n.created)
-  n.chromium = +hx('h1', 'pgrep -c chromium || true')
-  must(n.chromium > 0, 'no Chromium on the host')
-  await ui.type('orca browser snapshot > /tmp/snap.txt 2>&1; echo snap-$((1+1))')
-  await ui.see(/snap-2/, 60000)
-  n.snapshot = hx('h1', 'cat /tmp/snap.txt').slice(0, 300)
+  must(made().ok, 'refused')
+  n.snapshot = hx('h1', 'cat /tmp/snap.txt').split('\n').slice(1).join(' | ').slice(0, 200)
   must(/Hello from h1/.test(n.snapshot), 'the page is not in the snapshot')
+  n.closed = hx(
+    'h1',
+    '~/.orca/cli/bin/orca browser tab close --page ' +
+      made().result.browserPageId +
+      ' 2>&1 | tail -1',
+    { ok: false }
+  )
+})
+await step("browser: the host's own Chromium while the app is closed", async (n) => {
+  await quit()
+  await sleep(4000)
+  const cli = (c) => hx('h1', `cd ~/demo && ~/.orca/cli/bin/orca browser ${c} 2>&1`, { ok: false })
+  n.before = +hx('h1', 'pgrep -c chromium || true', { ok: false })
+  n.created = cli(
+    'tab create --worktree path:/home/tester/demo --url http://127.0.0.1:8123/ --json'
+  )
+    .replace(/\s+/g, ' ')
+    .slice(0, 400)
+  const page = /"browserPageId": ?"([^"]+)"/.exec(n.created)?.[1]
+  n.snapshot = cli(`snapshot --worktree path:/home/tester/demo${page ? ` --page ${page}` : ''}`)
+    .replace(/\n/g, ' | ')
+    .slice(0, 300)
+  n.after = +hx('h1', 'pgrep -c chromium || true', { ok: false })
+  policy(policies)
+  await start()
+  await until('the host answers', () => rpc(ui.id('h1'), 'status.get', {}, 5000), 90000, 1000)
+  await row(G)
+  must(/Hello from h1/.test(n.snapshot), 'no page from the host browser')
   await p().locator('[data-active]:visible').filter({ hasText: 'Lab page' }).last().click()
   await p().locator('[data-testid="remote-browser-pane"]:visible').waitFor({ timeout: 30000 })
   await p().locator('[data-testid="remote-browser-frame"]:visible').waitFor({ timeout: 30000 })
@@ -739,9 +797,9 @@ await step('agent chat: close and reopen the app, resume', async (n) => {
   )
 })
 await step('settings reach the host', async (n) => {
-  n.host = Object.keys(
-    await rpc(ui.id('h1'), 'settings.get').catch((e) => ({ [e.message]: 1 }))
-  ).length
+  n.keys = Object.keys((await rpc(ui.id('h1'), 'settings.get')).settings).length
+  n.root = await hostRoot()
+  must(n.root === HOST_ROOT, 'the host setting is lost')
   await ui.hostsPage()
   await shot('hosts-page')
   n.card = (await ui.card('h1').innerText()).replace(/\s+/g, ' ')
@@ -843,6 +901,7 @@ await step('opt out in settings: back to Node, same shell', async (n) => {
   }
   n.a = a
   n.b = b
+  must((await hostRoot()) === HOST_ROOT, 'the host setting is lost')
   must(a === b, 'another shell')
   n.copyLeft = fs.existsSync(`${UD}/bun-linux-server`)
   must(!n.copyLeft, 'the desktop still has the Bun download')
@@ -854,15 +913,25 @@ await step('delete a workspace', async (n) => {
     .first()
     .click()
   const d = p().getByRole('dialog').or(p().getByRole('alertdialog'))
+  n.asks = (await d.innerText()).replace(/\s+/g, ' ').slice(0, 400)
+  await shot('delete-dialog')
+  n.trees = hx('h1', 'git -C ~/demo worktree list')
   await d
     .getByRole('button', { name: /^(Delete|Force delete)/ })
     .last()
     .click()
   await until(
     'gone from the host',
-    () => hx('h1', 'git -C ~/demo worktree list | wc -l') === '1',
+    () => !/feature-one/.test((n.left = hx('h1', 'git -C ~/demo worktree list'))),
     30000
-  )
+  ).catch(async (e) => {
+    n.says = (
+      await p().locator('[data-sonner-toast]:visible, [role=alert]:visible').allInnerTexts()
+    )
+      .join(' | ')
+      .slice(0, 400)
+    throw e
+  })
 })
 const names = (h) =>
   hostState(h)
@@ -880,7 +949,7 @@ await step('what stays after disconnecting', async (n) => {
   await ui.disconnect('h1')
   await sleep(5000)
   n.procs = names('h1')
-  n.sshSessions = hx('h1', 'pgrep -fc "sshd: tester" || true', { ok: false })
+  n.sshSessions = hx('h1', 'pgrep -fc "[s]shd: tester" || true', { ok: false })
 })
 await step('close every tab', async (n) => {
   await ui.connect('h1')
@@ -936,6 +1005,7 @@ await step('stop and remove the server from the host', async (n) => {
   n.procs = names('h1')
   n.listening = listening('h1')
   n.files = slots('h1')
+  n.bunDir = hx('h1', 'find ~/.bun | head -20; du -sh ~/.bun', { ok: false })
   n.home = hx('h1', 'ls -A ~ ; du -sm ~/.orca ~/.orca-remote 2>/dev/null', { ok: false }).replace(
     /\n/g,
     ' '
@@ -963,7 +1033,7 @@ await step('remove the SSH host', async (n) => {
   await until('gone from the list', async () => !(await ui.targets()).some((t) => t.label === 'h1'))
   n.left = (await ui.targets()).map((t) => t.label)
   await sleep(3000)
-  n.sshSessions = hx('h1', 'pgrep -fc "sshd: tester" || true', { ok: false })
+  n.sshSessions = hx('h1', 'pgrep -fc "[s]shd: tester" || true', { ok: false })
   must(n.sshSessions === '0', 'still connected')
   await ui.clear()
   n.h2 = brief(hostState('h2'))
