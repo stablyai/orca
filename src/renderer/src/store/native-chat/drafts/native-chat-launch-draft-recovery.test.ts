@@ -52,9 +52,12 @@ it.each([true, false])(
   'distinguishes a repeated follow-up from its uncleared original on reload (typed again = %s)',
   async (typedAgain) => {
     const disk = memory()
-    const original = { text: 'Try again', images: [], savedAt: 1, owner }
+    const first = { id: 'first', path: '/images/first.png' }
+    const second = { id: 'second', path: '/images/second.png' }
+    const original = { text: 'Try again', images: [first], savedAt: 1, owner }
     disk.drafts.set(to, original)
     await start(disk)
+    edit(to, { images: [first, second] }, 'immediate')
     const waiting = captureNativeChatComposerSubmission(to)
     edit(to, { text: '', images: [] }, 'immediate')
     if (typedAgain) {
@@ -62,18 +65,21 @@ it.each([true, false])(
       window.dispatchEvent(new Event('pagehide'))
     }
     appendToNativeChatComposerDraft(to, { images: [image] })
+    const imageOnly = priorRun()
     finishNativeChatComposerSubmission(to, waiting, true)
     const checkpoint = priorRun()
     await settled()
-    // The window closed before storage committed the clear or the return.
+    // Storage committed only the first photo before the window closed.
     disk.drafts.set(to, original)
+    // A second window can persist the image before the first window returns its pending send.
+    localStorage.setItem(journal, imageOnly)
+    await start(disk)
     for (let replay = 0; replay < 2; replay++) {
       localStorage.setItem(journal, checkpoint)
       await start(disk)
-      expect(read(to)).toMatchObject({
-        text: typedAgain ? 'Try again\n\nTry again' : 'Try again',
-        images: [image]
-      })
+      const draft = read(to)
+      expect(draft.text).toBe(typedAgain ? 'Try again\n\nTry again' : 'Try again')
+      expect(draft.images.map(({ id }) => id).sort()).toEqual(['first', 'second', 'shot'])
     }
   }
 )

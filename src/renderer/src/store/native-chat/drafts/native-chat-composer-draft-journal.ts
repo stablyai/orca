@@ -42,8 +42,7 @@ type DraftEntry = EntryBase & {
 }
 type AdditionEntry = EntryBase & {
   readonly addition: NativeChatComposerDraftAddition
-  readonly baseAt?: number
-  readonly independent?: true
+  readonly returnMode?: 'repeat' | 'merge'
 }
 type JournalEntry = DraftEntry | AdditionEntry
 
@@ -92,8 +91,10 @@ function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
           scopeKey,
           at,
           run,
-          baseAt: typeof entry.baseAt === 'number' ? entry.baseAt : undefined,
-          independent: entry.independent === true || undefined,
+          returnMode:
+            entry.returnMode === 'repeat' || entry.returnMode === 'merge'
+              ? entry.returnMode
+              : undefined,
           addition: {
             ...parseLaunchAddition(addition),
             text: parsed.text,
@@ -172,8 +173,7 @@ export function replayNativeChatComposerDraftJournal(
     changed.add(scope)
   }
   const additions = entries.filter(isAddition).sort((left, right) => left.at - right.at)
-  const rebased = new Set<string>()
-  for (const { scopeKey, at, addition, baseAt, independent } of additions) {
+  for (const { scopeKey, at, addition, returnMode } of additions) {
     // Launch additions replay with their source and receipt in one transaction, once the chat exists.
     if (addition.launchSource) {
       continue
@@ -183,15 +183,17 @@ export function replayNativeChatComposerDraftJournal(
       pruneNativeChatComposerDraftJournal(scopeKey, at)
       continue
     }
-    // Replaying over stale input keeps the addition's timestamp, but later additions no longer see their original draft.
-    if (base?.savedAt !== baseAt) {
-      rebased.add(scopeKey)
-    }
     const from = base ?? { text: '', images: [], savedAt: 0 }
+    // A partially saved submission can already have one image without its text or other images.
+    let pending = addition
+    if (returnMode === 'merge' && from.images.length && addition.images) {
+      const held = new Set(from.images.map(({ id }) => id))
+      pending = { ...addition, images: addition.images.filter(({ id }) => !held.has(id)) }
+    }
     const next =
-      independent && !rebased.has(scopeKey)
-        ? withIndependentNativeChatComposerDraft(from, addition)
-        : withNativeChatComposerDraftAddition(from, addition)
+      returnMode === 'repeat'
+        ? withIndependentNativeChatComposerDraft(from, pending)
+        : withNativeChatComposerDraftAddition(from, pending)
     drafts.set(scopeKey, { ...from, ...next, savedAt: at })
     changed.add(scopeKey)
   }
@@ -308,8 +310,7 @@ export function journalNativeChatComposerDraftAddition(
   scopeKey: string,
   addition: NativeChatComposerDraftAddition,
   at: number,
-  baseAt: number | undefined,
-  independent: boolean
+  returnMode?: AdditionEntry['returnMode']
 ): boolean {
   const entries = readEntries(JOURNAL_KEY)
   entries.push({
@@ -317,8 +318,7 @@ export function journalNativeChatComposerDraftAddition(
     at,
     run: THIS_RUN,
     addition,
-    baseAt,
-    independent: independent || undefined
+    returnMode
   })
   const additions = JSON.stringify(entries.filter(isAddition)).length
   return additions <= MAX_JOURNAL_ADDITIONS_CHARS && writeDraftJournal(JOURNAL_KEY, entries)
