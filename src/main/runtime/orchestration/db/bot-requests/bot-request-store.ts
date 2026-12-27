@@ -6,7 +6,12 @@ import type { MessageRow } from '../orchestration-records'
 import type { MessageInsert } from '../messages/message-insert'
 import { everyColumnOf } from '../row-column-lists'
 import type { OrchestrationDb } from '../orchestration-db'
-import type { BotRequestPurpose } from '../../../../bots/requests/bot-request-policy'
+import {
+  BOT_REQUEST_CHAIN_LIMIT,
+  BOT_REQUEST_CHAIN_REFUSAL,
+  type BotRequestPurpose
+} from '../../../../bots/requests/bot-request-policy'
+import { OrchestrationError } from '../../orchestration-error'
 
 export const BOT_REQUEST_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS bot_requests (
@@ -58,7 +63,7 @@ type BotRequestInput = {
   onAdmitted?: () => void
 }
 
-type AdmissionKey = Pick<BotRequestInput, 'sendKey' | 'purpose'>
+type AdmissionKey = Pick<BotRequestInput, 'rootKey' | 'sendKey' | 'purpose'>
 
 type BotRequestReservation = Omit<BotRequestInput, 'message' | 'onAdmitted'> & {
   messageId: string
@@ -117,21 +122,28 @@ export class BotRequestStore {
   }
 
   /** Why this request can't reach this bot now: the same send is still open. A new request to a bot
-   *  the chain already reached is no duplicate. */
+   *  the chain already reached is no duplicate. Throws once the chain is at its limit. */
   botRequestBlocked(input: AdmissionKey): Exclude<BotRequestAdmission, { kind: 'sent' }> | null {
     // Status holds no place: information sent twice is sent twice.
-    if (input.sendKey && input.purpose !== 'status') {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema above pins message_id as TEXT; the adapter exposes unknown.
-      const earlier = this.db
-        .prepare(
-          `SELECT r.message_id FROM bot_requests r
-         LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-         WHERE r.send_key = ? AND o.message_id IS NULL`
-        )
-        .get(input.sendKey) as { message_id: string } | undefined
-      if (earlier) {
-        return { kind: 'duplicate', messageId: earlier.message_id }
-      }
+    if (input.purpose === 'status') {
+      return null
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema above pins message_id as TEXT and COUNT(*) is a number; the adapter exposes unknown.
+    const { earlier, chained } = this.db
+      .prepare(
+        `SELECT (SELECT r.message_id FROM bot_requests r
+                 LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+                 WHERE r.send_key = ? AND o.message_id IS NULL LIMIT 1) AS earlier,
+                (SELECT COUNT(*) FROM bot_requests
+                 WHERE root_key = ? AND purpose != 'status') AS chained`
+      )
+      .get(input.sendKey ?? null, input.rootKey) as { earlier: string | null; chained: number }
+    if (earlier) {
+      return { kind: 'duplicate', messageId: earlier }
+    }
+    if (chained >= BOT_REQUEST_CHAIN_LIMIT) {
+      const { code, message } = BOT_REQUEST_CHAIN_REFUSAL
+      throw new OrchestrationError(code, message)
     }
     return null
   }
