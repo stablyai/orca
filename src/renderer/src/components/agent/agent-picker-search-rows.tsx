@@ -6,6 +6,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateClaudeBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import { translateGrokBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
+import { piModelProviderDetail } from './agent-launch-model-label'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
@@ -167,7 +168,7 @@ export function AgentPickerSearchResults({
           (choice) => choice.value === setup.choices.options?.effort
         )
         const label = [setup.model.label, effort?.label].filter(Boolean).join(' · ')
-        const detail = details.get(setup)
+        const detail = details.get(setup) ?? piModelProviderDetail(setup.entry, setup.model)
         return (
           <CommandItem
             key={setupRowKey(setup)}
