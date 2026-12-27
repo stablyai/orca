@@ -63,6 +63,7 @@ export function focusTerminalTabSurface(
     pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== firstFrameId)
     let secondFrameId = 0
     let inertPaneFramesLeft = MAX_INERT_PANE_FRAMES
+    let focusedWhileInert: Element | null | undefined
     const focusSurface = (): void => {
       pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== secondFrameId)
       // A queued focus may run after inline rename mounts; do not blur and prematurely commit its input.
@@ -93,10 +94,19 @@ export function focusTerminalTabSurface(
       const scoped =
         (!leafId ? document.querySelector<HTMLElement>(`${scopedSelector}:focus`) : null) ??
         document.querySelector<HTMLElement>(scopedSelector)
+      if (focusedWhileInert !== undefined) {
+        const focused = document.activeElement
+        const userMovedOn = focused !== focusedWhileInert && focused !== document.body
+        if (!scoped || userMovedOn) {
+          // While the pane was starting, its tab closed or the user chose another field.
+          return
+        }
+      }
       if (scoped) {
         // A fresh pane is inert until its terminal is ready, and at 120 Hz two frames can be too early.
         if (inertPaneFramesLeft > 0 && scoped.closest('.terminal-pane-root[inert]')) {
           inertPaneFramesLeft -= 1
+          focusedWhileInert ??= document.activeElement
           secondFrameId = requestAnimationFrame(focusSurface)
           pendingFocusFrameIds.push(secondFrameId)
           return
