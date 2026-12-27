@@ -82,7 +82,7 @@ it('cancels a paused chat on owner Stop and leaves the pause notice for the next
   await bridge.disconnect()
 })
 
-it('keeps Stop reachable past a full page and retains newer requests beyond discovery', async () => {
+it.each([false, true])('recovers Stop on a full page, legacy=%s', async (legacy) => {
   const { reader, add } = fixture()
   disconnect(reader.state, reader.connection, reader.target)
   let now = start
@@ -98,16 +98,32 @@ it('keeps Stop reachable past a full page and retains newer requests beyond disc
   }
   const { generation } = binding
   const scan = async () => (await call({ kind: 'scan', generation, signature: '[Scout]' })).rows
-  for (let i = 0; i < 200; i++) {
+  const count = legacy ? 199 : 200
+  for (let i = 0; i < count; i++) {
     add(`waiting ${i}`, 0)
+  }
+  if (legacy) {
+    add('Stop', 0)
   }
   await scan()
   await scan()
-  add('Stop', 0)
+  if (legacy) {
+    // The old worker could leave a full page with no priorities. A new answer must not displace Stop.
+    reader.state.exec('DELETE FROM pending_control')
+    add('1 ABC123', 0)
+    expect((await scan())?.map((row) => row.text)).toEqual(['Stop'])
+  } else {
+    add('Stop', 0)
+  }
   add('new', 0)
   const rows = await scan()
-  expect(rows?.map((row) => row.text)).toEqual(['Stop', 'new'])
+  expect(rows?.map((row) => row.text)).toEqual(
+    legacy ? ['Stop', '1 ABC123', 'new'] : ['Stop', 'new']
+  )
   await call({ kind: 'ackThroughStop', generation, key: rows![0].key })
+  if (legacy) {
+    await call({ kind: 'ack', generation, keys: [rows![1].key] })
+  }
   now += 3_600_001
   add('old import', 0, start)
   expect((await scan())?.map((row) => row.text)).toEqual(['new'])

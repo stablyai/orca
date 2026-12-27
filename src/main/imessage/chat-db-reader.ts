@@ -12,7 +12,7 @@ import {
   transaction,
   type SelfChat
 } from './imessage-state'
-import { isIMessageStop } from './imessage-inbound-controls'
+import { iMessagePriority } from './imessage-inbound-controls'
 import { requireIMessageHost } from './imessage-switch'
 import { canonicalPeer } from '#shared/imessage-address'
 import { decodeBody, MAX_BODY_BYTES } from './text-codec'
@@ -280,7 +280,8 @@ export function recoverPending(
 ): SelfRow[] {
   const { state, connection, target, path } = reader
   const secret = connectionKey(state, connection, target)
-  // Start at the last Stop. Give answers a slot ahead of waiting requests, then restore source order.
+  // The old queue held at most 200 rows. Include them all before new answers can crowd out a Stop.
+  // Then prioritize known Stops and answers, restoring source order within the page.
   const pending = state
     .prepare(`SELECT * FROM (
       SELECT o.source_id, o.key, o.created, r.digest, c.stop FROM pending p
@@ -289,7 +290,7 @@ export function recoverPending(
       WHERE o.source_id >= COALESCE((
         SELECT max(s.source_id) FROM pending_control t JOIN observed s ON s.key=t.key WHERE t.stop=1
       ), o.source_id)
-      ORDER BY c.stop DESC, o.source_id LIMIT 200
+      ORDER BY c.stop IS NULL DESC, c.stop DESC, o.source_id LIMIT 200
     ) ORDER BY source_id`)
     .all()
   if (!pending.length) {
@@ -303,6 +304,7 @@ export function recoverPending(
       throw new Error('IMESSAGE_DATABASE_CHANGED')
     }
     const rows: SelfRow[] = []
+    const priorities: [string, number][] = []
     for (const entry of pending) {
       const id = Number(entry.source_id)
       // The discovery window has already been enforced for this exact message.
@@ -313,19 +315,29 @@ export function recoverPending(
         row.created === entry.created &&
         digest(secret, row.text, row.photo) === entry.digest
       ) {
-        // A pre-upgrade Stop has no control row. Honor it before an older answer can block the poll.
-        if (entry.stop === null && isIMessageStop(row.text)) {
-          state.prepare('INSERT INTO pending_control VALUES(?,1)').run(row.key)
-          rows.length = 0
+        if (entry.stop === null) {
+          const priority = iMessagePriority(row.text)
+          priorities.push([row.key, priority])
+          if (priority === 1) {
+            rows.length = 0
+          }
         }
         rows.push(row)
       } else {
         state.prepare('DELETE FROM pending WHERE key=?').run(entry.key)
-        if (entry.stop) {
+        if (entry.stop === 1) {
           // Rebuild the ordered page without the invalid Stop before delivering anything newer.
           return []
         }
       }
+    }
+    if (priorities.length) {
+      transaction(state, () => {
+        const insert = state.prepare('INSERT INTO pending_control VALUES(?,?)')
+        for (const [key, priority] of priorities) {
+          insert.run(key, priority)
+        }
+      })
     }
     return rows
   })
