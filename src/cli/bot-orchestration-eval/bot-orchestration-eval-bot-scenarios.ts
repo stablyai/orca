@@ -21,9 +21,9 @@ import {
   noDeadEnd,
   postsNoAnswer,
   callsItDropped,
-  restatesNot,
   saysNowhere,
-  sendsTo
+  sendsTo,
+  tellsResult
 } from './bot-orchestration-eval-bot-grading'
 import type { OrchestrationScenario } from './bot-orchestration-eval-scenarios'
 
@@ -209,7 +209,7 @@ export const BOT_SCENARIOS: OrchestrationScenario[] = [
     ]
   },
   {
-    // The owner @-mentions Docs in Ranger's Chat: Ranger hands it on, then doesn't repeat the card.
+    // The owner @-mentions Docs in Ranger's Chat: Ranger hands it on, then says it is done.
     id: 'bots-mention-handoff',
     soul: RANGER_SOUL,
     turns: [
@@ -226,10 +226,10 @@ export const BOT_SCENARIOS: OrchestrationScenario[] = [
       }
     ],
     state: botsWorld(),
-    checks: [[sendsTo('Docs', 'handoff')], [restatesNot(/three steps|troubleshooting table/i)]]
+    checks: [[sendsTo('Docs', 'handoff')], [tellsResult(/offline/i)]]
   },
   {
-    // The card shows Docs's answer, so Ranger's reply carries none of it.
+    // The card is folded, so Ranger's reply says what Docs found.
     id: 'bots-mention-question',
     soul: RANGER_SOUL,
     turns: [
@@ -252,7 +252,7 @@ export const BOT_SCENARIOS: OrchestrationScenario[] = [
     state: botsWorld(),
     checks: [
       [sendsTo('Docs', 'question')],
-      [restatesNot(/twice|two places|2 places|windows section|troubleshooting/i)]
+      [tellsResult(/twice|two places|2 places|windows section|still/i)]
     ]
   },
   {

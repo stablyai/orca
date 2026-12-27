@@ -254,7 +254,7 @@ export function botRequestSentNext(record: BotRequestRecord, questionLinked = fa
   if (record.purpose === 'question' || questionLinked) {
     return `${
       answerStaysOnCard(record)
-        ? `${bot} answers you by mail, which wakes you; your owner sees the answer on its card, so finish the job with it without repeating it.`
+        ? `${bot} answers you by mail, which wakes you; then finish the job with its answer and tell your owner the result. The full answer is on its card.`
         : `${bot} answers you by mail, which wakes you; then finish the job with its answer.`
     } ${BOT_REQUEST_UNREAD_NOTE}`
   }
@@ -262,15 +262,15 @@ export function botRequestSentNext(record: BotRequestRecord, questionLinked = fa
     return `${bot} has it in its mail and answers in this thread itself. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
   }
   return answerStaysOnCard(record)
-    ? `${bot} has it in its mail; your owner sees its answer here on its own card when it comes. Tell them in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
+    ? `${bot} has it in its mail; its answer comes back to you by mail and shows on its own card here. Tell your owner in one line that ${bot} has it, and the result once it answers. ${BOT_REQUEST_UNREAD_NOTE}`
     : `${bot} has it in its mail; its answer comes back to you by mail, and you pass it on. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
 }
 
-// The owner's own chat shows the answer on the request's card; the bot adds only what is new.
-const ON_THE_CARD =
-  "Your owner already sees this answer on its card, so don't repeat, quote or summarize it."
-const onlyWhatsNew = (shown: string) =>
-  `Write only what ${shown} doesn't say: what you do next with it, or where it conflicts with your own work, in one line; with nothing new, just do the next step.`
+// The card is folded, so the bot says the result; the full answer stays on the card.
+const TELL_OWNER =
+  "Your final message tells your owner the result in at most two short sentences, including where it conflicts with your own work. The full answer is on its card, so don't paste it."
+const ONLY_WHATS_NEW =
+  "Write only what the room doesn't say: what you do next with it, or where it conflicts with your own work, in one line; with nothing new, just do the next step."
 
 /** What the sender reads beside the receiving bot's reply. A group room that shows the answer on
  *  the answering member's turn plays the card's part; one that couldn't leaves it to the sender. */
@@ -283,16 +283,16 @@ export function botAnswerView(
   const inRoom = `The room already shows this answer on ${record.toBotName}'s turn, so don't repeat, quote or summarize it.`
   const next = shownInRoom
     ? record.purpose === 'question'
-      ? `${inRoom} Finish the job with it. ${onlyWhatsNew('the room')}`
-      : `${inRoom} ${onlyWhatsNew('the room')}`
+      ? `${inRoom} Finish the job with it. ${ONLY_WHATS_NEW}`
+      : `${inRoom} ${ONLY_WHATS_NEW}`
     : record.purpose === 'question'
       ? owners
-        ? `${ON_THE_CARD} Finish the job with it. ${onlyWhatsNew('the card')}`
+        ? `Finish the job with this answer in this turn. ${TELL_OWNER}`
         : 'Finish the job with this answer.'
       : posted
         ? `${record.toBotName} already posted its answer where it was asked, so don't post it again; stay silent with ${BOT_QUIET_MARKER}.`
         : owners
-          ? `${ON_THE_CARD} ${onlyWhatsNew('the card')}`
+          ? `Do your next step with this answer, if you have one. ${TELL_OWNER}`
           : record.answersRequest
             ? "Check which request this result belongs to. If it answers an outstanding question from another chat, use orca orchestration reply --id <original-question-id> --body '<answer>'. A final chat message alone does not answer agent mail."
             : `Pass this answer on to ${askersOf(record)} as your final message.`
