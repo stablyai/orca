@@ -101,7 +101,7 @@ export async function readComparedBlobAtOidPath(
     return blob
   }
   // Gitlinks and directories have no blob; a gitlink shows its pointer as the working-tree diff does.
-  const entry = await readTreeEntry(worktreePath, oid, filePath, options)
+  const entry = await readDiffEntry(worktreePath, oid, filePath, options)
   if (entry?.type === 'commit') {
     return { content: subprojectCommitText(entry.oid), isBinary: false, exists: true }
   }
@@ -112,21 +112,28 @@ export async function readComparedBlobAtOidPath(
   throw new Error(`Git could not read ${filePath} at ${oid.slice(0, 7)}.`)
 }
 
-/** Runs only after a failed read. */
-async function readTreeEntry(
+/** Runs only after a failed read. The index can also list unmerged stages or files below a directory. */
+export async function readDiffEntry(
   worktreePath: string,
-  oid: string,
+  oid: string | undefined,
   filePath: string,
   options: GitRuntimeOptions
 ): Promise<{ type: string; oid: string } | undefined> {
+  const gitPath = gitReportedPath(filePath, worktreePath, options)
   const stdout = await listPathEntry(
     worktreePath,
     oid,
-    gitReportedPath(filePath, worktreePath, options),
+    gitPath,
     options,
     // The failed read already tried any partial-clone fetch; don't wait on the network again.
     offlineGitEnv()
   )
+  if (oid === undefined) {
+    const entry = stdout?.toString('utf8').match(/^(\d+) ([0-9a-f]+) 0\t([^\0]+)\0$/)
+    return entry?.[3] === gitPath
+      ? { type: entry[1] === '160000' ? 'commit' : 'blob', oid: entry[2] }
+      : undefined
+  }
   // `<mode> SP <type> SP <oid> TAB <path>`
   const match = stdout?.toString('utf8').match(/^\d+ (\w+) ([0-9a-f]+)\t/)
   return match ? { type: match[1], oid: match[2] } : undefined
