@@ -90,7 +90,8 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
 
   function setupRunningWorker(
     sessionId: string,
-    originRef?: string
+    originRef?: string,
+    creator = SESSION_X
   ): {
     dispatchId: string
     taskId: string
@@ -104,7 +105,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     const { dispatch, task } = h.db.workerStarts.createStartingWorkerDispatch({
       taskSpec: 'Active worker task',
       taskRunId: runId,
-      creator: { kind: 'session', orcaSessionId: SESSION_X },
+      creator: { kind: 'session', orcaSessionId: creator },
       maxDepth: 3,
       startOptions: { agent: 'claude' },
       runtimeEpoch: h.runtime.getRuntimeId(),
@@ -371,6 +372,67 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     itemsStore = undefined
     h.close()
     vi.restoreAllMocks()
+  })
+
+  function setupNestedQuestion() {
+    const parent = setupRunningWorker(SESSION_Y)
+    const child = setupRunningWorker(SESSION_ASKER, undefined, SESSION_Y)
+    const question = (to?: string) =>
+      sendDispatcher.dispatch(
+        orchestrationRequest(
+          'orchestration.send',
+          {
+            from: ADDRESS_ASKER,
+            to,
+            type: 'question',
+            subject: 'Which branch?',
+            payload: JSON.stringify({ taskId: child.taskId, dispatchId: child.dispatchId })
+          },
+          { sessionId: SESSION_ASKER }
+        )
+      )
+    return { parent, question }
+  }
+
+  it('hands an unread helper question back to the Run when the parent finishes', async () => {
+    const { parent, question } = setupNestedQuestion()
+    const mailbox = `dispatch:${parent.dispatchId}`
+    const id = idOf(resultOf(await question()).message)
+    resultOf(
+      await sendDispatcher.dispatch(
+        orchestrationRequest(
+          'orchestration.send',
+          { from: ADDRESS_X, to: mailbox, type: 'question', subject: 'For the parent' },
+          { sessionId: SESSION_X }
+        )
+      )
+    )
+    expect(h.db.inbox.getMessageById(id)?.to_handle).toBe(mailbox)
+    resultOf(await sendDispatcher.dispatch(workerDoneRequest(parent)))
+    expect(h.db.inbox.getUnreadMessages(`run:${runId}`).map((m) => m.id)).toContain(id)
+    expect(h.db.inbox.getUnreadMessages(mailbox)).toMatchObject([{ subject: 'For the parent' }])
+  })
+
+  it('routes an unaddressed nested question to the parent while it takes mail', async () => {
+    const { parent, question } = setupNestedQuestion()
+    const receipt = resultOf(await question())
+    expect(receipt.message).toMatchObject({ to_handle: `dispatch:${parent.dispatchId}` })
+    expect(h.db.inbox.getUnreadMessages(`dispatch:${parent.dispatchId}`)).toMatchObject([
+      { subject: 'Which branch?' }
+    ])
+    expect(resultOf(await question(`run:${runId}`)).message).toMatchObject({
+      to_handle: `run:${runId}`
+    })
+
+    Object.assign(hostRef.current!, {
+      captureAgentStartDestination: async () => {
+        h.db.workerStops.beginWorkerStop(parent.dispatchId, h.runtime.getRuntimeId())
+        h.db.workerStops.settleWorkerStop(parent.dispatchId)
+        return null
+      }
+    })
+    expect(resultOf(await question()).message).toMatchObject({ to_handle: `run:${runId}` })
+    expect(getFollowUpDispatch(h.db, parent.dispatchId)).toBeUndefined()
   })
 
   it('never strands mail in a closed mailbox when send and worker_done race (without --for)', async () => {

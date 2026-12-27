@@ -5,10 +5,11 @@ import {
   dispatchReportMailbox,
   isDispatchReportType
 } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { SendParams } from './send-params'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
-import { resolveMessageRun } from '../routing'
+import { resolveMessageRun, type MessageRouting } from '../routing'
 import {
   assertDispatchMailboxDeliverable,
   resolveBareOrchestrationRecipient
@@ -39,6 +40,20 @@ import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
 import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import { withRecipientWarnings, type SendRecipientWarning } from './send-recipient-warning'
+
+function nestedQuestionSender(
+  params: { from?: string; to?: string; type?: string },
+  dispatch: MessageRouting['dispatch'],
+  senderPaneKey: string | undefined
+): MessageRouting['dispatch'] {
+  return !params.to &&
+    params.type === 'question' &&
+    params.from &&
+    dispatch?.creator_dispatch_id &&
+    isDispatchAssignee(dispatch, params.from, senderPaneKey)
+    ? dispatch
+    : undefined
+}
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -140,7 +155,8 @@ export const ORCHESTRATION_SEND_METHODS = [
       if ('receipt' in botRoute) {
         return botRoute.receipt
       }
-      to = botRoute.to
+      const askingWorker = nestedQuestionSender(params, routing.dispatch, senderPaneKey)
+      to = askingWorker ? dispatchReportMailbox(db, askingWorker) : botRoute.to
       params = botRoute.body === undefined ? params : { ...params, body: botRoute.body }
 
       const sendWarnings: SendRecipientWarning[] = []
@@ -153,6 +169,10 @@ export const ORCHESTRATION_SEND_METHODS = [
         params
       )
       const sentSessionRequest = capture && (await capture)
+      // The parent can finish while the sender's journal destination is being captured.
+      if (capture && askingWorker) {
+        to = dispatchReportMailbox(db, askingWorker)
+      }
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
@@ -262,8 +282,9 @@ export const ORCHESTRATION_SEND_METHODS = [
         )
         const fed = Boolean(federatedTarget)
         // A Dispatch's worker reply already roots through that Dispatch.
-        const groupMailCaller = addressedDispatchId ? undefined : orchestrationCaller
-        const bindGroupMail = await prepareGroupMailBinding(runtime, groupMailCaller)
+        const bindGroupMail = addressedDispatchId
+          ? () => undefined
+          : await prepareGroupMailBinding(runtime, orchestrationCaller)
         const admit = admitPointToPointDelivery(context, to, params, fed, addressedDispatchId)
         const takenByWaiter = admit instanceof Promise ? await admit : admit
         if (admit instanceof Promise && addressedDispatchId) {

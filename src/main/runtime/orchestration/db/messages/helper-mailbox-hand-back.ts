@@ -11,12 +11,17 @@ export type MailHandBack = { mailbox: string; messageIds: string[]; types: strin
 export const HELPER_MAIL_HAND_BACK_SQL = `SELECT id, type FROM messages
   WHERE +run_id = ? AND to_handle = ? AND (
     (read = 0 AND delivery_contract = 'current_delivery'
-      AND type IN ('worker_done', 'escalation', 'status'))
+      AND (type IN ('worker_done', 'escalation', 'status') OR (type = 'question'
+        AND NOT EXISTS (SELECT 1 FROM question_threads q WHERE q.message_id = messages.id)
+        AND EXISTS (SELECT 1 FROM message_dispatch_provenance p
+          JOIN dispatch_contexts h ON h.id = p.dispatch_id
+          WHERE p.message_id = messages.id AND h.run_id = messages.run_id
+            AND messages.to_handle = 'dispatch:' || h.creator_dispatch_id))))
     OR EXISTS (
       SELECT 1 FROM question_threads q
       WHERE q.message_id = messages.id AND q.run_id = messages.run_id AND q.status = 'pending'))`
 
-/** Transfer unread reports and unanswered helper questions, including read ones, to the settled creator's Run. */
+/** Return unread reports and plain helper questions to the Run, plus pending asks even if read. */
 export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): void {
   // Every settlement runs this; fetch only the needed Run id.
   const runId = db.db
@@ -69,12 +74,15 @@ export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): vo
   }
 }
 
+// Plain questions have no thread. Only a settled ask should suppress a wake.
+const NO_CLOSED_THREAD_SQL = `NOT EXISTS (
+  SELECT 1 FROM question_threads q WHERE q.message_id = m.id AND q.status <> 'pending')`
+
 // Keep the transferred IDs as the outer loop even if this Run has an indexed unread inbox.
 export const COMMITTED_HAND_BACK_TYPES_SQL = `SELECT DISTINCT m.type
   FROM json_each(?1) AS transferred CROSS JOIN messages m ON m.id = transferred.value
   WHERE m.to_handle = ?2 AND m.read = 0 AND m.delivery_contract = 'current_delivery'
-    AND (m.type <> 'question' OR EXISTS (
-      SELECT 1 FROM question_threads q WHERE q.message_id = m.id AND q.status = 'pending'))`
+    AND (m.type <> 'question' OR ${NO_CLOSED_THREAD_SQL})`
 
 /** The types of handed-back rows the Run still owes attention to, read after the settlement. */
 export function committedHandBackTypes(db: OrchestrationDb, handBack: MailHandBack): string[] {
@@ -93,9 +101,8 @@ export function handBackReplayTargets(db: OrchestrationDb, dispatchId: string) {
        WHERE d.id = ? AND m.read = 0 AND m.delivery_contract = 'current_delivery'
          AND EXISTS (SELECT 1 FROM dispatch_contexts AS h
            WHERE h.creator_dispatch_id = d.id AND +h.run_id = d.run_id)
-         AND (m.type IN ('worker_done', 'escalation', 'status') OR (m.type = 'question'
-           AND m.id IN (SELECT message_id FROM question_threads
-             WHERE run_id = d.run_id AND status = 'pending')))`
+         AND (m.type IN ('worker_done', 'escalation', 'status')
+           OR (m.type = 'question' AND ${NO_CLOSED_THREAD_SQL}))`
     )
     .all(dispatchId)
     .map((row) => ({ to: String(row.mailbox), type: String(row.type) }))
