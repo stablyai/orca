@@ -8,6 +8,7 @@ import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { openSkillsAfterSettings } from './open-skills-after-settings'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
+import type { TaskPageData } from '@/store/slices/ui/ui-slice-contract-core'
 
 function applyMainWindowViewRequest(
   request: OpenInMainWindowRequest,
@@ -25,7 +26,7 @@ function applyMainWindowViewRequest(
       store.openSettingsPage()
       return
     case 'tasks':
-      store.openTaskPage()
+      store.openTaskPage(request.taskTarget as TaskPageData | undefined)
       return
     case 'automations':
       if (request.automationRunNavigation) {
