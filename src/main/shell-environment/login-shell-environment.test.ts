@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  captureHostShellEnvironment,
   hostShellEnvironment,
   refreshHostAgentBaseEnvironmentAfterMiss
 } from '../runtime/agent-session/environment/structured-agent-shell-environment'
@@ -66,6 +67,7 @@ describe.skipIf(process.platform === 'win32')('slow and hung shell profiles', ()
     )
     chmodSync(shell, 0o755)
     vi.stubEnv('SHELL', shell)
+    vi.stubEnv('HTTPS_PROXY', 'http://launch.example:8080')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   })
 
@@ -98,12 +100,17 @@ describe.skipIf(process.platform === 'win32')('slow and hung shell profiles', ()
     const chat = hostShellEnvironment()
     await started(1)
     vi.advanceTimersByTime(10_000)
-    expect((await chat).HTTPS_PROXY).toBeUndefined()
+    expect((await chat).HTTPS_PROXY).toBe('http://launch.example:8080')
 
     // The next chats, one of them after its agent was not found: no wait and no new shell.
     vi.advanceTimersByTime(30_000)
     await hostShellEnvironment()
     await refreshHostAgentBaseEnvironmentAfterMiss(Date.now())
     expect(starts()).toBe(1)
+
+    // The person fixed the profile and pressed Refresh, which must not wait out that minute.
+    writeFileSync(join(dir, 'loaded'), '')
+    await captureHostShellEnvironment()
+    expect((await hostShellEnvironment()).HTTPS_PROXY).toBe('http://proxy.example:8080')
   })
 })

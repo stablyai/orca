@@ -222,6 +222,8 @@ export type ResolveLoginShellEnvironmentOptions = {
   cachedOnly?: boolean
   /** Only a run that started at or after this time answers, running or finished; one is started if none has. */
   startedAfter?: number
+  /** With `startedAfter`: for a minute after a timeout the last result answers instead. */
+  unlessHung?: boolean
   /** Serves the last result, rerunning the shell in the background once the last run is older. */
   refreshAfterMs?: number
   /** A captured env is kept for good; only a fallback is rerun after `refreshAfterMs`. */
@@ -250,11 +252,15 @@ export function captureLoginShellEnvironment(
     options.shellOverride !== undefined ? options.shellOverride : resolveProfileLoadingShell()
   const fallback = options.shellOverride === undefined ? resolveProfileLoadingFallbackShell() : null
   const env = processEnvironment(options.env)
-  const fellBack: LoginShellEnvironmentCapture = { status: 'fallback', env }
+  // Read when it is used: a PATH read running alongside may have added to it.
+  const fellBack = (): LoginShellEnvironmentCapture => ({
+    status: 'fallback',
+    env: processEnvironment(options.env)
+  })
   // process.env PATH already holds the profile's entries (hydrateShellPath); rerunning rc files on it doubles them.
   const fromLaunchPath = options.env === undefined && process.platform !== 'win32'
   if (!shell) {
-    return Promise.resolve(fellBack)
+    return Promise.resolve(fellBack())
   }
   const envKey =
     options.env === undefined
@@ -288,7 +294,7 @@ export function captureLoginShellEnvironment(
         const captured =
           environment ?? (fallback && !timedOut ? await spawner(fallback, probeEnv) : null)
         if (!captured) {
-          return fellBack
+          return fellBack()
         }
         if (process.platform === 'win32') {
           await dropMissingWindowsCertFile(captured)
@@ -301,7 +307,7 @@ export function captureLoginShellEnvironment(
       })
       .catch(() => {
         unavailable = !!windowsDiscovery && !options.spawner
-        return fellBack
+        return fellBack()
       })
     const capture = probe.then((result) => {
       if (!changed()) {
@@ -336,14 +342,14 @@ export function captureLoginShellEnvironment(
   const { running, last } = entry
   const held = Date.now() < (entry.timeoutUntil ?? 0)
   if (options.cachedOnly) {
-    return Promise.resolve(last ?? { ...fellBack, firstRun: running?.capture })
+    return Promise.resolve(last ?? { ...fellBack(), firstRun: running?.capture })
   }
   if (options.startedAfter !== undefined) {
     if (running && running.startedAt >= options.startedAfter) {
       return running.capture
     }
     // Strictly later: a same-millisecond run may predate the request.
-    return last && (held || entry.attemptedAt > options.startedAfter)
+    return last && ((held && options.unlessHung) || entry.attemptedAt > options.startedAfter)
       ? Promise.resolve(last)
       : run()
   }

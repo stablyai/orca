@@ -146,7 +146,7 @@ export async function refreshHostAgentBaseEnvironmentAfterMiss(askedAt: number):
   await (
     process.platform === 'win32'
       ? readPersistedWindowsPathSegmentsAsync({ forceRefresh: true, startedAfter: askedAt })
-      : resolveLoginShellEnvironment({ startedAfter: askedAt })
+      : resolveLoginShellEnvironment({ startedAfter: askedAt, unlessHung: true })
   ).catch(() => {})
 }
 
