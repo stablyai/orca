@@ -115,13 +115,12 @@ export class TelegramRouter {
     now: number
   ): Promise<TelegramRouteDecision> {
     const botId = botRef.telegramBotId
-    if (msg.migrate_to_chat_id !== undefined) {
-      const moved = await this.deps.stateStore.migrateChat(
-        botId,
-        msg.chat.id,
-        msg.migrate_to_chat_id
-      )
-      this.deps.recentContext.migrateChat(botId, msg.chat.id, msg.migrate_to_chat_id)
+    // Told in the old group and in the new one, in either order.
+    const oldId = msg.migrate_from_chat_id ?? msg.chat.id
+    const newId = msg.migrate_to_chat_id ?? msg.chat.id
+    if (oldId !== newId) {
+      const moved = await this.deps.stateStore.migrateChat(botId, oldId, newId)
+      this.deps.recentContext.migrateChat(botId, oldId, newId)
       moved.forEach((p) => this.deps.onChatMigrated?.(p.oldConversationId, p.newConversationId))
       return IGNORE
     }
