@@ -1,12 +1,4 @@
-import type {
-  BrowserProfileCreateResult,
-  BrowserProfileDeleteResult,
-  BrowserProfileListResult,
-  BrowserProfileSetDefaultResult,
-  BrowserTabProfileCloneResult,
-  BrowserTabProfileShowResult,
-  BrowserTabSetProfileResult
-} from '../../shared/browser/runtime/runtime-browser-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import {
@@ -37,13 +29,13 @@ const DEFAULT_LIST_FALLBACK = new Set([
 
 export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
   'tab profile list': async ({ client, json }) => {
-    const result = await client.call<BrowserProfileListResult>('browser.profileList')
+    const result = await client.call('browser.profileList')
     printResult(result, json, formatBrowserProfileList)
   },
   'tab profile create': async ({ flags, client, json }) => {
     const label = getRequiredStringFlag(flags, 'label')
     const scope = parseScopeFlag(flags)
-    const result = await client.call<BrowserProfileCreateResult>('browser.profileCreate', {
+    const result = await client.call('browser.profileCreate', {
       label,
       scope
     })
@@ -63,7 +55,7 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
   },
   'tab profile delete': async ({ flags, client, json }) => {
     const profileId = getRequiredStringFlag(flags, 'profile')
-    const result = await client.call<BrowserProfileDeleteResult>('browser.profileDelete', {
+    const result = await client.call('browser.profileDelete', {
       profileId
     })
     printResult(result, json, (value) =>
@@ -77,7 +69,7 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
   },
   'tab profile set-default': async ({ flags, client, json }) => {
     const profileId = getRequiredStringFlag(flags, 'profile')
-    const r = await client.call<BrowserProfileSetDefaultResult>('browser.profileSetDefault', {
+    const r = await client.call('browser.profileSetDefault', {
       profileId
     })
     printResult(r, json, (v) => `Default browser profile set to ${v.profileLabel} (${v.profileId})`)
@@ -85,7 +77,7 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
   'tab profile set': async ({ flags, client, cwd, json }) => {
     const profileId = getRequiredStringFlag(flags, 'profile')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserTabSetProfileResult>('browser.tabSetProfile', {
+    const result = await client.call('browser.tabSetProfile', {
       ...target,
       profileId
     })
@@ -98,14 +90,17 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
   },
   'tab profile show': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserTabProfileShowResult>('browser.tabProfileShow', target)
+    const result = await client.call<RpcResultByMethod['browser.tabProfileShow']>(
+      'browser.tabProfileShow',
+      target
+    )
     printResult(result, json, formatTabProfileShow)
   },
   'tab profile use-default': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     let profileId = 'default'
     try {
-      const list = await client.call<BrowserProfileListResult>('browser.profileList')
+      const list = await client.call('browser.profileList')
       profileId = list.result.defaultProfileId ?? 'default'
     } catch (error) {
       if (!(error instanceof RuntimeClientError && DEFAULT_LIST_FALLBACK.has(error.code))) {
@@ -113,7 +108,7 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
       }
     }
     const setTab = (id: string) =>
-      client.call<BrowserTabSetProfileResult>('browser.tabSetProfile', { ...target, profileId: id })
+      client.call('browser.tabSetProfile', { ...target, profileId: id })
     const result = await setTab(profileId).catch((e) => {
       if (
         profileId !== 'default' &&
@@ -134,7 +129,7 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
   'tab profile clone': async ({ flags, client, cwd, json }) => {
     const profileId = getRequiredStringFlag(flags, 'profile')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserTabProfileCloneResult>('browser.tabProfileClone', {
+    const result = await client.call('browser.tabProfileClone', {
       ...target,
       profileId
     })
