@@ -116,7 +116,9 @@ const limitedQueueScenario = (width) => {
       expect('Delete all buttons at the limit', await button('Delete all').count(), 1)
       expect('Send all works with agent mail queued', await button('Send all').isEnabled(), false)
       await text('A queued message must be delivered separately.').waitFor()
-      const time = new Date(limited.continueAt).toLocaleTimeString('en', { timeStyle: 'short' })
+      const until = new Date(limited.continueAt)
+      const day = until.toDateString() === new Date().toDateString() ? {} : { weekday: 'short' }
+      const time = until.toLocaleString('en', { ...day, hour: 'numeric', minute: '2-digit' })
       const card = await page
         .getByText(/Session limit reached.*Resets/)
         .last()
