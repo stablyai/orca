@@ -16,10 +16,13 @@ export type GitPathMutationEditorScope = {
   repoTarget: RuntimeClientTarget | null
 }
 
-/** Stage what the user sees: an unsaved edit must reach disk before git add reads it. */
+/**
+ * Stage what the user sees: an unsaved edit must reach disk before git add reads it.
+ * `all` is for a stage that Git scopes itself, which reaches files no path here names.
+ */
 export async function saveEditorsBeforeStage(
   { worktreeId, worktreePath, repoTarget }: GitPathMutationEditorScope,
-  filePaths: readonly string[]
+  filePaths: readonly string[] | 'all'
 ): Promise<void> {
   const state = useAppStore.getState()
   const dirtyFiles = state.openFiles.filter((file) => file.isDirty)
@@ -29,20 +32,29 @@ export async function saveEditorsBeforeStage(
   const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
   // Same view match as autosave holds: every workspace's view of this physical file, not another host's.
   const keys = new Set(
-    filePaths.flatMap((relativePath) => [
-      ...pathMutationHoldKeys(state, {
-        worktreeId,
-        worktreePath,
-        relativePath,
-        runtimeEnvironmentId
-      })
-    ])
+    filePaths === 'all'
+      ? dirtyFiles
+          .filter((file) => file.worktreeId === worktreeId)
+          .map((file) => editorFileHoldKey(state, file))
+      : filePaths.flatMap((relativePath) => [
+          ...pathMutationHoldKeys(state, {
+            worktreeId,
+            worktreePath,
+            relativePath,
+            runtimeEnvironmentId
+          })
+        ])
   )
-  await Promise.all(
+  // Every save settles before a failure is reported, so none still writes after the stage gave up.
+  const saves = await Promise.allSettled(
     dirtyFiles
       .filter((file) => keys.has(editorFileHoldKey(state, file)))
       .map((file) => requestEditorFileSave({ fileId: file.id }))
   )
+  const failed = saves.find((save) => save.status === 'rejected')
+  if (failed) {
+    throw failed.reason
+  }
 }
 
 /**

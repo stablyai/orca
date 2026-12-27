@@ -173,7 +173,7 @@ export function useSourceControlBulkActions({
         if (activeWorktreeId && worktreePath) {
           await saveEditorsBeforeStage(
             { worktreeId: activeWorktreeId, worktreePath, repoTarget: activeRepoTarget },
-            paths
+            scope ? 'all' : paths
           )
         }
         await (scope
