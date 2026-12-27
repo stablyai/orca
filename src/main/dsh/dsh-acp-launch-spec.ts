@@ -1,5 +1,7 @@
-import { access, mkdir, rm, writeFile } from 'node:fs/promises'
+import type { BigIntStats } from 'node:fs'
+import { access, lstat, mkdir, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
@@ -28,16 +30,18 @@ const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
 }
 
 // DSH listens on ACP before its providers finish loading. Waiting in apply would block appReady.
-const DSH_MODEL_STARTUP = `const appReady = ctx.get('appReady', false)
-  if (appReady) {
+const DSH_MODEL_STARTUP = `function waitForModels(ctx, markReady) {
+  const appReady = ctx.get('appReady', false)
+  if (appReady || markReady) {
     const ready = new Promise(resolve => {
+      if (!appReady) return resolve(true)
       // An unrelated plugin can stall startup indefinitely.
       const timer = setTimeout(resolve, 5000).unref()
       appReady.onReady(() => {
         clearTimeout(timer)
-        resolve()
+        resolve(true)
       })
-    })
+    }).then(loaded => loaded && markReady?.())
     const stopWaiting = ctx.on('agent/created', ({ signal }) => {
       if (signal?.aborted) return
       return new Promise(resolve => {
@@ -50,12 +54,48 @@ const DSH_MODEL_STARTUP = `const appReady = ctx.get('appReady', false)
       })
     })
     ready.then(stopWaiting)
-  }`
+  }
+}`
+
+// Rewriting and restoring the same bytes during launch leaves the catalog's content stamp unchanged.
+async function dshProjectRevision(directory: string): Promise<string | null | undefined> {
+  const revision = (file: BigIntStats) =>
+    [file.dev, file.ino, file.size, file.ctimeNs, file.mtimeNs].join(':')
+  const path = join(directory, '.env')
+  try {
+    const file = await lstat(path, { bigint: true })
+    return file.isSymbolicLink()
+      ? `${revision(file)}:${revision(await stat(path, { bigint: true }))}`
+      : revision(file)
+  } catch (error) {
+    // DSH ignores inaccessible files. Keep that case distinct from a missing file.
+    return isDefinitiveAbsence(error) ? undefined : null
+  }
+}
+
+async function prepareDshListing(directory: string) {
+  const revision = await dshProjectRevision(directory)
+  return {
+    // A listing with no project settings can start in its private folder, away from other probes.
+    launchInSessionFolder: !revision,
+    async confirm(folder: string) {
+      if ((await dshProjectRevision(directory)) !== revision) {
+        throw new Error('DSH project settings changed during model discovery')
+      }
+      return access(join(folder, 'models-ready')).then(
+        () => true,
+        () => false
+      )
+    }
+  }
+}
 
 async function dshListingStartup(folder: string) {
   const path = join(folder, 'orca-models.mjs')
-  const plugin = `export function apply(ctx) {
-  ${DSH_MODEL_STARTUP}
+  const plugin = `import { writeFile } from 'node:fs/promises'
+${DSH_MODEL_STARTUP}
+export function apply(ctx) {
+  waitForModels(ctx, () => writeFile(${JSON.stringify(join(folder, 'models-ready'))}, '').catch(() => {}))
   ctx.provide('orcaModels', {})
 }
 `
@@ -98,9 +138,10 @@ const deliverDshInstructions: AcpInstructionsDelivery = {
       const sandboxKeptPath = join(dir, 'sandbox-kept')
       // Presets persist across downgrade. Keep grants process-local and revoke old elevated overrides.
       const plugin = `import { writeFileSync } from 'node:fs'
+${DSH_MODEL_STARTUP}
 export const inject = ['systemPrompt', 'sandboxPolicy', 'approval']
 export function apply(ctx) {
-  ${DSH_MODEL_STARTUP}
+  waitForModels(ctx)
   const text = ${JSON.stringify(text)}
   if (text) ctx.systemPrompt.section({ name: 'orca-instructions', order: 900, text, interpolate: false })
   const full = ${fullAccess === true}
@@ -231,7 +272,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     kind: 'session',
     listingNamesConfiguredModel: false,
     inPrivateFolder: true,
-    launchInChatFolder: true,
+    prepareChatFolderListing: prepareDshListing,
     listsOnDemand: true,
     argsInSessionFolder: async (folder, args, env) => [
       ...(await dshSessionFolderArgs(folder, args, 'listing')),

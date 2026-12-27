@@ -74,7 +74,8 @@ export function acpSessionPublishHooks(
               read: () => { models: AgentSessionModelOption[]; attemptedModels: string[] },
               known: (model: string) => boolean
             ) => publish.defer?.(() => ({ ...read(), ...progress }), known),
-            demanded: publish.demanded
+            demanded: publish.demanded,
+            priorOnFallback: publish.priorOnFallback
           }
         : undefined
   }
@@ -156,8 +157,11 @@ export type AcpSessionModelDiscovery = {
   envInSessionFolder?(folder: string): Record<string, string>
   /** Create the listing session in its disposable folder instead of the chat's folder. */
   inPrivateFolder?: true
-  /** Load project settings read from the process cwd, independently of the session's folder. */
-  launchInChatFolder?: true
+  /** Launch in the chat folder. Before publishing, reject changed inputs or return false for a provisional list. */
+  prepareChatFolderListing?(directory: string): Promise<{
+    launchInSessionFolder: boolean
+    confirm(sessionFolder: string): Promise<boolean>
+  }>
   /** A refusal in the private folder does not show that the account is signed out. */
   signInMayComeFromProject?: true
   /** Starting the agent is heavy, so it lists only when a picker asks, never in warm-up. */
@@ -183,7 +187,7 @@ export type AcpListingSession = {
 export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean {
   return (
     acpListingSessionInChatFolder(discovery) ||
-    (discovery.kind === 'session' && discovery.launchInChatFolder === true)
+    (discovery.kind === 'session' && discovery.prepareChatFolderListing !== undefined)
   )
 }
 
@@ -243,7 +247,7 @@ export function acpModelListingForRelease(
   }
 }
 
-export type AcpListingCoverage = { listsEveryModel?: true }
+export type AcpListingCoverage = { listsEveryModel?: true; offlineFallback?: true }
 
 export function acpListingCoverage(
   listing: AcpModelListing,
