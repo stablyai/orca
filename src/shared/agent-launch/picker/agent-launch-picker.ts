@@ -52,8 +52,7 @@ export type AgentPickerEntry = {
   surfaces: AgentPickerSurface[]
   defaultSurface: AgentPickerSurface
   terminal: AgentDedicatedChoices
-  structured: AgentDedicatedChoices
-  inheritsChatSpeed?: boolean
+  structured: AgentDedicatedChoices & { inheritsChatSpeed?: boolean }
   arguments?: string | null
   catalog: AgentSessionModelCatalogResult
   coherentCatalog?: boolean

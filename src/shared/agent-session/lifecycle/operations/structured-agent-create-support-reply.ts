@@ -10,5 +10,6 @@ export type StructuredAgentCreateSupportReason =
 /** The `agentSession.createSupport` reply, read by the desktop and the phone alike. */
 export type StructuredAgentCreateSupportReply = {
   supported: boolean
+  inheritsChatSpeed?: boolean
   reason?: StructuredAgentCreateSupportReason
 }

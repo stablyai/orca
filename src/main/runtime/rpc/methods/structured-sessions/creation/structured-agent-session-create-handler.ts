@@ -286,5 +286,11 @@ export async function handleStructuredAgentSessionCreateSupport(
         params.resumeFrom ? 'configured' : 'chat'
       )
     : undefined
+  if (params.agent === 'codex' && (seedOptions?.serviceTier || seedOptions?.fastMode)) {
+    const configured = ctx.runtime.structuredAgentSessionLaunchSeedOptions(params.agent)
+    if (!configured?.serviceTier && !configured?.fastMode) {
+      return { ...support, seedOptions, inheritsChatSpeed: true }
+    }
+  }
   return seedOptions ? { ...support, seedOptions } : support
 }

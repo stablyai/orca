@@ -69,7 +69,7 @@ export function agentPickerEffectiveChoices(
   if (
     draft.surface === 'chat' &&
     draft.choices.model &&
-    entry.inheritsChatSpeed &&
+    entry.structured.inheritsChatSpeed &&
     !entry.keptSetup &&
     !draft.liveSpeed &&
     !draft.literalKeys?.some((key) => key === 'serviceTier' || key === 'fastMode') &&

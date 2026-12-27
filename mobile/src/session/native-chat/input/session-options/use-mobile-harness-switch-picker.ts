@@ -178,7 +178,8 @@ export function buildTargetSwitchPatch(args: {
   const entry = host ? targetEntry(pending.agent, host.catalog) : null
   const models = entry ? agentPickerModels(entry, 'chat') : []
   if (descriptorId === 'model') {
-    const tier = !pending.model && !host?.seed?.model ? host?.seed?.serviceTier : undefined
+    const seed = host?.seed
+    const tier = !pending.model && (!seed?.model || host?.inheritsChatSpeed) && seed?.serviceTier
     if (pending.agent === 'codex' && !options.fastMode && (tier === 'fast' || tier === 'default')) {
       options.serviceTier ??= tier
     }

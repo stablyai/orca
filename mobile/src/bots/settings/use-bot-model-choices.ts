@@ -13,6 +13,7 @@ import { keptSetupCatalog } from '../../../../src/shared/agent-launch/picker/age
 import type { BotLaunch } from '../../../../src/shared/bots/chats/bot-launch'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { listedModelDescribing } from '../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import { codexLaunchOptions } from '../../../../src/shared/native-chat/input/session-options/codex-chat-speed'
 import { parseStructuredLaunchSeedOptions } from '../../../../src/shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { usesModelSpecificAcpEfforts } from '../../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
@@ -39,6 +40,7 @@ export type HostModelChoices = {
   catalog: AgentSessionModelCatalogResult
   /** The computer's chat defaults for this agent in the folder, as a new chat would seed them. */
   seed: Record<string, string> | undefined
+  inheritsChatSpeed?: boolean
 }
 
 async function readHostCatalog(
@@ -76,14 +78,16 @@ async function readHostChoices(
   const [catalog, support] = await Promise.all([
     readHostCatalog(client, agent, worktree, selectedModel),
     worktree
-      ? callAgentSession<{ seedOptions?: Record<string, string> }>(
+      ? callAgentSession<{ seedOptions?: unknown; inheritsChatSpeed?: boolean }>(
           client,
           'agentSession.createSupport',
           { worktree, agent }
         ).catch(() => undefined)
       : Promise.resolve(undefined)
   ])
-  return { catalog, seed: parseStructuredLaunchSeedOptions(support?.seedOptions) }
+  const seed = parseStructuredLaunchSeedOptions(support?.seedOptions)
+  const inheritsChatSpeed = support?.inheritsChatSpeed === true
+  return { catalog, seed: seed && codexLaunchOptions(agent, seed), inheritsChatSpeed }
 }
 
 export function useHostTargetModelChoices(
