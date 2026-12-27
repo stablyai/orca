@@ -7,6 +7,9 @@ export class CheckpointAdmission {
   private readonly admitted = new Set<string>()
   private readonly denied = new Set<string>()
   private globalWarningActive = false
+  private readonly waiting = new Map<string, (admitted: boolean) => void>()
+  // Set when a whole wait saw no slot open; later callers then skip the wait until one does.
+  private stalled = false
 
   get isFull(): boolean {
     return this.admitted.size >= MAX_CONCURRENT_CHECKPOINTS
@@ -29,6 +32,34 @@ export class CheckpointAdmission {
     return true
   }
 
+  /** Waits its turn when every slot is busy; false once the time is up or the wait is stopped. */
+  async admitWithin(sessionId: string, waitMs: number): Promise<boolean> {
+    if (!this.isFull || this.stalled || this.admitted.has(sessionId)) {
+      return this.tryAdmit(sessionId)
+    }
+    const { promise, resolve } = Promise.withResolvers<boolean>()
+    const timer = setTimeout(() => {
+      this.stalled = true
+      this.reportGlobalDenial(sessionId)
+      this.stopWaiting(sessionId)
+    }, waitMs)
+    timer.unref?.()
+    this.waiting.set(sessionId, (admitted) => {
+      clearTimeout(timer)
+      this.waiting.delete(sessionId)
+      resolve(admitted)
+    })
+    return await promise
+  }
+
+  stopWaiting(sessionId: string): void {
+    this.waiting.get(sessionId)?.(false)
+  }
+
+  stopAllWaiting(): void {
+    this.waiting.forEach((settle) => settle(false))
+  }
+
   reportGlobalDenial(sessionId: string): void {
     if (!this.globalWarningActive) {
       this.globalWarningActive = true
@@ -40,6 +71,13 @@ export class CheckpointAdmission {
     if (this.admitted.delete(sessionId)) {
       this.denied.delete(sessionId)
       this.globalWarningActive = false
+      this.stalled = false
+      // Handing the slot over at once keeps a later caller from taking it first.
+      const [next] = this.waiting
+      if (next) {
+        const [waitingSessionId, settle] = next
+        settle(this.tryAdmit(waitingSessionId))
+      }
     }
   }
 

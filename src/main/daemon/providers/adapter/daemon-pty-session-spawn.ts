@@ -73,6 +73,10 @@ export class DaemonPtySessionSpawn {
   }
 
   async spawn(opts: PtySpawnOptions): Promise<PtySpawnResult> {
+    return await this.spawnLocked(opts, true)
+  }
+
+  private async spawnLocked(opts: PtySpawnOptions, restoresPane: boolean): Promise<PtySpawnResult> {
     this.assertSpawnAdmission()
     const sessionId = opts.sessionId ?? mintPtySessionId(opts.worktreeId)
     const operation = this.parts.pendingSpawns.open(sessionId, Boolean(opts.agentSessionEnsure))
@@ -84,7 +88,13 @@ export class DaemonPtySessionSpawn {
     try {
       return await this.parts.locks.run(sessionId, () =>
         this.parts.respawn.withDaemonRetry(() =>
-          this.doSpawn({ ...opts, sessionId }, operation, historyRecovery, !opts.sessionId)
+          this.doSpawn(
+            { ...opts, sessionId },
+            operation,
+            historyRecovery,
+            restoresPane,
+            !opts.sessionId
+          )
         )
       )
     } finally {
@@ -107,12 +117,10 @@ export class DaemonPtySessionSpawn {
     if (!size) {
       throw new SessionNotFoundError(id)
     }
-    const result = await this.spawn({
-      sessionId: id,
-      cols: size.cols,
-      rows: size.rows,
-      attachOnly: true
-    })
+    const result = await this.spawnLocked(
+      { sessionId: id, cols: size.cols, rows: size.rows, attachOnly: true },
+      false
+    )
     if (result.exitedBeforeSpawnReply) {
       throw new SessionNotFoundError(id)
     }
@@ -124,7 +132,8 @@ export class DaemonPtySessionSpawn {
     opts: PtySpawnOptions,
     operation: PendingDaemonSpawnOperation,
     historyRecovery: HistoryRecoveryContext,
-    minted = false
+    restoresPane: boolean,
+    minted: boolean
   ): Promise<PtySpawnResult> {
     this.assertSpawnAdmission()
     if (
@@ -255,6 +264,7 @@ export class DaemonPtySessionSpawn {
       historyRecovery,
       requestedSessionId,
       attachOnly,
+      restoresPane,
       emulateLegacyAttachOnly,
       sessionId,
       wslDistro,

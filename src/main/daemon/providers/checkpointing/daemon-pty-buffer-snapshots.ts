@@ -21,6 +21,8 @@ import type {
 import type { DaemonClient } from '../../transport/client/daemon-client'
 
 const DURABLE_HISTORY_OVERLAY_DEADLINE_MS = 5_000
+/** Part of the deadline above; bounds how much longer a pane can stay blank. */
+const DURABLE_HISTORY_OVERLAY_ADMISSION_WAIT_MS = 1_000
 
 type BufferSnapshotsParts = {
   client: Pick<DaemonClient, 'protocolVersion' | 'request' | 'supportsVisibleProjectionSnapshot'>
@@ -74,7 +76,7 @@ export class DaemonPtyBufferSnapshots {
         this.parts.historyManager &&
         this.parts.historyReader &&
         (scrollbackRows === undefined || scrollbackRows > DAEMON_SESSION_SCROLLBACK_ROWS)
-          ? await this.overlayDurableRestoreSnapshot(id, snapshot, scrollbackRows)
+          ? await this.overlayDurableRestoreSnapshot(id, snapshot, { scrollbackRows })
           : snapshot
       return this.toProviderBufferSnapshot(restored)
     } catch {
@@ -117,7 +119,7 @@ export class DaemonPtyBufferSnapshots {
   async overlayDurableRestoreSnapshot(
     sessionId: string,
     liveSnapshot: NonNullable<GetSnapshotResult['snapshot']>,
-    scrollbackRows?: number
+    { scrollbackRows, waitForTurn = false }: { scrollbackRows?: number; waitForTurn?: boolean } = {}
   ): Promise<NonNullable<GetSnapshotResult['snapshot']>> {
     if (!this.parts.historyManager?.hasWriter(sessionId) || !this.parts.historyReader) {
       return liveSnapshot
@@ -127,7 +129,11 @@ export class DaemonPtyBufferSnapshots {
       return liveSnapshot
     }
     // Reserve before enqueueing: simultaneous mounts and abandoned waits must count until writes settle.
-    if (!this.parts.admission.tryAdmit(sessionId)) {
+    const startedAt = performance.now()
+    const admitted = waitForTurn
+      ? await this.parts.admission.admitWithin(sessionId, DURABLE_HISTORY_OVERLAY_ADMISSION_WAIT_MS)
+      : this.parts.admission.tryAdmit(sessionId)
+    if (!admitted) {
       return liveSnapshot
     }
     // Bound this session's reattach wait; timed-out compaction still commits durable history.
@@ -141,7 +147,7 @@ export class DaemonPtyBufferSnapshots {
           this.parts.admission.overlayDeadlineWarned.delete(sessionId)
         }
       },
-      DURABLE_HISTORY_OVERLAY_DEADLINE_MS,
+      DURABLE_HISTORY_OVERLAY_DEADLINE_MS - (performance.now() - startedAt),
       liveSnapshot,
       {
         onDeadline: () => {

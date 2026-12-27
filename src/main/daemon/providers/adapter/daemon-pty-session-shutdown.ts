@@ -7,6 +7,7 @@ import { coldRestorePayloadFromInfo } from '../../history/restoration/cold-resto
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
+import type { CheckpointAdmission } from '../checkpointing/daemon-checkpoint-admission'
 import type { DaemonPtyCheckpointPersistence } from '../checkpointing/daemon-pty-checkpoint-persistence'
 import type { DaemonPtyCheckpointScheduler } from '../checkpointing/daemon-pty-checkpoint-scheduler'
 import type { DaemonPtyColdRestores } from './daemon-pty-cold-restores'
@@ -43,6 +44,7 @@ type SessionShutdownParts = {
   coldRestores: Pick<DaemonPtyColdRestores, 'forget' | 'keepForWake'>
   focusTracker: Pick<DaemonPtyFocusTracker, 'forget'>
   recovery: Pick<DaemonPtyDaemonRecovery, 'clearSessionAwaitingRecovery'>
+  admission: Pick<CheckpointAdmission, 'stopWaiting'>
   adoption: Pick<DaemonPtyLiveSessionAdoption, 'adoptListedSessionForSleep'>
   ensureConnected: (deadlineMs?: number) => Promise<void>
   isDisconnecting: () => boolean
@@ -83,6 +85,8 @@ export class DaemonPtySessionShutdown {
     if (opts.keepHistory && this.parts.isDisconnecting()) {
       throw new Error('Cannot keep history after daemon disconnect has started')
     }
+    // A restore still waiting for its turn holds the lock this close needs.
+    this.parts.admission.stopWaiting(id)
     if (!opts.keepHistory) {
       await this.parts.locks.run(id, () => this.shutdownWithHistoryLock(id, opts))
       return
@@ -215,6 +219,7 @@ export class DaemonPtySessionShutdown {
     }
     // Capture the checked identity before waiting on connection or lifecycle locks.
     const { id, expectedIncarnationId } = request
+    this.parts.admission.stopWaiting(id)
     try {
       return await this.parts.locks.run(id, async () => {
         const incarnationBeforeKill = this.parts.sessions.incarnations.get(id)

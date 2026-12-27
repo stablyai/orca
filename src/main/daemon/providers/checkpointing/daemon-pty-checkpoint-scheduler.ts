@@ -29,6 +29,7 @@ export class DaemonPtyCheckpointScheduler {
   /** Drops what an ended session still owed. */
   forget(sessionId: string): void {
     this.parts.needs.forget(sessionId)
+    this.parts.admission.stopWaiting(sessionId)
     this.parts.admission.forgetWarnings(sessionId)
     this.stopCheckpointTimerIfIdle()
   }
@@ -38,6 +39,7 @@ export class DaemonPtyCheckpointScheduler {
     this.stopCheckpointTimer()
     this.parts.needs.clearDirty()
     this.parts.needs.clearOwed()
+    this.parts.admission.stopAllWaiting()
     this.parts.admission.clearWarnings()
   }
 
@@ -156,6 +158,7 @@ export class DaemonPtyCheckpointScheduler {
 
   // Final disconnect snapshots preserve scanner state because daemon PTYs remain alive for reattach.
   async checkpointAllSessions(): Promise<void> {
+    this.parts.admission.stopAllWaiting()
     const completed = await this.checkpointSessions(this.parts.sessions.active, { final: true })
     for (const sessionId of completed) {
       this.parts.needs.dirty.delete(sessionId)
