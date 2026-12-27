@@ -142,7 +142,7 @@ export async function dispatchTaskToWorker(params: {
   try {
     await sendAgentTurn({
       kind: 'terminal',
-      runtime,
+      input: runtime.parts.input,
       handle: targetHandle,
       turn: usesBriefPointer
         ? {
