@@ -79,7 +79,8 @@ export function createNativeDiagnosticsOperations(
             versionConnectedAt !== null && snapshot.lastConnectedAt === versionConnectedAt
               ? liveDesktopAppVersion
               : null,
-          entries: [...snapshot.entries, ...appEntries].sort((a, b) => a.ts - b.ts),
+          entries: snapshot.entries,
+          appEntries,
           activePath: snapshot.activePath,
           pendingPath: snapshot.pendingPath,
           bridgeProtocolVersion: BRIDGE_PROTOCOL_VERSION,

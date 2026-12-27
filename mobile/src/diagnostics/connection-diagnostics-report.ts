@@ -32,6 +32,7 @@ export function buildConnectionDiagnosticsReport(args: {
   appVersion: string
   desktopAppVersion?: string | null
   entries: readonly ConnectionLogEntry[]
+  appEntries?: readonly ConnectionLogEntry[]
   activePath?: MobileConnectionDiagnosticPath
   pendingPath?: MobileConnectionDiagnosticPath | null
   bridgeProtocolVersion: number
@@ -40,7 +41,7 @@ export function buildConnectionDiagnosticsReport(args: {
   nowMs?: number
 }): string {
   const now = args.nowMs ?? Date.now()
-  const entries = args.entries.map(redactConnectionLogEntry)
+  const entries = mergeHistory(args.entries, args.appEntries ?? []).map(redactConnectionLogEntry)
   const diagnosis = diagnoseConnection(
     {
       endpoint: args.endpoint,
@@ -94,6 +95,22 @@ export function buildConnectionDiagnosticsReport(args: {
   lines.push('')
   lines.push(formatConnectionLogHistory(entries))
   return lines.join('\n')
+}
+
+// Compare only the heads of the two streams. A clock reset must never reorder either log.
+function mergeHistory(
+  host: readonly ConnectionLogEntry[],
+  app: readonly ConnectionLogEntry[]
+): ConnectionLogEntry[] {
+  const merged: ConnectionLogEntry[] = []
+  let next = 0
+  for (const entry of host) {
+    while (next < app.length && app[next]!.ts < entry.ts) {
+      merged.push(app[next++]!)
+    }
+    merged.push(entry)
+  }
+  return merged.concat(app.slice(next))
 }
 
 export function formatConnectionLogHistory(entries: readonly ConnectionLogEntry[]): string {

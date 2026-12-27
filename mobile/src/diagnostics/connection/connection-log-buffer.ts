@@ -15,6 +15,7 @@ const repeatKey = (entry: ConnectionLogEntry): string =>
     entry.level,
     entry.code,
     entry.path,
+    entry.verificationProbe,
     entry.message,
     entry.detail,
     entry.relayCloseCode,
@@ -210,7 +211,6 @@ export function createConnectionLogStore(
             merged.push(redacted)
           }
         }
-        merged.sort((a, b) => a.ts - b.ts)
         trim(merged)
         entriesByHost.set(hostId, merged)
         hydratedHosts.add(hostId)
