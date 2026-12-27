@@ -14,7 +14,8 @@ const OPEN_LIST_SURFACE_SELECTOR = [
   '[data-slot="hover-card-content"][data-state="open"]:hover',
   '[data-slot="dialog-content"][data-state="open"]',
   '[data-workspace-board-from-list]',
-  '[data-agent-dashboard-sheet]'
+  // Not while it closes, or the shortcut that closes it would leave the list out.
+  '[data-agent-dashboard-sheet][data-state="open"]'
 ].join(',')
 
 /**
