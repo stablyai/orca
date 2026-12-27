@@ -1,6 +1,6 @@
 import type { editor as monacoEditor } from 'monaco-editor'
 import { createRoot, type Root } from 'react-dom/client'
-import type { DiffComment } from '../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 
 export type ZoneEntry = {

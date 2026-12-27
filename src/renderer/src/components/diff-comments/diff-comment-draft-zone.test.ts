@@ -2,8 +2,8 @@
 import { act, renderHook } from '@testing-library/react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { DiffComment } from '../../../../shared/file-review/diff-comment-types'
-import { formatDiffComments } from '../../../../shared/file-review/diff-comments-format'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { normalizeDiffComment } from '@/store/slices/diff-comments/diff-comment-persistence'
 import {
   useDiffCommentDraftZone,

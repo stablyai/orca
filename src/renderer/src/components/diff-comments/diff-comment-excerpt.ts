@@ -1,5 +1,5 @@
-import type { DiffComment } from '../../../../shared/file-review/diff-comment-types'
-import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import { getReviewExcerptLines } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 
 // Notes are stored and synced whole, so a line of a minified file must not travel with one.
