@@ -26,7 +26,7 @@ export function classifyGhError(stderr: string): ClassifiedError {
   if (
     unavailable === 'network' ||
     s.includes('timeout') ||
-    /network (?:is (?:down|unreachable)|name is no longer available)/.test(s)
+    /\bnetwork (?:is (?:down|unreachable)|name is no longer available)\b/.test(s)
   ) {
     return classified('network_error', 'networkError')
   }

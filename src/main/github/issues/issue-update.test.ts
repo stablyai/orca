@@ -54,7 +54,8 @@ it.each([
   [
     'gh: could not edit acme/network-sdk#7: state locked',
     'Failed to update issue: gh: could not edit acme/network-sdk#7: state locked'
-  ]
+  ],
+  ['gh: FileNotFoundError in title', 'Failed to update issue: gh: FileNotFoundError in title']
 ])('reads the gh failure "%s"', async (stderr, error) => {
   vi.mocked(ghExecFileAsync).mockReset().mockRejectedValue(new Error(stderr))
   const repository = { owner: 'acme', repo: 'project', host: 'github.com' }
