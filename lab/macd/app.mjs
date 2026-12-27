@@ -1,4 +1,4 @@
-// SCRATCH, CI only: app.mjs <fresh|sigterm|kill9|bin|update|updater|updaterOld|downloads>
+// SCRATCH, CI only: app.mjs <fresh|sigterm|young|kill9|bin|update|updater|updaterOld|downloads>
 import { chmodSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
@@ -491,11 +491,79 @@ async function sigterm() {
     await stopEverything()
   }
 }
+const events = (pid) =>
+  sh(
+    `grep '"pid":${pid},' "${UD}/logs/daemon.log" | grep -oE '"ts":"[^"]*"|"event":"[a-z-]*"' | cut -d'"' -f4 | tail -12 | tr '\\n' ' '`
+  )
+/** SIGTERM 0 to 400 ms after a daemon says it is ready, before any terminal is open. */
+async function young() {
+  install('1.4.324')
+  for (const runtime of ['node', 'bun']) {
+    await serveOn(runtime, ['y'])
+    const took = []
+    let { pid: old } = await only()
+    process.kill(exact(old), 'SIGKILL')
+    for (let n = 0; n < 50; n++) {
+      const wait = [0, 50, 100, 200, 400][n % 5]
+      const isReady = () =>
+        Number(
+          /"pid":(\d+)/.exec(sh(`grep '"event":"ready"' "${UD}/logs/daemon.log" | tail -1`))?.[1]
+        )
+      let pid = await until(() => isReady() !== old && isReady(), 6000, 10)
+      if (!pid) {
+        cli(['terminal', 'create', '--worktree', `path:${WORK}`, '--title', `y${n}`, '--json'])
+        pid = await until(() => isReady() !== old && isReady(), 60_000, 10)
+      }
+      if (!pid) {
+        verdict(false, `${runtime}: a daemon answers before round ${n}`)
+        break
+      }
+      await delay(wait)
+      const t = Date.now()
+      const was = alive(pid)
+      if (was) {
+        process.kill(exact(pid), 'SIGTERM')
+      }
+      const early = await until(() => !alive(pid), 10_000, 20)
+      took.push(early ? Date.now() - t : 99_999)
+      if (!early) {
+        say(
+          `${runtime} young ${n} (+${wait} ms): ${pid} STILL THERE after 10 s: ${sh(`/bin/ps -o pid=,ppid=,stat=,etime=,time= -p ${pid}`)} ${events(pid)}`
+        )
+        writeFileSync(
+          join(LAB, `young-${runtime}-${n}.txt`),
+          sh(
+            `sudo /usr/bin/sample ${pid} 2 2>&1 | head -500; sudo /usr/sbin/lsof -p ${pid} 2>/dev/null | tail -60`
+          )
+        )
+        const later = await until(() => !alive(pid), 60_000, 200)
+        say(
+          `${runtime} young ${n}: ${later ? `gone after ${Date.now() - t} ms` : 'NEVER ENDS, killed'}`
+        )
+        if (!later) {
+          process.kill(exact(pid), 'SIGKILL')
+        }
+      } else if (n < 5) {
+        say(
+          `${runtime} young ${n} (+${wait} ms): alive ${was}, gone after ${took.at(-1)} ms; ${events(pid)}`
+        )
+      }
+      old = pid
+    }
+    verdict(
+      took.length === 50 && Math.max(...took) < 10_000,
+      `${runtime}: 50 young daemons end within 10 s of SIGTERM`,
+      took.join(' ')
+    )
+    await quit()
+    await stopEverything()
+  }
+}
 const updaterOld = () => updater(true)
 const part = process.argv[2]
 say(`#### app ${part} on macOS ${sh('sw_vers -productVersion')} ${arch}`)
 try {
-  await { fresh, sigterm, kill9, bin, update, updater, updaterOld, downloads }[part]()
+  await { fresh, sigterm, young, kill9, bin, update, updater, updaterOld, downloads }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }

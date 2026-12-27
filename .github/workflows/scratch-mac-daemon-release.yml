@@ -15,23 +15,10 @@ jobs:
       max-parallel: 9
       matrix:
         include:
-          - { os: macos-15, part: sigterm }
-          - { os: macos-15-intel, part: sigterm }
-          - { os: macos-26, part: sigterm }
-          - { os: xcode-27, part: sigterm }
-          - { os: macos-15, part: app }
-          - { os: macos-15-intel, part: app }
-          - { os: macos-26, part: app }
-          - { os: macos-26-intel, part: app }
-          - { os: xcode-27, part: app }
-          - { os: macos-26-intel, part: release }
-          - { os: xcode-27, part: release }
-          - { os: macos-26-intel, part: privacy }
-          - { os: xcode-27, part: privacy }
-          - { os: macos-26-intel, part: faults }
-          - { os: xcode-27, part: faults }
-          - { os: macos-26-intel, part: performance }
-          - { os: xcode-27, part: performance }
+          - { os: macos-15, part: young }
+          - { os: macos-15-intel, part: young }
+          - { os: macos-26, part: young }
+          - { os: xcode-27, part: young }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     steps:
@@ -54,7 +41,7 @@ jobs:
           release) for p in identity proof cold; do node lab/macd/run.mjs $p || red=1; done ;;
           app) for p in fresh update updater updaterOld downloads; do node lab/macd/app.mjs $p || red=1; done ;;
           faults) for p in kill9 bin; do node lab/macd/app.mjs $p || red=1; done ;;
-          sigterm) node lab/macd/app.mjs sigterm || red=1 ;;
+          sigterm | young) node lab/macd/app.mjs ${{ matrix.part }} || red=1 ;;
           *) node lab/macd/run.mjs ${{ matrix.part }} || red=1 ;; esac; exit $red
       - if: always()
         run: rm -rf "$LAB/dl" "$LAB/apps" "$LAB/bun" "$LAB/assets" "$LAB/altered" "$LAB/privacy"
