@@ -19,7 +19,7 @@ export type RuntimeStoreParts = {
   orcadStayedTabs?: Partial<StorePart<'orcadStayedTabs'>>
   layoutCommands?: Partial<StorePart<'layoutCommands'>>
   sparsePresets: StorePart<'sparsePresets'>
-  bots?: Partial<StorePart<'bots'>>
+  bots: StorePart<'bots'>
   metadata: StorePart<'metadata'>
   projects: StorePart<'projects'>
   mobileTabSelections?: Partial<StorePart<'mobileTabSelections'>>
@@ -125,11 +125,11 @@ export type RuntimeStore = {
   updateAutomation: Store['updateAutomation']
   updateAutomations: Store['updateAutomations']
   deleteAutomation: Store['deleteAutomation']
-  getBots?: Store['getBots']
-  getBotsIncludingPending?: Store['getBotsIncludingPending']
-  saveBot?: Store['saveBot']
-  removeBot?: Store['removeBot']
-  saveBotOfferDraft?: Store['saveBotOfferDraft']
+  getBots: Store['getBots']
+  getBotsIncludingPending: Store['getBotsIncludingPending']
+  saveBot: Store['saveBot']
+  removeBot: Store['removeBot']
+  saveBotOfferDraft: Store['saveBotOfferDraft']
   getSettings(): RuntimeAgentLaunchSettings &
     Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
       agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
