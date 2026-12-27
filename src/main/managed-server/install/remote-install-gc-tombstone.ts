@@ -11,7 +11,7 @@ import {
   joinRemotePath,
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const DEFAULT_REMOTE_HOST = getRemoteHostPlatform('linux-x64')
 

@@ -15,7 +15,7 @@ import type {
   SkillDiscoveryResult
 } from '../../../../../../shared/skills/discovery/skills'
 import { getNativeChatAgentProfile } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
-import { isNativeChatSkillForAgent } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
+import { nativeChatSkillsForAgent } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { createPaneDiscoveryCache } from './native-chat-skill-discovery-cache'
 import {
@@ -228,9 +228,7 @@ export function useNativeChatSkills(
     if (!profile || effectiveState.status !== 'ready' || !cachedResult) {
       return EMPTY_SKILLS
     }
-    return cachedResult.skills.filter((skill) =>
-      isNativeChatSkillForAgent(agent, skill, cachedResult)
-    )
+    return nativeChatSkillsForAgent(agent, cachedResult)
   }, [agent, cachedResult, effectiveState.status, profile])
 
   const retry = useCallback(() => {
@@ -256,7 +254,7 @@ export function useNativeChatSkills(
         // A Retry that finished meanwhile is newer than this scan.
         const result = paneDiscoveryCache.get(context.key) ?? scanned
         paneDiscoveryCache.set(context.key, result)
-        return result.skills.filter((skill) => isNativeChatSkillForAgent(agent, skill, result))
+        return nativeChatSkillsForAgent(agent, result)
       } catch {
         return EMPTY_SKILLS
       }

@@ -66,8 +66,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const FUSED = /[a-z]{12}[A-Z0-9]|[a-z]{22}/
 const PIECE_SPLIT = /[/+,;:()[\]{}<>"'\u201c\u201d\u2018\u2019|=*`]+/
 const END_MARKS = /^[.!?\u2026-]+|[.!?\u2026-]+$/g
-// ASCII, full-width (Chinese, Japanese) and Arabic.
-const QUESTION_MARK = /[?\uff1f\u061f]/
+// ASCII, full-width (Chinese, Japanese), Arabic and Armenian (placed within a word).
+const QUESTION_MARK = /[?\uff1f\u061f\u055e]/
 
 // "Reply A or B" in any case; the letter must be a capital or a digit, so "reply with a summary" is
 // not option A.
