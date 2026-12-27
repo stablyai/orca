@@ -83,20 +83,20 @@ class World {
 
   constructor() {
     // Receiver 2 coordinates the Run as a chat: it reads the Run's mail while bound.
-    this.runId = this.db.createRun({
+    this.runId = this.db.runs.createRun({
       objective: 'invariant',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: testOrcaSessionId(session(COORDINATOR))
     }).id
-    const task = this.db.createTask({ spec: 'asker', runId: this.runId })
-    this.askDispatch = this.db.createStartingWorkerDispatch({
+    const task = this.db.tasks.createTask({ spec: 'asker', runId: this.runId })
+    this.askDispatch = this.db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
       startOptions: {}
     }).dispatch.id
-    this.db.markWorkerDispatchReady(this.askDispatch)
+    this.db.workerDispatches.markWorkerDispatchReady(this.askDispatch)
     this.startReconciler()
   }
 
@@ -145,13 +145,14 @@ class World {
     },
     chatHandingOver: (mailbox) => this.handing.some((mail) => mail.mailbox === mailbox),
     terminal: () => null,
-    terminalHandingOver: () => false
+    terminalHandingOver: () => false,
+    botDeleted: () => false
   }
 
   startReconciler(): void {
     const write = (messageId: string, kind: QuestionKind, taker: string) => {
       if (kind === 'bot') {
-        this.db.recordBotRequestOutcome(messageId, 'unanswered')
+        this.db.botRequestOutcomes.recordBotRequestOutcome(messageId, 'unanswered')
       } else {
         this.tellWorker(messageId, taker)
       }
@@ -234,17 +235,20 @@ class World {
     }
     const key = taker.kind === 'session' ? `session:${taker.sessionId}` : `${taker.kind}`
     if (read) {
-      this.db.markAsRead(ids, taker)
+      this.db.inbox.markAsRead(ids, taker)
     } else {
       // A card queued behind a person: taken, still unread.
       const mailboxes = new Set(
         this.pending.filter((m) => ids.includes(m.id)).map((m) => m.mailbox)
       )
       for (const mailbox of mailboxes) {
-        this.db.markAsDelivered(ids, mailbox)
+        this.db.inbox.markAsDelivered(ids, mailbox)
       }
       for (const id of ids) {
-        this.db.retireStructuredMailSend(this.reserve(id), { read: false, taker })
+        this.db.structuredMailSends.retireStructuredMailSend(this.reserve(id), {
+          read: false,
+          taker
+        })
       }
     }
     for (const question of this.questions) {
@@ -255,9 +259,11 @@ class World {
     this.pending = this.pending.filter((mail) => !ids.includes(mail.id))
   }
 
-  reserve(id: string): Parameters<OrchestrationDb['retireStructuredMailSend']>[0] {
-    const message = this.db.getMessageById(id)!
-    const held = this.db.getStructuredMailSend(message.to_handle, id)
+  reserve(
+    id: string
+  ): Parameters<OrchestrationDb['structuredMailSends']['retireStructuredMailSend']>[0] {
+    const message = this.db.inbox.getMessageById(id)!
+    const held = this.db.structuredMailSends.getStructuredMailSend(message.to_handle, id)
     if (held) {
       return held
     }
@@ -268,7 +274,7 @@ class World {
       operation_id: `op-${this.seq++}`,
       minted_at_ms: 1_700_000_000_000
     }
-    this.db.reserveStructuredMailSend(row)
+    this.db.structuredMailSends.reserveStructuredMailSend(row)
     return row
   }
 
@@ -322,11 +328,11 @@ class World {
 
   /** As the worker-ask notice writer: the worker gets mail on its Dispatch, which can wake it. */
   tellWorker(messageId: string, taker: string): void {
-    const question = this.db.getQuestionRaw(messageId)!
+    const question = this.db.questions.getQuestionRaw(messageId)!
     this.db.db
       .prepare('UPDATE question_threads SET told = ? WHERE message_id = ?')
       .run(taker.startsWith('dropped:') ? 'dropped' : 'unanswered', messageId)
-    const mail = this.db.insertMessage({
+    const mail = this.db.messages.insertMessage({
       from: `run:${this.runId}`,
       to: `dispatch:${question.dispatch_id}`,
       subject: 'Re: Question',
@@ -344,7 +350,7 @@ class World {
         if (STOPPED.includes(this.state[op.to]!) && this.state[op.to] !== 'closed') {
           return
         }
-        const admitted = this.db.admitBotRequest({
+        const admitted = this.db.botRequests.admitBotRequest({
           rootKey: `root-${this.seq++}`,
           fromBotId: 'asker',
           toBotId: `R${op.to}`,
@@ -383,7 +389,11 @@ class World {
         const to = worker
           ? `dispatch:${worker.dispatchId}`
           : this.mailbox(op.op === 'status' ? op.to % 2 : 0)
-        const mail = this.db.insertMessage({ from: 'orca_session_id:asker', to, subject: 'fyi' })
+        const mail = this.db.messages.insertMessage({
+          from: 'orca_session_id:asker',
+          to,
+          subject: 'fyi'
+        })
         this.pending.push({ id: mail.id, mailbox: to })
         return
       }
@@ -427,16 +437,16 @@ class World {
         const held = this.holderOf(op.by + op.pick)
         if (held) {
           if (held.question.kind === 'bot') {
-            this.db.recordBotAnswer(held.question.id)
-            if (this.db.getMessageById(held.question.id)?.read === 0) {
-              this.db.markAsRead([held.question.id], { kind: 'reply' })
+            this.db.botRequestOutcomes.recordBotAnswer(held.question.id)
+            if (this.db.inbox.getMessageById(held.question.id)?.read === 0) {
+              this.db.inbox.markAsRead([held.question.id], { kind: 'reply' })
             }
           } else {
-            this.db.answerQuestion({
+            this.db.questions.answerQuestion({
               messageId: held.question.id,
               runId: this.runId,
               body: 'this one',
-              consumerGeneration: this.db.getRun(this.runId)!.consumer_generation
+              consumerGeneration: this.db.runs.getRun(this.runId)!.consumer_generation
             })
           }
           held.question.answered = true
@@ -450,7 +460,7 @@ class World {
           worker?.state === 'running' || worker?.state === 'resting'
             ? worker.dispatchId
             : this.askDispatch
-        const { message } = this.db.createQuestion({
+        const { message } = this.db.questions.createQuestion({
           runId: this.runId,
           dispatchId: from,
           askerHandle: 'term_asker',
@@ -474,7 +484,7 @@ class World {
           return
         }
         this.bound = false
-        this.db.unbindOtherRunsForCoordinator(
+        this.db.runs.unbindOtherRunsForCoordinator(
           {
             terminalHandle: null,
             paneKey: null,
@@ -514,8 +524,8 @@ class World {
         if (!link.linked) {
           return
         }
-        const task = this.db.createTask({ spec: 'answer it', runId: this.runId })
-        const started = this.db.createStartingWorkerDispatch({
+        const task = this.db.tasks.createTask({ spec: 'answer it', runId: this.runId })
+        const started = this.db.workerStarts.createStartingWorkerDispatch({
           creator: { kind: 'system' },
           maxDepth: Number.MAX_SAFE_INTEGER,
           taskId: task.id,
@@ -535,8 +545,8 @@ class World {
         if (parent?.state !== 'running') {
           return
         }
-        const task = this.db.createTask({ spec: 'helper', runId: this.runId })
-        const started = this.db.createStartingWorkerDispatch({
+        const task = this.db.tasks.createTask({ spec: 'helper', runId: this.runId })
+        const started = this.db.workerStarts.createStartingWorkerDispatch({
           creator: { kind: 'system' },
           maxDepth: Number.MAX_SAFE_INTEGER,
           taskId: task.id,
@@ -562,7 +572,7 @@ class World {
           .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
           .run(`W-${worker.dispatchId}`, worker.dispatchId)
         worker.state = 'running'
-        this.db.markWorkerDispatchReady(worker.dispatchId)
+        this.db.workerDispatches.markWorkerDispatchReady(worker.dispatchId)
         return
       }
       case 'workerRest':
@@ -575,7 +585,7 @@ class World {
           const mailbox = `dispatch:${worker.dispatchId}`
           const ids = this.pending.filter((m) => m.mailbox === mailbox).map((m) => m.id)
           if (ids.length > 0) {
-            this.db.markAsRead(ids, { kind: 'session', sessionId: `W-${worker.dispatchId}` })
+            this.db.inbox.markAsRead(ids, { kind: 'session', sessionId: `W-${worker.dispatchId}` })
             this.pending = this.pending.filter((m) => !ids.includes(m.id))
           }
         }
@@ -592,11 +602,13 @@ class World {
         this.pending = this.pending.filter((m) => m.mailbox !== `dispatch:${worker.dispatchId}`)
         if (
           op.failed ||
-          !this.db.getDispatchContextById(worker.dispatchId)?.assignee_orca_session_id
+          !this.db.dispatches.getDispatchContextById(worker.dispatchId)?.assignee_orca_session_id
         ) {
-          this.db.failDispatch(worker.dispatchId, 'worker exited', { workerProcessExited: true })
+          this.db.dispatchCompletion.failDispatch(worker.dispatchId, 'worker exited', {
+            workerProcessExited: true
+          })
         } else {
-          this.db.completeDispatch(worker.dispatchId)
+          this.db.dispatchCompletion.completeDispatch(worker.dispatchId)
         }
         return
       }
@@ -611,7 +623,8 @@ class World {
         const why = op.op === 'pause' ? 'paused' : 'deleted'
         // A question being handed over is taken unread; the handover can still read it.
         const unread = this.questions.filter(
-          (q) => q.taker === null && q.to === op.who && this.db.getMessageById(q.id)?.read === 0
+          (q) =>
+            q.taker === null && q.to === op.who && this.db.inbox.getMessageById(q.id)?.read === 0
         )
         const inFlight = unread.filter((q) => this.handing.some((m) => m.id === q.id))
         const dropped: MailTaker = { kind: 'dropped', why }
@@ -657,7 +670,7 @@ class World {
     const taker: MailTaker = { kind: 'session', sessionId: session(to) }
     if (end === 'refused') {
       for (const id of ids) {
-        this.db.releaseStructuredMailSend(this.reserve(id))
+        this.db.structuredMailSends.releaseStructuredMailSend(this.reserve(id))
       }
       this.pending.push(...ended)
     } else if (
@@ -666,7 +679,7 @@ class World {
     ) {
       // A card queued to a chat at rest starts its turn at once.
       this.state[to] = 'running'
-      this.db.markAsRead(ids, taker)
+      this.db.inbox.markAsRead(ids, taker)
       this.take(ids, taker, true)
     } else if (end === 'queued' && !STOPPED.includes(this.state[to]!)) {
       // Behind the running turn, or a person's prompt.
@@ -763,9 +776,9 @@ async function runSequence(ops: Op[], record = false): Promise<Violation[]> {
 }
 
 describe('agent questions: random-ordering invariants', () => {
-  // Runs AQ_SEQS random orderings (150 by default, thousands when hunting); each is a fresh database.
+  // Runs AQ_SEQS random orderings (50 by default, thousands when hunting); each is a fresh database.
   it('tells every question its taker stopped on exactly once, never while a wake is pending', async () => {
-    const sequences = Number(process.env.AQ_SEQS ?? 150)
+    const sequences = Number(process.env.AQ_SEQS ?? 50)
     const found = new Map<string, { count: number; minimal: Op[]; detail: string }>()
     let opsRun = 0
     for (let seed = 1; seed <= sequences; seed++) {

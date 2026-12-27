@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { RepoSelector, RepoWithGitHubTarget, SlugRepo } from './github-repo-target-params'
-import { requiredString } from '../rpc-param-primitives'
+import { ClientWriteId, requiredString } from '../rpc-param-primitives'
 import { IssueUpdate } from './github-issue-update-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -13,7 +13,8 @@ export const CreateIssue = lazyZodSchema(() =>
     title: requiredString('Missing title'),
     body: z.string(),
     labels: z.array(z.string()).optional(),
-    assignees: z.array(z.string()).optional()
+    assignees: z.array(z.string()).optional(),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

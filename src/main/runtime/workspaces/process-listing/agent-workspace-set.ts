@@ -43,7 +43,7 @@ export function collectAgentWorkspaceSet(
       repoIds.add(worktree.repoId)
     }
   }
-  for (const folder of store?.getFolderWorkspaces?.() ?? []) {
+  for (const folder of store?.getFolderWorkspaces() ?? []) {
     const key = folderWorkspaceKey(folder.id)
     if (homeOf(key, folderWorkspaceToWorktree(folder)) === homeKey) {
       keys.add(key)
@@ -51,10 +51,8 @@ export function collectAgentWorkspaceSet(
     }
   }
   for (const repo of store?.getRepos() ?? []) {
-    if (repoIds.has(repo.id)) {
-      if (repo.projectGroupId) {
-        groupIds.add(repo.projectGroupId)
-      }
+    if (repoIds.has(repo.id) && repo.projectGroupId) {
+      groupIds.add(repo.projectGroupId)
     }
   }
   return { homeKey, keys, repoIds, groupIds }
@@ -85,10 +83,10 @@ export function collectAgentWorkerWorkspaces(
     return byBot
   }
   const homeOf = botHomeLookup(store, worktrees)
-  const lineage = store?.getAllWorkspaceLineage?.() ?? {}
+  const lineage = store?.getAllWorkspaceLineage() ?? {}
   const rows = [
     ...worktrees.map((row) => [worktreeWorkspaceKey(row.id), row] as const),
-    ...(store?.getFolderWorkspaces?.() ?? []).map(
+    ...(store?.getFolderWorkspaces() ?? []).map(
       (folder) => [folderWorkspaceKey(folder.id), folderWorkspaceToWorktree(folder)] as const
     )
   ]

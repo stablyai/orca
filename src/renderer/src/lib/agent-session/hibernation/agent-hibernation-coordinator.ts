@@ -11,7 +11,7 @@ import { getAllDrivers, getDriverForPty } from '../../pane-manager/mobile-driver
 import {
   getForegroundTerminalTabIds,
   getForegroundTerminalTabLastSeenAtById
-} from '../../../components/terminal-pane/parking/retention/foreground-terminal-tabs'
+} from '@/store/terminals/parking/foreground-terminal-tabs'
 import { getAgentHibernationOutputSignature } from './agent-hibernation-output-activity'
 import {
   getHibernationBoundaryResolvedAtByPaneKey,

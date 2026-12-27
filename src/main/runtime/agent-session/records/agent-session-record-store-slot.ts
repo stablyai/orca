@@ -3,13 +3,13 @@ import { sessionCrewChanges } from '../../orchestration/crew/crew-changes'
 // Launch admission opens the single-writer store before chat-host installation; both must reuse this instance.
 
 import { existsSync } from 'node:fs'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import { hasStartupJournalFiles } from './persisted-agent-session-database-file'
 import {
   journalDatabasePath,
   journalDomainDatabasePath
 } from '../../../native-chat/agent-session-journal/database/journal-host-database'
-import { journalDatabaseHoldsAgentSessions } from '../../../native-chat/agent-session-journal/database/journal-database'
+import { journalDatabaseHoldsAgentSessions } from '../../../native-chat/agent-session-journal/database/journal-database-saved-chats'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import type { openStructuredAgentSessionSqlJournalDatabase } from '../installation/structured-agent-session-journal-open'

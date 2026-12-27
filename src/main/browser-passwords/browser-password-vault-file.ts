@@ -3,6 +3,8 @@ import type { BrowserPasswordEntrySummary } from '../../shared/browser/passwords
 import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import { translateMain } from '../i18n/main-i18n'
+import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 /**
  * On-disk vault: usernames and sites sit in one sealed index; each password is sealed on its own
@@ -150,13 +152,9 @@ function unsealVaultValue(
   return browserPasswordsUnavailable(unsealableMessage())
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isEntrySummary(value: unknown): value is BrowserPasswordEntrySummary {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.id === 'string' &&
     typeof value.origin === 'string' &&
     typeof value.username === 'string' &&
@@ -169,7 +167,7 @@ function isEntrySummary(value: unknown): value is BrowserPasswordEntrySummary {
 function parseIndex(json: string): BrowserPasswordVaultIndex | null {
   const value: unknown = JSON.parse(json)
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !Array.isArray(value.entries) ||
     !value.entries.every(isEntrySummary) ||
     !Array.isArray(value.neverOrigins) ||
@@ -183,11 +181,11 @@ function parseIndex(json: string): BrowserPasswordVaultIndex | null {
 function parsePersistedVault(text: string): PersistedVault | null {
   const value: unknown = JSON.parse(text)
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     value.version !== 1 ||
     value.format !== VAULT_FORMAT ||
     typeof value.index !== 'string' ||
-    !isRecord(value.passwords)
+    !isPlainRecord(value.passwords)
   ) {
     return null
   }
@@ -199,7 +197,7 @@ function parsePersistedVault(text: string): PersistedVault | null {
 }
 
 function readSealedMap(value: unknown): Record<string, string> | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const map: Record<string, string> = {}
@@ -212,10 +210,6 @@ function readSealedMap(value: unknown): Record<string, string> | null {
   return map
 }
 
-function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-}
-
 /** A missing file is an empty vault; any other failure is unavailable, so callers never overwrite it. */
 export function readBrowserPasswordVault(
   filePath: string
@@ -225,7 +219,7 @@ export function readBrowserPasswordVault(
     text = readFileSync(filePath, 'utf8')
   } catch (error) {
     // Wider than isUnreadableError on purpose: no read failure is evidence the vault is empty.
-    return isMissingFileError(error)
+    return isFileMissing(error)
       ? { ok: true, value: { index: { entries: [], neverOrigins: [] }, passwords: {}, notes: {} } }
       : browserPasswordsUnavailable(unreadableMessage())
   }

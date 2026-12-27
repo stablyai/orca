@@ -114,7 +114,15 @@ export async function ensureFixtureServer({ onStart } = {}) {
   try {
     while (Date.now() < deadline) {
       const state = readServerState()
-      const health = await readServerHealth(state, Math.max(1, deadline - Date.now()))
+      let health
+      try {
+        health = await readServerHealth(state, Math.max(1, deadline - Date.now()))
+      } catch (error) {
+        if (!child) {
+          throw error
+        }
+        break
+      }
       const identified = Boolean(health) && health.pid === state.pid
       const stopping = identified && health.stopping === true
       if (identified) {

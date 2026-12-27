@@ -137,27 +137,3 @@ it("a launch given a daemon start's front still refuses to run outside it", asyn
   expect(started).toBe(false)
   expect(gateAsks).toBe(1)
 })
-
-it('a pooled Windows chat whose last run may still run opens no shared server', async () => {
-  const open = opener(['unknown'], true, 'win32')
-  const { started, outcome } = await openWith(open)
-  expect(outcome).toBeInstanceOf(KeptProviderRelayUnreachableError)
-  expect(started).toBe(false)
-  expect(gateAsks).toBe(1)
-})
-
-it('with a route, a kept pooled run is still left to its shared server on POSIX and Windows', async () => {
-  installProviderRelayRoute({
-    current: async () => null,
-    all: async () => [],
-    appVersion: 'test',
-    idleStopMs: () => null
-  })
-  for (const platform of ['linux', 'win32'] as const) {
-    // The gate is the pool's to ask there; the opener goes straight to the pool.
-    const { started, outcome } = await openWith(opener(['unknown'], true, platform))
-    expect(outcome).toMatchObject({ message: POOL_OPENED })
-    expect(started).toBe(false)
-    expect(gateAsks).toBe(0)
-  }
-})

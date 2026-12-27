@@ -14,8 +14,8 @@ import {
   type HostBotSections
 } from './host-bot-sections'
 import { drawBotRow } from './host-bot-row-draw'
-import { useBotPurposes } from './use-bot-purposes'
-import { useHostBotChatListInputs } from './use-host-bot-chat-trees'
+import { useBotPurposes } from './create/use-bot-purposes'
+import { useHostBotChatListInputs } from './chat-tree/use-host-bot-chat-trees'
 import { usePublishedBotStatuses } from './use-published-bot-statuses'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { HOST_BOTS_PAUSED_OPEN_KEY, useHostBotListOpens } from './host-bot-list-opens-store'

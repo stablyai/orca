@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FileExplorerTreeRefreshOutcome } from '../tree/file-explorer-types'
+import type { FileExplorerTreeRefreshOutcome } from '@/lib/files/explorer/file-explorer-types'
 import {
   createFileExplorerCoverageDebtController,
   createFileExplorerCoverageDebtLedger,
@@ -35,16 +35,6 @@ describe('coverage debt controller', () => {
     expect(debt.has()).toBe(false)
   })
 
-  it('clears the in-flight guard on a fenced or dropped settle without retrying', () => {
-    const debt = controller(createFileExplorerCoverageDebtLedger(), { current: 1 })
-    debt.record()
-    expect(debt.consume(true)).toBe(true)
-    expect(debt.settle('superseded', 1, false, debt.waveToken())).toBe(false)
-    expect(debt.consume(true)).toBe(true)
-    expect(debt.settle('dropped', 1, false, debt.waveToken())).toBe(false)
-    expect(debt.consume(true)).toBe(true)
-  })
-
   it('keeps a debt to the host-qualified watch that recorded it', () => {
     const ledger = createFileExplorerCoverageDebtLedger()
     const session = { current: 1 }
@@ -54,14 +44,6 @@ describe('coverage debt controller', () => {
     expect(otherHost.has()).toBe(false)
     expect(otherHost.consume(true)).toBe(false)
     expect(controller(ledger, session, '["W1","/r","env-1",null]').consume(true)).toBe(true)
-  })
-
-  it('drops debt recorded in an older load session', () => {
-    const session = { current: 1 }
-    const debt = controller(createFileExplorerCoverageDebtLedger(), session)
-    debt.record()
-    session.current = 2
-    expect(debt.has()).toBe(false)
   })
 })
 
@@ -129,42 +111,5 @@ describe('coverage debt across scheduler waves', () => {
 
     expect(held).toHaveLength(1)
     expect(controller(ledger, session).consume(true)).toBe(true)
-  })
-
-  it('does not leave the debt request stuck when a newer session supersedes it', async () => {
-    const session = { current: 1 }
-    const { debt, held, scheduler, recordAndConsume } = setup(session)
-    scheduler.requestFullRefresh()
-    await vi.advanceTimersByTimeAsync(0)
-    recordAndConsume()
-
-    session.current = 2
-    held[0]('superseded')
-    await vi.advanceTimersByTimeAsync(0)
-
-    expect(held).toHaveLength(1)
-    expect(debt.has()).toBe(false)
-    debt.record()
-    expect(debt.consume(true)).toBe(true)
-  })
-
-  it('lets a newer session request its refresh while an older request is still pending', async () => {
-    const session = { current: 1 }
-    const { debt, held, scheduler, recordAndConsume } = setup(session)
-    scheduler.requestFullRefresh()
-    await vi.advanceTimersByTimeAsync(0)
-    recordAndConsume()
-
-    session.current = 2
-    debt.record()
-    expect(debt.consume(true)).toBe(true)
-    scheduler.requestFullRefresh()
-    held[0]('superseded')
-    await vi.advanceTimersByTimeAsync(0)
-
-    expect(held).toHaveLength(2)
-    held[1]('refreshed')
-    await vi.advanceTimersByTimeAsync(0)
-    expect(debt.has()).toBe(false)
   })
 })

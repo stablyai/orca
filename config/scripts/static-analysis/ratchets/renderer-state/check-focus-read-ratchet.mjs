@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { sourceImportPath } from '../../../workspace/source-imports/source-import-path.mjs'
 import {
   diffCounts,
   parseCountBaseline,
@@ -150,15 +151,10 @@ function specifiers(list) {
 }
 
 function resolveModule(spec, fromRel, files) {
-  let base
-  if (spec.startsWith('@/')) {
-    base = `${SCAN_ROOT}/${spec.slice(2)}`
-  } else if (spec.startsWith('.')) {
-    base = path.posix.join(path.posix.dirname(fromRel), spec)
-  } else {
+  const base = sourceImportPath(fromRel, spec)?.replace(/\.(?:m?js|tsx?)$/, '')
+  if (!base) {
     return null
   }
-  base = base.replace(/\.(?:m?js|tsx?)$/, '')
   return (
     ['.ts', '.tsx', '/index.ts', '/index.tsx'].map((ext) => base + ext).find((c) => files.has(c)) ??
     null

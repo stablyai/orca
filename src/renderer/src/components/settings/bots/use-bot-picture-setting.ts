@@ -1,21 +1,21 @@
 // The bot settings picture: a step shows at once; one save at a time follows the latest choice.
 import { useEffect, useRef, useState } from 'react'
-import type { BotPictureCustom, BotPictureValue } from '@/components/bots/BotPicturePicker'
-import { useBotAvatarLook } from '@/components/bots/bot-avatar-image'
-import { botFallback } from '../../../../../shared/bots/bot-avatar-fallback'
+import type { BotPictureCustom, BotPictureValue } from '@/components/bots/avatars/BotPicturePicker'
+import { useBotAvatarLook } from '@/components/bots/avatars/bot-avatar-image'
+import { botFallback } from '../../../../../shared/bots/avatars/bot-avatar-fallback'
 import { useTranslate } from '@/i18n/use-translate'
 import { readBotAvatarPng, readHostBots } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
-import { beginBotPictureOp, noteBotPictureChoice } from '@/components/bots/bot-picture-ops'
+import { beginBotPictureOp, noteBotPictureChoice } from '@/components/bots/avatars/bot-picture-ops'
 import {
   generatedPictureDescription,
   useSavedPictureDescription
-} from '@/components/bots/generated-avatar-descriptions'
+} from '@/components/bots/avatars/generated-avatar-descriptions'
 import { isUploadAvatar, parseBotAvatar } from '../../../../../shared/bot-avatar'
-import { withSlackIconPublish } from '../../bots/use-bot-slack-icons'
+import { withSlackIconPublish } from '../../bots/connectors/use-bot-slack-icons'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import type { BotAvatarOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
+import type { BotAvatarOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import { useBotPictureLook } from './use-bot-picture-look'
 import { useSaveOnClose } from './use-save-on-close'
 import { sendBotPicture } from './bot-picture-setting-send'
@@ -28,8 +28,6 @@ import {
   type KeptPicture,
   type SaveLoop
 } from './bot-picture-setting-choices'
-
-export { BOT_PICTURE_SAVE_DELAY_MS }
 
 export function useBotPictureSetting(
   bot: Bot,

@@ -26,6 +26,7 @@ import type { ProviderLoadActionsModel } from '../task-list/use-mobile-tasks-pro
 import {
   NO_TASK_INPUT as NO_INPUT,
   TASKS_TARGET,
+  taskCacheParams,
   taskHydrationStorage,
   taskJiraStatusStorage,
   taskListStorage,
@@ -174,6 +175,13 @@ export function syncTaskHydrationLinearWorkspace(
   )
 }
 
+export type GitHubStreamPagination = {
+  /** Per-repo fetch width used for page 1; later pages keep this width so offsets stay aligned. */
+  perRepoLimit: number
+  /** Next 0-indexed taskPage to load for each repo whose last loaded page was full. */
+  nextPageByRepo: Record<string, number>
+}
+
 // The list a filter showed last, so going back to that filter paints it at once.
 export type TaskListSnapshot = (
   | { items: TaskItem[]; github?: undefined }
@@ -192,6 +200,8 @@ export type TaskListSnapshot = (
   notice?: string
   // Repos already missing rows on GitHub's first page; later pages do not wait for them.
   incompleteRepoIds?: string[]
+  // Next page to load per repo for paginated streams; stripped on disk persist.
+  pagination?: GitHubStreamPagination
 }
 
 // Read by the Tasks loader with its own inputs (repos, routed client); a superseded read stops at the next repo.
@@ -214,7 +224,7 @@ export function readTaskList(
   read: (signal: AbortSignal) => Promise<TaskListSnapshot>,
   query = taskListQuery
 ): Promise<TaskListSnapshot> {
-  return readHostQueryLive(queryClient, query, host, TASKS_TARGET, params, {
+  return readHostQueryLive(queryClient, query, host, TASKS_TARGET, taskCacheParams(params), {
     replace: true,
     read
   })

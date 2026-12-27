@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { appStoreActions } from '@/store/actions'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
 
@@ -10,9 +11,7 @@ export function runUpdateCheck(options?: UpdateCheckOptions): void {
     appStoreActions.setUpdateStartedInSettings(false)
     toast.error(
       translate('auto.components.UpdateCard.checkFailed', 'Could not check for updates.'),
-      {
-        description: error instanceof Error ? error.message : String(error)
-      }
+      { description: readIpcErrorDetail(error) }
     )
   })
 }

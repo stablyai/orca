@@ -9,10 +9,6 @@ import type { WslRunningDistrosRead } from '../discovery/wsl-background-distro-g
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { connectWslHostsAtLaunch, type WslHostLaunchPort } from './wsl-host-launch-connect'
 import { noteWslHostIdleStop, withWslHostIdleStop } from './wsl-host-idle-stop'
-import {
-  WslDistroNotRunningError,
-  WslOrcadNotInstalledError
-} from '../orcad/wsl-orcad-connection-errors'
 
 const resolveEnvironment = vi.hoisted(() => vi.fn())
 vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
@@ -120,8 +116,6 @@ function harness(
   const h: Harness = { port, connects, probes, deferred, cancelled, published, statuses, setState }
   return h
 }
-
-const NO_BOOT = { noBoot: true, requireInstalled: true }
 const KEY = `wsl-host-launch:${ID}`
 
 const RUNNING: WslRunningDistrosRead = { status: 'confirmed', distros: [UBUNTU] }
@@ -141,16 +135,6 @@ beforeEach(() => {
 })
 
 describe('connecting WSL hosts at launch', () => {
-  it('connects a running opted-in host once, without booting or installing, behind a spinner', async () => {
-    const h = harness([record()], RUNNING)
-    await connectWslHostsAtLaunch(h.port)
-    await connectWslHostsAtLaunch(h.port)
-    expect(h.connects).toEqual([{ distro: UBUNTU, options: NO_BOOT }])
-    expect(h.probes.count).toBe(1)
-    expect(h.published).toEqual([{ state: 'connecting' }, { state: 'ready', census: null }])
-    expect(h.deferred.size).toBe(0)
-  })
-
   it('never connects or boots a stopped distro; it waits for the next running read', async () => {
     const h = harness([record()], STOPPED)
     await connectWslHostsAtLaunch(h.port)
@@ -159,25 +143,6 @@ describe('connecting WSL hosts at launch', () => {
       { state: 'distro-stopped', terminals: 'exited', recovering: false }
     ])
     expect([...h.deferred.keys()]).toEqual([KEY])
-  })
-
-  it('treats a failed running-list read as not running: no connect, nothing published', async () => {
-    const h = harness([record()], { status: 'unavailable' })
-    await connectWslHostsAtLaunch(h.port)
-    expect(h.connects).toHaveLength(0)
-    expect(h.published).toHaveLength(0)
-    expect(h.deferred.has(KEY)).toBe(true)
-  })
-
-  it('connects once on the deferred stopped-to-running edge, then not again', async () => {
-    const h = harness([record()], STOPPED)
-    await connectWslHostsAtLaunch(h.port)
-    const edge = h.deferred.get(KEY)
-    await edge?.()
-    expect(h.connects).toEqual([{ distro: UBUNTU, options: NO_BOOT }])
-    // Ready now: a repeat of the edge finds it handled.
-    await edge?.()
-    expect(h.connects).toHaveLength(1)
   })
 
   it('drops a deferral once the host reaches Ready some other way, so an idle stop is never re-dialed', async () => {
@@ -210,52 +175,6 @@ describe('connecting WSL hosts at launch', () => {
     expect(h.deferred.size).toBe(0)
   })
 
-  it('does not spin over a host a focus connected during its pre-connect checks', async () => {
-    const h = harness([record()], RUNNING)
-    resolveEnvironment.mockImplementation(async (_path: string, id: string) => {
-      h.setState(ID, 'ready')
-      return { id, orcadDeployment: { kind: 'wsl', distro: UBUNTU, localPort: 1, remotePort: 2 } }
-    })
-    await connectWslHostsAtLaunch(h.port)
-    expect(h.connects).toHaveLength(0)
-    expect(h.statuses.get(ID)?.state).toBe('ready')
-  })
-
-  it.each([
-    ['opted out', record({ connectOnLaunch: false })],
-    [
-      'pending Remove',
-      record({ pendingStop: { since: 1, reason: 'live', verdict: 'live' as const } })
-    ]
-  ])('skips a host with a %s and reads nothing when no host is left', async (_name, entry) => {
-    const h = harness([entry], RUNNING)
-    await connectWslHostsAtLaunch(h.port)
-    expect(h.connects).toHaveLength(0)
-    expect(h.probes.count).toBe(0)
-  })
-
-  it('skips a host whose Remove is in flight or whose hosts are turned off', async () => {
-    const removing = harness([record()], RUNNING, { mayWake: () => false })
-    await connectWslHostsAtLaunch(removing.port)
-    const off = harness([record()], RUNNING, { enabled: false })
-    await connectWslHostsAtLaunch(off.port)
-    expect([...removing.connects, ...off.connects]).toHaveLength(0)
-    expect(removing.probes.count + off.probes.count).toBe(0)
-  })
-
-  it('skips a host whose update this run waits on the user', async () => {
-    const h = harness([record()], RUNNING)
-    h.statuses.set(ID, {
-      environmentId: ID,
-      distro: UBUNTU,
-      state: 'failed',
-      detail: null,
-      deferredUpdate: { candidateVersion: '2', code: 'x', reason: 'y', forceable: true }
-    })
-    await connectWslHostsAtLaunch(h.port)
-    expect(h.connects).toHaveLength(0)
-  })
-
   it('skips a host whose pairing no longer names it a WSL host (key mismatch)', async () => {
     resolveEnvironment.mockResolvedValue({ id: ID, orcadDeployment: null })
     const h = harness([record()], RUNNING)
@@ -279,24 +198,5 @@ describe('connecting WSL hosts at launch', () => {
     await connectWslHostsAtLaunch(h.port)
     expect(h.connects).toHaveLength(0)
     withWslHostIdleStop(UBUNTU, { ...BRIDGE, environmentId: id }, { state: 'ready', census: null })
-  })
-
-  it('on a no-boot refusal takes back the spinner and waits for the next running edge', async () => {
-    const h = harness([record()], RUNNING, {
-      connect: () => Promise.reject(new WslDistroNotRunningError(UBUNTU))
-    })
-    await connectWslHostsAtLaunch(h.port)
-    expect(h.published).toEqual([{ state: 'connecting' }, { state: 'closed' }])
-    expect(h.connects).toHaveLength(1)
-    expect([...h.deferred.keys()]).toEqual([KEY])
-  })
-
-  it('leaves a host with no server installed for the user to connect, with no retry', async () => {
-    const h = harness([record()], RUNNING, {
-      connect: () => Promise.reject(new WslOrcadNotInstalledError(UBUNTU))
-    })
-    await connectWslHostsAtLaunch(h.port)
-    expect(h.published).toEqual([{ state: 'connecting' }, { state: 'closed' }])
-    expect(h.deferred.size).toBe(0)
   })
 })

@@ -3,7 +3,7 @@ import type { Bot } from '../../shared/bot-types'
 import type {
   BotConnectorWorkspace,
   LocalChatConnectorState
-} from '../../shared/bots/bot-connectors-view'
+} from '../../shared/bots/connectors/bot-connectors-view'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse,
@@ -12,6 +12,7 @@ import type {
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ReplyTarget } from '../external-conversations/external-conversation-types'
 import type { LocalConnectorSource } from './admission'
+import type { LocalTriggerRef, LocalTriggerRole } from './message-trigger-refs'
 import type { PostToOwnerRuntime } from './post-to-owner'
 
 export type LocalChatActionRuntime = Partial<PostToOwnerRuntime> & {
@@ -31,6 +32,13 @@ export type LocalChatActions = {
   places(bot: Bot, runtime: LocalChatActionRuntime): Promise<BotConnectorWorkspace[]>
   /** Live capability summary intersecting implemented handlers and this bot's live grants. */
   capabilities(bot: Bot, runtime: LocalChatActionRuntime): Promise<LocalChatConnectorState | null>
+  /** What a message rule's in= or from= names, as the value it is matched by. */
+  triggerRef?(
+    runtime: LocalChatActionRuntime,
+    bot: Bot,
+    role: LocalTriggerRole,
+    written: string
+  ): Promise<LocalTriggerRef>
   /** Execute a scoped action verb on this local connector. */
   act(
     input: { verb: ConnectorActionVerb; ref?: string; args: ConnectorActionArgs },
@@ -72,7 +80,14 @@ export function createLazyLocalChatActions(
     places: async (bot, runtime) => (isConfigured(bot) ? (await load()).places(bot, runtime) : []),
     capabilities: async (bot, runtime) =>
       isConfigured(bot) ? (await load()).capabilities(bot, runtime) : null,
-    act: async (input, context) => (await load()).act(input, context)
+    act: async (input, context) => (await load()).act(input, context),
+    triggerRef: async (runtime, bot, role, written) => {
+      const find = (await load()).triggerRef
+      if (!find) {
+        throw new Error(`${source} messages can't start automations.`)
+      }
+      return find(runtime, bot, role, written)
+    }
   }
 }
 

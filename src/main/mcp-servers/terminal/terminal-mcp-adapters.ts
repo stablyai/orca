@@ -27,11 +27,7 @@ import { claude, claudeAgentTeams } from './terminal-mcp-claude-adapters'
 import { opencode } from './terminal-mcp-opencode-adapter'
 import { pi } from './terminal-mcp-pi-adapter'
 
-export type {
-  TerminalMcpAdapter,
-  TerminalMcpDelivery,
-  TerminalMcpLaunch
-} from './terminal-mcp-delivery'
+export type { TerminalMcpAdapter, TerminalMcpDelivery } from './terminal-mcp-delivery'
 
 const copilot: TerminalMcpAdapter = {
   agent: 'copilot',
@@ -47,10 +43,12 @@ const copilot: TerminalMcpAdapter = {
     if (refused) {
       return refused
     }
-    const platform = platformOf(launch)
+    const shaped = await shimmed(
+      launch.servers.map((server) => withLiteralToken(server, launch.token)),
+      platformOf(launch)
+    )
     const mcpServers = Object.fromEntries(
-      launch.servers.map((given) => {
-        const server = shimmed(withLiteralToken(given, launch.token), platform)
+      shaped.map((server) => {
         return [
           server.name,
           'url' in server
@@ -89,10 +87,12 @@ const amp: TerminalMcpAdapter = {
     if (refused) {
       return refused
     }
-    const platform = platformOf(launch)
+    const shaped = await shimmed(
+      launch.servers.map((server) => withLiteralToken(server, launch.token)),
+      platformOf(launch)
+    )
     const servers = Object.fromEntries(
-      launch.servers.map((given) => {
-        const server = shimmed(withLiteralToken(given, launch.token), platform)
+      shaped.map((server) => {
         return [
           server.name,
           'url' in server

@@ -78,19 +78,15 @@ export function TerminalInteractionSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.39ea7c0d28', fallback: 'terminal' },
-            { key: 'auto.components.settings.terminal.search.scroll', fallback: 'scroll' },
-            { key: 'auto.components.settings.terminal.search.scrolling', fallback: 'scrolling' },
-            { key: 'auto.components.settings.terminal.search.speed', fallback: 'speed' },
-            { key: 'auto.components.settings.terminal.search.wheel', fallback: 'wheel' },
-            { key: 'auto.components.settings.terminal.search.ea364ce6e4', fallback: 'mouse' },
-            { key: 'auto.components.settings.terminal.search.trackpad', fallback: 'trackpad' },
-            {
-              key: 'auto.components.settings.terminal.search.tui',
-              fallback: 'tui',
-              aliases: ['opencode']
-            },
-            { key: 'components.settings.terminal.search.fastScroll', fallback: 'fast scroll' }
+            ['auto.components.settings.terminal.search.39ea7c0d28', 'terminal'],
+            ['auto.components.settings.terminal.search.scroll', 'scroll'],
+            ['auto.components.settings.terminal.search.scrolling', 'scrolling'],
+            ['auto.components.settings.terminal.search.speed', 'speed'],
+            ['auto.components.settings.terminal.search.wheel', 'wheel'],
+            ['auto.components.settings.terminal.search.ea364ce6e4', 'mouse'],
+            ['auto.components.settings.terminal.search.trackpad', 'trackpad'],
+            ['auto.components.settings.terminal.search.tui', 'tui', { aliases: ['opencode'] }],
+            ['components.settings.terminal.search.fastScroll', 'fast scroll']
           ],
           t
         )}
@@ -230,16 +226,16 @@ export function TerminalInteractionSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.f5d1e3d472', fallback: 'focus' },
-            { key: 'auto.components.settings.terminal.search.b5116e7b12', fallback: 'follows' },
-            { key: 'auto.components.settings.terminal.search.ea364ce6e4', fallback: 'mouse' },
-            { key: 'auto.components.settings.terminal.search.d1fa00a9cb', fallback: 'hover' },
-            {
-              key: 'auto.components.settings.terminal.search.846a7a1204',
-              fallback: 'pane',
-              aliases: ['ghostty']
-            },
-            { key: 'auto.components.settings.terminal.search.f036794286', fallback: 'active' }
+            ['auto.components.settings.terminal.search.f5d1e3d472', 'focus'],
+            ['auto.components.settings.terminal.search.b5116e7b12', 'follows'],
+            ['auto.components.settings.terminal.search.ea364ce6e4', 'mouse'],
+            ['auto.components.settings.terminal.search.d1fa00a9cb', 'hover'],
+            [
+              'auto.components.settings.terminal.search.846a7a1204',
+              'pane',
+              { aliases: ['ghostty'] }
+            ],
+            ['auto.components.settings.terminal.search.f036794286', 'active']
           ],
           t
         )}

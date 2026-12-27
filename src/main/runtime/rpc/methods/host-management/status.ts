@@ -1,5 +1,5 @@
 import { isConsentDesktop } from './agent-cli-consent-desktop'
-import { SHARE_SCOPED } from '../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { defineMethod, type RpcContext } from '../../core'
 import { getRemoteServerUpdaterSnapshot } from '../../../hosts/management/remote-server-updater'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
@@ -25,6 +25,8 @@ export const STATUS_METHODS = [
     name: 'status.get',
     permission: 'workspace',
     share: SHARE_SCOPED,
+    // A targeted status is the server's own, so a server workspace gates on what that server supports.
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: StatusGetParams,
     handler: async (params, context) => {
       const { runtime, pairedDeviceId, clientKind, clientCapabilities } = context

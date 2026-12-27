@@ -19,6 +19,7 @@ import { nativeChatToolRunSentence } from './native-chat-tool-run-label'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
 import { nativeChatLoneRunCommand } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-sentence'
+import { nativeChatToolLineLabel } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-label'
 import { nativeChatToolRunHeader } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
 import { nativeChatAskRunSubject } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-row'
 import { NativeChatAwaitingInputRow } from '../../prompts/NativeChatAwaitingInputRow'
@@ -33,6 +34,8 @@ import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAt
 import { NativeChatMcpApps } from '../../mcp-apps/NativeChatMcpApps'
 import { nativeChatToolRunViewedImages } from '../../../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
+import { handlePulseAnimationStart } from '@/components/ui/shared-animation-clock'
 
 /** Insert keyed asides before their block or after the final block. */
 export type NativeChatToolRunAsides = {
@@ -125,6 +128,7 @@ export function NativeChatToolRun({
     callCount,
     fallbackLabel: fallbackKey,
     latestCallLabel,
+    latestCallCommand,
     iconName: settledHeaderIcon,
     succeeded: runSucceeded,
     failedCallCount,
@@ -137,10 +141,16 @@ export function NativeChatToolRun({
   const loneCommand = useMemo(() => nativeChatLoneRunCommand(headerBlocks), [headerBlocks])
   const commandWords = live ? null : loneCommand?.text || null
   const rowWords = commandWords ?? latestCallLabel
-  const found = useNativeChatCommandFind(
-    rowWords,
-    loneCommand && open ? rowWords : (loneCommand?.command ?? null)
-  )
+  // An opened read, search or list line leaves its command out, so Find still needs it in the header.
+  const openLineHasCommand = useMemo(() => {
+    if (!open || !loneCommand) {
+      return false
+    }
+    const { fullCommand, commandDetail, target } = nativeChatToolLineLabel(loneCommand.call)
+    return fullCommand !== null || commandDetail !== null || target === loneCommand.command
+  }, [loneCommand, open])
+  const undrawnCommand = loneCommand?.command ?? (open ? null : latestCallCommand)
+  const found = useNativeChatCommandFind(rowWords, openLineHasCommand ? rowWords : undrawnCommand)
   const viewedImages = useMemo(() => nativeChatToolRunViewedImages(headerBlocks), [headerBlocks])
   const hasAskCall = asks.length > 0
   const askSubject = hasAskCall ? nativeChatAskRunSubject(asks) : null
@@ -204,13 +214,15 @@ export function NativeChatToolRun({
             ) : null}
             {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
             <span
+              ref={live ? observeOffscreenAnimation : undefined}
               dir={commandWords ? 'auto' : undefined}
+              onAnimationStart={live ? handlePulseAnimationStart : undefined}
               className={cn(
                 'min-w-0 text-sm leading-relaxed transition-colors',
                 commandWords && found === null ? 'truncate' : 'whitespace-normal break-words',
                 !commandWords && 'line-clamp-2',
                 live
-                  ? 'max-w-[72%] shrink-0 animate-pulse text-chat-foreground motion-reduce:animate-none'
+                  ? 'max-w-[72%] shrink-0 agent-working-pulse agent-working-pulse-label text-chat-foreground'
                   : 'min-w-0 text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
               )}
             >
@@ -251,7 +263,7 @@ export function NativeChatToolRun({
         <NativeChatToolRunMemberList
           blocks={blocks}
           headerBlocks={headerBlocks}
-          opensCommand={loneCommand !== null}
+          openedCommand={loneCommand?.call}
           asides={asides}
           previousTodoWrite={previousTodoWrite}
           previousUpdatePlan={previousUpdatePlan}

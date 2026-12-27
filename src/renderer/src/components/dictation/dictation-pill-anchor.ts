@@ -3,7 +3,7 @@ import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   getDictationComposerElement,
   subscribeDictationComposerTargets
-} from './dictation-composer-registry'
+} from '@/store/slices/dictation/dictation-composer-registry'
 import type { DictationInsertionTarget } from './dictation-insertion-target'
 
 /** The pane the words go to; the pill floats over its bottom edge, or just above a chat composer. */
@@ -13,6 +13,8 @@ export type DictationPillAnchor = {
   /** Re-resolves the live element when a surface unmounts (e.g. while Settings is open) and remounts. */
   resolve?: () => HTMLElement | null
   subscribe?: (onChange: () => void) => () => void
+  /** The live field the words go to, wherever the pill itself is placed. */
+  field?: () => HTMLElement | null
 }
 
 /** Fixed-position box: `left` is the pill's centre, `bottom` its distance from the window's bottom edge. */
@@ -51,6 +53,12 @@ export function dictationPillAnchorFor(
 ): DictationPillAnchor | null {
   if (target?.kind === 'composer') {
     const { scopeKey } = target
+    const field = (): HTMLElement | null => {
+      const root = target.scopeKey ? getDictationComposerElement(target.scopeKey) : target.root
+      return root?.isConnected
+        ? root.querySelector('textarea:enabled, [contenteditable="true"]')
+        : null
+    }
     if (scopeKey) {
       return {
         element: target.root,
@@ -59,10 +67,11 @@ export function dictationPillAnchorFor(
         resolve: () =>
           getDictationComposerElement(scopeKey) ??
           getDictationComposerElement(target.scopeKey ?? scopeKey),
-        subscribe: subscribeDictationComposerTargets
+        subscribe: subscribeDictationComposerTargets,
+        field
       }
     }
-    return { element: target.root, placement: 'above' }
+    return { element: target.root, placement: 'above', field }
   }
   if (target?.kind === 'terminal') {
     const { pane, tabId, paneId } = target

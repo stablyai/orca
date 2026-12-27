@@ -1,4 +1,4 @@
-// Step 2 of a workspace transfer (§4.3): ask each live source window to hold input for the moving workspaces.
+// Step 2 of a workspace transfer: ask each live source window to hold input for the moving workspaces.
 
 import { randomUUID } from 'node:crypto'
 import {
@@ -94,7 +94,7 @@ export async function quiesceAffectedSources(params: {
           if (segments.length === 0) {
             continue
           }
-          // Only accept held input for PTYs bound to the workspaces requested in this release (R5).
+          // Only accept held input for PTYs bound to the workspaces requested in this release.
           const ptyWorkspace = state.workspaceByPty.get(ptyId)
           if (!ptyWorkspace || !allowedWorkspaces.has(ptyWorkspace)) {
             settleHeldPtyInput(segments, false)

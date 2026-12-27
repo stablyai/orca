@@ -47,6 +47,7 @@ it('never delivers a verified peer’s session-open request to its replacement',
           name: 'session.tabs.activate',
           permission: 'workspace',
           share: 'not-shared',
+          callers: { phone: 'refused', teammate: 'refused' },
           params: z.object({ worktreeId: z.string(), tabId: z.string() }),
           handler: () => ({ location: { kind: 'chat', sessionId: 'seed-chat' } })
         })
@@ -55,8 +56,10 @@ it('never delivers a verified peer’s session-open request to its replacement',
       wsPort: 0
     })
     const frames: { method: string; expectedPeerFingerprint?: unknown }[] = []
-    const dispatch = server['handleWebSocketMessage'].bind(server)
-    server['handleWebSocketMessage'] = (...args) => {
+    const dispatch = server['parts'].webSocketRequests.handle.bind(
+      server['parts'].webSocketRequests
+    )
+    server['parts'].webSocketRequests.handle = (...args) => {
       frames.push(
         z
           .object({ method: z.string(), expectedPeerFingerprint: z.unknown().optional() })

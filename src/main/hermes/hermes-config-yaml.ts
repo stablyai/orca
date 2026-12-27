@@ -13,6 +13,8 @@ import {
 } from '../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { HERMES_PLUGIN_NAME } from './hermes-managed-plugin-source'
 import { updateHermesPluginDocument } from './hermes-config-document'
+import { isPlainRecord } from '../../shared/validation/plain-record'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export type HermesConfig = Record<string, unknown>
 
@@ -41,10 +43,6 @@ export type ConfigParseResult =
   | { ok: true; config: HermesConfig }
   | { ok: false; detail: string; failureKind: 'parse' | 'read' }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function asStringArray(value: unknown): string[] | null {
   // Hermes reads a key with no value (YAML null) as unset, the same as a missing key.
   if (value === undefined || value === null) {
@@ -65,7 +63,7 @@ export function parseHermesConfig(content: string | null): ConfigParseResult {
     if (parsed === null || parsed === undefined) {
       return { ok: true, config: {} }
     }
-    if (!isRecord(parsed)) {
+    if (!isPlainRecord(parsed)) {
       return { ok: false, failureKind: 'read', detail: 'Hermes config.yaml root must be a mapping' }
     }
     return { ok: true, config: { ...parsed } }
@@ -78,14 +76,14 @@ export function parseHermesConfig(content: string | null): ConfigParseResult {
     return {
       ok: false,
       failureKind: isSyntax ? 'parse' : 'read',
-      detail: error instanceof Error ? error.message : String(error)
+      detail: errorMessage(error)
     }
   }
 }
 
 export function enablePlugin(config: HermesConfig): HermesConfig {
   const next: HermesConfig = { ...config }
-  const plugins = isRecord(next.plugins) ? { ...next.plugins } : {}
+  const plugins = isPlainRecord(next.plugins) ? { ...next.plugins } : {}
   const enabled = asStringArray(plugins.enabled) ?? []
   const disabled = asStringArray(plugins.disabled)
   plugins.enabled = enabled.includes(HERMES_PLUGIN_NAME)
@@ -104,7 +102,7 @@ export function enablePlugin(config: HermesConfig): HermesConfig {
 
 export function disablePlugin(config: HermesConfig): HermesConfig {
   const next: HermesConfig = { ...config }
-  if (!isRecord(next.plugins)) {
+  if (!isPlainRecord(next.plugins)) {
     return next
   }
   const plugins = { ...next.plugins }
@@ -122,7 +120,7 @@ function updatePassthrough(
 ): HermesConfig {
   const terminal = config.terminal ?? {}
   // Hermes ignores a malformed section; leave it for the user rather than fail the plugin install.
-  const names = isRecord(terminal) ? asStringArray(terminal.client_env_passthrough) : null
+  const names = isPlainRecord(terminal) ? asStringArray(terminal.client_env_passthrough) : null
   if (names === null) {
     return config
   }
@@ -187,7 +185,7 @@ export function getConfigEnablement(config: HermesConfig): {
   disabled: boolean
   detail: string | null
 } {
-  if (!isRecord(config.plugins)) {
+  if (!isPlainRecord(config.plugins)) {
     return { enabled: false, disabled: false, detail: 'plugins.enabled is missing' }
   }
   const enabled = asStringArray(config.plugins.enabled)

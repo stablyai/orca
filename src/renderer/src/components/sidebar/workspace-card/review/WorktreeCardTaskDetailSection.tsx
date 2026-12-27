@@ -11,7 +11,7 @@ import { getWorkspaceAttachmentSourceLabel } from './workspace-attachment-source
 import {
   workspaceAttachmentLabel,
   workspaceAttachmentProviderLabel
-} from '../metadata/worktree-attachment-editing'
+} from '@/lib/workspace/references/worktree-attachment-editing'
 import type { WorktreeCardTaskActionHandlers } from './worktree-card-task-actions'
 import {
   getIssueTaskState,

@@ -42,6 +42,8 @@ export function listItemText(item: Element, isTask = false): string {
   return itemInlineMarkdown(clone.childNodes, isTask, true)
 }
 
+export const BLOCK_WRAPPER =
+  /^(p|div|section|article|header|footer|aside|address|center|form|fieldset|legend|dl|dt|dd|main|nav|li|details|summary|figure|figcaption)$/i
 const ITEM_BLOCK = /^(h[1-6]|blockquote|table|hr|pre)$/
 
 function hasOwnedBlock(item: Element): boolean {
@@ -51,8 +53,21 @@ function hasOwnedBlock(item: Element): boolean {
     if (ITEM_BLOCK.test(tag)) {
       return true
     }
-    if (tag === 'p' || tag === 'div') {
-      pending.push(...Array.from(node.children))
+    if (tag === 'ul' || tag === 'ol') {
+      // A final list, including one in a task's content div, needs no separate block pass.
+      let outer = node
+      while (!outer.nextSibling && outer.parentElement && outer.parentElement !== item) {
+        outer = outer.parentElement
+      }
+      const next = outer.nextSibling
+      if (next && !(next instanceof Element && next.matches('ul, ol'))) {
+        return true
+      }
+    }
+    if (BLOCK_WRAPPER.test(tag)) {
+      for (let child = node.firstElementChild; child; child = child.nextElementSibling) {
+        pending.push(child)
+      }
     }
   }
   return false
@@ -174,7 +189,7 @@ function listItemBlockMarkdown(
         push(markdown, tag, node.hasAttribute(BLANK_BEFORE_ATTRIBUTE) || Boolean(needsGap))
         continue
       }
-      if (tag === 'p' || tag === 'div') {
+      if (BLOCK_WRAPPER.test(tag)) {
         flush()
         paragraphBlank = node.hasAttribute(BLANK_BEFORE_ATTRIBUTE)
         pending.push(null)
@@ -202,7 +217,8 @@ function listItemBlockMarkdown(
 export function directNestedLists(item: Element): Element[] {
   const lists = Array.from(item.querySelectorAll('ul, ol')).filter(
     (list) =>
-      list.closest('li, blockquote, table') === item && !list.parentElement?.matches('ul, ol')
+      list.closest('ul > li, ol > li, blockquote, table') === item &&
+      !list.parentElement?.matches('ul, ol')
   )
   let next = item.nextElementSibling
   while (next && !next.matches('li')) {
@@ -212,11 +228,6 @@ export function directNestedLists(item: Element): Element[] {
     next = next.nextElementSibling
   }
   return lists
-}
-
-// Non-li-owned lists are standalone blocks wherever engine placed them, including inside p; li-owned nested lists serialize at own indentation.
-export function holdsUnownedList(element: Element): boolean {
-  return Array.from(element.querySelectorAll('ul, ol')).some((list) => list.closest('li') === null)
 }
 
 // An empty task saves as a bare `- [ ]` rather than leaving trailing whitespace on its line.

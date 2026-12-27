@@ -2,12 +2,7 @@ import { lstat, realpath } from './asar-transparent-fs'
 import type { Stats } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { FileWriteRefusedError } from '../../shared/file-write/file-write-disk-precondition'
-
-function isENOENT(error: unknown): boolean {
-  return (
-    error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT'
-  )
-}
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 function caseFoldFileExplorerBasename(name: string): string {
   // APFS can vary Unicode normalization; NFC/case folding is best-effort without native filesystem collation.
@@ -37,7 +32,7 @@ async function isSameDirectoryEntryRename(
     return oldRealPath === newRealPath
   } catch (error) {
     // Preserve case-only renames for dangling symlinks, which realpath cannot resolve.
-    if (!isENOENT(error)) {
+    if (!isFileMissing(error)) {
       throw error
     }
     return (
@@ -55,7 +50,7 @@ export async function assertNoClobberRenameDestinationAvailable(
   try {
     newStat = await lstat(newPath)
   } catch (error) {
-    if (isENOENT(error)) {
+    if (isFileMissing(error)) {
       return
     }
     throw error

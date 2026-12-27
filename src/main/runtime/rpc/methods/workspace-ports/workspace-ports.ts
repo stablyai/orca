@@ -13,17 +13,19 @@ export const WORKSPACE_PORT_METHODS = [
     name: 'workspacePorts.scan',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkspacePortScanParams,
     handler: async (params, { runtime }) =>
-      runtime.scanWorkspacePorts(params.repoId, params.background)
+      runtime.workspacePorts.scan(params.repoId, params.background)
   }),
   defineMethod({
     name: 'workspacePorts.kill',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkspacePortKillParams,
     handler: async (params, { runtime }) =>
-      runtime.killWorkspacePort({
+      runtime.workspacePorts.kill({
         repoId: params.repoId,
         pid: params.pid,
         port: params.port
@@ -33,6 +35,7 @@ export const WORKSPACE_PORT_METHODS = [
     name: 'workspacePorts.probePage',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused', viewWindow: 'own-fact' },
     params: WorkspacePortProbePageParams,
     handler: async (params) => probeWorkspacePortPage(params)
   }),
@@ -40,16 +43,18 @@ export const WORKSPACE_PORT_METHODS = [
     name: 'workspacePorts.scanHost',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkspacePortScanHostParams,
-    handler: async (params, { runtime }) => runtime.scanWorkspacePortsOnHost(params.worktree)
+    handler: async (params, { runtime }) => runtime.workspacePorts.scanOnHost(params.worktree)
   }),
   defineMethod({
     name: 'workspacePorts.killHost',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkspacePortKillHostParams,
     handler: async (params, { runtime }) =>
-      runtime.killWorkspacePortOnHost({
+      runtime.workspacePorts.killOnHost({
         worktree: params.worktree,
         executionHostId: params.executionHostId,
         pid: params.pid,

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { linkSync, lstatSync, renameSync, statSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { endpointIsProvenDead, type SocketProbeOutcome } from './daemon-endpoint-probe'
+import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 // Retried only when another publisher demonstrably took the name, so a small bound suffices.
 const PUBLISH_ATTEMPTS = 3
@@ -83,7 +84,7 @@ export async function publishDaemonEndpoint(
       linkSync(boundPath, canonicalPath)
     } catch (error) {
       const noHardLinks = isLinkUnsupportedError(error)
-      if (!isFileExistsError(error) && !noHardLinks) {
+      if (!hasErrorCode(error, 'EEXIST') && !noHardLinks) {
         throw error
       }
       // Filesystems without hard links still require death proof, continuity checks and publish verification.
@@ -185,7 +186,7 @@ function confirmPublishedEndpoint(
     const stats = statSync(canonicalPath, { bigint: true })
     published = { dev: stats.dev, ino: stats.ino }
   } catch (error) {
-    return isMissingFileError(error) ? { status: 'lost' } : { status: 'inconclusive' }
+    return isFileMissing(error) ? { status: 'lost' } : { status: 'inconclusive' }
   }
   return isSameInode(published, identity)
     ? { status: 'published', identity: published }
@@ -212,10 +213,6 @@ function isLinkUnsupportedError(error: unknown): boolean {
   }
   const code = (error as NodeJS.ErrnoException).code
   return code === 'EPERM' || code === 'EOPNOTSUPP' || code === 'ENOTSUP' || code === 'ENOSYS'
-}
-
-function isFileExistsError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'EEXIST'
 }
 
 export function readDaemonSocketIdentity(socketPath: string): DaemonSocketIdentity | null {
@@ -246,10 +243,6 @@ export function readDaemonEndpointOwnershipState(
     return isSameInode({ dev: stats.dev, ino: stats.ino }, owned) ? 'owned' : 'lost'
   } catch (error) {
     // Permission errors do not prove ownership loss.
-    return isMissingFileError(error) ? 'lost' : 'indeterminate'
+    return isFileMissing(error) ? 'lost' : 'indeterminate'
   }
-}
-
-function isMissingFileError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }

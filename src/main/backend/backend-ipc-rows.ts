@@ -7,12 +7,21 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import { registerBackendDesktopCoreCalls } from './backend-desktop-core-ipc-registration'
 import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-ipc-registration'
 import { installBackendDesktopSync } from './backend-desktop-sync'
 import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
+import { registerBackendNativeChatIpcHandlers } from './backend-native-chat-ipc-registration'
+import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-registration'
+import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
+import { installBackendPowerSignals } from './backend-power-signals'
+import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
+import { registerBackendTerminalServiceIpcHandlers } from './backend-terminal-service-ipc-registration'
+import { installBackendWindowBroadcast } from './backend-window-broadcast'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
+import { installBackendWslReask } from './backend-wsl-reask'
 import type { BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
@@ -30,12 +39,13 @@ export type RegisterBackendIpcRowsOptions = {
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
   registerCleanup: (cleanup: BackendServiceCleanup) => void
+  awaitAfterProfileSave?: (pending: Promise<void>) => void
 }
 
 /** Registers every backend-owned desktop IPC row on `coreIpcHost` and returns sender cleanup. */
-export function registerBackendIpcRows(
+export async function registerBackendIpcRows(
   options: RegisterBackendIpcRowsOptions
-): (senderId: number) => void {
+): Promise<(senderId: number) => void> {
   const {
     userDataPath,
     coreIpcHost,
@@ -45,7 +55,8 @@ export function registerBackendIpcRows(
     hostSend,
     callHost,
     notifyHost,
-    registerCleanup
+    registerCleanup,
+    awaitAfterProfileSave
   } = options
   const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
   const senderCleanups: ((senderId: number) => void)[] = []
@@ -60,6 +71,10 @@ export function registerBackendIpcRows(
     callHost
   }
 
+  registerCleanup(installBackendWindowBroadcast(hostSend))
+  registerCleanup(installBackendPowerSignals(ipcOptions))
+  registerCleanup(installBackendWslReask(ipcOptions))
+  registerCleanup(registerBackendLocalToolsIpcHandlers(ipcOptions))
   registerBackendCoreIpcHandlers({
     ...ipcOptions,
     hostTrash: (path) => callHost({ op: 'trash', path }).then(() => {}),
@@ -67,13 +82,21 @@ export function registerBackendIpcRows(
       senderCleanups.push(cb)
     }
   })
-  registerCleanup(registerBackendDesktopStateIpcHandlers(ipcOptions))
+  registerCleanup(await registerBackendDesktopStateIpcHandlers(ipcOptions))
   const disposeFilesystem = registerBackendFilesystemIpcHandlers(ipcOptions)
+  const disposeNotebooks = registerBackendNotebookIpcHandlers(ipcOptions)
   const disposeCatalog = registerBackendCatalogIpcHandlers(ipcOptions)
-  // Release base-directory watches and folder/file watches together so a stalled helper
-  // terminates within the 5s hard-kill window instead of blocking the final profile save.
+  // Start stopping notebook kernels beside the final profile save; wait for exit afterward so a
+  // wedged bridge never holds the save and no kernel outlives Orca.
   registerCleanup(async () => {
-    const results = await Promise.allSettled([disposeCatalog(), disposeFilesystem()])
+    const stoppingNotebooks = disposeNotebooks()
+    stoppingNotebooks.catch(() => {})
+    awaitAfterProfileSave?.(stoppingNotebooks)
+    const results = await Promise.allSettled([
+      disposeCatalog(),
+      disposeFilesystem(),
+      ...(awaitAfterProfileSave ? [] : [stoppingNotebooks])
+    ])
     const failures = results.flatMap((result) =>
       result.status === 'rejected' ? [result.reason] : []
     )
@@ -84,9 +107,13 @@ export function registerBackendIpcRows(
       throw new AggregateError(failures, 'backend_watcher_cleanup_failed')
     }
   })
+  registerBackendSkillsIpcHandlers(ipcOptions)
+  registerCleanup(registerBackendNativeChatIpcHandlers(ipcOptions))
+  registerCleanup(registerBackendTerminalServiceIpcHandlers(ipcOptions))
   registerCleanup(registerBackendWindowGraphIpcHandlers(ipcOptions))
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
   registerCleanup(installBackendWindowHost(ipcOptions).dispose)
+  registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
   registerBackendIntegrationIpcHandlers({
     ...ipcOptions,
     hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId)

@@ -1,8 +1,8 @@
 import {
   detachNativeChatStagedFiles,
   getNativeChatStagedFilePaths
-} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { stagedInputPaths } from '@/components/native-chat/drafts/native-chat-staged-upload-queue'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { stagedInputPaths } from '@/store/native-chat/drafts/native-chat-staged-upload-queue'
 import {
   pendingCreationChatDraftScopeKey,
   pendingCreationHeldChatMessage,
@@ -221,6 +221,9 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       repoId: effectiveRequest.repoId,
       agent: effectiveRequest.agent,
       ...(agentLaunchRoute ? { agentLaunchRoute } : {}),
+      ...(effectiveRequest.requestedSurface
+        ? { requestedSurface: effectiveRequest.requestedSurface }
+        : {}),
       structuredLaunch,
       ...(result.setup ? { setup: result.setup } : {}),
       ...(effectiveRequest.issueCommand ? { issueCommand: effectiveRequest.issueCommand } : {}),

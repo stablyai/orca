@@ -14,10 +14,11 @@ import {
   type LinkedConversation
 } from './external-conversation-links'
 import type { ExternalConversationSeam } from './external-conversation-seam'
+import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { turnOpenerOf } from './external-conversation-ended-turn'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { slackMirrorMayPost } from '../../shared/connectors/slack-mirror-state'
-import { opensConversationReport } from './external-conversation-turn-opener'
+import { opensConversationReport, stampedRequests } from './external-conversation-turn-opener'
 import { conversationPane } from './external-conversation-types'
 
 type TurnEnded = Extract<ConversationEvent, { kind: 'turn-ended' }>
@@ -109,7 +110,13 @@ export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<
         turnId: deps.startedAt,
         stopReason: 'interruption',
         // No words: Slack and GitHub edit the status only, Linear ends its session with the error.
-        at: deps.now()
+        at: deps.now(),
+        // Its own messages only: one sent since the restart is still waiting for its turn.
+        ...(opener && conversation.link.source === 'telegram'
+          ? {
+              answers: stampedRequests(connectorReplyStampsOf(opener, [opener]), conversation.link)
+            }
+          : {})
       })
     }
   }
@@ -189,7 +196,7 @@ export function endRestartCutTurns(
         }
       },
       linksFor: (sessionId) => findLinksForSession(store, sessionId),
-      open: (sessionId) => host.revealSession(sessionId).catch(() => null),
+      open: (sessionId) => host.reads.revealSession(sessionId).catch(() => null),
       offeredCuts: () => host.restartResume.offeredCuts(),
       cutOf: (sessionId, offered) => host.restartResume.cutOf(sessionId, offered),
       openerOf: (sessionId, turnId) => turnOpenerOf(host, sessionId, turnId),

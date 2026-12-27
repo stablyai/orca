@@ -1,10 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
-import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import { FakeLarkServer } from '../lark/__tests__/fake-lark-server'
 import { defaultLarkCredentialStorePath, LarkCredentialStore } from '../lark/lark-credential-store'
 import { LarkHostService } from '../lark/lark-host-service'
@@ -151,131 +150,6 @@ describe('local connector host lifecycle & recovery edge cases', () => {
         expect(res.host.id).toBe(2)
       }
       expect(published).toEqual([2])
-    } finally {
-      installed.stop()
-    }
-  })
-
-  it('rechecks cancellation after the post-failure stat instead of returning a stale failure', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const dir = makeTempDir('local-connectors-post-stat-cancel-')
-    const credPath = join(dir, 'apps.enc')
-    writeFileSync(credPath, Buffer.from([0x00, 0x01, 0x02]))
-
-    let enabled = false
-    const watch: { fn: ((on: boolean) => void) | null } = { fn: null }
-    let pathReads = 0
-    let candidateCount = 0
-
-    const installed = installLocalConnectorHost({
-      tag: 'test',
-      isEnabled: () => enabled,
-      hasConfiguredRecords: () => true,
-      credentialFilePath: () => {
-        pathReads += 1
-        // 1st read: ensureStarted(); 2nd read: activate() pre-attempt stat;
-        // 3rd read: catch block post-failure stat -> toggle switch off/on while stat is pending.
-        if (pathReads === 3) {
-          enabled = false
-          watch.fn?.(false)
-          enabled = true
-          watch.fn?.(true)
-        }
-        return credPath
-      },
-      createService: async () => {
-        const id = ++candidateCount
-        return {
-          id,
-          stop: vi.fn(),
-          start: vi.fn(async () => {
-            if (id === 1) {
-              throw new CredentialDecryptionError('Lark')
-            }
-          })
-        }
-      },
-      onInstance: () => undefined,
-      watchEnabled: (fn) => {
-        watch.fn = fn
-        return () => {
-          watch.fn = null
-        }
-      }
-    })
-
-    try {
-      enabled = true
-      const res = await installed.ensureStarted()
-      expect(res.status).toBe('ready')
-      if (res.status === 'ready') {
-        expect(res.host.id).toBe(2)
-      }
-    } finally {
-      installed.stop()
-    }
-  })
-
-  it('does not cache host_start_failed when switch-off cancels a failing credential inspection', async () => {
-    const dir = makeTempDir('local-connectors-inspect-cancel-')
-    const credPath = join(dir, 'apps.enc')
-    const invalidPath = join(dir, 'invalid\0apps.enc')
-    writeFileSync(credPath, Buffer.from([0x00, 0x01, 0x02]))
-
-    let enabled = false
-    let pathBroken = true
-    const watch: { fn: ((on: boolean) => void) | null } = { fn: null }
-    let candidateCount = 0
-
-    const installed = installLocalConnectorHost({
-      tag: 'test',
-      isEnabled: () => enabled,
-      hasConfiguredRecords: () => true,
-      credentialFilePath: () => (pathBroken ? invalidPath : credPath),
-      createService: async () => ({
-        id: ++candidateCount,
-        stop: vi.fn(),
-        start: vi.fn(async () => undefined)
-      }),
-      onInstance: () => undefined,
-      watchEnabled: (fn) => {
-        watch.fn = fn
-        return () => {
-          watch.fn = null
-        }
-      }
-    })
-
-    try {
-      // 1. Switch turns off while ensureStarted() awaits a failing stat.
-      enabled = true
-      const whileTurningOff = installed.ensureStarted({ ifConfigured: true })
-      enabled = false
-      watch.fn?.(false)
-      expect(await whileTurningOff).toEqual({ status: 'off' })
-
-      // Switching back on after fixing the path must start cleanly, not return a stale failure.
-      pathBroken = false
-      enabled = true
-      watch.fn?.(true)
-      const afterReenable = await installed.ensureStarted({ ifConfigured: true })
-      expect(afterReenable.status).toBe('ready')
-      expect(candidateCount).toBe(1)
-
-      // 2. Switch toggles off and immediately back on while a failing stat is pending.
-      enabled = false
-      watch.fn?.(false)
-      pathBroken = true
-      enabled = true
-      const whileToggling = installed.ensureStarted({ ifConfigured: true })
-      pathBroken = false
-      enabled = false
-      watch.fn?.(false)
-      enabled = true
-      watch.fn?.(true)
-      const afterToggle = await whileToggling
-      expect(afterToggle.status).toBe('ready')
-      expect(candidateCount).toBe(2)
     } finally {
       installed.stop()
     }

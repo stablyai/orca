@@ -2,7 +2,7 @@ import { nextGitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-
 import { taskPageShownSource } from '@/lib/work-items/task-page-shown-source'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import { findPrevLiveNonTaskStackHistoryIndex } from './workspace-navigation-history'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import {
@@ -18,10 +18,11 @@ import { stripRepoQualifiers } from '../../../../../shared/work-items/task-query
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
 import { resolveVisibleTaskProvider } from '../../../../../shared/work-items/task-providers'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 const LINEAR_TASK_PREFETCH_LIMIT = 36
 
-export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
     activeView: 'terminal',
     previousViewBeforeTasks: 'terminal',
@@ -46,7 +47,7 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
         const source = taskPageShownSource(state, requested)
         const nonce = state.taskOpenAct.nonce + 1
         // A re-entry into the source the mounted page already shows runs no list pass, so a later
-        // background pass must not take it as the user's act (E9). An unspent entry is kept for
+        // background pass must not take it as the user's act. An unspent entry is kept for
         // the pass it still waits for.
         const runsNoPass =
           state.activeView === 'tasks' &&

@@ -12,6 +12,7 @@ import {
 } from '../../../acp/requests/acp-form-elicitation'
 import { acpUrlElicitationPresentation } from '../../../acp/requests/acp-url-elicitation'
 import type { ClaudeElicitationForm } from './claude-prompt-registry'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const ACCEPT_ID = 'accept'
 const DECLINE_ID = 'decline'
@@ -24,10 +25,6 @@ const resultSchema = lazyZodSchema(() =>
       .optional()
   })
 )
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function isEmptyFieldSchema(schema: Record<string, unknown> | undefined): boolean {
   if (schema === undefined) {

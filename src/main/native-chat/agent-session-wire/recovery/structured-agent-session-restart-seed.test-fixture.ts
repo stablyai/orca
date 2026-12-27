@@ -11,7 +11,7 @@ import {
   openTestAgentSessionDatabase,
   openTestAgentSessionRecordStore
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionSendSettlement } from '../delivery/structured-agent-session-send-settlement'
 import type { StructuredAgentSessionRestartOfferSession } from './structured-agent-session-restart-offer-withdrawal'
 

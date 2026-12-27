@@ -83,6 +83,25 @@ export function readHookProcessVerdict(
   return readHookProcessEvidence(state, previous, hook)?.verdict
 }
 
+/** Whether this host could not tell if a local hook comes from the pane's own agent, as opposed to
+ *  reading that it does not. Windows hooks can lack a process identity (the `.cmd` form, or an
+ *  unrecognized launcher). A pane whose owner has a live process needs no guess. */
+export function isHookRootEvidenceUnavailable(
+  state: HookListenerState,
+  paneKey: string,
+  hook: Pick<AgentHookEventPayload, 'agentPresence'>
+): boolean {
+  const previous = state.lastStatusByPaneKey.get(paneKey)
+  const owner = recordedOwner(previous)
+  if (owner?.process && !owner.ended) {
+    return false
+  }
+  const sender = hook.agentPresence?.process
+  return sender
+    ? readHookProcessEvidence(state, previous, { paneKey, process: sender })?.unavailable === true
+    : process.platform === 'win32'
+}
+
 /** Refuse before provider folds: the retired owner's own late hook, a process the execution host
  *  proved is nested under, competing with or foreign to the pane's agent, or any unproved process
  *  replacing a suspended owner. */

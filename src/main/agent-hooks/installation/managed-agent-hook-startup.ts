@@ -51,6 +51,7 @@ export function reconcileStartupManagedAgentHooks(host: {
       await installHooks(settings, {
         agents,
         birthProof: host.birthProof,
+        probeHelper: true,
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>

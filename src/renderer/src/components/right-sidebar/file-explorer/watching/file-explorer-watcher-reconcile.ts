@@ -1,12 +1,12 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
-import type { DirCache } from '../tree/file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import { useAppStore } from '@/store/index'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { canonicalizeFileExplorerWatchPath } from './file-explorer-watch-path'
+import { canonicalizeFileExplorerWatchPath } from '@/lib/files/explorer/file-explorer-watch-path'
 import { forEachPathPrefix, parentPathKey } from './file-explorer-path-prefixes'
 
-// dirCache is component-local; accept its setter without coupling the watch effect to Zustand (design §5.2).
+// dirCache is component-local; accept its setter without coupling the watch effect to Zustand.
 
 export function createSubtreeMatcher(
   paths: ReadonlySet<string>

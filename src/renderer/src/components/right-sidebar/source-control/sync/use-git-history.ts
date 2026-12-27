@@ -256,7 +256,7 @@ export function useSourceControlGitHistory({
       return
     }
     // Only the user's own act may start a stopped WSL distro: opening the scope menu, or switching to this
-    // workspace (once per switch). A remount, restore or Orca's own re-show stays background (E9).
+    // workspace (once per switch). A remount, restore or Orca's own re-show stays background.
     const userAct =
       userExpanded ||
       (activeWorktreeId !== null && takeRecentWorkspaceSwitchWake(activeWorktreeId, 'git-history'))

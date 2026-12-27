@@ -30,18 +30,18 @@ export function escalateWorkerFailure(
   notify: (handle: string, messageType: string) => void
 ): MessageRow | null {
   try {
-    if (escalation.id && db.getMessageById?.(escalation.id)) {
+    if (escalation.id && db.inbox.getMessageById(escalation.id)) {
       return null
     }
-    const owningRun = db.getRun?.(dispatch.run_id)
+    const owningRun = db.runs.getRun(dispatch.run_id)
     const to =
       owningRun && owningRun.legacy !== 1
         ? (escalation.mailbox?.() ?? `run:${owningRun.id}`)
-        : (db.getActiveCoordinatorRun?.()?.coordinator_handle ?? null)
+        : (db.coordinatorRuns.getActiveCoordinatorRun()?.coordinator_handle ?? null)
     if (!to) {
       return null
     }
-    const task = db.getTask?.(dispatch.task_id, dispatch.run_id)
+    const task = db.tasks.getTask(dispatch.task_id, dispatch.run_id)
     // Prefer explicit titles; bound derived titles to one line so raw specs cannot break escalation banners.
     const title =
       typeof task?.spec === 'string'
@@ -54,7 +54,7 @@ export function escalateWorkerFailure(
     const { subject, body } = escalation.describe(
       title ? `"${title}" (${dispatch.task_id})` : dispatch.task_id
     )
-    const message = db.insertMessage({
+    const message = db.messages.insertMessage({
       ...(escalation.id ? { id: escalation.id } : {}),
       from: escalation.from,
       to,

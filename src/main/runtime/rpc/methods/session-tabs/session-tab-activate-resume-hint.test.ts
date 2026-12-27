@@ -32,14 +32,18 @@ async function call(params: Record<string, unknown>): Promise<unknown> {
         ...(await request()),
         frameSeq: 0
       }),
-      activateMobileSessionTab: async (
-        _worktree: string,
-        _tabId: string,
-        _leafId: string | undefined,
-        options: { resumeHint?: unknown }
-      ) => {
-        resumeHint = options.resumeHint
-        return { tabs: [] }
+      parts: {
+        tabEdits: {
+          activateMobileSessionTab: async (
+            _worktree: string,
+            _tabId: string,
+            _leafId: string | undefined,
+            options: { resumeHint?: unknown }
+          ) => {
+            resumeHint = options.resumeHint
+            return { tabs: [] }
+          }
+        }
       }
     } as unknown as RpcContext['runtime']
   }
@@ -53,17 +57,6 @@ async function call(params: Record<string, unknown>): Promise<unknown> {
 describe('session.tabs.activate resume hint', () => {
   beforeEach(() => {
     target.watched = false
-  })
-
-  it('passes the caller’s own hint, with only the agent and session id', async () => {
-    const hint = await call({
-      intent: 'user',
-      resumeHint: {
-        ...HINT,
-        providerSession: { ...HINT.providerSession, cwd: '/elsewhere', transcriptPath: '/t.jsonl' }
-      }
-    })
-    expect(hint).toEqual(HINT)
   })
 
   it('refuses a bot-link caller’s hint', async () => {

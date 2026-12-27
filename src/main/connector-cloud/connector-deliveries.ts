@@ -7,11 +7,8 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import { opaqueSlackPlaceFromRef, parseSlackPlace } from '../../shared/connectors/slack-place'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
-import { isBotItemAskChoicePostId } from '../bots/bot-item-question-origin-card'
-import {
-  connectorThreadNote,
-  type ConnectorMessageTiming
-} from '../../shared/connector-asker-prompt'
+import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
+import { connectorThreadNote } from '../../shared/connector-asker-prompt'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { placeLaunchTarget } from './connector-places'
@@ -21,7 +18,7 @@ import { mutedDeliveryResult } from './connector-thread-mute'
 import type { Delivery } from '../external-conversations/external-conversation-types'
 import { connectorDeliveryReply } from '../external-conversations/connector-acknowledgement'
 import { resultOfError } from './connector-deliver-again'
-import { deliveryNote } from './connector-delivery-notes'
+import { deliveryNote, sentTiming } from './connector-delivery-notes'
 import { recordedInTurn } from './connector-delivery-automations'
 
 export type DispatchedDelivery = {
@@ -80,19 +77,6 @@ export type ThreadDelivery = Extract<
 >
 const requestText = (delivery: RequestDelivery) =>
   delivery.kind === 'start' ? delivery.prompt : delivery.text
-
-function sentTiming(
-  delivery: RequestDelivery,
-  msLeft: (expiresAt: number) => number
-): { sent?: ConnectorMessageTiming } {
-  if (delivery.askedAt === undefined) {
-    return {}
-  }
-  const cloudNow = delivery.expiresAt - msLeft(delivery.expiresAt)
-  return {
-    sent: { askedAt: delivery.askedAt, waitedMs: Math.max(0, cloudNow - delivery.askedAt) }
-  }
-}
 
 export function dispatchDelivery(
   seam: ExternalConversationSeam,
@@ -268,7 +252,13 @@ export function dispatchDelivery(
     case 'answer': {
       const choice =
         delivery.text !== undefined ? { text: delivery.text } : { optionId: delivery.optionId! }
-      done = settle(() => seam.answer(host, key, delivery.promptId, choice))
+      const meta = {
+        deliveryId,
+        ...(delivery.asker ? { asker: delivery.asker } : {}),
+        ...sentTiming(delivery, msLeft),
+        ...reply
+      }
+      done = settle(() => seam.answer(host, key, delivery.promptId, choice, meta))
       break
     }
     case 'cancel':

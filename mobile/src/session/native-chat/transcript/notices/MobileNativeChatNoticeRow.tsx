@@ -4,7 +4,7 @@ import * as CodexReroute from '../../../../../../src/shared/native-chat/transcri
 import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
 import { useContext, useId, useState } from 'react'
 import { Text, View } from 'react-native'
-import { AlertCircle, AlertTriangle, CircleCheck, Info, Play } from 'lucide-react-native'
+import { AlertCircle, AlertTriangle, CircleCheck, GitFork, Info, Play } from 'lucide-react-native'
 import {
   nativeChatNoticeBlock,
   nativeChatNoticeLook,
@@ -26,11 +26,11 @@ import {
 } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-plan-checklist'
 import { MobileNativeChatAutomationResultRow } from '../MobileNativeChatAutomationResultRow'
 import {
+  DIVIDER_GLYPH,
   MobileNativeChatAutomaticSwitchDivider,
   MobileNativeChatCompactionDivider,
   MobileNativeChatDivider,
   MobileNativeChatHarnessSwitchedDivider,
-  dividerType,
   mobileNativeChatDividerStylesSheet
 } from '../MobileNativeChatDivider'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
@@ -48,7 +48,12 @@ import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatBotCard } from '../bot-cards/mobile-native-chat-bot-cards'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
-import { MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import {
+  chatMetaType,
+  chatRowType,
+  MONO_SIZE,
+  scaledType
+} from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatUsageLimitCard } from './MobileNativeChatUsageLimitStatus'
@@ -121,7 +126,8 @@ export function MobileNativeChatNoticeRow({
     cardId: cardId ?? '',
     timestamp: timestamp ?? null,
     fallback: notice.text,
-    fontScale
+    fontScale,
+    onLongPress
   })
   if (botCard) {
     return botCard
@@ -148,7 +154,10 @@ export function MobileNativeChatNoticeRow({
     t
   })
   const muted = resolved || signedIn
-  const reviewed = look.kind === 'settled-permission' || look.kind === 'auto-review-denied'
+  const reviewed =
+    look.kind === 'settled-permission' ||
+    look.kind === 'codex-notice' ||
+    look.kind === 'auto-review-denied'
   const diagnosticText = reviewed ? notice.text : detail && nativeChatHostDetailText(detail, t)
   const payload = notice.providerFrame?.payload
   const payloadText = payload
@@ -167,7 +176,9 @@ export function MobileNativeChatNoticeRow({
         style={[
           toolStyles.codeText,
           scaledType(MONO_SIZE, fontScale),
-          look.kind === 'settled-permission' && { color: toneColor(colors, look.tone) },
+          (look.kind === 'settled-permission' || look.kind === 'codex-notice') && {
+            color: toneColor(colors, look.tone)
+          },
           look.kind === 'auto-review-denied' && { color: toneColor(colors, 'warning') }
         ]}
       >
@@ -177,6 +188,7 @@ export function MobileNativeChatNoticeRow({
   )
   switch (look.kind) {
     case 'auto-review-denied':
+    case 'codex-notice':
     case 'settled-permission': {
       const summary = nativeChatReviewNoticeSummary(look, names.agentName ?? look.agent, t)
       return (
@@ -202,11 +214,17 @@ export function MobileNativeChatNoticeRow({
       return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
     case 'forked-from': {
       const { sourceName, sourceSessionId } = look
-      return (
+      const divider = (
         // No label on the row: it would replace the text and hide the source link from screen readers.
         <View style={mobileNativeChatDividerStyles.divider}>
-          <View style={mobileNativeChatDividerStyles.rule} />
-          <Text style={[mobileNativeChatDividerStyles.dividerLabel, dividerType(fontScale)]}>
+          <GitFork size={DIVIDER_GLYPH * fontScale} color={colors.textMuted} strokeWidth={2} />
+          <Text
+            style={[
+              mobileNativeChatDividerStyles.dividerLabel,
+              mobileNativeChatDividerStyles.besideGlyph,
+              chatMetaType(fontScale)
+            ]}
+          >
             {copy.forkedFrom}{' '}
             {openForkSource ? (
               <Text
@@ -220,8 +238,17 @@ export function MobileNativeChatNoticeRow({
               sourceName
             )}
           </Text>
-          <View style={mobileNativeChatDividerStyles.rule} />
         </View>
+      )
+      return look.sourceKeepsSchedules ? (
+        <View style={mobileNativeChatDividerStyles.boundary}>
+          {divider}
+          <Text style={[mobileNativeChatDividerStyles.sub, chatMetaType(fontScale)]}>
+            {copy.forkedFromSchedules}
+          </Text>
+        </View>
+      ) : (
+        divider
       )
     }
     case 'command-output':
@@ -280,7 +307,7 @@ export function MobileNativeChatNoticeRow({
       )
       return (
         <View style={styles.card}>
-          <Text style={styles.planTitle}>{copy.plan}</Text>
+          <Text style={[styles.planTitle, chatRowType(fontScale)]}>{copy.plan}</Text>
           {checklist ? (
             <MobileNativeChatChecklist
               list={checklist}

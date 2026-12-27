@@ -6,7 +6,6 @@ import {
   codexPromptIdentity,
   codexQuestionItems
 } from '../prompts/codex-structured-prompt-items'
-import '../prompts/codex-structured-prompt-replies'
 import {
   CODEX_MCP_ELICITATION_METHOD,
   CODEX_USER_INPUT_METHOD
@@ -27,7 +26,6 @@ import {
 import type { CodexPendingJournalPrompt } from './codex-structured-journal-settlement'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
-import '../../../native-chat/agent-session-journal/writing/journal-row-builders'
 import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 
 type CodexGroupedPendingJournalPrompt = CodexPendingJournalPrompt & { promptKey: string }

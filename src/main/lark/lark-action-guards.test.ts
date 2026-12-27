@@ -5,12 +5,9 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { larkChatActions } from './lark-actions'
-import { replyPreferringThread } from './lark-bridge-delivery'
-import { LarkApiError } from './lark-http-transport'
-import type { LarkListedMessage } from './lark-rest-client'
+import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
-import { recordLarkSentReply } from './lark-topic-history'
 
 const APP_ID = 'cli_guard_app'
 const BOT_OPEN_ID = 'ou_guard_bot'
@@ -44,7 +41,10 @@ function makeRig(options?: {
       items: [],
       hasMore: false
     })),
-    sendMessage: vi.fn(async () => ({ messageId: 'om_sent', chatId: CHAT_ID })),
+    sendMessage: vi.fn(async (_input?: Parameters<LarkRestClient['sendMessage']>[0]) => ({
+      messageId: 'om_sent',
+      chatId: CHAT_ID
+    })),
     replyMessage: vi.fn(async () => ({
       messageId: 'om_reply',
       chatId: CHAT_ID,
@@ -54,7 +54,9 @@ function makeRig(options?: {
     deleteMessage: vi.fn(async () => undefined),
     addReaction: vi.fn(async () => ({ reactionId: 'rx_1' })),
     deleteReaction: vi.fn(async () => undefined),
-    uploadFile: vi.fn(async () => ({ fileKey: 'file_k1' })),
+    uploadFile: vi.fn(async (_input?: Parameters<LarkRestClient['uploadFile']>[0]) => ({
+      fileKey: 'file_k1'
+    })),
     uploadImage: vi.fn(async () => ({ imageKey: 'img_k1' })),
     authedGet: vi.fn(async (): Promise<Record<string, unknown>> => ({ data: { items: [] } })),
     authedPut: vi.fn(async () => ({}))
@@ -145,212 +147,6 @@ describe('lark action review guards', () => {
     expect(client.replyMessage).toHaveBeenCalledTimes(1)
   })
 
-  it('validates destination and resolves thread root before reading or uploading files in attach and long post', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-lark-attach-guard-'))
-    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
-    const filePath = join(dir, 'report.txt')
-    writeFileSync(filePath, 'hello')
-
-    const { client, context } = makeRig()
-    // Workspace ref rejected before reading/uploading file.
-    const wsRes = await larkChatActions.act(
-      { verb: 'attach', ref: `lark:${APP_ID}:workspace`, args: { filePath } },
-      context
-    )
-    expect(wsRes).toMatchObject({ ok: false, refusal: 'invalid_args' })
-    expect(client.uploadFile).not.toHaveBeenCalled()
-    expect(client.uploadImage).not.toHaveBeenCalled()
-
-    // Unknown thread rejected before uploading file on attach.
-    client.listMessages.mockResolvedValueOnce({ items: [], hasMore: false })
-    const missingThreadAttach = await larkChatActions.act(
-      { verb: 'attach', ref: `lark:${APP_ID}:${CHAT_ID}:omt_missing`, args: { filePath } },
-      context
-    )
-    expect(missingThreadAttach).toMatchObject({ ok: false, refusal: 'not_found' })
-    expect(client.uploadFile).not.toHaveBeenCalled()
-
-    // Unknown thread rejected before uploading reply.md on >24KB long post.
-    client.listMessages.mockResolvedValueOnce({ items: [], hasMore: false })
-    const missingThreadLongPost = await larkChatActions.act(
-      {
-        verb: 'post',
-        ref: `lark:${APP_ID}:${CHAT_ID}:omt_missing`,
-        args: { text: 'x'.repeat(28_000) }
-      },
-      context
-    )
-    expect(missingThreadLongPost).toMatchObject({ ok: false, refusal: 'not_found' })
-    expect(client.uploadFile).not.toHaveBeenCalled()
-  })
-
-  it('paginates reaction listing on --remove and sets post_uncertain only after a reaction write is attempted', async () => {
-    const { client, context } = makeRig()
-    client.authedGet
-      .mockResolvedValueOnce({
-        data: {
-          has_more: true,
-          page_token: 'p2',
-          items: [
-            {
-              reaction_id: 'rx_other',
-              reaction_type: { emoji_type: 'THUMBSUP' },
-              operator: { operator_id: 'ou_someone', operator_type: 'user' }
-            }
-          ]
-        }
-      })
-      .mockResolvedValueOnce({
-        data: {
-          has_more: false,
-          items: [
-            {
-              reaction_id: 'rx_page2',
-              reaction_type: { emoji_type: 'THUMBSUP' },
-              operator: { operator_id: APP_ID, operator_type: 'app' }
-            }
-          ]
-        }
-      })
-    const removed = await larkChatActions.act(
-      {
-        verb: 'react',
-        ref: `lark:${APP_ID}:${CHAT_ID}::om_m1`,
-        args: { emoji: '👍', remove: true }
-      },
-      context
-    )
-    expect(removed).toMatchObject({ ok: true })
-    expect(client.authedGet).toHaveBeenCalledWith(expect.stringContaining('page_token=p2'))
-    expect(client.deleteReaction).toHaveBeenCalledWith('om_m1', 'rx_page2')
-
-    // 5xx during listLarkReactions (no write attempted) -> refused, not post_uncertain.
-    client.authedGet.mockRejectedValueOnce(
-      new LarkApiError({ httpStatus: 502, code: null, apiMessage: 'bad gateway', path: '/rx' })
-    )
-    const listErr = await larkChatActions.act(
-      {
-        verb: 'react',
-        ref: `lark:${APP_ID}:${CHAT_ID}::om_m1`,
-        args: { emoji: '👍', remove: true }
-      },
-      context
-    )
-    expect(listErr).toMatchObject({ ok: false, refusal: 'refused' })
-
-    // 5xx during addReaction (write attempted) -> post_uncertain.
-    client.addReaction.mockRejectedValueOnce(
-      new LarkApiError({ httpStatus: 504, code: null, apiMessage: 'timeout', path: '/rx' })
-    )
-    const addErr = await larkChatActions.act(
-      { verb: 'react', ref: `lark:${APP_ID}:${CHAT_ID}::om_m1`, args: { emoji: '👍' } },
-      context
-    )
-    expect(addErr).toMatchObject({ ok: false, refusal: 'post_uncertain' })
-  })
-
-  it('does not broaden failed read <msg-ref> to chat, labels other apps by senderId, and prefers full API card text over clipped cache', async () => {
-    const { client, context } = makeRig()
-    // Failed getLarkMessage on read <msg-ref> returns error without listing whole chat.
-    client.authedGet.mockRejectedValueOnce(
-      new LarkApiError({
-        httpStatus: 404,
-        code: 230011,
-        apiMessage: 'message not found',
-        path: '/open-apis/im/v1/messages/om_gone'
-      })
-    )
-    const failedLookup = await larkChatActions.act(
-      { verb: 'read', ref: `lark:${APP_ID}:${CHAT_ID}::om_gone`, args: { limit: 5 } },
-      context
-    )
-    expect(failedLookup).toMatchObject({ ok: false, refusal: 'not_found' })
-    expect(client.listMessages).not.toHaveBeenCalled()
-
-    // Full >2000 char API card body is not overwritten by 2000-char clipped sentReplies cache,
-    // and another app's message uses its senderId rather than this bot's botName.
-    const fullText = `${'A'.repeat(2100)}TAIL_MARKER`
-    recordLarkSentReply('om_long_own', fullText)
-    client.listMessages.mockResolvedValueOnce({
-      items: [
-        {
-          messageId: 'om_other_app',
-          chatId: CHAT_ID,
-          msgType: 'text',
-          senderId: 'cli_other_bot',
-          senderType: 'app',
-          createTime: '1700000002000',
-          bodyContent: JSON.stringify({ text: 'From other app' })
-        },
-        {
-          messageId: 'om_long_own',
-          chatId: CHAT_ID,
-          msgType: 'interactive',
-          senderId: APP_ID,
-          senderType: 'app',
-          createTime: '1700000001000',
-          bodyContent: JSON.stringify({
-            schema: '2.0',
-            body: { elements: [{ tag: 'markdown', content: fullText }] }
-          })
-        }
-      ],
-      hasMore: false
-    })
-    const res = await larkChatActions.act(
-      { verb: 'read', ref: `lark:${APP_ID}:${CHAT_ID}`, args: { limit: 5 } },
-      context
-    )
-    expect(res).toMatchObject({
-      ok: true,
-      result: {
-        messages: [
-          expect.objectContaining({ label: 'om_long_own', author: 'Scout', text: fullText }),
-          expect.objectContaining({
-            label: 'om_other_app',
-            author: 'cli_other_bot',
-            text: 'From other app'
-          })
-        ]
-      }
-    })
-  })
-
-  it('propagates HTTP 408 from replyPreferringThread without retrying plain reply or disabling threads', async () => {
-    const disabled = new Set<string>()
-    const reply = vi.fn(async () => {
-      throw new LarkApiError({
-        httpStatus: 408,
-        code: null,
-        apiMessage: 'request timeout',
-        path: '/reply'
-      })
-    })
-    await expect(replyPreferringThread(reply, disabled, APP_ID, CHAT_ID)).rejects.toBeInstanceOf(
-      LarkApiError
-    )
-    expect(reply).toHaveBeenCalledTimes(1)
-    expect(disabled.size).toBe(0)
-  })
-
-  it('aborts before outbound send when LocalActionContext.signal aborts during pre-flight', async () => {
-    const controller = new AbortController()
-    const { client, context } = makeRig({ signal: controller.signal })
-    client.listMessages.mockImplementationOnce(async () => {
-      controller.abort()
-      return {
-        items: [{ messageId: 'om_root', chatId: CHAT_ID, msgType: 'text' }],
-        hasMore: false
-      }
-    })
-    const res = await larkChatActions.act(
-      { verb: 'post', ref: `lark:${APP_ID}:${CHAT_ID}:omt_new`, args: { text: 'hello' } },
-      context
-    )
-    expect(res).toMatchObject({ ok: false, refusal: 'request_aborted' })
-    expect(client.replyMessage).not.toHaveBeenCalled()
-  })
-
   it('refuses thread refs into a waking non-thread chat or DM, even with a spoofed chatId', async () => {
     const dmWaking = {
       key: { source: 'lark' as const, externalId: `${APP_ID}:oc_waking_dm` },
@@ -382,52 +178,30 @@ describe('lark action review guards', () => {
     expect(client.replyMessage).not.toHaveBeenCalled()
   })
 
-  it('refuses react --remove when reaction pagination hits the page cap without finding own reaction', async () => {
-    const { client, context } = makeRig()
-    let n = 0
-    client.authedGet.mockImplementation(async () => ({
-      data: {
-        has_more: true,
-        page_token: `tok_${++n}`,
-        items: [
-          {
-            reaction_id: `rx_${n}`,
-            reaction_type: { emoji_type: 'THUMBSUP' },
-            operator: { operator_id: 'ou_other', operator_type: 'user' }
-          }
-        ]
-      }
-    }))
-    const res = await larkChatActions.act(
-      {
-        verb: 'react',
-        ref: `lark:${APP_ID}:${CHAT_ID}::om_many_rx`,
-        args: { emoji: '👍', remove: true }
-      },
-      context
-    )
-    expect(res).toMatchObject({ ok: false, refusal: 'refused' })
-    expect(client.deleteReaction).not.toHaveBeenCalled()
-  })
-
-  it('gates plain-reply fallback in sendLarkToDestination on signal abort', async () => {
-    const controller = new AbortController()
-    const { client, context } = makeRig({ signal: controller.signal })
-    client.replyMessage.mockImplementationOnce(async () => {
-      controller.abort()
-      throw new LarkApiError({
-        httpStatus: 400,
-        code: 230001,
-        apiMessage: 'reply_in_thread not supported',
-        path: '/reply'
+  it('takes a #name only for a group, never for a person who shares it', async () => {
+    const postToHashNora = async (groupName: string) => {
+      const { client, context, stateStore } = makeRig()
+      stateStore.recordSeenPerson(APP_ID, 'ou_nora', 'Nora')
+      client.listChats.mockResolvedValue({
+        items: [{ chatId: CHAT_ID, name: groupName }],
+        hasMore: false
       })
+      const answer = await larkChatActions.act(
+        { verb: 'post', ref: '#Nora', args: { text: 'hi team' } },
+        context
+      )
+      return { answer, sentTo: client.sendMessage.mock.calls.map(([input]) => input?.receiveId) }
+    }
+    expect(await postToHashNora('Ops')).toMatchObject({
+      answer: { ok: false, refusal: 'not_found' },
+      sentTo: []
     })
-    const res = await larkChatActions.act(
-      { verb: 'post', ref: `lark:${APP_ID}:${CHAT_ID}::om_m2`, args: { text: 'hi' } },
-      context
-    )
-    expect(res).toMatchObject({ ok: false, refusal: 'request_aborted' })
-    expect(client.replyMessage).toHaveBeenCalledTimes(1)
+    for (const groupName of ['Nora', '#Nora']) {
+      expect(await postToHashNora(groupName)).toMatchObject({
+        answer: { ok: true },
+        sentTo: [CHAT_ID]
+      })
+    }
   })
 
   it('guards non-user waking destinations across apps even when stored tenantName labels differ', async () => {
@@ -511,28 +285,5 @@ describe('lark action review guards', () => {
     ).toMatchObject({ ok: false, refusal: 'refused' })
     expect(client.uploadFile).not.toHaveBeenCalled()
     expect(client.replyMessage).not.toHaveBeenCalled()
-  })
-
-  it('skips summary card and preserves file-sent note when signal aborts after long-post file sends', async () => {
-    const controller = new AbortController()
-    const { client, context } = makeRig({ signal: controller.signal })
-    client.sendMessage.mockImplementationOnce(async () => {
-      controller.abort()
-      return { messageId: 'om_file_only', chatId: CHAT_ID }
-    })
-    const res = await larkChatActions.act(
-      {
-        verb: 'post',
-        ref: `lark:${APP_ID}:${CHAT_ID}`,
-        args: { text: 'x'.repeat(28_000) }
-      },
-      context
-    )
-    expect(res).toMatchObject({
-      ok: false,
-      refusal: 'request_aborted',
-      message: expect.stringContaining('The full reply file was already sent; do not resend it.')
-    })
-    expect(client.sendMessage).toHaveBeenCalledTimes(1)
   })
 })

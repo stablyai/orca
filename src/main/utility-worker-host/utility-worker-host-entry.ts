@@ -4,7 +4,7 @@ import { stringifyStructuredJson } from '../../shared/runtime/structured-json-co
 import { createBackendChildIpcParent } from '../backend/backend-ipc-port'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
-import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
+import { stripInternalCompileCacheEnv } from '../../shared/runtime/internal-compile-cache-env'
 import { sampleUtilityWorkerHeaps } from './utility-worker-heap-sampler'
 import { resolveBundledBunAotWorkerPath } from '../worker-threads/worker-thread-entry-path'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'

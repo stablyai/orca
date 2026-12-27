@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { lookAroundToolDecision } from './bot-look-around-policy'
 
 const ALLOW = 'allow'
@@ -7,8 +8,16 @@ const ALLOW = 'allow'
 const BASH: readonly (readonly [string, string])[] = [
   ['gh pr view 12 --repo o/r', ALLOW],
   ['orca bot list', ALLOW],
+  ['orca discord read discord:710000000000000001:710000000000000002', ALLOW],
+  [
+    'orca discord read discord:710000000000000001:710000000000000002 --download 710000000000000501',
+    '"--download" makes "orca discord read" more than a read'
+  ],
   ['orca bot item show 3', ALLOW],
   ['orca bot chats --bot ranger', ALLOW],
+  ['orca bot chats close chat:1 --bot ranger', 'changes which tabs are open'],
+  ['orca bot chats --bot ranger close chat:1', 'changes which tabs are open'],
+  ['orca bot chats --json close chat:1', 'changes which tabs are open'],
   ['orca bot chats open chat:1 --bot ranger --focus', 'changes which tabs are open'],
   ['orca bot chats --bot ranger open chat:1 --focus', 'changes which tabs are open'],
   ['orca bot chats --json open chat:1', 'changes which tabs are open'],
@@ -128,6 +137,11 @@ const BASH: readonly (readonly [string, string])[] = [
 
 const POWERSHELL: readonly (readonly [string, string])[] = [
   ['orca bot list', ALLOW],
+  ['orca discord read discord:710000000000000001:710000000000000002', ALLOW],
+  [
+    'orca discord read discord:710000000000000001:710000000000000002 --download 710000000000000501',
+    '"--download" makes "orca discord read" more than a read'
+  ],
   ['gh pr view 12 --repo o/r', ALLOW],
   ['git log -3; git status', ALLOW],
   ['git status && git log -3', ALLOW],
@@ -217,6 +231,59 @@ describe('lookAroundToolDecision', () => {
     }
   })
 
+  it("accepts this app's launcher only as its exact plain path", () => {
+    const launcher = '/Applications/Orca.app/Contents/Resources/bin/orca'
+    // Its own data folder: the launcher is resolved once per folder.
+    installFakeAppEnvironment({ getPath: () => '/data', getCliLauncherPath: () => launcher })
+    const decide = (command: string) => lookAroundToolDecision('Bash', { command }).decision
+    for (const command of [
+      `${launcher} bot list`,
+      `/bin/zsh -lc '${launcher} bot list'`,
+      `git status && ${launcher} bot item show 3 2>&1`
+    ]) {
+      expect(decide(command), command).toBe('allow')
+    }
+    for (const command of [
+      // Another program, however like the launcher.
+      '/tmp/evil/orca bot list',
+      'orca/../evil/orca bot list',
+      `${launcher}-evil bot list`,
+      `${launcher}/orca bot list`,
+      `/tmp${launcher} bot list`,
+      `/${launcher} bot list`,
+      `./${launcher} bot list`,
+      '/Applications/Orca.app/Contents/Resources/bin/../bin/orca bot list',
+      `${launcher.toUpperCase()} bot list`,
+      // The launcher, but not as one plain word followed by a space.
+      `${launcher}\tbot list`,
+      `${launcher}\nbot list`,
+      `${launcher} \nbot list`,
+      `${launcher}\u00a0bot list`,
+      `${launcher}'x' bot list`,
+      `${launcher}'' bot list`,
+      `'${launcher}' bot list`,
+      `"${launcher}" bot list`,
+      `${launcher}$X bot list`,
+      `FOO=1 ${launcher} bot list`,
+      `sudo ${launcher} bot list`,
+      // The read-only rules still hold after it.
+      launcher,
+      `${launcher} bot reply --text hi`,
+      `${launcher} slack read --download f`,
+      `${launcher} bot list --environment other`,
+      `${launcher} bot list; rm -rf x`,
+      `${launcher} bot list > f`,
+      `${launcher} bot list | sh`,
+      `${launcher} bot list $(id)`,
+      `/bin/zsh -lc '${launcher} bot list' x`
+    ]) {
+      expect(decide(command), command).toBe('deny')
+    }
+    expect(lookAroundToolDecision('PowerShell', { command: `${launcher} bot list` }).decision).toBe(
+      'deny'
+    )
+  })
+
   it("refuses cmd.exe operators in Bash's quoted words only on Windows", () => {
     const command = "orca bot list 'x&echo.pwned>file'"
     expect(lookAroundToolDecision('Bash', { command })).toEqual({ decision: 'allow' })
@@ -234,6 +301,12 @@ describe('lookAroundToolDecision', () => {
   it('names a refused tool', () => {
     const answer = lookAroundToolDecision('WebFetch', { url: 'https://example.com' })
     expect(answer.decision === 'deny' && answer.reason).toContain('the WebFetch tool')
+  })
+
+  it('allows no MCP tool but its own suggest', () => {
+    expect(lookAroundToolDecision('mcp__orca-suggestions__suggest', {}).decision).toBe('allow')
+    expect(lookAroundToolDecision('mcp__orca-suggestions__delete', {}).decision).toBe('deny')
+    expect(lookAroundToolDecision('mcp__github__suggest', {}).decision).toBe('deny')
   })
 
   it('refuses global server selector flags on orca commands without echoing values', () => {
