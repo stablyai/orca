@@ -136,8 +136,7 @@ export function buildTableCellPathLogicalLineCandidates(
     const parts = cellRows.map(({ row, slice }) => {
       const text = row.text.slice(slice.startIndex, slice.endIndex)
       const columns = row.columns.slice(slice.startIndex, slice.endIndex + 1)
-      // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView (Chrome 74) has no Array#at
-      const endColumn = columns[columns.length - 1]!
+      const endColumn = columns.at(-1)!
       // Why: text that fills the cell up to its padding was broken mid-word; shorter
       // text was wrapped at a space, which the joined reading must keep.
       const filledCell = endColumn >= row.frameColumns[cell + 1]! - 1

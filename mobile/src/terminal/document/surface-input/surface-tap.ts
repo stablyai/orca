@@ -81,7 +81,14 @@ export function notifyTerminalSurfaceTap(
       notify(scope, { type: 'open-url', url })
       return
     }
-    const { links, guesses } = findTerminalFileLinksAtBufferPosition(buffer, position, term.cols)
+    // Why: each candidate is its own host request, and joined table rows can yield dozens.
+    const { links, guesses } = findTerminalFileLinksAtBufferPosition(
+      buffer,
+      position,
+      term.cols,
+      false,
+      { joinTableCellRows: false }
+    )
     // Why: a tap decides now, so only a written path or an unspaced `$` path makes it a file tap; prose beside a path stays keyboard focus.
     if (
       links.length > 0 ||

@@ -81,7 +81,8 @@ function findHttpLinkInLogicalLines(
 
 export function buildCandidateLogicalLinesForBufferPosition(
   buffer: TerminalLinkBuffer,
-  bufferLineNumber: number
+  bufferLineNumber: number,
+  { joinTableCellRows = true }: { joinTableCellRows?: boolean } = {}
 ): WrappedLogicalLine[] {
   const hardWrappedCandidates = buildHardWrappedPathLogicalLineCandidates(buffer, bufferLineNumber)
   const softWrappedLogicalLine = buildWrappedLogicalLine(buffer, bufferLineNumber)
@@ -90,7 +91,7 @@ export function buildCandidateLogicalLinesForBufferPosition(
     : hardWrappedCandidates
   return dedupeLogicalLines([
     ...candidates,
-    ...buildTableCellPathLogicalLineCandidates(buffer, bufferLineNumber)
+    ...(joinTableCellRows ? buildTableCellPathLogicalLineCandidates(buffer, bufferLineNumber) : [])
   ])
 }
 
@@ -108,12 +109,17 @@ export function findTerminalFileLinksAtBufferPosition(
   buffer: TerminalLinkBuffer,
   position: TerminalLinkBufferPosition,
   terminalColumns: number,
-  windowsHost = false
+  windowsHost = false,
+  options: { joinTableCellRows?: boolean } = {}
 ): Record<keyof TerminalFileLinkReadings, TerminalFileLinkAtBufferPosition[]> {
   const links: TerminalFileLinkAtBufferPosition[] = []
   const guesses: TerminalFileLinkAtBufferPosition[] = []
   const repoRootGuesses: TerminalFileLinkAtBufferPosition[] = []
-  for (const logicalLine of buildCandidateLogicalLinesForBufferPosition(buffer, position.y)) {
+  for (const logicalLine of buildCandidateLogicalLinesForBufferPosition(
+    buffer,
+    position.y,
+    options
+  )) {
     const readings = extractLogicalLineFileLinkReadings(logicalLine, windowsHost)
     const covering = (parsed: ParsedTerminalFileLink): boolean => {
       const range = rangeForParsedLinkFromRow(logicalLine, parsed, position.y)
