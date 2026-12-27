@@ -59,11 +59,14 @@ export function AiVaultSessionMoveDialog({
     const chatDistro = session.accountWslDistro?.toLowerCase() ?? null
     const inChatDistro = (distro: string | null | undefined): boolean =>
       distro !== undefined && (distro?.toLowerCase() ?? null) === chatDistro
+    // Only a local repo's runtime is known here; a remote host checks the distro itself.
+    const localChat = session.executionHostId === LOCAL_EXECUTION_HOST_ID
     const fromWorktrees = worktrees
       .filter(
         (worktree) =>
           onChatHost(worktree.hostId) &&
-          inChatDistro(worktreeMoveWslDistro({ projects, settings }, worktree.id)) &&
+          (!localChat ||
+            inChatDistro(worktreeMoveWslDistro({ projects, settings }, worktree.id))) &&
           !worktree.isArchived &&
           !isFloatingWorkspaceId(worktree.id)
       )
