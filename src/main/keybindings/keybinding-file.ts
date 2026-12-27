@@ -94,8 +94,13 @@ export function readKeybindingFile(
   const document = readResult.document
   const commonOverrides =
     document.keybindings === undefined
-      ? parseBindingSection(document, 'root', diagnostics, { skipRootKeys: true })
-      : parseBindingSection(document.keybindings, 'keybindings', diagnostics)
+      ? parseBindingSection(document, 'root', diagnostics, {
+          skipRootKeys: true,
+          platform: keybindingPlatform
+        })
+      : parseBindingSection(document.keybindings, 'keybindings', diagnostics, {
+          platform: keybindingPlatform
+        })
   const platformOverrides = parsePlatformOverrides(document, diagnostics)
   const mergedOverrides = {
     ...fallbackOverrides,
@@ -241,7 +246,7 @@ export function writeKeybindingOverride(
   const normalizedBindings =
     bindings === null
       ? getKeybindingResetBindings(actionId, platform, currentSnapshot.commonOverrides)
-      : normalizeWriteBindingValue(actionId, bindings)
+      : normalizeWriteBindingValue(actionId, bindings, keybindingPlatform)
   const candidateOverrides = {
     ...fallbackOverrides,
     ...currentSnapshot.commonOverrides,

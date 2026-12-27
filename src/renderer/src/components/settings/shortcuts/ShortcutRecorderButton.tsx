@@ -92,6 +92,106 @@ function RecorderDraftActions({
   )
 }
 
+function RecorderButtonContent({
+  recording,
+  hasDraftChords,
+  displayedBinding,
+  compact,
+  isDigitIndex,
+  keys,
+  chords
+}: {
+  recording: boolean
+  hasDraftChords: boolean
+  displayedBinding: string | null
+  compact: boolean
+  isDigitIndex: boolean
+  keys: string[]
+  chords: string[][] | undefined
+}): React.JSX.Element {
+  const t = useTranslate()
+  if ((recording && !hasDraftChords) || displayedBinding === null) {
+    return (
+      <span className={compact ? 'whitespace-nowrap' : 'px-1 text-muted-foreground'}>
+        {recording || !compact
+          ? t('auto.components.settings.ShortcutRecorderButton.f5ed5dcbf6', 'Press keys…')
+          : t('auto.components.settings.ShortcutRecorderButton.152e0bcd64', 'Add shortcut')}
+      </span>
+    )
+  }
+  if (compact) {
+    return (
+      <ShortcutKeyCombo
+        keys={keys}
+        chords={chords}
+        doubleTap={isDoubleTapBinding(displayedBinding)}
+        className="gap-0 whitespace-nowrap"
+        keyCapClassName="min-w-0 border-0 bg-transparent p-0 text-2xs font-medium text-current shadow-none"
+        separatorClassName="text-2xs"
+      />
+    )
+  }
+  return (
+    <span className="flex flex-wrap items-center justify-end gap-1.5 overflow-hidden">
+      <ShortcutKeyCombo
+        keys={isDigitIndex ? toDigitRangeKeys(keys) : keys}
+        chords={isDigitIndex ? undefined : chords}
+        doubleTap={isDoubleTapBinding(displayedBinding)}
+        className="@max-[416px]/shortcut-row:flex-wrap @max-[416px]/shortcut-row:justify-end"
+      />
+    </span>
+  )
+}
+
+function useRecorderLabels({
+  recording,
+  isAppendSlot,
+  binding,
+  bindingIndex,
+  bindingCount,
+  title
+}: {
+  recording: boolean
+  isAppendSlot: boolean
+  binding: string | null
+  bindingIndex: number
+  bindingCount: number
+  title: string
+}): { recorderLabel: string; tooltipLabel: string } {
+  const t = useTranslate()
+  const recorderLabel = recording
+    ? t(
+        'auto.components.settings.ShortcutRecorderButton.1a13bb054d',
+        'Press shortcut keys for {{value0}}. Escape cancels.',
+        { value0: title }
+      )
+    : isAppendSlot || binding === null
+      ? t(
+          'auto.components.settings.ShortcutRecorderButton.3732775d74',
+          'Add shortcut for {{value0}}',
+          { value0: title }
+        )
+      : bindingCount <= 1
+        ? t(
+            'auto.components.settings.ShortcutRecorderButton.88764af2c1',
+            'Change shortcut for {{value0}}',
+            { value0: title }
+          )
+        : t(
+            'auto.components.settings.ShortcutRecorderButton.30feb099d6',
+            'Change shortcut {{value0}} of {{value1}} for {{value2}}',
+            { value0: String(bindingIndex + 1), value1: String(bindingCount), value2: title }
+          )
+
+  const tooltipLabel = recording
+    ? t('auto.components.settings.ShortcutRecorderButton.5d982a2a1f', 'Listening for shortcut')
+    : isAppendSlot || binding === null
+      ? t('auto.components.settings.ShortcutRecorderButton.152e0bcd64', 'Add shortcut')
+      : t('auto.components.settings.ShortcutRecorderButton.5bd56445da', 'Change shortcut')
+
+  return { recorderLabel, tooltipLabel }
+}
+
 export function ShortcutRecorderButton({
   actionId,
   title,
@@ -110,7 +210,6 @@ export function ShortcutRecorderButton({
   onReportError,
   onClearError
 }: ShortcutRecorderButtonProps): React.JSX.Element {
-  const t = useTranslate()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const recordButtonRef = useRef<HTMLButtonElement | null>(null)
   const doubleTapDetectorRef = useRef<ModifierDoubleTapDetector | null>(null)
@@ -136,7 +235,10 @@ export function ShortcutRecorderButton({
     if (event.target instanceof Node && containerRef.current?.contains(event.target) === true) {
       return
     }
-    if (document.activeElement !== recordButtonRef.current) {
+    if (
+      !(document.activeElement instanceof Node) ||
+      containerRef.current?.contains(document.activeElement) !== true
+    ) {
       setRecordedChords([])
       onCancelRecording()
     }
@@ -154,6 +256,9 @@ export function ShortcutRecorderButton({
     if (chords.length === 0 || !onCaptureSequence) {
       return
     }
+    const focusInsideContainer =
+      document.activeElement instanceof Node &&
+      containerRef.current?.contains(document.activeElement) === true
     onClearError(actionId)
     const saved = await onCaptureSequence(actionId, chords.join(' '))
     if (saved === false) {
@@ -162,6 +267,39 @@ export function ShortcutRecorderButton({
       return
     }
     setRecordedChords([])
+    if (focusInsideContainer) {
+      recordButtonRef.current?.focus()
+    }
+  }
+
+  const handleContainerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (!recording || event.target === recordButtonRef.current) {
+      return
+    }
+    const noModifiers = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
+    if (event.key === 'Escape' && noModifiers) {
+      event.preventDefault()
+      event.stopPropagation()
+      doubleTapDetectorRef.current?.reset()
+      setRecordedChords([])
+      onClearError(actionId)
+      onCancelRecording()
+      recordButtonRef.current?.focus()
+    }
+  }
+
+  const handleContainerBlur = (event: React.FocusEvent<HTMLDivElement>): void => {
+    if (!recording) {
+      return
+    }
+    // Preserve the draft while focus moves between the recorder and its Undo/Save actions.
+    if (
+      event.relatedTarget instanceof Node &&
+      containerRef.current?.contains(event.relatedTarget) !== true
+    ) {
+      setRecordedChords([])
+      onCancelRecording()
+    }
   }
 
   const handleRecordKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
@@ -211,35 +349,14 @@ export function ShortcutRecorderButton({
     )
   }
 
-  const recorderLabel = recording
-    ? t(
-        'auto.components.settings.ShortcutRecorderButton.1a13bb054d',
-        'Press shortcut keys for {{value0}}. Escape cancels.',
-        { value0: title }
-      )
-    : isAppendSlot || binding === null
-      ? t(
-          'auto.components.settings.ShortcutRecorderButton.3732775d74',
-          'Add shortcut for {{value0}}',
-          { value0: title }
-        )
-      : bindingCount <= 1
-        ? t(
-            'auto.components.settings.ShortcutRecorderButton.88764af2c1',
-            'Change shortcut for {{value0}}',
-            { value0: title }
-          )
-        : t(
-            'auto.components.settings.ShortcutRecorderButton.30feb099d6',
-            'Change shortcut {{value0}} of {{value1}} for {{value2}}',
-            { value0: String(bindingIndex + 1), value1: String(bindingCount), value2: title }
-          )
-
-  const tooltipLabel = recording
-    ? t('auto.components.settings.ShortcutRecorderButton.5d982a2a1f', 'Listening for shortcut')
-    : isAppendSlot || binding === null
-      ? t('auto.components.settings.ShortcutRecorderButton.152e0bcd64', 'Add shortcut')
-      : t('auto.components.settings.ShortcutRecorderButton.5bd56445da', 'Change shortcut')
+  const { recorderLabel, tooltipLabel } = useRecorderLabels({
+    recording,
+    isAppendSlot,
+    binding,
+    bindingIndex,
+    bindingCount,
+    title
+  })
 
   const displayedBinding =
     recording && activeRecordedChords.length > 0 ? activeRecordedChords.join(' ') : binding
@@ -249,7 +366,13 @@ export function ShortcutRecorderButton({
   const showDraftActions = recording && supportsSequenceRecording && activeRecordedChords.length > 0
 
   return (
-    <div ref={containerRef} className="inline-flex items-center gap-1">
+    <div
+      ref={containerRef}
+      data-shortcut-recorder-active={recording ? '' : undefined}
+      onKeyDown={handleContainerKeyDown}
+      onBlur={handleContainerBlur}
+      className="inline-flex items-center gap-1"
+    >
       <Tooltip>
         <TooltipTrigger asChild>
           <button
@@ -282,31 +405,15 @@ export function ShortcutRecorderButton({
               !recording && compact && binding === null && 'border-dashed border-border'
             )}
           >
-            {(recording && activeRecordedChords.length === 0) || displayedBinding === null ? (
-              <span className={compact ? 'whitespace-nowrap' : 'px-1 text-muted-foreground'}>
-                {recording || !compact
-                  ? t('auto.components.settings.ShortcutRecorderButton.f5ed5dcbf6', 'Press keys…')
-                  : t('auto.components.settings.ShortcutRecorderButton.152e0bcd64', 'Add shortcut')}
-              </span>
-            ) : compact ? (
-              <ShortcutKeyCombo
-                keys={keys}
-                chords={chords}
-                doubleTap={isDoubleTapBinding(displayedBinding)}
-                className="gap-0 whitespace-nowrap"
-                keyCapClassName="min-w-0 border-0 bg-transparent p-0 text-2xs font-medium text-current shadow-none"
-                separatorClassName="text-2xs"
-              />
-            ) : (
-              <span className="flex flex-wrap items-center justify-end gap-1.5 overflow-hidden">
-                <ShortcutKeyCombo
-                  keys={isDigitIndex ? toDigitRangeKeys(keys) : keys}
-                  chords={isDigitIndex ? undefined : chords}
-                  doubleTap={isDoubleTapBinding(displayedBinding)}
-                  className="@max-[416px]/shortcut-row:flex-wrap @max-[416px]/shortcut-row:justify-end"
-                />
-              </span>
-            )}
+            <RecorderButtonContent
+              recording={recording}
+              hasDraftChords={activeRecordedChords.length > 0}
+              displayedBinding={displayedBinding}
+              compact={compact}
+              isDigitIndex={isDigitIndex}
+              keys={keys}
+              chords={chords}
+            />
           </button>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={4}>

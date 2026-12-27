@@ -131,7 +131,8 @@ export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
   const commonOverrides = normalizeStoredWebOverrides(
     document.keybindings,
     'keybindings',
-    diagnostics
+    diagnostics,
+    platform
   )
   const platformOverrides = normalizeWebPlatformOverrides(document.platforms, diagnostics)
   const conflictIgnoredActionIds = readConflictIgnoredActionIds(
@@ -182,7 +183,7 @@ export function writeWebKeybindingAction(
   const normalizedBindings =
     bindings === null
       ? getKeybindingResetBindings(actionId, platform, currentSnapshot.commonOverrides)
-      : normalizeKeybindingArrayForAction(actionId, bindings)
+      : normalizeKeybindingArrayForAction(actionId, bindings, platform)
   if (normalizedBindings !== null && !Array.isArray(normalizedBindings)) {
     throw new Error(normalizedBindings.ok ? 'Unable to parse shortcut.' : normalizedBindings.error)
   }

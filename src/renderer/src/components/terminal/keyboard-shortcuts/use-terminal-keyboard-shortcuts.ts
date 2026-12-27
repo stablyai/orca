@@ -61,7 +61,8 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
       'workspace-tabs',
       createWorkspaceTabSequenceRunner({
         controller,
-        isWorkspaceVisible: () => isWorkspaceViewShown(useAppStore.getState())
+        isWorkspaceVisible: (context) =>
+          context.floatingWorkspaceFocused || isWorkspaceViewShown(useAppStore.getState())
       })
     )
     return () => {

@@ -25,7 +25,8 @@ export const WEB_KEYBINDING_PLATFORMS: readonly KeybindingPlatform[] = ['darwin'
 export function normalizeStoredWebOverrides(
   value: unknown,
   section: string,
-  diagnostics: KeybindingFileDiagnostic[]
+  diagnostics: KeybindingFileDiagnostic[],
+  platform?: KeybindingPlatform
 ): KeybindingOverrides {
   if (value === undefined) {
     return {}
@@ -61,7 +62,7 @@ export function normalizeStoredWebOverrides(
       )
       continue
     }
-    const normalized = normalizeKeybindingArrayForAction(actionId, rawBindings)
+    const normalized = normalizeKeybindingArrayForAction(actionId, rawBindings, platform)
     if (!Array.isArray(normalized)) {
       diagnostics.push(
         keybindingFileDiagnostic(
@@ -107,7 +108,8 @@ export function normalizeWebPlatformOverrides(
     result[platform as KeybindingPlatform] = normalizeStoredWebOverrides(
       overrides,
       `platforms.${platform}`,
-      diagnostics
+      diagnostics,
+      platform as KeybindingPlatform
     )
   }
   return result

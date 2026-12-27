@@ -256,7 +256,7 @@ export function ShortcutCommandBlock({
         <ShortcutRowMessage
           platform={platform}
           isRecording={isRecording}
-          supportsSequenceRecording={!isDigitIndex}
+          supportsSequenceRecording={!isDigitIndex && onCaptureSequence !== undefined}
           error={error}
           warnings={warnings}
         />

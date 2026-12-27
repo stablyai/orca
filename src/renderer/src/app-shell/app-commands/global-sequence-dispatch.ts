@@ -2,12 +2,22 @@ import {
   collectActiveKeybindingSequences,
   type KeybindingSequenceMatcher
 } from '#shared/keybindings/sequence-matcher'
-import type { KeybindingActionId } from '#shared/keybindings/types'
+import {
+  shortcutProducesText,
+  textInputOwnsComposition
+} from '#shared/keybindings/text-input-shortcut-policy'
+import type {
+  KeybindingActionId,
+  KeybindingMatchOptions,
+  KeybindingOverrides
+} from '#shared/keybindings/types'
 import { dispatchTerminalZoom } from '@/app-shell/chrome/zoom-dispatch'
 import { localizedKeybindingTitle } from '@/components/settings/shortcuts/keybinding-title-copy'
 import { dispatchDictationControl } from '@/components/dictation/dictation-control-events'
-import { switchRecentTabFromShortcut } from '@/app-shell/ipc-events/session-tabs/tab-lifecycle-ipc-bridge'
-import { getKeybindingContext } from '@/lib/app-commands/app-command-input'
+import {
+  getKeybindingContext,
+  type ShortcutDispatchInput
+} from '@/lib/app-commands/app-command-input'
 import {
   hasSequenceActionRunner,
   runSequenceAction,
@@ -15,13 +25,19 @@ import {
   type SequenceActionContext,
   type SequenceActionRegistration
 } from '@/lib/keyboard/keybinding-sequence-state'
+import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { runPluginCommandFromKeybinding } from '@/lib/plugins/commands/plugin-command-execution'
 import {
   buildPluginCommandKeybindingDefinitions,
   globalShortcutTargetYields
 } from '@/lib/plugins/commands/plugin-command-keybindings'
+import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { useAppStore } from '@/store/index'
-import { isFloatingWorkspaceKeyTarget } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
+import {
+  isFloatingWorkspaceKeyTarget,
+  isFloatingWorkspaceTerminalInputTarget
+} from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { createAppCommandHandlers, type AppShortcutState } from './app-command-handlers'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { toggleQuickOpenFromShortcut } from './quick-open-command'
@@ -63,7 +79,82 @@ const WINDOW_SEQUENCE_ACTION_IDS = new Set<KeybindingActionId>([
   'zoom.reset'
 ])
 
-function runWindowSequenceAction(actionId: KeybindingActionId, state: AppShortcutState): boolean {
+const EDITOR_SEQUENCE_ACTION_IDS = new Set<KeybindingActionId>([
+  'editor.save',
+  'editor.toggleWordWrap',
+  'editor.toggleChangesView'
+])
+
+const FLOATING_TERMINAL_SEQUENCE_ACTION_IDS = new Set<KeybindingActionId>([
+  'tab.newTerminal',
+  'tab.newBrowser',
+  'tab.newMarkdown',
+  'tab.reopenClosed',
+  'tab.close',
+  'tab.previousRecent',
+  'tab.nextSameType',
+  'tab.previousSameType',
+  'tab.nextAllTypes',
+  'tab.previousAllTypes',
+  'tab.nextTerminal',
+  'tab.previousTerminal',
+  'tab.moveRight',
+  'tab.moveLeft',
+  'floatingTerminal.toggle',
+  'zoom.in',
+  'zoom.out',
+  'zoom.reset'
+])
+
+const EDITOR_SURFACE_SELECTOR =
+  '.monaco-editor, .monaco-diff-editor, .diff-editor, .rich-markdown-editor, .rich-markdown-editor-shell, [data-editor-monaco-surface="true"]'
+const EDITOR_EMBEDDED_INPUT_SELECTOR = '.find-widget, .monaco-inputbox, .github-markdown-composer'
+
+export function isEditorSurfaceTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) {
+    return false
+  }
+  if (target.closest(EDITOR_EMBEDDED_INPUT_SELECTOR) !== null) {
+    return false
+  }
+  return target.closest(EDITOR_SURFACE_SELECTOR) !== null
+}
+
+/** Route sequence prefix ownership by feature so editor and floating-terminal sequences can start while unrelated global actions still yield. */
+export function sequenceActionTargetYields(args: {
+  input: ShortcutDispatchInput
+  platform: NodeJS.Platform
+  overrides: KeybindingOverrides | undefined
+  matchOptions: KeybindingMatchOptions
+  actionId: KeybindingActionId
+  floatingWorkspaceShortcutsActive: boolean
+}): boolean {
+  const { input, platform, overrides, matchOptions, actionId, floatingWorkspaceShortcutsActive } =
+    args
+  if (EDITOR_SEQUENCE_ACTION_IDS.has(actionId)) {
+    if (isEditorSurfaceTarget(input.target)) {
+      return textInputOwnsComposition(input) || shortcutProducesText(input, platform)
+    }
+    return textFieldClaimsActionKey(input, actionId)
+  }
+  if (isFloatingWorkspaceTerminalInputTarget(input.target)) {
+    return !FLOATING_TERMINAL_SEQUENCE_ACTION_IDS.has(actionId)
+  }
+  return globalShortcutTargetYields(
+    input,
+    platform,
+    overrides,
+    matchOptions,
+    actionId,
+    floatingWorkspaceShortcutsActive
+  )
+}
+
+function runWindowSequenceAction(
+  actionId: KeybindingActionId,
+  state: AppShortcutState,
+  context: SequenceActionContext
+): boolean {
   const windowActionRunners = new Map<KeybindingActionId, () => boolean>([
     [
       'app.settings',
@@ -155,7 +246,13 @@ function runWindowSequenceAction(actionId: KeybindingActionId, state: AppShortcu
     [
       'tab.previousRecent',
       () => {
-        switchRecentTabFromShortcut()
+        if (isModalBackdropShown()) {
+          return false
+        }
+        dispatchWorkspaceTabCommand({
+          type: 'previous-recent',
+          floatingPanelOwned: context.floatingWorkspaceFocused
+        })
         return true
       }
     ],
@@ -221,6 +318,9 @@ export function createGlobalSequenceActionRunner(
     if (state.pluginCommands.some((command) => `plugin:${command.id}` === actionId)) {
       return true
     }
+    if (actionId === 'tab.previousRecent') {
+      return !isModalBackdropShown()
+    }
     if (WINDOW_SEQUENCE_ACTION_IDS.has(actionId)) {
       return true
     }
@@ -229,7 +329,7 @@ export function createGlobalSequenceActionRunner(
 
   return {
     canRun,
-    run: (actionId) => {
+    run: (actionId, context) => {
       const state = readShortcutState()
       const pluginMatch = state.pluginCommands.find(
         (command) => `plugin:${command.id}` === actionId
@@ -242,7 +342,7 @@ export function createGlobalSequenceActionRunner(
       if (appHandler) {
         return appHandler()
       }
-      return runWindowSequenceAction(actionId, state)
+      return runWindowSequenceAction(actionId, state, context)
     }
   }
 }
@@ -291,17 +391,17 @@ export function createGlobalSequenceKeyDownHandler(args: {
         if (!hasSequenceActionRunner(actionId, actionContext)) {
           return false
         }
-        // Respect text-field ownership before claiming a sequence's first chord (e.g. Ctrl+X Cut).
+        // Respect feature-aware target ownership before claiming a sequence's first chord.
         if (
           !wasPending &&
-          globalShortcutTargetYields(
-            dispatchInput,
-            shortcutPlatform,
-            state.keybindings,
+          sequenceActionTargetYields({
+            input: dispatchInput,
+            platform: shortcutPlatform,
+            overrides: state.keybindings,
             matchOptions,
             actionId,
-            state.floatingWorkspaceShortcutsActive
-          )
+            floatingWorkspaceShortcutsActive: state.floatingWorkspaceShortcutsActive
+          })
         ) {
           return false
         }

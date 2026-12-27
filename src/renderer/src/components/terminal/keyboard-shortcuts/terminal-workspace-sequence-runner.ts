@@ -16,6 +16,7 @@ import {
 } from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { useAppStore } from '@/store/index'
+import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { getEditorCmdSaveFileId } from '@/components/editor/save/commands/editor-cmd-save-target'
 import { canToggleChangesModeForFile } from '@/components/editor/view-mode/editor-panel-file-mode'
@@ -46,28 +47,55 @@ const WORKSPACE_TAB_SEQUENCE_ACTIONS = new Set<KeybindingActionId>([
   'editor.toggleChangesView'
 ])
 
+const FLOATING_UNSUPPORTED_TAB_ACTIONS = new Set<KeybindingActionId>([
+  'tab.newBrowserSplitRight',
+  'tab.newSimulator',
+  'tab.closeAll'
+])
+
+function isEditorSequenceAction(actionId: KeybindingActionId): boolean {
+  return (
+    actionId === 'editor.save' ||
+    actionId === 'editor.toggleWordWrap' ||
+    actionId === 'editor.toggleChangesView'
+  )
+}
+
+function canRunWorkspaceEditorSequenceAction(
+  actionId: KeybindingActionId,
+  floatingWorkspaceFocused: boolean
+): boolean {
+  const state = useAppStore.getState()
+  const fileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
+  if (!fileId) {
+    return false
+  }
+  if (actionId === 'editor.toggleChangesView') {
+    const file = state.openFiles.find((candidate) => candidate.id === fileId)
+    return Boolean(file && canToggleChangesModeForFile(file) && fileHasGitBaseline(state, file))
+  }
+  return true
+}
+
 function runWorkspaceEditorSequenceAction(
   actionId: KeybindingActionId,
   floatingWorkspaceFocused: boolean
 ): boolean {
   const state = useAppStore.getState()
+  const fileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
+  if (!fileId) {
+    return false
+  }
   if (actionId === 'editor.save') {
-    const requestedFileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
-    if (!requestedFileId) {
-      return false
-    }
     window.dispatchEvent(
       new CustomEvent<EditorRequestCmdSaveDetail>(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, {
-        detail: { fileId: requestedFileId }
+        detail: { fileId }
       })
     )
     return true
   }
   if (actionId === 'editor.toggleWordWrap') {
-    if (state.activeTabType !== 'editor' || !state.activeFileId) {
-      return false
-    }
-    const activeFile = state.openFiles.find((file) => file.id === state.activeFileId)
+    const activeFile = state.openFiles.find((file) => file.id === fileId)
     if (activeFile?.mode === 'diff') {
       void state.updateSettings({ diffWordWrap: state.settings?.diffWordWrap !== true })
     } else {
@@ -76,8 +104,7 @@ function runWorkspaceEditorSequenceAction(
     return true
   }
   if (actionId === 'editor.toggleChangesView') {
-    const fileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
-    const file = fileId ? state.openFiles.find((candidate) => candidate.id === fileId) : undefined
+    const file = state.openFiles.find((candidate) => candidate.id === fileId)
     if (!file || !canToggleChangesModeForFile(file) || !fileHasGitBaseline(state, file)) {
       return false
     }
@@ -185,9 +212,18 @@ function runTabLifecycleSequenceAction(
     return true
   }
   if (actionId === 'tab.close') {
-    return floatingWorkspaceFocused
-      ? false
-      : dispatchWorkspaceTabCommand({ type: 'close', context: 'app' })
+    if (floatingWorkspaceFocused) {
+      if (
+        !dispatchWorkspaceTabCommand({
+          type: 'close',
+          worktreeId: FLOATING_TERMINAL_WORKTREE_ID
+        })
+      ) {
+        window.dispatchEvent(new Event(TOGGLE_FLOATING_TERMINAL_EVENT))
+      }
+      return true
+    }
+    return dispatchWorkspaceTabCommand({ type: 'close', context: 'app' })
   }
   if (actionId === 'tab.closeAll') {
     controller.handleCloseAllFiles()
@@ -198,7 +234,7 @@ function runTabLifecycleSequenceAction(
 
 export function createWorkspaceTabSequenceRunner(args: {
   controller: WorkspaceTabSequenceController
-  isWorkspaceVisible: () => boolean
+  isWorkspaceVisible: (context: SequenceActionContext) => boolean
 }): SequenceActionRegistration {
   const { controller, isWorkspaceVisible } = args
 
@@ -207,14 +243,17 @@ export function createWorkspaceTabSequenceRunner(args: {
       return false
     }
     const { floatingWorkspaceFocused } = context
-    if (!floatingWorkspaceFocused && !isWorkspaceVisible()) {
+    if (!floatingWorkspaceFocused && !isWorkspaceVisible(context)) {
       return false
+    }
+    if (isEditorSequenceAction(actionId)) {
+      return canRunWorkspaceEditorSequenceAction(actionId, floatingWorkspaceFocused)
     }
     if (actionId === 'tab.reopenClosed') {
       return true
     }
     if (floatingWorkspaceFocused) {
-      return actionId !== 'tab.newBrowserSplitRight' && actionId !== 'tab.newSimulator'
+      return !FLOATING_UNSUPPORTED_TAB_ACTIONS.has(actionId)
     }
     return Boolean(controller.activeWorktreeId)
   }
@@ -226,11 +265,7 @@ export function createWorkspaceTabSequenceRunner(args: {
         return false
       }
       const { floatingWorkspaceFocused } = context
-      if (
-        actionId === 'editor.save' ||
-        actionId === 'editor.toggleWordWrap' ||
-        actionId === 'editor.toggleChangesView'
-      ) {
+      if (isEditorSequenceAction(actionId)) {
         return runWorkspaceEditorSequenceAction(actionId, floatingWorkspaceFocused)
       }
       if (actionId === 'tab.reopenClosed') {

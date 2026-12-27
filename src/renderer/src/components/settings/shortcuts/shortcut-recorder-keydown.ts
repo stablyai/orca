@@ -13,8 +13,22 @@ import {
 import type { KeybindingActionId, KeybindingInput } from '#shared/keybindings/types'
 import { keybindingValidationErrorText } from './keybinding-diagnostic-text'
 
+export type ShortcutRecorderKeyDownEvent = {
+  key: string
+  code: string
+  keyCode: number
+  metaKey: boolean
+  ctrlKey: boolean
+  altKey: boolean
+  shiftKey: boolean
+  repeat: boolean
+  nativeEvent: { isComposing: boolean }
+  preventDefault: () => void
+  stopPropagation: () => void
+}
+
 export function processShortcutRecorderKeyDown(args: {
-  event: React.KeyboardEvent<HTMLButtonElement>
+  event: ShortcutRecorderKeyDownEvent
   actionId: KeybindingActionId
   platform: NodeJS.Platform
   supportsSequenceRecording: boolean
@@ -39,6 +53,20 @@ export function processShortcutRecorderKeyDown(args: {
     onReportError,
     onClearError
   } = args
+
+  // Let Tab / Shift+Tab reach the draft Undo/Save buttons once a chord is recorded;
+  // Enter and Backspace stay available as sequence continuations.
+  if (
+    supportsSequenceRecording &&
+    recordedChords.length > 0 &&
+    event.key === 'Tab' &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey
+  ) {
+    doubleTapDetector?.reset()
+    return
+  }
 
   event.preventDefault()
   event.stopPropagation()

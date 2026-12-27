@@ -14,15 +14,20 @@ import {
   parseKeybinding,
   parseKeybindingSequence
 } from './parser'
+import { keybindingSequenceConflictIdentities } from './matching-key'
 import { keybindingValidationFailure } from './keybinding-diagnostic-copy'
 
 export const MAX_KEYBINDING_SEQUENCE_LENGTH = 6
 
-function hasSelfPrefixConflict(bindings: readonly string[]): boolean {
+function hasSelfPrefixConflict(bindings: readonly string[], platform?: NodeJS.Platform): boolean {
   if (bindings.length < 2) {
     return false
   }
-  const sequences = bindings.map((binding) => binding.split(' '))
+  const sequences = bindings.map((binding) =>
+    platform
+      ? (keybindingSequenceConflictIdentities(binding, platform) ?? binding.split(' '))
+      : binding.split(' ')
+  )
   for (let i = 0; i < sequences.length; i++) {
     const left = sequences[i]!
     for (let j = i + 1; j < sequences.length; j++) {
@@ -162,7 +167,7 @@ export function normalizeKeybindingListWithOptions(
       normalized.push(result.value)
     }
   }
-  if (hasSelfPrefixConflict(normalized)) {
+  if (hasSelfPrefixConflict(normalized, options.platform)) {
     return keybindingValidationFailure('selfPrefixConflict')
   }
   return normalized
@@ -184,7 +189,7 @@ export function normalizeKeybindingArrayWithOptions(
       }
     }
   }
-  if (hasSelfPrefixConflict(normalized)) {
+  if (hasSelfPrefixConflict(normalized, options.platform)) {
     return keybindingValidationFailure('selfPrefixConflict')
   }
   return normalized
@@ -231,20 +236,22 @@ export function finalizeDigitIndexBindings(
 
 export function normalizeKeybindingListForAction(
   actionId: KeybindingActionId,
-  input: string
+  input: string,
+  platform?: NodeJS.Platform
 ): KeybindingValidationResult | string[] {
   return finalizeDigitIndexBindings(
     actionId,
-    normalizeKeybindingListWithOptions(input, normalizeOptionsForAction(actionId))
+    normalizeKeybindingListWithOptions(input, { ...normalizeOptionsForAction(actionId), platform })
   )
 }
 
 export function normalizeKeybindingArrayForAction(
   actionId: KeybindingActionId,
-  input: readonly string[]
+  input: readonly string[],
+  platform?: NodeJS.Platform
 ): KeybindingValidationResult | string[] {
   return finalizeDigitIndexBindings(
     actionId,
-    normalizeKeybindingArrayWithOptions(input, normalizeOptionsForAction(actionId))
+    normalizeKeybindingArrayWithOptions(input, { ...normalizeOptionsForAction(actionId), platform })
   )
 }

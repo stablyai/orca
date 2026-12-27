@@ -1953,7 +1953,7 @@
       },
       "undoRecordedChord": "Remove last key",
       "saveRecordedShortcut": "Save shortcut",
-      "recordingSequenceExtraHint": "Press more keys to chain a sequence, then click Save."
+      "recordingSequenceExtraHint": "Press more keys to chain a sequence, then Tab to Save or click Save."
     },
     "mcp": {
       "inspectFailed": "Unable to inspect {{directory}}.",

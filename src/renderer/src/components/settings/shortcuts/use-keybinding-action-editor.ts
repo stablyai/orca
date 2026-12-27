@@ -117,7 +117,11 @@ export function useKeybindingActionEditor() {
     actionId: KeybindingActionId,
     normalized: string[]
   ): Promise<boolean> => {
-    const normalizedResult = normalizeKeybindingListForAction(actionId, normalized.join(', '))
+    const normalizedResult = normalizeKeybindingListForAction(
+      actionId,
+      normalized.join(', '),
+      platform
+    )
     if (!Array.isArray(normalizedResult)) {
       setErrors((prev) => ({
         ...prev,

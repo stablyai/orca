@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { findKeybindingConflicts, formatKeybindingChords, formatKeybindingList } from './formatting'
 import { keybindingContinuationFromInput } from './input'
-import { normalizeKeybinding, normalizeKeybindingArrayWithOptions } from './normalization'
+import {
+  normalizeKeybinding,
+  normalizeKeybindingArrayForAction,
+  normalizeKeybindingArrayWithOptions
+} from './normalization'
 import { isKeybindingSequence, parseKeybinding, parseKeybindingSequence } from './parser'
 import { omitRivalKeybindingOverrides, settleKeybindingConflicts } from './profile-defaults'
 import { KeybindingSequenceMatcher, collectActiveKeybindingSequences } from './sequence-matcher'
@@ -37,6 +41,33 @@ describe('multi-key keybinding sequence parsing and normalization', () => {
       errorCode: 'sequenceTooLong'
     })
     expect(normalizeKeybindingArrayWithOptions(['Ctrl+X', 'Ctrl+X H'])).toMatchObject({
+      ok: false,
+      errorCode: 'selfPrefixConflict'
+    })
+    expect(
+      normalizeKeybindingArrayForAction(
+        'sidebar.sleepingWorkspaces.toggle',
+        ['Mod+X', 'Ctrl+X H'],
+        'linux'
+      )
+    ).toMatchObject({
+      ok: false,
+      errorCode: 'selfPrefixConflict'
+    })
+    expect(
+      normalizeKeybindingArrayForAction(
+        'sidebar.sleepingWorkspaces.toggle',
+        ['Mod+X', 'Ctrl+X H'],
+        'darwin'
+      )
+    ).toEqual(['Mod+X', 'Ctrl+X H'])
+    expect(
+      normalizeKeybindingArrayForAction(
+        'sidebar.sleepingWorkspaces.toggle',
+        ['Mod+X', 'Cmd+X H'],
+        'darwin'
+      )
+    ).toMatchObject({
       ok: false,
       errorCode: 'selfPrefixConflict'
     })

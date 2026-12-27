@@ -27,7 +27,7 @@ export function ShortcutRowMessage({
   )
   const sequenceRecordingHint = t(
     'settings.shortcuts.recordingSequenceExtraHint',
-    'Press more keys to chain a sequence, then click Save.'
+    'Press more keys to chain a sequence, then Tab to Save or click Save.'
   )
   // A rejected chord keeps the recorder listening, so pair the error with a retry hint.
   const recordingHint = isRecording
