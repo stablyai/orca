@@ -23,6 +23,11 @@ export const HOST_COPY = {
     'This device has an invalid organization policy ({{error}}). Contact your IT administrator.',
   orcaAccountOrgNotApproved:
     'This device is managed by your organization. Sign in with an account belonging to an approved organization.',
+  claudeLoginAlreadyUsed:
+    'You signed in as {{login}}, which another Claude account already uses. Sign in again as {{account}}.',
+  claudeLoginMismatch:
+    'You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.',
+  claudeAccountAlreadyAdded: 'This Claude account is already added.',
   gitAmInProgress: 'Finish or abort the git am in progress before committing.',
   noMergeInProgress: 'There is no merge in progress.',
   rebaseStateChanged: 'Rebase state changed while checking.',
