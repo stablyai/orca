@@ -18,7 +18,10 @@ import {
   type RepoSlug,
   parseGitHubIssueOrPRLink
 } from '../../../../src/shared/github/repositories/links'
-import { normalizeGitRemoteUrl } from '../../../../src/shared/git/remotes/git-remote-identity'
+import {
+  normalizeGitRemoteUrl,
+  splitGitRemoteKey
+} from '../../../../src/shared/git/remotes/git-remote-identity'
 import type {
   GitHubRepoSources,
   IssueSourcePreference
@@ -75,6 +78,31 @@ export function repositoryUrlScope(
 export type SourceRepo = TaskRepo & { issueSourcePreference?: IssueSourcePreference }
 
 type TaskSourceKind = 'pr' | 'issue' | 'gitlab'
+
+// A source identity names a GitHub repository, but does not establish a web protocol.
+export function gitHubIssueRepository(identity?: TaskProviderIdentity | null) {
+  return identity?.provider === 'github' && isGitHubSlug(identity)
+    ? buildGitHubRepoUrl(identity)?.slice('https://'.length).toLowerCase()
+    : undefined
+}
+
+// A self-hosted GitLab web URL may include an installation prefix absent from SSH.
+export function isMountedGitLabPage(repo: TaskRepo, page: string): boolean {
+  const remote = repo.gitRemoteIdentity
+  if (!remote || /^https?:/i.test(remote.remoteUrl)) {
+    return false
+  }
+  const project = splitGitRemoteKey(remote.canonicalKey, normalizeGitLabRemoteHost)
+  if (!project || getPublicForgeProviderForHost(project.host) || !project.tail.includes('/')) {
+    return false
+  }
+  const origin = remote.webOrigin ?? `https://${project.host}`
+  return (
+    page.startsWith(`${origin}/`) &&
+    page !== `${origin}/${project.tail}` &&
+    page.endsWith(`/${project.tail}`)
+  )
+}
 
 function isGitHubSlug(slug: RepoSlug): boolean {
   return (

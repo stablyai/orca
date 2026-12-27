@@ -1,5 +1,8 @@
+import { normalizeGitLabRemoteHost } from '../../../../src/shared/git/remotes/git-remote-host-alias'
 import type { GitHubRepoSources } from '../mobile-tasks-provider-detail-types'
 import {
+  gitHubIssueRepository,
+  isMountedGitLabPage,
   taskWorkspaceProjectLookup,
   type SourceRepo,
   repositoryUrlScope,
@@ -105,6 +108,7 @@ type RepoTaskBucket = {
   byUrlScope?: Map<string, RankedWorkspace>
   byRepoWithoutUrl?: Map<string, RankedWorkspace>
   byRepoAny: Map<string, RankedWorkspace>
+  mounted?: Map<string, { scope: string; best: RankedWorkspace } | null>
 }
 
 type LinearTaskBucket = {
@@ -147,6 +151,79 @@ function putBest(map: Map<string, RankedWorkspace>, key: string, candidate: Rank
   }
 }
 
+// GitLab may resolve origin even when the checkout's primary remote names a different forge.
+function gitLabIssueByRef(
+  bucket: RepoTaskBucket,
+  { repoId, projectRef }: Extract<TaskItem, { provider: 'gitlab' }>['source']
+) {
+  const bare = bucket.byRepoWithoutUrl?.get(repoId)
+  if (
+    !projectRef ||
+    typeof projectRef.host !== 'string' ||
+    typeof projectRef.path !== 'string' ||
+    (projectRef.subfolder !== undefined && typeof projectRef.subfolder !== 'string')
+  ) {
+    return bare
+  }
+  const path = [normalizeGitLabRemoteHost(projectRef.host), projectRef.subfolder, projectRef.path]
+    .filter(Boolean)
+    .join('/')
+    .toLowerCase()
+  const https = bucket.byUrlScope?.get(repoId + '\0https://' + path)
+  const http = bucket.byUrlScope?.get(repoId + '\0http://' + path)
+  return https && http ? bare : pickBetter(https ?? http, bare)
+}
+
+// Two installation prefixes need an explicit issue URL.
+function rememberMount(
+  bucket: RepoTaskBucket,
+  repoId: string,
+  scope: string,
+  ranked: RankedWorkspace
+) {
+  const mounts = (bucket.mounted ??= new Map())
+  const previous = mounts.get(repoId)
+  if (previous === null || (previous && previous.scope !== scope)) {
+    mounts.set(repoId, null)
+  } else if (isBetter(ranked, previous?.best)) {
+    mounts.set(repoId, { scope, best: ranked })
+  }
+}
+
+function preferSelectedHost(
+  selected: RankedWorkspace | undefined,
+  other: RankedWorkspace | undefined
+) {
+  return selected && (!other || selected.rank >= other.rank) ? selected : other
+}
+
+function workspaceForRepositoryTask(
+  bucket: RepoTaskBucket,
+  item: Extract<TaskItem, { provider: 'github' | 'gitlab' }>,
+  page: string | null,
+  linked: RankedWorkspace | undefined,
+  knownProject: boolean
+) {
+  if (page) {
+    const best = pickBetter(bucket.byUrlScope?.get(page), linked)
+    if (item.source.type !== 'issue') {
+      return best?.workspace ?? null
+    }
+    const id = item.source.repoId
+    const selected = bucket.byUrlScope?.get(id + '\0' + page)
+    const owner =
+      item.provider === 'github'
+        ? bucket.byUrlScope?.get(id + '\0' + page.replace(/^https?:\/\//, ''))
+        : undefined
+    const local = preferSelectedHost(pickBetter(selected, owner), bucket.byRepoWithoutUrl?.get(id))
+    return preferSelectedHost(local, best)?.workspace ?? null
+  }
+  if (!linked && knownProject && item.provider === 'gitlab' && !item.source.projectRef?.subfolder) {
+    return bucket.mounted?.get(item.source.repoId)?.best.workspace ?? null
+  }
+  return linked?.workspace ?? null
+}
+
 const noWorkspace = (): TaskWorkspace | null => null
 
 /** Build an O(1)-per-row lookup for the best workspace working on each task. */
@@ -162,6 +239,36 @@ export function indexTaskWorkspaces(
   const repoTasks = new Map<string, RepoTaskBucket>()
   const linearTasks = new Map<string, LinearTaskBucket>()
   const jiraTasks = new Map<string, JiraTaskBucket>()
+
+  function indexIssuePage(
+    bucket: RepoTaskBucket,
+    repoId: string,
+    page: string,
+    attachment: WorkspaceAttachment,
+    ranked: RankedWorkspace,
+    knownProject: boolean
+  ) {
+    bucket.byUrlScope ??= new Map()
+    putBest(bucket.byUrlScope, repoId + '\0' + page, ranked)
+    // A checkout can switch issue sources. A saved page needs a matching current project.
+    if (knownProject || !reposById) {
+      putBest(bucket.byRepoAny, repoId, ranked)
+      return
+    }
+    const context = attachment.taskSourceContext
+    const identity = context?.providerIdentity
+    if (!context || identity?.provider !== 'gitlab' || identity.webUrl?.toLowerCase() !== page) {
+      return
+    }
+    const repo = reposById.get(repoId)
+    if (
+      repo &&
+      isMountedGitLabPage(repo, page) &&
+      projectKey(repoId, 'gitlab', 'issue', '', undefined, context.projectId)
+    ) {
+      rememberMount(bucket, repoId, page, ranked)
+    }
+  }
 
   for (let index = 0; index < workspaces.length; index += 1) {
     const workspace = workspaces[index]!
@@ -179,16 +286,26 @@ export function indexTaskWorkspaces(
           repoTasks.set(taskKey, bucket)
         }
         const repoId = taskRepoId(attachment.repoId ?? workspace.repoId, workspace.executionHost)
+        const identity = attachment.taskSourceContext?.providerIdentity
         const scope = repositoryUrlScope(attachment.provider, attachment)
+        const owner =
+          scope === '' && attachment.type === 'issue' && attachment.provider === 'github'
+            ? gitHubIssueRepository(identity)
+            : undefined
         const project = projectKey(
           repoId,
           attachment.provider,
           attachment.type,
           scope,
-          attachment.taskSourceContext?.providerIdentity,
+          identity,
           attachment.taskSourceContext?.projectId
         )
-        putBest(bucket.byRepoAny, repoId, ranked)
+        const page = owner ?? scope
+        if (page && attachment.type === 'issue') {
+          indexIssuePage(bucket, repoId, page, attachment, ranked, !!project)
+        } else {
+          putBest(bucket.byRepoAny, repoId, ranked)
+        }
         if (project) {
           putBest(bucket.byRepoAny, project.key, ranked)
           if (project.alternateKey) {
@@ -200,7 +317,9 @@ export function indexTaskWorkspaces(
           putBest(bucket.byUrlScope, scope, ranked)
         } else {
           bucket.byRepoWithoutUrl ??= new Map()
-          putBest(bucket.byRepoWithoutUrl, repoId, ranked)
+          if (!owner) {
+            putBest(bucket.byRepoWithoutUrl, repoId, ranked)
+          }
           if (project) {
             putBest(bucket.byRepoWithoutUrl, project.alternateKey ?? project.key, ranked)
             if (attachment.provider === 'github' && project.alternateKey) {
@@ -257,9 +376,14 @@ export function indexTaskWorkspaces(
       // The same number in another repository is another task: the page address decides, else the repository.
       const listedScope = repositoryUrlScope(item.provider, item.source)
       const byRepo = listedScope ? bucket.byRepoWithoutUrl : bucket.byRepoAny
-      const exact = byRepo?.get(item.source.repoId)
       const project =
         byRepo && projectKey(item.source.repoId, item.provider, item.source.type, listedScope, item)
+      const exact =
+        !listedScope && !project && reposById && item.source.type === 'issue'
+          ? item.provider === 'gitlab'
+            ? gitLabIssueByRef(bucket, item.source)
+            : bucket.byRepoWithoutUrl?.get(item.source.repoId)
+          : byRepo?.get(item.source.repoId)
       const fallback = item.provider === 'github' ? byRepo : bucket.byRepoWithoutUrl
       let twin = project?.alternateKey
         ? pickBetter(byRepo?.get(project.alternateKey), fallback?.get(project.key))
@@ -267,10 +391,8 @@ export function indexTaskWorkspaces(
       if (project?.httpKey) {
         twin = pickBetter(twin, byRepo?.get(project.httpKey))
       }
-      // Keep agent priority across a verified project, preferring the selected host on ties.
-      const linked = twin && (!exact || twin.rank > exact.rank) ? twin : exact
-      const best = listedScope ? pickBetter(bucket.byUrlScope?.get(listedScope), linked) : linked
-      return best?.workspace ?? null
+      const linked = preferSelectedHost(exact, twin)
+      return workspaceForRepositoryTask(bucket, item, listedScope, linked, !!project)
     }
     if (item.provider === 'linear') {
       const identifier = item.source.identifier?.toLowerCase()

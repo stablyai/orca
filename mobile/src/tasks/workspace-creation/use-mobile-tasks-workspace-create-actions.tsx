@@ -168,7 +168,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         }
         const params = buildTaskWorkspaceCreateParams({
           item,
-          targetRepoId: targetRepo.id,
+          targetRepo,
           setupDecision,
           agent: selectedAgent,
           workspaceName: workspaceNameOverride,

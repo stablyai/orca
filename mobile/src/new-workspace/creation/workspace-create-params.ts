@@ -1,3 +1,14 @@
+import {
+  getTaskRepoProjectKey,
+  type TaskRepo
+} from '../../../../src/shared/work-items/task-repo-selection'
+import { buildTaskSourceContextFromRepo } from '../../../../src/shared/work-items/task-source-context'
+import { getGitHubIssueUrlRepository } from '../../../../src/shared/worktree/github-issue-repository'
+import type { TaskProviderIdentity } from '../../../../src/shared/work-items/task-provider-identity'
+import {
+  isMountedGitLabPage,
+  repositoryUrlScope
+} from '../../tasks/task-workspaces/task-workspace-project'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import type {
   CreateSparseCheckoutRequest as WorkspaceCreateSparseCheckout,
@@ -76,9 +87,50 @@ export function startupAgentCreateFields(agentId: TuiAgent | undefined): {
   return { startupAgent: agentId, createdWithAgent: agentId }
 }
 
+function issueSourceContext(target: TaskRepo, providerIdentity: TaskProviderIdentity) {
+  const id = hostRepoId(target.id)
+  // The receiving server knows its own registration as local.
+  const repo = {
+    ...target,
+    id,
+    executionHostId: target.executionHostId?.startsWith('runtime:')
+      ? undefined
+      : target.executionHostId
+  }
+  return buildTaskSourceContextFromRepo({
+    provider: providerIdentity.provider,
+    repo,
+    projectId: getTaskRepoProjectKey(repo),
+    projectHostSetupId: id,
+    providerIdentity
+  })
+}
+
+function gitLabIssueSource(source: WorkspaceCreateGitLabItem['source'], target: TaskRepo) {
+  const webUrl = repositoryUrlScope('gitlab', source)
+  return webUrl && isMountedGitLabPage(target, webUrl)
+    ? { linkedTaskSourceContext: issueSourceContext(target, { provider: 'gitlab', webUrl }) }
+    : {}
+}
+
+// Keep the issue source separate from the URL that overrides GitHub requests on the host.
+function gitHubIssueSource(
+  { number, url }: WorkspaceCreateGitHubItem['source'],
+  target: TaskRepo
+): Pick<WorkspaceCreateParams, 'linkedIssue' | 'linkedItems'> {
+  const slug = getGitHubIssueUrlRepository(url, number)
+  const taskSourceContext = slug && issueSourceContext(target, { provider: 'github', ...slug })
+  return taskSourceContext
+    ? {
+        linkedIssue: number,
+        linkedItems: [{ provider: 'github', type: 'issue', number, taskSourceContext }]
+      }
+    : { linkedIssue: number }
+}
+
 export function buildTaskWorkspaceCreateParams(args: {
   item: WorkspaceCreateTaskItem
-  targetRepoId: string
+  targetRepo: TaskRepo
   setupDecision: WorkspaceCreateSetupDecision
   agent?: WorkspaceAgentChoice
   workspaceName?: string
@@ -92,7 +144,7 @@ export function buildTaskWorkspaceCreateParams(args: {
 }): WorkspaceCreateParams {
   const {
     item,
-    targetRepoId,
+    targetRepo,
     setupDecision,
     agent,
     workspaceName,
@@ -147,7 +199,7 @@ export function buildTaskWorkspaceCreateParams(args: {
       ...displayName,
       ...common,
       ...(item.source.type === 'issue'
-        ? { linkedIssue: item.source.number }
+        ? gitHubIssueSource(item.source, targetRepo)
         : { linkedPR: item.source.number })
     }
   }
@@ -164,6 +216,7 @@ export function buildTaskWorkspaceCreateParams(args: {
       // The number alone names no project. Hosts reject an item with a blank title or URL.
       ...(type === 'issue' && title.trim() && url?.trim()
         ? {
+            ...gitLabIssueSource(item.source, targetRepo),
             linkedWorkItem: buildGitLabWorkspaceSource({
               type,
               number,
@@ -178,7 +231,7 @@ export function buildTaskWorkspaceCreateParams(args: {
 
   if (item.provider === 'jira') {
     return {
-      repo: `id:${targetRepoId}`,
+      repo: `id:${targetRepo.id}`,
       name: resolveWorkspaceCreateName({
         draft: workspaceName,
         fallback: item.source.key.toLowerCase()
@@ -190,7 +243,7 @@ export function buildTaskWorkspaceCreateParams(args: {
   }
 
   return {
-    repo: `id:${targetRepoId}`,
+    repo: `id:${targetRepo.id}`,
     name: resolveWorkspaceCreateName({
       draft: workspaceName,
       fallback: item.source.identifier.toLowerCase()
