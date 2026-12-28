@@ -1,6 +1,22 @@
 import { QueryClient } from '@tanstack/react-query'
 import { hostQueryRetryDelay, shouldRetryHostQuery } from './host-query-errors'
 
+// Active mounted native QueryClient (null when launched headlessly in a background task).
+let activeNativeQueryClient: QueryClient | null = null
+
+export function registerActiveNativeQueryClient(client: QueryClient): () => void {
+  activeNativeQueryClient = client
+  return () => {
+    if (activeNativeQueryClient === client) {
+      activeNativeQueryClient = null
+    }
+  }
+}
+
+export function getActiveNativeQueryClient(): QueryClient | null {
+  return activeNativeQueryClient
+}
+
 // One per JS world (the native heap, each page document); families override the freshness defaults.
 export function createOrcaQueryClient(): QueryClient {
   return new QueryClient({
