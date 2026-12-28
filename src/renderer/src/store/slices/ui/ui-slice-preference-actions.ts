@@ -50,6 +50,35 @@ import type { AppStoreGet, AppStoreSet } from '../../types'
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
 export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   const initialStatuses = cloneDefaultWorkspaceStatuses()
+  const pendingStatuses: UISlice['workspaceStatuses'][] = []
+
+  function reconcilePendingStatuses(): void {
+    // Hydration can replace the catalog while the previous host's replies are in flight.
+    if (pendingStatuses.length && pendingStatuses.at(-1) !== get().workspaceStatuses) {
+      pendingStatuses.length = 0
+    }
+  }
+
+  function settleStatuses(edit: UISlice['workspaceStatuses'], saved: boolean): void {
+    reconcilePendingStatuses()
+    const index = pendingStatuses.indexOf(edit)
+    if (index === -1) {
+      return
+    }
+    const state = get()
+    // A saved replacement supersedes every earlier edit, even if its reply arrives first.
+    if (saved) {
+      pendingStatuses.splice(0, index + 1)
+    } else {
+      pendingStatuses.splice(index, 1)
+    }
+    const committedWorkspaceStatuses = saved ? edit : state.committedWorkspaceStatuses
+    const workspaceStatuses = pendingStatuses.at(-1) ?? committedWorkspaceStatuses
+    if (saved || workspaceStatuses !== state.workspaceStatuses) {
+      set({ committedWorkspaceStatuses, workspaceStatuses })
+    }
+  }
+
   // Toggles made while the remote sync code loads keep click order, so the last one wins.
   const syncRemoteAntigravityToggle = createLazyActionGroup(
     () => import('./remote-antigravity-usage-toggle-sync'),
@@ -234,19 +263,14 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
     committedWorkspaceStatuses: initialStatuses,
     setWorkspaceStatuses: (statuses) => {
       const normalized = normalizeWorkspaceStatuses(statuses)
+      reconcilePendingStatuses()
+      pendingStatuses.push(normalized)
       set({ workspaceStatuses: normalized })
       const persist = window.api.ui.setWithAck ?? window.api.ui.set
       void persist({ workspaceStatuses: normalized }).then(
-        () => {
-          if (get().workspaceStatuses === normalized) {
-            set({ committedWorkspaceStatuses: normalized })
-          }
-        },
+        () => settleStatuses(normalized, true),
         (error) => {
-          const state = get()
-          if (state.workspaceStatuses === normalized) {
-            set({ workspaceStatuses: state.committedWorkspaceStatuses })
-          }
+          settleStatuses(normalized, false)
           console.error(error)
         }
       )

@@ -7,6 +7,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
 import {
   SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT,
   type ScrollToCurrentWorkspaceRevealRequestDetail
@@ -23,6 +24,7 @@ import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { hasRenderedSidebarRowKey } from '../listing/rendered-row-keys'
 import { getKnownSidebarWorktreeById } from './folder-reveal'
+import { isPendingRevealOwnedOutsideProjects } from './pending-reveal-inputs'
 import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
 import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -53,6 +55,7 @@ function workspacePassesFilters(
 }
 
 type SidebarRevealArgs = {
+  pendingRevealWorktree: PendingSidebarWorktreeReveal | null
   groupBy: WorktreeGroupBy
   defaultHostId: ExecutionHostId
   sectionRows: readonly HostSectionRow[]
@@ -108,6 +111,45 @@ function adjustRevealFilters(latest: SidebarRevealArgs, activeWorktree: Worktree
   return true
 }
 
+function revealPendingProjectStatus(args: SidebarRevealArgs): void {
+  const request = args.pendingRevealWorktree
+  if (
+    !request ||
+    !args.projectStatusFilter ||
+    useAppStore.getState().pendingRevealWorktree !== request
+  ) {
+    return
+  }
+  const host =
+    request.executionHostId ??
+    (request.worktreeId === args.currentSidebarWorktreeId
+      ? args.currentSidebarExecutionHostId
+      : null)
+  const target = getKnownSidebarWorktreeById(
+    request.worktreeId,
+    args.worktreeMap,
+    selectFolderWorkspaces(args),
+    args.worktrees,
+    host
+  )
+  if (
+    !target ||
+    target.isArchived ||
+    args.projectStatusFilter(target) ||
+    workspacePassesFilters(target, args.visibleWorktrees, args.visibleFolderWorkspaces) ||
+    indexHiddenProjects(args.repos, args.defaultHostId).isRowHidden(target) ||
+    isPendingRevealOwnedOutsideProjects(request)
+  ) {
+    return
+  }
+  if (request.clearSidebarFilters === false) {
+    appStoreActions.clearPendingRevealWorktreeId(request)
+    return
+  }
+  // Direct opens can reveal one row without changing the project's saved status choices.
+  args.revealProjectStatus(target)
+}
+
 // Adjust grouping and filters before scheduling the requested workspace’s viewport reveal.
 export function useSidebarRevealRequests(args: SidebarRevealArgs): void {
   const {
@@ -133,6 +175,7 @@ export function useSidebarRevealRequests(args: SidebarRevealArgs): void {
   const latestArgs = useRef(args)
   useLayoutEffect(() => {
     latestArgs.current = args
+    revealPendingProjectStatus(args)
   })
 
   useEffect(() => {

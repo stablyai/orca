@@ -232,6 +232,7 @@ const WorktreeList = React.memo(function WorktreeList({
   const projectGroupDialogs = useProjectGroupDialogs({ repos, repoMap, projectGroups })
 
   useSidebarRevealRequests({
+    pendingRevealWorktree,
     groupBy,
     defaultHostId,
     sectionRows: markedSectionRows,

@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import {
   createStatusCatalogObserver,
   parseProjectStatusPreferences,
@@ -7,6 +8,7 @@ import {
 } from './project-status-preferences'
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -73,6 +75,38 @@ it('preserves another window’s changes when toggling, deleting a status and re
   setProjectStatusVisibility('project:b')
   expect(readProjectStatusPreferences()).toEqual(new Map([['project:a', new Set(['qa'])]]))
 })
+
+it.each(['success first', 'failure first'])(
+  'rolls back only the failed status edit (%s)',
+  async (order) => {
+    const store = createTestStore()
+    const first = Promise.withResolvers<void>()
+    const second = Promise.withResolvers<void>()
+    const setWithAck = vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+    vi.stubGlobal('window', { api: { ui: { setWithAck } } })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { setWorkspaceStatuses } = store.getState()
+    setWorkspaceStatuses([{ id: 'qa', label: 'QA' }])
+    setWorkspaceStatuses([{ id: 'qa', label: 'Renamed' }])
+
+    if (order === 'success first') {
+      first.resolve()
+      await first.promise
+      expect(store.getState().workspaceStatuses[0]?.label).toBe('Renamed')
+    }
+    second.reject(new Error('offline'))
+    await second.promise.catch(() => {})
+    if (order === 'failure first') {
+      first.resolve()
+      await first.promise
+    }
+    expect(store.getState().workspaceStatuses[0]?.label).toBe('QA')
+    expect(store.getState().committedWorkspaceStatuses[0]?.label).toBe('QA')
+  }
+)
 
 it('keeps project choices when a provisional column removal is rolled back', () => {
   stubPreferences('{"repo:a":["qa"],"repo:b":["qa"]}')
