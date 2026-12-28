@@ -175,7 +175,7 @@ export function createBrowserProfileListActions(
           const result = await load().catch((error) => {
             if (
               latestListingByHost.get(hostId) === deleted &&
-              isAwaitingDefaultBrowserProfileListing(hostId) &&
+              isAwaitingDefaultBrowserProfileListing(profileHostId) &&
               !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
             ) {
               return load()
@@ -243,34 +243,17 @@ export function createBrowserProfileListActions(
       const parsedHostId = parseExecutionHostId(hostId)
       const runtimeEnvironmentId =
         parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
-      if (runtimeEnvironmentId) {
-        try {
-          const result = await callRuntimeRpc(
-            { kind: 'environment', environmentId: runtimeEnvironmentId },
-            'browser.profileCreate',
-            { scope, label },
-            { timeoutMs: 15_000 }
-          )
-          const profile = result.profile
-          if (profile) {
-            set((s) => ({
-              ...profileListByHostUpdate(
-                s,
-                [...getBrowserProfilesForHost(s, hostId), profile],
-                hostId
-              )
-            }))
-          }
-          return profile
-        } catch {
-          return null
-        }
-      }
       try {
-        const profile = await window.api.browser.sessionCreateProfile({
-          scope,
-          label
-        })
+        const profile = runtimeEnvironmentId
+          ? (
+              await callRuntimeRpc(
+                { kind: 'environment', environmentId: runtimeEnvironmentId },
+                'browser.profileCreate',
+                { scope, label },
+                { timeoutMs: 15_000 }
+              )
+            ).profile
+          : await window.api.browser.sessionCreateProfile({ scope, label })
         if (profile) {
           set((s) => ({
             ...profileListByHostUpdate(
@@ -289,24 +272,17 @@ export function createBrowserProfileListActions(
     deleteBrowserSessionProfile: async (profileId) => {
       const hostId = getBrowserSettingsHostId(get())
       const runtimeEnvironmentId = getBrowserSettingsRuntimeEnvironmentId(get())
-      if (runtimeEnvironmentId) {
-        try {
-          const result = await callRuntimeRpc(
-            { kind: 'environment', environmentId: runtimeEnvironmentId },
-            'browser.profileDelete',
-            { profileId },
-            { timeoutMs: 15_000 }
-          )
-          if (result.deleted) {
-            await dropDeletedProfile(hostId, profileId)
-          }
-          return result.deleted
-        } catch {
-          return false
-        }
-      }
       try {
-        const ok = await window.api.browser.sessionDeleteProfile({ profileId })
+        const ok = runtimeEnvironmentId
+          ? (
+              await callRuntimeRpc(
+                { kind: 'environment', environmentId: runtimeEnvironmentId },
+                'browser.profileDelete',
+                { profileId },
+                { timeoutMs: 15_000 }
+              )
+            ).deleted
+          : await window.api.browser.sessionDeleteProfile({ profileId })
         if (ok) {
           await dropDeletedProfile(hostId, profileId)
         }
