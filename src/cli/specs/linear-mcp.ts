@@ -36,7 +36,7 @@ export const LINEAR_MCP_COMMAND_SPECS: CommandSpec[] = [
     ],
     notes: [
       'Without <id> or --current, creates an issue and requires --team and --title.',
-      'Labels replace the complete label set, matching Linear MCP save_issue semantics.',
+      'Labels replace the complete label set. Pass --label "" alone to clear all labels. When repeating --label, give each flag a nonblank value.',
       'Use the literal null to clear assignee, estimate, due date, project, or parent.'
     ]
   },
