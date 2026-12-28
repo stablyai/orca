@@ -128,7 +128,13 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       const work = await activeWorkSlot(botId, audience, { agent, cliCommand })
       const needsYou =
         !automationRun && work?.needsYou && scope.ownerAsks
-          ? botNeedsYouInChatNote(needsYouSaid, sessionId, work.needsYou, cliCommand)
+          ? botNeedsYouInChatNote(
+              needsYouSaid,
+              sessionId,
+              work.needsYou,
+              cliCommand,
+              questions.openAsks
+            )
           : null
       // Who asks: this message's typist when that isn't whom the chat is for, else the chat's person.
       const asker = botTurnAskerLine(

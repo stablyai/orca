@@ -40,8 +40,8 @@ export function botWorkTurnNote(
   const where = workspace ? ` in ${cleanBotWorkText(workspace.name)}` : ''
   const on = worker.hostName ? ` on ${cleanBotWorkText(worker.hostName)}` : ''
   const who = `worker "${cleanBotWorkText(worker.title)}"${worker.agent ? ` (${worker.agent})` : ''}${where}${on}, ${worker.idle ? 'idle' : STATE_WORDS[worker.state]}`
-  const running = sessionWorkerIsRunning(worker) && !worker.idle
-  if (worker.host !== 'local' && !sessionWorkerIsRunning(worker)) {
+  const running = sessionWorkerIsRunning(worker)
+  if (worker.host !== 'local' && !running) {
     // A paired server refuses `send` to a finished worker.
     const worktree = worker.worktreeId
       ? ` --worktree ${quotePosixShellUnlessPlain(`id:${worker.worktreeId}`)}`

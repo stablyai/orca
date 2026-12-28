@@ -1,3 +1,4 @@
+// Advice on items or asking the owner goes in the tables of `bot-work-choice-texts.ts`.
 // What item mail tells the bot (Orca's voice, workflow only). The owner's and other chats' words are
 // fenced, so a comment can't pose as Orca's instructions; each mail names its event for `show --after`.
 import { fenceQuotedText, inlineUntrusted } from '../../../shared/quoted-text-fence'

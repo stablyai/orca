@@ -1,7 +1,11 @@
 // #56953: in double quotes the shell runs any `...` or $(...) in a fact, comment or reply before
 // orca sees it. The commands checked here put the text an agent fills in inside single quotes.
 import { BOT_CODE_WORK, BOT_QUESTIONS } from '#shared/bots/settings/bot-work-choices'
-import { botGuideNote, botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import {
+  botGuideNote,
+  botNotedGuidesOf,
+  botWorkChoiceTexts
+} from '#shared/bots/settings/bot-work-choice-texts'
 import { botItemEventId } from '#shared/bots/items/bot-items'
 import { globSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -136,8 +140,9 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
     const guides = join(__dirname, '../../../cli/skills/guides')
     for (const file of globSync('**/*.md', { cwd: guides })) {
       const topic = file.replaceAll('\\', '/').replace('/references/', '/').replace(/\.md$/, '')
-      // One whose first line, or its parent guide's, says how this bot works may name them.
-      const noted = botGuideNote(choices, [topic, topic.split('/')[0]!])
+      // One whose first line says how this bot works may name them.
+      const [guide = topic, reference] = topic.split('/')
+      const noted = botGuideNote(choices, botNotedGuidesOf(guide, reference))
       told[topic] = noted ? null : readFileSync(join(guides, file), 'utf8')
     }
     const named = Object.entries(told).map(([k, v]) => [k, v?.match(ITEM_OR_WORKER_COMMAND)])
