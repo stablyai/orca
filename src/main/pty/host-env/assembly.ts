@@ -9,6 +9,7 @@ import { applyTerminalGitCredentialPromptGuard } from '#shared/git/commands/term
 import { ensureOpenCodeStartupPromptForLaunch } from '../../opencode/startup-prompts/opencode-startup-prompt-installer'
 import { mimoCodeHookService } from '../../mimo/hook-service'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { hasPendingOpenCodeHookRefresh } from '../../agent-hooks/installation/agent-hook-launch-state'
 import { ensureMuseManagedHooksForConfigHome } from '../../agent-hooks/installation/managed-agent-hook-registry'
 import {
   getLoadedWslHookRelayManager,
@@ -124,7 +125,13 @@ export async function preparePtyHookEnv(
   const [wslHookRelay, claudePlugins, overlay] = await Promise.all([
     isWsl && hooks.enabled ? loadWslPtyHookRelay(distro, hooks) : null,
     claude.prepareClaudePluginEnv(env, hooks, isWsl),
-    isWsl ? undefined : withTimeout(existingOpenCodeOverlay(env, hooks.reuseHook), 100, undefined)
+    isWsl
+      ? undefined
+      : withTimeout(
+          existingOpenCodeOverlay(env, hooks.reuseHook),
+          hasPendingOpenCodeHookRefresh() ? 300 : 100,
+          undefined
+        )
   ])
   return { wslHookRelay, ...claudePlugins, existingOpenCodeOverlay: overlay }
 }

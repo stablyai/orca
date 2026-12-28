@@ -5,6 +5,7 @@ import type { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-
 import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { adoptLoginShellAgentHomes } from '../../agent-hooks/installation/agent-home-login-shell'
+import { scheduleOpenCodeHookRefresh } from '../../agent-hooks/installation/agent-hook-launch-state'
 import { hydrateAgentCliShellPath } from '../../agent-hooks/installation/local-agent-cli-presence'
 import {
   isAgentStatusHooksEnabled,
@@ -87,10 +88,8 @@ export function startOrcadManagedAgentHooks(
   })
   // Grok's, Cursor's and Droid's own MCP files follow this host's list.
   void published.promise.then(() => registerCleanup(startMcpAgentFileSync()))
-  try {
-    refreshInstalledOpenCodeStatusPlugins(getSettings())
-  } catch (error) {
-    console.warn('[orcad] could not refresh OpenCode status plugins:', error)
-  }
+  scheduleOpenCodeHookRefresh(() =>
+    refreshInstalledOpenCodeStatusPlugins(getSettings(), () => stopping)
+  )
   return { readinessPublished: () => published.resolve() }
 }

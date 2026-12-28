@@ -66,7 +66,10 @@ export function pendingOmpHookRefresh(): Promise<void> | undefined {
 let openCodeRefresh: (() => Promise<void>) | undefined
 
 // An existing overlay can need the desktop upgrade before the first window is shown.
-export function deferOpenCodeHookRefresh(refresh: () => Promise<void>): () => void {
+export function scheduleOpenCodeHookRefresh(
+  refresh: () => Promise<void>,
+  defer?: (start: () => void) => void
+): void {
   const start = memoizeSuccessfulLoad(async () => {
     try {
       await refresh()
@@ -79,11 +82,19 @@ export function deferOpenCodeHookRefresh(refresh: () => Promise<void>): () => vo
     }
   })
   openCodeRefresh = start
-  return () => {
+  if (defer) {
+    defer(() => {
+      void start()
+    })
+  } else {
     void start()
   }
 }
 
 export function ensureOpenCodeHookRefresh(): Promise<void> | undefined {
   return openCodeRefresh?.()
+}
+
+export function hasPendingOpenCodeHookRefresh(): boolean {
+  return !!openCodeRefresh
 }

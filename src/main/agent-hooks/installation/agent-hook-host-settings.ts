@@ -206,7 +206,7 @@ export function applyHookSettings(server: AgentHookServer, settings: HookSetting
 
 export async function afterAgentHookDecision(
   store: Pick<Store, 'getSettings' | 'onSettingsChanged' | 'isWritesFrozen'>,
-  run: (settings: GlobalSettings) => void
+  run: (settings: GlobalSettings, isQuitting: () => boolean) => Promise<void>
 ): Promise<void> {
   const proof = pendingAgentHookBirthProof()
   if (proof) {
@@ -226,7 +226,7 @@ export async function afterAgentHookDecision(
     })
   }
   if (!isHookStartupQuitting(store)) {
-    run(store.getSettings())
+    await run(store.getSettings(), () => isHookStartupQuitting(store))
   }
 }
 

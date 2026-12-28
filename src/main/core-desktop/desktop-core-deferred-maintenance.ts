@@ -9,7 +9,7 @@ import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-
 import { wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
 import { hasWslMoveJournalFiles } from '../startup/wsl-move-startup-probe'
 import { afterAgentHookDecision } from '../agent-hooks/installation/agent-hook-host-settings'
-import { deferOpenCodeHookRefresh } from '../agent-hooks/installation/agent-hook-launch-state'
+import { scheduleOpenCodeHookRefresh } from '../agent-hooks/installation/agent-hook-launch-state'
 
 const STAR_NAG_IPC_CHANNELS = [
   'star-nag:dismiss',
@@ -116,13 +116,11 @@ export function scheduleDeferredMaintenance(
       console.warn('[worktrees] Failed to collect stale worktree metadata:', error)
     })
   })
-  afterFirstWindow(
-    deferOpenCodeHookRefresh(async () => {
-      const { refreshInstalledOpenCodeStatusPlugins } =
-        await import('../opencode/status-hooks/opencode-status-plugin-startup-refresh')
-      await afterAgentHookDecision(store, refreshInstalledOpenCodeStatusPlugins)
-    })
-  )
+  scheduleOpenCodeHookRefresh(async () => {
+    const { refreshInstalledOpenCodeStatusPlugins } =
+      await import('../opencode/status-hooks/opencode-status-plugin-startup-refresh')
+    await afterAgentHookDecision(store, refreshInstalledOpenCodeStatusPlugins)
+  }, afterFirstWindow)
   if (process.platform === 'win32') {
     afterFirstWindow(() => {
       void import('../telemetry/wsl-usage-reporter')

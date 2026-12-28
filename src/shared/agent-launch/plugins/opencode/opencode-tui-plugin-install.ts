@@ -38,7 +38,11 @@ export function readOpenCodeFile(path: string): string | null {
   }
 }
 
-export type ManagedPlugin = { read: (path: string) => string; marker: string }
+export type ManagedPlugin = {
+  read: (path: string) => string
+  marker: string
+  installed?: { serverPath: string; server: string; tui: string }
+}
 
 /**
  * Install the dual-context TUI copy before the server file, whose load-time check decides whether to stand down.
@@ -107,7 +111,7 @@ export function writeOpenCodeTuiPluginDirectory(
     ownership === 'canonical' ? isInstalledOpenCodePluginCurrent : isOverlayOpenCodePluginCurrent
   const files = [[entry, tuiSource]]
   if (managed) {
-    files.push([join(pluginsDir, managed.pluginFileName), source])
+    files.push([managed.installed?.serverPath ?? join(pluginsDir, managed.pluginFileName), source])
   }
   // Validate both destinations before changing either one.
   const changed = files.filter(([path, expected]) => {
@@ -116,6 +120,13 @@ export function writeOpenCodeTuiPluginDirectory(
     }
     try {
       const current = managed.read(path)
+      const installed = managed.installed
+      if (installed && current !== (path === entry ? installed.tui : installed.server)) {
+        throw Object.assign(new Error('OpenCode plugin changed during refresh'), {
+          path,
+          code: 'EEXIST'
+        })
+      }
       if (current === expected) {
         return false
       }
@@ -123,7 +134,7 @@ export function writeOpenCodeTuiPluginDirectory(
         throw Object.assign(new Error('Plugin already exists'), { path, code: 'EEXIST' })
       }
     } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      if (managed.installed || !isFileMissing(error)) {
         throw error
       }
     }
@@ -136,7 +147,7 @@ export function writeOpenCodeTuiPluginDirectory(
         : writeOverlayOpenCodePluginAtomically
     write(entry, tuiSource)
   }
-  return !isDerived || registerTuiPlugin(pluginsDir, entry, ownership)
+  return !isDerived || !!managed?.installed || registerTuiPlugin(pluginsDir, entry, ownership)
 }
 
 function registerTuiPlugin(

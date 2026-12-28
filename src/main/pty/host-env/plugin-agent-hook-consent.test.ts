@@ -197,7 +197,7 @@ describe('local plugin selection', () => {
     expect(readFileSync(saved, 'utf8')).toBe('{"user":"mine"}')
   })
 
-  it('preserves a personal plugin when an overlay TUI directory becomes a link or junction', () => {
+  it('preserves a personal plugin when an overlay TUI directory becomes a link or junction', async () => {
     const settings = selected('opencode2')
     const source = join(root, 'source')
     mkdirSync(source)
@@ -210,14 +210,14 @@ describe('local plugin selection', () => {
     const personal = writeFixture(join(root, 'personal', 'tui.js'), old)
     rmSync(tui, { recursive: true })
     symlinkSync(dirname(personal), tui, process.platform === 'win32' ? 'junction' : 'dir')
-    refreshInstalledOpenCodeStatusPlugins(settings)
+    await refreshInstalledOpenCodeStatusPlugins(settings)
     expect(open().OPENCODE_CONFIG_DIR).toBe(source)
     expect(readFileSync(personal, 'utf8')).toBe(old)
   })
 
   it.each(['user', 'older'] as const)(
     'protects %s plugin destinations at launch and refresh',
-    (owner) => {
+    async (owner) => {
       const config = resolveOpenCodeConfigDirectory()
       const settings = selected(...pluginAgents)
       const old = owner === 'older'
@@ -259,7 +259,7 @@ describe('local plugin selection', () => {
         }
       }
       verify()
-      refreshInstalledOpenCodeStatusPlugins(settings)
+      await refreshInstalledOpenCodeStatusPlugins(settings)
       verify()
     }
   )

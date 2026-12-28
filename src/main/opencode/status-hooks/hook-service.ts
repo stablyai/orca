@@ -1,5 +1,6 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import { lstat, stat } from 'node:fs/promises'
+import { lstat, readdir, stat } from 'node:fs/promises'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 import { refreshOpenCodeOverlay } from '#shared/agent-launch/plugins/opencode/opencode-overlay-refresh'
 import { join } from 'node:path'
 import {
@@ -35,7 +36,8 @@ import {
   openCodeServerPluginPaths,
   openCodeTuiPluginDirName,
   resolveOpenCodeTuiSource,
-  writeOpenCodeTuiPlugin
+  writeOpenCodeTuiPlugin,
+  type ManagedPlugin
 } from '#shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { writeLegacyOpenCodePluginWithAclRetry } from './legacy-plugin-acl-retry'
 import {
@@ -48,10 +50,8 @@ import { OpenCodeDirGcLifecycle } from './overlay-dir-gc-lifecycle'
 import { writeCanonicalOpenCodePluginAtomically } from '#shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import { OPENCODE_MARKER } from '../../agent-hooks/installation/opencode-pi-plugin-hook-files'
 import { ensureOpenCodeHookRefresh } from '../../agent-hooks/installation/agent-hook-launch-state'
-import {
-  refreshInstalledOpenCodePlugin,
-  writeOpenCodePluginConfig
-} from './opencode-plugin-config-writer'
+import { readInstalledStatusPlugin } from './installed-status-plugin'
+import { writeOpenCodePluginConfig } from './opencode-plugin-config-writer'
 
 type Ownership = 'canonical' | 'overlay'
 type OpenCodeHookVariant = {
@@ -135,7 +135,12 @@ export class OpenCodeHookService {
     const overlayDir = this.getSourceOverlayDir(existingConfigDir)
     try {
       // Owned directories must stay real; a replaced parent redirects both cleanup and writes.
-      for (const directory of [this.getOverlayRoot(), overlayDir, join(overlayDir, 'plugins')]) {
+      const plugins = join(overlayDir, 'plugins')
+      const directories = [this.getOverlayRoot(), overlayDir, plugins]
+      if (this.config.installsTuiPlugin) {
+        directories.push(join(plugins, openCodeTuiPluginDirName(this.pluginFileName)))
+      }
+      for (const directory of directories) {
         mkdirSync(directory, { recursive: true })
         if (!isSafeDescendCandidate(lstatSync(directory))) {
           return { OPENCODE_CONFIG_DIR: existingConfigDir }
@@ -214,7 +219,10 @@ export class OpenCodeHookService {
   }
 
   // Refresh pre-1.4.209 server-only plugins for future loads; running services may retain cached modules.
-  private refreshLegacySharedPlugin(managed: boolean): void {
+  private refreshLegacySharedPlugin(
+    managed: boolean,
+    installed?: ManagedPlugin['installed']
+  ): void {
     if (this.config.tuiOnlyDirectory) {
       return
     }
@@ -223,12 +231,12 @@ export class OpenCodeHookService {
     const repair = (write: () => void) => writeLegacyOpenCodePluginWithAclRetry(pluginPath, write)
     try {
       if (managed) {
-        if (this.hasManagedPlugin(this.getSharedConfigDir())) {
-          repair(() => this.writePlugin(this.getSharedConfigDir(), 'canonical', true))
+        if (installed || this.hasManagedPlugin(this.getSharedConfigDir())) {
+          repair(() => this.writePlugin(this.getSharedConfigDir(), 'canonical', true, installed))
         }
         return
       }
-      const installed = this.readPlugin(pluginPath)
+      const legacySource = this.readPlugin(pluginPath)
       const source = this.config.pluginSource()
       // Old-directory services must find the TUI copy or they report under the starter pane.
       writeLegacyOpenCodePluginWithAclRetry(
@@ -237,7 +245,7 @@ export class OpenCodeHookService {
           this.config.installsTuiPlugin &&
           writeOpenCodeTuiPlugin(pluginsDir, this.pluginFileName, source)
       )
-      if (installed !== source) {
+      if (legacySource !== source) {
         repair(() => writeCanonicalOpenCodePluginAtomically(pluginPath, source))
       }
     } catch (error) {
@@ -250,39 +258,44 @@ export class OpenCodeHookService {
   }
 
   // Refresh existing installs at startup so OpenCode 2 reloads upgrades before the next pane opens.
-  refreshInstalledPlugins(): void {
+  async refreshInstalledPlugins(current: () => boolean): Promise<void> {
     if (!this.config.installsTuiPlugin || this.config.tuiOnlyDirectory) {
       return
     }
     const shared = this.getSharedConfigDir()
     const overlayRoot = this.getOverlayRoot()
-    const refresh = (configDir: string, ownership: Ownership) => {
-      const upgrade = () =>
-        refreshInstalledOpenCodePlugin({
-          configDir,
-          ownership,
-          pluginFileName: this.pluginFileName,
-          getSource: this.config.pluginSource
-        })
+    const refresh = async (configDir: string, ownership: Ownership) => {
       try {
+        const installed = await readInstalledStatusPlugin(
+          configDir,
+          this.pluginFileName,
+          ownership === 'overlay'
+        )
+        if (!installed || !current()) {
+          return
+        }
         if (configDir === shared) {
-          writeLegacyOpenCodePluginWithAclRetry(
-            join(shared, 'plugins', this.pluginFileName),
-            upgrade
-          )
-        } else {
-          upgrade()
+          this.refreshLegacySharedPlugin(true, installed)
+        } else if (ownership === 'canonical' || installed.server !== this.config.pluginSource()) {
+          this.writePlugin(configDir, ownership, true, installed)
         }
       } catch (error) {
-        console.warn('[OpenCode] Failed to refresh status plugin:', configDir, error)
+        if (!isFileMissing(error) && !hasErrorCode(error, 'EEXIST')) {
+          console.warn('[OpenCode] Failed to refresh status plugin:', configDir, error)
+        }
       }
     }
-    refresh(shared, 'canonical')
-    refresh(resolveOpenCodeConfigDirectory(), 'canonical')
-    const root = lstatSync(overlayRoot, { throwIfNoEntry: false })
-    if (root && isSafeDescendCandidate(root)) {
-      for (const name of readdirSync(overlayRoot)) {
-        refresh(join(overlayRoot, name), 'overlay')
+    await refresh(shared, 'canonical')
+    await refresh(resolveOpenCodeConfigDirectory(), 'canonical')
+    try {
+      if (current() && isSafeDescendCandidate(await lstat(overlayRoot))) {
+        for (const name of await readdir(overlayRoot)) {
+          await refresh(join(overlayRoot, name), 'overlay')
+        }
+      }
+    } catch (error) {
+      if (!isFileMissing(error)) {
+        throw error
       }
     }
   }
@@ -365,7 +378,12 @@ export class OpenCodeHookService {
 
   private readPlugin = (path: string) => readFileSync(path, 'utf8')
 
-  private writePlugin(configDir: string, ownership: Ownership, managed = false): void {
+  private writePlugin(
+    configDir: string,
+    ownership: Ownership,
+    managed = false,
+    installed?: ManagedPlugin['installed']
+  ): void {
     if (managed && !this.config.installsTuiPlugin) {
       return
     }
@@ -376,7 +394,7 @@ export class OpenCodeHookService {
       getSource: () => this.config.pluginSource(),
       installsTuiPlugin: this.config.installsTuiPlugin === true,
       tuiOnlyDirectory: this.config.tuiOnlyDirectory,
-      managed: managed ? { read: this.readPlugin, marker: OPENCODE_MARKER } : undefined
+      managed: managed ? { read: this.readPlugin, marker: OPENCODE_MARKER, installed } : undefined
     })
   }
 }
