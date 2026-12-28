@@ -12,7 +12,10 @@ import {
 } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { appendReturnedDraftText } from '../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import { draftTextHash } from '../drafts/durable-draft-rows'
-import { loadMobileNativeChatDrafts } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-persistence'
+import {
+  loadMobileNativeChatDrafts,
+  saveMobileNativeChatDraft
+} from '../session/native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 import type { MobileNativeChatUnconfirmedPost } from '../session/native-chat/composer/drafts/mobile-native-chat-saved-payloads'
 
 // A group's rooms keep their drafts as chat tabs (mobileNativeChatScopeKey's shape) of a workspace named
@@ -76,6 +79,7 @@ export function useMobileBotGroupDraft(
       returned: Pick<MobileNativeChatUnconfirmedPost, 'textHash' | 'textLength' | 'restoredHash'>
     ): boolean => {
       let taken = false
+      let remaining = ''
       setMobileNativeChatDraftText(key, (current) => {
         const trimmed = current.trim()
         const unchanged = returned.restoredHash
@@ -93,8 +97,12 @@ export function useMobileBotGroupDraft(
         const words = before.trimEnd()
         const startsParagraph = words === '' || before.slice(words.length).includes('\n\n')
         taken = draftTextHash(suffix) === returned.textHash && startsParagraph
+        remaining = words
         return taken ? words : current
       })
+      if (taken && remaining !== '') {
+        saveMobileNativeChatDraft(key, 'immediate', true, true)
+      }
       return taken
     }
   }

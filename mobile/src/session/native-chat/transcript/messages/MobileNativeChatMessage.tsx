@@ -58,6 +58,7 @@ const ASK_PROMPT_TARGET = { kind: 'ask' } as const
 
 function MobileNativeChatMessageImpl({
   message: rowMessage,
+  groupPostText,
   rowKey,
   runOwner,
   mayStillGrow = false,
@@ -272,7 +273,7 @@ function MobileNativeChatMessageImpl({
           userMessage
           fontScale={fontScale}
           onLongPress={onLongPress}
-          {...userProseText(message, text)}
+          {...userProseText(message, groupPostText ?? text)}
         />
         <TextAttachmentActions
           text={block.text}
@@ -288,7 +289,7 @@ function MobileNativeChatMessageImpl({
           fontScale={fontScale}
           onLongPress={onLongPress}
           renderVisual={message.role === 'assistant' ? renderVisual : undefined}
-          text={text}
+          text={groupPostText ?? text}
           growing={block === growingBlock}
           revealing={revealing}
         />

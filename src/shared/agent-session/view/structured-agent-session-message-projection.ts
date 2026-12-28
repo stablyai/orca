@@ -1,3 +1,7 @@
+import {
+  needsDshResultPairing,
+  reconcileDshTaskFailures
+} from '../journal/agent-session-journal-dsh-results'
 import type { AgentJournalCursor } from '../journal/agent-session-journal-identity'
 import type {
   AgentJournalMessageItem,
@@ -203,12 +207,17 @@ export function projectStructuredAgentSessionMessageRows(
   const replacedFailures = resent.size > 0 ? startFailureRowsAfter(items, resent) : resent
   const visibleItems: AgentJournalRenderItem[] = []
   const unsentItems: AgentJournalRenderItem[] = []
+  let pairDshResults = false
   for (const item of items) {
     if (inPlace.has(item.itemId)) {
       unsentItems.push(item)
     } else if (!rejected.has(item.itemId) && !replacedFailures.has(item.itemId)) {
       visibleItems.push(item)
+      pairDshResults ||= needsDshResultPairing(item)
     }
+  }
+  if (pairDshResults) {
+    reconcileDshTaskFailures(visibleItems)
   }
   const journalled = new Set(
     optimistic.length > 0 ? visibleItems.map((item) => item.itemId) : undefined

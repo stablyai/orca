@@ -75,37 +75,37 @@
       "all": "全部",
       "hideDetails": "隐藏详情",
       "showDetails": "显示详情",
-      "loading": "正在加载智能体会话…",
+      "loading": "正在加载智能体对话…",
       "showAllAgents": "显示所有智能体",
       "needsNewerOrca": "智能体历史记录需要较新的版本",
-      "missingResumeId": "此会话缺少恢复 ID",
-      "noSearchResults": "没有符合搜索条件的会话",
-      "noSessions": "暂无智能体会话",
+      "missingResumeId": "此对话缺少恢复 ID",
+      "noSearchResults": "没有符合搜索条件的对话",
+      "noSessions": "暂无智能体对话",
       "placeholder": "搜索",
       "project": "项目",
-      "refreshSessions": "刷新智能体会话",
-      "resumeFailed": "恢复会话失败",
-      "sessionQueued": "智能体会话已加入队列",
+      "refreshSessions": "刷新智能体对话",
+      "resumeFailed": "恢复对话失败",
+      "sessionQueued": "智能体对话已加入队列",
       "skipped_one": "跳过了 {{count}} 个记录",
       "skipped_other": "跳过了 {{count}} 个记录",
-      "title": "智能体会话历史",
+      "title": "智能体历史记录",
       "unknownHostPlatform": "无法确定主机平台",
       "waitingForHost": "正在等待主机…",
       "workspace": "工作区",
-      "showAllSessions": "显示所有会话类型"
+      "showAllSessions": "显示所有对话类型"
     },
     "resumeTarget": {
-      "differentHost": "此会话属于其他主机。请打开同一主机上的工作区以恢复它",
-      "openWorkspace": "恢复会话前请先打开一个工作区",
-      "runtimeUnavailable": "由运行时托管的工作区不支持从历史记录恢复会话"
+      "differentHost": "此对话属于其他主机。请打开同一主机上的工作区以恢复它",
+      "openWorkspace": "恢复对话前请先打开一个工作区",
+      "runtimeUnavailable": "由运行时托管的工作区不支持从历史记录恢复对话"
     },
     "sessionCard": {
-      "untitledSession": "无标题会话"
+      "untitledSession": "无标题对话"
     },
     "sessionHistoryList": {
       "messages_one": "{{count}} 条消息",
       "messages_other": "{{count}} 条消息",
-      "resumeSession": "恢复智能体会话",
+      "resumeSession": "恢复智能体对话",
       "continueInCli": "在 CLI 中继续",
       "thisWorkspace": "此工作区",
       "orcaWorker": "Orca 工作者",
@@ -113,11 +113,11 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "无法连接到主机",
-      "loadFailed": "无法加载智能体会话",
+      "loadFailed": "无法加载智能体对话",
       "waitingForHost": "正在等待主机…"
     },
     "worktreeNavigationActions": {
-      "agentSessionHistory": "智能体会话历史",
+      "agentSessionHistory": "智能体历史记录",
       "sourceControl": "源代码控制"
     },
     "resume": {
@@ -144,10 +144,10 @@
       "reset": "重置",
       "done": "完成",
       "sortBy": "排序方式",
-      "scope": "会话来源",
-      "allSessions": "所有会话",
-      "mainSessions": "仅限主会话",
-      "sessionType": "会话类型",
+      "scope": "对话来源",
+      "allSessions": "所有对话",
+      "mainSessions": "仅限主对话",
+      "sessionType": "对话类型",
       "subagents": "仅限子智能体"
     },
     "actions": {
@@ -158,8 +158,8 @@
       "context": "上下文",
       "latestStatus": "最新状态",
       "fullTranscript": "完整记录",
-      "noContext": "没有可在新会话中继续使用的会话上下文",
-      "launchFailed": "无法启动新会话",
+      "noContext": "没有可在新对话中继续使用的对话上下文",
+      "launchFailed": "无法发起新对话",
       "promptCopied": "提示词已复制。打开智能体后粘贴即可"
     }
   },
@@ -482,7 +482,8 @@
       "sendQueueHint": "在当前回合结束后运行",
       "sendSteerHint": "加入智能体当前正在进行的工作",
       "promptSuggestionHint": "向右滑动以接受建议",
-      "acceptPromptSuggestion": "接受建议"
+      "acceptPromptSuggestion": "接受建议",
+      "draftNotSaved": "无法保存草稿。如果关闭应用，草稿可能会丢失。"
     },
     "contextUsage": {
       "title": "上下文",
@@ -1115,7 +1116,6 @@
       "draftNotAdded": "新聊天中已有输入内容，未添加这条消息。"
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} 已离线 · 截至 {{time}}",
       "reconnecting": "{{hostName}} 正在重新连接…",
       "stopped": "{{hostName}} 已停止。请在你的电脑上启动它",
       "server": "服务器",
@@ -1265,7 +1265,7 @@
     },
     "fork": {
       "busy": "另一个聊天或终端正在打开。请稍候，再次为 {{agent}} 聊天创建分支",
-      "unconfirmed": "{{agent}} 无法确认是否已创建分支。它可能已经打开；请先检查会话历史，再重试",
+      "unconfirmed": "{{agent}} 无法确认是否已创建分支。它可能已经打开；请先检查智能体历史记录，再重试",
       "failed": "{{agent}} 无法从此聊天创建分支。{{detail}}",
       "mark": "分支 ·",
       "markedName": "{{mark}} {{name}}",
@@ -2030,8 +2030,8 @@
       "discardTitle": "放弃文件更改",
       "editNote": "编辑备注",
       "fileNote": "文件备注",
-      "loadingSessions": "正在加载智能体会话…",
-      "newAgentSession": "新建智能体会话",
+      "loadingSessions": "正在加载智能体对话…",
+      "newAgentSession": "新建智能体对话",
       "openInSession": "在会话中打开",
       "reviewNote": "评审备注",
       "sendNotes": "发送备注",
@@ -3112,6 +3112,7 @@
       "retry": "重试分享",
       "savingVideo": "正在存储视频…",
       "saveVideoFailed": "无法存储视频",
+      "videoSaveUnconfirmed": "无法确认视频是否已存储，请先查看相册再重新存储",
       "videoTooLarge": "大于 256 MB 的视频无法存储到手机",
       "videoHostOutdated": "请更新运行此工作区的 Orca 以存储视频"
     },
@@ -3273,7 +3274,7 @@
       "chooseComputer": "{{desktop}}，选择其他电脑",
       "more": "更多",
       "activity": "活动",
-      "sessions": "会话"
+      "sessions": "对话"
     },
     "usage": {
       "active": "使用中",
@@ -3366,7 +3367,7 @@
     },
     "feed": {
       "nothingNeedsYou": "目前没有需要你处理的事项",
-      "moreInSessions": "“会话”中还有 {{count}} 个",
+      "moreInSessions": "“对话”中还有 {{count}} 个",
       "ask": {
         "plan": "计划等待你审阅",
         "runProgram": "想运行 {{program}}",
@@ -3578,7 +3579,6 @@
     },
     "workspaceOptionControls": {
       "agentActivity": "智能体活动",
-      "agentActivityLayout": "智能体活动布局",
       "agentActivitySort": "智能体活动",
       "agentActivitySortDescription": "需要关注的智能体，然后是最近的活动",
       "agentStatuses": "智能体状态",
@@ -3589,11 +3589,9 @@
       "branchName": "分支名称",
       "compact": "紧凑",
       "detailed": "详细",
-      "fullList": "完整列表",
       "githubIssues": "GitHub 议题",
       "githubTicket": "GitHub 票证",
       "host": "主机",
-      "hover": "悬停",
       "jiraIssue": "Jira 议题",
       "jiraIssues": "Jira 议题",
       "linearIssue": "Linear 议题",
@@ -3682,7 +3680,7 @@
   "navigation": {
     "hostStackScreens": {
       "accounts": "账户",
-      "agentSessionHistory": "智能体会话历史",
+      "agentSessionHistory": "智能体历史记录",
       "changes": "更改",
       "host": "主机",
       "pullRequest": "PR",
@@ -3754,8 +3752,8 @@
       "keepTerminal": "继续使用终端",
       "notNow": "暂不",
       "notificationsTitle": "智能体需要你时，及时收到提醒",
-      "openInTerminal": "在终端中打开会话",
-      "sessionViewTitle": "以何种方式打开会话？",
+      "openInTerminal": "在终端中打开对话",
+      "sessionViewTitle": "以何种方式打开对话？",
       "skipNotifications": "暂不启用通知",
       "sessionViewLine": "你可以随时在“设置” → “聊天”中更改。",
       "notificationsLine": "电脑空闲时，如果智能体已完成或需要你处理，Orca 的推送服务会通知这部手机",
@@ -4199,8 +4197,8 @@
       "sendFailed": "发送恢复命令失败"
     },
     "aiVaultResumePreparation": {
-      "openInChat": "此 {{agent}} 会话已在聊天中打开，请刷新会话历史以打开它",
-      "ownershipUnknown": "Orca 无法确认此 {{agent}} 会话的归属，请刷新会话历史并重试",
+      "openInChat": "此 {{agent}} 会话已在聊天中打开，请刷新智能体历史记录以打开它",
+      "ownershipUnknown": "Orca 无法确认此 {{agent}} 会话的归属，请刷新智能体历史记录并重试",
       "preparationRefused": "Orca 无法准备此 {{agent}} 对话。请开启新聊天继续",
       "prepareFailed": "无法准备此旧版 Codex 会话。请重试恢复"
     },
@@ -4488,7 +4486,7 @@
     },
     "headerMoreActionsSheet": {
       "agentHistory": "智能体历史记录",
-      "agentHistoryHint": "浏览并恢复智能体会话",
+      "agentHistoryHint": "浏览并恢复智能体对话",
       "checks": "检查项"
     },
     "markdownReader": {
@@ -4661,7 +4659,7 @@
       "markdownNote": "Markdown 笔记",
       "newTab": "新标签页",
       "notesCopied": "注释已复制",
-      "notesHint": "选择接收当前注释的智能体会话",
+      "notesHint": "选择接收当前注释的智能体对话",
       "removeShortcutMessage": "移除此自定义快捷键？",
       "renameTerminal": "重命名终端",
       "sendReviewNotes": "发送评审备注",
@@ -4779,7 +4777,7 @@
       "sending": "正在发送…",
       "copyFailed": "无法复制评审笔记",
       "inputLocked": "终端输入已锁定",
-      "loadSessionsFailed": "无法加载智能体会话",
+      "loadSessionsFailed": "无法加载智能体对话",
       "notesCopied": "评审笔记已复制",
       "notesSent": "评审笔记已发送",
       "notesSentWithWarning": "评审笔记已发送。{{warning}}",
@@ -4818,7 +4816,7 @@
       "checkHostHint": "检查主机连接",
       "copyNotesHint": "改为复制笔记",
       "detectingAgents": "正在检测智能体",
-      "newSessionHint": "新建智能体会话",
+      "newSessionHint": "新建智能体对话",
       "noEnabledAgents": "无已启用的智能体",
       "otherServerAgents": "其他服务器上的智能体",
       "pairServerHint": "直接与该服务器配对",
@@ -6927,7 +6925,7 @@
       "host": "主机",
       "pending": "待处理",
       "starting": "正在启动",
-      "reuseAgentSession": "复用智能体会话",
+      "reuseAgentSession": "复用智能体对话",
       "runOnSchedule": "按计划运行 {{name}}",
       "noNextScheduledRun": "没有下次计划运行",
       "instructions": "指令",
@@ -7524,7 +7522,7 @@
       "active": "启用",
       "activeDetail": "回复消息并运行自动化",
       "permissions": "权限",
-      "permissionsDetail": "新会话的初始权限。超出此权限的操作会在会话中请求批准",
+      "permissionsDetail": "新对话的初始权限。超出此权限的操作会在对话中请求批准",
       "sameAsChats": "与聊天相同",
       "nameTaken": "已有其他 bot 使用此名称",
       "deleteFailed": "出了点问题，请重试",
@@ -9069,6 +9067,11 @@
         "namesRepeat": "每个请求头或环境变量名称都必须唯一",
         "rowInvalid": "请为每一行输入有效的名称和值，或删除该行"
       },
+      "paste": {
+        "notConfig": "请粘贴服务器 URL 或启动命令，或在“编辑详情”中输入配置",
+        "badUrl": "请使用不含内嵌凭据的 HTTP 或 HTTPS URL",
+        "badCommand": "请使用一条引号配对的启动命令，或手动输入详情。不支持 shell 表达式"
+      },
       "signInFailure": {
         "unsupported": "暂不支持此应用",
         "unavailable": "无法连接此应用。请检查地址后重试",
@@ -9078,7 +9081,8 @@
         "noKeyring": "这台电脑没有系统密钥环，因此 Orca 无法在此保存登录信息",
         "denied": "未获得访问授权",
         "expired": "登录已过期。请重试",
-        "couldNotSignIn": "无法登录。请重试"
+        "couldNotSignIn": "无法登录。请重试",
+        "forServer": "{{server}}：{{message}}"
       },
       "trust": "只添加你信任的软件",
       "argument": "参数",
@@ -9463,6 +9467,10 @@
       "toolCodexNoSignInPage": "Codex 没有提供 {{name}} 的登录页面",
       "toolClaudeSignInFailed": "Claude 无法开始登录 {{name}}",
       "toolClaudeNoSignInPage": "Claude 没有打开 {{name}} 的登录页面",
+      "toolsChanged": "自编辑器打开以来，工具已发生变化。保存前请关闭并重新打开。",
+      "mcpServerGone": "此服务器已不在此主机上。",
+      "mcpServerNameTaken": "此主机已有名为 {{name}} 的服务器。",
+      "mcpServerStale": "自编辑器打开以来，此服务器已发生变化。保存前请重新打开。",
       "groupMessageIdReused": "消息标识已被使用",
       "groupChangedBeforeSend": "群组已更改。发送前请查看当前成员",
       "groupEmptyBeforeSend": "所有机器人都已离开这个群组。发送前请添加一个机器人",
@@ -10392,7 +10400,14 @@
     "restartSkippedOnly_one": "无法重启 {{count}} 个会话（正忙或已关闭）",
     "restartedWithSkipped_one": "已重启 {{count}} 个会话 · 已跳过 {{skipped}} 个",
     "restarted_one": "已重启 {{count}} 个会话",
-    "workspacesCount_one": "{{count}} 个工作区"
+    "workspacesCount_one": "{{count}} 个工作区",
+    "paste": {
+      "badCommand": "请直接在 mcp add 命令里写出值：Orca 无法自动填充 $VARIABLES 或其他 shell 表达式",
+      "unsupported": "这个服务器用了 SSE、自带的 OAuth 客户端，或从环境读取的值，Orca 无法按原样添加",
+      "badAddCommand": "请检查 mcp add 命令：需要写名称，以及 URL 或命令",
+      "badJson": "粘贴的 JSON 格式有误，无法解析",
+      "none": "Orca 未找到可添加的服务器。SSE 服务器、自带 OAuth 客户端或工具筛选器的服务器，以及从环境读取的值（${VAR}）都不支持"
+    }
   },
   "chats": {
     "delete": {
@@ -10633,13 +10648,13 @@
     "reconnect": "重新连接电脑后即可查看该电脑上的产物。"
   },
   "homeSessions": {
-    "search": "搜索会话",
-    "noMatches": "没有与“{{query}}”匹配的会话",
-    "emptyTitle": "暂无会话",
-    "pairComputer": "配对电脑后可在此查看其会话。",
-    "loading": "正在加载会话…",
-    "noComputerBody": "电脑连接后,会话会显示在这里。",
-    "emptyBody": "启动智能体后,其会话会显示在这里。",
+    "search": "搜索对话",
+    "noMatches": "没有与“{{query}}”匹配的对话",
+    "emptyTitle": "暂无对话",
+    "pairComputer": "配对电脑后可在此查看其对话。",
+    "loading": "正在加载对话…",
+    "noComputerBody": "电脑连接后，对话会显示在这里。",
+    "emptyBody": "启动智能体后，其对话会显示在这里。",
     "segments": {
       "workspaces": "工作区"
     }
@@ -10650,7 +10665,7 @@
     "emptyTitle": "暂无工作区",
     "pairComputer": "配对电脑后可在此查看其工作区。",
     "loading": "正在加载工作区…",
-    "noComputerBody": "电脑连接后,工作区会显示在这里。",
+    "noComputerBody": "电脑连接后，工作区会显示在这里。",
     "filteredTitle": "没有符合这些筛选条件的工作区",
     "clearFilters": "清除筛选",
     "emptyBody": "创建工作区后会显示在这里。",

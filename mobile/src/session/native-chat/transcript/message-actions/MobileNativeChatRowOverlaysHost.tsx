@@ -3,8 +3,11 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
-  type RefObject
+  type Dispatch,
+  type RefObject,
+  type SetStateAction
 } from 'react'
 import type { AgentSessionRewindSurface } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -53,6 +56,7 @@ export function MobileNativeChatRowOverlaysHost({
   replyAgent,
   onReply,
   replyComposerAvailable,
+  editDraft,
   children
 }: {
   conversation: MobileNativeChatConversation
@@ -66,6 +70,8 @@ export function MobileNativeChatRowOverlaysHost({
   replyAgent?: string
   onReply?: (target: MobileNativeChatReplyTarget) => void
   replyComposerAvailable?: RefObject<boolean>
+  /** The chat composer's draft, which Select text can quote into; absent where there is no composer. */
+  editDraft?: Dispatch<SetStateAction<string>>
   children?: React.ReactNode
 }): React.JSX.Element {
   const t = useMobileTranslation()
@@ -89,6 +95,8 @@ export function MobileNativeChatRowOverlaysHost({
     link?: string
   }>(conversation)
   const images = useMemo(() => createMobileNativeChatImageSet(), [])
+  // Absent until a shown composer slot reports in, so no view state can quote into a hidden draft.
+  const [composerPresent, setComposerPresent] = useState(false)
   // Why a ref: every markdown block reads openLink, so a reconnect must not change its identity.
   const linkRouteRef = useRef({ linkOpenMode, onOpenUrlInOrca })
   useLayoutEffect(() => {
@@ -122,7 +130,8 @@ export function MobileNativeChatRowOverlaysHost({
       openRewind,
       imageSource,
       routeLink,
-      openLinkInOrca: onOpenUrlInOrca
+      openLinkInOrca: onOpenUrlInOrca,
+      reportComposerPresent: setComposerPresent
     }),
     [setShown, openRewind, imageSource, images, routeLink, onOpenUrlInOrca, replyComposerAvailable]
   )
@@ -161,12 +170,23 @@ export function MobileNativeChatRowOverlaysHost({
                 })
             : undefined
         }
+        editDraft={composerPresent ? editDraft : undefined}
         onClose={close}
       />
     ) : shown?.link ? (
       <MobileLinkActionSheet url={shown.link} onClose={close} openInOrca={onOpenUrlInOrca} />
     ) : null
-  }, [shown, setShown, images, onOpenUrlInOrca, unavailableLine, onReply, replyAgent])
+  }, [
+    shown,
+    setShown,
+    images,
+    onOpenUrlInOrca,
+    unavailableLine,
+    onReply,
+    replyAgent,
+    editDraft,
+    composerPresent
+  ])
   return (
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       <MarkdownLinkHandlerContext.Provider value={openLink}>

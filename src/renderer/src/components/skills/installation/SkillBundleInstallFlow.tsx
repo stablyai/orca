@@ -314,7 +314,7 @@ export function SkillBundleInstallFlow(props: {
         </SkillBundleInstallReview>
       )}
       {hostBlock && retryIds.size ? (
-        <SkillInstallHostBlockNotice block={hostBlock} onLeave={props.onClose} />
+        <SkillInstallHostBlockNotice block={hostBlock} busy={busy} onLeave={props.onClose} />
       ) : null}
       {error ? (
         <p className="text-xs text-destructive wrap-anywhere" role="alert">
