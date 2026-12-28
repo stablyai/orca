@@ -64,7 +64,8 @@ export async function loadMobilePrCreateDraft(
     branch: input.branch,
     title: '',
     ...getMobilePrEligibilityReadiness(input.status),
-    wakeWslDistro
+    wakeWslDistro,
+    includeTemplate: true
   })
   // A dropped connection fails both reads; the retry waits for the reconnect.
   // A failed history read still leaves the branch-name seed.
@@ -75,21 +76,20 @@ export async function loadMobilePrCreateDraft(
         .toReversed()
         .map((item) => ({ subject: item.subject ?? '', body: commitBody(item.message) }))
     : []
+  const defaults = await defaultsRead
   const seed = resolveCreateReviewSeedFromCommits({
     branch: input.branch,
     eligibility: {
       provider: HOSTED_PROVIDERS.find((value) => value === prefill.provider),
       title: prefill.title,
-      body: prefill.body
+      body: defaults.useTemplate ? prefill.body : ''
     },
     commits
   })
-  const defaults = await defaultsRead
   return {
     prefill,
     title: seed.title,
-    // The host fills only an empty description from the template, so the commits' text stays out.
-    body: defaults.useTemplate ? prefill.body : seed.body,
+    body: seed.body,
     base: prefill.base,
     draft: defaults.draft && hostedReviewProviderSupportsDraft(prefill.provider)
   }
@@ -109,7 +109,6 @@ export async function generateMobilePrFields(
   input: { base: string; title: string; body: string; draft: boolean; provider: string }
 ): Promise<MobileGeneratePullRequestFieldsResult> {
   const provider = HOSTED_PROVIDERS.find((value) => value === input.provider)
-  const { useTemplate } = await readMobilePrCreationDefaults(client, worktreeId)
   const reply = await gitGeneratePullRequestFieldsRun.request(
     client,
     {
@@ -118,7 +117,6 @@ export async function generateMobilePrFields(
       title: input.title,
       body: input.body,
       draft: input.draft,
-      useTemplate,
       ...(provider ? { provider } : {})
     },
     { timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS }
