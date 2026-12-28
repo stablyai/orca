@@ -10,11 +10,13 @@ import {
 import { structuredSessionMailReach } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { isBotBackgroundRun } from '../../../../../bots/automations/bot-background-run-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-chat-host-contract'
 
 /** What reading a bot's chats needs; the chat host is started first. */
-export type BotChatReadRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'> &
-  ChatHostRuntime
+export type BotChatReadRuntime = Pick<OrcaRuntimeService, 'lookAround'> & {
+  parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+} & ChatHostRuntime
 
 export type BotChatMailReach =
   | { kind: 'reachable'; title: string | null; sessionId: string }
@@ -34,7 +36,9 @@ export async function botChatMailReach(
 /** Discriminated reach check for a named chat: distinguishes confirmed closure from transient
  *  unverifiable lineage, other-host, or missing store/record. */
 export function botChatMailReachNow(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'>,
+  runtime: Pick<OrcaRuntimeService, 'lookAround'> & {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  },
   bot: Pick<Bot, 'folderWorkspaceId'>,
   id: string
 ): BotChatMailReach {
@@ -43,7 +47,11 @@ export function botChatMailReachNow(
   if (!store || !record || !isOrcaSessionId(id)) {
     return { kind: 'unavailable' }
   }
-  const reach = structuredSessionMailReach(store, record, runtime.getOrchestrationDb())
+  const reach = structuredSessionMailReach(
+    store,
+    record,
+    runtime.parts.orchestration.getOrchestrationDb()
+  )
   const root = createCanonicalOrcaSessionResolver(store)
   if (reach.kind === 'ended') {
     // Whichever session of the chat was named: a /clear successor's id closes with its chat too.
@@ -112,7 +120,9 @@ export async function botChatForOpen(
 
 /** Recheck the named chat after an awaited attachment claim, before committing its mail. */
 export function botChatTakingMailNow(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'>,
+  runtime: Pick<OrcaRuntimeService, 'lookAround'> & {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  },
   bot: Pick<Bot, 'folderWorkspaceId'>,
   id: string
 ): { title: string | null; sessionId: string } | null {
