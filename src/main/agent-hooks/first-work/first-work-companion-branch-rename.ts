@@ -91,7 +91,7 @@ async function recordTaskFolderBranch(
         members
       })
     }
-  } catch (error) {
-    console.warn('[auto-branch-rename] task folder record kept the old branch:', error)
+  } catch {
+    console.warn('[auto-branch-rename] task folder record kept the old branch')
   }
 }
