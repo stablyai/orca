@@ -14186,7 +14186,7 @@
               "newProjectsKeyword": "新專案",
               "activeServerKeyword": "使用中的伺服器",
               "addShareDefault": "新增遠端 Orca 伺服器、共用這臺電腦，或選擇新專案的開啟位置。",
-              "shareComputerKeyword": "共用這臺電腦",
+              "shareComputerKeyword": "共用此電腦",
               "accessLinkKeyword": "存取連結",
               "installKeyword": "安裝伺服器",
               "24cc0a2244": "遠端 Orca 伺服器"
@@ -17609,7 +17609,10 @@
             "clearNotesFromFile_one": "清除 {{path}} 中的 {{count}} 則筆記？",
             "generateCommitFailed": "無法產生提交訊息",
             "loadCommitsFailed": "無法載入提交記錄",
-            "pullAutostashConflict": "已拉取。你未提交的變更無法完整套用，已保留在貯存區中。"
+            "pullAutostashConflict": "已拉取。你未提交的變更無法完整套用，已保留在貯存區中。",
+            "compareUnavailableWith": "無法與 {{ref}} 比較",
+            "compareBaseNotFound": "找不到 {{ref}}",
+            "compareUnbornHead": "此分支上還沒有提交"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "無法啟動選定的代理程式。",
@@ -25672,7 +25675,8 @@
       },
       "needsYou": {
         "tag": "需要你",
-        "answered": "已回答"
+        "answered": "已回答",
+        "count": "需要你 · {{count}}"
       },
       "botFold": {
         "count": "{{count}} 則更新",
@@ -36809,7 +36813,7 @@
     "location": "選擇新討論串的位置…",
     "search": "搜尋工作區…",
     "noMatch": "找不到相符的工作區",
-    "home": "首頁",
+    "home": "無專案",
     "currentLabel": "目前",
     "noResume": "此終端機代理程式未提供可繼續的對話。",
     "findOlder": "搜尋所有工作階段記錄？",
@@ -36818,8 +36822,8 @@
     "missing": "工作階段歷史中找不到此對話。",
     "unavailable": "此工作區無法使用。請選擇其他工作區。",
     "loading": "請等設定載入完成後再試一次。",
-    "host": "此主機無法使用首頁。請在已開啟的工作區中建立討論串。",
-    "homeError": "無法開啟首頁。",
+    "host": "此主機不支援沒有專案的討論串。請在已開啟的工作區中建立討論串。",
+    "homeError": "無法建立沒有專案的討論串。",
     "noAgent": "請在設定中選擇可用的預設代理程式，再建立討論串。",
     "moved": "工作區的主機已變更，請再試一次。",
     "display": "討論串顯示選項",

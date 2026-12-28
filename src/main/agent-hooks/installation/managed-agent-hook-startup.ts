@@ -7,6 +7,7 @@ import {
   runAfterAgentHookBirthProof,
   type BirthProofStore
 } from './agent-hook-birth-proof'
+import { watchClaudePermissionHookSettings } from './claude-permission-hook-reconcile'
 import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
@@ -42,6 +43,9 @@ export function startDesktopAgentHooks(host: {
 }): void {
   const birthProof = ensureAgentHookBirthProof(host.store)
   const pathReady = host.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve()
+  if (host.installManagedHooks) {
+    watchClaudePermissionHookSettings(host.store, host.isQuitting)
+  }
   const startManaged = () => {
     void reconcileStartupManagedAgentHooks({
       getSettings: () => host.store.getSettings(),

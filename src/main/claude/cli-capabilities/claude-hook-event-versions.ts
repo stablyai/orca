@@ -3,7 +3,9 @@ import {
   isValidAppVersion
 } from '../../../shared/app-lifecycle/identity/app-version'
 import { runProcess } from '@orca/process-host'
+import { stat } from 'node:fs/promises'
 import path from 'node:path'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../lib/background-probe-no-install-env'
 import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 
@@ -50,6 +52,10 @@ const CLAUDE_NEXT_JOINS_COMPACTED_REQUEST_FIRST_VERSION = '2.1.339'
 
 // Earlier CLIs refuse `--resume` of a session that is still running in the background.
 const CLAUDE_RESUMES_BACKGROUND_SESSION_FIRST_VERSION = '2.1.285'
+
+// First CLI with CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS. It also has the OSC 7501
+// waits (2.1.295) that stand in for a retired PermissionRequest hook.
+const CLAUDE_PERMISSION_GUARD_SKIP_FIRST_VERSION = '2.1.311'
 
 // Unknown versions get the core lifecycle/statusLine floor until a probe resolves their actual version.
 export const UNRESOLVED_CLAUDE_VERSION = CLAUDE_STATUS_LINE_FIRST_VERSION
@@ -104,6 +110,10 @@ export function claudeAcceptsExecFormHooks(version: string | null | undefined): 
 
 export function claudeRunsAsyncPromptHook(version: string | null | undefined): boolean {
   return claudeVersionReaches(version, CLAUDE_ASYNC_PROMPT_HOOK_FIRST_VERSION)
+}
+
+export function claudeHasPermissionGuardSkip(version: string | null | undefined): boolean {
+  return claudeVersionReaches(version, CLAUDE_PERMISSION_GUARD_SKIP_FIRST_VERSION)
 }
 
 // Unknown versions never ask mid-turn, since an older CLI would queue the person's input behind it.
@@ -164,15 +174,42 @@ export async function probeClaudeCliVersion(
 }
 
 const RECENT_VERSION_MS = 5 * 60_000
-const recentVersions = new Map<string, { at: number; value: Promise<string | null> }>()
+const recentVersions = new BoundedMap<
+  string,
+  { at: number; stamp: string | null; value: Promise<string | null> }
+>({ maxEntries: 32 })
 
-/** Account folders refresh on each launch; hook plans need only a recent version. */
-export function probeRecentClaudeCliVersion(executablePath: string): Promise<string | null> {
-  const recent = recentVersions.get(executablePath)
-  if (recent && Date.now() - recent.at <= RECENT_VERSION_MS) {
-    return recent.value
+async function executableStamp(executablePath: string): Promise<string | null> {
+  if (!path.isAbsolute(executablePath)) {
+    return null
   }
-  const value = probeClaudeCliVersion(executablePath)
-  recentVersions.set(executablePath, { at: Date.now(), value })
-  return value
+  try {
+    const file = await stat(executablePath)
+    return JSON.stringify([file.dev, file.ino, file.size, file.ctimeMs, file.mtimeMs])
+  } catch {
+    return null
+  }
+}
+
+/** A CLI upgrade or downgrade can change which events Claude accepts at the same path. */
+export async function probeClaudeHookVersion(executablePath: string) {
+  const stamp = await executableStamp(executablePath)
+  let recent = recentVersions.get(executablePath)
+  if (!recent || recent.stamp !== stamp || Date.now() - recent.at > RECENT_VERSION_MS) {
+    recent = { at: Date.now(), stamp, value: probeClaudeCliVersion(executablePath) }
+    recentVersions.set(executablePath, recent)
+  }
+  const version = await recent.value
+  if (!version && recentVersions.get(executablePath) === recent) {
+    recentVersions.delete(executablePath)
+  }
+  return {
+    version,
+    current: async () =>
+      !!version && stamp !== null && (await executableStamp(executablePath)) === stamp
+  }
+}
+
+export async function probeRecentClaudeCliVersion(executablePath: string): Promise<string | null> {
+  return (await probeClaudeHookVersion(executablePath)).version
 }

@@ -16452,7 +16452,10 @@
             "clearNotesFromFile_one": "要清除 {{path}} 中的 {{count}} 条备注吗？",
             "generateCommitFailed": "生成提交信息失败",
             "loadCommitsFailed": "加载提交记录失败",
-            "pullAutostashConflict": "已拉取。你的未提交更改未能干净地重新应用，已保存在 stash 中。"
+            "pullAutostashConflict": "已拉取。你的未提交更改未能干净地重新应用，已保存在 stash 中。",
+            "compareUnavailableWith": "无法与 {{ref}} 比较",
+            "compareBaseNotFound": "未找到 {{ref}}",
+            "compareUnbornHead": "此分支尚无提交"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "无法启动选定的智能体",
@@ -24414,7 +24417,8 @@
       },
       "needsYou": {
         "tag": "需要你",
-        "answered": "已回答"
+        "answered": "已回答",
+        "count": "需要你 · {{count}}"
       },
       "botFold": {
         "count": "{{count}} 条更新",
@@ -34985,6 +34989,10 @@
       "toolCodexNoSignInPage": "Codex 没有提供 {{name}} 的登录页面",
       "toolClaudeSignInFailed": "Claude 无法开始登录 {{name}}",
       "toolClaudeNoSignInPage": "Claude 没有打开 {{name}} 的登录页面",
+      "toolsChanged": "自编辑器打开以来，工具已发生变化。保存前请关闭并重新打开。",
+      "mcpServerGone": "此服务器已不在此主机上。",
+      "mcpServerNameTaken": "此主机已有名为 {{name}} 的服务器。",
+      "mcpServerStale": "自编辑器打开以来，此服务器已发生变化。保存前请重新打开。",
       "groupMessageIdReused": "消息标识已被使用",
       "groupChangedBeforeSend": "群组已更改。发送前请查看当前成员",
       "groupEmptyBeforeSend": "所有机器人都已离开这个群组。发送前请添加一个机器人",
@@ -35069,7 +35077,8 @@
         "noKeyring": "这台电脑没有系统密钥环，因此 Orca 无法在此保存登录信息",
         "denied": "未获得访问授权",
         "expired": "登录已过期。请重试",
-        "couldNotSignIn": "无法登录。请重试"
+        "couldNotSignIn": "无法登录。请重试",
+        "forServer": "{{server}}：{{message}}"
       },
       "lostLogin": "已保存的登录信息或密钥缺失"
     },
@@ -36804,7 +36813,7 @@
     "location": "选择新对话的位置…",
     "search": "搜索工作区…",
     "noMatch": "没有匹配的工作区",
-    "home": "首页",
+    "home": "无项目",
     "currentLabel": "当前",
     "noResume": "此终端智能体未提供可恢复的对话。",
     "findOlder": "搜索全部会话历史记录？",
@@ -36813,8 +36822,8 @@
     "missing": "无法从会话历史中打开此对话。",
     "unavailable": "此工作区不可用。请选择其他工作区。",
     "loading": "请等待设置加载完成后重试。",
-    "host": "此主机不支持使用首页。请在已打开的工作区中创建对话。",
-    "homeError": "无法打开首页。",
+    "host": "此主机不支持无项目的对话。请在已打开的工作区中创建对话。",
+    "homeError": "无法创建无项目的对话。",
     "noAgent": "请在设置中选择可用的默认智能体，然后创建对话。",
     "moved": "工作区的主机已更改，请重试。",
     "display": "对话显示选项",

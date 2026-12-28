@@ -1,4 +1,8 @@
-import { clearPendingHookInstalls, reuseTerminalHookInstall } from './managed-hook-launch-cache'
+import {
+  claudeLaunchVersions,
+  clearPendingHookInstalls,
+  reuseTerminalHookInstall
+} from './managed-hook-launch-cache'
 import {
   AGENT_HOOK_WRITE_TARGETS,
   isNoticeOnlyAdmission,
@@ -230,19 +234,21 @@ async function installHooks(
       )
       continue
     }
-    const cliVersion =
-      agent === 'claude' ? await probeClaudeHookInstall(presence?.executablePath, options) : null
+    const claude =
+      agent === 'claude' ? await probeClaudeHookInstall(presence.executablePath, options) : null
     if (agent === 'claude' && shouldContinue && !shouldContinue(agent)) {
       continue
     }
-    results.push(
-      await runInstaller(entry, options.onInstallError, {
-        hermesProfile: options.hermesProfile,
-        ...(cliVersion ? { cliVersion } : {}),
-        ...(shouldContinue ? { shouldContinue: () => shouldContinue(agent) } : {}),
-        ...(settings ? { launchSettings: settings } : {})
-      })
-    )
+    const status = await runInstaller(entry, options.onInstallError, {
+      hermesProfile: options.hermesProfile,
+      ...(claude?.version ? { cliVersion: claude.version } : {}),
+      ...(shouldContinue ? { shouldContinue: () => shouldContinue(agent) } : {}),
+      ...(settings ? { launchSettings: settings } : {})
+    })
+    if (claude && status.state === 'installed') {
+      claudeLaunchVersions.set(status, claude)
+    }
+    results.push(status)
   }
   recordManagedAgentHookOutcomes(results)
   return results

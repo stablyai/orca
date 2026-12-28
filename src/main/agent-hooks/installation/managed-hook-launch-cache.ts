@@ -6,6 +6,7 @@ import type {
 } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import { getConfigPath as claudeConfigPath } from '../../claude/hooks/hook-settings'
+import type { probeClaudeHookVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { getDshManagedHooksPath } from '../../dsh/hook-settings'
 import { hermesLaunchHookFiles } from '../../hermes/hook-service'
 import { getMuseManagedHooksPath } from '../../muse/hook-settings'
@@ -20,6 +21,10 @@ type RecentInstall = {
 }
 type Results = AgentHookInstallStatus[]
 const recent = new WeakMap<AgentLaunchProfileSettings, Map<AgentHookTarget, RecentInstall>>()
+export const claudeLaunchVersions = new WeakMap<
+  AgentHookInstallStatus,
+  Awaited<ReturnType<typeof probeClaudeHookVersion>>
+>()
 let pending = new WeakMap<AgentLaunchProfileSettings, Map<string, Promise<Results>>>()
 
 export function clearPendingHookInstalls(): void {
@@ -34,6 +39,9 @@ async function installStamp(
   hermesProfile?: string | null
 ): Promise<string | null> {
   try {
+    if (status.agent === 'claude' && !(await claudeLaunchVersions.get(status)?.current())) {
+      return null
+    }
     const paths =
       status.agent === 'hermes'
         ? await hermesLaunchHookFiles(settings, hermesProfile)

@@ -15,6 +15,10 @@ import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/ch
 import { ampHookService } from '../../amp/hook-service'
 import { antigravityHookService } from '../../antigravity/hooks/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
+import { claudeHasPermissionGuardSkip } from '../../claude/cli-capabilities/claude-hook-event-versions'
+import { hostSkipsClaudePermissionGuard } from '../../claude/hooks/claude-permission-hook-placement'
+import { setClaudeApprovalHookRetired } from '../server/program-status/claude-approval-hook-state'
+import { restoreClaudeApprovalState } from '../../claude/hooks/claude-installed-approval'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'
 import { copilotHookService } from '../../copilot/hook-service'
@@ -76,11 +80,20 @@ export type ManagedAgentHookStatusReader = readonly [
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
   [
     'claude',
-    (options) =>
-      claudeHookService.install({
+    async (options) => {
+      const skipsPermissionGuard = await hostSkipsClaudePermissionGuard(options?.launchSettings)
+      const supportsSkip = claudeHasPermissionGuardSkip(options?.cliVersion)
+      const status = await claudeHookService.install({
         claudeVersion: options?.cliVersion,
-        shouldContinue: options?.shouldContinue
+        shouldContinue: options?.shouldContinue,
+        skipsPermissionGuard
       })
+      if (options?.shouldContinue?.() !== false) {
+        // A failed version probe can leave a previous retirement in force.
+        setClaudeApprovalHookRetired(skipsPermissionGuard && (!options?.cliVersion || supportsSkip))
+      }
+      return status
+    }
   ],
   ['openclaude', () => openClaudeHookService.install()],
   ['codex', () => codexHookService.reconcileHooks()],
@@ -108,7 +121,13 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
 
 // Refresh shared launchers even after CLI removal; Amp/Hermes manage provider-native plugins separately.
 export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScriptRefresher[] = [
-  ['claude', () => claudeHookService.refreshManagedScripts()],
+  [
+    'claude',
+    async () => {
+      await claudeHookService.refreshManagedScripts()
+      await restoreClaudeApprovalState()
+    }
+  ],
   ['openclaude', () => openClaudeHookService.refreshManagedScripts()],
   ['codex', () => codexHookService.refreshManagedScripts()],
   ['gemini', () => geminiHookService.refreshManagedScripts()],
