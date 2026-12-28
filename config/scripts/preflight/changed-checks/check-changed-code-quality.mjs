@@ -486,12 +486,14 @@ export function runAstGrepScan(root, files) {
   }))
 }
 
-/** Apps keep the model list with the newest date, so a change under an old date may reach nobody. */
-function modelListDateFailures(root, comparisonBase) {
-  const [change] = readChangedSources(root, comparisonBase, (file) => file === MODEL_LIST)
-  const dateOf = (text) => Date.parse(JSON.parse(text ?? '{}').updatedAt) || 0
-  const date = dateOf(change?.source)
-  if (!change?.source || (date > dateOf(change.baseSource) && date <= Date.now() + 86_400_000)) {
+/** Apps compare the list's dates as text and never with a clock, so a wrong one must not land. */
+function modelListDateFailures(change) {
+  const [now, before] = [change?.source, change?.baseSource].map(
+    (text) => JSON.parse(text ?? '{}').updatedAt ?? ''
+  )
+  const time = Date.parse(now)
+  const fits = time <= Date.now() + 3_600_000 && new Date(time).toISOString() === now
+  if (!change?.source || (fits && now > before)) {
     return 0
   }
   console.error(
@@ -506,7 +508,13 @@ export function main(
 ) {
   const { comparisonBase, rangesByFile } = collectAddedLineRanges(root, requestedBase)
   const files = [...rangesByFile.keys()]
-  let failures = modelListDateFailures(root, comparisonBase)
+  const listOrSource = readChangedSources(
+    root,
+    comparisonBase,
+    (file) => file === MODEL_LIST || SOURCE_FILE_PATTERN.test(file)
+  )
+  const changes = listOrSource.filter(({ file, basePath }) => (file ?? basePath) !== MODEL_LIST)
+  let failures = modelListDateFailures(listOrSource.find(({ file }) => file === MODEL_LIST))
   if (files.length === 0) {
     console.log(
       `Changed-code quality gate: no changed JavaScript or TypeScript since ${comparisonBase.slice(0, 12)}.`
@@ -514,7 +522,6 @@ export function main(
     return failures
   }
 
-  const changes = readChangedSources(root, comparisonBase, (file) => SOURCE_FILE_PATTERN.test(file))
   // Includes deletions and rename sources; split code may no longer exist under current paths.
   const baseSources = changes.flatMap(({ basePath, baseSource }) =>
     baseSource === null ? [] : [{ file: basePath, source: baseSource }]
