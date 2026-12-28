@@ -2,12 +2,21 @@
 name: scratch ctrlc raw
 on:
   push:
-    branches: [nwparker/scratch-bun-ctrlc]
-    paths: ['lab/ctrlc/raw.py']
-permissions: { contents: read }
+    branches: [nwparker/scratch-bun-ctrlc-raw]
+permissions: { contents: read, actions: read }
 jobs:
-  raw:
-    strategy: { fail-fast: false, matrix: { os: [macos-15, ubuntu-24.04] } }
+  # The Mac loop waits for the measurements that are using Macs.
+  wait:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for r in 52156103402 52197535086 52196910234; do
+            until [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r" --jq .status)" = completed ]; do sleep 120; done
+          done
+  linux:
+    strategy: { matrix: { os: [ubuntu-24.04] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 130
     steps:
@@ -16,8 +25,24 @@ jobs:
       - name: Press
         run: |
           uname -a; mkdir out
-          for n in 1 2 3; do SEED=$n python3 -I lab/ctrlc/raw.py 6000 out/raw-$n.jsonl $([ $n = 3 ] && echo slow || echo fast) & done; wait
-          grep -hE '"ev": "(end|ignored)"' out/*.jsonl
+          for n in 1 2 3; do SEED=$n python3 -I lab/ctrlc/raw.py 6000 out/raw-$n.jsonl $([ $n = 3 ] && echo slow || echo fast) & done; for j in $(jobs -p); do wait "$j" || bad=1; done
+          grep -hE '"ev": "(end|ignored)"' out/*.jsonl | cut -c1-600; [ -z "${bad:-}" ]
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'raw-${{ matrix.os }}', path: out, retention-days: 30 }
+  mac:
+    needs: wait
+    strategy: { matrix: { os: [macos-15] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - name: Press
+        run: |
+          uname -a; mkdir out
+          for n in 1 2 3; do SEED=$n python3 -I lab/ctrlc/raw.py 6000 out/raw-$n.jsonl $([ $n = 3 ] && echo slow || echo fast) & done; for j in $(jobs -p); do wait "$j" || bad=1; done
+          grep -hE '"ev": "(end|ignored)"' out/*.jsonl | cut -c1-600; [ -z "${bad:-}" ]
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'raw-${{ matrix.os }}', path: out, retention-days: 30 }

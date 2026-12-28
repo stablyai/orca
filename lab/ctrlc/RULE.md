@@ -60,3 +60,9 @@ SIGINT to the exact `yes` process, with a snapshot before.
 - An ignored press only in NN or BN with the line missing, or with only "busy" lines, places the fault in node-pty's queue.
 - The main run starts only if every arm ran the wanted server and daemon, each press left each line, and the medians of
   logged presses are on average at most 2 ms above unlogged ones.
+
+## The bare loop, run again
+
+Run 52151805438 is worthless: all presses were ignored on both systems, because the workflow started the loop with `&`,
+which makes a program and its children ignore Ctrl+C. The loop now restores the default and stops if no press works at all.
+Nothing else changed, and no result of an Orca arm was known when this was written.

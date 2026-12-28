@@ -17,6 +17,9 @@ class Shell:
     def __init__(self):
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
+            # A script's `&` starts this with Ctrl+C ignored, and `yes` would inherit that.
+            for sig in (signal.SIGINT, signal.SIGQUIT):
+                signal.signal(sig, signal.SIG_DFL)
             os.environ.update(PS1='@@P> ', TERM='xterm-256color', BASH_SILENCE_DEPRECATION_WARNING='1', PATH='/usr/bin:/bin')
             os.execv(SHELL, [SHELL, '--noprofile', '--norc', '-i'])
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 120, 0, 0))
@@ -118,6 +121,9 @@ while time.monotonic() - started < SECONDS:
             put(ev='shell-owned', press=n)
         s.drain(0.03 + random.random() * 0.1)
     s.close()
+    if n == lost == 3:
+        put(ev='end', presses=n, ignored=lost, broken=True)
+        raise SystemExit('no press works at all: the loop is at fault')
     if n % 900 < 90:
         put(ev='progress', presses=n, ignored=lost, slowestMs=round(slowest * 1000, 1))
 put(ev='end', presses=n, ignored=lost, slowestMs=round(slowest * 1000, 1))
