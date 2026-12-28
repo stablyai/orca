@@ -4,7 +4,8 @@ import type SyncDatabase from '../../sqlite/sync-database'
 
 const MAX_DEPTH = 8
 const MAX_CHILDREN = 64
-const MAX_COMPRESSION_HOPS = 32
+const MAX_LIVE_SEED_SESSIONS = 512
+const MAX_ANCESTOR_HOPS = 256
 
 const SESSION_QUERY_COLUMNS = [
   'id',
@@ -123,6 +124,60 @@ function compareDeferredAsc(left: DeferredChild, right: DeferredChild): number {
   return left.row.id < right.row.id ? -1 : left.row.id > right.row.id ? 1 : 0
 }
 
+/** Find session IDs along ancestor paths from open (ended_at IS NULL) descendants up to rootSessionIds. */
+function collectLiveLineageSessionIds(
+  db: SyncDatabase,
+  schema: HermesSchema,
+  rootSessionIds: ReadonlySet<string>
+): Set<string> {
+  const ids = new Set<string>()
+  if (rootSessionIds.size === 0 || !schema.sessions.has('ended_at')) {
+    return ids
+  }
+  const roots = [...rootSessionIds]
+  const valuesSql = roots.map(() => '(?)').join(', ')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects id column.
+  const rows = db
+    .prepare(
+      `WITH RECURSIVE roots(id) AS (
+         VALUES ${valuesSql}
+       ),
+       live_seeds(id, parent_session_id) AS (
+         SELECT id, parent_session_id
+         FROM sessions
+         WHERE ended_at IS NULL
+           AND parent_session_id IS NOT NULL
+           AND id NOT IN (SELECT id FROM roots)
+         ORDER BY started_at DESC, id DESC
+         LIMIT ${MAX_LIVE_SEED_SESSIONS}
+       ),
+       upward(id, parent_session_id, origin_id, hops) AS (
+         SELECT id, parent_session_id, id, 0
+         FROM live_seeds
+         UNION ALL
+         SELECT s.id, s.parent_session_id, u.origin_id, u.hops + 1
+         FROM sessions s
+         JOIN upward u ON s.id = u.parent_session_id
+         WHERE u.parent_session_id IS NOT NULL
+           AND u.hops < ${MAX_ANCESTOR_HOPS}
+           AND u.parent_session_id NOT IN (SELECT id FROM roots)
+       ),
+       matching_origins(origin_id) AS (
+         SELECT DISTINCT origin_id
+         FROM upward
+         WHERE parent_session_id IN (SELECT id FROM roots)
+       )
+       SELECT DISTINCT u.id
+       FROM upward u
+       JOIN matching_origins m ON m.origin_id = u.origin_id`
+    )
+    .all(...roots) as { id: string }[]
+  for (const row of rows) {
+    ids.add(row.id)
+  }
+  return ids
+}
+
 export function collectHermesSubagents(
   db: SyncDatabase,
   schema: HermesSchema,
@@ -137,53 +192,11 @@ export function collectHermesSubagents(
   const byParent = db.prepare(
     `SELECT ${select} FROM sessions WHERE parent_session_id = ? ORDER BY ${endedOrder}started_at DESC, id DESC`
   )
+  const liveLineageIds = collectLiveLineageSessionIds(db, schema, rootSessionIds)
   const children: LogicalChild[] = []
   const byLogicalId = new Map<string, LogicalChild>()
   const seenSessions = new Set<string>(rootSessionIds)
-  const probedRows = new Map<string, SubagentSessionRow[]>()
   let activeTruncated = false
-
-  const queryChildren = (sessionId: string, cache: boolean): SubagentSessionRow[] => {
-    const cached = probedRows.get(sessionId)
-    if (cached) {
-      if (!cache) {
-        probedRows.delete(sessionId)
-      }
-      return cached
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selectColumns projects SubagentSessionRow.
-    const rows = byParent.all(sessionId) as SubagentSessionRow[]
-    if (cache) {
-      probedRows.set(sessionId, rows)
-    }
-    return rows
-  }
-
-  const hasLiveContinuation = (startRow: SubagentSessionRow): boolean => {
-    let current = startRow
-    const visited = new Set<string>([startRow.id])
-    for (
-      let hop = 0;
-      hop < MAX_COMPRESSION_HOPS && current.end_reason === 'compression';
-      hop += 1
-    ) {
-      const next = queryChildren(current.id, true).find(
-        (candidate) =>
-          !visited.has(candidate.id) &&
-          !seenSessions.has(candidate.id) &&
-          isSubagentContinuation(candidate, readModelConfig(candidate), current)
-      )
-      if (!next) {
-        return false
-      }
-      if (next.ended_at === null) {
-        return true
-      }
-      visited.add(next.id)
-      current = next
-    }
-    return false
-  }
 
   const registerLogical = (
     row: SubagentSessionRow,
@@ -219,14 +232,15 @@ export function collectHermesSubagents(
   const deferred: DeferredChild[] = []
   let deferredDirty = false
 
-  // Drain live and tracked-active subtrees across all roots and depths before allocating slots to finished rows.
+  // Drain live, live-ancestor, and tracked-active subtrees across all roots and depths before finished history.
   const drainActive = (): void => {
     while (activeQueue.length > 0) {
       const current = activeQueue.shift()!
       if (current.depth >= MAX_DEPTH) {
         continue
       }
-      const rows = queryChildren(current.sessionId, false)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selectColumns projects SubagentSessionRow.
+      const rows = byParent.all(current.sessionId) as SubagentSessionRow[]
       for (const row of rows) {
         if (seenSessions.has(row.id)) {
           continue
@@ -253,9 +267,12 @@ export function collectHermesSubagents(
         }
         const subagentId = stringField(config, '_subagent_id')
         const logicalId = subagentId ?? row.id
-        const isLive =
-          row.ended_at === null || (row.end_reason === 'compression' && hasLiveContinuation(row))
-        if (isLive || byLogicalId.has(logicalId) || activeChildIds.has(logicalId)) {
+        const isPriority =
+          row.ended_at === null ||
+          liveLineageIds.has(row.id) ||
+          byLogicalId.has(logicalId) ||
+          activeChildIds.has(logicalId)
+        if (isPriority) {
           const logical = registerLogical(row, current.owner?.id, subagentId, logicalId)
           if (!logical) {
             activeTruncated = true
@@ -296,7 +313,7 @@ export function collectHermesSubagents(
       entry.logicalId
     )
     if (!logical) {
-      // History-only truncation cannot omit a tracked active child or its ancestors.
+      // History-only truncation cannot omit a live descendant (captured via liveLineageIds) or tracked active child.
       continue
     }
     seenSessions.add(entry.row.id)
