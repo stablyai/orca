@@ -115,19 +115,21 @@ export function classifyPluginInstallSource(ctx: HandlerContext, value: string):
   return { kind: 'git', input: ref ? `${input}#${ref}` : input }
 }
 
+// PluginCliInstallApproval has 6 known values: content-only, approve-flag, already-approved
+// (PluginCliApprovalOutcome), kept, not-approved and dev-shadowed. Kept as Record<string, string>
+// because src/cli cannot type-import main types into tsconfig.cli; Object.hasOwn guards unknowns.
+const APPROVAL_TEXT: Record<string, string> = {
+  'content-only': 'content only, no approval needed',
+  'approve-flag': 'approved with --approve',
+  'already-approved': 'already approved',
+  kept: 'it asks for nothing new, so it kept its approval',
+  'not-approved': 'it was not enabled before, so it still is not',
+  'dev-shadowed': 'the development folder still overrides the installed copy'
+}
+
 function approvalText(approval: string): string {
-  switch (approval) {
-    case 'content-only':
-      return 'content only, no approval needed'
-    case 'approve-flag':
-      return 'approved with --approve'
-    case 'kept':
-      return 'it asks for nothing new, so it kept its approval'
-    case 'not-approved':
-      return 'it was not enabled before, so it still is not'
-    default:
-      return 'already approved'
-  }
+  const text = Object.hasOwn(APPROVAL_TEXT, approval) ? APPROVAL_TEXT[approval] : undefined
+  return text ?? `approval state unknown (${approval})`
 }
 
 function formatInstall(result: InstallResult, verb: string): string {

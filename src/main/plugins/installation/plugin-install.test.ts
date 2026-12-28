@@ -1,4 +1,13 @@
-import { mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  mkdtemp,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -12,6 +21,8 @@ import { PluginService } from '../plugin-service'
 import { PluginMarketplaceInstaller } from '../catalog/plugin-marketplace-installer'
 import { PluginMarketplaceService } from '../catalog/plugin-marketplace-service'
 import { updatePluginFromCli } from '../cli/plugin-cli-update'
+import { installPluginFromCli } from '../cli/plugin-cli-install'
+import { listPluginsForClients } from '../discovery/plugin-client-list'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
 import { readPluginRollbackVersion } from './plugin-rollback-candidate'
 import { installStagedPluginTree } from './plugin-install-staging'
@@ -20,6 +31,8 @@ import { getRequiredTeamPlugins } from './plugin-team-install-policy'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
 import { initializeActiveTeamProfile } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type * as ParcelWatcherProcess from '../../filesystem/watcher-process/parcel-watcher-process'
+import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
+import type { PluginWorkerFactory } from '../workers/worker-supervision/plugin-worker-startup'
 
 // Why: a dev folder would load native @parcel/watcher in this worker; on Linux its in-process
 // fallback drops `mode: 'shallow'` and recursively watches the shared temp root, where Bun aborted.
@@ -42,7 +55,14 @@ async function tempRoot(prefix: string): Promise<string> {
 
 async function writePluginSource(
   root: string,
-  options: { id?: string; version?: string; panelEntry?: string; includePanel?: boolean } = {}
+  options: {
+    id?: string
+    version?: string
+    panelEntry?: string
+    includePanel?: boolean
+    worker?: boolean
+    dataOnly?: boolean
+  } = {}
 ): Promise<void> {
   const panelEntry = options.panelEntry ?? 'panel.html'
   await writeFile(
@@ -55,16 +75,68 @@ async function writePluginSource(
       version: options.version ?? '1.0.0',
       engines: { orca: '>=1.0.0' },
       pluginApi: 1,
-      contributes: {
-        panels: [{ id: 'panel', title: 'Panel', entry: panelEntry }],
-        commands: [],
-        events: []
-      },
+      ...(options.worker ? { main: 'worker.js' } : {}),
+      contributes: options.dataOnly
+        ? {}
+        : {
+            panels: [{ id: 'panel', title: 'Panel', entry: panelEntry }],
+            commands: [],
+            events: []
+          },
       capabilities: []
     })
   )
-  if (options.includePanel !== false) {
+  if (!options.dataOnly && options.includePanel !== false) {
     await writeFile(join(root, panelEntry), '<h1>Panel</h1>')
+  }
+  if (options.worker) {
+    await writeFile(join(root, 'worker.js'), 'export function activate() {}\n')
+  }
+}
+
+function createPluginServices(input: {
+  userDataPath: string
+  devPluginPaths?: string[]
+  disabledPlugins?: string[]
+  consents?: Record<string, string>
+  workerFactory?: PluginWorkerFactory
+}) {
+  const hostVersion = '1.4.0'
+  const consents = input.consents ?? {}
+  const disabledPlugins = input.disabledPlugins ?? []
+  const devPluginPaths = input.devPluginPaths ?? []
+  const service = new PluginService({
+    userDataPath: input.userDataPath,
+    hostVersion,
+    isPluginSystemEnabled: () => true,
+    getDisabledPlugins: () => disabledPlugins,
+    getPluginConsents: () => consents,
+    getDevPluginPaths: () => devPluginPaths,
+    ...(input.workerFactory ? { workerFactory: input.workerFactory } : {})
+  })
+  const marketplace = new PluginMarketplaceService({ pluginsDataDir: input.userDataPath })
+  const installer = new PluginMarketplaceInstaller({
+    userDataPath: input.userDataPath,
+    hostVersion,
+    marketplace,
+    revokeConsent: () => async () => {}
+  })
+  return { service, marketplace, installer }
+}
+
+function fakeWorkerHandle(): PluginWorkerHandle {
+  return {
+    commands: [],
+    invokeCommand: async () => undefined,
+    deliverEvent: () => {},
+    requestFromPanel: async () => undefined,
+    runHook: async () => undefined,
+    notifyDataChanged: () => {},
+    lastActivityAt: () => Date.now(),
+    inFlightCount: () => 0,
+    dispose: async () => {},
+    kill: () => {},
+    onExit: () => {}
   }
 }
 
@@ -222,6 +294,278 @@ describe('installPluginFromLocalPath', () => {
 })
 
 describe('updatePluginFromCli', () => {
+  it('reports dev-shadowed while an approved development folder keeps overriding the installed copy', async () => {
+    const userDataPath = await tempRoot('orca-plugin-update-dev-')
+    const sourcePath = await realpath(await tempRoot('orca-plugin-source-'))
+    const pluginsDir = join(userDataPath, 'plugins')
+    await writePluginSource(sourcePath)
+    await expect(
+      installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.0' })
+    ).resolves.toMatchObject({ ok: true, pluginKey: 'samples.demo' })
+
+    const consents: Record<string, string> = {}
+    const { service, marketplace, installer } = createPluginServices({
+      userDataPath,
+      devPluginPaths: [sourcePath],
+      consents,
+      workerFactory: async () => fakeWorkerHandle()
+    })
+    try {
+      await service.initialize()
+      const firstDist = service.findValidPlugin('samples.demo')
+      if (!firstDist) {
+        throw new Error('development plugin was not discovered')
+      }
+      consents[firstDist.pluginKey] = firstDist.consentFingerprint
+      await service.refresh()
+
+      await writePluginSource(sourcePath, { version: '2.0.0', worker: true })
+      await service.refresh()
+      const dev = service.findValidPlugin('samples.demo')
+      if (!dev) {
+        throw new Error('development plugin was not discovered after the version bump')
+      }
+      // Bumping the manifest changes the reviewed dev fingerprint; re-consent so the dev copy is
+      // approved and running, as in the reported scenario (needsReconsent: false).
+      consents[dev.pluginKey] = dev.consentFingerprint
+      await service.refresh()
+      const approvedConsents = { ...consents }
+      await service.eventDelivery.ensureWorker(dev)
+      const list = await listPluginsForClients(service)
+      expect(list.find((entry) => entry.pluginKey === 'samples.demo')).toMatchObject({
+        isDev: true,
+        status: 'running',
+        needsReconsent: false
+      })
+
+      const applyConsent = vi.fn(async () => {})
+      const result = await updatePluginFromCli(
+        {
+          service,
+          catalogs: { marketplace, installer },
+          applyConsent,
+          executionHost: 'local',
+          caller: undefined
+        },
+        'samples.demo',
+        undefined
+      )
+      expect(result).toMatchObject({
+        status: 'updated',
+        pluginKey: 'samples.demo',
+        version: '2.0.0',
+        previousVersion: '1.0.0',
+        approval: 'dev-shadowed'
+      })
+      expect((await readPluginLockfile(pluginsDir)).plugins['samples.demo']?.version).toBe('2.0.0')
+      expect(service.findValidPlugin('samples.demo')?.isDev).toBe(true)
+      expect(consents).toEqual(approvedConsents)
+      expect(applyConsent).not.toHaveBeenCalled()
+
+      // Confirming --approve does not bypass the dev-shadowed outcome: dev overrides have no
+      // approved predecessor (grants === false), so approvePluginFromCli is not reached.
+      await writePluginSource(sourcePath, { version: '3.0.0', worker: true })
+      await service.refresh()
+      const devNext = service.findValidPlugin('samples.demo')
+      if (!devNext) {
+        throw new Error('development plugin was not discovered after the second version bump')
+      }
+      consents[devNext.pluginKey] = devNext.consentFingerprint
+      await service.refresh()
+      const approvedNextConsents = { ...consents }
+      const approvedResult = await updatePluginFromCli(
+        {
+          service,
+          catalogs: { marketplace, installer },
+          applyConsent,
+          executionHost: 'local',
+          caller: undefined
+        },
+        'samples.demo',
+        'ap1-not-used'
+      )
+      expect(approvedResult).toMatchObject({
+        status: 'updated',
+        version: '3.0.0',
+        approval: 'dev-shadowed'
+      })
+      expect(consents).toEqual(approvedNextConsents)
+      expect(applyConsent).not.toHaveBeenCalled()
+    } finally {
+      await service.dispose()
+    }
+  })
+
+  it('keeps not-approved for an unapproved update without a development override', async () => {
+    const userDataPath = await tempRoot('orca-plugin-update-unapproved-')
+    const sourcePath = await realpath(await tempRoot('orca-plugin-source-'))
+    const pluginsDir = join(userDataPath, 'plugins')
+    await writePluginSource(sourcePath)
+    await expect(
+      installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.0' })
+    ).resolves.toMatchObject({ ok: true, pluginKey: 'samples.demo' })
+
+    const consents: Record<string, string> = {}
+    const { service, marketplace, installer } = createPluginServices({
+      userDataPath,
+      consents
+    })
+    try {
+      await service.initialize()
+      await writePluginSource(sourcePath, { version: '2.0.0' })
+      await service.refresh()
+      const result = await updatePluginFromCli(
+        {
+          service,
+          catalogs: { marketplace, installer },
+          applyConsent: async () => {},
+          executionHost: 'local',
+          caller: undefined
+        },
+        'samples.demo',
+        undefined
+      )
+      expect(result).toMatchObject({ status: 'updated', approval: 'not-approved' })
+    } finally {
+      await service.dispose()
+    }
+  })
+
+  it('does not report dev-shadowed when the dev copy is disabled', async () => {
+    const userDataPath = await tempRoot('orca-plugin-update-dev-disabled-')
+    const sourcePath = await realpath(await tempRoot('orca-plugin-source-'))
+    const pluginsDir = join(userDataPath, 'plugins')
+    await writePluginSource(sourcePath)
+    await expect(
+      installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.0' })
+    ).resolves.toMatchObject({ ok: true, pluginKey: 'samples.demo' })
+
+    const consents: Record<string, string> = {}
+    const disabledPlugins = ['samples.demo']
+    const { service, marketplace, installer } = createPluginServices({
+      userDataPath,
+      devPluginPaths: [sourcePath],
+      disabledPlugins,
+      consents
+    })
+    try {
+      await service.initialize()
+      const dev = service.findValidPlugin('samples.demo')
+      if (!dev) {
+        throw new Error('development plugin was not discovered')
+      }
+      expect(dev.isDev).toBe(true)
+      consents[dev.pluginKey] = dev.consentFingerprint
+      await service.refresh()
+      await writePluginSource(sourcePath, { version: '2.0.0' })
+      await service.refresh()
+      expect(service.findValidPlugin('samples.demo')?.isDev).toBe(true)
+      const result = await updatePluginFromCli(
+        {
+          service,
+          catalogs: { marketplace, installer },
+          applyConsent: async () => {},
+          executionHost: 'local',
+          caller: undefined
+        },
+        'samples.demo',
+        undefined
+      )
+      expect(result).toMatchObject({ status: 'updated', approval: 'not-approved' })
+      expect(result.approval).not.toBe('dev-shadowed')
+    } finally {
+      await service.dispose()
+    }
+  })
+
+  it('keeps install behavior when a dev folder overrides the installed copy', async () => {
+    const userDataPath = await tempRoot('orca-plugin-install-dev-')
+    const sourcePath = await realpath(await tempRoot('orca-plugin-source-'))
+    await writePluginSource(sourcePath, { dataOnly: true })
+    await expect(
+      installPluginFromLocalPath({
+        pluginsDir: join(userDataPath, 'plugins'),
+        sourcePath,
+        hostVersion: '1.4.0'
+      })
+    ).resolves.toMatchObject({ ok: true, pluginKey: 'samples.demo' })
+
+    const consents: Record<string, string> = {}
+    const { service, marketplace, installer } = createPluginServices({
+      userDataPath,
+      devPluginPaths: [sourcePath],
+      consents
+    })
+    try {
+      await service.initialize()
+      const dev = service.findValidPlugin('samples.demo')
+      if (!dev) {
+        throw new Error('development plugin was not discovered')
+      }
+      consents[dev.pluginKey] = dev.consentFingerprint
+      await service.refresh()
+      const approvedConsents = { ...consents }
+      const applyConsent = vi.fn(async () => {})
+      const deps = {
+        service,
+        catalogs: { marketplace, installer },
+        applyConsent,
+        executionHost: 'local',
+        caller: undefined
+      }
+      const result = await installPluginFromCli(
+        deps,
+        { kind: 'local-path', path: sourcePath },
+        undefined
+      )
+      expect(result.approval).toBe('already-approved')
+      expect(result.approval).not.toBe('dev-shadowed')
+      expect(consents).toEqual(approvedConsents)
+      expect(applyConsent).not.toHaveBeenCalled()
+    } finally {
+      await service.dispose()
+    }
+  })
+
+  it('keeps not-approved when the dev override is pending', async () => {
+    const userDataPath = await tempRoot('orca-plugin-update-dev-pending-')
+    const sourcePath = await realpath(await tempRoot('orca-plugin-source-'))
+    const pluginsDir = join(userDataPath, 'plugins')
+    await writePluginSource(sourcePath)
+    await expect(
+      installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.0' })
+    ).resolves.toMatchObject({ ok: true, pluginKey: 'samples.demo' })
+
+    const consents: Record<string, string> = {}
+    const { service, marketplace, installer } = createPluginServices({
+      userDataPath,
+      devPluginPaths: [sourcePath],
+      consents
+    })
+    try {
+      await service.initialize()
+      expect(service.findValidPlugin('samples.demo')?.isDev).toBe(true)
+      await writePluginSource(sourcePath, { version: '2.0.0' })
+      await service.refresh()
+      expect(service.findValidPlugin('samples.demo')?.isDev).toBe(true)
+      const result = await updatePluginFromCli(
+        {
+          service,
+          catalogs: { marketplace, installer },
+          applyConsent: async () => {},
+          executionHost: 'local',
+          caller: undefined
+        },
+        'samples.demo',
+        undefined
+      )
+      expect(result).toMatchObject({ status: 'updated', approval: 'not-approved' })
+      expect(result.approval).not.toBe('dev-shadowed')
+    } finally {
+      await service.dispose()
+    }
+  })
+
   it('refuses to install a different plugin when an update source changes its id', async () => {
     const userDataPath = await tempRoot('orca-plugin-update-')
     const sourcePath = await tempRoot('orca-plugin-source-')

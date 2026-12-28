@@ -15,7 +15,10 @@ import { parsePluginGitInstallInput } from '../../../shared/plugins/installation
 import type { PluginInstallSourceInfo } from '../../../shared/plugins/installation/plugin-install-source-info'
 import type { PluginInstallSource } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
-import type { PluginPolicySource } from '../activation/plugin-activation-policy'
+import {
+  livePluginActivationState,
+  type PluginPolicySource
+} from '../activation/plugin-activation-policy'
 import {
   installCatalogReleaseWithApproval,
   readApprovedPredecessor,
@@ -57,8 +60,13 @@ export type PluginCliInstallSpec =
   | { kind: 'git'; input: string }
   | { kind: 'local-path'; path: string }
 
-/** `kept`: an update that asks for nothing new keeps the running version's approval. */
-export type PluginCliInstallApproval = PluginCliApprovalOutcome | 'kept' | 'not-approved'
+/** `kept`: the update asked for nothing new; `dev-shadowed`: an approved development folder still
+ *  overrides the installed copy, so approval cannot be checked or carried. */
+export type PluginCliInstallApproval =
+  | PluginCliApprovalOutcome
+  | 'kept'
+  | 'not-approved'
+  | 'dev-shadowed'
 
 export type PluginCliInstallOutcome = {
   pluginKey: string
@@ -172,7 +180,14 @@ export async function settlePluginCliCandidate(
   const { service, applyConsent } = deps
   const { pluginKey } = candidate
   const previous = (await deps.catalogs.installer.readInstallLockfile()).plugins[pluginKey] ?? null
-  const predecessor = readApprovedPredecessor(service.options, service.findValidPlugin(pluginKey))
+  // Why before install: "still overrides" describes the copy present when the update starts.
+  const discovered = service.findValidPlugin(pluginKey)
+  const predecessor = readApprovedPredecessor(service.options, discovered)
+  // Why approved only: a pending or disabled dev copy was not enabled before either.
+  const devShadowed =
+    action === 'update' &&
+    discovered?.isDev === true &&
+    livePluginActivationState(service.options, discovered) === 'approved'
   const repositoryMoved = previous ? pluginInstallMove(previous.source, candidate.location) : null
   const growth = predecessor ? await readPreviewAccessGrowth(predecessor, candidate) : null
   const keepsApproval =
@@ -217,11 +232,14 @@ export async function settlePluginCliCandidate(
   if (!outcome.ok) {
     throw installFailed(`Could not install ${pluginKey}: ${outcome.error}`, { pluginKey })
   }
+  // Why kept first: needsReview === false requires a non-dev predecessor (CLI passes no enableIfData).
   const approval: PluginCliInstallApproval =
     outcome.needsReview === false
       ? 'kept'
       : !grants
-        ? 'not-approved'
+        ? devShadowed
+          ? 'dev-shadowed'
+          : 'not-approved'
         : await approvePluginFromCli({
             service,
             applyConsent,
