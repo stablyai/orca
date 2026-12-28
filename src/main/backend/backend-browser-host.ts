@@ -50,7 +50,7 @@ export async function readBrowserHostSnapshot(
     const { id, repoId, hostId } = value
     snapshot.workspace = { selector, lookup, value: { id, repoId, hostId } }
   }
-  if (command === 'browserTabCreate' || (!needsList && page && livePages?.has(page))) {
+  if (command === 'browserTabCreate' || (!selector && !needsList && page && livePages?.has(page))) {
     return snapshot
   }
   const bar = host.readBrowserTabBar?.(value?.id) ?? []
