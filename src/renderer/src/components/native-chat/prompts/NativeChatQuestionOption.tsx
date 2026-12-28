@@ -39,6 +39,7 @@ export function NativeChatQuestionOption({
 }): React.JSX.Element {
   const t = useTranslate()
   const pointerDownRef = useRef<{ x: number; y: number } | null>(null)
+  const lastClickRetractedRef = useRef(false)
   const { shown, recommended } = nativeChatQuestionOptionLabel(label)
   return (
     // One root whether or not the preview shows, so selecting never remounts the focused row.
@@ -55,6 +56,10 @@ export function NativeChatQuestionOption({
           pointerDownRef.current = { x: event.clientX, y: event.clientY }
         }}
         onClick={(event) => {
+          // A double-click keeps the choice: its second click may only restore a pick the first retracted.
+          if (!multiSelect && event.detail > 1 && !lastClickRetractedRef.current) {
+            return
+          }
           // Releasing a text drag also clicks; keyboard clicks have detail 0.
           const start = pointerDownRef.current
           const dragged =
@@ -64,6 +69,7 @@ export function NativeChatQuestionOption({
           if (dragged && hasTextSelectionInside(event.currentTarget)) {
             return
           }
+          lastClickRetractedRef.current = selected
           onSelect()
         }}
         // On the row, not the card's key hook, so Enter works when the card did not take focus;

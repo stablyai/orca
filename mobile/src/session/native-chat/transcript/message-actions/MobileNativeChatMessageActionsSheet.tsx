@@ -82,7 +82,9 @@ export function MobileNativeChatMessageActionsSheet({
   // Wait for the drawer to unmount before presenting another native modal.
   const afterCloseAction = useRef<'select' | 'rewind' | null>(null)
   // Streaming updates must not reset an active native text selection.
-  const [text] = useState(() => mobileNativeChatDisplayCopyText(message))
+  const [text] = useState(() =>
+    mobileNativeChatDisplayCopyText(message, t('bots.chat.nothingToReport', 'Nothing to report'))
+  )
   const closeSheet = () => setSheetVisible(false)
   const mirror = useMobileSlackMirrorContext()
   const posted = mirror?.link.mirrorPosts?.[message.id]?.state === 'posted'
