@@ -137,7 +137,7 @@ export const ORCHESTRATION_RUN_METHODS = [
       )
       moved.forEach((mailbox) => runtime.cancelMessageWaiters(mailbox))
       // The former coordinator's waiting report cards are the new one's mail now.
-      runtime.withdrawStaleChatMail(moved)
+      runtime.parts.mail.withdrawStaleChatMail(moved)
       const previousCoordinator = describeDisplacedCoordinator(runtime, db, before, caller)
       return { run: exposeRun(run), ...(previousCoordinator ? { previousCoordinator } : {}) }
     }
