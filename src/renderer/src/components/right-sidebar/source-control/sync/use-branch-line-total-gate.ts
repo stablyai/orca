@@ -21,8 +21,11 @@ export function useSourceControlBranchLineTotalGate({
       ? branchSummary.mergeBase
       : null
   const onMergeBaseReadyRef = useRef(onMergeBaseReady)
-  onMergeBaseReadyRef.current = onMergeBaseReady
   const publishedMergeBaseRef = useRef<string | null>(null)
+  // Kept current from an effect, not render; the merge-base effect below outlives renders.
+  useEffect(() => {
+    onMergeBaseReadyRef.current = onMergeBaseReady
+  })
   useEffect(() => {
     if (!activeWorktreeId) {
       return
