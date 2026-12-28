@@ -2522,7 +2522,7 @@
     },
     "native-chat": {
       "reasoning": "Raciocínio",
-      "thought": "Raciocínio",
+      "thought": "Pensou",
       "thoughtForDuration": "Pensou por {{duration}}",
       "botRuns": {
         "today": "Hoje",
