@@ -4,6 +4,7 @@ import type {
   ConnectorPluginAccountState,
   ConnectorPluginRefusal
 } from '#shared/connector-bot-plugin-contract'
+import { pluginAccountId } from '#shared/connectors/plugin-chat-accounts'
 import { errorMessage } from '#shared/errors/error-message'
 import type {
   ChatIncoming,
@@ -53,6 +54,8 @@ const LOST: ChatAppEnd = { state: 'disconnected' }
 /** A login that nobody has proven yet. */
 type Attempt = {
   login: ChatLogin
+  /** `pluginAccountId` of the listed account whose login was lost. */
+  listedAs?: string
   settle: (result: ChatAppConnectResult) => void
   refusal?: ChatAppRefusal
 }
@@ -113,9 +116,9 @@ export class ChatAppLine {
     )
   }
 
-  try(login: ChatLogin): Promise<ChatAppConnectResult> {
+  try(login: ChatLogin, listedAs?: string): Promise<ChatAppConnectResult> {
     const { promise, resolve } = Promise.withResolvers<ChatAppConnectResult>()
-    this.attempt = { login, settle: resolve }
+    this.attempt = { login, listedAs, settle: resolve }
     this.interrupt()
     return promise
   }
@@ -298,7 +301,11 @@ export class ChatAppLine {
     attempt: Attempt | null
   ): Promise<ChatAppEnd | null> {
     const known = this.record
-    if (known?.me && (known.me.id !== id || known.server !== server)) {
+    const isOther = known?.me
+      ? known.me.id !== id || known.server !== server
+      : attempt?.listedAs !== undefined &&
+        attempt.listedAs !== pluginAccountId({ ...this.key, server, me: { id } })
+    if (isOther) {
       return { state: 'other-bot', text: name ?? id }
     }
     const who = { me: { id, name }, server, appName }
@@ -388,7 +395,10 @@ export class ChatAppLine {
     const { account, botId } = record
     try {
       await this.deps.clearData(record)
-      await this.deps.updateBot(botId)
+      // An unproven one was never listed, and the list may still name an account whose login is lost.
+      if (record.leaving === 'removed') {
+        await this.deps.updateBot(botId)
+      }
       await this.deps.store.change(({ [account]: _erased, ...rest }) => rest)
     } catch (error) {
       this.log(`could not be removed: ${errorMessage(error)}`)

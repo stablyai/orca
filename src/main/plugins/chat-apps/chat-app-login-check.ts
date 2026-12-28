@@ -1,13 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import type { ConnectorPluginRefusal } from '#shared/connector-bot-plugin-contract'
+import { pluginAccountId } from '#shared/connectors/plugin-chat-accounts'
 import { errorMessage } from '#shared/errors/error-message'
 import type { ChatAppAccount } from './chat-app-account-store'
 import { listedRefusal, type ChatAppRefusal } from './chat-app-line'
 import { runningChatApp } from './chat-app-plugin-slot'
 
-/** Signs in and out again, and saves nothing. Null when the chat app takes the login. */
+/** Signs in and out again, and saves nothing. Null when the chat app takes the login,
+ *  with `listedAs` for this account. */
 export async function checkChatAppLogin(
   { pluginKey, app, login }: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'login'>,
+  listedAs: string | undefined,
   clearPluginData: (pluginKey: string, account: string) => Promise<void>
 ): Promise<ConnectorPluginRefusal | null> {
   const plugin = runningChatApp(pluginKey, app)
@@ -36,7 +39,11 @@ export async function checkChatAppLogin(
         ended: () => undefined
       }
     })
+    const { me, server } = connection
     await connection.close()
+    if (listedAs !== undefined && listedAs !== pluginAccountId({ pluginKey, app, server, me })) {
+      said.no ??= { ok: false, reason: 'other-bot' }
+    }
   } catch (error) {
     const isOurs = error instanceof Error && 'code' in error && error.code === 'timeout'
     said.no ??= { ok: false, reason: 'failed', ...(isOurs ? {} : { text: errorMessage(error) }) }

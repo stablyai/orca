@@ -1,15 +1,10 @@
 // Each host's chat apps of plugins and their accounts, read on demand and shared across connector surfaces.
-import { useEffect } from 'react'
 import type { BotPluginAccount } from '#shared/bot-types'
 import type {
   ConnectorPluginApp,
   ConnectorPluginState
 } from '#shared/connector-bot-plugin-contract'
 import { pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
 import { botPluginCalls } from './bot-connector-host-calls'
 import { createConnectorHostState } from './connector-host-state'
 
@@ -30,21 +25,7 @@ const plugins = createConnectorHostState<BotPluginView>({
 })
 
 export const refreshBotPlugins = plugins.refresh
-
-/** Also follows a plugin that is turned on, off or updated; one on another computer shows with the
- *  next click. */
-export function useBotPlugins(hostId: ExecutionHostId): BotPluginView {
-  const view = plugins.useView(hostId)
-  const follows = view.status === 'ready' && hostId === LOCAL_EXECUTION_HOST_ID
-  useEffect(
-    () =>
-      follows
-        ? window.api.plugins.onChanged(() => void refreshBotPlugins(LOCAL_EXECUTION_HOST_ID))
-        : undefined,
-    [follows]
-  )
-  return view
-}
+export const useBotPlugins = plugins.useView
 
 export const isAccountOfPluginApp = (
   { id }: Pick<BotPluginAccount, 'id'>,

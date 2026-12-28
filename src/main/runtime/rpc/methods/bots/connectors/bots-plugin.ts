@@ -78,7 +78,7 @@ export const BOT_PLUGIN_METHODS = [
           }
           const lifecycle = ctx.runtime.parts.bots.chatAppHostLifecycle
           // Another copy of Orca may still read the old logins, so a wrong one must not cost them.
-          const refused = running ? null : await lifecycle!.checkLogin(input)
+          const refused = running ? null : await lifecycle!.checkLogin(input, accountId)
           if (refused) {
             return { ok: true, value: refused }
           }

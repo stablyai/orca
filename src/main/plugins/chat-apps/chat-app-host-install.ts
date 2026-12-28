@@ -10,6 +10,7 @@ import {
   chatAppAccountsPath,
   type ChatAppAccount
 } from './chat-app-account-store'
+import { onChatAppPluginsChanged } from './chat-app-plugin-slot'
 import type { ChatAppInboxDeps } from './chat-app-inbox'
 import type { ChatAppOutboxDeps } from './chat-app-outbox'
 import type {
@@ -22,7 +23,8 @@ export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnection
   forgetBot: (botId: string) => Promise<void>
   /** What speaks against a login, or null; for while the saved ones cannot be read. */
   checkLogin: (
-    input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'login'>
+    input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'login'>,
+    listedAs?: string
   ) => Promise<ConnectorPluginRefusal | null>
   /** Something waits in the shared outbox. */
   repliesFilled: () => void
@@ -102,14 +104,17 @@ export function installChatAppHost(options: {
   const stopRemoving = onPluginRemoving((pluginKey) =>
     forget((keeper) => keeper.forgetPlugin(pluginKey))
   )
+  // Open pages ask again when a plugin brings, changes or takes a chat app.
+  const stopWatching = onChatAppPluginsChanged(() => deps.onStateChanged?.())
   return {
     ...installed,
     forgetBot: (botId) => forget((keeper) => keeper.forgetBot(botId)),
-    checkLogin: async (input) =>
-      (await import('./chat-app-login-check')).checkChatAppLogin(input, clearPluginData),
+    checkLogin: async (input, listedAs) =>
+      (await import('./chat-app-login-check')).checkChatAppLogin(input, listedAs, clearPluginData),
     repliesFilled: () => running?.repliesFilled(),
     stop: () => {
       stopRemoving()
+      stopWatching()
       installed.stop()
     }
   }

@@ -220,6 +220,7 @@ describe('Removing the accounts of a chat app', () => {
       bots,
       store,
       call,
+      changed: runtime.notifyBotsChanged,
       disconnect: (accountId: string) => call('disconnect', { accountId }),
       update: runtime.bots.update,
       host,
@@ -337,9 +338,11 @@ describe('Removing the accounts of a chat app', () => {
       ok: true,
       value: { status: 'refused', reason: 'signed-out', message: 'Unknown token' }
     })
+    world.plugin.onConnect = () => undefined
+    const other = { ...replace, accountId: 'samples.my-app/my-app/chat.example.com/somebody' }
+    expect(await call('connect', other)).toMatchObject({ value: { reason: 'other-bot' } })
     expect(readFileSync(file, 'utf8')).toBe(unreadable)
 
-    world.plugin.onConnect = () => undefined
     expect(await call('connect', replace)).toMatchObject({ value: { status: 'pending' } })
     expect(readFileSync(file, 'utf8')).not.toBe(unreadable)
     expect(world.plugin.mostOpen).toBe(1)
@@ -363,9 +366,24 @@ describe('Removing the accounts of a chat app', () => {
       value: { status: 'refused', reason: 'gone' }
     })
     expect(world.plugin.tries).toHaveLength(1)
-    // Its login alone was lost.
+    // Its login alone was lost; another account must not take its people over.
     bots[0] = { ...bots[0]!, pluginAccounts }
+    const isOther = { ok: true, value: { status: 'refused', reason: 'other-bot' } }
+    world.plugin.me = { id: 'other', name: 'Other' }
+    expect(await call('connect', again)).toEqual(isOther)
+    await world.passed(0)
+    expect(bots[0]!.pluginAccounts).toEqual(pluginAccounts)
+    await vi.waitFor(() => expect(existsSync(file)).toBe(false))
+    world.plugin.me = { id: 'first', name: 'first' }
     expect(await call('connect', again)).toMatchObject({ value: { status: 'pending', accountId } })
+  })
+
+  // A login typed into the fields of the version before would never fit.
+  it('tells open pages when a plugin is updated or turned off', async () => {
+    const { changed } = await startApp()
+    changed.mockClear()
+    world.plugin.stop()
+    expect(changed).toHaveBeenCalledWith({ kinds: ['settings'] })
   })
 
   it('writes nothing while the switch is off', async () => {

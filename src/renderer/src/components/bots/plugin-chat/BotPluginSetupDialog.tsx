@@ -31,14 +31,19 @@ export function BotPluginSetupDialog(p: {
   claim?: ConnectorPluginClaim
   onClose: () => void
 }): React.JSX.Element {
-  const { bot, app, accountId } = p
+  const { bot, accountId } = p
   const t = useTranslate()
   const aside = useSetupStepAside()
+  const view = useBotPlugins(bot.hostId)
+  // The fields of a plugin updated meanwhile; for one that was turned off, Connect says it.
+  const app =
+    (view.status === 'ready' &&
+      view.apps.find((now) => now.pluginKey === p.app.pluginKey && now.app === p.app.app)) ||
+    p.app
   const calls = useMemo(() => botPluginCalls(bot.hostId), [bot.hostId])
   const [claim, setClaim] = useState(p.claim ?? null)
   const [refusal, setRefusal] = useState<ConnectorPluginRefusal | null>(null)
   const [busy, setBusy] = useState(false)
-  const view = useBotPlugins(bot.hostId)
   const unreadable =
     view.status === 'ready' && view.failure === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
   const [replacing, setReplacing] = useState(false)
