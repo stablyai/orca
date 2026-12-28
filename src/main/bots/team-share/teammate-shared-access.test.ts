@@ -81,6 +81,20 @@ describe('teammate offer answer', () => {
   it('records a teammate’s decline and refuses accept/create offer calls at the server', async () => {
     const r = await rig()
 
+    // Their switches show how the agent really works: its own answer, and the host's default for the rest.
+    await r.call('mate-desk', 'bots.update', {
+      botId: SCOPE.botId,
+      updates: { codeWork: 'self' }
+    })
+    expect(await r.call('mate-desk', 'bots.list', undefined)).toMatchObject({
+      bots: [
+        {
+          codeWork: 'self',
+          workChoiceDefaults: { codeWork: 'workers', questions: 'needs-you' }
+        }
+      ]
+    })
+
     // Recording a decline via bots.update succeeds and survives in the teammate's own bots.list view.
     const updated = z.object({ bot: ListedBot }).parse(
       await r.call('mate-desk', 'bots.update', {
@@ -322,7 +336,7 @@ describe('teammate peer view', () => {
     { workspaceTier = true }: { workspaceTier?: boolean } = {}
   ) {
     // The rig's devices stand for Mate's and the owner's; the server only signs in Other's.
-    const devices = r.runtime.botShareDevices
+    const devices = r.runtime.parts.host.botShareDevices
     const server = new OrcaRuntimeRpcServer({
       runtime: r.runtime,
       userDataPath: mkdtempSync(join(tmpdir(), 'teammate-peer-view-'))
@@ -476,7 +490,7 @@ describe('teammate owner device view', () => {
 
   /** The owner's laptop, paired to the host, signed in on its socket handler naming `viewed`. */
   function ownersLaptopViews(r: Rig, viewed: string = TEAMMATE.accountId) {
-    const devices = r.runtime.botShareDevices
+    const devices = r.runtime.parts.host.botShareDevices
     const server = new OrcaRuntimeRpcServer({
       runtime: r.runtime,
       userDataPath: mkdtempSync(join(tmpdir(), 'teammate-owner-device-view-'))

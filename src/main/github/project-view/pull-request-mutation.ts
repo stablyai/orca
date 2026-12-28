@@ -1,3 +1,4 @@
+import type { GitHubDescriptionSaved } from '#shared/work-items/issue-mutation-types'
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
 import { projectGhExecOptions } from './project-host-execution'
@@ -65,7 +66,9 @@ export async function updatePullRequestBySlug(
           body !== undefined
             ? await githubBodyImageUrls(result.data?.body ?? body, result.data?.body_html)
             : undefined,
-        ...(body === args.updates.body ? {} : { body })
+        ...(body === args.updates.body
+          ? {}
+          : ({ body } satisfies Pick<GitHubDescriptionSaved, 'body'>))
       }
     : { ok: false, error: result.error }
 }

@@ -415,6 +415,27 @@ describe('orca telegram actions via connector.act', () => {
     expect(JSON.stringify(await act('find', undefined))).not.toContain('Telegram group)')
     expect(await say(ref)).toContain('"target"')
     expect(sendCalls()).toMatchObject([{ chat_id: GROUP }, { chat_id: SAM }, { chat_id: GROUP }])
+
+    // A longer name than the one listed is another one.
+    const listedAs = 'Sam '.repeat(16).trim()
+    bot.members = bot.members.map((each) =>
+      each.id === String(SAM) ? { ...each, name: `${listedAs}!` } : each
+    )
+    expect(await say(`${listedAs}! Garden`)).toContain('"refused"')
+
+    // A group the owner listed under a person's name: nobody gets a post meant for the other.
+    for (const name of ['Sam', 'Sam [Ops]']) {
+      const others = bot.members.filter((each) => each.kind !== 'group' && each.id !== String(SAM))
+      bot.members = [...others, member(String(SAM), name)]
+      bot.members.push(member(String(GROUP), name, { kind: 'group' }))
+      for (const typed of [name, name.replace(/[[\]]/g, '')]) {
+        const refusal = await say(typed)
+        expect(refusal).toContain('"ambiguous"')
+        expect(refusal).toContain(ref)
+        expect(refusal).toContain(`telegram:${SCOUT}:${SAM}`)
+      }
+    }
+    expect(sendCalls()).toHaveLength(3)
   })
 
   it('enforces waking-conversation guard, look-around reads, and non-bot session checks', async () => {

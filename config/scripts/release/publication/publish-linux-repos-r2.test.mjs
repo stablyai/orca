@@ -140,18 +140,20 @@ function createToolShims(binDir, stateDir) {
     fs.writeFileSync(join(binDir, n), `#!/usr/bin/env python3\n${s}`, { mode: 0o755 })
   put(
     'aws',
-    `import datetime,json,os,shutil,sys
-st=${JSON.stringify(stateDir)};r2,lp,mp,a=os.path.join(st,"r2"),os.path.join(st,"aws-calls.jsonl"),os.path.join(st,"r2-mtime.json"),sys.argv[1:]
-open(lp,"a").write(json.dumps({"args":a,"checksum":os.environ.get("AWS_REQUEST_CHECKSUM_CALCULATION","")})+"\\n")
+    `import os,sys
+st=${JSON.stringify(stateDir)};r2,mp,a=os.path.join(st,"r2"),os.path.join(st,"r2-mtime.json"),sys.argv[1:]
 if a[:2]==["s3api","list-objects-v2"]:
+ import datetime,json
  pfx=a[a.index("--prefix")+1] if "--prefix" in a else "";mt=json.load(open(mp)) if os.path.exists(mp) else {}
  now=datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00","Z")
  out=[{"Key":rel,"Size":os.path.getsize(os.path.join(r,f)),"LastModified":mt.get(rel,now)} for r,_,fs in os.walk(r2) for f in fs for rel in [os.path.relpath(os.path.join(r,f),r2).replace(os.sep,"/")] if rel.startswith(pfx)]
  print(json.dumps({"Contents":sorted(out,key=lambda x:x["Key"])}));sys.exit(0)
 if a[:2]==["s3","cp"]:
+ import shutil
  src,dst=a[2],a[3]
  if dst.startswith("s3://"):
   k=dst.split("/",3)[3];p=os.path.join(r2,k)
+  with open(os.path.join(st,"uploads"),"a") as log: log.write(k+"\\0")
   if os.environ.get("AWS_FAIL_ON_STAGE_UPLOAD_KEY","")==k and "/stage/" in src: sys.exit(f"fail {k}")
   os.makedirs(os.path.dirname(p),exist_ok=True);shutil.copyfile(src,p)
  else:
@@ -196,11 +198,13 @@ open(t,"wb").write(raw+b"\\n---RPMSIG---\\n"+open(sp,"rb").read());os.remove(sp)
   )
   put(
     'rpm',
-    `import hashlib,os,subprocess,sys,tempfile
+    `import os,sys
 a=sys.argv[1:];gd=os.path.join(a[a.index("--dbpath")+1],"gpg");os.makedirs(gd,mode=0o700,exist_ok=True)
 if "--import" in a:
+ import subprocess
  subprocess.run(["gpg","--batch","--homedir",gd,"--import",a[-1]],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);sys.exit(0)
 if "-qp" in a:
+ import hashlib
  qf=a[a.index("--qf")+1];lines=open(a[-1],"rb").read().split(b"\\n---RPMSIG---\\n",1)[0].decode("utf-8","replace").splitlines()
  kv=dict(l.split(":",1) for l in lines if ":" in l)
  kv["SHA256HEADER"]=hashlib.sha256("\\n".join(l for l in lines if not l.startswith("PAYLOAD:")).encode()).hexdigest()
@@ -212,6 +216,7 @@ if "--checksig" in a:
  if "--nosignature" in a:
   ok=b"NAME:" in ps[0] and b"PAYLOAD:" in ps[0];print(f"{a[-1]}: {'digests OK' if ok else 'DIGESTS NOT OK'}");sys.exit(0 if ok else 1)
  if len(ps)!=2: print(f"{a[-1]}: digests SIGNATURES NOT OK");sys.exit(1)
+ import subprocess,tempfile
  with tempfile.NamedTemporaryFile(delete=False) as df,tempfile.NamedTemporaryFile(delete=False) as sf:
   df.write(ps[0]);sf.write(ps[1]);dp,sp=df.name,sf.name
  try: rc=subprocess.run(["gpg","--batch","--homedir",gd,"--verify",sp,dp],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode
@@ -285,18 +290,8 @@ function seedSignedRpmRoot(r2, key, primaryName = 'aaaa1111-primary.xml.gz') {
 }
 
 function awsUploads(stateDir) {
-  const p = join(stateDir, 'aws-calls.jsonl')
-  if (!fs.existsSync(p)) {
-    return []
-  }
-  return fs
-    .readFileSync(p, 'utf8')
-    .trim()
-    .split('\n')
-    .filter(Boolean)
-    .map((l) => JSON.parse(l))
-    .filter((c) => c.args[0] === 's3' && c.args[1] === 'cp' && c.args[3].startsWith('s3://'))
-    .map((c) => c.args[3].split('/').slice(3).join('/'))
+  const path = join(stateDir, 'uploads')
+  return fs.existsSync(path) ? fs.readFileSync(path, 'utf8').split('\0').slice(0, -1) : []
 }
 
 describe.skipIf(!hasCmd('gpg') || !hasCmd('ar') || !hasCmd('python3'))(
