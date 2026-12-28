@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import { isLinkOpenModifier } from '@/lib/links/link-open-request'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { flashChatPaneRim } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -114,6 +115,7 @@ export function beginItemChatFollow(
   }
   function leave(event: Event): void {
     if (
+      !isLinkOpenModifier(event) &&
       event.target instanceof Element &&
       !event.target.closest('[data-right-sidebar-panel-column]')
     ) {

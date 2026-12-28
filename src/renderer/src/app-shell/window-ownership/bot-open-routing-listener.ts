@@ -159,7 +159,7 @@ export async function applyBotOpenRequest(
       async (signal, openPage) => {
         await openRequestedBotTarget(request, signal, openPage, moved)
       },
-      { ignoreAutomaticSelection: true }
+      { ignoreAutomaticSelection: true, supersede: true }
     )
   }
   const bot = await resolveTargetBot(request)
