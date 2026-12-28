@@ -4,6 +4,7 @@ import {
 } from '@/lib/work-items/linear/linear-linked-issue-refresh'
 import { enqueueTerminalSideEffectBatch } from '@/components/terminal-pane/pty-transport/output/terminal-side-effect-facts-handler'
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { emitPairedBotsChanged } from '@/lib/bot-host-listing'
 import { readBotChangeScopeWithItems } from '../../../../../shared/bots/core/bot-change-scope'
 import { emitRuntimeClientWindowEvent } from './runtime-client-window-events'
@@ -56,7 +57,10 @@ import {
   runtimeEnvironmentSyncWrites
 } from './runtime-environment-subscription-selection'
 import type { WorktreeEventRuntime } from '@/app-shell/ipc-events/workspace-catalog/worktree-event-runtime'
-import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-session-workers'
+import {
+  noteOrchestrationSessionWorkersChanged,
+  rereadOrchestrationSessionWorkersOnStreamReady
+} from '@/lib/orchestration-session-workers'
 import { readPublishedSortOrders } from '@/store/slices/worktrees/listing/worktree-sort-order-patch'
 import {
   catchUpHostAfterGap,
@@ -258,7 +262,10 @@ export function registerRuntimeClientIpcBridge(
   const automationsCatchUp = createRuntimeProjectRefreshScheduler({
     refresh: async (environmentId) => emitAutomationsChangedWindowEvent({ environmentId })
   })
+  // Each host needs one initial Items refresh in this window. A replay covers it too.
+  const syncedItemHosts = new Set<string>()
   const catchUpAfterGap = (id: string): void => {
+    syncedItemHosts.add(id)
     catchUpHostAfterGap(id, requestProjectRefresh)
     automationsCatchUp.request(id)
   }
@@ -299,7 +306,25 @@ export function registerRuntimeClientIpcBridge(
               sync: () => runtimeClientEventsSync.sync([environmentId])
             })
           },
-          { hostsBrowserPages: hostsBrowserPagesFor(environmentId), ...stream }
+          {
+            hostsBrowserPages: hostsBrowserPagesFor(environmentId),
+            onClose: stream.onClose,
+            onReady: () => {
+              stream.onReady()
+              if (isCurrent()) {
+                rereadOrchestrationSessionWorkersOnStreamReady(environmentId)
+                // Direct hosts can answer Items before their stream starts delivering changes.
+                // Relayed hosts already wait for admission to read.
+                if (
+                  !syncedItemHosts.has(environmentId) &&
+                  parseRelayedWslHostEnvironmentId(environmentId) === null
+                ) {
+                  syncedItemHosts.add(environmentId)
+                  emitPairedBotsChanged(environmentId, { kinds: ['items'] })
+                }
+              }
+            }
+          }
         )
       )
     },

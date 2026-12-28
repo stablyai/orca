@@ -41,7 +41,7 @@ export function useHostWorktreeActions(args: {
   forgetHostClient: ReturnType<typeof useForgetHostClient>
   hostCapabilities: readonly string[]
   hostId: string | undefined
-  onRowTaken?: (row: Worktree, taken: boolean) => void
+  onRowTaken?: (row: Worktree, taken: boolean | 'deleted') => void
   pathname: string
   router: ReturnType<typeof useRouter>
   state: HostScreenState
@@ -121,33 +121,38 @@ export function useHostWorktreeActions(args: {
     [hostId]
   )
 
+  // A list drawn elsewhere is never told of a tap, so only the row it read says what the desktop has.
+  const isRowPinned = useCallback(
+    (row: Worktree) => (onRowTaken ? row.isPinned : isWorktreePinned(row, pinnedIds)),
+    [onRowTaken, pinnedIds]
+  )
+
   const togglePin = useCallback(
     (item: Worktree) => {
+      const writePin = (rowClient: RpcClient, isPinned: boolean) =>
+        void worktreePinWrite
+          .request(rowClient, { worktree: `id:${item.worktreeId}`, isPinned })
+          .catch(() => {})
       // Why: the desktop pins a server's workspace on that server (worktree.set at its owner).
       if (item.hostId?.startsWith('runtime:')) {
         const rowClient = clientForRow(item)
         if (!rowClient) {
           return
         }
-        const isPinned = !item.isPinned
+        const isPinned = !isRowPinned(item)
         setServerWorkspaces((prev) => ({
           ...prev,
           worktrees: prev.worktrees.map((w) =>
             isSameWorktreeRow(w, item) ? { ...w, isPinned } : w
           )
         }))
-        void worktreePinWrite
-          .request(rowClient, { worktree: `id:${item.worktreeId}`, isPinned })
-          .catch(() => {})
+        writePin(rowClient, isPinned)
         return
       }
       const { worktreeId } = item
       // A list drawn elsewhere leaves this one unread, so the pressed row decides.
       const worktree = onRowTaken ? item : worktrees.find((w) => w.worktreeId === worktreeId)
-      const currentlyPinned = worktree
-        ? isWorktreePinned(worktree, pinnedIds)
-        : pinnedIds.has(worktreeId)
-      const newPinned = !currentlyPinned
+      const newPinned = !(worktree ? isRowPinned(worktree) : pinnedIds.has(worktreeId))
 
       setWorktrees((prev) =>
         prev.map((w) => (w.worktreeId === worktreeId ? { ...w, isPinned: newPinned } : w))
@@ -159,15 +164,10 @@ export function useHostWorktreeActions(args: {
       updateLocalPins(worktreeId, newPinned)
 
       if (client) {
-        worktreePinWrite
-          .request(client, {
-            worktree: `id:${worktreeId}`,
-            isPinned: newPinned
-          })
-          .catch(() => {})
+        writePin(client, newPinned)
       }
     },
-    [client, clientForRow, worktrees, pinnedIds, updateLocalPins]
+    [client, clientForRow, isRowPinned, onRowTaken, worktrees, pinnedIds, updateLocalPins]
   )
 
   const putWorktreeToSleep = useCallback(
@@ -340,6 +340,7 @@ export function useHostWorktreeActions(args: {
     putWorktreeToSleep,
     renameWorktree,
     workspaceRenameWrite,
+    isRowPinned,
     togglePin
   }
 }

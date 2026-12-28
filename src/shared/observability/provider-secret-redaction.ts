@@ -11,7 +11,8 @@ import {
 
 export const STANDALONE_BEARER = new RegExp(String.raw`\bBearer\s+${BEARER_TOKEN_CHARS}+`, 'gi')
 // Strip both user:pass@ and token@ while retaining host/path diagnostics.
-export const URL_USERINFO = /(https?:\/\/)([^/@\s]+)@/g
+// After user: a raw delimiter still belongs to the password; before it, it ends the authority.
+export const URL_USERINFO = /(https?:\/\/)([^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
 
 type ProviderPattern =
   | { tag: string; re: RegExp }
