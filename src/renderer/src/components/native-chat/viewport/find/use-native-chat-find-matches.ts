@@ -1,3 +1,4 @@
+import type { FindFoldMode } from '#shared/locale-lowercase-index'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNativeChatViewRef } from '../../pane/ownership/native-chat-view-memory'
 import {
@@ -96,7 +97,7 @@ export function useNativeChatFindMatches({
   isVisible,
   revealMatch,
   restoredQuery = null,
-  foldSearchVariants = true,
+  foldSearchVariants = 'turkish-i',
   onSearched
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>
@@ -106,8 +107,8 @@ export function useNativeChatFindMatches({
   revealMatch: (match: Range) => void
   /** The query a restored bar came back with: already searched, so it reveals nothing on its own. */
   restoredQuery?: string | null
-  /** Fold as the host counts: an older host doesn't fold quote variants and ς. */
-  foldSearchVariants?: boolean
+  /** Match the host's casing, quotes and final sigma. */
+  foldSearchVariants?: FindFoldMode
   /** After each search, with its matches: a caller picks its own match among them. */
   onSearched?: (matches: readonly Range[], allMatches: readonly Range[]) => void
 }): NativeChatFindMatches {
