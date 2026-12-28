@@ -248,7 +248,7 @@ export function useBotChatItems(
       reading = true
       // After a failed read, what it missed is unknown: the next reads whole.
       const ask = botReadLoadAsk(waiting, more.length > 0, Boolean(last && !missed))
-      const staleCheck = ask.background && !missed && lastLandedAt > 0
+      const staleCheck = waiting === 'background' && !ask.more && !missed && lastLandedAt > 0
       const background = ask.background || (passive && !ask.more)
       passive = false
       const tell = more

@@ -15,10 +15,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { makeBot as fixtureBot } from '@/components/automations/automations-page-fixtures'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotChangeKind } from '../../../../../shared/bots/core/bot-change-scope'
+import type { Bot } from '#shared/bot-types'
+import type { BotChangeKind } from '#shared/bots/core/bot-change-scope'
 import type * as BotHosts from '@/lib/bot-hosts'
 import { botTarget } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -448,6 +448,16 @@ describe('bot return revalidation perf contract', () => {
       expect(read()?.items.at(-2)?.title).toBe(data.title)
     })
   }
+
+  it('refreshes page three after an unnamed worker change and a seen advance', async () => {
+    const { data, calls, read } = await loadedList(3, remoteHostId, true)
+    data.state = 'completed'
+    data.seenEventId = 'e1'
+    act(() => emitBotsChangedWindowEvent(remoteHostId, { kinds: ['workers'] }))
+    await advance(500)
+    expect(calls).toHaveLength(3)
+    expect(read()?.items.at(-2)?.links[0]).toMatchObject({ state: 'completed' })
+  })
 
   function workerNotice() {
     act(() => emitBotsChangedWindowEvent(remoteHostId, { kinds: ['workers'], namesItems: true }))

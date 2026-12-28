@@ -122,7 +122,7 @@ export function createBotHostRead<T>(
       Boolean(previous && !entry.failure)
     )
     ask.background ||= returning && !ask.more
-    ask.pageUnmoved = !entry.landed || !!entry.failure || !!entry.missed || waiting === 'recovery'
+    ask.pageUnmoved = !entry.landed || !!entry.failure || !!entry.missed || !returning || ask.more
     if (ask.whole) {
       entry.missed = null
     } else if (entry.missed instanceof Set) {

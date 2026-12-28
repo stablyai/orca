@@ -11,18 +11,7 @@ import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connecti
 import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import type { AuthenticatedRuntimeChannelEvents } from './remote-runtime-authenticated-channel'
 
-const flushMicrotasks = async (): Promise<void> => {
-  for (let i = 0; i < 6; i += 1) {
-    await Promise.resolve()
-  }
-}
-
-const okReply = (id: string): RuntimeRpcResponse<unknown> => ({
-  id,
-  ok: true,
-  result: {},
-  _meta: { runtimeId: 'rt-1' }
-})
+const flushMicrotasks = () => vi.advanceTimersByTimeAsync(0)
 
 const timeoutError = (): Error & { code: string } =>
   Object.assign(new Error('timeout'), { code: 'runtime_timeout' })
@@ -43,33 +32,50 @@ describe('SharedControlAppHeartbeat wake probes', () => {
     vi.restoreAllMocks()
   })
 
-  it('probeNow uses the 30s timeout, retires silent sockets in 30s, and keeps busy hosts that reply at 25s', async () => {
+  function setup(shouldProbe = () => true) {
     const timeouts: number[] = []
-    const wakeOutcomes: ('ok' | 'unresponsive')[] = []
-    let settleProbe: {
-      resolve: (value: RuntimeRpcResponse<unknown>) => void
-      reject: (error: unknown) => void
-    } | null = null
+    const wakeOutcomes: string[] = []
+    const pending: PromiseWithResolvers<RuntimeRpcResponse<unknown>>[] = []
     const onUnresponsive = vi.fn()
+    const probe = vi.fn((timeoutMs: number) => {
+      timeouts.push(timeoutMs)
+      const request = Promise.withResolvers<RuntimeRpcResponse<unknown>>()
+      pending.push(request)
+      return request.promise
+    })
     const heartbeat = new SharedControlAppHeartbeat(
       { onWakeProbeResult: (result) => wakeOutcomes.push(result) },
       {
-        probe: (timeoutMs) => {
-          timeouts.push(timeoutMs)
-          return new Promise<RuntimeRpcResponse<unknown>>((resolve, reject) => {
-            settleProbe = { resolve, reject }
-          })
-        },
+        probe,
         isCurrent: () => true,
-        shouldProbe: () => true,
+        shouldProbe,
         onUnresponsive,
         onRecovered: vi.fn(),
         now: () => clock
       }
     )
+    return { heartbeat, probe, pending, timeouts, wakeOutcomes, onUnresponsive }
+  }
 
+  it('replaces a probe that times out late after wake without waiting for another tick', async () => {
+    const { heartbeat, pending, timeouts, onUnresponsive } = setup()
     heartbeat.start(1)
-    // Busy host answers a wake probe at 25s -> must NOT be dropped.
+    clock += 30_000
+    vi.advanceTimersByTime(30_000)
+    await flushMicrotasks()
+    clock += 300_000
+    heartbeat.probeNow()
+    heartbeat.probeNow()
+    pending[0].reject(timeoutError())
+    await flushMicrotasks()
+    expect(timeouts).toEqual([30_000, 30_000])
+    expect(onUnresponsive).not.toHaveBeenCalled()
+    heartbeat.stop()
+  })
+
+  it('probeNow uses the 30s timeout, retires silent sockets in 30s, and keeps busy hosts that reply at 25s', async () => {
+    const { heartbeat, pending, timeouts, wakeOutcomes, onUnresponsive } = setup()
+    heartbeat.start(1)
     clock += SHARED_CONTROL_APP_HEARTBEAT_WAKE_RECENT_ANSWER_MS
     heartbeat.probeNow()
     await flushMicrotasks()
@@ -77,19 +83,18 @@ describe('SharedControlAppHeartbeat wake probes', () => {
     expect(timeouts[0]).toBe(30_000)
 
     clock += 25_000
-    settleProbe!.resolve(okReply('p1'))
+    pending[0].resolve({ id: 'p1', ok: true, result: {}, _meta: { runtimeId: 'rt-1' } })
     await flushMicrotasks()
     expect(onUnresponsive).not.toHaveBeenCalled()
     expect(wakeOutcomes).toEqual(['ok'])
 
-    // Silent socket after another wake -> probe starts immediately and retires in 30s, not 60s.
     clock += 5_000
     heartbeat.probeNow()
     await flushMicrotasks()
     expect(timeouts).toEqual([30_000, 30_000])
 
     clock += 30_000
-    settleProbe!.reject(timeoutError())
+    pending[1].reject(timeoutError())
     await flushMicrotasks()
     expect(onUnresponsive).toHaveBeenCalledTimes(1)
     expect(onUnresponsive).toHaveBeenCalledWith(1)
@@ -101,37 +106,13 @@ describe('SharedControlAppHeartbeat wake probes', () => {
   it.each([300_000, -3_600_000])(
     'probes silent sockets on the first tick after a %i ms clock jump',
     async (jump) => {
-      const timeouts: number[] = []
-      const wakeOutcomes: ('ok' | 'unresponsive')[] = []
-      const pending: {
-        resolve: (value: RuntimeRpcResponse<unknown>) => void
-        reject: (error: unknown) => void
-      }[] = []
-      const onUnresponsive = vi.fn()
-      const heartbeat = new SharedControlAppHeartbeat(
-        { onWakeProbeResult: (result) => wakeOutcomes.push(result) },
-        {
-          probe: (timeoutMs) => {
-            timeouts.push(timeoutMs)
-            return new Promise<RuntimeRpcResponse<unknown>>((resolve, reject) =>
-              pending.push({ resolve, reject })
-            )
-          },
-          isCurrent: () => true,
-          shouldProbe: () => true,
-          onUnresponsive,
-          onRecovered: vi.fn(),
-          now: () => clock
-        }
-      )
-
+      const { heartbeat, pending, timeouts, wakeOutcomes, onUnresponsive } = setup()
       heartbeat.start(2)
       clock += jump
       vi.advanceTimersByTime(SHARED_CONTROL_APP_HEARTBEAT_INTERVAL_MS)
       await flushMicrotasks()
       expect(timeouts).toEqual([30_000])
 
-      // Retires in 30s on timeout, not 60s.
       clock += 30_000
       pending[0].reject(timeoutError())
       await flushMicrotasks()
@@ -139,7 +120,6 @@ describe('SharedControlAppHeartbeat wake probes', () => {
       expect(onUnresponsive).toHaveBeenCalledWith(2)
       expect(wakeOutcomes).toEqual(['unresponsive'])
 
-      // A normal tick right after with a fresh answer does not re-trigger a wake probe.
       heartbeat.noteAnswer()
       clock += SHARED_CONTROL_APP_HEARTBEAT_INTERVAL_MS - 1
       vi.advanceTimersByTime(SHARED_CONTROL_APP_HEARTBEAT_INTERVAL_MS)
@@ -151,20 +131,8 @@ describe('SharedControlAppHeartbeat wake probes', () => {
   )
 
   it('skips wake probes when answered within 3s or when shouldProbe returns false', async () => {
-    const probe = vi.fn(async () => okReply('p'))
     let allowed = true
-    const heartbeat = new SharedControlAppHeartbeat(
-      {},
-      {
-        probe,
-        isCurrent: () => true,
-        shouldProbe: () => allowed,
-        onUnresponsive: vi.fn(),
-        onRecovered: vi.fn(),
-        now: () => clock
-      }
-    )
-
+    const { heartbeat, probe } = setup(() => allowed)
     heartbeat.start(1)
     clock += SHARED_CONTROL_APP_HEARTBEAT_WAKE_RECENT_ANSWER_MS - 1
     heartbeat.probeNow()
@@ -207,7 +175,6 @@ describe('SharedControlAppHeartbeat wake probes', () => {
       }
     })
 
-    // Trigger channel open via reconnectNow() and transition through authenticated -> ready.
     connection.reconnectNow()
     await flushMicrotasks()
     channelEvents!.onTransportOpen()
