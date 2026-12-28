@@ -126,7 +126,9 @@ const BridgeClientMessageSchema = z.discriminatedUnion('type', [
     relayedGroupRooms: z.literal(true).optional().catch(undefined),
     workspacePeerRoutes: z.literal(true).optional().catch(undefined),
     // Pages that read `connectorReturn` frames say so; older pages never receive one.
-    connectorReturnFrames: z.literal(true).optional().catch(undefined)
+    connectorReturnFrames: z.literal(true).optional().catch(undefined),
+    // Pages that filter relayed hosts by per-relay runtimeId say so; older pages skip synthetic invalidations.
+    directPairingRuntimeIds: z.literal(true).optional().catch(undefined)
   }),
   z.object({
     v: versionSchema,

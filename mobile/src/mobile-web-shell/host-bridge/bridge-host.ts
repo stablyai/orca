@@ -7,7 +7,6 @@ import { BridgeHostRequests } from './bridge-host-requests'
 import { BridgeHostSubscriptions } from '../host-streams/bridge-host-subscriptions'
 import { createBridgeHostStreamFrames } from '../host-streams/bridge-host-stream-frames'
 import { BRIDGE_PROTOCOL_VERSION, bridgeShellGrants } from '../bridge/protocol/bridge-frame-fields'
-import { BRIDGE_DIRECT_PAIRINGS_VERB } from '../bridge/native-capabilities/bridge-direct-pairings-verb'
 import {
   readBridgeClientMessage,
   type BridgeClientMessage
@@ -70,13 +69,11 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   })
   const { postJson, sendJson, send, sendError } = frames
 
-  // Gate synthetic direct-pairing invalidations on a granted includeRuntimeIds call from this document.
-  let pageSupportsRuntimeIds = false
   const verdict = createBridgeVerdictHold(readHostStatus, sendError, bypassesVerdict)
   void options.bypassesVerdictSettled?.then(() => !closed && verdict.releaseBypassing(dispatch))
   const subscriptions = new BridgeHostSubscriptions({
     hostId: host.id,
-    canRefreshDirectPairings: () => pageSupportsRuntimeIds,
+    canRefreshDirectPairings: () => pageReaders.directPairingRuntimeIds,
     client,
     holdReplay: verdict.holdReplay,
     post: sendJson,
@@ -159,18 +156,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     readClientIdentity: () => options.readClientIdentity(),
     serveNative: createNativeVerbServer({
       granted,
-      serveVerb: (verb, params) => {
-        if (
-          verb === BRIDGE_DIRECT_PAIRINGS_VERB &&
-          typeof params === 'object' &&
-          params !== null &&
-          'includeRuntimeIds' in params &&
-          params.includeRuntimeIds === true
-        ) {
-          pageSupportsRuntimeIds = true
-        }
-        return options.serveNativeVerb(verb, params)
-      }
+      serveVerb: (verb, params) => options.serveNativeVerb(verb, params)
     })
   })
 
@@ -236,7 +222,6 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     // Every ready claims the view, whether a new document or a repeated ask.
     if (message.type === 'ready') {
       serving = true
-      pageSupportsRuntimeIds = false
       pageReaders.ready(message)
       back.readReady()
       connectorReturn.readReady()
@@ -292,6 +277,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
         // Close is not host disposal; the next document sends ready over this same view.
         settleAll(false)
         serving = false
+        pageReaders.directPairingRuntimeIds = false
         back.drop()
         connectorReturn.drop()
         terminalKeyRail.readClaim(false)
