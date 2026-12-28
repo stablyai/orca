@@ -253,6 +253,15 @@ it('holds a teammate’s connector calls made as the owner’s to the shared age
     'bots.composio.setKey',
     'google.client.import',
     'google.client.export',
+    'google.signIn.start',
+    'google.signIn.wait',
+    'google.finishSignIn',
+    'google.signIn.cancel',
+    'google.bot.set',
+    'google.bot.connected',
+    'bots.tools.setHostMcpServers',
+    'bots.tools.details',
+    'bots.github.users',
     'bots.linear.setDefaultBot',
     'bots.github.setDefaultBot'
   ]) {
