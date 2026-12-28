@@ -9,12 +9,13 @@ import { orchestrationReader } from '../../../orchestration/db/reader-worker/orc
 export async function recordAndReadWorkerUsage(
   runtime: RpcContext['runtime']
 ): Promise<{ recorded: WorkerDispatchUsage[]; pending: boolean }> {
-  const db = runtime.getOrchestrationDb()
+  const orchestration = runtime.parts.orchestration
+  const db = orchestration.getOrchestrationDb()
   const pass = recordSettledWorkerUsage(
     db,
-    runtime.parts.orchestration.agentUsageClients(),
+    orchestration.agentUsageClients(),
     Date.now(),
-    federatedWorkerUsageReader(runtime)
+    federatedWorkerUsageReader(orchestration)
   ).catch(() => true)
   // Answer with what is recorded if collecting runs long.
   const pending = await Promise.race([
