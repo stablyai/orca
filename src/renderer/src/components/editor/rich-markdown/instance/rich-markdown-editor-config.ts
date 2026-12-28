@@ -45,6 +45,7 @@ export type EditorConfigParams = {
   content: string
   filePath: string
   scrollCacheKey: string
+  viewStateId: string
   worktreeId: string
   worktreeRoot: string | null
   externalSshTargetId?: string
@@ -252,6 +253,15 @@ export function createRichMarkdownEditorConfig(
       restoreRichMarkdownSelection(nextEditor, current.scrollCacheKey)
       current.isInitializingRef.current = false
       current.cancelAutoFocusRef.current?.()
+      const active = document.activeElement
+      if (
+        active?.getAttribute('data-tab-id') === current.viewStateId &&
+        active.getAttribute('data-active') === 'true'
+      ) {
+        // The tab still has focus. Apply the restored selection before the next keystroke.
+        nextEditor.view.focus()
+        return
+      }
       current.cancelAutoFocusRef.current = autoFocusRichEditor(nextEditor, current.rootRef.current)
     },
     onBeforeCreate: ({ editor: nextEditor }) => {
