@@ -49,6 +49,10 @@ async function ask(
     },
     linkedChat: () => null,
     promptShown: vi.fn(),
+    receipts: {
+      known: () => false,
+      run: (_key: unknown, _id: string, _way: string, _words: string[], go: () => unknown) => go()
+    },
     answer
   }
   const say = vi.fn(
@@ -67,7 +71,8 @@ async function ask(
     ready: async () => undefined,
     datesAll: () => true,
     asked: () => undefined,
-    saved: async () => undefined
+    saved: async () => undefined,
+    wasQuestion: () => true
   }
   const bot = makeTestBot({
     id: 'bot-1',
@@ -97,7 +102,19 @@ async function ask(
       sender: NOOR,
       ...more
     })
-  return { answer, say, edit, seam, news, press, presses, bot, reconnect }
+  const type = (text: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what an answer in words reads.
+    questions.answered(
+      ...([
+        seam,
+        conversation,
+        'd1',
+        {},
+        { text, chat: { id: 'room' }, sender: NOOR, replyTo: { id: 'post-1' } },
+        true
+      ] as unknown as Parameters<ChatAppQuestions['answered']>)
+    )
+  return { answer, say, edit, seam, news, press, type, presses, bot, reconnect }
 }
 
 it('answers with the pressed choice once, and shows whose it was', async () => {
@@ -229,7 +246,7 @@ it('gives nobody the answer to the press of somebody else, and forgets an accoun
   const { press, presses } = await ask()
   await press()
   expect(await press({ sender: { id: 'maya' } })).toEqual({ note: expect.any(String) })
-  expect(await press({ at: { chat: 'room', message: 'post-2' } })).toEqual({
+  expect(await press({ at: { chat: 'room', thread: 't1', message: 'post-2' } })).toEqual({
     note: expect.any(String)
   })
   presses.forget(ACCOUNT)
@@ -260,4 +277,15 @@ it('stays within the limit of the app, however long the choice and the name are'
   const { post } = await press({ sender: { id: 'noor', name: 'Noor Lindgren of Acme' } })
   expect(post!.text!.length).toBeLessThanOrEqual(60)
   expect(post!.text).toContain('✓ Selected')
+})
+
+it('takes no press while the same question is answered in words', async () => {
+  const { answer, press, type } = await ask()
+  const taken = Promise.withResolvers<object>()
+  answer.mockReturnValue(taken.promise)
+  const typed = type('Tea')
+  expect(await press()).toEqual({ note: expect.stringContaining('already') })
+  taken.resolve({ outcome: 'accepted' })
+  expect(await typed).toBe(true)
+  expect(answer).toHaveBeenCalledOnce()
 })
