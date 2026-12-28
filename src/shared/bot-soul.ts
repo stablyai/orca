@@ -2,7 +2,7 @@
 import {
   createMarkdownFenceRangeCursor,
   getMarkdownFenceRanges
-} from '#shared/markdown/markdown-fence-scanner'
+} from './markdown/markdown-fence-scanner'
 
 export function starterSoul(name: string): string {
   return `# ${name}\n\nDescribe ${name} here: what it is for, how it talks, and what it must never do.\n`
