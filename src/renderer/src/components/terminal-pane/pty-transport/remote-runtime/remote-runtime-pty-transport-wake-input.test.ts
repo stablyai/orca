@@ -307,7 +307,8 @@ describe('a server pane against a host that sleeps it', () => {
       manager: { getPanes: () => [pane] } as never,
       paneTransports: new Map([[pane.id, transport]]),
       paths: ['/drops/a.txt'],
-      targetShell: 'posix'
+      targetShell: 'posix',
+      waitsForReconnect: true
     })
     type(transport, ' B\r')
     release()

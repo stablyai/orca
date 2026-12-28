@@ -65,6 +65,7 @@ export async function writeTerminalDropPathsToCapturedTarget({
   paths,
   targetShell,
   operationTimeoutMs = TERMINAL_PASTE_OPERATION_TIMEOUT_MS,
+  waitsForReconnect = false,
   hasTypedDraft
 }: {
   dropTarget: CapturedTerminalDropTarget
@@ -73,6 +74,8 @@ export async function writeTerminalDropPathsToCapturedTarget({
   paths: readonly string[]
   targetShell: TerminalTargetShell
   operationTimeoutMs?: number
+  /** Uploads only: any other drop held for a reconnect could run behind later typing. */
+  waitsForReconnect?: boolean
   /** Read before every path: a reconnect can hold one long enough for typing to follow it. */
   hasTypedDraft?: () => boolean
 }): Promise<TerminalDropPathWriteResult> {
@@ -81,6 +84,10 @@ export async function writeTerminalDropPathsToCapturedTarget({
     .map((path, index) => ({ path, index }))
     .filter(({ path }) => targetShell === 'posix' || !hasControlByte(path))
   const writtenIndices: number[] = []
+  function currentTransport(): PtyTransport | null {
+    const transport = getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)
+    return waitsForReconnect || transport?.isConnected() ? transport : null
+  }
   function result(
     targetCurrent: boolean,
     failureReason?: TerminalDropWriteFailureReason
@@ -94,7 +101,7 @@ export async function writeTerminalDropPathsToCapturedTarget({
   }
   for (const [position, { path, index }] of pending.entries()) {
     // Async writes can outlive the targeted pane or PTY; preserve the captured identity.
-    const liveTransport = getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)
+    const liveTransport = currentTransport()
     if (!liveTransport) {
       return result(false, 'target-stale')
     }
@@ -135,5 +142,5 @@ export async function writeTerminalDropPathsToCapturedTarget({
     }
     writtenIndices.push(index)
   }
-  return result(Boolean(getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)))
+  return result(Boolean(currentTransport()))
 }

@@ -225,7 +225,7 @@ function installInputHost() {
 }
 
 /** Captures the pane as a drop does; the returned call is the end of its upload. */
-function dropOnto(transport: PtyTransport, paths = ['/drops/a.txt', '/drops/b.txt']) {
+function dropOnto(transport: PtyTransport, waitsForReconnect = true) {
   const pane = { id: 1, leafId: 'pane:1' }
   const dropTarget = captureTerminalDropTarget(pane, transport)
   return () =>
@@ -234,8 +234,9 @@ function dropOnto(transport: PtyTransport, paths = ['/drops/a.txt', '/drops/b.tx
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the writer only lists the manager's panes.
       manager: { getPanes: () => [pane] } as never,
       paneTransports: new Map([[pane.id, transport]]),
-      paths,
-      targetShell: 'posix'
+      paths: ['/drops/a.txt', '/drops/b.txt'],
+      targetShell: 'posix',
+      waitsForReconnect
     })
 }
 
@@ -326,6 +327,21 @@ describe('remote pane input across a silent outage', () => {
     await vi.advanceTimersByTimeAsync(100)
     await expect(written).resolves.toMatchObject({ writtenIndices: [0, 1] })
     expect(host.shell).toBe('/drops/a.txt /drops/b.txt ')
+  })
+
+  it('never holds a drop without an upload, which could run behind later typing', async () => {
+    const { transport } = await connectPane({ inputAck: 1 })
+    const drop = dropOnto(transport, false)
+    subscriptionCallbacks?.onClose?.()
+    await expect(drop()).resolves.toMatchObject({
+      writtenIndices: [],
+      targetCurrent: false,
+      failureReason: 'target-stale'
+    })
+    const host = installInputHost()
+    await reconnect({ inputAck: 1 }, 2)
+    await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+    expect(host.shell).toBe('')
   })
 
   it('pastes dropped paths while a reattached pane still waits for its snapshot', async () => {

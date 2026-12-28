@@ -283,6 +283,7 @@ async function pasteResolvedDropPaths(
     paneTransports: args.paneTransports,
     paths: args.paths,
     targetShell: args.targetShell,
+    waitsForReconnect: args.uploaded,
     // The cursor may have moved during the upload, so pasting now could split the draft.
     hasTypedDraft: args.uploaded
       ? () =>
