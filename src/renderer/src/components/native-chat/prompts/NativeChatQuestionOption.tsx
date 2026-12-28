@@ -1,8 +1,12 @@
 import { useRef } from 'react'
-import { Check } from 'lucide-react'
 import { hasTextSelectionInside } from '@/lib/dom/text-selection-containment'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  ANSWER_OPTION_PICKED,
+  ANSWER_OPTION_SUGGESTED,
+  NativeChatAnswerOptionBadge
+} from './NativeChatAnswerOptionBadge'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
 import { nativeChatQuestionOptionLabel } from '../../../../../shared/native-chat/input/questions/native-chat-question-option-label'
 import { detectMarkdownTextDirection } from '@/components/comment-markdown/markdown-text-direction'
@@ -44,8 +48,10 @@ export function NativeChatQuestionOption({
     // One root whether or not the preview shows, so selecting never remounts the focused row.
     <div
       className={cn(
-        'rounded-lg text-foreground transition-colors has-[>button:focus-visible]:ring-2 has-[>button:focus-visible]:ring-ring has-[>button:focus-visible]:ring-inset',
-        selected ? 'bg-foreground/8' : 'has-[>button:hover:not(:disabled)]:bg-foreground/5'
+        'rounded-md border text-foreground shadow-xs transition-colors has-[>button:focus-visible]:ring-2 has-[>button:focus-visible]:ring-ring has-[>button:focus-visible]:ring-inset',
+        selected
+          ? ANSWER_OPTION_PICKED
+          : 'border-question-option-border has-[>button:hover:not(:disabled)]:border-foreground/30 has-[>button:hover:not(:disabled)]:bg-foreground/4'
       )}
     >
       <button
@@ -85,42 +91,27 @@ export function NativeChatQuestionOption({
         }}
         data-native-chat-question-option
         aria-pressed={selected}
-        className="flex w-full items-start gap-2.5 rounded-lg px-2 py-1.75 text-start focus-visible:outline-none disabled:pointer-events-none"
+        className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-start focus-visible:outline-none disabled:pointer-events-none"
       >
-        <span
-          aria-hidden="true"
-          data-native-chat-question-indicator={multiSelect ? 'checkbox' : 'radio'}
-          className={cn(
-            'mt-0.5 flex size-4 shrink-0 items-center justify-center border transition-colors',
-            multiSelect ? 'rounded-[4px]' : 'rounded-full',
-            selected
-              ? 'border-primary bg-primary text-primary-foreground'
-              : 'border-muted-foreground'
-          )}
-        >
-          {selected ? (
-            multiSelect ? (
-              <Check className="size-3" strokeWidth={3} />
-            ) : (
-              <span className="size-1.5 rounded-full bg-primary-foreground" />
-            )
-          ) : null}
-        </span>
+        <NativeChatAnswerOptionBadge label={badge} multiSelect={multiSelect} selected={selected} />
         <span className="min-w-0 flex-1 select-text">
           <span
             dir={detectMarkdownTextDirection(shown)}
-            className="block break-words text-sm font-normal"
+            className="block break-words text-sm font-medium"
           >
             {recommended ? <span className="sr-only">{label}</span> : null}
             <span aria-hidden={recommended || undefined}>{shown}</span>
             {recommended ? (
-              <span
-                aria-hidden
-                data-native-chat-question-recommended
-                className="ms-1.5 inline-block rounded-full bg-status-success/16 px-1.5 align-[1px] text-2xs leading-4 font-semibold whitespace-nowrap text-status-success"
-              >
-                {t('components.native-chat.question.recommended', 'Recommended')}
-              </span>
+              <>
+                {' '}
+                <span
+                  aria-hidden
+                  data-native-chat-question-recommended
+                  className={ANSWER_OPTION_SUGGESTED}
+                >
+                  {t('components.native-chat.question.recommended', 'Recommended')}
+                </span>
+              </>
             ) : null}
           </span>
           {description ? (
@@ -132,21 +123,12 @@ export function NativeChatQuestionOption({
             </span>
           ) : null}
         </span>
-        {badge ? (
-          <span
-            aria-hidden="true"
-            data-native-chat-question-key={badge}
-            className="mt-0.5 w-4 shrink-0 text-center text-xs leading-4 text-muted-foreground tabular-nums"
-          >
-            {badge}
-          </span>
-        ) : null}
       </button>
       {/* Indented to the label column (padding + indicator + gap). */}
       {preview && selected ? (
         <div
           ref={revealPreview}
-          className="-mt-1 mr-2 mb-2 ml-8.5 max-h-56 overflow-auto rounded-md bg-chat-code-surface px-2.5 py-2 text-chat-foreground scrollbar-sleek"
+          className="mr-2.5 mb-2.5 ml-10 max-h-56 overflow-auto rounded-md bg-chat-code-surface px-2.5 py-2 text-chat-foreground scrollbar-sleek"
         >
           {/* Agents also send unfenced ASCII mockups: paragraphs keep their spaces and line breaks,
               and the newline already breaks the line, so the pipeline's <br> is dropped. */}
