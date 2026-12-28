@@ -10,6 +10,7 @@ import {
   launchPreparedDirectWorkItemInWindow
 } from '@/lib/workspace/creation/work-item/launch-work-item-direct-cross-window'
 import { createDirectWorkItemWorktree } from '@/lib/workspace/creation/work-item/launch-work-item-direct-worktree-create'
+import { agentCopyIdFromLaunchOptions } from '#shared/agent-launch/catalog/agent-copies'
 import {
   directWorkItemFailureReporter,
   resolveMrBaseErrorMessage,
@@ -188,7 +189,11 @@ export async function launchWorkItemDirect(
       itemNumber,
       reviewStart,
       executionHostId: context.executionHostId,
-      agent: prospectiveAgent
+      agent: prospectiveAgent,
+      deferredAgentCopy: agentCopyIdFromLaunchOptions(
+        preflightPlan?.launchOptions,
+        preflightPlan?.chatLaunchOptions
+      )
     })
     const { id: worktreeId, path: worktreePath } = result.worktree
     const otherOwner = resolveCreatedWorkspaceOtherOwner(result, context.executionHostId, {

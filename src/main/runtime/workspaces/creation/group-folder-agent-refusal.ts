@@ -1,5 +1,6 @@
 import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { applyAgentCopyFromOptions } from '#shared/agent-launch/catalog/agent-copies'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { repoIsRemote } from '#shared/agent-launch/startup/agent-launch-remote'
 import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
@@ -44,15 +45,19 @@ export async function refuseGroupFolderWindowsOnlyAgent(
         requestedAgent: input.startupAgent ?? input.createdWithAgent
       })
     : input.startupAgent
-  if (!agent) {
+  if (!agent || repoIsRemote(repo)) {
     return
   }
+  const launchSettings = applyAgentCopyFromOptions(
+    agent,
+    settings,
+    input.startupSessionOptions ?? input.startupLaunchPreferences
+  )
   try {
     await resolveWslHostAgentLaunchInputsAsync({
       agent,
-      cmdOverrides: settings.agentCmdOverrides ?? {},
-      platform: process.platform,
-      isRemote: repoIsRemote(repo)
+      cmdOverrides: launchSettings.agentCmdOverrides ?? {},
+      platform: process.platform
     })
   } catch (error) {
     throw error instanceof WslHostWindowsOnlyAgentError

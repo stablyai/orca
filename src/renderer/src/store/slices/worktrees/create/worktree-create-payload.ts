@@ -1,4 +1,5 @@
 import type { WorktreeStartupLaunch } from '../../../../../../shared/worktree/creation/launch-types'
+import { AGENT_COPY_OPTION_ID } from '#shared/agent-launch/catalog/agent-copies'
 import type { agentPickerLaunchInputs } from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { toAgentLaunchPreferences } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'
 import { pickApprovedSetupHashes } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
@@ -51,6 +52,8 @@ export type CreateWorktreeCallOptions = {
   legacyStartup?: () => WorktreeStartupLaunch | undefined
   /** Agent this window starts after the create, so its host can refuse it before. */
   agentStartedLater?: TuiAgent
+  /** Sent for the host's command check without asking it to start a terminal. */
+  deferredAgentCopy?: string
   setupOnly?: boolean
   hookTrustContext?: 'vm'
   /** Hash of the confirmed setup content; see CreateWorktreeArgs. */
@@ -277,6 +280,9 @@ export function buildRuntimeWorktreeCreateParams(
       : {}),
     ...(options?.startupDraft ? { startupDraft: options.startupDraft } : {}),
     ...(options?.agentStartedLater ? { agentStartedLater: options.agentStartedLater } : {}),
+    ...(options?.deferredAgentCopy
+      ? { startupSessionOptions: { [AGENT_COPY_OPTION_ID]: options.deferredAgentCopy } }
+      : {}),
     ...(creationAgentLaunch
       ? {
           ...(creationAgentLaunch.draft

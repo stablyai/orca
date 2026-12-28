@@ -4,6 +4,9 @@ import type {
   AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { quickWorkspaceCopyPickerInputs } from './quick-workspace-agent-selection'
+import { buildRuntimeWorktreeCreateParams } from '@/store/slices/worktrees/create/worktree-create-payload'
+import { makeVisiblePendingWorktreeCreation } from './pending-worktree-creation.test-fixture'
+import { worktreeCreationAgentLaunchOptions } from './worktree-creation-host-agent-launch'
 
 // The quick composer's Runs as pick leaves the picker on the base agent, so its Arguments are the base's.
 const claude: AgentPickerEntry = {
@@ -20,6 +23,27 @@ const claude: AgentPickerEntry = {
 const unedited: AgentPickerDraft = { agent: 'claude', surface: 'terminal', choices: {} }
 
 describe('quickWorkspaceCopyPickerInputs', () => {
+  it('sends the copy for the WSL host check without starting a terminal for a deferred chat', () => {
+    const { launchInputs } = quickWorkspaceCopyPickerInputs(
+      unedited,
+      claude,
+      'local',
+      'claude.code-mode'
+    )
+    const options = worktreeCreationAgentLaunchOptions({
+      ...makeVisiblePendingWorktreeCreation('create').request,
+      agent: 'claude',
+      agentLaunchRoute: 'structured-native-chat',
+      launchInputs
+    })
+    const params = buildRuntimeWorktreeCreateParams(
+      { repoId: 'repo', name: 'app', createdWithAgent: 'claude', options },
+      { name: 'app' }
+    )
+    expect(params.startupSessionOptions).toEqual({ agentCopy: 'claude.code-mode' })
+    expect(params.startupAgent).toBeUndefined()
+  })
+
   it("leaves a copy's saved arguments to the host when the Arguments field is unedited", () => {
     const inputs = quickWorkspaceCopyPickerInputs(unedited, claude, 'local', 'claude.code-mode')
 
