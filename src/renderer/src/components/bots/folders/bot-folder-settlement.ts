@@ -35,8 +35,14 @@ export type FoldSettlement = {
   transfer: string
   pending: string[]
   saved: [string, boolean][]
+  settled?: [string, boolean][]
 }
-export type Finished = { transfer: string; pending: string[]; finished: string[] }
+export type Finished = {
+  transfer: string
+  pending: string[]
+  finished: string[]
+  settled?: [string, boolean][]
+}
 
 const recent = new Map<string, FoldSettlement>()
 let sender: BroadcastChannel | undefined
@@ -74,7 +80,7 @@ export function announceSettledFolds(
     return
   }
   const current = savedFolds()
-  for (const { transfer, pending, finished } of settled) {
+  for (const { transfer, pending, finished, settled: results } of settled) {
     const saved = new Map(recent.get(transfer)?.saved)
     for (const id of finished) {
       const fold = current.get(id)
@@ -82,7 +88,7 @@ export function announceSettledFolds(
         saved.set(id, fold)
       }
     }
-    const result = { transfer, pending, saved: [...saved] }
+    const result = { transfer, pending, saved: [...saved], ...(results && { settled: results }) }
     if (!result.saved.length || !active.has(transfer)) {
       continue
     }
@@ -92,12 +98,30 @@ export function announceSettledFolds(
       sender.onmessage = ({ data }) => {
         const previous = typeof data === 'string' && recent.get(data)
         if (previous) {
-          sender?.postMessage(previous)
+          // A late reader may already see a subsequent save. Preserve this move's result.
+          const layout = savedFolds()
+          sender?.postMessage({
+            ...previous,
+            saved: previous.saved.map(([id, folded]) => [id, layout.get(id) ?? folded])
+          })
         }
       }
       sender.postMessage(result)
     }
   }
+}
+
+export function validFolds(value: unknown): value is [string, boolean][] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item: unknown) =>
+        Array.isArray(item) &&
+        item.length === 2 &&
+        typeof item[0] === 'string' &&
+        typeof item[1] === 'boolean'
+    )
+  )
 }
 
 export function onSettledFolds(
@@ -110,14 +134,8 @@ export function onSettledFolds(
         typeof data?.transfer === 'string' &&
         Array.isArray(data.pending) &&
         data.pending.every((id: unknown) => typeof id === 'string') &&
-        Array.isArray(data.saved) &&
-        data.saved.every(
-          (item: unknown) =>
-            Array.isArray(item) &&
-            item.length === 2 &&
-            typeof item[0] === 'string' &&
-            typeof item[1] === 'boolean'
-        )
+        validFolds(data.saved) &&
+        (data.settled === undefined || validFolds(data.settled))
       ) {
         accept(data, savedFolds())
       }

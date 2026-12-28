@@ -36,7 +36,7 @@ export function readWindowFolds(
       ...botFolderHandoffKeys(main?.botSidebarFolders)
     ],
     ...(windowKey === MAIN_WINDOW_KEY && {
-      botFolderHandoffId: `${handoffSession}:${++nextHandoff}:${Date.now()}`
+      botFolderHandoffId: `${handoffSession}:${++nextHandoff}:${performance.timeOrigin + performance.now()}`
     }),
     ...(secondary?.botFolderOrigins && { botFolderOrigins: secondary.botFolderOrigins }),
     ...(savedBotFolderFolds?.length && { savedBotFolderFolds }),

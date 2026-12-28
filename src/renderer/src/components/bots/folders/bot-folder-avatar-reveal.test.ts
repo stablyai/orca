@@ -351,6 +351,132 @@ it('rolls back two folders independently when a pop-out forwards one departure i
   expect(withdraw('source')).toEqual(['bot-folder:destination', 'bot-folder:source'])
 })
 
+function captureMove(saved: boolean, pending?: boolean): WindowFolds {
+  return {
+    collapsedGroups: (pending ?? saved) ? foldedGroups : ['bot-folder:destination'],
+    botChatFolds: {},
+    botFolderHandoffId: `session:1:${performance.timeOrigin + performance.now()}`,
+    savedBotFolderFolds: pending === undefined ? undefined : [['source', saved]],
+    pendingBotFolderFolds: pending === undefined ? [] : [['source', pending]]
+  }
+}
+
+function publishDeparture({ botFolderHandoffId, pendingBotFolderFolds }: WindowFolds): void {
+  snapshotBotFolderHandoff(
+    botFolderHandoffId,
+    new Set(['source']),
+    workspaces,
+    pendingBotFolderFolds
+  )
+}
+
+it('keeps a failed departure rolled back when a later click saves the same fold', async () => {
+  const { folder, api } = mainWindow(false)
+  const finish = deferSaves()
+  toggleBotFolder(folder)
+  const preview = captureMove(false, true)
+  expect(arrive(preview, 'empty')).toBe(true)
+  const receiver = window.api
+  const deliver = (key: string, oldValue: string | null) => {
+    vi.stubGlobal('api', receiver)
+    window.dispatchEvent(
+      new StorageEvent('storage', { key, oldValue, newValue: localStorage.getItem(key) })
+    )
+    return readBotFolderEntryFolded(botKey, 'source')
+  }
+  const journal = `${BOT_FOLDER_KEY}.handoff`
+  const live = localStorage.getItem(journal)
+  vi.stubGlobal('api', api)
+  await finish(true)
+  expect(deliver(journal, live)).toBe(false)
+
+  vi.stubGlobal('api', api)
+  const before = localStorage.getItem(BOT_FOLDER_KEY)
+  toggleBotFolder(folder)
+  const later = localStorage.getItem(journal)
+  await finish()
+  expect(readBotFolders()[0]?.folded).toBe(true)
+  expect(deliver(BOT_FOLDER_KEY, before)).toBe(false)
+  expect(deliver(journal, later)).toBe(false)
+  vi.stubGlobal('api', api)
+  publishDeparture(preview)
+  expect(deliver(journal, null)).toBe(false)
+  expect(receivingBotFolderOrigins()).toEqual([])
+})
+
+it.each(['current', 'delayed'])(
+  'keeps the committed departure when both clicks finish before receipt (%s mirror)',
+  async (mirror) => {
+    const { folder } = mainWindow(true)
+    const finish = deferSaves()
+    toggleBotFolder(folder)
+    const preview = captureMove(true, mirror === 'current' ? false : undefined)
+    publishDeparture(preview)
+    await finish()
+    expect(readBotFolders()[0]?.folded).toBe(false)
+    toggleBotFolder(readBotFolders()[0]!)
+    await finish()
+    expect(readBotFolders()[0]?.folded).toBe(true)
+    expect(arrive(preview, 'empty')).toBe(false)
+    expect(receivingBotFolderOrigins()).toEqual([])
+  }
+)
+
+it('does not attach a post-move click to a departure received after it committed', async () => {
+  const { folder } = mainWindow(false)
+  const finish = deferSaves()
+  const moving = captureMove(false)
+  publishDeparture(moving)
+  toggleBotFolder(folder)
+  await finish()
+  expect(readBotFolders()[0]?.folded).toBe(true)
+  expect(arrive(moving, 'empty')).toBe(false)
+  expect(receivingBotFolderOrigins()).toEqual([])
+})
+
+it('binds a departure to the third queued click when the first had the same value', async () => {
+  const { folder } = mainWindow(false)
+  const finish = deferSaves()
+  toggleBotFolder(folder)
+  toggleBotFolder(folder)
+  toggleBotFolder(folder)
+  const preview = captureMove(false, true)
+  publishDeparture(preview)
+  await finish()
+  await finish()
+  await finish(true)
+  expect(readBotFolders()[0]?.folded).toBe(false)
+  expect(arrive(preview, 'empty')).toBe(false)
+  expect(receivingBotFolderOrigins()).toEqual([])
+})
+
+it('uses the saved result when a queued reversal failed and the layout arrives last', async () => {
+  mainWindow(false)
+  const transfer = 'session:1'
+  const preview = { ...captureMove(false, false), botFolderHandoffId: transfer }
+  expect(arrive(preview, 'empty')).toBe(false)
+  const sender = new BroadcastChannel(`${BOT_FOLDER_KEY}.settled`)
+  const observer = new BroadcastChannel(sender.name)
+  try {
+    const sent = Promise.withResolvers<void>()
+    observer.onmessage = () => sent.resolve()
+    sender.postMessage({ transfer, pending: [], saved: [['source', true]] })
+    await sent.promise
+    expect(readBotFolderEntryFolded(botKey, 'source')).toBe(false)
+    expect(receivingBotFolderOrigins()).toEqual([['source', transfer, false]])
+
+    const oldValue = localStorage.getItem(BOT_FOLDER_KEY)
+    const newValue = JSON.stringify(foldedFolders)
+    localStorage.setItem(BOT_FOLDER_KEY, newValue)
+    window.dispatchEvent(new StorageEvent('storage', { key: BOT_FOLDER_KEY, oldValue, newValue }))
+    expect(readBotFolderEntryFolded(botKey, 'source')).toBe(true)
+    expect(receivingBotFolderOrigins()).toEqual([])
+  } finally {
+    observer.close()
+    sender.close()
+  }
+})
+
 it('ignores a later commit if the captured toggle failed before the move was delivered', async () => {
   const { folder } = mainWindow(false)
   const storage = localStorage

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-path'
 import { unfoldBotFolders } from './bot-folder-unfold'
 import { clearSettlements } from './bot-folder-settlement'
+import { finishFolderClick, startFolderClick } from './bot-folder-clicks'
 import {
   receivingBotFolderOrigins,
   shareBotFolderFolds,
@@ -278,11 +279,7 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
   }
   // An earlier arrival may change the saved fold before this click gets the lock.
   const previous = pendingToggles.get(id)
-  const target = {
-    folded: !(previous?.folded ?? folded),
-    queue: previous?.queue ?? Symbol(),
-    clickedAt: Date.now()
-  }
+  const target = startFolderClick(id, folded, previous)
   const clearTarget = (): boolean => {
     if (pendingToggles.get(id) !== target) {
       return false
@@ -306,12 +303,19 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
   notifyBotFolders()
   void saveFolders(edit, {
     onWrite: () => {
+      finishFolderClick(target, target.folded)
       clearTarget()
       advanceBotFolderFoldRevision(id)
     }
   }).then((saved) => {
-    if (!saved && clearTarget()) {
-      notifyBotFolders()
+    if (!saved) {
+      finishFolderClick(
+        target,
+        readBotFolders().find((folder) => folder.id === id)?.folded ?? folded
+      )
+      if (clearTarget()) {
+        notifyBotFolders()
+      }
     }
     void mirrorFolders()
   })
