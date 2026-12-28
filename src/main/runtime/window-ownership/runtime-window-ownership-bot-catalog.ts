@@ -259,9 +259,13 @@ export function watchFallbackOwnershipRows(params: {
   ) => () => void
   readonly store: RuntimeStore | null
 }): () => void {
+  let disposed = false
   let refreshInFlight = false
   let refreshQueued = false
   const refreshFallbackRows = (): void => {
+    if (disposed) {
+      return
+    }
     if (refreshInFlight) {
       refreshQueued = true
       return
@@ -270,13 +274,16 @@ export function watchFallbackOwnershipRows(params: {
     void params
       .listResolvedWorktrees()
       .then(() => {
+        if (disposed) {
+          return
+        }
         params.onRefreshed()
         params.onScheduleReconcile()
       })
       .catch(() => {})
       .finally(() => {
         refreshInFlight = false
-        if (refreshQueued) {
+        if (!disposed && refreshQueued) {
           refreshQueued = false
           refreshFallbackRows()
         }
@@ -291,7 +298,7 @@ export function watchFallbackOwnershipRows(params: {
     { consumesTerminalSideEffects: false }
   )
   const unsubStore = params.store?.onStateWritten?.((domains, options) => {
-    if (savedWorkspaceMembershipState(domains, options)) {
+    if (!disposed && savedWorkspaceMembershipState(domains, options)) {
       params.onScheduleReconcile()
     }
   })
@@ -299,6 +306,8 @@ export function watchFallbackOwnershipRows(params: {
     refreshFallbackRows()
   }
   return () => {
+    disposed = true
+    refreshQueued = false
     unsubEvents()
     unsubStore?.()
   }
