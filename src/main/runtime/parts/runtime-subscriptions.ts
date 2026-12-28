@@ -96,7 +96,7 @@ function publishHostChanges({ host, catalog, events, commands, bots }: RuntimePa
   publishSettingsChanges(store, emit)
   // Every listed bot carries these, and a computer without bots still tells its other windows.
   onSettingsChanged?.((updates) => {
-    if (updates.botCodeWork !== undefined || updates.botQuestions !== undefined) {
+    if (updates.botCodeWork ?? updates.botQuestions ?? updates.botWorkIntro) {
       service.notifyConnectorStatusChanged()
     }
   })
