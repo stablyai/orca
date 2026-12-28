@@ -56,6 +56,10 @@ export const phoneBotSchema = z.looseObject({
   skillProjects: salvagedOptional('skillProjects', z.array(z.string())),
   // When eligible items go stale, so the Stale group matches the desktop's.
   itemsStale: BotSchema.shape.itemsStale,
+  // How it works, and its host's default for both.
+  codeWork: BotSchema.shape.codeWork,
+  questions: BotSchema.shape.questions,
+  workChoiceDefaults: BotSchema.shape.workChoiceDefaults,
   // What Activity cleared of its items, on any device.
   itemActivityMarks: BotSchema.shape.itemActivityMarks,
   itemsCleared: BotSchema.shape.itemsCleared,
