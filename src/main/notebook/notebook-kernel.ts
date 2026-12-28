@@ -7,6 +7,7 @@ import {
   type KernelFrame,
   type KernelStartResult
 } from '#shared/editor/notebooks/notebook-kernel-types'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 const STDERR_TAIL_CHARS = 4000
@@ -86,7 +87,7 @@ export function startNotebookKernel({
   child.stdout.setEncoding('utf8')
   child.stderr.setEncoding('utf8')
   child.stderr.on('data', (text: string) => {
-    stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS)
+    stderrTail = sliceTailAtCodeUnitLimit(stderrTail + text, STDERR_TAIL_CHARS)
   })
   // Ignore EPIPE races during exit; close reports death, while unhandled stream errors would crash main.
   for (const stream of [child.stdin, child.stdout, child.stderr]) {

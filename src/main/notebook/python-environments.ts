@@ -9,6 +9,7 @@ import type {
 } from '#shared/editor/notebooks/notebook-kernel-types'
 import { venvInterpreterSegments } from '#shared/editor/notebooks/notebook-venv-location'
 import { errorMessage } from '#shared/errors/error-message'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { translateMain } from '../i18n/main-i18n'
 
 const PROBE = 'import sys, platform; print(sys.executable); print(platform.python_version())'
@@ -158,7 +159,10 @@ export async function listPythonEnvironments(
 }
 
 function failureDetail(result: ProcessResult): string {
-  const output = (result.stderr.trim() || result.stdout.trim()).slice(-INSTALL_DETAIL_CHARS)
+  const output = sliceTailAtCodeUnitLimit(
+    result.stderr.trim() || result.stdout.trim(),
+    INSTALL_DETAIL_CHARS
+  )
   if (output) {
     return output
   }
