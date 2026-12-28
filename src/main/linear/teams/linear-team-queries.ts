@@ -125,7 +125,7 @@ async function readTeamResource<T>(
   teamId: string,
   workspaceId: string | null | undefined,
   fetchAll: (team: LinearTeamHandle, signal?: AbortSignal) => Promise<T[]>,
-  fallbackWarning?: string,
+  failureMessage?: string,
   signal?: AbortSignal
 ): Promise<T[]> {
   const entry = (await getClients(workspaceId, signal))[0]
@@ -144,11 +144,7 @@ async function readTeamResource<T>(
       await clearToken(entry.workspace.id)
       throw error
     }
-    if (!fallbackWarning) {
-      throw error
-    }
-    console.warn(`[linear] ${fallbackWarning} failed:`, error)
-    return []
+    throw failureMessage ? new Error(failureMessage, { cause: error }) : error
   } finally {
     release()
   }
@@ -158,7 +154,7 @@ export async function getTeamStates(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearWorkflowState[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamStates, 'getTeamStates')
+  return readTeamResource(teamId, workspaceId, fetchAllTeamStates, 'Failed to load states')
 }
 
 export async function getTeamStatesOrThrow(
@@ -173,7 +169,7 @@ export async function getTeamLabels(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearLabel[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamLabels, 'getTeamLabels')
+  return readTeamResource(teamId, workspaceId, fetchAllTeamLabels, 'Failed to load labels')
 }
 
 export async function getTeamLabelsOrThrow(
@@ -188,7 +184,7 @@ export async function getTeamMembers(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearMember[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamMembers, 'getTeamMembers')
+  return readTeamResource(teamId, workspaceId, fetchAllTeamMembers, 'Failed to load members')
 }
 
 export async function getTeamMembersOrThrow(
