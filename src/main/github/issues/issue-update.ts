@@ -23,6 +23,7 @@ import type { ClassifiedError } from '../../../shared/errors/classified-error'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { DESCRIPTION_NOT_SAVED, mergeDescriptionEdit } from '../work-items/description-merge'
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
+import { invalidateReviewLookupsAfterPRMutation } from '../pull-requests/refresh/pr-mutation-review-invalidation'
 
 const ISSUE_IDS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $duplicateOf: Int!, $withDuplicate: Boolean!) {
   repository(owner: $owner, name: $name) {
@@ -130,9 +131,9 @@ export async function closeGitHubIssue(
   }
 }
 
-// Why: gh reads --add-label/--remove-label as CSV, so a comma would split one label in two.
+// Why: gh reads --add-label/--remove-label as CSV, so a comma or quote would split one label in two.
 function ghLabelFlagValue(label: string): string {
-  return /[",]/.test(label) ? `"${label.replaceAll('"', '""')}"` : label
+  return /[",\r\n]/.test(label) ? `"${label.replaceAll('"', '""')}"` : label
 }
 
 /** The body to write for an edit, with what others wrote since it started. */
@@ -287,6 +288,10 @@ export async function updateIssue(
       errors.push(classifyGhError(stderr))
     } finally {
       release()
+      // Pull requests are issues here; a label edit must not be hidden by a cached review lookup.
+      if (updates.addLabels?.length || updates.removeLabels?.length) {
+        invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
+      }
     }
   }
 
