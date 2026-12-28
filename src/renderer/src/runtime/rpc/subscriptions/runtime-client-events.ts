@@ -11,6 +11,7 @@ import { subscribeRuntimeEnvironment } from '../environment-revisions/runtime-en
 import { answerBrowserClientHostRequest } from '../../browser/client-hosting/browser-client-host-request-answer'
 import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence-sync'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
+import { emitOwnerMessagesChangedForEnvironment } from '@/lib/owner-messages-changed-window-event'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { hostWindowEvent } from '@/lib/host-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -109,6 +110,8 @@ function handleRuntimeClientEventResponse(
     const hostId = toRuntimeExecutionHostId(environmentId)
     automaticAccountSwitchChanged.emit(hostId)
     emitMcpServersChangedWindowEvent(hostId)
+    // Messages that came or went while the stream was down sent no notice here.
+    emitOwnerMessagesChangedForEnvironment(environmentId)
     for (const sshState of message.snapshot?.sshStates ?? []) {
       const state = admitSshConnectionState(sshState.state, sshState.targetId)
       if (state) {

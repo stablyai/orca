@@ -12,6 +12,8 @@ let messages: readonly OwnerMessage[] = NONE
 const clearing = new Set<string>()
 let reading = false
 let readAgain = false
+// A clear settled while a read was on its way: that reply may still hold the cleared message.
+let stale = false
 let stopNotices: (() => void) | null = null
 const listeners = new Set<() => void>()
 
@@ -31,6 +33,7 @@ async function read(): Promise<void> {
   reading = true
   do {
     readAgain = false
+    stale = false
     try {
       const answer = await callRuntimeRpc<{ messages: OwnerMessage[] }>(
         ownBotHost().target,
@@ -38,8 +41,9 @@ async function read(): Promise<void> {
         undefined,
         { background: true }
       )
-      // Something changed while this one was on its way; the next read has it.
-      if (!readAgain) {
+      if (stale) {
+        readAgain = true
+      } else {
         publish(answer.messages)
       }
     } catch (error) {
@@ -82,9 +86,11 @@ export function useOwnerMessages(): readonly OwnerMessage[] {
 /** Hides them at once; a refused clear brings its message back. */
 export function clearOwnerMessages(ids: readonly string[]): void {
   const before = messages
-  ids.forEach((id) => clearing.add(id))
+  // A message already being cleared is not cleared twice: two answers could disagree.
+  const fresh = ids.filter((id) => !clearing.has(id))
+  fresh.forEach((id) => clearing.add(id))
   publish(before)
-  for (const id of ids) {
+  for (const id of fresh) {
     // A question names the wording the owner saw, so a newer one is not set aside unread.
     const revision = before.find((message) => message.id === id)?.revision
     void callRuntimeRpc(ownBotHost().target, 'ownerMessages.owner.clear', { id, revision }).then(
@@ -102,6 +108,9 @@ export function clearOwnerMessages(ids: readonly string[]): void {
 
 function settleClear(id: string, refused?: OwnerMessage): void {
   clearing.delete(id)
+  if (reading) {
+    stale = true
+  }
   if (refused && !messages.some((message) => message.id === id)) {
     publish([...messages, refused].toSorted((a, b) => a.createdAt - b.createdAt))
   }

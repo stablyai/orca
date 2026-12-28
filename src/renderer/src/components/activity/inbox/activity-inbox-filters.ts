@@ -3,7 +3,7 @@ import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/pres
 import type {
   ActivityInboxStatusFilter,
   ActivityInboxView
-} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+} from '#shared/agent-status/presentation/agents-view-thread-filters'
 import { formatBotItemNumber } from '../../../../../shared/bots/items/bot-items'
 import {
   type ComposedSearchQuery,
