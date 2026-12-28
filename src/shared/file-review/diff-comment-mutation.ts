@@ -99,7 +99,11 @@ export function mergeDiffCommentMutation(
     if (!after) {
       return []
     }
-    return [JSON.stringify(before) === JSON.stringify(after) ? comment : after]
+    // Moving a file changes only the path, so the move and another window's edit both stay.
+    const edited = JSON.stringify({ ...before, filePath: after.filePath }) !== JSON.stringify(after)
+    const next = edited ? after : comment
+    const filePath = after.filePath === before.filePath ? comment.filePath : after.filePath
+    return [next.filePath === filePath ? next : { ...next, filePath }]
   })
   const currentIds = new Set(current.map((comment) => comment.id))
   const added = requested.filter(

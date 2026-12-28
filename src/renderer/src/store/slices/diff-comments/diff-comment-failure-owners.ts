@@ -20,7 +20,8 @@ const failedWritesByCopy = new Map<string, FailedWrites>()
 const trackedKeysByRepo = new Map<string, Set<string>>()
 
 function noteVersion(owner: DiffCommentOwner, note: DiffComment): string {
-  return `${diffCommentSendKey(owner, note)}@${note.sentAt ?? ''}`
+  // The send key ignores a Markdown note's path, but a rename is a new write.
+  return `${diffCommentSendKey(owner, note)}@${note.sentAt ?? ''}@${note.filePath}`
 }
 
 function track(key: string, failed: FailedWrites): void {
