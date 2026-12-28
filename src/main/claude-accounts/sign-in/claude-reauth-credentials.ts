@@ -9,6 +9,8 @@ import {
 } from '#shared/file-write/windows-transient-lock-removal'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
+import { signInError } from '../../telemetry/account-sign-in-telemetry'
+import { approvalFailure } from '../runtime-auth/keychain-approval-reads'
 import { runWslClaudeStagingScript } from '../profiles/wsl/claude-profile-wsl-router'
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import {
@@ -127,8 +129,10 @@ async function transferDarwinCredentials(
   }
   const { entries: previous, active: prevKc } = await snapshotClaudeKeychainCredentials(
     realDir
-  ).catch(() => {
-    throw new Error('Could not read the existing macOS Keychain login before updating it.')
+  ).catch((error: unknown) => {
+    const message = 'Could not read the existing macOS Keychain login before updating it.'
+    const outcome = approvalFailure(error)
+    throw outcome ? signInError(message, outcome) : new Error(message)
   })
   const aliases = [...previous]
     .filter(([dir]) => dir !== realDir)
@@ -159,7 +163,12 @@ async function transferDarwinCredentials(
   try {
     if (stagingKc) {
       const mergedKc = mergeCredentials([prevFileRaw, prevKc], stagingKc, preserveExisting, aliases)
-      await writeActiveClaudeKeychainCredentials(realDir, mergedKc, () => touched.add(realDir))
+      await writeActiveClaudeKeychainCredentials(realDir, mergedKc, (confirmed) => {
+        // Never delete a previously absent item on an ambiguous write failure.
+        if (previous.has(realDir) || confirmed) {
+          touched.add(realDir)
+        }
+      })
     }
     const mergedFile = stagingFileRaw
       ? mergeCredentials([prevKc, prevFileRaw], stagingFileRaw, preserveExisting, aliases)

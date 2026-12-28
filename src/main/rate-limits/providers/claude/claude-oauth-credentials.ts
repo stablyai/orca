@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { waitForSharedKeychainRead } from '../../../macos-keychain/generic-password'
 import { readActiveClaudeKeychainCredentialsStrict } from '../../../claude-accounts/runtime-auth/keychain'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { readUserClaudeConfigDir } from '../../../claude-accounts/profiles/claude-profile-paths'
@@ -148,10 +149,15 @@ export function emptyClaudeOAuthCredentialReadResult(): ClaudeOAuthCredentialRea
 export async function readClaudeCredentialsFromStrictKeychain(
   configDir: string | undefined,
   source: ClaudeOAuthCredentialSource,
-  batchAliases?: boolean
+  batchAliases?: boolean,
+  signal?: AbortSignal
 ): Promise<ClaudeOAuthCredentialReadResult> {
   try {
-    const contents = await readActiveClaudeKeychainCredentialsStrict(configDir, batchAliases)
+    const contents = await readActiveClaudeKeychainCredentialsStrict(
+      configDir,
+      batchAliases,
+      signal
+    )
     return contents
       ? parseClaudeOAuthCredentialsJson(contents, source)
       : emptyClaudeOAuthCredentialReadResult()
@@ -164,20 +170,27 @@ export async function readClaudeCredentialsFromStrictKeychain(
   }
 }
 async function readClaudeKeychainCredentials(
+  signal: AbortSignal,
   options?: ClaudeOAuthCredentialReadOptions
 ): Promise<ClaudeOAuthCredentialReadResult> {
   if (!options?.keychainConfigDir) {
-    return readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain')
+    return readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain', false, signal)
   }
   const scoped = await readClaudeCredentialsFromStrictKeychain(
     options.keychainConfigDir,
     'scoped-keychain',
-    options.forRenewalCheck
+    options.forRenewalCheck,
+    signal
   )
   if (scoped.token || !options.unsuffixedKeychainFallback) {
     return scoped
   }
-  const legacy = await readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain')
+  const legacy = await readClaudeCredentialsFromStrictKeychain(
+    undefined,
+    'legacy-keychain',
+    false,
+    signal
+  )
   // A readable token takes precedence over an unavailable keychain item.
   const candidates = [scoped, legacy]
   return (
@@ -195,7 +208,13 @@ export async function readClaudeOAuthCredentials(
 ): Promise<ClaudeOAuthCredentialReadResult> {
   const keychain =
     process.platform === 'darwin'
-      ? await readClaudeKeychainCredentials(options)
+      ? await waitForSharedKeychainRead((signal) =>
+          readClaudeKeychainCredentials(signal, options)
+        ).catch((): ClaudeOAuthCredentialReadResult => ({
+          ...emptyClaudeOAuthCredentialReadResult(),
+          unavailable: true,
+          keychainUnavailable: true
+        }))
       : emptyClaudeOAuthCredentialReadResult()
   const keychainExpired =
     keychain.accessTokenExpiresAt !== undefined && keychain.accessTokenExpiresAt <= Date.now()
