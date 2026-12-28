@@ -57,7 +57,7 @@ Project-wide environment variables and host-bound secrets configured in [**Proje
 
 ## Shared bot instructions
 
-To give every [bot](/docs/bots) bound to a project the same standing rules, open **Project Settings → General** and set **Bot instructions → Instructions file** to a file inside the project, such as `AGENTS.md` or `.orca/crew.md`. The path is relative to the project's first repository on the computer where the bot runs, or to its first folder if the project has no repository there. It must be a regular file, not a symlink. Each bound bot reads the file when a chat starts and receives up to 32 KB of it as project instructions. Only the owner can change the path in Orca; an agent's CLI cannot.
+To give every [bot](/docs/bots) bound to a project the same standing rules, open **Project Settings → General** and set **Bot instructions → Instructions file** to a file inside the project, such as `AGENTS.md` or `.orca/crew.md`. The path is relative to the first repository or folder, in the order listed under **Repositories & folders**, that is on the computer where the bot runs. It must be a regular file, not a symlink. Each bound bot reads the file when a chat starts and receives up to 32 KB of it as project instructions. Only the owner can change the path in Orca; an agent's CLI cannot.
 
 ## Upgrading folder-scan project groups
 

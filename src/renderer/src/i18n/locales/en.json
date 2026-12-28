@@ -3478,7 +3478,7 @@
         "title": "Bot instructions",
         "description": "A file of shared instructions for every bot bound to this project.",
         "label": "Instructions file",
-        "help": "Path relative to the project’s first repository on the bot’s computer, or its first folder if it has no repository. Bots read the file when a chat starts. It must be a regular file, not a symlink. Leave blank for none.",
+        "help": "Path relative to the first repository or folder, in the order listed under Repositories & folders, that is on the bot’s computer. Bots read the file when a chat starts. It must be a regular file, not a symlink. Leave blank for none.",
         "placeholder": "AGENTS.md"
       }
     },

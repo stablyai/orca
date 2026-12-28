@@ -4586,7 +4586,7 @@
         "title": "Instruções para bots",
         "description": "Um arquivo de instruções compartilhadas para todos os bots vinculados a este projeto.",
         "label": "Arquivo de instruções",
-        "help": "Caminho relativo ao primeiro repositório do projeto no computador do bot, ou à primeira pasta se ele não tiver repositório. Os bots leem o arquivo quando um chat começa. Deve ser um arquivo comum, não um link simbólico. Deixe em branco para não usar nenhum.",
+        "help": "Caminho relativo ao primeiro repositório ou pasta, na ordem listada em Repositórios e pastas, que esteja no computador do bot. Os bots leem o arquivo quando um chat começa. Deve ser um arquivo comum, não um link simbólico. Deixe em branco para não usar nenhum.",
         "placeholder": "AGENTS.md"
       }
     },

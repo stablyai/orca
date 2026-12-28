@@ -146,7 +146,7 @@ export function ProjectInstructionsSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'settings.project.instructions.help',
-              'Path relative to the project’s first repository on the bot’s computer, or its first folder if it has no repository. Bots read the file when a chat starts. It must be a regular file, not a symlink. Leave blank for none.'
+              'Path relative to the first repository or folder, in the order listed under Repositories & folders, that is on the bot’s computer. Bots read the file when a chat starts. It must be a regular file, not a symlink. Leave blank for none.'
             )}
           </p>
         </div>

@@ -3062,7 +3062,7 @@
         "title": "Instructions des bots",
         "description": "Un fichier d’instructions partagées pour tous les bots liés à ce projet.",
         "label": "Fichier d’instructions",
-        "help": "Chemin relatif au premier dépôt du projet sur l’ordinateur du bot, ou à son premier dossier s’il n’a pas de dépôt. Les bots lisent le fichier au démarrage d’un chat. Il doit s’agir d’un fichier ordinaire, pas d’un lien symbolique. Laisser vide pour n’en utiliser aucun.",
+        "help": "Chemin relatif au premier dépôt ou dossier, dans l’ordre indiqué sous Dépôts et dossiers, présent sur l’ordinateur du bot. Les bots lisent le fichier au démarrage d’un chat. Il doit s’agir d’un fichier ordinaire, pas d’un lien symbolique. Laisser vide pour n’en utiliser aucun.",
         "placeholder": "AGENTS.md"
       }
     },
